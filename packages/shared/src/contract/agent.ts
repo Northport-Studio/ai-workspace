@@ -561,8 +561,11 @@ export const ChatLive = z
 		startedBy: z.string(),
 		/** A queued message can be pushed into this turn now (steered): it runs, on an agent and a runner that take one. */
 		canSteer: z.boolean(),
-		/** The agent runs in a terminal session: the terminal to attach to (the owner types, others watch). */
-		terminal: z.object({ terminalId: z.string() }).optional(),
+		/**
+		 * The agent runs in a terminal session: the terminal to attach to (the owner types, others watch), and whether
+		 * its CLI is answering now (`busy`: Stop interrupts it; messages wait until it is done).
+		 */
+		terminal: z.object({ terminalId: z.string(), busy: z.boolean().optional() }).optional(),
 	})
 	.meta({ id: "ChatLive" });
 export type ChatLive = z.infer<typeof ChatLive>;
@@ -830,7 +833,9 @@ export type ChatDelta =
 	| { chatId: string; turnId: string; kind: "queued"; position: number; reason: QueueReason; cpuPercent: number | null; memPercent: number | null }
 	| { chatId: string; turnId: string; kind: "started"; canSteer: boolean }
 	/** A message was steered into the turn: the reply so far is a message of its own now, the live one starts again. */
-	| { chatId: string; turnId: string; kind: "split" };
+	| { chatId: string; turnId: string; kind: "split" }
+	/** The CLI of the chat's terminal session started or finished answering. */
+	| { chatId: string; turnId: string; kind: "terminal"; busy: boolean };
 
 /**
  * `agent.limits` on the person's own channel (`user:<id>`): the plan limits of their account changed during a turn of

@@ -56751,6 +56751,7 @@ export interface components {
             canSteer: boolean;
             terminal?: {
                 terminalId: string;
+                busy?: boolean;
             };
         } | null;
         ChatSummary: {

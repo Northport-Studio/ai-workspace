@@ -155,6 +155,8 @@ export const AgentTerminalInput = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("user_message"), text: z.string().max(200_000) }),
 	/** Ends the session (the CLI is hung up on). */
 	z.object({ type: z.literal("close") }),
+	/** Stop: the CLI is interrupted (Esc) and the session goes on. Runners from 0.36.0. */
+	z.object({ type: z.literal("interrupt") }),
 	z.object({ type: z.literal("input"), data: z.string() }),
 	z.object({ type: z.literal("resize"), cols: z.number().int(), rows: z.number().int() }),
 ]);

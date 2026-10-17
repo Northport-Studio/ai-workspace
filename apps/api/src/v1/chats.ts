@@ -431,7 +431,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 			if (ctr) await containers.stop(ctr);
 			return c.json({ stopped: true }, 200);
 		}
-		return c.json({ stopped: chats.cancel(row.id) }, 200);
+		return c.json({ stopped: chats.stop(row.id) }, 200);
 	});
 
 	v1.openapi(stopSubagent, async (c) => {

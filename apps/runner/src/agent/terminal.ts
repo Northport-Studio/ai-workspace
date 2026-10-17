@@ -11,6 +11,16 @@ export const AGENT_TERMINAL_IDLE_MS = 10 * 60_000;
 const SUBMIT_DELAY_MS = 300;
 
 /**
+ * A CLI counts as up once its output has been quiet this long after it first printed something: before that its TUI
+ * has not put the terminal in raw mode, and a paste would be echoed and cut at the line discipline's 4 KB.
+ */
+const SETTLE_MS = 700;
+/** Messages typed before the CLI is up wait at most this long for it. */
+const SETTLE_MAX_MS = 15_000;
+/** After a viewer attaches, its TUI is asked to repaint (a size change) once what was replayed has landed. */
+const REPAINT_DELAY_MS = 400;
+
+/**
  * Follows a session's transcript inside the box, so the runner never opens a file the box owns. Files that exist when
  * it starts are followed from their end (a resumed session appends to its own file); files that appear later (a new
  * session, Claude's `/clear`) from their start. Each complete line comes out as `{"s": <file name>, "l": <line>}`.
@@ -53,8 +63,14 @@ while True:
 /** A message typed into the CLI as one bracketed paste, so text of several lines is one message. */
 export const pasted = (text: string): string => `\x1b[200~${text.replace(/\r\n?/g, "\n").replace(/\x1b\[20[01]~/g, "")}\x1b[201~`;
 
-/** Prompt text compared the way it comes back in a transcript. */
-const norm = (text: string) => text.replace(/\r\n?/g, "\n").trim();
+/** Prompt text compared the way it comes back in a transcript: whitespace does not count. */
+const norm = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/** How much of a long prompt has to come back the same: a CLI may shorten what it records of a long paste. */
+const PREFIX = 300;
+
+/** A prompt the transcript shows is one Yard typed in (compared with `norm`). */
+export const sameTyped = (typed: string, seen: string): boolean => typed === seen || (typed.length > PREFIX && seen.length >= PREFIX && typed.slice(0, PREFIX) === seen.slice(0, PREFIX));
 
 /**
  * One agent's interactive CLI on a PTY in its box, for a person to take over in a terminal while the chat follows
@@ -70,6 +86,15 @@ export class AgentTerminal implements Pty {
 	private lastActivity = Date.now();
 	/** Messages Yard typed in that the transcript has not shown yet: they are the chat's already, not the person's. */
 	private readonly typed: string[] = [];
+	/** Messages that came before the CLI was up: typed in once it is (`settle`). */
+	private readonly waiting: string[] = [];
+	/** The CLI is up and takes what is typed. */
+	private up = false;
+	/** When the CLI last printed something (for `settle`). */
+	private lastOutput = 0;
+	/** The terminal's size as it was last set. */
+	private size = { cols: 120, rows: 32 };
+	private repaintTimer: ReturnType<typeof setTimeout> | null = null;
 	exited = false;
 	exitCode: number | null = null;
 	onExit?: () => void;
@@ -123,7 +148,8 @@ export class AgentTerminal implements Pty {
 					current = event.id;
 				}
 				if (event.type === "terminal_input") {
-					const i = this.typed.indexOf(norm(event.text));
+					const seen = norm(event.text);
+					const i = this.typed.findIndex((typed) => sameTyped(typed, seen));
 					if (i !== -1) {
 						this.typed.splice(i, 1);
 						continue;
@@ -156,19 +182,23 @@ export class AgentTerminal implements Pty {
 		const exited = new Promise<number>((resolve) => {
 			session.onExit = () => resolve(session.exitCode ?? 1);
 		});
+		this.size = { cols: size.cols, rows: size.rows };
 		session.start(size.cols, size.rows, adapter.interactiveArgv(setup.request));
 		// Its own listener keeps the shell reaper away: this terminal decides when nobody needs it (`armReaper`).
 		this.detachSelf = session.attach((chunk) => {
+			if (chunk.type === "output") this.lastOutput = Date.now();
 			for (const viewer of this.viewers) viewer(chunk);
 		});
 		ctx.onKill(() => this.kill());
 		register(this);
 		this.armReaper();
+		void this.settle(Date.now());
 		const code = await exited;
 		log.info("agent_terminal_exited", { id: this.id, code });
 		this.exited = true;
 		this.exitCode = code;
 		if (this.reaper) clearTimeout(this.reaper);
+		if (this.repaintTimer) clearTimeout(this.repaintTimer);
 		// What the CLI wrote last is read before the follower goes.
 		await new Promise((r) => setTimeout(r, 600));
 		follower.kill();
@@ -185,6 +215,7 @@ export class AgentTerminal implements Pty {
 		// Its recent output, then the live stream: the session replays to this terminal's own listener only once.
 		const replay = this.session?.attach((chunk) => listener(chunk));
 		replay?.();
+		this.repaint();
 		return () => {
 			this.viewers.delete(listener);
 			this.armReaper();
@@ -197,20 +228,59 @@ export class AgentTerminal implements Pty {
 	}
 
 	resize(cols: number, rows: number): void {
+		this.size = { cols, rows };
 		this.session?.resize(cols, rows);
 	}
 
-	/** A chat message, typed into the CLI as if pasted and sent. A CLI that is still answering queues it. */
+	/**
+	 * A chat message, typed into the CLI as if pasted and sent. A CLI that is still answering queues it; one that is
+	 * not up yet gets it once it is.
+	 */
 	type(text: string): void {
-		if (this.exited || !this.session) return;
-		this.typed.push(norm(text));
+		if (this.exited) return;
 		this.lastActivity = Date.now();
+		if (!this.up || !this.session) return void this.waiting.push(text);
+		this.typed.push(norm(text));
 		this.session.write(pasted(text));
 		setTimeout(() => this.session?.write("\r"), SUBMIT_DELAY_MS);
 	}
 
+	/** Stop: the CLI is interrupted (Esc, in Claude Code and Codex alike) and the session goes on. */
+	interrupt(): void {
+		if (this.exited || !this.session) return;
+		this.lastActivity = Date.now();
+		this.session.write("\x1b");
+	}
+
+	/** Waits for the CLI to be up (`SETTLE_MS`), then types what waited for it. */
+	private async settle(started: number): Promise<void> {
+		while (!this.exited && Date.now() - started < SETTLE_MAX_MS && (this.lastOutput === 0 || Date.now() - this.lastOutput < SETTLE_MS)) await new Promise((r) => setTimeout(r, 100));
+		if (this.exited) return;
+		this.up = true;
+		for (const text of this.waiting.splice(0)) this.type(text);
+	}
+
+	/**
+	 * Has the TUI draw itself again for a viewer that just attached: the replayed bytes were drawn for another size
+	 * and another screen. A size change (one row less, then back) is what makes Claude Code and Codex repaint.
+	 */
+	private repaint(): void {
+		if (this.repaintTimer) clearTimeout(this.repaintTimer);
+		this.repaintTimer = setTimeout(() => {
+			const { cols, rows } = this.size;
+			if (this.exited || !this.session || rows < 3) return;
+			this.session.resize(cols, rows - 1);
+			this.repaintTimer = setTimeout(() => {
+				this.repaintTimer = null;
+				if (!this.exited) this.session?.resize(this.size.cols, this.size.rows);
+			}, REPAINT_DELAY_MS);
+		}, REPAINT_DELAY_MS);
+		this.repaintTimer.unref?.();
+	}
+
 	kill(): void {
 		if (this.reaper) clearTimeout(this.reaper);
+		if (this.repaintTimer) clearTimeout(this.repaintTimer);
 		this.session?.kill();
 	}
 
