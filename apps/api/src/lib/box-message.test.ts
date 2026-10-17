@@ -1,13 +1,13 @@
 /**
  * `yard project message` and `yard project note` from a project's box (`box.call` ops `projects.message` and
  * `projects.note`): the only ops that name another project. Refused for the box's own project, an unknown or closed
- * one, and a read-only member; a message to a project not started yet is only posted; one to a started project is
+ * one, and a read-only member; a message to a project not started yet is only posted, and put on its canvas as a note; one to a started project is
  * queued as a turn marked with the sending project, except from a turn a project message started (no ping-pong);
  * both are capped per turn; a note lands on the other project's canvas.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { docIds, noteFragmentName, readBlocks } from "@yard/shared/canvas";
-import { fragmentToMarkdown } from "@yard/shared/doc";
+import { docIds, noteFilePath, noteFragmentName, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
+import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
@@ -102,6 +102,36 @@ describe("yard project message", () => {
 		expect(answer).toMatchObject({ ok: true, data: { project: "pantry", delivered: "posted", waiting: true } });
 		const [message] = await messagesOf("pantry");
 		expect(message).toMatchObject({ role: "user", userId: alex.id, text: "The importer is yours now.", meta: { fromProject: { containerId: ids.menu, slug: "menu", title: "Menu" } } });
+		expect(await queueOf("pantry")).toHaveLength(0);
+		const [after] = await t.deps.db.select().from(container).where(eq(container.id, ids.pantry!));
+		expect(after).toMatchObject({ unstarted: true, status: "draft" });
+	});
+
+	test("to a project not started yet it lands on its canvas too, in full, for whoever starts it; that note starts nothing", async () => {
+		const handover = `## Why Open in terminal shows only in popovers\n\n${"The chat header picks its actions from the popover's props. ".repeat(40)}`;
+		const answer = await call("turn-3", { op: "projects.message", to: "pantry", text: handover });
+		const file = field(answer, "file");
+		expect(file).toMatch(/^canvas\/blk_[a-z0-9]+\.md$/);
+		expect(answer).toMatchObject({ ok: true, data: { delivered: "posted", waiting: true } });
+		const doc = docs.get(docIds.container(wsId, "pantry"))!;
+		const note = readBlocks(doc).find((b) => b.type === "note" && noteFilePath(b) === file)!;
+		expect(note).toMatchObject({ type: "note", title: "Message from Menu", by: "Alex Kim" });
+		const text = fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(note.id)));
+		expect(text).toStartWith("## Why Open in terminal shows only in popovers");
+		expect(text).toContain("The chat header picks its actions from the popover's props. ".repeat(40).trim());
+		expect(text.trim().split("\n").at(-1)).toMatch(/^From the project \[Menu\]\(.*\/c\/menu\)$/);
+		// A spec.md written by hand before the note came: the edit that added the note does not start the project.
+		doc.transact(() => applyMarkdownToFragment(doc.getXmlFragment(SPEC_FRAGMENT), "# Pantry\n\nImport the stock list.", "api"));
+		await call("turn-3", { op: "projects.message", to: "pantry", text: "One more thing." });
+		const rooms = t.deps.rooms;
+		const read = rooms.read;
+		rooms.read = (async (docId: string, _runnerId: string, fn: (doc: Y.Doc) => unknown) => fn(docs.get(docId)!)) as typeof rooms.read;
+		try {
+			// biome-ignore lint/suspicious/noExplicitAny: the private listener, as an edit of the document runs it
+			await (t.deps.containers as any).startOnSpecEdit(wsId, "pantry", runnerId);
+		} finally {
+			rooms.read = read;
+		}
 		expect(await queueOf("pantry")).toHaveLength(0);
 		const [after] = await t.deps.db.select().from(container).where(eq(container.id, ids.pantry!));
 		expect(after).toMatchObject({ unstarted: true, status: "draft" });

@@ -163,6 +163,8 @@ export class Containers {
 	private prSweep: ReturnType<typeof setInterval> | null = null;
 	/** Container documents edited a moment ago, waiting for the edits to pause (`startOnSpecEdit`). */
 	private readonly specEdits = new Map<string, ReturnType<typeof setTimeout>>();
+	/** spec.md of a container document as it was when Yard itself added to its canvas (`yard project note|message`): that edit starts nothing. */
+	private readonly specAtOwnEdit = new Map<string, string>();
 	/** What each running agent is doing right now. Live only: gone when the turn ends, never stored. */
 	private readonly activity = new Map<string, { now: AgentActivity; sentAt: number; timer: ReturnType<typeof setTimeout> | null }>();
 	/** Background work still running per project, as last told by its chats: what `container.status` carries. */
@@ -747,6 +749,14 @@ export class Containers {
 		} else this.announce(claimed);
 	}
 
+	/**
+	 * Yard edits a project's canvas itself (a note from another project), its spec.md being `spec` then: the edit does not
+	 * start a project created without starting; only spec.md written in afterwards does.
+	 */
+	editedByYard(workspaceId: string, slug: string, spec: string): void {
+		this.specAtOwnEdit.set(docIds.container(workspaceId, slug), spec);
+	}
+
 	/** spec.md of a project created without starting was written in: the agent starts on it, as the project's creator. */
 	private async startOnSpecEdit(workspaceId: string, slug: string, runnerId: string): Promise<void> {
 		const { db, rooms, chats } = this.deps;
@@ -756,6 +766,10 @@ export class Containers {
 		if (!spec.trim()) return;
 		// spec.md still as it was seeded from the instructions (`yard project create`): an edit elsewhere on the canvas starts nothing.
 		if (sameMarkdown(spec, row.instructions)) return;
+		// spec.md unchanged since Yard put a note from another project on its canvas: that note starts nothing either.
+		const docId = docIds.container(workspaceId, slug);
+		if (this.specAtOwnEdit.get(docId) === spec) return;
+		this.specAtOwnEdit.delete(docId);
 		const [creator] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, row.createdBy));
 		if (!creator) return;
 		if (row.flow === "direct") {

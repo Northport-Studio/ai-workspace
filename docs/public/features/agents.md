@@ -240,7 +240,9 @@ note on its canvas with `yard project note`. A message starts the other
 agent on it (after its current turn when it is busy) and the other agent can
 answer the same way; an answer from a turn a message started never wakes
 the sender back, so two agents cannot keep each other running. A project
-that is not started yet only gets the message.
+that is not started yet only gets the message, and is not started by it:
+the message also lands on its canvas as a note, so its agent has it in full
+when someone starts the project.
 
 Because each message carries its own context, a conversation can continue
 with another person's account, another agent, or on another runner.

@@ -699,6 +699,7 @@ if (group === "project" || group === "projects") {
 				const said = d.waiting ? "waiting until it starts" : d.delivered === "queued" ? "queued behind its agent's current turn" : d.delivered === "started" ? "delivered; its agent is on it" : "delivered";
 				console.log(`Sent to ${d.project}: ${said}`);
 				console.log(d.url);
+				if (d.file) console.log(`Also on its canvas as ${d.file}: its agent reads it in full when it starts.`);
 				if (d.note) console.log(d.note);
 			});
 		}
