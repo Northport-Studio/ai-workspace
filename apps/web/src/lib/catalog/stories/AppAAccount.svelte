@@ -20,7 +20,6 @@
 		type FeedbackKind,
 		type NavMenuAction,
 	} from "@yard/shared/ui";
-	import { THEMES as FUN_THEMES } from "#lib/themes/registry.ts";
 
 	let p: {
 		kind?: string;
@@ -64,7 +63,6 @@
 	$effect(() => {
 		theme = (p.theme ?? "system") as AccountTheme;
 	});
-	let funTheme = $state<string | null>(null);
 	let query = $state("");
 	let apiKey = $state("");
 	let code = $state("");
@@ -141,9 +139,6 @@
 		]}
 		{theme}
 		ontheme={(t) => (theme = t)}
-		funThemes={FUN_THEMES.slice(0, 3)}
-		{funTheme}
-		onfuntheme={(id) => (funTheme = id)}
 		onselect={() => {}}
 		onsignout={() => {}}
 		open={shown}

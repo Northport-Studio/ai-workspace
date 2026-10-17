@@ -12,7 +12,6 @@
 	import { AccountPanel, Button, ContextSwitcher, Icon, OverSeatsStrip, PresenceStack, RunnerChip, TopNav, type AccountPanelLink, type ContextOrg, type NavMenuAction, type PresencePerson } from "@yard/shared/ui";
 	import { readOnlyText } from "#lib/state/billing.svelte.ts";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
-	import { THEMES as FUN_THEMES } from "#lib/themes/registry.ts";
 	import { findOrgState } from "#lib/state/orgs.svelte.ts";
 	import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 	import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
@@ -211,9 +210,6 @@
 				links={accountLinks}
 				theme={appearance.skin ? null : (appearance.theme as "system" | "light" | "dark")}
 				ontheme={(theme) => appearance.setTheme(theme)}
-				funThemes={FUN_THEMES}
-				funTheme={appearance.skin?.id ?? null}
-				onfuntheme={(id) => appearance.setTheme(id ?? "system")}
 				onselect={(id) => (id === "feedback" ? onfeedback?.() : id === "profile" ? void openAccount("profile") : undefined)}
 				onsignout={signOut}
 				{phone}
