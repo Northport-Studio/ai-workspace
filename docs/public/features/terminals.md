@@ -5,7 +5,7 @@ description: Open a shell in a workspace or a project's container from the foote
 section: How-to
 group: Run a project
 order: 9
-updated: 2026-10-16
+updated: 2026-10-17
 covers:
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/workspace/BottomArea.svelte
@@ -59,10 +59,12 @@ opens the same panel with the project worktrees instead.
 
 ## A chat's agent in a terminal
 
-A chat's agent can run as its own CLI in a terminal: **Open in terminal**
-in your own Claude Code or Codex chat adds an **Agent** tab with the chat's
-title. Closing that tab leaves the agent running; **End session** in the
-tab's **…** menu closes it. See
+In your own Claude Code or Codex chat the agent runs as its own CLI in a
+terminal session: **Open in terminal** adds an **Agent** tab with the
+chat's title, showing the session the chat's messages go to. Closing that
+tab leaves the agent running; **End session** in the tab's **…** menu
+closes it. Terminals count character widths the way the agents' CLIs do,
+so their symbols and boxes line up. See
 [the agent in a terminal](chat.md#agent-terminal).
 
 During an agent sign-in, **Open terminal** in the sign-in dialog shows the

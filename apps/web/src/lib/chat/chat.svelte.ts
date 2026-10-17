@@ -258,6 +258,8 @@ export class ChatController {
 	completedOpen = $state(false);
 	/** The agent runs as its own CLI in a terminal session (status `terminal`): the terminal to attach to. Null otherwise, or until read. */
 	terminalId = $state<string | null>(null);
+	/** The terminal session's CLI is answering: the chat shows it working, and Stop interrupts it. */
+	terminalBusy = $state(false);
 	/** "Open in terminal" is on its way (or "Stop and open" waits for the turn to stop first). */
 	openingTerminal = $state(false);
 	/** "End" was pressed: waiting for the session to end. */
@@ -339,6 +341,11 @@ export class ChatController {
 	/** The agent runs in a terminal session: what is sent is typed into it, and nothing waits in the queue. */
 	get inTerminal(): boolean {
 		return this.status === "terminal";
+	}
+
+	/** The agent is at work: a turn runs, or the terminal session's CLI is answering. */
+	get working(): boolean {
+		return this.running || (this.inTerminal && this.terminalBusy);
 	}
 
 	get uploading(): boolean {
@@ -424,6 +431,7 @@ export class ChatController {
 		for (const item of chat.queue) this.#seen.add(item.id);
 		this.status = chat.status;
 		this.terminalId = chat.status === "terminal" ? (chat.live?.terminal?.terminalId ?? null) : null;
+		this.terminalBusy = chat.status === "terminal" && !!chat.live?.terminal?.busy;
 		this.background = chat.background ?? [];
 
 		let live: LiveTurn | null = chat.live ? { turnId: chat.live.turnId, text: chat.live.text, activity: chat.live.activity, subagents: chat.live.subagents ?? [], todos: chat.live.todos, queuedPosition: chat.live.queuedPosition, queuedReason: chat.live.queuedReason, load: chat.live.load, canSteer: chat.live.canSteer } : null;
@@ -478,6 +486,7 @@ export class ChatController {
 			this.#settled();
 			if (status !== "terminal") {
 				this.terminalId = null;
+				this.terminalBusy = false;
 				this.endingTerminal = false;
 			} else {
 				// The session lives on: its reply streams in as a turn does. The event does not say which terminal it is.
@@ -499,6 +508,12 @@ export class ChatController {
 		} else if (name === "chat.delta") {
 			const delta = payload as ChatDelta;
 			if (this.#ended.has(delta.turnId)) return;
+			// The terminal session's CLI started or finished answering: nothing of the reply changes.
+			if (delta.kind === "terminal") {
+				this.terminalBusy = delta.busy;
+				if (!delta.busy) this.stopping = false;
+				return;
+			}
 			const live = this.live;
 			// A new turn id means the previous turn is over, whatever this tab saw of it.
 			this.live = this.#reduce(!live || (live.turnId && live.turnId !== delta.turnId) ? emptyLive(delta.turnId) : live, delta);
@@ -521,6 +536,7 @@ export class ChatController {
 		if (delta.kind === "queued") return { ...next, queuedPosition: delta.position, queuedReason: delta.reason, load: delta.reason === "load" ? { cpuPercent: delta.cpuPercent, memPercent: delta.memPercent } : null, canSteer: false };
 		// A message was steered in: the reply so far arrives as a message of its own, and the live one starts again.
 		if (delta.kind === "split") return { ...next, text: "", activity: next.activity.filter((step) => !step.done) };
+		if (delta.kind === "terminal") return next;
 		return { ...next, queuedPosition: null, queuedReason: null, load: null, canSteer: delta.canSteer };
 	}
 
@@ -798,8 +814,9 @@ export class ChatController {
 		this.stopping = true;
 		try {
 			const { stopped } = await unwrap(api.POST("/v1/chats/{id}/cancel", { params: { path: { id: this.id } } }));
-			// The status event clears `stopping`; when nothing was running there will be none.
-			if (!stopped) this.stopping = false;
+			// The status event clears `stopping`; when nothing was running there will be none. A terminal session's CLI
+			// is interrupted and goes on, so its status stays.
+			if (!stopped || this.inTerminal) this.stopping = false;
 			return stopped;
 		} catch (err) {
 			this.stopping = false;

@@ -13,6 +13,7 @@
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
+	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
 	import { projectPreviews } from "#lib/container/previews.svelte.ts";
 	import ConnectAgentCard from "#lib/chat/ConnectAgentCard.svelte";
 	import SubagentView from "#lib/chat/SubagentView.svelte";
@@ -92,7 +93,7 @@
 			const running = entry.status === "running";
 			const terminal = entry.status === "terminal";
 			const attention = entry.status === "awaiting_input" ? ("waiting" as const) : entry.status === "error" ? ("error" as const) : null;
-			return { id: entry.id, label: mine ? (entry.title ?? "New chat") : owner, title: entry.title, owner: mine ? session.user.name : owner, ownerId: entry.owner?.id ?? entry.id, mine, running, terminal, attention, unread: entry.id === tabs.selectedId ? 0 : tabs.unread(entry.id), when: relativeTime(entry.lastActivityAt), from: entry.forkedFrom ? (entry.forkedFrom.owner?.name ?? "someone") : null, closable: mine && !running && !terminal };
+			return { id: entry.id, label: mine ? (entry.title ?? "New chat") : owner, title: entry.title, owner: mine ? session.user.name : owner, ownerId: entry.owner?.id ?? entry.id, mine, running, terminal, attention, unread: entry.id === tabs.selectedId ? 0 : tabs.unread(entry.id), when: relativeTime(entry.lastActivityAt), from: entry.forkedFrom ? (entry.forkedFrom.owner?.name ?? "someone") : null, closable: mine && !running };
 		}),
 		...(log ? [{ id: LOG_TAB, label: log.title, title: `Log of ${log.title}`, owner: session.user.name, ownerId: session.user.id, mine: true, running: !!chat?.running, from: null, closable: true }] : []),
 	]);
@@ -496,19 +497,19 @@
 	const canClear = $derived(canAct && !!chat?.mine);
 
 	// ── The agent as its own CLI in a terminal session ("Open in terminal") ──
-	/** Agents whose CLI runs in a terminal: Claude Code and Codex (and the fake agent the tests use). */
-	const TERMINAL_AGENTS = new Set(["claude", "codex", "fake"]);
-	/** The person's own chat on an agent that has a terminal mode: "Open in terminal" is offered. */
-	const canTerminal = $derived(canAct && !!chat?.mine && chat.loaded && !log && !pin && blocked === null && TERMINAL_AGENTS.has(agent.provider ?? ""));
+	/**
+	 * The person's own chat, floating or pinned to a page (a project, a spec, Insights): "Open in terminal" is offered.
+	 * A block's log is the block's chat, everyone's.
+	 */
+	const canTerminal = $derived(canAct && !log && blocked === null && offersTerminal(chat, agent.provider));
 
-	/** Shows the chat's terminal session in the bottom panel, opening the session first when there is none. */
+	/** Shows the chat's terminal session in the bottom panel: the one its turns run in, or one opened now. */
 	async function showTerminal(stopFirst = false) {
 		const current = chat;
 		if (!current?.id) return;
-		const terminalId = stopFirst ? await current.stopAndOpenTerminal() : await current.openTerminal(agent.body);
-		if (!terminalId) return;
-		session.showAgentTerminal(terminalId, current.id, scopeContainer?.slug ?? null);
-		if (viewport.narrow) onminimise();
+		if (!(await showChatTerminal(session, current, agent.body, scopeContainer?.slug ?? null, stopFirst))) return;
+		// A sheet (a phone, a pinned chat below its width) covers the panel: it is put away.
+		if (viewport.narrow && !fixed) onminimise();
 	}
 
 	// ── A project chat adds context: blocks from a board, a repository ──
@@ -666,7 +667,7 @@
 		{#if pin?.mark}<span class="flex-none rounded-control border border-line px-1.5 text-small text-fg-muted" data-chat-mark>{pin.mark}</span>{/if}
 		<span class="min-w-2 flex-1"></span>
 		{#if pin?.status && !log}<span class="flex flex-none pr-1" data-chat-pin-status><Status variant="plain" label={pin.status.label} tone={pin.status.tone} /></span>{/if}
-		{#if (canTerminal || chat?.inTerminal) && chat?.mine}
+		{#if chat && (canTerminal || (chat.inTerminal && chat.mine))}
 			<span data-chat-open-terminal><IconButton label={chat.inTerminal ? "Show the terminal" : "Open in terminal"} disabled={chat.openingTerminal} active={chat.inTerminal} onclick={() => void showTerminal()}><Icon name="terminal" size={18} /></IconButton></span>
 		{/if}
 		{#if (canStartOwn || canClear) && !log}
@@ -770,7 +771,7 @@
 			dropHint={blocksOver && blocked === null}
 			sendLabel={pin?.sendLabel}
 			placeholder={blocked ? "Chat is read-only" : pin?.placeholder ? pin.placeholder : log ? (log.kind === "stat" ? "Change the question or the query" : log.kind === "prototype" ? "Ask, or tell the agent what to change in the prototype" : "Tell this block's agent what to change") : chat.mine && !scope && session.view === "start" ? "Ask how something works, or tell the agent to do a step" : chat.mine ? "Ask about the workspace or the open project…" : `Continue ${chat.owner?.name ?? "their"}'s chat…`}
-			working={chat.running && blocked === null}
+			working={chat.working && blocked === null}
 			disabled={blocked !== null}
 			busy={chat.live?.queuedReason === "load" ? "Runner busy" : settingUp ? "Setting up the project…" : null}
 			busyText={settingUp && chat.live?.queuedReason !== "load" ? "Messages wait until its worktrees are ready, then go to the agent in order." : undefined}

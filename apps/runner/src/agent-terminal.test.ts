@@ -97,7 +97,7 @@ test("the chat's agent in a terminal: typed prompts and chat messages reach it a
 	expect(sessionOf(terminals().at(-1)!.params)).toBe(id);
 	const live = await chatOf(alex, chat.id);
 	expect(live.status).toBe("terminal");
-	expect(live.live?.terminal).toEqual({ terminalId });
+	expect(live.live?.terminal).toEqual({ terminalId, busy: false });
 	// The same terminal while it lives.
 	expect((await alex.json<{ terminalId: string }>(`/v1/chats/${chat.id}/terminal`, { json: {} })).terminalId).toBe(terminalId);
 	// Listed among the workspace's terminals as the chat's agent, for everyone who may watch.

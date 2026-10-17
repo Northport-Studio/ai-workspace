@@ -1716,6 +1716,7 @@ export class Runner {
 			input: (chunk) => {
 				const c = chunk as { type?: string; data?: unknown; cols?: unknown; rows?: unknown; text?: unknown };
 				if (c.type === "user_message" && typeof c.text === "string") terminal.type(c.text);
+				else if (c.type === "interrupt") terminal.interrupt();
 				else if (c.type === "input" && typeof c.data === "string") terminal.write(c.data);
 				else if (c.type === "resize" && typeof c.cols === "number" && typeof c.rows === "number") terminal.resize(c.cols, c.rows);
 				else if (c.type === "close") session.cancel();

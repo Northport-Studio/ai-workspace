@@ -105,6 +105,11 @@ const EnvSchema = z.object({
 	 * request that sends a customer secret's value unsealed is refused. Set once `vault-migrate` has moved the old ones.
 	 */
 	CUSTOMER_SECRETS_SEALED: bool(false),
+	/**
+	 * The agents whose turns in a person's own chat run in the chat's terminal session (`agent.terminal`), so "Open in
+	 * terminal" attaches to the session that does the work. `none`: every turn runs headless.
+	 */
+	CHAT_TERMINAL_AGENTS: csv("claude,codex"),
 	/** Test-only switches. Never set in production. */
 	YARD_ENABLE_FAKE_AGENT: bool(false),
 	YARD_TEST_ENDPOINTS: bool(false),

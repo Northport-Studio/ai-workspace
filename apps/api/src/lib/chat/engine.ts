@@ -63,6 +63,13 @@ const TURN_RECONNECT_MS = 5 * 60_000;
 const MIN_REATTACH_VERSION = "0.10.0";
 /** Runners from this version keep each chat's CLI transcripts between turns, so a turn can resume the chat's CLI session. */
 export const MIN_CLI_SESSION_VERSION = "0.35.0";
+/**
+ * Runners from this version wait for a terminal session's CLI before typing into it and interrupt it on Stop: a
+ * person's own chat turns run in the chat's terminal session (`CHAT_TERMINAL_AGENTS`).
+ */
+export const MIN_TERMINAL_TURN_VERSION = "0.36.0";
+/** A terminal session started for a turn, before anyone looks at it: the first viewer gives it its own size. */
+const TURN_TERMINAL_SIZE = { cols: 120, rows: 32 };
 /** The agents whose own CLI can run in a terminal session (`agent.terminal`). Cursor has none. */
 const TERMINAL_AGENTS: ReadonlySet<string> = new Set(["claude", "codex", "fake"]);
 /** What the chat says once the agent's terminal session ended. */
@@ -230,9 +237,10 @@ interface LiveTurn {
 	/**
 	 * The agent runs as its own CLI in a terminal session (`agent.terminal`) rather than a headless turn: the terminal
 	 * people attach to (`recordId`), and its id on the runner. It lives until the CLI exits; each answer it gives is
-	 * posted as it ends (`turn_end`), and messages sent to the chat are typed into it.
+	 * posted as it ends (`turn_end`), and messages sent to the chat are typed into it. `busy`: its CLI is answering
+	 * (from a prompt typed in until `turn_end`); queued messages wait for it on runners that take turns there.
 	 */
-	terminal?: { recordId: string; ptyId: string };
+	terminal?: { recordId: string; ptyId: string; busy?: boolean };
 	/** A terminal session's events, handled one after another: a typed prompt is posted before the reply that follows. */
 	events?: Promise<void>;
 }
@@ -703,6 +711,8 @@ export class ChatEngine {
 		if (this.isRunning(row.id)) throw new RequestError(409, "agent_busy", "The agent is working in this chat. Stop it first.");
 		const { db } = this.deps;
 		await db.delete(chatQueue).where(eq(chatQueue.chatId, row.id));
+		// Its terminal session, waiting for a message that will not come, ends with it.
+		if (this.live.get(row.id)?.terminal) await this.endTerminal(row);
 		await db.update(chat).set({ closedAt: new Date() }).where(eq(chat.id, row.id));
 		this.publish(row, "chat.closed", { chatId: row.id, containerId: row.containerId });
 		if (row.blockId) for (const hook of this.blockChatChanged) hook({ ...row, closedAt: new Date() });
@@ -737,7 +747,7 @@ export class ChatEngine {
 
 	/** A turn of one of these kinds is running in one of the container's chats. Without `modes`, any turn. */
 	busy(containerId: string, modes?: TurnMode[]): boolean {
-		for (const turn of this.live.values()) if (turn.chat.containerId === containerId && !turn.finished && (!modes || modes.includes(turn.mode))) return true;
+		for (const turn of this.live.values()) if (turn.chat.containerId === containerId && !turn.finished && !this.idleSession(turn) && (!modes || modes.includes(turn.mode))) return true;
 		for (const id of this.starting) if (this.startingIn.get(id) === containerId && !modes) return true;
 		return false;
 	}
@@ -990,8 +1000,15 @@ export class ChatEngine {
 		return (await this.deps.db.select().from(chat).where(eq(chat.id, chatId)))[0] ?? null;
 	}
 
+	/** A turn of the chat runs or is about to. A terminal session whose CLI waits for the next message is not one. */
 	isRunning(chatId: string): boolean {
-		return this.live.has(chatId) || this.starting.has(chatId);
+		const turn = this.live.get(chatId);
+		return (!!turn && !this.idleSession(turn)) || this.starting.has(chatId);
+	}
+
+	/** A terminal session that takes turns, its CLI waiting for the next message: it keeps nothing from going on. */
+	private idleSession(turn: LiveTurn): boolean {
+		return this.takesTurns(turn) && !turn.terminal.busy;
 	}
 
 	/**
@@ -1069,7 +1086,7 @@ export class ChatEngine {
 	}
 
 	private toLive(turn: LiveTurn): ChatLive {
-		return { turnId: turn.turnId, text: turn.text, activity: turn.activity, subagents: turn.subagents, todos: turn.todos, queuedPosition: turn.queuedPosition, queuedReason: turn.queuedPosition === null ? null : turn.queuedReason, load: turn.queuedPosition === null ? null : turn.queuedLoad, startedBy: turn.userId, canSteer: this.steerRefusal(turn) === null, ...(turn.terminal ? { terminal: { terminalId: turn.terminal.recordId } } : {}) };
+		return { turnId: turn.turnId, text: turn.text, activity: turn.activity, subagents: turn.subagents, todos: turn.todos, queuedPosition: turn.queuedPosition, queuedReason: turn.queuedPosition === null ? null : turn.queuedReason, load: turn.queuedPosition === null ? null : turn.queuedLoad, startedBy: turn.userId, canSteer: this.steerRefusal(turn) === null, ...(turn.terminal ? { terminal: { terminalId: turn.terminal.recordId, busy: !!turn.terminal.busy } } : {}) };
 	}
 
 	async queue(chatId: string): Promise<ChatQueueItem[]> {
@@ -1215,7 +1232,8 @@ export class ChatEngine {
 	async send(row: ChatRow, sender: UserRow, input: SendInput, mode: TurnMode = "chat"): Promise<ChatQueueItem> {
 		const { db } = this.deps;
 		const live = this.live.get(row.id);
-		if (live?.terminal && !live.finished && live.stream && mode === "chat") return this.typeIntoTerminal(live, sender, input);
+		// A session that takes turns gets this one from the queue (`drain`), with its prompt; an older runner's is typed into at once.
+		if (live?.terminal && !live.finished && live.stream && mode === "chat" && !this.takesTurns(live)) return this.typeIntoTerminal(live, sender, input);
 		const [{ n } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(chatQueue).where(eq(chatQueue.chatId, row.id));
 		if (n >= 20) throw new RequestError(409, "queue_full", "Too many messages are waiting. Let the agent catch up first.");
 		const [item] = await db
@@ -1312,7 +1330,7 @@ export class ChatEngine {
 	 * one when there is one. A headless turn running (or about to) is `turn_running`.
 	 */
 	async openTerminal(row: ChatRow, owner: UserRow, choice: AgentChoice, size: { cols: number; rows: number }): Promise<{ terminalId: string }> {
-		const { db, links, agents, githubUsers } = this.deps;
+		const { db, links, agents } = this.deps;
 		const live = this.live.get(row.id);
 		if (live?.terminal && !live.finished) return { terminalId: live.terminal.recordId };
 		if (live || this.starting.has(row.id)) throw new RequestError(409, "turn_running", "The agent is working on a turn. Stop it to open the terminal.");
@@ -1326,11 +1344,27 @@ export class ChatEngine {
 		// The agent the chat carries on: the one its CLI session is of, unless another is asked for.
 		const agent = await agents.resolve(owner.id, { provider: choice.provider ?? (row.cliSession?.provider as AgentChoice["provider"]), model: choice.model, effort: choice.effort }, await agents.defaultsFor(ws, ctr));
 		if (!TERMINAL_AGENTS.has(agent.provider)) throw new RequestError(409, "agent_unsupported", "Only Claude Code and Codex run in a terminal. Pick one of them for this chat.");
-		const runnerId = ws.runnerId;
 		this.starting.add(row.id);
+		try {
+			const turn = await this.startSession(row, owner, agent, ws, ctr, size);
+			return { terminalId: turn.terminal!.recordId };
+		} finally {
+			this.starting.delete(row.id);
+		}
+	}
+
+	/**
+	 * Starts the chat's terminal session on its owner's account (`agent.terminal`), resuming the chat's CLI session: it
+	 * is the chat's live turn from now on (status `terminal`), with a terminal people attach to. Answers that turn.
+	 */
+	private async startSession(row: ChatRow, owner: { id: string; name: string; email: string }, agent: ResolvedAgent, ws: typeof workspace.$inferSelect, ctr: typeof container.$inferSelect | undefined, size: { cols: number; rows: number }, busy = false): Promise<LiveTurn> {
+		const { db, links, agents, githubUsers } = this.deps;
+		const runnerId = ws.runnerId!;
+		const version = links.version(runnerId);
 		const turn = this.newTurn(row, owner.id, "chat", null);
 		const ptyId = `agent-${row.id}`;
-		turn.terminal = { recordId: newId("trm"), ptyId };
+		// Started for a turn: busy with its prompt from the start, so nothing reads it as waiting in between.
+		turn.terminal = { recordId: newId("trm"), ptyId, busy };
 		try {
 			turn.agent = await agents.beginTurn(turn.turnId, owner.id, agent);
 			const github = await this.deps.repos.turnGithub(ws.orgId, ws.id).catch(() => undefined);
@@ -1363,16 +1397,51 @@ export class ChatEngine {
 			const stream = await links.openStream(runnerId, "agent.terminal", params, { timeoutMs: 60_000 });
 			turn.stream = stream;
 			this.wire(turn, stream);
-			return { terminalId: turn.terminal.recordId };
+			return turn;
 		} catch (err) {
 			if (this.live.get(row.id) === turn) this.live.delete(row.id);
 			this.dropTerminalRecord(turn);
 			agents.endTurn(turn.turnId);
 			await this.setStatus(row, "idle").catch(() => {});
 			throw err;
-		} finally {
-			this.starting.delete(row.id);
 		}
+	}
+
+	/**
+	 * The chat's terminal session takes its turns (a runner from `MIN_TERMINAL_TURN_VERSION`): queued messages are typed
+	 * into it with their prompt, one at a time, and Stop interrupts its CLI rather than ending it.
+	 */
+	private takesTurns(turn: LiveTurn | undefined): turn is LiveTurn & { terminal: NonNullable<LiveTurn["terminal"]>; stream: RunnerStreamHandle } {
+		return !!turn?.terminal && !turn.finished && !turn.cancelled && !!turn.stream && compareVersions(turn.runnerVersion ?? "0.0.0", MIN_TERMINAL_TURN_VERSION) >= 0;
+	}
+
+	/**
+	 * A queued message a terminal session can take: the chat owner's own message in a chat of theirs (not a block's or
+	 * an investigation's), and not a spec or an implementation, Yard's own carrying on, or another project's or chat's.
+	 */
+	private terminalItem(row: ChatRow, item: QueueRow): boolean {
+		return item.mode === "chat" && !!row.userId && item.userId === row.userId && !item.resumesTurnId && !item.fromContainerId && !item.fromChat && !row.blockId && !isSheetChat(row) && !item.text.startsWith(REVIEW_EXPLAIN_MARK);
+	}
+
+	/** The message starts the chat's terminal session and runs in it: one it can take, on an agent `CHAT_TERMINAL_AGENTS` names and a runner that takes turns there. */
+	private startsTerminal(row: ChatRow, item: QueueRow, agent: ResolvedAgent, runnerId: string): boolean {
+		const version = this.deps.links.version(runnerId);
+		return this.terminalItem(row, item) && !!agent.accountId && TERMINAL_AGENTS.has(agent.provider) && this.deps.env.CHAT_TERMINAL_AGENTS.includes(agent.provider) && !!version && compareVersions(version, MIN_TERMINAL_TURN_VERSION) >= 0;
+	}
+
+	/** A turn's prompt, typed into the chat's terminal session: its CLI is busy with it until `turn_end`. */
+	private typePrompt(session: LiveTurn, prompt: string): void {
+		session.stream?.write({ type: "user_message", text: prompt });
+		if (session.terminal?.busy) return;
+		this.setBusy(session, true);
+	}
+
+	/** The terminal session's CLI started or finished answering. Once it is done, the next queued message goes in. */
+	private setBusy(turn: LiveTurn, busy: boolean): void {
+		if (!turn.terminal || turn.finished || !!turn.terminal.busy === busy) return;
+		turn.terminal.busy = busy;
+		this.delta(turn, { chatId: turn.chat.id, turnId: turn.turnId, kind: "terminal", busy });
+		if (!busy) setTimeout(() => void this.drain(turn.chat.id), 0);
 	}
 
 	/** Ends the chat's terminal session: the CLI is hung up on. A session the API lost track of (the runner never came back) just ends here. */
@@ -1539,7 +1608,20 @@ export class ChatEngine {
 		return true;
 	}
 
-	/** Stops the running turn. Returns false when there was none. */
+	/**
+	 * Stop, as the chat's Stop button means it: a terminal session that takes turns has its CLI interrupted and goes on
+	 * (End ends it); anything else is cancelled.
+	 */
+	stop(chatId: string): boolean {
+		const turn = this.live.get(chatId);
+		if (!this.takesTurns(turn)) return this.cancel(chatId);
+		if (!turn.terminal.busy) return false;
+		turn.stream.write({ type: "interrupt" });
+		this.setBusy(turn, false);
+		return true;
+	}
+
+	/** Stops the running turn (a terminal session ends). Returns false when there was none. */
 	cancel(chatId: string): boolean {
 		const turn = this.live.get(chatId);
 		if (!turn || turn.finished) return false;
@@ -1662,7 +1744,9 @@ export class ChatEngine {
 	}
 
 	private async drain(chatId: string): Promise<void> {
-		if (this.isRunning(chatId)) return;
+		// A terminal session that takes turns runs the queue's next message once its CLI is done answering.
+		const session = this.live.get(chatId);
+		if (this.starting.has(chatId) || (session && (!this.takesTurns(session) || session.terminal.busy))) return;
 		this.starting.add(chatId);
 		this.startingIn.set(chatId, null);
 		try {
@@ -1679,6 +1763,9 @@ export class ChatEngine {
 			const [item] = await db.select().from(chatQueue).where(eq(chatQueue.chatId, chatId)).orderBy(asc(chatQueue.createdAt), asc(chatQueue.id)).limit(1);
 			// Waiting for its account's usage to come back: nothing after it runs either, in order.
 			if (!item || item.heldBy) return;
+			// Not a turn the terminal session can take (a spec or an implementation, Yard's own, another project's): the
+			// session ends first, and the message runs headless once it has (`closeTerminal` drains again).
+			if (session && !this.terminalItem(row, item)) return void (await this.endTerminal(row));
 			await db.delete(chatQueue).where(eq(chatQueue.id, item.id));
 			this.publish(row, "chat.queue", { chatId, queue: await this.queue(chatId) });
 			await this.startTurn(row, item);
@@ -1702,6 +1789,8 @@ export class ChatEngine {
 		const [fromCtr] = item.fromContainerId ? await db.select().from(container).where(eq(container.id, item.fromContainerId)) : [];
 		const fromProject = fromCtr ? { containerId: fromCtr.id, slug: fromCtr.slug, title: fromCtr.title, href: await this.deps.containers.href(fromCtr) } : null;
 
+		/** The chat's live terminal session, when it takes this turn. */
+		let session: LiveTurn | null = null;
 		let posted = false;
 		const postUser = async (context: ChatMessageMeta["context"] = []) => {
 			if (posted) return;
@@ -1721,6 +1810,19 @@ export class ChatEngine {
 			turn.agent = await agents.resolve(sender.id, { provider: item.provider ?? undefined, model: item.model ?? undefined, effort: item.effort ?? undefined }, await agents.defaultsFor(ws, ctr));
 			// Out of AI usage: it waits for the account rather than failing (and the runner never sees it).
 			if (await this.holdIfLimited(row, item, usageKey(sender.id, turn.agent))) return;
+			// The chat's terminal session takes the turn: the one that lives (`drain` only gets here with one that can
+			// take it), or one started for it. Another agent, account or model than the live session's ends that one,
+			// and the message starts the next.
+			const live = this.live.get(row.id);
+			session = this.takesTurns(live) ? live : null;
+			if (session && (session.agent?.provider !== turn.agent.provider || session.agent?.accountId !== turn.agent.accountId || (session.agent?.model ?? null) !== (turn.agent.model ?? null))) {
+				await db.insert(chatQueue).values(item);
+				this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
+				session = null;
+				await this.endTerminal(row);
+				return;
+			}
+			const viaTerminal = !!session || this.startsTerminal(row, item, turn.agent, ws.runnerId);
 
 			// What the agent is told about: repositories, the selected blocks, the spec, and the conversation so far.
 			let repos: PromptRepo[];
@@ -1925,7 +2027,8 @@ export class ChatEngine {
 				...(chosen ? { unselected } : {}),
 				// A project's attached files are told with every turn, like its linked blocks: one attached while the agent worked reaches it at its next step.
 				attachments: ctr ? [...new Set([...(await attachmentPaths(db, ctr.id)), ...item.attachments])] : item.attachments,
-				history,
+				// A live terminal session has the conversation already.
+				history: session ? [] : history,
 				...(madeProjects.length ? { madeProjects: madeProjects.map(({ id, slug, title, status }) => ({ id, slug, title, status })) } : {}),
 				sender: item.resumesTurnId ? "Yard" : sender.name,
 				// The composer's prototype mode is told with the message, not shown in the chat.
@@ -1942,9 +2045,17 @@ export class ChatEngine {
 			// The work it picks up is done with: ended and stopped entries go; anything still running stays followed.
 			if (item.resumesTurnId && item.text) await this.setBackground(row, runningBackground(row.background));
 
+			// What the session's agent said since its last prompt (an answer that was interrupted) is its message, before this one.
+			if (session) {
+				const live = session;
+				live.events = (live.events ?? Promise.resolve()).then(() => this.postTerminalReply(live)).catch((err) => console.error(JSON.stringify({ tag: "chat_terminal_event_failed", chatId: row.id, error: String(err) })));
+				await live.events;
+			}
 			await postUser(context.refs);
 			// The model asked for is not one this account's CLI offers: its default runs instead, and the chat says so.
 			if (turn.agent.droppedModel) await this.post(row, { role: "system", text: `${turn.agent.droppedModel} is not offered to this ${turn.agent.provider === "codex" ? "Codex" : "agent"} account, so this turn runs on its default model. Pick another model to change it.` }).catch(() => {});
+			if (viaTerminal) return this.typePrompt(session ?? (await this.startSession(row, sender, turn.agent, ws, ctr, TURN_TERMINAL_SIZE, true)), prompt);
+
 			this.live.set(row.id, turn);
 			await this.setStatus(row, "running");
 
@@ -1963,6 +2074,12 @@ export class ChatEngine {
 			if (turn.cancelled) stream.write({ type: "cancel" });
 		} catch (err) {
 			await postUser();
+			// The live terminal session goes on: only this message failed.
+			if (session && this.live.get(row.id) === session) {
+				if (!(err instanceof RequestError)) console.error(JSON.stringify({ tag: "terminal_turn_failed", chatId: row.id, error: String(err) }));
+				await this.post(row, { role: "system", text: `The message could not go to the agent: ${err instanceof Error ? err.message : String(err)}`, meta: { mode: item.mode } }).catch(() => {});
+				return;
+			}
 			const code = (err as { code?: string }).code;
 			turn.error = { message: err instanceof Error ? err.message : "The agent could not be started.", auth: code === "agent_not_connected" };
 			// The runner went away before the turn got going ("The runner disconnected."): carried on as a cut-off turn is.
@@ -2148,10 +2265,13 @@ export class ChatEngine {
 				if (!turn.terminal) return;
 				await this.postTerminalReply(turn);
 				await this.post(turn.chat, { role: "user", userId: turn.userId, text: event.text, meta: { mode: turn.mode, via: "terminal" } });
+				this.setBusy(turn, true);
 				return;
 			case "turn_end":
 				// The agent finished answering in the terminal: its reply is posted, and the session goes on.
-				if (turn.terminal) await this.postTerminalReply(turn);
+				if (!turn.terminal) return;
+				await this.postTerminalReply(turn);
+				this.setBusy(turn, false);
 				return;
 			default:
 				return;

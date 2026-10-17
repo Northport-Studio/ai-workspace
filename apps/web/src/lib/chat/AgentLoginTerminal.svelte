@@ -28,7 +28,7 @@
 		</div>
 		{#if agents.terminalOpen}
 			<div class="flex h-[320px] min-h-0 flex-col overflow-hidden rounded-panel border border-line max-sm:h-[260px]">
-				<Terminal workspaceId="ws_agentlogin" container={null} terminalId={agents.loginTerminal} active relayOnly />
+				<Terminal workspaceId="ws_agentlogin" container={null} terminalId={agents.loginTerminal} active relayOnly agent />
 			</div>
 		{/if}
 	</div>

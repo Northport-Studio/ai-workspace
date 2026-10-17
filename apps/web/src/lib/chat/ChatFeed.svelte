@@ -545,7 +545,7 @@
 					{/if}
 					{#if live.activity.length > 0}
 						<div data-chat-activity="live"><ChatActivity steps={mainSteps(live.activity, live.subagents)} running open={!!expanded.live} ontoggle={() => toggle("live")} onopen={openSubagent} /></div>
-					{:else if !live.text && live.queuedPosition === null && !chat.inTerminal}
+					{:else if !live.text && live.queuedPosition === null && (!chat.inTerminal || chat.terminalBusy)}
 						<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner size={10} />{chat.stopping ? "Stopping…" : "Working…"}</div>
 					{/if}
 				</div>

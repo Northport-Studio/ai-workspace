@@ -184,6 +184,26 @@ from 0.35.0 keep sessions; older ones are never sent `resume`.
 
 ### The agent in a terminal
 
+**Turns run in the session.** On runners from 0.36.0, a queued message of
+the chat's owner in their own chat (`mode: chat`, not a block's or an
+investigation's chat, not Yard's resume or another project's or chat's
+message) on an agent `CHAT_TERMINAL_AGENTS` names (default `claude,codex`)
+runs in the chat's terminal session (`ChatEngine.startTurn`): the session
+is started for it when none lives (status `terminal`, `live.terminal.busy`
+from the start), else the built prompt is typed into the live one, without
+the history, once its CLI has finished answering (`busy` false after
+`turn_end`; `drain` waits for it). Another agent, account or model ends the
+session and the message starts the next one; any other queued item ends the
+session first and runs headless. `POST /v1/chats/{id}/cancel` on such a
+session sends `interrupt` (Esc) and the session goes on (`ChatEngine.stop`);
+`cancel` (workspace pause, close) still ends it. An idle session is not
+"running" for `isRunning`/`busy` (merges, pushes, starting work), and
+closing or clearing the chat ends it. The runner types messages only once
+the CLI is up (output quiet for 700 ms), matches the prompt the transcript
+records by whitespace-free text or, for a long one, its first 300
+characters, and on each attach changes the PTY's size by a row and back so
+the TUI repaints for the viewer.
+
 `POST /v1/chats/{id}/terminal` (owner only, refused for API keys) opens the
 chat's agent as its interactive CLI (`adapter.interactiveArgv`: `claude
 --resume <id>`, `codex resume <id>`; Cursor has none) on a `PtySession` in

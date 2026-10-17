@@ -1,0 +1,9 @@
+/*
+ * The terminal's symbol fallback, "Yard Terminal Symbols": box drawing, blocks, shapes, arrows and the technical
+ * symbols agent TUIs draw with (╭─╮ ▐▛█▜▌ ⏺ ⎿ ✻), which the UI's monospace face lacks. Subsets of DejaVu Sans Mono (free
+ * licence) and, for what it lacks, Noto Sans Symbols 2 and Noto Sans Symbols (SIL OFL 1.1); disjoint ranges, so a
+ * browser fetches a file only once a terminal shows one of its characters. Licences: static/fonts/terminal-symbols-LICENSE.txt.
+ */
+@font-face { font-family: "Yard Terminal Symbols"; src: url("/fonts/terminal-symbols-dejavu.woff2") format("woff2"); unicode-range: U+00B7, U+2022, U+2026, U+2190-21FF, U+2300-2306, U+2308-2315, U+2318-2319, U+231C-2321, U+2325-2328, U+232B, U+2335-237A, U+237D, U+2380-2383, U+2388-238B, U+2395, U+239B-23AE, U+23CE-23CF, U+2500-262F, U+2638-268B, U+2690-269C, U+26A0-26A1, U+26B0-26B1, U+2701-2704, U+2706-2709, U+270C-2727, U+2729-274B, U+274D, U+274F-2752, U+2756, U+2758-275E, U+2761-2775, U+2794, U+2798-27AF, U+27B1-27BE; font-display: swap; }
+@font-face { font-family: "Yard Terminal Symbols"; src: url("/fonts/terminal-symbols-symbols2.woff2") format("woff2"); unicode-range: U+2316, U+231A-231B, U+2324, U+237B, U+237E-237F, U+2394, U+23E9-23EA, U+23ED-23EF, U+23F1-23FF, U+2630-2637, U+268C-268F, U+269E-269F, U+26AA-26AC, U+26BD-26CD, U+26CF-26E1, U+2700, U+270B, U+2753, U+2757, U+275F-2760, U+2800-28FF; font-display: swap; }
+@font-face { font-family: "Yard Terminal Symbols"; src: url("/fonts/terminal-symbols-symbols.woff2") format("woff2"); unicode-range: U+2307, U+2317, U+2322-2323, U+2329-232A, U+232C-2334, U+237C, U+2384-2387, U+238C-2393, U+2396-239A, U+23AF, U+23BE-23CD, U+23D0-23DB, U+23E2-23E8, U+269D, U+26A2-26A9, U+26AD-26AF, U+26B2-26BC, U+26CE, U+26E2-26FF, U+2776-2793; font-display: swap; }
