@@ -17,6 +17,9 @@
 
 	let { current, hrefOf, counts = {}, phone = false }: Props = $props();
 
+	/** A phone: the tabs scroll sideways and fade out at the right edge. */
+	const SCROLLER = "overflow-x-auto px-2 [mask-image:linear-gradient(90deg,var(--bg)_85%,transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"; // tokens-allow: a mask that fades the scrolling tabs, not a surface
+
 	let nav = $state<HTMLElement | null>(null);
 	$effect(() => {
 		void current;
@@ -31,7 +34,7 @@
 	aria-label="Project"
 	class={[
 		"sticky top-0 z-10 flex flex-none gap-0.5 border-b border-line bg-bg",
-		phone ? "overflow-x-auto px-2 [mask-image:linear-gradient(90deg,var(--bg)_85%,transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : "px-6",
+		phone ? SCROLLER : "px-6",
 	]}
 	data-project-tabs
 >
