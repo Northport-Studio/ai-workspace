@@ -4,7 +4,7 @@ import { boardOfTab, pinnedElsewhere, resolveMirrors, sheetPlace } from "./sheet
 import { addBlock, Block, boardHasDocs, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerArchive, ContainerOutputs, ContainerReport, ContainerStatus, ContainerStatusEvent, FileConflict, MergeOutputsResult, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
-import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, titleFromMarkdown } from "@yard/shared/doc";
+import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, sameMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import { byTab, projectLinks } from "./chat/context.ts";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -368,7 +368,7 @@ export class Containers {
 
 	// ---- creating ----------------------------------------------------------------------
 
-	async create(ws: WorkspaceRow, creator: UserRef, body: z.infer<typeof CreateContainerBody>): Promise<ContainerRow> {
+	async create(ws: WorkspaceRow, creator: UserRef, body: z.infer<typeof CreateContainerBody>, opts: { /** spec.md starts as the instructions, the draft people see before the project starts (`yard project create`). */ instructionsAsSpec?: boolean } = {}): Promise<ContainerRow> {
 		const { db, rooms, chats, agents } = this.deps;
 		const runnerId = this.runnerOf(ws);
 		const start = body.start !== false;
@@ -517,7 +517,7 @@ export class Containers {
 		if (body.fromChat) await chats.specCreated(ws.id, body.fromChat, row!.id).catch((err) => console.error(JSON.stringify({ tag: "spec_created_mark_failed", error: String(err) })));
 		// Messages sent while it is set up wait for its worktrees: the first turn always has them.
 		chats.holdForSetup(saved.id);
-		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources, elsewhere, excludedPins: body.excludedPins, start, spec: spec?.markdown, naming: { context: named, keepTitle: !!body.title || !!spec?.title } });
+		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources, elsewhere, excludedPins: body.excludedPins, start, spec: spec?.markdown ?? (opts.instructionsAsSpec ? instructions : undefined), naming: { context: named, keepTitle: !!body.title || !!spec?.title } });
 		return saved;
 	}
 
@@ -754,6 +754,8 @@ export class Containers {
 		if (!row?.unstarted || row.status === "creating" || row.closedAt || !row.createdBy) return;
 		const spec = await rooms.read(docIds.container(workspaceId, slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
 		if (!spec.trim()) return;
+		// spec.md still as it was seeded from the instructions (`yard project create`): an edit elsewhere on the canvas starts nothing.
+		if (sameMarkdown(spec, row.instructions)) return;
 		const [creator] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, row.createdBy));
 		if (!creator) return;
 		if (row.flow === "direct") {

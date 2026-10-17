@@ -605,6 +605,12 @@ export function nodeToMarkdown(node: PmNode): string {
 	return out ? `${out}\n` : "";
 }
 
+/** Whether two Markdown texts say the same once read: what a spec seeded from a text reads back as after the editor held it. */
+export function sameMarkdown(a: string, b: string): boolean {
+	const read = (text: string) => nodeToMarkdown(markdownToNode(text)).trim();
+	return read(a) === read(b);
+}
+
 /** The document a collaborative fragment (a note or a spec) holds right now. A fragment nothing was written to yet reads as an empty document. */
 export function fragmentToNode(fragment: Y.XmlFragment): PmNode {
 	const node = yXmlFragmentToProseMirrorRootNode(fragment, docSchema);

@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex or Cursor with your own account, pick a 
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-10-15
+updated: 2026-10-17
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -228,8 +228,10 @@ pull request was merged, it creates the follow-up project itself with
 [`yard project create`](../reference/cli.md#inside-a-yard-box) instead of
 offering a card, and says what it created. The new project starts from the
 default branch as it is on GitHub, keeps the project's repositories and
-linked blocks, and has the agent's instructions as its spec draft. It is not
-started: its agent writes the spec once you open it and send a message.
+linked blocks, and its spec.md already holds the agent's instructions, so you
+see them on its spec page as soon as it is created. It is not started: its
+agent turns that draft into a full spec once you open it and send a message
+or edit spec.md.
 
 To hand work to another open project, or coordinate work that overlaps, a
 project's agent writes to that project's agent itself with

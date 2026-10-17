@@ -155,7 +155,8 @@ export class BoxCli {
 				}
 				const choice = caller ? { ...(caller.provider ? { provider: caller.provider } : {}), ...(caller.model ? { model: caller.model } : {}), ...(caller.effort ? { effort: caller.effort } : {}) } : {};
 				const body = CreateContainerBody.parse({ title: request.title, instructions: request.instructions, start: false, flow: "spec", repos, blockIds: request.blockIds ?? caller?.links ?? [], attachments: request.attachments ?? [], ...choice });
-				const made = await containers.create(ws, me, body);
+				// Its instructions are its spec draft from the start: people see them on its spec page before anyone starts it.
+				const made = await containers.create(ws, me, body, { instructionsAsSpec: true });
 				await this.deps.limiter.record(capKey);
 				const dto = await containers.toDto(made);
 				const href = await containers.href(made);

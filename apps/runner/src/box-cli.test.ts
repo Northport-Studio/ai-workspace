@@ -274,6 +274,15 @@ describe("the yard command in a box", () => {
 		expect(existsSync(join(checkout, "EXPORT.md"))).toBe(true);
 		expect(existsSync(join(checkout, "WIP.md"))).toBe(false);
 
+		// Its instructions are its spec draft right away, and an edit elsewhere on its canvas does not start it.
+		expect(readFileSync(join(home, slug!, "spec.md"), "utf8").trim()).toBe("Export the selection as CSV too.\n\n- [ ] CSV download");
+		const rooms = stack.api.deps.rooms;
+		const doc = docIds.container(wsA, slug!);
+		expect((await rooms.read(doc, runner.runnerId, (d) => fragmentToMarkdown(d.getXmlFragment("spec")))).trim()).toBe("Export the selection as CSV too.\n\n- [ ] CSV download");
+		await rooms.edit(doc, runner.runnerId, (d) => void d.getMap("touched").set("at", Date.now()));
+		await Bun.sleep(6_000);
+		expect(await container(made.id)).toMatchObject({ unstarted: true, agentState: "idle" });
+
 		// The calling project's chat links to it.
 		const chat = await alex.json<{ messages: { role: string; text: string; followUp?: { slug: string; href: string } }[] }>(`/v1/chats/${done.chatId}`);
 		expect(chat.messages.find((m) => m.followUp)).toMatchObject({ role: "system", followUp: { slug, href: expect.stringContaining(`/c/${slug}`) } });
