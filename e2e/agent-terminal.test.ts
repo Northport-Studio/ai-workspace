@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until, type Who } from "./harness.ts";
-import { journey } from "./helpers.ts";
+import { journey, keepShot } from "./helpers.ts";
 
 /**
  * A chat's agent in a terminal ("Open in terminal"): its own CLI on a PTY in the box, shown as a tab of the bottom
@@ -67,6 +67,7 @@ describe("the chat's agent in a terminal", () => {
 			await send(alex, "@@say Before the terminal.");
 			await alex.waitForSelector(`${SIDEBAR} [data-chat-message='agent']`, T);
 			await status(alex, "idle");
+			await keepShot(alex, "agent-terminal-button");
 
 			// Open in terminal: the bottom panel shows the agent's tab, and the chat says it is live there.
 			await alex.locator(`${SIDEBAR} [data-chat-open-terminal] button`).click();
@@ -143,6 +144,25 @@ describe("the chat's agent in a terminal", () => {
 			expect((await chatOf("alex")).messages.some((m) => m.role === "agent" && m.text.includes("Too late."))).toBe(false);
 		}),
 		90_000,
+	);
+
+	test(
+		"the chat pinned to a project page offers it too",
+		journey("agent-terminal-pinned", pages, async () => {
+			// The project page has its chat as a column beside it: Open in terminal is in its head, as in the floating chat.
+			const project = await e2e.open("alex", "/:org/w/:workspace/c/:container", { width: 1440, height: 900 });
+			const pinned = project.locator("[data-chat-pinned] [data-sidebar='right'] [data-chat-open-terminal] button");
+			await pinned.waitFor(T);
+			await pinned.click();
+			await project.waitForSelector(`${AGENT_TAB} [role='tab'][aria-selected='true']`, T);
+			await project.waitForSelector("[data-chat-pinned] [data-sidebar='right'][data-chat-status='terminal'] [data-chat-terminal-banner]", T);
+			await until("the CLI's prompt", () => terminalText(project), (t) => t.includes("fake-agent (session"));
+			await keepShot(project, "agent-terminal-pinned");
+			await project.locator("[data-chat-pinned] [data-chat-terminal-end] button").click();
+			await project.waitForSelector("[data-chat-pinned] [data-sidebar='right'][data-chat-status='idle']", T);
+			await project.context().close();
+		}),
+		120_000,
 	);
 
 	test(

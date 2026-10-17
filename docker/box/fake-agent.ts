@@ -186,6 +186,7 @@ async function interactiveSession(): Promise<never> {
 			if (data.startsWith("\x1b[201~")) {
 				pasting = false;
 				data = data.slice(6);
+				out(`[Pasted text +${line.split("\n").length} lines]`);
 				continue;
 			}
 			const c = data[0]!;
@@ -215,7 +216,8 @@ async function interactiveSession(): Promise<never> {
 				continue;
 			}
 			line += c === "\r" ? "\n" : c;
-			out(c === "\r" ? "\n" : c);
+			// A paste shows as one line, as Claude Code shows it, once it is complete.
+			if (!pasting) out(c === "\r" ? "\n" : c);
 		}
 	}
 	await busy;

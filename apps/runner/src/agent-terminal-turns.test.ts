@@ -100,7 +100,7 @@ test("a chat's turns run in its terminal session; opening it attaches to that se
 
 	// Stop while it answers interrupts the CLI: the answer is cut short, the session goes on and takes the next message.
 	await say(alex, chat.id, "@@sleep 20000\n@@say Late.");
-	await until(async () => (await chatOf(alex, chat.id)).live?.terminal?.busy === true && view.output.includes("@@sleep"), 10_000, "the long answer");
+	await until(async () => (await chatOf(alex, chat.id)).live?.terminal?.busy === true && view.output.split("[Pasted text").length > 4, 10_000, "the long answer");
 	await new Promise((r) => setTimeout(r, 300));
 	expect((await alex.json<{ stopped: boolean }>(`/v1/chats/${chat.id}/cancel`, { json: {} })).stopped).toBe(true);
 	await until(() => view.output.includes("(interrupted)"), 5_000, "the CLI interrupted");
