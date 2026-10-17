@@ -40,7 +40,7 @@
 			<!-- Cleaned up when the container was done; starting the container again checks it out from the remote. -->
 			<GitCard repo={repo.fullName} branch={`${repo.branch}, checkout removed`} additions={repo.additions} deletions={repo.deletions} readonly actionLabel={repo.pr?.state === "merged" ? "Merged" : "Done"} onaction={() => {}} />
 		{:else if repo.mode === "worktree"}
-			<WorktreeCard {workspaceId} {container} {repo} {readOnly} {toast} resolving={resolving === repo.slug} {onresolve} />
+			<WorktreeCard {workspaceId} {container} {repo} {readOnly} {toast} resolving={resolving === repo.slug} {onresolve} {compact} />
 		{:else}
 			<GitCard
 				repo={repo.fullName}

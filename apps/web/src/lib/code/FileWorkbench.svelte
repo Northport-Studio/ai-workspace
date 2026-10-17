@@ -83,7 +83,7 @@
 	const NARROW = 560;
 	let width = $state(0);
 	let treeOpen = $state(false);
-	const narrow = $derived(width > 0 && width < NARROW);
+	const narrow = $derived(compact || (width > 0 && width < NARROW));
 	// The narrow bar has room for the state only.
 	const note = $derived.by(() => {
 		const text = narrow ? saveState : [KIND[root.scope], saveState].filter(Boolean).join(", ");
@@ -287,7 +287,7 @@
 					<FilePathBar path={shownPath} {note} dirty={bench.dirty}>
 						{#snippet actions()}
 							{#if narrow}
-								<button type="button" class="h-8 flex-none rounded-control border border-line-strong bg-surface px-[12px] font-sans text-small font-medium text-fg hover:bg-surface-hover" aria-expanded={treeOpen} onclick={() => (treeOpen = !treeOpen)}>Files</button>
+								<button type="button" class="h-8 flex-none rounded-control border border-line-strong bg-surface px-[12px] max-sm:h-11 font-sans text-small font-medium text-fg hover:bg-surface-hover" aria-expanded={treeOpen} onclick={() => (treeOpen = !treeOpen)}>Files</button>
 							{/if}
 							{#if bench.loading}<Spinner size={10} />{/if}
 							{#if markdown}
