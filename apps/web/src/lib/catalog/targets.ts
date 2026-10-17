@@ -1256,7 +1256,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ waitFor: "[data-project-section='context'] [data-context-block]" },
 			{ click: "[data-project-section='context'] [data-context-block]:has([data-project-row-kind]:text-is('Note')) [data-project-row-open] >> nth=0" },
 			{ fill: ["[data-expand-pane] .paper-doc[contenteditable='true']", "Bulk select in the asset library, v2"] },
-			{ press: "Escape" },
+			{ click: "[data-spec-opened] [aria-label='Close the spec']" },
 		],
 	},
 	// The end of a project's flow. Each of these starts its own project without a repository from the whole canvas, lets the
@@ -1692,6 +1692,38 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "container-tab-overview-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container", waitFor: "[data-project-tabs] [data-project-tab='overview'][aria-current='page']", needsStack: true, as: "alex" },
 	{ id: "container-tab-changes-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-git-view] [data-worktree] [data-git-pickers] button", needsStack: true, as: "alex" },
 	{ id: "container-tab-files", path: "/:org/w/:workspace/c/:container?tab=files", waitFor: "[data-project-panel='files'] [data-file-workbench]", needsStack: true, as: "alex" },
+	// Unticks a met criterion in the opened spec (the demo's agent meets them all), then skips it from the Plan tab.
+	{
+		id: "container-skip-criterion",
+		path: "/:org/w/:workspace/c/:container?tab=plan&open=spec",
+		waitFor: "[data-skip-criterion] textarea",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-spec-opened] ul[data-type='taskList'] li[data-checked='true'] input[type='checkbox']" },
+			{ click: "[data-spec-opened] ul[data-type='taskList'] li[data-checked='true'] input[type='checkbox'] >> nth=0" },
+			{ click: "[data-spec-opened] [aria-label='Close the spec']" },
+			{ clickIfVisible: "[data-plan-switch] button:has-text('Criteria')" },
+			{ waitFor: "[data-plan-tab] [data-criterion-menu] button" },
+			{ click: "[data-plan-tab] [data-criterion-menu] button >> nth=0" },
+			{ click: "[role='menuitem'] >> text=Skip criterion…" },
+			{ fill: ["[data-skip-criterion] textarea", "Touch comes in a later release"] },
+		],
+	},
+	{
+		id: "container-criterion-skipped",
+		path: "/:org/w/:workspace/c/:container?tab=plan",
+		waitFor: "[data-plan-tab] [data-criterion='skipped'] [data-criterion-restore]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ clickIfVisible: "[data-plan-switch] button:has-text('Criteria')" },
+			{ waitFor: "[data-plan-tab] [data-criterion-menu] button" },
+			{ click: "[data-plan-tab] [data-criterion-menu] button >> nth=0" },
+			{ click: "[role='menuitem'] >> text=Skip criterion…" },
+			{ click: "[data-skip-criterion] button:text-is('Skip criterion')" },
+		],
+	},
 	{ id: "container-tab-plan-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container?tab=plan", waitFor: "[data-plan-tab] [data-plan-switch]", needsStack: true, as: "alex" },
 ];
 

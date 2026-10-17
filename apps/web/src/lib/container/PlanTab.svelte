@@ -171,16 +171,21 @@
 </div>
 
 {#if menu}
-	{@const target = menu}
-	<Menu anchor={target.anchor} placement="bottom-end" width={200} label="Criterion" onclose={() => (menu = null)}>
-		<MenuItem onselect={() => ((asking = target), (menu = null))}>Skip criterion…</MenuItem>
+	<Menu anchor={menu?.anchor ?? null} placement="bottom-end" width={200} label="Criterion" onclose={() => (menu = null)}>
+		<MenuItem
+			onselect={() => {
+				const picked = menu;
+				menu = null;
+				asking = picked;
+			}}>Skip criterion…</MenuItem
+		>
 	</Menu>
 {/if}
 
 {#snippet skipForm()}
 	{#if asking}
 		<div class="flex flex-col gap-3" data-skip-criterion>
-			<p class="m-0 text-body text-fg [overflow-wrap:anywhere]">“{asking.text}”</p>
+			<p class="m-0 text-body text-fg [overflow-wrap:anywhere]">“{asking?.text}”</p>
 			<p class="m-0 text-small text-fg-muted">{EXPLAIN}</p>
 			<TextArea value={reason} label="Why (optional)" placeholder="Why (optional), e.g. it comes in a later release" rows={2} oninput={(value) => (reason = value)} />
 			<div class={["flex gap-2", phone ? "flex-col-reverse" : "justify-end"]}>
@@ -195,7 +200,7 @@
 	{#if phone}
 		<Sheet title="Skip this criterion?" placement="bottom" onclose={cancelSkip}>{@render skipForm()}</Sheet>
 	{:else}
-		<Popover anchor={asking.anchor} placement="bottom-end" width={340} label="Skip this criterion?" onclose={cancelSkip}>
+		<Popover anchor={asking?.anchor ?? null} placement="bottom-end" width={340} label="Skip this criterion?" onclose={cancelSkip}>
 			<h3 class="m-0 mb-2 text-body font-bold">Skip this criterion?</h3>
 			{@render skipForm()}
 		</Popover>
