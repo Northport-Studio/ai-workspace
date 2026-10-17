@@ -219,6 +219,13 @@
 		if (to) untrack(() => void goto(`${to.open ? projectPageHref(base, slug, { open: to.open }) : hrefFor(to.tab)}${page.url.hash}`, { replace: true }));
 	});
 
+	// The review digest lives on the Changes tab: an address that asks for it (`?review=…`) on another tab goes there.
+	$effect(() => {
+		const wanted = page.url.searchParams.get("review");
+		if (!wanted || !started || tab === "changes") return;
+		untrack(() => void goto(`${hrefFor("changes")}&review=${encodeURIComponent(wanted)}`, { replace: true }));
+	});
+
 	// ── Sections ────────────────────────────────────────────────────────
 	let folded = $state.raw<ReadonlySet<ProjectSectionId>>(new Set());
 	// ── Linked: what the project was started with ─────────────────────
