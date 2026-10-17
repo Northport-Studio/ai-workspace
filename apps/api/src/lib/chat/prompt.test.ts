@@ -350,6 +350,17 @@ describe("prompts", () => {
 		expect(buildPrompt({ ...base, container: { ...container, instructions: "Fix it." }, mode: "spec-draft", context, history: [], message: "" })).toContain("<instructions>\nFix it.\n</instructions>");
 	});
 
+	test("spec.md seeded from the instructions (yard project create) is one draft; once changed, the instructions come along again", () => {
+		const instructions = "Export the selection as CSV too.\n\n* [ ] CSV download";
+		const container = { slug: "export", title: "Export", status: "draft" as const, instructions, spec: "Export the selection as CSV too.\n\n- [ ] CSV download\n" };
+		const seeded = buildPrompt({ ...base, container, mode: "spec-draft", context: none, history: [], message: "" });
+		expect(seeded).not.toContain("<instructions>");
+		expect(seeded).toContain("spec.md holds the instructions this project was created with");
+		const edited = buildPrompt({ ...base, container: { ...container, spec: `${container.spec}- [ ] Excel too\n` }, mode: "spec-draft", context: none, history: [], message: "" });
+		expect(edited).toContain(`<instructions>\n${instructions}\n</instructions>`);
+		expect(edited).toContain("spec.md already has a start, written by hand");
+	});
+
 	test("workspace turns propose apps as cards; project turns no longer save them with config set by default", () => {
 		const workspace = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "Set up apps for this workspace." });
 		expect(workspace).toContain("# Setting up apps");

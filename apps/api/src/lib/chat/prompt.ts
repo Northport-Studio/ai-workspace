@@ -1,6 +1,7 @@
 import { escapeSections, untrustedBlock } from "@yard/shared";
 import { COMPACT_PROMPT } from "@yard/shared/chat";
 import type { TestRun } from "@yard/shared/contract";
+import { sameMarkdown } from "@yard/shared/doc";
 import { failureLine, testRunLine } from "@yard/shared/tests";
 import type { BuiltContext, DefaultContext } from "./context.ts";
 
@@ -1221,11 +1222,13 @@ Do not change any code yet. When spec.md is written, say so in one or two senten
 
 ${QUESTIONS}`);
 		const draft = input.container!.spec.trim();
-		const told = input.container!.instructions.trim();
+		// spec.md seeded from the instructions and not changed since (`yard project create`): one draft, not the same text twice.
+		const seeded = !!draft && sameMarkdown(draft, input.container!.instructions);
+		const told = seeded ? "" : input.container!.instructions.trim();
 		// A spec written on a canvas comes with no instructions: the draft itself is the task.
 		if (told || !draft) parts.push(instructionsOf(input.container!.instructions));
 		// Someone started spec.md by hand (a spec block on a canvas, or a project created without starting): it is the draft to build on.
-		if (draft) parts.push(`${told ? "spec.md already has a start, written by hand. Build on it: keep what it says unless the code proves it wrong." : "spec.md already holds a draft, written by hand: it is the task. Complete it: keep what it says unless the code proves it wrong, add the plan (grounded in the code) and the acceptance criteria that are missing."}\n\n<spec>\n${draft}\n</spec>`);
+		if (draft) parts.push(`${told ? "spec.md already has a start, written by hand. Build on it: keep what it says unless the code proves it wrong." : seeded ? "spec.md holds the instructions this project was created with, as its draft: they are the task. Rewrite it into the structure above: keep what they ask for unless the code proves it wrong, add the plan (grounded in the code) and the acceptance criteria that are missing." : "spec.md already holds a draft, written by hand: it is the task. Complete it: keep what it says unless the code proves it wrong, add the plan (grounded in the code) and the acceptance criteria that are missing."}\n\n<spec>\n${draft}\n</spec>`);
 		if (context) parts.push(context);
 		if (history) parts.push(history);
 		if (input.message.trim() && input.message.trim() !== input.container!.instructions.trim()) parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
