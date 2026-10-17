@@ -141,6 +141,29 @@ test("a chat's turns run in its terminal session; opening it attaches to that se
 	await until(() => !runner.test.runner.ptys.get(`agent-${chat.id}`), 15_000, "the session to end with its chat");
 }, 120_000);
 
+test("a turn the session cannot take ends the session first and runs headless, on the same chat", async () => {
+	const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { json: {} });
+	await say(alex, chat.id, "@@say In the terminal.");
+	await answered(alex, chat.id);
+	const before = turns().length;
+
+	// A message another chat's agent sends (`yard chat message`) is not a turn of the session: it ends the session, then
+	// runs as a headless turn. Specs, implementations and Yard's own resumes go the same way.
+	const engine = stack.api.deps.chats;
+	const other = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { json: {} });
+	const row = (await engine.byId(chat.id))!;
+	await engine.send(row, { id: alex.id, name: "Alex K" } as never, { text: "@@say Headless now.", fromChat: await engine.describe((await engine.byId(other.id))!) });
+	await until(async () => turns().length > before, 20_000, "the headless turn");
+	await until(async () => {
+		const c = await chatOf(alex, chat.id);
+		return c.status === "idle" && c.queue.length === 0 && c.messages.some((m) => m.role === "agent" && m.text === "Headless now.");
+	}, 20_000, "its answer");
+	const state = await chatOf(alex, chat.id);
+	expect(state.messages.some((m) => m.role === "system" && m.text.startsWith("Terminal session ended"))).toBe(true);
+	expect(runner.test.runner.ptys.get(`agent-${chat.id}`)).toBeUndefined();
+	expect(turns().at(-1)!.params.chatId).toBe(chat.id);
+}, 60_000);
+
 test("a prompt the transcript records is matched with the one typed in, whitespace aside and a long one by its start", () => {
 	expect(sameTyped("hello world", "hello world")).toBe(true);
 	expect(sameTyped("hello world", "hello")).toBe(false);
