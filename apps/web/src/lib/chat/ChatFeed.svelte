@@ -217,10 +217,17 @@
 		const held = new Set(backgroundRows.flatMap((row) => row.ports ?? []));
 		return previews.ports.filter((p) => !held.has(p.port)).map((p) => ({ port: p.port, command: p.command }));
 	});
-	/** Test runs of this chat's turns that are no background process of it: those of the agent's own turn, and those that ended. */
+	/** When the agent last replied: a test run that ended before it is in that reply, and leaves the feed. */
+	const lastReplyAt = $derived(Date.parse(chat.messages.findLast((m) => m.role === "agent")?.createdAt ?? "") || 0);
+	/**
+	 * Test runs of this chat's turns that are no background process of it: those of the agent's own turn while they go,
+	 * and those that ended until the agent replied after them (it reports their result; the list would otherwise stay
+	 * under the last reply for good, over the feed).
+	 */
 	const testRows = $derived(
 		runs
 			.filter((run) => run.chatId === chat.id && !chat.background.some((p) => p.id === run.processId))
+			.filter((run) => run.state === "running" || Date.parse(run.endedAt ?? run.startedAt) > lastReplyAt)
 			.map((run): BackgroundRow => ({ id: `test:${run.id}`, command: run.command, state: run.state === "running" ? "running" : run.state === "stopped" ? "stopped" : "exited", startedAt: run.startedAt, ...(run.endedAt ? { endedAt: run.endedAt } : {}), test: run, stoppable: false })),
 	);
 	const testsRunning = $derived(testRows.filter((row) => row.state === "running").length);
@@ -476,7 +483,7 @@
 			{/if}
 
 			{#if testRows.length > 0}
-				<!-- Test runs of the agent's own turn while they go, and the last ones that ended: each keeps its result. -->
+				<!-- Test runs of the agent's own turn while they go, and those that ended since its last reply: each keeps its result. -->
 				<div data-chat-tests={testsRunning > 0 ? "running" : "ended"}>
 					<BackgroundWorkList processes={testRows} {now} title={testsRunning > 0 ? `Test runs (${testsRunning} running)` : "Test runs"} />
 				</div>
