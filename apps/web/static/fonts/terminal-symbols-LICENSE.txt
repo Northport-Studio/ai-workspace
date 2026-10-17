@@ -1,0 +1,8 @@
+terminal-symbols-dejavu.woff2 is a subset of DejaVu Sans Mono 2.37.
+DejaVu fonts are (c) Bitstream (Bitstream Vera) and in the public domain (DejaVu changes); the Bitstream Vera licence
+permits use, copying, modification and redistribution provided the copyright notice is kept and the fonts are not sold
+on their own. Full text: https://dejavu-fonts.github.io/License.html
+
+terminal-symbols-symbols2.woff2 and terminal-symbols-symbols.woff2 are subsets of Noto Sans Symbols 2 and Noto Sans
+Symbols, Copyright 2022 The Noto Project Authors (https://github.com/notofonts), licensed under the SIL Open Font
+License, Version 1.1: https://openfontlicense.org

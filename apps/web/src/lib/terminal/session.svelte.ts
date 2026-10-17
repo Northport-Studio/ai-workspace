@@ -36,14 +36,25 @@ function terminalTheme() {
 	};
 }
 
+/** Yard's own fallback for the boxes, blocks and symbols agent TUIs draw (`terminal-symbols.css`). */
+const SYMBOLS = "Yard Terminal Symbols";
+
 /**
- * The terminal's font: the theme's monospace face, then faces that have the symbols agent TUIs draw with (⏺ ⎿ ✻ ✳ ▐▛),
- * which the theme's face lacks, before the generic one. Without them each symbol comes from whatever font the browser
- * finds, at another width, and the text after it shifts.
+ * Loads the symbol fallback before the terminal measures and draws: a face that arrives later leaves what was drawn
+ * with whatever stood in for it. Never waits long, and a failure only leaves the other fallbacks.
+ */
+async function loadSymbols(): Promise<void> {
+	await Promise.race([document.fonts?.load(`14px "${SYMBOLS}"`, "╭▛⏺⎿").catch(() => []), new Promise((resolve) => setTimeout(resolve, 1_500))]);
+}
+
+/**
+ * The terminal's font: the theme's monospace face, then Yard's symbol fallback and faces that have the symbols agent
+ * TUIs draw with (⏺ ⎿ ✻ ✳ ▐▛), which the theme's face lacks, before the generic one. Without them each symbol comes
+ * from whatever font the browser finds, at another width, and the text after it shifts.
  */
 function terminalFont(): string {
 	const theme = themeVar("--font-mono", "monospace").split(",").map((face) => face.trim()).filter((face) => face && face !== "monospace");
-	return [...theme, '"DejaVu Sans Mono"', '"Cascadia Mono"', "Consolas", '"Noto Sans Mono"', '"Noto Sans Symbols 2"', '"Apple Symbols"', '"Segoe UI Symbol"', "monospace"].join(", ");
+	return [...theme, `"${SYMBOLS}"`, '"DejaVu Sans Mono"', '"Cascadia Mono"', "Consolas", '"Noto Sans Mono"', '"Noto Sans Symbols 2"', '"Apple Symbols"', '"Segoe UI Symbol"', "monospace"].join(", ");
 }
 
 /** On a Mac the clipboard keys are ⌘C / ⌘V, and Ctrl+C / Ctrl+V stay the shell's. */
@@ -110,20 +121,22 @@ export class TerminalSession {
 		private readonly terminalId?: () => Promise<string>,
 		/** Always through the API, never straight to the runner (a sign-in's terminal: it is in no workspace). */
 		private readonly relayOnly = false,
+		/** An agent's TUI: rows close up (line height 1) so the box and block characters it draws with the font join. */
+		private readonly agent = false,
 	) {}
 
 	/** Loads xterm, mounts it in `host` and attaches to the shell. */
 	async mount(host: HTMLElement): Promise<void> {
 		this.#host = host;
 		try {
-			const [{ Terminal }, { FitAddon }, { Unicode11Addon }] = await Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit"), import("@xterm/addon-unicode11"), import("@xterm/xterm/css/xterm.css")]);
+			const [{ Terminal }, { FitAddon }, { Unicode11Addon }] = await Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit"), import("@xterm/addon-unicode11"), import("@xterm/xterm/css/xterm.css"), import("./terminal-symbols.css").then(loadSymbols)]);
 			if (this.#disposed) return;
 			const term = new Terminal({
 				fontFamily: terminalFont(),
 				fontSize: 14,
-				// The DOM renderer draws box and block characters with the font: the closer the rows, the fewer the gaps in
-				// the boxes and logos agent TUIs draw.
-				lineHeight: 1.2,
+				// The DOM renderer draws box and block characters with the font: they join across rows only at line height 1,
+				// which an agent's TUI (boxes, logos) needs. A shell gets a little air.
+				lineHeight: this.agent ? 1 : 1.2,
 				cursorBlink: !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
 				scrollback: 10_000,
 				// The Unicode 11 widths (`term.unicode`) are a proposed API.

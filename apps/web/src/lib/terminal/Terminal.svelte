@@ -13,9 +13,11 @@
 		active: boolean;
 		/** Always through the API, never straight to the runner (a sign-in's terminal). */
 		relayOnly?: boolean;
+		/** An agent's CLI (Claude Code, Codex): its TUI draws boxes and logos that need rows without gaps. */
+		agent?: boolean;
 	}
 
-	let { workspaceId, container, terminalId, active, relayOnly = false }: Props = $props();
+	let { workspaceId, container, terminalId, active, relayOnly = false, agent = false }: Props = $props();
 
 	let host = $state<HTMLDivElement>();
 	let session = $state.raw<TerminalSession | null>(null);
@@ -27,7 +29,7 @@
 	$effect(() => {
 		const el = host;
 		if (!el) return;
-		const created = new TerminalSession(workspace, slug, untrack(() => terminalId), untrack(() => relayOnly));
+		const created = new TerminalSession(workspace, slug, untrack(() => terminalId), untrack(() => relayOnly), untrack(() => agent));
 		session = created;
 		untrack(() => void created.mount(el));
 		return () => {

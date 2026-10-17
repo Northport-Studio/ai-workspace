@@ -178,7 +178,7 @@
 			{#key current?.key}
 				{#if current}
 					{@const key = current.key}
-					<Terminal {workspaceId} container={current.agent ? (current.container ?? null) : place} terminalId={() => list.idFor(key)} active />
+					<Terminal {workspaceId} container={current.agent ? (current.container ?? null) : place} terminalId={() => list.idFor(key)} agent={!!current.agent} active />
 				{/if}
 			{/key}
 		{:else}

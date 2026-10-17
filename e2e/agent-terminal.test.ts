@@ -166,6 +166,33 @@ describe("the chat's agent in a terminal", () => {
 	);
 
 	test(
+		"the chat shown in a board's chat column offers it too",
+		journey("agent-terminal-doc-chats", pages, async () => {
+			// A new doc on the board (the sidebar's "New doc").
+			const board = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
+			await board.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
+			await board.reload();
+			await board.locator("[data-sidebar='left']").getByRole("button", { name: "New doc" }).first().click(T);
+			// It is listed under Docs; opening it there shows the doc with the board's chat column.
+			await board.locator("[data-sidebar='left']").getByText("Untitled", { exact: true }).first().click(T);
+			await board.waitForSelector("[data-doc-page] [data-doc-body] .paper-doc", T);
+			await board.locator("[data-composer-text]").first().click();
+			await board.locator("[data-composer-text]").first().fill("@@say On the doc.");
+			await board.locator("[data-composer-send]").first().click();
+			await board.waitForSelector("[data-doc-chats] [data-chat-message='agent']", T);
+			await board.locator("[data-doc-chats] [data-chat-open-terminal] button").click();
+			await board.waitForSelector(`${AGENT_TAB} [role='tab'][aria-selected='true']`, T);
+			await board.waitForSelector("[data-doc-chats] [data-chat-terminal-banner]", T);
+			await until("the CLI's prompt", () => terminalText(board), (t) => t.includes("fake-agent (session"));
+			await keepShot(board, "agent-terminal-doc-chats");
+			await board.locator("[data-doc-chats] [data-chat-terminal-end] button").click();
+			await board.waitForSelector("[data-doc-chats] [data-chat-terminal-banner]", { state: "detached", ...T });
+			await board.context().close();
+		}),
+		120_000,
+	);
+
+	test(
 		"a sign-in opens as a terminal: typing the code into the CLI takes over, and the account is saved",
 		journey("agent-terminal-login", pages, async () => {
 			const page = (sam = await e2e.open("sam", "/account#agents"));

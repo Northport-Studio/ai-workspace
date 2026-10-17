@@ -67,22 +67,6 @@ describe("the board's frame", () => {
 
 describe("chats per doc", () => {
 	test(
-		"the chat shown in a doc's chat column opens its agent in a terminal, as the workspace chat does",
-		journey("doc-chats-terminal", () => [alex], async () => {
-			await ask("@@say For the terminal.");
-			await alex.waitForSelector("[data-doc-chats] [data-chat-message='agent']", T);
-			await alex.locator("[data-doc-chats] [data-chat-open-terminal] button").click();
-			await alex.waitForSelector("[data-panel='terminal'] [data-terminal-tab='agent'] [role='tab'][aria-selected='true']", T);
-			await alex.waitForSelector("[data-doc-chats] [data-chat-terminal-banner]", T);
-			await until("the CLI's prompt", () => alex.locator("[data-panel='terminal'] [data-terminal] .xterm-rows").innerText().catch(() => ""), (t) => t.includes("fake-agent (session"));
-			await alex.locator("[data-doc-chats] [data-chat-terminal-end] button").click();
-			await alex.waitForSelector("[data-doc-chats] [data-chat-terminal-banner]", { state: "detached", ...T });
-			await alex.locator("[data-panel='terminal'] [data-terminal-tab='agent'] [data-terminal-tab-close]").click().catch(() => {});
-		}),
-		90_000,
-	);
-
-	test(
 		"a chat started from a doc's composer is stored with the doc and listed under it in the history, opens from there, and is counted on the doc's row in the sidebar",
 		journey("doc-chats-stored", () => [alex], async () => {
 			await ask("@@say Hello from Main.");
