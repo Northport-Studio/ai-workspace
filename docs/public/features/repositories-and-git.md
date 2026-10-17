@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to board
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-15
+updated: 2026-10-17
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -293,9 +293,10 @@ lines of JSON are shown as text.
 
 ## The Git view
 
-Each project works in a git worktree on its own branch. The Git view shows
+Each project works in a git worktree on its own branch. The Git view, on the
+project's **Changes** tab (**Git**), shows
 them all: open the Files view and switch to **Git**, or open a project and
-choose its **Git** tab. Each worktree has a card with its repository,
+choose its **Changes** tab. Each worktree has a card with its repository,
 branch, lines added and removed, and one button for the next step:
 
 - **Commit** while there are uncommitted changes. Write a message and press
@@ -359,7 +360,7 @@ elsewhere (`insteadOf`, a push URL, a proxy) is refused. In a terminal you
 opened, your connection works, `gh` (for example `gh pr view`) too. The token
 is only in that process's environment, never in a file.
 
-A project's Git tab also lets you change which repositories it has. A
+A project's Changes tab also lets you change which repositories it has. A
 read-only checkout has **Make writable**, which puts it on the project's
 branch where it is, keeping what is in it. Under the cards, **+ owner/repo**
 adds a worktree of any repository in the workspace that the project does not
@@ -387,7 +388,7 @@ you collapsed, per workspace, project and repository.
 ## The Git panel
 
 **Git** in the footer opens a panel with every project worktree in the
-workspace (on a phone it is in the footer's **…** menu, and fills the screen). Each row has **View diff**, which opens that project's Git tab,
+workspace (on a phone it is in the footer's **…** menu, and fills the screen). Each row has **View diff**, which opens that project's Changes tab,
 or **Open PR** when a finished project's branch is pushed but has no pull
 request yet.
 

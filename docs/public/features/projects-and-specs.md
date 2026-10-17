@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-15
+updated: 2026-10-17
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -220,86 +220,92 @@ chat button opens it as a sheet. See
 ### The project page {#the-project-page}
 
 Once work started, a project is one page with its agent's chat at the
-right.
+right. A header at the top, then six tabs.
 
-The header has the project's title, its status and the links **Files**,
-**Git**, **Terminal**, **Apps** and **Ports** ([Apps](apps.md) runs the
-project's apps; [Ports](ports.md) opens a server the project runs;
-**Terminal** opens a shell in the project, see [terminals](terminals.md)).
-Under the title it says how the project started ("Started by Alex, 3 hours
-ago."), with **Open the board** when it was made from a spec block or
-blocks on a canvas tab. A line of four stages
-shows where it is: **Spec**, **Work**, **Review**, **Merged**. Review means
-the work is done and something is left to commit, push, open or merge;
-Merged means every pull request is merged.
+The header has the project's title, its status, **Open the spec** and the
+project's menu (`⋯`). Under the title it says how the project started
+("Started by Alex, 3 hours ago."), with **Open the board** when it was made
+from a spec block or blocks on a canvas tab. A line of four stages shows
+where it is: **Spec**, **Work**, **Review**, **Merged**. Review means the
+work is done and something is left to commit, push, open or merge; Merged
+means every pull request is merged.
 
-While the work is not done, one row under the stages says what the agent is
-doing and holds what moves the project on: **Stop** while it works,
-**Answer the agent** when it asked, and **Back to draft**, **Mark done** and
-**Resume** when it stopped. A project whose agent stopped with every step of
-its progress file done (and `state: done`) says so instead, with **Mark
-done** as the filled button. There is never more than one filled button on
-the page.
+Under the stages, one row says what the agent is doing and holds what moves
+the project on, on every tab: **Stop** while it works, **Answer the agent**
+when it asked, **Back to draft**, **Mark done** and **Resume** when it
+stopped, and once the work is done **Push branch**, **Open PRs** and the
+merge (see [done](#done-push-pull-requests-merge)). There is never more than
+one filled button on the page. The terminal opens from the bottom bar (see
+[terminals](terminals.md)).
 
-Once the agent has written its [report](#the-report), the **Report** card
-comes first, across the page. When the work is done, the report sits beside
-the **Git** and **Changes** cards, where the review happens.
+The tabs stay at the top of the page while the header scrolls away. Each has
+its own address (`?tab=plan`), so Back and Forward move between them, and
+the keys `1` to `4` go to the first four. After each name the tab says what
+it holds:
 
-Then the cards, in two columns when there is room:
-
-- **Spec**: the spec's goal. **Open the spec** shows the whole text beside
-  the cards, to read and edit, with the plan and the progress under it.
-- **Progress**: one bar for the whole plan: the steps done in green, the
-  ones in progress in blue, and what is left, with the numbers under it
-  ("5 done, 42%", "3 in progress, 25%", "4 left"). Then the steps being
-  worked on (several at once when the agent hands work to other agents)
-  and those around them, each marked done, in progress, not started or
-  **Needs your answer**. **Show N more steps** lists them all; **Plan and
-  progress** opens the spec at its plan.
-- **Criteria**: how many acceptance criteria are met, with each one; see
-  [Work](#work). Not shown while the spec has none.
-- **App**: the project's apps that were started, each with its address, its
-  state and a link to open it. The card is not shown while none is started.
-- **Context**: what the agent works from, see
-  [the project's context](#the-project-s-context).
-- **Changes**: the files the project changed, the most changed first, with
-  the lines added and removed. **Review all N files** opens the Git view,
-  or, once the project is in Review and you turned the digest on,
-  [the review digest](review-digest.md). The digest is off at first: the
-  Review stage offers **Turn on review digest**, and the plain diff stays in
-  Git and Changes either way.
-- **Git**: the branch, and the steps to the end as a list: commit the
-  changes (when files are uncommitted), push the branch, open a pull
-  request, merge. Each says where it stands. Once the work is done the next
-  step is the page's filled button, here; see
-  [done](#done-push-pull-requests-merge).
-
-Under the cards are sections that fold:
-
-- **Worktrees**: every attached repository with its branch, the lines it
-  adds and removes, its pull request, and what needs a look first (files not
-  committed, commits not pushed, a conflict). **Git** opens that worktree in
-  the Git view. A read-only repository says so, and **Make writable** gives
-  the project a worktree of it on a branch of its own. **Add a repository**
-  attaches another one, as a worktree or read-only.
-- **Linked**: the docs, prototypes, files, projects and investigations the
-  project was started with, each opening where it is.
-- **Made by this project**: the monitors and prototypes the project's agent
-  made. The section is not shown while there are none.
+- **Overview**: the report once the agent has written it (see
+  [the report](#the-report)), then the cards, in two columns when there is
+  room:
+  - **Spec**: the spec's goal. **Open the spec** shows the whole text beside
+    the page, to read and edit, with the plan under it.
+  - **Progress**: one bar for the whole plan, the steps done in green and in
+    progress in blue, and the steps around the current ones. **Show N more
+    steps** and **Plan and progress** open the Plan tab.
+  - **Criteria**: how many acceptance criteria are met (and skipped), with
+    each one. Not shown while the spec has none.
+  - **App**: the project's apps that were started, each with its address and
+    state. Not shown while none is started.
+  - **Changes**: the files the project changed, the most changed first.
+    **Review all N files** opens the Changes tab.
+  - **Git**: the branch, and the steps to the end: commit, push, open a pull
+    request, merge, each with where it stands.
+- **Plan** (`9/24 · 7 open`): the phases of the plan beside the acceptance
+  criteria, under one filter (**Everything**, **Open**, **Needs you**,
+  **Done**) and one search for both. A step that waits for you has
+  **Answer**. An open criterion can be skipped from its `⋯` menu, see
+  [skip a criterion](#skip-a-criterion).
+- **Changes** (`31 files`): where the branches are on the way to merged, the
+  pull requests of the worktrees, then **Git** (each worktree's commits,
+  changed files and diff, with commit, push and the other git actions) or
+  **Review digest** (see [the review digest](review-digest.md); it is off
+  until you turn it on).
+- **Files**: the project's files, or a worktree's (**Showing**), in the file
+  workbench.
+- **Apps** (`2 running`): the project's apps (see [Apps](apps.md)), and under
+  them **Listening in the box**, every port something in the box listens on
+  (see [Ports](ports.md)).
+- **Context** (`9`): what the agent works from (see
+  [the project's context](#the-project-s-context)), what the project was
+  linked to when started (**Linked**), its **Repositories** (with **Add a
+  repository** and **Make writable**), and **Made by this project**: the
+  monitors and prototypes its agent made.
 
 The chat at the right is headed **Agent**, with the project's status beside
 it. Write there to ask about the work or to change its course; **Steer**
 sends a message into the running turn and **Stop** ends it (see
-[chat](chat.md#steering-a-queued-message)).
+[chat](chat.md#steering-a-queued-message)). A project has no canvas of its
+own.
 
-Files, Git, Apps and Ports open as views of the project with **Home** at
-their top left to come back to the project's page; the keys `1` to `4` go to
-the page, Files, Git and Apps. On a phone the links are in the **More** menu
-beside the status. A project has no canvas of its own.
+On a phone the header is smaller, the tabs scroll sideways, and the chat is
+the field above the footer. The Plan tab shows the steps or the criteria
+(**Steps** | **Criteria**), the Changes tab picks a commit and a changed file
+above the diff, and the Files tab opens its tree from **Files**.
 
-Addresses from before still work: `?tab=spec` opens the spec,
-`?tab=progress` opens it at the plan, and `?tab=context` goes to the
-context.
+Addresses from before still work: `?tab=git` opens Changes, `?tab=ports`
+Apps, `?tab=progress` Plan, `?tab=spec` the spec, and `?tab=context`,
+`#context`, `#worktrees` and `#made` the Context tab.
+
+### Skip a criterion {#skip-a-criterion}
+
+On the Plan tab, `⋯` beside an open acceptance criterion offers **Skip
+criterion…**. It asks first, with room for why (optional). A skipped
+criterion is greyed with who skipped it and why, and **Restore** opens it
+again. It counts as skipped, not met ("11 of 18 met · 1 skipped"): the agent
+no longer works on it ("Continue working" leaves it out), and it no longer
+holds up pushing or merging. Pull requests list skipped criteria under
+**Skipped criteria**, with the reasons, and a draft opened for open criteria
+is marked ready once every criterion is ticked or skipped. Ticking a skipped
+criterion makes it met.
 
 ### Rename a project
 

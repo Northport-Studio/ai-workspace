@@ -5,7 +5,7 @@ description: Open what the agent or a terminal runs in a project's box, a dev se
 section: How-to
 group: Run a project
 order: 17
-updated: 2026-10-15
+updated: 2026-10-17
 covers:
   - apps/api/src/lib/previews.ts
   - apps/api/src/v1/previews.ts
@@ -31,7 +31,7 @@ a new tab, signed in as you.
 
 ## The Ports view
 
-**Ports** in a project's header (next to Apps) lists every port something in
+**Listening in the box**, under the apps on a project's **Apps** tab, lists every port something in
 the project's box listens on, with the process that holds it. Each row has:
 
 - **Show here**: the page in a frame under the list, with Reload, Open in a
