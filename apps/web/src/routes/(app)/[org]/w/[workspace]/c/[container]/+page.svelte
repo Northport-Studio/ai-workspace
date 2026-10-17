@@ -4,12 +4,12 @@
 	 * One project, as one page with its chat beside it (`PageWithChat`).
 	 * While its spec is written or waits for a review (`creating` or `draft`, flow `spec`) the page is the spec: the
 	 * request, the spec in the block editor, "Context N" as a tab of the chat, and "Start work" at its foot.
-	 * Once started it is the project page: its name, where it is (Spec, Work, Review, Merged), and the cards Spec,
-	 * Progress, Criteria, App, Context, Changes and Git (beside the report once the work is done, for the review), with Worktrees and
-	 * what it made as sections under them. The next step is
-	 * the page's one primary button (`SpecActions`). Files, Git and Apps are views the header links to
-	 * (`?tab=files|git|apps|ports`); the spec opens over the project page (`?open=spec`). A finished project shows its
-	 * sections read-only (`ClosedProject`).
+	 * Once started it is the project page: a header with its name, where it is (Spec, Work, Review, Merged) and the next
+	 * step (`SpecActions`, the page's one primary button), then its tabs (`?tab=…`, `ProjectTabs`): Overview (the cards
+	 * Spec, Progress, Criteria, App, Changes and Git, under the report once the work is done), Plan (the steps and the
+	 * criteria), Changes (Git and the review digest), Files, Apps (with the box's ports) and Context (what it was given,
+	 * its repositories, what it made). The spec opens over any tab (`?open=spec`). A spec page links to Files, Git and
+	 * Apps as views of their own. A finished project shows its sections read-only (`ClosedProject`).
 	 */
 	import { tick, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
@@ -32,6 +32,10 @@
 	import { agentAtWork } from "#lib/state/containers.svelte.ts";
 	import ClosedProject from "#lib/container/ClosedProject.svelte";
 	import ProjectProgress from "#lib/container/ProjectProgress.svelte";
+	import ProjectTabs from "#lib/container/ProjectTabs.svelte";
+	import PlanTab from "#lib/container/PlanTab.svelte";
+	import ChangesTab from "#lib/container/ChangesTab.svelte";
+	import { projectPlan } from "#lib/container/progress.ts";
 	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
 	import type { ContextRef } from "#lib/workspace/context-ref.ts";
 	import SpecActions from "#lib/container/SpecActions.svelte";
@@ -64,7 +68,7 @@
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import { projectPageHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, type ProjectSectionId, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
+	import { projectPageHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectSectionId, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 	import ViewRow from "#lib/workspace/ViewRow.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -182,7 +186,7 @@
 		if (!container) return;
 		if (!(await containers.unlink(container.id, blockId))) session.toast(containers.error ?? "The block could not be removed from the project.", "error");
 	}
-	// ── The address: the page, or one of the views the header links to ──
+	// ── The address: the tab of the page (a spec page: one of the views its menu links to) ──
 	const prNumbers = $derived(container?.repos.filter((repo) => repo.pr).map((repo) => `#${repo.pr!.number}`).join(" ") || undefined);
 	// Apps only this project has (not promoted): said on the link, so it shows from every view.
 	const onlyHere = $derived(container?.projectApps ? "Only here" : undefined);
@@ -198,8 +202,8 @@
 	// On the spec page the context is a tab of the chat column: an address that names it (`#context`) shows that tab,
 	// and an opened spec (`?open=`) means nothing there, so it is dropped before it could open over the started project.
 	$effect(() => {
-		if (!specPage || tab !== "page") return;
-		const wanted = projectSectionOf(page.url.hash);
+		if (!specPage || (tab !== "overview" && tab !== "context")) return;
+		const wanted = tab === "context" ? "context" : projectSectionOf(page.url.hash);
 		const open = page.url.searchParams.get("open") === "spec";
 		untrack(() => {
 			if (wanted === "context" || wanted === "worktrees") {
@@ -209,10 +213,10 @@
 			if (open) void goto(`${pageHref}${page.url.hash}`, { replace: true, reset: false });
 		});
 	});
-	// An address from before the page had sections (`?tab=spec|context|progress|canvas`) leads to where that is now.
+	// An address from before the page had tabs (`?tab=spec|progress|canvas|git|ports|page`) leads to where that is now.
 	$effect(() => {
 		const to = projectRedirect(page.url.searchParams);
-		if (to) untrack(() => void goto(projectPageHref(base, slug, to), { replace: true }));
+		if (to) untrack(() => void goto(`${to.open ? projectPageHref(base, slug, { open: to.open }) : hrefFor(to.tab)}${page.url.hash}`, { replace: true }));
 	});
 
 	// ── Sections ────────────────────────────────────────────────────────
@@ -250,10 +254,18 @@
 		else next.delete(id);
 		folded = next;
 	}
-	// The address names a section (`#context`): it is unfolded and brought into view.
+	// The address names a section (`#context`): its tab shows, and it is unfolded and brought into view.
 	$effect(() => {
 		const wanted = projectSectionOf(page.url.hash);
-		if (!wanted || tab !== "page" || !container) return;
+		if (!wanted || !started || !container) return;
+		if (tab !== sectionTab(wanted)) {
+			const query = new URLSearchParams(page.url.searchParams.toString());
+			if (sectionTab(wanted) === "overview") query.delete("tab");
+			else query.set("tab", sectionTab(wanted));
+			const text = query.toString();
+			untrack(() => void goto(`${page.url.pathname}${text ? `?${text}` : ""}#${wanted}`, { replace: true }));
+			return;
+		}
 		untrack(() => fold(wanted, false));
 		void tick().then(() => document.getElementById(wanted)?.scrollIntoView({ block: "start", behavior: scrollBehavior() }));
 	});
@@ -263,10 +275,20 @@
 	const specOpen = $derived.by((): "spec" | "plan" | null => {
 		const wanted = page.url.searchParams.get("open");
 		// A spec that waits for its review is the page itself: there is nothing to open over it.
-		return tab === "page" && started && (wanted === "spec" || wanted === "plan") ? wanted : null;
+		return started && (wanted === "spec" || wanted === "plan") ? wanted : null;
 	});
-	const openSpec = (at: "spec" | "plan" = "spec") => void goto(projectPageHref(base, slug, { open: at }), { reset: false });
-	const closeSpec = () => void goto(pageHref, { reset: false });
+	/** The address of the tab that shows, with the spec opened over it (or put away: `null`). */
+	function withOpen(at: "spec" | "plan" | null): string {
+		const query = new URLSearchParams(page.url.searchParams.toString());
+		if (at) query.set("open", at);
+		else query.delete("open");
+		const text = query.toString();
+		return `${page.url.pathname}${text ? `?${text}` : ""}`;
+	}
+	const openSpec = () => void goto(withOpen("spec"), { reset: false });
+	const closeSpec = () => void goto(withOpen(null), { reset: false });
+	/** "Plan and criteria", "Show more steps": the Plan tab. */
+	const openPlan = () => void goto(hrefFor("plan"));
 	$effect(() => {
 		if (specOpen !== "plan") return;
 		void tick().then(() => document.querySelector("[data-spec-panel] [data-project-progress]")?.scrollIntoView({ block: "start" }));
@@ -279,7 +301,7 @@
 	// ── Apps ────────────────────────────────────────────────────────────
 	// One state per project while its Apps tab shows; it follows the project's and the workspace's realtime channels.
 	// The project page lists them too (its App card), so the state is also kept there.
-	const appsTarget = $derived((tab === "apps" || (tab === "page" && started)) && container ? { id: container.id, workspaceId: container.workspaceId, slug: container.slug, title: container.title } : null);
+	const appsTarget = $derived((tab === "apps" || started) && container ? { id: container.id, workspaceId: container.workspaceId, slug: container.slug, title: container.title } : null);
 	const appsKey = $derived(appsTarget ? `${appsTarget.workspaceId}/${appsTarget.id}` : null);
 	let apps = $state.raw<AppsView | null>(null);
 	$effect(() => {
@@ -289,12 +311,13 @@
 		apps = untrack(() => new AppsView({ containerId: target.id, workspaceId: target.workspaceId, toast: (text, tone) => session.toast(text, tone), ask: () => askToSetUpApps(session, { project: { slug: target.slug, title: target.title } }) }));
 		return () => (apps = null);
 	});
-	// The Apps view follows the project by itself (`AppsPanel`); on the page nothing else does.
+	// The Apps tab follows the project by itself (`AppsPanel`); on the other tabs nothing else does, and the tab bar counts the running ones.
 	$effect(() => {
-		if (tab === "page" && apps) return apps.start();
+		if (started && tab !== "apps" && apps) return apps.start();
 	});
 	/** The apps that were started (running, sleeping, stopped or failed): what the App card lists. */
-	const startedApps = $derived(tab === "page" ? (apps?.apps.filter((app) => app.instance) ?? []) : []);
+	const startedApps = $derived(apps?.apps.filter((app) => app.instance) ?? []);
+	const runningApps = $derived(startedApps.filter((app) => app.instance?.state === "running").length);
 
 	// ── Edits made here to blocks linked from a board ────────────────────
 	const localEdits = $derived(view?.localEdits ?? []);
@@ -335,7 +358,7 @@
 
 	/** The Git view, with the worktree `repo` brought into view when one is meant. */
 	async function showGit(repo?: string) {
-		await goto(hrefFor("git"));
+		await goto(hrefFor("changes"));
 		if (!repo) return;
 		await tick();
 		document.querySelector(`[data-worktree="${CSS.escape(repo)}"]`)?.scrollIntoView({ block: "start", behavior: scrollBehavior() });
@@ -483,8 +506,8 @@
 		const saved = sync === "synced" ? (view?.canvas.readOnly ? "" : "Saved.") : sync === "unavailable" ? "Changes cannot be saved right now." : "";
 		return [planned, saved].filter(Boolean).join(" ");
 	});
-	/** The spec's page has no row of links to the views: its menu holds them. */
-	const menuHasViews = $derived(specPage && tab === "page");
+	/** The spec's page has no tabs: its menu links to the views. */
+	const menuHasViews = $derived(specPage);
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 	const mine = $derived(!!container?.createdBy && container.createdBy.id === session.user.id);
 	/** A long request is cut to a few lines until it is asked for. */
@@ -500,6 +523,40 @@
 	/** Two columns of cards where the page's own column has the room (the chat is beside it), one below that. */
 	const TWO_COLUMNS = 720;
 	const twoColumns = $derived(pageWidth >= TWO_COLUMNS);
+	/** The height of the page's scrolling column: Files and Apps fill it under the sticky tabs. */
+	let scrollerHeight = $state(0);
+	/** The tab bar's height (`ProjectTabs`: 44px links and a 1px line). */
+	const TABS_HEIGHT = 45;
+	const fillTab = $derived(tab === "files" || (tab === "apps" && !viewport.phone));
+	const fillHeight = $derived(Math.max(420, scrollerHeight - TABS_HEIGHT));
+	/** What each tab counts after its name: the plan and the open criteria, the changed files, the running apps, the context. */
+	const tabCounts = $derived.by(() => {
+		if (!container) return {};
+		const plan = projectPlan(container);
+		const skipped = container.criteria.skipped.length;
+		const open = Math.max(0, criteria.total - criteria.done - skipped);
+		const files = changes.files?.length ?? 0;
+		return {
+			plan: { text: [plan ? `${plan.done}/${plan.total}` : "", !open && skipped ? `${skipped} skipped` : ""].filter(Boolean).join(" · "), warn: open ? `${open} open` : undefined },
+			changes: { text: [files ? `${files} ${files === 1 ? "file" : "files"}` : "", prNumbers ?? ""].filter(Boolean).join(" · ") },
+			apps: { text: runningApps ? `${runningApps} running` : (onlyHere ?? "") },
+			context: { text: String(contextTotal) },
+		};
+	});
+
+	// ── Skipping one acceptance criterion ───────────────────────────────
+	async function skipCriterion(text: string, reason: string): Promise<boolean> {
+		if (!container) return false;
+		const ok = await containers.skipCriterion(container.id, text, reason);
+		if (ok) session.toast("Criterion skipped");
+		else session.toast(containers.error ?? "The criterion could not be skipped.", "error");
+		return ok;
+	}
+	async function restoreCriterion(text: string) {
+		if (!container) return;
+		if (await containers.restoreCriterion(container.id, text)) session.toast("Criterion restored");
+		else session.toast(containers.error ?? "The criterion could not be restored.", "error");
+	}
 	const worktrees = $derived(repos.filter((repo) => repo.mode === "worktree"));
 	/** A done project is reviewed: its Git card and its changes come up beside the report. */
 	const reviewing = $derived(container?.status === "done");
@@ -510,7 +567,7 @@
 		void slug;
 		return new ProjectChanges();
 	});
-	const changesKey = $derived(container && started && tab === "page" && session.runnerOnline && container.status !== "creating" ? worktrees.map((repo) => `${repo.slug}@${repo.base}:${repo.commits}/${repo.dirty}/${repo.additions}/${repo.deletions}`).join("|") : null);
+	const changesKey = $derived(container && started && session.runnerOnline && container.status !== "creating" ? worktrees.map((repo) => `${repo.slug}@${repo.base}:${repo.commits}/${repo.dirty}/${repo.additions}/${repo.deletions}`).join("|") : null);
 	$effect(() => {
 		if (changesKey === null) return;
 		const target = changes;
@@ -522,7 +579,9 @@
 
 	// ── The review of a done project: its digest, the tab in the URL (`?review=brief|structure|diff`) ──
 	const reviewTab = $derived<ReviewTab>(REVIEW_TABS.includes(page.url.searchParams.get("review") as ReviewTab) ? (page.url.searchParams.get("review") as ReviewTab) : "brief");
-	const reviewHref = (next: ReviewTab) => `${pageHref}?review=${next}`;
+	const reviewHref = (next: ReviewTab) => `${hrefFor("changes")}&review=${next}`;
+	/** The Changes tab shows the review digest (`?review=…`) instead of Git. */
+	const digestShown = $derived(page.url.searchParams.has("review"));
 	/** One state per project in review: keyed on its id, not on every update of the project row. */
 	const reviewId = $derived(reviewing && digestOptIn.enabled && container && worktrees.length > 0 ? container.id : null);
 	const review = $derived(reviewId ? new ReviewDigestState(reviewId) : null);
@@ -595,10 +654,9 @@
 		{@const NAV = "inline-flex h-9 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2.5 text-small font-medium text-fg no-underline hover:bg-surface-hover aria-[current=page]:bg-surface-active"}
 		<nav aria-label="Project views" class="flex flex-none items-center gap-1" data-project-links>
 			<a href={hrefFor("files")} class={NAV} aria-current={tab === "files" ? "page" : undefined} data-view-tab="files"><Icon name="folder" size={16} class="text-fg-muted" />Files</a>
-			<a href={hrefFor("git")} class={NAV} aria-current={tab === "git" ? "page" : undefined} data-view-tab="git"><Icon name="branch" size={16} class="text-fg-muted" />Git{#if prNumbers}<span class="font-normal text-fg-muted">{prNumbers}</span>{/if}</a>
+			<a href={hrefFor("changes")} class={NAV} aria-current={tab === "changes" ? "page" : undefined} data-view-tab="git"><Icon name="branch" size={16} class="text-fg-muted" />Git{#if prNumbers}<span class="font-normal text-fg-muted">{prNumbers}</span>{/if}</a>
 			{#if canEdit}<button type="button" class={NAV} data-view-tab="terminal" onclick={() => session.openTerminal()}><Icon name="terminal" size={16} class="text-fg-muted" />Terminal</button>{/if}
 			<a href={hrefFor("apps")} class={NAV} aria-current={tab === "apps" ? "page" : undefined} data-view-tab="apps"><Icon name="server" size={16} class="text-fg-muted" />Apps{#if onlyHere}<span class="font-normal text-fg-muted">{onlyHere}</span>{/if}</a>
-			<a href={hrefFor("ports")} class={NAV} aria-current={tab === "ports" ? "page" : undefined} data-view-tab="ports"><Icon name="globe" size={16} class="text-fg-muted" />Ports</a>
 		</nav>
 	{/if}
 {/snippet}
@@ -608,7 +666,7 @@
 	{#if canEdit || viewport.phone || menuHasViews}<span class="flex flex-none"><IconButton label="More" variant="outline" size={viewport.phone ? 44 : 32} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>{/if}
 {/snippet}
 
-<!-- The header of a view (Files, Git, Apps): the project's name, its status word, and the views it links to. -->
+<!-- The header of a spec page's view (Files, Git, Apps): the project's name, its status word, and the views it links to. -->
 {#snippet header()}
 	{#if container && status}
 		<header class="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-bg px-4 py-2 md:min-h-14 md:px-6" data-project-header data-no-clip="project header">
@@ -649,23 +707,33 @@
 	{/if}
 {/snippet}
 
-<!-- The project page's head: the name, one status, how it started, and the views it links to. -->
+<!-- The project page's head: the name, one status, how it started, the spec to open, and the project's menu. -->
 {#snippet projectHead()}
 	{#if container && status}
 		<header class="flex min-w-0 flex-col gap-1" data-project-header>
-			<div class="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2">
-				<div class="flex min-w-0 flex-1 basis-[280px] flex-wrap items-center gap-x-3 gap-y-1">
+			<div class="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2 max-sm:flex-nowrap">
+				<div class="flex min-w-0 flex-1 basis-[280px] flex-wrap items-center gap-x-3 gap-y-1 max-sm:basis-auto">
 					{#if renaming}
 						{@render nameField("h-11 text-h2 font-bold")}
 					{:else}
 						<h1 class="m-0 min-w-0 text-h1 font-bold [overflow-wrap:anywhere] max-sm:text-h2" data-project-title>{container.title}</h1>
 					{/if}
-					<span class="flex flex-none" title={container.agentState === "error" ? (container.error ?? undefined) : undefined} data-status-pill={status.kind}><Status label={status.label} tone={status.tone} /></span>
+					{#if !viewport.phone}<span class="flex flex-none" title={container.agentState === "error" ? (container.error ?? undefined) : undefined} data-status-pill={status.kind}><Status label={status.label} tone={status.tone} /></span>{/if}
 				</div>
-				<div class="flex flex-none items-center gap-1 pt-1">{@render viewLinks()}{@render moreButton()}</div>
+				<div class="flex flex-none items-center gap-2 pt-1">
+					{#if container.status !== "creating"}
+						{#if viewport.phone}
+							<IconButton label="Open the spec" variant="outline" size={44} onclick={() => openSpec()}><Icon name="file-text" size={20} /></IconButton>
+						{:else}
+							<Button variant="secondary" size="sm" onclick={() => openSpec()}><Icon name="file-text" size={16} />Open the spec</Button>
+						{/if}
+					{/if}
+					{@render moreButton()}
+				</div>
 			</div>
+			{#if viewport.phone}<span class="flex flex-none text-small" title={container.agentState === "error" ? (container.error ?? undefined) : undefined} data-status-pill={status.kind}><Status label={status.label} tone={status.tone} /></span>{/if}
 			{#if startedText || source}
-				<p class="m-0 text-body text-fg-muted" data-project-started>
+				<p class="m-0 text-body text-fg-muted max-sm:text-small" data-project-started>
 					{startedText}
 					{#if source}<button type="button" class={LINK} data-spec-source onclick={openSource}>Open the board</button>{/if}
 				</p>
@@ -791,12 +859,10 @@
 
 {#snippet worktreesSection()}
 	{#if container}
-		<div id="worktrees" class="scroll-mt-4" data-project-section="worktrees">
-			<ListSection label="Worktrees" count={worktreesCount(repos)} open={!folded.has("worktrees")} ontoggle={() => fold("worktrees")}>
-				{#snippet action()}{@render addRepoButton()}{/snippet}
-				{@render worktreeRows(false)}
-			</ListSection>
-		</div>
+		<PageCard title="Repositories" id="worktrees" flush data={{ "data-project-section": "worktrees", "data-project-card": "repositories", "data-worktrees": worktreesCount(repos) }}>
+			{#snippet aside()}{@render addRepoButton()}{/snippet}
+			{@render worktreeRows(false)}
+		</PageCard>
 	{/if}
 {/snippet}
 
@@ -805,19 +871,18 @@
 	{#if container}
 		{@const items = linkedItemsOf(container)}
 		{#if items.length}
-			<div id="linked" class="scroll-mt-4" data-project-section="linked" data-linked={items.length}>
-				<ListSection label="Linked" count={linkedLine(items)} open={!linkedFolded} ontoggle={() => (linkedFolded = !linkedFolded)}>
-					{#each items as item (`${item.kind}:${item.id}`)}
-						{@const href = linkedHref(item)}
-						{@const title = linkedTitle(item)}
-						<div class="flex min-h-9 items-center gap-2 px-3 text-small" data-linked-item={`${item.kind}:${item.id}`}>
-							<Icon name={LINKED_ICON[item.kind]} size={14} class="flex-none text-fg-muted" />
-							{#if href}<a class="min-w-0 flex-1 truncate text-fg no-underline hover:underline" {href} onclick={(event) => { if (!(event.metaKey || event.ctrlKey || event.shiftKey)) (event.preventDefault(), void goto(href)); }}>{title}</a>{:else}<span class="min-w-0 flex-1 truncate">{title}</span>{/if}
-							<span class="flex-none text-fg-muted">{LINKED_KIND[item.kind]}</span>
-						</div>
-					{/each}
-				</ListSection>
-			</div>
+			<PageCard title="Linked" id="linked" flush data={{ "data-project-section": "linked", "data-linked": String(items.length) }}>
+				{#snippet aside()}{linkedLine(items)}{/snippet}
+				{#each items as item (`${item.kind}:${item.id}`)}
+					{@const href = linkedHref(item)}
+					{@const title = linkedTitle(item)}
+					<div class="flex min-h-9 items-center gap-2 px-4 text-small max-sm:min-h-11" data-linked-item={`${item.kind}:${item.id}`}>
+						<Icon name={LINKED_ICON[item.kind]} size={14} class="flex-none text-fg-muted" />
+						{#if href}<a class="min-w-0 flex-1 truncate text-fg no-underline hover:underline" {href} onclick={(event) => { if (!(event.metaKey || event.ctrlKey || event.shiftKey)) (event.preventDefault(), void goto(href)); }}>{title}</a>{:else}<span class="min-w-0 flex-1 truncate">{title}</span>{/if}
+						<span class="flex-none text-fg-muted">{LINKED_KIND[item.kind]}</span>
+					</div>
+				{/each}
+			</PageCard>
 		{/if}
 	{/if}
 {/snippet}
@@ -825,11 +890,12 @@
 {#snippet madeSection()}
 	{#if container && openable}
 		<!-- Hidden entirely while the project made nothing. It stays mounted: the list inside reads what there is. -->
-		<div id="made" class={["scroll-mt-4", madeCount === 0 && "hidden"]} data-project-section="made" data-made={madeCount}>
-			<ListSection label="Made by this project" count={[outputCount ? plural(outputCount, "monitor") : "", prototypeCount ? plural(prototypeCount, "prototype") : ""].filter(Boolean).join(", ")} open={!folded.has("made")} ontoggle={() => fold("made")}>
+		<div class={["min-w-0", madeCount === 0 && "hidden"]} data-made={madeCount}>
+			<PageCard title="Made by this project" id="made" flush data={{ "data-project-section": "made" }}>
+				{#snippet aside()}{[outputCount ? plural(outputCount, "monitor") : "", prototypeCount ? plural(prototypeCount, "prototype") : ""].filter(Boolean).join(", ")}{/snippet}
 				<ProjectOutputs {session} containerId={container.id} oncount={(n) => (outputCount = n)} />
 				{#if view}<div class={prototypeCount ? "p-3" : "hidden"}><ProjectPrototypes canvas={view.canvas} oncount={(n) => (prototypeCount = n)} /></div>{/if}
-			</ListSection>
+			</PageCard>
 		</div>
 	{/if}
 {/snippet}
@@ -860,7 +926,7 @@
 						<SpecPane {session} {view} {container} onfile={(path, repo) => goto(`${hrefFor("files", repo)}${path ? `&path=${encodeURIComponent(path)}` : ""}`)} />
 					</div>
 					<!-- An address that asks for the plan (`?open=plan`) gets it under the spec: before the work starts it says there is none yet. -->
-					{#if page.url.searchParams.get("open") === "plan"}<div class="text-body"><ProjectProgress {container} onanswer={() => session.layout?.setChat("open")} /></div>{/if}
+					{#if page.url.searchParams.get("open") === "plan" || tab === "plan"}<div class="text-body"><ProjectProgress {container} onanswer={() => session.layout?.setChat("open")} /></div>{/if}
 				</div>
 			</div>
 		</div>
@@ -896,11 +962,6 @@
 	{/if}
 {/snippet}
 
-{#snippet reviewCards()}
-	{@render gitCard()}
-	{#if container && worktrees.length > 0}<ChangesCard {container} {changes} gitHref={review ? reviewHref("structure") : hrefFor("git")} />{/if}
-{/snippet}
-
 {#snippet gitCard()}
 	{#if container && (worktrees.length > 0 || container.status === "done")}
 		<PageCard title="Git" flush data={{ "data-project-card": "git" }}>
@@ -920,93 +981,54 @@
 					{/each}
 				</ul>
 			{/if}
-			{#if container.status === "done"}
-				<!-- The next step, whatever state git is in: the page's one primary button. Nothing for someone who can only read. -->
-				<div class="hidden has-[[data-spec-actions]]:block [&:not(:first-child)]:border-t [&:not(:first-child)]:border-line">
-					<SpecActions {session} {view} {container} ongit={(repo) => void showGit(repo)} />
-				</div>
-			{:else if ladder.length > 0}
+			<!-- The next step is in the page's header, on every tab: the card shows where Git is. -->
+			{#if container.status !== "done" && ladder.length > 0}
 				<p class="m-0 px-4 pb-3 text-small text-fg-muted" data-git-waits>These steps open when the work is done.</p>
 			{/if}
 		</PageCard>
 	{/if}
 {/snippet}
 
-<!-- The started project: where it is, then what it is made of as cards, and its chat beside all of it. -->
+<!-- The started project: its header with the next step, its tabs, the tab that shows, and its chat beside all of it. -->
 {#snippet projectView()}
 	{#if container && status}
 		<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={pageWidth}>
-			<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-scroll data-project-page>
-				<!-- Beside the opened spec the cards keep the room left of it, so the next step can still be pressed. -->
+			<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden" bind:clientHeight={scrollerHeight} data-scroll data-project-page>
+				<!-- Beside the opened spec the page keeps the room left of it, so the next step can still be pressed. -->
 				<div class="flex w-full flex-col" style={specOpen && specBeside ? `padding-right:${SPEC_WIDTH}px` : undefined}>
-					<div class="mx-auto flex w-full max-w-[1280px] flex-col gap-4 px-6 pb-16 pt-5 max-sm:px-4 max-sm:pt-4">
+					<div class="mx-auto flex w-full max-w-[1280px] flex-col gap-4 px-6 pb-3 pt-5 max-sm:gap-3 max-sm:px-4 max-sm:pt-4">
 						{@render projectHead()}
 						<div data-project-stage={PROJECT_STAGES[stage]}><StageTracker variant="bars" stages={[...PROJECT_STAGES]} current={stage} /></div>
 						{#if !session.runnerOnline}
 							<Banner tone="amber">The runner is offline. This is the project as it was last known; nothing can be started or changed until the runner is back.</Banner>
 						{/if}
-						{#if container.status !== "done"}
-							<!-- What the agent is at, and what moves the project on while the work is not done: stop, answer, resume. -->
-							<div class="hidden overflow-hidden rounded-panel border border-line bg-surface has-[[data-spec-actions]]:block" data-project-next>
-								<SpecActions {session} {view} {container} ongit={(repo) => void showGit(repo)} />
-							</div>
-						{/if}
-						{#if reviewing}
-							<!-- The work is done: what the agent wrote up, with Git (push, pull request, merge) and the changes beside it, where the review happens. -->
-							{@const besideReport = !!container.reportAt && twoColumns}
-							<div class={["grid min-w-0 items-start gap-4", besideReport ? "grid-cols-[minmax(0,1fr)_minmax(320px,400px)]" : twoColumns ? "grid-cols-2" : "grid-cols-1"]} data-project-review={besideReport ? "beside" : "above"}>
-								{#if besideReport}
-									<ReportCard {session} {container} {base} />
-									<div class="flex min-w-0 flex-col gap-4">{@render reviewCards()}</div>
-								{:else}
-									{@render reviewCards()}
-								{/if}
-							</div>
-							<!-- One column: the report under Git, so pushing and merging stay at the top. -->
-							{#if !besideReport}<ReportCard {session} {container} {base} />{/if}
-							{#if review}<ReviewSection {container} {review} tab={reviewTab} hrefOf={reviewHref} onask={askAbout} onturnoff={() => digestOptIn.set(false)} />
-							{:else if reviewing && !digestOptIn.enabled}
-								<section class="flex min-w-0 flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3" aria-label="Review digest" data-review-optin>
-									<p class="m-0 min-w-0 flex-1 text-body text-fg-muted">The review digest is off. Turn it on to have the runner read this project by structure, fold what is proven unchanged and order what to read first. The plain diff stays in Git and Changes.</p>
-									<Button size="sm" onclick={() => digestOptIn.set(true)}>Turn on review digest</Button>
-								</section>
-							{/if}
-						{:else}
-							<!-- What the agent wrote up when the work was done: the overview, before the cards it is made from. -->
-							<ReportCard {session} {container} {base} />
-						{/if}
-						<div class={["grid min-w-0 items-start gap-4", twoColumns ? "grid-cols-2" : "grid-cols-1"]} data-project-cards={twoColumns ? "2" : "1"}>
-							<div class="flex min-w-0 flex-col gap-4">
-								{@render specCard()}
-								{#if container.status !== "creating"}<ProgressCard {container} onplan={() => openSpec("plan")} />{/if}
-								{#if container.status !== "creating" && criteria.total > 0}<CriteriaCard {container} {criteria} outline={outline.criteria} onspec={() => openSpec()} />{/if}
-								{#if startedApps.length > 0}<AppCard apps={startedApps} appsHref={hrefFor("apps")} />{/if}
-							</div>
-							<div class="flex min-w-0 flex-col gap-4">
-								<PageCard title="Context" id="context" flush data={{ "data-project-section": "context", "data-project-card": "context", "data-project-context": "" }}>
-									{#snippet aside()}{@render contextActions()}{/snippet}
-									{@render contextBody()}
-									{#each repos as repo (repo.slug)}
-										<ProjectRow icon="repo" title={repo.fullName} sub={repo.mode === "worktree" ? `${baseName(repo.base)}, as a worktree` : `${repo.branch}, read-only`} data={{ "data-context-repo": repo.slug }} />
-									{/each}
-									<p class="m-0 px-4 pb-2 pt-1 text-small text-fg-muted">The agent reads what you add at its next step.</p>
-								</PageCard>
-								{#if !reviewing}
-									{#if worktrees.length > 0 && container.status !== "creating"}<ChangesCard {container} {changes} gitHref={hrefFor("git")} />{/if}
-									{@render gitCard()}
-								{/if}
-							</div>
+						<!-- What the agent is at, and what moves the project on: stop, answer, resume, push, merge. On every tab. -->
+						<div class="hidden overflow-hidden rounded-panel border border-line bg-surface has-[[data-spec-actions]]:block" data-project-next>
+							<SpecActions {session} {view} {container} ongit={(repo) => void showGit(repo)} />
 						</div>
-						{#if repos.length > 0 || canEdit}{@render worktreesSection()}{/if}
-						{@render linkedSection()}
-						{@render madeSection()}
+					</div>
+					<ProjectTabs current={tab} hrefOf={(id) => hrefFor(id)} counts={tabCounts} phone={viewport.phone} />
+					<div class={["mx-auto flex w-full min-w-0 max-w-[1280px] flex-col gap-4 px-6 pt-4 max-sm:px-4", fillTab ? "pb-4" : "pb-16"]} style={fillTab ? `height:${fillHeight}px` : undefined} data-project-panel={tab}>
+						{#if tab === "plan"}
+							{@render planPane()}
+						{:else if tab === "changes"}
+							{@render changesPane()}
+						{:else if tab === "files"}
+							{@render filesPane()}
+						{:else if tab === "apps"}
+							{@render appsPane(fillTab)}
+						{:else if tab === "context"}
+							{@render contextPane()}
+						{:else}
+							{@render overviewPane()}
+						{/if}
 					</div>
 				</div>
 			</div>
 			{#if specOpen}
 				{@const side = specBeside}
-				<!-- The opened spec: along the right of the page, beside the cards (the whole page where that would be too narrow). -->
-				<!-- A block referenced in it opens in a window over the page: the spec stays opened, and the cards beside it go to Context. -->
+				<!-- The opened spec: along the right of the page, beside the tab (the whole page where that would be too narrow). -->
+				<!-- A block referenced in it opens in a window over the page: the spec stays opened, and the page goes to Context. -->
 				<div class={["absolute inset-y-0 right-0 z-30 flex", !side && "left-0"]} style={side ? `width:${SPEC_WIDTH}px` : undefined} data-spec-opened={specOpen}>
 					<SpecPanel variant={side ? "side" : "full"} project={{ label: status.label, tone: status.tone }} where={`~/${container.slug}/spec.md`} class="min-w-0 flex-1" onclose={closeSpec}>
 						<div class="pl-5"><SpecPane {session} {view} {container} oncanvas={() => void goto(projectPageHref(base, slug, { open: specOpen ?? "spec", section: "context" }), { reset: false })} onfile={(path, repo) => goto(`${hrefFor("files", repo)}${path ? `&path=${encodeURIComponent(path)}` : ""}`)} /></div>
@@ -1020,28 +1042,147 @@
 	{/if}
 {/snippet}
 
+<!-- Overview: the report once the work is done, then a card for what every other tab holds. -->
+{#snippet overviewPane()}
+	{#if container}
+		<ReportCard {session} {container} {base} />
+		<div class={["grid min-w-0 items-start gap-4", twoColumns ? "grid-cols-2" : "grid-cols-1"]} data-project-cards={twoColumns ? "2" : "1"}>
+			<div class="flex min-w-0 flex-col gap-4">
+				{@render specCard()}
+				{#if container.status !== "creating"}<ProgressCard {container} onplan={openPlan} />{/if}
+				{#if container.status !== "creating" && criteria.total > 0}<CriteriaCard {container} {criteria} outline={outline.criteria} onspec={openPlan} />{/if}
+				{#if startedApps.length > 0}<AppCard apps={startedApps} appsHref={hrefFor("apps")} />{/if}
+			</div>
+			<div class="flex min-w-0 flex-col gap-4">
+				{#if worktrees.length > 0 && container.status !== "creating"}<ChangesCard {container} {changes} gitHref={review ? reviewHref("structure") : hrefFor("changes")} />{/if}
+				{@render gitCard()}
+			</div>
+		</div>
+	{/if}
+{/snippet}
+
+<!-- Plan: the steps of the plan beside the acceptance criteria, with one filter and search for both. -->
+{#snippet planPane()}
+	{#if container}
+		<PlanTab
+			{container}
+			{criteria}
+			outline={outline.criteria}
+			columns={twoColumns}
+			phone={viewport.phone}
+			canEdit={canEdit && session.runnerOnline}
+			busy={containers.isBusy(container.id, "skip") || containers.isBusy(container.id, "restore")}
+			onanswer={() => session.layout?.setChat("open")}
+			onskip={(text, reason) => skipCriterion(text, reason)}
+			onrestore={(text) => void restoreCriterion(text)}
+		/>
+	{/if}
+{/snippet}
+
+<!-- Changes: where Git is, the pull requests, then Git (the commits and the diff) or the review digest. -->
+{#snippet changesPane()}
+	{#if container}
+		<ChangesTab {ladder} repos={container.repos} digest={digestShown} gitHref={hrefFor("changes")} digestHref={reviewHref(reviewTab)} phone={viewport.phone}>
+			{#snippet git()}
+				{#if !session.runnerOnline}
+					<Banner tone="amber">The runner is offline. Worktrees can be read again when it is back.</Banner>
+				{:else if container.status === "creating" && !openable}
+					<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Setting up the worktrees…</div>
+				{:else}
+					<GitView workspaceId={container.workspaceId} container={{ slug: container.slug, title: container.title }} repos={container.repos} readOnly={!canEdit} compact={viewport.phone} {toast} {addable} {attaching} onattach={(repoId, mode) => void attachRepo(repoId, mode)} resolving={session.containerState?.resolving[container.id] ?? null} onresolve={({ repo, files, inProgress }) => session.resolveWithAgent(container.id, repo, files, inProgress, { workspaceId: container.workspaceId, container: container.slug })} />
+				{/if}
+			{/snippet}
+			{#snippet digestView()}
+				{#if review}
+					<ReviewSection {container} {review} tab={reviewTab} hrefOf={reviewHref} onask={askAbout} onturnoff={() => digestOptIn.set(false)} />
+				{:else if !digestOptIn.enabled}
+					<section class="flex min-w-0 flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3" aria-label="Review digest" data-review-optin>
+						<p class="m-0 min-w-0 flex-1 text-body text-fg-muted">The review digest is off. Turn it on to have the runner read this project by structure, fold what is proven unchanged and order what to read first. The plain diff stays under Git.</p>
+						<Button size="sm" onclick={() => digestOptIn.set(true)}>Turn on review digest</Button>
+					</section>
+				{:else}
+					<p class="m-0 rounded-panel border border-line bg-surface px-4 py-3 text-body text-fg-muted" data-review-none>{reviewing ? "The review digest needs a worktree with changes." : "The review digest is written once the work is done."}</p>
+				{/if}
+			{/snippet}
+		</ChangesTab>
+	{/if}
+{/snippet}
+
+<!-- Files: which files (the project's, or a worktree's), then the workbench. -->
+{#snippet filesPane()}
+	{#if container}
+		<div class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 gap-y-1" data-view-bar>
+			<span class="text-small text-fg-muted">Showing</span>
+			{#if roots.length > 1}
+				<Select size="sm" placeholder="Which files" value={root?.value ?? ""} options={roots} class="w-[280px] max-w-full" onchange={(value) => goto(hrefFor("files", value))} />
+			{:else}
+				<span class="text-small font-medium text-fg">{root?.label ?? "Project files"}</span>
+			{/if}
+			{#if worktrees.length > 0}<span class="ml-auto text-small text-fg-muted max-sm:hidden">Files the agent changed are marked A and M</span>{/if}
+		</div>
+		<div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-panel border border-line">
+			{#if root}
+				{#key rootKey(root.root)}
+					<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} target={wantedFile} readOnly={!canEdit || !!root.readonly} {readOnlyReason} {toast} compact={viewport.phone} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
+				{/key}
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
+<!-- Apps: the project's apps, then what listens in its box (the ports). `fill`: both share the height of the page. -->
+{#snippet appsPane(fill: boolean)}
+	{#if container}
+		<div class={["flex min-w-0 flex-col", fill ? "min-h-[320px] flex-[3]" : "min-h-[320px]"]} data-project-apps-panel>
+			{#if apps}
+				{#key apps}
+					<AppsPanel view={apps} repos={container.repos.filter((repo) => !repo.worktreeRemoved).map((repo) => repo.slug)} readOnly={!canEdit} />
+				{/key}
+			{/if}
+		</div>
+		<div id="ports" class={["flex min-w-0 flex-col", fill ? "min-h-[200px] flex-[2]" : ""]} data-project-ports-panel>
+			{#key container.id}
+				<PortsPanel previews={projectPreviews(container.id)} runnerOnline={session.runnerOnline} />
+			{/key}
+		</div>
+	{/if}
+{/snippet}
+
+<!-- Context: what the project was given and linked, its repositories, and what it made. -->
+{#snippet contextPane()}
+	{#if container}
+		<div class={["grid min-w-0 items-start gap-4", twoColumns ? "grid-cols-2" : "grid-cols-1"]} data-project-context-tab>
+			<div class="flex min-w-0 flex-col gap-4">
+				<PageCard title="Context" id="context" flush data={{ "data-project-section": "context", "data-project-card": "context", "data-project-context": "" }}>
+					{#snippet aside()}{@render contextActions()}{/snippet}
+					{@render contextBody()}
+					<p class="m-0 px-4 pb-2 pt-1 text-small text-fg-muted">The agent reads what you add at its next step.</p>
+				</PageCard>
+				{@render linkedSection()}
+			</div>
+			<div class="flex min-w-0 flex-col gap-4">
+				{#if repos.length > 0 || canEdit}{@render worktreesSection()}{/if}
+				{@render madeSection()}
+			</div>
+		</div>
+	{/if}
+{/snippet}
+
 <input bind:this={fileInput} type="file" multiple class="hidden" aria-label="Attach files to the project" data-context-attach-input onchange={(event) => {
 	const files = [...(event.currentTarget.files ?? [])];
 	event.currentTarget.value = "";
 	if (container) void attachments.attach(container, files);
 }} />
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="container" data-container={slug} data-container-status={container?.status} data-container-agent={container?.agentState} data-project-view={tab} data-project-form={container && tab === "page" ? (specPage ? "spec" : "project") : undefined}>
+<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="container" data-container={slug} data-container-status={container?.status} data-container-agent={container?.agentState} data-project-view={tab} data-project-form={container ? (specPage ? (tab === "files" || tab === "changes" || tab === "apps" ? undefined : "spec") : "project") : undefined}>
 	{#if container}
-		{#if tab === "page"}
-			<!-- The page has its chat as part of it: a column at its right, a sheet on a narrow window. -->
-			{#if specPage}
-				<PageWithChat {session} placeholder="Say what to change in the spec" contextCount={contextTotal} context={contextTab}>{@render specView()}</PageWithChat>
-			{:else}
-				<PageWithChat {session} title="Agent" status={chatStatus} chips={asked} onremovechip={(id) => (asked = asked.filter((c) => c.id !== id))} placeholder={asked.length ? "Ask about this change" : container.status === "done" ? "Ask for a change, or about the work" : "Steer the agent, or ask about the work"}>{@render projectView()}</PageWithChat>
-			{/if}
-		{:else}
+		{#if specPage && (tab === "files" || tab === "changes" || tab === "apps")}
 			{@render header()}
-			<!-- A view the header links to: the way back to the page first, then the view's own tools. -->
+			<!-- A view the spec page's menu links to: the way back to the page first, then the view's own tools. -->
 			<ViewRow>
 				<a href={pageHref} class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control px-2 text-small font-medium text-fg no-underline hover:bg-surface-hover max-sm:h-11" data-view-tab="page" data-project-back><Icon name="home" size={16} class="text-fg-muted" />Home</a>
 				<span class="h-6 w-px flex-none bg-line" aria-hidden="true"></span>
-				<span class="flex-none text-small font-semibold text-fg" data-project-view-name>{tab === "files" ? "Files" : tab === "git" ? "Git" : tab === "ports" ? "Ports" : "Apps"}</span>
+				<span class="flex-none text-small font-semibold text-fg" data-project-view-name>{tab === "files" ? "Files" : tab === "changes" ? "Git" : "Apps"}</span>
 				{#if tab === "files" && roots.length > 1}
 					<span class="flex min-w-0 items-center gap-2" data-view-bar>
 						<span class="text-small text-fg-muted max-sm:hidden">Showing</span>
@@ -1053,19 +1194,11 @@
 				{#if tab === "files"}
 					{#if root}
 						{#key rootKey(root.root)}
-							<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} target={wantedFile} readOnly={!canEdit || !!root.readonly} {readOnlyReason} {toast} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
+							<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} target={wantedFile} readOnly={!canEdit || !!root.readonly} {readOnlyReason} {toast} compact={viewport.phone} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
 						{/key}
 					{/if}
-				{:else if tab === "ports"}
-					{#key container.id}
-						<PortsPanel previews={projectPreviews(container.id)} runnerOnline={session.runnerOnline} />
-					{/key}
 				{:else if tab === "apps"}
-					{#if apps}
-						{#key apps}
-							<AppsPanel view={apps} repos={container.repos.filter((repo) => !repo.worktreeRemoved).map((repo) => repo.slug)} readOnly={!canEdit} />
-						{/key}
-					{/if}
+					{@render appsPane(true)}
 				{:else}
 					<PaperPane flush class="flex-1">
 						<div class="flex min-h-0 flex-1 flex-col gap-[12px] overflow-auto px-[16px] py-[14px]">
@@ -1074,12 +1207,17 @@
 							{:else if container.status === "creating" && !openable}
 								<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Setting up the worktrees…</div>
 							{:else}
-								<GitView workspaceId={container.workspaceId} container={{ slug: container.slug, title: container.title }} repos={container.repos} readOnly={!canEdit} {toast} {addable} {attaching} onattach={(repoId, mode) => void attachRepo(repoId, mode)} resolving={session.containerState?.resolving[container.id] ?? null} onresolve={({ repo, files, inProgress }) => session.resolveWithAgent(container.id, repo, files, inProgress, { workspaceId: container.workspaceId, container: container.slug })} />
+								<GitView workspaceId={container.workspaceId} container={{ slug: container.slug, title: container.title }} repos={container.repos} readOnly={!canEdit} compact={viewport.phone} {toast} {addable} {attaching} onattach={(repoId, mode) => void attachRepo(repoId, mode)} resolving={session.containerState?.resolving[container.id] ?? null} onresolve={({ repo, files, inProgress }) => session.resolveWithAgent(container.id, repo, files, inProgress, { workspaceId: container.workspaceId, container: container.slug })} />
 							{/if}
 						</div>
 					</PaperPane>
 				{/if}
 			</div>
+		{:else if specPage}
+			<!-- The page has its chat as part of it: a column at its right, a sheet on a narrow window. -->
+			<PageWithChat {session} placeholder="Say what to change in the spec" contextCount={contextTotal} context={contextTab}>{@render specView()}</PageWithChat>
+		{:else}
+			<PageWithChat {session} title="Agent" status={chatStatus} chips={asked} onremovechip={(id) => (asked = asked.filter((c) => c.id !== id))} placeholder={asked.length ? "Ask about this change" : container.status === "done" ? "Ask for a change, or about the work" : "Steer the agent, or ask about the work"}>{@render projectView()}</PageWithChat>
 		{/if}
 	{:else if closed}
 		<!-- Finished is a state, not an error: the same sections, read-only, from the archive, and one button brings it back. -->
@@ -1140,14 +1278,18 @@
 	{@const target = container}
 	{@const anchor = menuAnchor}
 	<Menu {anchor} placement="bottom-end" width={248} label="Project menu" onclose={() => (menuAnchor = null)}>
-		{#if viewport.phone || menuHasViews}
-			<!-- A phone's header has no room for the links, and the spec's page has none: they are here. -->
+		{#if menuHasViews}
+			<!-- The spec's page has no tabs: the views are here. -->
 			<MenuItem onselect={() => void goto(hrefFor("files"))}>Files</MenuItem>
-			<MenuItem onselect={() => void goto(hrefFor("git"))}>Git</MenuItem>
+			<MenuItem onselect={() => void goto(hrefFor("changes"))}>Git</MenuItem>
 			{#if canEdit}<MenuItem onselect={() => session.openTerminal()}>Terminal</MenuItem>{/if}
 			<MenuItem onselect={() => void goto(hrefFor("apps"))}>Apps</MenuItem>
-			<MenuItem onselect={() => void goto(hrefFor("ports"))}>Ports</MenuItem>
+			<MenuItem onselect={() => void goto(`${hrefFor("apps")}#ports`)}>Ports</MenuItem>
 			{#if canEdit}<MenuDivider />{/if}
+		{:else if viewport.phone && canEdit}
+			<!-- A phone's project page has tabs for the views; the terminal is here. -->
+			<MenuItem onselect={() => session.openTerminal()}>Terminal</MenuItem>
+			<MenuDivider />
 		{/if}
 		{#if canEdit}
 			<MenuItem onselect={() => (renaming = true)}>Rename</MenuItem>

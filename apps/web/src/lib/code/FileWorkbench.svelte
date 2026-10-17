@@ -53,9 +53,11 @@
 		pane?: Snippet<[onfiles: (() => void) | undefined]> | null;
 		/** A file of this root was picked in the tree or by name: whatever `pane` showed gives way to it. */
 		onpick?: (path: string) => void;
+		/** A phone's project tab: the tree opens from a Files button above the editor, which takes the full width. */
+		compact?: boolean;
 	}
 
-	let { workspaceId, root, readOnly, readOnlyReason, title, initialPath = null, target = null, toast, ondirtychange, onconflict, heading, roomy = false, aside, pane = null, onpick }: Props = $props();
+	let { workspaceId, root, readOnly, readOnlyReason, title, initialPath = null, target = null, toast, ondirtychange, onconflict, heading, roomy = false, aside, pane = null, onpick, compact = false }: Props = $props();
 
 	const bench = untrack(() => new WorkbenchState({ workspaceId, root, toast, initialPath, onconflict, conflicted: (path) => files?.conflicted(root, path) ?? false }));
 	// Before `start`, so the file that was asked for is the first one opened.
