@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export { allPrsMerged, containerStatusInfo, criteriaLabel, criteriaSentence, openCriteriaCount, shipState, SHIP_STATUS, type ContainerAgentState, type ContainerShip, type ContainerShipRepo, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo, type ContainerStatusPr, worktreePrs } from "./container-status.ts";
+	export { allPrsMerged, containerStatusInfo, criteriaLabel, criteriaLeft, criteriaSentence, openCriteriaCount, shipState, SHIP_STATUS, type ContainerAgentState, type ContainerShip, type ContainerShipRepo, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo, type ContainerStatusPr, worktreePrs } from "./container-status.ts";
 </script>
 
 <script lang="ts">

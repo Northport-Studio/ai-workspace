@@ -910,7 +910,7 @@ export class MergeQueue {
 /** Criteria a project's spec still has open that are not blocked by the base branch: 0 once someone accepted it as it is. */
 function openUnblocked(row: ContainerRow): number {
 	if (row.criteriaAcceptedAt) return 0;
-	const open = Math.max(0, row.criteriaTotal - row.criteriaDone);
+	const open = Math.max(0, row.criteriaTotal - row.criteriaDone - row.criteriaSkipped.length);
 	return Math.max(0, open - row.criteriaOpen.filter(isBlockedCriterion).length);
 }
 

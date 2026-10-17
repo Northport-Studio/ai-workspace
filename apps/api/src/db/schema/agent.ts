@@ -1,5 +1,5 @@
 import type { ChatAction, ChatContextCanvas, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
-import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
+import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress, SkippedCriterion } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
@@ -94,6 +94,11 @@ export const container = pgTable(
 		criteriaTotal: integer("criteria_total").notNull().default(0),
 		/** The unticked criteria, with the agent's `Open:` reasons. */
 		criteriaOpen: jsonb("criteria_open").$type<OpenCriterion[]>().notNull().default([]),
+		/**
+		 * Unticked criteria someone skipped one by one (by `criterionKey` of their text): not open, not met. A skip goes
+		 * when its criterion is ticked or no longer in the spec.
+		 */
+		criteriaSkipped: jsonb("criteria_skipped").$type<SkippedCriterion[]>().notNull().default([]),
 		/** Someone pressed "Accept as is" on a done project with open criteria. Cleared when the criteria change. */
 		criteriaAcceptedAt: ts("criteria_accepted_at"),
 		/**

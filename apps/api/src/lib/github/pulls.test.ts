@@ -12,6 +12,14 @@ describe("the Open criteria section of a pull request", () => {
 		expect(next).toEndWith("Added bulk select.");
 	});
 
+	test("lists the skipped criteria under their own heading, with the reason, also when none is open", () => {
+		const next = withOpenCriteria(body, [], [{ text: "Long-press selects", reason: "touch comes later" }]);
+		expect(next).toStartWith("<!-- yard:criteria -->\n## Skipped criteria\n\n");
+		expect(next).toContain("- Long-press selects\n  - Skipped: touch comes later\n<!-- /yard:criteria -->");
+		expect(next).not.toContain("Open criteria");
+		expect(withOpenCriteria(next, [], [])).toBe(body);
+	});
+
 	test("is replaced in place, and goes when nothing is open", () => {
 		const first = withOpenCriteria(body, open);
 		const fewer = withOpenCriteria(first, [open[1]!]);

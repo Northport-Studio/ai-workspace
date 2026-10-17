@@ -1,10 +1,24 @@
+import { criterionKey } from "@yard/shared";
 import { describe, expect, test } from "bun:test";
 import { countCriteria, finishedTitle, openCriteriaMessage, openCriteriaText, sameProgress } from "./containers.ts";
 import { criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 
-const withoutKeys = ({ openKeys: _, ...rest }: ReturnType<typeof countCriteria>) => rest;
+const withoutKeys = ({ openKeys: _, skippedKeys: __, skipped: ___, ...rest }: ReturnType<typeof countCriteria>) => rest;
 
 describe("countCriteria", () => {
+	test("a skipped criterion is neither met nor open; a ticked one is met though it was skipped", () => {
+		const spec = "- [x] One\n- [ ] Two\n  - Open: later\n- [ ] Three\n- [x] Four";
+		const counted = countCriteria(spec, [criterionKey("Two"), criterionKey("Four")]);
+		expect(counted.done).toBe(2);
+		expect(counted.total).toBe(4);
+		expect(counted.skipped).toBe(1);
+		expect(counted.open).toEqual([{ text: "Three", reason: null, blocked: null }]);
+		expect([...counted.skippedKeys]).toEqual([criterionKey("Two")]);
+		expect(counted.openKeys.has(criterionKey("Two"))).toBe(false);
+		expect(finishedTitle("Bulk", counted)).toBe("“Bulk” finished · 2/4 · 1 criterion open");
+		expect(finishedTitle("Bulk", countCriteria("- [x] One\n- [ ] Two", [criterionKey("Two")]))).toBe("“Bulk” is done");
+	});
+
 	test("counts ticked and unticked items, with `*` bullets and nested items", () => {
 		const spec = "# T\n\n## Acceptance criteria\n\n- [x] One\n- [X] Two\n* [ ] Three\n  - [ ] Three a\n\n- plain bullet\n";
 		expect(withoutKeys(countCriteria(spec))).toEqual({ done: 2, total: 4, open: [{ text: "Three", reason: null, blocked: null }, { text: "Three a", reason: null, blocked: null }] });

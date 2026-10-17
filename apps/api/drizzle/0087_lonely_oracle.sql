@@ -1,0 +1,1 @@
+ALTER TABLE "container" ADD COLUMN "criteria_skipped" jsonb DEFAULT '[]'::jsonb NOT NULL;

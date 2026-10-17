@@ -950,6 +950,17 @@ export const CommitShas = z.record(z.string(), z.string()).meta({ id: "CommitSha
 export const CriterionTick = z.object({ text: z.string(), tickedAt: z.string(), commits: CommitShas }).meta({ id: "CriterionTick" });
 export type CriterionTick = z.infer<typeof CriterionTick>;
 
+/**
+ * An acceptance criterion someone skipped (on the project's Plan tab): the agent no longer works on it, it counts as
+ * skipped rather than met, and it no longer holds up merging. `reason` is what they wrote, if anything.
+ */
+export const SkippedCriterion = z
+	.object({ text: z.string(), reason: z.string().nullable(), by: z.object({ id: z.string(), name: z.string() }).nullable(), at: z.string() })
+	.meta({ id: "SkippedCriterion" });
+export type SkippedCriterion = z.infer<typeof SkippedCriterion>;
+export const SkipCriterionBody = z.object({ text: z.string().min(1).max(2000), reason: z.string().max(500).optional() }).meta({ id: "SkipCriterionBody" });
+export const RestoreCriterionBody = z.object({ text: z.string().min(1).max(2000) }).meta({ id: "RestoreCriterionBody" });
+
 /** The last check the agent ran with `yard check`: the command, how it ended, and on which commits. */
 export const CheckResult = z.object({ command: z.string(), ok: z.boolean(), exitCode: z.number().int(), at: z.string(), commits: CommitShas }).meta({ id: "CheckResult" });
 export type CheckResult = z.infer<typeof CheckResult>;
@@ -1083,12 +1094,14 @@ export const Container = z
 		 * Spec acceptance criteria: ticked / total, the unticked ones (the first 20), and when someone accepted the
 		 * project as it is with criteria still open ("Accept as is"; cleared when the criteria change). `ticks`: the
 		 * ticks stored on the API (`yard criteria tick`) that still hold, with their commits; `lastCheck`: the last
-		 * `yard check` the agent ran.
+		 * `yard check` the agent ran. `skipped`: unticked criteria someone skipped one by one; they are not in `open`,
+		 * and open criteria are `total - done - skipped.length`.
 		 */
 		criteria: z.object({
 			done: z.number().int(),
 			total: z.number().int(),
 			open: z.array(OpenCriterion),
+			skipped: z.array(SkippedCriterion).default([]),
 			acceptedAt: z.string().nullable(),
 			ticks: z.array(CriterionTick),
 			lastCheck: CheckResult.nullable(),

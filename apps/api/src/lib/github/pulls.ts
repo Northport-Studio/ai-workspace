@@ -128,14 +128,16 @@ export async function markPullReady(env: Env, token: string, fullName: string, n
 const CRITERIA = /\n*<!-- yard:criteria -->[\s\S]*?<!-- \/yard:criteria -->\n*/;
 
 /**
- * A description that starts with an "Open criteria" checklist of `open` (with each one's reason), or without it
- * when nothing is open. The section sits between two markers at the top, so it is replaced in place however
- * people edited the rest.
+ * A description that starts with an "Open criteria" checklist of `open` (with each one's reason), then the criteria
+ * someone skipped (with theirs), or without the section when there are neither. The section sits between two markers
+ * at the top, so it is replaced in place however people edited the rest.
  */
-export function withOpenCriteria(body: string, open: { text: string; reason?: string | null }[]): string {
-	const section = open.length
-		? `<!-- yard:criteria -->\n## Open criteria\n\nThis pull request is a draft until these acceptance criteria of the spec are ticked, or accepted as they are:\n\n${open.map((c) => `- [ ] ${c.text}${c.reason ? `\n  - Open: ${c.reason}` : ""}`).join("\n")}\n<!-- /yard:criteria -->`
-		: "";
+export function withOpenCriteria(body: string, open: { text: string; reason?: string | null }[], skipped: { text: string; reason?: string | null }[] = []): string {
+	const parts = [
+		open.length ? `## Open criteria\n\nThis pull request is a draft until these acceptance criteria of the spec are ticked, or accepted as they are:\n\n${open.map((c) => `- [ ] ${c.text}${c.reason ? `\n  - Open: ${c.reason}` : ""}`).join("\n")}` : "",
+		skipped.length ? `## Skipped criteria\n\nThese acceptance criteria of the spec were skipped: they are not met, and do not hold up merging.\n\n${skipped.map((c) => `- ${c.text}${c.reason ? `\n  - Skipped: ${c.reason}` : ""}`).join("\n")}` : "",
+	].filter(Boolean);
+	const section = parts.length ? `<!-- yard:criteria -->\n${parts.join("\n\n")}\n<!-- /yard:criteria -->` : "";
 	const rest = body.replace(CRITERIA, "\n\n").trim();
 	return section ? `${section}\n\n${rest}`.trim() : rest;
 }
