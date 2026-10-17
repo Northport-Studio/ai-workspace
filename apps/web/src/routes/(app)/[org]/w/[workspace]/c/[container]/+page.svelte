@@ -529,7 +529,8 @@
 	const chatStatus = $derived(status ? { label: status.label, tone: status.tone } : undefined);
 	/** Two columns of cards where the page's own column has the room (the chat is beside it), one below that. */
 	const TWO_COLUMNS = 720;
-	const twoColumns = $derived(pageWidth >= TWO_COLUMNS);
+	/** A narrow window (the chat lies over the page) gets one column whatever the page's width. */
+	const twoColumns = $derived(pageWidth >= TWO_COLUMNS && !viewport.narrow);
 	/** The height of the page's scrolling column: Files and Apps fill it under the sticky tabs. */
 	let scrollerHeight = $state(0);
 	/** The tab bar's height (`ProjectTabs`: 44px links and a 1px line). */
