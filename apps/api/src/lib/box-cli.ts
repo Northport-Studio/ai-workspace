@@ -1,6 +1,6 @@
 import { canEditWorkspace, compareVersions, memorySize, RequestError } from "@yard/shared";
 import { CreateContainerBody } from "@yard/shared/contract";
-import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks } from "@yard/shared/canvas";
+import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { BoxCliOp } from "@yard/shared/protocol";
 import { and, desc, eq, isNull } from "drizzle-orm";
@@ -107,6 +107,33 @@ export class BoxCli {
 		};
 		const sourceRef = async (row: Awaited<ReturnType<typeof projectOf>>) => ({ containerId: row.id, slug: row.slug, title: row.title, href: await containers.href(row) });
 		const webUrl = (href: string) => `${this.deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "")}${href}`;
+		/**
+		 * A note on another project's canvas, titled and ending with the project it came from. Yard's own edit: it never
+		 * starts a project created without starting, as a message from another project does not.
+		 */
+		const noteOn = async (target: Awaited<ReturnType<typeof projectOf>>, from: Awaited<ReturnType<typeof sourceRef>>, me: { id: string; name: string; email: string }, title: string, text: string) => {
+			if (!ws.runnerId) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline.");
+			// Titled in its text too, as the canvas and the note's file show a note by its first heading.
+			const body = /^#{1,6}\s/.test(text.trim()) ? text.trim() : `# ${title}\n\n${text.trim()}`;
+			const markdown = `${body}\n\nFrom the project [${from.title.replace(/[[\]]/g, "")}](${webUrl(from.href)})\n`;
+			const author = await this.deps.githubUsers.author(me);
+			return this.deps.rooms.edit(
+				docIds.container(ws.id, target.slug),
+				ws.runnerId,
+				(doc) => {
+					const blocks = readBlocks(doc);
+					// Other notes are as tall as their text: placed by it, the new one covers none of them.
+					const measure = (b: (typeof blocks)[number]) => (b.type === "note" ? noteHeightFor(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))), b.w) : undefined);
+					const size = noteSizeFor(markdown);
+					const spot = nearestFreeSpot(blocks, size.w, size.h ?? noteHeightFor(markdown, size.w), { x: 60, y: 60 }, { measure });
+					const made = addBlock(doc, { type: "note", x: spot.x, y: spot.y, ...size, title, by: me.name }, "api");
+					applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(made.id)), markdown, "api");
+					containers.editedByYard(ws.id, target.slug, fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
+					return made;
+				},
+				author,
+			);
+		};
 
 		if (isMonitorOp(request)) return monitorBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, kind: claims.kind, container: params.container, ref: claims.ref }, request);
 
@@ -191,9 +218,20 @@ export class BoxCli {
 				// A project not started yet only gets the message: a message from another project neither starts it nor drafts its spec.
 				const waiting = target.unstarted || target.status === "creating";
 				let delivered: "posted" | "queued" | "started";
+				let noted: string | null = null;
 				if (waiting || request.wake === false || echo) {
 					await chats.post(chatRow, { role: "user", userId: me.id, text: request.text, meta: { fromProject: from } });
 					delivered = "posted";
+					// Kept on its canvas too: its first turn, whoever starts it and in whichever chat, has it in full with the
+					// project's other blocks, and people see it beside the spec before they start it.
+					if (waiting)
+						noted = await noteOn(target, from, me, `Message from ${from.title}`, request.text).then(
+							(block) => noteFilePath(block),
+							(err) => {
+								console.error(JSON.stringify({ tag: "message_note_failed", containerId: target.id, error: String(err instanceof Error ? err.message : err) }));
+								return null;
+							},
+						);
 				} else {
 					const busy = chats.isRunning(chatRow.id) || (await chats.queue(chatRow.id)).length > 0;
 					await chats.send(chatRow, me, { text: request.text, fromContainerId: source.id }, "chat");
@@ -215,6 +253,7 @@ export class BoxCli {
 					url: webUrl(to.href),
 					delivered,
 					waiting,
+					...(noted ? { file: noted } : {}),
 					...(echo && !waiting && request.wake !== false ? { note: "Delivered; it was not woken, because this turn was started by a message from another project, or works from feedback sent in a form." } : {}),
 				};
 			}
@@ -296,27 +335,8 @@ export class BoxCli {
 				await this.deps.limiter.check(capKey, { max: NOTES_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
 					throw new RequestError(429, "note_limit", `This ${claims.kind} has added ${NOTES_PER_TURN} notes to other projects already; put the rest in one note.`);
 				});
-				if (!ws.runnerId) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline.");
 				const from = await sourceRef(source);
-				// Titled in its text too, as the canvas and the note's file show a note by its first heading.
-				const body = /^#{1,6}\s/.test(request.markdown.trim()) ? request.markdown.trim() : `# ${request.title}\n\n${request.markdown.trim()}`;
-				const markdown = `${body}\n\nFrom the project [${from.title.replace(/[[\]]/g, "")}](${webUrl(from.href)})\n`;
-				const author = await this.deps.githubUsers.author(me);
-				const block = await this.deps.rooms.edit(
-					docIds.container(ws.id, target.slug),
-					ws.runnerId,
-					(doc) => {
-						const blocks = readBlocks(doc);
-						// Other notes are as tall as their text: placed by it, the new one covers none of them.
-						const measure = (b: (typeof blocks)[number]) => (b.type === "note" ? noteHeightFor(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))), b.w) : undefined);
-						const size = noteSizeFor(markdown);
-						const spot = nearestFreeSpot(blocks, size.w, size.h ?? noteHeightFor(markdown, size.w), { x: 60, y: 60 }, { measure });
-						const made = addBlock(doc, { type: "note", x: spot.x, y: spot.y, ...size, title: request.title, by: me.name }, "api");
-						applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(made.id)), markdown, "api");
-						return made;
-					},
-					author,
-				);
+				const block = await noteOn(target, from, me, request.title, request.markdown);
 				await this.deps.limiter.record(capKey);
 				console.log(JSON.stringify({ tag: "box_project_note", from: source.id, to: target.id, blockId: block.id, by: claims.kind }));
 				return { project: target.slug, title: target.title, blockId: block.id, file: noteFilePath(block), url: webUrl(await containers.href(target)) };

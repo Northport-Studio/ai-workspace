@@ -688,7 +688,7 @@ yard project message <project> --file <path>            # or - to read stdin; --
 yard project note <project> --title "<title>" --file <path>
 \`\`\`
 
-- \`message\` is for a hand-over or a question: it appears in that project's chat, marked as from this project, and starts its agent on it (after its current turn when it is busy). A project that is not started yet only gets it.
+- \`message\` is for a hand-over or a question: it appears in that project's chat, marked as from this project, and starts its agent on it (after its current turn when it is busy). A project that is not started yet only gets it, and it lands on that project's canvas as a note too, so its agent has it in full when it starts.
 - \`note\` puts a Markdown note on that project's canvas, for material it should keep (a list of findings, a hand-over).
 - Write it complete and concrete (paths, names, what you found, what you ask), because the other agent does not see this chat.
 - Do not do the other project's work here.
