@@ -190,9 +190,18 @@ function humanPrompt(msg: Record<string, unknown>): string | null {
 	if (!text?.trim() || msg.isMeta === true || msg.isSidechain === true) return null;
 	const origin = (msg.origin as { kind?: unknown } | undefined)?.kind;
 	// Older CLIs write no `origin`: their own lines start with a tag (`<command-name>`, `<local-command-caveat>`, …).
-	if (origin !== undefined) return origin === "human" ? text : null;
+	if (origin !== undefined) return origin === "human" ? unwrapPastes(text) : null;
 	return /^\s*<[a-z-]+>/.test(text) ? null : text;
 }
+
+/**
+ * A prompt as it was typed, pastes included. Claude Code (from 2.1.302) records a paste of 20 characters or more as
+ * `<pasted_content id="…">\n…\n</pasted_content id="…">`, with those tags inside it escaped as `<\pasted_content`
+ * (`__fixtures__/claude-transcript-paste.jsonl`): unwrapped, a prompt Yard typed in is recognised as its own, and a
+ * person's paste reads in the chat as they pasted it.
+ */
+export const unwrapPastes = (text: string): string =>
+	text.replace(/<pasted_content id="([^"]*)">\n([\s\S]*?)\n?<\/pasted_content id="\1">/g, (_, _id, body: string) => body).replace(/<\\(?=\/?pasted_content)/g, "<");
 
 /**
  * Claude Code's own record of an interactive session, `projects/<cwd as a slug>/<session id>.jsonl` in its config dir

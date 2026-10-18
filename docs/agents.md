@@ -201,7 +201,8 @@ session sends `interrupt` (Esc) and the session goes on (`ChatEngine.stop`);
 closing or clearing the chat ends it. The runner types messages only once
 the CLI is up (output quiet for 700 ms), matches the prompt the transcript
 records by whitespace-free text or, for a long one, its first 300
-characters, and on each attach changes the PTY's size by a row and back so
+characters (Claude Code's `<pasted_content id="…">` wrapper around a paste
+is taken off first, `unwrapPastes`, from 0.36.1), and on each attach changes the PTY's size by a row and back so
 the TUI repaints for the viewer.
 
 `POST /v1/chats/{id}/terminal` (owner only, refused for API keys) opens the

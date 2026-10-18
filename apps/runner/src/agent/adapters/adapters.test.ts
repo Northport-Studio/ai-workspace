@@ -264,6 +264,15 @@ describe("agent adapters", () => {
 			expect(of(events, "turn_end")).toHaveLength(1);
 		});
 
+		test("claude: a paste comes back as it was pasted, without the CLI's <pasted_content> wrapper", () => {
+			const events = transcriptOf("claude", "claude-transcript-paste");
+			expect(of(events, "terminal_input").map((e) => e.text)).toEqual([
+				'<context>\nNothing was selected.\n</context>\n\n<message>\nSee this: <pasted_content id="q1">\nlog line\n</pasted_content id="q1">\nSay only OK.\n</message>',
+				"Fix this error: TypeError: x is undefined\n    at main.ts:3 thanks",
+			]);
+			expect(of(events, "turn_end")).toHaveLength(2);
+		});
+
 		test("codex: the session, typed prompts (the environment context is none), commands, replies and turn ends with usage", () => {
 			const events = transcriptOf("codex", "codex-rollout");
 			expect(events[0]).toEqual({ type: "session", id: "01a1450b-29ee-7b53-b769-fdda3ed351c5" });
