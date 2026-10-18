@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, with your own chats
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-17
+updated: 2026-10-18
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -566,18 +566,21 @@ every chat of your own: the floating chat, the chat beside a project page,
 Home or Insights, and a board's chat column. A block's, a prototype's or an
 investigation's chat has none.
 
-While the session runs, the chat shows **Live in the terminal**:
+While the session runs, the chat reads as it always does, with
+**Show terminal** (and **End session**, in your own chat) above the
+composer:
 
+- What you send from the chat shows as your message, with its attachments
+  and context, and is answered in the terminal. The terminal shows it as
+  one pasted block, because it carries the context the agent is given; the
+  chat never shows that context as text.
 - What you type in the terminal shows in the chat as your message, marked
   **Typed in the terminal**, and the agent's answer streams in with its
   tool steps, plan and subagents.
-- What you send from the chat is typed into the terminal and answered
-  there. The terminal shows the message as one pasted block, because it
-  carries the context the agent is given.
 - **Stop** interrupts the agent (as Esc does in the CLI). The session goes on.
 - Closing the terminal's tab only puts it away: the session keeps running.
   **Show terminal** brings it back, redrawn for your window, after a reload
-  too. **End session** (in the banner, or in the tab's menu) closes the CLI
+  too. **End session** (above the composer, or in the tab's menu) closes the CLI
   to free the runner.
 
 When the CLI exits (**End session**, Ctrl+C twice, `/exit`, or 10 minutes
@@ -588,7 +591,7 @@ messages from another project run without a terminal: one arriving while
 the session lives ends it first. Rich chat messages (cards, question forms)
 show in the chat only; the terminal shows the CLI as it is.
 
-Other people see the banner and can watch the terminal, but cannot type in
+Other people see that the agent runs in a terminal and can watch it, but cannot type in
 it. Cursor has no terminal mode, and runners older than 0.36.0 run each
 message on its own and ask to **Stop and open** when the agent is working.
 

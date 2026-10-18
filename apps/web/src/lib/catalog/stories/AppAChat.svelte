@@ -224,7 +224,7 @@
 			<ChatMessage role="log" time="09:10" text="spec.md locked, 2 worktrees created" tone={(p.tone || "accent") as "accent"} />
 		{:else if v === "via terminal"}
 			<ChatMessage role="user" text="Rename the BulkActionBar props to match the grid" via="terminal" />
-			<ChatMessage role="log" time="09:31" text="Terminal session ended — the next message carries on from here." via="terminal" />
+			<ChatMessage role="log" time="09:31" text="Terminal session ended. The next message carries on from here." via="terminal" />
 		{:else if v === "git line"}
 			<ChatMessage role="log" time="09:20" text="Alex Kim merged PR #12 in atlas" tone="green" href="https://github.com/northport/atlas/pull/12" linkLabel="#12" />
 		{:else}

@@ -148,7 +148,7 @@ test("the chat's agent in a terminal: typed prompts and chat messages reach it a
 	type(back, "\x03");
 	await until(async () => (await chatOf(alex, chat.id)).status === "idle", 15_000, "the session's end");
 	state = await chatOf(alex, chat.id);
-	expect(lastOf(state, "system")).toMatchObject({ text: "Terminal session ended — the next message carries on from here.", via: "terminal" });
+	expect(lastOf(state, "system")).toMatchObject({ text: "Terminal session ended. The next message carries on from here.", via: "terminal" });
 	expect(state.messages.some((m) => m.text.includes("sneaky"))).toBe(false);
 	expect(state.live).toBeNull();
 	await until(() => back.closed && watcher.closed, 5_000, "the sockets to close");

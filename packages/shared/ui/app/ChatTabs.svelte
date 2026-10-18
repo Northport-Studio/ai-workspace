@@ -167,7 +167,7 @@
 					{#if tab.badge}<span class="flex-none rounded-control border border-line px-1 text-small font-normal text-fg-muted" data-tab-doc-badge>{tab.badge}</span>{/if}
 					{#if tab.fresh}<span class="size-1.5 flex-none rounded-full bg-accent-text" data-tab-new aria-label="New answer"></span>{/if}
 					{#if tab.from}<Icon name="branch" size={14} class="flex-none text-fg-muted" />{/if}
-					{#if tab.running}<Status variant="icon" tone="info" label="Agent working" />{:else if tab.terminal}<span class="flex" data-chat-tab-terminal><Status variant="icon" tone="info" icon="terminal" label="Live in the terminal" /></span>{:else if tab.attention}{@const state = chatTabState(tab)!}<Status variant="icon" tone={state.tone} label={state.label} />{/if}
+					{#if tab.running}<Status variant="icon" tone="info" label="Agent working" />{:else if tab.terminal}<span class="flex" data-chat-tab-terminal><Status variant="icon" tone="info" icon="terminal" label="Running in a terminal" /></span>{:else if tab.attention}{@const state = chatTabState(tab)!}<Status variant="icon" tone={state.tone} label={state.label} />{/if}
 				</button>
 				{#if closes}
 					<!-- A tab list holds only tabs: the × is for the pointer, the keyboard closes the focused tab with Delete. -->
