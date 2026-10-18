@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex or Cursor with your own account, pick a 
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-10-17
+updated: 2026-10-18
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -128,8 +128,10 @@ There are two kinds of agent:
   **Resolve with the agent** fixes a pull request that conflicts. See
   [repositories and git](repositories-and-git.md).
 
-Agents can take screenshots of what they build with a headless browser;
-pictures they save land on the board.
+Agents can take screenshots of what they build with a headless browser.
+In the workspace the pictures they save land on the board; a project's agent
+saves them to `.yard/screenshots/`, and the project's page shows them under
+[Screenshots](projects-and-specs.md#screenshots).
 
 Both kinds put things on the board in a tidy way: a repository file goes
 on as a linked, read-only code block rather than a copy, a note opens sized

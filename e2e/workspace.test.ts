@@ -399,7 +399,7 @@ describe("the workspace frame", () => {
 				const header = page.locator("[data-project-header]");
 				await header.waitFor(T);
 				const links = page.getByRole("navigation", { name: "Project views" });
-				expect(await links.locator("[data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["files", "git", "terminal", "apps", "ports"]);
+				expect(await links.locator("[data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["page", "files", "git", "apps", "ports"]);
 				expect(await header.locator("[data-project-title]").innerText()).toBe("Bulk select for assets");
 				expect(await header.locator("[data-status-pill]").count()).toBe(1);
 				// The title and the links share the header's one line; none of the links is the open view on the page.
@@ -450,7 +450,7 @@ describe("the workspace frame", () => {
 				await until("the address is the page's again", () => new URL(page.url()).search, (search) => search === "");
 				expect(await boxOf(sheet)).toEqual(sheetBox);
 
-				// Files and Git: the same header, its link marked, and under it a row that starts with the way back.
+				// Files and Git: the same header, its link marked beside Home (the way back) in one row, and no second row under it.
 				const linked: [tab: string, name: string, ready: string][] = [
 					["files", "Files", "[data-file-workbench]"],
 					["git", "Git", "[data-git-view]"],
@@ -459,18 +459,13 @@ describe("the workspace frame", () => {
 					await links.locator(`[data-view-tab='${tab}']`).click();
 					await page.waitForURL(new RegExp(`\\?tab=${tab}`), T);
 					await until(`the ${tab} link is the open view`, () => links.locator(`[data-view-tab='${tab}']`).getAttribute("aria-current"), (v) => v === "page");
-					expect(await links.locator("[aria-current='page']").count()).toBe(1);
-					const row = page.locator("[data-view='container'] [data-view-row]");
+					expect((await links.locator("[aria-current='page']").innerText()).trim()).toBe(name);
 					await page.locator(`[data-view='container'] ${ready}`).waitFor(T);
-					expect(await row.count()).toBe(1);
-					expect(await row.locator("[data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["page"]);
-					expect(await row.locator("[data-view-tab='page']").innerText()).toBe("Home");
-					expect(await row.locator("[data-project-view-name]").innerText()).toBe(name);
-					const [back, viewName, rowBox] = [await boxOf(row.locator("[data-view-tab='page']")), await boxOf(row.locator("[data-project-view-name]")), await boxOf(row)];
-					expect(back.x + back.width).toBeLessThanOrEqual(viewName.x);
-					expect(Math.abs(rowBox.y - (headerBox.y + headerBox.height))).toBeLessThan(2);
+					expect(await links.locator("[data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["page", "files", "git", "apps", "ports"]);
+					expect((await links.locator("[data-view-tab='page']").innerText()).trim()).toBe("Home");
+					expect(await page.locator("[data-view='container'] [data-view-row]").count()).toBe(0);
 					expect(await page.locator("[data-project-page], [data-view-tabs]").count()).toBe(0);
-					await row.locator("[data-view-tab='page']").click();
+					await links.locator("[data-view-tab='page']").click();
 					await sheet.waitFor(T);
 					await until("the address is the page's again", () => new URL(page.url()).search, (search) => search === "");
 				}

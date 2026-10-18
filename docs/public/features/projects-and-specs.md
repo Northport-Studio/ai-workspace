@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-17
+updated: 2026-10-18
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -196,7 +196,10 @@ work. The page is the spec, with the project's chat at the right.
 - The header reads **Work / <name>**, then **Writing spec** while the
   agent writes and **Spec to review** once it waits for you. At the right it
   says "Planned by the agent 2 minutes ago. Saved." **More** holds Files,
-  Git, Terminal, Apps and Ports, and the project's menu.
+  Git, Apps and Ports, and the project's menu. Files, Git and Apps open as
+  views of their own, whose header links **Home** (back to the spec),
+  **Files**, **Git**, **Apps** and **Ports** in one row. The terminal is in
+  the bottom bar.
 - Under it is your request as a small card: who asked and when, the text,
   and "4 in context".
 - Then the spec itself, every part edited in place. Everyone with edit
@@ -244,8 +247,9 @@ the keys `1` to `4` go to the first four. After each name the tab says what
 it holds:
 
 - **Overview**: the report once the agent has written it (see
-  [the report](#the-report)), then the cards, in two columns when there is
-  room:
+  [the report](#the-report)), then **Screenshots** once there are pictures
+  (see [screenshots](#screenshots)), then the cards, in two columns when
+  there is room:
   - **Spec**: the spec's goal. **Open the spec** shows the whole text beside
     the page, to read and edit, with the plan under it.
   - **Progress**: one bar for the whole plan, the steps done in green and in
@@ -473,8 +477,8 @@ without reading the diff or the chat:
 - a **summary**: what changed for the people who use it, and why;
 - **what changed** in each repository, by area, with the files that matter;
 - **screenshots**, when the change is something to look at: the agent starts
-  it, captures the result into `uploads/` and embeds the pictures (a before
-  and an after for a page that existed);
+  it, captures the result into `.yard/screenshots/` and embeds the pictures
+  (a before and an after for a page that existed);
 - the **checks** it ran and how they ended, and what it could not check;
 - what the **reviewer** should look at: a decision it took, a risk, a
   migration, something left open.
@@ -488,6 +492,16 @@ report up to date, and the card follows at once for everyone.
 
 The report is kept with the project, up to about 40,000 characters, and
 stays on its page after the project is finished and its files are gone.
+
+## Screenshots {#screenshots}
+
+The pictures a project's agent takes go to `.yard/screenshots/` in the
+project, and so do those of **Take a screenshot…** in the project's menu.
+The **Screenshots** card on the Overview shows them as thumbnails, newest
+first, followed by the pictures in the project's `uploads/` (where they went
+before). A picture opens in a viewer that steps through all of them, with a
+way to its file in Files; Files lists `.yard/screenshots/` too. The card is
+hidden while there are none.
 When a project's first report arrives, a large **report** block appears
 beside the project on its board and on the project's canvas; later reports
 update the same block. Pictures in it are read from the project's directory

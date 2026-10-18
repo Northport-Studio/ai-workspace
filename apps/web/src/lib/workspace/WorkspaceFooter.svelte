@@ -202,7 +202,7 @@
 			<span class="contents" data-footer-files><FooterButton label="Files" active={session.view === "files"} onclick={() => void goto(filesHref)} /></span>
 			<FooterButton label="Git" active={layout.panel === "git"} onclick={() => layout.togglePanel("git")} />
 			{#if terminal}
-				<FooterButton label="Terminal" active={layout.panel === "terminal"} onclick={() => layout.togglePanel("terminal")} />
+				<span class="contents" data-footer-terminal><FooterButton label="Terminal" active={layout.panel === "terminal"} onclick={() => layout.togglePanel("terminal")} /></span>
 			{/if}
 		{/if}
 	{/snippet}

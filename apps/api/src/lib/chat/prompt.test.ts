@@ -498,13 +498,24 @@ describe("prompts", () => {
 		expect(background).toContain("A server among them that was started only for a check is the exception: stop it once that check is done");
 	});
 
+	test("a project's agent saves its pictures under .yard/screenshots/, the workspace's under uploads/", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "" };
+		const project = buildPrompt({ ...base, container, mode: "chat", context: none, history: [], message: "x" });
+		expect(project).toContain("- Save pictures worth showing under `.yard/screenshots/`: they show on the project's page, under Screenshots.");
+		expect(project).toContain("- .yard/screenshots/ — the pictures you take; the project's page shows them.");
+		expect(project).not.toContain("Save pictures worth showing under `uploads/`");
+		const workspace = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x" });
+		expect(workspace).toContain("- Save pictures worth showing under `uploads/`: they appear on the canvas.");
+	});
+
 	test("the implementing agent ends with a report in .yard/report.md, and a follow-up that changes code keeps it up to date", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
 		const repos = [{ slug: "atlas", fullName: "northport/atlas", branch: "ctr/bulk-select", mode: "worktree" as const }];
 		const work = buildPrompt({ ...base, repos, container, mode: "implement", context: none, history: [], message: "" });
 		expect(work).toContain("# Report");
 		expect(work).toContain("When the work is done, write `.yard/report.md` in the task directory");
-		expect(work).toContain("capture the result with `yard-shot` into `uploads/`");
+		expect(work).toContain("capture the result with `yard-shot` into `.yard/screenshots/`");
+		expect(work).toContain("![The bulk bar with three assets selected](.yard/screenshots/report-bulk-bar.png)");
 		expect(work).toContain("never embed a picture you did not look at");
 		expect(work).toContain("When everything is done, write the report (`.yard/report.md`, above), then finish with a short summary");
 		// Without a spec too: the report is about the work, not the spec.

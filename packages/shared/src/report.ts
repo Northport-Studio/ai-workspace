@@ -1,12 +1,15 @@
 /**
  * The report an agent writes when a project's work is done: `.yard/report.md` in the task directory. Markdown for
  * the people who review the work: what changed and why, in each repository; pictures of what can be looked at
- * (`![The new card](uploads/report-card.png)`, paths relative to the task directory); what was checked; what a
+ * (`![The new card](.yard/screenshots/report-card.png)`, paths relative to the task directory); what was checked; what a
  * reviewer should look at. The runner reads it, the API keeps it with the project (so it is still there once the
  * project is closed and its files are gone), and the project's page shows it.
  */
 
 export const REPORT_FILE = ".yard/report.md";
+
+/** Where a project's pictures go (its agent's `yard-shot`s, "Take a screenshot"): the project's page shows them, the report embeds them. */
+export const SCREENSHOTS_DIR = ".yard/screenshots";
 
 /** A report is something to read in a few minutes: what is longer is cut here, at the end of a line. */
 export const REPORT_MAX = 40_000;

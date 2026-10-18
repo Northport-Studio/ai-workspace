@@ -1,4 +1,4 @@
-import { escapeSections, untrustedBlock } from "@yard/shared";
+import { escapeSections, SCREENSHOTS_DIR, untrustedBlock } from "@yard/shared";
 import { COMPACT_PROMPT } from "@yard/shared/chat";
 import type { TestRun } from "@yard/shared/contract";
 import { sameMarkdown } from "@yard/shared/doc";
@@ -271,7 +271,7 @@ Two or three sentences: what changed for the people who use it, and why.
 - **<repository>**: what changed, by area, naming the files that matter. One bullet per area, not per file.
 
 ## Screenshots
-![The bulk bar with three assets selected](uploads/report-bulk-bar.png)
+![The bulk bar with three assets selected](${SCREENSHOTS_DIR}/report-bulk-bar.png)
 
 ## Checks
 - What you ran and how it ended (\`bun run check\`: passed; the browser journey \`assets\`: 12 of 12).
@@ -281,7 +281,7 @@ Two or three sentences: what changed for the people who use it, and why.
 - What deserves a careful look: a decision you took, a risk, a migration, something left open, a follow-up.
 \`\`\`
 
-- Pictures: when the change is something people look at, start it and capture the result with \`yard-shot\` into \`uploads/\` (a before and an after when it changed a page that existed), look at each picture, and embed it with its path relative to the task directory. Leave the section out when there is nothing to show; never embed a picture you did not look at.
+- Pictures: when the change is something people look at, start it and capture the result with \`yard-shot\` into \`${SCREENSHOTS_DIR}/\` (a before and an after when it changed a page that existed), look at each picture, and embed it with its path relative to the task directory. Leave the section out when there is nothing to show; never embed a picture you did not look at.
 - Only what is true now: what is committed in the worktrees and what your checks really said. A check that failed or was skipped is named as that. Leave out a section that would be empty.
 - Name a repository file as a link to it on GitHub, and a pull request, issue or commit by its URL, as in your replies.
 - Write it once, at the end, before your final reply. When a later turn changes code, update the report so it still describes the whole project, not only that turn.
@@ -512,18 +512,22 @@ const rules = (auto?: { pr: boolean }) => `- Do not add Co-Authored-By trailers 
 - Write for the people reading the chat: short, plain, in Markdown.
 - In replies, notes and spec.md, name a repository file as a Markdown link to it on GitHub: \`[containers.ts](https://github.com/<owner>/<repo>/blob/<branch>/<path>#L997-L1005)\`, with the repository's full name and the branch it is linked at as listed below (the lines are optional). Name pull requests, issues and commits by their GitHub URL too. Yard shows these links as cards, and they still work when the text is read outside Yard.`;
 
-const TOOLS = `# Seeing your work
+/** Where the pictures an agent makes go: a project's `SCREENSHOTS_DIR` (its page shows them), the workspace's `uploads/` (they appear on the canvas). */
+function tools(project: boolean): string {
+	const shots = project ? SCREENSHOTS_DIR : "uploads";
+	return `# Seeing your work
 
 - \`yard-shot url <url> -o <file.png>\` renders a page in a headless browser (\`--viewport 390x844\` for a phone, \`--full-page\` for the whole page). It prints warnings for a blank page, content wider than the viewport, and console errors: fix those before you call something done.
 - \`yard-shot file <file.html> -o <file.png>\` and \`yard-shot dir <folder> [--path /page.html] -o <file.png>\` do the same for local files, served from their folder, so relative styles and scripts load. \`file://\` URLs are refused.
 - \`yard-shot screen -o <file.png>\` captures the virtual display. Start anything that opens a window with \`DISPLAY=$(yard-display)\`.
-- Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.
+- Save pictures worth showing under \`${shots}/\`: ${project ? "they show on the project's page, under Screenshots" : "they appear on the canvas"}. When you change something people will look at, start it, take a screenshot and look at the result before you report.
 - Stop every server you started only for your own checks (a dev server for a screenshot, an API for a test) before you finish: one left running holds its port and memory. Leave running what the person asked for or should look at (see "Servers you start in the box" below).
-- Show the pictures you made in your reply: embed each one as \`![<what it shows>](<path>)\`, the path relative to your working directory (\`![Bulk bar, phone](uploads/bulk-bar-phone.png)\`). Put the pictures of one set on lines one after another: the chat shows them as thumbnails that open in a lightbox people step through. A message can come back with a picture attached and \`On \`<path>\`: <comment>\` lines: each comment is about that picture.
+- Show the pictures you made in your reply: embed each one as \`![<what it shows>](<path>)\`, the path relative to your working directory (\`![Bulk bar, phone](${shots}/bulk-bar-phone.png)\`). Put the pictures of one set on lines one after another: the chat shows them as thumbnails that open in a lightbox people step through. A message can come back with a picture attached and \`On \`<path>\`: <comment>\` lines: each comment is about that picture.
 - A file made for people to take away (a PDF, a spreadsheet, a deck, an archive): link it in your reply as \`[menu.pdf](uploads/menu.pdf)\`, the path relative to your working directory. The chat puts a Download button next to the link (for a code or Markdown file only when the link's title is \`"download"\`: \`[spec](spec.md "download")\`).
 - Keep what you make a picture or file from (a diagram's source, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Say where it is when you report.
 - A mockup of a product page is a prototype, not a loose picture: its pages go under \`prototypes/<slug>/\` and it becomes a block people review screen by screen (see "Prototypes" below).
 - \`yard project list\`, \`yard repo list\` and \`yard worktree list [--project <name>]\` show the projects, repositories and checkouts of this workspace.`;
+}
 
 /** The canvas tool (`docker/box/yard-canvas.ts`), in the workspace and in a project: it changes the canvas of the directory it runs in. */
 const CANVAS = `# Putting things on the canvas
@@ -938,6 +942,7 @@ You are the agent for the project “${c.title}” in the Yard workspace “${in
 - spec.md — the specification for this task, empty when the project started without one. People edit it live while you work; re-read it rather than relying on memory.
 - canvas/ — notes and cards linked to this task, one Markdown file each.
 - uploads/ and .yard/attachments/ — files people attached.
+- ${SCREENSHOTS_DIR}/ — the pictures you take; the project's page shows them.
 ${lines.length ? lines.join("\n") : "- (no repositories are attached to this task: run `yard worktree add <repo>` if the task needs one)"}
 
 # Rules
@@ -1189,11 +1194,11 @@ export function buildPrompt(input: PromptInput): string {
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
-	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment] : [head, layout, TOOLS, canvas, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment] : [head, layout, tools(false), canvas, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION];
 
 	if (input.mode === "investigate" && input.investigation && !input.container) {
 		// An investigation reads and posts: it is not told how to hand work to a project, set up apps or make prototypes.
-		const own = [head, layout, TOOLS, canvas, ACTIONS, environment, investigateSection(input.investigation)];
+		const own = [head, layout, tools(false), canvas, ACTIONS, environment, investigateSection(input.investigation)];
 		if (context) own.push(context);
 		if (history) own.push(history);
 		own.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
