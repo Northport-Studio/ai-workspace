@@ -196,10 +196,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-spec-actions] button, [data-view='container'][data-container-status='done']" }, { clickIfPresent: "[data-spec-actions] button:text-is('Start work')" }, { waitFor: "[data-view='container'][data-container-status='done'] [data-project-card='report'][data-report-state='read']", long: true }, { hover: "[data-project-card='report'] [data-report-title]" }, { gone: "[aria-live='polite'] > [role='status']" }],
 	},
 	// A project in review: the digest the runner computed of the scripted agent's commits, in each of the three tabs.
-	{ id: "project-review-brief", path: "/:org/w/:workspace/c/:container?review=brief", waitFor: "[data-review-section='brief']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-review-headline]", long: true }, { hover: "[data-review-card='read-first']" }] },
-	{ id: "project-review-structure", path: "/:org/w/:workspace/c/:container?review=structure", waitFor: "[data-review-section='structure']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-review-ledger]", long: true }, { click: "[data-ledger-row] button[aria-pressed] >> nth=0" }, { waitFor: "[data-change-detail]" }, { hover: "[data-review-stats]" }] },
-	{ id: "project-review-diff", path: "/:org/w/:workspace/c/:container?review=diff", waitFor: "[data-review-section='diff']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-plain-diff]", long: true }, { hover: "[data-plain-range]" }] },
-	{ id: "marketing-git", marketing: "git", path: "/:org/w/:workspace/c/:container?tab=git", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
+	{ id: "project-review-brief", path: "/:org/w/:workspace/c/:container?tab=changes&review=brief", waitFor: "[data-review-section='brief']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-review-headline]", long: true }, { hover: "[data-review-card='read-first']" }] },
+	{ id: "project-review-structure", path: "/:org/w/:workspace/c/:container?tab=changes&review=structure", waitFor: "[data-review-section='structure']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-review-ledger]", long: true }, { click: "[data-ledger-row] button[aria-pressed] >> nth=0" }, { waitFor: "[data-change-detail]" }, { hover: "[data-review-stats]" }] },
+	{ id: "project-review-diff", path: "/:org/w/:workspace/c/:container?tab=changes&review=diff", waitFor: "[data-review-section='diff']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-plain-diff]", long: true }, { hover: "[data-plain-range]" }] },
+	{ id: "marketing-git", marketing: "git", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
 	{ id: "design-system", path: "/design-system", waitFor: "[data-component='Button']" },
 	{ id: "design-system-primitives", path: "/design-system?section=primitives", waitFor: "[data-component='Button']" },
 	{ id: "design-system-review", path: "/design-system?section=review", waitFor: "[data-component='ReviewLedger'] [data-review-ledger]" },
@@ -863,7 +863,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// A spec that waits for its review, as its own page: the request, the spec in the editor, its chat at the right (a sheet on a phone) and "Start work" at the foot. Then the chat's "Context N" tab: the linked blocks and the repositories. (`container-progress`: the plan, under the spec.)
 	{ id: "container-context", path: "/:org/w/:workspace/c/:container", waitFor: "[data-project-form='spec'] [data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex", steps: [{ waitFor: "[data-spec-foot] button:text-is('Start work')" }, { waitFor: "[data-spec-request]" }] },
 	{ id: "container-spec-context", path: "/:org/w/:workspace/c/:container", waitFor: "[data-chat-pin-context] [data-project-section='worktrees'] [data-worktree-row]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-project-form='spec'] [data-spec-pane] [data-spec-editor] .paper-doc h1" }, { clickIfVisible: "[data-chat-bar-phone] [data-chat-bar]" }, { click: "[data-chat-pin-tab='context']" }, { waitFor: "[data-chat-pin-context] [data-project-section='context'] :is([data-project-row], [data-context-state='empty'])" }] },
-	{ id: "container-progress", path: "/:org/w/:workspace/c/:container?tab=progress", waitFor: "[data-project-progress]", needsStack: true, as: "alex" },
+	{ id: "container-progress", path: "/:org/w/:workspace/c/:container?tab=plan", waitFor: "[data-project-progress]", needsStack: true, as: "alex" },
 	{ id: "org-menu-runners", only: "desktop", path: "/:org", waitFor: "[data-nav-panel='runners'] [data-nav-item]", needsStack: true, as: "alex", steps: [{ click: "[data-nav-menu='runners']" }] },
 	{ id: "account-appearance", path: "/account/appearance", waitFor: "[data-account-section='appearance'] input[type='radio']", needsStack: true, as: "alex" },
 	// the view's top row keeps free. A small window starts with both hidden (the plain shots show that): there the first two
@@ -1232,7 +1232,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { hover: "[data-spec-editor] .paper-doc > p" }, { click: "[data-spec-editor] [data-block-handle]" }, { click: "[role='menu'] >> text=Reference a block below…" }],
 	},
 	{ id: "container-files", path: "/:org/w/:workspace/c/:container?tab=files", waitFor: "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line", needsStack: true, as: "alex" },
-	{ id: "container-git", path: "/:org/w/:workspace/c/:container?tab=git", waitFor: "[data-git-view] [data-worktree] [role='listbox']", needsStack: true, as: "alex" },
+	{ id: "container-git", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-git-view] [data-worktree] [role='listbox']", needsStack: true, as: "alex", only: "desktop" },
 	{
 		id: "container-working",
 		path: "/:org/w/:workspace/c/:container",
@@ -1244,7 +1244,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	},
 	{ id: "container-screenshot", path: "/:org/w/:workspace/c/:container", waitFor: "input[name='screenshot-url']", needsStack: true, as: "alex", steps: [{ click: "[data-project-header] [aria-label='More']" }, { click: "[role='menuitem'] >> text=Take a screenshot…" }] },
 	{ id: "container-done", path: "/:org/w/:workspace/c/:container", waitFor: "[data-view='container'][data-container-status='done'] [data-spec-actions] >> text=Push branch", needsStack: true, as: "alex" },
-	{ id: "container-git-done", path: "/:org/w/:workspace/c/:container?tab=git", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex" },
+	{ id: "container-git-done", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
 	{
 		id: "container-local-edit",
 		path: "/:org/w/:workspace/c/:container",
@@ -1256,7 +1256,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ waitFor: "[data-project-section='context'] [data-context-block]" },
 			{ click: "[data-project-section='context'] [data-context-block]:has([data-project-row-kind]:text-is('Note')) [data-project-row-open] >> nth=0" },
 			{ fill: ["[data-expand-pane] .paper-doc[contenteditable='true']", "Bulk select in the asset library, v2"] },
-			{ press: "Escape" },
+			{ click: "[data-spec-opened] [aria-label='Close the spec']" },
 		],
 	},
 	// The end of a project's flow. Each of these starts its own project without a repository from the whole canvas, lets the
@@ -1470,11 +1470,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-app-row]" }, { click: "[data-apps-view] button:text-is('Env')" }],
 	},
 	// The Ports view: the ports the project's box listens on, and one shown in the frame (docs/previews.md). The stack's box runs no server, so the ports are answered here.
-	{ id: "ports-view", path: "/:org/w/:workspace/c/:container?tab=ports", waitFor: "[data-preview-view] [data-preview-port='5173']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS(demoPreviewPorts()) },
-	{ id: "ports-empty", path: "/:org/w/:workspace/c/:container?tab=ports", waitFor: "[data-preview-view] [data-preview-empty='none']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS([]) },
+	{ id: "ports-view", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-preview-view] [data-preview-port='5173']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS(demoPreviewPorts()) },
+	{ id: "ports-empty", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-preview-view] [data-preview-empty='none']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS([]) },
 	{
 		id: "ports-frame",
-		path: "/:org/w/:workspace/c/:container?tab=ports",
+		path: "/:org/w/:workspace/c/:container?tab=apps",
 		waitFor: "[data-preview-frame='5173'] iframe",
 		needsStack: true,
 		as: "alex",
@@ -1484,7 +1484,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// A project's Git tab with its worktree collapsed from the chevron before the repository's name.
 	{
 		id: "workspace-git-collapsed",
-		path: "/:org/w/:workspace/c/:container?tab=git",
+		path: "/:org/w/:workspace/c/:container?tab=changes",
 		waitFor: "[data-worktree][data-collapsed='true'] [data-git-summary]",
 		needsStack: true,
 		as: "alex",
@@ -1686,6 +1686,45 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ rightClick: "[data-file-workbench] [data-file-row^='canvas/'] [role='treeitem'] >> nth=0" },
 		],
 	},
+	// ── A started project's tabs (docs/public/features/projects-and-specs.md) ──
+	{ id: "container-tab-plan", path: "/:org/w/:workspace/c/:container?tab=plan", waitFor: "[data-plan-tab] [data-plan-steps]", needsStack: true, as: "alex" },
+	{ id: "container-tab-context", path: "/:org/w/:workspace/c/:container?tab=context", waitFor: "[data-project-context-tab] [data-project-card='context']", needsStack: true, as: "alex" },
+	{ id: "container-tab-overview-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container", waitFor: "[data-project-tabs] [data-project-tab='overview'][aria-current='page']", needsStack: true, as: "alex" },
+	{ id: "container-tab-changes-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-git-view] [data-worktree] [data-git-pickers] button", needsStack: true, as: "alex" },
+	{ id: "container-tab-files", path: "/:org/w/:workspace/c/:container?tab=files", waitFor: "[data-project-panel='files'] [data-file-workbench]", needsStack: true, as: "alex" },
+	// Unticks a met criterion in the opened spec (the demo's agent meets them all), then skips it from the Plan tab.
+	{
+		id: "container-skip-criterion",
+		path: "/:org/w/:workspace/c/:container?tab=plan&open=spec",
+		waitFor: "[data-skip-criterion] textarea",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-spec-opened] ul[data-type='taskList'] li[data-checked='true'] input[type='checkbox']" },
+			{ click: "[data-spec-opened] ul[data-type='taskList'] li[data-checked='true'] input[type='checkbox'] >> nth=0" },
+			{ click: "[data-spec-opened] [aria-label='Close the spec']" },
+			{ clickIfVisible: "[data-plan-switch] button:has-text('Criteria')" },
+			{ waitFor: "[data-plan-tab] [data-criterion-menu] button" },
+			{ click: "[data-plan-tab] [data-criterion-menu] button >> nth=0" },
+			{ click: "[role='menuitem'] >> text=Skip criterion…" },
+			{ fill: ["[data-skip-criterion] textarea", "Touch comes in a later release"] },
+		],
+	},
+	{
+		id: "container-criterion-skipped",
+		path: "/:org/w/:workspace/c/:container?tab=plan",
+		waitFor: "[data-plan-tab] [data-criterion='skipped'] [data-criterion-restore]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ clickIfVisible: "[data-plan-switch] button:has-text('Criteria')" },
+			{ waitFor: "[data-plan-tab] [data-criterion-menu] button" },
+			{ click: "[data-plan-tab] [data-criterion-menu] button >> nth=0" },
+			{ click: "[role='menuitem'] >> text=Skip criterion…" },
+			{ click: "[data-skip-criterion] button:text-is('Skip criterion')" },
+		],
+	},
+	{ id: "container-tab-plan-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container?tab=plan", waitFor: "[data-plan-tab] [data-plan-switch]", needsStack: true, as: "alex" },
 ];
 
 /** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */

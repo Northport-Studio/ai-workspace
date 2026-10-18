@@ -207,6 +207,12 @@ describe("the bar under a finished project's spec", () => {
 		expect(road(project(open, { state: "failed", position: 0, error: "CI failed.", paused: true }))).toBe("queue-failed: Retry* | Remove from queue | Close project");
 	});
 
+	test("skipped criteria are not open: a project whose unticked criteria are all skipped merges as a fully ticked one", () => {
+		const ready = project([AT.merge!]);
+		expect(doneBar(ready, { done: 8, total: 10, skipped: 2 })).toEqual(doneBar(ready));
+		expect(doneBar(ready, { done: 8, total: 10, skipped: 1 }).kind).toBe("criteria-open");
+	});
+
 	test("open criteria hold the merge back until someone continues or accepts; push and open PRs stay", () => {
 		const ready = project([AT.merge!]);
 		const held = doneBar(ready, open(1));

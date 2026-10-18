@@ -415,6 +415,16 @@ export class ContainersState {
 		return this.#act("accept", id, () => unwrap(api.POST("/v1/containers/{id}/accept-criteria", { params: { path: { id } } })));
 	}
 
+	/** Skips one acceptance criterion (by its text): it counts as skipped, not met, and no longer holds up merging. */
+	skipCriterion(id: string, text: string, reason: string): Promise<boolean> {
+		return this.#act("skip", id, () => unwrap(api.POST("/v1/containers/{id}/criteria/skip", { params: { path: { id } }, body: { text, ...(reason.trim() ? { reason: reason.trim() } : {}) } })));
+	}
+
+	/** Takes the skip of a criterion back: it is open again. */
+	restoreCriterion(id: string, text: string): Promise<boolean> {
+		return this.#act("restore", id, () => unwrap(api.POST("/v1/containers/{id}/criteria/restore", { params: { path: { id } }, body: { text } })));
+	}
+
 	markDone(id: string): Promise<boolean> {
 		return this.#act("done", id, () => unwrap(api.POST("/v1/containers/{id}/done", { params: { path: { id } } })));
 	}

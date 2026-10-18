@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { AttachContainerFileBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, UpdateContainerBody } from "@yard/shared/contract";
+import { AttachContainerFileBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, UpdateContainerBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -31,6 +31,8 @@ const start = withBody("post", "/containers/{id}/start", "Work: the agent implem
 const stop = one("post", "/containers/{id}/stop", "Stop the agent (a container being worked on returns to draft)");
 const done = one("post", "/containers/{id}/done", "Mark the work as done");
 const acceptCriteria = one("post", "/containers/{id}/accept-criteria", "Accept a done project as it is, with acceptance criteria still unticked");
+const skipCriterion = withBody("post", "/containers/{id}/criteria/skip", "Skip one acceptance criterion: it counts as skipped, not met, and no longer holds up merging", SkipCriterionBody);
+const restoreCriterion = withBody("post", "/containers/{id}/criteria/restore", "Take back the skip of an acceptance criterion: it is open again", RestoreCriterionBody);
 const push = one("post", "/containers/{id}/push", "Push every worktree branch with the caller's GitHub token");
 const prs = withBody("post", "/containers/{id}/prs", "Open pull requests as the caller", ContainerPrsBody);
 const merge = withBody("post", "/containers/{id}/merge", "Merge the open pull requests as the caller", ContainerMergeBody);
@@ -190,6 +192,17 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(acceptCriteria, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit", false);
 		return c.json(await containers.toDto(await containers.acceptCriteria(row, scope.auth.user.id)), 200);
+	});
+
+	v1.openapi(skipCriterion, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit", false);
+		const body = c.req.valid("json");
+		return c.json(await containers.toDto(await containers.skipCriterion(row, body.text, body.reason, scope.auth.user)), 200);
+	});
+
+	v1.openapi(restoreCriterion, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit", false);
+		return c.json(await containers.toDto(await containers.restoreCriterion(row, c.req.valid("json").text, scope.auth.user.id)), 200);
 	});
 
 	v1.openapi(push, async (c) => {

@@ -188,8 +188,8 @@ export function agentLine(container: ContainerDto): string | null {
 }
 
 /** What the status label needs of a project's criteria (`containerStatusInfo`): N/M · K OPEN until they are ticked or accepted. */
-export function statusCriteria(container: ContainerDto): { done: number; total: number; accepted: boolean } {
-	return { done: container.criteria.done, total: container.criteria.total, accepted: !!container.criteria.acceptedAt };
+export function statusCriteria(container: ContainerDto): { done: number; total: number; skipped: number; accepted: boolean } {
+	return { done: container.criteria.done, total: container.criteria.total, skipped: container.criteria.skipped.length, accepted: !!container.criteria.acceptedAt };
 }
 
 /** Where a done project's branches stand (Ready to push, Ready for PR, Ready to merge, Merged…) for its status label; null before done. */

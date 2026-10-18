@@ -16,9 +16,24 @@
 		container: ContainerDto;
 		/** "Answer": the chat opens on the agent's question. */
 		onanswer: () => void;
+		/** Only the steps still open, waiting on a person, or done (the Plan tab's filter). */
+		filter?: "all" | "open" | "needs" | "done";
+		/** Only the steps whose text has this in it (the Plan tab's search). */
+		query?: string;
+		/** The plan alone, as the Plan tab shows it beside its own criteria: no rule above it, no criteria, check or time. */
+		bare?: boolean;
 	}
 
-	let { container, onanswer }: Props = $props();
+	let { container, onanswer, filter = "all", query = "", bare = false }: Props = $props();
+	const narrowing = $derived(filter !== "all" || !!query.trim());
+	/** Whether a step passes the filter and the search. */
+	function shown(step: { text: string; status: string }): boolean {
+		if (filter === "open" && step.status === "done") return false;
+		if (filter === "needs" && step.status !== "blocked") return false;
+		if (filter === "done" && step.status !== "done") return false;
+		const wanted = query.trim().toLowerCase();
+		return !wanted || step.text.toLowerCase().includes(wanted);
+	}
 
 	type Step = NonNullable<ContainerDto["progress"]>["phases"][number]["steps"][number];
 	const progress = $derived(container.progress);
@@ -47,7 +62,7 @@
 	const commits = (shas: Record<string, string>) => Object.entries(shas).map(([repo, sha]) => `${repo} ${sha.slice(0, 7)}`).join(", ");
 </script>
 
-<div class="flex min-w-0 flex-col border-t border-line pt-5" data-project-progress>
+<div class={["flex min-w-0 flex-col", !bare && "border-t border-line pt-5"]} data-project-progress>
 	<div class="grid w-full grid-cols-1 gap-6">
 		<section class="flex min-w-0 flex-col gap-4" aria-labelledby="progress-plan">
 			<div class="flex flex-col gap-2">
@@ -67,7 +82,7 @@
 
 			{#if plan?.source === "plan"}
 				<ol class="m-0 flex list-none flex-col rounded-panel border border-line bg-surface px-4 py-2" data-plan-card data-plan-source="plan">
-					{#each plan.steps as step, i (i)}
+					{#each plan.steps.filter(shown) as step, i (i)}
 						<li class="flex items-start gap-2 py-1 text-body">
 							<Icon name={STEP_ICON[step.status]} size={18} class="mt-0.5 flex-none {STEP_TONE[step.status]}" label={STEP_WORD[step.status]} />
 							<span class={["min-w-0 flex-1 [overflow-wrap:anywhere]", step.status === "pending" && "text-fg-muted"]}>{step.text}{#if step.status === "in_progress"}{" "}<span class="whitespace-nowrap text-small text-info-text">In progress</span>{/if}</span>
@@ -79,10 +94,12 @@
 			{/if}
 
 			{#each phases as phase, p (p)}
+				{@const steps = phase.steps.filter(shown)}
+				{#if !narrowing || steps.length > 0}
 				{@const status = phaseStatus(phase.steps)}
 				{@const commit = phase.steps.findLast((step) => step.commit)?.commit}
 				{@const tally = tallySteps(phase.steps)}
-				<details class="group rounded-panel border border-line bg-surface" open={busy(phase.steps) || p === next} data-progress-phase={p + 1}>
+				<details class="group rounded-panel border border-line bg-surface" open={narrowing || busy(phase.steps) || p === next} data-progress-phase={p + 1}>
 					<summary class="flex min-h-12 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 [&::-webkit-details-marker]:hidden">
 						<Icon name="chevron-right" size={16} class="flex-none text-fg-muted transition-transform duration-150 group-open:rotate-90" />
 						<span class="min-w-0 flex-1 font-bold">{phase.title ?? "Steps"}</span>
@@ -91,7 +108,7 @@
 						<Status label={status.label} tone={status.tone} />
 					</summary>
 					<ol class="m-0 flex list-none flex-col border-t border-line px-2 py-2">
-						{#each phase.steps as step, s (s)}
+						{#each steps as step, s (s)}
 							<li class={["flex flex-wrap items-start gap-x-2 gap-y-1 rounded-control px-2 py-1", step.status === "blocked" && "bg-warn-bg"]} data-progress-step={step.status}>
 								<Icon name={STEP_ICON[step.status]} size={18} class="mt-0.5 flex-none {STEP_TONE[step.status]}" label={STEP_WORD[step.status]} />
 								<span class={["min-w-0 flex-1 basis-[240px] text-body [overflow-wrap:anywhere]", step.status === "pending" && "text-fg-muted"]}>
@@ -104,9 +121,12 @@
 						{/each}
 					</ol>
 				</details>
+				{/if}
 			{/each}
+			{#if narrowing && plan && !plan.steps.some(shown)}<p class="m-0 text-body text-fg-muted" data-plan-none>No step matches.</p>{/if}
 		</section>
 
+		{#if !bare}
 		<aside class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 			<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4 sm:col-span-2" aria-labelledby="progress-criteria">
 				<h3 id="progress-criteria" class="m-0 text-body font-bold">Acceptance criteria</h3>
@@ -148,5 +168,6 @@
 				</dl>
 			</section>
 		</aside>
+		{/if}
 	</div>
 </div>

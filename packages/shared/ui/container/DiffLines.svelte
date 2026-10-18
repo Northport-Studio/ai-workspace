@@ -20,9 +20,11 @@
 		maxHeight?: number;
 		/** Long lines wrap instead of scrolling sideways (prose, such as a note). */
 		wrap?: boolean;
+		/** With `numbers`, only the new line number: a phone has no room for both gutters. */
+		newOnly?: boolean;
 	}
 
-	let { lines, numbers = false, maxHeight, wrap = false }: Props = $props();
+	let { lines, numbers = false, maxHeight, wrap = false, newOnly = false }: Props = $props();
 
 	const ROWS = {
 		add: "bg-ok-bg text-fg",
@@ -42,7 +44,7 @@
 		{#each lines as line, i (i)}
 			<div class={cx("flex gap-2.5 px-3", ROWS[line.type])}>
 				{#if numbers}
-					<span class={GUTTER}>{line.oldNo ?? ""}</span>
+					{#if !newOnly}<span class={GUTTER}>{line.oldNo ?? ""}</span>{/if}
 					<span class={GUTTER}>{line.newNo ?? ""}</span>
 				{/if}
 				<span class={cx("w-2.5 flex-none select-none", SIGN_TONES[line.type])}>{SIGNS[line.type]}</span>

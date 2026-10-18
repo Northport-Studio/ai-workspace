@@ -263,12 +263,14 @@ export function planWindow(rows: PlanRow[], shown = PLAN_SHOWN): { rows: PlanRow
 
 export interface CriterionRow {
 	text: string;
-	/** `met` ticked; `open` not yet; `blocked` failing on the base branch too, so not this project's to fix. */
-	state: "met" | "open" | "blocked";
+	/** `met` ticked; `open` not yet; `blocked` failing on the base branch too, so not this project's to fix; `skipped` someone skipped it. */
+	state: "met" | "open" | "blocked" | "skipped";
 	/** The agent's "Open: why", or for a blocked one the base branch it fails on. */
 	reason: string | null;
 	/** When it was ticked through `yard criteria tick`, and on which commits. */
 	tick: { at: string; commits: Record<string, string> } | null;
+	/** Who skipped it, when, and why (`skipped` only). */
+	skip?: { by: string | null; at: string; reason: string | null } | null;
 }
 
 const sameText = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
@@ -278,10 +280,13 @@ const sameText = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim(
  * open one and the commits a ticked one was verified on. Before the spec has been read, what the project reports: its
  * stored ticks, then its open criteria.
  */
-export function criteriaRows(outline: SpecOutline["criteria"], criteria: Pick<ContainerDto["criteria"], "open" | "ticks">): CriterionRow[] {
+export function criteriaRows(outline: SpecOutline["criteria"], criteria: Pick<ContainerDto["criteria"], "open" | "ticks"> & { skipped?: ContainerDto["criteria"]["skipped"] }): CriterionRow[] {
 	const open = new Map(criteria.open.map((item) => [sameText(item.text), item]));
 	const ticks = new Map(criteria.ticks.map((tick) => [sameText(tick.text), tick]));
+	const skips = new Map((criteria.skipped ?? []).map((item) => [sameText(item.text), item]));
 	const row = (text: string, done: boolean): CriterionRow => {
+		const skip = done ? undefined : skips.get(sameText(text));
+		if (skip) return { text, state: "skipped", reason: null, tick: null, skip: { by: skip.by?.name ?? null, at: skip.at, reason: skip.reason } };
 		const item = done ? undefined : open.get(sameText(text));
 		const tick = done ? ticks.get(sameText(text)) : undefined;
 		const blocked = item?.blocked;
@@ -293,7 +298,7 @@ export function criteriaRows(outline: SpecOutline["criteria"], criteria: Pick<Co
 		};
 	};
 	if (outline.length > 0) return outline.map((item) => row(item.text, item.done));
-	return [...criteria.ticks.map((tick) => row(tick.text, true)), ...criteria.open.map((item) => row(item.text, false))];
+	return [...criteria.ticks.map((tick) => row(tick.text, true)), ...criteria.open.map((item) => row(item.text, false)), ...(criteria.skipped ?? []).map((item) => row(item.text, false))];
 }
 
 /** How many criteria the Criteria card lists before "Show N more criteria". */
@@ -302,7 +307,7 @@ export const CRITERIA_SHOWN = 6;
 /** Which criteria the Criteria card shows while folded: the ones still open first, filled up with met ones. In the spec's order. */
 export function criteriaWindow(rows: CriterionRow[], shown = CRITERIA_SHOWN): { rows: CriterionRow[]; more: number } {
 	if (rows.length <= shown) return { rows, more: 0 };
-	const keep = new Set(rows.flatMap((row, i) => (row.state === "met" ? [] : [i])).slice(0, shown));
+	const keep = new Set(rows.flatMap((row, i) => (row.state === "met" || row.state === "skipped" ? [] : [i])).slice(0, shown));
 	for (let i = 0; i < rows.length && keep.size < shown; i++) keep.add(i);
 	const kept = rows.filter((_, i) => keep.has(i));
 	return { rows: kept, more: rows.length - kept.length };

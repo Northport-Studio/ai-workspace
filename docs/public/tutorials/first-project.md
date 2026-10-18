@@ -76,9 +76,9 @@ and a button that cannot be pressed yet says why:
 
 1. **Push branch** sends the branches to GitHub. They are pushed as you;
    agents never push. (If the agent left changes uncommitted, the bar
-   offers **Review changes** first, in the project's Git tab.)
+   offers **Review changes** first, in the project's Changes tab.)
 2. **Open PRs** opens a pull request for each repository, also as you.
-   Review them on GitHub or in the project's Git tab. If the agent left
+   Review them on GitHub or in the project's Changes tab. If the agent left
    criteria open, the project reads **K criteria open** instead of **Done**,
    Yard asks before opening, and the pull requests open as drafts that list
    the open criteria first; they are marked ready once the criteria are

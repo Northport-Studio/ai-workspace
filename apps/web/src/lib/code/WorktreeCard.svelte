@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* One worktree in the git view: the card, its commits and the diff of what is selected. */
 	import { tick, untrack } from "svelte";
-	import { Button, CommitBox, CommitList, ConfirmDialog, ConflictCard, cx, DiffFileCard, DiffLines, GitActionBar, GitCard, GitOperationDialog, Spinner, type DiffFileStatus } from "@yard/shared/ui";
+	import { Button, CommitBox, CommitList, ConfirmDialog, ConflictCard, cx, DiffFileCard, DiffLines, GitActionBar, GitCard, GitOperationDialog, Select, Spinner, type DiffFileStatus } from "@yard/shared/ui";
 	import { operationName } from "#lib/container/git-ladder.ts";
 	import ChangedFilesTree from "./ChangedFilesTree.svelte";
 	import { collapsedWorktrees } from "./collapsed.svelte.ts";
@@ -20,9 +20,11 @@
 		resolving?: boolean;
 		/** "Resolve with the agent": the base was fetched; the page sends the agent its instructions. Resolves to whether it was sent. */
 		onresolve?: (input: { repo: ContainerRepo; files: string[]; inProgress: boolean }) => Promise<boolean>;
+		/** A phone: the commit list and the changed files become two pickers above the diff, which shows only new line numbers. */
+		compact?: boolean;
 	}
 
-	let { workspaceId, container, repo, readOnly, toast, resolving = false, onresolve }: Props = $props();
+	let { workspaceId, container, repo, readOnly, toast, resolving = false, onresolve, compact = false }: Props = $props();
 
 	const git = untrack(() => new WorktreeGit({ workspaceId, container, repo, toast }));
 	const collapseKey = $derived(collapsedWorktrees.key(workspaceId, container.slug, repo.slug));
@@ -32,6 +34,12 @@
 		if (!collapsed) return untrack(() => git.start());
 	});
 	const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+	/** The commit picker of the compact form: what the commit list offers. */
+	const commitOptions = $derived([
+		...(git.dirty ? [{ value: "uncommitted", label: `Uncommitted changes (${git.dirty})` }] : []),
+		{ value: "all", label: `All changes, ${plural(git.commitItems.length, "commit")}` },
+		...git.commitItems.map((commit) => ({ value: commit.sha, label: `${commit.short} ${commit.message}`, hint: commit.when })),
+	]);
 	// Collapsed, git is not read: the header follows what the project knows, which stays live.
 	const summary = $derived([plural(repo.dirty, "changed file"), ...(repo.commits ? [plural(repo.commits, "commit")] : [])].join(", "));
 
@@ -166,7 +174,19 @@
 				/>
 			</div>
 		{/if}
-		<div bind:this={body} class={cx("bg-bg-subtle text-fg", width >= NARROW && "grid grid-cols-[240px_minmax(0,1fr)]")}>
+		<div bind:this={body} class={cx("bg-bg-subtle text-fg", width >= NARROW && !compact && "grid grid-cols-[240px_minmax(0,1fr)]")}>
+			{#if compact}
+				<div class="flex flex-col gap-2 border-b border-line p-[8px]" data-git-pickers>
+					{#if !git.loaded}
+						<div class="flex items-center gap-[8px] px-[10px] py-[7px] text-small text-fg-muted"><Spinner />Reading the worktree…</div>
+					{:else}
+						<Select label="Commit" hideLabel full value={git.selected.startsWith("range:") ? "all" : git.selected} options={commitOptions} onchange={(value) => git.select(value)} />
+						{#if git.files.length}
+							<Select label="Changed file" hideLabel full placeholder={plural(git.files.length, "changed file")} value="" options={git.files.map((file) => ({ value: file.path, label: file.path }))} onchange={(path) => void reveal(path)} />
+						{/if}
+					{/if}
+				</div>
+			{:else}
 			<div class={cx("max-h-[480px] overflow-auto border-line p-[8px]", width >= NARROW ? "border-r" : "border-b")}>
 				{#if !git.loaded}
 					<div class="flex items-center gap-[8px] px-[10px] py-[7px] text-small text-fg-muted"><Spinner />Reading the worktree…</div>
@@ -180,6 +200,7 @@
 					{/if}
 				{/if}
 			</div>
+			{/if}
 			<div class="flex min-w-0 flex-col gap-[8px] p-[10px]" data-git-diff>
 				<span class="truncate text-small font-medium text-fg-muted">{heading}</span>
 				{#if git.error}
@@ -208,7 +229,7 @@
 						{:else if diff && !diff.loading}
 							{#if diff.lines.length}
 								{@const rows = git.rowsOf(file.path, diff.lines)}
-								<DiffLines lines={rows} numbers maxHeight={420} />
+								<DiffLines lines={rows} numbers newOnly={compact} maxHeight={420} />
 								{#if rows.length < diff.lines.length}
 									<div class="flex items-center gap-[10px] border-t border-line px-[12px] py-[8px] text-small text-fg-muted" data-diff-budget>
 										<span class="flex-1">Showing {rows.length} of {diff.lines.length} lines.</span>

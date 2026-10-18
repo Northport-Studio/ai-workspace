@@ -50,6 +50,8 @@ const outDir = opt("out") ?? join(root, "test-results", "screenshots", runId);
 const only = opt("target");
 const wanted = only ? new Set(only.split(",")) : null;
 const viewportFilter = opt("viewport");
+/** `--narrow`: the desktop shots are taken at 768 × 1024 instead, a narrow window (the sidebar and chat lie over the page). */
+const narrow = args.includes("--narrow");
 /** `light` or `dark`; both without it. */
 const themeFilter = opt("theme");
 const audit = args.includes("--audit");
@@ -115,7 +117,8 @@ for (const target of targets) {
 	for (const viewport of VIEWPORTS) {
 	for (const theme of THEMES) {
 		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && target.only !== viewport.id) || (themeFilter && theme !== themeFilter)) continue;
-		const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, colorScheme: theme, hasTouch: !!target.touch });
+		const size = narrow && viewport.id === "desktop" ? { width: 768, height: 1024 } : { width: viewport.width, height: viewport.height };
+		const context = await browser.newContext({ viewport: size, deviceScaleFactor: 1, colorScheme: theme, hasTouch: !!target.touch });
 		if (seeded && target.as) {
 			const [name, value] = seeded.cookies[target.as].split("=");
 			await context.addCookies([{ name: name!, value: value!, domain: "localhost", path: "/", httpOnly: true, sameSite: "Lax" }]);

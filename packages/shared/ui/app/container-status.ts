@@ -56,8 +56,17 @@ export const SHIP_STATUS: Record<ContainerShip, { label: string; tone: Container
 export interface ContainerStatusCriteria {
 	done: number;
 	total: number;
+	/** Unticked criteria someone skipped one by one: they are neither met nor open. */
+	skipped?: number;
 	accepted?: boolean;
 }
+
+/** Skipped criteria, as a count or as the list a project's criteria carry. */
+type SkippedCount = number | readonly unknown[];
+const skippedCount = (skipped: SkippedCount | undefined): number => (typeof skipped === "number" ? skipped : (skipped?.length ?? 0));
+
+/** Criteria neither ticked nor skipped: what still holds a done project up. */
+export const criteriaLeft = (criteria: { done: number; total: number; skipped?: SkippedCount }): number => Math.max(0, criteria.total - criteria.done - skippedCount(criteria.skipped));
 
 /** A worktree's pull request, as far as the status needs it. */
 export interface ContainerStatusPr {
@@ -77,7 +86,7 @@ export function worktreePrs(repos: readonly { mode?: string; pr?: ContainerStatu
 /** How many criteria a done project still has open that nobody accepted: 0 when it is fully ticked, has none, or was accepted. */
 export function openCriteriaCount(criteria: ContainerStatusCriteria | null | undefined): number {
 	if (!criteria || criteria.accepted) return 0;
-	return Math.max(0, criteria.total - criteria.done);
+	return criteriaLeft(criteria);
 }
 
 /** An open criterion as the messages name it: its text, and the reason it was left open (`Open: …`) when there is one. */
@@ -86,18 +95,19 @@ export interface CriterionRef {
 	reason?: string | null;
 }
 
-/** Ticked of total and how many are open, in the words every surface uses: `10 of 11 met, 1 open`. */
-export function criteriaLabel(criteria: { done: number; total: number }): string {
-	const open = Math.max(0, criteria.total - criteria.done);
-	return `${Math.min(criteria.done, criteria.total)} of ${criteria.total} met, ${open} open`;
+/** Ticked of total and how many are open, in the words every surface uses: `10 of 11 met, 1 open` (`, 1 skipped` after it when some are). */
+export function criteriaLabel(criteria: { done: number; total: number; skipped?: SkippedCount }): string {
+	const open = criteriaLeft(criteria);
+	const skipped = skippedCount(criteria.skipped);
+	return `${Math.min(criteria.done, criteria.total)} of ${criteria.total} met, ${open} open${skipped ? `, ${skipped} skipped` : ""}`;
 }
 
 /**
  * The open criteria in a sentence, for chat messages and pull requests: `1 of 11 criteria still open: “X” (why)`.
  * Names the first `max` of `open`, then "and N more". Empty when nothing is open.
  */
-export function criteriaSentence(criteria: { done: number; total: number }, open: CriterionRef[], max = 3): string {
-	const count = Math.max(0, criteria.total - criteria.done);
+export function criteriaSentence(criteria: { done: number; total: number; skipped?: SkippedCount }, open: CriterionRef[], max = 3): string {
+	const count = criteriaLeft(criteria);
 	if (count === 0) return "";
 	const listed = open.slice(0, max).map((item) => `“${item.text}”${item.reason ? ` (${item.reason})` : ""}`);
 	const head = `${count} of ${criteria.total} ${criteria.total === 1 ? "criterion" : "criteria"} still open`;
