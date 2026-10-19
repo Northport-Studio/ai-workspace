@@ -728,7 +728,7 @@ if (group === "canvas" || group === "canvases") {
 }
 
 if (group === "worktree" || group === "worktrees") {
-	const showList = (d) => (d.worktrees.length ? table([["REPO", "MODE", "BRANCH", "PATH"], ...d.worktrees.map((w) => [w.repo, w.mode, w.branch, `~/workspace/${d.project}/${w.repo}`])]) : console.log(`The project ${d.project} has no repositories yet: yard worktree add <repo>.`));
+	const showList = (d) => (d.worktrees.length ? table([["REPO", "MODE", "BRANCH", "PATH"], ...d.worktrees.map((w) => [w.repo, w.mode, w.branch, w.mode === "removed" ? `none (yard worktree add ${w.repo} checks it out again)` : `~/workspace/${d.project}/${w.repo}`])]) : console.log(`The project ${d.project} has no repositories yet: yard worktree add <repo>.`));
 	if ((command ?? "list") === "list") done(await ask({ op: "worktrees.list", ...(project ? { project } : {}) }), showList);
 	if (command === "add") {
 		if (!target) fail("usage: yard worktree add <repo> [--readonly] [--project <name>]   (yard repo list shows the repositories)");
@@ -746,6 +746,7 @@ if (group === "worktree" || group === "worktrees") {
 			}
 			fail(`${target} is not checked out yet; yard worktree list shows when it is.`);
 		}
+		if (result.ok && result.data?.mode === "removed") fail(`${target} could not be checked out again; yard worktree list shows its state.`);
 		done(result, (d) => console.log(`${d.repo} is checked out at ${d.path} (${d.mode}, ${d.branch}).`));
 	}
 	if (command === "fetch") {
