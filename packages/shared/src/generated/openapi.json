@@ -4537,6 +4537,12 @@
 					},
 					"legacySecrets": {
 						"type": "integer"
+					},
+					"reachable": {
+						"type": "boolean"
+					},
+					"sealedSecrets": {
+						"type": "integer"
 					}
 				},
 				"required": [
@@ -4545,7 +4551,9 @@
 					"holders",
 					"pending",
 					"canManage",
-					"legacySecrets"
+					"legacySecrets",
+					"reachable",
+					"sealedSecrets"
 				]
 			},
 			"VaultKey": {
@@ -4597,6 +4605,15 @@
 					"ready": {
 						"type": "boolean"
 					},
+					"loaded": {
+						"type": "boolean"
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"fingerprint": {
 						"type": [
 							"string",
@@ -4619,6 +4636,8 @@
 					"scope",
 					"online",
 					"ready",
+					"loaded",
+					"error",
 					"fingerprint",
 					"approvedBy",
 					"createdAt"
@@ -4682,6 +4701,14 @@
 				]
 			},
 			"SetUpVaultBody": {
+				"type": "object",
+				"properties": {
+					"runnerId": {
+						"type": "string"
+					}
+				}
+			},
+			"ResetVaultBody": {
 				"type": "object",
 				"properties": {
 					"runnerId": {
@@ -40051,6 +40078,106 @@
 						"in": "path"
 					}
 				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OrgVault"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/vault/reset": {
+			"post": {
+				"tags": [
+					"vault"
+				],
+				"summary": "Reset the org vault (org admins) when no online runner can share its key: an online runner makes a new vault, the runners approved for the old one get its key, and the secrets sealed to the old one are deleted, to be entered again. Refused (409 vault_reachable) while a runner that opens the key is online",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ResetVaultBody"
+							}
+						}
+					}
+				},
 				"responses": {
 					"200": {
 						"description": "OK",
