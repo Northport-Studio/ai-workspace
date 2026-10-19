@@ -16,7 +16,6 @@
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { GUIDE_REQUESTS, type GuideRequestKind, type GuideStep, guideGroups } from "./getting-started.ts";
-	import { tabHref } from "./places.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -107,7 +106,7 @@
 		const step = id as GuideStep;
 		if ((GUIDE_REQUESTS as readonly string[]).includes(step)) return onrequest(step as GuideRequestKind);
 		if (step === "repo") return void openSettings("repositories");
-		if (step === "context") return void goto(tabHref(base, null));
+		if (step === "context") return void goto(`${base}/docs`);
 		if (step === "invite") return oninvite();
 		// "Written by hand": one dialog for a health check, a flow or a cron monitor.
 		if (step === "monitor") return dialogs.open("hand");

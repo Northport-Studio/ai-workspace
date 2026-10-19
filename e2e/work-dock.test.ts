@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boardGroup, dock, journey, keepShot, openDoc, openDock } from "./helpers.ts";
+import { navSection, dock, journey, keepShot, openDoc, openDock } from "./helpers.ts";
 
 /**
  * Starting work from a doc with the floating work composer (the dock): ⌘J on a doc opens it with nothing in its
@@ -113,7 +113,7 @@ describe("the work dock", () => {
 			await alex.locator("[data-work-dock='open']").waitFor({ state: "detached", ...T });
 
 			// Under the board, in its Projects group.
-			const tree = await boardGroup(alex, "projects");
+			const tree = await navSection(alex, "projects");
 			await tree.locator(`[data-nav-doc='${project!.id}'][data-nav-kind='project']`).waitFor(T);
 
 			// The doc's band: "Linked work: …", with Open project.

@@ -256,13 +256,13 @@ export function journey(name: string, pages: () => (Page | undefined)[], run: ()
 	};
 }
 
-/** The tabs of the open board: on the strip along the bottom of the board, or on a phone the row above the tools. */
+/** The canvases as tabs: on the strip along the bottom of a canvas, or on a phone the row above the tools. */
 export const SHEET_TABS = ":is([data-board-dock], [data-board-tabs-row]) [data-sheet-tabs]";
 
-/** Back to the workspace's first board from anywhere in it: its row in the sidebar, then its first tab on the board's strip of tabs. */
-export async function toFirstBoard(page: Page): Promise<void> {
-	await showProjects(page, "boards");
-	await page.locator("[data-sidebar='left'] [data-nav-board] [data-sidebar-nav='board'], [data-sidebar='left'] [data-sidebar-nav='board'][data-nav-board]").first().click();
+/** Back to the workspace's own document as a canvas from anywhere in it: its address, then its tab ("Main") on the strip. */
+export async function toWorkspaceCanvas(page: Page): Promise<void> {
+	const base = new URL(page.url()).pathname.match(/^\/[^/]+\/w\/[^/]+/)![0];
+	if (!(await page.locator(`${SHEET_TABS} [data-sheet-tab='first'] [role='tab']`).count())) await page.goto(new URL(base, page.url()).href);
 	await page.locator(`${SHEET_TABS} [data-sheet-tab='first'] [role='tab']`).first().click();
 	await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { state: "attached", timeout: 15_000 });
 }
@@ -270,10 +270,10 @@ export async function toFirstBoard(page: Page): Promise<void> {
 /**
  * `"projects"` (the default): the Projects page (`<base>/projects`), where the open projects, the merge queue and the
  * done ones are listed (rows `[data-container-row]`). It is a page of its own now, so this leaves the page it was called on.
- * `"boards"`: the sidebar's tree with its boards, opened where it is a rail (a new browser starts with it collapsed; the
- * choice is kept per browser), or the drawer behind ☰ in the top bar on a narrow window and a phone.
+ * `"sidebar"`: the sidebar's tree, opened where it is a rail (a new browser starts with it collapsed; the choice is kept
+ * per browser), or the drawer behind ☰ in the top bar on a narrow window and a phone.
  */
-export async function showProjects(page: Page, section: "projects" | "boards" = "projects"): Promise<void> {
+export async function showProjects(page: Page, section: "projects" | "sidebar" = "projects"): Promise<void> {
 	const width = page.viewportSize()?.width ?? 1440;
 	if (section === "projects") {
 		if (!(await page.locator("[data-view='projects']").count())) {
@@ -298,31 +298,22 @@ export async function openProjectsPage(page: Page): Promise<void> {
 	await viaPalette(page, "Go to projects");
 }
 
-/**
- * A group of a board in the sidebar's tree ("docs", "prototypes", "projects", "research"), unfolded: the board's row is
- * unfolded first (the first board without `board`). Returns the board's tree under its row.
- */
-export async function boardGroup(page: Page, group: "docs" | "prototypes" | "projects" | "research", board?: string): Promise<Locator> {
-	await showProjects(page, "boards");
+/** A section of the sidebar ("docs", "prototypes", "projects", "canvases"), unfolded. Its rows are `[data-nav-doc]`. */
+export async function navSection(page: Page, section: "docs" | "prototypes" | "projects" | "canvases"): Promise<Locator> {
+	await showProjects(page, "sidebar");
 	const sidebar = page.locator("[data-sidebar='left']").first();
-	if (await sidebar.locator("[data-sidebar-section='boards'][data-folded]").count()) await sidebar.locator("[data-nav-section-fold='boards']").click();
-	const row = board ? sidebar.locator(`div[data-nav-board='${board}']`) : sidebar.locator("div[data-nav-board]").first();
-	await row.waitFor({ timeout: 20_000 });
-	const id = (await row.getAttribute("data-nav-board"))!;
-	if ((await row.getAttribute("data-expanded")) === null) await row.locator("[data-nav-board-expand]").click();
-	const children = sidebar.locator(`[data-nav-board-docs='${id}']`);
-	const header = children.locator(`[data-nav-group='${group}']`);
-	await header.waitFor({ timeout: 20_000 });
-	if ((await header.getAttribute("data-folded")) !== null) await header.click();
-	await children.locator(`[data-nav-group='${group}']:not([data-folded])`).waitFor({ timeout: 10_000 });
-	return children;
+	const box = sidebar.locator(`[data-nav-kind-section='${section}']`);
+	await box.waitFor({ timeout: 20_000 });
+	if ((await box.getAttribute("data-folded")) !== null) await box.locator(`[data-nav-section-fold='${section}']`).first().click();
+	await sidebar.locator(`[data-nav-kind-section='${section}']:not([data-folded])`).waitFor({ timeout: 10_000 });
+	return box;
 }
 
 /** The workspace's Files panel beside the sidebar, opened from "Files" at the top of the sidebar. */
 export async function openFilesPanel(page: Page): Promise<Locator> {
 	const panel = page.locator("[data-files-panel-body]").first();
 	if (await panel.count()) return panel;
-	await showProjects(page, "boards");
+	await showProjects(page, "sidebar");
 	await page.locator("[data-sidebar='left'] [data-sidebar-nav='files']").first().click();
 	await panel.waitFor({ timeout: 20_000 });
 	return panel;
@@ -359,7 +350,7 @@ export async function keepShot(page: Page, name: string): Promise<void> {
 	await page.emulateMedia({ colorScheme: "light" });
 }
 
-/** A board opens on its overview, no doc on screen: opens a doc from there (the first, or the one with that title) and waits for its page. */
+/** On the Docs page, no doc on screen: opens a doc from there (the first, or the one with that title) and waits for its page. */
 export async function openDoc(page: Page, title?: string): Promise<void> {
 	const cards = page.locator("[data-overview-doc]:not([data-archived])", title ? { hasText: title } : undefined);
 	await cards.first().locator("button").first().click({ timeout: 20_000 });

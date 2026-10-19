@@ -4,7 +4,7 @@ import { appendFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boardGroup, CANVAS_READY, journey, openProjectsPage, showProjects, toast, viaPalette } from "./helpers.ts";
+import { navSection, CANVAS_READY, journey, openProjectsPage, showProjects, toast, viaPalette } from "./helpers.ts";
 
 /**
  * The workspace frame's quick ways around: the top bar's logo and its two
@@ -552,14 +552,14 @@ describe("a steady frame", () => {
 				await openProjectsPage(page);
 				await page.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
-				// A project, from its row there: it has no board tabs, and its row under its board's Projects is the place in the sidebar.
+				// A project, from its row there: it has no canvas tabs, and its row under Work is the place in the sidebar.
 				await page.locator(`[data-view='projects'] [data-container-row='${project()}']`).getByRole("button").first().click();
 				await page.locator("[data-view='container']").waitFor(T);
 				const onProject = await box(page, "[data-sidebar='left']");
 				expect({ x: onProject.x, width: onProject.width }).toEqual(board.sidebar);
 				expect(await page.locator("[data-sheet-tabs]").count()).toBe(0);
 				expect(await page.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").count()).toBe(0);
-				await page.locator(`[data-sidebar='left'] [data-nav-board-docs] [data-nav-doc='${e2e.seeded.container!.id}'][data-nav-kind='project'] [aria-current='page']`).waitFor(T);
+				await page.locator(`[data-sidebar='left'] [data-nav-kind-section='projects'] [data-nav-doc='${e2e.seeded.container!.id}'][data-nav-kind='project'] [aria-current='page']`).waitFor(T);
 
 				// The monitors from the rail, Pinned and the files from the command palette; then the board again.
 				await page.locator("[data-sidebar='left'] [data-sidebar-nav='monitors']").click();
@@ -671,40 +671,31 @@ describe("a steady frame", () => {
 			const page = await e2e.open("alex", "/:org/w/:workspace", WIDE);
 			try {
 				await page.waitForSelector(CANVAS_READY, T);
-				await showProjects(page, "boards");
+				await showProjects(page, "sidebar");
 				const sidebar = page.locator("[data-sidebar='left']");
 				expect(await sidebar.locator("[data-sidebar-section='nav'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home", "files"]);
-				expect(await sidebar.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")))).toEqual(["nav", "boards", "lower", "outline", "foot"]);
-				// Below the boards: Monitors, Insights, Apps and Feedback, with no "Work" header. Projects and Pinned are not rows (the palette goes there).
+				const SECTIONS = ["nav", "lower", "pinned", "docs", "prototypes", "projects", "repos", "canvases", "outline", "foot"];
+				expect(await sidebar.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")))).toEqual(SECTIONS);
+				// Under Home and Files: Monitors, Insights, Apps and Feedback. Projects and Pinned are not places (the palette goes there).
 				expect(await sidebar.locator("[data-sidebar-section='lower'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["monitors", "insights", "apps", "feedback"]);
-				expect(await sidebar.getByText("Work", { exact: true }).count()).toBe(0);
 				expect(await sidebar.locator("[data-sidebar-section='foot'] [data-sidebar-foot]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-foot")))).toEqual(["repositories", "people", "settings"]);
 				expect(await sidebar.locator("[data-sidebar-section='foot'] [data-nav-runner]").getAttribute("data-nav-runner")).toBe("ok");
 				expect(await sidebar.getByText("Dashboards").count()).toBe(0);
-				// The open board is marked; projects are not rows here.
-				expect(await sidebar.locator("[data-nav-board][data-current] [data-sidebar-nav='board']").getAttribute("aria-current")).toBe("page");
+				// Projects are not rows of the places; the seeded project is a row of Work, without leaving the canvas.
 				expect(await sidebar.locator("[data-container-row]").count()).toBe(0);
-				// The board unfolds into its groups, Docs, Prototypes, Projects and Research, in the same tree, without leaving
-				// the board; the seeded project (it has no tab, so it is the first board's) is under Projects. Its header folds it.
-				const tree = await boardGroup(page, "projects");
+				const tree = await navSection(page, "projects");
 				expect(await page.locator("[data-view='canvas']").count()).toBe(1);
-				expect(await tree.locator("[data-nav-group]").evaluateAll((els) => els.map((el) => el.getAttribute("data-nav-group")))).toEqual(["docs", "prototypes", "projects", "research"]);
 				await tree.locator(`[data-nav-doc='${e2e.seeded.container!.id}'][data-nav-kind='project']`).waitFor(T);
-				expect(await sidebar.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")))).toEqual(["nav", "boards", "lower", "outline", "foot"]);
-				await tree.locator("[data-nav-group='projects']").press("Enter");
-				await until("the projects are folded", () => tree.locator("[data-nav-doc][data-nav-kind='project']").count(), (n) => n === 0);
-				expect(await tree.locator("[data-nav-group='projects']").getAttribute("aria-expanded")).toBe("false");
-				await tree.locator("[data-nav-group='projects']").click();
-				await tree.locator(`[data-nav-doc='${e2e.seeded.container!.id}'][data-nav-kind='project']`).waitFor(T);
-				// Boards folds from its header, and stays folded after a reload.
-				await sidebar.locator("[data-nav-section-fold='boards']").click();
-				await until("Boards is folded", () => sidebar.locator("[data-sidebar-section='boards'][data-folded]").count(), (n) => n === 1);
-				expect(await sidebar.locator("[data-sidebar-section='boards'] [data-nav-board]").count()).toBe(0);
+				expect(await sidebar.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")))).toEqual(SECTIONS);
+				// Work folds from its header, and stays folded after a reload.
+				await tree.locator("[data-nav-section-fold='projects']").first().click();
+				await until("Work is folded", () => sidebar.locator("[data-sidebar-section='projects'][data-folded]").count(), (n) => n === 1);
+				expect(await tree.locator("[data-nav-doc][data-nav-kind='project']").count()).toBe(0);
 				await page.reload();
 				await page.waitForSelector(CANVAS_READY, T);
-				await sidebar.locator("[data-sidebar-section='boards'][data-folded]").waitFor(T);
-				await sidebar.locator("[data-nav-section-fold='boards']").click();
-				await sidebar.locator("[data-sidebar-section='boards'] [data-nav-board] [data-sidebar-nav='board']").first().waitFor(T);
+				await sidebar.locator("[data-sidebar-section='projects'][data-folded]").waitFor(T);
+				await sidebar.locator("[data-nav-section-fold='projects']").first().click();
+				await sidebar.locator(`[data-sidebar-section='projects'] [data-nav-doc='${e2e.seeded.container!.id}']`).waitFor(T);
 				// Its right edge resizes it: dragged wider, kept for the next visit, and Home gives the default back.
 				const widthOf = async () => Math.round((await box(page, "[data-sidebar='left']")).width);
 				const startWidth = await widthOf();
@@ -734,12 +725,12 @@ describe("a steady frame", () => {
 				await page.keyboard.press("Escape");
 				await page.locator("[data-dialog='workspace-settings']").waitFor({ state: "detached", ...T });
 
-				// The tabs are on the strip along the bottom of the board, and stop short of the chat column.
+				// The canvases are tabs on the strip along the bottom of a canvas, and stop short of the chat column.
 				const tabs = page.locator("[data-board-dock] [data-sheet-tabs]");
 				await page.locator("[data-chat-window='open']").waitFor(T);
 				const strip = await box(page, "[data-board-dock]");
 				expect(strip.x + strip.width).toBeLessThanOrEqual((await box(page, "[data-chat-window='open'][data-chat-docked]")).x + 1);
-				await tabs.getByRole("button", { name: "New tab" }).click();
+				await tabs.getByRole("button", { name: "New canvas" }).click();
 				const added = await until("a new tab, opened", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => !!sheet && sheet !== "first");
 				await until("its tab is the open one", () => tabs.locator("[data-sheet-tab][data-active]").getAttribute("data-sheet-tab"), (id) => id === added);
 				// The address follows the open tab (it is written once the tab is shown).
@@ -752,18 +743,17 @@ describe("a steady frame", () => {
 				expect((await menuItem.boundingBox())!.y).toBeLessThan((await box(page, "[data-board-dock]")).y);
 				await page.keyboard.press("Escape");
 				await menuItem.waitFor({ state: "detached", ...T });
-				// The board in the sidebar counts its tabs.
-				await until("the board has two tabs", () => sidebar.locator("[data-nav-board][data-current] [data-nav-board-tabs]").innerText().catch(() => ""), (t) => t === "2 tabs");
+				// The new canvas is a row of Canvases in the sidebar, marked as the open one.
+				const canvases = await navSection(page, "canvases");
+				await canvases.locator(`[data-nav-doc='${added}'][data-current]`).waitFor(T);
 				await tabs.locator("[data-sheet-tab='first'] [role='tab']").click();
 				await until("back on the first tab", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => sheet === "first");
 				await page.waitForSelector(CANVAS_READY, T);
-				// Remembered: the board's row opens the tab that was open last.
-				await tabs.locator(`[data-sheet-tab='${added}'] [role='tab']`).click();
-				await until("on the new tab", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => sheet === added);
+				// Its row in the sidebar opens it from anywhere.
 				await openProjectsPage(page);
 				await page.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
-				await sidebar.locator("[data-nav-board] [data-sidebar-nav='board']").first().click();
-				await until("the board's row went back to it", () => page.locator("[data-view='canvas']").getAttribute("data-sheet").catch(() => null), (sheet) => sheet === added);
+				await (await navSection(page, "canvases")).locator(`[data-nav-doc='${added}']`).click();
+				await until("the canvas's row opens it", () => page.locator("[data-view='canvas']").getAttribute("data-sheet").catch(() => null), (sheet) => sheet === added);
 				await e2e.api("alex", `/v1/sheets/${added}`, { method: "DELETE" });
 				await until("back on the first tab once it is gone", () => page.locator("[data-view='canvas']").getAttribute("data-sheet").catch(() => null), (sheet) => sheet === "first", 20_000);
 			} finally {

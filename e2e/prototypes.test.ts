@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boardRequest, byId, dock, journey, keepShot, openCanvas, requestFromBoard, selectionOf, toFirstBoard, TOP, WIDE } from "./helpers.ts";
+import { boardRequest, byId, dock, journey, keepShot, openCanvas, requestFromBoard, selectionOf, toWorkspaceCanvas, TOP, WIDE } from "./helpers.ts";
 
 /**
  * A prototype, from a selection to a project: "Prototype" on a selected block puts a prototype block on the tab that
@@ -249,7 +249,7 @@ describe("prototypes", () => {
 		"the agent asks before the first round: the block says Needs your answers with the question, Answer opens its chat with the form, and the answer sets it to work again",
 		journey("prototype-question", () => [alex], async () => {
 			// "Start work" left the project open: back to the board.
-			await toFirstBoard(alex);
+			await toWorkspaceCanvas(alex);
 			const known = await alex.locator(`${TOP}:has([data-prototype-block])`).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")));
 			await alex.locator("[aria-label='Canvas tools'] [data-tool='add']").click();
 			await alex.locator("[data-add-menu] [data-add='prototype']").click();

@@ -161,7 +161,7 @@ describe("draft monitors", () => {
 				await tab.getByRole("link", { name: "Open board" }).waitFor();
 				expect(await tab.locator("[data-monitor-detail]").innerText()).toContain("1 environment. 1 ready.");
 				// The sidebar says how many wait, beside Monitors.
-				await showProjects(page, "boards");
+				await showProjects(page, "sidebar");
 				await page.locator("[data-nav-note]").filter({ hasText: "unconfigured" }).first().waitFor({ timeout: 10_000 });
 				// What runs is under the Running filter.
 				await page.locator("[data-monitors-filters]:visible").getByRole("tab", { name: /^Running/ }).click();
