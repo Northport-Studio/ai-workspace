@@ -586,7 +586,7 @@ describe("between a project and the workspace", () => {
 
 			// The project's page, by the way back in the row: both are rows under Context. The seeded project's spec is still
 			// a draft, so its page is the spec and Context is the tab beside the chat.
-			expect(await page.locator("[data-view-row] [data-view-tab='page']").count()).toBe(1);
+			expect(await page.locator("[data-project-links] [data-view-tab='page']").count()).toBe(1);
 			await projectPage(page);
 			if ((await projectForm(page)) === "spec") await specTab(page, "context");
 			const context = page.locator("[data-project-section='context']");

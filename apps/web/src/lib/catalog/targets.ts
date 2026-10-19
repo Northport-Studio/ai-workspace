@@ -1159,8 +1159,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-panel='terminal'] .xterm-rows",
 		needsStack: true,
 		as: "alex",
-		// "Terminal" is a link of the project's header; a phone has it in the header's menu.
-		steps: [{ waitFor: "[data-view='container'] :is([data-spec-summary], [data-spec-pane])" }, { clickIfVisible: "[data-project-header]:not(:has([data-project-links])) [aria-label='More']" }, { click: "[data-project-header] [data-view-tab='terminal']:visible, [role='menuitem']:has-text('Terminal')" }],
+		// "Terminal" is in the footer; a phone has it in the project's menu.
+		steps: [{ waitFor: "[data-view='container'] :is([data-spec-summary], [data-spec-pane])" }, { clickOr: ["[data-footer-terminal] button", "[data-project-header] [aria-label='More']", "[role='menuitem']:has-text('Terminal')"] }],
 	},
 
 	// Containers. `:container` is the seeded "Bulk select for assets" (a drafted spec, one worktree). The last two start the
@@ -1243,6 +1243,26 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-spec-actions] button:text-is('Start work'), [data-spec-actions] button:has-text('Continue working')" }, { click: "[data-spec-actions] button:text-is('Start work'), [data-spec-actions] button:has-text('Continue working')" }],
 	},
 	{ id: "container-screenshot", path: "/:org/w/:workspace/c/:container", waitFor: "input[name='screenshot-url']", needsStack: true, as: "alex", steps: [{ click: "[data-project-header] [aria-label='More']" }, { click: "[role='menuitem'] >> text=Take a screenshot…" }] },
+	// A started project's Overview after "Take a screenshot…": the picture shows under Screenshots.
+	{
+		id: "container-screenshots",
+		path: "/:org/w/:workspace/c/:container",
+		waitFor: "[data-project-card='screenshots'] [data-project-screenshot] img",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		steps: [
+			{ waitFor: "[data-view='container'][data-project-form='project'] [data-project-header]" },
+			{ click: "[data-project-header] [aria-label='More']" },
+			{ click: "[role='menuitem'] >> text=Take a screenshot…" },
+			{ fill: ["input[name='screenshot-url']", "{fixture}/article"] },
+			{ click: "button:text-is('Capture page')" },
+			{ waitFor: "[data-project-card='screenshots'] [data-project-screenshot] img", long: true },
+			// The form stays open over the page when the capture came with warnings.
+			{ press: "Escape" },
+			{ hover: "[data-project-card='screenshots'] [data-project-screenshot]" },
+		],
+	},
 	{ id: "container-done", path: "/:org/w/:workspace/c/:container", waitFor: "[data-view='container'][data-container-status='done'] [data-spec-actions] >> text=Push branch", needsStack: true, as: "alex" },
 	{ id: "container-git-done", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
 	{

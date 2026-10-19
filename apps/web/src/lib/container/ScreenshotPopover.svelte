@@ -44,7 +44,7 @@
 			{#if shots.warnings.length}
 				<Banner tone="amber">
 					<ul class="m-0 flex list-none flex-col gap-[3px] p-0">
-						{#each shots.warnings as warning (warning)}<li>{warning}</li>{/each}
+						{#each shots.warnings as warning, i (i)}<li>{warning}</li>{/each}
 					</ul>
 				</Banner>
 			{/if}

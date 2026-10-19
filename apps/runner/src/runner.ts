@@ -1,4 +1,4 @@
-import { isValidContainerSlug } from "@yard/shared";
+import { isValidContainerSlug, SCREENSHOTS_DIR } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import type { AgentEvent, AgentLoginEvent, TestRun } from "@yard/shared/contract";
@@ -1342,8 +1342,10 @@ export class Runner {
 			const { account, root } = this.located({ workspaceId: p.workspaceId, scope: p.container ? "container" : "workspace", container: p.container });
 			if (p.mode === "url" && !/^https?:\/\//i.test(p.url ?? "")) throw new RpcError("invalid_url", "A screenshot needs an http(s) URL.");
 			const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
-			ensureDir(root, "uploads", this.owner(account));
-			const path = `uploads/screenshot-${new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").replace("T", "-")}.png`;
+			// A project's pictures are its own (its page shows them); the workspace's go to Uploads, onto the canvas.
+			const dir = p.container ? SCREENSHOTS_DIR : "uploads";
+			ensureDir(root, dir, this.owner(account));
+			const path = `${dir}/screenshot-${new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").replace("T", "-")}.png`;
 			const argv = ["bun", posix.join(this.driver.toolsDir, "yard-shot.ts"), p.mode, ...(p.mode === "url" ? [p.url!, "--viewport", `${p.width}x${p.height}`, ...(p.fullPage ? ["--full-page"] : [])] : []), "-o", posix.join(root, path)];
 			const release = this.boxes.hold(spec.id, { kind: "screenshot", workspaceId: p.workspaceId, container: p.container ?? null });
 			try {

@@ -9,7 +9,7 @@
 	 * Spec, Progress, Criteria, App, Changes and Git, under the report once the work is done), Plan (the steps and the
 	 * criteria), Changes (Git and the review digest), Files, Apps (with the box's ports) and Context (what it was given,
 	 * its repositories, what it made). The spec opens over any tab (`?open=spec`). A spec page links to Files, Git and
-	 * Apps as views of their own. A finished project shows its sections read-only (`ClosedProject`).
+	 * Apps as views of their own, in one row with Home and Ports (the terminal is in the footer). A finished project shows its sections read-only (`ClosedProject`).
 	 */
 	import { tick, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
@@ -23,6 +23,9 @@
 	import { ProjectAttachments } from "#lib/container/project-attachments.svelte.ts";
 	import { ProjectChanges } from "#lib/container/project-changes.svelte.ts";
 	import ReportCard from "#lib/container/ReportCard.svelte";
+	import ScreenshotsCard from "#lib/container/ScreenshotsCard.svelte";
+	import { projectScreenshots } from "#lib/container/project-screenshots.ts";
+	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
 	import ReviewSection, { REVIEW_TABS, type ReviewTab } from "#lib/review/ReviewSection.svelte";
 	import { digestOptIn } from "#lib/review/digest-optin.svelte.ts";
 	import { ReviewDigestState } from "#lib/review/review-digest.svelte.ts";
@@ -627,6 +630,10 @@
 	const attachments = new ProjectAttachments({ toast: (text, tone) => session.toast(text, tone), refresh: (id) => containers.refresh(id) });
 	let fileInput = $state<HTMLInputElement | null>(null);
 	const attached = $derived(container?.attachments ?? []);
+	// The pictures under Screenshots, from the project's own files, kept fresh while the page is open.
+	const projectFiles = $derived(started && session.workspace ? chatFilesOf(session.workspace.id, slug) : null);
+	$effect(() => projectFiles?.use());
+	const screenshots = $derived(projectFiles ? projectScreenshots(projectFiles.paths) : []);
 	/** How many things the agent is given: the blocks that are not left out, and the attached files. Before the document is read, the links the project knows of. */
 	const contextTotal = $derived((view ? linkedBlocks.length + pinnedBlocks.length - leftOut : (container?.links.length ?? 0)) + attached.length);
 </script>
@@ -660,11 +667,13 @@
 {#snippet viewLinks()}
 	{#if container && !viewport.phone}
 		{@const NAV = "inline-flex h-9 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2.5 text-small font-medium text-fg no-underline hover:bg-surface-hover aria-[current=page]:bg-surface-active"}
+		<!-- Home (the spec's page) and the views, as one row. The terminal is in the footer. -->
 		<nav aria-label="Project views" class="flex flex-none items-center gap-1" data-project-links>
+			<a href={pageHref} class={NAV} data-view-tab="page" data-project-back><Icon name="home" size={16} class="text-fg-muted" />Home</a>
 			<a href={hrefFor("files")} class={NAV} aria-current={tab === "files" ? "page" : undefined} data-view-tab="files"><Icon name="folder" size={16} class="text-fg-muted" />Files</a>
 			<a href={hrefFor("changes")} class={NAV} aria-current={tab === "changes" ? "page" : undefined} data-view-tab="git"><Icon name="branch" size={16} class="text-fg-muted" />Git{#if prNumbers}<span class="font-normal text-fg-muted">{prNumbers}</span>{/if}</a>
-			{#if canEdit}<button type="button" class={NAV} data-view-tab="terminal" onclick={() => session.openTerminal()}><Icon name="terminal" size={16} class="text-fg-muted" />Terminal</button>{/if}
 			<a href={hrefFor("apps")} class={NAV} aria-current={tab === "apps" ? "page" : undefined} data-view-tab="apps"><Icon name="server" size={16} class="text-fg-muted" />Apps{#if onlyHere}<span class="font-normal text-fg-muted">{onlyHere}</span>{/if}</a>
+			<a href={`${hrefFor("apps")}#ports`} class={NAV} data-view-tab="ports"><Icon name="globe" size={16} class="text-fg-muted" />Ports</a>
 		</nav>
 	{/if}
 {/snippet}
@@ -1050,10 +1059,11 @@
 	{/if}
 {/snippet}
 
-<!-- Overview: the report once the work is done, then a card for what every other tab holds. -->
+<!-- Overview: the report once the work is done and the pictures taken, then a card for what every other tab holds. -->
 {#snippet overviewPane()}
 	{#if container}
 		<ReportCard {session} {container} {base} />
+		<ScreenshotsCard paths={screenshots} srcOf={(path) => session.fileUrl(path, container.slug)} hrefOf={(path) => fileHref(base, container.slug, { root: "", path })} />
 		<div class={["grid min-w-0 items-start gap-4", twoColumns ? "grid-cols-2" : "grid-cols-1"]} data-project-cards={twoColumns ? "2" : "1"}>
 			<div class="flex min-w-0 flex-col gap-4">
 				{@render specCard()}
@@ -1186,11 +1196,14 @@
 	{#if container}
 		{#if specPage && (tab === "files" || tab === "changes" || tab === "apps")}
 			{@render header()}
-			<!-- A view the spec page's menu links to: the way back to the page first, then the view's own tools. -->
+			<!-- The header links Home and the views; under it, the view's own tools. A phone has no such links: its row leads back first. -->
+			{#if viewport.phone || (tab === "files" && roots.length > 1)}
 			<ViewRow>
+				{#if viewport.phone}
 				<a href={pageHref} class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control px-2 text-small font-medium text-fg no-underline hover:bg-surface-hover max-sm:h-11" data-view-tab="page" data-project-back><Icon name="home" size={16} class="text-fg-muted" />Home</a>
 				<span class="h-6 w-px flex-none bg-line" aria-hidden="true"></span>
 				<span class="flex-none text-small font-semibold text-fg" data-project-view-name>{tab === "files" ? "Files" : tab === "changes" ? "Git" : "Apps"}</span>
+				{/if}
 				{#if tab === "files" && roots.length > 1}
 					<span class="flex min-w-0 items-center gap-2" data-view-bar>
 						<span class="text-small text-fg-muted max-sm:hidden">Showing</span>
@@ -1198,6 +1211,7 @@
 					</span>
 				{/if}
 			</ViewRow>
+			{/if}
 			<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 				{#if tab === "files"}
 					{#if root}
@@ -1290,7 +1304,8 @@
 			<!-- The spec's page has no tabs: the views are here. -->
 			<MenuItem onselect={() => void goto(hrefFor("files"))}>Files</MenuItem>
 			<MenuItem onselect={() => void goto(hrefFor("changes"))}>Git</MenuItem>
-			{#if canEdit}<MenuItem onselect={() => session.openTerminal()}>Terminal</MenuItem>{/if}
+			<!-- A phone's footer has no Terminal of its own; a wider window has it there. -->
+			{#if canEdit && viewport.phone}<MenuItem onselect={() => session.openTerminal()}>Terminal</MenuItem>{/if}
 			<MenuItem onselect={() => void goto(hrefFor("apps"))}>Apps</MenuItem>
 			<MenuItem onselect={() => void goto(`${hrefFor("apps")}#ports`)}>Ports</MenuItem>
 			{#if canEdit}<MenuDivider />{/if}

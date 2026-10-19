@@ -332,7 +332,7 @@ describe("spec blocks", () => {
 			await alex.locator("[data-project-header]").getByRole("button", { name: "More" }).click();
 			const menu = alex.getByRole("menu", { name: "Project menu" });
 			await menu.waitFor(T);
-			expect((await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim()).slice(0, 4)).toEqual(["Files", "Git", "Terminal", "Apps"]);
+			expect((await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim()).slice(0, 4)).toEqual(["Files", "Git", "Apps", "Ports"]);
 			await alex.keyboard.press("Escape");
 			await menu.waitFor({ state: "detached", ...T });
 			await keepShot(alex, "impl-project-review");
