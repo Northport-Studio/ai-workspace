@@ -1772,7 +1772,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{
 		id: "goal-decisions",
 		path: "/:org/w/:workspace/home",
-		waitFor: "[data-goal-page] [data-goal-readiness]",
+		waitFor: "[data-goal-page] [data-goal-readiness='Fair']",
 		needsStack: true,
 		as: "alex",
 		steps: [
