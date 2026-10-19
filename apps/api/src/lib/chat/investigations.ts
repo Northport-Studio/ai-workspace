@@ -32,13 +32,13 @@ const STOPPED = "The investigation was stopped before it finished.";
 /** The sheet id of a document id (`sheet:<ws>:<id>`); null for the workspace canvas and anything else. */
 const parseTabOf = (docId: string): string | null => (docId.startsWith("sheet:") ? (docId.split(":")[2] ?? null) : null);
 
-/** A tab's name from the question: its first line, shortened at a word. */
+/** The doc's name from the question: "Investigate: " and its first line, shortened at a word. */
 export function investigationName(question: string): string {
 	const line = (question.trim().split("\n")[0] ?? "").replace(/\s+/g, " ").trim();
-	if (line.length <= 48) return line || "Investigation";
+	if (line.length <= 48) return `Investigate: ${line || "a question"}`;
 	const cut = line.slice(0, 47);
 	const at = cut.lastIndexOf(" ");
-	return `${(at > 24 ? cut.slice(0, at) : cut).replace(/[\s,;:.!?-]+$/, "")}…`;
+	return `Investigate: ${(at > 24 ? cut.slice(0, at) : cut).replace(/[\s,;:.!?-]+$/, "")}…`;
 }
 
 /** What a sheet row says about its investigation (`Sheet.investigation`); null for an ordinary tab. */
@@ -365,7 +365,7 @@ export class Investigations {
 	 * blocks). `work` and `spec` make a project started from the doc; `prototype` puts a prototype block in the board's
 	 * library, placed at the end of the doc, and asks its own chat for the first round.
 	 */
-	private async continueFromDoc(sheet: SheetRow, ws: WorkspaceRow, runnerId: string, actor: UserRef, body: z.infer<typeof ContinueInvestigationBody>): Promise<{ kind: "project"; container: ContainerRow } | { kind: "prototype"; sheetId: string; blockId: string; chatId: string }> {
+	private async continueFromDoc(sheet: SheetRow, ws: WorkspaceRow, runnerId: string, actor: UserRef, body: z.infer<typeof ContinueInvestigationBody>): Promise<{ kind: "project"; container: ContainerRow } | { kind: "prototype"; sheetId: string | null; blockId: string; chatId: string }> {
 		const { rooms, containers, db } = this.deps;
 		const question = sheet.question ?? sheet.name;
 		const place = await this.docPlace(sheet);
@@ -405,7 +405,7 @@ export class Investigations {
 		});
 		const chatRow = await this.chats.ensureBlock(ws.id, tabId, blockId, actor.id, title);
 		await this.chats.send(chatRow, actor, { text: prototypeRequestMessage({ what, blocks: [place.title] }), contextBlockIds: placed.filter((id) => id !== blockId), contextDocs: [{ docId: place.docId, whole: true }], ...(read?.canvasBlocks.length ? { contextBlocks: read.canvasBlocks.slice(0, 50) } : {}), sheetId: tabId, attachments: [], ...choice });
-		return { kind: "prototype", sheetId: tabId ?? sheet.id, blockId, chatId: chatRow.id };
+		return { kind: "prototype", sheetId: tabId, blockId, chatId: chatRow.id };
 	}
 
 	/** Waits until the runner has written a file of the workspace home (at most `DOC_FILE_WAIT_MS`). */
@@ -437,10 +437,11 @@ export class Investigations {
 
 	/**
 	 * Goes on from an investigation with every block of its tab as context. `work` and `spec` make a project the way
-	 * `POST /v1/workspaces/{ws}/containers` does (flow `direct` or `spec`); `prototype` puts a prototype block on the
-	 * tab, connected to the blocks it is made from, and asks its own chat for the first round, as the board does.
+	 * `POST /v1/workspaces/{ws}/containers` does (flow `direct` or `spec`); `prototype` puts a prototype block in the
+	 * workspace's prototype library (the workspace canvas's document, where Prototypes lists it), never on the
+	 * investigation's own tab, which is a canvas, and asks its own chat for the first round with the tab's blocks as context.
 	 */
-	async continue(sheet: SheetRow, ws: WorkspaceRow, runnerId: string, actor: UserRef, body: z.infer<typeof ContinueInvestigationBody>): Promise<{ kind: "project"; container: ContainerRow } | { kind: "prototype"; sheetId: string; blockId: string; chatId: string }> {
+	async continue(sheet: SheetRow, ws: WorkspaceRow, runnerId: string, actor: UserRef, body: z.infer<typeof ContinueInvestigationBody>): Promise<{ kind: "project"; container: ContainerRow } | { kind: "prototype"; sheetId: string | null; blockId: string; chatId: string }> {
 		if (sheet.docId) return this.continueFromDoc(sheet, ws, runnerId, actor, body);
 		const { rooms, containers } = this.deps;
 		const docId = docIds.sheet(ws.id, sheet.id);
@@ -458,14 +459,12 @@ export class Investigations {
 		const title = (what.split("\n")[0] ?? "").replace(/[.:]\s*$/, "").slice(0, 80);
 		const links = blocks.filter((b) => b.type !== "prototype");
 		const blockId = newId("blk");
-		await rooms.edit(docId, runnerId, (doc) => {
+		await rooms.edit(docIds.workspace(ws.id), runnerId, (doc) => {
 			const spot = emptySpot(readBlocks(doc), DEFAULT_WIDTH.prototype, PROTOTYPE_HEIGHT);
 			addBlock(doc, { type: "prototype", id: blockId, x: spot.x, y: spot.y, title, request: { what }, by: actor.name, byId: actor.id });
-			// From the prototype, so the lines are drawn thin: "this is about that".
-			for (const other of links) connectBlocks(doc, blockId, other.id, { by: actor.name, byId: actor.id });
 		});
-		const chatRow = await this.chats.ensureBlock(ws.id, sheet.id, blockId, actor.id, title);
-		await this.chats.send(chatRow, actor, { text: prototypeRequestMessage({ what, blocks: links.map((b) => titleOf(b) || "Untitled") }), contextBlockIds: links.map((b) => b.id), sheetId: sheet.id, attachments: [], ...choice });
-		return { kind: "prototype", sheetId: sheet.id, blockId, chatId: chatRow.id };
+		const chatRow = await this.chats.ensureBlock(ws.id, null, blockId, actor.id, title);
+		await this.chats.send(chatRow, actor, { text: prototypeRequestMessage({ what, blocks: links.map((b) => titleOf(b) || "Untitled") }), contextBlocks: links.slice(0, 50).map((b) => ({ sheetId: sheet.id, blockId: b.id })), sheetId: null, attachments: [], ...choice });
+		return { kind: "prototype", sheetId: null, blockId, chatId: chatRow.id };
 	}
 }

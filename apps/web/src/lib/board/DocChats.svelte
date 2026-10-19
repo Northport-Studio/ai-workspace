@@ -321,7 +321,7 @@
 	{:else if board.current}
 		<!-- What a chat here reads and does; the other chats on the doc are in the history. -->
 		<div class="flex flex-none items-start gap-2 border-b border-line px-3 py-2 text-small text-fg-muted" data-chat-on-doc>
-			<Icon name="file-text" size={12} class="mt-0.5 flex-none" /><span class="min-w-0 flex-1" data-chat-focus>Focused on this doc · reads the board, repos and files · edits the doc</span>
+			<Icon name="file-text" size={12} class="mt-0.5 flex-none" /><span class="min-w-0 flex-1" data-chat-focus>Focused on this doc · reads the workspace, repos and files · edits the doc</span>
 			{#if others}<button type="button" class="inline-flex flex-none items-center gap-1 border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg" onclick={() => (chats.historyOpen = true)}>{others} more<Icon name="chevron-down" size={10} /></button>{/if}
 		</div>
 	{/if}

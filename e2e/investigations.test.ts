@@ -57,7 +57,7 @@ afterAll(() => e2e?.stop());
 
 describe("investigations", () => {
 	test(
-		"Investigate: a doc on the board with the answer, what it found and the open questions, its chat beside it, Finished, and no canvas tab",
+		"Investigate: a doc named \"Investigate: …\" with the answer, what it found and the open questions, its chat beside it, Finished, and no canvas tab",
 		journey("investigation-ask", () => [alex], async () => {
 			const canvasesBefore = (await sheets()).filter((s) => s.kind === "canvas").length;
 			first = await investigate(QUESTION);
@@ -87,18 +87,14 @@ describe("investigations", () => {
 			await card.waitFor(T);
 			expect((await card.innerText()).replace(/\s+/g, " ")).toContain("Suggested next step");
 
-			// No canvas and no tab: the sidebar lists the investigation, which opens its doc.
+			// No canvas and no tab: the doc is listed under Docs as "Investigate: …", and there is no Investigate section or page.
 			expect((await sheets()).filter((s) => s.kind === "canvas").length).toBe(canvasesBefore);
 			expect(await alex.locator(`[data-sheet-tab='${first.sheetId}']`).count()).toBe(0);
-			const row = alex.locator(`[data-sidebar='left'] [data-nav-doc='${first.sheetId}'][data-nav-kind='research']`).first();
+			const row = alex.locator(`[data-sidebar='left'] [data-nav-kind-section='docs'] [data-nav-doc='${first.docId}'][data-nav-kind='doc']`).first();
 			await row.waitFor(T);
-			expect(await row.locator("a").first().getAttribute("href")).toContain(`doc=${first.docId}`);
+			expect((await row.innerText()).trim()).toStartWith("Investigate: ");
+			expect(await alex.locator("[data-sidebar='left'] [data-nav-kind-section='research']").count()).toBe(0);
 			await keepShot(alex, "impl-investigation-finished");
-
-			// The list of investigations opens the doc too.
-			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/investigate")}`);
-			await alex.locator(`a[href*='doc=${first.docId}']`).first().click(T);
-			await alex.locator(`[data-doc-page='${first.docId}'] [data-investigation-bar='finished']`).waitFor({ timeout: 30_000 });
 		}),
 		240_000,
 	);
@@ -183,7 +179,7 @@ describe("investigations", () => {
 			const line = (await row.innerText()).replace(/\s+/g, " ");
 			expect(line).toContain("Why do uploads time out?");
 			expect(line).toContain("Investigating");
-			expect(line).toContain("Answers in a doc of the board");
+			expect(line).toContain("Answers in its own doc");
 			expect(await alex.locator(`[data-view='home'] [data-home-investigation='${first.sheetId}']`).count()).toBe(0);
 			await row.locator("[data-work-action] :is(a, button)").first().click();
 			await alex.locator(`[data-doc-page='${failing.docId}'] [data-investigation-bar]`).waitFor(T);

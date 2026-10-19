@@ -263,14 +263,18 @@ describe("Home", () => {
 			expect(spec.flow).toBe("spec");
 			expect(spec.instructions).toContain("Plan the onboarding flow");
 
-			// Build prototype: a prototype block on the first tab of the first board.
+			// Build prototype: made in the prototype library, never on a canvas; the Prototypes page opens and lists it.
 			await toHome(alex);
 			await kind(field(alex), "prototype");
 			expect(await label(field(alex))).toBe("Build prototype");
 			await field(alex).locator("[data-composer-text]").fill("A settings screen for teams");
+			const protos = alex.locator("[data-section-overview='prototypes'] [data-overview-card]");
+			const listed = async () => (await e2e.api<{ boards: { prototypes: unknown[] }[] }>("alex", `/v1/workspaces/${ws}/board-items`)).boards.reduce((n, board) => n + board.prototypes.length, 0);
+			const before = await listed();
 			await submit(field(alex)).click();
-			await alex.locator("[data-view='canvas'][data-sheet='first']").waitFor({ timeout: 30_000 });
-			await until("a prototype block is on the tab", () => alex.locator(`${TOP}:has([data-prototype-block])`).count(), (n) => n === 1, 45_000);
+			await alex.waitForURL(/\/prototypes(\?|$)/, { timeout: 30_000 });
+			await until("the prototype is listed under Prototypes", () => protos.count(), (n) => n === before + 1, 45_000);
+			expect(await listed()).toBe(before + 1);
 			expect(await alex.locator("[data-dialog]").count()).toBe(0);
 			await until("the guide counts it", async () => (await guide()).steps.prototype, Boolean, 30_000);
 
@@ -326,7 +330,7 @@ describe("Home", () => {
 			const line = (await investigation.innerText()).replace(/\s+/g, " ");
 			expect(line).toContain("Why is the list slow?");
 			expect(line).toContain("Investigating");
-			expect(line).toContain("Answers in a doc of the board");
+			expect(line).toContain("Answers in its own doc");
 			// The questions come first under "Needs you".
 			expect(await needs.locator("[data-home-row]").first().getAttribute("data-home-action")).toBe("answer");
 

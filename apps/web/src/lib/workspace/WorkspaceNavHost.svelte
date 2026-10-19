@@ -104,7 +104,7 @@
 	let customizing = $state(false);
 	const customizable = $derived<SidebarCustomizeItem[]>(tree.sorted([
 		...lowerAll.map((place) => ({ id: place.id, label: place.label, icon: place.icon, group: "places" as const, hidden: tree.isHidden(place.id as NavItemId) })),
-		...(["pinned", "docs", "prototypes", "projects", "research", "repos", "canvases"] as const).map((id) => ({ id, label: { pinned: "Pinned", docs: "Docs", prototypes: "Prototypes", projects: "Work", research: "Investigate", repos: "Repositories", canvases: "Canvases" }[id], icon: { pinned: "pin", docs: "file-text", prototypes: "square-dashed", projects: "folder", research: "search", repos: "repo", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
+		...(["pinned", "docs", "prototypes", "projects", "repos", "canvases"] as const).map((id) => ({ id, label: { pinned: "Pinned", docs: "Docs", prototypes: "Prototypes", projects: "Work", repos: "Repositories", canvases: "Canvases" }[id], icon: { pinned: "pin", docs: "file-text", prototypes: "square-dashed", projects: "folder", repos: "repo", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
 	]));
 	const foot = $derived<NavFootRow[]>([
 		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },
@@ -181,9 +181,9 @@
 			// An investigation answers in a doc of its board (one from before, on a tab of its own).
 			for (const sheet of sheets!.investigationsOn(board.id)) {
 				const item = investigationOf(sheet, sheets);
-				if (item) research.push({ id: item.sheetId, title: item.title, href: investigationHref(base, item, sheets), icon: "search", kind: "research", current: place === "board" && (item.docId ? !!screen && screen.board.docId === item.docId : session.sheetId === item.sheetId), running: item.state === "running", note: asking("research", item.sheetId), card: { kind: "Investigation", title: item.title, text: item.error ?? undefined, facts: [{ label: "State", value: item.state === "running" ? "Investigating" : item.state === "failed" ? "Failed" : "Finished" }, ...(item.blocksPosted !== null ? [{ label: "Findings", value: String(item.blocksPosted) }] : []), { label: "Board", value: item.board }] }, menu: true, board: board.id });
+				if (item) research.push({ id: item.sheetId, title: item.title, href: investigationHref(base, item, sheets), icon: "search", kind: "research", current: place === "board" && (item.docId ? !!screen && screen.board.docId === item.docId : session.sheetId === item.sheetId), running: item.state === "running", note: asking("research", item.sheetId), card: { kind: "Investigation", title: item.title, text: item.error ?? undefined, facts: [{ label: "State", value: item.state === "running" ? "Investigating" : item.state === "failed" ? "Failed" : "Finished" }, ...(item.blocksPosted !== null ? [{ label: "Findings", value: String(item.blocksPosted) }] : [])] }, menu: true, board: board.id });
 			}
-			for (const sheet of sheets!.canvasesOf(board.id)) sheet.id && canvases.push({ id: sheet.id, title: sheet.name || "Canvas", href: tabHref(base, sheet.id), icon: "grid", kind: "canvas", current: place === "board" && session.sheetId === sheet.id, note: asking("canvas", sheet.id), card: { kind: "Canvas", title: sheet.name || "Canvas", facts: [{ label: "Board", value: board.name }], links: [{ label: "Open canvas", href: tabHref(base, sheet.id) }] }, menu: true, board: board.id });
+			for (const sheet of sheets!.canvasesOf(board.id)) sheet.id && canvases.push({ id: sheet.id, title: sheet.name || "Canvas", href: tabHref(base, sheet.id), icon: "grid", kind: "canvas", current: place === "board" && session.sheetId === sheet.id, note: asking("canvas", sheet.id), card: { kind: "Canvas", title: sheet.name || "Canvas", links: [{ label: "Open canvas", href: tabHref(base, sheet.id) }] }, menu: true, board: board.id });
 			const held = sheets!.boardItems.find((items) => items.boardId === board.id);
 			const kept = lastLive[board.id];
 			const boardDocs = isOpen && openDocs ? openDocs.docs : kept && !screen ? kept.docs : held?.docs.map((doc): NavBoardDoc => ({ id: doc.id, title: doc.title, href: boardHref(base, tab?.id ?? null, { doc: doc.id }), icon: "file-text", untitled: doc.untitled, archived: doc.archived, menu: true }));
@@ -193,11 +193,11 @@
 			for (const doc of boardDocs ?? []) {
 				const info = docInfo.get(doc.id);
 				const edited = info?.createdAt ? relativeTime(info.createdAt) : "";
-				docs.push({ ...doc, board: board.id, note: doc.note ?? asking("doc", doc.id), card: { kind: "Doc", title: doc.title, text: info?.excerpt || undefined, facts: [...(edited ? [{ label: "Created", value: edited }] : []), { label: "Board", value: board.name }] } });
+				docs.push({ ...doc, board: board.id, note: doc.note ?? asking("doc", doc.id), card: { kind: "Doc", title: doc.title, text: info?.excerpt || undefined, facts: edited ? [{ label: "Created", value: edited }] : [] } });
 			}
 			for (const row of boardPrototypes ?? []) {
 				const info = prototypeInfo.get(row.id);
-				prototypes.push({ ...row, board: board.id, note: row.note ?? asking("prototype", row.id), card: { kind: "Prototype", title: row.title, image: info?.image ?? undefined, facts: [...(info ? [{ label: "Round", value: String(info.round) }] : []), { label: "Board", value: board.name }] } });
+				prototypes.push({ ...row, board: board.id, note: row.note ?? asking("prototype", row.id), card: { kind: "Prototype", title: row.title, image: info?.image ?? undefined, facts: info ? [{ label: "Round", value: String(info.round) }] : [] } });
 			}
 		}
 		// Needs you first, then done, then drafts, then what is still running; each keeps its order within.
@@ -264,7 +264,7 @@
 	/** A row of a section with its pin icon when pinned. */
 	const mark = (list: NavBoardDoc[], kind: "doc" | "prototype" | "project" | "research") => list.map((item) => (pinnedKeys.has(`${kind}:${item.id}`) ? { ...item, pinned: true } : item));
 	const kinds = $derived.by<NavKindSection[]>(() => {
-		const { docs, prototypes, projects, research, canvases } = sections;
+		const { docs, prototypes, projects, canvases } = sections;
 		/** "+" starts the composer in the mode of the kind. */
 		const start = (mode: WorkMode) => () => {
 			session.work?.start({ mode });
@@ -278,7 +278,6 @@
 			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: mark(docs, "doc"), folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
 			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: mark(prototypes, "prototype"), folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
 			{ id: "projects", label: "Work", href: `${base}/projects`, current: place === "projects", items: mark(projects, "project"), folded: fold("projects"), addLabel: "New work", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
-			{ id: "research", label: "Investigate", href: `${base}/investigate`, current: place === "investigate", items: mark(research, "research"), folded: fold("research"), addLabel: "New investigation", onadd: add ? start("investigate") : undefined },
 			{ id: "repos", label: "Repositories", href: `${base}/repos`, current: place === "repos", items: pinnedRepos, folded: fold("repos") },
 			{ id: "canvases", label: "Canvases", href: `${base}/canvases`, current: place === "canvases", items: canvases, folded: fold("canvases"), addLabel: "New canvas", onadd: canEdit && openBoard ? newCanvas : undefined },
 		]).filter((section) => !tree.isHidden(section.id));

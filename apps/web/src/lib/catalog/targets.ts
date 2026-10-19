@@ -712,7 +712,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "board-chats", path: "/:org/w/:workspace", waitFor: "[data-chat-history]", needsStack: true, as: "alex", docs: true, only: "desktop", steps: [...BOARD_OPEN, { click: "[aria-label='All chats by doc']" }] },
 	{ id: "board-chats-phone", path: "/:org/w/:workspace", waitFor: "[data-phone-chats-open] [data-doc-chats]", needsStack: true, as: "alex", docs: true, only: "mobile", steps: [...BOARD_OPEN, { click: "[data-phone-chats]" }] },
 	// A phone: ☰ opens the same tree as a drawer, the board unfolded to its docs.
-	{ id: "board-drawer", path: "/:org/w/:workspace", waitFor: "[data-projects-drawer] [data-nav-board-docs] [data-nav-doc]", needsStack: true, as: "alex", docs: true, only: "mobile", steps: [...BOARD_OPEN, { click: "[data-sidebar-open]" }] },
+	{ id: "board-drawer", path: "/:org/w/:workspace", waitFor: "[data-projects-drawer] [data-nav-kind-section='docs'] [data-nav-doc]", needsStack: true, as: "alex", docs: true, only: "mobile", steps: [...BOARD_OPEN, { click: "[data-sidebar-open]" }] },
 	// "Files" in the doc's bar: the panel at the right of the doc (a phone's bottom sheet).
 	{ id: "board-files", path: "/:org/w/:workspace", waitFor: "[data-board-files-panel] [data-board-uploads]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { unless: ["[data-board-files-panel]", [{ click: "[data-doc-files] >> nth=0" }]] }] },
 	{ id: "board-uploads", path: "/:org/w/:workspace", waitFor: "[data-uploads-page] [data-uploads-filters]", needsStack: true, as: "alex", docs: true, steps: [...BOARD_OPEN, { clickOr: ["[data-files-panel] [data-board-uploads]", "[data-doc-files] >> nth=0", "[data-board-files-sheet] [data-board-uploads]"] }] },
@@ -1525,7 +1525,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 
 	// ── A phone: the frame's drawer, sheets and menus, a project's header and the organization's workspaces ──
 	{ id: "workspace-projects-drawer-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-view='projects'] [data-container-row]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, ...TO_PROJECTS] },
-	{ id: "workspace-boards-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-projects-drawer] [data-nav-board]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-sidebar-open]" }] },
+	{ id: "workspace-boards-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-projects-drawer] [data-nav-kind-section]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-sidebar-open]" }] },
 	{ id: "workspace-chat-sheet-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-chat-sheet] textarea:not([disabled])", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-chat-bar-phone] [data-chat-bar]" }] },
 	{ id: "workspace-footer-menu-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[role='menu'][aria-label='More'] [role='menuitem']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-footer-more] button" }] },
 	{ id: "container-header-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container", waitFor: "[data-project-header] [data-project-title]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-project-page] :is([data-spec-summary], [data-spec-pane])" }] },
@@ -1568,7 +1568,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// The databases stats ask, on the Monitors page (the old Insights address opens the section): name, address, how many stats use each.
 	{ id: "monitors-databases", path: "/:org/w/:workspace/monitors?section=insights", waitFor: "[data-view='insights'] h1", needsStack: true, as: "alex", mocks: STAT_MOCKS },
 	// "Change icon" in a board's menu: the picker open under the row, the board's own icon marked.
-	{ id: "design-system-navigation-board-icon", path: "/design-system?section=navigation", waitFor: "[data-board-icons] [data-board-icon][aria-checked='true']", steps: [{ click: "[data-component='WorkspaceNav'] [data-workspace-nav='open'] [data-nav-board='stats'] [data-nav-board-menu] >> nth=0" }, { click: "[role='menuitem']:has([data-board-command='icon'])" }] },
 	// The simpler workspace: one sidebar of places, and a page for each. The tabs of a board are along its top.
 	{ id: "workspace-home", path: "/:org/w/:workspace", waitFor: "[data-view='home'] h1", needsStack: true, as: "alex", home: true },
 	{ id: "workspace-projects", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-projects-list]", needsStack: true, as: "alex" },

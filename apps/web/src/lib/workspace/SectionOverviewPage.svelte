@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { newDocOnFirstBoard } from "./new-doc.ts";
 	/*
-	 * The overview page of a sidebar section (Docs, Prototypes, Investigate): its items as cards with a preview, a
+	 * The overview page of a sidebar section (Docs, Prototypes, Canvases): its items as cards with a preview, a
 	 * search field, "New …" which starts the composer in the section's mode (a doc: a new doc on the first board),
 	 * and each card's ⋯ menu, the same as the sidebar row's.
 	 */
@@ -10,20 +10,19 @@
 	import { NavItemMenu, SectionOverview, type IconName } from "@yard/shared/ui";
 	import { untrack } from "svelte";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
-	import { canvasRows, docRows, investigationRows, prototypeRows, type OverviewRow } from "./overview-items.ts";
+	import { canvasRows, docRows, prototypeRows, type OverviewRow } from "./overview-items.ts";
 	import { NavItemActions } from "./nav-items.svelte.ts";
 	import { tabHref } from "./places.ts";
 
 	interface Props {
-		kind: "docs" | "prototypes" | "canvases" | "investigate";
+		kind: "docs" | "prototypes" | "canvases";
 	}
 	let { kind }: Props = $props();
 
 	const COPY: Record<Props["kind"], { title: string; icon: IconName; lead: string; newLabel: string; empty: string }> = {
-		docs: { title: "Docs", icon: "file-text", lead: "Write things down with the agent: every doc of the workspace, across boards.", newLabel: "New doc", empty: "No docs yet. A doc is a page you and the agent write together." },
+		docs: { title: "Docs", icon: "file-text", lead: "Write things down with the agent: every doc of the workspace.", newLabel: "New doc", empty: "No docs yet. A doc is a page you and the agent write together." },
 		prototypes: { title: "Prototypes", icon: "monitor", lead: "Mock-ups of a change on your product's own pages, refined round by round.", newLabel: "New prototype", empty: "No prototypes yet. Describe a page or a change and the agent mocks it up." },
 		canvases: { title: "Canvases", icon: "grid", lead: "Free-form boards of blocks you and the agent arrange: every canvas of the workspace.", newLabel: "New canvas", empty: "No canvases yet. A canvas is an open surface for blocks, notes and sketches." },
-		investigate: { title: "Investigate", icon: "search", lead: "Questions the agent looks into for you, with what it found.", newLabel: "New investigation", empty: "No investigations yet. Ask a question and the agent looks into it." },
 	};
 
 	const session = useSession();
@@ -31,7 +30,7 @@
 	const workspace = $derived(session.workspace!);
 	const copy = $derived(COPY[kind]);
 	const items = $derived(new NavItemActions(session, base, (href) => goto(href)));
-	const rows = $derived<OverviewRow[]>(kind === "docs" ? docRows(session, base) : kind === "prototypes" ? prototypeRows(session, base) : kind === "canvases" ? canvasRows(session, base) : investigationRows(session, base));
+	const rows = $derived<OverviewRow[]>(kind === "docs" ? docRows(session, base) : kind === "prototypes" ? prototypeRows(session, base) : canvasRows(session, base));
 	const byId = $derived(new Map(rows.map((row) => [row.card.id, row])));
 	let query = $state("");
 
@@ -54,7 +53,7 @@
 			session.toast(error instanceof Error ? error.message : "The canvas could not be created", "error");
 		}
 	}
-	const onnew = $derived(!session.canEdit ? undefined : kind === "docs" ? () => void newDocOnFirstBoard(session, base) : kind === "canvases" ? () => void newCanvas() : () => session.work?.start({ mode: kind === "prototypes" ? "prototype" : "investigate" }));
+	const onnew = $derived(!session.canEdit ? undefined : kind === "docs" ? () => void newDocOnFirstBoard(session, base) : kind === "canvases" ? () => void newCanvas() : () => session.work?.start({ mode: "prototype" }));
 </script>
 
 <svelte:head><title>{copy.title} · {workspace.name} · Yard</title></svelte:head>

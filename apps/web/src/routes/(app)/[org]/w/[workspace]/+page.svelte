@@ -13,7 +13,6 @@
 	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
 	import { investigationHref, investigationOf } from "#lib/workspace/investigations.ts";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
-	import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 	import { hotkeys } from "#lib/hotkeys.svelte.ts";
 	import { selectionRefs, workRef } from "#lib/workspace/context-ref.ts";
 	import WorkComposer from "#lib/workspace/WorkComposer.svelte";
@@ -289,25 +288,7 @@
 		});
 	});
 
-	// "Build prototype" in the request field: made here once the tab's document can take it.
-	$effect(() => {
-		const state = canvas;
-		const wanted = session.prototypeRequest;
-		if (!wanted || !state || state.sync !== "synced") return;
-		// Asked for from another page with blocks to link: the tab's blocks have to be here first, or the lines are lost.
-		if (wanted.links.length > 0 && state.blocks.length === 0) return;
-		untrack(() => {
-			session.prototypeRequest = null;
-			const sheetId = session.sheetId;
-			void state.prototypes.request(wanted.what, wanted.links).then(async (made) => {
-				// Asked for from feedback entries: each lists the block.
-				const entryIds = wanted.feedbackEntryIds ?? [];
-				if (made && entryIds.length && !(await recordFeedbackLinks(entryIds, { kind: "prototype", id: made.id, sheetId, title: made.title }))) session.toast(`The prototype was made, but the feedback ${entryIds.length > 1 ? "entries" : "entry"} could not be told about it.`, "error");
-			});
-		});
-	});
-
-	// The work composer over the canvas: the selection is in its context, and a prototype is made on this tab. "R" opens it with nothing selected.
+	// The work composer over the canvas: the selection is in its context. A prototype is never made on a canvas: it goes to the Prototypes page. "R" opens it with nothing selected.
 	$effect(() => {
 		const work = session.work;
 		const state = canvas;
@@ -319,7 +300,6 @@
 				},
 				selection: () => selectionRefs(session).map((ref) => workRef(ref)),
 				deselect: (id) => state.select([...state.selection].filter((other) => other !== id)),
-				prototype: async (send) => !!(await state.prototypes.request(send.text, send.blocks.map((block) => block.blockId), { choice: send.choice, attachments: send.attachments })),
 			}),
 		);
 	});

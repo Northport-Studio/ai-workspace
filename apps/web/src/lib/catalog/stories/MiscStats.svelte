@@ -54,7 +54,7 @@
 				step("work", "Work now", "A fix or a small change. An agent starts at once in its own branch.", "Start a small change"),
 				step("spec", "Write a spec", "A larger task. You get a plan to edit before any code is written.", "Plan a task"),
 				step("prototype", "Prototype", "Something new. You get screens to review and comment on.", "Mock a screen"),
-				step("investigate", "Investigate", "A question about the code. The answer is posted on a board tab, with a chat to go on.", "Ask a question"),
+				step("investigate", "Investigate", "A question about the code. The answer is a doc of its own, with a chat to go on.", "Ask a question"),
 			],
 		},
 		{

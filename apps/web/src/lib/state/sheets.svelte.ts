@@ -44,11 +44,11 @@ export class SheetsState {
 	}
 
 	/**
-	 * The tabs of a board, in the order of its bottom bar. An investigation that answers in a doc is no tab: its record
-	 * holds no blocks, and the board lists its doc instead.
+	 * The tabs of a board, in the order of its bottom bar: the sheets that keep its docs and prototypes. Canvases are not
+	 * tabs, and neither is an investigation: one that answers in a doc holds no blocks, and one from before is a canvas.
 	 */
 	tabsOf(boardId: string): SheetDto[] {
-		return this.items.filter((sheet) => sheet.boardId === boardId && sheet.kind !== "canvas" && !sheet.investigation?.docId);
+		return this.items.filter((sheet) => sheet.boardId === boardId && sheet.kind !== "canvas" && sheet.kind !== "investigation");
 	}
 
 	/** The investigations of a board, those that answer in a doc and those with a tab of their own. */
@@ -56,9 +56,12 @@ export class SheetsState {
 		return this.items.filter((sheet) => sheet.boardId === boardId && sheet.kind === "investigation");
 	}
 
-	/** The canvases of a board (sheets of kind `canvas`): content of their own, not tabs of the bottom bar. */
+	/**
+	 * The canvases of a board (sheets of kind `canvas`): content of their own, not tabs of the bottom bar. An
+	 * investigation from before investigations answered in docs posted to a sheet of its own: that sheet is a canvas too.
+	 */
 	canvasesOf(boardId: string): SheetDto[] {
-		return this.items.filter((sheet) => sheet.boardId === boardId && sheet.kind === "canvas");
+		return this.items.filter((sheet) => sheet.boardId === boardId && (sheet.kind === "canvas" || (sheet.kind === "investigation" && !sheet.investigation?.docId)));
 	}
 
 	/** The board a tab is on; null is the workspace canvas, on the first board. */
@@ -143,41 +146,6 @@ export class SheetsState {
 		let i = 0;
 		this.items = this.items.map((tab) => (tab.boardId === sheet.boardId && tab.id !== null ? next[i++]! : tab));
 		await unwrap(api.PATCH("/v1/sheets/{id}", { params: { path: { id } }, body: { position: to } })).finally(() => this.load());
-	}
-
-	/** Adds a board with one tab. Resolves to both. */
-	async createBoard(name: string): Promise<{ board: BoardDto; sheet: SheetDto }> {
-		const created = await unwrap(api.POST("/v1/workspaces/{ws}/boards", { params: { path: { ws: this.workspaceId } }, body: { name } }));
-		await this.load();
-		return created;
-	}
-
-	async renameBoard(id: string, name: string): Promise<void> {
-		await unwrap(api.PATCH("/v1/boards/{id}", { params: { path: { id } }, body: { name } }));
-		await this.load();
-	}
-
-	/** Sets a board's icon in the sidebar. Shown at once; the list read afterwards has what the server kept. */
-	async setBoardIcon(id: string, icon: NonNullable<BoardDto["icon"]>): Promise<void> {
-		this.boards = this.boards.map((board) => (board.id === id ? { ...board, icon } : board));
-		await unwrap(api.PATCH("/v1/boards/{id}", { params: { path: { id } }, body: { icon } })).finally(() => this.load());
-	}
-
-	/** Moves a board one place up (-1) or down (+1) in the sidebar. */
-	async moveBoard(id: string, by: -1 | 1): Promise<void> {
-		const at = this.boards.findIndex((board) => board.id === id);
-		const to = at + by;
-		if (at < 0 || to < 0 || to >= this.boards.length) return;
-		const next = [...this.boards];
-		next.splice(to, 0, next.splice(at, 1)[0]!);
-		this.boards = next;
-		await unwrap(api.PATCH("/v1/boards/{id}", { params: { path: { id } }, body: { position: to } })).finally(() => this.load());
-	}
-
-	/** Deletes a board with every tab of it. Never the first board. */
-	async removeBoard(id: string): Promise<void> {
-		await unwrap(api.DELETE("/v1/boards/{id}", { params: { path: { id } } }));
-		await this.load();
 	}
 
 	async remove(id: string): Promise<void> {

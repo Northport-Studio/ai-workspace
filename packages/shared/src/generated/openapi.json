@@ -7897,7 +7897,10 @@
 								]
 							},
 							"sheetId": {
-								"type": "string"
+								"type": [
+									"string",
+									"null"
+								]
 							},
 							"blockId": {
 								"type": "string"

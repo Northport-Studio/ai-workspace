@@ -168,17 +168,17 @@ describe("an investigation", () => {
 		});
 		expect(res.status).toBe(200);
 		made = await json<Investigation>(res);
-		expect(made).toMatchObject({ boardId, boardName: "Creative", question: QUESTION, state: "running", name: "Why are thumbnails regenerated on every deploy?", error: null, finishedAt: null, answer: null });
+		expect(made).toMatchObject({ boardId, boardName: "Creative", question: QUESTION, state: "running", name: "Investigate: Why are thumbnails regenerated on every deploy?", error: null, finishedAt: null, answer: null });
 		expect(made.sheetId).toStartWith("sht_");
 		expect(made.chatId).toStartWith("cht_");
 		expect(made.docId).toStartWith("doc_");
 
 		// The doc is on the board, in its document (its first tab's): the question, then the sections to fill.
 		const board = docOf(docIds.sheet(wsId, devSheet));
-		expect(readDocs(board).find((d) => d.id === made.docId)).toMatchObject({ title: "Why are thumbnails regenerated on every deploy?", by: "Alex Kim" });
+		expect(readDocs(board).find((d) => d.id === made.docId)).toMatchObject({ title: "Investigate: Why are thumbnails regenerated on every deploy?", by: "Alex Kim" });
 		expect(page(made.docId!)).toBe(`> ${QUESTION}\n\n## Answer\n\n## What it found\n\n## Open questions\n`);
 		// It waited for the runner to write the doc's file before sending the question.
-		expect(calls.some((c) => c.method === "fs.read" && c.params.path === "sheets/" + devSheet + "/docs/why-are-thumbnails-regenerated-on-every-deploy.md")).toBe(true);
+		expect(calls.some((c) => c.method === "fs.read" && c.params.path === "sheets/" + devSheet + "/docs/investigate-why-are-thumbnails-regenerated-on-every-deploy.md")).toBe(true);
 
 		// The record is a sheet of kind `investigation` with the doc; it holds no blocks: the repositories are on the row.
 		const { sheets } = await json<{ sheets: Sheet[] }>(await alex.get(`/v1/workspaces/${wsId}/sheets`));
@@ -196,7 +196,7 @@ describe("an investigation", () => {
 
 		const prompt = await nextPrompt(n);
 		expect(prompt).toStartWith("<!-- yard:mode=investigate -->");
-		expect(prompt).toContain(`The answer goes into a doc of its own, “Why are thumbnails regenerated on every deploy?”, the file \`sheets/${devSheet}/docs/why-are-thumbnails-regenerated-on-every-deploy.md\``);
+		expect(prompt).toContain(`The answer goes into a doc of its own, “Investigate: Why are thumbnails regenerated on every deploy?”, the file \`sheets/${devSheet}/docs/investigate-why-are-thumbnails-regenerated-on-every-deploy.md\``);
 		expect(prompt).toContain("The repository to read: `repos/atlas`.");
 		expect(prompt).toContain(`yard canvas create "<title>" --doc ${made.docId} --after "What it found"`);
 		expect(prompt).toContain("Do not write notes into a `canvas/` folder");
@@ -325,7 +325,7 @@ describe("an investigation", () => {
 		const n = prompts.length;
 		const empty = await json<Investigation>(await alex.post(`/v1/workspaces/${wsId}/investigations`, { question: "Is the upload limit enforced on the server?\nI could not find it." }));
 		// Named from the question's first line, on the first board; with no repository asked for and none pinned, none is read.
-		expect(empty.name).toBe("Is the upload limit enforced on the server?");
+		expect(empty.name).toBe("Investigate: Is the upload limit enforced on the server?");
 		expect(empty.boardName).toBe("Board");
 		expect(readDocs(docOf(docIds.workspace(wsId))).map((d) => d.id)).toContain(empty.docId!);
 		const prompt = await nextPrompt(n);
@@ -337,7 +337,7 @@ describe("an investigation", () => {
 		expect(await investigation(empty.sheetId)).toMatchObject({ state: "failed", error: "No answer was written in the doc's Answer section.", blocksPosted: null, answer: null });
 	}, 20_000);
 
-	test("one from before, with no doc, still posts to its tab and is counted by its blocks", async () => {
+	test("one from before, with no doc, still posts to its tab, is counted by its blocks, and builds its prototype in the library", async () => {
 		const [old] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, boardId, name: "Old question", kind: "investigation", question: "Old question", state: "running", createdBy: alex.id }).returning();
 		const row = await t.deps.chats.ensureSheet(wsId, old!.id, alex.id, "Old question");
 		await t.deps.db.update(canvasSheet).set({ chatId: row.id }).where(eq(canvasSheet.id, old!.id));
@@ -354,6 +354,16 @@ describe("an investigation", () => {
 		expect(await investigation(old!.id)).toMatchObject({ state: "finished", blocksPosted: 3, docId: null });
 		// Its chat stays its tab's: not one of the board's chat tabs.
 		expect((await json<{ chats: { id: string }[] }>(await alex.get(`/v1/workspaces/${wsId}/chats`))).chats.map((c) => c.id)).not.toContain(row.id);
+
+		// Build prototype: made in the workspace's prototype library, never on the old tab (a canvas now), with the tab's blocks as context.
+		const posted = readBlocks(tab).length;
+		const proto = await json<ContinueInvestigationResult>(await alex.post(`/v1/investigations/${old!.id}/continue`, { as: "prototype" }));
+		if (proto.kind !== "prototype") throw new Error(`expected a prototype: ${JSON.stringify(proto)}`);
+		expect(proto.sheetId).toBeNull();
+		expect(readBlocks(tab)).toHaveLength(posted);
+		expect(readBlocks(docOf(docIds.workspace(wsId))).find((b) => b.id === proto.blockId)).toMatchObject({ type: "prototype", title: "Old question" });
+		const [own] = await t.deps.db.select().from(chat).where(eq(chat.id, proto.chatId));
+		expect(own).toMatchObject({ blockId: proto.blockId, sheetId: null });
 	}, 20_000);
 });
 

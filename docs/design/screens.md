@@ -352,7 +352,7 @@ as on every page, the Files panel beside it when open.
   doc's name as a badge on a chat of another doc, a dot for a new answer,
   then "+", "Earlier chats" (the history, a 360px panel with "Find a chat"
   and the chats by doc) and the button that hides the column (⌘.). Under the
-  tabs one line: "Focused on this doc · reads the board, repos and files ·
+  tabs one line: "Focused on this doc · reads the workspace, repos and files ·
   edits the doc", with "N more". The feed, then the chat composer with the
   accent chip "This doc" and "+". Hidden, the doc takes the width and
   "Chat N" shows in the header; the choice is kept per browser.

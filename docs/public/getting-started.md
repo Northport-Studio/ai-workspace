@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -100,7 +100,7 @@ with the [work composer](features/canvas.md#work-composer):
 2. Choose a mode: **Ask** (an answer in a chat), **Work** (an agent starts
    a project in its own branch; turn on **Create a spec first** for a plan
    to edit before any code is written), **Prototype** (screens to review)
-   or **Investigate** (an answer on a board tab of its own, with a chat).
+   or **Investigate** (an answer in a doc of its own, "Investigate: …", with a chat).
 3. **Context**: the chips above the text. **+** picks blocks from any
    board, and **and N pinned** says the board's pinned blocks go along.
    The board button says where a project goes ("New project in
