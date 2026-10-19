@@ -1,11 +1,11 @@
 ---
 title: Frames and contexts
 slug: features/groups-and-contexts
-description: Gather blocks into named frames on the board, nest them, and decide what an agent sees as context.
+description: Gather blocks into named frames on a canvas, nest them, and decide what an agent sees as context.
 section: How-to
-group: Plan on the board
+group: Plan in docs
 order: 10
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - apps/web/src/lib/canvas/frames.ts
   - apps/web/src/lib/canvas/blocks/Context.svelte
@@ -14,17 +14,17 @@ covers:
   - packages/shared/src/canvas/ops.ts
   - apps/web/src/lib/workspace/ChatSidebar.svelte
 ---
-> **Boards keep docs now.** A board opens on a doc, where a group is a heading followed by a Cards block of what was in it (see [Boards: docs and files](/docs/features/canvas#docs)). Frames and groups as described here are what a project's canvas, and a board's old canvas (`?canvas=1`), still have.
+> **Docs gather work now.** In a doc, a group is a heading followed by a Cards block of what was in it (see [docs](canvas.md#docs)). Frames as described here are what a canvas has: the workspace's canvases (listed under **Canvases**), a project's canvas, and the workspace's docs shown as their old canvas (`?canvas=1`).
 
 A **frame** gathers blocks that belong together, such as "UI rules" or
-"Customer feedback", on the [board](canvas.md) itself, like a frame in Figma:
+"Customer feedback", on the [canvas](canvas.md#canvas) itself, like a frame in Figma:
 a thin border around the blocks, with its name and how many blocks it holds
 just above its top-left corner. The blocks inside keep their own size and
 their place; nothing lines them up, and adding one moves no other. They are
 edited, selected and connected like any block, also to blocks outside the
 frame. A frame is handy on its own, and it is a quick way to hand a whole
 topic to an agent. Agents make frames too: when one puts several notes, code
-excerpts and pictures on the board, it gathers each topic into a titled
+excerpts and pictures on a canvas, it gathers each topic into a titled
 frame. (Frames used to be called groups; the agent's tools still say group.)
 
 ## Making a frame
@@ -43,7 +43,7 @@ Either way the name field opens straight away: type a name and press
   it is in it. While you drag, the frame's border turns dashed and it says
   **Drop to add to** its name.
 - **Drag a block out of its frame** and let go outside it: it is out, on the
-  board where you let go. The frame says **Drop to take it out of** its name.
+  canvas where you let go. The frame says **Drop to take it out of** its name.
 - Moving a block inside its frame moves only that block. A frame grows to
   hold a block let go near its edge.
 
@@ -72,7 +72,7 @@ Deleting a frame deletes what is inside it. Yard says how many blocks go
 before you confirm.
 
 Monitor blocks (flows, cron monitors, insights and environments, see
-[the board](canvas.md#monitors-on-the-board)) are blocks like any other: they
+[the canvas](canvas.md#monitors-on-the-canvas)) are blocks like any other: they
 join, leave and move with frames, so you can frame "Production checks"
 yourself. A frame means nothing to a monitor: a flow's environment is set only
 by its switcher or a connector, and framing an environment with its flows
@@ -89,7 +89,7 @@ them; nothing has to be converted.
 ## A project's own context
 
 Each project has its own context, in its **Context** tab, beside the
-workspace board. Blocks you link into a project appear there, and blocks made there can be taken back
+workspace's docs and canvases. Blocks you link into a project appear there, and blocks made there can be taken back
 into the workspace. See [projects and specs](projects-and-specs.md).
 
 ## What an agent sees as context
@@ -99,15 +99,15 @@ Agents work from context: the blocks you point them at.
 - **Your selection.** Select blocks and the chat's context line and
   the [work composer](canvas.md#work-composer) use them: they show as its
   chips. A selected frame brings everything inside it.
-- **Nothing selected.** On the workspace board only the pinned blocks are
+- **Nothing selected.** On the workspace's docs and canvases only the pinned blocks are
   the chat's context, and work you start goes with them alone: the work
   composer says **and N pinned** after its chips. In a project, everything linked to it is. For the
   chat, you can choose the other for your account: the whole workspace on
-  a board, or only the pinned blocks in a project
+  its docs and canvases, or only the pinned blocks in a project
   ([account preferences](account-preferences.md#default-context)).
 - **Pinned blocks.** **Pin** a block from its **…** menu, and it is always
   part of the agent's context in this workspace and of every new project.
-  Pinned blocks have a ring and a **Pinned** tag on the board.
+  Pinned blocks have a ring and a **Pinned** tag on the canvas.
   An archived block is never context, even if it was pinned.
 
 See [chat](chat.md) for how context shows in a conversation, and
@@ -115,6 +115,6 @@ See [chat](chat.md) for how context shows in a conversation, and
 
 ## Not available yet
 
-Frames belong to one board. Contexts shared across an entire organization,
+Frames belong to one canvas. Contexts shared across an entire organization,
 such as a "Branding" set every workspace can use, are planned but not built
 yet.

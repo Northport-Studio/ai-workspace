@@ -1,15 +1,17 @@
 ---
-title: "Boards: docs and files"
+title: "Docs, prototypes and canvases"
 slug: features/canvas
-description: Docs that gather what a piece of work needs, listed with prototypes, projects and research in the sidebar, one composer to start work from anywhere (⌘J), chats per doc, Uploads, and the canvases the workspace and its projects keep.
+description: The workspace holds its docs, prototypes, work and canvases directly; docs gather what a piece of work needs, listed with prototypes, projects and research in the sidebar, one composer to start work from anywhere (⌘J), chats per doc, Uploads, and the canvases the workspace and its projects keep.
 section: How-to
-group: Plan on the board
+group: Plan in docs
 order: 1
 updated: 2026-10-19
 covers:
-  - apps/web/src/lib/board/**
+  - apps/web/src/lib/library/**
+  - apps/api/src/lib/docs-merge.ts
   - apps/web/src/lib/editor/page-views.svelte.ts
-  - apps/web/src/routes/(app)/*/w/*/b/*/uploads/**
+  - apps/web/src/routes/(app)/*/w/*/uploads/**
+  - apps/web/src/routes/(app)/*/w/*/b/**
   - packages/shared/ui/app/Composer.svelte
   - packages/shared/ui/app/composer/**
   - packages/shared/ui/app/StartWorkButton.svelte
@@ -58,8 +60,8 @@ that starts the composer in its mode and a name that opens a page of its own:
 **Pinned**, **Docs** (**+** is **New doc**; archived docs wait under
 **Archived**), **Prototypes**, **Work** (the projects: "needs you" in the
 warning colour, a dot while one runs), **Repositories** and **Canvases**.
-These are the workspace's kinds of things, side by side: there is no board
-above them. An [investigation](investigations.md) is a doc named
+These are the workspace's kinds of things, side by side, held by the
+workspace itself: there are no boards. An [investigation](investigations.md) is a doc named
 "Investigate: …", listed under **Docs**. At the foot are **Repositories**, **People**, **Settings** and
 the runner's state. **Customize sidebar** at the head of the lower places
 hides a list or a place and puts them in your order; hidden pages still open
@@ -138,10 +140,28 @@ question the agent asks as a ` ```question ` fence (see
 [below](#questions)). Editing that file (an agent, or you in a terminal)
 changes the doc for everyone.
 
-Canvases from before docs were moved once, for everyone: each tab became a doc
-named after it, a group became a heading followed by a Cards block of its
-members, and the other blocks are listed in reading order. An old link to a tab
-opens the doc it became.
+Canvases from before docs were moved once, for everyone: the workspace's first
+canvas became the doc "Main", a group a heading followed by a Cards block of
+its members, and the other blocks are listed in reading order. An old link to a
+tab that became a doc opens that doc.
+
+### Where boards went {#boards}
+
+Workspaces used to hold their docs on **boards**. Boards are gone: the
+workspace holds its docs, prototypes, work and canvases itself. Each board's
+docs, with their pages, the files and prototypes placed in them and the chats
+started on them, joined the workspace's docs the first time it was opened
+after the change, keeping their addresses, so links, pins, chats, feedback and
+projects that pointed at them still open them. A board's other tabs became
+canvases, listed under **Canvases**. An old board address (`/b/<board>/…`)
+opens the workspace's Docs, Uploads or the prototype it named.
+
+A doc cannot be restricted on its own: the workspace's docs are open to
+everyone in it. The docs of a board only some people could open stay in a
+document of their own, still restricted to those people (and workspace
+owners), listed under **Docs** with the others; **Access…** in the doc's **⋯**
+menu changes who can open them. Opened to the whole workspace, they join its
+docs too.
 
 ## The doc page {#doc-page}
 
@@ -151,7 +171,8 @@ doc's repositories, **Add reference**, **Chat N** while the chat column is
 hidden, who else has the doc open, and the **⋯** menu (Rename, Tick the whole
 doc, **Access…** for whoever manages it, Collapse or Expand prototypes,
 Archive or Restore, Delete…). **Access…** sets who can open the doc: see
-[sharing and roles](sharing-and-roles.md#boards). On a phone the header keeps
+[sharing and roles](sharing-and-roles.md#canvases-and-docs). Only docs kept in a restricted document of
+their own have it (see [where boards went](#boards)). On a phone the header keeps
 the title, **Start work**, the chats button with how many chats the doc has,
 and **⋯**.
 
@@ -234,7 +255,7 @@ and a chat on the doc reads it anyway.
 
 Every box you write in to start something or to reply is the same composer, in
 one of two variants. Both have the same tools: the paperclip's **Attach**
-menu (this device, a workspace file with `@`, and, where they apply, a board,
+menu (this device, a workspace file with `@`, and, where they apply, blocks,
 a repository or a screenshot), `@` to add a doc, a block, a repository or a
 file, `/` commands, the microphone, the model pill (the agent, model and
 effort), what the conversation used, and **Queue**, **Steer** and **Stop**
@@ -254,7 +275,7 @@ message can still be sent.
 
 Write what you want, then pick what it starts:
 
-- **Ask** answers in a chat: on a board, in its chat column (the chat shown
+- **Ask** answers in a chat: on a doc, in its chat column (the chat shown
   when it is on the open doc, else a new one); anywhere else, in your
   workspace chat. With something in the context it can go without words.
 - **Work** starts a project with what is in the context. There is nothing
@@ -263,7 +284,7 @@ Write what you want, then pick what it starts:
   ("Start work"); on, you get a plan to edit before any code is written
   ("Start with a spec"). See [projects and specs](projects-and-specs.md). On a
   doc or the overview the project opens as a tab of the chat column;
-  elsewhere you land on its page. A project started with a doc of its board in the context keeps
+  elsewhere you land on its page. A project started with a doc in the context keeps
   that doc ([linked work](#linked-work)), and the doc's text goes with its
   instructions.
 - **Prototype** makes a [prototype](prototypes.md), listed under
@@ -285,14 +306,14 @@ spec**, **Build prototype**, **Investigate** or **Refine**. `/ask`, `/work`,
 `/attach` and `/discard` do the same from the text.
 
 **The context is the chips** over the text: nothing is added for you but the
-board or monitor `⌘J` was pressed on. Add more with **+** (the context picker,
-see [below](#context-picker)), `@`, **Attach** (**A board** opens the same
+canvas or monitor `⌘J` was pressed on. Add more with **+** (the context picker,
+see [below](#context-picker)), `@`, **Attach** (**Blocks** opens the same
 picker; **A repository** lists the workspace's repositories), a drag from the
-sidebar, the Files panel, a board's canvas or a chat tab, or **Add this doc**.
-On a board, what is ticked (or, on a canvas, selected) shows as chips too,
+sidebar, the Files panel, a canvas or a chat tab, or **Add this doc**.
+On a doc, what is ticked (or, on a canvas, selected) shows as chips too,
 and removing such a chip unticks it. "and 2 pinned" after the chips says how
-many pinned blocks of the target board go along, as they do with every chat
-and project. For **Work**, each repository chip shows where the project
+many pinned blocks go along (those of the docs' library, and of the canvas
+open), as they do with every chat and project. For **Work**, each repository chip shows where the project
 starts in it (`new from main` by default); see [the branch a project starts
 from](repositories-and-git.md#the-branch-a-project-starts-from).
 
@@ -314,8 +335,8 @@ draft per workspace: Home's composer shows the same one, and `⌘J` on Home
 goes to it.
 
 On a doc, an overview or a prototype's page a **Start work ⌘J** button floats
-at the bottom of the page and opens it. `⌘J` on a board's overview or canvas
-adds the board to its context, and on a monitor's page the monitor. A doc is
+at the bottom of the page and opens it. `⌘J` on a canvas
+adds the canvas to its context, and on a monitor's page the monitor. A doc is
 never added by itself: opened on a doc,
 a banner says "“Launch” is not in context. Work starts only from what you
 add here." **Add this doc** adds it, with the repositories that are on in its
@@ -331,7 +352,7 @@ The right column holds the open chats as tabs: a spinner while the agent works,
 a dot for a new answer, and the doc's name when the chat is on another doc
 than the one open (with a banner that leads to the open doc's chats). **+**
 after the tabs starts a new chat, and the history (🕘) lists every chat of the
-board by doc, the board's own last. Under the tabs, one line says what a chat
+docs by doc, those on no doc last. Under the tabs, one line says what a chat
 here does: "Focused on this doc · reads the workspace, repos and files · edits the
 doc", with "N more" when the doc has other chats. Opening a doc brings up its
 chats; how many chats a doc has shows on its row in the sidebar. A chat tab
@@ -358,7 +379,7 @@ reloads. With the edge focused, `←` and `→` resize it by 16 pixels and
 ## Uploads and folders {#uploads}
 
 Everything uploaded, pasted or dropped lands in **Uploads** first (the
-`uploads` folder of the Files panel). A board's Uploads page lists it newest
+`uploads` folder of the Files panel). The Uploads page lists it newest
 on top, by day, with where it came from ("Composer, asking on Launch",
 "Dropped on the side") and where it is used. Nothing is filed for you:
 **Move to…** suggests the folder where similar files already are and the
@@ -371,22 +392,22 @@ docs use the file, since they lose it. The toast's **Undo** brings it back.
 
 ## How the agent files things {#filing}
 
-Each board has **filing rules** (Markdown, edited from **Uploads → … → Filing
+The workspace's docs have **filing rules** (Markdown, edited from **Uploads → … → Filing
 rules** or a reply's **Edit rules**), given to the agent word for word. By
 default: research goes in one folder per topic under Research, with the
 write-up named after it; pictures for a write-up go in its folder under
 `screenshots/`; names are lowercase with dashes; a topic that exists gets a new
-version, not a second folder. A reply that filed things shows **Filed by this
-board's rules** with the rules it followed, **Open** and **Link it in <doc>**.
+version, not a second folder. A reply that filed things shows **Filed by the
+filing rules** with the rules it followed, **Open** and **Link it in <doc>**.
 
 The agent uses `yard-canvas file <path|block> --folder <folder>`, `yard-canvas
-place <block> --doc <doc> [--after "<heading>"]` and `yard-canvas docs`. On a
-board, `yard-canvas size`, `move`, `connect` and `layout` answer that boards
+place <block> --doc <doc> [--after "<heading>"]` and `yard-canvas docs`. In the
+docs, `yard-canvas size`, `move`, `connect` and `layout` answer that the docs
 have no canvas.
 
 ## A canvas in a doc {#a-canvas-in-a-doc}
 
-A canvas of the board (listed under **Canvases** in the sidebar) can be
+A canvas of the workspace (listed under **Canvases** in the sidebar) can be
 placed in a doc, as a block of its own: one row with the canvas's name, how
 many blocks it holds and when it last changed.
 
@@ -399,7 +420,7 @@ many blocks it holds and when it last changed.
 - **Open** (or the canvas's name) goes to the canvas itself, where it is
   edited.
 
-To place one, type `/canvas` in the doc and pick a canvas of the board, or
+To place one, type `/canvas` in the doc and pick a canvas, or
 **New canvas** to make one there and then. Dragging a canvas from the sidebar
 onto a doc, or **Reference in…** in its ⋯ menu, places it too. In the doc's
 file it is `[[canvas:<id>]](label)` alone on a line. A canvas that was deleted,
@@ -412,7 +433,7 @@ An [investigation](investigations.md) does this when its evidence needs it.
 
 ## Prototypes and specs {#prototypes}
 
-A prototype is a page of its own, opened from the board's **Prototypes** in
+A prototype is a page of its own, opened from **Prototypes** in
 the sidebar or from a doc it is placed in: see
 [Prototypes](/docs/features/prototypes). Placed in a doc it follows its latest
 round and shows only its kept screens; in the work composer's context it
@@ -420,35 +441,35 @@ brings those screens' pictures and their comments.
 
 ## The canvas {#canvas}
 
-A project keeps a canvas: an open surface of blocks you place, move and
-connect. What follows describes it. A board from before docs can still be
-shown as its canvas by adding `?canvas=1` to its address (and `?canvas=0` to go
-back), while boards move to docs.
+A canvas is an open surface of blocks you place, move and connect: the
+workspace's canvases are listed under **Canvases** in the sidebar, and a
+project keeps one of its own. What follows describes it. The workspace's docs
+from before docs can still be shown as their canvas by adding `?canvas=1` to
+the workspace's address (and `?canvas=0` to go back).
 
-A workspace's board is an open surface where you collect what a task is
-about. The boards are listed in the sidebar, under **Home**. Everything on it is a **block**: a note, an image, a file, a
-link, a repository, a code excerpt, a group or a tree. Everyone in the workspace sees
-the same board, live, with each other's pointers and selections.
+Everything on a canvas is a **block**: a note, an image, a file, a link, a
+repository, a code excerpt, a group or a tree. Everyone in the workspace sees
+the same canvas, live, with each other's pointers and selections.
 
 ### Adding blocks
 
-There is one row above the board: **Select** and **Hand**, the tools, the
-**Canvas** and **List** switch, and the zoom at its right end. The board's
-[tabs](#board-tabs) are on a strip of their own along the bottom. On a phone
+There is one row above the canvas: **Select** and **Hand**, the tools, the
+**Canvas** and **List** switch, and the zoom at its right end. The
+workspace's canvases are [tabs](#canvas-tabs) on a strip of their own along the bottom. On a phone
 the tabs are a row of their own above the tools, and the tool row keeps **Select**,
 **Hand**, **Add** and **…**; the other tools, zooming, **Fit** and 100% are
-under **…**, and a pinch zooms. The keys `1` to `4` go to Home, the board,
-Projects and Monitors.
+under **…**, and a pinch zooms. The keys `1` to `3` go to Home, Work and
+Monitors.
 
 - **Add** opens one menu of tiles, each with a sentence on what it is:
   **Note, upload or link** (a note with `N`; **Upload files** with `U` and
   **Link** are under it), **Repository** (`Shift+R`), **Spec** (see Specs on
-  the board below) and **Monitor**, with **Flow**, **Cron monitor** and
-  **Environment** under it (see Monitors on the board below). Under the
+  the canvas below) and **Monitor**, with **Flow**, **Cron monitor** and
+  **Environment** under it (see Monitors on the canvas below). Under the
   tiles are **Frame** (`⌘/Ctrl+G`) and **Tree**. `Shift+A` opens the menu.
   **Upload files** picks files from your computer. Images become image
   blocks, everything else becomes a file block. A file can be at most 200 MB.
-- **Organize…** tidies the board by type or into islands of nearby blocks,
+- **Organize…** tidies the canvas by type or into islands of nearby blocks,
   with a preview before anything moves.
 - **Undo** and **Redo** name the step they take back, for example "Undo move".
 
@@ -456,12 +477,12 @@ You can also skip the toolbar:
 
 - **Paste** an image, a web address (it becomes a [link block](link-blocks.md))
   or text (it becomes a [note](notes.md)).
-- **Drop** files from your computer onto the board, or use **Add to board**
+- **Drop** files from your computer onto the canvas, or use **Add to canvas**
   on a row of the Files view (see [Files](files.md)).
-- **Right-click** an empty spot on the board for the same kinds as
+- **Right-click** an empty spot on the canvas for the same kinds as
   **Add**, as a plain menu, adding right where you clicked. Several
   files fan out from that point. The same menu has Organize…, Undo, Redo,
-  Select all and Fit to screen. On a read-only board the add entries are
+  Select all and Fit to screen. On a read-only canvas the add entries are
   greyed out. Right-clicking a block selects it and opens its own menu
   instead (see The block's actions below).
 
@@ -469,7 +490,7 @@ You can also skip the toolbar:
 
 The switch at the top left sets what dragging does:
 
-- **Select** (`V`): drag a block to move it; drag on empty board to draw a
+- **Select** (`V`): drag a block to move it; drag on empty canvas to draw a
   box and select every block it touches.
 - **Hand** (`H`): drag anywhere to pan.
 
@@ -495,11 +516,11 @@ A **tree** block shows a hierarchy as an outline: a plan, a breakdown, a map
 of a codebase. Each top-level branch has its own colour down to its leaves.
 The arrow beside a branch folds it (with the number of nodes folded away) or
 unfolds it; that is stored on the block, so everyone sees the same outline. A
-node with a link opens what it links to: a block of the board (selected and
-shown), a file (in Files) or another board. Agents make trees from a Markdown
+node with a link opens what it links to: a block of the canvas (selected and
+shown), a file (in Files) or another canvas. Agents make trees from a Markdown
 outline with `yard-canvas tree`, and update them by running it again.
 
-A workspace's [monitors](monitors.md) can sit on the board too: a **flow**, a **cron
+A workspace's [monitors](monitors.md) can sit on the canvas too: a **flow**, a **cron
 monitor**, an **insight board** or an **environment**, each a block showing
 that monitor. An agent puts one there with `yard-canvas monitor <id>` (the
 monitor's id, such as `flw_…`, `cmon_…`, `ibrd_…` or `menv_…`); asked again
@@ -507,7 +528,7 @@ for the same monitor, it answers the block already there. A connector from an
 environment block to a flow block (`yard-canvas connect`) sets that flow's
 environment. A block whose monitor no longer exists shows as missing.
 
-### Monitors on the board
+### Monitors on the canvas
 
 **Add**, then **Flow…** (or **Cron monitor…**, **Insight…**, **Environment…**)
 asks which of the workspace's monitors to show, or for the name of a new one,
@@ -521,7 +542,7 @@ which it creates. An insight board needs a connected database first.
 - An **environment** block edits that environment's variables in place;
   a secret shows as set, with a button to replace it, never its value.
 - A **cron monitor** block shows its status, schedule, last ping and recent
-  executions; an **insight** block shows the board's first card.
+  executions; an **insight** block shows the canvas's first card.
 
 A flow's environment is set by its switcher or by a connector from an
 environment block to the flow block: drawing one (an agent's `yard-canvas
@@ -534,7 +555,7 @@ repository's block; agents also connect blocks (`yard-canvas connect`), with
 a label on the line, to show how they relate. A connector to a block inside a
 group ends at the group, and it goes when either block is deleted.
 
-New blocks are placed so they never cover another one. A board can also have
+New blocks are placed so they never cover another one. A canvas can also have
 a **layout** (grid, column, rings around the middle, or a tree from its
 connectors or groups), set by an agent with `yard-canvas layout`: the blocks
 are arranged once, and new blocks, yours and the agent's, are placed the same
@@ -555,7 +576,7 @@ the block nearest to where you were, at the same zoom unless it would not fit;
 **Fit all** (`Shift`+`1`) is the same as **Fit**. Neither selects or changes a
 block, and neither is an undo step.
 
-Only the board zooms. In the signed-in app a pinch or `⌘/Ctrl`+scroll over
+Only the canvas zooms. In the signed-in app a pinch or `⌘/Ctrl`+scroll over
 the top bar, a sidebar, the footer or a menu does not zoom the page, so the
 frame always stays in place. The browser's own `⌘/Ctrl` `+` and `−` still
 work.
@@ -568,14 +589,14 @@ The **…** menu lists everything the block offers, the bar's actions first and
 **Delete…** last; right-clicking the block opens the same menu where you
 clicked.
 
-**Expand** opens the block in a large panel over the board: a note to
+**Expand** opens the block in a large panel over the canvas: a note to
 write in, a file's full preview, a link's page, a group's contents or a
 repository's explorer. Double-click or `Enter` does the same, and so does
 the expand button in a block's bottom-right corner, shown while you point at
 the block (always there on a touch screen); **Close**,
 `Esc` or a click outside the panel puts it away. The left sidebar, the
 chat and the footer stay usable while it is open. On a narrow screen the block takes
-the whole board instead.
+the whole canvas instead.
 
 **Pin**, in the **…** menu, keeps a block in the agent's context for this
 workspace and for new projects. A pinned block has a ring and a
@@ -593,8 +614,8 @@ then `Esc` in it puts it away again. Viewers do not get it. While it is there,
 
 - Remove a chip with its **×** and that block is deselected. "and 2 pinned"
   after the chips says how many pinned blocks go along.
-- **+** (or **A board** under **Attach**) opens the picker (below) to add
-  blocks from other tabs and boards.
+- **+** (or **Blocks** under **Attach**) opens the picker (below) to add
+  blocks from the docs' library and other canvases.
 - A prototype asked for here goes on the open tab, joined to the selected
   blocks.
 - Starting something clears the selection.
@@ -613,45 +634,46 @@ with **More** for what else the selection can do:
 
 ### Edit context: the picker {#context-picker}
 
-**+** in the work composer (or **A board** under its **Attach**) opens
+**+** in the work composer (or **Blocks** under its **Attach**) opens
 **Context for this work**, a dialog with two sides.
 
-- Left, **Boards**: every board, with how many of its blocks you have chosen
-  ("2 selected"). Under them, **Whole things**: **Pinned blocks**,
-  **Repositories**, **Monitors** and **Insights**. Each lists every block of
-  that kind from every tab, with the board it is on, as a row with a
-  checkbox.
-- Right: the tabs of the chosen board, and the open tab as it is now, small
-  and read-only. Click a block to choose it, or drag a box around several.
-  **Select all N** takes every block of the tab, and reads **Clear these**
-  once they are all chosen. Scroll to pan, and use the zoom buttons or
-  **Fit** at the bottom right. A frame is chosen whole.
+- Left, **Docs**: the **Library** of the workspace's docs (and a restricted
+  document of docs you may open), with how many of its blocks you have chosen
+  ("2 selected"). Then **Canvases**, each chosen whole where it is offered.
+  Under them, **Whole things**: **Pinned blocks**, **Repositories**,
+  **Monitors** and **Insights**. Each lists every block of that kind, with
+  where it is, as a row with a checkbox.
+- Right: the library chosen as it is now, small and read-only. Click a block
+  to choose it, or drag a box around several. **Select all N** takes every
+  block of it, and reads **Clear these** once they are all chosen. Scroll to
+  pan, and use the zoom buttons or **Fit** at the bottom right. A frame is
+  chosen whole.
 - The foot lists what is **In context** as chips, each with an **×**, then
   **Cancel** and **Use N blocks**.
 
-Blocks can come from several boards and tabs in one request.
+Blocks can come from several places in one request.
 
-The same picker adds blocks to a project (**Add from a board** on its
+The same picker adds blocks to a project (**Add blocks** on its
 page): blocks already in the project are faded and marked **In project**.
 
-### Specs on the board
+### Specs on a canvas
 
 A **spec** is a block: a document for one piece of work, with text,
 pictures and checklists. **Add**, then **Spec** puts an empty one on the
-tab. A workspace can hold many, on any board and tab. To have the agent
+tab. A workspace can hold many, on any canvas. To have the agent
 write the spec for you, use **Work** with **Create a spec first** in the
 [work composer](#work-composer) instead.
 
 The block shows the spec's title, its first paragraph and first picture, a
 count ("3 linked blocks, 4 criteria, 1 image") and its state. Click it to
-open the whole spec in a panel along the right of the board (the whole
-board on a narrow window). There every part of the text is edited in place;
+open the whole spec in a panel along the right of the canvas (the whole
+canvas on a narrow window). There every part of the text is edited in place;
 pictures you paste or drop in are uploaded and shown; `[ ]` starts a
-checklist item. What you write is saved on the board as the block's
+checklist item. What you write is saved on the canvas as the block's
 Markdown file, `canvas/<id>.md`.
 
 The blocks a spec is about are its **linked blocks**: thin lines on the
-board, without arrow or label, and chips under the text in the panel.
+canvas, without arrow or label, and chips under the text in the panel.
 Press a chip to show that block; its **x** unlinks it. To link another,
 press **Link a block** and then the block, or drag from the small handle on
 the spec block's right edge to it.
@@ -676,7 +698,7 @@ saved version.
 
 When every project that links a block is done, its badge reads
 **Done in "<project>"**. Press the badge and choose **Archive note** to put the
-block away: it leaves the board at once, is unpinned, and is no longer part
+block away: it leaves the canvas at once, is unpinned, and is no longer part
 of chat context or of new projects. The toast's **Undo** brings it back.
 
 While anything is archived, the toolbar shows **Archived (N)**. It lists each
@@ -684,70 +706,58 @@ archived block with the project it was done in and when it was archived.
 **Restore** puts the block back where it was. Viewers see the list but cannot
 restore or archive.
 
-### Board tabs
+### Canvases as tabs {#canvas-tabs}
 
-A workspace can have several **boards**: one for Creative, one for Dev, one
-for Leadership. The boards are rows of the sidebar, under **Boards**, each
-with the number of its tabs; **+** beside the heading adds one, and a
-board's menu renames, moves or deletes it and sets who can open it
-(**Access**). A lock marks a board only some people can open. The first one, **Board**, is the
-board the workspace always had.
+The workspace's canvases are **tabs**, like the sheets of a spreadsheet, the
+workspace's own document (**Main**) first. They are on a strip along the
+bottom of a canvas, drawn as sheets: the open tab is raised, with its line on
+top, and their menus open upwards. The strip stops short of an open chat
+panel. On a phone they are a row above the tools instead. Each canvas is also
+a row under **Canvases** in the sidebar.
 
-**Change icon** in a board's menu opens a grid of 24 icons; pick one and the
-board shows it in its row and on the collapsed sidebar, for everyone in the
-workspace. The first icon, **Board**, is the one every board starts with.
-Workspace owners and whoever made the board can change it, as they can
-rename it.
-
-A board has **tabs**, like the sheets of a spreadsheet. They are on a strip
-along the bottom of the board, drawn as sheets: the open tab is raised, with
-its line on top, and their menus open upwards. The strip stops short of an
-open chat panel. On a phone they are a row above the tools instead.
-
-- **+** adds a tab. Double-click a tab to rename it; its menu moves it
-  left or right and deletes it.
-- A search icon marks an
-  [investigation](investigations.md)'s tab; an investigation is also a row
-  under its board in the sidebar.
-- **Find on all boards** at the right of the tabs searches every board.
-- Each tab has its own blocks and its own pins. The chat and the work
-  composer take their context from the tab that is open.
-- The open tab is in the page's address, so a link opens that tab.
-- **Canvas** and **List** switch how the tab is shown. The list is the same
+- **+** adds a canvas. Double-click a tab to rename it; its menu moves it
+  left or right, sets who can open it (**Access…**) and deletes it.
+- A search icon marks an [investigation](investigations.md)'s canvas from
+  before investigations answered in docs.
+- **Find on all canvases** at the right of the tabs searches every canvas.
+- Each canvas has its own blocks and its own pins. The chat and the work
+  composer take their context from the canvas that is open.
+- The open canvas is in the page's address, so a link opens it.
+- **Canvas** and **List** switch how a canvas is shown. The list is the same
   blocks in sections that fold (Specs, Prototypes, Repositories, Groups,
   Notes and files, Links, Stats, Monitors), with the same selection. It is
   what a window narrower than 900px starts with.
 - **Show on sheet** in a block's **…** menu (or in **More** over the work
-  composer) shows the same block on another tab, at a place and size of its own
-  there, with a **From <board>** tag. Text written in a note shown this way
-  changes it everywhere. Deleting it there only takes it off that tab;
-  if the original is deleted, a **Removed** placeholder stays until you
-  delete it too.
-- **Turn off on this board** hides such a block on one tab only.
+  composer) shows the same block on another canvas, at a place and size of
+  its own there, with a **From <canvas>** tag. Text written in a note shown
+  this way changes it everywhere. Deleting it there only takes it off that
+  canvas; if the original is deleted, a **Removed** placeholder stays until
+  you delete it too.
+- **Turn off on this canvas** hides such a block on one canvas only.
   **Show hidden** in the toolbar draws hidden blocks, faded, so you can turn
   one back on.
-- A board can be limited to some people, with all its tabs (see [Sharing
-  and roles](sharing-and-roles.md#boards)); a tab has no access of its own.
-  A block of such a board shown on a tab someone else can open reads **No
-  access** to them, without its title.
+- A canvas can be limited to some people (see [Sharing and
+  roles](sharing-and-roles.md#canvases-and-docs)). A block of such a canvas
+  shown on one someone else can open reads **No access** to them, without
+  its title.
 
 Under the places, the sidebar lists what is **On this tab** as a tree. A
 click selects that block and brings it into view.
 
-Deleting a tab or a board removes it for everyone; its files stay in the
+Deleting a canvas removes it for everyone; its files stay in the
 workspace's [history](history.md).
 
 ## Working together
 
-Everyone on the board sees the others live:
+Everyone on the canvas sees the others live:
 
 - Each person's cursor glides with their name, in their own colour (the
   same as their avatar). Panning or zooming your view moves it with the
-  board at once.
+  canvas at once.
 - While someone drags blocks, you see them move with the drag, before it is
   dropped. If their tab closes mid-drag, the blocks go back to where they
   were.
-- Once two or more people have made blocks on a board, each block shows a
+- Once two or more people have made blocks on a canvas, each block shows a
   dot in its maker's colour on its bottom-left corner. Hover or select it to
   see their name and an outline in that colour. **Show who made what** in
   the toolbar (`Shift+W`) turns the markers off and on (remembered per
@@ -756,8 +766,8 @@ Everyone on the board sees the others live:
 
 ## When the runner is offline or the connection lags
 
-The board lives on the workspace's runner. When the runner goes offline, a
-red **Runner offline, read-only** pill shows at the top of the board. When
+The canvas lives on the workspace's runner. When the runner goes offline, a
+red **Runner offline, read-only** pill shows at the top of the canvas. When
 only the connection lags (no reply for over 12 seconds, the runner silent
 for over 20, or the connection being opened again), a yellow **Connection
 lagging, read-only** pill shows instead. Either way you can still look
@@ -796,5 +806,5 @@ in the settings. It is a warning only: nothing becomes read-only. The workspace
 list shows the same workspace as **Busy** instead of **Online**. Container
 numbers need a runner on Docker, version 0.13.1 or later.
 
-Viewers always see the board read-only. See
+Viewers always see the canvas read-only. See
 [sharing and roles](sharing-and-roles.md).

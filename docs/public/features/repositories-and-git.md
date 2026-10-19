@@ -1,11 +1,11 @@
 ---
 title: Repositories and git
 slug: features/repositories-and-git
-description: Connect GitHub repositories to your organization, add them to boards, highlight and extract code, and commit, push and open pull requests as yourself.
+description: Connect GitHub repositories to your organization, add them to a workspace, highlight and extract code, and commit, push and open pull requests as yourself.
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-17
+updated: 2026-10-19
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -50,9 +50,9 @@ covers:
 ---
 
 Yard works with GitHub repositories in two steps. A repository is connected to
-your organization once; after that you add it to a board, and remove it from
-one, like any other block. A board reads a repository from a read-only
-reference copy. Changes happen in projects, each on its own branch, and go
+your organization once; after that you add it to a workspace's canvas, and
+remove it from there, like any other block. The workspace reads a repository
+from a read-only reference copy. Changes happen in projects, each on its own branch, and go
 back to GitHub as commits and pull requests made by you.
 
 ## Before you start
@@ -82,33 +82,33 @@ connection, it says it "needs to be renewed" with a **Reconnect** button.
 
 A repository is connected to the organization, under **Settings**,
 **Repositories**: pick it from what your GitHub account can see, or create a
-new one. Every workspace of the organization can then add it to its boards.
-An admin disconnects it there too, once no board shows it and no project
+new one. Every workspace of the organization can then add it to its canvases.
+An admin disconnects it there too, once no workspace shows it and no project
 works in it; Yard says which workspace still has it.
 
-## Adding a repository to a board
+## Adding a repository to a canvas
 
-Choose **Add** in the board toolbar, then **Repository**. Search the list and pick a
-repository to place it on the board. The list is what the organization has
+Choose **Add** in a canvas's toolbar, then **Repository**. Search the list and pick a
+repository to place it on the canvas. The list is what the organization has
 connected. **Connect a repository…** connects another one from your GitHub
-account without leaving the board, and **Create repository** makes a new
+account without leaving the canvas, and **Create repository** makes a new
 private repository on GitHub, connects it and adds it.
 
 There is nothing to set up in the workspace in between: Yard fetches its
 copy when the block is added.
 
-## Removing a repository from a board
+## Removing a repository from a canvas
 
 Delete its block. The repository stays connected to the organization, so it
-can be added again, here or on another board. When no board of the workspace
-shows it any more (its block or a code excerpt of it), Yard removes the
+can be added again, here or on another canvas. When no canvas or doc of the
+workspace shows it any more (its block or a code excerpt of it), Yard removes the
 workspace's copy a few seconds later; **Undo** brings the block back, and the
 copy with it. The copy stays for as long as a project still works in the
 repository.
 
 The repository block says three things at a glance:
 
-- **The branch the board reads**, with the commit it is at and when it was
+- **The branch the workspace reads**, with the commit it is at and when it was
   last fetched. When that is not the repository's default branch on GitHub, a
   line under it says so: "Not the default. Projects merge into `main`."
 - **The projects working in a worktree of it**, under "N projects" and
@@ -143,25 +143,25 @@ explorer change with it.
 The `⋯` button in the block's header, or a right-click on the block, opens
 its menu:
 
-- **This board**: **Branch it reads** (with the branch), **Mark as
+- **This canvas** (the workspace's copy of the repository): **Branch it reads** (with the branch), **Mark as
   read-only** or **Allow edits**, and **Refresh test baseline** (with how old
   the baseline is, and how many tests fail on it).
 - **On GitHub**: **Projects merge into** (with the default branch; shown,
   not set) and **Open on GitHub**.
 - Then **Ask the agent**, **Comment**, **Pin**, **Link to project** and
-  **Show on sheet**, and last **Remove from board…**, which asks first.
+  **Show on sheet**, and last **Remove from canvas…**, which asks first.
 
 ## Choosing the branch
 
 **Branch it reads** in the block's menu lists the repository's branches,
 newest first with the default branch on top, each with its last commit and
 tags: `default`, `PR #n` for a branch with an open pull request, and `in a
-project` for a branch a project works on. Pick another branch and the board
-reads that one from now on: the block's files, its code excerpts and the
-explorer all follow, and new projects start from it. It cannot be changed
-while the board is read-only.
+project` for a branch a project works on. Pick another branch and the
+workspace reads that one from now on: the block's files, its code excerpts and the
+explorer all follow, and new projects start from it. Someone who can only
+view the canvas cannot change it.
 
-Whatever branch the board reads, projects open their pull requests into the
+Whatever branch the workspace reads, projects open their pull requests into the
 repository's default branch on GitHub. "Branch it reads" is where projects
 start; "Projects merge into" is where their work goes.
 
@@ -259,7 +259,7 @@ browser before they are saved.
 ## Browsing and highlighting
 
 Choose **Explore files** on the block, or double-click it, to open the
-explorer in a panel over the board. It has three columns:
+explorer in a panel over the canvas. It has three columns:
 
 - **Files**: the tree, with a filter. A star on a file highlights it.
 - **Code**: the open file with line numbers. Click a line number to pick it;
@@ -276,7 +276,7 @@ repository.
 With a file open, press **Extract this file**, or **Extract these lines**
 with lines picked. The code becomes a read-only block beside the repository
 block, joined to it by a line. Right-clicking a file in the tree offers
-**Extract as code block** too, and **Add to board as a file** for a plain
+**Extract as code block** too, and **Add to canvas as a file** for a plain
 file block.
 
 A Markdown file opens rendered, as a page, and a JSON file as a tree. Two

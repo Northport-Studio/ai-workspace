@@ -3,7 +3,7 @@ title: Investigations
 slug: features/investigations
 description: Ask a question about your code and get the answer in a doc of its own, with the lines that prove it and a chat to go on, then start work, write a spec or build a prototype from it.
 section: How-to
-group: Plan on the board
+group: Plan in docs
 order: 24
 updated: 2026-10-19
 covers:
@@ -20,7 +20,7 @@ covers:
   - apps/web/src/lib/workspace/chat-pin.ts
   - apps/web/src/routes/(app)/*/w/*/+page.svelte
   - apps/api/src/lib/chat/investigation-doc.ts
-  - apps/web/src/lib/board/BoardShell.svelte
+  - apps/web/src/lib/library/DocShell.svelte
   - apps/web/src/lib/chat/NextStepCards.svelte
 ---
 
@@ -38,8 +38,9 @@ Use the [work composer](canvas.md#work-composer), on **Home** or with
 **Start work** (`⌘J`) on any page:
 
 1. Write the question, for example "Why is sign-in slow?".
-2. Check the context: the chips (what you added, and on a board what is
-   ticked or selected) and "and N pinned". **+** picks blocks from any board;
+2. Check the context: the chips (what you added, and what is ticked in a doc
+   or selected on a canvas) and "and N pinned". **+** picks blocks from the
+   docs' library or a canvas;
    **Attach**, then **A repository**, adds a repository.
 3. Choose **Investigate** and press **Investigate**.
 
@@ -53,7 +54,7 @@ context, they are the repositories you pinned. The agent reads those (and a
 repository the question names); when the answer needs another one, it asks
 before reading it, as an open question or a question card. See
 [which repositories the agent reads](agents.md#which-repositories-the-agent-reads).
-Files you attach go with the question only: they are not put on a board.
+Files you attach go with the question only: they are not put in a doc or on a canvas.
 
 A failing check has **Investigate** on the Monitors page. It asks "Why does
 the check … fail at step N?" with the check, its steps and its last failing
@@ -134,7 +135,7 @@ canvas.
 ## Through the API
 
 - `POST /v1/workspaces/{ws}/investigations` asks: `question`, and optionally
-  `blocks`, `boardId`, `repos`, `attachments`, `monitorIds`, `excludedPins`
+  `blocks`, `repos`, `attachments`, `monitorIds`, `excludedPins`
   and the agent. It answers the investigation: its id, its `docId` and its
   state.
 - `GET /v1/workspaces/{ws}/investigations` lists the investigations you may

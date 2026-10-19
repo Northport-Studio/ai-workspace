@@ -101,22 +101,26 @@ realtime channel (`doc:<id>`): `ws:<workspaceId>` for the workspace canvas
 and `ctr:<workspaceId>:<slug>` for a project's canvas (`docIds` and
 `parseDocId` in `packages/shared/src/canvas/model.ts`).
 
-**Sheets.** A workspace canvas has tabs: the first sheet is the canvas it
-always had (no row, no migration); every other sheet is a `canvas_sheet` row
-and a document of its own, kept by the runner under `~/sheets/<id>/`. A
-document is synced to its subscribers whole, and each sheet is a separate
-document. Who may open is set on the board, never on a tab: a board
-restricted to some people (`canvas_board.access = restricted`, the list in
-`canvas_board_member`; never the first board) closes every sheet of it, and
-the hub subscribes only people `sheetAccess` lets in
+**Sheets.** The workspace's own document (`ws:<workspaceId>`, no row) holds
+its docs and library. Every other sheet is a `canvas_sheet` row and a
+document of its own, kept by the runner under `~/sheets/<id>/`: a canvas
+(`kind = canvas`), a document of docs kept apart from the workspace's
+(`kind = tab`: a restricted one, or a board's from before boards went, still
+to be merged by `lib/docs-merge.ts`) or an investigation from before
+investigations answered in a doc. A document is synced to its subscribers
+whole, and each sheet is a separate document. Who may open is set per
+sheet: a sheet restricted to some people (`canvas_sheet.access =
+restricted`, the list in `canvas_sheet_member`; never the workspace's own
+document) is opened only by those the hub lets in through `sheetAccess`
 (`apps/api/src/lib/workspace-scope.ts`: workspace owners always; everyone
-else needs a row for the sheet's board, and gets the lower of their
-workspace role and their board role), `DocRooms.recheck` drops or downgrades whoever has it open when that
-changes, and `GET /v1/workspaces/{ws}/sheets` lists only what the caller may
-see. Boards are kept apart for the agent: a workspace chat message is told the
-page, item and canvas tab it was sent from (`ChatPlace`, `whereSection` in `lib/chat/prompt.ts`), and
-the pins it reads, like those a new project takes, come from that board's tabs
-only (`boardOfTab` and `pinnedElsewhere` in `lib/sheets.ts`). A block shown on another sheet is a `mirror` block there: its own place
+else needs a member row, and gets the lower of their workspace role and their
+role on the list), `DocRooms.recheck` drops or downgrades whoever has it open
+when that changes, and `GET /v1/workspaces/{ws}/sheets` lists only what the
+caller may see. A workspace chat message is told the page, item and canvas it
+was sent from (`ChatPlace`, `whereSection` in `lib/chat/prompt.ts`), and the
+pins it reads, like those a new project takes, come from the documents of
+docs that person may open (`otherTabs` and `pinnedElsewhere` in
+`lib/sheets.ts`). A block shown on another sheet is a `mirror` block there: its own place
 and size, its content read live from `source` (the source block in its own
 document). Restriction stops at the API and the UI: the agent and anyone with
 a terminal in the workspace box can read `~/sheets/<id>/` on disk. The API keeps an in-memory replica
@@ -228,8 +232,7 @@ a prototype block on the tab) with every block of the tab as context.
 Deleting the tab closes its chat.
 
 A **canvas** is a `canvas_sheet` of kind `canvas`: its own Yjs
-document, listed under Canvases in the sidebar and kept out of the board's
-tab bar. It reaches a chat whole as `contextCanvases: [{ sheetId }]`, expanded
+document, listed under Canvases in the sidebar and as a tab in `CanvasTabs`. It reaches a chat whole as `contextCanvases: [{ sheetId }]`, expanded
 by `canvasContext` in `lib/chat/context.ts` (notes as text, images as files,
 archived blocks left out); `contextBlocks` into a canvas is refused.
 

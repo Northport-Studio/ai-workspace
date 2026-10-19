@@ -1,11 +1,11 @@
 ---
 title: Notes
 slug: features/notes
-description: Write notes made of blocks, attach images, files and links, and move pieces between notes and the board.
+description: Write notes made of blocks, attach images, files and links, and move pieces between notes and the canvas.
 section: How-to
-group: Plan on the board
+group: Plan in docs
 order: 2
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
@@ -15,25 +15,25 @@ covers:
   - packages/shared/ui/canvas/NoteBlock.svelte
   - packages/shared/ui/canvas/NoteAttachment.svelte
 ---
-> On a board, notes are listed under **Notes** in the side nav and placed in docs (see [docs](canvas.md#docs)); a doc itself is written like a note, with **/** for Blocks. On a project's canvas, notes are blocks as described here.
+> In the workspace, notes are placed in docs (see [docs](canvas.md#docs)), and a doc itself is written like a note, with **/** for Blocks. On a canvas (the workspace's, listed under **Canvases**, or a project's), notes are blocks as described here.
 
-A note is a page of text on the [board](canvas.md). It is made of blocks in
+A note is a page of text on a [canvas](canvas.md#canvas). It is made of blocks in
 order: paragraphs, headings, lists, to-dos, quotes, code, dividers, and
 attachments such as an image, a file or a link card. Each note is saved as a
 Markdown file in the workspace, so agents can read and write it too.
 
 ## Writing a note
 
-Choose **Add** in the board toolbar, then **Note, upload or link** (or press
-`N`), or paste text onto the board.
+Choose **Add** in the canvas toolbar, then **Note, upload or link** (or press
+`N`), or paste text onto the canvas.
 A new note opens straight away with the caret in its title: an empty title
 and an empty line under it say "Title" and "Write something…" until you
-type, on the board too.
-On the board a note shows its text, but you do not type there: a click
+type, on the canvas too.
+On the canvas a note shows its text, but you do not type there: a click
 selects it. Double-click it, press `Enter`, or choose **Edit** in its action
-bar, and the note opens in a large panel over the board. **Close**, `Esc`
+bar, and the note opens in a large panel over the canvas. **Close**, `Esc`
 or a click outside the panel puts it away.
-On a narrow screen the note takes the whole board. When a note's text is
+On a narrow screen the note takes the whole canvas. When a note's text is
 longer than its block, scroll it with the wheel once it is selected, or on a
 touch screen swipe up and down on the text.
 
@@ -61,12 +61,12 @@ the arrow keys and `Enter` to pick, or `Esc` to close it. These block options
 only appear on an otherwise empty line; a `/` inside a word (`a/b`) opens
 nothing.
 
-In a board's doc the menu starts with **Blocks** (Cards, Image or video,
+In a doc the menu starts with **Blocks** (Cards, Image or video,
 File, Code from a repository, Link, Project and Table; see
 [docs](canvas.md#docs)). On a Table block the handle's menu has **Add row**,
 **Add column**, **Delete last row** and **Delete last column**.
 
-In a project's spec or a board's doc, `/` also opens after a space in a line
+In a project's spec or a doc, `/` also opens after a space in a line
 of text, for a mention: "See /repo" offers **Mention a repository…**, and
 the repository you pick goes in the line where the `/` was.
 
@@ -96,22 +96,22 @@ below…** in a block's options. You can also paste an image or drop files
 straight onto the note. Uploaded files are stored in the workspace's
 `uploads/` folder.
 
-## Moving blocks between notes and the board
+## Moving blocks between notes and the canvas
 
 Blocks travel both ways:
 
-- Drag a block out of a note by its handle and let go on the board. Text
+- Drag a block out of a note by its handle and let go on the canvas. Text
   becomes a new note; an attachment becomes an image, file or link block.
 - Let go over another note and the block moves into that note.
-- Drag an image, file, link or note block from the board over a note and
+- Drag an image, file, link or note block from the canvas over a note and
   hold **Alt** (**Option** on a Mac). Hold it within a few pixels of the
   note's text for a moment and a line shows where it will go; let go and it
   becomes part of the note (a whole note's text is merged in) and leaves the
-  board. Without Alt the block is only moved, even when you let go on top of
+  canvas. Without Alt the block is only moved, even when you let go on top of
   a note; a label by the pointer says which will happen. **Merge into a
-  note** in the board settings sets how close it has to be.
+  note** in the canvas settings sets how close it has to be.
 
-Each move is a single step, so one Undo on the board takes it all back.
+Each move is a single step, so one Undo on the canvas takes it all back.
 
 ## Mentions
 
@@ -133,15 +133,15 @@ the Files panel onto a doc to add its card. If it cannot be referenced there
 (a doc in itself), a message says why. A prototype's card can be folded to
 one row and unfolded again.
 
-A doc can point at another doc of its board the same way:
+A doc can point at another doc of the workspace the same way:
 `[[doc:<id>]](title)` in its Markdown. It shows as a **Doc** card, and
-pressing it opens that doc. A doc that is no longer on the board says "Not
-on this board any more".
+pressing it opens that doc. A doc that was deleted, or that you may not open, shows as
+missing.
 
 ## Questions from the agent {#questions}
 
-When something about a doc is open that only you can decide, a board's
-agent asks in the doc itself, in the section the question is about. Its Markdown
+When something about a doc is open that only you can decide, the
+workspace's agent asks in the doc itself, in the section the question is about. Its Markdown
 is a fenced block named `question`:
 
 ````markdown
@@ -150,7 +150,7 @@ id: q-research-home
 chat: <the chat's id>
 of: 1 of 2
 Where should research live?
-- Under the board, next to projects | screens.md does this today
+- In the sidebar, next to projects | screens.md does this today
 - Under the doc that started it
 ```
 ````
@@ -168,7 +168,7 @@ Where the doc is read-only, the options show but cannot be picked.
 Several people can write in the same note at once. Everyone's changes appear
 as they type, and nothing is overwritten. If an agent changes a note's file
 while someone is typing in it, Yard merges the two. Changes are saved to the
-workspace's [history](history.md) like everything else on the board.
+workspace's [history](history.md) like everything else in the workspace.
 
 Viewers, and everyone while the runner is offline, can read notes but not
 change them.

@@ -1,11 +1,11 @@
 ---
 title: Link blocks
 slug: features/link-blocks
-description: Put web pages on the board as preview cards, or show the live page inside the block.
+description: Put web pages on a canvas as preview cards, or show the live page inside the block.
 section: How-to
-group: Plan on the board
+group: Plan in docs
 order: 4
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - apps/web/src/lib/canvas/LinkDialog.svelte
   - apps/web/src/lib/canvas/blocks/Link.svelte
@@ -15,18 +15,18 @@ covers:
   - apps/runner/src/preview.ts
 ---
 
-A link block keeps a web page on the [board](canvas.md): a design file, a
+A link block keeps a web page on a [canvas](canvas.md#canvas): a design file, a
 ticket, an article, documentation. It shows as a card with the page's title,
 or as the live page itself.
 
 ## Adding a link
 
-- Choose **Add** in the board toolbar, then **Note, upload or link** and
+- Choose **Add** in the canvas toolbar, then **Note, upload or link** and
   **Link**. Enter the **Address** (Yard
   adds `https://` when you leave it out) and, if you like, a **Title** to
   show on the block, then **Add link**.
-- Paste a web address onto the board.
-- Drag a link from another browser tab onto the board.
+- Paste a web address onto the canvas.
+- Drag a link from another browser tab onto the canvas.
 
 ## Previews
 
@@ -54,10 +54,10 @@ moves to the nearest free place instead. A slim bar above the page shows the sit
 Which one a block shows is saved with the block, so everyone in the
 workspace sees the same.
 
-While a page is shown, the board still comes first: you can drag, select
+While a page is shown, the canvas still comes first: you can drag, select
 and pan over it as usual. To scroll or click inside the page, select the
 block on its own in Select mode. Select something else and the page goes
-back to being part of the board.
+back to being part of the canvas.
 
 ## Sites that refuse frames
 
@@ -81,7 +81,7 @@ Pages in a block cannot navigate Yard itself and are sent no referrer.
 ## Expand
 
 Choose **Expand**, or double-click a block that shows its page, to see the
-page larger, in a panel over the board. The address is in a bar above it, with
+page larger, in a panel over the canvas. The address is in a bar above it, with
 **Reload** to load it again and **Open** to open it in a tab. On a card,
 Expand shows the title, description and address, with **Open link**.
 
