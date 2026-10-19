@@ -10,7 +10,8 @@
  * doc, makes a canvas for it when asked "with a canvas", and ends with one
  * `next` card; one from before gets its notes on its tab; `goal`: it fills
  * goal.md's first decisions, plans two stages and asks with a recommendation,
- * adds a section when asked for one, and replans for a note about threads), and it obeys
+ * adds a section when asked for one, and replans for a note about threads; in `implement`, a criterion that
+ * says "(takes N s)" takes that long), and it obeys
  * explicit directives anywhere in the prompt, one per line:
  *
  *   @@say <text>                 reply with this text
@@ -862,6 +863,9 @@ if (mode === "implement") {
 	await plan(2);
 	await progress(2, "Implementing the first criterion");
 	for (let c = 0; c < criteria.length; c++) {
+		// A criterion that says "(takes N s)" takes that long, so a test can catch the work between two steps.
+		const takes = Number(criteria[c]!.match(/\(takes (\d+) s\)/)?.[1] ?? 0);
+		if (takes) await Bun.sleep(takes * 1000);
 		for (const dir of worktrees) {
 			const path = join(dir, "yard-changes.md");
 			await useTool("Edit", { file_path: path }, () => appendFileSync(path, `- ${criteria[c]}\n`));
@@ -929,6 +933,31 @@ if (mode === "goal") {
 		if (file) await write(file, text);
 		await viaYard("section", heading);
 		const reply = `Added **${heading}** to the goal's doc, with 2 decisions: one recommended, one open.`;
+		await say(reply);
+		await finish(reply);
+	}
+	const goalDir = planFile.replace(/\/plan\.json$/, "");
+	if (/\bstatus\b|\bupdate\b/i.test(asked)) {
+		const text = "Stage 1 is out on staging. Stage 2 has messages, channels and the gateway; threads were added after your note.";
+		await viaYard("update", "--health", "on-track", "--text", text);
+		const reply = `Update written: on track. ${text}`;
+		await say(reply);
+		await finish(reply);
+	}
+	if (/\bdesign\b/i.test(asked)) {
+		// A design round: references, rules, a draft system, and two preview screens as a prototype manifest.
+		const d = `${goalDir}/design`;
+		await write(`${d}/research.json`, JSON.stringify([{ title: "Server rail and channels", source: "Discord", kept: true }, { title: "Threads beside the channel", source: "Slack", kept: true }, { title: "Keyboard-first density", source: "Linear", kept: true }, { title: "Marketing hero", source: "Generic", kept: false }], null, 2));
+		await write(`${d}/rules.md`, ["- Messages are the page: no cards around them, no shadows [Discord] (slop)", "- No purple gradients, glass panels or emoji in headings (slop)", "- Every action works from the keyboard; focus is always visible [WCAG 2.2] (a11y)", "- WCAG 2.2 AA contrast, also for muted text [WCAG 2.2] (a11y)", ""].join("\n"));
+		await write(`${d}/system.json`, JSON.stringify({ name: "hearth-ui", draft: 1, colors: [{ name: "ground", value: "#14171a" }, { name: "surface", value: "#1e2328" }, { name: "text", value: "#e8ebee" }, { name: "accent", value: "#ff8a3d" }], type: { body: "Messages read at 15px, 1.45 line height", ui: "Inter for the UI", code: "JetBrains Mono for code" }, components: ["Join voice", "Mute"] }, null, 2));
+		const svg = (label: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="#14171a"/><rect x="0" y="0" width="72" height="400" fill="#1e2328"/><text x="96" y="48" fill="#e8ebee" font-family="sans-serif" font-size="20">${label}</text></svg>`;
+		for (const [id, name] of [["channels", "Server and channel list"], ["thread", "Channel with a thread open"]] as const) {
+			await write(`${d}/round-1/${id}.html`, `<!doctype html><title>${name}</title><h1>${name}</h1>`);
+			await write(`${d}/round-1/shots/${id}.svg`, svg(name));
+		}
+		await write(`${d}/prototype.json`, JSON.stringify({ title: "hearth design", rounds: [{ round: 1, screens: [{ id: "channels", name: "Server and channel list", page: "round-1/channels.html", image: "round-1/shots/channels.svg" }, { id: "thread", name: "Channel with a thread open", page: "round-1/thread.html", image: "round-1/shots/thread.svg" }] }] }, null, 2));
+		await viaYard("design", "1");
+		const reply = "Round 1 of the design is ready: 3 references kept of 4, 4 rules, a draft design system and 2 preview screens.";
 		await say(reply);
 		await finish(reply);
 	}

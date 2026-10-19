@@ -39,6 +39,8 @@ interface FakePull {
 	draft?: boolean;
 	/** The repository the head branch is in when it is not this one (a pull request from a fork). */
 	headRepo?: string;
+	/** The commit its merge left on the base branch. */
+	mergeSha?: string;
 }
 
 export interface FakeGithub {
@@ -128,6 +130,7 @@ export function startFakeGithub(): FakeGithub {
 		draft: !!p.draft,
 		node_id: `PR_${p.number}`,
 		merged_at: p.mergedAt,
+		merge_commit_sha: p.mergeSha ?? null,
 		user: { login: p.author },
 		head: { ref: p.head, sha: "", repo: { full_name: p.headRepo ?? p.repo } },
 		base: { ref: p.base },
@@ -286,6 +289,20 @@ export function startFakeGithub(): FakeGithub {
 			return json(repoJson(created), 201);
 		}
 
+		// A tag made through the API (`POST /git/refs`, `PATCH /git/refs/tags/<tag>`), as a goal's stage checkpoint is.
+		m = path.match(/^\/repos\/([^/]+\/[^/]+)\/git\/refs(?:\/(tags\/[^/]+))?$/);
+		if (m && (req.method === "POST" || req.method === "PATCH")) {
+			const repo = repos.get(m[1]!);
+			if (!repo || !user || !canSee(user, repo)) return notFound();
+			const ref = req.method === "POST" ? String(body?.ref ?? "") : `refs/${m[2]}`;
+			const sha = String(body?.sha ?? "");
+			if (!/^refs\/tags\/[A-Za-z0-9._-]+$/.test(ref) || !/^[0-9a-f]{7,40}$/.test(sha)) return json({ message: "Validation Failed" }, 422);
+			const exists = await run(repo.dir, "rev-parse", "--verify", ref).then(() => true, () => false);
+			if (req.method === "POST" && exists) return json({ message: "Reference already exists" }, 422);
+			await run(repo.dir, "update-ref", ref, sha);
+			return json({ ref, object: { sha, type: "commit" } }, req.method === "POST" ? 201 : 200);
+		}
+
 		// One pull request: like GitHub, only this (not the list) says whether it can be merged.
 		m = path.match(/^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/);
 		if (m && req.method === "GET") {
@@ -338,6 +355,7 @@ export function startFakeGithub(): FakeGithub {
 				fake.merges.push(pull.number);
 				const head = await run(repo.dir, "rev-parse", `refs/heads/${pull.head}`);
 				await run(repo.dir, "update-ref", `refs/heads/${pull.base}`, head);
+				pull.mergeSha = head;
 				pull.state = "closed";
 				pull.mergedAt = new Date().toISOString();
 				return json({ merged: true });
