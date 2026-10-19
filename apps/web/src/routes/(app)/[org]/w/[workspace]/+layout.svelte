@@ -595,10 +595,12 @@
 			<ContainerDialogs {session} />
 			<DocDeleteDialog {session} />
 			<MonitorHost {session} />
-			{#if connectReposOpen && org.org}
+			{#if connectReposOpen && org.org && session.workspace}
 				<ConnectReposDialog
 					orgId={org.org.id}
 					orgName={org.org.name}
+					workspaceId={session.workspace.id}
+					canEdit={session.canEdit}
 					isAdmin={org.isAdmin}
 					next={connectReposReturn()}
 					onclose={async () => {
