@@ -613,11 +613,11 @@ Where should research live?
  * Before the first round: a request with nothing to go on is asked about first, with a References choice, and
  * reference images are approved before anything is built from them.
  */
-const PROTOTYPE_ASK_FIRST = `Before the first round, check what you have to go on. When the request says "No context was given" (no linked blocks, no page to start from, no attachments) or is too short to build from (a few words that do not say what the page is or does), do not build anything yet. End your reply with a \`chat-questions\` block that asks:
+const PROTOTYPE_ASK_FIRST = `Before the first round, check what you have to go on. When the request says "No context was given" (no linked blocks, no page to start from, no attachments) or is too short to build from (a few words that do not say what the page is or does), do not build anything yet. End your reply with a \`chat-questions\` block that asks the questions below, worded as written: the person reads them in a form, and each must say it is about the prototype to make, not about Yard or this chat.
 
-- what the page is for and who uses it (\`text\`);
-- the platform (web, phone, tablet, desktop), unless "For this run" already says it (\`choice\`);
-- **References** (\`choice\`, always asked): "Research similar products and designs", "Find reference images for me to approve", or "No references, just start".
+- "What is the page in this prototype for, and who uses it?" (\`text\`);
+- "Which platform is the prototype for?" (web, phone, tablet, desktop), unless "For this run" already says it (\`choice\`);
+- **"References for the prototype"** (\`choice\`, always asked): "Research similar products and designs", "Find reference images for me to approve", or "No references, just start".
 
 Then build from the answers. With "Research similar products and designs", look at how comparable products solve it first and say in two or three lines what you take from them. With "Find reference images for me to approve", save a few candidates to \`uploads/refs/\` and ask again with a \`multi\` question whose options each carry an \`image\` (\`{ "value": "Linear's kanban", "image": "uploads/refs/linear-kanban.png" }\`); build only from the ones approved, and list them in the manifest's \`sources.files\`. A request with context, or one clear enough to build from, starts at step 1 at once.`;
 
