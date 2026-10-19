@@ -303,6 +303,23 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - **Deleting in the workspace and the admin inbox.** Deleting a "Yard app" entry leaves the item in the admin
   inbox, and after a disconnect the two no longer follow each other.
 
+### Goals, the rest
+
+- **Stage branches.** A stage's project works on the usual `ctr/<slug>` branch (from its title, "Stage 2: Text chat"),
+  not `stage-<n>/<slug>`: `CreateContainerBody` has no way to name a new branch.
+- **"Run this stage" from a tag.** It makes a project with the stage's tag as its base; the runner makes worktrees
+  from `origin/<base>`, which a tag is not. Prove it on a real repository, or fetch the tag into a branch first.
+- **Pausing waits in memory.** A pause waits for the stage's next progress step by looking at it every 5 seconds in
+  the API process; an API restart while it waits forgets it (the goal stays paused, the stage's turn runs on).
+- **Design review.** Preview screens get a comment box each and Refine sends them to the goal's chat; pins on a
+  screen, comment states and "kept" are the prototype review's and are not reused yet.
+- **App proposals.** `AppProposalCard` in the chat does not show its change as an `AppConfigDiff` yet, and a goal's
+  "needs a value" notification is not settled once the secret gets one.
+- **Activity.** Built from the goal's changes, stages, health and pause; phase moves and approvals are not recorded
+  as events of their own.
+- **Cost** is shown in US dollars, as `agent_usage` keeps it; turns whose CLI reports no cost count as zero.
+- **The goal block** is not listed under a board's "On this tab".
+
 ## From the product owner, 2026-10-04
 
 Asked for in one list; not built yet unless said. Bugs from the same list

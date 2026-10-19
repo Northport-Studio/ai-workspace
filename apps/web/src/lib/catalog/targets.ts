@@ -1767,6 +1767,37 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		only: "desktop",
 		steps: [{ click: "[data-view='home'] [data-composer-mode='goal']" }, { click: "[data-view='home'] [data-goal-autonomy]" }],
 	},
+	// A goal set from Home: its page on the Decisions tab once the scripted agent wrote its first rows into goal.md (the
+	// readiness bar, the Decisions blocks), with the goal agent's question beside it.
+	{
+		id: "goal-decisions",
+		path: "/:org/w/:workspace/home",
+		waitFor: "[data-goal-page] [data-goal-readiness]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ click: "[data-view='home'] [data-composer-mode='goal']" },
+			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
+			{ click: "[data-view='home'] [data-composer-submit]" },
+			{ waitFor: "[data-goal-page]" },
+		],
+	},
+	// The same goal's Overview: the goal, Goal met?, what waits for you, what it decided on its own, and its stages.
+	{
+		id: "goal-overview",
+		path: "/:org/w/:workspace/home",
+		waitFor: "[data-goal-overview] [data-goal-card='stages'] [data-goal-stage-row]",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		steps: [
+			{ click: "[data-view='home'] [data-composer-mode='goal']" },
+			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord for my gaming group ({viewport})."] },
+			{ click: "[data-view='home'] [data-composer-submit]" },
+			{ waitFor: "[data-goal-page] [data-goal-readiness]" },
+			{ click: "[data-goal-tab='overview']" },
+		],
+	},
 ];
 
 /** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */

@@ -8,7 +8,9 @@
  * (`<!-- yard:mode=… -->`) and behaves sensibly for each (`investigate`: it
  * fills the Answer, What it found and Open questions of the investigation's
  * doc, makes a canvas for it when asked "with a canvas", and ends with one
- * `next` card; one from before gets its notes on its tab), and it obeys
+ * `next` card; one from before gets its notes on its tab; `goal`: it fills
+ * goal.md's first decisions, plans two stages and asks with a recommendation,
+ * adds a section when asked for one, and replans for a note about threads), and it obeys
  * explicit directives anywhere in the prompt, one per line:
  *
  *   @@say <text>                 reply with this text
@@ -887,6 +889,59 @@ if (mode === "implement") {
 	await write(".yard/report.md", [`# ${title}`, "", "## Summary", "", `Every step of the plan is finished: ${criteria.length} of the spec's criteria were worked through.`, "", "## What changed", "", ...changed, "", "## Checks", "", ...(criteria.length ? criteria.map((c) => `- ${c}`) : ["- Nothing to check."]), "", "## For the reviewer", "", "- Written by the scripted agent: nothing here was run.", ""].join("\n"));
 	await say("All steps are finished and committed in the worktrees.");
 	await finish("Done.");
+}
+
+// A goal's agent (its goal.md is named in the prompt). On its first turn it fills the Scale and Limits rows of goal.md,
+// sends a plan of two stages and asks its first question with a recommendation. Asked for a section, it adds one to
+// goal.md and records it; a note about threads changes the plan; anything else is noted.
+if (mode === "goal") {
+	const file = prompt.match(/goal\.md is the doc “[^”]*”, the file `([^`]+\.md)`/)?.[1];
+	const first = /^This is the goal's first turn\./m.test(prompt);
+	const planFile = `goals/${prompt.match(/This chat is the agent of the goal “[^”]*” \(`([a-z0-9-]+)`\)/)?.[1] ?? "goal"}/plan.json`;
+	const asked = (latest ?? "").trim();
+	for (let i = 0; i < 40 && file && !existsSync(file); i++) await Bun.sleep(250);
+	let text = file && existsSync(file) ? readFileSync(file, "utf8") : "";
+	/** Adds rows to the Decisions block of a section. */
+	const rows = (section: string, body: string) => (text = text.replace(new RegExp(`(## ${section}\n[\\s\\S]*?\`\`\`decisions\n)`), `$1${body}\n`));
+	const viaYard = (...argv: string[]) => useTool("Bash", { command: `yard goal ${argv.join(" ")}` }, async () => (yardCli ? `${(await yard("goal", ...argv)).out}`.trim() || "ok" : "yard is not here"));
+	const stages = (threads: boolean) => ({
+		summary: threads ? "Threads like Slack's are a must" : "First plan",
+		stages: [
+			{ title: "Foundation", criteria: ["Someone invited by link can sign in and post within a minute", "CI runs on every push"] },
+			{ title: "Text chat", criteria: ["Message list with infinite scroll", ...(threads ? ["Threads beside a channel"] : []), "Mentions and unread counts"] },
+		],
+	});
+	if (first) {
+		rows("Scale", "Users, year one | Under 1,000, 50 at once | you |\nMessages | About 20,000 a day | assumed | From 40 active people\nGrow to | 100k users without a rewrite | open | Asked in the chat");
+		rows("Limits", "Kubernetes | No, not below 10k concurrent | limit | Cost limit");
+		if (file) await write(file, text);
+		await write(planFile, JSON.stringify(stages(false), null, 2));
+		await viaYard("plan", planFile);
+		const question = [{ id: "scale-1", question: "Should it be ready for 100k users without a rewrite?", type: "choice", options: ["Yes, but only plan for it", "Build for it now", "No"], recommended: "Yes, but only plan for it", why: "You expect about 40 people; what matters now is keeping messages apart from the rest.", area: "Scale", progress: "Question 1 of 3 in Scale", links: [{ label: "How Discord stores trillions of messages", url: "https://discord.com/blog/how-discord-stores-trillions-of-messages" }] }];
+		const reply = `I wrote what the sentence decides into goal.md and planned two stages.\n\n\`\`\`json chat-questions\n${JSON.stringify(question, null, 2)}\n\`\`\``;
+		await say(reply);
+		await finish(reply);
+	}
+	if (/\bsection\b/i.test(asked)) {
+		const named = asked.match(/section (?:for|on|about) ([A-Za-z][A-Za-z ]*?)(?:[:.,]|$)/i)?.[1]?.trim() ?? "Moderation";
+		const heading = named.charAt(0).toUpperCase() + named.slice(1);
+		text = `${text.trimEnd()}\n\n## ${heading}\n\nWho can do what, and how people report it. Decided before stage 2 starts.\n\n\`\`\`decisions\nRoles | Owner, moderator, member | recommended | Discord-style, fewest roles\nBans | Per server | open |\n\`\`\`\n`;
+		if (file) await write(file, text);
+		await viaYard("section", heading);
+		const reply = `Added **${heading}** to the goal's doc, with 2 decisions: one recommended, one open.`;
+		await say(reply);
+		await finish(reply);
+	}
+	if (/thread/i.test(asked)) {
+		await write(planFile, JSON.stringify(stages(true), null, 2));
+		await viaYard("plan", planFile);
+		const reply = "Noted. That changes the plan: stage 2 gets threads beside a channel.";
+		await say(reply);
+		await finish(reply);
+	}
+	const reply = "Noted. It stays inside the goal and its limits.";
+	await say(reply);
+	await finish(reply);
 }
 
 // An investigation that answers in a doc (its file is named in the prompt): fill its Answer, What it found and Open

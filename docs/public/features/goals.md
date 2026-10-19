@@ -1,0 +1,120 @@
+---
+title: Goals
+slug: features/goals
+description: Start from one sentence, choose how much the agent decides on its own, and follow it through decisions, a design and stages you can run, until the goal is met.
+section: How-to
+group: Run a project
+order: 12
+updated: 2026-10-19
+covers:
+  - packages/shared/src/contract/goal.ts
+  - apps/api/src/v1/goals.ts
+  - apps/api/src/lib/goals/**
+  - apps/api/src/lib/chat/prompt.ts
+  - packages/shared/src/doc/decisions.ts
+  - packages/shared/ui/app/composer/GoalAlwaysAsk.svelte
+  - packages/shared/ui/app/composer/GoalAutonomy.svelte
+  - packages/shared/ui/app/GoalSteps.svelte
+  - packages/shared/ui/app/PlanChangeCard.svelte
+  - packages/shared/ui/canvas/GoalBlock.svelte
+  - packages/shared/ui/canvas/DecisionsBlock.svelte
+  - apps/web/src/lib/goals/**
+  - apps/web/src/lib/state/goals.svelte.ts
+  - apps/web/src/routes/(app)/*/w/*/g/**
+  - docker/box/yard.ts
+---
+
+A **goal** is something bigger than one task, set in one sentence: "Build my
+own Discord for my gaming group". An agent carries it to the end. It asks you
+what it needs to know, writes every answer into a decision document, designs
+before it builds, then builds in **stages**: each one an ordinary project that
+ends on a checkpoint you can run. You can pause it, steer it and follow it at
+any time, and its agent time and cost are always on its page.
+
+## Set a goal
+
+Press **Start work**, pick **Goal** among the modes and write the sentence.
+What is pinned is its context, as for any work: pin the repository it should
+build in (with its branch), and the docs or canvases that say what you want.
+With no repository pinned, the goal's agent asks for one once the stack is
+decided, or offers to start a monorepo.
+
+Two settings come with the sentence:
+
+- **Ask me before deciding** or **Autopilot**, at the right of the modes. On
+  "Ask me" every open decision waits for you. On Autopilot the agent decides
+  with the option it would recommend and writes it down as *assumed*, so you
+  can see and change it.
+- **Always asks, also on autopilot**: app and domain changes, new secrets,
+  deleting data, spending over an amount a month, and anything you add.
+
+**Set the goal** opens the goal's page. The goal is listed under **Goals** in
+the sidebar, with what it waits for: *Needs you*, *Working*, *Paused* or
+*Goal met*.
+
+## The goal's page
+
+The page has the goal's head (Ask me or Autopilot, **Pause** or **Resume**,
+who set it, its repository, and its agent time and cost), a strip of five
+steps (Goal, Decisions, Design, Build in stages, Goal met), a bar with what
+moves it on now, and its tabs:
+
+- **Overview**: the goal, whether it is met (its criteria and the last
+  check), what waits for you, what the agent decided on its own (each with
+  **Change**), and its stages.
+- **Decisions**: goal.md, the goal's decision document. It is an ordinary doc
+  of the board: headings, text and **Decisions** blocks, edited like any
+  other doc. A readiness bar on top says how much is decided. **Decide all
+  for me** has the agent decide every open row itself.
+- **Design**: what the agent researched, the rules it designs by (against
+  generic AI looks, and for accessibility), its draft design system, and
+  preview screens you comment on and refine like a prototype. **Keep this
+  design** before a stage builds UI from it.
+- **Stages**: how far the goal is, the agent's written update, and a card
+  per stage. A done stage is tagged `stage-<n>` on the commit it merged as:
+  **Run this stage** opens a project on that checkpoint, **Feedback** goes to
+  the agent, and **Roll back…** plans again from there (nothing on `main` is
+  rewritten). The stage being built is a project under **Work**.
+- **Apps**: the apps of the goal's repositories (never their secret values)
+  and the app changes its agents propose, as a diff to apply or reject. A
+  secret that needs a value is flagged.
+- **Activity**: what happened, newest first.
+
+The chat beside the page is the **goal agent**. It asks one question at a
+time, with the option it recommends selected and its reason, links worth
+reading, and **Decide for me**. Write what you think at any time: a note that
+stays inside the goal and its limits changes the plan at once, shown as a
+**Plan change** with **Undo**. Ask for a section ("Add a section for
+moderation") and it is added to goal.md, marked as added by the agent, with
+**Undo**.
+
+## The Decisions block
+
+Type `/` in any doc and pick **Decisions**: a table of key, value, state and
+why, one row each. The state is one of **You** (you decided), **Recommended**
+(you took the agent's advice), **Assumed** (the agent decided on its own),
+**Open** (still to decide) and **Limit** (a line the agent never crosses).
+In the doc's file it is a fenced block:
+
+````markdown
+```decisions
+Users, year one | Under 1,000, 50 at once | you |
+Messages | About 20,000 a day | assumed | From 40 active people
+Kubernetes | No, not below 10k concurrent | limit | Cost limit
+```
+````
+
+## Pause and resume
+
+**Pause** stops the stage being built after the step it is on (a step ends
+with a commit, so its branch builds and runs as it is). Its apps and preview
+keep running, and the goal's agent still answers in the chat; what you write
+goes into the plan when you resume. **Resume** carries the stage on at the
+next step.
+
+## On a canvas
+
+**Add**, then **Goal**, on a canvas sets a goal with that canvas as its
+context, and puts the goal on the canvas as a block: its status, criteria and
+stages, the question it waits on, **Pause**, **Preview** and **Open the
+goal**. An agent places one with `yard-canvas goal <id>`.

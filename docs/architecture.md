@@ -49,6 +49,7 @@ workspace home mounted at `/home/<workspace user>`.
   sheets/<sheet-id>/                another sheet of the workspace canvas, laid out like ~
     canvas/  .yard/                 (its notes, block metadata, Yjs state)
   .yard/archive/sheets/<sheet-id>/  a deleted sheet, kept in the history
+  goals/<slug>/                     a goal agent's own files: its plan and its design
   repos/<repo>/                     primary clones (reference only)
   <container-slug>/                 one per project, its own git repo
     spec.md
@@ -227,6 +228,18 @@ the tab follow. `POST /v1/investigations/{id}/continue` makes a project (or
 a prototype block on the tab) with every block of the tab as context.
 Deleting the tab closes its chat.
 
+A **goal** is a sentence an agent carries to the end (`goal`, `goal_stage`, `goal_change` in
+`apps/api/src/db/schema/goal.ts`). Its decision document, goal.md, is an ordinary doc of a board (`goal.docId`),
+with **Decisions** blocks (a ` ```decisions ` fence, `packages/shared/src/doc/decisions.ts`) the API counts for its
+readiness. Its agent is a block chat whose block id is the goal's id (`isGoalChat`): its turns are written in prompt
+mode `goal` (`goalSection` in `lib/chat/prompt.ts`) and run in the workspace's box, with the goal's own files in
+`goals/<slug>/` of the home. The agent moves the goal with `yard goal …` (`lib/goals/box-ops.ts`): its phase, its
+plan (each change kept with its diff and the plan before, so Undo restores it), a section it added to goal.md, its
+health, and its stages. A stage is an ordinary project (`container.goalId`, `goalStageId`); when its pull requests
+are merged the stage is done and its commit is tagged `stage-<n>` on GitHub (`lib/goals/stages.ts`). Pausing holds
+the stage after its next progress step; resuming starts its project again. Agent time and cost are summed from
+`agent_usage` over the goal's chat and its stages' chats. Every change is told as `goals.changed`.
+
 A **canvas** is a `canvas_sheet` of kind `canvas`: its own Yjs
 document, listed under Canvases in the sidebar and kept out of the board's
 tab bar. It reaches a chat whole as `contextCanvases: [{ sheetId }]`, expanded
@@ -270,6 +283,7 @@ Where the code is:
 | Agent accounts, sign-in | `lib/agents.ts`, `v1/agent-accounts.ts` | `agent/login/*`, `agent/creds.ts` |
 | Chat turns | `lib/chat/{engine,prompt,context}.ts`, `v1/chats.ts` | `agent/turn.ts`, `agent/adapters/*` |
 | Investigations | `lib/chat/investigations.ts`, `v1/investigations.ts` | none of its own: a chat turn in `sheets/<id>/` |
+| Goals | `lib/goals/*`, `v1/goals.ts` | none of its own: chat turns in the workspace box, `yard goal` through `box.call` |
 | Projects | `lib/containers.ts`, `v1/containers.ts` | `container/lifecycle.ts` |
 | GitHub | `lib/github/*`, `v1/{github,repos,fs}.ts` | `git/*` |
 | Screenshots | `v1/screens.ts` | `screen.capture` in `runner.ts`, `docker/box/yard-shot.ts` |
