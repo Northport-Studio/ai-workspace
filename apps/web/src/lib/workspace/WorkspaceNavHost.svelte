@@ -11,6 +11,7 @@
 
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
 	import { untrack } from "svelte";
 	import { dropTargetOf, ListRow, refFieldsOfItem, type WorkRef, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavBoardDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type StatusTone } from "@yard/shared/ui";
 	import { boardDocsProps } from "#lib/board/nav-props.svelte.ts";
@@ -24,7 +25,7 @@
 	import { newDocOnFirstBoard } from "./new-doc.ts";
 	import { registerNavDropTargets } from "./drop-targets.ts";
 	import { investigationHref, investigationOf } from "./investigations.ts";
-	import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
+	import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 	import type { NavItemId, NavTree } from "./nav-tree.svelte.ts";
@@ -104,7 +105,7 @@
 	let customizing = $state(false);
 	const customizable = $derived<SidebarCustomizeItem[]>(tree.sorted([
 		...lowerAll.map((place) => ({ id: place.id, label: place.label, icon: place.icon, group: "places" as const, hidden: tree.isHidden(place.id as NavItemId) })),
-		...(["pinned", "docs", "prototypes", "projects", "repos", "canvases"] as const).map((id) => ({ id, label: { pinned: "Pinned", docs: "Docs", prototypes: "Prototypes", projects: "Work", repos: "Repositories", canvases: "Canvases" }[id], icon: { pinned: "pin", docs: "file-text", prototypes: "square-dashed", projects: "folder", repos: "repo", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
+		...(["pinned", "goals", "docs", "prototypes", "projects", "repos", "canvases"] as const).map((id) => ({ id, label: { pinned: "Pinned", goals: "Goals", docs: "Docs", prototypes: "Prototypes", projects: "Work", repos: "Repositories", canvases: "Canvases" }[id], icon: { pinned: "pin", goals: "target", docs: "file-text", prototypes: "square-dashed", projects: "folder", repos: "repo", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
 	]));
 	const foot = $derived<NavFootRow[]>([
 		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },
@@ -263,6 +264,13 @@
 	const pinnedRepos = $derived(repoRows.map((row) => (pinnedKeys.has(`repo:${row.id}`) || boardPinnedRepos.has(row.id) ? { ...row, pinned: true } : row)));
 	/** A row of a section with its pin icon when pinned. */
 	const mark = (list: NavBoardDoc[], kind: "doc" | "prototype" | "project" | "research") => list.map((item) => (pinnedKeys.has(`${kind}:${item.id}`) ? { ...item, pinned: true } : item));
+	/** The workspace's goals, the one on screen highlighted (`/g/<goal>`). */
+	const goalRows = $derived.by<NavBoardDoc[]>(() => {
+		const path = page.url.pathname;
+		const open = path.startsWith(`${base}/g/`) ? decodeURIComponent(path.slice(base.length + 3).split("/")[0] ?? "") : null;
+		return (session.goals?.items ?? []).map((goal) => goalRow(base, goal, goal.id === open || goal.slug === open));
+	});
+	const goalIds = $derived(new Set(goalRows.map((row) => row.id)));
 	const kinds = $derived.by<NavKindSection[]>(() => {
 		const { docs, prototypes, projects, canvases } = sections;
 		/** "+" starts the composer in the mode of the kind. */
@@ -275,6 +283,7 @@
 		const fold = (id: NavKindSection["id"]) => tree.folded(id);
 		return tree.sorted<NavKindSection>([
 			{ id: "pinned", label: "Pinned", items: pinnedRows, folded: fold("pinned") },
+			{ id: "goals", label: "Goals", items: goalRows, folded: fold("goals"), addLabel: "Set a goal", onadd: add ? start("goal") : undefined },
 			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: mark(docs, "doc"), folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
 			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: mark(prototypes, "prototype"), folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
 			{ id: "projects", label: "Work", href: `${base}/projects`, current: place === "projects", items: mark(projects, "project"), folded: fold("projects"), addLabel: "New work", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
@@ -424,7 +433,7 @@
 	selectable={["project"]}
 	onitemselect={selectProject}
 	onitemrename={(board, item, title) => items.rename(board, item, title)}
-	onitemdrag={(board, item, event) => items.drag(board, item, event)}
+	onitemdrag={(board, item, event) => (goalIds.has(item.id) ? event.preventDefault() : items.drag(board, item, event))}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
 	onattachdrop={canEdit ? (target, ref) => void items.attach(items.ref(target.board ?? "", target), ref) : undefined}
 	attachable={(target) => !!dropTargetOf(target.kind ?? "")}

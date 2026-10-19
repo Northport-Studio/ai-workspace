@@ -63,4 +63,7 @@ export const covers = [
 	"NavMenu",
 	"CommandPalette",
 	"SidebarCustomizeDialog",
+	"GoalAlwaysAsk",
+	"GoalAutonomy",
+	"GoalSteps",
 ];

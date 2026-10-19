@@ -1744,6 +1744,29 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		],
 	},
 	{ id: "container-tab-plan-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container?tab=plan", waitFor: "[data-plan-tab] [data-plan-switch]", needsStack: true, as: "alex" },
+	// Home with the composer in Goal mode: Always asks over the modes, the autonomy at their right, "Set the goal", the line
+	// under the composer and "What happens next" under it.
+	{
+		id: "workspace-home-goal",
+		path: "/:org/w/:workspace/home",
+		waitFor: "[data-view='home'] [data-goal-steps]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ click: "[data-view='home'] [data-composer-mode='goal']" },
+			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group of about 40 people first."] },
+		],
+	},
+	// Goal mode's autonomy menu: Ask me before deciding or Autopilot, each with its hint.
+	{
+		id: "workspace-home-goal-autonomy",
+		path: "/:org/w/:workspace/home",
+		waitFor: "[data-goal-autonomy-option='autopilot']",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		steps: [{ click: "[data-view='home'] [data-composer-mode='goal']" }, { click: "[data-view='home'] [data-goal-autonomy]" }],
+	},
 ];
 
 /** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */
