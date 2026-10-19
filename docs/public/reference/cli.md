@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-10-17
+updated: 2026-10-19
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -117,14 +117,15 @@ without `runner` (`yard up`, `yard start`, …) and under the older name
 | `yard runner setup` | Check Docker and build or pull the workspace image. |
 | `yard runner enroll --token <token>` | Connect this machine to Yard with a runner token, without starting it. |
 | `yard runner start` | Run the runner in this terminal, with the saved settings. |
-| `yard runner status` | The saved settings, whether the runner is running and connected, and whether a newer build exists (JSON). |
+| `yard runner status` | The saved settings, whether the runner is running and connected, every organization it serves with its state (`connected`, `connecting`, `failed` and why), and whether a newer build exists (JSON). |
 | `yard runner list` | Every runner service on this machine, with its data directory and state. Takes `--json`. |
 | `yard runner config show` | The runner's settings and where each one comes from. Takes `--json`. |
 | `yard runner config set token\|mode\|api\|data-dir <value>` | Change one setting. The service is restarted and followed until it is online; `--no-restart` only saves it. |
-| `yard runner add-org <org-id> <token>` | Let this runner serve another organization too. It starts within seconds, with no restart. |
+| `yard runner add-org <org-id> <token>` | Let this runner serve another organization too (a **multi runner machine**). It starts within seconds, with no restart. Run again for an organization already added, it checks the new and the saved token with Yard: a rotated token is updated, a removed runner is replaced and its directory released, a runner that still works only with `--replace`. A token Yard refuses, or no answer from Yard, changes nothing. |
 | `yard runner remove-org <org-id>` | Stop serving an organization. Its data stays under `<data-dir>/orgs/<org-id>`. |
 | `yard runner org-layout rollback` | Restore the state taken before the per-organization data layout. Stop the runner first, then start the previous version. |
 | `yard runner adopt-data-dir --yes` | Let the next runner to connect claim this data directory, when the runner it belonged to is gone for good. |
+| `yard runner adopt-data-dir --org <org-id> --yes` | The same for one added organization's directory, `<data-dir>/orgs/<org-id>`. The running service opens its session again within seconds. |
 | `yard runner doctor` | What this machine offers for hosting workspaces: mode, Docker image, GPU and other capabilities, and hosting's listen address and any clash with a direct address (JSON). |
 | `yard runner help` | Print the command summary. Also `yard runner` and `yard runner --help`. |
 

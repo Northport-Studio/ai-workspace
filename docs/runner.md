@@ -1439,6 +1439,23 @@ both take effect within a few seconds, with no restart: the process opens (or
 closes) a session for that org, each with its own link, vault, directory,
 POSIX accounts, boxes and hosted apps. `default` is the first org's own name.
 
+- **add-org again** (`planAddOrg` in `orgs.ts`). For an org already listed,
+  the CLI checks the new and the saved token with a handshake. Same runner →
+  the token is updated (the old hash joins `replacedTokens`). Saved token
+  refused (runner removed, token rotated away) → replaced, and
+  `orgs/<id>/state/owner.json` is released when another runner claimed it.
+  Saved token still working for another runner → only with `--replace` (or a
+  yes on the terminal). A refused new token, or no answer, changes nothing.
+- **Failed sessions.** A session refused for good (`onFatal`: token rejected,
+  device refused, directory owned by another runner) is saved on its entry as
+  `failed: { reason, at, token, owner }` (token hash, owner runner id then).
+  `sync()` does not open it again while both are unchanged, so it never
+  loops; a new token or `yard runner adopt-data-dir --org <id> --yes` lets it
+  open again, and a connection clears `failed`. The open sessions' links are
+  in `runner.status.json` (`orgs`), and `yard runner status` lists every org.
+- **Owner refusal.** For an added org the refusal names `yard runner add-org
+  <id> <token>` and `adopt-data-dir --org <id>`, not `RUNNER_DATA_DIR`.
+
 - **One proxy, one address.** The first org's hosting owns the proxy container
   and the listen address. Other orgs' hosting attach to it: their routes are
   files named `o-<org>--<instance>` in the shared dynamic directory, each org
