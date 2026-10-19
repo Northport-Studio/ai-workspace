@@ -1,7 +1,7 @@
 /**
- * The right column of a board: tabs for the chats on its docs, the work started from them (a project, a prototype).
+ * The right column of a library: tabs for the chats on its docs, the work started from them (a project, a prototype).
  * A chat belongs to the doc it was started on: opening a doc brings up its chats,
- * a tab of another doc's chat says which doc, and the history lists every chat of the board by doc.
+ * a tab of another doc's chat says which doc, and the history lists every chat of the library by doc.
  */
 import { untrack } from "svelte";
 import { type AgentChoiceState, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
@@ -12,11 +12,11 @@ import { containerProgress } from "#lib/container/progress.ts";
 import { errorText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
-import type { BoardState } from "./board.svelte.ts";
+import type { LibraryState } from "./library.svelte.ts";
 
 /** A tab of the right column. */
 export type SideTab =
-	/** A chat of the workspace agent, on a doc of this board (or on the board, no doc). */
+	/** A chat of the workspace agent, on a doc of this library (or on the library, no doc). */
 	| { kind: "chat"; id: string }
 	/** A project started from the composer (Work): its own chat, with its progress. */
 	| { kind: "project"; id: string }
@@ -68,9 +68,9 @@ export class DocChatsState {
 	/** Chats whose turn was started from here and has not answered yet: their tab shows a spinner at once. */
 	starting = $state.raw<ReadonlySet<string>>(new Set());
 	busy = $state(false);
-	/** Chats whose tab this person closed on this board: they stay in the history but no longer open by themselves. */
+	/** Chats whose tab this person closed on this library: they stay in the history but no longer open by themselves. */
 	dismissed = $state.raw<ReadonlySet<string>>(new Set());
-	/** Which agent, model and effort messages from this board go to: the same pick as the workspace chat's. */
+	/** Which agent, model and effort messages from this library go to: the same pick as the workspace chat's. */
 	readonly agent: AgentChoiceState;
 	readonly dictation: Dictation;
 	/** What is written in a new chat before it exists: it moves into the chat when the chat is made. */
@@ -81,14 +81,14 @@ export class DocChatsState {
 
 	constructor(
 		readonly session: WorkspaceSession,
-		readonly board: BoardState,
+		readonly library: LibraryState,
 	) {
 		const workspace = session.workspace!;
 		this.agent = workspaceAgent(this.session);
 		void this.agent.load();
 		this.dictation = new Dictation(() => this.session.workspace?.orgId ?? null);
 		this.#stop = $effect.root(() => {
-			// The board's id may only be known once the boards have loaded: what was saved is read under the real one.
+			// The library's id may only be known once the libraries have loaded: what was saved is read under the real one.
 			$effect(() => {
 				const key = this.#key;
 				untrack(() => this.#restore(key));
@@ -109,7 +109,7 @@ export class DocChatsState {
 			});
 			// Opening a doc brings up its chats: its newest chat is shown, or a new one when it has none.
 			$effect(() => {
-				const docId = this.board.docId;
+				const docId = this.library.docId;
 				void this.session.chatTabs.loaded;
 				untrack(() => this.#onDoc(docId));
 			});
@@ -126,10 +126,10 @@ export class DocChatsState {
 	}
 
 	get #key(): string {
-		return `yard:board-tabs:${this.session.user.id}:${this.board.host.boardId()}`;
+		return `yard:library-tabs:${this.session.user.id}:${this.library.host.homeId() ?? "workspace"}`;
 	}
 
-	/** Reads the tabs and the chats put away saved for this board. */
+	/** Reads the tabs and the chats put away saved for this library. */
 	#restore(key: string): void {
 		if (this.#restored === key) return;
 		this.#restored = key;
@@ -156,8 +156,8 @@ export class DocChatsState {
 			}
 		}
 		this.dismissed = dismissed;
-		// A chat shown before the board was known may not be one of its tabs: show the doc's chats again.
-		if (!this.activeTab) this.#onDoc(this.board.docId);
+		// A chat shown before the library was known may not be one of its tabs: show the doc's chats again.
+		if (!this.activeTab) this.#onDoc(this.library.docId);
 	}
 
 	dispose(): void {
@@ -165,22 +165,27 @@ export class DocChatsState {
 		this.#stop();
 	}
 
-	// ── Which chats are this board's ─────────────────────────────────────
+	// ── Which chats are this library's ─────────────────────────────────────
 
-	/** The board a chat is on: what the API says, or for an older chat the board of its tab. */
-	boardOf(chat: ChatSummaryDto): string | undefined {
-		return chat.boardId ?? this.session.sheets?.boardOf(chat.sheetId ?? null)?.id;
+	/**
+	 * The document of docs a chat belongs with: the workspace's own (null), or the restricted one that keeps its doc
+	 * (`sheetId` of a doc's chat). An investigation's goes with its doc. Undefined for a chat of no docs (a canvas's).
+	 */
+	homeOf(chat: ChatSummaryDto): string | null | undefined {
+		if (chat.scope === "canvas" || chat.scope === "project" || chat.scope === "prototype") return undefined;
+		if (chat.scope === "investigation") return chat.docId ? (this.session.sheets?.homeOfDoc(chat.docId) ?? null) : undefined;
+		return chat.sheetId ?? null;
 	}
 
-	/** Every chat of this board, newest activity first. */
+	/** Every chat of these docs, newest activity first. */
 	get chats(): ChatSummaryDto[] {
-		const boardId = this.board.host.boardId();
-		return this.session.chatTabs.chats.filter((chat) => !chat.blockId && this.boardOf(chat) === boardId && (chat.messages > 0 || chat.status === "running")).sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
+		const home = this.library.host.homeId();
+		return this.session.chatTabs.chats.filter((chat) => !chat.blockId && this.homeOf(chat) === home && (chat.messages > 0 || chat.status === "running")).sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
 	}
 
 	docOf(chat: ChatSummaryDto): string | null {
 		const docId = chat.docId ?? null;
-		return docId && this.board.docs.some((d) => d.id === docId) ? docId : null;
+		return docId && this.library.docs.some((d) => d.id === docId) ? docId : null;
 	}
 
 	chatsOn(docId: string | null): ChatSummaryDto[] {
@@ -207,13 +212,13 @@ export class DocChatsState {
 		};
 	}
 
-	/** "All chats by doc": the open doc first, then the board's other docs, then the chats on no doc. */
+	/** "All chats by doc": the open doc first, then the library's other docs, then the chats on no doc. */
 	get history(): { docId: string | null; title: string; current: boolean; entries: DocChatEntry[] }[] {
 		const q = this.historyQuery.trim().toLowerCase();
 		const match = (chat: ChatSummaryDto) => !q || (chat.title ?? "").toLowerCase().includes(q);
-		const docs = [...this.board.docs].sort((a, b) => (a.id === this.board.docId ? -1 : b.id === this.board.docId ? 1 : a.position - b.position));
-		const groups = docs.map((doc) => ({ docId: doc.id as string | null, title: doc.title || "Untitled", current: doc.id === this.board.docId, entries: this.chatsOn(doc.id).filter(match).map((chat) => this.entry(chat)) }));
-		groups.push({ docId: null, title: "the board, no doc", current: false, entries: this.chatsOn(null).filter(match).map((chat) => this.entry(chat)) });
+		const docs = [...this.library.docs].sort((a, b) => (a.id === this.library.docId ? -1 : b.id === this.library.docId ? 1 : a.position - b.position));
+		const groups = docs.map((doc) => ({ docId: doc.id as string | null, title: doc.title || "Untitled", current: doc.id === this.library.docId, entries: this.chatsOn(doc.id).filter(match).map((chat) => this.entry(chat)) }));
+		groups.push({ docId: null, title: "no doc", current: false, entries: this.chatsOn(null).filter(match).map((chat) => this.entry(chat)) });
 		return groups.filter((group) => group.entries.length);
 	}
 
@@ -229,8 +234,8 @@ export class DocChatsState {
 		if (tab?.kind !== "chat") return null;
 		const chat = this.session.chatTabs.chats.find((c) => c.id === tab.id);
 		const docId = chat ? this.docOf(chat) : null;
-		if (!docId || docId === this.board.docId) return null;
-		return { docId, title: this.board.docs.find((d) => d.id === docId)?.title || "Untitled" };
+		if (!docId || docId === this.library.docId) return null;
+		return { docId, title: this.library.docs.find((d) => d.id === docId)?.title || "Untitled" };
 	}
 
 	#onDoc(docId: string | null): void {
@@ -286,7 +291,7 @@ export class DocChatsState {
 
 	/** "<doc>'s chats" in the banner: the open doc's newest chat not put away, or a new one. */
 	showDocChats(): void {
-		const newest = this.#newestOn(this.board.docId);
+		const newest = this.#newestOn(this.library.docId);
 		if (newest) this.show({ kind: "chat", id: newest.id });
 		else this.newChat();
 	}
@@ -297,7 +302,8 @@ export class DocChatsState {
 		this.busy = true;
 		try {
 			const ws = this.session.workspace!.id;
-			const body = { boardId: this.board.host.boardId(), ...(this.board.docId ? { docId: this.board.docId } : {}), ...(title ? { title: title.slice(0, 200) } : {}) };
+			const home = this.library.host.homeId();
+			const body = { ...(this.library.docId ? { docId: this.library.docId, ...(home ? { sheetId: home } : {}) } : {}), ...(title ? { title: title.slice(0, 200) } : {}) };
 			const chat = await unwrap((api.POST as unknown as (path: string, init: unknown) => Promise<unknown>)("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query: {} }, body }) as never);
 			this.session.chatTabs.add(chat as Parameters<WorkspaceSession["chatTabs"]["add"]>[0], false);
 			const id = (chat as { id: string }).id;
@@ -316,7 +322,7 @@ export class DocChatsState {
 		const tab = this.activeTab;
 		if (tab?.kind === "chat") {
 			const chat = this.session.chatTabs.chats.find((c) => c.id === tab.id);
-			if (chat && (this.docOf(chat) === this.board.docId || !this.elsewhere)) return tab.id;
+			if (chat && (this.docOf(chat) === this.library.docId || !this.elsewhere)) return tab.id;
 		}
 		return this.create();
 	}

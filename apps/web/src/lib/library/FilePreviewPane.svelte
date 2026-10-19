@@ -1,6 +1,6 @@
 <script lang="ts">
 	/*
-	 * A file of the board, shown in the file dialog (`BlockFileDialog`): the file itself (a PDF paged, a picture, a
+	 * A file of the library, shown in the file dialog (`BlockFileDialog`): the file itself (a PDF paged, a picture, a
 	 * note's text, a link, a prototype's screens).
 	 */
 	import type { Block } from "@yard/shared/canvas";
@@ -8,21 +8,21 @@
 	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { useFilePreview } from "#lib/files/use-preview.svelte.ts";
-	import type { BoardState } from "./board.svelte.ts";
+	import type { LibraryState } from "./library.svelte.ts";
 
 	interface Props {
-		board: BoardState;
+		library: LibraryState;
 		block: Block;
 		fileUrl: (path: string) => string;
 		/** What the block is, in a word: `PDF`, `Image`, `Note`. */
 		kindLabel: string;
 	}
 
-	let { board, block, fileUrl, kindLabel }: Props = $props();
+	let { library, block, fileUrl, kindLabel }: Props = $props();
 
-	const canvas = $derived(board.canvas);
+	const canvas = $derived(library.canvas);
 	const path = $derived(block.type === "image" || block.type === "file" ? block.file : "");
-	const preview = useFilePreview(() => ({ canvas: board.canvas, file: path && !("uploading" in block && block.uploading) ? path : null, name: "title" in block ? String(block.title) : path, mime: block.type === "file" ? block.mime : undefined, eager: true }));
+	const preview = useFilePreview(() => ({ canvas: library.canvas, file: path && !("uploading" in block && block.uploading) ? path : null, name: "title" in block ? String(block.title) : path, mime: block.type === "file" ? block.mime : undefined, eager: true }));
 	const shownKind = $derived(preview.kind === "other" && preview.text?.status === "ready" ? "text" : preview.kind);
 </script>
 
@@ -38,7 +38,7 @@
 			{/if}
 		{:else if block.type === "note" || block.type === "spec"}
 			<div class="rounded-panel border border-line bg-surface px-5 py-4">
-				<RichEditor fragment={canvas.noteFragment(block.id)} provider={canvas.provider} user={canvas.user} editable={!board.readOnly} label={kindLabel} />
+				<RichEditor fragment={canvas.noteFragment(block.id)} provider={canvas.provider} user={canvas.user} editable={!library.readOnly} label={kindLabel} />
 			</div>
 		{:else if block.type === "link"}
 			<div class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4">
@@ -53,7 +53,7 @@
 				{/each}
 			</div>
 		{:else}
-			<div class="grid h-full place-items-center p-6 text-center text-small text-fg-muted">{board.titleOf(block)}</div>
+			<div class="grid h-full place-items-center p-6 text-center text-small text-fg-muted">{library.titleOf(block)}</div>
 		{/if}
 	</div>
 </div>

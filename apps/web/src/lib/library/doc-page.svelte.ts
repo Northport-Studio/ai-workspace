@@ -16,7 +16,7 @@ import { CanvasPreviewState, CanvasSummaries } from "#lib/canvas/canvas-preview.
 import { tabHref } from "#lib/workspace/places.ts";
 import { canvasEmbed } from "./canvas-embed.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
-import { blockIcon, formatBytes, type BoardState } from "./board.svelte.ts";
+import { blockIcon, formatBytes, type LibraryState } from "./library.svelte.ts";
 import { INTRO } from "./picked.svelte.ts";
 import * as Y from "yjs";
 
@@ -47,7 +47,7 @@ export class DocPageState {
 	readonly #canvases: CanvasSummaries;
 
 	constructor(
-		readonly board: BoardState,
+		readonly library: LibraryState,
 		readonly session: WorkspaceSession,
 	) {
 		this.#canvases = new CanvasSummaries(session);
@@ -58,7 +58,7 @@ export class DocPageState {
 	}
 
 	get canvas() {
-		return this.board.canvas;
+		return this.library.canvas;
 	}
 
 	/** Who made something, as the cards say it: "you", a first name, "Agent". */
@@ -69,10 +69,10 @@ export class DocPageState {
 
 	embed(blockId: string): DocEmbedData {
 		const block = this.canvas.byId.get(blockId);
-		if (!block) return { id: blockId, kind: "missing", icon: "file", label: "Block", title: "Not on this board any more" };
+		if (!block) return { id: blockId, kind: "missing", icon: "file", label: "Block", title: "Not on this library any more" };
 		// Something the agent filed in the last day is new to the people reading the doc.
 		const fresh = block.by === "Agent" && !!block.createdAt && Date.now() - Date.parse(block.createdAt) < 24 * 3600_000;
-		const base = { id: block.id, icon: blockIcon(block), label: KIND_LABEL[block.type] ?? "Block", title: this.board.titleOf(block), by: this.byOf(block), age: relativeTime(block.createdAt) || undefined, fresh };
+		const base = { id: block.id, icon: blockIcon(block), label: KIND_LABEL[block.type] ?? "Block", title: this.library.titleOf(block), by: this.byOf(block), age: relativeTime(block.createdAt) || undefined, fresh };
 		const from = block.folder ? `in ${block.folder}` : undefined;
 		if (isResearch(block) && block.type !== "container" && block.type !== "prototype" && block.type !== "report") {
 			return { ...base, kind: block.type === "note" || block.type === "file" || block.type === "link" || block.type === "spec" ? block.type : "other", icon: "search", tag: "Research", meta: ["Research", base.age].filter(Boolean).join(" · ") };
@@ -172,9 +172,8 @@ export class DocPageState {
 		// A prototype is a page of its own: its screens, comments and rounds.
 		if (block.type === "prototype") {
 			const query = new URLSearchParams();
-			const boardId = this.board.host.boardId();
-			if (boardId !== "first") query.set("board", boardId);
-			if (this.session.sheetId) query.set("sheet", this.session.sheetId);
+			const home = this.library.host.homeId();
+			if (home) query.set("sheet", home);
 			const search = query.toString();
 			void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/prototypes/${encodeURIComponent(blockId)}${search ? `?${search}` : ""}`);
 			return;
@@ -183,26 +182,26 @@ export class DocPageState {
 			window.open(block.url, "_blank", "noopener,noreferrer");
 			return;
 		}
-		this.board.openFile(blockId);
+		this.library.openFile(blockId);
 	}
 
 	// ── Tick boxes in the margin ─────────────────────────────────────────
 
 	ticked(info: PageNodeInfo, section: string): boolean {
-		const docId = this.board.docId;
+		const docId = this.library.docId;
 		if (!docId) return false;
-		const picked = this.board.picked;
+		const picked = this.library.picked;
 		if (picked.isDoc(docId)) return true;
 		if (info.blockIds?.length) return info.blockIds.every((id) => picked.isBlock(id)) || picked.isSection(docId, section);
 		return picked.isSection(docId, info.heading ?? section ?? INTRO);
 	}
 
 	tick(info: PageNodeInfo, section: string): void {
-		const docId = this.board.docId;
+		const docId = this.library.docId;
 		if (!docId) return;
-		const picked = this.board.picked;
+		const picked = this.library.picked;
 		if (picked.isDoc(docId)) {
-			this.board.canvas.host.toast?.("The whole doc is picked. Untick it in the side to pick single sections.");
+			this.library.canvas.host.toast?.("The whole doc is picked. Untick it in the side to pick single sections.");
 			return;
 		}
 		if (info.blockIds?.length) {
@@ -221,12 +220,12 @@ export class DocPageState {
 		dropScreen: (blockId, screenId) => this.canvas.prototypes.setKept(blockId, screenId, false),
 		ticked: (info, section) => this.ticked(info, section),
 		tick: (info, section) => this.tick(info, section),
-		files: (files, index) => this.board.addFiles(files, "side", index),
-		place: (ids, index) => void this.board.place(ids, index),
+		files: (files, index) => this.library.addFiles(files, "side", index),
+		place: (ids, index) => void this.library.place(ids, index),
 		placeInCards: (ids, cardsIndex, at) => this.placeInCards(ids, cardsIndex, at),
 		filesIntoCards: (files, cardsIndex, at) => this.filesIntoCards(files, cardsIndex, at),
 		card: (ref) => this.card(ref),
-		refuse: (item) => (item.type === "doc" && item.id === this.board.docId ? "A doc cannot reference itself." : null),
+		refuse: (item) => (item.type === "doc" && item.id === this.library.docId ? "A doc cannot reference itself." : null),
 		repoSlug: (repoId) => this.canvas.blocks.find((block): block is BlockOf<"repo"> => block.type === "repo" && (block.id === repoId || block.slug === repoId) && !block.archived)?.slug,
 		notice: (message) => this.canvas.host.toast?.(message),
 		chatName: (chatId) => this.session.chatTabs.chats.find((chat) => chat.id === chatId)?.title || "this doc's chat",
@@ -244,7 +243,7 @@ export class DocPageState {
 		return canvasEmbed(ref, sheet, sheet?.id ? this.#canvases.of(sheet.id) : undefined, relativeTime);
 	}
 
-	/** A canvas's tab: the board's page with that tab open. */
+	/** A canvas's tab: the library's page with that tab open. */
 	canvasHref(sheetId: string): string {
 		return tabHref(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}`, sheetId);
 	}
@@ -264,9 +263,9 @@ export class DocPageState {
 				return { id: ref.target, kind: "repo", icon: "repo", label: "Repository", tag: "Repo", title: repo?.title || ref.title || ref.target, meta: repo ? `Repository · read-only clone at ${repo.branch}` : "Repository" };
 			}
 			case "doc": {
-				const doc = this.board.docs.find((meta) => meta.id === ref.target);
-				if (!doc) return { id: ref.target, kind: "missing", icon: "file-text", label: "Doc", tag: "Doc", title: ref.title || "Doc", meta: "Not on this board any more" };
-				return { id: ref.target, kind: "doc", icon: "file-text", label: "Doc", tag: "Doc", title: doc.title || "Untitled", meta: doc.archived ? "Archived doc on this board" : "Doc on this board" };
+				const doc = this.library.docs.find((meta) => meta.id === ref.target);
+				if (!doc) return { id: ref.target, kind: "missing", icon: "file-text", label: "Doc", tag: "Doc", title: ref.title || "Doc", meta: "Not on this library any more" };
+				return { id: ref.target, kind: "doc", icon: "file-text", label: "Doc", tag: "Doc", title: doc.title || "Untitled", meta: doc.archived ? "Archived doc on this library" : "Doc on this library" };
 			}
 			case "canvas":
 			case "research":
@@ -279,21 +278,21 @@ export class DocPageState {
 	/** A question the agent asked in this doc was answered here: the agent hears it in the chat that asked. */
 	async answered(question: DocQuestion, answer: string): Promise<void> {
 		const chat = this.session.chats.controller(question.chat, null);
-		const docId = this.board.docId;
-		const ok = await chat.send(`You answered in the doc: “${answer}”`, { boardId: this.board.host.boardId(), ...(docId ? { docId } : {}) });
+		const docId = this.library.docId;
+		const ok = await chat.send(`You answered in the doc: “${answer}”`, { ...(docId ? { docId } : {}) });
 		if (!ok) this.session.toast(chat.problem?.message ?? "The answer is in the doc, but it could not be sent to the chat.", "error");
 	}
 
 	/** Files dropped on a Cards block or pasted into a selected one: into Uploads like any other, and placed among its cards (as soon as their blocks exist, before the bytes arrive). */
 	filesIntoCards(files: File[], cardsIndex: number, at: number): void {
-		this.board.addFiles(files, "side", undefined, (ids) => this.placeInCards(ids, cardsIndex, at));
+		this.library.addFiles(files, "side", undefined, (ids) => this.placeInCards(ids, cardsIndex, at));
 	}
 
 	/** Blocks dropped into a Cards block: moved there when they were in this doc already (reordering), else added. */
 	placeInCards(ids: string[], cardsIndex: number, at: number): void {
-		const docId = this.board.docId;
+		const docId = this.library.docId;
 		if (!docId) return;
-		this.canvas.editBoard((doc, origin) => {
+		this.canvas.editLibrary((doc, origin) => {
 			doc.transact(() => {
 				const page = pageFragment(doc, docId);
 				const cards = page.get(cardsIndex);
@@ -324,8 +323,8 @@ export class DocPageState {
 	readonly references: EditorReferences = {
 		show: (ref) => {
 			if (ref.kind === "doc") {
-				const doc = this.board.docs.find((meta) => meta.id === ref.target);
-				return doc ? { kind: "doc", title: doc.title || "Untitled", label: "Doc" } : { kind: "doc", title: ref.title || "Doc", label: "Doc", meta: "not on this board any more", missing: true };
+				const doc = this.library.docs.find((meta) => meta.id === ref.target);
+				return doc ? { kind: "doc", title: doc.title || "Untitled", label: "Doc" } : { kind: "doc", title: ref.title || "Doc", label: "Doc", meta: "not on this library any more", missing: true };
 			}
 			if (ref.kind === "canvas" || ref.kind === "research") {
 				const card = this.#canvasCard(ref);
@@ -333,11 +332,11 @@ export class DocPageState {
 			}
 			if (ref.kind !== "block") return plainReference(ref, this.files);
 			const block = this.canvas.byId.get(ref.target);
-			return block ? { kind: "block", title: this.board.titleOf(block), label: KIND_LABEL[block.type] ?? "Block" } : { kind: "block", title: ref.title || "Block", label: "Block", missing: true };
+			return block ? { kind: "block", title: this.library.titleOf(block), label: KIND_LABEL[block.type] ?? "Block" } : { kind: "block", title: ref.title || "Block", label: "Block", missing: true };
 		},
 		open: (ref) => {
 			if (ref.kind === "block") this.open(ref.target);
-			else if (ref.kind === "doc") this.board.open(ref.target);
+			else if (ref.kind === "doc") this.library.open(ref.target);
 			else if (ref.kind === "canvas" || ref.kind === "research") {
 				if (this.session.sheets?.byId(ref.target)) void goto(this.canvasHref(ref.target));
 			}
@@ -349,44 +348,39 @@ export class DocPageState {
 		pick: async (option: ReferenceOption) => (option.id === NEW_CANVAS ? this.newCanvas() : option.ref),
 	};
 
-	/** "New canvas" in the "/" menu: a canvas on this doc's board, named for the doc, placed where "/" was typed. */
+	/** "New canvas" in the "/" menu: a canvas of the workspace, named for the doc, placed where "/" was typed. */
 	async newCanvas(): Promise<Reference> {
 		const sheets = this.session.sheets;
-		if (!sheets) throw new Error("The board is not loaded yet.");
-		const boardId = this.board.host.boardId();
-		const doc = this.board.docs.find((meta) => meta.id === this.board.docId);
+		if (!sheets) throw new Error("The workspace's sheets are not loaded yet.");
+		const doc = this.library.docs.find((meta) => meta.id === this.library.docId);
 		const taken = new Set(sheets.items.map((sheet) => sheet.name));
 		const stem = doc?.title ? `${doc.title} canvas` : "Canvas";
 		let name = stem;
 		for (let n = 2; taken.has(name); n++) name = `${stem} ${n}`;
-		const sheet = await sheets.create(name, boardId === "first" ? undefined : boardId, "canvas");
+		const sheet = await sheets.create(name);
 		return { kind: "canvas", target: sheet.id!, title: sheet.name };
 	}
 
 	options(scope: ReferenceScope): ReferenceOption[] {
 		const kind = scope.startsWith("kind:") ? scope.slice(5) : scope === "block" ? "any" : null;
 		if (kind === "canvas") {
-			// The board's canvases first, then those of other boards, and making a new one.
-			const boardId = this.board.host.boardId();
-			const sheets = this.session.sheets;
-			const canvases = (sheets?.items ?? []).filter((sheet) => sheet.kind === "canvas" && sheet.id);
-			const here = (sheet: (typeof canvases)[number]) => sheet.boardId === boardId || (boardId === "first" && sheet.boardId === sheets?.firstBoard?.id);
-			const ordered = [...canvases.filter(here), ...canvases.filter((sheet) => !here(sheet))];
+			// The workspace's canvases, and making a new one.
+			const canvases = (this.session.sheets?.items ?? []).filter((sheet) => sheet.kind === "canvas" && sheet.id);
 			return [
-				...ordered.map((sheet) => ({ id: sheet.id!, title: sheet.name, meta: here(sheet) ? "Canvas" : `Canvas on ${sheets?.boards.find((b) => b.id === sheet.boardId)?.name ?? "another board"}`, kind: "canvas" as const, ref: { kind: "canvas", target: sheet.id!, title: sheet.name } satisfies Reference })),
-				{ id: NEW_CANVAS, title: "New canvas", meta: "Make one on this board", kind: "canvas" as const, ref: { kind: "canvas", target: NEW_CANVAS, title: "New canvas" } satisfies Reference },
+				...canvases.map((sheet) => ({ id: sheet.id!, title: sheet.name, meta: "Canvas", kind: "canvas" as const, ref: { kind: "canvas", target: sheet.id!, title: sheet.name } satisfies Reference })),
+				{ id: NEW_CANVAS, title: "New canvas", meta: "Make one in the workspace", kind: "canvas" as const, ref: { kind: "canvas", target: NEW_CANVAS, title: "New canvas" } satisfies Reference },
 			];
 		}
 		if (scope === "repo") {
 			return this.canvas.blocks.flatMap((block) => (block.type === "repo" ? [{ id: block.id, title: block.title, meta: block.branch, kind: "repo" as const, ref: { kind: "repo" as const, target: block.slug, title: block.title } }] : []));
 		}
 		const types = SCOPE_TYPES[kind ?? "any"] ?? SCOPE_TYPES.any!;
-		// The board's other docs, by name, after its blocks.
-		const docs = (kind ?? "any") === "any" ? this.board.docs.filter((meta) => meta.id !== this.board.docId && !meta.archived).map((meta) => ({ id: meta.id, title: meta.title || "Untitled", meta: "Doc", kind: "doc" as const, ref: { kind: "doc", target: meta.id, title: meta.title || "Untitled" } satisfies Reference })) : [];
+		// The library's other docs, by name, after its blocks.
+		const docs = (kind ?? "any") === "any" ? this.library.docs.filter((meta) => meta.id !== this.library.docId && !meta.archived).map((meta) => ({ id: meta.id, title: meta.title || "Untitled", meta: "Doc", kind: "doc" as const, ref: { kind: "doc", target: meta.id, title: meta.title || "Untitled" } satisfies Reference })) : [];
 		const blocks = this.canvas.blocks
 			.filter((block) => types.includes(block.type) && !block.archived)
 			.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
-			.map((block) => ({ id: block.id, title: this.board.titleOf(block), meta: block.filed === false ? "In Uploads" : (block.folder ?? KIND_LABEL[block.type]), kind: "block" as const, ref: { kind: "block", target: block.id, title: this.board.titleOf(block) } satisfies Reference }));
+			.map((block) => ({ id: block.id, title: this.library.titleOf(block), meta: block.filed === false ? "In Uploads" : (block.folder ?? KIND_LABEL[block.type]), kind: "block" as const, ref: { kind: "block", target: block.id, title: this.library.titleOf(block) } satisfies Reference }));
 		return [...blocks, ...docs];
 	}
 
@@ -402,6 +396,6 @@ export class DocPageState {
 
 	/** Places a block in the open doc (a preview's "Insert into <doc>"). */
 	insert(blockId: string, at: PlaceAt = "end"): void {
-		if (this.board.place([blockId], at)) this.board.canvas.host.toast?.(`Placed ${baseName(this.board.titleOf(this.canvas.byId.get(blockId)!))} in ${this.board.current?.title || "the doc"}.`);
+		if (this.library.place([blockId], at)) this.library.canvas.host.toast?.(`Placed ${baseName(this.library.titleOf(this.canvas.byId.get(blockId)!))} in ${this.library.current?.title || "the doc"}.`);
 	}
 }

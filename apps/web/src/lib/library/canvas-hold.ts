@@ -1,7 +1,7 @@
 /**
- * The canvas state of an open board, shared by the board's pages (its doc page, its Uploads, a prototype). Going from
+ * The canvas state of an open library, shared by the library's pages (its doc page, its Uploads, a prototype). Going from
  * one of them to another takes over the document already open instead of joining it again, so the page does not load
- * the board anew. A state nobody holds is destroyed a moment later, once the next page has had its chance to take it.
+ * the library anew. A state nobody holds is destroyed a moment later, once the next page has had its chance to take it.
  */
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { CanvasHost } from "#lib/canvas/host.ts";
@@ -18,7 +18,7 @@ interface Held {
 const held = new WeakMap<CanvasHost, Map<string, Held>>();
 
 /**
- * The canvas state of `host`'s document, for a viewer or an editor: the one a page of the board holds or just let go,
+ * The canvas state of `host`'s document, for a viewer or an editor: the one a page of the library holds or just let go,
  * else a new one (`make`). Call `release` when the page goes away.
  */
 export function holdCanvas(host: CanvasHost, viewer: boolean, make: () => CanvasState): { state: CanvasState; release: () => void } {

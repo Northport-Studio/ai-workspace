@@ -19,7 +19,7 @@ function fake(): { make: () => CanvasState; made: { destroyed: boolean }[] } {
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("holdCanvas", () => {
-	test("the next page of the board takes over the state the last one let go", async () => {
+	test("the next page of the library takes over the state the last one let go", async () => {
 		const host = { docId: "ws:1" } as CanvasHost;
 		const { make, made } = fake();
 		const docPage = holdCanvas(host, false, make);

@@ -32,7 +32,7 @@
 		busy?: boolean;
 		/** How "Merge N into the workspace" is drawn: `primary` where it is the view's one action, `secondary` on a page that has its own primary (the project page's Spec section). */
 		variant?: "primary" | "secondary";
-		/** The board tab the merge puts them on, as the button names it: "Dev, tab Monitors". */
+		/** The document the merge puts them in, as the button names it: "the docs", "the canvas Monitors". */
 		target?: string;
 		/** Other tabs to merge onto, and the one chosen. */
 		tabs?: SelectOption[];

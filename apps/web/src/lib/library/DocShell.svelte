@@ -1,8 +1,8 @@
 <script lang="ts">
 	/*
-	 * A board on screen: the open doc (or, with none open, all docs and projects) with "Start work" floating over it, a
+	 * A library on screen: the open doc (or, with none open, all docs and projects) with "Start work" floating over it, a
 	 * file opened over it in the file dialog, and the chats on the right (hidden with ⌘.). Its docs are in the workspace sidebar's tree,
-	 * under the board, and its files in the workspace's Files panel. On a phone the work composer is a bottom sheet and
+	 * under the library, and its files in the workspace's Files panel. On a phone the work composer is a bottom sheet and
 	 * the chats full screen.
 	 */
 	import { projectsLinkedTo } from "#lib/container/project-page.ts";
@@ -19,10 +19,10 @@
 	import { DOC_PANEL, docPanelWidth } from "#lib/state/layout.svelte.ts";
 	import { SheetAccessState } from "#lib/state/sheets.svelte.ts";
 	import SheetAccessDialog from "#lib/workspace/SheetAccessDialog.svelte";
-	import type { BoardState } from "./board.svelte.ts";
+	import type { LibraryState } from "./library.svelte.ts";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
 	import { docRepos } from "./doc-repos.ts";
-	import { askOnBoard } from "./work-place.ts";
+	import { askInLibrary } from "./work-place.ts";
 	import type { DocPageState } from "./doc-page.svelte.ts";
 	import DocChats from "./DocChats.svelte";
 	import BlockFileDialog from "./BlockFileDialog.svelte";
@@ -34,31 +34,31 @@
 
 	interface Props {
 		session: WorkspaceSession;
-		board: BoardState;
+		library: LibraryState;
 		page: DocPageState;
 		chats: DocChatsState;
 	}
 
-	let { session, board, page, chats }: Props = $props();
+	let { session, library, page, chats }: Props = $props();
 
 	let chatsOpen = $state(false);
 	// A file opened from a chat opens in the file dialog: on a phone the chats give way to it.
 	$effect(() => {
-		if (phone && board.shown) chatsOpen = false;
+		if (phone && library.shown) chatsOpen = false;
 	});
 	// Another doc (one opened, or a new one) closes the file shown over the doc.
 	let lastDoc: string | null | undefined;
 	$effect(() => {
-		const id = board.docId;
-		if (lastDoc !== undefined && id !== lastDoc) untrack(() => board.closeFile());
+		const id = library.docId;
+		if (lastDoc !== undefined && id !== lastDoc) untrack(() => library.closeFile());
 		lastDoc = id;
 	});
 	const phone = $derived(viewport.phone);
-	const saved = $derived(board.canvas.sync === "synced" ? (session.dirty.length ? "Saved" : "Saved") : board.canvas.sync === "connecting" ? "Opening…" : "Offline");
-	const chatCount = $derived(chats.chatsOn(board.docId).length);
+	const saved = $derived(library.canvas.sync === "synced" ? (session.dirty.length ? "Saved" : "Saved") : library.canvas.sync === "connecting" ? "Opening…" : "Offline");
+	const chatCount = $derived(chats.chatsOn(library.docId).length);
 
 	// ── An investigation's doc: a bar under the header says how it stands, and offers what comes next ──
-	const investigation = $derived(investigationOfDoc(board.docId, session.sheets ?? null));
+	const investigation = $derived(investigationOfDoc(library.docId, session.sheets ?? null));
 	const investigationKey = $derived(investigation?.sheetId ?? null);
 	$effect(() => {
 		const sheetId = investigationKey;
@@ -77,18 +77,18 @@
 	function askAgain() {
 		if (!investigation?.chatId) return;
 		const chat = session.chats.controller(investigation.chatId, null);
-		void chat.send(investigation.title, { boardId: board.host.boardId(), ...(board.docId ? { docId: board.docId } : {}) }).then((ok) => {
+		void chat.send(investigation.title, { ...(library.docId ? { docId: library.docId } : {}) }).then((ok) => {
 			if (!ok) session.toast(chat.problem?.message ?? "The question could not be sent again.", "error");
 		});
 	}
 
 	const openSpec = $derived.by(() => {
-		const id = board.canvas.specs.openId;
-		const block = id ? board.canvas.byId.get(id) : undefined;
+		const id = library.canvas.specs.openId;
+		const block = id ? library.canvas.byId.get(id) : undefined;
 		return block?.type === "spec" ? block : null;
 	});
 
-	// The right panel's left edge is dragged to resize it; the layout keeps the width asked for and fits it to the board.
+	// The right panel's left edge is dragged to resize it; the layout keeps the width asked for and fits it to the library.
 	const layout = $derived(session.layout);
 	let shellWidth = $state(0);
 	const panelWidth = $derived(docPanelWidth(shellWidth, layout.docPanelWidth));
@@ -116,21 +116,21 @@
 	}
 
 	function ask(text: string) {
-		void askOnBoard(session, board, chats, { text, blocks: [], docIds: board.docId ? [board.docId] : [], attachments: [], choice: chats.agent.choice });
+		void askInLibrary(session, library, chats, { text, blocks: [], docIds: library.docId ? [library.docId] : [], attachments: [], choice: chats.agent.choice });
 		chatsOpen = phone;
 	}
 	// ── The doc's header: its repositories, the work started from it, the chat column hidden or shown ──
 	const sources = $derived(sourcesOf(session.workspace!.id));
 	$effect(() => sources.use());
 	const repos = $derived.by(() => {
-		const docId = board.docId;
+		const docId = library.docId;
 		if (!docId) return [];
 		const mounted = sources.repos.map((entry) => ({ id: entry.repo.id, fullName: entry.repo.fullName }));
-		return docRepos(board, docId, mounted).map((repo) => ({ id: repo.repoId, name: repo.fullName, branch: sources.repos.find((entry) => entry.repo.id === repo.repoId)?.branch ?? undefined, on: repo.on, reason: repo.reason }));
+		return docRepos(library, docId, mounted).map((repo) => ({ id: repo.repoId, name: repo.fullName, branch: sources.repos.find((entry) => entry.repo.id === repo.repoId)?.branch ?? undefined, on: repo.on, reason: repo.reason }));
 	});
 	/** Projects started from the doc, the active ones first. */
 	const linked = $derived.by((): LinkedWork[] => {
-		const docId = board.docId;
+		const docId = library.docId;
 		if (!docId) return [];
 		const rank = (group: string) => (group === "running" ? 0 : group === "needs_you" ? 1 : 2);
 		return projectsLinkedTo(session.containers, "doc", docId)
@@ -154,12 +154,15 @@
 
 	/** "Start work" in the doc's header: the composer opens with this doc (and its repositories) as chips. */
 	const work = $derived(session.work);
-	const startWork = $derived(!!work && !board.readOnly);
-	/** The tab that holds this board's docs: its first one. The workspace canvas itself (no row) is open to the workspace. */
+	const startWork = $derived(!!work && !library.readOnly);
+	/**
+	 * The document that keeps these docs, when it is a restricted one kept apart: its access is the docs' (the workspace's
+	 * own document has no row and is open to everyone in the workspace).
+	 */
 	const holder = $derived.by(() => {
-		const sheets = session.sheets;
-		const first = sheets?.tabsOf(board.host.boardId())[0];
-		return first?.id && first.canManage ? first.id : null;
+		const home = library.host.homeId();
+		const sheet = home ? session.sheets?.byId(home) : undefined;
+		return sheet?.id && sheet.canManage ? sheet.id : null;
 	});
 	let access = $state.raw<SheetAccessState | null>(null);
 	function openAccess() {
@@ -174,27 +177,27 @@
 	}
 </script>
 
-<div class="relative flex min-h-0 min-w-0 flex-1" data-board-shell={board.docId ?? ""} bind:clientWidth={shellWidth}>
+<div class="relative flex min-h-0 min-w-0 flex-1" data-library-shell={library.docId ?? ""} bind:clientWidth={shellWidth}>
 	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
 		{#if openSpec}
 			<!-- "Edit spec": the spec as a page over the doc, with the spec editor. -->
 			<div class="absolute inset-0 z-20 flex flex-col bg-bg" data-spec-page>
-				<BoardSpecPanel canvas={board.canvas} block={openSpec} variant="full" />
+				<BoardSpecPanel canvas={library.canvas} block={openSpec} variant="full" />
 			</div>
 		{/if}
-		{#if board.shown}
-			<BlockFileDialog {session} {board} oninsert={board.current ? (id) => page.insert(id) : undefined} />
+		{#if library.shown}
+			<BlockFileDialog {session} {library} oninsert={library.current ? (id) => page.insert(id) : undefined} />
 		{/if}
-		{#if board.docId}
+		{#if library.docId}
 			<DocPage
-				{board}
+				{library}
 				docState={page}
 				people={session.everyone}
 				{saved}
 				{phone}
 				chats={phone ? { count: chatCount, onopen: () => (chatsOpen = true) } : undefined}
-				picked={{ count: board.picked.count, onclear: () => board.picked.clear() }}
-				repos={{ list: repos, ontoggle: (id, on) => board.setRepo(board.docId!, id, on), onconnect: () => void openSettings("repositories") }}
+				picked={{ count: library.picked.count, onclear: () => library.picked.clear() }}
+				repos={{ list: repos, ontoggle: (id, on) => library.setRepo(library.docId!, id, on), onconnect: () => void openSettings("repositories") }}
 				chatHidden={chatHidden ? { count: chatCount, onshow: () => layout.setDocChat(true) } : null}
 				{linked}
 				onstartwork={startWork ? startDocWork : undefined}
@@ -221,7 +224,7 @@
 
 	{#if !phone && !chatHidden}
 		<div class="relative flex min-h-0 flex-none" style:width="{panelWidth}px" data-doc-panel>
-			<DocChats {session} {board} {chats} onask={ask} oncollapse={() => layout.setDocChat(false)} collapseShortcut={formatKeys(KEYS.docChat)} />
+			<DocChats {session} {library} {chats} onask={ask} oncollapse={() => layout.setDocChat(false)} collapseShortcut={formatKeys(KEYS.docChat)} />
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 			<div
 				role="separator"
@@ -245,7 +248,7 @@
 		</div>
 	{:else if chatsOpen}
 		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>
-			<DocChats {session} {board} {chats} onask={ask} onclose={() => (chatsOpen = false)} />
+			<DocChats {session} {library} {chats} onask={ask} onclose={() => (chatsOpen = false)} />
 		</div>
 	{/if}
 </div>

@@ -22,7 +22,7 @@ export class ContextPicker {
 	/** The blocks chosen, in the order they were chosen. */
 	chosen = $state.raw<ContextRef[]>([]);
 	/** What the right side shows: a tab of a board, or a whole thing. */
-	view = $state.raw<{ kind: "tab"; boardId: string; sheetId: string | null } | { kind: "whole"; id: WholeThing }>({ kind: "whole", id: "pinned" });
+	view = $state.raw<{ kind: "tab"; sheetId: string | null } | { kind: "whole"; id: WholeThing }>({ kind: "whole", id: "pinned" });
 	/** The box being dragged, in the board area's own coordinates. */
 	box = $state.raw<Rect | null>(null);
 	/** A drag just ended: the click that follows it picks nothing. */

@@ -170,7 +170,7 @@ export interface CanvasHost {
 	 * The repository's last block left this board (`POST …/repos/{id}/release`): the workspace's copy goes too, unless
 	 * another board still shows it or a project works in it. `message` names that project.
 	 */
-	releaseRepo?(id: string): Promise<{ released: boolean; kept: "in_use" | "on_board" | null; message: string | null }>;
+	releaseRepo?(id: string): Promise<{ released: boolean; kept: "in_use" | "on_canvas" | null; message: string | null }>;
 	/** Creates a new repository on GitHub and mounts it. Absent when that is not possible. */
 	createRepo?(name: string, options?: MountOptions): Promise<MountedRepoInfo>;
 	/**

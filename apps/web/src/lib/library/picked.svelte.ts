@@ -1,5 +1,5 @@
 /**
- * What is ticked on a board: the work composer reads it as chips of its own while the board is on screen. Ticking is separate from opening (a row's name opens
+ * What is ticked on a library: the work composer reads it as chips of its own while the library is on screen. Ticking is separate from opening (a row's name opens
  * it; its box ticks it), so a file can be looked at without it reaching the agent.
  *
  * - A doc row's box picks the **whole doc**: its text and every block placed in it.

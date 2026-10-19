@@ -1,6 +1,6 @@
 <script lang="ts">
 	/*
-	 * A file of the board (`board.shown`: opened from a doc, Uploads, a chat or a prototype's page) in the file dialog,
+	 * A file of the library (`library.shown`: opened from a doc, Uploads, a chat or a prototype's page) in the file dialog,
 	 * over the page it was opened on, which stays as it was: the file itself (`FilePreviewPane`), what it is, where it
 	 * is placed, and "Use it:" with the chat, the Start work composer and the doc that are open. "Add to this doc" places
 	 * it in the open doc.
@@ -11,19 +11,19 @@
 	import { fileTargets, fileUses, openNow } from "#lib/files/file-dialog.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { formatBytes, type BoardState } from "./board.svelte.ts";
+	import { formatBytes, type LibraryState } from "./library.svelte.ts";
 	import FilePreviewPane from "./FilePreviewPane.svelte";
 
 	interface Props {
 		session: WorkspaceSession;
-		board: BoardState;
+		library: LibraryState;
 		/** Places the block in the open doc; absent where no doc can take it. */
 		oninsert?: (blockId: string) => void;
 	}
 
-	let { session, board, oninsert }: Props = $props();
+	let { session, library, oninsert }: Props = $props();
 
-	const block = $derived(board.shown ? board.canvas.byId.get(board.shown) : undefined);
+	const block = $derived(library.shown ? library.canvas.byId.get(library.shown) : undefined);
 
 	const KIND: Partial<Record<Block["type"], string>> = { image: "Image", note: "Note", link: "Link", code: "Code", prototype: "Prototype", spec: "Spec" };
 	const kindOf = (b: Block): string => (b.type === "file" ? ((b.title || b.file).split(".").pop() ?? "File").toUpperCase() : (KIND[b.type] ?? "Block"));
@@ -33,33 +33,33 @@
 
 {#if block}
 	{@const path = pathOf(block)}
-	{@const name = board.titleOf(block)}
+	{@const name = library.titleOf(block)}
 	{@const kind = kindOf(block)}
 	{@const by = block.byId === session.user.id ? "you" : (block.by ?? "someone")}
-	{@const placed = board.placedIn(block.id)}
+	{@const placed = library.placedIn(block.id)}
 	{@const targets = fileTargets(session)}
 	{@const refs = placed.map((doc): FileReference => ({ id: doc.id, label: doc.title || "Untitled", icon: "file-text" }))}
-	{@const folder = block.filed === false ? "Uploads" : (block.folder ?? board.groups.find((g) => g.blocks.some((b) => b.id === block.id))?.label ?? "")}
+	{@const folder = block.filed === false ? "Uploads" : (block.folder ?? library.groups.find((g) => g.blocks.some((b) => b.id === block.id))?.label ?? "")}
 	<FileDialog
 		{name}
-		location={path ? `~/workspace/${path.slice(0, Math.max(0, path.lastIndexOf("/")))}`.replace(/\/$/, "") : board.host.boardName()}
+		location={path ? `~/workspace/${path.slice(0, Math.max(0, path.lastIndexOf("/")))}`.replace(/\/$/, "") : library.host.homeName()}
 		kind={[kind, block.type === "file" ? formatBytes(block.size) : ""].filter(Boolean).join(" · ")}
 		mode="preview"
-		onclose={() => board.closeFile()}
-		facts={{ where: [`${board.host.boardName()} board`, folder].filter(Boolean).join(" · "), edited: `${block.filed === false ? "uploaded" : "added"} by ${by}${block.createdAt ? `, ${relativeTime(block.createdAt)}` : ""}`, refs, openNow: openNow(targets) }}
-		uses={fileUses(targets, { chat: !!path, composer: true, doc: !!oninsert && !board.readOnly })}
+		onclose={() => library.closeFile()}
+		facts={{ where: [`${library.host.homeName()} library`, folder].filter(Boolean).join(" · "), edited: `${block.filed === false ? "uploaded" : "added"} by ${by}${block.createdAt ? `, ${relativeTime(block.createdAt)}` : ""}`, refs, openNow: openNow(targets) }}
+		uses={fileUses(targets, { chat: !!path, composer: true, doc: !!oninsert && !library.readOnly })}
 		onuse={(id) => {
 			if (id === "doc") return oninsert?.(block.id);
 			if (id === "chat" && path) targets.chat?.controller.addPaths([{ name, path }]);
 			else if (id === "composer") {
 				if (path) session.work?.mentionFile(path);
-				else session.work?.add({ kind: "block", id: block.id, label: name, boardId: board.host.boardId(), blockType: block.type });
+				else session.work?.add({ kind: "block", id: block.id, label: name, sheetId: library.host.homeId(), blockType: block.type });
 			}
 			session.toast(`Attached ${name} to ${id === "chat" ? `the chat “${targets.chat?.name ?? ""}”` : "the composer"}.`);
 		}}
 		oncopy={path ? () => void session.files.copyPath({ scope: "workspace" }, path) : undefined}
 		download={path && (block.type === "image" || block.type === "file") ? { href: downloadUrl(session.fileUrl(path)), name } : undefined}
 	>
-		<FilePreviewPane {board} {block} fileUrl={(file) => session.fileUrl(file)} kindLabel={kind} />
+		<FilePreviewPane {library} {block} fileUrl={(file) => session.fileUrl(file)} kindLabel={kind} />
 	</FileDialog>
 {/if}

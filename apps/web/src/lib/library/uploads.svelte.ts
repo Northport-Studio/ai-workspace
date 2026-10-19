@@ -1,5 +1,5 @@
 /**
- * A board's Uploads: everything people uploaded, pasted or dropped (and what came in with a message), newest first,
+ * A library's Uploads: everything people uploaded, pasted or dropped (and what came in with a message), newest first,
  * grouped by day. Nothing is filed for anyone: a row is moved to a folder, to its kind's group or into a doc, and
  * stays listed (dimmed, saying where it went) until "Not moved yet" hides it. Moving keeps a block's id, so every doc
  * and chat that uses it keeps working.
@@ -8,7 +8,7 @@ import { type Block, fileGroupOf, FILE_GROUP_LABELS, folderCounts, type FileGrou
 import type { IconName, MoveToOption, UploadRow } from "@yard/shared/ui";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
-import { blockIcon, formatBytes, type BoardState } from "./board.svelte.ts";
+import { blockIcon, formatBytes, type LibraryState } from "./library.svelte.ts";
 import type { DocChatsState } from "./doc-chats.svelte.ts";
 
 /** What a block is, for the kind filter. */
@@ -47,17 +47,17 @@ export class UploadsState {
 
 	constructor(
 		readonly session: WorkspaceSession,
-		readonly board: BoardState,
+		readonly library: LibraryState,
 		readonly chats: DocChatsState,
 	) {}
 
 	get uploads(): Block[] {
-		return this.board.canvas.blocks.filter((b) => !b.archived && isUpload(b)).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+		return this.library.canvas.blocks.filter((b) => !b.archived && isUpload(b)).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 	}
 
 	cameFrom(block: Block): string {
 		const from = block.cameFrom;
-		const doc = from?.docId ? this.board.docs.find((d) => d.id === from.docId)?.title || "a doc" : null;
+		const doc = from?.docId ? this.library.docs.find((d) => d.id === from.docId)?.title || "a doc" : null;
 		switch (from?.via) {
 			case "composer": {
 				const doing = from.mode === "work" ? "working" : from.mode === "prototype" ? "prototyping" : from.mode === "spec" ? "writing a spec" : from.mode === "refine" ? "refining" : "asking";
@@ -72,7 +72,7 @@ export class UploadsState {
 			case "agent":
 				return "The agent";
 			default:
-				return "Added to the board";
+				return "Added to the library";
 		}
 	}
 
@@ -83,8 +83,8 @@ export class UploadsState {
 			const chat = this.session.chatTabs.chats.find((c) => c.id === chatId);
 			uses.push(`Chat · ${chat?.title || "a chat"}`);
 		}
-		for (const doc of this.board.placedIn(block.id)) uses.push(`Doc · ${doc.title || "Untitled"}`);
-		for (const project of this.board.canvas.projectsOf(block.id)) uses.push(`Project · ${project.title}`);
+		for (const doc of this.library.placedIn(block.id)) uses.push(`Doc · ${doc.title || "Untitled"}`);
+		for (const project of this.library.canvas.projectsOf(block.id)) uses.push(`Project · ${project.title}`);
 		return uses.length ? uses.join(", ") : "Not used yet";
 	}
 
@@ -97,7 +97,7 @@ export class UploadsState {
 	}
 
 	row(block: Block): UploadRow {
-		const name = this.board.titleOf(block);
+		const name = this.library.titleOf(block);
 		const ext = extOf(name) || (block.type === "note" ? "MD" : block.type === "link" ? "URL" : "");
 		const size = block.type === "file" ? formatBytes(block.size) : "";
 		const transcript = block.type === "note" && /^Transcript of /.test(name);
@@ -142,7 +142,7 @@ export class UploadsState {
 	// ── Delete ─────────────────────────────────────────────────────────────
 
 	askDelete(ids: string[]): void {
-		if (this.board.readOnly || !ids.length) return;
+		if (this.library.readOnly || !ids.length) return;
 		this.moving = null;
 		this.deleting = ids;
 	}
@@ -151,17 +151,17 @@ export class UploadsState {
 	get deleteSummary(): { title: string; used: string[] } | null {
 		const ids = this.deleting;
 		if (!ids) return null;
-		const blocks = ids.flatMap((id) => this.board.canvas.byId.get(id) ?? []);
+		const blocks = ids.flatMap((id) => this.library.canvas.byId.get(id) ?? []);
 		const used = blocks.map((b) => this.usedIn(b)).filter((u) => u !== "Not used yet");
-		return { title: blocks.length === 1 ? this.board.titleOf(blocks[0]!) : `${blocks.length} files`, used };
+		return { title: blocks.length === 1 ? this.library.titleOf(blocks[0]!) : `${blocks.length} files`, used };
 	}
 
 	/** Deletes the rows' blocks: one undo step, and the toast's Undo brings them back. */
 	confirmDelete(): void {
 		const ids = this.deleting;
 		this.deleting = null;
-		if (!ids || this.board.readOnly) return;
-		const canvas = this.board.canvas;
+		if (!ids || this.library.readOnly) return;
+		const canvas = this.library.canvas;
 		canvas.deleteBlocks(ids);
 		this.selected = new Set([...this.selected].filter((id) => !ids.includes(id)));
 		this.session.toast(`Deleted ${ids.length === 1 ? "1 file" : `${ids.length} files`}.`, "default", { label: "Undo", run: () => canvas.undo() });
@@ -185,16 +185,16 @@ export class UploadsState {
 	get moveOptions(): { suggested: MoveToOption[]; folders: MoveToOption[]; docs: MoveToOption[] } {
 		const moving = this.moving;
 		if (!moving) return { suggested: [], folders: [], docs: [] };
-		const blocks = moving.ids.flatMap((id) => this.board.canvas.byId.get(id) ?? []);
-		const library = this.board.canvas.blocks.filter((b) => !b.archived && b.filed !== false);
+		const blocks = moving.ids.flatMap((id) => this.library.canvas.byId.get(id) ?? []);
+		const filed = this.library.canvas.blocks.filter((b) => !b.archived && b.filed !== false);
 		const q = this.moveQuery.trim().toLowerCase();
 		const match = (label: string) => !q || label.toLowerCase().includes(q);
 		const suggested: MoveToOption[] = [];
 		// Where files like these already are: the folder holding most blocks of the same kind and extension.
 		const first = blocks[0];
 		if (first) {
-			const ext = extOf(this.board.titleOf(first));
-			const like = library.filter((b) => b.folder && b.type === first.type && (!ext || extOf(this.board.titleOf(b)) === ext));
+			const ext = extOf(this.library.titleOf(first));
+			const like = filed.filter((b) => b.folder && b.type === first.type && (!ext || extOf(this.library.titleOf(b)) === ext));
 			const byFolder = new Map<string, number>();
 			for (const b of like) byFolder.set(b.folder!, (byFolder.get(b.folder!) ?? 0) + 1);
 			const best = [...byFolder.entries()].sort((a, b) => b[1] - a[1])[0];
@@ -202,8 +202,8 @@ export class UploadsState {
 			const group = this.#kindGroup(first);
 			if (group && group !== "uploads") suggested.push({ id: `group:${group}`, icon: blockIcon(first), label: FILE_GROUP_LABELS[group], note: `for the ${first.type === "image" ? "picture" : first.type === "note" ? "note" : first.type === "link" ? "link" : "file"}` });
 		}
-		const counts = folderCounts(library);
-		const groups = this.board.groups.filter((g) => !["uploads", "research", "projects", "repos", "prototypes", "specs", "monitors", "stats"].includes(g.id));
+		const counts = folderCounts(filed);
+		const groups = this.library.groups.filter((g) => !["uploads", "research", "projects", "repos", "prototypes", "specs", "monitors", "stats"].includes(g.id));
 		const folders: MoveToOption[] = [
 			...groups.map((g) => ({ id: `group:${g.id}`, icon: (g.id === "images" ? "image" : g.id === "notes" ? "note" : g.id === "links" ? "link" : g.id === "code" ? "code" : "file") as IconName, label: g.label, note: String(g.count) })),
 			...counts
@@ -214,7 +214,7 @@ export class UploadsState {
 				}),
 			...(q ? counts.filter((c) => c.folder.includes("/")).map((c) => ({ id: `folder:${c.folder}`, icon: "folder" as IconName, label: c.folder.split("/").join(" › "), note: String(c.count) })) : []),
 		];
-		const docs: MoveToOption[] = this.board.docs.map((d) => ({ id: `doc:${d.id}`, icon: "file-text" as IconName, label: d.title || "Untitled", note: "place in it" }));
+		const docs: MoveToOption[] = this.library.docs.map((d) => ({ id: `doc:${d.id}`, icon: "file-text" as IconName, label: d.title || "Untitled", note: "place in it" }));
 		return { suggested: suggested.filter((o) => match(o.label)), folders: folders.filter((o) => match(o.label)), docs: q ? docs.filter((o) => match(o.label)) : [] };
 	}
 
@@ -225,24 +225,24 @@ export class UploadsState {
 		const ids = moving.ids;
 		const [kind, ...rest] = optionId.split(":");
 		const target = rest.join(":");
-		if (kind === "folder") this.board.file(ids, target);
-		else if (kind === "group") this.board.file(ids, null);
+		if (kind === "folder") this.library.file(ids, target);
+		else if (kind === "group") this.library.file(ids, null);
 		else if (kind === "doc") {
-			this.board.file(ids, null);
-			this.board.place(ids, "end", target);
+			this.library.file(ids, null);
+			this.library.place(ids, "end", target);
 		}
-		const where = kind === "folder" ? target.split("/").join(" › ") : kind === "group" ? (FILE_GROUP_LABELS[target as FileGroupId] ?? target) : (this.board.docs.find((d) => d.id === target)?.title ?? "the doc");
+		const where = kind === "folder" ? target.split("/").join(" › ") : kind === "group" ? (FILE_GROUP_LABELS[target as FileGroupId] ?? target) : (this.library.docs.find((d) => d.id === target)?.title ?? "the doc");
 		this.session.toast(`Moved ${ids.length === 1 ? "1 file" : `${ids.length} files`} to ${where}. Every doc and chat that uses ${ids.length === 1 ? "it" : "them"} keeps working.`);
 		this.moving = null;
 		this.selected = new Set([...this.selected].filter((id) => !ids.includes(id)));
 	}
 
 	/**
-	 * "New folder…": named, made by moving the rows into it. Lowercase with dashes, as the board's rules say; a folder
+	 * "New folder…": named, made by moving the rows into it. Lowercase with dashes, as the library's rules say; a folder
 	 * that exists by another case is that folder (Research stays Research).
 	 */
 	makeFolder(): void {
-		const existing = folderCounts(this.board.canvas.blocks).map((c) => c.folder);
+		const existing = folderCounts(this.library.canvas.blocks).map((c) => c.folder);
 		let path = "";
 		for (const raw of this.newFolder.trim().split("/")) {
 			const part = raw

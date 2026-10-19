@@ -1,15 +1,15 @@
 /**
- * Starting work: the one draft of a workspace, behind every work composer (the dock ⌘J opens, Home's, the board's
+ * Starting work: the one draft of a workspace, behind every work composer (the dock ⌘J opens, Home's, a canvas's
  * bar, a doc's and a prototype's page). Made once by the workspace layout, so what is written survives moving
  * around the workspace.
  *
  * - **What it starts** is its mode: Ask answers in a chat, Work makes a project (with `specFirst`, one that writes
  *   its spec before any code), Prototype makes a prototype, Investigate opens an investigation, and Refine makes an
  *   open prototype's next round.
- * - **What it reads** is the chips: docs, prototypes, projects, research, blocks, the board, a monitor, files and
+ * - **What it reads** is the chips: docs, prototypes, projects, research, blocks, a canvas, a monitor, files and
  *   repositories, added with `+`, `@`, a drop or a page's "Add this doc". Nothing is added by itself but the pinned
- *   blocks of the target board (chips, all in until unselected). A page's own "Start work" adds that page's item;
- *   the dock never offers the doc on screen. The board's bar also reads the canvas selection, as chips of its own.
+ *   blocks the page on screen reads (chips, all in until unselected). A page's own "Start work" adds that page's item;
+ *   the dock never offers the doc on screen. A canvas's bar also reads the canvas selection, as chips of its own.
  * - **Feedback** a draft was started from (the inbox's "Prototype", "Write spec" and "Start work") is a chip of its own: the project
  *   or prototype it makes is listed on those entries. Removing the chip unties them.
  * - **Where** a project, prototype or investigation goes is the workspace: nothing is picked. A prototype is never made
@@ -85,20 +85,20 @@ export interface WorkSend {
 }
 
 /**
- * The page on screen, as the draft needs it: a board's doc, its overview or a prototype's page. Each part is optional:
+ * The page on screen, as the draft needs it: a doc, a canvas or a prototype's page. Each part is optional:
  * what a page leaves out is done the workspace's way.
  */
 export interface WorkPlace {
-	/** The board on screen: the default target. */
-	boardId: string;
+	/** The document that keeps the docs on screen: null for the workspace's own (and on a canvas), else a restricted one kept apart. */
+	homeId: string | null;
 	/** The doc on screen: its own "Start work" adds it (`addDoc`). */
 	doc?: { id: string; title: string; repos: () => WorkRef[] } | null;
-	/** What a doc says, sent with a project's instructions (a project cannot open the board's doc). */
+	/** What a doc says, sent with a project's instructions (a project cannot open the workspace's doc). */
 	docText?: (docId: string) => string;
-	/** The canvas selection (the board's bar): chips that come and go with it. */
+	/** The canvas selection (the canvas's bar): chips that come and go with it. */
 	selection?: () => WorkRef[];
 	deselect?: (id: string) => void;
-	/** `@` offers these besides the files: the board's docs and blocks. */
+	/** `@` offers these besides the files: the docs and the library's blocks. */
 	mentions?: () => (ComposerRef & { ref: WorkRef })[];
 	/** Ask in the page's chat column. */
 	ask?: (send: WorkSend) => Promise<boolean>;
@@ -160,7 +160,7 @@ export class WorkDraft {
 	inline = $state.raw<HTMLTextAreaElement[]>([]);
 	/** The dock's text box, to focus it again. */
 	field: HTMLTextAreaElement | null = null;
-	/** "+" or "A board" in Attach: the context picker is open. */
+	/** "+" or "Blocks" in Attach: the context picker is open. */
 	picking = $state(false);
 	/** "A repository" in Attach: the menu of repositories hangs from this. */
 	repoMenu = $state<HTMLElement | null>(null);
@@ -327,18 +327,18 @@ export class WorkDraft {
 	addDoc(): void {
 		const doc = this.place?.doc;
 		if (!doc) return;
-		this.add({ kind: "doc", id: doc.id, label: doc.title || "Untitled", boardId: this.place!.boardId });
+		this.add({ kind: "doc", id: doc.id, label: doc.title || "Untitled" });
 		for (const repo of doc.repos()) this.add(repo);
 	}
 
-	/** The pinned blocks of the target board that are still selected: chips of their own, all in unless unselected. */
+	/** The pinned blocks a request from here reads that are still selected: chips of their own, all in unless unselected. */
 	get pins(): { id: string; label: string }[] {
 		const out = new Set(this.excludedPins);
-		return this.session.pinnedIndex.entriesOn(this.target ?? undefined).filter(({ block }) => !out.has(block.id)).map(({ block, title }) => ({ id: block.id, label: title }));
+		return this.session.pinnedIndex.entriesFor(this.#sheetId).filter(({ block }) => !out.has(block.id)).map(({ block, title }) => ({ id: block.id, label: title }));
 	}
 
 	/**
-	 * The canvas selection, as refs that are not chips already. Only the board's own bar (a composer on the page) reads
+	 * The canvas selection, as refs that are not chips already. Only the page's own bar (a composer on the page) reads
 	 * it: the dock opened from the nav or ⌘J attaches nothing the page has.
 	 */
 	get #selected(): WorkRef[] {
@@ -496,13 +496,11 @@ export class WorkDraft {
 	// ── Where it goes ────────────────────────────────────────────────────
 
 	/**
-	 * Where what is made is kept: the workspace. There is no board to pick; inside, a doc's own store (when one is on
-	 * screen and may be edited) else the workspace's first one.
+	 * The document a request from here starts from (its pins, its blocks): the one on screen while the draft lends a
+	 * page (a canvas, or a restricted document of docs), else the workspace's own (null).
 	 */
-	get target(): string | null {
-		const editable = (this.session.sheets?.boards ?? []).filter((board) => board.role !== "viewer");
-		const wanted = this.place?.boardId ?? this.session.sheets?.boardOf(this.session.sheetId)?.id ?? null;
-		return editable.find((board) => board.id === wanted)?.id ?? editable[0]?.id ?? null;
+	get #sheetId(): string | null {
+		return this.place ? this.session.sheetId : null;
 	}
 
 	get modes(): WorkMode[] {
@@ -625,7 +623,7 @@ export class WorkDraft {
 				// A prototype is made in the prototype library, never on a canvas: a doc's page makes it in its own library
 				// and places it in the doc; anywhere else the Prototypes page makes it and lists it (from feedback, it lists
 				// it on the entries too).
-				if (place?.prototype && place.boardId === this.target && !this.feedback) return place.prototype(message);
+				if (place?.prototype && !this.feedback) return place.prototype(message);
 				this.session.prototypeRequest = { what: this.#withNames(message.text), links: message.blocks.map((block) => block.blockId), ...(this.feedback ? { feedbackEntryIds: this.feedback.ids } : {}) };
 				await goto(`${this.#base}/prototypes`);
 				return true;
@@ -640,9 +638,9 @@ export class WorkDraft {
 		return `/${this.session.orgSlug}/w/${this.session.slug}`;
 	}
 
-	/** What the chips name that a request cannot carry as ids (projects, research, monitors, a board), said in its words. */
+	/** What the chips name that a request cannot carry as ids (projects, research, monitors, a canvas), said in its words. */
 	#withNames(text: string): string {
-		const named = this.context.filter((ref) => ["project", "research", "canvas", "monitor", "board", "chat"].includes(ref.kind));
+		const named = this.context.filter((ref) => ["project", "research", "canvas", "monitor", "chat"].includes(ref.kind));
 		return named.length ? `${text}\n\nContext: ${named.map((ref) => `${ref.kind} "${ref.label}"`).join(", ")}` : text;
 	}
 
@@ -656,15 +654,14 @@ export class WorkDraft {
 				return body ? `## From the doc "${ref?.label || "Untitled"}"\n\n${body}` : "";
 			})
 			.filter(Boolean);
-		// A project is not made on a board: everything in the context is linked to it. The board on screen only gives
-		// the tab whose pins and selected blocks come along, and the doc it keeps as its source when that is a chip of it.
-		const boardId = this.place?.boardId ?? null;
-		const sheetId = boardId ? (session.sheets?.tabsOf(boardId)[0]?.id ?? null) : null;
-		const sourceDoc = sheetId ? this.context.find((ref) => ref.kind === "doc" && (ref.boardId ?? boardId) === boardId) : undefined;
+		// Everything in the context is linked to the project. The page on screen only gives the document whose pins and
+		// selected blocks come along, and the doc on screen is kept as its source when it is a chip.
+		const sheetId = this.#sheetId;
+		const sourceDoc = this.place?.doc ? this.context.find((ref) => ref.kind === "doc" && ref.id === this.place!.doc!.id) : undefined;
 		const linkedItems = this.context.flatMap((ref): NonNullable<CreateContainerInput["linkedItems"]> => {
 			const kind = ref.kind === "file" ? "file" : ref.kind === "doc" || ref.kind === "prototype" || ref.kind === "project" || ref.kind === "research" ? ref.kind : null;
 			if (!kind) return [];
-			return [{ kind, id: kind === "file" ? (ref.path ?? ref.id) : ref.id, label: ref.label.slice(0, 200), ...(ref.boardId ? { boardId: ref.boardId } : {}) }];
+			return [{ kind, id: kind === "file" ? (ref.path ?? ref.id) : ref.id, label: ref.label.slice(0, 200) }];
 		});
 		const body: CreateContainerInput = {
 			instructions: [this.#withNames(message.text || "Work from the context."), ...docs].join("\n\n").slice(0, 60_000),
@@ -704,12 +701,12 @@ export class WorkDraft {
 		const made = await unwrap(
 			api.POST("/v1/workspaces/{ws}/investigations", {
 				params: { path: { ws: session.workspace!.id } },
-				body: { question: this.#withNames(message.text), blocks: message.blocks, excludedPins: this.excludedPins, repos: this.#repos.map((repo) => ({ repoId: repo.repoId, mode: "readonly" as const })), attachments: message.attachments, ...(this.target ? { boardId: this.target } : {}), ...(this.agent.body as object) },
+				body: { question: this.#withNames(message.text), blocks: message.blocks, excludedPins: this.excludedPins, repos: this.#repos.map((repo) => ({ repoId: repo.repoId, mode: "readonly" as const })), attachments: message.attachments, ...(this.agent.body as object) },
 			}),
 		);
 		await session.sheets?.load();
 		// Its doc opens (one answered on a tab, by an older API, opens the tab).
-		await goto(investigationHref(this.#base, { sheetId: made.sheetId, boardId: made.boardId, docId: made.docId ?? null }, session.sheets));
+		await goto(investigationHref(this.#base, { sheetId: made.sheetId, docId: made.docId ?? null }, session.sheets));
 		return true;
 	}
 }
@@ -724,7 +721,6 @@ const REF_ICON: Record<WorkRef["kind"], ComposerChip["icon"]> = {
 	research: "search",
 	canvas: "grid",
 	block: "note",
-	board: "board",
 	monitor: "activity",
 	file: "paperclip",
 	repo: "branch",

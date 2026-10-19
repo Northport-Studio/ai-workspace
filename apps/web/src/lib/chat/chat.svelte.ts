@@ -50,7 +50,7 @@ export interface AgentChoice {
 }
 
 /** What `submit` sends with besides the composer's own: the agent, and the board's doc the message was written on. */
-export type SubmitChoice = AgentChoice & Pick<SendOptions, "boardId" | "docId">;
+export type SubmitChoice = AgentChoice & Pick<SendOptions, "docId">;
 
 export interface SendOptions extends AgentChoice {
 	contextBlockIds?: string[];
@@ -60,14 +60,12 @@ export interface SendOptions extends AgentChoice {
 	blocks?: { sheetId: string | null; blockId: string }[];
 	/** Paths of uploaded files. */
 	attachments?: string[];
-	/** The board tab the message is about, when it is not the open one ("Draft monitors" puts its drafts on a chosen tab). */
+	/** The document the message is about, when it is not the open one ("Draft monitors" puts its drafts in a chosen one). */
 	sheetId?: string | null;
-	/** Monitors given as context without a board block ("Ask the agent to check"): their own ids. */
+	/** Monitors given as context without a block ("Ask the agent to check"): their own ids. */
 	monitorIds?: string[];
 	/** "Draft monitors": the API writes the one sentence the chat shows from these, and gives the agent the drafting instructions with the turn. */
 	draftMonitors?: { repos: string[]; kinds: ("flow" | "cron" | "environment")[]; note?: string };
-	/** A board's doc the message was written in: a chat with no doc yet is kept with it. */
-	boardId?: string;
 	docId?: string;
 	/** Docs of the board given as context, whole or by section (the composer's ticks). */
 	contextCanvases?: { sheetId: string }[];
@@ -603,7 +601,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], ...(options.excludedPins?.length && !this.containerId ? { excludedPins: options.excludedPins } : {}), sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(this.host.location?.() && !this.containerId ? { location: this.host.location()! } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.boardId ? { boardId: options.boardId } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.contextCanvases?.length ? { contextCanvases: options.contextCanvases } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), ...(this.containerId && this.host.reviewChanges?.().length ? { reviewChanges: this.host.reviewChanges() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], ...(options.excludedPins?.length && !this.containerId ? { excludedPins: options.excludedPins } : {}), sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(this.host.location?.() && !this.containerId ? { location: this.host.location()! } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.contextCanvases?.length ? { contextCanvases: options.contextCanvases } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), ...(this.containerId && this.host.reviewChanges?.().length ? { reviewChanges: this.host.reviewChanges() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
@@ -1571,7 +1569,6 @@ function summaryOf(chat: ChatDto): ChatSummaryDto {
 		containerId: chat.containerId,
 		owner: chat.owner,
 		forkedFrom: chat.forkedFrom,
-		boardId: chat.boardId,
 		docId: chat.docId,
 		scope: chat.scope,
 		scopeId: chat.scopeId,

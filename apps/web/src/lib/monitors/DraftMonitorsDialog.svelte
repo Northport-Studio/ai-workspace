@@ -10,7 +10,6 @@
 	import { goto } from "$app/navigation";
 	import { Button, DialogBody, DialogFooter, DialogHeader, DraftMonitorsForm, Modal, type DraftKind } from "@yard/shared/ui";
 	import { api, unwrap } from "#lib/api.ts";
-	import { tabName } from "#lib/state/sheets.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { kindCounts } from "./draft-text.ts";
 	import { monitorsOf } from "./store.svelte.ts";
@@ -44,13 +43,13 @@
 	]);
 	const listed = $derived(repos.map((repo) => ({ ...repo, has: kindCounts(existing.filter((m) => m.sources.some((source) => source.repoId === repo.id))) })));
 
-	// The tabs this person may change, as "Dev, tab Monitors".
+	// The documents this person may change: the workspace's own ("Docs") and its canvases.
 	const tabs = $derived(
 		(session.sheets?.items ?? [])
-			.filter((sheet) => sheet.role !== "viewer")
-			.map((sheet) => ({ value: sheet.id ?? FIRST, label: `${session.sheets?.boardOf(sheet.id)?.name ?? "Board"}, tab ${tabName(sheet)}` })),
+			.filter((sheet) => sheet.role !== "viewer" && (sheet.id === null || sheet.kind === "canvas"))
+			.map((sheet) => ({ value: sheet.id ?? FIRST, label: sheet.id ? sheet.name : "Docs" })),
 	);
-	// The tab asked for, else the open one on a board, else the first tab of the first board.
+	// The one asked for, else the canvas on screen, else the workspace's own.
 	const wanted = untrack(() => (request.sheetId !== undefined ? request.sheetId : session.view === "canvas" ? session.sheetId : null));
 	let tab = $state(wanted ?? FIRST);
 	$effect(() => {

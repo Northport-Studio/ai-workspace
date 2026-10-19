@@ -1,6 +1,6 @@
 <script lang="ts">
 	/*
-	 * A doc of a board: its header (the board's name over the doc's, saved, its repositories, "Add reference", "Chat N"
+	 * A doc of a library: its header (the library's name over the doc's, saved, its repositories, "Add reference", "Chat N"
 	 * while the chat column is hidden, who is here), the work started from it, its title (or, untitled, the names it
 	 * suggests), and its page, which grows downwards. "Start work" floats over the bottom of the column; the page leaves room under its last line
 	 * for it, so nothing written is ever behind it.
@@ -10,13 +10,13 @@
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { pageFragment } from "@yard/shared/canvas";
-	import type { BoardState } from "./board.svelte.ts";
+	import type { LibraryState } from "./library.svelte.ts";
 	import type { DocPageState } from "./doc-page.svelte.ts";
 
 	interface Props {
-		board: BoardState;
+		library: LibraryState;
 		docState: DocPageState;
-		/** Who has the board open, for the avatars. */
+		/** Who has the library open, for the avatars. */
 		people: { id: string; name: string }[];
 		/** "Saved", "Saving…", "Offline". */
 		saved: string;
@@ -24,7 +24,7 @@
 		start?: Snippet;
 		/** "Start work" in the header: the work composer opens with this doc as a chip. */
 		onstartwork?: () => void;
-		/** What is ticked on the board: "N picked · Clear" in the bar. */
+		/** What is ticked on the library: "N picked · Clear" in the bar. */
 		picked?: { count: number; onclear: () => void };
 		/** A phone: a shorter bar (the breadcrumb, the chats, ⋯), narrower margins. */
 		phone?: boolean;
@@ -42,10 +42,10 @@
 		band?: Snippet;
 	}
 
-	let { board, docState, people, saved, start, onstartwork, picked, phone = false, chats, repos, chatHidden = null, linked = [], onaccess, band }: Props = $props();
+	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, repos, chatHidden = null, linked = [], onaccess, band }: Props = $props();
 
-	const meta = $derived(board.current);
-	const canvas = $derived(board.canvas);
+	const meta = $derived(library.current);
+	const canvas = $derived(library.canvas);
 	const untitled = $derived(!!meta && meta.naming !== "named");
 	let titleInput = $state<HTMLInputElement>();
 	let draftTitle = $state<string | null>(null);
@@ -59,17 +59,17 @@
 
 	/** Minutes until the first suggestion is taken. */
 	const autoIn = $derived(meta?.autoNameAt ? Math.min(5, Math.max(0, Math.ceil((Date.parse(meta.autoNameAt) - now) / 60_000))) : 5);
-	const placed = $derived(meta ? board.placed(meta.id) : []);
+	const placed = $derived(meta ? library.placed(meta.id) : []);
 	const sections = $derived.by(() => {
 		if (!meta) return 0;
-		void board.revision;
+		void library.revision;
 		const page = pageFragment(canvas.doc, meta.id);
 		const nodes = page.toArray().map((node) => ("nodeName" in node ? (node as { nodeName: string }).nodeName : ""));
 		const headings = nodes.filter((name) => name === "heading").length;
 		// What stands before the first heading is a section of its own.
 		return Math.max(1, headings + (nodes.length && nodes[0] !== "heading" ? 1 : 0));
 	});
-	const whole = $derived(!!meta && board.picked.isDoc(meta.id));
+	const whole = $derived(!!meta && library.picked.isDoc(meta.id));
 	const authors = $derived.by(() => {
 		const names = [...new Set(people.map((p) => p.name.split(" ")[0]!))];
 		if (names.length <= 1) return "you";
@@ -81,7 +81,7 @@
 
 	/** A click in the empty space under the text (but inside the column) starts a line there to write in. */
 	function writeBelow(event: MouseEvent) {
-		if (board.readOnly || event.button !== 0 || !editorBox) return;
+		if (library.readOnly || event.button !== 0 || !editorBox) return;
 		const below = event.target instanceof HTMLElement && (event.target.hasAttribute("data-doc-body") || !!event.target.closest("[data-doc-below]"));
 		if (!below) return;
 		if (event.clientY <= editorBox.getBoundingClientRect().bottom) return;
@@ -93,7 +93,7 @@
 	function commitTitle() {
 		const value = draftTitle?.trim();
 		draftTitle = null;
-		if (meta && value && value !== meta.title) board.rename(meta.id, value);
+		if (meta && value && value !== meta.title) library.rename(meta.id, value);
 	}
 </script>
 
@@ -110,11 +110,11 @@
 			<span class="text-small font-medium text-accent-text" data-picked-count>{picked.count} picked</span>
 			<button type="button" class="mr-2 border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" data-picked-clear onclick={picked.onclear}>Clear</button>
 		{/if}
-		{#if onstartwork && !board.readOnly && meta}
+		{#if onstartwork && !library.readOnly && meta}
 			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border-none bg-accent px-3 text-small font-medium text-accent-contrast hover:bg-accent-hover" data-doc-start-work data-start-work onclick={onstartwork}><Icon name="play" size={14} />{phone ? "" : "Start work"}</button>
 		{/if}
-		{#if repos && !phone}<RepoSelect repos={repos.list} ontoggle={repos.ontoggle} onconnect={repos.onconnect} disabled={board.readOnly} />{/if}
-		{#if !phone && !board.readOnly && meta}
+		{#if repos && !phone}<RepoSelect repos={repos.list} ontoggle={repos.ontoggle} onconnect={repos.onconnect} disabled={library.readOnly} />{/if}
+		{#if !phone && !library.readOnly && meta}
 			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" data-doc-add-reference onclick={() => pageEditor?.slashAtEnd()}><Icon name="link" size={14} />Add reference</button>
 		{/if}
 		{#if chatHidden && !phone}
@@ -134,8 +134,8 @@
 
 	<div class="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-doc-scroll>
 		{#if !meta}
-			<div class="grid h-full place-items-center p-6 text-small text-fg-muted" data-doc-state={board.migrating ? "migrating" : "loading"}>
-				<span class="flex items-center gap-2"><Spinner size={14} />{board.migrating ? "Moving this board's tabs into docs…" : "Opening the doc…"}</span>
+			<div class="grid h-full place-items-center p-6 text-small text-fg-muted" data-doc-state={library.migrating ? "migrating" : "loading"}>
+				<span class="flex items-center gap-2"><Spinner size={14} />{library.migrating ? "Moving this library's tabs into docs…" : "Opening the doc…"}</span>
 			</div>
 		{:else}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the keyboard reaches the end of the text from inside it) -->
@@ -147,7 +147,7 @@
 						value={draftTitle ?? (untitled ? "" : meta.title)}
 						placeholder="Untitled"
 						aria-label="Title"
-						readonly={board.readOnly}
+						readonly={library.readOnly}
 						data-doc-title
 						oninput={(event) => (draftTitle = (event.currentTarget as HTMLInputElement).value)}
 						onblur={commitTitle}
@@ -159,13 +159,13 @@
 							}
 						}}
 					/>
-					{#if untitled && !board.readOnly}
+					{#if untitled && !library.readOnly}
 						<div class="flex flex-wrap items-center gap-1.5 pt-1 text-small text-fg-muted" data-doc-naming>
 							<button type="button" class="inline-flex items-center gap-1 border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg" onclick={() => titleInput?.focus()}><Icon name="pencil" size={12} />Name it</button>
 							{#each meta.suggestions ?? [] as name, i (i)}
-								<button type="button" class={["inline-flex h-6 items-center rounded-control border px-2 text-small", i === 0 ? "border-accent-text bg-accent-subtle font-medium text-accent-text" : "border-line bg-surface text-fg hover:bg-surface-hover"]} data-doc-suggestion={i} onclick={() => board.rename(meta.id, name)}>{name}</button>
+								<button type="button" class={["inline-flex h-6 items-center rounded-control border px-2 text-small", i === 0 ? "border-accent-text bg-accent-subtle font-medium text-accent-text" : "border-line bg-surface text-fg hover:bg-surface-hover"]} data-doc-suggestion={i} onclick={() => library.rename(meta.id, name)}>{name}</button>
 							{/each}
-							<IconButton label="Other names" size={24} onclick={() => void board.suggest(meta.id)}><Icon name="refresh" size={12} /></IconButton>
+							<IconButton label="Other names" size={24} onclick={() => void library.suggest(meta.id)}><Icon name="refresh" size={12} /></IconButton>
 							{#if meta.suggestions?.length}<span title="If you don't pick one, the first is used after 5 minutes" data-doc-auto>· auto in {autoIn} min</span>{:else}<span>· names come as you write</span>{/if}
 						</div>
 					{/if}
@@ -174,8 +174,8 @@
 					</p>
 					{#if meta.archived}
 						<p class="m-0 mb-2 flex items-center gap-2 rounded-control bg-surface px-3 py-2 text-small text-fg-muted" data-doc-archived>
-							<Icon name="archive" size={14} class="flex-none" /><span class="flex-1">This doc is archived: it is listed under "Archived", not with the board's docs.</span>
-							{#if !board.readOnly}<button type="button" class="border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" onclick={() => board.archive(meta.id, false)}>Restore</button>{/if}
+							<Icon name="archive" size={14} class="flex-none" /><span class="flex-1">This doc is archived: it is listed under "Archived", not with the library's docs.</span>
+							{#if !library.readOnly}<button type="button" class="border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" onclick={() => library.archive(meta.id, false)}>Restore</button>{/if}
 						</p>
 					{/if}
 					{#if whole}
@@ -191,7 +191,7 @@
 							fragment={pageFragment(canvas.doc, meta.id)}
 							provider={canvas.provider}
 							user={canvas.user}
-							editable={!board.readOnly}
+							editable={!library.readOnly}
 							label={`Doc ${meta.title || "Untitled"}`}
 							placeholder="Write, or type / for a block"
 							page={docState.page}
@@ -202,10 +202,10 @@
 				{/key}
 				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<div
-					class={["min-h-24 flex-1", !board.readOnly && "cursor-text"]}
+					class={["min-h-24 flex-1", !library.readOnly && "cursor-text"]}
 					data-doc-below
 					ondragover={(event) => {
-						if (board.readOnly || !dragKinds(event.dataTransfer?.types).items) return;
+						if (library.readOnly || !dragKinds(event.dataTransfer?.types).items) return;
 						event.preventDefault();
 						if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
 					}}
@@ -226,14 +226,14 @@
 {#if menu && meta}
 	<Menu anchor={menu} placement="bottom-end" width={200} label="Doc" onclose={() => (menu = null)}>
 		<MenuItem onselect={() => ((menu = null), titleInput?.focus())}>Rename</MenuItem>
-		<MenuItem onselect={() => ((menu = null), board.picked.toggleDoc(meta.id))}>{board.picked.isDoc(meta.id) ? "Untick the whole doc" : "Tick the whole doc"}</MenuItem>
+		<MenuItem onselect={() => ((menu = null), library.picked.toggleDoc(meta.id))}>{library.picked.isDoc(meta.id) ? "Untick the whole doc" : "Tick the whole doc"}</MenuItem>
 		{#if onaccess}<MenuItem onselect={() => ((menu = null), onaccess())}>Access…</MenuItem>{/if}
-		{#if !board.readOnly}
+		{#if !library.readOnly}
 			<MenuItem onselect={() => ((menu = null), pageEditor?.collapseEmbeds(true))}>Collapse prototypes</MenuItem>
 			<MenuItem onselect={() => ((menu = null), pageEditor?.collapseEmbeds(false))}>Expand prototypes</MenuItem>
-			<MenuItem onselect={() => ((menu = null), board.archive(meta.id, !meta.archived))}>{meta.archived ? "Restore" : "Archive"}</MenuItem>
+			<MenuItem onselect={() => ((menu = null), library.archive(meta.id, !meta.archived))}>{meta.archived ? "Restore" : "Archive"}</MenuItem>
 			<MenuDivider />
-			<MenuItem tone="danger" onselect={() => ((menu = null), (board.deleting = meta))}>Delete…</MenuItem>
+			<MenuItem tone="danger" onselect={() => ((menu = null), (library.deleting = meta))}>Delete…</MenuItem>
 		{/if}
 	</Menu>
 {/if}

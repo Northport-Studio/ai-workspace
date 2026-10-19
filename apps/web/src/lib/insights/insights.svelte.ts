@@ -72,8 +72,6 @@ export function cardWidth(card: Pick<InsightCard, "viz" | "status" | "proposal">
 
 export class InsightsState {
 	stats = $state.raw<InsightCard[]>([]);
-	/** `stats-board`: these are the stats of the board named "Stats"; `all`: of every board. */
-	scope = $state<"stats-board" | "all">("all");
 	loaded = $state(false);
 	error = $state<string | null>(null);
 	sources = $state.raw<InsightSource[]>([]);
@@ -260,7 +258,6 @@ export class InsightsState {
 		try {
 			const found = await unwrap(api.GET("/v1/workspaces/{ws}/stats", { params: { path: { ws: this.host.workspaceId }, query: { place: "insights" } } }));
 			this.stats = found.stats;
-			this.scope = found.scope ?? "all";
 			this.error = null;
 		} catch (err) {
 			this.error = (err as Error).message || "The request failed.";

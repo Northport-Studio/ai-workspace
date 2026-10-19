@@ -146,7 +146,6 @@ describe.skipIf(!PG)("insights with stats", () => {
 			await alex.goto(insightsUrl());
 			const view = alex.locator("[data-view='insights']");
 			await view.locator("[data-insights-stats]").waitFor(T);
-			expect(await view.getAttribute("data-insights-scope")).toMatch(/^(all|stats-board)$/);
 			await until("both stats are cards", () => view.locator("[data-insight-stat]").evaluateAll((els) => els.map((el) => el.getAttribute("data-insight-stat-title")!).sort()), (titles) => titles.join() === "Customers,Seats per plan", 20_000);
 			const table = card(alex, "Customers");
 			await table.locator("[data-insight-column='email']").waitFor(T);

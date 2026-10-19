@@ -2392,7 +2392,7 @@ export class CanvasState {
 	 * A board: runs a change to its docs or its library (`docs.ts`) as one undo step, with who makes it. False when
 	 * the board is read-only.
 	 */
-	editBoard(change: (doc: Y.Doc, origin: unknown, author: { by: string; byId: string }) => void, label = "change"): boolean {
+	editLibrary(change: (doc: Y.Doc, origin: unknown, author: { by: string; byId: string }) => void, label = "change"): boolean {
 		return this.#edit((doc) => change(doc, this.#origin, this.#author), label);
 	}
 

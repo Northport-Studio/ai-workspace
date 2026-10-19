@@ -14,7 +14,6 @@
 	import { MonitorsViewState } from "#lib/monitors/view.svelte.ts";
 	import { hub } from "#lib/realtime/hub.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
-	import { tabName } from "#lib/state/sheets.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { GUIDE_REQUESTS, type GuideRequestKind, type GuideStep, guideGroups } from "./getting-started.ts";
 	import { tabHref } from "./places.ts";
@@ -36,7 +35,7 @@
 	const guide = $derived(workspace.quickStart);
 	const canAct = $derived(workspace.role !== "viewer");
 
-	// What the workspace holds changes elsewhere (a board, a project, a monitor): the rows are read again when it does.
+	// What the workspace holds changes elsewhere (a doc, a project, a monitor): the rows are read again when it does.
 	$effect(() => {
 		const id = workspace.id;
 		let timer: ReturnType<typeof setTimeout> | null = null;
@@ -57,8 +56,8 @@
 		};
 	});
 
-	/** The first board, by name: where context goes. */
-	const board = $derived(session.sheets?.firstBoard?.name ?? tabName({ id: null, name: "" }));
+	/** Where context goes, by name. */
+	const docs = "Docs";
 
 	// The connected repository's name, for the done row.
 	let repoName = $state<string | null>(null);
@@ -133,7 +132,7 @@
 		onhidden?.();
 	}
 
-	const groups = $derived(guideGroups(guide.steps, { canAct, runnerOnline: session.runnerOnline, board, repo: repoName, hasSource: !!sources?.length }));
+	const groups = $derived(guideGroups(guide.steps, { canAct, runnerOnline: session.runnerOnline, docs, repo: repoName, hasSource: !!sources?.length }));
 </script>
 
 <GettingStartedGuide
@@ -141,7 +140,7 @@
 	done={guide.done}
 	total={guide.total}
 	{groups}
-	notice={session.runnerOnline ? undefined : "The runner is offline, so boards and projects cannot be changed right now. Those steps open again when it is back."}
+	notice={session.runnerOnline ? undefined : "The runner is offline, so docs and projects cannot be changed right now. Those steps open again when it is back."}
 	{hiding}
 	onaction={run}
 	onhide={canAct && !guide.hiddenAt ? () => void hide() : undefined}

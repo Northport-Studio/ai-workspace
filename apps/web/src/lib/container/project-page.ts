@@ -154,10 +154,11 @@ export function projectStage(container: StageInput): 0 | 1 | 2 | 3 {
 }
 
 /**
- * "Started by Henrik from 2 blocks on the board Dev, 3 hours ago.": only the parts that are known. Empty when none is.
+ * "Started by Henrik from 2 blocks in the canvas Dev, 3 hours ago.": only the parts that are known. Empty when none is.
+ * `place` is where it was started, as `placeName` says it.
  */
-export function startedLine(input: { by?: string | null; blocks?: number; board?: string | null; when?: string }): string {
-	const from = input.blocks ? `from ${count(input.blocks, "block")}${input.board ? ` on the board ${input.board}` : ""}` : input.board ? `on the board ${input.board}` : "";
+export function startedLine(input: { by?: string | null; blocks?: number; place?: string | null; when?: string }): string {
+	const from = input.blocks ? `from ${count(input.blocks, "block")}${input.place ? ` in ${input.place}` : ""}` : input.place ? `in ${input.place}` : "";
 	const lead = [input.by ? `Started by ${input.by}` : from || input.when ? "Started" : "", from].filter(Boolean).join(" ");
 	if (!lead) return "";
 	return `${lead}${input.when ? `, ${input.when}` : ""}.`;
@@ -318,7 +319,6 @@ export interface LinkedItemRef {
 	kind: "doc" | "prototype" | "file" | "project" | "research";
 	id: string;
 	label?: string;
-	boardId?: string;
 }
 
 export function linkedItemsOf(container: { sourceDocId?: string | null; linkedItems?: LinkedItemRef[] | null }): LinkedItemRef[] {

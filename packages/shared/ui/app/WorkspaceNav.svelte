@@ -49,7 +49,7 @@
 	}
 
 	/** A row of a kind section: a doc, a prototype, a project, an investigation (research), a canvas, a pin or a repository. */
-	export interface NavBoardDoc {
+	export interface NavDoc {
 		id: string;
 		title: string;
 		href: string;
@@ -76,20 +76,20 @@
 		archived?: boolean;
 		/** Its ⋯ menu is offered. */
 		menu?: boolean;
-		/** The board it lives on (rows of a kind section). */
-		board?: string;
+		/** The document it is kept in (rows of a kind section): null for the workspace's own. */
+		sheetId?: string | null;
 		/** Pinned to the sidebar's Pinned section: a pin icon at the right. */
 		pinned?: boolean;
 		/** What it stands for when kind and id do not say (a pinned file or block); a drag carries it. */
 		ref?: WorkRef;
 	}
 
-	/** A top-level kind of thing in the sidebar: every doc, prototype, project or piece of research of the workspace, across boards. */
+	/** A top-level kind of thing in the sidebar: every doc, prototype, project or piece of research of the workspace. */
 	export interface NavKindSection {
 		id: "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos";
 		label: string;
-		/** Its rows, each with the `board` it lives on. */
-		items: NavBoardDoc[];
+		/** Its rows. */
+		items: NavDoc[];
 		/** Only its header shows. */
 		folded?: boolean;
 		/** The section's overview page: its heading is a link to it, and the chevron alone folds the list. */
@@ -106,9 +106,7 @@
 
 	/** What a row's ⋯ menu is drawn with (`itemMenu`): the row, the button it hangs from, and the row's own commands. */
 	export interface NavItemMenuArgs {
-		/** The board the row lives on (`item.board`). */
-		board: { id: string };
-		item: NavBoardDoc;
+		item: NavDoc;
 		anchor: HTMLElement;
 		onclose: () => void;
 		/** Types a new name in the row; absent without `onitemrename`. */
@@ -149,19 +147,19 @@
 		/** A row's ⋯ menu, drawn by the host (`NavItemMenu`) while it is open. */
 		itemMenu?: Snippet<[NavItemMenuArgs]>;
 		/** The name typed in a row after "Rename" in its menu; absent for someone who may not rename. */
-		onitemrename?: (board: string, item: NavBoardDoc, title: string) => void;
+		onitemrename?: (item: NavDoc, title: string) => void;
 		/** A row is dragged: the host puts what it stands for on the drag. Rows are not draggable without it. */
-		onitemdrag?: (board: string, item: NavBoardDoc, event: DragEvent) => void;
+		onitemdrag?: (item: NavDoc, event: DragEvent) => void;
 		/** A ref was dropped in the Pinned section: pin it at the index among its rows (the end when left out). Absent: not a drop target. */
 		onpindrop?: (ref: WorkRef, at?: number) => void;
 		/** A ref was held over a row for a moment and dropped: attach it to the row. Absent: rows are not drop targets. */
-		onattachdrop?: (target: NavBoardDoc, ref: WorkRef) => void;
+		onattachdrop?: (target: NavDoc, ref: WorkRef) => void;
 		/** An item was held over a row long enough: open what the row stands for, so the item can be dropped on its page. */
-		onholdopen?: (target: NavBoardDoc) => void;
+		onholdopen?: (target: NavDoc) => void;
 		/** Whether things can be attached to this row (a doc, a project, research). */
-		attachable?: (target: NavBoardDoc) => boolean;
+		attachable?: (target: NavDoc) => boolean;
 		/** A row was clicked with ⌘/Ctrl or Shift: the host selects it (rows of the kinds in `selectable`). The click then goes nowhere. */
-		onitemselect?: (item: NavBoardDoc, event: MouseEvent) => void;
+		onitemselect?: (item: NavDoc, event: MouseEvent) => void;
 		/** The kinds of rows that can be selected several at once. */
 		selectable?: NavItemKind[];
 		/** A place or a row was clicked without a modifier key: the host goes there (and closes a drawer). */
@@ -239,12 +237,12 @@
 	});
 	const row = $derived(roomy ? "min-h-11" : "min-h-8");
 	/** The row whose ⋯ menu is open, and the button it hangs from. */
-	let itemOpen = $state.raw<{ item: NavBoardDoc; anchor: HTMLElement } | null>(null);
+	let itemOpen = $state.raw<{ item: NavDoc; anchor: HTMLElement } | null>(null);
 	/**
 	 * The row whose menu was open last. A command closes the menu and then acts; what it changes can redraw the menu once
 	 * more before it is gone, and that last draw reads this row instead of nothing.
 	 */
-	const itemLast: { open: { item: NavBoardDoc; anchor: HTMLElement } | null } = { open: null };
+	const itemLast: { open: { item: NavDoc; anchor: HTMLElement } | null } = { open: null };
 	$effect.pre(() => {
 		if (itemOpen) itemLast.open = itemOpen;
 	});
@@ -292,10 +290,10 @@
 		onnavigate(href);
 	}
 
-	function commitRename(board: string, item: NavBoardDoc, value: string) {
+	function commitRename(item: NavDoc, value: string) {
 		renamingDoc = null;
 		const title = value.trim();
-		if (title && title !== item.title) onitemrename?.(board, item, title);
+		if (title && title !== item.title) onitemrename?.(item, title);
 	}
 
 	function toggleArchived(section: string) {
@@ -312,9 +310,9 @@
 
 	// ── Hover cards ──────────────────────────────────────────────────────
 	/** The card beside a hovered row, drawn at fixed coordinates so the sidebar's scroll area does not clip it. */
-	let hoverCard = $state.raw<{ item: NavBoardDoc; x: number; y: number } | null>(null);
+	let hoverCard = $state.raw<{ item: NavDoc; x: number; y: number } | null>(null);
 	let hoverCardTimer: ReturnType<typeof setTimeout> | undefined;
-	function showCard(item: NavBoardDoc, el: HTMLElement) {
+	function showCard(item: NavDoc, el: HTMLElement) {
 		clearTimeout(hoverCardTimer);
 		hoverCardTimer = setTimeout(() => {
 			const rect = el.getBoundingClientRect();
@@ -341,7 +339,7 @@
 			}
 		},
 	});
-	const holdTargets = new Map<string, NavBoardDoc>();
+	const holdTargets = new Map<string, NavDoc>();
 	const isRefDrag = (event: DragEvent) => dragKinds(event.dataTransfer?.types).items;
 	function endDrag() {
 		hold.end();
@@ -351,7 +349,7 @@
 	 * An item is over a row. Dropped at once, it is added at the target's natural place (`onattachdrop`). Held for
 	 * `HOLD_MS`, the target is opened (`onholdopen`), so the item can be placed exactly on its page.
 	 */
-	function overRow(event: DragEvent, doc: NavBoardDoc, pinnedIndex: number | null, element: HTMLElement) {
+	function overRow(event: DragEvent, doc: NavDoc, pinnedIndex: number | null, element: HTMLElement) {
 		if (!isRefDrag(event)) return;
 		const attach = !!onattachdrop && (attachable?.(doc) ?? false);
 		const pin = pinnedIndex !== null && !!onpindrop;
@@ -375,7 +373,7 @@
 			pinAt = pinnedIndex! + (event.clientY > box.top + box.height / 2 ? 1 : 0);
 		}
 	}
-	function dropOnRow(event: DragEvent, doc: NavBoardDoc, pinnedIndex: number | null) {
+	function dropOnRow(event: DragEvent, doc: NavDoc, pinnedIndex: number | null) {
 		const armed = hover?.id === doc.id && hover.armed;
 		const at = pinAt;
 		endDrag();
@@ -391,7 +389,7 @@
 			onpindrop(refs[0]!, at ?? pinnedIndex);
 		}
 	}
-	function leaveRow(event: DragEvent, doc: NavBoardDoc) {
+	function leaveRow(event: DragEvent, doc: NavDoc) {
 		// Moving onto a child of the row is not leaving it.
 		if ((event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) return;
 		hold.leave(doc.id);
@@ -445,7 +443,7 @@
 	</div>
 {/if}
 
-{#snippet docRow(doc: NavBoardDoc, pinnedIndex: number | null = null)}
+{#snippet docRow(doc: NavDoc, pinnedIndex: number | null = null)}
 	{@const kind = doc.kind ?? "doc"}
 	{@const armed = hover?.id === doc.id && hover.armed && !!onattachdrop && (attachable?.(doc) ?? false)}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -472,7 +470,7 @@
 				aria-label={`Rename ${doc.title}`}
 				autofocus
 				data-doc-rename={doc.id}
-				onblur={(event) => commitRename(doc.board ?? "", doc, (event.currentTarget as HTMLInputElement).value)}
+				onblur={(event) => commitRename(doc, (event.currentTarget as HTMLInputElement).value)}
 				onkeydown={(event) => {
 					if (event.key === "Enter") (event.currentTarget as HTMLInputElement).blur();
 					if (event.key === "Escape") renamingDoc = null;
@@ -488,7 +486,7 @@
 				data-nav-investigation={kind === "research" ? doc.id : undefined}
 				data-running={doc.running ? "" : undefined}
 				onclick={(event) => (onitemselect && selectable.includes(kind) && (event.metaKey || event.ctrlKey || event.shiftKey) ? (event.preventDefault(), onitemselect(doc, event)) : go(event, doc.href))}
-				ondragstart={onitemdrag && ((event) => onitemdrag(doc.board ?? "", doc, event))}
+				ondragstart={onitemdrag && ((event) => onitemdrag(doc, event))}
 				ondragend={endDrag}
 			>
 				<Icon name={doc.archived ? "archive" : doc.icon} size={14} class={cx("flex-none", aside(doc.current))} />
@@ -765,6 +763,6 @@
 
 {#if itemOpen && itemMenu}
 	{@const { item, anchor } = itemOpen ?? itemLast.open!}
-	{@render itemMenu({ board: { id: item.board ?? "" }, item, anchor, onclose: () => (itemOpen = null), rename: onitemrename ? () => (renamingDoc = item.id) : undefined })}
+	{@render itemMenu({ item, anchor, onclose: () => (itemOpen = null), rename: onitemrename ? () => (renamingDoc = item.id) : undefined })}
 {/if}
 

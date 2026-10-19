@@ -10,7 +10,7 @@
 	import { Button, Checkbox, DialogFooter, DialogHeader, Icon, Modal, TextField, dragKinds, refKey, refsOfDrop, setRefDrag, type WorkRef } from "@yard/shared/ui";
 	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
-	import { boardDocsProps } from "#lib/board/nav-props.svelte.ts";
+	import { libraryDocsProps } from "#lib/library/nav-props.svelte.ts";
 	import { prototypeRows } from "./nav-items.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { CATEGORIES, countsOf, filterItems, withChosen, type CatalogCategory, type CatalogItem } from "./context-catalog.ts";
@@ -47,28 +47,31 @@
 
 	const catalog = $derived.by<CatalogItem[]>(() => {
 		const items: CatalogItem[] = [];
-		const boardName = (id: string | null | undefined) => sheets?.boards.find((board) => board.id === id)?.name;
-		const open = session.board;
-		const openId = open?.board.host.boardId();
-		const openDocs = open ? boardDocsProps(open).docs : null;
-		const openPrototypes = open ? prototypeRows(open, "") : [];
+		/** Where a doc or prototype is kept, when it is not the workspace's own docs. */
+		const where = (home: string | null) => (home ? sheets?.byId(home)?.name : undefined);
+		// The docs on screen as they are now (a doc made a moment ago is in), then the rest of the library.
+		const open = session.library;
+		const openHome = open ? open.library.host.homeId() : undefined;
 		const seen = new Set<string>();
-		for (const board of sheets?.boards ?? []) {
-			const docs = board.id === openId && openDocs ? openDocs : [];
-			for (const doc of docs) {
-				if (seen.has(doc.id)) continue;
-				seen.add(doc.id);
-				items.push({ category: "docs", ref: { kind: "doc", id: doc.id, label: doc.title || "Untitled", boardId: board.id }, where: board.name });
-			}
-			for (const row of board.id === openId ? openPrototypes : []) items.push({ category: "prototypes", ref: { kind: "prototype", id: row.id, label: row.title || "Prototype", boardId: board.id, blockType: "prototype" }, where: board.name });
-			for (const sheet of sheets!.tabsOf(board.id)) {
-				const item = investigationOf(sheet, sheets);
-				if (item) items.push({ category: "research", ref: { kind: "research", id: item.sheetId, label: item.title || "Research", boardId: board.id }, where: board.name });
-			}
+		const docs = [...(open ? libraryDocsProps(open).docs.map((doc) => ({ id: doc.id, title: doc.title, sheetId: openHome ?? null })) : []), ...(sheets?.library.docs ?? [])];
+		for (const doc of docs) {
+			if (seen.has(doc.id)) continue;
+			seen.add(doc.id);
+			items.push({ category: "docs", ref: { kind: "doc", id: doc.id, label: doc.title || "Untitled" }, where: where(doc.sheetId) });
+		}
+		const prototypes = [...(open ? prototypeRows(open, "").map((row) => ({ id: row.id, title: row.title, sheetId: openHome ?? null })) : []), ...(sheets?.library.prototypes ?? [])];
+		for (const row of prototypes) {
+			if (seen.has(row.id)) continue;
+			seen.add(row.id);
+			items.push({ category: "prototypes", ref: { kind: "prototype", id: row.id, label: row.title || "Prototype", sheetId: row.sheetId, blockType: "prototype" }, where: where(row.sheetId) });
+		}
+		for (const sheet of sheets?.investigations ?? []) {
+			const item = investigationOf(sheet, sheets);
+			if (item) items.push({ category: "research", ref: { kind: "research", id: item.sheetId, label: item.title || "Research" } });
 		}
 		for (const container of session.containers) items.push({ category: "projects", ref: { kind: "project", id: container.id, label: container.title || container.slug }, kind: container.agentState === "running" ? "Running" : undefined });
 		for (const mounted of sources.repos) items.push({ category: "repositories", ref: { kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName }, where: mounted.repo.fullName });
-		for (const entry of session.pinnedIndex.contextual) items.push({ category: "blocks", ref: { kind: "block", id: entry.block.id, label: entry.title, sheetId: entry.sheet.id, boardId: entry.board?.id ?? null, blockType: entry.block.type }, where: entry.board?.name, kind: entry.block.type });
+		for (const entry of session.pinnedIndex.contextual) items.push({ category: "blocks", ref: { kind: "block", id: entry.block.id, label: entry.title, sheetId: entry.sheet.id, blockType: entry.block.type }, where: entry.tab, kind: entry.block.type });
 		for (const path of files.paths) items.push({ category: "files", ref: { kind: "file", id: path, path, label: path.split("/").pop() ?? path }, where: path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : undefined });
 		return withChosen(items, chosen);
 	});

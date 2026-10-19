@@ -148,9 +148,9 @@ describe("chats per doc", () => {
 			expect(await alex.locator("[data-doc-chats] [data-chat-retry]").count()).toBe(1);
 			await ask("@@sleep 20000");
 			await alex.locator("[data-composer-stop]").click();
-			await alex.locator("[data-doc-chats] [data-chat-stopped='board']").waitFor({ timeout: 30_000 });
-			expect(await alex.locator("[data-doc-chats] [data-chat-stopped='board']").innerText()).toMatch(/You stopped it after \d+ steps?\. Nothing was changed\./);
-			expect(await alex.locator("[data-doc-chats] [data-chat-stopped='board'] button:has-text('Continue')").count()).toBe(1);
+			await alex.locator("[data-doc-chats] [data-chat-stopped='doc']").waitFor({ timeout: 30_000 });
+			expect(await alex.locator("[data-doc-chats] [data-chat-stopped='doc']").innerText()).toMatch(/You stopped it after \d+ steps?\. Nothing was changed\./);
+			expect(await alex.locator("[data-doc-chats] [data-chat-stopped='doc'] button:has-text('Continue')").count()).toBe(1);
 		}),
 	);
 

@@ -4,7 +4,7 @@
  * on. The choices that differ from that are kept on the doc (`DocMeta.repos`).
  */
 import { pageFragment } from "@yard/shared/canvas";
-import type { BoardState } from "./board.svelte.ts";
+import type { LibraryState } from "./library.svelte.ts";
 
 export interface DocRepo {
 	repoId: string;
@@ -17,14 +17,14 @@ export interface DocRepo {
 }
 
 /** `mounted`: the workspace's repositories, listed after the referenced ones. Left out, only the referenced ones are. */
-export function docRepos(board: BoardState, docId: string, mounted: { id: string; fullName: string }[] = []): DocRepo[] {
-	const overrides = board.docs.find((meta) => meta.id === docId)?.repos ?? {};
-	const placed = new Set(board.placed(docId));
+export function docRepos(library: LibraryState, docId: string, mounted: { id: string; fullName: string }[] = []): DocRepo[] {
+	const overrides = library.docs.find((meta) => meta.id === docId)?.repos ?? {};
+	const placed = new Set(library.placed(docId));
 	const out: DocRepo[] = [];
-	for (const id of board.referenced(docId)) {
-		const block = board.canvas.byId.get(id);
+	for (const id of library.referenced(docId)) {
+		const block = library.canvas.byId.get(id);
 		if (!block || (block.type !== "repo" && block.type !== "code") || out.some((repo) => repo.repoId === block.repoId)) continue;
-		const fullName = mounted.find((repo) => repo.id === block.repoId)?.fullName ?? (block.type === "repo" ? block.title : board.titleOf(block));
+		const fullName = mounted.find((repo) => repo.id === block.repoId)?.fullName ?? (block.type === "repo" ? block.title : library.titleOf(block));
 		out.push({ repoId: block.repoId, name: fullName.split("/").pop() ?? fullName, fullName, on: overrides[block.repoId] ?? true, reason: placed.has(id) ? "placed in it" : "mentioned in it" });
 	}
 	for (const repo of mounted) {
@@ -47,7 +47,7 @@ export interface DocRepoRef {
  * The `branch` and `pr` references in a doc's page (`slug::name`, `slug::12`) and the `code` references that name a
  * ref (`slug/path::name`). A reference to a ref wins over the repository mentioned plainly.
  */
-export function docRepoRefs(board: BoardState, docId: string): DocRepoRef[] {
+export function docRepoRefs(library: LibraryState, docId: string): DocRepoRef[] {
 	const out: DocRepoRef[] = [];
 	const seen = new Set<string>();
 	const add = (slug: string, ref: DocRepoRef["ref"]) => {
@@ -77,6 +77,6 @@ export function docRepoRefs(board: BoardState, docId: string): DocRepoRef[] {
 			if (typeof el.toArray === "function") walk(el.toArray());
 		}
 	};
-	walk(pageFragment(board.canvas.doc, docId).toArray());
+	walk(pageFragment(library.canvas.doc, docId).toArray());
 	return out;
 }

@@ -336,7 +336,7 @@
 	<Menu anchor={menu.anchor} placement="bottom-end" width={228} label={`Actions for ${target.title}`} onclose={() => (menu = null)}>
 		<MenuItem onselect={() => session.openContainer(target.id, target.slug)}>Open project</MenuItem>
 		<MenuItem onselect={() => (renaming = target.id)}>Rename</MenuItem>
-		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log on the board" : "Add chat log to the board"}</MenuItem>
+		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log in the workspace" : "Add chat log to the workspace"}</MenuItem>
 		{#if target.status === "done" && !target.mergeQueue}
 			<MenuItem onselect={() => askQueue([target])}>Queue for merge</MenuItem>
 		{:else if target.mergeQueue?.state === "failed"}

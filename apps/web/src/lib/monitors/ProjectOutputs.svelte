@@ -10,7 +10,7 @@
 	import { onDestroy, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { MonitorOutputs } from "@yard/shared/ui";
-	import { tabName } from "#lib/state/sheets.svelte.ts";
+	import { placeName } from "#lib/state/sheets.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { tabHref } from "#lib/workspace/places.ts";
 	import { sourcesPhrase } from "./draft-text.ts";
@@ -50,12 +50,12 @@
 
 	const canEdit = $derived(session.workspace?.role !== "viewer");
 	const base = $derived(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`);
-	// The tabs this person may change; the project's own target first in the words of the button.
-	const tabs = $derived((session.sheets?.items ?? []).filter((sheet) => sheet.role !== "viewer").map((sheet) => ({ value: sheet.id ?? FIRST, label: `${session.sheets?.boardOf(sheet.id)?.name ?? "Board"}, tab ${tabName(sheet)}` })));
-	/** A tab as the rest of the app names it (the first tab is "Main" here, whatever the API calls it). */
-	const placeOf = (place: { docId: string; boardName: string; tabName: string }) => {
+	// The documents this person may change (the workspace's own, its canvases); the project's own target first in the words of the button.
+	const tabs = $derived((session.sheets?.items ?? []).filter((sheet) => sheet.role !== "viewer" && (sheet.id === null || sheet.kind === "canvas")).map((sheet) => ({ value: sheet.id ?? FIRST, label: sheet.id ? sheet.name : "Docs" })));
+	/** A document as the rest of the app names it: "the docs", "the canvas Monitoring". */
+	const placeOf = (place: { sheetId: string | null; docId: string; name: string }) => {
 		const sheet = session.sheets?.byDoc(place.docId);
-		return sheet ? `${session.sheets?.boardOf(sheet.id)?.name ?? place.boardName}, tab ${tabName(sheet)}` : `${place.boardName}, tab ${place.tabName}`;
+		return sheet ? placeName(sheet) : place.sheetId ? `the canvas ${place.name}` : "the docs";
 	};
 	const target = $derived(outputsState?.target ? placeOf(outputsState.target) : undefined);
 	/** The tab picked instead of the target; null: the target. */

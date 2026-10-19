@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
-	 * The right column of a board: chat tabs (each on the doc it was started on) and the work started from the work
-	 * composer, on the shared `ChatTabs` with "+", the history (every chat of the board by doc) and the button that hides
+	 * The right column of a library: chat tabs (each on the doc it was started on) and the work started from the work
+	 * composer, on the shared `ChatTabs` with "+", the history (every chat of the library by doc) and the button that hides
 	 * the column. Under them, what a chat here reads and does; at the bottom the chat composer, on "This doc".
 	 */
 	import { untrack } from "svelte";
@@ -24,12 +24,12 @@
 	import { isWorkspacePath } from "@yard/shared/doc";
 	import { api, unwrap } from "#lib/api.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import type { BoardState } from "./board.svelte.ts";
+	import type { LibraryState } from "./library.svelte.ts";
 	import { NEW_CHAT, tabKey, type DocChatsState, type SideTab } from "./doc-chats.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
-		board: BoardState;
+		library: LibraryState;
 		chats: DocChatsState;
 		/** A suggested question was pressed (an empty chat): it is asked from the composer. */
 		onask: (text: string) => void;
@@ -40,17 +40,17 @@
 		collapseShortcut?: string;
 	}
 
-	let { session, board, chats, onask, onclose, oncollapse, collapseShortcut }: Props = $props();
+	let { session, library, chats, onask, onclose, oncollapse, collapseShortcut }: Props = $props();
 
 	const me = $derived(session.user.id);
 	const tab = $derived(chats.activeTab);
-	// With no doc open (all docs and projects), the chats are on the board.
-	const docTitle = $derived(board.current ? board.current.title || "Untitled" : "this board");
+	// With no doc open (all docs and projects), the chats are on the library.
+	const docTitle = $derived(library.current ? library.current.title || "Untitled" : "this library");
 	let rulesOpen = $state(false);
 	/** Linked from a "Filed" card in this page's life, by message. */
 	let linked = $state.raw<ReadonlySet<string>>(new Set());
 	const ruleLines = $derived(
-		board.filingRules
+		library.filingRules
 			.split("\n")
 			.map((line) => line.replace(/^\s*[-*]\s*/, "").replace(/`/g, "").trim())
 			.filter(Boolean),
@@ -62,8 +62,8 @@
 		const current = tab;
 		if (current?.kind !== "block" || current.chatId || blockChatIds[current.id]) return;
 		untrack(() => {
-			const block = board.canvas.byId.get(current.id);
-			void unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: session.workspace!.id } }, body: { blockId: current.id, sheetId: session.sheetId, title: (block ? board.titleOf(block) : "Prototype").slice(0, 200) } })).then(
+			const block = library.canvas.byId.get(current.id);
+			void unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: session.workspace!.id } }, body: { blockId: current.id, sheetId: session.sheetId, title: (block ? library.titleOf(block) : "Prototype").slice(0, 200) } })).then(
 				(chat) => (blockChatIds = { ...blockChatIds, [current.id]: chat.id }),
 				() => {},
 			);
@@ -115,16 +115,16 @@
 			return { text: project?.title ?? "Project", icon: project?.working ? "loader" : "layers", spin: !!project?.working, dot: false };
 		}
 		if (t.kind === "block") {
-			const block = board.canvas.byId.get(t.id);
+			const block = library.canvas.byId.get(t.id);
 			const chatId = t.chatId ?? blockChatIds[t.id];
-			const working = (block?.type === "prototype" && !!board.canvas.prototypes.working(block)) || !!(chatId && session.chats.peek(chatId)?.running);
-			return { text: block ? board.titleOf(block) : "Prototype", icon: working ? "loader" : block?.type === "spec" ? "file" : "grid", spin: working, dot: false };
+			const working = (block?.type === "prototype" && !!library.canvas.prototypes.working(block)) || !!(chatId && session.chats.peek(chatId)?.running);
+			return { text: block ? library.titleOf(block) : "Prototype", icon: working ? "loader" : block?.type === "spec" ? "file" : "grid", spin: working, dot: false };
 		}
 		const chat = session.chatTabs.chats.find((c) => c.id === t.id);
 		if (!chat) return { text: "Chat", icon: "chat", spin: false, dot: false };
 		const entry = chats.entry(chat);
 		const docId = entry.docId;
-		return { text: entry.label, icon: entry.working ? "loader" : "chat", spin: entry.working, badge: docId && docId !== board.docId ? board.docs.find((d) => d.id === docId)?.title || "Untitled" : undefined, dot: entry.fresh && chats.active !== tabKey(t) };
+		return { text: entry.label, icon: entry.working ? "loader" : "chat", spin: entry.working, badge: docId && docId !== library.docId ? library.docs.find((d) => d.id === docId)?.title || "Untitled" : undefined, dot: entry.fresh && chats.active !== tabKey(t) };
 	}
 
 	/** The tabs as `ChatTabs` shows them: a new chat first while one is being written. */
@@ -140,7 +140,7 @@
 		if (found) chats.show(found);
 	}
 
-	const onDoc = $derived(chats.chatsOn(board.docId));
+	const onDoc = $derived(chats.chatsOn(library.docId));
 	const others = $derived(tab?.kind === "chat" ? onDoc.filter((c) => c.id !== tab.id).length : onDoc.length);
 
 	// ── The reply composer: the agent and model, files, dictation, /commands ─────────
@@ -156,7 +156,7 @@
 		else chats.draft = value;
 	}
 	/** Where the message is written: a chat with no doc yet is kept with it. */
-	const where = $derived({ boardId: board.host.boardId(), ...(board.docId ? { docId: board.docId } : {}) });
+	const where = $derived({ ...(library.docId ? { docId: library.docId } : {}) });
 
 	/** The chat a reply goes to: the one shown, or for a new chat one made now, with what was written moved into it. */
 	async function ensureChat(): Promise<ChatController | null> {
@@ -180,7 +180,7 @@
 
 	/** Things dropped on the reply box: context of the next reply. */
 	async function dropRefs(refs: WorkRef[]) {
-		if (board.readOnly || waiting || refs.length === 0) return;
+		if (library.readOnly || waiting || refs.length === 0) return;
 		const chat = await ensureChat();
 		if (!chat) return;
 		const refused = dropIntoChat(chat, refs.map((ref) => (ref.kind === "block" && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)));
@@ -211,7 +211,7 @@
 
 	// ── The agent as its own CLI in a terminal session ("Open in terminal"), as in the workspace chat ──
 	/** The chat shown is the person's own (a doc's or a project's, not a block's): its agent's terminal is offered. */
-	const canTerminal = $derived(!board.readOnly && session.canEdit && session.runnerOnline && tab?.kind !== "block" && offersTerminal(replyChat, agent.provider));
+	const canTerminal = $derived(!library.readOnly && session.canEdit && session.runnerOnline && tab?.kind !== "block" && offersTerminal(replyChat, agent.provider));
 	const projectSlug = $derived(controller?.container ? (session.containers.find((c) => c.id === controller.container)?.slug ?? null) : null);
 	async function showTerminal(stopFirst = false) {
 		const chat = replyChat;
@@ -273,9 +273,9 @@
 	);
 
 	const suggestions = $derived(
-		board.current
+		library.current
 			? [`What's still missing before we write the spec?`, `Sum up what ${docTitle === "Untitled" ? "this doc" : docTitle} says`, "Which screens does this touch?"]
-			: ["Sum up the docs of this board", "Which projects are still open, and where do they stand?", "What should we start next?"],
+			: ["Sum up the docs of this library", "Which projects are still open, and where do they stand?", "What should we start next?"],
 	);
 </script>
 
@@ -284,18 +284,18 @@
 	<FiledCard
 		rules={ruleLines}
 		{items}
-		doc={board.current?.title || null}
+		doc={library.current?.title || null}
 		linked={linked.has(message.id)}
 		onrules={() => (rulesOpen = true)}
-		onopen={(id) => board.openFile(id)}
-		onlink={board.readOnly ? undefined : (ids) => {
-			if (board.place(ids, "end")) linked = new Set([...linked, message.id]);
+		onopen={(id) => library.openFile(id)}
+		onlink={library.readOnly ? undefined : (ids) => {
+			if (library.place(ids, "end")) linked = new Set([...linked, message.id]);
 		}}
 	/>
 {/snippet}
 
 {#if rulesOpen}
-	<FilingRulesDialog rules={board.filingRules} defaults={DEFAULT_FILING_RULES} board={board.host.boardName()} readOnly={board.readOnly} onsave={(text) => (board.setFilingRules(text), (rulesOpen = false))} onclose={() => (rulesOpen = false)} />
+	<FilingRulesDialog rules={library.filingRules} defaults={DEFAULT_FILING_RULES} place={library.host.homeName()} readOnly={library.readOnly} onsave={(text) => (library.setFilingRules(text), (rulesOpen = false))} onclose={() => (rulesOpen = false)} />
 {/if}
 
 <aside class="relative flex h-full min-h-0 w-full flex-col border-l border-line bg-surface" aria-label="Chats" data-doc-chats>
@@ -318,7 +318,7 @@
 			<span class="min-w-0 flex-1">This chat is on <strong>{chats.elsewhere.title}</strong>. You have {docTitle} open.</span>
 			<button type="button" class="inline-flex h-7 flex-none items-center gap-1 rounded-control border border-line bg-bg px-2 text-small text-fg hover:bg-surface-hover" data-open-doc-chats onclick={() => chats.showDocChats()}><Icon name="chat" size={12} />{docTitle}'s chats</button>
 		</div>
-	{:else if board.current}
+	{:else if library.current}
 		<!-- What a chat here reads and does; the other chats on the doc are in the history. -->
 		<div class="flex flex-none items-start gap-2 border-b border-line px-3 py-2 text-small text-fg-muted" data-chat-on-doc>
 			<Icon name="file-text" size={12} class="mt-0.5 flex-none" /><span class="min-w-0 flex-1" data-chat-focus>Focused on this doc · reads the workspace, repos and files · edits the doc</span>
@@ -335,7 +335,7 @@
 			<div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
 				{#each chats.history as group, g (`${group.docId ?? "none"}:${g}`)}
 					<h3 class="m-0 flex items-center gap-1.5 px-2 pb-1 pt-3 text-small font-semibold text-fg-muted" data-history-doc={group.docId ?? "none"}>
-						<Icon name={group.docId ? "file-text" : "board"} size={12} />On {group.title}{group.current ? " · open now" : ""}
+						<Icon name={group.docId ? "file-text" : "chat"} size={12} />On {group.title}{group.current ? " · open now" : ""}
 					</h3>
 					{#each group.entries as entry, e (`${entry.chat.id}:${e}`)}
 						<button type="button" class={["flex w-full items-center gap-2.5 rounded-control border-none px-2 py-1.5 text-left", entry.chat.id === tab?.id ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover"]} data-history-chat={entry.chat.id} onclick={() => chats.show({ kind: "chat", id: entry.chat.id })}>
@@ -346,7 +346,7 @@
 						</button>
 					{/each}
 				{:else}
-					<p class="m-0 px-2 py-3 text-small text-fg-muted">{chats.historyQuery ? "No chat matches." : "No chats on this board yet."}</p>
+					<p class="m-0 px-2 py-3 text-small text-fg-muted">{chats.historyQuery ? "No chat matches." : "No chats on this library yet."}</p>
 				{/each}
 			</div>
 			<p class="m-0 flex flex-none items-start gap-1.5 border-t border-line px-3 py-2 text-small text-fg-muted"><Icon name="info" size={12} class="mt-0.5 flex-none" />A chat belongs to the doc it was started on, and opens with it.</p>
@@ -375,7 +375,7 @@
 			{#if controller}
 				{#key controller.chat}
 					<div class="flex min-h-0 flex-1 flex-col">
-						<ChatFeed chat={controller.chat} {me} intro="" board {filed} onanswer={() => controller?.chat.openQuestions && void controller.chat.answer(controller.chat.openQuestions.questions)} fileSrc={srcOf} runnerOnline={session.runnerOnline}>
+						<ChatFeed chat={controller.chat} {me} intro="" docs {filed} onanswer={() => controller?.chat.openQuestions && void controller.chat.answer(controller.chat.openQuestions.questions)} fileSrc={srcOf} runnerOnline={session.runnerOnline}>
 							{#snippet actions(message)}<NextStepCards {message} canAct={session.canEdit} />{/snippet}
 						</ChatFeed>
 					</div>
@@ -388,15 +388,15 @@
 
 	<div bind:this={composerEl} class="flex flex-none flex-col gap-2 border-t border-line p-3" data-chat-reply data-chat-drop>
 		{#if replyChat?.inTerminal}
-			<ChatTerminalBanner onshow={replyChat.terminalId && replyChat.mine ? () => void showTerminal() : undefined} onend={replyChat.mine && !board.readOnly ? () => void replyChat.endTerminal() : undefined} ending={replyChat.endingTerminal} />
+			<ChatTerminalBanner onshow={replyChat.terminalId && replyChat.mine ? () => void showTerminal() : undefined} onend={replyChat.mine && !library.readOnly ? () => void replyChat.endTerminal() : undefined} ending={replyChat.endingTerminal} />
 		{/if}
 		<Composer
 			value={draft}
-			placeholder={controller ? "Reply in this chat" : board.current ? "Ask, or tell it what to change in this doc…" : `Ask about ${docTitle}`}
+			placeholder={controller ? "Reply in this chat" : library.current ? "Ask, or tell it what to change in this doc…" : `Ask about ${docTitle}`}
 			rows={1}
 			maxHeight={200}
 			working={!!replyChat?.working}
-			disabled={board.readOnly || waiting}
+			disabled={library.readOnly || waiting}
 			busy={replyChat?.live?.queuedReason === "load" ? "Runner busy" : null}
 			modelLabel={agent.label}
 			attachments={replyChat?.attachments ?? []}
@@ -418,11 +418,11 @@
 			{commands}
 			files={files?.paths ?? []}
 			onmention={(path) => void mention(path)}
-			chips={[...(board.current && !project ? [{ id: "doc", label: "This doc", icon: "file-text" as const, accent: true }] : []), ...droppedChips]}
+			chips={[...(library.current && !project ? [{ id: "doc", label: "This doc", icon: "file-text" as const, accent: true }] : []), ...droppedChips]}
 			onremovechip={(id) => replyChat?.removeContext(id)}
 			accepts={(types) => dragKinds(types).items}
 			ondropdata={(data) => void dropRefs(refsOfDrop(data))}
-			dropHint={blocksOver && !board.readOnly && !waiting}
+			dropHint={blocksOver && !library.readOnly && !waiting}
 			onaddchip={() => composerButton("mention")?.click()}
 			dictation={{ listening: chats.dictation.listening, supported: chats.dictation.supported, busy: chats.dictation.transcribing, ontoggle: dictate }}
 		/>

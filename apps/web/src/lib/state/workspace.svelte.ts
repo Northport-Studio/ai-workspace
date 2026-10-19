@@ -38,7 +38,7 @@ import { PinsState } from "./pins.svelte.ts";
 import { projectState } from "#lib/container/done-bar.ts";
 import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import { monitorUi } from "#lib/monitors/ui.svelte.ts";
-import type { BoardScreen } from "#lib/board/nav-props.svelte.ts";
+import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import { contextRef, workRef } from "#lib/workspace/context-ref.ts";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
@@ -266,11 +266,11 @@ export class WorkspaceSession {
 	/** The tab the board page shows, while it does: what the sidebar's "On this tab" is drawn from. */
 	openTab = $state.raw<OpenTab | null>(null);
 	/** A board on screen as docs (its page or its Uploads): the sidebar shows its docs and files by kind. */
-	board = $state.raw<BoardScreen | null>(null);
+	library = $state.raw<LibraryScreen | null>(null);
 	/** "Delete prototype?" asked from a page where the prototype's board is not on screen (an overview): confirming opens the board and deletes there. */
 	awayPrototypeDelete = $state.raw<{ title: string; confirm: () => void } | null>(null);
-	/** How many blocks the open board shows at its top level, for its tab in the bottom bar; undefined away from the board. */
-	boardCount = $state<number | undefined>(undefined);
+	/** How many blocks the open canvas shows at its top level, for its tab in the bottom bar; undefined away from it. */
+	tabBlockCount = $state<number | undefined>(undefined);
 	/** The board tab that was open last in this page's life: where "the board" (the key 2, the palette) goes back to. */
 	workspaceHref = $state<string | null>(null);
 	/** "Show hidden" in the canvas toolbar: mirrors turned off on a sheet are drawn faded instead of not at all. */
@@ -1277,18 +1277,17 @@ export class WorkspaceSession {
 		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),
 		toast: (text, tone, action) => session.toast(text, tone, action),
 		createSpec: (blocks, flow) => {
-			// "Start work" on a board (a prototype block's): the work composer, as everywhere else, with the blocks as chips.
+			// "Start work" in the workspace (a prototype block's): the work composer, as everywhere else, with the blocks as chips.
 			if (flow === "direct" && !container && session.work) {
-				const boardId = session.sheets?.boardOf(session.sheetId)?.id ?? null;
-				session.work.start({ mode: "work", specFirst: false, refs: blocks.filter(isContextual).map((block) => workRef(contextRef(block, session.sheetId, session.titleOf(block)), boardId)) });
+				session.work.start({ mode: "work", specFirst: false, refs: blocks.filter(isContextual).map((block) => workRef(contextRef(block, session.sheetId, session.titleOf(block)))) });
 				return;
 			}
 			session.createSpec(blocks, container, undefined, flow);
 		},
 		writeSpec: container ? undefined : (block, links, flow) => session.writeSpec(block, links, flow),
-		// Stats are a board's: a project does not make them. A block's log opens in the workspace's chat panel.
+		// Stats are the workspace's: a project does not make them. A block's log opens in the workspace's chat panel.
 		addStat: container ? undefined : (at) => session.addStat(at),
-		// A prototype is started on a board, by the workspace agent in a chat of the block's own; a project's agent makes its own when asked in its chat.
+		// A prototype is started in the workspace, by the workspace agent in a chat of the block's own; a project's agent makes its own when asked in its chat.
 		startPrototype: container ? undefined : (blockIds) => session.#workspaceCanvas?.startPrototype?.(blockIds),
 		addPrototype: container ? undefined : (at) => session.#workspaceCanvas?.addPrototype?.(at),
 		askAgent: container ? (text, contextBlockIds) => session.askProject(container, text, contextBlockIds) : undefined,
@@ -1302,7 +1301,7 @@ export class WorkspaceSession {
 			? undefined
 			: {
 					isPinned: (block) => session.pins.isPinned({ kind: "block", id: block.id }),
-					toggle: (block) => session.pins.toggle({ kind: "block", id: block.id, label: block.title || "Untitled", blockType: block.type, boardId: null, sheetId: session.sheetId }),
+					toggle: (block) => session.pins.toggle({ kind: "block", id: block.id, label: block.title || "Untitled", blockType: block.type, sheetId: session.sheetId }),
 				},
 		addMonitor: container ? undefined : (_at, repoIds) => monitorUi.draftMonitors({ repoIds, sheetId: session.sheetId }),
 		openContainer: (id, slug) => session.openContainer(id, slug),

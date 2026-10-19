@@ -1,6 +1,6 @@
 /**
- * A board's page as the work composer's place (`WorkPlace`): the doc on screen, offered with "Add this doc"; asking in
- * the doc's chat column; a prototype made on the board's canvas; Refine on a prototype's page; a project shown as a tab
+ * A library's page as the work composer's place (`WorkPlace`): the doc on screen, offered with "Add this doc"; asking in
+ * the doc's chat column; a prototype made on the library's canvas; Refine on a prototype's page; a project shown as a tab
  * of the chat column.
  */
 import type { PrototypePrefs } from "@yard/shared/canvas";
@@ -8,7 +8,7 @@ import type { WorkRef } from "@yard/shared/ui";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { WorkPlace, WorkSend } from "#lib/workspace/work-draft.svelte.ts";
-import { pageText, type BoardState } from "./board.svelte.ts";
+import { pageText, type LibraryState } from "./library.svelte.ts";
 import type { DocChatsState } from "./doc-chats.svelte.ts";
 import { docRepoRefs, docRepos } from "./doc-repos.ts";
 
@@ -19,8 +19,8 @@ export interface RefinePlace {
 	send: (overall: string, attachments: string[]) => Promise<boolean>;
 }
 
-/** Asks in the board's chat column: the chat shown when it is on the open doc, else a new one. */
-export async function askOnBoard(session: WorkspaceSession, board: BoardState, chats: DocChatsState, send: Pick<WorkSend, "text" | "blocks" | "docIds" | "canvasIds" | "attachments" | "excludedPins" | "choice" | "steer">): Promise<boolean> {
+/** Asks in the library's chat column: the chat shown when it is on the open doc, else a new one. */
+export async function askInLibrary(session: WorkspaceSession, library: LibraryState, chats: DocChatsState, send: Pick<WorkSend, "text" | "blocks" | "docIds" | "canvasIds" | "attachments" | "excludedPins" | "choice" | "steer">): Promise<boolean> {
 	const chatId = await chats.chatForAsk();
 	if (!chatId) return false;
 	const chat = session.chats.controller(chatId, null);
@@ -31,8 +31,7 @@ export async function askOnBoard(session: WorkspaceSession, board: BoardState, c
 		contextBlockIds: send.blocks.map((block) => block.blockId),
 		contextDocs: send.docIds.map((docId) => ({ docId, whole: true })),
 		...(send.canvasIds?.length ? { contextCanvases: send.canvasIds.map((sheetId) => ({ sheetId })) } : {}),
-		boardId: board.host.boardId(),
-		...(board.docId ? { docId: board.docId } : {}),
+		...(library.docId ? { docId: library.docId, ...(library.host.homeId() ? { sheetId: library.host.homeId()! } : {}) } : {}),
 		attachments: send.attachments,
 		...(send.excludedPins?.length ? { excludedPins: send.excludedPins } : {}),
 	};
@@ -45,10 +44,10 @@ export async function askOnBoard(session: WorkspaceSession, board: BoardState, c
 }
 
 /** The repositories a doc starts work on: the ones it has on, each at the branch or pull request the doc names. */
-function docWorkRepos(session: WorkspaceSession, board: BoardState, docId: string): WorkRef[] {
+function docWorkRepos(session: WorkspaceSession, library: LibraryState, docId: string): WorkRef[] {
 	const mounted = sourcesOf(session.workspace!.id).repos;
-	const refs = docRepoRefs(board, docId);
-	const on = docRepos(board, docId, mounted.map((entry) => ({ id: entry.repo.id, fullName: entry.repo.fullName }))).filter((repo) => repo.on);
+	const refs = docRepoRefs(library, docId);
+	const on = docRepos(library, docId, mounted.map((entry) => ({ id: entry.repo.id, fullName: entry.repo.fullName }))).filter((repo) => repo.on);
 	const plain = (repo: { repoId: string; name: string }): WorkRef => ({ kind: "repo", id: repo.repoId, repoId: repo.repoId, label: repo.name });
 	const out: WorkRef[] = [];
 	for (const repo of on) {
@@ -67,51 +66,50 @@ function docWorkRepos(session: WorkspaceSession, board: BoardState, docId: strin
 	return out;
 }
 
-export function boardPlace(session: WorkspaceSession, board: BoardState, chats: DocChatsState, refine: RefinePlace | null): WorkPlace {
-	const boardId = () => board.host.boardId();
+export function libraryPlace(session: WorkspaceSession, library: LibraryState, chats: DocChatsState, refine: RefinePlace | null): WorkPlace {
 	return {
-		get boardId() {
-			return boardId();
+		get homeId() {
+			return library.host.homeId();
 		},
 		get doc() {
 			// A prototype's page shows no doc.
 			if (refine) return null;
-			const meta = board.current;
-			return meta ? { id: meta.id, title: meta.title || "Untitled", repos: () => docWorkRepos(session, board, meta.id) } : null;
+			const meta = library.current;
+			return meta ? { id: meta.id, title: meta.title || "Untitled", repos: () => docWorkRepos(session, library, meta.id) } : null;
 		},
-		// What is ticked on the board goes along, as chips that come and go with the ticks. A doc ticked by sections goes whole.
+		// What is ticked on the library goes along, as chips that come and go with the ticks. A doc ticked by sections goes whole.
 		selection: () => {
-			const picked = board.picked;
+			const picked = library.picked;
 			const docIds = [...new Set([...picked.docs, ...picked.sections.keys()])];
 			return [
 				...docIds.flatMap((id): WorkRef[] => {
-					const meta = board.docs.find((doc) => doc.id === id);
-					return meta ? [{ kind: "doc", id, label: meta.title || "Untitled", boardId: boardId() }] : [];
+					const meta = library.docs.find((doc) => doc.id === id);
+					return meta ? [{ kind: "doc", id, label: meta.title || "Untitled" }] : [];
 				}),
 				...[...picked.blocks].flatMap((id): WorkRef[] => {
-					const block = board.canvas.byId.get(id);
-					return block ? [{ kind: block.type === "prototype" ? "prototype" : "block", id, label: board.titleOf(block), boardId: boardId(), sheetId: session.sheetId, blockType: block.type, ...(block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {}) }] : [];
+					const block = library.canvas.byId.get(id);
+					return block ? [{ kind: block.type === "prototype" ? "prototype" : "block", id, label: library.titleOf(block), sheetId: session.sheetId, blockType: block.type, ...(block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {}) }] : [];
 				}),
 			];
 		},
 		deselect: (id) => {
-			if (board.picked.docs.has(id)) board.picked.toggleDoc(id, false);
-			for (const heading of board.picked.sections.get(id) ?? []) board.picked.toggleSection(id, heading, false);
-			if (board.picked.blocks.has(id)) board.picked.toggleBlock(id, false);
+			if (library.picked.docs.has(id)) library.picked.toggleDoc(id, false);
+			for (const heading of library.picked.sections.get(id) ?? []) library.picked.toggleSection(id, heading, false);
+			if (library.picked.blocks.has(id)) library.picked.toggleBlock(id, false);
 		},
-		docText: (docId) => pageText(board.canvas.doc, docId, 12_000),
+		docText: (docId) => pageText(library.canvas.doc, docId, 12_000),
 		mentions: () => [
-			...board.active.map((meta) => ({ id: `doc:${meta.id}`, label: meta.title || "Untitled", group: "Docs", ref: { kind: "doc" as const, id: meta.id, label: meta.title || "Untitled", boardId: boardId() } })),
-			...board.groups.flatMap((group) =>
+			...library.active.map((meta) => ({ id: `doc:${meta.id}`, label: meta.title || "Untitled", group: "Docs", ref: { kind: "doc" as const, id: meta.id, label: meta.title || "Untitled" } })),
+			...library.groups.flatMap((group) =>
 				group.blocks.map((block) => ({
 					id: `block:${block.id}`,
-					label: board.titleOf(block),
+					label: library.titleOf(block),
 					group: group.label,
-					ref: { kind: block.type === "prototype" ? ("prototype" as const) : ("block" as const), id: block.id, label: board.titleOf(block), boardId: boardId(), sheetId: session.sheetId, blockType: block.type, ...(block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {}) },
+					ref: { kind: block.type === "prototype" ? ("prototype" as const) : ("block" as const), id: block.id, label: library.titleOf(block), sheetId: session.sheetId, blockType: block.type, ...(block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {}) },
 				})),
 			),
 		],
-		ask: (send) => askOnBoard(session, board, chats, send),
+		ask: (send) => askInLibrary(session, library, chats, send),
 		prototype: async (send) => {
 			const prefs: PrototypePrefs = {
 				...(send.prefs.kind ? { kind: send.prefs.kind as PrototypePrefs["kind"] } : {}),
@@ -119,7 +117,7 @@ export function boardPlace(session: WorkspaceSession, board: BoardState, chats: 
 				...(send.prefs.look ? { look: send.prefs.look as PrototypePrefs["look"] } : {}),
 				...(send.prefs.also.length ? { also: send.prefs.also as NonNullable<PrototypePrefs["also"]> } : {}),
 			};
-			const made = await board.canvas.prototypes.request(
+			const made = await library.canvas.prototypes.request(
 				send.text,
 				send.blocks.map((block) => block.blockId),
 				{
@@ -128,8 +126,7 @@ export function boardPlace(session: WorkspaceSession, board: BoardState, chats: 
 					contextDocs: send.docIds.map((docId) => ({ docId, whole: true })),
 					attachments: send.attachments,
 					...(send.excludedPins?.length ? { excludedPins: send.excludedPins } : {}),
-					boardId: boardId(),
-					...(board.docId ? { docId: board.docId } : {}),
+					...(library.docId ? { docId: library.docId } : {}),
 					onchat: (chatId, blockId) => chats.show({ kind: "block", id: blockId, chatId }),
 				},
 			);

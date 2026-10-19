@@ -13,7 +13,7 @@
 	import GettingStarted from "#lib/workspace/GettingStarted.svelte";
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { investigationHref, investigationsOf } from "#lib/workspace/investigations.ts";
-	import { boardHref } from "#lib/board/screen.svelte.ts";
+	import { libraryHref } from "#lib/library/screen.svelte.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
 	import { tabHref } from "#lib/workspace/places.ts";
@@ -55,21 +55,21 @@
 	}
 	/**
 	 * What this person opened lately in this workspace (their account's list, so never another person's), each one
-	 * still there: a doc or prototype a board lists, a project, an investigation. A file is kept as it was opened.
+	 * still there: a doc or prototype of the workspace, a project, an investigation. A file is kept as it was opened.
 	 */
 	const recent = $derived.by(() => {
 		const sheets = session.sheets;
 		if (!sheets?.loaded || !session.containerState?.loaded) return [];
-		const held = (board: string | undefined) => sheets.boardItems.find((items) => items.boardId === board);
+		const { library } = sheets;
 		const rows: { key: string; icon: "file-text" | "monitor" | "layers" | "search" | "folder"; kind: string; title: string; href: string; at: string; often: boolean }[] = [];
 		for (const item of listFor(preferences.value.recent ?? [], workspace.id)) {
 			const common = { key: `${item.kind}:${item.id}`, title: item.title, at: item.at, often: item.count >= FREQUENT_AT };
 			if (item.kind === "doc") {
-				const doc = held(item.board)?.docs.find((d) => d.id === item.id);
-				if (doc && !doc.archived) rows.push({ ...common, title: doc.title, icon: "file-text", kind: "Doc", href: boardHref(base, sheets.tabsOf(item.board!)[0]?.id ?? null, { doc: item.id }) });
+				const doc = library.docs.find((d) => d.id === item.id);
+				if (doc && !doc.archived) rows.push({ ...common, title: doc.title, icon: "file-text", kind: "Doc", href: libraryHref(base, doc.sheetId, { doc: item.id }) });
 			} else if (item.kind === "prototype") {
-				const proto = held(item.board)?.prototypes.find((p) => p.id === item.id);
-				if (proto && !proto.archived) rows.push({ ...common, title: proto.title, icon: "monitor", kind: "Prototype", href: prototypeHref(base, item.board!, item.id) });
+				const proto = library.prototypes.find((p) => p.id === item.id);
+				if (proto && !proto.archived) rows.push({ ...common, title: proto.title, icon: "monitor", kind: "Prototype", href: prototypeHref(base, proto.sheetId, item.id) });
 			} else if (item.kind === "project") {
 				const container = session.containers.find((c) => c.id === item.id);
 				if (container) rows.push({ ...common, title: container.title, icon: "layers", kind: "Project", href: `${base}/c/${container.slug}` });

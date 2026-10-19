@@ -233,7 +233,7 @@
 {:else if kind === "FilingRulesDialog"}
 	<button type="button" class="h-9 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" onclick={() => (shown = true)}>Edit rules</button>
 	{#if shown}
-		<FilingRulesDialog rules={"- Research: one folder per topic.\n- Lowercase names with dashes."} defaults={"- Research: one folder per topic."} board="Development" onsave={() => ((shown = false), (note = "rules saved"))} onclose={() => (shown = false)} />
+		X"Development" onsave={() => ((shown = false), (note = "rules saved"))} onclose={() => (shown = false)} />
 	{/if}
 {:else if kind === "RepoSelect"}
 	<div class="flex h-[340px] w-[380px] items-start justify-end">

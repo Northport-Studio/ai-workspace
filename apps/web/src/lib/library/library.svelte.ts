@@ -1,8 +1,8 @@
 /**
- * A board on screen: its docs, the doc that is open, its library grouped by kind for the side nav, what is ticked
- * for the composer and the file opened in the main pane. Built on the board's canvas state (`CanvasState`), which
- * holds the board's one document (its first tab's), keeps it in sync and uploads files; the board adds the docs and
- * the filing the canvas had no use for (`@yard/shared/canvas` docs.ts).
+ * The workspace's docs on screen: its docs, the doc that is open, its library grouped by kind for the side nav, what is
+ * ticked for the composer and the file opened in the main pane. Built on the canvas state (`CanvasState`) of the
+ * document that keeps them (the workspace's own, or a restricted one kept apart), which keeps it in sync and uploads
+ * files; this adds the docs and the filing the canvas had no use for (`@yard/shared/canvas` docs.ts).
  */
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
@@ -41,21 +41,23 @@ import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
 import { Picked } from "./picked.svelte.ts";
 
-export interface BoardHost {
+export interface LibraryHost {
 	workspaceId: string;
 	userId: string;
-	/** The board's id, and its name as the sidebar says it. */
-	boardId: () => string;
-	boardName: () => string;
-	/** The tabs the board had before it had docs, for a link to one of them (`?sheet=`). */
+	/**
+	 * The document that keeps these docs: null for the workspace's own, else a document of docs kept apart from it (a
+	 * restricted sheet of kind `tab`). Its name, as the pages say it.
+	 */
+	homeId: () => string | null;
+	homeName: () => string;
 	fileUrl: (path: string) => string;
 	toast: (text: string, tone?: "default" | "error") => void;
-	/** The address of this board with these search params. */
+	/** The address of the doc page with these search params. */
 	href: (params: Record<string, string | null>) => string;
 }
 
-/** This browser shows boards as their old canvas (`?canvas=1`): see the board page. */
-export const BOARD_CANVAS_KEY = "yard:board-canvas";
+/** This browser shows the workspace's document as its old canvas (`?canvas=1`): see the workspace's page. */
+export const LIBRARY_CANVAS_KEY = "yard:library-canvas";
 
 const storage = {
 	get(key: string): string | null {
@@ -121,10 +123,10 @@ export function pageText(doc: Y.Doc, docId: string, max = 2000): string {
 		.slice(0, max);
 }
 
-export class BoardState {
+export class LibraryState {
 	readonly picked = new Picked();
 	docs = $state.raw<DocMeta[]>([]);
-	/** The doc on screen; null for the board's overview (its docs and the workspace's projects). */
+	/** The doc on screen; null for the library's overview (its docs and the workspace's projects). */
 	docId = $state<string | null>(null);
 	/** The doc whose deletion waits to be confirmed. */
 	deleting = $state.raw<DocMeta | null>(null);
@@ -137,7 +139,7 @@ export class BoardState {
 	query = $state("");
 	/** When this person last looked at Uploads, for "N new". */
 	uploadsSeenAt = $state<string | undefined>(undefined);
-	/** The board had no docs and is being moved from tabs to docs. */
+	/** The library had no docs and is being moved from tabs to docs. */
 	migrating = $state(false);
 	/** Suggestions are being fetched for these docs. */
 	readonly naming = new Set<string>();
@@ -146,7 +148,7 @@ export class BoardState {
 
 	constructor(
 		readonly canvas: CanvasState,
-		readonly host: BoardHost,
+		readonly host: LibraryHost,
 	) {
 		this.uploadsSeenAt = storage.get(this.#seenKey) ?? undefined;
 		this.#stop = $effect.root(() => {
@@ -155,7 +157,7 @@ export class BoardState {
 				const doc = this.canvas.doc;
 				return untrack(() => this.#observe(doc));
 			});
-			// Once the live document is in: a board without docs is moved to docs, once.
+			// Once the live document is in: a library without docs is moved to docs, once.
 			$effect(() => {
 				if (this.canvas.sync !== "synced" || this.canvas.showingSnapshot) return;
 				untrack(() => void this.#ensureDocs());
@@ -192,7 +194,7 @@ export class BoardState {
 	}
 
 	get #seenKey(): string {
-		return `yard:board-uploads-seen:${this.host.userId}:${this.host.boardId()}`;
+		return `yard:library-uploads-seen:${this.host.userId}:${this.host.homeId() ?? "workspace"}`;
 	}
 
 	#observe(doc: Y.Doc): () => void {
@@ -220,7 +222,7 @@ export class BoardState {
 		this.#stop();
 	}
 
-	/** The docs listed with the board, without the archived ones. */
+	/** The docs listed with the library, without the archived ones. */
 	get active(): DocMeta[] {
 		return this.docs.filter((d) => !d.archived);
 	}
@@ -244,26 +246,21 @@ export class BoardState {
 
 	setFilingRules(rules: string): boolean {
 		const text = rules.trim();
-		return this.canvas.editBoard((doc, origin) => doc.transact(() => settingsMap(doc).set("filingRules", text && text !== DEFAULT_FILING_RULES ? text.slice(0, 4000) : undefined), origin), "edit filing rules");
+		return this.canvas.editLibrary((doc, origin) => doc.transact(() => settingsMap(doc).set("filingRules", text && text !== DEFAULT_FILING_RULES ? text.slice(0, 4000) : undefined), origin), "edit filing rules");
 	}
 
-	/** A board from before docs: its tabs become docs on the runner, once (an empty tab makes none). */
+	/** The workspace's document from before docs: its canvas becomes a doc on the runner, once (an empty one makes none). */
 	async #ensureDocs(): Promise<void> {
 		const doc = this.canvas.doc;
-		if (readSettings(doc).docsVersion || readDocs(doc).length || this.migrating || this.canvas.readOnly) return;
+		if (readSettings(doc).docsVersion || readDocs(doc).length || this.migrating || this.canvas.readOnly || this.host.homeId() !== null) return;
 		this.migrating = true;
 		try {
-			const made = await unwrap(
-				(api.POST as unknown as (path: string, init: unknown) => Promise<{ data?: { made: number }; error?: unknown; response: Response }>)("/v1/workspaces/{ws}/boards/{board}/migrate-docs", {
-					params: { path: { ws: this.host.workspaceId, board: this.host.boardId() } },
-				}) as never,
-			);
-			void made;
+			await unwrap(api.POST("/v1/workspaces/{ws}/migrate-docs", { params: { path: { ws: this.host.workspaceId } } }));
 		} catch (err) {
-			// No migration to be had (an older runner, or no route yet): the board starts with no doc.
+			// No migration to be had (an older runner): the workspace starts with no doc.
 			if (!readDocs(this.canvas.doc).length && !this.canvas.readOnly) {
-				this.canvas.editBoard((d, origin) => void d.transact(() => settingsMap(d).set("docsVersion", 1), origin), "start docs");
-				if (!(err instanceof Error && /404|not_found/.test(err.message))) console.warn("board docs:", errorText(err));
+				this.canvas.editLibrary((d, origin) => void d.transact(() => settingsMap(d).set("docsVersion", 1), origin), "start docs");
+				if (!(err instanceof Error && /404|not_found/.test(err.message))) console.warn("library docs:", errorText(err));
 			}
 		} finally {
 			this.migrating = false;
@@ -276,7 +273,7 @@ export class BoardState {
 		void goto(this.host.href({ doc: docId }));
 	}
 
-	/** The board's overview: its docs and the workspace's projects, no doc open. */
+	/** The library's overview: its docs and the workspace's projects, no doc open. */
 	overview(): void {
 		this.docId = null;
 		void goto(this.host.href({ doc: null }));
@@ -289,46 +286,46 @@ export class BoardState {
 
 	addDoc(): DocMeta | null {
 		let made: DocMeta | null = null;
-		this.canvas.editBoard((doc, origin, author) => (made = addDoc(doc, author, origin)), "add doc");
+		this.canvas.editLibrary((doc, origin, author) => (made = addDoc(doc, author, origin)), "add doc");
 		if (made) this.open((made as DocMeta).id);
 		return made;
 	}
 
 	rename(docId: string, title: string): void {
-		this.canvas.editBoard((doc, origin) => void renameDoc(doc, docId, title, origin), "rename doc");
+		this.canvas.editLibrary((doc, origin) => void renameDoc(doc, docId, title, origin), "rename doc");
 	}
 
 	/** Deletes a doc, the last one too; the overview takes the place of the doc that was open. */
 	remove(docId: string): void {
 		this.deleting = null;
 		const meta = this.docs.find((d) => d.id === docId);
-		if (!this.canvas.editBoard((doc, origin) => void deleteDoc(doc, docId, origin), "delete doc")) return;
+		if (!this.canvas.editLibrary((doc, origin) => void deleteDoc(doc, docId, origin), "delete doc")) return;
 		if (this.docId === docId) this.overview();
 		this.host.toast(`Deleted "${meta?.title || "Untitled"}"`);
 	}
 
-	/** Deletes a prototype's block from the board, for everyone. */
+	/** Deletes a prototype's block from the library, for everyone. */
 	removePrototype(blockId: string): void {
 		const title = this.deletingPrototype?.title ?? "Prototype";
 		this.deletingPrototype = null;
 		if (this.canvas.deleteBlocks([blockId])) this.host.toast(`Deleted "${title}"`);
 	}
 
-	/** Puts a doc away under "Archived", or brings it back to the board's docs. */
+	/** Puts a doc away under "Archived", or brings it back to the library's docs. */
 	/** The repository selector of a doc: a repository on or off for the work started from it. */
 	setRepo(docId: string, repoId: string, on: boolean): void {
-		this.canvas.editBoard((doc, origin) => void setDocRepo(doc, docId, repoId, on, origin), on ? "repo on" : "repo off");
+		this.canvas.editLibrary((doc, origin) => void setDocRepo(doc, docId, repoId, on, origin), on ? "repo on" : "repo off");
 	}
 
 	archive(docId: string, archived = true): void {
 		const meta = this.docs.find((d) => d.id === docId);
-		if (!this.canvas.editBoard((doc, origin) => void archiveDoc(doc, docId, archived, origin), archived ? "archive doc" : "restore doc")) return;
+		if (!this.canvas.editLibrary((doc, origin) => void archiveDoc(doc, docId, archived, origin), archived ? "archive doc" : "restore doc")) return;
 		if (archived && this.docId === docId) this.overview();
 		this.host.toast(archived ? `Archived "${meta?.title || "Untitled"}"` : `Restored "${meta?.title || "Untitled"}"`);
 	}
 
 	reorder(ids: string[]): void {
-		this.canvas.editBoard((doc, origin) => reorderDocs(doc, ids, origin), "reorder docs");
+		this.canvas.editLibrary((doc, origin) => reorderDocs(doc, ids, origin), "reorder docs");
 	}
 
 	/** Asks for names once something is written (a sentence or so). */
@@ -348,12 +345,12 @@ export class BoardState {
 			const result = (await unwrap(
 				(api.POST as unknown as (path: string, init: unknown) => Promise<unknown>)("/v1/workspaces/{ws}/docs/name-suggestions", { params: { path: { ws: this.host.workspaceId } }, body: { text } }) as never,
 			)) as { suggestions: string[] };
-			this.canvas.editBoard((doc, origin) => void suggestDocNames(doc, docId, result.suggestions, Date.now(), origin), "suggest names");
+			this.canvas.editLibrary((doc, origin) => void suggestDocNames(doc, docId, result.suggestions, Date.now(), origin), "suggest names");
 		} catch {
 			// Names from the first line of text, when the agent cannot be asked.
 			const first = text.split("\n").map((l) => l.replace(/^#+\s*/, "").trim()).find(Boolean) ?? "";
 			const words = first.split(/\s+/).slice(0, 5).join(" ").replace(/[.,:;!?]+$/, "");
-			if (words) this.canvas.editBoard((doc, origin) => void suggestDocNames(doc, docId, [words], Date.now(), origin), "suggest names");
+			if (words) this.canvas.editLibrary((doc, origin) => void suggestDocNames(doc, docId, [words], Date.now(), origin), "suggest names");
 		} finally {
 			this.naming.delete(docId);
 		}
@@ -361,7 +358,7 @@ export class BoardState {
 
 	#autoName(): void {
 		const now = Date.now();
-		for (const meta of this.docs) if (meta.naming === "suggested" && meta.autoNameAt && Date.parse(meta.autoNameAt) <= now) this.canvas.editBoard((doc, origin) => void autoNameDoc(doc, meta.id, now, origin), "name doc");
+		for (const meta of this.docs) if (meta.naming === "suggested" && meta.autoNameAt && Date.parse(meta.autoNameAt) <= now) this.canvas.editLibrary((doc, origin) => void autoNameDoc(doc, meta.id, now, origin), "name doc");
 	}
 
 	// ── The library ───────────────────────────────────────────────────────
@@ -428,12 +425,12 @@ export class BoardState {
 	/** Places blocks in a doc (the open one by default). One block is an embed, several a Cards block. */
 	place(blockIds: string[], at: PlaceAt = "end", docId = this.docId): boolean {
 		if (!docId || !blockIds.length) return false;
-		return this.canvas.editBoard((doc, origin) => void placeInDoc(doc, docId, blockIds, at, origin), blockIds.length > 1 ? "place cards" : "place");
+		return this.canvas.editLibrary((doc, origin) => void placeInDoc(doc, docId, blockIds, at, origin), blockIds.length > 1 ? "place cards" : "place");
 	}
 
 	/** Moves blocks out of Uploads into a folder, or to their kind's group (null). */
 	file(blockIds: string[], folder: string | null): boolean {
-		return this.canvas.editBoard((doc, origin) => void fileBlocks(doc, blockIds, folder, origin), "move");
+		return this.canvas.editLibrary((doc, origin) => void fileBlocks(doc, blockIds, folder, origin), "move");
 	}
 
 	/** Files dropped or pasted: uploaded into Uploads, and placed in the open doc when `place` says where. */

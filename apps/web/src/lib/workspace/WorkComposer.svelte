@@ -77,7 +77,7 @@
 		if (!zone) return;
 		const over = (event: Event) => (blocksOver = (event as CustomEvent<boolean>).detail);
 		const drop = (event: Event) => {
-			for (const ref of (event as CustomEvent<WorkRef[]>).detail) draft.add({ ...ref, sheetId: ref.sheetId ?? session.sheetId, boardId: ref.boardId ?? draft.place?.boardId ?? null });
+			for (const ref of (event as CustomEvent<WorkRef[]>).detail) draft.add({ ...ref, sheetId: ref.sheetId ?? session.sheetId });
 		};
 		zone.addEventListener("workrefover", over);
 		zone.addEventListener("workrefdrop", drop);

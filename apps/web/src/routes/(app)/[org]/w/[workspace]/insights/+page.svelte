@@ -26,7 +26,7 @@
 		untrack(() => (session.chatStats = on ? { allStats: true } : null));
 		return () => (session.chatStats = null);
 	});
-	const chips = $derived(withStats ? [{ id: "stats", label: `Stats: ${insights.scope === "stats-board" ? "This board" : "Every board"}` }] : []);
+	const chips = $derived(withStats ? [{ id: "stats", label: "Stats: every one" }] : []);
 
 	// "Edit context": blocks and repositories from any board join the question.
 	let picking = $state(false);
@@ -40,7 +40,7 @@
 
 <svelte:head><title>Insights · {workspace.name} · Yard</title></svelte:head>
 
-<PageWithChat {session} title="Ask about Insights" mark={insights.scope === "stats-board" ? "This board" : undefined} placeholder="Ask about these numbers, or ask for a new stat" sendLabel="Ask" {chips} onremovechip={() => (withStats = false)} oneditcontext={() => (picking = true)}>
+<PageWithChat {session} title="Ask about Insights" placeholder="Ask about these numbers, or ask for a new stat" sendLabel="Ask" {chips} onremovechip={() => (withStats = false)} oneditcontext={() => (picking = true)}>
 	<InsightsPage {session} {insights} />
 </PageWithChat>
 

@@ -97,13 +97,9 @@ export class CommandPalette {
 			commands.push({ id: `project:${container.id}`, section: "Work", title: container.title, hint: "closed", keywords: "project closed", run: () => session.openContainer(container.id, container.slug) });
 		}
 
-		// ── Boards ─────────────────────────────────────────────────────
-		const sheets = session.sheets;
-		for (const board of sheets?.boards ?? []) {
-			const tabs = sheets!.tabsOf(board.id);
-			commands.push({ id: `board:${board.id}`, section: "Boards", title: board.name, hint: tabs.length > 1 ? `${tabs.length} tabs` : "board", keywords: "board canvas", run: () => void goto(tabHref(base, tabs[0]?.id ?? null)) });
-			// A board with several tabs: each tab is a place of its own.
-			if (tabs.length > 1) for (const tab of tabs) commands.push({ id: `tab:${tab.id ?? "first"}`, section: "Boards", title: `${board.name}: ${tabName(tab)}`, hint: "tab", keywords: "board tab sheet", run: () => void goto(tabHref(base, tab.id)) });
+		// ── Canvases ───────────────────────────────────────────────────
+		for (const canvas of session.sheets?.canvases ?? []) {
+			if (canvas.id) commands.push({ id: `canvas:${canvas.id}`, section: "Canvases", title: tabName(canvas), hint: "canvas", keywords: "canvas sheet tab", run: () => void goto(tabHref(base, canvas.id)) });
 		}
 
 		// ── Blocks of the workspace canvas ─────────────────────────────
