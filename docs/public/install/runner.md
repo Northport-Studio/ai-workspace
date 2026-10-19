@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -145,7 +145,8 @@ service, started at boot? (Enter for yes, n for no)`.
 1. **Data directory.** Where the runner keeps its settings and workspaces:
    `/var/lib/yard` as root on Linux, `~/.yard` otherwise. It is not asked
    for unless that cannot be used; give `--data-dir` for another one. A
-   directory with other files in it is refused. If this machine already
+   directory with other files in it is refused; the `bin` folder the
+   install script puts `yard` in (`~/.yard/bin`) does not count. If this machine already
    has a runner, see [Several runners on one machine](#several-runners).
 2. **Token.** Checked with Yard and saved straight away, before anything
    that can fail. A token Yard refuses fails here, in seconds. Without

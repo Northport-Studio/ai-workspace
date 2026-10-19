@@ -21,6 +21,21 @@ export const isYardDataDir = (dir: string) => existsSync(join(dir, "config.json"
 /** Entries a fresh filesystem or volume comes with; a directory holding only these counts as empty. */
 const IGNORABLE = new Set(["lost+found", ".DS_Store"]);
 
+/** `yard`, `yard-runner`, `yard.exe`, and an update's `yard.old` or staged `.yard-<version>.new`. */
+const YARD_EXECUTABLE = /^\.?yard(-runner)?([-.][\w.-]*)?$/;
+
+/**
+ * The install script's own folder: `~/.yard/bin` holds the `yard` executable when `~/.yard` is the default data
+ * directory, so a `bin` with nothing but yard's executables in it does not make the directory someone else's.
+ */
+function isYardBin(dir: string): boolean {
+	try {
+		return statSync(dir).isDirectory() && readdirSync(dir).every((e) => IGNORABLE.has(e) || YARD_EXECUTABLE.test(e));
+	} catch {
+		return false;
+	}
+}
+
 /**
  * `--data-dir <path>`: the absolute path a runner may use, or why not. It must not exist yet, be empty, or already be
  * a Yard data directory; a folder with other things in it is refused, so a typo never mixes a runner into it.
@@ -38,7 +53,7 @@ export function validateDataDir(input: string, cwd = process.cwd()): { dir: stri
 	} catch (err) {
 		return { error: `cannot read ${dir}: ${err instanceof Error ? err.message : err}` };
 	}
-	if (entries.every((e) => IGNORABLE.has(e)) || isYardDataDir(dir)) return { dir };
+	if (entries.every((e) => IGNORABLE.has(e) || (e === "bin" && isYardBin(join(dir, e)))) || isYardDataDir(dir)) return { dir };
 	return {
 		error: `${dir} already has other files in it (${entries.slice(0, 3).join(", ")}${entries.length > 3 ? ", …" : ""}) and is not a Yard data directory. Choose a new or empty directory, e.g. ${join(dir, "yard")}`,
 	};

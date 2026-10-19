@@ -115,6 +115,15 @@ describe("--data-dir", () => {
 		expect(validateDataDir(owned)).toEqual({ dir: owned });
 	});
 
+	test("the install script's bin folder in ~/.yard does not make it someone else's", () => {
+		const home = join(tmp(), ".yard");
+		mkdirSync(join(home, "bin"), { recursive: true });
+		for (const f of ["yard", "yard-runner", "yard.old", ".yard-0.36.2.new", ".DS_Store"]) writeFileSync(join(home, "bin", f), "");
+		expect(validateDataDir(home)).toEqual({ dir: home });
+		writeFileSync(join(home, "bin", "node"), "");
+		expect(validateDataDir(home)).toEqual({ error: expect.stringContaining("already has other files in it (bin)") });
+	});
+
 	test("a directory with other things in it is refused, with a clear message", () => {
 		const root = tmp();
 		writeFileSync(join(root, "notes.txt"), "mine");
