@@ -6,7 +6,7 @@ import { materializeBoxContext } from "./box/context.ts";
 import { DOCKER_SIDECAR_IMAGE } from "./box/docker-sidecar.ts";
 import { ensureBoxImage, ensureDockerSidecarImage, looksRemote } from "./box/image.ts";
 import { detectCapabilities } from "./capabilities.ts";
-import { defaultDataDir, directToolsDir, isRoot, isYardDataDir, loadConfig, type RunnerConfig, validateDataDir } from "./config.ts";
+import { defaultDataDir, directToolsDir, isRoot, isYardDataDir, loadConfig, orgRoot, type RunnerConfig, validateDataDir } from "./config.ts";
 import { configView, envWinsNotice, formatConfigView, isConfigKey, CONFIG_KEYS, setToken, type TokenCheck } from "./config-command.ts";
 import { type DockerGroup, dockerGroup, dockerPlan, dockerProblem, yes } from "./docker-install.ts";
 import { commandChain, detailLine, failureCause, headerLine, type SetupStep, nextLine, noUserSessionLines, preflight, prompt, resumeSkips, stepLine, tildePath, yesNoPrompt } from "./setup-steps.ts";
@@ -1955,11 +1955,12 @@ async function main(): Promise<number> {
 						logFile: logFile(config.dataDir),
 						runningPid: runningInstance(config.dataDir),
 						running: runtime ? { pid: runtime.pid, startedAt: runtime.startedAt, by: runtime.service ?? "terminal", connected: runtime.connected, runnerId: runtime.runnerId, since: runtime.changedAt } : null,
-						orgs: orgsStatus(saved?.orgs ?? [], runtime),
+						// Each added org has a key of its own, in its directory: what its admin compares.
+						orgs: await Promise.all(orgsStatus(saved?.orgs ?? [], runtime).map(async (o) => ({ ...o, encryptionKey: await encryptionKeyFingerprint(orgNamespace(config.dataDir, o.id).dir) }))),
 						service: existsSync(file) ? file : null,
 						latest: available?.latest ?? RUNNER_VERSION,
 						// What an admin compares before approving this runner's vault access (decision 22).
-						encryptionKey: await encryptionKeyFingerprint(config.dataDir),
+						encryptionKey: await encryptionKeyFingerprint(orgRoot(config)),
 					},
 					null,
 					2,

@@ -164,6 +164,8 @@ export class Vaults {
 		const orgs = new Set(await this.runnerOrgs(row));
 		const held = await this.deps.db.select({ orgId: orgVault.orgId }).from(vaultGrant).innerJoin(orgVault, eq(orgVault.id, vaultGrant.vaultId)).where(eq(vaultGrant.runnerId, runnerId));
 		for (const h of held) orgs.add(h.orgId);
+		// Its keys first: a new process holds nothing in memory, and `reconcile` may ask it to wrap for a waiting grant.
+		await this.loadRunner(runnerId);
 		for (const orgId of orgs) await this.reconcile(orgId, { creator: row.scope === "personal" ? null : row.id });
 		await this.loadRunner(runnerId);
 	}
@@ -186,24 +188,23 @@ export class Vaults {
 			grants = await this.grants(vault.id);
 			const waiting = grants.filter((g) => !g.wrappedPrivateKey);
 			if (!waiting.length) return vault;
-			const holder = this.firstOnlineHolder(grants);
-			if (!holder) return vault;
-			for (const g of waiting) await this.wrap(vault, g, holder);
+			// Any online holder will do: one that cannot (its keys not loaded yet) leaves it to the next.
+			const holders = grants.filter((g) => g.wrappedPrivateKey && this.deps.links.isOnline(g.runnerId)).map((g) => g.runnerId);
+			for (const g of waiting) {
+				for (const holder of holders) if (await this.wrap(vault, g, holder)) break;
+			}
 			return vault;
 		});
 	}
 
-	private firstOnlineHolder(grants: GrantRow[]): string | null {
-		return grants.find((g) => g.wrappedPrivateKey && this.deps.links.isOnline(g.runnerId))?.runnerId ?? null;
-	}
-
-	private async wrap(vault: VaultRow, grant: GrantRow, holderId: string): Promise<void> {
+	/** Has `holderId` wrap the vault key for a waiting grant. False when it could not (another holder may). */
+	private async wrap(vault: VaultRow, grant: GrantRow, holderId: string): Promise<boolean> {
 		const { db, links } = this.deps;
 		const [target] = await db.select().from(runner).where(eq(runner.id, grant.runnerId));
 		if (!target?.encryptionPublicKey || !target.encryptionKeySignature || !target.devicePublicKey || target.encryptionPublicKey !== grant.encryptionPublicKey) {
 			// The runner's key changed since the approval: the approval was for another key.
 			await db.delete(vaultGrant).where(eq(vaultGrant.id, grant.id));
-			return;
+			return true;
 		}
 		try {
 			const { wrapped } = await links.call(holderId, "vault.grant", {
@@ -213,8 +214,10 @@ export class Vaults {
 			await db.update(vaultGrant).set({ wrappedPrivateKey: wrapped, grantedByRunner: holderId, wrappedAt: new Date() }).where(eq(vaultGrant.id, grant.id));
 			console.info(JSON.stringify({ tag: "vault_granted", vaultId: vault.id, runnerId: target.id, by: holderId }));
 			if (links.isOnline(target.id)) await this.loadRunner(target.id);
+			return true;
 		} catch (err) {
 			console.warn(JSON.stringify({ tag: "vault_grant_failed", vaultId: vault.id, runnerId: target.id, holder: holderId, error: String(err) }));
+			return false;
 		}
 	}
 
