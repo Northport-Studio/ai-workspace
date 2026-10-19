@@ -181,9 +181,9 @@
 			// An investigation answers in a doc of its board (one from before, on a tab of its own).
 			for (const sheet of sheets!.investigationsOn(board.id)) {
 				const item = investigationOf(sheet, sheets);
-				if (item) research.push({ id: item.sheetId, title: item.title, href: investigationHref(base, item, sheets), icon: "search", kind: "research", current: place === "board" && (item.docId ? !!screen && screen.board.docId === item.docId : session.sheetId === item.sheetId), running: item.state === "running", note: asking("research", item.sheetId), card: { kind: "Investigation", title: item.title, text: item.error ?? undefined, facts: [{ label: "State", value: item.state === "running" ? "Investigating" : item.state === "failed" ? "Failed" : "Finished" }, ...(item.blocksPosted !== null ? [{ label: "Findings", value: String(item.blocksPosted) }] : []), { label: "Board", value: item.board }] }, menu: true, board: board.id });
+				if (item) research.push({ id: item.sheetId, title: item.title, href: investigationHref(base, item, sheets), icon: "search", kind: "research", current: place === "board" && (item.docId ? !!screen && screen.board.docId === item.docId : session.sheetId === item.sheetId), running: item.state === "running", note: asking("research", item.sheetId), card: { kind: "Investigation", title: item.title, text: item.error ?? undefined, facts: [{ label: "State", value: item.state === "running" ? "Investigating" : item.state === "failed" ? "Failed" : "Finished" }, ...(item.blocksPosted !== null ? [{ label: "Findings", value: String(item.blocksPosted) }] : [])] }, menu: true, board: board.id });
 			}
-			for (const sheet of sheets!.canvasesOf(board.id)) sheet.id && canvases.push({ id: sheet.id, title: sheet.name || "Canvas", href: tabHref(base, sheet.id), icon: "grid", kind: "canvas", current: place === "board" && session.sheetId === sheet.id, note: asking("canvas", sheet.id), card: { kind: "Canvas", title: sheet.name || "Canvas", facts: [{ label: "Board", value: board.name }], links: [{ label: "Open canvas", href: tabHref(base, sheet.id) }] }, menu: true, board: board.id });
+			for (const sheet of sheets!.canvasesOf(board.id)) sheet.id && canvases.push({ id: sheet.id, title: sheet.name || "Canvas", href: tabHref(base, sheet.id), icon: "grid", kind: "canvas", current: place === "board" && session.sheetId === sheet.id, note: asking("canvas", sheet.id), card: { kind: "Canvas", title: sheet.name || "Canvas", links: [{ label: "Open canvas", href: tabHref(base, sheet.id) }] }, menu: true, board: board.id });
 			const held = sheets!.boardItems.find((items) => items.boardId === board.id);
 			const kept = lastLive[board.id];
 			const boardDocs = isOpen && openDocs ? openDocs.docs : kept && !screen ? kept.docs : held?.docs.map((doc): NavBoardDoc => ({ id: doc.id, title: doc.title, href: boardHref(base, tab?.id ?? null, { doc: doc.id }), icon: "file-text", untitled: doc.untitled, archived: doc.archived, menu: true }));
@@ -193,11 +193,11 @@
 			for (const doc of boardDocs ?? []) {
 				const info = docInfo.get(doc.id);
 				const edited = info?.createdAt ? relativeTime(info.createdAt) : "";
-				docs.push({ ...doc, board: board.id, note: doc.note ?? asking("doc", doc.id), card: { kind: "Doc", title: doc.title, text: info?.excerpt || undefined, facts: [...(edited ? [{ label: "Created", value: edited }] : []), { label: "Board", value: board.name }] } });
+				docs.push({ ...doc, board: board.id, note: doc.note ?? asking("doc", doc.id), card: { kind: "Doc", title: doc.title, text: info?.excerpt || undefined, facts: edited ? [{ label: "Created", value: edited }] : [] } });
 			}
 			for (const row of boardPrototypes ?? []) {
 				const info = prototypeInfo.get(row.id);
-				prototypes.push({ ...row, board: board.id, note: row.note ?? asking("prototype", row.id), card: { kind: "Prototype", title: row.title, image: info?.image ?? undefined, facts: [...(info ? [{ label: "Round", value: String(info.round) }] : []), { label: "Board", value: board.name }] } });
+				prototypes.push({ ...row, board: board.id, note: row.note ?? asking("prototype", row.id), card: { kind: "Prototype", title: row.title, image: info?.image ?? undefined, facts: info ? [{ label: "Round", value: String(info.round) }] : [] } });
 			}
 		}
 		// Needs you first, then done, then drafts, then what is still running; each keeps its order within.

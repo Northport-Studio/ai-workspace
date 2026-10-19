@@ -100,7 +100,7 @@
 <section class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" aria-label={meta?.title || "Untitled"} data-doc-page={meta?.id}>
 	<div class={["flex flex-none items-center border-b border-line bg-bg", phone ? "h-12 gap-1 pl-3 pr-1" : "h-[60px] gap-2 px-4"]} data-doc-bar>
 		<nav aria-label="Breadcrumb" class="flex min-w-0 flex-1 flex-col justify-center">
-			<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted"><Icon name="board" size={12} class="flex-none" /><span class="truncate">{board.host.boardName()}</span></span>
+			<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted"><Icon name="file-text" size={12} class="flex-none" /><span class="truncate">Docs</span></span>
 			<span class="flex min-w-0 items-center gap-2">
 				<span class={["min-w-0 truncate text-body font-semibold text-fg", untitled && "italic"]} data-doc-crumb>{meta?.title || "Untitled"}</span>
 				{#if !phone}<span class="inline-flex h-6 flex-none items-center gap-1 rounded-full border border-line px-2 text-small text-fg-muted" role="status" data-doc-saved>{#if saved === "Saved"}<Icon name="check" size={12} />{/if}{saved}</span>{/if}
@@ -170,7 +170,7 @@
 						</div>
 					{/if}
 					<p class="m-0 pb-3 pt-1 text-small text-fg-muted" data-doc-meta>
-						A doc in {board.host.boardName()} · {authors}{meta.createdAt ? ` · started ${relativeTime(meta.createdAt)}` : ""}{placed.length ? ` · ${placed.length} file${placed.length === 1 ? "" : "s"} placed from the board` : ""}
+						A doc · {authors}{meta.createdAt ? ` · started ${relativeTime(meta.createdAt)}` : ""}{placed.length ? ` · ${placed.length} file${placed.length === 1 ? "" : "s"} placed in it` : ""}
 					</p>
 					{#if meta.archived}
 						<p class="m-0 mb-2 flex items-center gap-2 rounded-control bg-surface px-3 py-2 text-small text-fg-muted" data-doc-archived>

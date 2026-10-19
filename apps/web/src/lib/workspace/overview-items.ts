@@ -61,7 +61,7 @@ export function canvasRows(session: WorkspaceSession, base: string): OverviewRow
 			const title = sheet.name || "Canvas";
 			const nav: NavBoardDoc = { id: sheet.id, title, href, icon: "grid", kind: "canvas", menu: true, board: board.id };
 			const updated = (sheet as { updatedAt?: string }).updatedAt;
-			const meta = [board.name, updated ? `updated ${relativeTime(updated)}` : ""].filter(Boolean);
+			const meta = updated ? [`updated ${relativeTime(updated)}`] : [];
 			rows.push({ board: board.id, nav, card: { id: sheet.id, title, href, excerpt: "Open the canvas to see its blocks.", meta, menu: true } });
 		}
 	}

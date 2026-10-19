@@ -312,7 +312,7 @@
 														<div class="mx-auto flex min-h-full max-w-[760px] flex-col gap-1 px-6 pt-8" style="padding-bottom:160px" data-doc-body>
 															<div class="pl-[50px]">
 																<input class="m-0 w-full border-none bg-transparent p-0 text-h2 font-bold text-fg outline-none placeholder:text-fg-muted placeholder:opacity-50" value="Bulk select" placeholder="Untitled" aria-label="Title" readonly data-doc-title />
-																<p class="m-0 pb-3 pt-1 text-small text-fg-muted" data-doc-meta>A doc in Board · you and Alex and Sam · started 2 h ago · 8 files placed from the board</p>
+																<p class="m-0 pb-3 pt-1 text-small text-fg-muted" data-doc-meta>A doc · you and Alex and Sam · started 2 h ago · 8 files placed in it</p>
 															</div>
 															<div class="pl-[50px]">
 																{#key scheme}
@@ -360,7 +360,7 @@
 														</div>
 													</div>
 													<div class="flex flex-none items-start gap-2 border-b border-line px-3 py-2 text-small text-fg-muted" data-chat-on-doc>
-														<Icon name="file-text" size={12} class="mt-0.5 flex-none" /><span class="min-w-0 flex-1" data-chat-focus>Focused on this doc · reads the board, repos and files · edits the doc</span>
+														<Icon name="file-text" size={12} class="mt-0.5 flex-none" /><span class="min-w-0 flex-1" data-chat-focus>Focused on this doc · reads the workspace, repos and files · edits the doc</span>
 													</div>
 													<div class="relative flex min-h-0 flex-1 flex-col" data-side-body="chat">
 														<div class="flex min-h-0 flex-1 flex-col">

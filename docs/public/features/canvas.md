@@ -332,7 +332,7 @@ a dot for a new answer, and the doc's name when the chat is on another doc
 than the one open (with a banner that leads to the open doc's chats). **+**
 after the tabs starts a new chat, and the history (🕘) lists every chat of the
 board by doc, the board's own last. Under the tabs, one line says what a chat
-here does: "Focused on this doc · reads the board, repos and files · edits the
+here does: "Focused on this doc · reads the workspace, repos and files · edits the
 doc", with "N more" when the doc has other chats. Opening a doc brings up its
 chats; how many chats a doc has shows on its row in the sidebar. A chat tab
 can be dragged onto the work composer as context.
