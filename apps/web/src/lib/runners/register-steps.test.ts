@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { CreatedRunner, Runner } from "#lib/state/runners.svelte.ts";
-import { registerSteps, STALE_AFTER_MS, stillNotOnline, waitPhase, waitText } from "./register-steps.ts";
+import { MACHINE_MODES, registerSteps, setupAgain, STALE_AFTER_MS, stillNotOnline, waitPhase, waitText } from "./register-steps.ts";
 
 const created = {
 	token: "yrn_t",
@@ -15,29 +15,28 @@ const runner = (over: Partial<Runner>): Runner => ({ id: "rnr_a", online: false,
 
 describe("the register dialog's steps", () => {
 	test("each platform lists what it takes, in order, each command with its own copy button", () => {
-		expect(registerSteps("unix", created).map((s) => s.id)).toEqual(["needs", "docker", "install", "add-org", "second-runner", "wait"]);
-		expect(registerSteps("unix", created)[2]!.code).toMatchObject({ text: created.installCommand, copyLabel: "Copy command" });
-		expect(registerSteps("windows", created).map((s) => s.id)).toEqual(["needs", "docker", "install", "add-org", "wait"]);
-		expect(registerSteps("compose", created).map((s) => [s.id, s.code?.copyLabel ?? null])).toEqual([
+		expect(registerSteps("single", "unix", created).map((s) => s.id)).toEqual(["needs", "docker", "install", "second-runner", "wait"]);
+		expect(registerSteps("single", "unix", created)[2]!.code).toMatchObject({ text: created.installCommand, copyLabel: "Copy command" });
+		expect(registerSteps("single", "windows", created).map((s) => s.id)).toEqual(["needs", "docker", "install", "wait"]);
+		expect(registerSteps("single", "compose", created).map((s) => [s.id, s.code?.copyLabel ?? null])).toEqual([
 			["needs", null],
 			["compose-file", "Copy compose file"],
 			["compose-env", "Copy variables"],
-			["add-org", "Copy command"],
 			["second-runner", null],
 			["wait", null],
 		]);
-		expect(registerSteps("installed", created).map((s) => s.id)).toEqual(["needs", "command", "add-org", "second-runner", "wait"]);
+		expect(registerSteps("single", "installed", created).map((s) => s.id)).toEqual(["needs", "command", "second-runner", "wait"]);
 	});
 
 	test("every platform starts with what the machine needs: the minimum and recommended size from sizing.ts", () => {
-		const needs = registerSteps("installed", created)[0]!;
+		const needs = registerSteps("single", "installed", created)[0]!;
 		expect(needs.title).toBe("What this machine needs");
 		expect(needs.items).toEqual(["Minimum, one agent at a time: 2 CPUs, 4 GB of memory and 20 GB of disk.", "Recommended, 2 agents with builds and tests: 4 CPUs, 8 GB of memory and 40 GB of disk."]);
 		expect(needs.link!.href).toBe("/docs/install/runner#sizing");
 	});
 
 	test("compose: the variables step says to leave RUNNER_DATA_DIR unset; a further runner's needs are one step with the docs", () => {
-		const steps = registerSteps("compose", created);
+		const steps = registerSteps("single", "compose", created);
 		expect(steps.find((s) => s.id === "compose-env")!.note).toContain("Leave RUNNER_DATA_DIR unset");
 		const more = steps.find((s) => s.id === "second-runner")!;
 		expect(more.title).toBe("Advanced: a second runner on this server");
@@ -48,23 +47,44 @@ describe("the register dialog's steps", () => {
 		expect(more.link!.href).toBe("/docs/install/runner#several-compose-runners");
 	});
 
-	test("add-org: a copyable command with the real org id and the setup token, a placeholder without an org id", () => {
+	test("multi runner machine: add-org with the real org id and the token, run again to replace, check, wait; no installer", () => {
 		for (const platform of ["unix", "windows", "installed"] as const) {
-			const step = registerSteps(platform, created, "org_42").find((s) => s.id === "add-org")!;
-			expect(step.code).toMatchObject({ text: "yard runner add-org org_42 yrn_t", kind: "command", copyLabel: "Copy command" });
+			const steps = registerSteps("multi", platform, created, "org_42");
+			expect(steps.map((s) => s.id)).toEqual(["add-org", "add-org-again", "check", "wait"]);
+			expect(steps[0]!.code).toMatchObject({ text: "yard runner add-org org_42 yrn_t", kind: "command", copyLabel: "Copy command" });
+			expect(steps[2]!.code!.text).toBe("yard runner status");
+			expect(JSON.stringify(steps)).not.toContain(created.installCommand);
 		}
-		expect(registerSteps("unix", created).find((s) => s.id === "add-org")!.code!.text).toBe("yard runner add-org <org-id> yrn_t");
-		expect(registerSteps("compose", created, "org_42").find((s) => s.id === "add-org")!.code!.text).toBe("docker compose -f runner-compose.yml run --rm runner add-org org_42 yrn_t");
+		const compose = registerSteps("multi", "compose", created, "org_42");
+		expect(compose[0]!.code!.text).toBe("docker compose -f runner-compose.yml run --rm runner add-org org_42 yrn_t");
+		expect(compose[2]!.code!.text).toBe("docker compose -f runner-compose.yml run --rm runner status");
+		expect(registerSteps("multi", "unix", created)[0]!.code!.text).toBe("yard runner add-org <org-id> yrn_t");
+		expect(registerSteps("multi", "unix", created, "org_42")[1]!.body).toContain("replaces it");
+	});
+
+	test("single runner machine never shows add-org; both tabs have their fixed names", () => {
+		for (const platform of ["unix", "windows", "installed", "compose"] as const) expect(JSON.stringify(registerSteps("single", platform, created, "org_42"))).not.toContain("add-org");
+		expect(MACHINE_MODES.map((m) => m.label)).toEqual(["Single runner machine", "Multi runner machine"]);
 	});
 
 	test("a second runner on the same machine is an advanced option, and the old 'next to it' note is gone", () => {
-		const steps = registerSteps("unix", created, "org_42");
+		const steps = registerSteps("single", "unix", created, "org_42");
 		const text = JSON.stringify(steps);
 		expect(text).not.toContain("gets this one next to it");
 		const advanced = steps.find((s) => s.id === "second-runner")!;
 		expect(advanced.title).toStartWith("Advanced:");
 		expect(advanced.link!.href).toBe("/docs/install/runner#several-runners");
-		expect(steps.map((s) => s.id).indexOf("add-org")).toBeLessThan(steps.map((s) => s.id).indexOf("second-runner"));
+	});
+
+	test("an offline runner that never got going says how to set it up again", () => {
+		expect(setupAgain(runner({ online: true, setupPending: true }), "waiting")).toBeNull();
+		expect(setupAgain(runner({ lastSeenAt: "2026-10-05T10:00:00.000Z", setupPending: false }), "holder")).toBeNull();
+		expect(setupAgain(runner({ setupPending: true }))).toMatchObject({ tab: undefined, notice: expect.stringContaining("add-org") });
+		expect(setupAgain(runner({ lastSeenAt: "2026-10-05T10:00:00.000Z", setupPending: false }), "waiting")).toEqual({
+			notice: expect.stringContaining("Not connected"),
+			vaultLabel: "Vault · waiting for a key (runner offline)",
+			tab: "security",
+		});
 	});
 
 	test("waiting moves from nothing, to the installer's token check, to online", () => {

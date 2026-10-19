@@ -25,7 +25,7 @@ import { Link } from "./link.ts";
 import { log, muteLog, redact } from "./log.ts";
 import { configPath, currentToken, loadPersistedConfig, RunnerMode, updatePersistedConfig } from "./persist.ts";
 import { RpcError, RpcRegistry } from "./rpc.ts";
-import { addOrg, adoptOrgLayout, listOrgs, removeOrg, rollbackOrgLayout } from "./orgs.ts";
+import { adoptOrgLayout, applyAddOrg, listOrgs, orgNamespace, type OrgTokenCheck, planAddOrg, removeOrg, rollbackOrgLayout } from "./orgs.ts";
 import { OrgSessions } from "./org-sessions.ts";
 import { Runner } from "./runner.ts";
 import {
@@ -86,13 +86,15 @@ Usage:
                                                   and DNS, the TXT record, Docker, ports and the edge tunnel checked
   yard runner hosting set [--listen <host:port>] [--cert <file> --key <file>] [--acme-email <email>] [--dns-token-file <file>]
                                                   Hosting's settings that stay on this machine
-  yard runner add-org <org-id> <token>            Add an organization to this runner: it serves it too, within seconds, no restart
+  yard runner add-org <org-id> <token>            Add an organization to this runner: it serves it too, within seconds, no restart.
+                                                  Again for an org already added: checks both tokens and replaces a stale one (--replace for a live one)
   yard runner remove-org <org-id>                 Stop serving an organization; its data stays under <data-dir>/orgs/<org-id>
   yard runner org-layout rollback                 Restore the state taken before the per-org layout (stop the runner first,
                                                   then start the previous version)
   yard runner doctor                              Check this machine can host workspaces
   yard runner status                              Show the saved configuration
   yard runner adopt-data-dir --yes                Let the next runner to connect claim this data directory (it belonged to another runner)
+  yard runner adopt-data-dir --org <id> --yes     The same for one added org's directory (<data-dir>/orgs/<id>)
   yard update [--check] [--force]                 Install the newest build (from the API this machine is enrolled with, else api.useyard.app)
                                                   and restart every runner service on this machine. --force installs it again
   yard version
@@ -151,6 +153,15 @@ let dataDirGiven = false;
 
 /** ` --data-dir <dir>` for commands printed for a runner outside the default data directory, so they address that runner. */
 const dataDirFlag = (dataDir: string) => (resolve(dataDir) === resolve(defaultDataDir()) ? "" : ` --data-dir ${dataDir}`);
+
+/** The orgs added with `add-org` as `yard runner status` lists them: saved, and what the running service says of each. */
+function orgsStatus(orgs: NonNullable<ReturnType<typeof loadPersistedConfig>>["orgs"] & {}, runtime: RuntimeStatus | null) {
+	return orgs.map((o) => {
+		const live = runtime?.orgs?.find((l) => l.id === o.id);
+		const state = live ? (live.connected ? "connected" : "connecting") : o.failed ? "failed" : runtime ? "not open" : "runner not running";
+		return { id: o.id, state, runnerId: live?.runnerId ?? null, since: live?.changedAt ?? o.failed?.at ?? null, ...(o.failed && !live ? { reason: o.failed.reason, fix: `yard runner add-org ${o.id} <token>   (a new token from Yard → Runners; it replaces the old one)` } : {}) };
+	});
+}
 
 /** Whether the person can be asked: a terminal on stdin, or one behind `curl … | sh`. */
 function hasTerminal(): boolean {
@@ -211,7 +222,7 @@ function apiUrlProblem(apiUrl: string): string | null {
  * reached is not a refusal. `device: false` asks without this data directory's device key, so a runner that is not
  * pinned yet is not pinned to it (see `chooseDataDir`).
  */
-async function checkToken(config: RunnerConfig, apiUrl: string, token: string, options: { device?: boolean } = {}): Promise<TokenCheck> {
+async function checkToken(config: RunnerConfig, apiUrl: string, token: string, options: { device?: boolean; ownerDir?: string } = {}): Promise<TokenCheck> {
 	const problem = apiUrlProblem(apiUrl);
 	if (problem) return { ok: false, refused: true, reason: problem };
 	redact(token);
@@ -225,7 +236,7 @@ async function checkToken(config: RunnerConfig, apiUrl: string, token: string, o
 		if (link.runnerId) return { ok: true, runnerId: link.runnerId, org: link.org };
 		if (link.refusal) return { ok: false, refused: true, reason: link.refusal };
 		// The API knows the token, but this runner is connected already (its service, still on the old settings).
-		if (link.duplicate) return { ok: true, runnerId: readOwner(config.dataDir)?.runnerId ?? readRuntimeStatus(config.dataDir)?.runnerId ?? "connected elsewhere" };
+		if (link.duplicate) return { ok: true, runnerId: readOwner(options.ownerDir ?? config.dataDir)?.runnerId ?? (options.ownerDir ? null : readRuntimeStatus(config.dataDir)?.runnerId) ?? "connected elsewhere" };
 		if (link.pendingApproval) return { ok: false, refused: false, reason: "an admin has to approve this machine on the Runners page first" };
 		return { ok: false, refused: false, reason: `could not reach ${apiUrl}` };
 	} finally {
@@ -233,6 +244,46 @@ async function checkToken(config: RunnerConfig, apiUrl: string, token: string, o
 		muteLog(false);
 	}
 }
+
+/** A token checked for `add-org`: without the device key first, so asking pins nothing (see `chooseDataDir`). */
+async function checkOrgToken(apiUrl: string, token: string, ownerDir: string): Promise<TokenCheck> {
+	let check = await checkToken(loadConfig(), apiUrl, token, { device: false, ownerDir });
+	if (!check.ok && check.refused && /refused this machine/.test(check.reason)) check = await checkToken(loadConfig(), apiUrl, token, { ownerDir });
+	return check;
+}
+
+/**
+ * `yard runner add-org <id> <token>`, and option 1 of `yard runner up` on a machine that has a runner: checks the new
+ * token, and the saved one when the org is listed already, then adds, updates or refuses (`planAddOrg`). A live runner
+ * is replaced only with `replace` or a yes on the terminal. Throws with what to do when nothing was changed.
+ */
+async function addOrgCommand(dataDir: string, apiUrl: string, id: string, token: string, replace: boolean): Promise<string> {
+	const saved = loadPersistedConfig(dataDir);
+	const dir = orgNamespace(dataDir, id).dir;
+	const existing = saved?.orgs?.find((o) => o.id === id);
+	const quick = planAddOrg(saved, id, token);
+	if (quick.action === "unchanged") return `Org ${id} is already added with this token; nothing changed.`;
+	if (quick.action === "refuse" && !/already added/.test(quick.reason)) throw new Error(quick.reason);
+	const next = await checkOrgToken(apiUrl, token, dir);
+	const previous = existing && next.ok ? await checkOrgToken(apiUrl, existing.token, dir) : undefined;
+	if (next.ok && previous?.ok && next.org && previous.org && next.org !== previous.org) throw new Error(`this token belongs to org ${next.org}, but ${id} is served with a token of org ${previous.org}; nothing was changed`);
+	const checks = { next: toOrgCheck(next), previous: previous && toOrgCheck(previous), owner: readOwner(dir)?.runnerId ?? null, replace };
+	let plan = planAddOrg(saved, id, token, checks);
+	if (plan.action === "confirm") {
+		const answer = hasTerminal() ? ask(yesNoPrompt(plan.question)) : null;
+		if (answer === null) throw new Error(`${plan.question} Nothing was changed. To replace it: yard runner add-org ${id} <token> --replace${dataDirFlag(dataDir)}`);
+		if (!yes(answer)) throw new Error("nothing was changed");
+		plan = planAddOrg(saved, id, token, { ...checks, replace: true });
+	}
+	applyAddOrg(dataDir, id, token, plan);
+	const running = otherInstance(dataDir);
+	const session = running !== null ? `The running service (pid ${running}) opens its session within a few seconds.` : "Its session opens when the runner starts.";
+	const released = "release" in plan && plan.release ? ` orgs/${id} belonged to runner ${plan.release}; it is released, so this token's runner claims it.` : "";
+	if (plan.action === "update") return `Org ${id} updated with the new token${plan.replaces ? ` (it replaces runner ${plan.replaces})` : ""}.${released} ${session}`;
+	return `Org ${id} added (${listOrgs(dataDir).length} extra).${released} ${session}`;
+}
+
+const toOrgCheck = (check: TokenCheck): OrgTokenCheck => (check.ok ? { ok: true, runnerId: check.runnerId } : check);
 
 type Enrolled = { ok: true; runnerId: string; confirmed: true } | { ok: true; confirmed: false; reason: string } | { ok: false; reason: string };
 
@@ -703,7 +754,13 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 	}
 
 	// Orgs added with `yard runner add-org` are served by this process too, each in a session of its own.
-	const sessions = new OrgSessions(runner, config, { apiUrl: config.apiUrl });
+	const sessions: OrgSessions = new OrgSessions(runner, config, {
+		apiUrl: config.apiUrl,
+		onChange: () => {
+			runtime.orgs = sessions.status();
+			writeRuntimeStatus(config.dataDir, runtime);
+		},
+	});
 	sessions.watch();
 	const state: { outcome: "stopped" | "fatal" | "updated" } = { outcome: "stopped" };
 	/** Who starts the new executable once this one stops. */
@@ -1453,13 +1510,11 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 	}
 	if (answer.trim() === "1") {
 		try {
-			addOrg(current, orgId, token);
+			say(stepLine("Data directory", "done", await addOrgCommand(current, api, orgId, token, has("replace"))));
 		} catch (error) {
 			failStep("Data directory", error instanceof Error ? error.message : String(error), [`to add a second runner:  ${secondCommand}`, `to replace that runner:  ${replaceSteps}`], addCommand);
 			return 1;
 		}
-		const running = otherInstance(current);
-		say(stepLine("Data directory", "done", `${orgId} added to the runner in ${current}. ${running !== null ? `The running service (pid ${running}) opens its session within a few seconds.` : "Its session opens when the runner starts."}`));
 		return 0;
 	}
 	if (answer.trim() === "3") {
@@ -1900,6 +1955,7 @@ async function main(): Promise<number> {
 						logFile: logFile(config.dataDir),
 						runningPid: runningInstance(config.dataDir),
 						running: runtime ? { pid: runtime.pid, startedAt: runtime.startedAt, by: runtime.service ?? "terminal", connected: runtime.connected, runnerId: runtime.runnerId, since: runtime.changedAt } : null,
+						orgs: orgsStatus(saved?.orgs ?? [], runtime),
 						service: existsSync(file) ? file : null,
 						latest: available?.latest ?? RUNNER_VERSION,
 						// What an admin compares before approving this runner's vault access (decision 22).
@@ -1914,6 +1970,30 @@ async function main(): Promise<number> {
 		}
 		case "adopt-data-dir": {
 			const config = loadConfig();
+			const org = arg("org");
+			if (org) {
+				// An org added with `add-org`: its own directory. The running service opens its session again by itself.
+				if (!listOrgs(config.dataDir).some((o) => o.id === org)) {
+					fail(`org ${org} is not added to this runner (yard runner status lists the orgs)`);
+					return 1;
+				}
+				const dir = orgNamespace(config.dataDir, org).dir;
+				const held = readOwner(dir);
+				if (!held?.runnerId) {
+					say(`${dir} is not claimed by any runner yet; org ${org}'s next connection claims it.`);
+					return 0;
+				}
+				if (!has("yes")) {
+					say(`${dir} belongs to runner ${held.runnerId} (claimed ${held.claimedAt ?? "earlier"} on ${held.host || "another host"}).`);
+					say(`Org ${org}'s runner would take over every workspace in it. Only do this when ${held.runnerId} is gone for good.`);
+					say("Run again with --yes to go ahead.");
+					return 1;
+				}
+				releaseOwner(dir);
+				const running = otherInstance(config.dataDir);
+				say(`Released ${dir}: org ${org}'s runner claims it ${running !== null ? `when the running service (pid ${running}) opens its session again, within a few seconds` : "when the runner starts"}.`);
+				return 0;
+			}
 			const owner = readOwner(config.dataDir);
 			if (!owner?.runnerId) {
 				say(`${config.dataDir} is not claimed by any runner yet; the next one to connect claims it.`);
@@ -1957,7 +2037,7 @@ async function main(): Promise<number> {
 		case "add-org":
 		case "remove-org": {
 			const config = loadConfig();
-			const [id, token] = process.argv.slice(3).filter((a) => !a.startsWith("-"));
+			const [id, token] = process.argv.slice(3).filter((a, i, all) => !a.startsWith("-") && !["--api", "--data-dir"].includes(all[i - 1] ?? ""));
 			try {
 				if (command === "remove-org") {
 					if (!id) throw new Error("usage: yard runner remove-org <org-id>");
@@ -1966,10 +2046,9 @@ async function main(): Promise<number> {
 					say(`Org ${id} removed from this runner${running !== null ? `; the running service (pid ${running}) closes its session within a few seconds` : ""}. Its data stays under ${config.dataDir}/orgs/${id}.`);
 				} else {
 					const t = token ?? process.env.RUNNER_ORG_TOKEN;
-					if (!id || !t) throw new Error("usage: yard runner add-org <org-id> <token>   (or RUNNER_ORG_TOKEN)");
-					addOrg(config.dataDir, id, t);
-					const running = otherInstance(config.dataDir);
-					say(`Org ${id} added (${listOrgs(config.dataDir).length} extra). ${running !== null ? `The running service (pid ${running}) opens its session within a few seconds.` : "Its session opens when the runner starts."}`);
+					if (!id || !t) throw new Error("usage: yard runner add-org <org-id> <token> [--replace]   (or RUNNER_ORG_TOKEN)");
+					const api = (arg("api") ?? config.apiUrl ?? DEFAULT_API_URL).replace(/\/$/, "");
+					say(await addOrgCommand(config.dataDir, api, id, t, has("replace")));
 				}
 				return 0;
 			} catch (error) {

@@ -83,6 +83,11 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/runner/src/cli.ts", "apps/runner/src/cli/**", "apps/runner/src/service.ts", "apps/runner/src/update.ts", "apps/runner/src/instance-lock.ts", "apps/runner/src/version.ts"],
 		run: "none",
 	},
+	{
+		why: "several orgs in one runner process: add-org, org sessions and who owns a data directory (covered by orgs.test.ts, org-sessions.test.ts and the stack test data-safety.test.ts)",
+		paths: ["apps/runner/src/orgs.ts", "apps/runner/src/org-sessions.ts", "apps/runner/src/data-dir-owner.ts"],
+		run: "none",
+	},
 	{ why: "the design-system catalog (checked by `bun run check:catalog` and `bun run capture`)", paths: ["apps/web/src/lib/catalog/**", "apps/web/src/routes/design-system/**"], run: "none" },
 
 	// --- shared infrastructure: every journey goes through it ------------------------------------------------------

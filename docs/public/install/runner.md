@@ -25,6 +25,9 @@ covers:
   - apps/runner/src/hosting/migrate.ts
   - apps/runner/src/hosting/doctor.ts
   - apps/runner/src/orgs.ts
+  - apps/runner/src/org-sessions.ts
+  - apps/runner/src/data-dir-owner.ts
+  - apps/web/src/lib/runners/RunnerSetupSteps.svelte
   - apps/web/src/lib/runners/register-steps.ts
   - docker-compose.runner.yml
 ---
@@ -39,7 +42,23 @@ serves gets its own connection, its own data and its own workspaces (see
 [Adding an organization to a runner](#add-org)). A runner connects **out** to
 Yard. It needs no open port, no public IP address and no certificate.
 
-## Requirements
+## Single runner machine or multi runner machine {#machine}
+
+The setup steps in Yard (the **Register runner** dialog, a runner's setup
+and reconnect steps, and the new token after a rotation) have two tabs:
+
+- **Single runner machine**: the machine has no Yard runner yet. Install one
+  for this organization with the installer, the CLI or the compose file. The
+  rest of this page, from [Requirements](#requirements), is about this case.
+- **Multi runner machine**: the machine already runs a Yard runner for
+  another organization. Nothing is installed: that runner serves this
+  organization too, with `yard runner add-org <org-id> <token>` (or its
+  compose variant). See [Adding an organization to a runner](#add-org).
+
+Yard cannot tell which kind of machine you are on, so you pick the tab; the
+choice is remembered in your browser.
+
+## Requirements {#requirements}
 
 | | |
 | --- | --- |
@@ -235,10 +254,9 @@ machine already runs a runner, you do not install another one: you add the
 organization to the one that is there.
 
 Register the runner in the new organization as usual, so that you get its
-setup token. The **macOS / Linux**, **Windows**, **Installed** and **Docker
-Compose** steps in the dialog then show, after the installer, a step *This
-machine already runs a runner?* with the command to copy, with the real
-organization id and token in it:
+setup token, and pick the **Multi runner machine** tab in the dialog. It
+shows the command to copy, with the real organization id and token in it
+(under **CLI**; **Docker Compose** shows the compose variant):
 
 ```sh
 yard runner add-org <org-id> <token>
@@ -261,6 +279,41 @@ yard runner remove-org <org-id>
 
 Its session closes within a few seconds and **its data stays**: nothing is
 deleted. Add it again later and its workspaces are there.
+
+### Running add-org again replaces the token {#add-org-again}
+
+`add-org` for an organization that is already added does not fail: it asks
+Yard about the new token and the one saved on the machine, then:
+
+- the same token (or one it already replaced): nothing changes;
+- a new token of the same runner (rotated in Yard): the token is updated;
+- the saved token's runner was removed in Yard, or its token no longer
+  works: the new token replaces it, and the organization's directory
+  (`orgs/<org-id>`) is released so the new runner can claim it;
+- the saved token still works for another runner: it asks first, and
+  `--replace` answers yes. Without a terminal nothing changes and it prints
+  the command with `--replace`;
+- a token Yard refuses, or Yard cannot be reached: nothing changes.
+
+### When an organization's session fails {#org-failed}
+
+When Yard refuses an organization's session for good (its runner was removed,
+or its directory belongs to another runner), the runner keeps serving the
+other organizations and saves the reason. It does not try again until the
+token or the directory changes. `yard runner status` lists every
+organization with its state (`connected`, `connecting`, `failed` and why):
+
+```sh
+yard runner status
+```
+
+To recover, register a new runner for the organization in Yard and run
+`yard runner add-org <org-id> <token>` with its token (see above). To let the
+next runner of the organization take its directory over without a new token:
+
+```sh
+yard runner adopt-data-dir --org <org-id> --yes
+```
 
 **Where an organization's data lives.** Under the runner's data directory,
 in `orgs/<org-id>/`: its workspace state, home directories, archive, trash

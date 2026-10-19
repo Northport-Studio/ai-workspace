@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addOrg, listOrgs, migrateToOrgLayout, orgNamespace, ownedBy, removeOrg, rollbackOrgLayout } from "./orgs.ts";
+import { ensureOwner, readOwner, verifyOwner } from "./data-dir-owner.ts";
+import { addOrg, applyAddOrg, listOrgs, migrateToOrgLayout, orgNamespace, ownedBy, planAddOrg, removeOrg, rollbackOrgLayout } from "./orgs.ts";
 import { QuotaError, QuotaLedger } from "./quota.ts";
-import { updatePersistedConfig } from "./persist.ts";
+import { loadPersistedConfig, tokenHash, updatePersistedConfig } from "./persist.ts";
 
 let dir = "";
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "orgs-")); updatePersistedConfig(dir, { token: "tok-a" }); });
@@ -33,6 +34,89 @@ describe("add-org / remove-org", () => {
 		removeOrg(dir, "b");
 		expect(listOrgs(dir)).toEqual([]);
 		expect(existsSync(join(orgNamespace(dir, "b").dir, "keep"))).toBe(true);
+	});
+});
+
+describe("add-org again (planAddOrg)", () => {
+	const ok = (runnerId: string) => ({ ok: true as const, runnerId });
+	const refused = { ok: false as const, refused: true, reason: "the API rejected this runner's token" };
+	const unreachable = { ok: false as const, refused: false, reason: "could not reach https://api.test" };
+	const saved = () => loadPersistedConfig(dir);
+	beforeEach(() => addOrg(dir, "b", "tok-b-old"));
+
+	it("adds an org that is not listed, and refuses a token the API refused", () => {
+		expect(planAddOrg(saved(), "c", "tok-c", { next: ok("rnr_c") })).toEqual({ action: "add", release: null });
+		expect(planAddOrg(saved(), "c", "tok-c", { next: refused })).toMatchObject({ action: "refuse", reason: expect.stringContaining("rejected") });
+	});
+
+	it("leaves the same token, or one it replaced, as it is", () => {
+		expect(planAddOrg(saved(), "b", "tok-b-old")).toEqual({ action: "unchanged" });
+		applyAddOrg(dir, "b", "tok-b-new", planAddOrg(saved(), "b", "tok-b-new", { next: ok("rnr_b"), previous: ok("rnr_b") }));
+		expect(planAddOrg(saved(), "b", "tok-b-old")).toEqual({ action: "unchanged" });
+	});
+
+	it("updates a rotated token of the same runner without asking", () => {
+		const plan = planAddOrg(saved(), "b", "tok-b-new", { next: ok("rnr_b"), previous: ok("rnr_b"), owner: "rnr_b" });
+		expect(plan).toEqual({ action: "update", replaces: null, release: null });
+		applyAddOrg(dir, "b", "tok-b-new", plan);
+		const entry = listOrgs(dir).find((o) => o.id === "b")!;
+		expect(entry.token).toBe("tok-b-new");
+		expect(entry.replacedTokens).toContain(tokenHash("tok-b-old"));
+	});
+
+	it("replaces a deleted runner and releases the directory it claimed", () => {
+		const orgDir = orgNamespace(dir, "b").dir;
+		verifyOwner(orgDir, "rnr_old", "tok-b-old", "b");
+		updatePersistedConfig(dir, { orgs: listOrgs(dir).map((o) => ({ ...o, failed: { reason: "x", at: "now", token: tokenHash(o.token), owner: "rnr_old" } })) });
+		const plan = planAddOrg(saved(), "b", "tok-b-new", { next: ok("rnr_new"), previous: refused, owner: "rnr_old" });
+		expect(plan).toEqual({ action: "update", replaces: "rnr_old", release: "rnr_old" });
+		applyAddOrg(dir, "b", "tok-b-new", plan);
+		expect(readOwner(orgDir)?.runnerId).toBeNull();
+		expect(listOrgs(dir).find((o) => o.id === "b")!.failed).toBeUndefined();
+		// The new runner now claims it on its first connection.
+		expect(verifyOwner(orgDir, "rnr_new", "tok-b-new", "b")).toBeNull();
+	});
+
+	it("asks before replacing a runner that still works, and --replace goes ahead", () => {
+		const checks = { next: ok("rnr_new"), previous: ok("rnr_live"), owner: "rnr_live" };
+		expect(planAddOrg(saved(), "b", "tok-b-new", checks)).toMatchObject({ action: "confirm", runnerId: "rnr_live" });
+		expect(() => applyAddOrg(dir, "b", "tok-b-new", planAddOrg(saved(), "b", "tok-b-new", checks))).toThrow(/still works/);
+		expect(listOrgs(dir).find((o) => o.id === "b")!.token).toBe("tok-b-old");
+		expect(planAddOrg(saved(), "b", "tok-b-new", { ...checks, replace: true })).toEqual({ action: "update", replaces: "rnr_live", release: "rnr_live" });
+	});
+
+	it("changes nothing when the API cannot be asked or refuses the new token", () => {
+		expect(planAddOrg(saved(), "b", "tok-b-new", { next: unreachable })).toMatchObject({ action: "refuse", reason: expect.stringContaining("nothing was changed") });
+		expect(planAddOrg(saved(), "b", "tok-b-new", { next: ok("rnr_b"), previous: unreachable })).toMatchObject({ action: "refuse" });
+		expect(planAddOrg(saved(), "b", "tok-b-new", { next: refused, previous: ok("rnr_b") })).toMatchObject({ action: "refuse", reason: expect.stringContaining("refused") });
+		expect(listOrgs(dir).find((o) => o.id === "b")!.token).toBe("tok-b-old");
+	});
+
+	it("still refuses a token another org or the first org uses", () => {
+		addOrg(dir, "c", "tok-c");
+		expect(planAddOrg(saved(), "b", "tok-c", { next: ok("rnr_c"), previous: refused })).toMatchObject({ action: "refuse", reason: expect.stringContaining("another org") });
+		expect(planAddOrg(saved(), "b", "tok-a", { next: ok("rnr_a"), previous: refused })).toMatchObject({ action: "refuse" });
+	});
+
+	it("asks before a new org takes over a directory another runner claimed", () => {
+		const orgDir = orgNamespace(dir, "c").dir;
+		verifyOwner(orgDir, "rnr_prev", "tok-prev", "c");
+		expect(planAddOrg(saved(), "c", "tok-c", { next: ok("rnr_c"), owner: "rnr_prev" })).toMatchObject({ action: "confirm" });
+		expect(planAddOrg(saved(), "c", "tok-c", { next: ok("rnr_c"), owner: "rnr_prev", replace: true })).toEqual({ action: "add", release: "rnr_prev" });
+	});
+});
+
+describe("owner refusal", () => {
+	it("tells a secondary org how to take its directory over, not to set RUNNER_DATA_DIR", () => {
+		const orgDir = orgNamespace(dir, "b").dir;
+		ensureOwner(orgDir);
+		verifyOwner(orgDir, "rnr_old", "tok-old", "b");
+		const reason = verifyOwner(orgDir, "rnr_new", "tok-new", "b")!;
+		expect(reason).toContain("yard runner adopt-data-dir --org b --yes");
+		expect(reason).toContain("yard runner add-org b <token>");
+		expect(reason).not.toContain("RUNNER_DATA_DIR");
+		verifyOwner(dir, "rnr_first", "tok-a");
+		expect(verifyOwner(dir, "rnr_other", "tok-x")).toContain("RUNNER_DATA_DIR");
 	});
 });
 

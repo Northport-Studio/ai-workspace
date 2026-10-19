@@ -36,11 +36,13 @@
 		edge?: boolean;
 		/** The org vault (decision 22): it holds it, its approved grant waits for a key, or it waits for an admin. */
 		vault?: "holder" | "waiting" | "pending";
+		/** Says the vault state in other words (e.g. that the runner is offline); the tag's state stays `vault`. */
+		vaultLabel?: string;
 		/** Menu or actions at the end of the row. */
 		trailing?: Snippet;
 	}
 
-	let { name, kind, owner, spec, workspaces, online, lastSeen, notice, compose, problem, warning, hosting, hostingOnly = false, edge = false, vault, trailing }: Props = $props();
+	let { name, kind, owner, spec, workspaces, online, lastSeen, notice, compose, problem, warning, hosting, hostingOnly = false, edge = false, vault, vaultLabel, trailing }: Props = $props();
 
 	const VAULT: Record<"holder" | "waiting" | "pending", string> = { holder: "Vault", waiting: "Vault · waiting for a key", pending: "No vault access" };
 
@@ -55,7 +57,7 @@
 			{#if owner}<Tag>{owner}</Tag>{/if}
 			{#if edge}<Tag>Public edge</Tag>{:else if hosting !== undefined}<span data-runner-hosting={hosting}><Tag>{hosting ? `Hosting · ${hosting}` : "Hosting"}</Tag></span>{/if}
 			{#if hostingOnly && !edge}<Tag>Hosting only</Tag>{/if}
-			{#if vault}<span data-runner-vault={vault}><Tag>{VAULT[vault]}</Tag></span>{/if}
+			{#if vault}<span data-runner-vault={vault}><Tag>{vaultLabel ?? VAULT[vault]}</Tag></span>{/if}
 		</div>
 		<span class="text-small text-fg-muted">{spec}</span>
 		{#if notice}<span class="text-small text-warn-text" data-runner-notice>{notice}</span>{/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	/* The machine the runner is pinned to, and its token: rotating it, and the new one shown in place once rotated. */
-	import { Banner, Button, SettingRow, SettingsSection } from "@yard/shared/ui";
+	import { Banner, Button, Segmented, SettingRow, SettingsSection } from "@yard/shared/ui";
+	import { addOrgCommand, MACHINE_MODES, type MachineMode, saveMachineMode } from "../register-steps.ts";
 	import type { RotatedRunnerToken, Runner } from "#lib/state/runners.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -12,9 +13,16 @@
 		onrotate: () => void;
 		onsetup: () => void;
 		oncopy: (text: string) => void;
+		/** For the multi runner machine command; a placeholder without it. */
+		orgId?: string;
+		/** The same Single / Multi runner machine tabs as the setup steps. */
+		mode: MachineMode;
 	}
 
-	let { runner, rotated = null, onresetdevice, onrotate, onsetup, oncopy }: Props = $props();
+	let { runner, rotated = null, onresetdevice, onrotate, onsetup, oncopy, orgId, mode = $bindable() }: Props = $props();
+	const MODES = MACHINE_MODES.map(({ value, label }) => ({ value, label }));
+	/** What to paste where the token is moved: the variables of a compose file, or `add-org` on a machine with a runner. */
+	const rotatedText = $derived(rotated ? (mode === "multi" ? addOrgCommand(rotated.token, orgId) : rotated.compose.env) : "");
 
 	const DEVICE_STATE: Record<string, string> = { pinned: "Pinned", unpinned: "Not pinned", pending: "Another machine waits" };
 
@@ -45,12 +53,16 @@
 			<Banner>{runner.name} saved the new token and stays connected. Nothing to do on the machine.</Banner>
 			{#if rotated.fromEnv}
 				<p class="m-0 text-small text-fg-muted">
-					This runner reads its token from RUNNER_TOKEN. It keeps working, also after a restart, but set the new value in its compose file or environment when convenient. It is shown only now.
+					This runner reads its token from RUNNER_TOKEN. It keeps working, also after a restart, but set the new value where it is configured when convenient. It is shown only now.
 				</p>
-				<code class="select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{rotated.compose.env}</code>
+				<div class="flex min-w-0 flex-col gap-[6px]" data-runner-machine={mode}>
+					<div class="max-w-full overflow-x-auto"><Segmented items={MODES} value={mode} onchange={(v) => ((mode = v as MachineMode), saveMachineMode(mode))} label="Which machine" /></div>
+					<span class="text-small text-fg-muted">{mode === "multi" ? "Moving it to a machine that already runs a Yard runner for another organization: run this there instead of setting RUNNER_TOKEN." : "Set this in the runner's compose file or environment."}</span>
+				</div>
+				<code class="select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{rotatedText}</code>
 			{/if}
 			<div class="flex flex-wrap items-center gap-[8px] text-small text-fg-muted">
-				{#if rotated.fromEnv}<Button variant="secondary" size="sm" onclick={() => oncopy(rotated.compose.env)}>Copy</Button>{/if}
+				{#if rotated.fromEnv}<Button variant="secondary" size="sm" onclick={() => oncopy(rotatedText)}>Copy</Button>{/if}
 				<span>Rotated just now{rotatedBy ? ` by ${rotatedBy}` : ""}</span>
 			</div>
 		</div>

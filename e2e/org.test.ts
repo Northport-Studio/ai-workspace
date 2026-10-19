@@ -434,13 +434,27 @@ describe("organization", () => {
 			await page.waitForSelector("[data-runner-command]", T);
 			await page.waitForSelector("[role='dialog'] >> text=Start build-box-02", T);
 			// The steps of the platform, and the waiting step that has seen nothing from the machine yet.
-			expect(await page.locator("[data-runner-step]").evaluateAll((els) => els.map((el) => el.getAttribute("data-runner-step")))).toEqual(["needs", "docker", "install", "wait"]);
+			const steps = () => page.locator("[data-runner-step]").evaluateAll((els) => els.map((el) => el.getAttribute("data-runner-step")));
+			// Single runner machine first: install a runner. Nothing about add-org there.
+			await page.waitForSelector("[data-runner-machine='single'] >> text=This machine has no Yard runner yet", T);
+			if ((await steps()).includes("command")) await page.click('[data-runner-command] >> text="Terminal"');
+			expect(await steps()).toEqual(["needs", "docker", "install", "second-runner", "wait"]);
 			await page.waitForSelector("[data-runner-wait='waiting'] >> text=Waiting for the installer to check the token", T);
 			for (const label of ["Terminal", "PowerShell", "CLI", "Docker Compose"]) await page.waitForSelector(`[data-runner-command] >> text="${label}"`, T);
+			await keepShot(page, "runner-register-single");
 			// Compose: leave RUNNER_DATA_DIR unset, and what a further runner on the server needs, in one step.
 			await page.click('[data-runner-command] >> text="Docker Compose"');
 			await page.waitForSelector("[data-runner-step='compose-env'] >> text=Leave RUNNER_DATA_DIR unset", T);
-			await page.waitForSelector("[data-runner-step='second-runner'] >> text=More than one runner on this server", T);
+			await page.waitForSelector("[data-runner-step='second-runner'] >> text=Advanced: a second runner on this server", T);
+			// Multi runner machine: the runner that is there serves this org too, with the org's real id.
+			await page.click('[data-runner-command] >> text="Multi runner machine"');
+			expect(await steps()).toEqual(["add-org", "add-org-again", "check", "wait"]);
+			expect(await page.locator("[data-runner-step='add-org'] code").innerText()).toMatch(/^docker compose -f runner-compose\.yml run --rm runner add-org org_\S+ yrs_\S+$/);
+			await page.click('[data-runner-command] >> text="CLI"');
+			expect(await page.locator("[data-runner-step='add-org'] code").innerText()).toMatch(/^yard runner add-org org_\S+ yrs_\S+$/);
+			expect(await page.locator('[data-runner-command] >> text="PowerShell"').count()).toBe(0);
+			await keepShot(page, "runner-register-multi");
+			await page.click('[data-runner-command] >> text="Single runner machine"');
 			await page.click("[role='dialog'] button:has-text('Done')");
 			await page.waitForSelector("[data-runner='build-box-02']", T);
 
@@ -467,6 +481,11 @@ describe("organization", () => {
 			await page.waitForSelector("[role='dialog']:has([data-runner-setup]) >> text=Reconnect yard-server-01", T);
 			const command = await page.locator("[data-runner-setup] [data-runner-step='command'] code").first().innerText();
 			expect(command).toMatch(/^yard runner up --api \S+ --token yrs_\S+$/);
+			// The same two tabs: on a multi runner machine, add-org with the new setup token replaces the old one.
+			await page.click('[data-runner-setup] >> text="Multi runner machine"');
+			expect(await page.locator("[data-runner-setup] [data-runner-step='add-org'] code").innerText()).toMatch(/^yard runner add-org org_\S+ yrs_\S+$/);
+			await keepShot(page, "runner-reconnect-multi");
+			await page.click('[data-runner-setup] >> text="Single runner machine"');
 			await page.click("[role='dialog'] button:has-text('Done')");
 
 			// Online: the runner saves the new token over its link and stays connected. The new token shows in place, on the tab.
