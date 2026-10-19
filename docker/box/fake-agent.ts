@@ -657,14 +657,14 @@ if (draftInstructions && yardCli) {
 // "Refine the prototype …" makes the next round: a screen with a comment is drawn again, the others are copied.
 // A request that says "No context was given" is asked about first (the References choice among the questions), and
 // the round is made once they are answered: the request is then in the conversation.
-const protoAnswered = /^\*\*References\*\*$/m.test(latest ?? "") ? prompt.match(/^(?:> )?Make a prototype: (.+)$/m) : null;
+const protoAnswered = /^\*\*References for the prototype\*\*$/m.test(latest ?? "") ? prompt.match(/^(?:> )?Make a prototype: (.+)$/m) : null;
 const protoAsk = (latest ?? "").match(/^Make a prototype: (.+)$/m) ?? protoAnswered;
 const protoRefine = (latest ?? "").match(/^Refine the prototype “([^”]*)”: make round (\d+) in (prototypes\/[a-z0-9-]+)\/round-\d+\//m);
 if (protoAsk && !protoAnswered && (latest ?? "").includes("No context was given")) {
 	const questions = [
-		{ id: "for", question: "What is the page for, and who uses it?", type: "text" },
-		{ id: "platform", question: "Which platform?", type: "choice", options: ["Web", "Phone", "Tablet", "Desktop"] },
-		{ id: "refs", question: "References", type: "choice", options: ["Research similar products and designs", "Find reference images for me to approve", "No references, just start"] },
+		{ id: "for", question: "What is the page in this prototype for, and who uses it?", type: "text" },
+		{ id: "platform", question: "Which platform is the prototype for?", type: "choice", options: ["Web", "Phone", "Tablet", "Desktop"] },
+		{ id: "refs", question: "References for the prototype", type: "choice", options: ["Research similar products and designs", "Find reference images for me to approve", "No references, just start"] },
 	];
 	await say(`Before I build anything I need a little more to go on.\n\n\`\`\`json chat-questions\n${JSON.stringify(questions, null, 2)}\n\`\`\``);
 	await finish("Waiting for answers.");

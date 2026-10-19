@@ -5,7 +5,7 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan on the board
 order: 23
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/PrototypePage.svelte
@@ -91,9 +91,11 @@ board marks the block **Needs you**.
 
 With context (linked blocks, a page to start from or attachments) the agent
 builds at once. A request with none of these, or one too vague to build
-from, makes the agent ask first, with questions in the chat: what the page
-is for and who uses it, the platform, and **References**, which you must
-answer:
+from, makes the agent ask first, with questions in the chat. Each one
+names the prototype, so it is clear they are about the page to mock up, not
+about Yard: what the page in the prototype is for and who uses it, which
+platform the prototype is for, and **References for the prototype**, which
+you must answer:
 
 - **Research similar products and designs**;
 - **Find reference images for me to approve**: the agent saves candidate
