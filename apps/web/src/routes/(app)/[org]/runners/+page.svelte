@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { belowMinimum, RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
-	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerDeviceChange, RunnerRow, RunnerVaultApproval, Segmented, TextField } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerDeviceChange, RunnerRow, RunnerVaultApproval, Segmented, TextField } from "@yard/shared/ui";
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
@@ -10,6 +10,7 @@
 	import { VaultState } from "#lib/state/vault.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
+	import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 	import { cancelRunnerUpdate, restartRunner, updateRunner } from "#lib/runners/update.ts";
 	import RunnerUpdateConfirm from "#lib/runners/RunnerUpdateConfirm.svelte";
 	import { loadMachineMode, type MachineMode, type Platform, setupAgain } from "#lib/runners/register-steps.ts";
@@ -170,6 +171,12 @@
 			No runners yet. {org.isAdmin ? "Register one on a server or on your own PC to host this organization's workspaces." : "Register a personal runner on your own PC: only you can use it, in every organization you are in. For one the whole organization can use, ask an admin."}
 		</EmptyState>
 	{:else}
+		{#if org.isAdmin && vault.stuck}
+			<div data-vault-stuck><Banner tone="amber">
+				No online runner can share this organization's vault key, so runners approved for it cannot get it. Bring a runner that holds the vault back online, or reset the vault.
+				{#snippet action()}<Button variant="secondary" size="sm" href={orgSettingsUrl(page.url.href, "vault")}>Vault settings</Button>{/snippet}
+			</Banner></div>
+		{/if}
 		{#if orgRunners.length}{@render runnerList(orgRunners, "data-runner-list")}{/if}
 		{#if personalRunners.length}
 			<div class="mt-[8px] flex flex-col gap-[10px]" data-personal-runners>
@@ -210,6 +217,7 @@
 					edge={runner.hosting.edge}
 					vault={vault.statusOf(runner.id) ?? undefined}
 					vaultLabel={again?.vaultLabel}
+					vaultProblem={vault.problemOf(runner.id) ?? undefined}
 				>
 					{#snippet trailing()}
 						{#if manages(runner)}
