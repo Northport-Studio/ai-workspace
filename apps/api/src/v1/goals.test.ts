@@ -116,7 +116,13 @@ describe("a goal", () => {
 		const [row] = await t.deps.db.select().from(chat).where(eq(chat.id, made.chatId!));
 		expect(row).toMatchObject({ blockId: made.id, sheetId: null, containerId: null });
 		await until(() => prompts.length > 0, "the first turn");
+		expect(prompts[0]).toStartWith("<!-- yard:mode=goal -->");
 		expect(prompts[0]).toContain(STATEMENT);
+		expect(prompts[0]).toContain("This chat is the agent of the goal “Build my own Discord” (`build-my-own-discord`).");
+		expect(prompts[0]).toContain("goal.md is the doc “Build my own Discord: goal”, the file `docs/build-my-own-discord-goal.md`.");
+		expect(prompts[0]).toContain("Autonomy: **Ask me**.");
+		expect(prompts[0]).toContain("It builds in `repos/hearth` (branch main).");
+		expect(prompts[0]).toContain("This is the goal's first turn.");
 		expect(published.some((p) => p.name === "goals.changed")).toBe(true);
 		ends.at(-1)!({ code: 0 });
 		await until(async () => (await get()).state !== "running" || (await json<{ status: string }>(await alex.get(`/v1/chats/${made.chatId}`))).status === "idle", "the turn to end");

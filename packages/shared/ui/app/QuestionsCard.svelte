@@ -7,6 +7,14 @@
 		options?: string[];
 		/** Pictures of options, by option value: a question with any is drawn as a grid of cards. */
 		media?: QuestionOptionMedia[];
+		/** The option the agent recommends, selected first and marked with its reason (`why`). */
+		recommended?: string;
+		why?: string;
+		/** Things worth reading to understand the trade-off. */
+		links?: { label: string; url: string }[];
+		/** "Question 4 of 7 in Scale", or the area alone. */
+		area?: string;
+		progress?: string;
 	}
 
 	export interface QuestionOptionMedia {
@@ -48,9 +56,11 @@
 		onsubmit: () => void;
 		/** What an option's picture is ready as. Without it, options are text rows even when they have pictures. */
 		picture?: (media: QuestionOptionMedia) => OptionPicture;
+		/** "Decide for me": the agent takes its recommendation for every question that has one. Shown when one has. */
+		ondecide?: () => void;
 	}
 
-	let { questions, answers, note = "", answered, busy = false, onanswer, onnote, onsubmit, picture }: Props = $props();
+	let { questions, answers, note = "", answered, busy = false, onanswer, onnote, onsubmit, picture, ondecide }: Props = $props();
 	const uid = $props.id();
 
 	/** A page preview is laid out at this size and scaled down into its card. */
@@ -97,6 +107,13 @@
 		event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]")[next]?.focus();
 	}
 
+	// The recommended option starts selected, so taking it is one press of Submit.
+	$effect(() => {
+		if (answered) return;
+		for (const q of questions) if (q.type === "choice" && q.recommended && !text(q.id)) onanswer(q.id, q.recommended);
+	});
+	const recommends = $derived(questions.some((q) => !!q.recommended));
+
 	const anyAnswered = $derived(questions.some((q) => text(q.id).trim().length > 0) || note.trim().length > 0);
 
 	/** ⌘/Ctrl+Enter sends; a plain Enter is a new line. */
@@ -130,7 +147,16 @@
 		</span>
 		{#each questions as q (q.id)}
 			<div class="flex flex-col gap-[6px]">
-				<span id="{uid}-{q.id}" class="text-body text-fg">{q.question}</span>
+				{#if q.progress || q.area}<span class="text-small text-fg-muted" data-question-progress>{q.progress ?? q.area}</span>{/if}
+				<span id="{uid}-{q.id}" class={cx("text-body text-fg", q.recommended && "font-semibold")}>{q.question}</span>
+				{#if q.links?.length}
+					<span class="flex flex-wrap gap-x-3 gap-y-1 text-small" data-question-links>
+						<span class="text-fg-muted">Read:</span>
+						{#each q.links as link (link.url)}
+							<a href={link.url} target="_blank" rel="noreferrer noopener" class="text-accent-text underline underline-offset-2">{link.label}</a>
+						{/each}
+					</span>
+				{/if}
 				{#if gallery(q)}
 					{@const multi = q.type === "multi"}
 					<div
@@ -187,7 +213,7 @@
 					<div role="radiogroup" tabindex="-1" aria-labelledby="{uid}-{q.id}" class="flex flex-col gap-[2px]" onkeydown={(e) => choiceKeydown(e, q)}>
 						{#each q.options ?? [] as option, i (option)}
 							{@const on = answers[q.id] === option}
-							<QuestionOption label={option} checked={on} tabindex={on || (!text(q.id) && i === 0) ? 0 : -1} disabled={busy} onclick={() => onanswer(q.id, option)} />
+							<QuestionOption label={option} checked={on} framed={!!q.recommended} recommended={q.recommended === option} reason={q.recommended === option ? q.why : undefined} tabindex={on || (!text(q.id) && i === 0) ? 0 : -1} disabled={busy} onclick={() => onanswer(q.id, option)} />
 						{/each}
 					</div>
 				{:else if q.type === "multi"}
@@ -207,7 +233,10 @@
 		<div data-questions-note>
 			<TextArea value={note} rows={2} placeholder="Anything else the agent should know? (optional)" disabled={busy} oninput={(v) => onnote?.(v)} onkeydown={noteKeydown} />
 		</div>
-		<div class="flex justify-end">
+		<div class="flex justify-end gap-2">
+			{#if recommends && ondecide}
+				<span data-questions-decide><Button variant="ghost" size="lg" disabled={busy} onclick={ondecide}>Decide for me</Button></span>
+			{/if}
 			<!-- In the chat, which floats over pages with their own lichen button: bordered, 44px. -->
 			<Button variant="secondary" size="lg" loading={busy} disabled={!anyAnswered} onclick={onsubmit}>Submit</Button>
 		</div>

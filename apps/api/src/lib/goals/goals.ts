@@ -8,6 +8,7 @@ import { agentUsage, chat, chatMessage, container, containerCheck, containerRepo
 import type { AppDeps } from "../../deps.ts";
 import { boardDocPlace } from "../canvases.ts";
 import type { ChatEngine, ChatRow, TurnEnd } from "../chat/engine.ts";
+import type { PromptGoal } from "../chat/prompt.ts";
 import { ensureBoards } from "../sheets.ts";
 import type { WorkspaceRow } from "../workspace-scope.ts";
 import { Stages } from "./stages.ts";
@@ -466,6 +467,33 @@ export class Goals {
 	}
 
 	// ---- turns ------------------------------------------------------------------------------------
+
+	/** What a turn of a goal's chat is told about its goal. */
+	async promptFor(chatRow: ChatRow): Promise<PromptGoal | undefined> {
+		const row = await this.ofChat(chatRow);
+		if (!row) return undefined;
+		const stages = await this.stagesOf(row.id);
+		const repoRows = row.repos.length ? await this.deps.db.select({ id: repo.id, slug: repo.slug }).from(repo).where(inArray(repo.id, row.repos.map((r) => r.repoId))) : [];
+		const doc = await this.docPlace(row);
+		return {
+			id: row.id,
+			slug: row.slug,
+			title: row.title,
+			statement: row.statement,
+			autonomy: row.autonomy,
+			alwaysAsk: row.alwaysAsk.map((a) => a.label),
+			phase: row.phase,
+			paused: row.state === "paused",
+			doc: doc ? { file: doc.file, title: doc.title } : null,
+			repos: row.repos.flatMap((r) => {
+				const slug = repoRows.find((x) => x.id === r.repoId)?.slug;
+				return slug ? [`${slug}${r.branch ? `@${r.branch}` : ""}`] : [];
+			}),
+			stages: stages.map((s) => `${s.index}. ${s.title}: ${s.state}${s.containerSlug ? `, project ${s.containerSlug}` : ""}${s.tag ? `, tag ${s.tag}` : ""} (${s.criteriaDone} of ${s.criteria.length} criteria)`),
+			design: { round: row.designRound, kept: !!row.designKeptAt },
+			followUp: chatRow.nextSeq > 2,
+		};
+	}
 
 	/**
 	 * The end of a turn of a goal's chat: changes recorded during it get the turn's agent message (the card shows under

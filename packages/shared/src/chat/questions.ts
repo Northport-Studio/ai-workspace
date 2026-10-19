@@ -20,6 +20,15 @@ export interface ChatQuestion {
 	options?: string[];
 	/** Pictures of options, by option value: only the options that have one. */
 	media?: ChatOptionMedia[];
+	/** The option the agent recommends (one of `options`): selected first, marked "Recommended" with `why`. */
+	recommended?: string;
+	/** Why it recommends it, in a sentence or two. */
+	why?: string;
+	/** Things worth reading to understand the trade-off: web addresses only. */
+	links?: { label: string; url: string }[];
+	/** The area it belongs to (a goal's section, e.g. "Scale"), and how far along it is ("Question 4 of 7 in Scale"). */
+	area?: string;
+	progress?: string;
 }
 
 /**
@@ -92,11 +101,38 @@ export function parseChatQuestions(text: string): ChatQuestion[] {
 			if (options.length === 12) break;
 		}
 		if (type !== "text" && options.length === 0) continue;
-		out.push(type === "text" ? { id, question, type } : media.length ? { id, question, type, options, media } : { id, question, type, options });
+		const base: ChatQuestion = type === "text" ? { id, question, type } : media.length ? { id, question, type, options, media } : { id, question, type, options };
+		out.push({ ...base, ...extrasOf(r, options) });
 		if (out.length === 8) break;
 	}
 	return out;
 }
+
+const text = (value: unknown, max: number): string | undefined => (typeof value === "string" && value.trim() ? value.trim().slice(0, max) : undefined);
+
+/** A recommendation, its reason, reading links and the area of a question, when the agent gave them (and they hold). */
+function extrasOf(r: Record<string, unknown>, options: string[]): Partial<ChatQuestion> {
+	const out: Partial<ChatQuestion> = {};
+	const recommended = text(r.recommended, 500);
+	if (recommended && options.includes(recommended)) out.recommended = recommended;
+	const why = text(r.why, 600);
+	if (why) out.why = why;
+	const links = (Array.isArray(r.links) ? r.links : []).flatMap((l) => {
+		const obj = l && typeof l === "object" ? (l as Record<string, unknown>) : null;
+		const url = text(obj?.url, 2000);
+		if (!url || !/^https?:\/\/[^\s]+$/i.test(url)) return [];
+		return [{ label: text(obj?.label, 200) ?? url, url }];
+	});
+	if (links.length) out.links = links.slice(0, 5);
+	const area = text(r.area, 80);
+	if (area) out.area = area;
+	const progress = text(r.progress, 80);
+	if (progress) out.progress = progress;
+	return out;
+}
+
+/** The answer "Decide for me" sends: the recommended option, said to be delegated. */
+export const DECIDE_FOR_ME = "Decide for me";
 
 /** The reply without its question fence, for display next to the form. */
 export const stripChatQuestions = (text: string): string => text.replace(FENCE_RE, "").trim();

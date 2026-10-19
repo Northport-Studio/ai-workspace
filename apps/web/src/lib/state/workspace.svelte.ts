@@ -26,6 +26,7 @@ import type { ChatPin } from "#lib/workspace/chat-pin.ts";
 import { GroupOrder, nextProject } from "#lib/workspace/project-groups.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { ContainersState } from "./containers.svelte.ts";
+import { GoalsState } from "./goals.svelte.ts";
 import { SheetsState, tabName } from "./sheets.svelte.ts";
 import { PinnedIndex } from "./pinned-index.svelte.ts";
 import { HistoryState } from "./history.svelte.ts";
@@ -222,6 +223,8 @@ export class WorkspaceSession {
 	readonly attention = new ChatAttention(() => this.#id);
 	/** The sheets of the workspace canvas this person may open. Set once the row is known. */
 	sheets = $state.raw<SheetsState | null>(null);
+	/** The workspace's goals (sidebar, Home, goal pages, goal blocks). */
+	goals = $state.raw<GoalsState | null>(null);
 	/** The sheet the workspace canvas shows (`?sheet=<id>`); null is the first sheet, the workspace canvas itself. */
 	sheetId = $state<string | null>(null);
 	/** Every pinned block of the workspace, on whatever board and tab: what `pinned` is fed from, and what the Pinned page lists. */
@@ -613,6 +616,8 @@ export class WorkspaceSession {
 		this.history = new HistoryState(ws.id);
 		this.containerState = new ContainersState(ws.id);
 		this.sheets = new SheetsState(ws.id);
+		this.goals = new GoalsState(ws.id);
+		void this.goals.load();
 		this.conflicts = new ConflictsState(ws.id);
 		this.#disposers.push(this.conflicts.start());
 		this.containerState.onagentstart = (container) => {
@@ -626,6 +631,7 @@ export class WorkspaceSession {
 		const ready = () => {
 			this.#announce();
 			if (this.containerState?.loaded) void this.loadContainers();
+			if (this.goals?.loaded) this.goals.changed();
 		};
 		this.#disposers.push(hub.subscribe(`ws:${ws.id}`, (event) => this.#event(event.name, event.payload), { onReady: ready }));
 		// Subscribed first, so the pongs say how this workspace's runner is doing.
@@ -728,6 +734,8 @@ export class WorkspaceSession {
 			void this.refresh();
 		} else if (name === "sheets.changed") {
 			void this.sheets?.load();
+		} else if (name === "goals.changed") {
+			this.goals?.changed((payload as { goalId?: string }).goalId);
 		} else if (name === "canvas.dirty") {
 			const p = payload as { container: string | null; sheet?: string | null; changes: string[]; blocks: number };
 			// The history panel and the block count are the workspace canvas's: the first sheet's.

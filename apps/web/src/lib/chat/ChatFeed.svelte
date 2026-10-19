@@ -459,6 +459,10 @@
 								onanswer={(id, value) => chat.setAnswer(id, value)}
 								onnote={(value) => chat.setNote(value)}
 								onsubmit={onanswer}
+								ondecide={() => {
+									chat.decideForMe(message.questions);
+									onanswer();
+								}}
 								picture={pictures ? (media) => pictures.picture(media) : undefined}
 							/>
 						</div>

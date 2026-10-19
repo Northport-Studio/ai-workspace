@@ -12365,6 +12365,36 @@
 											"path"
 										]
 									}
+								},
+								"recommended": {
+									"type": "string"
+								},
+								"why": {
+									"type": "string"
+								},
+								"links": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"label": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"label",
+											"url"
+										]
+									}
+								},
+								"area": {
+									"type": "string"
+								},
+								"progress": {
+									"type": "string"
 								}
 							},
 							"required": [
@@ -14434,6 +14464,36 @@
 											"path"
 										]
 									}
+								},
+								"recommended": {
+									"type": "string"
+								},
+								"why": {
+									"type": "string"
+								},
+								"links": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"label": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"label",
+											"url"
+										]
+									}
+								},
+								"area": {
+									"type": "string"
+								},
+								"progress": {
+									"type": "string"
 								}
 							},
 							"required": [

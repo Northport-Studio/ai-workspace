@@ -57540,6 +57540,14 @@ export interface components {
                     kind: "image" | "svg" | "html";
                     path: string;
                 }[];
+                recommended?: string;
+                why?: string;
+                links?: {
+                    label: string;
+                    url: string;
+                }[];
+                area?: string;
+                progress?: string;
             }[];
             actions: ({
                 /** @enum {string} */
@@ -58028,6 +58036,14 @@ export interface components {
                     kind: "image" | "svg" | "html";
                     path: string;
                 }[];
+                recommended?: string;
+                why?: string;
+                links?: {
+                    label: string;
+                    url: string;
+                }[];
+                area?: string;
+                progress?: string;
             }[];
         };
         SendChatBody: {

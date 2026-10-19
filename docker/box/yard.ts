@@ -20,6 +20,7 @@
  *   yard preview [<port>]
  *   yard criteria [tick <n> [--note "…"] | open <n> "<reason>"]
  *   yard spec status [done]
+ *   yard goal show | phase <phase> | plan <plan.json> | section "<heading>" | update --health <h> --text "<text>"|- | design <round> | repo <repo> [--branch <b>] | stage start|done <n> [--tag <tag>] [--goal <slug>]
  *   yard check -- <command…>
  *   yard tests config show|set | baseline <repo> | compare <repo>
  *   yard run [--memory [<size>]] [--timeout <minutes>] -- <command…>
@@ -100,6 +101,17 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard criteria                                  the spec's acceptance criteria, numbered, with what is ticked
   yard criteria tick <n> [--note "<how>"]        tick criterion n once it is verified; Yard keeps it with the worktrees' commits
   yard criteria open <n> "<reason>"              untick criterion n, with the reason it is open
+  yard goal show [--goal <slug>]                 a goal's agent: the goal, its phase, decisions counted, stages and projects
+  yard goal phase <decisions|design|build|met>   move the goal to a phase of its strip
+  yard goal plan <plan.json>                     write the plan ({ "summary", "stages": [{ "title", "criteria": [] }] });
+                                                 the change is shown with an Undo
+  yard goal section "<heading>"                  record a section you added to goal.md from the person's message
+  yard goal update --health <on-track|at-risk|off-track> --text "<text>"|-
+                                                 the goal's health and a short written update
+  yard goal design <round>                       a round of preview screens is ready (in goals/<slug>/design/)
+  yard goal repo <repo> [--branch <branch>]      the repository the goal builds in
+  yard goal stage start <n>                      make stage n's project and start it
+  yard goal stage done <n> [--tag <tag>]         stage n is merged: its checkpoint (default tag stage-<n>)
   yard spec status                               the project's stage (Draft, Working, Done) and its ticked criteria
   yard spec status done                          mark the project done once every criterion is ticked; from an agent
                                                  turn it is applied when the turn ends well
@@ -189,7 +201,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--doc", "--after", "--board", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet"]);
+const VALUED = new Set(["--doc", "--after", "--board", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag"]);
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
 const positional = own.filter((a, i) => !a.startsWith("--") && !VALUED.has(own[i - 1]));
@@ -957,6 +969,71 @@ if (group === "criteria" || group === "criterion") {
 		done(await ask({ op: "criteria.untick", ...scoped, index: n, reason }), (d) => console.log(`Open: ${d.index}. ${d.text} · ${d.done}/${d.total} ticked`));
 	}
 	fail('usage: yard criteria | tick <n> [--note "…"] | open <n> "<reason>"');
+}
+
+if (group === "goal") {
+	const goal = flag("--goal");
+	const scoped = goal ? { goal } : {};
+	const usage = 'usage: yard goal show | phase <phase> | plan <plan.json> | section "<heading>" | update --health <h> --text "<text>" | design <round> | repo <repo> [--branch <b>] | stage start|done <n> [--tag <tag>]';
+	const number = (value: string | undefined) => {
+		const n = Number.parseInt(value ?? "", 10);
+		if (!Number.isInteger(n) || n < 1 || String(n) !== value) fail(usage);
+		return n;
+	};
+	if ((command ?? "show") === "show") {
+		done(await ask({ op: "goal.show", ...scoped }), (d) => {
+			console.log(`${d.title} (${d.slug}) · ${d.phase} · ${d.state} · ${d.autonomy === "ask" ? "Ask me" : "Autopilot"}`);
+			console.log(`Always asks: ${d.alwaysAsk.join(", ") || "nothing"}`);
+			console.log(`Repositories: ${d.repos.join(", ") || "none yet"}`);
+			if (d.decisions) console.log(`Decisions: ${d.decisions.decided} of ${d.decisions.total - d.decisions.limits.length} decided · ${d.decisions.open} open${d.decisions.limits.length ? `\nLimits: ${d.decisions.limits.join("; ")}` : ""}`);
+			console.log(`Design: ${d.design.round ? `round ${d.design.round}${d.design.kept ? ", kept" : ""}` : "none yet"}${d.health ? ` · health ${d.health}` : ""}`);
+			for (const s of d.stages) console.log(`  ${s.index}. ${s.title} · ${s.state}${s.project ? ` · project ${s.project}` : ""}${s.tag ? ` · ${s.tag}` : ""} · ${s.criteria.length} criteria`);
+		});
+	}
+	if (command === "phase") {
+		if (!["decisions", "design", "build", "met"].includes(target ?? "")) fail("usage: yard goal phase <decisions|design|build|met>");
+		done(await ask({ op: "goal.phase", ...scoped, phase: target }), (d) => console.log(`The goal is in ${d.phase}.`));
+	}
+	if (command === "plan") {
+		if (!target) fail("usage: yard goal plan <plan.json>");
+		let plan: unknown;
+		try {
+			plan = JSON.parse(target === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(target), "utf8"));
+		} catch (err: any) {
+			fail(`cannot read ${target}: ${err.message ?? err}`);
+		}
+		done(await ask({ op: "goal.plan", ...scoped, plan }), (d) => {
+			if (!d.changed) return console.log("The plan is the same as before.");
+			console.log("The plan changed:");
+			for (const line of d.diff) console.log(`  ${line.op === "~" ? "→" : line.op} ${line.text}`);
+		});
+	}
+	if (command === "section") {
+		if (!target?.trim()) fail('usage: yard goal section "<heading>"');
+		done(await ask({ op: "goal.section", ...scoped, heading: target }), () => console.log(`Recorded: the section ${target} was added from the person's message.`));
+	}
+	if (command === "update") {
+		const health = flag("--health");
+		let text = flag("--text");
+		if (!health || !["on-track", "at-risk", "off-track"].includes(health) || !text) fail('usage: yard goal update --health <on-track|at-risk|off-track> --text "<text>"|-');
+		if (text === "-") text = await new Response(Bun.stdin.stream()).text();
+		done(await ask({ op: "goal.update", ...scoped, health, text }), (d) => console.log(`Health: ${d.health}.`));
+	}
+	if (command === "design") done(await ask({ op: "goal.design", ...scoped, round: number(target) }), (d) => console.log(`Design round ${d.round} is ready for review.`));
+	if (command === "repo") {
+		if (!target) fail("usage: yard goal repo <repo> [--branch <branch>]");
+		const branch = flag("--branch");
+		done(await ask({ op: "goal.repo", ...scoped, repo: target, ...(branch ? { branch } : {}) }), () => console.log(`The goal builds in ${target}${branch ? ` (${branch})` : ""}.`));
+	}
+	if (command === "stage") {
+		const n = number(positional[3]);
+		if (target === "start") done(await ask({ op: "goal.stage.start", ...scoped, index: n }), (d) => console.log(`Stage ${n} is the project ${d.project} (“${d.title}”).`));
+		if (target === "done") {
+			const tag = flag("--tag");
+			done(await ask({ op: "goal.stage.done", ...scoped, index: n, ...(tag ? { tag } : {}) }), (d) => console.log(`Stage ${n} is done${d.tag ? `, tagged ${d.tag}${d.commit ? ` on ${String(d.commit).slice(0, 7)}` : ""}` : " (no tag: its pull request is not merged, or GitHub is not connected)"}.`));
+		}
+	}
+	fail(usage);
 }
 
 if (group === "spec") {

@@ -21,10 +21,10 @@ import { describeMonitors, describeStats, existingMonitorLines, monitorLine, mon
 import { BlockChats } from "./block-chats.ts";
 import { addContext, blockName, buildContext, byTab, canvasContext, defaultContext, docContext, type TabBlock, wantedMirrors } from "./context.ts";
 import { Investigations } from "./investigations.ts";
-import { Goals } from "../goals/goals.ts";
+import { Goals, isGoalChat } from "../goals/goals.ts";
 import { attachmentPaths } from "../container-attachments.ts";
 import { readQuickStart } from "../quick-start.ts";
-import { buildPrompt, type PromptLibrary, type PromptWhere, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptRepo, steerMessage } from "./prompt.ts";
+import { buildPrompt, type PromptLibrary, type PromptWhere, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptGoal, type PromptRepo, steerMessage } from "./prompt.ts";
 
 export type ChatRow = typeof chat.$inferSelect;
 type MessageRow = typeof chatMessage.$inferSelect;
@@ -1248,7 +1248,7 @@ export class ChatEngine {
 		if (n >= 20) throw new RequestError(409, "queue_full", "Too many messages are waiting. Let the agent catch up first.");
 		const [item] = await db
 			.insert(chatQueue)
-			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], contextBlocks: row.containerId ? [] : (input.contextBlocks ?? []).map((ref) => ({ sheetId: ref.sheetId ?? null, blockId: ref.blockId })), excludedPins: row.containerId ? [] : (input.excludedPins ?? []), sheetId: row.containerId ? null : row.blockId || isSheetChat(row) || row.scope === "canvas" ? row.sheetId : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, fromContainerId: input.fromContainerId ?? null, fromChat: input.fromChat ?? null, place: row.containerId || row.blockId || isSheetChat(row) ? null : (input.place ?? null), location: row.containerId || row.blockId || isSheetChat(row) ? null : (input.location ?? null), draftMonitors: row.containerId || row.blockId || isSheetChat(row) ? null : (input.draftMonitors ?? null), monitorIds: row.containerId || row.blockId ? [] : (input.monitorIds ?? []), statIds: row.containerId || row.blockId ? [] : (input.statIds ?? []), allStats: row.containerId || row.blockId ? false : !!input.allStats, reviewChanges: row.containerId ? (input.reviewChanges ?? []) : [], contextDocs: row.containerId || !input.contextDocs?.length ? null : input.contextDocs, contextCanvases: row.containerId || row.blockId || !input.contextCanvases?.length ? null : input.contextCanvases, prototypePrefs: input.prototypePrefs && Object.keys(input.prototypePrefs).length ? input.prototypePrefs : null, added: row.containerId && (input.added?.blockIds.length || input.added?.repos.length) ? input.added : null })
+			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], contextBlocks: row.containerId ? [] : (input.contextBlocks ?? []).map((ref) => ({ sheetId: ref.sheetId ?? null, blockId: ref.blockId })), excludedPins: row.containerId ? [] : (input.excludedPins ?? []), sheetId: row.containerId ? null : row.blockId || isSheetChat(row) || row.scope === "canvas" ? row.sheetId : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, fromContainerId: input.fromContainerId ?? null, fromChat: input.fromChat ?? null, place: row.containerId || row.blockId || isSheetChat(row) ? null : (input.place ?? null), location: row.containerId || row.blockId || isSheetChat(row) ? null : (input.location ?? null), draftMonitors: row.containerId || row.blockId || isSheetChat(row) ? null : (input.draftMonitors ?? null), monitorIds: row.containerId || row.blockId ? [] : (input.monitorIds ?? []), statIds: row.containerId || row.blockId ? [] : (input.statIds ?? []), allStats: row.containerId || row.blockId ? false : !!input.allStats, reviewChanges: row.containerId ? (input.reviewChanges ?? []) : [], contextDocs: row.containerId || !input.contextDocs?.length ? null : input.contextDocs, contextCanvases: row.containerId || (row.blockId && !isGoalChat(row)) || !input.contextCanvases?.length ? null : input.contextCanvases, prototypePrefs: input.prototypePrefs && Object.keys(input.prototypePrefs).length ? input.prototypePrefs : null, added: row.containerId && (input.added?.blockIds.length || input.added?.repos.length) ? input.added : null })
 			.returning();
 		// A chat started on the board takes the doc its first message was written in.
 		if (!row.containerId && !row.blockId && !isSheetChat(row) && !row.docId && input.docId) {
@@ -1853,6 +1853,7 @@ export class ChatEngine {
 			// A block's own chat works on its block's tab, whoever writes in it.
 			// An investigation's chat works on its own tab, like a block's chat.
 			const investigates = isSheetChat(row);
+			const goalChat = isGoalChat(row);
 			// A chat scoped to an item reads that item only: a canvas chat works on its canvas, whoever writes in it.
 			const scoped = !ctr && chatScopeOf(row).scope !== "workspace";
 			const ownCanvas = !ctr && row.scope === "canvas";
@@ -1903,7 +1904,7 @@ export class ChatEngine {
 				if (more) addContext(context, more, other.sheetId);
 			}
 			// Canvases given whole: each is read from its own document, when the sender may open it; one that is not a canvas, or gone, gives nothing.
-			if (!ctr && !row.blockId) {
+			if (!ctr && (!row.blockId || goalChat)) {
 				// A canvas chat reads its own canvas whole (all its tabs), whatever else was asked; another scoped chat, no canvas.
 				const asked: ChatContextCanvas[] = ownCanvas ? [{ sheetId: row.sheetId! }] : scoped ? [] : (item.contextCanvases ?? []);
 				for (const ask of asked) {
@@ -1926,7 +1927,7 @@ export class ChatEngine {
 			// Docs of the board given as context: read from the board's own document (its first tab's), with the blocks they place.
 			// A turn on a board that keeps docs also notes where its blocks are filed, to say afterwards what it filed.
 			const boardTab = board?.tabs[0] ?? null;
-			if (boardTab && !row.blockId) {
+			if (boardTab && (!row.blockId || goalChat)) {
 				const sameDoc = boardTab.docId === docId;
 				const workspaceRules = await rooms.read(docIds.workspace(ws.id), runnerId, (home) => readSettings(home).filingRules ?? "").catch(() => "");
 				const read = await rooms
@@ -1949,6 +1950,8 @@ export class ChatEngine {
 				if (read?.folders) turn.filing = { docId: boardTab.docId, runnerId, before: read.folders, chatDocId: row.docId ?? item.contextDocs?.[0]?.docId ?? null };
 			}
 			const investigation: PromptInvestigation | undefined = investigates && place?.sheetId ? await this.investigations.promptFor(row, place, docId, runnerId) : undefined;
+			// A goal's agent: told the goal, where it stands and where goal.md is.
+			const goal: PromptGoal | undefined = goalChat ? await this.goals.promptFor(row) : undefined;
 			// A block's own chat: the agent is told which block and tab it works for, and what that kind of block asks of it.
 			const stat = row.blockId ? await this.deps.monitors.insights.promptFor(ws.id, row.sheetId, row.blockId) : null;
 			const block: PromptInput["block"] = row.blockId ? { id: row.blockId, type: ownBlock?.type ?? (stat ? "stat" : "block"), title: (ownBlock ? blockTitle(ownBlock) : "") || row.blockTitle || "", sheetId: row.sheetId, ...(stat ? { stat } : {}), ...(ownBlock?.type === "prototype" ? { prototype: { dir: ownBlock.dir, round: ownBlock.round, phone: !!ownBlock.request?.phone } } : {}) } : undefined;
@@ -2021,8 +2024,9 @@ export class ChatEngine {
 			};
 
 			const prompt = buildPrompt({
-				mode: investigation ? "investigate" : item.mode,
+				mode: investigation ? "investigate" : goal ? "goal" : item.mode,
 				...(investigation ? { investigation } : {}),
+				...(goal ? { goal } : {}),
 				workspaceName: ws.name,
 				container: ctr ? { slug: ctr.slug, title: ctr.title, status: ctr.status, instructions: ctr.instructions, spec, autoPush: ws.autoPush, autoOpenPr: ws.autoPush && ws.autoOpenPr } : undefined,
 				repos,

@@ -10,13 +10,14 @@ import { RpcError } from "../rpc.ts";
  *   uploads/     uploaded files and images
  *   contexts/    reusable context groups
  *   prototypes/  what an agent mocked: `<slug>/prototype.json` and `<slug>/round-<n>/` (pages, assets/, shots/)
+ *   goals/<slug>/ a goal agent's own files: its plan, and its design (research, rules, system, preview screens)
  *   .yard/      block metadata, document state, attachments
  *   sheets/<id>/ the other sheets of the workspace canvas, each laid out like `~` itself (canvas/, .yard/)
  *   repos/<r>/   primary clones (reference only)
  *   <slug>/      one directory per task container: spec.md, canvas/, .yard/
  *   <slug>/<r>/  git worktree on branch ctr/<slug>
  */
-export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", "sheets", "prototypes", ".yard"] as const;
+export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", "sheets", "prototypes", "goals", ".yard"] as const;
 export const CONTAINER_DIRS = ["canvas", ".yard"] as const;
 
 /**
