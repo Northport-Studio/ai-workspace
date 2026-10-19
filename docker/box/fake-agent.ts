@@ -912,7 +912,7 @@ if (mode === "goal") {
 		summary: threads ? "Threads like Slack's are a must" : "First plan",
 		stages: [
 			{ title: "Foundation", criteria: ["Someone invited by link can sign in and post within a minute", "CI runs on every push"] },
-			{ title: "Text chat", criteria: ["Message list with infinite scroll", ...(threads ? ["Threads beside a channel"] : []), "Mentions and unread counts"] },
+			{ title: "Text chat", criteria: ["Message list with infinite scroll (takes 6 s)", ...(threads ? ["Threads beside a channel"] : []), "Mentions and unread counts (takes 6 s)"] },
 		],
 	});
 	if (first) {
@@ -937,6 +937,13 @@ if (mode === "goal") {
 		await finish(reply);
 	}
 	const goalDir = planFile.replace(/\/plan\.json$/, "");
+	const startStage = asked.match(/\bstart stage (\d+)\b/i)?.[1];
+	if (startStage) {
+		await viaYard("stage", "start", startStage);
+		const reply = `Stage ${startStage} is a project under Work now; its agent builds it.`;
+		await say(reply);
+		await finish(reply);
+	}
 	if (/\bstatus\b|\bupdate\b/i.test(asked)) {
 		const text = "Stage 1 is out on staging. Stage 2 has messages, channels and the gateway; threads were added after your note.";
 		await viaYard("update", "--health", "on-track", "--text", text);
