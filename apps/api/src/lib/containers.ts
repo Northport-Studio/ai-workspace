@@ -863,8 +863,9 @@ export class Containers {
 			.then((ws) => (ws.runnerId && this.deps.links.isOnline(ws.runnerId) ? this.deps.links.call(ws.runnerId, "box.userStopped", { workspaceId: ws.id, container: row.slug }, { timeoutMs: 15_000 }) : null))
 			.catch(() => {});
 		if (stopping) return row;
-		// Nothing was running: only the stage needs putting back.
-		if (row.status === "ready") return this.set(row.id, { status: "draft", agentState: "idle" });
+		// Nothing was running (at most work left in the box, now stopped): only the stage needs putting back. Work the
+		// progress file says is finished (`state: done`, every step done) is done, not a draft to start again.
+		if (row.status === "ready") return this.set(row.id, { status: progressFinished(row.progress) ? "done" : "draft", agentState: "idle" });
 		return this.set(row.id, { agentState: "idle" });
 	}
 

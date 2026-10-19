@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-18
+updated: 2026-10-19
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -457,7 +457,8 @@ done", and no worktree is removed. With criteria still open it cannot: it
 ticks them, or leaves them open with a reason for a person to accept as is.
 
 Commits are made as the person who pressed Start. **Stop** halts the agent
-and returns the project to draft. If the agent stops before finishing, choose
+and returns the project to draft (to done when only work it left running in the
+box was stopped and its progress file says every step is done). If the agent stops before finishing, choose
 **Back to draft**, **Mark done** or **Resume**.
 
 What a project reads follows its agent, not only its stage. If you send the

@@ -100,7 +100,7 @@ const steer = createRoute({
 	responses: { 200: jsonRes(z.object({ steered: z.boolean() })), ...errorResponses },
 });
 const clearQueue = createRoute({ method: "delete", path: "/chats/{id}/queue", tags, summary: "Clear the messages that have not started (an owner clears everyone's, anyone else their own)", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ removed: z.number().int() })), ...errorResponses } });
-const cancel = createRoute({ method: "post", path: "/chats/{id}/cancel", tags, summary: "Stop the running turn", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ stopped: z.boolean() })), ...errorResponses } });
+const cancel = createRoute({ method: "post", path: "/chats/{id}/cancel", tags, summary: "Stop the running turn; with none, the work the agent left running in the box (a project's through its own Stop)", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ stopped: z.boolean() })), ...errorResponses } });
 const stopSubagent = createRoute({
 	method: "post",
 	path: "/chats/{id}/subagents/{subagentId}/stop",
@@ -422,7 +422,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(cancel, async (c) => {
-		const { row } = await open(c, c.req.valid("param").id, "edit");
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
 		// Stopping a container's spec or implementation run also moves its stage, so that path owns it. Anyone who
 		// can edit may stop a run: stopping shares no agent session.
 		const mode = chats.runningMode(row.id);
@@ -431,7 +431,16 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 			if (ctr) await containers.stop(ctr);
 			return c.json({ stopped: true }, 200);
 		}
-		return c.json({ stopped: chats.stop(row.id) }, 200);
+		if (chats.stop(row.id)) return c.json({ stopped: true }, 200);
+		// No turn runs, but the chat still waits on work the agent left in the box (it reads as working): Stop ends that
+		// work. A project's goes through the project's Stop, which also settles its stage.
+		if (!chats.isRunning(row.id) && row.background.some((p) => p.state === "running")) {
+			const ctr = row.containerId ? await containers.byId(row.containerId) : null;
+			if (ctr) await containers.stop(ctr);
+			else await chats.stopAllBackground(row, scope.auth.user.name);
+			return c.json({ stopped: true }, 200);
+		}
+		return c.json({ stopped: false }, 200);
 	});
 
 	v1.openapi(stopSubagent, async (c) => {
