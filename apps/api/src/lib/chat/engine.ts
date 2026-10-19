@@ -21,6 +21,7 @@ import { describeMonitors, describeStats, existingMonitorLines, monitorLine, mon
 import { BlockChats } from "./block-chats.ts";
 import { addContext, blockName, buildContext, byTab, canvasContext, defaultContext, docContext, type TabBlock, wantedMirrors } from "./context.ts";
 import { Investigations } from "./investigations.ts";
+import { Goals } from "../goals/goals.ts";
 import { attachmentPaths } from "../container-attachments.ts";
 import { readQuickStart } from "../quick-start.ts";
 import { buildPrompt, type PromptLibrary, type PromptWhere, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptRepo, steerMessage } from "./prompt.ts";
@@ -436,6 +437,7 @@ export class ChatEngine {
 	readonly blocks: BlockChats;
 	/** Investigations: tabs whose own chat answers a question (their state follows the chat's turns). */
 	readonly investigations: Investigations;
+	readonly goals: Goals;
 
 	constructor(private readonly deps: AppDeps) {
 		// An agent's terminal that goes (its owner can no longer edit the workspace): its session ends too.
@@ -445,6 +447,7 @@ export class ChatEngine {
 		});
 		this.blocks = new BlockChats(deps, this);
 		this.investigations = new Investigations(deps, this);
+		this.goals = new Goals(deps, this);
 	}
 
 	/**
@@ -2722,6 +2725,7 @@ export class ChatEngine {
 	install(): void {
 		this.blocks.install();
 		this.investigations.install();
+		this.goals.install();
 		this.deps.links.on("box.status", (runnerId, p) => this.onBoxStatus(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_status_failed", error: String(err) }))));
 		this.deps.links.on("box.oom", (runnerId, p) => this.onBoxOom(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_oom_failed", error: String(err) }))));
 		this.deps.links.on("agent.background", (runnerId, p) => this.onRunnerBackground(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_background_failed", error: String(err) }))));

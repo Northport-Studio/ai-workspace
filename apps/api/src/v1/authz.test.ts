@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { canvasBoard, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { canvasBoard, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -716,6 +716,16 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/investigations": { policy: "ws.edit", body: { question: "Why are thumbnails regenerated on every deploy?" } },
 	"GET /v1/workspaces/{ws}/investigations": { policy: "ws.view" },
 	"POST /v1/investigations/{id}/continue": { policy: "ws.edit", body: { as: "work", suggestion: "Cache the thumbnails" } },
+	// Goals: a sentence an agent carries to the end, its plan and its stages.
+	"POST /v1/workspaces/{ws}/goals": { policy: "ws.edit", body: { statement: "Build my own Discord" } },
+	"GET /v1/workspaces/{ws}/goals": { policy: "ws.view" },
+	"GET /v1/goals/{id}": { policy: "ws.view" },
+	"PATCH /v1/goals/{id}": { policy: "ws.edit", body: { autonomy: "autopilot" } },
+	"POST /v1/goals/{id}/pause": { policy: "ws.edit" },
+	"POST /v1/goals/{id}/resume": { policy: "ws.edit" },
+	"POST /v1/goals/{id}/close": { policy: "ws.edit" },
+	"POST /v1/goals/{id}/changes/{change}/undo": { policy: "ws.edit" },
+	"POST /v1/goals/{id}/decide-all": { policy: "ws.edit" },
 	// A running sign-in's CLI as a terminal: its person's own (no sign-in runs here, so the allowed call is a 409).
 	"POST /v1/agent-accounts/{id}/login/terminal": { policy: "mine" },
 };
@@ -730,7 +740,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "not_found"]);
+const HIDDEN = new Set(["flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -869,6 +879,9 @@ beforeAll(async () => {
 		"id@status-subscribers": ssub!.id,
 		"id@incident-drafts": idrf!.id,
 	});
+	const [gl] = await t.deps.db.insert(goal).values({ workspaceId: ids.ws!, slug: "build-my-own-discord", title: "Build my own Discord", statement: "Build my own Discord" }).returning();
+	ids["id@goals"] = gl!.id;
+	ids["change@changes"] = (await t.deps.db.insert(goalChange).values({ goalId: gl!.id, kind: "plan", summary: "First plan", undo: { plan: { stages: [] } } }).returning())[0]!.id;
 	ids["id@investigations"] = (await t.deps.db.insert(canvasSheet).values({ workspaceId: ids.ws!, boardId: ids["id@boards"]!, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" }).returning())[0]!.id;
 });
 afterAll(() => t.close());

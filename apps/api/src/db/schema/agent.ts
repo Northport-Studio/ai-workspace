@@ -138,6 +138,9 @@ export const container = pgTable(
 		sourceDocId: text("source_doc_id"),
 		/** What it was linked to when started: docs, prototypes, files, other projects, research (`ProjectLink`). */
 		linkedItems: jsonb("linked_items").$type<{ kind: "doc" | "prototype" | "file" | "project" | "research"; id: string; label?: string; boardId?: string }[]>().notNull().default([]),
+		/** The goal this project builds a stage of (`goal.id`, `goal_stage.id`); null for any other project. */
+		goalId: text("goal_id"),
+		goalStageId: text("goal_stage_id"),
 		/** When an AI name (title and branch) was asked for, whatever came of it: it is asked once. */
 		namedAt: ts("named_at"),
 		/** Closed: its directory is in the workspace's archive and it can be reopened. */

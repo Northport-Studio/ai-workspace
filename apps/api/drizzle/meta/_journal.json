@@ -617,6 +617,13 @@
       "when": 1792198146611,
       "tag": "0087_lonely_oracle",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1792440993760,
+      "tag": "0088_mighty_slapstick",
+      "breakpoints": true
     }
   ]
 }
