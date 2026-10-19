@@ -690,6 +690,10 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-10-19 — actions for several selected projects
+
+- **Push, Open PRs, Start, Stop and Close from the selection bar** (sidebar and Projects page, `project-bulk.svelte.ts`). Push and Close from the sidebar are covered by `e2e/merge-queue.test.ts`. Open PRs against real GitHub, Start/Stop with real agents, and the bar in the phone drawer at 390×844 were not checked. Not offered in bulk yet: **Merge PRs** and **Delete** (only one project at a time, from its row menu).
+
 ### Round of 2026-10-16 — the agent in a terminal (187)
 
 - **Real Claude Code in the terminal.** Tested with the scripted agent (`apps/runner/src/agent-terminal.test.ts`, `e2e/agent-terminal.test.ts`) and the real CLIs' transcripts as fixtures; no Claude account here. Signed in with a real account: run a turn in a chat, choose **Open in terminal**, and check the TUI opens without its theme or terms screens, knows the earlier turn, that a typed prompt and its tool steps show in the chat within 2 s, that a chat message is typed in and answered, that Ctrl+C twice ends it with "Terminal session ended", and that the next chat message remembers what was typed.
