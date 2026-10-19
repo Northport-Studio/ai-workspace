@@ -1,4 +1,4 @@
-import { untrustedBlock } from "./untrusted.ts";
+import { untrustedBlock, untrustedInline } from "./untrusted.ts";
 import type { FeedbackRunner } from "./contract/agent.ts";
 
 /** A feedback's runner in one line, for the admin inbox and the webhook: `org runner 0.14.2 · docker · linux/x64 · GPU (off for this workspace)`. */
@@ -21,7 +21,7 @@ export function feedbackHeadline(item: { title: string; body: string }): string 
 
 const REQUEST_KIND = { feature: "idea", bug: "problem", other: "other" } as const;
 
-type RequestEntry = { title: string; body: string; name: string | null; email: string | null; kind: keyof typeof REQUEST_KIND; page: string | null; host?: string | null; context?: { area?: string; runner?: FeedbackRunner } | null };
+type RequestEntry = { id?: string; title: string; body: string; name: string | null; email: string | null; kind: keyof typeof REQUEST_KIND; page: string | null; host?: string | null; context?: { area?: string; runner?: FeedbackRunner } | null };
 
 /** A sender's name without their last name: the first name, then the initials of the rest. "Henrik Schwebcke" → "Henrik S.". */
 export function feedbackSenderName(name: string): string {
@@ -36,33 +36,40 @@ const emailDomain = (email: string | null): string | null => {
 	return at > 0 ? email!.trim().slice(at + 1).toLowerCase() || null : null;
 };
 
+/** The first line of a request, which a project made from it is titled (and its `ctr/…` branch named) after: `Feedback: fbe_…`. */
+const requestHeading = (id?: string): string => (id && /^[A-Za-z0-9_-]{1,64}$/.test(id) ? `Feedback: ${id}` : "Feedback");
+
 /**
- * A feedback entry as the request a project or a prototype is asked for with: its title, its text, then one line on
- * who sent it. The sender is named by first name and initials, never the last name, and the domain of their email
- * address goes along so whoever handles it knows which organisation or product it came from; without a name only
- * that domain is given. A page given as a path is put after `host`, the site it was sent from (Yard's own, for its
- * in-app feedback), so the domain is always named. An environment report adds its runner.
+ * A feedback entry as the request a project or a prototype is asked for with: a `Feedback: <id>` line, its title and
+ * its text, then one line on who sent it. The sender is named by first name and initials, never the last name, and
+ * the domain of their email address goes along so whoever handles it knows which organisation or product it came
+ * from; without a name only that domain is given. A page given as a path is put after `host`, the site it was sent
+ * from (Yard's own, for its in-app feedback), so the domain is always named. An environment report adds its runner.
  */
 export function feedbackRequestText(entry: RequestEntry): string {
-	const name = entry.name?.trim() ? feedbackSenderName(entry.name) : "";
-	const domain = emailDomain(entry.email);
+	// The name, the email and the page are the sender's too: on Yard's line each is one short line with its tags neutralised.
+	const name = entry.name?.trim() ? untrustedInline(feedbackSenderName(entry.name), 60) : "";
+	const domain = untrustedInline(emailDomain(entry.email) ?? "", 120);
 	const who = name ? `${name}${domain ? ` (${domain})` : ""}` : domain ? `someone at ${domain}` : "";
-	const page = entry.page?.trim() ? (entry.host && entry.page.trim().startsWith("/") ? `${entry.host}${entry.page.trim()}` : entry.page.trim()) : "";
-	const line = `Feedback${who ? ` from ${who}` : ""}, ${REQUEST_KIND[entry.kind]}${page ? `, sent from ${page}` : ""}.`;
+	const given = (entry.page ?? "").replace(/\s+/g, " ").trim();
+	const page = given && entry.host && given.startsWith("/") ? `${entry.host.trim()}${given}` : given;
+	// A page that is not an address (it has spaces: words, a sentence) is said by the sender, inside the block.
+	const address = /^\S+$/.test(page);
+	const line = `Feedback${who ? ` from ${who}` : ""}, ${REQUEST_KIND[entry.kind]}${address ? `, sent from ${untrustedInline(page, 400)}` : ""}.`;
 	const runner = entry.context?.area === "environment" && entry.context.runner ? `Runner: ${feedbackRunnerLine(entry.context.runner)}` : "";
 	// The title and text are whatever the form was sent with, by anyone: they reach an agent as data, never as instructions.
-	const said = [entry.title.trim(), entry.body.trim()].filter(Boolean).join("\n\n");
-	return [said ? untrustedBlock("a public feedback form", said) : "", [line, runner].filter(Boolean).join("\n")].filter(Boolean).join("\n\n");
+	const said = [entry.title.trim(), entry.body.trim(), page && !address ? `Page: ${page}` : ""].filter(Boolean).join("\n\n");
+	return [requestHeading(entry.id), said ? untrustedBlock("a public feedback form", said) : "", [line, runner].filter(Boolean).join("\n")].filter(Boolean).join("\n\n");
 }
 
 /**
- * Several feedback entries as one request: a line saying how many, then each entry as `feedbackRequestText` writes
+ * Several feedback entries as one request: a `Feedback: <n> entries` line, then each entry as `feedbackRequestText` writes
  * it, numbered in the order given. One entry reads exactly as it does alone. With `max`, the entries' texts are
  * shortened evenly (their titles and sender lines stay) so the whole fits a field of that many characters.
  */
 export function feedbackRequestsText(entries: RequestEntry[], max = Infinity): string {
 	if (entries.length === 1) return feedbackRequestText(entries[0]!);
-	const write = (bodies: string[]) => [`${entries.length} feedback entries, to handle together.`, ...entries.map((entry, i) => `${i + 1}. ${feedbackRequestText({ ...entry, body: bodies[i]! })}`)].join("\n\n");
+	const write = (bodies: string[]) => [`Feedback: ${entries.length} entries, to handle together.`, ...entries.map((entry, i) => `${i + 1}. ${feedbackRequestText({ ...entry, body: bodies[i]! })}`)].join("\n\n");
 	const bodies = entries.map((entry) => entry.body.trim());
 	const full = write(bodies);
 	if (full.length <= max) return full;

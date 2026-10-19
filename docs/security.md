@@ -294,7 +294,8 @@ origin.
   workspace's files. Its turn's GitHub token can only read the mounted
   repositories (decision 24): pushing and pull requests are done by people,
   from Yard, after review. Note and context text is put into the prompt with
-  its section tags neutralised (`</notes>` cannot end the notes), and text
+  its section tags neutralised (`</notes>` cannot end the notes; nor can a
+  lookalike bracket, an `&lt;` entity or `</notes_x>`), and text
   from a public feedback form or from another project's agent arrives inside
   an `<untrusted source="…">` block the agent is told to treat as data. A
   turn started by another project's message, or of a project made from

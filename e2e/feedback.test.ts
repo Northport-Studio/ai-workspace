@@ -114,7 +114,9 @@ describe("a workspace's feedback", () => {
 			expect(await composer.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now")).toBe("work");
 			await composer.locator("[data-composer-spec-first='on']").waitFor(T);
 			const text = composer.locator("[data-composer-text]");
-			expect(await text.inputValue()).toBe(`${untrustedBlock("a public feedback form", TITLE)}\n\nFeedback, idea, sent from /library/export.`);
+			// It opens with `Feedback: <the entry's id>`, which the project is titled and its branch named after.
+			expect(await text.inputValue()).toMatch(/^Feedback: fbe_[a-z0-9]+\n\n<untrusted /);
+			expect((await text.inputValue()).replace(/^Feedback: \S+\n\n/, "")).toBe(`${untrustedBlock("a public feedback form", TITLE)}\n\nFeedback, idea, sent from /library/export.`);
 			expect(await composer.locator("[data-composer-chip='feedback']").innerText()).toContain(TITLE);
 			// Closing it makes nothing.
 			await alex.locator("[data-work-dock] [data-work-dock-head] button[aria-label='Close']").click();
@@ -194,7 +196,7 @@ describe("a workspace's feedback", () => {
 			const composer = dock(alex);
 			await composer.waitFor(T);
 			const request = await composer.locator("[data-composer-text]").inputValue();
-			expect(request.startsWith("2 feedback entries, to handle together.")).toBe(true);
+			expect(request.startsWith("Feedback: 2 entries, to handle together.")).toBe(true);
 			expect(await composer.locator("[data-composer-chip='feedback']").innerText()).toContain("2 entries");
 			await alex.locator("[data-work-dock] [data-work-dock-head] button[aria-label='Close']").click();
 			await alex.locator("[data-work-dock='open']").waitFor({ state: "detached", ...T });
@@ -204,7 +206,7 @@ describe("a workspace's feedback", () => {
 			const before = (await containers()).length;
 			await bar.getByRole("button", { name: "Write spec" }).click();
 			await composer.locator("[data-composer-spec-first='on']").waitFor(T);
-			expect(await composer.locator("[data-composer-text]").inputValue()).toBe(`2 feedback entries, to handle together.\n\n1. ${untrustedBlock("a public feedback form", B)}\n\nFeedback from Priya, problem.\n\n2. ${untrustedBlock("a public feedback form", `${A}\n\nWith a pattern.`)}\n\nFeedback, idea.`);
+			expect((await composer.locator("[data-composer-text]").inputValue()).replace(/(^|\n\n\d\. )Feedback: fbe_[a-z0-9]+\n\n/g, "$1")).toBe(`Feedback: 2 entries, to handle together.\n\n1. ${untrustedBlock("a public feedback form", B)}\n\nFeedback from Priya, problem.\n\n2. ${untrustedBlock("a public feedback form", `${A}\n\nWith a pattern.`)}\n\nFeedback, idea.`);
 			await composer.locator("[data-composer-submit]").click();
 			await alex.waitForURL(/\/c\//, T);
 			const project = (await until("one project is made", containers, (list) => list.length === before + 1)).find((c) => c.instructions.includes(A))!;
