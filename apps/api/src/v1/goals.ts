@@ -1,9 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
-import { CreateGoalBody, Goal, GoalList, UpdateGoalBody } from "@yard/shared/contract";
+import { CreateGoalBody, Goal, GoalApps, GoalList, GoalStageFeedbackBody, UpdateGoalBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
+import { goalApps } from "../lib/goals/goal-apps.ts";
 import type { GoalRow } from "../lib/goals/goals.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
@@ -13,6 +14,8 @@ const tags = ["goals"];
 const WsParam = z.object({ ws: z.string() });
 const IdParam = z.object({ id: z.string() });
 const ChangeParam = z.object({ id: z.string(), change: z.string() });
+const StageParam = z.object({ id: z.string(), stage: z.coerce.number().int().min(1).max(100) });
+const RunResult = z.object({ containerId: z.string(), slug: z.string() }).meta({ id: "GoalStageRun" });
 
 const create = createRoute({
 	method: "post",
@@ -31,6 +34,12 @@ const resume = createRoute({ method: "post", path: "/goals/{id}/resume", tags, s
 const close = createRoute({ method: "post", path: "/goals/{id}/close", tags, summary: "Close a goal: it is paused and leaves the sidebar; its projects and goal.md stay", request: { params: IdParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
 const undo = createRoute({ method: "post", path: "/goals/{id}/changes/{change}/undo", tags, summary: "Take back a change the goal's agent made from a chat message: a plan change, or a section it added to goal.md", request: { params: ChangeParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
 const decideAll = createRoute({ method: "post", path: "/goals/{id}/decide-all", tags, summary: "Ask the goal's agent to decide every open decision itself, writing each down as assumed with its reason", request: { params: IdParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
+
+const keep = createRoute({ method: "post", path: "/goals/{id}/design/keep", tags, summary: "Keep the goal's design as it is: its design system is frozen and the stages that build UI start from it", request: { params: IdParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
+const appsOf = createRoute({ method: "get", path: "/goals/{id}/apps", tags, summary: "The goal's Apps tab: the apps of its repositories, the app changes its agents proposed (each a diff against the config that applies now) and the secrets that need a value; no secret value is included", request: { params: IdParam }, responses: { 200: jsonRes(GoalApps), ...errorResponses } });
+const run = createRoute({ method: "post", path: "/goals/{id}/stages/{stage}/run", tags, summary: "Run a stage: a project on its checkpoint (its tag), not started, to run its apps; the running stage answers its own project", request: { params: StageParam }, responses: { 200: jsonRes(RunResult), ...errorResponses } });
+const feedback = createRoute({ method: "post", path: "/goals/{id}/stages/{stage}/feedback", tags, summary: "Leave feedback on a stage: it goes to the goal's agent, which plans around it", request: { params: StageParam, body: jsonBody(GoalStageFeedbackBody) }, responses: { 200: jsonRes(Goal), ...errorResponses } });
+const rollback = createRoute({ method: "post", path: "/goals/{id}/stages/{stage}/rollback", tags, summary: "Roll the goal back to a done stage: the later stages are marked rolled back (their projects and branches stay) and the agent plans the next stage from this checkpoint; main is not rewritten", request: { params: StageParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
 
 export const DECIDE_ALL_MESSAGE =
 	"Decide all for me: decide every open row of goal.md yourself. Write each one as `assumed`, with your reason in its Why column, and do not ask me about them. Limits and what you always ask about stay as they are.";
@@ -90,6 +99,42 @@ export function registerGoalRoutes(v1: App, deps: AppDeps): void {
 		const { id, change } = c.req.valid("param");
 		const { goal } = await requireGoal(c, id, "edit");
 		return c.json(await chats.goals.undo(goal, change), 200);
+	});
+
+	v1.openapi(keep, async (c) => {
+		const { goal } = await requireGoal(c, c.req.valid("param").id, "edit");
+		await chats.goals.set(goal.id, { designKeptAt: new Date() });
+		return c.json(await chats.goals.get(goal.id), 200);
+	});
+
+	v1.openapi(appsOf, async (c) => {
+		const { goal, scope } = await requireGoal(c, c.req.valid("param").id);
+		return c.json(await goalApps(deps, chats.goals, goal, scope.workspace), 200);
+	});
+
+	v1.openapi(run, async (c) => {
+		const { id, stage } = c.req.valid("param");
+		const { goal, scope } = await requireGoal(c, id, "edit");
+		requireLive(scope, (runner) => links.isOnline(runner));
+		await limiter.hit(`container:${scope.auth.user.id}`, LIMITS.containerCreate);
+		return c.json(await chats.goals.stages.run(goal, stage, scope.auth.user), 200);
+	});
+
+	v1.openapi(feedback, async (c) => {
+		const { id, stage } = c.req.valid("param");
+		const { goal, scope } = await requireGoal(c, id, "edit");
+		requireLive(scope, (runner) => links.isOnline(runner));
+		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
+		await chats.goals.stages.feedback(goal, stage, scope.auth.user, c.req.valid("json").text);
+		return c.json(await chats.goals.get(goal.id), 200);
+	});
+
+	v1.openapi(rollback, async (c) => {
+		const { id, stage } = c.req.valid("param");
+		const { goal, scope } = await requireGoal(c, id, "edit");
+		requireLive(scope, (runner) => links.isOnline(runner));
+		await chats.goals.stages.rollback(goal, stage, scope.auth.user);
+		return c.json(await chats.goals.get(goal.id), 200);
 	});
 
 	v1.openapi(decideAll, async (c) => {

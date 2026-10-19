@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AgentChoice, BlockRef, ChatContextCanvas, ChatContextDoc } from "./agent.ts";
+import { AppSpec, ResolvedApp } from "./apps.ts";
 
 /**
  * A goal: one sentence ("Build my own Discord") that an agent carries to the end. It interviews the person into a
@@ -257,6 +258,48 @@ export const GoalPlan = z
 	})
 	.meta({ id: "GoalPlan" });
 export type GoalPlan = z.infer<typeof GoalPlan>;
+
+/** A line of a proposed app change: a field of the app (`start`, `port`, `uses`, `env`, …) that comes (`+`) or goes (`-`). */
+export const GoalAppDiffLine = z.object({ op: z.enum(["+", "-"]), key: z.string(), text: z.string() }).meta({ id: "GoalAppDiffLine" });
+export type GoalAppDiffLine = z.infer<typeof GoalAppDiffLine>;
+
+/**
+ * An app change one of the goal's agents proposed (an `app` chat action nobody saved or skipped yet), as a diff
+ * against the config that applies now. `containerId`/`stage`: it came from a stage project's chat. `secrets`: the
+ * names it declares, never a value.
+ */
+export const GoalAppProposal = z
+	.object({
+		chatId: z.string(),
+		messageId: z.string(),
+		index: z.number().int(),
+		containerId: z.string().nullable(),
+		stage: z.number().int().nullable(),
+		repo: z.string(),
+		name: z.string(),
+		kind: z.enum(["add", "change"]),
+		why: z.string().nullable(),
+		lines: z.array(GoalAppDiffLine),
+		/** The proposed app, to save as it is (Apply). */
+		spec: AppSpec,
+		secrets: z.array(z.string()),
+	})
+	.meta({ id: "GoalAppProposal" });
+export type GoalAppProposal = z.infer<typeof GoalAppProposal>;
+
+/** The goal's Apps tab: the apps of its repositories as the workspace runs them, the changes waiting, and the secrets without a value. */
+export const GoalApps = z
+	.object({
+		repos: z.array(z.string()),
+		apps: z.array(ResolvedApp),
+		/** The runner the apps run on. */
+		runsOn: z.object({ name: z.string(), domain: z.string().nullable(), online: z.boolean() }).nullable(),
+		proposals: z.array(GoalAppProposal),
+		/** Env variables of those apps (and secrets of the proposals) that need a value: `app` is `<repo>/<name>`. */
+		secretsNeeded: z.array(z.object({ app: z.string(), name: z.string() })),
+	})
+	.meta({ id: "GoalApps" });
+export type GoalApps = z.infer<typeof GoalApps>;
 
 /** `decided`/`total`, against `Low`/`Fair`/`Good`/`High`. */
 export function goalConfidence(readiness: number): GoalConfidence {

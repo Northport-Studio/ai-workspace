@@ -130,6 +130,29 @@ export class GoalsState {
 		return goal;
 	}
 
+	async keepDesign(id: string): Promise<GoalDto> {
+		const goal = await unwrap(api.POST("/v1/goals/{id}/design/keep", { params: { path: { id } } }));
+		this.#keep(goal);
+		return goal;
+	}
+
+	/** "Run this stage": the project that runs it (made on its checkpoint, or the running stage's own). */
+	async runStage(id: string, stage: number): Promise<{ containerId: string; slug: string }> {
+		return unwrap(api.POST("/v1/goals/{id}/stages/{stage}/run", { params: { path: { id, stage } } }));
+	}
+
+	async stageFeedback(id: string, stage: number, text: string): Promise<GoalDto> {
+		const goal = await unwrap(api.POST("/v1/goals/{id}/stages/{stage}/feedback", { params: { path: { id, stage } }, body: { text } }));
+		this.#keep(goal);
+		return goal;
+	}
+
+	async rollback(id: string, stage: number): Promise<GoalDto> {
+		const goal = await unwrap(api.POST("/v1/goals/{id}/stages/{stage}/rollback", { params: { path: { id, stage } } }));
+		this.#keep(goal);
+		return goal;
+	}
+
 	async decideAll(id: string): Promise<GoalDto> {
 		const goal = await unwrap(api.POST("/v1/goals/{id}/decide-all", { params: { path: { id } } }));
 		this.#keep(goal);

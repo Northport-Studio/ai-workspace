@@ -66,4 +66,5 @@ export const covers = [
 	"GoalAlwaysAsk",
 	"GoalAutonomy",
 	"GoalSteps",
+	"PlanChangeCard",
 ];

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { GoalAlwaysAsk, GoalAutonomy, GoalSteps, type GoalAlwaysAskItem, type GoalAutonomyValue } from "@yard/shared/ui";
+	import { GoalAlwaysAsk, GoalAutonomy, GoalSteps, PlanChangeCard, type GoalAlwaysAskItem, type GoalAutonomyValue } from "@yard/shared/ui";
 
 	let { kind = "GoalAlwaysAsk", sample = "Default", autonomy = "ask", disabled = false }: { kind?: string; sample?: string; autonomy?: string; disabled?: boolean } = $props();
 
@@ -35,6 +35,18 @@
 	</div>
 {:else if kind === "GoalAutonomy"}
 	<GoalAutonomy {value} onchange={(next) => (value = next)} {disabled} />
+{:else if kind === "PlanChangeCard"}
+	<div class="w-full max-w-[340px]">
+		<PlanChangeCard
+			lines={[
+				{ op: "+", text: "Stage 2: Threads beside a channel (3 criteria)" },
+				{ op: "+", text: "Decision: a thread is a channel with a parent message" },
+				{ op: "~", text: "Stage 2 ends about half a day later" },
+			]}
+			undone={sample === "Undone"}
+			onundo={() => (sample = "Undone")}
+		/>
+	</div>
 {:else}
 	<div class="w-full max-w-[760px]"><GoalSteps /></div>
 {/if}

@@ -11,6 +11,7 @@ import type { ChatEngine, ChatRow, TurnEnd } from "../chat/engine.ts";
 import type { PromptGoal } from "../chat/prompt.ts";
 import { ensureBoards } from "../sheets.ts";
 import type { WorkspaceRow } from "../workspace-scope.ts";
+import { autopilotApps } from "./goal-apps.ts";
 import { Stages } from "./stages.ts";
 import { countDecisions, goalPage, goalSlug, goalTitle, normalizePlan, planDiff, removeSection } from "./model.ts";
 
@@ -44,6 +45,8 @@ export class Goals {
 
 	install(): void {
 		this.stages.install();
+		// Autopilot saves the turn's app changes first, so the goal's state below sees what still waits.
+		this.chats.turnEnded.push((end) => autopilotApps(this.deps, this, end));
 		this.chats.turnEnded.push((end) => this.onTurnEnd(end));
 		this.chats.statusChanged.push(async (row, status) => {
 			if (!isGoalChat(row) || status !== "running") return;

@@ -6,12 +6,15 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { docIds, pageFragment, readDocs } from "@yard/shared/canvas";
-import type { Goal } from "@yard/shared/contract";
+import { parseChatActions } from "@yard/shared/chat";
+import type { Goal, GoalApps } from "@yard/shared/contract";
+import { AppSpec } from "@yard/shared/protocol";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { agentUsage, chat, goal, goalStage, repo, runner, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { agentUsage, appConfig, chat, chatMessage, goal, notification, goalStage, repo, runner, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { autopilotApps } from "../lib/goals/goal-apps.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
@@ -170,6 +173,57 @@ describe("a goal", () => {
 		expect((await alex.post(`/v1/goals/${made.id}/changes/${change.id}/undo`, {})).status).toBe(200);
 		expect(page(made.docId!)).not.toContain("Moderation");
 		expect(page(made.docId!)).toContain("## Scale");
+	});
+
+	test("the Apps tab lists the app changes waiting, as diffs, and the secrets they need, without values", async () => {
+		const { db } = t.deps;
+		await db.insert(appConfig).values({ scope: "workspace", orgId, workspaceId: wsId, repoId, name: "web", spec: AppSpec.parse({ kind: "service", start: "bun run dev", ports: [{ port: 5173 }] }), disabled: false, updatedBy: alex.id, updatedAt: new Date() });
+		const actions = [
+			{ kind: "app", repo: "hearth", name: "gateway", spec: { kind: "service", start: "bun run --cwd apps/gateway start", ports: [{ name: "gateway", port: 8090 }] }, secrets: [{ name: "LIVEKIT_SECRET" }, { name: "SESSION_KEY", generate: { bytes: 32 } }], why: "WebSocket gateway for live messages" },
+			{ kind: "app", repo: "hearth", name: "web", spec: { kind: "service", start: "bun run dev", ports: [{ port: 5173, forward: [{ path: "/gateway", app: "gateway" }] }] } },
+		];
+		const text = `Two changes.\n\n\`\`\`json chat-actions\n${JSON.stringify(actions)}\n\`\`\``;
+		const [msg] = await db.insert(chatMessage).values({ chatId: made.chatId!, seq: 1000, role: "agent", text, meta: { actions: parseChatActions(text) } }).returning();
+		expect((await outsider.get(`/v1/goals/${made.id}/apps`)).status).toBe(404);
+		const res = await viewer.get(`/v1/goals/${made.id}/apps`);
+		expect(res.status).toBe(200);
+		const got = await json<GoalApps>(res);
+		expect(got.repos).toEqual(["hearth"]);
+		expect(got.apps.map((a) => a.name)).toEqual(["web"]);
+		expect(got.proposals.map((p) => ({ name: p.name, kind: p.kind, index: p.index, messageId: p.messageId, stage: p.stage }))).toEqual([
+			{ name: "gateway", kind: "add", index: 0, messageId: msg!.id, stage: null },
+			{ name: "web", kind: "change", index: 1, messageId: msg!.id, stage: null },
+		]);
+		expect(got.proposals[0]!.lines).toContainEqual({ op: "+", key: "start", text: "bun run --cwd apps/gateway start" });
+		expect(got.proposals[0]!.secrets).toEqual(["LIVEKIT_SECRET", "SESSION_KEY"]);
+		expect(got.proposals[1]!.lines).toEqual([{ op: "+", key: "forward", text: "/gateway → gateway" }]);
+		expect(got.secretsNeeded).toEqual([{ app: "hearth/gateway", name: "LIVEKIT_SECRET" }]);
+		expect((await get()).appChanges).toBe(2);
+		// Skipping both leaves nothing waiting.
+		for (const index of [0, 1]) expect((await alex.post(`/v1/chats/${made.chatId}/messages/${msg!.id}/apps/${index}/skip`, {})).status).toBe(200);
+		expect((await json<GoalApps>(await alex.get(`/v1/goals/${made.id}/apps`))).proposals).toEqual([]);
+	});
+
+	test("on autopilot, a turn's app changes are saved, but one with a secret only a person can type waits and asks", async () => {
+		const { db } = t.deps;
+		await db.update(goal).set({ autonomy: "autopilot", alwaysAsk: [{ kind: "spend", label: "Over €100 a month", amount: 100 }] }).where(eq(goal.id, made.id));
+		const actions = [
+			{ kind: "app", repo: "hearth", name: "redis", spec: { kind: "database", engine: "redis", version: "7" } },
+			{ kind: "app", repo: "hearth", name: "voice", spec: { kind: "service", start: "bun run voice" }, secrets: [{ name: "LIVEKIT_KEY" }] },
+		];
+		const text = `\`\`\`json chat-actions\n${JSON.stringify(actions)}\n\`\`\``;
+		const [msg] = await db.insert(chatMessage).values({ chatId: made.chatId!, seq: 1001, role: "agent", text, meta: { actions: parseChatActions(text), turnId: "trn_auto" } }).returning();
+		const [chatRow] = await db.select().from(chat).where(eq(chat.id, made.chatId!));
+		const end = { chat: chatRow!, mode: "chat", userId: alex.id, ok: true, cancelled: false, questions: [], error: null, todos: [], continues: false, held: false, turnId: "trn_auto", itemId: null, resumesTurnId: null, steered: [], background: [] };
+		await autopilotApps(t.deps, t.deps.chats.goals, end as never);
+		const configs = await db.select().from(appConfig).where(eq(appConfig.workspaceId, wsId));
+		expect(configs.map((c) => c.name).sort()).toEqual(["redis", "web"]);
+		const waiting = (await json<GoalApps>(await alex.get(`/v1/goals/${made.id}/apps`))).proposals;
+		expect(waiting.map((p) => [p.messageId, p.name])).toEqual([[msg!.id, "voice"]]);
+		const [asked] = await db.select().from(notification).where(eq(notification.subject, `goalSecret:${made.id}:LIVEKIT_KEY`));
+		expect(asked).toMatchObject({ userId: alex.id, kind: "needs_input" });
+		await db.update(goal).set({ autonomy: "ask", alwaysAsk: made.alwaysAsk }).where(eq(goal.id, made.id));
+		await alex.post(`/v1/chats/${made.chatId}/messages/${msg!.id}/apps/1/skip`, {});
 	});
 
 	test("Ask me and Autopilot persist, pause and resume, and close", async () => {

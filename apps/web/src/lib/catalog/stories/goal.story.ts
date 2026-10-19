@@ -37,4 +37,15 @@ export default [
 		argTypes: {},
 		args: { kind: "GoalSteps" },
 	}),
+	defineStory({
+		component: "PlanChangeCard",
+		title: "PlanChangeCard",
+		section,
+		note: "a goal's agent changed the plan from a note in the chat: + added, − removed, → changed, why it was applied, and Undo; under its message in the goal's chat and in the goal's Activity",
+		render: GoalStory,
+		surface: "deep",
+		argTypes: { sample: { control: "select", options: ["Applied", "Undone"], label: "State" } },
+		args: { kind: "PlanChangeCard", sample: "Applied" },
+		presets: { Applied: {}, Undone: { sample: "Undone" } },
+	}),
 ];

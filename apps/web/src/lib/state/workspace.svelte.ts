@@ -41,6 +41,7 @@ import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 import type { BoardScreen } from "#lib/board/nav-props.svelte.ts";
 import { contextRef, workRef } from "#lib/workspace/context-ref.ts";
+import { startGoalOnCanvas } from "#lib/canvas/goal-placement.svelte.ts";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
 export type WorkspacePatch = components["schemas"]["UpdateWorkspaceBody"];
@@ -1159,6 +1160,17 @@ export class WorkspaceSession {
 		this.chatFocus = { kind: "investigation", title };
 	}
 
+	/**
+	 * A goal's page is on screen: the goal's agent (a block chat whose block is the goal) is the chat the column shows.
+	 * Leaving the page gives the workspace's chats back (`closeBlockLog`).
+	 */
+	openGoalChat(goalId: string, chatId: string | null, title: string): void {
+		if (this.blockLog?.blockId === goalId && this.blockLog.chatId === chatId) return;
+		this.blockLog = { blockId: goalId, sheetId: null, title, kind: "goal", chatId, error: chatId ? null : "This goal's chat is gone." };
+		this.chatFocus = { kind: "goal", title };
+		if (chatId) void this.chats.controller(chatId, null).load();
+	}
+
 	/** The log's tab was closed, or another chat was picked: the workspace's chats are back. The block keeps its chat. */
 	closeBlockLog(): void {
 		if (!this.blockLog) return;
@@ -1299,6 +1311,9 @@ export class WorkspaceSession {
 		// A prototype is started on a board, by the workspace agent in a chat of the block's own; a project's agent makes its own when asked in its chat.
 		startPrototype: container ? undefined : (blockIds) => session.#workspaceCanvas?.startPrototype?.(blockIds),
 		addPrototype: container ? undefined : (at) => session.#workspaceCanvas?.addPrototype?.(at),
+		// "Add", then "Goal": the composer in Goal mode with this canvas as context; the goal set from it is placed here.
+		addGoal: container ? undefined : () => startGoalOnCanvas(session, docIds.sheet(session.#id, session.sheetId)),
+		goalHref: (goalId) => `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/g/${encodeURIComponent(goalId)}`,
 		askAgent: container ? (text, contextBlockIds) => session.askProject(container, text, contextBlockIds) : undefined,
 		get agentWorking() {
 			return container ? session.containers.find((c) => c.slug === container)?.agentState === "running" : undefined;

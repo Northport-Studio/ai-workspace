@@ -726,6 +726,11 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/goals/{id}/close": { policy: "ws.edit" },
 	"POST /v1/goals/{id}/changes/{change}/undo": { policy: "ws.edit" },
 	"POST /v1/goals/{id}/decide-all": { policy: "ws.edit" },
+	"POST /v1/goals/{id}/design/keep": { policy: "ws.edit" },
+	"GET /v1/goals/{id}/apps": { policy: "ws.view" },
+	"POST /v1/goals/{id}/stages/{stage}/run": { policy: "ws.edit" },
+	"POST /v1/goals/{id}/stages/{stage}/feedback": { policy: "ws.edit", body: { text: "Threads should open beside the channel." } },
+	"POST /v1/goals/{id}/stages/{stage}/rollback": { policy: "ws.edit" },
 	// A running sign-in's CLI as a terminal: its person's own (no sign-in runs here, so the allowed call is a 409).
 	"POST /v1/agent-accounts/{id}/login/terminal": { policy: "mine" },
 };
@@ -881,6 +886,7 @@ beforeAll(async () => {
 	});
 	const [gl] = await t.deps.db.insert(goal).values({ workspaceId: ids.ws!, slug: "build-my-own-discord", title: "Build my own Discord", statement: "Build my own Discord" }).returning();
 	ids["id@goals"] = gl!.id;
+	ids["stage@stages"] = "1";
 	ids["change@changes"] = (await t.deps.db.insert(goalChange).values({ goalId: gl!.id, kind: "plan", summary: "First plan", undo: { plan: { stages: [] } } }).returning())[0]!.id;
 	ids["id@investigations"] = (await t.deps.db.insert(canvasSheet).values({ workspaceId: ids.ws!, boardId: ids["id@boards"]!, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" }).returning())[0]!.id;
 });

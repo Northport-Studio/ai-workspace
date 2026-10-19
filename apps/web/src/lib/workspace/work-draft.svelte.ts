@@ -22,6 +22,7 @@
 import { investigationHref } from "./investigations.ts";
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
+import { pendingGoalPlacement } from "#lib/canvas/goal-placement.svelte.ts";
 import { refOfPin } from "#lib/state/pins.ts";
 import { refKey, type ComposerAttachment, type ComposerChip, type ComposerPrefs, type ComposerRef, type GoalAlwaysAskItem, type GoalAutonomyValue, type WorkMode, type WorkRef } from "@yard/shared/ui";
 import { DEFAULT_ALWAYS_ASK } from "@yard/shared/contract";
@@ -751,6 +752,8 @@ export class WorkDraft {
 		const goals = session.goals;
 		if (!goals) throw new Error("Goals are not loaded yet.");
 		const goal = await goals.create(body);
+		// Set from a canvas's Add menu: the goal gets its block there.
+		await pendingGoalPlacement.placed(goal.id, goal.title).catch(() => null);
 		await goto(`${this.#base}/g/${goal.id}`);
 		return true;
 	}
