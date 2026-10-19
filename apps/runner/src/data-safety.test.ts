@@ -3,6 +3,9 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readOwner } from "./data-dir-owner.ts";
+import { OrgSessions } from "./org-sessions.ts";
+import { addOrg, applyAddOrg, listOrgs, orgNamespace, planAddOrg } from "./orgs.ts";
+import { loadPersistedConfig } from "./persist.ts";
 import { createTestRunner, type TestRunner } from "./testing/harness.ts";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 import { StateFile } from "./state.ts";
@@ -75,5 +78,40 @@ describe("a data directory belongs to one runner", () => {
 		const account = holder.test.runner.accounts.lookup(wsId);
 		expect(account).not.toBeNull();
 		expect(existsSync(account!.home)).toBe(true);
+	});
+
+	test("an added org whose runner was deleted in Yard is saved as failed, then taken over by add-org with a new token", async () => {
+		const host = await stack.startRunner(alex, orgId, "host");
+		const otherOrg = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "130point" } })).id;
+		const old = await alex.json<{ runner: { id: string }; token: string }>(`/v1/orgs/${otherOrg}/runners`, { json: { name: "old" } });
+		const fatal: string[] = [];
+		const sessions = new OrgSessions(host.test.runner, host.test.config, { apiUrl: stack.api.url, onFatal: (_id, reason) => void fatal.push(reason) });
+		try {
+			addOrg(host.test.dataDir, otherOrg, old.token);
+			await sessions.sync();
+			const orgDir = orgNamespace(host.test.dataDir, otherOrg).dir;
+			await until(() => readOwner(orgDir)?.runnerId === old.runner.id, 10_000, "the old runner claims its directory");
+
+			// Removed in Yard before it was ever set up properly: the session is refused for good.
+			await alex.json(`/v1/orgs/${otherOrg}/runners/${old.runner.id}`, { method: "DELETE" });
+			await until(() => !!listOrgs(host.test.dataDir)[0]?.failed, 10_000, "the failure is saved");
+			expect(sessions.ids).toEqual([]);
+			// Not opened again in a loop.
+			expect((await sessions.sync()).opened).toEqual([]);
+
+			// A new runner for the org, added again: the old token is refused, so its directory is released.
+			const fresh = await alex.json<{ runner: { id: string }; token: string }>(`/v1/orgs/${otherOrg}/runners`, { json: { name: "new" } });
+			const plan = planAddOrg(loadPersistedConfig(host.test.dataDir), otherOrg, fresh.token, { next: { ok: true, runnerId: fresh.runner.id }, previous: { ok: false, refused: true, reason: "the API rejected this runner's token" }, owner: readOwner(orgDir)?.runnerId ?? null });
+			expect(plan).toMatchObject({ action: "update", release: old.runner.id });
+			applyAddOrg(host.test.dataDir, otherOrg, fresh.token, plan);
+			fatal.length = 0;
+			expect((await sessions.sync()).opened).toEqual([otherOrg]);
+			await until(() => readOwner(orgDir)?.runnerId === fresh.runner.id, 10_000, "the new runner claims the directory");
+			await until(async () => (await alex.json<{ runners: { id: string; online: boolean }[] }>(`/v1/orgs/${otherOrg}/runners`)).runners.some((r) => r.id === fresh.runner.id && r.online), 10_000, "the new runner online");
+			expect(fatal).toEqual([]);
+			expect(listOrgs(host.test.dataDir)[0]?.failed).toBeUndefined();
+		} finally {
+			await sessions.stop();
+		}
 	});
 });

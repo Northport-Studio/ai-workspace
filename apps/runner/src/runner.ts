@@ -1859,7 +1859,7 @@ export class Runner {
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
 			encryptionKey: async (device) => (device.signMessage ? signedEncryptionKey(await this.vault.encryptionKey(), device.signMessage) : null),
 			// A data directory another runner connected from first is never served from (see data-dir-owner.ts).
-			verifyOwner: (runnerId): string | null => verifyOwner(orgRoot(this.config), runnerId, token),
+			verifyOwner: (runnerId): string | null => verifyOwner(orgRoot(this.config), runnerId, token, this.config.secondary ? this.config.orgId : undefined),
 			onConnected: (runnerId) => {
 				this.api = link;
 				this.credentialReturns.flush();

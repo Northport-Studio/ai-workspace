@@ -34,6 +34,11 @@ const PersistedConfig = z.object({
 				quota: z
 					.object({ boxes: z.number().int().optional(), apps: z.number().int().optional(), cpu: z.number().optional(), memoryMb: z.number().optional() })
 					.optional(),
+				/**
+				 * Its session was refused for good (a deleted runner, a data directory another runner claimed). Not opened again
+				 * until the token changes (`token` is its hash) or the directory's owner does (`owner`, the runner id then).
+				 */
+				failed: z.object({ reason: z.string(), at: z.string(), token: z.string(), owner: z.string().nullable() }).optional(),
 			}),
 		)
 		.optional(),

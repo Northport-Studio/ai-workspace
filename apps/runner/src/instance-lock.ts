@@ -172,6 +172,8 @@ export interface RuntimeStatus {
 	changedAt: string;
 	/** An update asked for "when idle" waits for the runner's work to end (0.30.0+). */
 	updatePending?: boolean;
+	/** The orgs added with `yard runner add-org` that have a session open, and their links. */
+	orgs?: { id: string; connected: boolean; runnerId: string | null; changedAt: string }[];
 }
 
 export const runtimeStatusPath = (dataDir: string) => join(dataDir, "runner.status.json");

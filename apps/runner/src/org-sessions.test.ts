@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig } from "./config.ts";
 import { OrgSessions, sessionConfig } from "./org-sessions.ts";
-import { addOrg, removeOrg } from "./orgs.ts";
-import { updatePersistedConfig } from "./persist.ts";
+import { addOrg, applyAddOrg, listOrgs, planAddOrg, removeOrg } from "./orgs.ts";
+import { loadPersistedConfig, tokenHash, updatePersistedConfig } from "./persist.ts";
 import { Runner } from "./runner.ts";
 
 let dir = "";
@@ -55,6 +55,26 @@ describe("org sessions", () => {
 			expect(sessions.ids).toEqual([]);
 			// Data stays.
 			expect(existsSync(join(dir, "orgs", "beta", "state"))).toBe(true);
+		} finally {
+			await sessions.stop();
+			await primary.stop();
+		}
+	});
+
+	it("does not open a session saved as failed again until its token changes", async () => {
+		const base = loadConfig(env());
+		const primary = new Runner(base, { loginTimeScale: 0.02 });
+		const sessions = new OrgSessions(primary, base, { apiUrl: "http://127.0.0.1:9", runner: () => ({ loginTimeScale: 0.02 }) });
+		try {
+			addOrg(dir, "beta", "tok-beta-0002");
+			updatePersistedConfig(dir, { orgs: listOrgs(dir).map((o) => ({ ...o, failed: { reason: "the API rejected this runner's token", at: new Date().toISOString(), token: tokenHash(o.token), owner: null } })) });
+			expect((await sessions.sync()).opened).toEqual([]);
+			expect((await sessions.sync()).opened).toEqual([]);
+			const plan = planAddOrg(loadPersistedConfig(dir), "beta", "tok-beta-0003", { next: { ok: true, runnerId: "rnr_new" }, previous: { ok: false, refused: true, reason: "gone" } });
+			applyAddOrg(dir, "beta", "tok-beta-0003", plan);
+			expect(listOrgs(dir)[0]!.failed).toBeUndefined();
+			expect((await sessions.sync()).opened).toEqual(["beta"]);
+			expect(sessions.status().map((s) => s.id)).toEqual(["beta"]);
 		} finally {
 			await sessions.stop();
 			await primary.stop();

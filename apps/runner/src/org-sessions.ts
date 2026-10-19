@@ -6,13 +6,15 @@
  * sessions' hosting reach through `SharedProxy` (routes and forward-auth are namespaced per org there).
  *
  * `sync()` makes the open sessions match the saved org list, so `add-org` and `remove-org` reach a running service
- * without a restart.
+ * without a restart. A session refused for good is saved as `failed` on its entry and not opened again until its
+ * token or its directory's owner changes (`add-org` again, or `adopt-data-dir --org`), so it never loops.
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { RunnerConfig } from "./config.ts";
 import { log } from "./log.ts";
 import { PRIMARY_ORG } from "./layout.ts";
+import { readOwner } from "./data-dir-owner.ts";
 import { listOrgs, orgNamespace, type OrgEntry } from "./orgs.ts";
 import { loadPersistedConfig, tokenHash, updatePersistedConfig } from "./persist.ts";
 import { Runner, type RunnerOptions } from "./runner.ts";
@@ -45,10 +47,27 @@ export interface OrgSessionsOptions {
 	runner?: (id: string) => RunnerOptions;
 	/** A session whose token the API refused for good is closed; the process goes on. */
 	onFatal?: (id: string, reason: string) => void;
+	/** A session connected, disconnected, opened or closed: what `yard runner status` reads is written again. */
+	onChange?: () => void;
 }
+
+/** One extra org as `yard runner status` shows it. */
+export interface OrgSessionStatus {
+	id: string;
+	connected: boolean;
+	runnerId: string | null;
+	changedAt: string;
+}
+
+/** The runner id that claimed the org's directory, null while unclaimed. */
+const dirOwner = (dataDir: string, id: string) => readOwner(orgNamespace(dataDir, id).dir)?.runnerId ?? null;
+
+/** Saved as failed with this token and this directory owner: opening it again would only be refused again. */
+export const stillFailed = (dataDir: string, entry: OrgEntry) => !!entry.failed && entry.failed.token === tokenHash(entry.token) && entry.failed.owner === dirOwner(dataDir, entry.id);
 
 export class OrgSessions {
 	readonly sessions = new Map<string, Runner>();
+	private readonly links = new Map<string, OrgSessionStatus>();
 	private timer: ReturnType<typeof setInterval> | null = null;
 	private busy: Promise<unknown> = Promise.resolve();
 
@@ -81,7 +100,7 @@ export class OrgSessions {
 			}
 		}
 		for (const [id, entry] of want) {
-			if (this.sessions.has(id)) continue;
+			if (this.sessions.has(id) || stillFailed(this.base.dataDir, entry)) continue;
 			try {
 				this.open(entry);
 				opened.push(id);
@@ -112,9 +131,18 @@ export class OrgSessions {
 			},
 		});
 		this.sessions.set(entry.id, runner);
+		this.links.set(entry.id, { id: entry.id, connected: false, runnerId: null, changedAt: new Date().toISOString() });
+		this.o.onChange?.();
 		runner.connect(this.o.apiUrl, entry.token, {
+			onLink: (connected, runnerId) => {
+				const prior = this.links.get(entry.id);
+				this.links.set(entry.id, { id: entry.id, connected, runnerId: runnerId ?? prior?.runnerId ?? null, changedAt: new Date().toISOString() });
+				if (connected) this.clearFailed(entry.id);
+				this.o.onChange?.();
+			},
 			onFatal: (reason) => {
 				log.error("org_session_fatal", { org: entry.id, reason });
+				this.markFailed(entry.id, reason);
 				this.o.onFatal?.(entry.id, reason);
 				void this.close(entry.id);
 			},
@@ -123,11 +151,33 @@ export class OrgSessions {
 		return runner;
 	}
 
+	/** Saves why the session was refused, with the token and directory owner it was refused with. */
+	private markFailed(id: string, reason: string): void {
+		const orgs = listOrgs(this.base.dataDir);
+		const entry = orgs.find((e) => e.id === id);
+		if (!entry) return;
+		const failed = { reason, at: new Date().toISOString(), token: tokenHash(entry.token), owner: dirOwner(this.base.dataDir, id) };
+		updatePersistedConfig(this.base.dataDir, { orgs: orgs.map((e) => (e.id === id ? { ...e, failed } : e)) });
+	}
+
+	private clearFailed(id: string): void {
+		const orgs = listOrgs(this.base.dataDir);
+		if (!orgs.some((e) => e.id === id && e.failed)) return;
+		updatePersistedConfig(this.base.dataDir, { orgs: orgs.map((e) => (e.id === id ? { ...e, failed: undefined } : e)) });
+	}
+
+	/** The open sessions' links, for `yard runner status`. */
+	status(): OrgSessionStatus[] {
+		return [...this.links.values()];
+	}
+
 	/** Stops the session and takes its routes out of the shared proxy. Its data stays. */
 	async close(id: string): Promise<void> {
 		const runner = this.sessions.get(id);
 		if (!runner) return;
 		this.sessions.delete(id);
+		this.links.delete(id);
+		this.o.onChange?.();
 		await runner.stop();
 		await this.primary.hosting.sharedProxy()?.detach(id).catch((err) => log.warn("org_detach_failed", { org: id, error: String(err) }));
 		log.info("org_session_closed", { org: id });
@@ -146,6 +196,7 @@ export class OrgSessions {
 		await this.busy;
 		for (const [id, runner] of [...this.sessions]) {
 			this.sessions.delete(id);
+			this.links.delete(id);
 			await runner.stop();
 		}
 	}
