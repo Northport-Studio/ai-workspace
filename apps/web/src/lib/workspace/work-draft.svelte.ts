@@ -35,7 +35,6 @@ import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.s
 import { errorText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { uploadFile } from "#lib/uploads.ts";
-import { tabHref } from "./places.ts";
 import { projectRepos } from "./request-repos.ts";
 
 const storage = {
@@ -626,10 +625,12 @@ export class WorkDraft {
 					this.session.toast("Say what the prototype should show.");
 					return false;
 				}
-				// From feedback it goes the long way, through the board's page, which lists the prototype on the entries.
+				// A prototype is made in the prototype library, never on a canvas: a doc's page makes it in its own library
+				// and places it in the doc; anywhere else the Prototypes page makes it and lists it (from feedback, it lists
+				// it on the entries too).
 				if (place?.prototype && place.boardId === this.target && !this.feedback) return place.prototype(message);
 				this.session.prototypeRequest = { what: this.#withNames(message.text), links: message.blocks.map((block) => block.blockId), ...(this.feedback ? { feedbackEntryIds: this.feedback.ids } : {}) };
-				await goto(tabHref(this.#base, this.session.sheets?.tabsOf(this.target ?? "")[0]?.id ?? null));
+				await goto(`${this.#base}/prototypes`);
 				return true;
 			case "investigate":
 				return this.#investigate(message);

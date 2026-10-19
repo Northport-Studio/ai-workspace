@@ -55751,7 +55751,7 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "prototype";
-            sheetId: string;
+            sheetId: string | null;
             blockId: string;
             chatId: string;
         };

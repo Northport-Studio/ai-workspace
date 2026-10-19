@@ -49,13 +49,13 @@ describe("investigations", () => {
 		const record = (await alex.json<{ sheets: Sheet[] }>(`/v1/workspaces/${wsId}/sheets`)).sheets.find((s) => s.id === made.sheetId)!;
 		expect(record).toMatchObject({ kind: "investigation", investigation: { chatId: made.chatId, docId: made.docId } });
 		const meta = await rooms().read(docIds.workspace(wsId), runner.runnerId, (doc) => readDocs(doc).find((d) => d.id === made.docId));
-		expect(meta?.title).toBe("Why are thumbnails regenerated on every deploy?");
+		expect(meta?.title).toBe("Investigate: Why are thumbnails regenerated on every deploy?");
 
 		await until(async () => (await state()).state !== "running", 60_000, "the investigation to end");
 		expect(await state()).toMatchObject({ state: "finished", error: null, blocksPosted: null });
 		expect((await state()).answer).toContain("Why are thumbnails regenerated on every deploy?");
 		// The answer is in the doc's file and its page; nothing was posted to a tab or the first tab's canvas.
-		const file = join(home(), "docs", "why-are-thumbnails-regenerated-on-every-deploy.md");
+		const file = join(home(), "docs", "investigate-why-are-thumbnails-regenerated-on-every-deploy.md");
 		expect(readFileSync(file, "utf8")).toContain("## Answer\n\nWhy are thumbnails regenerated on every deploy?");
 		await until(async () => (await page()).includes("The code does this in one place."), 20_000, "the answer in the doc's page");
 		expect(await page()).toContain("- [ ] Should it also happen for archived items?");

@@ -44,11 +44,11 @@ export class SheetsState {
 	}
 
 	/**
-	 * The tabs of a board, in the order of its bottom bar. An investigation that answers in a doc is no tab: its record
-	 * holds no blocks, and the board lists its doc instead.
+	 * The tabs of a board, in the order of its bottom bar: the sheets that keep its docs and prototypes. Canvases are not
+	 * tabs, and neither is an investigation: one that answers in a doc holds no blocks, and one from before is a canvas.
 	 */
 	tabsOf(boardId: string): SheetDto[] {
-		return this.items.filter((sheet) => sheet.boardId === boardId && sheet.kind !== "canvas" && !sheet.investigation?.docId);
+		return this.items.filter((sheet) => sheet.boardId === boardId && sheet.kind !== "canvas" && sheet.kind !== "investigation");
 	}
 
 	/** The investigations of a board, those that answer in a doc and those with a tab of their own. */
@@ -56,9 +56,12 @@ export class SheetsState {
 		return this.items.filter((sheet) => sheet.boardId === boardId && sheet.kind === "investigation");
 	}
 
-	/** The canvases of a board (sheets of kind `canvas`): content of their own, not tabs of the bottom bar. */
+	/**
+	 * The canvases of a board (sheets of kind `canvas`): content of their own, not tabs of the bottom bar. An
+	 * investigation from before investigations answered in docs posted to a sheet of its own: that sheet is a canvas too.
+	 */
 	canvasesOf(boardId: string): SheetDto[] {
-		return this.items.filter((sheet) => sheet.boardId === boardId && sheet.kind === "canvas");
+		return this.items.filter((sheet) => sheet.boardId === boardId && (sheet.kind === "canvas" || (sheet.kind === "investigation" && !sheet.investigation?.docId)));
 	}
 
 	/** The board a tab is on; null is the workspace canvas, on the first board. */

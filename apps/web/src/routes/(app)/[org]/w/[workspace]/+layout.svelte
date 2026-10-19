@@ -289,7 +289,6 @@
 			: place === "docs" ? { page: "docs" }
 			: place === "prototypes" ? { page: "prototypes" }
 			: place === "projects" ? { page: "projects" }
-			: place === "investigate" ? { page: "investigate" }
 			: place === "monitors" ? { page: "monitors" }
 			: place === "files" ? { page: "files" }
 			: place === "home" || place === "start" ? { page: "workspace" }

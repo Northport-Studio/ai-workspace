@@ -73,8 +73,8 @@ export const ContinueInvestigationBody = z
 	})
 	.meta({ id: "ContinueInvestigationBody" });
 
-/** `project`: the project that was made (`work`: flow `direct`, `spec`: flow `spec`). `prototype`: the prototype block put on the investigation's tab, whose own chat got the request. */
+/** `project`: the project that was made (`work`: flow `direct`, `spec`: flow `spec`). `prototype`: the prototype block made in the prototype library (placed at the end of the investigation's doc, when it has one), whose own chat got the request; `sheetId` is the tab that keeps it (null: the workspace's first tab). It is never put on a canvas. */
 export const ContinueInvestigationResult = z
-	.discriminatedUnion("kind", [z.object({ kind: z.literal("project"), container: Container }), z.object({ kind: z.literal("prototype"), sheetId: z.string(), blockId: z.string(), chatId: z.string() })])
+	.discriminatedUnion("kind", [z.object({ kind: z.literal("project"), container: Container }), z.object({ kind: z.literal("prototype"), sheetId: z.string().nullable(), blockId: z.string(), chatId: z.string() })])
 	.meta({ id: "ContinueInvestigationResult" });
 export type ContinueInvestigationResult = z.infer<typeof ContinueInvestigationResult>;

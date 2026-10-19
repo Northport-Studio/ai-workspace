@@ -326,7 +326,7 @@ describe("Home", () => {
 			const line = (await investigation.innerText()).replace(/\s+/g, " ");
 			expect(line).toContain("Why is the list slow?");
 			expect(line).toContain("Investigating");
-			expect(line).toContain("Answers in a doc of the board");
+			expect(line).toContain("Answers in its own doc");
 			// The questions come first under "Needs you".
 			expect(await needs.locator("[data-home-row]").first().getAttribute("data-home-action")).toBe("answer");
 

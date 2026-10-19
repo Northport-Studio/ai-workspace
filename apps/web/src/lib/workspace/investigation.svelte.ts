@@ -3,6 +3,7 @@
  * and on the agent's "Suggested next step" card make their result with the tab's blocks as context. The board page
  * says which investigation is open (`open`); the card in the chat reads it from here.
  */
+import { goto } from "$app/navigation";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -33,9 +34,9 @@ class InvestigationUi {
 			if (made.kind === "project") at.session.openContainer(made.container.id, made.container.slug);
 			else if (at.doc) at.session.toast("The prototype is at the end of this doc. Its screens appear there as the agent makes them.");
 			else {
-				// The prototype block is on this tab: it is selected and brought into view.
-				at.session.showOnCanvasLater(made.blockId);
-				at.session.toast("The prototype is on this tab. Its screens appear on the block as the agent makes them.");
+				// One from before, on a canvas of its own: the prototype is in the library, not on that canvas. Its page opens.
+				await goto(`/${at.session.orgSlug}/w/${at.session.slug}/prototypes/${encodeURIComponent(made.blockId)}`);
+				at.session.toast("The prototype is under Prototypes. Its screens appear as the agent makes them.");
 			}
 			return true;
 		} catch (err) {

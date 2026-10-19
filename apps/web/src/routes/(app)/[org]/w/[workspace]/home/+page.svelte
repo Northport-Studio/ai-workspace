@@ -173,7 +173,7 @@
 							{/each}
 							{#each investigations as item (item.sheetId)}
 								<div class="contents" data-home-investigation={item.sheetId}>
-									<WorkRow title={item.title} href={investigationHref(base, item, session.sheets)} status={{ label: "Investigating", tone: "info" }} detail={item.docId ? `Answers in a doc of the board ${item.board}` : `Posts to a tab of the board ${item.board}`} action="Open" onopen={() => void goto(investigationHref(base, item, session.sheets))} />
+									<WorkRow title={item.title} href={investigationHref(base, item, session.sheets)} status={{ label: "Investigating", tone: "info" }} detail={item.docId ? "Answers in its own doc" : "Posts to a canvas of its own"} action="Open" onopen={() => void goto(investigationHref(base, item, session.sheets))} />
 								</div>
 							{/each}
 						</div>

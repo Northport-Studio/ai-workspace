@@ -1,7 +1,8 @@
 <script lang="ts">
 	/*
-	 * The prototypes list. A "Build prototype" from the feedback inbox lands here: the request is made on the board's document, held
-	 * open without showing it, and the page lists the new prototype.
+	 * The prototypes list. Every "Build prototype" made away from a doc lands here (from the feedback inbox, Home, a canvas,
+	 * a monitor): the request is made in the workspace's prototype library (the first board's first tab, never a canvas),
+	 * held open without showing it, and the page lists the new prototype.
 	 */
 	import { untrack } from "svelte";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";

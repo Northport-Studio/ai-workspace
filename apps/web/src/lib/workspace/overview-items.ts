@@ -1,12 +1,11 @@
 /**
- * What the overview pages (Docs, Prototypes, Investigate) list: every item of the workspace across boards, each as the
+ * What the overview pages (Docs, Prototypes, Canvases) list: every item of the workspace across boards, each as the
  * row the sidebar shows (`nav`, for its ⋯ menu and drags) and the card the page draws (`card`). Read from what the
- * server says each board holds (`SheetsState.boardItems`) and from the tabs for investigations.
+ * server says each board holds (`SheetsState.boardItems`) and from the canvases.
  */
 import type { NavBoardDoc, OverviewItem } from "@yard/shared/ui";
 import { boardHref } from "#lib/board/screen.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-import { investigationHref, investigationsOf } from "./investigations.ts";
 import { prototypeHref } from "./nav-items.svelte.ts";
 import { tabHref } from "./places.ts";
 import { relativeTime } from "./time.ts";
@@ -67,17 +66,4 @@ export function canvasRows(session: WorkspaceSession, base: string): OverviewRow
 		}
 	}
 	return rows;
-}
-
-/** Every investigation, with its state and what it came back with. */
-export function investigationRows(session: WorkspaceSession, base: string): OverviewRow[] {
-	return investigationsOf(session.sheets).map((item) => {
-		// One that answers in a doc opens the doc; one from before, its tab.
-		const href = investigationHref(base, item, session.sheets);
-		const nav: NavBoardDoc = { id: item.sheetId, title: item.title, href, icon: "search", kind: "research", running: item.state === "running", menu: true, board: item.boardId };
-		const finished = item.docId ? item.answer || "Answered in its doc." : item.blocksPosted ? `${plural(item.blocksPosted, "finding")} posted to its tab.` : "Finished without posting findings.";
-		const summary = item.state === "running" ? "Looking into it…" : item.state === "failed" ? (item.error ?? "It did not finish.") : finished;
-		const status = item.state === "running" ? { label: "Running", tone: "info" as const } : item.state === "failed" ? { label: "Failed", tone: "danger" as const } : { label: "Done", tone: "ok" as const };
-		return { board: item.boardId, nav, card: { id: item.sheetId, title: item.title, href, excerpt: summary, status, meta: item.chatId ? ["has a chat"] : [], menu: true } };
-	});
 }

@@ -5,7 +5,7 @@ description: Ask a question about your code and get the answer in a doc of its o
 section: How-to
 group: Plan on the board
 order: 24
-updated: 2026-10-16
+updated: 2026-10-19
 covers:
   - packages/shared/src/contract/investigation.ts
   - apps/api/src/v1/investigations.ts
@@ -25,16 +25,17 @@ covers:
 ---
 
 An **investigation** is a question an agent answers by reading your
-repositories. It changes no code. The answer is a **doc** of its own on the
-board, so the team reads it like any other doc and not only in a chat. The
+repositories. It changes no code. The answer is a **doc** of its own, named
+"Investigate: " and the question, so the team reads it like any other doc and
+not only in a chat. There is no separate Investigate page or list: the doc is
+listed under **Docs** with the others. The
 doc's chat is the investigation's, for follow-up questions, and from the doc
 you can start work, write a spec or build a prototype.
 
 ## Ask
 
 Use the [work composer](canvas.md#work-composer), on **Home** or with
-**Start work** (`⌘J`) on any page, or **New investigation** in the sidebar's
-**Investigate** section:
+**Start work** (`⌘J`) on any page:
 
 1. Write the question, for example "Why is sign-in slow?".
 2. Check the context: the chips (what you added, and on a board what is
@@ -42,9 +43,9 @@ Use the [work composer](canvas.md#work-composer), on **Home** or with
    **Attach**, then **A repository**, adds a repository.
 3. Choose **Investigate** and press **Investigate**.
 
-Yard adds a doc to the board the target button names (the board you are on,
-else the first) and opens it. The doc is named after the first line of the
-question. You need edit access, and the runner has to be online.
+Yard adds a doc to the workspace and opens it. The doc is named
+"Investigate: " and the first line of the question ("Investigate: Why is
+sign-in slow?"). You need edit access, and the runner has to be online.
 
 The repositories the agent reads are the repositories in the context
 (repository chips and repository blocks), read-only. With none in the
@@ -75,9 +76,8 @@ and embeds it in the doc, under What it found. Most investigations have no
 canvas.
 
 The doc is an ordinary doc: edit it, reference it from another doc, or tick
-it as context for work. In the sidebar the investigation is a row in the
-**Investigate** section, with a dot while the agent works, and its doc is
-listed with the board's docs. It makes no tab.
+it as context for work. In the sidebar it is a row under **Docs**. It makes
+no tab and no canvas of its own.
 
 ## The bar under the doc's header
 
@@ -89,8 +89,7 @@ listed with the board's docs. It makes no tab.
 
 **Ask again** sends the question to the same chat once more. While an
 investigation runs, Home lists it under **In progress** as "Investigating",
-with the board it answers on. The **Investigate** page lists every
-investigation with the first lines of its answer, and opens its doc.
+and **Open** goes to its doc.
 
 ## Go on from it
 
@@ -101,8 +100,8 @@ investigation with the first lines of its answer, and opens its doc.
   branch, and opens it.
 - **Write spec** makes a project that begins with a spec to review, and opens
   it. See [projects and specs](projects-and-specs.md#the-spec-page).
-- **Build prototype** puts a prototype at the end of the doc and asks for its
-  first round. See [prototypes](prototypes.md).
+- **Build prototype** makes a prototype, listed under **Prototypes**, places
+  it at the end of the doc and asks for its first round. See [prototypes](prototypes.md).
 
 The agent ends its reply with one to three **Suggested next step** cards in
 the doc's chat: what to do, one sentence on why, and the same three buttons
@@ -118,10 +117,10 @@ questions. It does not start another doc.
 
 ## Investigations from before
 
-An investigation made before investigations answered in docs keeps its tab:
-its blocks and notes stay there, its sidebar row opens the tab, and the bar
-over the tab counts the blocks it posted. Dropping one on a doc embeds its tab
-as `[[research:<id>]]`; dropping a newer one references its doc.
+An investigation made before investigations answered in docs keeps its tab,
+which is now a canvas like any other: its blocks and notes stay there. **Build
+prototype** from it makes the prototype under **Prototypes**, never on that
+canvas.
 
 ## What an investigation may do
 

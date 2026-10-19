@@ -53,11 +53,11 @@ describe("what an investigation's agent is told", () => {
 		expect(buildPrompt({ ...base, mode: "chat", message: "Hello" })).not.toContain("# Investigation");
 	});
 
-	test("the tab is named from the question's first line, shortened at a word; going on names the suggestion, the person's words and the question", () => {
-		expect(investigationName("Why are webhooks lost?\nSeen on Tuesday.")).toBe("Why are webhooks lost?");
+	test("the doc is named Investigate: and the question's first line, shortened at a word; going on names the suggestion, the person's words and the question", () => {
+		expect(investigationName("Why are webhooks lost?\nSeen on Tuesday.")).toBe("Investigate: Why are webhooks lost?");
 		const long = investigationName("Why does the thumbnail worker regenerate every single thumbnail after each deploy to production");
-		expect(long.length).toBeLessThanOrEqual(48);
-		expect(long).toBe("Why does the thumbnail worker regenerate every…");
+		expect(long.length).toBeLessThanOrEqual(62);
+		expect(long).toBe("Investigate: Why does the thumbnail worker regenerate every…");
 		expect(continueInstructions("Why are webhooks lost?", { suggestion: "Retry deliveries", text: "Three times at most." })).toBe("Retry deliveries\n\nThree times at most.\n\nThis follows the investigation “Why are webhooks lost?”. What it found is linked as context: the answer, the findings, the lines that prove them and the open questions.");
 		expect(continueInstructions("Why are webhooks lost?", {})).toStartWith("Act on the investigation: Why are webhooks lost?\n\n");
 	});

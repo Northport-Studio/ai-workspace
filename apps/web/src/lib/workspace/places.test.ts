@@ -8,7 +8,7 @@ describe("placeOf", () => {
 	test("the section overview pages are places of their own", () => {
 		expect(placeOf(`${base}/docs`, base)).toBe("docs");
 		expect(placeOf(`${base}/prototypes`, base)).toBe("prototypes");
-		expect(placeOf(`${base}/investigate`, base)).toBe("investigate");
+		expect(placeOf(`${base}/investigate`, base)).toBe("other");
 		expect(placeOf(`${base}/projects`, base)).toBe("projects");
 	});
 
