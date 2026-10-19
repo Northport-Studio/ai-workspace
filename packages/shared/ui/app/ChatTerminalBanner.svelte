@@ -3,7 +3,7 @@
 	import Icon from "../Icon.svelte";
 
 	interface Props {
-		/** "Show terminal": the bottom panel (a phone's sheet) on the agent's terminal. Without it there is no button. */
+		/** "Show terminal": the bottom panel (a phone's sheet) on the agent's terminal. Without it the row only says where the agent runs. */
 		onshow?: () => void;
 		/** "End session": the CLI is stopped to free the runner; the next message starts it again. Only the chat's owner gets it. */
 		onend?: () => void;
@@ -14,17 +14,15 @@
 	let { onshow, onend, ending = false }: Props = $props();
 </script>
 
-<!-- Above the composer while a chat's agent runs as its own CLI in a terminal session: what is sent here is typed into
-     it, and closing the terminal leaves it running. Its owner ends it here; everyone else may watch it. -->
-<div role="status" class="flex flex-wrap items-center gap-x-[10px] gap-y-[6px] rounded-panel border border-line bg-surface-hover py-[6px] pl-[10px] pr-[6px]" data-chat-terminal-banner>
-	<span class="flex min-w-0 flex-[1_1_200px] items-start gap-[8px] text-small text-fg">
-		<Icon name="terminal" size={16} class="mt-[2px] flex-none text-info-text" />
-		<span class="min-w-0">Live in the terminal — messages here are typed into it, and it keeps running when the terminal is closed</span>
-	</span>
-	{#if onshow || onend}
-		<span class="ml-auto flex flex-none items-center gap-[6px]">
-			{#if onshow}<span data-chat-terminal-show><Button variant="secondary" size="sm" onclick={() => onshow()}>Show terminal</Button></span>{/if}
-			{#if onend}<span data-chat-terminal-end><Button variant="ghost" size="sm" loading={ending} disabled={ending} onclick={() => onend()}>End session</Button></span>{/if}
+<!-- Above the composer while a chat's agent runs as its own CLI in a terminal session: a button to the terminal, and
+     End for its owner. The chat reads as any other; how sending works is not spelled out here. -->
+<div role="status" aria-label="The agent runs in a terminal" class="flex flex-wrap items-center gap-[6px]" data-chat-terminal-banner>
+	{#if onshow}
+		<span data-chat-terminal-show>
+			<Button variant="secondary" size="sm" onclick={() => onshow()}><Icon name="terminal" size={16} class="text-fg-muted" />Show terminal</Button>
 		</span>
+	{:else}
+		<span class="flex items-center gap-[6px] text-small text-fg-muted"><Icon name="terminal" size={16} />Running in a terminal</span>
 	{/if}
+	{#if onend}<span data-chat-terminal-end><Button variant="ghost" size="sm" loading={ending} disabled={ending} onclick={() => onend()}>End session</Button></span>{/if}
 </div>

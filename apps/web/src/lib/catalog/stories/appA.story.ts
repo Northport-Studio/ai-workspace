@@ -61,7 +61,7 @@ export default [
 	}),
 	chat({
 		component: "ChatTerminalBanner",
-		note: "above the composer while the chat's agent runs in a terminal session: Show terminal, and End for the chat's owner",
+		note: "above the composer while the chat's agent runs in a terminal session: a Show terminal button, and End for the chat's owner; no explanation line",
 		argTypes: { variant: select(["owner", "watcher"]), ending: { control: "boolean", label: "Ending" } },
 		args: { variant: "owner", ending: false },
 		presets: { Owner: {}, Ending: { ending: true }, Watcher: { variant: "watcher" } },

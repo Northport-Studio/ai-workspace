@@ -73,7 +73,14 @@ const TURN_TERMINAL_SIZE = { cols: 120, rows: 32 };
 /** The agents whose own CLI can run in a terminal session (`agent.terminal`). Cursor has none. */
 const TERMINAL_AGENTS: ReadonlySet<string> = new Set(["claude", "codex", "fake"]);
 /** What the chat says once the agent's terminal session ended. */
-export const TERMINAL_ENDED = "Terminal session ended — the next message carries on from here.";
+export const TERMINAL_ENDED = "Terminal session ended. The next message carries on from here.";
+/** The line, with why the session ended (`(why)` after "ended"). */
+const terminalEnded = (why: string) => TERMINAL_ENDED.replace("ended.", `ended${why}.`);
+/**
+ * A prompt Yard built (`prompt.ts` heads each with its mode), as a terminal's transcript records it, maybe inside Claude
+ * Code's `<pasted_content>` wrapper: Yard typed it in, and the chat has its message already.
+ */
+const YARD_PROMPT = /^\s*(?:<pasted_content id="[^"]*">\s*)?<!-- yard:mode=/;
 /** How many times in a row Yard carries on a chat's turn by itself after it was cut off. */
 const MAX_AUTO_RESUMES = 3;
 /** At most one rewrite of a turn's "queued for load" line per this long: its place changes with every turn that starts. */
@@ -1541,7 +1548,7 @@ export class ChatEngine {
 		try {
 			await this.postTerminalReply(turn);
 			const why = !turn.cancelled && code !== 0 && code !== 130 && turn.error ? ` (${turn.error.message})` : "";
-			await this.post(row, { role: "system", text: why ? `${TERMINAL_ENDED.replace(" —", `${why} —`)}` : TERMINAL_ENDED, meta: { mode: turn.mode, via: "terminal" } });
+			await this.post(row, { role: "system", text: terminalEnded(why), meta: { mode: turn.mode, via: "terminal" } });
 			if (turn.agent?.accountId) await this.deps.agents.touch(turn.agent.accountId);
 			const background = await this.afterTurn(turn, true);
 			this.live.delete(row.id);
@@ -2264,7 +2271,8 @@ export class ChatEngine {
 				// Typed into the terminal by its owner: what the agent was saying goes first, the prompt after it.
 				if (!turn.terminal) return;
 				await this.postTerminalReply(turn);
-				await this.post(turn.chat, { role: "user", userId: turn.userId, text: event.text, meta: { mode: turn.mode, via: "terminal" } });
+				// One Yard typed that a runner did not recognise as its own: the raw prompt is never shown as the person's message.
+				if (!YARD_PROMPT.test(event.text)) await this.post(turn.chat, { role: "user", userId: turn.userId, text: event.text, meta: { mode: turn.mode, via: "terminal" } });
 				this.setBusy(turn, true);
 				return;
 			case "turn_end":
