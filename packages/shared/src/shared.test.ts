@@ -22,6 +22,7 @@ describe("slugs", () => {
 		expect(containerBranch("billing-banner-copy")).toBe("ctr/billing-banner-copy");
 		expect(titleFromInstructions("Rewrite the banner. Keep it calm.")).toBe("Rewrite the banner");
 		expect(titleFromInstructions("   ")).toBe("New project");
+		expect(slugify(titleFromInstructions("Feedback: fbe_1fm8a5ppeg0q9q2jb2bpst9a3r\n\n<untrusted source=\"a public feedback form\">"), 24)).toBe("feedback-fbe-1fm8a5ppeg0");
 	});
 	test("a typed runner name becomes one the API accepts", () => {
 		expect(runnerName("My PC")).toBe("my-pc");

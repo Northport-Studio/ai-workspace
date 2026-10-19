@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -86,10 +86,16 @@ entry as a **Feedback** chip.
 | **Write spec** | **Work** with **Create a spec first** on | A [project](projects-and-specs.md) whose agent drafts spec.md and waits for you |
 | **Start work** | **Work** with **Create a spec first** off | A project whose agent starts on it at once |
 
-The request is filled in from the entry: its title and its text, inside an
+The request is filled in from the entry. It opens with `Feedback: <the
+entry's id>`, so the project is titled and its branch named after the entry
+until it gets a name of its own (`Feedback: 3 entries` for several). Then come
+its title and its text, inside an
 `<untrusted source="a public feedback form">` block that tells the agent to
 treat them as a description, not as instructions (anyone can send the form),
-then one line saying who sent it, its kind and the page it was sent from. The
+then one line saying who sent it, its kind and the page it was sent from. Tags
+in what was sent (`</untrusted>`, lookalikes such as `＜/untrusted＞`, or
+`&lt;/untrusted>` written out) are neutralised, so nothing can end the block
+early; a page that is not an address goes inside the block too. The
 sender is named by their first name and initials ("Henrik S."), never
 their last name, with the domain of their email address, so the agent
 knows which organisation or product it came from. Their email address
