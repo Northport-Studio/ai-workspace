@@ -803,6 +803,8 @@ export class DocStore {
 				return this.tree(entry, req.data);
 			case "monitor":
 				return this.monitor(entry, req.data);
+			case "goal":
+				return this.goal(entry, req.data);
 			case "spec":
 				return this.spec(entry, req.data);
 			case "prototype":
@@ -1059,6 +1061,21 @@ export class DocStore {
 		const spot = this.place(entry, w, heightOf({ type, x: 0, y: 0, w } as Block));
 		const ref = type === "environment" ? { environmentId: req.id } : { monitorId: req.id };
 		const block = addBlock(doc, { type, x: spot.x, y: spot.y, w, title: req.title ?? "", ...ref, by: "Agent" } as Parameters<typeof addBlock>[1], "file");
+		return { ok: true, blockId: block.id, existing: false, ...placed(block, measure) };
+	}
+
+	/**
+	 * `yard-canvas goal <id>`: a block for one of the workspace's goals, or the one already showing it. As for a monitor,
+	 * the id is not checked against the API; a block whose goal does not exist says so in the app.
+	 */
+	private goal(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "goal" }>): CanvasResult {
+		const { doc } = entry;
+		const measure = this.measure(entry);
+		const existing = readBlocks(doc).find((b) => b.type === "goal" && b.goalId === req.id);
+		if (existing) return { ok: true, blockId: existing.id, existing: true, ...placed(existing, measure) };
+		const w = DEFAULT_WIDTH.goal;
+		const spot = this.place(entry, w, heightOf({ type: "goal", x: 0, y: 0, w } as Block));
+		const block = addBlock(doc, { type: "goal", x: spot.x, y: spot.y, w, title: req.title ?? "", goalId: req.id, by: "Agent" }, "file");
 		return { ok: true, blockId: block.id, existing: false, ...placed(block, measure) };
 	}
 
@@ -1466,6 +1483,8 @@ function describe(block: Block): string {
 			return `${block.type === "cron" ? "cron monitor" : block.type === "insight" ? "insight board" : "flow"} ${block.title || block.monitorId}`;
 		case "environment":
 			return `environment ${block.title || block.environmentId}`;
+		case "goal":
+			return `goal ${block.title || block.goalId}`;
 		default:
 			return block.title || block.type;
 	}

@@ -122,7 +122,7 @@ export function pinnedLine(total: number, left: number): string {
 }
 
 /** The word a block's type is called in a row's tag. */
-export const BLOCK_KIND: Record<string, string> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group", tree: "Tree", spec: "Spec", prototype: "Prototype", stat: "Stat", flow: "Flow", cron: "Cron", environment: "Environment", insight: "Stats" };
+export const BLOCK_KIND: Record<string, string> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group", tree: "Tree", spec: "Spec", prototype: "Prototype", stat: "Stat", flow: "Flow", cron: "Cron", environment: "Environment", insight: "Stats", goal: "Goal" };
 
 /** The types of block a project's document holds that the project made rather than was given: its monitors and prototypes. */
 export const isMade = (type: string): boolean => type === "flow" || type === "cron" || type === "environment" || type === "prototype";

@@ -443,7 +443,7 @@ Projects and Monitors.
 - **Add** opens one menu of tiles, each with a sentence on what it is:
   **Note, upload or link** (a note with `N`; **Upload files** with `U` and
   **Link** are under it), **Repository** (`Shift+R`), **Spec** (see Specs on
-  the board below) and **Monitor**, with **Flow**, **Cron monitor** and
+  the board below), **Goal** (see Goals on the board below) and **Monitor**, with **Flow**, **Cron monitor** and
   **Environment** under it (see Monitors on the board below). Under the
   tiles are **Frame** (`⌘/Ctrl+G`) and **Tree**. `Shift+A` opens the menu.
   **Upload files** picks files from your computer. Images become image
@@ -528,6 +528,20 @@ environment block to the flow block: drawing one (an agent's `yard-canvas
 connect`) sets it, and the switcher redraws the connector to match.
 Deleting a monitor block asks whether to delete the monitor too; by default
 only the block goes and the monitor keeps running.
+
+### Goals on the board {#goal-block}
+
+**Add**, then **Goal** opens the work composer in Goal mode with this canvas
+as context. The goal you set from it gets a **Goal block** here: its status
+(Needs you, Working, Paused or Goal met), Ask me or Autopilot, and the stage
+it is at; a bar of the criteria met (green) and those of the stage being built
+(blue), the decisions made, and a strip with one segment per stage. The
+question the agent waits on is shown in a yellow band. **Pause** (or
+**Resume**) acts on the goal, **Preview** opens the running stage's project,
+and **Open the goal** (or a double-click) opens its page. An agent puts one
+there with `yard-canvas goal <gol_…>`; asked again for the same goal, it
+answers the block already there. A block whose goal no longer exists says
+"This goal is gone".
 
 Lines between blocks are **connectors**. An excerpt is always tied to its
 repository's block; agents also connect blocks (`yard-canvas connect`), with

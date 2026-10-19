@@ -1585,6 +1585,9 @@ export class CanvasState {
 				return [{ id: "chat", label: "Open chat" }];
 			case "report":
 				return [{ id: "chat", label: "Open report" }];
+			case "goal":
+				// Pause, Resume and Preview are on the block itself; the bar opens its page, asks and deletes.
+				return [...(this.host.goalHref ? [{ id: "open-goal", label: "Open the goal", icon: "expand" } satisfies BlockAction] : []), ask, ...more, ...del];
 			case "flow":
 			case "cron":
 			case "insight":
@@ -1854,6 +1857,9 @@ export class CanvasState {
 			case "open-monitor":
 				if (isMonitorBlock(block)) this.monitors.open(block);
 				return;
+			case "open-goal":
+				if (block.type === "goal") this.openGoal(block.goalId);
+				return;
 			case "run-flow":
 				if (block.type === "flow") void this.monitors.run(block);
 				return;
@@ -1899,6 +1905,8 @@ export class CanvasState {
 				return "Open chat";
 			case "report":
 				return "Open report";
+			case "goal":
+				return this.host.goalHref ? "Open the goal" : null;
 			case "flow":
 			case "cron":
 			case "insight":
@@ -1941,7 +1949,15 @@ export class CanvasState {
 			case "insight":
 			case "environment":
 				return this.monitors.open(block);
+			case "goal":
+				return this.openGoal(block.goalId);
 		}
+	}
+
+	/** "Open the goal" on a goal block: the goal's own page. */
+	openGoal(goalId: string): void {
+		const href = this.host.goalHref?.(goalId);
+		if (href) void goto(href);
 	}
 
 	/**
