@@ -8,9 +8,45 @@ import type { CreatedRunner, Runner } from "#lib/state/runners.svelte.ts";
  */
 export type Platform = "unix" | "windows" | "compose" | "installed";
 
+/**
+ * Which machine the runner goes on: one with no Yard runner yet (`single`: install one), or one that already runs a
+ * runner for another organization (`multi`: that runner serves this organization too, `yard runner add-org`). Yard
+ * cannot tell which, so the person picks; every setup surface shows the same two tabs with these words.
+ */
+export type MachineMode = "single" | "multi";
+
+export const MACHINE_MODES: { value: MachineMode; label: string; note: string }[] = [
+	{ value: "single", label: "Single runner machine", note: "This machine has no Yard runner yet: install one for this organization." },
+	{ value: "multi", label: "Multi runner machine", note: "This machine already runs a Yard runner for another organization: that runner serves this one too, with no new service and no restart." },
+];
+
+/** A multi runner machine has the CLI already: the command, or the compose variant of it. */
+export const MULTI_PLATFORMS: Platform[] = ["installed", "compose"];
+export const multiPlatform = (platform: Platform): Platform => (platform === "compose" ? "compose" : "installed");
+
+/** Where the chosen tab is remembered, per browser. */
+export const MACHINE_MODE_KEY = "yard.runner-setup-mode";
+
+/** The tab chosen last in this browser; `single` when none was, or storage cannot be read. */
+export function loadMachineMode(): MachineMode {
+	try {
+		return globalThis.localStorage?.getItem(MACHINE_MODE_KEY) === "multi" ? "multi" : "single";
+	} catch {
+		return "single";
+	}
+}
+
+export function saveMachineMode(mode: MachineMode): void {
+	try {
+		globalThis.localStorage?.setItem(MACHINE_MODE_KEY, mode);
+	} catch {
+		// Only a convenience.
+	}
+}
+
 export interface RegisterStep {
 	/** `data-runner-step`. */
-	id: "needs" | "docker" | "install" | "compose-file" | "compose-env" | "add-org" | "second-runner" | "command" | "wait";
+	id: "needs" | "docker" | "install" | "compose-file" | "compose-env" | "add-org" | "add-org-again" | "check" | "second-runner" | "command" | "wait";
 	title: string;
 	body?: string;
 	/** A list under the body, one point each. */
@@ -41,21 +77,36 @@ export const NEEDS_STEP: RegisterStep = {
 /** Shown where the org id is not known to the caller. */
 export const ORG_ID_PLACEHOLDER = "<org-id>";
 
-/** For a machine that already runs a runner: this org joins that runner, no new service and no restart. */
-function addOrgStep(result: CreatedRunner, orgId: string | undefined, compose = false): RegisterStep {
-	const args = `${orgId || ORG_ID_PLACEHOLDER} ${result.token}`;
-	return {
-		id: "add-org",
-		title: "This machine already runs a runner?",
-		body: "Add this organization to that runner instead. The runner then serves this organization too, with no new service and no restart; it connects within a few seconds. Skip the installer.",
-		code: {
-			text: compose ? `docker compose -f runner-compose.yml run --rm runner add-org ${args}` : `yard runner add-org ${args}`,
-			kind: "command",
-			copyLabel: "Copy command",
-			copied: "Command copied",
+/** The command that adds this org to the runner already on the machine (the compose variant runs in its folder). */
+export function addOrgCommand(token: string, orgId: string | undefined, compose = false): string {
+	const args = `${orgId || ORG_ID_PLACEHOLDER} ${token}`;
+	return compose ? `docker compose -f runner-compose.yml run --rm runner add-org ${args}` : `yard runner add-org ${args}`;
+}
+
+/** A multi runner machine: the runner that is there serves this org too. Nothing to install. */
+function multiSteps(platform: Platform, result: CreatedRunner, orgId: string | undefined): RegisterStep[] {
+	const compose = platform === "compose";
+	return [
+		{
+			id: "add-org",
+			title: "Add this organization to the runner on the machine",
+			body: "Run it on the machine that already runs a Yard runner for another organization. That runner then serves this organization too, with no new service and no restart; it connects within a few seconds.",
+			code: { text: addOrgCommand(result.token, orgId, compose), kind: "command", copyLabel: "Copy command", copied: "Command copied" },
+			note: compose ? "Run it in the folder of the existing runner's compose file; it saves the organization in the runner's data directory." : "The same command works in a terminal and in PowerShell.",
 		},
-		note: compose ? "Run it in the folder of the existing runner's compose file; it saves the org in the runner's data directory." : undefined,
-	};
+		{
+			id: "add-org-again",
+			title: "Added it before?",
+			body: "Run the same command again with this token. It checks the token saved on the machine and replaces it when its runner was removed or its token rotated; a runner that still works is only replaced with --replace.",
+		},
+		{
+			id: "check",
+			title: "Check it",
+			body: "The runner's status lists every organization it serves, and why one is not connected.",
+			code: { text: compose ? "docker compose -f runner-compose.yml run --rm runner status" : "yard runner status", kind: "command", copyLabel: "Copy command", copied: "Command copied" },
+		},
+		{ id: "wait", title: "Waiting for the runner" },
+	];
 }
 
 /** The advanced option: a runner of its own next to the existing one, never the default. */
@@ -66,11 +117,12 @@ const SECOND_RUNNER_NOTE: RegisterStep = {
 	link: { href: SECOND_RUNNER_DOCS, label: "Several runners on one machine" },
 };
 
-export function registerSteps(platform: Platform, result: CreatedRunner, orgId?: string): RegisterStep[] {
-	return [NEEDS_STEP, ...platformSteps(platform, result, orgId)];
+export function registerSteps(mode: MachineMode, platform: Platform, result: CreatedRunner, orgId?: string): RegisterStep[] {
+	if (mode === "multi") return multiSteps(multiPlatform(platform), result, orgId);
+	return [NEEDS_STEP, ...platformSteps(platform, result)];
 }
 
-function platformSteps(platform: Platform, result: CreatedRunner, orgId?: string): RegisterStep[] {
+function platformSteps(platform: Platform, result: CreatedRunner): RegisterStep[] {
 	const wait: RegisterStep = { id: "wait", title: "Waiting for the runner" };
 	if (platform === "unix")
 		return [
@@ -87,7 +139,6 @@ function platformSteps(platform: Platform, result: CreatedRunner, orgId?: string
 				code: { text: result.installCommand, kind: "command", copyLabel: "Copy command", copied: "Command copied" },
 				body: "Paste it into a terminal on the machine. It asks how to run workspaces (Docker or directly on the machine), installs the service and waits until the runner is online. Every question says what Enter does.",
 			},
-			addOrgStep(result, orgId),
 			SECOND_RUNNER_NOTE,
 			wait,
 		];
@@ -100,7 +151,6 @@ function platformSteps(platform: Platform, result: CreatedRunner, orgId?: string
 				code: { text: result.installCommandWindows, kind: "command", copyLabel: "Copy command", copied: "Command copied" },
 				note: "Windows support is experimental.",
 			},
-			addOrgStep(result, orgId),
 			wait,
 		];
 	if (platform === "compose")
@@ -118,7 +168,6 @@ function platformSteps(platform: Platform, result: CreatedRunner, orgId?: string
 				code: { text: result.compose.env, kind: "command", copyLabel: "Copy variables", copied: "Variables copied" },
 				note: "Leave RUNNER_DATA_DIR unset: the runner then uses /var/lib/yard, the folder the compose file mounts.",
 			},
-			addOrgStep(result, orgId, true),
 			{
 				id: "second-runner",
 				title: "Advanced: a second runner on this server",
@@ -140,7 +189,6 @@ function platformSteps(platform: Platform, result: CreatedRunner, orgId?: string
 			code: { text: result.command, kind: "command", copyLabel: "Copy command", copied: "Command copied" },
 			note: "On a machine that already has the yard CLI. It sets the runner up step by step and keeps it running as a service.",
 		},
-		addOrgStep(result, orgId),
 		SECOND_RUNNER_NOTE,
 		wait,
 	];
@@ -173,3 +221,18 @@ export function stillNotOnline(runner: Runner | undefined, now: number): boolean
 
 /** What to run on the machine when it is stuck. */
 export const STUCK_COMMANDS = ["yard runner up", "yard runner service logs"];
+
+/**
+ * An offline runner that never got going (its setup token unused, never seen, or approved for the vault but never
+ * connected to receive a key): what its row says and where "Set up again" leads. Null for any other runner.
+ */
+export function setupAgain(runner: Pick<Runner, "online" | "setupPending" | "lastSeenAt">, vault?: "holder" | "waiting" | "pending" | null): { notice: string; vaultLabel?: string; tab?: "security" } | null {
+	if (runner.online) return null;
+	if (!runner.setupPending && runner.lastSeenAt && vault !== "waiting") return null;
+	return {
+		notice: "Not connected. Open the setup steps to connect it, or run yard runner add-org again on a multi runner machine.",
+		vaultLabel: vault === "waiting" ? "Vault · waiting for a key (runner offline)" : undefined,
+		// The setup token is still there to show; otherwise a new one comes with a rotation, on Machine and token.
+		tab: runner.setupPending ? undefined : "security",
+	};
+}

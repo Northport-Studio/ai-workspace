@@ -8,7 +8,7 @@
 	import type { CreatedRunner, Runner } from "#lib/state/runners.svelte.ts";
 	import { findOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
-	import { type Platform, type RegisterStep, registerSteps, STUCK_COMMANDS, stillNotOnline, waitPhase, waitText } from "./register-steps.ts";
+	import { MACHINE_MODES, type MachineMode, MULTI_PLATFORMS, multiPlatform, type Platform, type RegisterStep, registerSteps, saveMachineMode, STUCK_COMMANDS, stillNotOnline, waitPhase, waitText } from "./register-steps.ts";
 
 	interface Props {
 		result: CreatedRunner;
@@ -17,9 +17,11 @@
 		/** For "still not online": the page's clock. */
 		now: number;
 		platform: Platform;
+		/** Single runner machine (install one) or multi runner machine (add this org to the runner that is there). */
+		mode: MachineMode;
 	}
 
-	let { result, runner, now, platform = $bindable() }: Props = $props();
+	let { result, runner, now, platform = $bindable(), mode = $bindable() }: Props = $props();
 
 	const PLATFORMS = [
 		{ value: "unix", label: "Terminal" },
@@ -27,7 +29,17 @@
 		{ value: "installed", label: "CLI" },
 		{ value: "compose", label: "Docker Compose" },
 	];
+	const MODES = MACHINE_MODES.map(({ value, label }) => ({ value, label }));
 	const orgId = findOrgState()?.org?.id;
+	/** A multi runner machine has the CLI already: no installer, so only the command or its compose variant. */
+	const platforms = $derived(mode === "multi" ? PLATFORMS.filter((p) => MULTI_PLATFORMS.includes(p.value as Platform)) : PLATFORMS);
+	const shownPlatform = $derived(mode === "multi" ? multiPlatform(platform) : platform);
+	const modeNote = $derived(MACHINE_MODES.find((m) => m.value === mode)!.note);
+
+	function chooseMode(value: MachineMode) {
+		mode = value;
+		saveMachineMode(value);
+	}
 	const phase = $derived(waitPhase(runner));
 	const stuck = $derived(stillNotOnline(runner, now));
 
@@ -43,9 +55,13 @@
 </script>
 
 <div class="flex min-w-0 flex-col gap-[12px]" data-runner-command>
-	<div class="max-w-full overflow-x-auto"><Segmented items={PLATFORMS} value={platform} onchange={(v) => (platform = v as Platform)} label="How to run it" /></div>
+	<div class="flex min-w-0 flex-col gap-[6px]" data-runner-machine={mode}>
+		<div class="max-w-full overflow-x-auto"><Segmented items={MODES} value={mode} onchange={(v) => chooseMode(v as MachineMode)} label="Which machine" /></div>
+		<span class="text-small text-fg-muted">{modeNote}</span>
+	</div>
+	<div class="max-w-full overflow-x-auto"><Segmented items={platforms} value={shownPlatform} onchange={(v) => (platform = v as Platform)} label="How to run it" /></div>
 	<ol class="m-0 flex list-none flex-col gap-[14px] p-0">
-		{#each registerSteps(platform, result, orgId) as step, i (step.id)}
+		{#each registerSteps(mode, shownPlatform, result, orgId) as step, i (step.id)}
 			<li class="flex min-w-0 gap-[10px]" data-runner-step={step.id}>
 				<span class="flex h-[20px] w-[20px] flex-none items-center justify-center rounded-full border border-line text-small font-medium text-fg-muted">{i + 1}</span>
 				<div class="flex min-w-0 flex-1 flex-col gap-[7px]">

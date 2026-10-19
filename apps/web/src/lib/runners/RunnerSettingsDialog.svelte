@@ -10,10 +10,11 @@
 	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal, SettingsDialogShell, Status } from "@yard/shared/ui";
 	import { type CreatedRunner, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, type RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
+	import { findOrgState } from "#lib/state/orgs.svelte.ts";
 	import { RunnerHostingState } from "#lib/state/runner-hosting.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { LoadForm, retriedText, RunnerQueueState, type RunnerLoadSettings as LoadSettings } from "./load.svelte.ts";
-	import type { Platform } from "./register-steps.ts";
+	import { loadMachineMode, type MachineMode, type Platform } from "./register-steps.ts";
 	import RunnerSetupSteps from "./RunnerSetupSteps.svelte";
 	import RunnerUpdateConfirm from "./RunnerUpdateConfirm.svelte";
 	import { RUNNER_TABS, type RunnerTab } from "./settings-param.ts";
@@ -77,6 +78,8 @@
 	/** Set up again after a rotation: the machine already has the CLI, so the enrol command is what reconnects it. */
 	let reconnect = $state(false);
 	let platform = $state<Platform>(typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "windows" : "unix");
+	let machine = $state<MachineMode>(loadMachineMode());
+	const orgId = findOrgState()?.org?.id;
 	$effect(() => {
 		if (!setupView || setup) return;
 		void runners.setup(runner.id).then((result) => {
@@ -250,13 +253,13 @@
 		<DialogHeader
 			title="{reconnect ? 'Reconnect' : 'Set up'} {runner.name}"
 			description={reconnect
-				? "The old token no longer works. Run this on the machine to connect it again with a new setup token."
+				? "The old token no longer works. Run this on the machine to connect it again with a new setup token. On a multi runner machine, the add-org command replaces the old token."
 				: "No machine has connected to this runner yet. Follow these steps on the machine."}
 		/>
 		<DialogBody>
 			<div class="flex flex-col gap-[10px]" data-runner-setup={runner.id}>
 				{#if setup}
-					<RunnerSetupSteps result={setup} {runner} {now} bind:platform />
+					<RunnerSetupSteps result={setup} {runner} {now} bind:platform bind:mode={machine} />
 					<p class="m-0 text-small text-fg-muted">The setup token in these commands connects the machine once; the machine then gets a token of its own. Until it has connected, these steps show here again.</p>
 				{:else}
 					<p class="m-0 text-small text-fg-muted">Loading the setup steps…</p>
@@ -331,7 +334,7 @@
 		{:else if current === "network"}
 			<NetworkTab {runner} url={directUrl} busy={directBusy} oninput={(v) => (directUrl = v)} onsave={(value) => saveDirect(value)} />
 		{:else if current === "security"}
-			<SecurityTab {runner} {rotated} onresetdevice={() => (confirmReset = true)} onrotate={() => (confirmRotate = true)} onsetup={() => (setupView = true)} oncopy={(text) => void copyRecord(text)} />
+			<SecurityTab {runner} {rotated} {orgId} bind:mode={machine} onresetdevice={() => (confirmReset = true)} onrotate={() => (confirmRotate = true)} onsetup={() => (setupView = true)} oncopy={(text) => void copyRecord(text)} />
 		{:else}
 			<GeneralTab
 				{runner}

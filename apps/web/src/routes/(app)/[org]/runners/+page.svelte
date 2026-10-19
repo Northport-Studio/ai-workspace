@@ -12,7 +12,7 @@
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { cancelRunnerUpdate, restartRunner, updateRunner } from "#lib/runners/update.ts";
 	import RunnerUpdateConfirm from "#lib/runners/RunnerUpdateConfirm.svelte";
-	import type { Platform } from "#lib/runners/register-steps.ts";
+	import { loadMachineMode, type MachineMode, type Platform, setupAgain } from "#lib/runners/register-steps.ts";
 	import RunnerSetupSteps from "#lib/runners/RunnerSetupSteps.svelte";
 
 	const org = getOrgState();
@@ -69,6 +69,7 @@
 
 	/** Guess the person's own machine; they can switch. */
 	let platform = $state<Platform>(typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "windows" : "unix");
+	let machine = $state<MachineMode>(loadMachineMode());
 
 	const createdRunner = $derived(created ? runners.runners.find((r) => r.id === created!.runner.id) : undefined);
 	const latest = $derived(runners.releases?.latest ?? null);
@@ -191,6 +192,7 @@
 {#snippet runnerList(list: Runner[], attr: string)}
 	<div class="flex flex-col gap-[10px]" {...{ [attr]: "" }}>
 			{#each list as runner (runner.id)}
+				{@const again = manages(runner) ? setupAgain(runner, vault.statusOf(runner.id)) : null}
 				<RunnerRow
 					name={runner.name}
 					kind={runner.kind}
@@ -199,7 +201,7 @@
 					workspaces={runner.workspaceCount}
 					online={runner.online}
 					lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt, now) || undefined}
-					notice={manages(runner) ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? undefined) : undefined}
+					notice={manages(runner) ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? again?.notice ?? undefined) : undefined}
 					compose={composeNotice(runner)}
 					problem={runner.capabilities?.dataDirProblem ?? undefined}
 					warning={runner.online && runner.capabilities ? (belowMinimum(runner.capabilities) ?? undefined) : undefined}
@@ -207,6 +209,7 @@
 					hostingOnly={!runner.hosting.acceptsWorkspaces}
 					edge={runner.hosting.edge}
 					vault={vault.statusOf(runner.id) ?? undefined}
+					vaultLabel={again?.vaultLabel}
 				>
 					{#snippet trailing()}
 						{#if manages(runner)}
@@ -218,6 +221,7 @@
 							{#if runner.online && !runners.updating[runner.id]}
 								<Button variant="ghost" size="sm" loading={runners.restartBusy === runner.id} onclick={() => restartRunner(runners, runner)}>Restart</Button>
 							{/if}
+							{#if again}<Button variant="secondary" size="sm" href={runnerSettingsUrl(page.url.href, runner.id, again.tab)}>Set up again</Button>{/if}
 							<Button variant="ghost" size="sm" href={runnerSettingsUrl(page.url.href, runner.id)}>Settings</Button>
 						{/if}
 					{/snippet}
@@ -264,7 +268,7 @@
 		{:else}
 			<DialogHeader title="Start {created.runner.name}" description="Follow these steps on the machine. The setup token in the commands connects it once; until then, the runner's settings show these steps again." />
 			<DialogBody>
-				<RunnerSetupSteps result={created} runner={createdRunner} {now} bind:platform />
+				<RunnerSetupSteps result={created} runner={createdRunner} {now} bind:platform bind:mode={machine} />
 			</DialogBody>
 			<DialogFooter>
 				<Button variant="primary" size="sm" onclick={() => (registerOpen = false)}>Done</Button>
