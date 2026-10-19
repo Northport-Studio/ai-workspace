@@ -88,6 +88,8 @@ export class Stages {
 			const [ctr] = await db.select().from(container).where(eq(container.id, stage.containerId));
 			if (ctr && !ctr.closedAt) return { project: ctr.slug, title: ctr.title };
 		}
+		// A design round under review comes first: the stages build from the design once it is kept.
+		if (g.designRound > 0 && !g.designKeptAt) throw new RequestError(409, "design_not_kept", `Round ${g.designRound} of the design waits for review: a stage starts once the person keeps it ("Keep this design").`);
 		if (!g.repos.length) throw new RequestError(409, "goal_has_no_repo", "The goal builds in no repository yet: ask the person which one (or offer a monorepo), then run yard goal repo <repo>.");
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, g.workspaceId));
 		const actor = (await this.person(userId)) ?? (await this.person(g.createdBy));

@@ -247,6 +247,19 @@ describe("a goal", () => {
 		await until(async () => (await json<{ status: string }>(await alex.get(`/v1/chats/${made.chatId}`))).status !== "running", "the turn to end");
 	});
 
+	test("a design round under review holds the stages back until Keep this design", async () => {
+		const goals = t.deps.chats.goals;
+		await goals.set(made.id, { designRound: 1, phase: "design" });
+		const held = await goals.stages.start(await goals.row(made.id), 1, alex.id).catch((err: { code?: string }) => err);
+		expect((held as { code?: string }).code).toBe("design_not_kept");
+		expect((await viewer.post(`/v1/goals/${made.id}/design/keep`, {})).status).toBe(403);
+		const kept = await json<Goal>(await alex.post(`/v1/goals/${made.id}/design/keep`, {}));
+		expect(kept.designKeptAt).toBeTruthy();
+		// Kept, the design no longer holds it back.
+		const next = await goals.stages.start(await goals.row(made.id), 1, alex.id).catch((err: { code?: string }) => err);
+		expect((next as { code?: string }).code).not.toBe("design_not_kept");
+	});
+
 	test("another organization does not find it", async () => {
 		for (const res of [await outsider.get(`/v1/goals/${made.id}`), await outsider.post(`/v1/goals/${made.id}/pause`, {}), await outsider.patch(`/v1/goals/${made.id}`, { title: "Mine" })]) {
 			expect(res.status).toBe(404);

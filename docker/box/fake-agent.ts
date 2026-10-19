@@ -299,6 +299,34 @@ const write = (path: string, content: string) =>
 		writeFileSync(path, content);
 	});
 
+const { deflateSync, crc32 } = await import("node:zlib");
+/** A 360×225 picture of a page: a top bar, a side list and tiles, in a tone that tells two pictures apart. */
+const picture = (tone: number, marked: boolean): Buffer => {
+	const [w, h] = [360, 225];
+	const raw = Buffer.alloc((w * 3 + 1) * h);
+	for (let y = 0; y < h; y++) {
+		raw[y * (w * 3 + 1)] = 0;
+		for (let x = 0; x < w; x++) {
+			const tile = x > 96 && y > 44 && (x - 96) % 84 < 68 && (y - 44) % 58 < 44;
+			let v = y < 28 ? 222 : x < 80 ? (y % 22 < 8 && y > 44 && x > 12 && x < 64 ? 170 : 240) : tile ? tone : 248;
+			if (marked && y > 190 && x > 120 && x < 300) v = 40;
+			raw.fill(v, y * (w * 3 + 1) + 1 + x * 3, y * (w * 3 + 1) + 4 + x * 3);
+		}
+	}
+	const chunk = (type: string, data: Buffer) => {
+		const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+		const out = Buffer.alloc(body.length + 8);
+		out.writeUInt32BE(data.length, 0);
+		body.copy(out, 4);
+		out.writeUInt32BE(crc32(body) >>> 0, body.length + 4);
+		return out;
+	};
+	const head = Buffer.alloc(13);
+	head.writeUInt32BE(w, 0);
+	head.writeUInt32BE(h, 4);
+	head.set([8, 2, 0, 0, 0], 8);
+	return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+};
 /** The box's `yard` command: the one beside this file (the box's tools), else the PATH's. Null without a box session. */
 const yardCli: string[] | null = !process.env.YARD_BOX_SESSION || !process.env.YARD_RUN_DIR ? null : existsSync(join(import.meta.dir, "yard.ts")) ? ["bun", join(import.meta.dir, "yard.ts")] : Bun.which("yard") ? ["yard"] : null;
 
@@ -673,34 +701,6 @@ if (protoAsk && !protoAnswered && (latest ?? "").includes("No context was given"
 	await finish("Waiting for answers.");
 }
 if (protoAsk || protoRefine) {
-	const { deflateSync, crc32 } = await import("node:zlib");
-	/** A 360×225 picture of a page: a top bar, a side list and tiles, in a tone that tells two pictures apart. */
-	const picture = (tone: number, marked: boolean): Buffer => {
-		const [w, h] = [360, 225];
-		const raw = Buffer.alloc((w * 3 + 1) * h);
-		for (let y = 0; y < h; y++) {
-			raw[y * (w * 3 + 1)] = 0;
-			for (let x = 0; x < w; x++) {
-				const tile = x > 96 && y > 44 && (x - 96) % 84 < 68 && (y - 44) % 58 < 44;
-				let v = y < 28 ? 222 : x < 80 ? (y % 22 < 8 && y > 44 && x > 12 && x < 64 ? 170 : 240) : tile ? tone : 248;
-				if (marked && y > 190 && x > 120 && x < 300) v = 40;
-				raw.fill(v, y * (w * 3 + 1) + 1 + x * 3, y * (w * 3 + 1) + 4 + x * 3);
-			}
-		}
-		const chunk = (type: string, data: Buffer) => {
-			const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
-			const out = Buffer.alloc(body.length + 8);
-			out.writeUInt32BE(data.length, 0);
-			body.copy(out, 4);
-			out.writeUInt32BE(crc32(body) >>> 0, body.length + 4);
-			return out;
-		};
-		const head = Buffer.alloc(13);
-		head.writeUInt32BE(w, 0);
-		head.writeUInt32BE(h, 4);
-		head.set([8, 2, 0, 0, 0], 8);
-		return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
-	};
 	const put = (path: string, data: string | Buffer) => {
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, data);
@@ -954,15 +954,27 @@ if (mode === "goal") {
 	if (/\bdesign\b/i.test(asked)) {
 		// A design round: references, rules, a draft system, and two preview screens as a prototype manifest.
 		const d = `${goalDir}/design`;
-		await write(`${d}/research.json`, JSON.stringify([{ title: "Server rail and channels", source: "Discord", kept: true }, { title: "Threads beside the channel", source: "Slack", kept: true }, { title: "Keyboard-first density", source: "Linear", kept: true }, { title: "Marketing hero", source: "Generic", kept: false }], null, 2));
+		const refs = [
+			{ title: "Server rail and channels", source: "Discord", kept: true },
+			{ title: "Threads beside the channel", source: "Slack", kept: true },
+			{ title: "Keyboard-first density", source: "Linear", kept: true },
+			{ title: "Marketing hero", source: "Generic", kept: false },
+		].map((ref, i) => ({ ...ref, image: `${d}/refs/ref-${i + 1}.png` }));
+		await useTool("Bash", { command: `yard-shot url … -o ${d}/refs/ref-1.png` }, () => {
+			mkdirSync(`${d}/refs`, { recursive: true });
+			refs.forEach((ref, i) => writeFileSync(ref.image, picture(100 + i * 40, false)));
+		});
+		await write(`${d}/research.json`, JSON.stringify(refs, null, 2));
 		await write(`${d}/rules.md`, ["- Messages are the page: no cards around them, no shadows [Discord] (slop)", "- No purple gradients, glass panels or emoji in headings (slop)", "- Every action works from the keyboard; focus is always visible [WCAG 2.2] (a11y)", "- WCAG 2.2 AA contrast, also for muted text [WCAG 2.2] (a11y)", ""].join("\n"));
 		await write(`${d}/system.json`, JSON.stringify({ name: "hearth-ui", draft: 1, colors: [{ name: "ground", value: "#14171a" }, { name: "surface", value: "#1e2328" }, { name: "text", value: "#e8ebee" }, { name: "accent", value: "#ff8a3d" }], type: { body: "Messages read at 15px, 1.45 line height", ui: "Inter for the UI", code: "JetBrains Mono for code" }, components: ["Join voice", "Mute"] }, null, 2));
-		const svg = (label: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="#14171a"/><rect x="0" y="0" width="72" height="400" fill="#1e2328"/><text x="96" y="48" fill="#e8ebee" font-family="sans-serif" font-size="20">${label}</text></svg>`;
 		for (const [id, name] of [["channels", "Server and channel list"], ["thread", "Channel with a thread open"]] as const) {
 			await write(`${d}/round-1/${id}.html`, `<!doctype html><title>${name}</title><h1>${name}</h1>`);
-			await write(`${d}/round-1/shots/${id}.svg`, svg(name));
+			await useTool("Bash", { command: `yard-shot file ${d}/round-1/${id}.html -o ${d}/round-1/shots/${id}.png --viewport 1440x900` }, () => {
+				mkdirSync(`${d}/round-1/shots`, { recursive: true });
+				writeFileSync(`${d}/round-1/shots/${id}.png`, picture(id === "thread" ? 120 : 180, id === "thread"));
+			});
 		}
-		await write(`${d}/prototype.json`, JSON.stringify({ title: "hearth design", rounds: [{ round: 1, screens: [{ id: "channels", name: "Server and channel list", page: "round-1/channels.html", image: "round-1/shots/channels.svg" }, { id: "thread", name: "Channel with a thread open", page: "round-1/thread.html", image: "round-1/shots/thread.svg" }] }] }, null, 2));
+		await write(`${d}/prototype.json`, JSON.stringify({ title: "hearth design", rounds: [{ round: 1, screens: [{ id: "channels", name: "Server and channel list", page: "round-1/channels.html", image: "round-1/shots/channels.png" }, { id: "thread", name: "Channel with a thread open", page: "round-1/thread.html", image: "round-1/shots/thread.png" }] }] }, null, 2));
 		await viaYard("design", "1");
 		const reply = "Round 1 of the design is ready: 3 references kept of 4, 4 rules, a draft design system and 2 preview screens.";
 		await say(reply);

@@ -68,8 +68,9 @@ moves it on now, and its tabs:
   for me** has the agent decide every open row itself.
 - **Design**: what the agent researched, the rules it designs by (against
   generic AI looks, and for accessibility), its draft design system, and
-  preview screens you comment on and refine like a prototype. **Keep this
-  design** before a stage builds UI from it.
+  preview screens you comment on and refine like a prototype. While a design
+  round waits for review, no stage starts: **Keep this design** freezes it, and
+  the stages build from it.
 - **Stages**: how far the goal is, the agent's written update, and a card
   per stage. A done stage is tagged `stage-<n>` on the commit it merged as:
   **Run this stage** opens a project on that checkpoint, **Feedback** goes to

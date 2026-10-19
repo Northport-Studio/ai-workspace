@@ -133,13 +133,14 @@ export class GoalDesignState {
 		return res.text();
 	}
 
-	async #one<T>(name: string, parse: (text: string) => T | null, set: (v: Loaded<T>) => void, n: number): Promise<void> {
+	async #one<T>(name: string, parse: (text: string) => T | string | null, set: (v: Loaded<T>) => void, n: number): Promise<void> {
 		try {
 			const text = await this.#read(name);
 			if (n !== this.#reading) return;
 			if (text === null) return set({ state: "missing" });
 			const value = parse(text);
-			set(value === null ? { state: "error", error: `${name} is not in the expected format.` } : { state: "ok", value });
+			// A string is the parser's own reason.
+			set(value === null ? { state: "error", error: `${name} is not in the expected format.` } : typeof value === "string" ? { state: "error", error: value } : { state: "ok", value });
 		} catch (err) {
 			if (n === this.#reading) set({ state: "error", error: err instanceof Error ? err.message : String(err) });
 		}
@@ -165,7 +166,7 @@ export class GoalDesignState {
 				"prototype.json",
 				(text) => {
 					const parsed = parseManifest(text);
-					return parsed.ok ? manifestView(parsed.manifest, this.dir) : null;
+					return parsed.ok ? manifestView(parsed.manifest, this.dir) : parsed.error;
 				},
 				(v) => (this.screens = v),
 				n,
