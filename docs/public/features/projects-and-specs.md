@@ -9,6 +9,7 @@ updated: 2026-10-19
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
+  - apps/web/src/lib/workspace/project-bulk.svelte.ts
   - apps/web/src/lib/workspace/project-groups.ts
   - apps/web/src/lib/workspace/work-draft.svelte.ts
   - apps/web/src/lib/workspace/nav-items.svelte.ts
@@ -60,7 +61,25 @@ starts a project in the work composer.
   [merge queue](#merge-queue) and [close, reopen or delete](#close-reopen-or-delete).
 - **New work** opens Home, where the work composer is.
 - **⌘-click** (Ctrl-click) or **Shift-click** rows to select several, in the
-  sidebar or here; see [merge queue](#merge-queue).
+  sidebar or here; see [several projects at once](#several-projects-at-once).
+
+### Several projects at once
+
+While several projects are selected, a bar under them says how many and
+offers what can be done to them together. It shows an action only when it
+applies to at least one of them, and says in brackets how many it takes when
+that is not all of them:
+
+- **Queue for merge**: the Done ones; see [merge queue](#merge-queue).
+- **Push**: the Done ones with commits not on GitHub yet.
+- **Open PRs**: the Done ones that are pushed and have no pull request yet.
+- **Start** (drafts) or **Resume** (stopped work).
+- **Stop**: the ones whose agent is working.
+- **Close**: all of them, after a confirm. A project with changes not on
+  GitHub yet is left open; the message after it says which.
+
+Each runs on the projects one after the other; the message after it says how
+many went through and why one did not.
 
 On a phone, the sidebar is a drawer, behind **☰**.
 
@@ -680,10 +699,10 @@ were queued, on the server: it carries on with every page closed.
   between the last one and this one. When a project is open, it is picked
   too: Shift-click another row to pick both and every row between, or
   ⌘-click one to pick it alongside the open one. A plain click still opens a
-  project. A
-  bar under the projects says how many are selected and offers **Queue for
-  merge**. Only **Done** projects are queued; the bar says how many of the
-  selection are not.
+  project. The
+  bar under the projects offers **Queue for merge** with the actions
+  [for several projects](#several-projects-at-once). Only **Done** projects
+  are queued; the button says how many of the selection it takes.
 - **Queue one.** **Queue for merge** in a Done project's row menu (⋯), or
   in the menu beside the main button of the bar under its spec.
 

@@ -16,7 +16,7 @@ let workspaceId: string;
 beforeAll(async () => {
 	e2e = await startE2E();
 	workspaceId = e2e.seeded.workspace!.id;
-	alex = await openCanvas(e2e, "alex");
+	alex = await e2e.open("alex", "/:org/w/:workspace");
 	// Projects are listed on the Projects page: its rows are what these journeys use.
 	await showProjects(alex);
 }, 120_000);
@@ -163,6 +163,44 @@ describe("the merge queue", () => {
 			await watcher.locator("[data-view='projects'] [data-merge-queue-strip]").waitFor(T);
 			await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/resume`, { method: "POST" });
 			await watched.waitFor({ state: "detached", timeout: 90_000 });
+		}),
+		180_000,
+	);
+
+	test(
+		"in the sidebar, two Done projects picked with Ctrl-click are pushed, then closed, from the selection bar",
+		journey("sidebar-bulk-actions", () => [alex], async () => {
+			const first = await doneProject("Bulk first", "bulk-first.md");
+			const second = await doneProject("Bulk second", "bulk-second.md");
+			await alex.goto(e2e.baseUrl + e2e.path("/:org/w/:workspace"), { waitUntil: "domcontentloaded" });
+			await showProjects(alex, "boards");
+			const sidebar = alex.locator("[data-sidebar='left']");
+			const navRow = (title: string) => sidebar.locator("a[data-sidebar-nav='project']").filter({ hasText: title });
+			await navRow("Bulk first").waitFor(T);
+			await navRow("Bulk first").click({ modifiers: ["Control"] });
+			await navRow("Bulk second").click({ modifiers: ["Control"] });
+			expect(alex.url()).not.toContain("/c/");
+			const bar = sidebar.locator("[data-selection-bar='2']");
+			await bar.waitFor(T);
+			// Both are Done with commits not on GitHub: the bar offers pushing them, queueing them and closing them.
+			for (const id of ["queue", "push", "close"]) await bar.locator(`[data-bulk-action='${id}']`).waitFor(T);
+			expect(await bar.locator("[data-bulk-action='stop']").count()).toBe(0);
+
+			await bar.locator("[data-bulk-action='push']").click();
+			await bar.waitFor({ state: "detached", ...T });
+			await until("both branches to be on GitHub", async () => [await containerOf(first.id), await containerOf(second.id)], (both) => both.every((c) => (c.repos[0] as { pushed?: boolean }).pushed === true), 30_000);
+
+			await navRow("Bulk first").click({ modifiers: ["Control"] });
+			await navRow("Bulk second").click({ modifiers: ["Control"] });
+			await sidebar.locator("[data-selection-bar='2'] [data-bulk-action='close']").click();
+			const dialog = alex.locator("[role='dialog']").filter({ has: alex.locator("[data-close-list]") });
+			await dialog.waitFor(T);
+			expect(await dialog.locator("[data-close-list]").innerText()).toMatch(/Bulk first\s*Bulk second/);
+			await dialog.getByRole("button", { name: "Close 2 projects" }).click();
+			await navRow("Bulk first").waitFor({ state: "detached", ...T });
+			await navRow("Bulk second").waitFor({ state: "detached", ...T });
+			const [a, b] = [await containerOf(first.id), await containerOf(second.id)];
+			expect([a.closedAt, b.closedAt].every(Boolean)).toBe(true);
 		}),
 		180_000,
 	);
