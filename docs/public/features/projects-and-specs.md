@@ -483,12 +483,25 @@ without reading the diff or the chat:
 - the **checks** it ran and how they ended, and what it could not check;
 - what the **reviewer** should look at: a decision it took, a risk, a
   migration, something left open.
+- the **follow-ups**: work it found and left out on purpose (a decision to
+  take, a case it did not handle, a next step), one item each.
 
 The **Report** card on the project's page shows it as it reads, above the
 other cards, with when it was written. A long report is folded to its start;
 **Show all of the report** opens it. A picture opens in a viewer that steps
 through all of the report's pictures, and a file the report names opens in
-Files. A follow-up in the chat that changes code makes the agent bring the
+Files.
+
+The follow-ups are listed under the report, each with two buttons. **New
+project** asks the agent to start it as a project of its own (`yard project
+create`, with complete instructions); the chat then links to the new project.
+**Continue here** asks the agent to do it on this project's branch. Either way
+the agent takes the item out of the report's follow-ups. On a finished
+project only **New project** is there, and it opens the work composer with
+the item. A report written before follow-ups had their own section shows the
+items of **For the reviewer** that call themselves a follow-up.
+
+A follow-up in the chat that changes code makes the agent bring the
 report up to date, and the card follows at once for everyone.
 
 The report is kept with the project, up to about 40,000 characters, and

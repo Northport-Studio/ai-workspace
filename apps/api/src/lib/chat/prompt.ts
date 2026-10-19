@@ -278,10 +278,14 @@ Two or three sentences: what changed for the people who use it, and why.
 - What you could not check, and why.
 
 ## For the reviewer
-- What deserves a careful look: a decision you took, a risk, a migration, something left open, a follow-up.
+- What deserves a careful look: a decision you took, a risk, a migration, something left open.
+
+## Follow-ups
+- **<a few words naming it>**: what is left to do, where (paths, names), and why it was not part of this project.
 \`\`\`
 
 - Pictures: when the change is something people look at, start it and capture the result with \`yard-shot\` into \`${SCREENSHOTS_DIR}/\` (a before and an after when it changed a page that existed), look at each picture, and embed it with its path relative to the task directory. Leave the section out when there is nothing to show; never embed a picture you did not look at.
+- Follow-ups: work you found and left out on purpose (a decision to take, a case not handled, a next step), one bullet each, under \`## Follow-ups\` only, never just mentioned in another section. The project's page lists each with a button to start it as a new project or to continue it on this branch, and that button sends you the bullet as it is: make it complete enough to act on alone. Leave the section out when there is nothing left.
 - Only what is true now: what is committed in the worktrees and what your checks really said. A check that failed or was skipped is named as that. Leave out a section that would be empty.
 - Name a repository file as a link to it on GitHub, and a pull request, issue or commit by its URL, as in your replies.
 - Write it once, at the end, before your final reply. When a later turn changes code, update the report so it still describes the whole project, not only that turn.
