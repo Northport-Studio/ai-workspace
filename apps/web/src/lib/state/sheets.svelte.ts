@@ -148,41 +148,6 @@ export class SheetsState {
 		await unwrap(api.PATCH("/v1/sheets/{id}", { params: { path: { id } }, body: { position: to } })).finally(() => this.load());
 	}
 
-	/** Adds a board with one tab. Resolves to both. */
-	async createBoard(name: string): Promise<{ board: BoardDto; sheet: SheetDto }> {
-		const created = await unwrap(api.POST("/v1/workspaces/{ws}/boards", { params: { path: { ws: this.workspaceId } }, body: { name } }));
-		await this.load();
-		return created;
-	}
-
-	async renameBoard(id: string, name: string): Promise<void> {
-		await unwrap(api.PATCH("/v1/boards/{id}", { params: { path: { id } }, body: { name } }));
-		await this.load();
-	}
-
-	/** Sets a board's icon in the sidebar. Shown at once; the list read afterwards has what the server kept. */
-	async setBoardIcon(id: string, icon: NonNullable<BoardDto["icon"]>): Promise<void> {
-		this.boards = this.boards.map((board) => (board.id === id ? { ...board, icon } : board));
-		await unwrap(api.PATCH("/v1/boards/{id}", { params: { path: { id } }, body: { icon } })).finally(() => this.load());
-	}
-
-	/** Moves a board one place up (-1) or down (+1) in the sidebar. */
-	async moveBoard(id: string, by: -1 | 1): Promise<void> {
-		const at = this.boards.findIndex((board) => board.id === id);
-		const to = at + by;
-		if (at < 0 || to < 0 || to >= this.boards.length) return;
-		const next = [...this.boards];
-		next.splice(to, 0, next.splice(at, 1)[0]!);
-		this.boards = next;
-		await unwrap(api.PATCH("/v1/boards/{id}", { params: { path: { id } }, body: { position: to } })).finally(() => this.load());
-	}
-
-	/** Deletes a board with every tab of it. Never the first board. */
-	async removeBoard(id: string): Promise<void> {
-		await unwrap(api.DELETE("/v1/boards/{id}", { params: { path: { id } } }));
-		await this.load();
-	}
-
 	async remove(id: string): Promise<void> {
 		await unwrap(api.DELETE("/v1/sheets/{id}", { params: { path: { id } } }));
 		await this.load();

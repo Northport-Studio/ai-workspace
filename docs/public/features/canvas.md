@@ -5,7 +5,7 @@ description: Docs that gather what a piece of work needs, listed with prototypes
 section: How-to
 group: Plan on the board
 order: 1
-updated: 2026-10-16
+updated: 2026-10-19
 covers:
   - apps/web/src/lib/board/**
   - apps/web/src/lib/editor/page-views.svelte.ts
@@ -57,16 +57,17 @@ the lists of what the workspace holds, each folding on its own, with a **+**
 that starts the composer in its mode and a name that opens a page of its own:
 **Pinned**, **Docs** (**+** is **New doc**; archived docs wait under
 **Archived**), **Prototypes**, **Work** (the projects: "needs you" in the
-warning colour, a dot while one runs), **Investigate** (each
-[investigation](investigations.md), a dot while it runs), **Repositories** and
-**Canvases**. At the foot are **Repositories**, **People**, **Settings** and
+warning colour, a dot while one runs), **Repositories** and **Canvases**.
+These are the workspace's kinds of things, side by side: there is no board
+above them. An [investigation](investigations.md) is a doc named
+"Investigate: …", listed under **Docs**. At the foot are **Repositories**, **People**, **Settings** and
 the runner's state. **Customize sidebar** at the head of the lower places
 hides a list or a place and puts them in your order; hidden pages still open
 by their address. The button on the Home row (or `⌘B`/`Ctrl+B`) collapses the
 sidebar to its rail, and its right edge is dragged to make it wider. The keys
 `1` to `3` go to Home, Work and Monitors.
 
-The **Docs**, **Prototypes**, **Canvases** and **Investigate** pages show
+The **Docs**, **Prototypes** and **Canvases** pages show
 every item as a card with a search field and a **New …** button; a card has
 the same **⋯** menu as its sidebar row.
 
@@ -256,9 +257,8 @@ Write what you want, then pick what it starts:
 - **Ask** answers in a chat: on a board, in its chat column (the chat shown
   when it is on the open doc, else a new one); anywhere else, in your
   workspace chat. With something in the context it can go without words.
-- **Work** starts a project with what is in the context, made on the board
-  the target button names ("New project in Launch": the board you are on,
-  else the first; only boards you can edit are offered). **Create a spec
+- **Work** starts a project with what is in the context. There is nothing
+  to pick about where it goes: it is the workspace's. **Create a spec
   first** decides how it starts: off, the agent starts on the code right away
   ("Start work"); on, you get a plan to edit before any code is written
   ("Start with a spec"). See [projects and specs](projects-and-specs.md). On a
@@ -266,12 +266,15 @@ Write what you want, then pick what it starts:
   elsewhere you land on its page. A project started with a doc of its board in the context keeps
   that doc ([linked work](#linked-work)), and the doc's text goes with its
   instructions.
-- **Prototype** makes a [prototype](prototypes.md) on the target board.
+- **Prototype** makes a [prototype](prototypes.md), listed under
+  **Prototypes**. On a doc it is placed at the end of the doc; anywhere else
+  (Home, a canvas, the feedback inbox) you land on the Prototypes page with
+  it. It is never put on a canvas.
   **Specify** sets this run's Kind, Directions, Look and Also show (empty
   states, errors, loading, dialogs); the next run starts from "Nothing set"
   again.
-- **Investigate** asks a question on a tab of the target board: see
-  [investigations](investigations.md).
+- **Investigate** asks a question and opens its answer, a doc named
+  "Investigate: …": see [investigations](investigations.md).
 - **Refine**, offered on a prototype's page while a round is open, makes its
   next round from the comments ("Round 24 · 6 comments"), with your words as
   an overall comment.
