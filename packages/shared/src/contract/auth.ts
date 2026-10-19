@@ -89,7 +89,7 @@ export const UserResponse = z.object({ user: User }).meta({ id: "UserResponse" }
 
 const Width = z.number().int().min(0).max(4000);
 
-/** On a workspace board: every block of its boards and every repository, or only the pinned blocks. */
+/** In a workspace: every block of its docs and canvases and every repository, or only the pinned blocks. */
 export const DefaultWorkspaceContext = z.enum(["workspace", "pinned"]).meta({ id: "DefaultWorkspaceContext" });
 export type DefaultWorkspaceContext = z.infer<typeof DefaultWorkspaceContext>;
 /** In a project: the spec and everything linked to it, or only the pinned blocks and the spec. */
@@ -102,7 +102,6 @@ export const NavPin = z
 		kind: z.enum(["doc", "prototype", "project", "research", "block", "file", "repo"]),
 		id: z.string().min(1).max(200),
 		label: z.string().max(300),
-		boardId: z.string().max(200).nullable().optional(),
 		sheetId: z.string().max(200).nullable().optional(),
 		blockType: z.string().max(40).optional(),
 		/** A workspace file's path. */
@@ -130,8 +129,6 @@ export const RecentItem = z
 		/** The doc's, block's, project's or tab's id; a file's path. */
 		id: z.string().min(1).max(500),
 		workspace: z.string().min(1).max(64),
-		/** The board a doc or prototype is on. */
-		board: z.string().max(64).optional(),
 		title: z.string().max(200),
 		/** When it was last opened. */
 		at: z.string().max(40),

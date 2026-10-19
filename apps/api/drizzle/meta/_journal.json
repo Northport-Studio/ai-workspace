@@ -617,6 +617,13 @@
       "when": 1792198146611,
       "tag": "0087_lonely_oracle",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1792415981899,
+      "tag": "0088_remove_boards",
+      "breakpoints": true
     }
   ]
 }

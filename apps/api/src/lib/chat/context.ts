@@ -45,7 +45,7 @@ export interface ResolvedMirror {
 /**
  * The pinned blocks of one tab other than the one a message was sent from (or a project is made on), read from that
  * tab's own document by the caller, and only when the person asking may open it. Pins count workspace-wide: a block
- * pinned on any board is context whatever board is open.
+ * pinned in any document is context wherever the person is.
  */
 export interface PinnedElsewhere {
 	/** The tab: null is the workspace canvas. */
@@ -114,7 +114,7 @@ export type DefaultContext = "all" | "pinned";
 
 /**
  * What the sender's account says a request without a selection reads (`Preferences.context`), in a project or on a
- * workspace board. Not set: everything linked in a project and only the pinned blocks on a board, as before the setting.
+ * workspace. Not set: everything linked in a project and only the pinned blocks in a workspace, as before the setting.
  */
 export function defaultContext(prefs: Preferences["context"] | undefined, project: boolean): DefaultContext {
 	if (project) return prefs?.project === "pinned" ? "pinned" : "all";
@@ -193,9 +193,9 @@ export interface DocsContext {
 }
 
 /**
- * Reads docs of a board from its document: the title as a heading and the page as Markdown (`docs/<slug>.md` under
+ * Reads docs from the document that keeps them: the title as a heading and the page as Markdown (`docs/<slug>.md` under
  * `prefix`, where the runner writes it), or only the parts under `sections` when it is not given whole. A doc that is
- * not on the board gives nothing.
+ * not there gives nothing.
  */
 export function docContext(doc: Y.Doc, wanted: readonly ChatContextDoc[], prefix = ""): DocsContext {
 	const out: DocsContext = { refs: [], notes: [], blockIds: [] };
@@ -416,7 +416,7 @@ export function buildContext(doc: Y.Doc, picked: string[], repoPath: (slug: stri
 				break;
 			}
 			case "spec": {
-				// A spec on a board: its text, and the blocks it is about. Once it has a project, the spec lives there.
+				// A spec in the workspace: its text, and the blocks it is about. Once it has a project, the spec lives there.
 				const path = `${prefix}${noteFilePath(block)}`;
 				const about = aboutOf(id).map((other) => `[block ${other}]`);
 				const where = block.slug ? `its project is ~/${block.slug}/ (the spec is spec.md there; ${path} is the draft it started from)` : `${path} (a draft: no project yet)`;

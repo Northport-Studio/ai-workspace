@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { canvasBoard, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -555,18 +555,15 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/comments/{id}": { policy: "ws.view", skipAllowed: true },
 	"GET /v1/workspaces/{ws}/sheets": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/sheets": { policy: "ws.edit", body: { name: "Dev" } },
-	// The sample board is open to the whole workspace: renaming it or a tab takes edit rights; its access and members, and deleting, take an owner (or the creator).
+	// The sample canvas is open to the whole workspace: renaming it takes edit rights; its access and members, and deleting, take an owner (or the creator).
 	"PATCH /v1/sheets/{id}": { policy: "ws.edit", body: { name: "Dev" } },
 	"DELETE /v1/sheets/{id}": { policy: "ws.own" },
-	"POST /v1/workspaces/{ws}/boards": { policy: "ws.edit", body: { name: "Stats" } },
-	"PATCH /v1/boards/{id}": { policy: "ws.edit", body: { name: "Stats" } },
-	"DELETE /v1/boards/{id}": { policy: "ws.own" },
-	"GET /v1/workspaces/{ws}/board-items": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/library": { policy: "ws.view" },
 	"GET /v1/sheets/{id}/members": { policy: "ws.view" },
 	"PUT /v1/sheets/{id}/access": { policy: "ws.own", body: { access: "workspace" } },
 	"PUT /v1/sheets/{id}/members/{user}": { policy: "ws.own", body: { role: "viewer" } },
 	"DELETE /v1/sheets/{id}/members/{user}": { policy: "ws.own" },
-	"POST /v1/workspaces/{ws}/boards/{board}/migrate-docs": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/migrate-docs": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/docs/name-suggestions": { policy: "ws.edit", body: { text: "Which editor do we pick for the docs: a comparison of three." } },
 	"GET /v1/workspaces/{ws}/conflicts": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/conflicts/{id}": { policy: "ws.view" },
@@ -712,7 +709,7 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/orgs/{org}/runners/{id}/hosting/domains/{domain}": { policy: "org.admin" },
 	"POST /v1/admin/runners/{id}/hosting/domains": { policy: "instance.admin", body: { domain: "more.official.example.net" } },
 	"DELETE /v1/admin/runners/{id}/hosting/domains/{domain}": { policy: "instance.admin" },
-	// Investigations: a question, its board tab and the chat bound to it.
+	// Investigations: a question, its doc and the chat bound to it.
 	"POST /v1/workspaces/{ws}/investigations": { policy: "ws.edit", body: { question: "Why are thumbnails regenerated on every deploy?" } },
 	"GET /v1/workspaces/{ws}/investigations": { policy: "ws.view" },
 	"POST /v1/investigations/{id}/continue": { policy: "ws.edit", body: { as: "work", suggestion: "Cache the thumbnails" } },
@@ -772,8 +769,7 @@ beforeAll(async () => {
 	const key = (await (await people.member.post("/v1/me/api-keys", { name: "laptop", scopes: ["read"] })).json()) as { key: { id: string } };
 	const [thread] = await db.insert(commentThread).values({ workspaceId: ws!.id, anchor: { kind: "block", blockId: "blk_note" }, createdBy: owner.id }).returning();
 	const [note] = await db.insert(comment).values({ threadId: thread!.id, userId: owner.id, body: "First" }).returning();
-	const [board] = await db.insert(canvasBoard).values({ workspaceId: ws!.id, name: "Creative", position: 1, createdBy: owner.id }).returning();
-	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws!.id, boardId: board!.id, name: "Creative", createdBy: owner.id }).returning();
+	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws!.id, name: "Creative", createdBy: owner.id }).returning();
 	const [menv] = await db.insert(monitorEnvironment).values({ orgId: org.id, workspaceId: ws!.id, name: "production", isDefault: true }).returning();
 	await db.insert(monitorEnvVar).values({ environmentId: menv!.id, name: "HOST", value: "https://api.northport.dev" });
 	const [flw] = await db.insert(flow).values({ orgId: org.id, workspaceId: ws!.id, name: "API health", steps: [FlowStep.parse({ id: "s1", name: "Health", method: "GET", url: "https://api.northport.dev/health" })], webhookToken: "hook-token-0000000000000000", alerts: DEFAULT_ALERT_SETTINGS, alertState: EMPTY_ALERT_STATE }).returning();
@@ -827,8 +823,6 @@ beforeAll(async () => {
 		"id@comment-threads": thread!.id,
 		"id@comments": note!.id,
 		"id@sheets": sheet!.id,
-		"id@boards": board!.id,
-		"board@boards": board!.id,
 		"id@environments": menv!.id,
 		"name@vars": "HOST",
 		"id@flows": flw!.id,
@@ -869,7 +863,7 @@ beforeAll(async () => {
 		"id@status-subscribers": ssub!.id,
 		"id@incident-drafts": idrf!.id,
 	});
-	ids["id@investigations"] = (await t.deps.db.insert(canvasSheet).values({ workspaceId: ids.ws!, boardId: ids["id@boards"]!, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" }).returning())[0]!.id;
+	ids["id@investigations"] = (await t.deps.db.insert(canvasSheet).values({ workspaceId: ids.ws!, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" }).returning())[0]!.id;
 });
 afterAll(() => t.close());
 

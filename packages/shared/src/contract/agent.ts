@@ -210,7 +210,7 @@ export const ChatAction = z.discriminatedUnion("kind", [
 	}),
 	/**
 	 * A monitor the agent proposes (docs/monitors.md): a flow, a cron monitor or an environment, shown as a card the
-	 * person confirms; nothing exists until they do, and what then exists is a draft on the board tab the chat is on
+	 * person confirms; nothing exists until they do, and what then exists is a draft in the document the chat is on
 	 * (in a project's chat: a draft of the project), turned on by a person. An environment carries plain values only:
 	 * secrets are named in `secrets`, made without a value, and the person fills them in.
 	 */
@@ -302,8 +302,8 @@ export const FeedbackBody = z
 	})
 	.meta({ id: "FeedbackBody" });
 /**
- * Something made from a feedback entry in its workspace: a project, or a prototype block on a board. `removed`: the
- * project was deleted, or the tab the prototype was on is gone.
+ * Something made from a feedback entry in its workspace: a project, or a prototype block in its library. `removed`:
+ * the project was deleted, or the document the prototype was in is gone.
  */
 export const FeedbackLink = z
 	.object({
@@ -313,9 +313,8 @@ export const FeedbackLink = z
 		title: z.string(),
 		/** A project's slug, for its address. */
 		slug: z.string().nullable(),
-		/** A prototype's tab (null: the first tab) and the board it is on. */
+		/** The document a prototype is in (null: the workspace's own). */
 		sheetId: z.string().nullable(),
-		board: z.string().nullable(),
 		by: z.object({ id: z.string(), name: z.string() }).nullable(),
 		at: z.string(),
 		removed: z.boolean(),
@@ -356,17 +355,17 @@ export type ChatMonitorCreated = z.infer<typeof ChatMonitorCreated>;
 
 /**
  * Confirming a monitor card, as the person edited it (the name, and for a flow its schedule). The monitor is made as
- * a draft with its block on the board tab the chat is on (`sheetId`; null or left out: the first tab), or, in a
+ * a draft with its block in the document the chat is on (`sheetId`: a canvas; null or left out: the workspace's own), or, in a
  * project's chat, as a draft of that project. `active` is no longer used: a draft is turned on from its block.
  */
 export const ConfirmMonitorProposalBody = z
 	.object({ name: z.string().trim().min(1).max(200).optional(), schedule: z.string().max(100).nullable().optional(), active: z.boolean().optional(), sheetId: z.string().nullable().optional() })
 	.meta({ id: "ConfirmMonitorProposalBody" });
 
-/** `sheetId`: set when the block is on another tab than the one the message was sent from (null: the first tab). */
+/** `sheetId`: set when the block is in another document than the one the message was sent from (null: the workspace's own). */
 export const ChatContextRef = z.object({ id: z.string(), type: z.string(), title: z.string(), sheetId: z.string().nullable().optional() });
 
-/** A block of a board, named with the tab it is on. `sheetId` null: the first tab (the workspace canvas itself). */
+/** A block, named with the document it is in: a canvas, or (`sheetId` null) the workspace's own, which holds its docs' library. */
 export const BlockRef = z.object({ sheetId: z.string().max(40).nullable(), blockId: z.string().min(1).max(200) }).meta({ id: "BlockRef" });
 export type BlockRef = z.infer<typeof BlockRef>;
 export type ChatContextRef = z.infer<typeof ChatContextRef>;
@@ -451,7 +450,7 @@ export type ChatFromChat = z.infer<typeof ChatFromChat>;
 export const ChatProjectRef = z.object({ containerId: z.string(), slug: z.string(), title: z.string(), href: z.string() }).meta({ id: "ChatProjectRef" });
 export type ChatProjectRef = z.infer<typeof ChatProjectRef>;
 
-/** What a turn on a board filed (`yard-canvas file`): each block with its title and the folder it went to, and the doc the chat is on. */
+/** What a turn filed into the workspace's library (`yard-canvas file`): each block with its title and the folder it went to, and the doc the chat is on. */
 export const ChatFiledAction = z
 	.object({
 		kind: z.literal("filed"),
@@ -589,9 +588,7 @@ const ChatBlockRef = {
 	/** Also set, with `blockId` null, on an investigation's chat: the investigation's tab. */
 	sheetId: z.string().nullable(),
 	blockTitle: z.string().nullable(),
-	/** The board the chat belongs to (a chat from before boards kept chats: its tab's board, else the first board). Null in a project. */
-	boardId: z.string().nullable(),
-	/** The doc of that board it was started from (its composer); null: on the board, no doc. */
+	/** The doc it was started from (its composer); null: no doc. */
 	docId: z.string().nullable(),
 	/** What the chat is about: it reads that item only. `workspace` chats are context aware wherever the person is. */
 	scope: ChatScopeKind,
@@ -669,7 +666,7 @@ export const Chat = z
 	.meta({ id: "Chat" });
 export type Chat = z.infer<typeof Chat>;
 
-/** A doc of the board given as context: the whole of it, or only the parts under these headings (each up to the next heading of its level or higher). */
+/** A doc given as context: the whole of it, or only the parts under these headings (each up to the next heading of its level or higher). */
 export const ChatContextDoc = z
 	.object({
 		docId: z.string().regex(/^doc_[0-9a-z]{6,40}$/),
@@ -680,7 +677,7 @@ export const ChatContextDoc = z
 	.meta({ id: "ChatContextDoc" });
 export type ChatContextDoc = z.infer<typeof ChatContextDoc>;
 
-/** A canvas (a `canvas` sheet of the board) given as context: the whole of it, never single blocks. */
+/** A canvas (a `canvas` sheet) given as context: the whole of it, never single blocks. */
 export const ChatContextCanvas = z.object({ sheetId: z.string().max(40) }).meta({ id: "ChatContextCanvas" });
 export type ChatContextCanvas = z.infer<typeof ChatContextCanvas>;
 
@@ -698,9 +695,12 @@ export type PrototypePrefs = z.infer<typeof PrototypePrefs>;
 /** A doc id, as `ChatContextDoc.docId`. */
 const DocRefId = z.string().regex(/^doc_[0-9a-z]{6,40}$/);
 
-/** `POST /v1/workspaces/{ws}/chats`: a new chat, stored with the board and doc it was started from (a doc's composer). */
+/**
+ * `POST /v1/workspaces/{ws}/chats`: a new chat, stored with the doc it was started from (a doc's composer). `sheetId`:
+ * the document that doc is kept in when it is not the workspace's own (a restricted one): the chat is as restricted.
+ */
 export const CreateChatBody = z
-	.object({ boardId: z.string().max(40).optional(), docId: DocRefId.optional(), title: z.string().trim().max(200).optional(), canvasId: z.string().max(40).optional() })
+	.object({ docId: DocRefId.optional(), sheetId: z.string().max(40).optional(), title: z.string().trim().max(200).optional(), canvasId: z.string().max(40).optional() })
 	.meta({ id: "CreateChatBody" });
 export type CreateChatBody = z.infer<typeof CreateChatBody>;
 
@@ -769,10 +769,9 @@ export const SendChatBody = z
 			.optional(),
 		/** Where the person is as they send this message (page, item, canvas tab). Told to the agent each time; never stored as the chat's home. */
 		location: ChatPlace.optional(),
-		/** The board and doc the message was written in: a chat with no doc yet is stored with them (the first message wins). */
-		boardId: z.string().max(40).optional(),
+		/** The doc the message was written in: a chat with no doc yet is stored with it (the first message wins), in the document `sheetId` names when that holds docs. */
 		docId: DocRefId.optional(),
-		/** Docs of the board given as context: their Markdown, and the blocks they place. Ignored in a project. */
+		/** Docs given as context: their Markdown, and the blocks they place. Ignored in a project. */
 		contextDocs: z.array(ChatContextDoc).max(20).optional(),
 		/** Canvases of the workspace given as context, each whole (its notes as text, its images and files as paths). Ignored in a project; one the sender may not open gives nothing. */
 		contextCanvases: z.array(ChatContextCanvas).max(10).optional(),
@@ -1065,8 +1064,6 @@ export const ProjectLink = z
 		id: z.string().trim().min(1).max(500),
 		/** What it was called when linked, for when the item is not at hand. */
 		label: z.string().trim().max(200).optional(),
-		/** The board a doc, prototype or research lives on. */
-		boardId: z.string().max(40).optional(),
 	})
 	.meta({ id: "ProjectLink" });
 export type ProjectLink = z.infer<typeof ProjectLink>;
@@ -1120,9 +1117,9 @@ export const Container = z
 		chatLogBlockId: z.string().nullable(),
 		/** The spec block it was made from ("Write spec"), on the tab `sourceSheetId`; null for one made any other way. */
 		specBlockId: z.string().nullable().default(null),
-		/** The tab (sheet) it was made on; null for the first tab of the first board. */
+		/** The canvas it was made on; null for the workspace's own document. */
 		sourceSheetId: z.string().nullable().default(null),
-		/** The board doc it was started from (the work composer with that doc in its context), on the board of `sourceSheetId`; null otherwise. */
+		/** The doc it was started from (the work composer with that doc in its context); null otherwise. */
 		sourceDocId: z.string().nullable().default(null),
 		/** The docs, prototypes, files, projects and research it was linked to when started, beside `sourceDocId`. */
 		linkedItems: z.array(ProjectLink).default([]),
@@ -1165,9 +1162,9 @@ export const CreateContainerBody = z
 		sheetId: z.string().max(40).nullable().optional(),
 		/** Context blocks of any tab, beside `blockIds`: those on `sheetId` are linked like `blockIds`, the others from their own tab (one the creator may open). */
 		blocks: z.array(BlockRef).max(100).optional(),
-		/** The doc of the board of `sheetId` the work was started from: the project keeps it (`sourceDocId`), and the doc shows the project as linked work. A doc of another board is refused. */
+		/** The doc the work was started from: the project keeps it (`sourceDocId`), and the doc shows the project as linked work. */
 		docId: z.string().regex(/^doc_[0-9a-z]{6,40}$/).optional(),
-		/** Everything the work was started with in its context: docs, prototypes, files, other projects and research. The project keeps them and shows them, and each shows the project as linked work. No board is needed. */
+		/** Everything the work was started with in its context: docs, prototypes, files, other projects and research. The project keeps them and shows them, and each shows the project as linked work. */
 		linkedItems: z.array(ProjectLink).max(100).optional(),
 		/** Pinned blocks the person took out of the request (the chips they removed): linked like every pin, and left out of the project's context from its first turn (its page shows them as left out). */
 		excludedPins: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).max(200).optional(),

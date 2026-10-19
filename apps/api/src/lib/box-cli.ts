@@ -13,8 +13,8 @@ import { repoState } from "./repos.ts";
 import { progressLines } from "./test-runs.ts";
 import { configsChanged, saveConfig } from "./apps/configs.ts";
 import { layerOf, layerRows, mergeLayers } from "./apps/resolve.ts";
-import { boardAccess, workspaceAccess } from "./workspace-scope.ts";
-import { canvasPlace, ensureBoards } from "./sheets.ts";
+import { workspaceAccess } from "./workspace-scope.ts";
+import { canvasPlace } from "./sheets.ts";
 import { createCanvas, placeCanvas } from "./canvases.ts";
 import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
@@ -342,29 +342,19 @@ export class BoxCli {
 				return { project: target.slug, title: target.title, blockId: block.id, file: noteFilePath(block), url: webUrl(await containers.href(target)) };
 			}
 			case "canvases.create": {
-				if (params.container) throw new RequestError(400, "workspace_box_only", "Canvases are made on a board, from the workspace's agent; a project keeps its own canvas.");
+				if (params.container) throw new RequestError(400, "workspace_box_only", "Canvases are made in the workspace, from the workspace's agent; a project keeps its own canvas.");
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot create a canvas.");
 				if (!ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline.");
 				const capKey = `box-canvas:${claims.ref}`;
 				await this.deps.limiter.check(capKey, { max: CANVASES_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
 					throw new RequestError(429, "canvas_limit", `This ${claims.kind} has created ${CANVASES_PER_TURN} canvases already; put more on the ones you made.`);
 				});
-				// The board: the one asked for, else the one of the chat this turn runs in (its doc's or its tab's), else the first.
-				const boards = await ensureBoards(db, ws.id);
-				const turnChatId = claims.kind === "turn" ? this.deps.chats.chatOfTurn(claims.ref) : null;
-				const turnChat = turnChatId ? await this.deps.chats.byId(turnChatId) : null;
-				const [chatSheet] = turnChat?.sheetId ? await db.select({ boardId: canvasSheet.boardId }).from(canvasSheet).where(eq(canvasSheet.id, turnChat.sheetId)) : [];
-				const wanted = request.boardId ?? turnChat?.boardId ?? chatSheet?.boardId ?? null;
-				const board = wanted ? boards.find((b) => b.id === wanted) : boards.find((b) => b.first);
-				const standing = board ? await boardAccess(db, claims.userId, board.id) : null;
-				if (!board || !standing) throw new RequestError(404, "board_not_found", "There is no such board you may open.");
-				if (!canEditWorkspace(standing.boardRole)) throw new RequestError(403, "forbidden", `You have view-only access to the board ${board.name}.`);
-				const made = await createCanvas(this.deps, ws.id, ws.runnerId, board, request.title, claims.userId);
+				const made = await createCanvas(this.deps, ws.id, ws.runnerId, request.title, claims.userId);
 				await this.deps.limiter.record(capKey);
-				const placed = request.doc ? await placeCanvas(this.deps, ws.id, ws.runnerId, board, { id: made.id, title: made.name }, request.doc, request.after) : null;
+				const placed = request.doc ? await placeCanvas(this.deps, ws.id, ws.runnerId, { id: made.id, title: made.name }, request.doc, request.after) : null;
 				const [owner] = await db.select({ slug: org.slug }).from(org).where(eq(org.id, ws.orgId));
-				console.log(JSON.stringify({ tag: "box_canvas_created", sheetId: made.id, boardId: board.id, docId: placed?.id ?? null, by: claims.kind }));
-				return { canvas: made.id, title: made.name, board: board.name, dir: `~/workspace/sheets/${made.id}`, url: webUrl(`/${owner?.slug ?? ""}/w/${ws.slug}?sheet=${made.id}`), doc: placed ? { id: placed.id, title: placed.title || "Untitled" } : null };
+				console.log(JSON.stringify({ tag: "box_canvas_created", sheetId: made.id, docId: placed?.id ?? null, by: claims.kind }));
+				return { canvas: made.id, title: made.name, dir: `~/workspace/sheets/${made.id}`, url: webUrl(`/${owner?.slug ?? ""}/w/${ws.slug}?sheet=${made.id}`), doc: placed ? { id: placed.id, title: placed.title || "Untitled" } : null };
 			}
 			case "worktrees.list": {
 				const dto = await containers.toDto(await projectOf(request.project));

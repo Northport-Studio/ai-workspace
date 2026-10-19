@@ -17,7 +17,7 @@ export class Monitors {
 	readonly insights: Insights;
 	/** The repository files monitors were written from ("Linked files"). */
 	readonly sources: MonitorSources;
-	/** Drafts on boards and in projects: what each needs, turning them on, and the workspace merge. */
+	/** Drafts in the workspace's documents and in projects: what each needs, turning them on, and the workspace merge. */
 	readonly drafts: MonitorDrafts;
 
 	constructor(private readonly deps: AppDeps) {

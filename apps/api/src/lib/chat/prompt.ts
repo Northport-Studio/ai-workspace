@@ -455,11 +455,11 @@ const listed = (items: string[]) => (items.length < 2 ? items.join("") : `${item
 
 /**
  * What the chat shows for "Draft monitors": one plain sentence under the person's name, saying what was asked for and
- * where it goes ("on Dev, tab Monitors"), and their optional line. The instructions are not part of it: they reach the
+ * where it goes ("in the canvas Monitors"), and their optional line. The instructions are not part of it: they reach the
  * agent with the turn's prompt (`draftMonitorsInstructions`).
  */
 export function draftMonitorsMessage(input: Pick<DraftMonitorsInput, "repos" | "kinds" | "note"> & { where: string }): string {
-	const sentence = `Draft monitors for ${listed([...new Set(input.repos)])}: ${listed(draftKinds(input.kinds).map((kind) => DRAFT_NOUNS[kind]))}, on ${input.where}.`;
+	const sentence = `Draft monitors for ${listed([...new Set(input.repos)])}: ${listed(draftKinds(input.kinds).map((kind) => DRAFT_NOUNS[kind]))}, in ${input.where}.`;
 	const note = input.note?.trim();
 	return note ? `${sentence}\n\n${note}` : sentence;
 }

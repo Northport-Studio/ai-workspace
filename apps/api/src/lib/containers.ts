@@ -1,7 +1,7 @@
 import { containerBranch, criterionKey, isValidContainerSlug, progressFinished, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { listAttachments } from "./container-attachments.ts";
-import { boardOfTab, pinnedElsewhere, resolveMirrors, sheetPlace } from "./sheets.ts";
-import { addBlock, Block, boardHasDocs, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
+import { docHome, pinnedElsewhere, resolveMirrors, sheetPlace } from "./sheets.ts";
+import { addBlock, Block, keepsDocs, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerArchive, ContainerOutputs, ContainerReport, ContainerStatus, ContainerStatusEvent, FileConflict, MergeOutputsResult, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, sameMarkdown, titleFromMarkdown } from "@yard/shared/doc";
@@ -438,17 +438,15 @@ export class Containers {
 		const resolved = await resolveMirrors(db, rooms, runnerId, creator.id, ws.id, mirrors);
 		for (const source of resolved.values()) for (const b of [source.block, ...source.members.map((m) => m.block)]) if (b.type === "repo" || b.type === "code") repoIds.add(b.repoId);
 		const sources = [...new Set(mirrors.filter((m) => resolved.has(m.id)).map((m) => m.source.doc))];
-		// What is pinned on the other tabs of this board the creator may open goes into the project too, linked from its own
-		// tab once the project is set up (`provision`). Other boards are kept apart. A block already linked through a mirror here is not linked twice.
+		// What is pinned in the other documents of docs the creator may open goes into the project too, linked from its own
+		// document once the project is set up (`provision`). A block already linked through a mirror here is not linked twice.
 		const mirrored = new Set([...resolved.values()].map((source) => source.block.id));
-		const board = await boardOfTab(db, creator.id, ws.id, place.sheetId);
-		// The doc it was started from is one of this board's: its docs are kept in the board's first tab.
+		// The doc it was started from is one of the workspace's, in a document the creator may open.
 		if (body.docId) {
-			const home = board?.tabs[0];
-			const known = home ? await rooms.read(home.docId, runnerId, (doc) => !!getDoc(doc, body.docId!)) : false;
-			if (!known) throw new RequestError(404, "doc_not_found", "That doc is not on this board.");
+			const home = await docHome(db, rooms, runnerId, ws.id, body.docId);
+			if (!home || !(await sheetPlace(db, creator.id, ws.id, home.sheetId))) throw new RequestError(404, "doc_not_found", "That doc is not in this workspace.");
 		}
-		const pinned = (await pinnedElsewhere(db, rooms, runnerId, creator.id, ws.id, place.docId, board)).map((tab) => ({ sheet: tab.sheetId, pins: tab.pins.filter((pin) => !mirrored.has(pin.block.id) && pin.block.type !== "spec") })).filter((tab) => tab.pins.length > 0);
+		const pinned = (await pinnedElsewhere(db, rooms, runnerId, creator.id, ws.id, place.docId)).map((tab) => ({ sheet: tab.sheetId, pins: tab.pins.filter((pin) => !mirrored.has(pin.block.id) && pin.block.type !== "spec") })).filter((tab) => tab.pins.length > 0);
 		for (const tab of pinned) {
 			for (const pin of tab.pins) {
 				for (const b of [pin.block, ...pin.members.map((m) => m.block)]) if (b.type === "repo" || b.type === "code") repoIds.add(b.repoId);
@@ -2079,11 +2077,12 @@ export class Containers {
 	}
 
 	/**
-	 * Puts a report block on the board the project came from (`sourceSheetId`) and on the project's own canvas. The
-	 * block holds only the project: it reads the report from the API, so a later report shows in the same block.
-	 * Once per document: a board that already has one for this project keeps it. On the board it goes beside the
-	 * project's block (its spec block, its chat log) or a block it was made from, or on a board with docs in the first doc that places the spec
-	 * block or a block it links; a board with neither gets none (a block dropped in an empty spot would only pile up).
+	 * Puts a report block in the document the project came from (`sourceSheetId`: a canvas, or the workspace's own) and
+	 * on the project's own canvas. The block holds only the project: it reads the report from the API, so a later report
+	 * shows in the same block. Once per document: one that already has one for this project keeps it. There it goes
+	 * beside the project's block (its spec block, its chat log) or a block it was made from, or, in a document with
+	 * docs, in the first doc that places the spec block or a block it links; a document with neither gets none (a block
+	 * dropped in an empty spot would only pile up).
 	 */
 	async placeReport(row: ContainerRow): Promise<string[]> {
 		const { rooms } = this.deps;
@@ -2091,13 +2090,13 @@ export class Containers {
 		const runnerId = this.runnerOf(ws);
 		const W = DEFAULT_WIDTH.report;
 		const H = DEFAULT_HEIGHT.report ?? 560;
-		/** `beside`: the block it goes next to; `board`: on a board, where a report with no place there is left out. */
-		const place = (doc: Y.Doc, beside: Block | undefined, board: boolean): string | null => {
+		/** `beside`: the block it goes next to; `source`: in the document it came from, where a report with no place there is left out. */
+		const place = (doc: Y.Doc, beside: Block | undefined, source: boolean): string | null => {
 			const blocks = readBlocks(doc);
 			if (blocks.some((b) => b.type === "report" && b.containerId === row.id)) return null;
 			const near = [row.specBlockId, ...row.links].filter((b): b is string => !!b);
-			const target = boardHasDocs(doc) ? readDocs(doc).find((meta) => pageBlockIds(pageFragment(doc, meta.id)).some((b) => near.includes(b))) : undefined;
-			if (board && !beside && !target) return null;
+			const target = keepsDocs(doc) ? readDocs(doc).find((meta) => pageBlockIds(pageFragment(doc, meta.id)).some((b) => near.includes(b))) : undefined;
+			if (source && !beside && !target) return null;
 			const spot = beside ? { x: beside.x + beside.w + 24, y: beside.y } : null;
 			const free = spot && !blocks.some((b) => !b.parent && b.x < spot.x + W && b.x + b.w > spot.x && b.y < spot.y + H && b.y + (b.h ?? 120) > spot.y);
 			const at = spot && free ? spot : emptySpot(blocks, W, H);
@@ -2106,13 +2105,13 @@ export class Containers {
 			return id;
 		};
 		const added: string[] = [];
-		const board = await rooms.edit(docIds.sheet(ws.id, row.sourceSheetId), runnerId, (doc) => {
+		const from = await rooms.edit(docIds.sheet(ws.id, row.sourceSheetId), runnerId, (doc) => {
 			const blocks = readBlocks(doc);
 			// Beside the project's own block, else a block it was made from.
 			const beside = blocks.find((b) => (row.blockId && b.id === row.blockId) || (row.specBlockId && b.id === row.specBlockId) || (b.type === "chatlog" && b.containerId === row.id)) ?? blocks.find((b) => !b.parent && row.links.includes(b.id));
 			return place(doc, beside, true);
 		});
-		if (board) added.push(board);
+		if (from) added.push(from);
 		const own = await rooms.edit(docIds.container(ws.id, row.slug), runnerId, (doc) => place(doc, undefined, false));
 		if (own) added.push(own);
 		return added;
@@ -2166,8 +2165,8 @@ export class Containers {
 
 	/**
 	 * "Merge into the workspace": the project's ready monitors (or the ready ones among `ids`) are turned on, leave
-	 * the project and get a block on a board tab: `sheetId` when given, else the tab the project was made from, else
-	 * the first tab of the first board. The ones that still need values stay in the project.
+	 * the project and get a block in a document of the workspace: `sheetId` when given, else the one the project was
+	 * made from, else the workspace's own. The ones that still need values stay in the project.
 	 */
 	mergeOutputs(row: ContainerRow, userId: string, input: { ids?: string[]; sheetId?: string | null }): Promise<MergeOutputsResult> {
 		return this.deps.monitors.drafts.merge(row, userId, input);

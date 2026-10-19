@@ -132,12 +132,12 @@ export const container = pgTable(
 		resourcesWarned: text("resources_warned"),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec edit starts it as creating would have. */
 		unstarted: boolean("unstarted").notNull().default(false),
-		/** The board tab it was made from (null: the first tab, the workspace canvas): where its merged monitors' blocks go unless another is picked. */
+		/** The canvas it was made from (null: the workspace's own document): where its merged monitors' blocks go unless another is picked. */
 		sourceSheetId: text("source_sheet_id"),
-		/** The board doc it was started from, on the board of `sourceSheetId`: the doc lists it as linked work. Null otherwise. */
+		/** The doc it was started from: the doc lists it as linked work. Null otherwise. */
 		sourceDocId: text("source_doc_id"),
 		/** What it was linked to when started: docs, prototypes, files, other projects, research (`ProjectLink`). */
-		linkedItems: jsonb("linked_items").$type<{ kind: "doc" | "prototype" | "file" | "project" | "research"; id: string; label?: string; boardId?: string }[]>().notNull().default([]),
+		linkedItems: jsonb("linked_items").$type<{ kind: "doc" | "prototype" | "file" | "project" | "research"; id: string; label?: string }[]>().notNull().default([]),
 		/** When an AI name (title and branch) was asked for, whatever came of it: it is asked once. */
 		namedAt: ts("named_at"),
 		/** Closed: its directory is in the workspace's archive and it can be reopened. */
@@ -340,17 +340,15 @@ export const chat = pgTable(
 		blockId: text("block_id"),
 		sheetId: text("sheet_id").references(() => canvasSheet.id, { onDelete: "cascade" }),
 		blockTitle: text("block_title"),
-		/**
-		 * The board the chat belongs to, and the doc of it the chat was started from (its composer); null `docId`: on the
-		 * board, no doc. Null `boardId` on chats from before chats kept it: read as their tab's board, else the first board.
-		 */
-		boardId: text("board_id"),
+		/** The doc the chat was started from (its composer); null: no doc. */
 		docId: text("doc_id"),
 		/**
-		 * What the chat is about, set when it is made for one canvas (`canvas`, with `sheetId` the canvas). Null: read from
-		 * the columns above (`chatScopeOf`): a project's, a block's, an investigation's, a doc's, else the workspace's.
+		 * What the chat is about, set when it is made for one canvas (`canvas`, with `sheetId` the canvas), or for a doc kept
+		 * in a document of its own (`doc`, with `sheetId` that document's sheet, a restricted one: the chat is as restricted).
+		 * Null: read from the columns above (`chatScopeOf`): a project's, a block's, an investigation's, a doc's, else the
+		 * workspace's.
 		 */
-		scope: text("scope", { enum: ["canvas"] }),
+		scope: text("scope", { enum: ["canvas", "doc"] }),
 		/** `terminal`: the agent runs as its own CLI in a terminal session (`turnId` is that session's). */
 		status: text("status", { enum: ["idle", "running", "awaiting_input", "error", "background", "terminal"] }).notNull().default("idle"),
 		/** The turn running in this chat, while one runs: after an API restart it is carried on from here. */
@@ -373,7 +371,7 @@ export const chat = pgTable(
 	},
 	(t) => [
 		index("chat_scope_idx").on(t.workspaceId, t.containerId, t.userId),
-		index("chat_doc_idx").on(t.workspaceId, t.boardId, t.docId),
+		index("chat_doc_idx").on(t.workspaceId, t.docId),
 		// One open chat per block of a tab.
 		uniqueIndex("chat_block_idx").on(t.workspaceId, sql`coalesce(${t.sheetId}, '')`, t.blockId).where(sql`${t.blockId} is not null and ${t.closedAt} is null`),
 	],
@@ -473,7 +471,7 @@ export interface ChatMessageMeta {
 	/** Canvases given whole as context: a retry gives them again. */
 	contextCanvases?: ChatContextCanvas[];
 	prototypePrefs?: PrototypePrefs;
-	/** Agent messages of a turn on a board: what it filed into the board's folders. */
+	/** Agent messages of a turn in the workspace's docs: what it filed into the library's folders. */
 	filed?: ChatFiledAction;
 }
 
@@ -534,14 +532,14 @@ export const chatQueue = pgTable(
 		location: jsonb("location").$type<ChatPlace>(),
 		/** Sent from the "Draft monitors" dialog: what it chose. The turn's prompt carries the instructions for it; `text` is the one sentence the chat shows. */
 		draftMonitors: jsonb("draft_monitors").$type<DraftMonitorsChoice>(),
-		/** Monitors named as context without a board block ("Ask the agent to check"): their own ids. */
+		/** Monitors named as context without a block ("Ask the agent to check"): their own ids. */
 		monitorIds: jsonb("monitor_ids").$type<string[]>().notNull().default([]),
 		/** Stats given as context (Insights): their card ids, or every stat the sender may open (`allStats`). */
 		statIds: jsonb("stat_ids").$type<string[]>().notNull().default([]),
 		allStats: boolean("all_stats").notNull().default(false),
 		/** Changes of the project's review digest asked about ("Ask about this"): repository and change id. */
 		reviewChanges: jsonb("review_changes").$type<{ repo: string; changeId: string }[]>().notNull().default([]),
-		/** Docs of the board given as context: each one whole, or only the parts under some of its headings. */
+		/** Docs given as context: each one whole, or only the parts under some of its headings. */
 		contextDocs: jsonb("context_docs").$type<ChatContextDoc[]>(),
 		contextCanvases: jsonb("context_canvases").$type<ChatContextCanvas[]>(),
 		/** The composer's prototype mode for this run, told to the agent as one line. */
