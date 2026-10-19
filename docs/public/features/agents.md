@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex or Cursor with your own account, pick a 
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-10-18
+updated: 2026-10-19
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -293,8 +293,9 @@ each one under the agent's last reply, with a **Stop** button for each.
   project is done.
 - A message you send meanwhile runs as usual; the agent is told what still
   runs, and the work stays followed.
-- **Stop** on the project also stops its background work, and nothing is
-  picked up after.
+- **Stop** on the project, or in its chat once the turn has ended, also
+  stops its background work, and nothing is picked up after. A project whose
+  progress file says the work is finished is then done, not a draft.
 - Pull requests are not merged, and the project is not offered for closing,
   while background work runs: merge once it has ended, or stop it first.
 - A restart of Yard does not end the work: the project still reads

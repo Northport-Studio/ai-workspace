@@ -28014,7 +28014,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stop the running turn */
+        /** Stop the running turn; with none, the work the agent left running in the box (a project's through its own Stop) */
         post: {
             parameters: {
                 query?: never;
@@ -30235,7 +30235,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stop the agent (a container being worked on returns to draft) */
+        /** Stop the agent and the work it left running in the box (a container being worked on returns to draft, or to done when its progress file says the work is finished) */
         post: {
             parameters: {
                 query?: never;
