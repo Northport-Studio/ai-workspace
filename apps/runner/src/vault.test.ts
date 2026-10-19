@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { open, secretAad, seal, sealSecret } from "@yard/shared/vault";
+import { generateKeyPair, open, secretAad, seal, sealSecret, wrapKey } from "@yard/shared/vault";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 import { createTestRunner, type TestRunner } from "./testing/harness.ts";
 
@@ -248,5 +248,54 @@ describe("a grant approved while every holder is away", () => {
 		await until(() => again.runner.vault.holds(v.id), 8000, "the holder loads the vault");
 		await until(() => second.test.runner.vault.holds(v.id), 8000, "the waiting runner gets its key");
 		expect((await vaultOf()).holders.find((h) => h.runnerId === second.runnerId)?.ready).toBe(true);
+	}, 30_000);
+});
+
+describe("a vault no online runner can share", () => {
+	type Status = Omit<OrgVault, "holders"> & { reachable: boolean; sealedSecrets: number; holders: { runnerId: string; ready: boolean; loaded: boolean; error: string | null }[] };
+
+	test("shows the failures on the Runners page instead of a silent wait, and an admin resets it", async () => {
+		const { deps } = stack.api;
+		const { vaultGrant } = (await import("../../api/src/db/schema/index.ts")) as typeof import("../../api/src/db/schema/index.ts");
+		const { eq } = await import("../../api/node_modules/drizzle-orm/index.js");
+		const harbor = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Harbor" } })).id;
+		const status = () => alex.json<Status>(`/v1/orgs/${harbor}/vault`);
+		const holder = async (runnerId: string) => (await status()).holders.find((h) => h.runnerId === runnerId);
+		const h1 = await stack.startRunner(alex, harbor, "harbor-1");
+		await until(async () => !!(await holder(h1.runnerId))?.loaded, 8000, "the first runner makes and loads the vault");
+		const old = (await status()).vault!;
+		expect((await status()).reachable).toBe(true);
+		// A holder that opens the key is online: nothing to reset.
+		expect((await alex.request(`/v1/orgs/${harbor}/vault/reset`, { method: "POST", json: {} })).status).toBe(409);
+		await deps.sealed.put("org", harbor, "monitor-env:mvar_lost", old.id, await sealSecret(old, "org", harbor, "lost-with-the-old-vault"));
+		expect((await status()).sealedSecrets).toBe(1);
+
+		// Its wrapped key no longer opens (as with a key the runner never really loaded): the next connect says so.
+		const elsewhere = await generateKeyPair();
+		const wrongly = await wrapKey({ id: h1.runnerId, publicKey: elsewhere.publicKey }, { id: old.id, privateKey: (await generateKeyPair()).privateKey });
+		await deps.db.update(vaultGrant).set({ wrappedPrivateKey: wrongly }).where(eq(vaultGrant.runnerId, h1.runnerId));
+		h1.test.runner.link!.stop();
+		await h1.test.runner.connect(stack.url, h1.test.runner.link!.token, { backoffMinMs: 40 }).waitUntilConnected(10_000);
+		await until(async () => !!(await holder(h1.runnerId))?.error, 8000, "the failed load is recorded");
+		expect(await holder(h1.runnerId)).toMatchObject({ ready: true, loaded: false });
+		expect(h1.test.runner.vault.holds(old.id)).toBe(false);
+		expect((await status()).reachable).toBe(false);
+
+		// A runner approved now cannot get the key, and the grant says why rather than "waiting".
+		const h2 = await stack.startRunner(alex, harbor, "harbor-2");
+		await until(async () => (await status()).pending.some((p) => p.runnerId === h2.runnerId), 8000, "pending runner");
+		await alex.json(`/v1/orgs/${harbor}/vault/grants/${h2.runnerId}`, { method: "POST", json: {} });
+		expect(await holder(h2.runnerId)).toMatchObject({ ready: false, error: expect.stringContaining("harbor-1 could not share the key") });
+
+		// Only the org's admins reset it, and nobody outside the org.
+		expect((await sam.request(`/v1/orgs/${harbor}/vault/reset`, { method: "POST", json: {} })).status).toBe(404);
+		const after = await alex.json<Status>(`/v1/orgs/${harbor}/vault/reset`, { method: "POST", json: {} });
+		expect(after.vault!.id).not.toBe(old.id);
+		expect(after.sealedSecrets).toBe(0);
+		expect(await deps.sealed.get("org", harbor, "monitor-env:mvar_lost")).toBeNull();
+		// Both runners approved for the old vault hold the new one.
+		await until(() => h1.test.runner.vault.holds(after.vault!.id) && h2.test.runner.vault.holds(after.vault!.id), 8000, "both runners load the new vault");
+		await until(async () => (await status()).holders.every((h) => h.ready && h.loaded && !h.error), 8000, "holders loaded");
+		expect((await status()).reachable).toBe(true);
 	}, 30_000);
 });

@@ -278,7 +278,7 @@ describe("prototypes", () => {
 		// The turn ends with questions and no round: the block shows "Needs your answers".
 		await until(async () => (await stateOf())?.status === "awaiting_input", 60_000, "the questions");
 		const asked = (await stateOf())!.questions;
-		expect(asked.find((q) => q.question === "References")?.options).toEqual(["Research similar products and designs", "Find reference images for me to approve", "No references, just start"]);
+		expect(asked.find((q) => q.question === "References for the prototype")?.options).toEqual(["Research similar products and designs", "Find reference images for me to approve", "No references, just start"]);
 		expect((await proto(id)).round).toBe(0);
 		// Answering starts round 1.
 		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: formatAnswers(asked as never, { for: "Clients see their files", platform: "Web", refs: "No references, just start" }), contextBlockIds: [id] } });

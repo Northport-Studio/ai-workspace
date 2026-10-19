@@ -88,6 +88,7 @@
 			hosting={extra === "hosting" || extra === "hosting only" ? "apps.northport.dev" : undefined}
 			hostingOnly={extra === "hosting only"}
 			edge={extra === "edge"}
+			vaultProblem={extra === "vault problem" ? "northport-02 could not share the key: vault_missing: This runner has no vault access (vlt_k3f92mdxq8)." : undefined}
 		>
 			{#snippet trailing()}
 				{#if trailingKind === "buttons"}

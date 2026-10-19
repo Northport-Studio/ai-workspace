@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { isOrgAdmin } from "@yard/shared";
-import { MyVaults, OrgVault, SetUpVaultBody, WorkspaceVault } from "@yard/shared/contract";
+import { MyVaults, OrgVault, ResetVaultBody, SetUpVaultBody, WorkspaceVault } from "@yard/shared/contract";
 import { requireAuth } from "../middleware/auth.ts";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -19,6 +19,16 @@ const approve = createRoute({ method: "post", path: "/orgs/{org}/vault/grants/{r
 const revoke = createRoute({ method: "delete", path: "/orgs/{org}/vault/grants/{runner}", tags, summary: "Take a runner's vault access away (org admins); rotate the vault afterwards, as it may still know the key", request: { params: GrantParam }, responses: { 200: jsonRes(OrgVault), ...errorResponses } });
 
 const rotate = createRoute({ method: "post", path: "/orgs/{org}/vault/rotate", tags, summary: "Rotate the org vault (org admins): a runner holding it makes a new key and seals every secret again; a runner that once held the old key opens nothing sealed after", request: { params: OrgParam }, responses: { 200: jsonRes(OrgVault), ...errorResponses } });
+
+const reset = createRoute({
+	method: "post",
+	path: "/orgs/{org}/vault/reset",
+	tags,
+	summary:
+		"Reset the org vault (org admins) when no online runner can share its key: an online runner makes a new vault, the runners approved for the old one get its key, and the secrets sealed to the old one are deleted, to be entered again. Refused (409 vault_reachable) while a runner that opens the key is online",
+	request: { params: OrgParam, body: jsonBody(ResetVaultBody) },
+	responses: { 200: jsonRes(OrgVault), ...errorResponses },
+});
 
 const forWorkspace = createRoute({ method: "get", path: "/workspaces/{ws}/vault", tags, summary: "The public key this workspace's secrets are sealed to (its organization's vault)", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(WorkspaceVault), ...errorResponses } });
 
@@ -42,6 +52,8 @@ export function registerVaultRoutes(v1: App, deps: AppDeps): void {
 			pending: canManage ? s.pending : [],
 			canManage,
 			legacySecrets: await deps.vaultMigration.waitingCount(orgId),
+			reachable: s.reachable,
+			sealedSecrets: s.vault ? await deps.sealed.countOf(s.vault.id) : 0,
 		};
 	};
 
@@ -75,6 +87,13 @@ export function registerVaultRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireOrgAdmin(c, c.req.valid("param").org);
 		const vault = await deps.vaults.rotate(scope.org.id);
 		await audit(deps, c, { actorId: scope.auth.user.id, action: "vault.rotate", targetKind: "vault", targetId: vault.id, payload: { orgId: scope.org.id } });
+		return c.json(await view(scope.org.id, true), 200);
+	});
+
+	v1.openapi(reset, async (c) => {
+		const scope = await requireOrgAdmin(c, c.req.valid("param").org);
+		const { vault, dropped } = await deps.vaults.reset(scope.org.id, c.req.valid("json").runnerId);
+		await audit(deps, c, { actorId: scope.auth.user.id, action: "vault.reset", targetKind: "vault", targetId: vault.id, payload: { orgId: scope.org.id, dropped } });
 		return c.json(await view(scope.org.id, true), 200);
 	});
 

@@ -34,17 +34,22 @@
 		hostingOnly?: boolean;
 		/** It is the public edge. */
 		edge?: boolean;
-		/** The org vault (decision 22): it holds it, its approved grant waits for a key, or it waits for an admin. */
-		vault?: "holder" | "waiting" | "pending";
+		/**
+		 * The org vault (decision 22): it holds it (and opened the key), it has the key but did not open it, its approved
+		 * grant waits for a key, or it waits for an admin.
+		 */
+		vault?: "holder" | "unloaded" | "waiting" | "pending";
 		/** Says the vault state in other words (e.g. that the runner is offline); the tag's state stays `vault`. */
 		vaultLabel?: string;
+		/** Why the vault key did not reach this runner or did not open on it, under the row: `nps could not share the key: …`. */
+		vaultProblem?: string;
 		/** Menu or actions at the end of the row. */
 		trailing?: Snippet;
 	}
 
-	let { name, kind, owner, spec, workspaces, online, lastSeen, notice, compose, problem, warning, hosting, hostingOnly = false, edge = false, vault, vaultLabel, trailing }: Props = $props();
+	let { name, kind, owner, spec, workspaces, online, lastSeen, notice, compose, problem, warning, hosting, hostingOnly = false, edge = false, vault, vaultLabel, vaultProblem, trailing }: Props = $props();
 
-	const VAULT: Record<"holder" | "waiting" | "pending", string> = { holder: "Vault", waiting: "Vault · waiting for a key", pending: "No vault access" };
+	const VAULT: Record<"holder" | "unloaded" | "waiting" | "pending", string> = { holder: "Vault", unloaded: "Vault · not loaded", waiting: "Vault · waiting for a key", pending: "No vault access" };
 
 	const KINDS: Record<RunnerKind, string[]> = { official: ["Official"], "official-pro": ["Official", "Pro"], org: ["Organization"], personal: ["Personal"] };
 </script>
@@ -66,6 +71,7 @@
 				{compose.text}{#if compose.href}. <a class="text-accent-text underline-offset-2 hover:underline" href={compose.href} target="_blank" rel="noreferrer">Get the new file</a>{/if}
 			</span>
 		{/if}
+		{#if vaultProblem}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-vault-problem><Icon name="alert" size={16} class="mt-0.5 flex-none" />{vaultProblem}</span>{/if}
 		{#if warning}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-warning><Icon name="alert" size={16} class="mt-0.5 flex-none" />{warning}</span>{/if}
 		{#if problem}<span role="alert" class="mt-1 rounded-control border border-danger bg-danger-bg px-2.5 py-1.5 text-small text-danger-text" data-runner-problem>{problem}</span>{/if}
 	</div>

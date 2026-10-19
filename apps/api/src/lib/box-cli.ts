@@ -384,7 +384,7 @@ export class BoxCli {
 				const work = containers.attachRepos(row, me!, [{ repoId: mounted.id, mode: request.readonly ? "readonly" : "worktree" }]).then(async (next) => {
 					const dto = await containers.toDto(next);
 					const got = dto.repos.find((r) => r.repoId === mounted.id);
-					return { project: dto.slug, repo: request.repo, mode: got?.mode ?? null, branch: got?.branch ?? null, path: `~/workspace/${dto.slug}/${request.repo}` };
+					return { project: dto.slug, repo: request.repo, mode: got?.worktreeRemoved ? "removed" : (got?.mode ?? null), branch: got?.branch ?? null, path: `~/workspace/${dto.slug}/${request.repo}` };
 				});
 				// A clone can take minutes: the box is told it goes on, and checks `worktrees.list` until it is there.
 				const late = new Promise<{ pending: true; project: string; repo: string }>((resolve) => {

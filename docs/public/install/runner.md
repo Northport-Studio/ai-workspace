@@ -830,7 +830,11 @@ Yard's servers store them sealed and cannot.
   **Approve vault access**. A runner that already holds the vault then shares
   it, so one of them must be online. Until then the approved runner's row
   says **Vault · waiting for a key**; it gets the key within seconds of a
-  holder connecting. `yard runner status` prints the key fingerprint of the
+  holder connecting. When a holder is online but cannot share the key, the
+  row says why under it (for example "nps could not share the key: …").
+  **Vault** on a row means the runner reported that it opened the key; a
+  runner that has the key but could not open it says **Vault · not loaded**,
+  with the reason. `yard runner status` prints the key fingerprint of the
   machine's first organization and, under `orgs`, of each one added with
   `add-org` (each has its own key).
 - A runner without access answers "This runner has no vault access" for work
@@ -840,9 +844,13 @@ Yard's servers store them sealed and cannot.
   runner, or rejecting its new machine) takes the access away. The machine may still know the old key, so
   choose **Rotate vault** under **Settings**, **Vault**: a runner that holds
   it makes a new key and seals every secret again.
-- If every runner that holds the vault loses its data folder, the secrets
-  cannot be opened any more: the next runner makes a new vault and you enter
-  them again. Keep at least two runners with access, or back up the data
+- If every runner that holds the vault loses its data folder, or none that is
+  online can open the key, the secrets cannot be opened any more. The Runners
+  page and **Settings**, **Vault** say so, and an admin can choose **Reset
+  vault** there: an online runner makes a new vault, the runners approved for
+  the old one get its key, and the secrets sealed to the old one are deleted,
+  so you enter them again. Reset is refused while a runner that opens the key
+  is online. Keep at least two runners with access, or back up the data
   folders, if that matters to you.
 
 ## Rotating the token

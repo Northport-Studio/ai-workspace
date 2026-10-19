@@ -1820,6 +1820,8 @@ export class ChatEngine {
 			turn.agent = await agents.resolve(sender.id, { provider: item.provider ?? undefined, model: item.model ?? undefined, effort: item.effort ?? undefined }, await agents.defaultsFor(ws, ctr));
 			// Out of AI usage: it waits for the account rather than failing (and the runner never sees it).
 			if (await this.holdIfLimited(row, item, usageKey(sender.id, turn.agent))) return;
+			// A checkout removed when its pull request merged comes back for a follow-up turn, as it does on Start.
+			if (ctr) await this.deps.containers.restoreWorktrees(ctr).catch((err) => console.warn(JSON.stringify({ tag: "worktree_restore_failed", containerId: ctr.id, error: String(err instanceof Error ? err.message : err) })));
 			// The chat's terminal session takes the turn: the one that lives (`drain` only gets here with one that can
 			// take it), or one started for it. Another agent, account or model than the live session's ends that one,
 			// and the message starts the next.

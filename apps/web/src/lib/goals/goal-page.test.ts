@@ -1,3 +1,4 @@
+// @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { GoalDto } from "#lib/state/goals.svelte.ts";
 import { goalState, goalStep, nextBar, tabCounts } from "./goal-page.ts";

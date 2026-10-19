@@ -69,6 +69,12 @@ integration keys or app and monitor secrets.
   "Revoke vault access" deletes its grant. A revoked machine still knows the
   key it had, so "Rotate vault" has a holder make a new keypair and seal every
   envelope again; the API swaps the rows in one transaction.
+- **Resetting.** When no online runner opens the key (every holder lost it,
+  or none could load it), "Reset vault" has an online runner make a new
+  vault; the old vault's envelopes are deleted, since nothing can open them,
+  and the runners approved for it are approved for the new one, for the same
+  encryption key. The API refuses it (`vault_reachable`) while a holder that
+  reported loading the key (`vault_grant.loaded_at`) is online.
 - **Still under the master key** (AES-256-GCM, `MASTER_KEY`, the file at
   `MASTER_KEY_PATH`, or generated on first start in development, bound to
   owner and name): Yard's own secrets (two-step material, the ticket and
