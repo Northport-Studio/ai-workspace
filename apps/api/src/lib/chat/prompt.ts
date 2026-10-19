@@ -1216,11 +1216,11 @@ Use this structure:
 # <Title>
 
 ## Goal
-## Context          (what exists today, with file paths)
 ## Plan             (the changes, per repository, as numbered steps; bigger work grouped
                     into "### Phase N: <title>" sections, each one a commit of its own)
 ## Acceptance criteria   (a checklist: "- [ ] …", each one verifiable)
 ## Out of scope
+## Context          (what exists today, with file paths)
 \`\`\`
 
 Do not change any code yet. When spec.md is written, say so in one or two sentences.
