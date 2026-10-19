@@ -1,7 +1,8 @@
 <script lang="ts">
 	/*
 	 * "Add a repository": what the caller's GitHub account can see, to connect, and a new repository to create.
-	 * Settings → Repositories and the canvas's "Connect a repository" dialog both show it.
+	 * Settings → Repositories and the canvas's "Connect a repository" dialog both show it. Over a workspace, a repository
+	 * the organization has connected already is added to that workspace from here.
 	 */
 	import { Banner, Button, EmptyState, RepoRow, SettingsPanel, Skeleton, Spinner, Status, TextField, Toggle } from "@yard/shared/ui";
 	import type { GithubState } from "#lib/state/github.svelte.ts";
@@ -15,9 +16,16 @@
 		repos: ReposState;
 		/** "Reconnect" on a GitHub connection that needs renewing. */
 		onreconnect: () => void;
+		/** Over a workspace: what it has, and adding one of the organization's repositories to it. */
+		workspace?: {
+			has: (fullName: string) => boolean;
+			/** The full name being added. */
+			busy: string | null;
+			add: (fullName: string) => void;
+		};
 	}
 
-	let { github, repos, onreconnect }: Props = $props();
+	let { github, repos, onreconnect, workspace }: Props = $props();
 
 	let newName = $state("");
 	let newPrivate = $state(true);
@@ -89,7 +97,11 @@
 					<li class={i > 0 ? "border-t border-line" : ""}>
 						<RepoRow fullName={repo.fullName} description={repo.description} private={repo.private} defaultBranch={repo.defaultBranch}>
 							{#snippet trailing()}
-								{#if repo.connected}
+								{#if repo.connected && workspace?.has(repo.fullName)}
+									<Status variant="plain" label="Added" tone="ok" class="px-[9px]" />
+								{:else if repo.connected && workspace}
+									<Button variant="secondary" size="sm" loading={workspace.busy === repo.fullName} disabled={workspace.busy !== null} onclick={() => workspace.add(repo.fullName)}>Add</Button>
+								{:else if repo.connected}
 									<Status variant="plain" label="Connected" tone="ok" class="px-[9px]" />
 								{:else}
 									<Button variant="secondary" size="sm" loading={repos.busy === repo.fullName} disabled={repos.busy !== null} onclick={() => connect(repo.fullName)}>Connect</Button>

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { type E2E, snapshotFailure, startE2E } from "./harness.ts";
+import { type E2E, snapshotFailure, startE2E, until } from "./harness.ts";
 import { keepShot } from "./helpers.ts";
 
 let e2e: E2E;
@@ -213,6 +213,28 @@ describe("GitHub and repositories", () => {
 		expect(text).not.toMatch(/Install on another account|\bRemove\b/);
 		expect(await page.locator("[data-repo-list] >> text=Disconnect").count()).toBe(0);
 	}, 60_000);
+
+	test("a workspace made after its organization connected a repository adds that repository from Repositories", async () => {
+		const fresh = await e2e.api<{ id: string; slug: string }>("alex", `/v1/orgs/${e2e.seeded.org.id}/workspaces`, { json: { name: "Late start", runnerId: e2e.seeded.runners.online.id } });
+		await until("the new workspace is ready", async () => (await e2e.api<{ status: string }>("alex", `/v1/workspaces/${fresh.id}`)).status, (status) => status === "ready", 60_000);
+		const page = await e2e.open("alex", `/${org}/w/${fresh.slug}/repos`);
+		try {
+			await page.waitForSelector("[data-repos-empty]", T);
+			await page.getByRole("button", { name: "Add repository" }).click();
+			const dialog = page.locator("[role='dialog'][aria-label='Connect a repository']");
+			// atlas is connected to the organization already: it is added to this workspace, not shown as "Connected" with nothing to do.
+			const atlas = dialog.locator("[data-repo-add] li:has-text('northport/atlas')");
+			await atlas.getByRole("button", { name: "Add" }).click();
+			await atlas.locator("text=Added").waitFor(T);
+			await dialog.locator("text=1 in this workspace").waitFor(T);
+			await keepShot(page, "repo-add-dialog-new-workspace");
+			await dialog.getByRole("button", { name: "Done" }).click();
+			await page.waitForSelector("[data-repos-list] >> text=northport/atlas", T);
+		} catch (err) {
+			await snapshotFailure("repos-new-workspace", [page]);
+			throw err;
+		}
+	}, 90_000);
 
 	test("the setup wizard's App install leaves for GitHub and comes back to the same step", async () => {
 		const page = await e2e.open("alex", "/setup");
