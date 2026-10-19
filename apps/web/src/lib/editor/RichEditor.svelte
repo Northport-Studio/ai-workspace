@@ -247,6 +247,7 @@
 		kindOf,
 		markdownToNode,
 		moveBlock,
+		decisionsAttrs,
 		moveIntoCards,
 		referenceNode,
 		referenceOf,
@@ -384,11 +385,14 @@
 		/** A doc's Blocks: a line saying what it is. */
 		description?: string;
 		section?: "Blocks";
+		/** A word after it, for a block that is new: "New". */
+		badge?: string;
 	}
 
 	/** What "/" offers in a doc, under Blocks. */
-	type BlockItem = "cards" | "image" | "file" | "code" | "link" | "project" | "canvas" | "table";
-	const BLOCK_ITEMS: { id: BlockItem; label: string; glyph: string; description: string }[] = [
+	type BlockItem = "decisions" | "cards" | "image" | "file" | "code" | "link" | "project" | "canvas" | "table";
+	const BLOCK_ITEMS: { id: BlockItem; label: string; glyph: string; description: string; badge?: string }[] = [
+		{ id: "decisions", label: "Decisions", glyph: "K:V", description: "Key, value, state and why, one row each", badge: "New" },
 		{ id: "cards", label: "Cards", glyph: "▦", description: "A group of files and notes that wraps, three to a row" },
 		{ id: "image", label: "Image or video", glyph: "▣", description: "From Images, or upload" },
 		{ id: "file", label: "File", glyph: "▤", description: "A PDF, doc or sheet, with a preview" },
@@ -412,7 +416,7 @@
 	const slashOptions = $derived.by((): SlashOption[] => {
 		const query = slash?.query.trim().toLowerCase() ?? "";
 		const all: SlashOption[] = [
-			...(page && canReference ? BLOCK_ITEMS.map((item) => ({ id: `blocks:${item.id}` as const, label: item.label, glyph: item.glyph, description: item.description, section: "Blocks" as const })) : []),
+			...(page && canReference ? BLOCK_ITEMS.map((item) => ({ id: `blocks:${item.id}` as const, label: item.label, glyph: item.glyph, description: item.description, section: "Blocks" as const, ...(item.badge ? { badge: item.badge } : {}) })) : []),
 			...TEXT_KINDS.map((kind) => ({ id: kind, label: KIND_LABEL[kind], glyph: KIND_GLYPH[kind] })),
 			{ id: "divider", label: "Divider", glyph: "—" },
 			...(canAttach ? [{ id: "attach" as const, label: "Image or file", glyph: "+" }] : []),
@@ -488,6 +492,13 @@
 		} else if (option.id.startsWith("blocks:")) {
 			const item = option.id.slice(7) as BlockItem;
 			const schema = instance.schema;
+			if (item === "decisions") {
+				// One empty row to start from, open until someone settles it.
+				const made = schema.nodes.decisions!.create(decisionsAttrs([{ key: "", value: "", state: "open", why: "" }]));
+				tr.replaceWith(open.pos, open.pos + 2, [made, schema.nodes.paragraph!.create()]);
+				apply({ tr, pos: open.pos + made.nodeSize });
+				return;
+			}
 			if (item === "cards" || item === "table") {
 				const made =
 					item === "cards"
@@ -2057,9 +2068,10 @@
 				data-slash-option={option.id}
 				onclick={() => chooseSlash(option)}
 			>
-				<span class={cx("grid h-[20px] w-[24px] flex-none place-items-center rounded-control bg-surface-active text-fg-muted", /^[\w.<>/]+$/.test(option.glyph) ? "font-mono text-small" : "text-small leading-none")} aria-hidden="true">{option.glyph}</span>
+				<span class={cx("grid h-[20px] flex-none place-items-center rounded-control", option.badge ? "min-w-[24px] bg-accent-subtle px-[3px] text-accent-text" : "w-[24px] bg-surface-active text-fg-muted", /^[\w.<>/:]+$/.test(option.glyph) ? "font-mono text-small" : "text-small leading-none")} aria-hidden="true">{option.glyph}</span>
 				{#if option.description}
 					<span class="flex min-w-0 flex-1 flex-col"><span class="truncate font-medium">{option.label}</span><span class="text-small leading-4 text-fg-muted">{option.description}</span></span>
+					{#if option.badge}<span class="flex-none self-center text-small font-semibold text-accent-text" data-slash-badge>{option.badge}</span>{/if}
 				{:else}
 					<span class="min-w-0 flex-1 truncate">{option.label}</span>
 				{/if}
