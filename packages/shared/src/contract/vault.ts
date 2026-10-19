@@ -32,8 +32,15 @@ export const VaultHolder = z
 		name: z.string(),
 		scope: RunnerScope,
 		online: z.boolean(),
-		/** False while an approved grant waits for a runner that holds the vault to come online and wrap the key. */
+		/**
+		 * False while an approved grant waits for a runner that holds the vault to come online and wrap the key, or when it
+		 * was wrapped for an earlier encryption key of the runner (it opens nothing then).
+		 */
 		ready: z.boolean(),
+		/** The runner reported it opened the key the last time it was sent (on its last connect). */
+		loaded: z.boolean(),
+		/** Why sharing the key with this runner, or its loading it, last failed; null when nothing failed. */
+		error: z.string().nullable(),
 		/** The fingerprint of the runner's own encryption key. */
 		fingerprint: z.string().nullable(),
 		approvedBy: z.string().nullable(),
@@ -69,11 +76,18 @@ export const OrgVault = z
 		 * vault as soon as a runner holding it is online. Zero once they all moved.
 		 */
 		legacySecrets: z.number().int(),
+		/** An online runner has the key loaded and can share it. False: approved runners wait in vain, and an admin may reset the vault. */
+		reachable: z.boolean(),
+		/** Secrets sealed to the vault now: what a reset deletes. */
+		sealedSecrets: z.number().int(),
 	})
 	.meta({ id: "OrgVault" });
 export type OrgVault = z.infer<typeof OrgVault>;
 
 export const SetUpVaultBody = z.object({ runnerId: z.string().optional() }).meta({ id: "SetUpVaultBody" });
+
+/** `POST /v1/orgs/{org}/vault/reset`: the runner to make the new vault on (else an online org runner). */
+export const ResetVaultBody = z.object({ runnerId: z.string().optional() }).meta({ id: "ResetVaultBody" });
 
 /** `GET /v1/workspaces/{ws}/vault`: the key secrets of this workspace are sealed to (its org's vault), null until there is one. */
 export const WorkspaceVault = z.object({ orgId: z.string(), vault: VaultKey.nullable() }).meta({ id: "WorkspaceVault" });

@@ -241,6 +241,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/vault/grants/{runner}": { policy: "org.admin" },
 	"DELETE /v1/orgs/{org}/vault/grants/{runner}": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/vault/rotate": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/vault/reset": { policy: "org.admin", body: {} },
 	"POST /v1/orgs/{org}/runners": { policy: "org.admin", body: { name: "another-runner" } },
 	"DELETE /v1/orgs/{org}/runners/{id}": { policy: "org.admin", skipAllowed: true },
 	"POST /v1/orgs/{org}/runners/{id}/rotate-token": { policy: "org.admin" },

@@ -13,17 +13,30 @@ export type VaultCandidate = components["schemas"]["VaultCandidate"];
 export class VaultState {
 	data = $state<OrgVault | null>(null);
 	loading = $state(false);
-	/** The runner an action is running for (or `setup`, `rotate`). */
+	/** The runner an action is running for (or `setup`, `rotate`, `reset`). */
 	busy = $state<string | null>(null);
 	error = $state<string | null>(null);
 
 	constructor(private readonly orgId: () => string | undefined) {}
 
-	/** The badge for a runner on the Runners page: it holds the vault, waits for approval, or neither. */
-	statusOf(runnerId: string): "holder" | "waiting" | "pending" | null {
+	/**
+	 * The badge for a runner on the Runners page: it holds the vault (an online one only once it reported opening the
+	 * key), has the key but did not open it, waits for a key, waits for approval, or neither.
+	 */
+	statusOf(runnerId: string): "holder" | "unloaded" | "waiting" | "pending" | null {
 		const holder = this.data?.holders.find((h) => h.runnerId === runnerId);
-		if (holder) return holder.ready ? "holder" : "waiting";
+		if (holder) return !holder.ready ? "waiting" : holder.online && !holder.loaded ? "unloaded" : "holder";
 		return this.data?.pending.some((p) => p.runnerId === runnerId) ? "pending" : null;
+	}
+
+	/** Why sharing the key with a runner, or its opening it, last failed. */
+	problemOf(runnerId: string): string | null {
+		return this.data?.holders.find((h) => h.runnerId === runnerId)?.error ?? null;
+	}
+
+	/** Runners wait for the key, or failed to open it, and no online runner can share it: only a reset helps (or a holder coming back). */
+	get stuck(): boolean {
+		return !!this.data?.vault && !this.data.reachable && this.data.holders.some((h) => !h.loaded);
 	}
 
 	candidate(runnerId: string): VaultCandidate | null {
@@ -71,6 +84,11 @@ export class VaultState {
 	/** A new vault key, every secret sealed again for it: after revoking a runner that may still know the old one. */
 	rotate(): Promise<boolean> {
 		return this.#act("rotate", (org) => unwrap(api.POST("/v1/orgs/{org}/vault/rotate", { params: { path: { org } } })));
+	}
+
+	/** A new vault when no online runner can share the key: approved runners get it, secrets sealed to the old one are gone. */
+	reset(): Promise<boolean> {
+		return this.#act("reset", (org) => unwrap(api.POST("/v1/orgs/{org}/vault/reset", { params: { path: { org } }, body: {} })));
 	}
 
 	revoke(runnerId: string): Promise<boolean> {
