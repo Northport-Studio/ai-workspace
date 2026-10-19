@@ -37,7 +37,7 @@
 	const PLACEHOLDERS = { title: "Title of the spec", body: "What should be built, and why?" };
 	const canWrite = $derived(!canvas.readOnly && !!canvas.host.writeSpec);
 	const tab = $derived(canvas.host.sheets?.find((sheet) => sheet.docId === canvas.host.docId)?.name);
-	const where = $derived(project ? `Project: ${project.title}` : tab ? `On tab ${tab}` : "On this board");
+	const where = $derived(project ? `Project: ${project.title}` : tab ? `On tab ${tab}` : "On this canvas");
 
 	let editor = $state<RichEditor>();
 	const APPEND: { kind: AppendKind; label: string }[] = [

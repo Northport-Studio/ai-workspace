@@ -68,7 +68,7 @@
 			const result = await outputsState.merge(picked === null ? undefined : picked === FIRST ? null : picked);
 			const n = result.merged.length;
 			const place = placeOf(result.target);
-			session.toast(n ? `Merged ${n} ${n === 1 ? "monitor" : "monitors"} onto ${place}. ${n === 1 ? "It runs" : "They run"} in the workspace now.` : "Nothing was ready to merge.", "default", n ? { label: "Open board", run: () => void goto(tabHref(base, result.target.sheetId)) } : undefined);
+			session.toast(n ? `Merged ${n} ${n === 1 ? "monitor" : "monitors"} onto ${place}. ${n === 1 ? "It runs" : "They run"} in the workspace now.` : "Nothing was ready to merge.", "default", n ? { label: "Open canvas", run: () => void goto(tabHref(base, result.target.sheetId)) } : undefined);
 		} catch (err) {
 			session.toast(`The monitors were not merged: ${(err as Error).message}`, "error");
 		}

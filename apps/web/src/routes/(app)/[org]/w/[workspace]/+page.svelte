@@ -299,7 +299,7 @@
 	});
 	let requesting = $state(false);
 	$effect(() =>
-		hotkeys.register([{ keys: "R", label: "New request", group: "Board", when: () => !!canvas && !canvas.readOnly, run: () => void (requesting = true) }]),
+		hotkeys.register([{ keys: "R", label: "New request", group: "Canvas", when: () => !!canvas && !canvas.readOnly, run: () => void (requesting = true) }]),
 	);
 
 	// ── An investigation's tab: its own chat is the column at the right, and a bar over the canvas says how it stands ──

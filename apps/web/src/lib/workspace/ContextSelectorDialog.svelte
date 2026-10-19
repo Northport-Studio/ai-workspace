@@ -113,7 +113,7 @@
 	>
 		<DialogHeader {title} description="Pick from the lists, or drag docs, files, prototypes, projects and research anywhere onto this dialog." />
 		<div class="flex flex-none items-center gap-2 border-t border-line px-4 py-2" data-selector-bar>
-			<div class="min-w-0 flex-1"><TextField value={query} size="sm" type="search" placeholder="Search by name, board or path" oninput={(value) => (query = value)} /></div>
+			<div class="min-w-0 flex-1"><TextField value={query} size="sm" type="search" placeholder="Search by name, canvas or path" oninput={(value) => (query = value)} /></div>
 			<Checkbox checked={onlySelected} label="Selected only ({chosen.length})" onchange={() => (onlySelected = !onlySelected)} />
 		</div>
 		<div class="flex min-h-0 flex-1 border-y border-line max-sm:flex-col">

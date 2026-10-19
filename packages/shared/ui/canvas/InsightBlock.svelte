@@ -38,6 +38,6 @@
 	{:else if children}
 		<div class="min-h-0 min-w-0 flex-1">{@render children()}</div>
 	{:else}
-		<p class="m-0 text-small text-fg-muted">No cards yet. Open the board and ask it a question.</p>
+		<p class="m-0 text-small text-fg-muted">No cards yet. Open the canvas and ask it a question.</p>
 	{/if}
 </div>

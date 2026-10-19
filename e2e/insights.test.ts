@@ -77,7 +77,7 @@ describe("insights without a database", () => {
 			await chat.getByRole("button", { name: "Ask", exact: true }).waitFor();
 			expect(await chat.getByRole("button", { name: "Send", exact: true }).count()).toBe(0);
 			// Its context line has the stats as a chip, and "Edit context".
-			expect((await chat.locator("[data-chat-composer-area]").innerText()).replace(/\s+/g, " ")).toMatch(/Stats: (Every board|This board)/);
+			expect((await chat.locator("[data-chat-composer-area]").innerText()).replace(/\s+/g, " ")).toMatch(/Stats: (Every canvas|This canvas)/);
 			await chat.locator("[data-chat-edit-context]").waitFor();
 			// The column and the page share the row: the page is left of it.
 			const [pageBox, chatBox] = [(await view.boundingBox())!, (await chat.boundingBox())!];
@@ -97,7 +97,7 @@ describe("insights without a database", () => {
 			expect((await sheet.locator("[data-chat-scope]").innerText()).trim()).toBe("Ask about Insights");
 			await sheet.getByRole("button", { name: "Ask", exact: true }).waitFor();
 			await sheet.locator("[data-chat-edit-context]").waitFor();
-			expect((await sheet.locator("[data-chat-composer-area]").innerText()).replace(/\s+/g, " ")).toMatch(/Stats: (Every board|This board)/);
+			expect((await sheet.locator("[data-chat-composer-area]").innerText()).replace(/\s+/g, " ")).toMatch(/Stats: (Every canvas|This canvas)/);
 			// Closed, the page is all there is again; a reload at this width arrives the same way.
 			await sheet.locator("[data-chat-header]").getByRole("button", { name: /^(Close|Minimise) chat/ }).click();
 			await sheet.waitFor({ state: "detached", ...T });

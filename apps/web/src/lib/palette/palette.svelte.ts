@@ -134,11 +134,11 @@ export class CommandPalette {
 		action("share", "Share workspace", () => this.context.share(), { keywords: "invite people access" });
 		if (this.context.canTerminal()) action("terminal", "Open terminal", () => session.openTerminal(), { keywords: "shell console" });
 		const layout = session.layout;
-		action("sidebar", layout.sidebarOpen ? "Collapse sidebar" : "Show sidebar", () => layout.toggleSidebar(), { keywords: "places boards projects panel left", suggested: false });
+		action("sidebar", layout.sidebarOpen ? "Collapse sidebar" : "Show sidebar", () => layout.toggleSidebar(), { keywords: "places docs canvases projects panel left", suggested: false });
 		action("chat", layout.chat !== "minimised" ? "Minimise chat" : "Open chat", () => layout.toggleChat(), { keywords: "agent panel right", suggested: false });
 		action("projects", "Go to projects", () => void goto(`${base}/projects`), { keywords: "projects containers work all", suggested: false });
 		action("pinned", "Go to Pinned", () => void goto(`${base}/pinned`), { keywords: "pins context always", suggested: false });
-		action("canvas", "Go to the board", () => void goto(session.workspaceHref?.startsWith(base) ? session.workspaceHref : base), { keywords: "home canvas", suggested: false });
+		action("canvas", "Go to the canvas", () => void goto(session.workspaceHref?.startsWith(base) ? session.workspaceHref : base), { keywords: "home canvas", suggested: false });
 		action("files", "Go to files", () => void goto(`${base}/files`), { keywords: "workspace files folder uploads", suggested: false });
 		action("monitors", "Go to monitors", () => void goto(`${base}/monitors`), { keywords: "monitors flows checks uptime cron insights environments alerts", suggested: false });
 		action("feedback-inbox", "Go to feedback", () => void goto(`${base}/feedback`), { keywords: "feedback inbox form ideas problems requests", suggested: false });

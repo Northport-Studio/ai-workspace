@@ -161,7 +161,7 @@
 	<Modal width={520} label="Unmerged monitors" sheet onclose={() => outputs.answer(null)} data-unmerged-outputs={outputs.action}>
 		<DialogHeader title={`"${outputsTitle}" made monitors that are not merged`} description={outputs.message} />
 		<DialogBody>
-			<p class="m-0 text-body text-fg">Merging turns the ready ones on in the workspace and puts their blocks on a board tab. Ones that still need values cannot be merged: they are deleted with the project either way.</p>
+			<p class="m-0 text-body text-fg">Merging turns the ready ones on in the workspace and puts their blocks on a canvas. Ones that still need values cannot be merged: they are deleted with the project either way.</p>
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="secondary" onclick={() => outputs.answer(null)}>Cancel</Button>

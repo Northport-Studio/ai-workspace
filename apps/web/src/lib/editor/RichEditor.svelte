@@ -395,7 +395,7 @@
 		{ id: "code", label: "Code from a repository", glyph: "</>", description: "A file or some lines of it" },
 		{ id: "link", label: "Link", glyph: "↗", description: "A web page as a card" },
 		{ id: "project", label: "Project", glyph: "◫", description: "Its progress, from Projects" },
-		{ id: "canvas", label: "Canvas", glyph: "⊡", description: "A canvas of this board, or a new one, to quick view in place" },
+		{ id: "canvas", label: "Canvas", glyph: "⊡", description: "A canvas of this workspace, or a new one, to quick view in place" },
 		{ id: "table", label: "Table", glyph: "⊞", description: "Rows and columns" },
 	];
 

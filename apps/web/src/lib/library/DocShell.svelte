@@ -150,7 +150,7 @@
 			});
 	});
 	const chatHidden = $derived(!phone && layout.docChatHidden);
-	$effect(() => hotkeys.register([{ keys: KEYS.docChat, label: "Hide or show the doc's chat", group: "Board", whileTyping: true, when: () => !phone, run: () => layout.toggleDocChat() }]));
+	$effect(() => hotkeys.register([{ keys: KEYS.docChat, label: "Hide or show the doc's chat", group: "Docs", whileTyping: true, when: () => !phone, run: () => layout.toggleDocChat() }]));
 
 	/** "Start work" in the doc's header: the composer opens with this doc (and its repositories) as chips. */
 	const work = $derived(session.work);

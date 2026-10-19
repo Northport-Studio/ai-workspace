@@ -91,7 +91,7 @@
 			<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-3 py-3" data-outputs-merge>
 				<Button {variant} loading={busy} disabled={busy || mergeable === 0} onclick={() => onmerge?.()}><Icon name="merge" size={16} />Merge {mergeable} into the workspace</Button>
 				{#if tabs.length > 1 && ontab}
-					<span class="flex min-w-0 items-center gap-2 text-small text-fg-muted">onto<span class="min-w-[180px]"><Select size="sm" label="Board tab to merge onto" hideLabel value={tab} options={tabs} disabled={busy} onchange={ontab} /></span></span>
+					<span class="flex min-w-0 items-center gap-2 text-small text-fg-muted">onto<span class="min-w-[180px]"><Select size="sm" label="Canvas to merge onto" hideLabel value={tab} options={tabs} disabled={busy} onchange={ontab} /></span></span>
 				{:else if target}
 					<span class="min-w-0 text-small text-fg-muted" data-outputs-target>onto {target}</span>
 				{/if}

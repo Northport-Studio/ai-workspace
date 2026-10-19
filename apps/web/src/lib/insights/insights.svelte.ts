@@ -184,7 +184,7 @@ export class InsightsState {
 	}
 
 	openLog(card: InsightCard): void {
-		if (!card.blockId || !this.host.openLog) return this.host.toast("Its log opens from the stat's block on the board.");
+		if (!card.blockId || !this.host.openLog) return this.host.toast("Its log opens from the stat's block on its canvas.");
 		this.host.openLog(card.blockId, card.sheetId, this.titleOf(card));
 	}
 

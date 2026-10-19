@@ -89,7 +89,7 @@
 			onclose();
 			session.layout.setRightOpen(true);
 			const there = session.view === "canvas" && (session.sheetId ?? null) === sheetId;
-			session.toast(`The agent is drafting monitors on ${place}. They show there as drafts.`, "default", there ? undefined : { label: "Open board", run: () => void goto(sheetId ? `${base}?sheet=${sheetId}` : base) });
+			session.toast(`The agent is drafting monitors on ${place}. They show there as drafts.`, "default", there ? undefined : { label: "Open canvas", run: () => void goto(sheetId ? `${base}?sheet=${sheetId}` : base) });
 		} catch (err) {
 			error = (err as Error).message || "That did not work.";
 		} finally {
