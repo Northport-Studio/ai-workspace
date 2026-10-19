@@ -373,6 +373,7 @@ describe("prompts", () => {
 		expect(workspace).toContain('"APP_URL": "{{app.web.url}}"');
 		// Dev servers refuse the hosted hostname unless it is allowed: the injected domain and the allowlist settings are named.
 		expect(workspace).toContain("YARD_HOSTING_DOMAIN");
+		expect(workspace).toContain("YARD_HOSTING_DOMAINS");
 		expect(workspace).toContain("Blocked request");
 		for (const setting of ["server.allowedHosts", "allowedDevOrigins", "devServer.allowedHosts", "--allowed-hosts"]) expect(workspace).toContain(setting);
 		expect(workspace).toContain('"secrets": [{ "name": "SECRET_ENCRYPTION_KEYS", "generate": { "bytes": 32, "encoding": "base64", "prefix": "k1:" }');

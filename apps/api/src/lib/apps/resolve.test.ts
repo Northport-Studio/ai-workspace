@@ -135,6 +135,16 @@ describe("renderEnv", () => {
 		expect(byName(rowOverride.vars).YARD_HOSTING_DOMAIN!.source).toMatchObject({ kind: "row" });
 	});
 
+	test("YARD_HOSTING_DOMAINS lists the domain in use first, then every other domain on offer, once each", () => {
+		const run = (over: Partial<Parameters<typeof renderEnv>[0]>) => renderEnv({ spec: webApp, repoId: "rep_1", app: "web", hosts: hosts("web"), hostingDomain: "npsruntime.com", hostingDomains: ["apps.example.com", "npsruntime.com", ".yrd.sh"], siblings, layers: { workspace: [], project: [], secretValues: new Map() }, orgSecret: () => null, ...over });
+		const injected = run({});
+		expect(injected.env.YARD_HOSTING_DOMAINS).toBe("npsruntime.com,apps.example.com,yrd.sh");
+		expect(byName(injected.vars).YARD_HOSTING_DOMAINS).toMatchObject({ source: { kind: "injected" }, status: "ok" });
+		expect(run({ hostingDomain: null, hostingDomains: ["yrd.sh"] }).env.YARD_HOSTING_DOMAINS).toBe("yrd.sh");
+		expect(run({ hostingDomain: null, hostingDomains: [] }).env.YARD_HOSTING_DOMAINS).toBeUndefined();
+		expect(run({ hosts: [] }).env.YARD_HOSTING_DOMAINS).toBeUndefined();
+	});
+
 	test("every variable says where it comes from: databases, the app's defaults, layer rows by scope, and secrets nobody typed", () => {
 		const workspace = [
 			row({ id: "aen_all", name: "LOG_LEVEL", value: "warn" }),

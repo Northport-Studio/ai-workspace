@@ -76,6 +76,8 @@ interface ProjectContext {
 	host: RunnerRow | null;
 	domain: string | null;
 	edge: { domain: string; https: boolean } | null;
+	/** Every domain on offer for these apps (the runner's usable ones and the edge's), so a dev server can allow them all. */
+	domains: string[];
 	/** Edge labels of this project's apps, by `labelKey`. */
 	labels: Map<string, string>;
 	orgSlug: string;
@@ -280,7 +282,7 @@ export class Apps {
 		const mine = { row, ws: ws! };
 		const instances = await db.select().from(hostedInstance).where(this.owned(hostedInstance, mine));
 		const host = await this.hostingRunnerFor(ws!);
-		const { domain, edge: edgeDomain } = await this.addressing(ws!, host);
+		const { domain, edge: edgeDomain, options } = await this.addressing(ws!, host);
 		const labels = new Map((await db.select().from(publicHost).where(this.owned(publicHost, mine))).map((l) => [labelKey(l.repoId, l.appName, l.port), l.label]));
 		const [o] = await db.select({ slug: org.slug }).from(org).where(eq(org.id, ws!.orgId));
 		// An app of the workspace itself is packed from the workspace's own copy, which its runner must know how to do.
@@ -297,6 +299,7 @@ export class Apps {
 			host,
 			domain,
 			edge: edgeDomain ? { domain: edgeDomain, https: this.deps.hosting.edgeHttps(edgeDomain) } : null,
+			domains: options.map((o) => o.domain),
 			labels,
 			orgSlug: o?.slug ?? "org",
 		};
@@ -696,7 +699,7 @@ export class Apps {
 		const orgSecrets = new Set([...(await storedOrgSecretNames(db, ctx.ws.orgId, named.map((n) => `app:${n}`)))].map((n) => n.slice(4)));
 		const layers = { workspace: workspaceRows, project: projectRows, secretValues: new Map([...stored].map((id) => [id, "set"])) };
 		for (const app of ctx.merged) {
-			const { vars } = renderEnv({ spec: app.spec, repoId: app.repoId, app: app.name, hosts: this.hostsOf(ctx, app), hostingDomain: ctx.domain ?? ctx.edge?.domain ?? null, siblings: this.siblings(ctx, app.repoId, new Map(), {}), layers, orgSecret: (name) => (orgSecrets.has(name) ? "set" : null) });
+			const { vars } = renderEnv({ spec: app.spec, repoId: app.repoId, app: app.name, hosts: this.hostsOf(ctx, app), hostingDomain: ctx.domain ?? ctx.edge?.domain ?? null, hostingDomains: ctx.domains, siblings: this.siblings(ctx, app.repoId, new Map(), {}), layers, orgSecret: (name) => (orgSecrets.has(name) ? "set" : null) });
 			out.set(`${app.repoId}\u0000${app.name}`, vars.filter((v) => v.status !== "ok").length);
 		}
 		return out;
@@ -740,7 +743,7 @@ export class Apps {
 			repoId: app.repoId,
 			app: app.name,
 			hosts: this.hostsOf(ctx, app),
-			hostingDomain: ctx.domain ?? ctx.edge?.domain ?? null,
+			hostingDomain: ctx.domain ?? ctx.edge?.domain ?? null, hostingDomains: ctx.domains,
 			siblings: this.siblings(ctx, app.repoId, creds, sealed),
 			layers: { workspace: workspaceRows, project: projectRows, secretValues },
 			orgSecret: (name) => orgSecrets.get(name) ?? null,
