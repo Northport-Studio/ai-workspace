@@ -19,7 +19,7 @@ let second: { runnerId: string; test: TestRunner };
 
 type OrgVault = {
 	vault: { id: string; publicKey: string; fingerprint: string } | null;
-	holders: { runnerId: string; ready: boolean; fingerprint: string | null }[];
+	holders: { runnerId: string; online: boolean; ready: boolean; fingerprint: string | null }[];
 	pending: { runnerId: string; fingerprint: string | null }[];
 	canManage: boolean;
 };
@@ -227,4 +227,26 @@ describe("rotating the vault", () => {
 		// And the API refuses an envelope sealed for the old vault.
 		await expect(deps.sealed.put("org", orgId, "monitor-env:mvar_stale", after.vault!.id, await sealSecret(before, "org", orgId, "stale"))).rejects.toMatchObject({ code: "vault_mismatch" });
 	});
+});
+
+describe("a grant approved while every holder is away", () => {
+	test("is wrapped once a holder process starts again, though it loads its own keys only on connect", async () => {
+		const v = (await vaultOf()).vault!;
+		const token = first.test.runner.link!.token;
+		await alex.json(`/v1/orgs/${orgId}/vault/grants/${second.runnerId}`, { method: "DELETE" });
+		await until(() => !second.test.runner.vault.holds(v.id), 8000, "second runner forgets the vault");
+		await first.test.stop();
+		await until(async () => !(await vaultOf()).holders.find((h) => h.runnerId === first.runnerId)?.online, 8000, "holder offline");
+
+		await alex.json(`/v1/orgs/${orgId}/vault/grants/${second.runnerId}`, { method: "POST", json: {} });
+		expect((await vaultOf()).holders.find((h) => h.runnerId === second.runnerId)?.ready).toBe(false);
+
+		// A new process: nothing in memory until the API hands it its keys.
+		const again = createTestRunner({ RUNNER_DATA_DIR: first.test.dataDir });
+		await again.runner.connect(stack.url, token, { backoffMinMs: 40 }).waitUntilConnected(10_000);
+		first = { ...first, test: again };
+		await until(() => again.runner.vault.holds(v.id), 8000, "the holder loads the vault");
+		await until(() => second.test.runner.vault.holds(v.id), 8000, "the waiting runner gets its key");
+		expect((await vaultOf()).holders.find((h) => h.runnerId === second.runnerId)?.ready).toBe(true);
+	}, 30_000);
 });

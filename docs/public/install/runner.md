@@ -828,7 +828,11 @@ Yard's servers store them sealed and cannot.
 - Every other runner, a personal runner of a member included, waits on the
   Runners page with its machine and key fingerprint until an admin chooses
   **Approve vault access**. A runner that already holds the vault then shares
-  it, so one of them must be online.
+  it, so one of them must be online. Until then the approved runner's row
+  says **Vault · waiting for a key**; it gets the key within seconds of a
+  holder connecting. `yard runner status` prints the key fingerprint of the
+  machine's first organization and, under `orgs`, of each one added with
+  `add-org` (each has its own key).
 - A runner without access answers "This runner has no vault access" for work
   that needs a secret. When no runner that holds the vault is online, bucket
   links, alert webhooks and transcription wait or fail with a message.
