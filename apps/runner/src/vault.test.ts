@@ -252,7 +252,7 @@ describe("a grant approved while every holder is away", () => {
 });
 
 describe("a vault no online runner can share", () => {
-	type Status = OrgVault & { reachable: boolean; sealedSecrets: number; holders: { runnerId: string; ready: boolean; loaded: boolean; error: string | null }[] };
+	type Status = Omit<OrgVault, "holders"> & { reachable: boolean; sealedSecrets: number; holders: { runnerId: string; ready: boolean; loaded: boolean; error: string | null }[] };
 
 	test("shows the failures on the Runners page instead of a silent wait, and an admin resets it", async () => {
 		const { deps } = stack.api;
