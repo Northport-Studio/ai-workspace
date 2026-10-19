@@ -3,6 +3,15 @@ import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
+// Hosted by Yard, the dev server answers at `<app>-<workspace>.<domain>`. Yard injects every domain its apps may be
+// served under (the runner's verified domains and the public edge's) as YARD_HOSTING_DOMAINS; a leading dot allows
+// the domain and every subdomain of it. Locally neither is set and only localhost is allowed.
+const hostingDomains = (process.env.YARD_HOSTING_DOMAINS ?? process.env.YARD_HOSTING_DOMAIN ?? "")
+	.split(",")
+	.map((d) => d.trim().replace(/^\.+/, ""))
+	.filter(Boolean);
+const allowedHosts = hostingDomains.map((d) => `.${d}`);
+
 // The web app is a static SPA. It calls the API origin directly (CORS +
 // cookies); there is deliberately no dev proxy and no server-side route.
 export default defineConfig({
@@ -29,6 +38,6 @@ export default defineConfig({
 		}),
 	],
 	// The legal pages are built from docs/legal at the repository root.
-	server: { port: 5173, strictPort: true, fs: { allow: ["../.."] } },
-	preview: { port: 4173, strictPort: true },
+	server: { port: 5173, strictPort: true, allowedHosts, fs: { allow: ["../.."] } },
+	preview: { port: 4173, strictPort: true, allowedHosts },
 });

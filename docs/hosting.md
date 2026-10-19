@@ -518,7 +518,7 @@ Any workspace member may edit the workspace layer. Its commands run only in
 app containers on the hosting runner, never in a box or on the API.
 
 **Env** resolves per instance, the later winning: what the API injects
-(`PORT`, `HOST`, `PUBLIC_URL`, `PUBLIC_URL_<PORT>`, `YARD_HOSTING_DOMAIN`, `YARD_APP_<NAME>_URL` /
+(`PORT`, `HOST`, `PUBLIC_URL`, `PUBLIC_URL_<PORT>`, `YARD_HOSTING_DOMAIN`, `YARD_HOSTING_DOMAINS`, `YARD_APP_<NAME>_URL` /
 `_HOST` for sibling apps, and each bound database's URL), the app's `env`
 defaults, workspace env, project env (`app_env`; a row may be for every
 repository, one repository, or one app). No value is personal, so whoever
@@ -538,7 +538,12 @@ whose `start` runs one answers "Blocked request. This host is not allowed" at
 its hosted address. `YARD_HOSTING_DOMAIN` is injected into every app that has
 a host: the domain its address sits under (`apps.example.com`, or the edge's
 `yrd.sh`), without a leading dot. It is the runner's domain when one is in
-use, else the edge's. An env row or `spec.env` entry of the same name wins.
+use, else the edge's. `YARD_HOSTING_DOMAINS` lists, comma-separated, every
+domain the workspace's apps may be served under: the one in use first, then the
+hosting runner's other usable domains (Domains, above) and the edge's. It
+follows the domain system: a domain added to the runner, or the workspace
+switched to another one, is in it at the app's next start, with no change to
+the repository. An env row or `spec.env` entry of the same name wins.
 The repository's own config reads it; a leading dot allows the domain and every
 subdomain:
 
@@ -546,15 +551,18 @@ subdomain:
 // vite.config.js (SvelteKit: the same, in its vite.config)
 import { defineConfig } from "vite";
 
-const domain = process.env.YARD_HOSTING_DOMAIN;
+const domains = (process.env.YARD_HOSTING_DOMAINS ?? process.env.YARD_HOSTING_DOMAIN ?? "").split(",").filter(Boolean);
 
 export default defineConfig({
   server: {
     // a leading dot allows the domain and every subdomain of it
-    allowedHosts: domain ? [`.${domain}`] : [],
+    allowedHosts: domains.map((d) => `.${d}`),
   },
 });
 ```
+
+Yard's own web app does this in `apps/web/vite.config.ts`, for `vite dev` and
+`vite preview`.
 
 - Next.js: `allowedDevOrigins: process.env.YARD_HOSTING_DOMAIN ? [`*.${process.env.YARD_HOSTING_DOMAIN}`] : []` in `next.config.js`.
 - Webpack: `devServer: { allowedHosts: [".yourdomain"] }`, built from the variable the same way.
@@ -569,7 +577,7 @@ something is missing, so nothing else re-derives it:
 
 | Source | What it is |
 | --- | --- |
-| `injected` | `PORT`, `HOST`, `PUBLIC_URL*`, `YARD_HOSTING_DOMAIN`, `YARD_APP_*` |
+| `injected` | `PORT`, `HOST`, `PUBLIC_URL*`, `YARD_HOSTING_DOMAIN(S)`, `YARD_APP_*` |
 | `database` | a bound database's URL (secret; made at the database's first start) |
 | `link` | the app's own default that points at a sibling app |
 | `spec` | another default of the app's config |
