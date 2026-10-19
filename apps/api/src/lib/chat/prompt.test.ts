@@ -518,6 +518,9 @@ describe("prompts", () => {
 		expect(work).toContain("capture the result with `yard-shot` into `.yard/screenshots/`");
 		expect(work).toContain("![The bulk bar with three assets selected](.yard/screenshots/report-bulk-bar.png)");
 		expect(work).toContain("never embed a picture you did not look at");
+		// Work left for later goes in its own section, which the project page turns into buttons.
+		expect(work).toContain("## Follow-ups\n- **<a few words naming it>**");
+		expect(work).toContain("under `## Follow-ups` only, never just mentioned in another section");
 		expect(work).toContain("When everything is done, write the report (`.yard/report.md`, above), then finish with a short summary");
 		// Without a spec too: the report is about the work, not the spec.
 		expect(buildPrompt({ ...base, repos, container: { ...container, spec: "" }, mode: "implement", context: none, history: [], message: "" })).toContain("# Report");
