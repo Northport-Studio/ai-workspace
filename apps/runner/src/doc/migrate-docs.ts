@@ -1,7 +1,7 @@
 /**
- * The one-time move of a board from tabs of canvas to docs (`settings.docsVersion = 1`). Each tab of the board
- * becomes a doc named after it; its blocks go into the board's library (the first tab's document, which holds them
- * already) as filed. On the doc's page, each group becomes a heading followed by a Cards block of its members (a group
+ * The one-time move of canvases to docs (`settings.docsVersion = 1`): the workspace's first canvas becomes the doc
+ * "Main" of its own document (from before boards went, each board's tabs became its docs). Each tab becomes a doc
+ * named after it; its blocks go into the library (the first tab's document, which holds them already) as filed. On the doc's page, each group becomes a heading followed by a Cards block of its members (a group
  * in a group: a smaller heading), and the loose blocks are listed in reading order, top to bottom, then left to
  * right. A tab with nothing on it makes no doc. Connectors stay in the `edges` map, out of the docs. The other tabs' documents are left as they were, as a
  * fallback.
@@ -13,10 +13,10 @@ import * as Y from "yjs";
 export const DOCS_VERSION = 1;
 
 export interface TabSource {
-	/** The tab's sheet id; null for the first tab of the first board (the workspace canvas). */
+	/** The tab's sheet id; null for the workspace's own document. */
 	sheet: string | null;
 	title: string;
-	/** The tab's document. For the board's first tab, the board's document itself. */
+	/** The tab's document. For the first tab, the document that keeps the docs itself. */
 	doc: Y.Doc;
 	/** The tab's collaborative document id (`ws:…` or `sheet:…:…`), to resolve blocks shown from another tab. */
 	docId: string;
@@ -33,39 +33,39 @@ function heading(level: number, title: string): Y.XmlElement {
 	return el;
 }
 
-/** Whether the board was moved to docs already. */
-export const isMigrated = (board: Y.Doc): boolean => (readSettings(board).docsVersion ?? 0) >= DOCS_VERSION;
+/** Whether the document was moved to docs already. */
+export const isMigrated = (home: Y.Doc): boolean => (readSettings(home).docsVersion ?? 0) >= DOCS_VERSION;
 
 /**
- * Moves a board's tabs into docs, once. `tabs` are the board's tabs in order, the first being the board's own
- * document. Returns the docs made, or [] when the board was moved before.
+ * Moves tabs into docs, once. `tabs` are in order, the first being the document that keeps the docs. Returns the
+ * docs made, or [] when it was moved before.
  */
-export function migrateBoardDocs(board: Y.Doc, tabs: readonly TabSource[], origin: unknown = "migrate"): DocMeta[] {
-	if (isMigrated(board)) return [];
+export function migrateTabsToDocs(home: Y.Doc, tabs: readonly TabSource[], origin: unknown = "migrate"): DocMeta[] {
+	if (isMigrated(home)) return [];
 	const made: DocMeta[] = [];
-	// A block shown on one tab from another (a mirror) is placed as the block it shows, when that tab is on this board.
+	// A block shown on one tab from another (a mirror) is placed as the block it shows, when that tab is one of these.
 	const byDocId = new Map(tabs.map((t) => [t.docId, t]));
-	board.transact(() => {
-		const position = (readDocs(board).at(-1)?.position ?? -1) + 1;
+	home.transact(() => {
+		const position = (readDocs(home).at(-1)?.position ?? -1) + 1;
 		tabs.forEach((tab) => {
-			const own = tab.doc === board;
+			const own = tab.doc === home;
 			const all = readBlocks(tab.doc).filter((b) => !skipped(b));
 			// Blocks of another tab join the library, out of any group: groups are headings on the page now.
 			if (!own) {
 				for (const block of all) {
-					if (block.type === "mirror" || block.type === "context" || getBlock(board, block.id)) continue;
+					if (block.type === "mirror" || block.type === "context" || getBlock(home, block.id)) continue;
 					const { parent: _parent, ...rest } = block;
 					const copy = Block.safeParse({ ...rest, ...(block.type === "note" || block.type === "spec" ? { file: undefined } : {}), filed: true });
 					if (!copy.success) continue;
-					blocksMap(board).set(block.id, copy.data);
-					if (block.type === "note" || block.type === "spec") applyMarkdownToFragment(board.getXmlFragment(noteFragmentName(block.id)), fragmentToMarkdown(tab.doc.getXmlFragment(noteFragmentName(block.id))), origin);
+					blocksMap(home).set(block.id, copy.data);
+					if (block.type === "note" || block.type === "spec") applyMarkdownToFragment(home.getXmlFragment(noteFragmentName(block.id)), fragmentToMarkdown(tab.doc.getXmlFragment(noteFragmentName(block.id))), origin);
 				}
 			}
 			const resolve = (block: Block): Block | null => {
-				if (block.type !== "mirror") return block.type === "context" ? null : getBlock(board, block.id);
+				if (block.type !== "mirror") return block.type === "context" ? null : getBlock(home, block.id);
 				if (block.hidden) return null;
 				const source = byDocId.get(block.source.doc);
-				return source ? getBlock(board, block.source.block) : null;
+				return source ? getBlock(home, block.source.block) : null;
 			};
 			const children = new Map<string, Block[]>();
 			const top: Block[] = [];
@@ -98,13 +98,13 @@ export function migrateBoardDocs(board: Y.Doc, tabs: readonly TabSource[], origi
 				if (placed) loose.push(placed);
 			}
 			flush();
-			// A tab with nothing on it becomes no doc: a board (a new workspace's first one, say) may have none.
+			// A tab with nothing on it becomes no doc: a new workspace may have none.
 			if (!nodes.length) return;
-			const meta = addDoc(board, { title: tab.title || "Untitled", sheet: tab.sheet ?? undefined, position: position + made.length }, origin);
+			const meta = addDoc(home, { title: tab.title || "Untitled", sheet: tab.sheet ?? undefined, position: position + made.length }, origin);
 			made.push(meta);
-			pageFragment(board, meta.id).insert(0, nodes);
+			pageFragment(home, meta.id).insert(0, nodes);
 		});
-		settingsMap(board).set("docsVersion", DOCS_VERSION);
+		settingsMap(home).set("docsVersion", DOCS_VERSION);
 	}, origin);
 	return made;
 }

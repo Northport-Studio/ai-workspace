@@ -1,5 +1,5 @@
 /**
- * A board's docs as files: each doc is `docs/<slug>.md` (its title as the `# heading`, then the page, embeds as
+ * A document's docs as files: each doc is `docs/<slug>.md` (its title as the `# heading`, then the page, embeds as
  * `[[block:<id>]](label)` lines and Cards as a ```cards fence of them, other docs as `[[doc:<id>]](title)`, the
  * agent's questions as ```question fences, answered ones with their `answer:` line), and `.yard/docs.json` lists them
  * with their ids, so an agent can read a doc, or edit it, as plain Markdown.

@@ -111,15 +111,15 @@ export async function placeOfDoc(db: Db, userId: string, workspaceId: string, do
 
 /**
  * Every document of docs this person may open (the workspace's own, and the restricted ones kept apart from it), and
- * the investigations from before docs, which posted to a sheet: not the canvases, which are given whole as context.
- * Except the one whose document is `exceptDocId`.
+ * the investigations from before docs, which posted to a sheet: not the canvases, which are given whole as context,
+ * unless `canvases` (the whole workspace as context). Except the one whose document is `exceptDocId`.
  */
-export async function otherTabs(db: Db, userId: string, workspaceId: string, exceptDocId: string): Promise<SheetPlace[]> {
+export async function otherTabs(db: Db, userId: string, workspaceId: string, exceptDocId: string, opts: { canvases?: boolean } = {}): Promise<SheetPlace[]> {
 	const access = await workspaceAccess(db, userId, workspaceId);
 	if (!access) return [];
 	const tabs: SheetPlace[] = [
 		{ sheetId: null, docId: docIds.workspace(workspaceId), name: FIRST_SHEET_NAME, prefix: "" },
-		...(await visibleSheets(db, userId, { workspaceId, role: access.role })).filter(({ sheet }) => sheet.kind !== "canvas").map(({ sheet }) => ({ sheetId: sheet.id, docId: docIds.sheet(workspaceId, sheet.id), name: sheet.name, prefix: sheetPrefix(sheet.id) })),
+		...(await visibleSheets(db, userId, { workspaceId, role: access.role })).filter(({ sheet }) => opts.canvases || sheet.kind !== "canvas").map(({ sheet }) => ({ sheetId: sheet.id, docId: docIds.sheet(workspaceId, sheet.id), name: sheet.name, prefix: sheetPrefix(sheet.id) })),
 	];
 	return tabs.filter((tab) => tab.docId !== exceptDocId);
 }

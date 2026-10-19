@@ -1889,9 +1889,9 @@ export class ChatEngine {
 					if (ref) delete ref.sheetId;
 				}
 			}
-			// The whole workspace: the blocks of the other tabs the sender may open are listed too, each from its own document.
+			// The whole workspace: the blocks of the other documents the sender may open (its canvases too) are listed, each from its own.
 			if (!ctr && chosen && all) {
-				for (const other of await otherTabs(db, sender.id, ws.id, docId)) {
+				for (const other of await otherTabs(db, sender.id, ws.id, docId, { canvases: true })) {
 					const more = await rooms.read(other.docId, runnerId, (doc) => buildContext(doc, [], repoPath, false, { prefix: other.prefix, otherTab: other.name, excludedPins: item.excludedPins, all: true })).catch(() => null);
 					if (more) addContext(context, more, other.sheetId);
 				}

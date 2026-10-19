@@ -1,7 +1,7 @@
 /**
- * A board's docs end to end: moving a board's tabs into docs through the API, naming a doc with a one-shot turn of the
- * caller's (scripted) agent, chats kept per doc, what a turn filed coming back on its reply, and the composer's
- * attachments going to the board's Uploads.
+ * The workspace's docs end to end: moving its first canvas into docs through the API, naming a doc with a one-shot
+ * turn of the caller's (scripted) agent, chats kept per doc, what a turn filed coming back on its reply, and the
+ * composer's attachments going to the workspace's Uploads.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, docIds, readDocs } from "@yard/shared/canvas";
@@ -12,11 +12,10 @@ let stack: TestStack;
 let alex: Person;
 let wsId: string;
 let runnerId: string;
-let firstBoard: string;
 let docId: string;
 
 const rooms = () => stack.api.deps.rooms;
-const board = () => docIds.workspace(wsId);
+const home = () => docIds.workspace(wsId);
 
 beforeAll(async () => {
 	stack = await bootStack({ YARD_ENABLE_FAKE_AGENT: "1" });
@@ -31,23 +30,23 @@ beforeAll(async () => {
 	await until(async () => (await alex.json<AgentLoginState>(`/v1/agent-accounts/${account.id}/login`)).phase === "awaiting_code", 10_000, "the sign-in URL");
 	await alex.json(`/v1/agent-accounts/${account.id}/login/code`, { json: { code: "letmein" } });
 	await until(async () => (await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts[0]?.status === "active", 10_000, "signed in");
-	firstBoard = (await alex.json<{ boards: { id: string; first: boolean }[] }>(`/v1/workspaces/${wsId}/sheets`)).boards.find((b) => b.first)!.id;
 }, 90_000);
 afterAll(() => stack.stop());
 
-describe("board docs", () => {
-	test("a board's tabs become docs once: the first tab named as people see it; a tab with nothing on it makes none", async () => {
-		await rooms().edit(board(), runnerId, (doc) => addBlock(doc, { type: "note", x: 0, y: 0, title: "Editors" }));
-		await alex.json(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Findings", boardId: firstBoard } });
-		const moved = await alex.json<{ made: number }>(`/v1/workspaces/${wsId}/boards/${firstBoard}/migrate-docs`, { method: "POST" });
+describe("workspace docs", () => {
+	test("the workspace's first canvas becomes a doc once, named as people see it; a canvas made beside it stays a canvas", async () => {
+		await rooms().edit(home(), runnerId, (doc) => addBlock(doc, { type: "note", x: 0, y: 0, title: "Editors" }));
+		const findings = await alex.json<{ id: string; kind: string }>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Findings" } });
+		expect(findings.kind).toBe("canvas");
+		const moved = await alex.json<{ made: number }>(`/v1/workspaces/${wsId}/migrate-docs`, { method: "POST" });
 		expect(moved.made).toBe(1);
-		expect((await alex.json<{ made: number }>(`/v1/workspaces/${wsId}/boards/${firstBoard}/migrate-docs`, { method: "POST" })).made).toBe(0);
-		await until(() => rooms().read(board(), runnerId, (doc) => readDocs(doc).length === 1), 10_000, "the docs to reach the API's copy of the board");
-		const docs = await rooms().read(board(), runnerId, (doc) => readDocs(doc));
+		expect((await alex.json<{ made: number }>(`/v1/workspaces/${wsId}/migrate-docs`, { method: "POST" })).made).toBe(0);
+		await until(() => rooms().read(home(), runnerId, (doc) => readDocs(doc).length === 1), 10_000, "the docs to reach the API's copy of the workspace's document");
+		const docs = await rooms().read(home(), runnerId, (doc) => readDocs(doc));
 		expect(docs.map((d) => d.title)).toEqual(["Main"]);
 		docId = docs[0]!.id;
-		// A board of no workspace of the caller's is not there.
-		const res = await alex.request(`/v1/workspaces/${wsId}/boards/brd_nope/migrate-docs`, { method: "POST" });
+		// A workspace of no organization of the caller's is not there.
+		const res = await alex.request(`/v1/workspaces/wsp_nope/migrate-docs`, { method: "POST" });
 		expect(res.status).toBe(404);
 	}, 60_000);
 
@@ -61,12 +60,13 @@ describe("board docs", () => {
 	}, 60_000);
 
 	test("a chat started from a doc is stored with it and listed per doc; what its turn filed comes back on the reply", async () => {
-		const made = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { json: { boardId: firstBoard, docId, title: "Compare editors" } });
-		expect(made).toMatchObject({ boardId: firstBoard, docId });
-		const ofDoc = await alex.json<{ chats: ChatSummary[] }>(`/v1/workspaces/${wsId}/chats?board=${firstBoard}&doc=${docId}`);
+		const made = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { json: { docId, title: "Compare editors" } });
+		expect(made).toMatchObject({ docId, scope: "doc", sheetId: null });
+		const ofDoc = await alex.json<{ chats: ChatSummary[] }>(`/v1/workspaces/${wsId}/chats?doc=${docId}`);
 		expect(ofDoc.chats.map((c) => [c.id, c.title])).toEqual([[made.id, "Compare editors"]]);
-		expect((await alex.json<{ chats: ChatSummary[] }>(`/v1/workspaces/${wsId}/chats?board=${firstBoard}&doc=none`)).chats.some((c) => c.id === made.id)).toBe(false);
-		expect((await alex.request(`/v1/workspaces/${wsId}/chats?board=brd_nope`)).status).toBe(404);
+		expect((await alex.json<{ chats: ChatSummary[] }>(`/v1/workspaces/${wsId}/chats?doc=none`)).chats.some((c) => c.id === made.id)).toBe(false);
+		// A document of docs the person may not open is not there to keep a chat in.
+		expect((await alex.request(`/v1/workspaces/${wsId}/chats`, { json: { docId, sheetId: "sht_nope" } })).status).toBe(404);
 
 		// The agent writes a file and files it, as `yard-canvas file` does, waiting for the runner's answer.
 		const text = [
@@ -79,7 +79,7 @@ describe("board docs", () => {
 			"@@run until [ -f .yard/run/canvas/filed1.result.json ]; do sleep 0.2; done",
 			"@@say Filed it.",
 		].join("\n");
-		await alex.json(`/v1/chats/${made.id}/messages`, { json: { text, boardId: firstBoard, docId, contextDocs: [{ docId, whole: true }], prototypePrefs: { look: "wireframe" } } });
+		await alex.json(`/v1/chats/${made.id}/messages`, { json: { text, docId, contextDocs: [{ docId, whole: true }], prototypePrefs: { look: "wireframe" } } });
 		await until(async () => (await alex.json<Chat>(`/v1/chats/${made.id}`)).messages.some((m) => m.role === "agent"), 60_000, "the reply");
 		const reply = (await alex.json<Chat>(`/v1/chats/${made.id}`)).messages.find((m) => m.role === "agent")!;
 		expect(reply.error).toBeNull();
@@ -92,12 +92,11 @@ describe("board docs", () => {
 	test("a plain chat takes the doc its first message was written in", async () => {
 		const plain = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { method: "POST" });
 		expect(plain.docId).toBeNull();
-		expect(plain.boardId).toBe(firstBoard);
-		await alex.json(`/v1/chats/${plain.id}/messages`, { json: { text: "@@say ok", boardId: firstBoard, docId } });
+		await alex.json(`/v1/chats/${plain.id}/messages`, { json: { text: "@@say ok", docId } });
 		await until(async () => (await alex.json<Chat>(`/v1/chats/${plain.id}`)).docId === docId, 20_000, "the chat to take the doc");
 	}, 60_000);
 
-	test("a composer's attachment can go to the board's Uploads; the API relays up to 50 MB", async () => {
+	test("a composer's attachment can go to the workspace's Uploads; the API relays up to 50 MB", async () => {
 		const ticket = (body: Record<string, unknown>) => alex.request(`/v1/workspaces/${wsId}/uploads`, { json: { name: "chart.png", size: 10, ...body } });
 		const toUploads = (await (await ticket({ purpose: "attachments", place: "uploads" })).json()) as { path: string; mode: string };
 		expect(toUploads.path).toMatch(/^uploads\/[0-9a-z]{8}-chart\.png$/);

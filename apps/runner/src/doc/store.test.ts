@@ -115,7 +115,7 @@ describe("canvas document on the runner", () => {
 		expect(log.commits[0]!.message).toStartWith("Revert to");
 	});
 
-	test("a board's doc is docs/<slug>.md with its embeds as block references, and editing the file changes the doc", async () => {
+	test("a doc is docs/<slug>.md with its embeds as block references, and editing the file changes the doc", async () => {
 		const note = readBlocks(replica).find((b) => b.type === "note")!;
 		const meta = addDoc(replica, { title: "Launch plan" });
 		placeInDoc(replica, meta.id, [note.id]);
@@ -667,11 +667,11 @@ describe("yard-canvas move, connect and layout", () => {
 	}, 30_000);
 });
 
-describe("yard-canvas on a board that keeps docs", () => {
+describe("yard-canvas on a document that keeps docs", () => {
 	const { mkdirSync: mkdir, writeFileSync: write, readFileSync: read } = require("node:fs") as typeof import("node:fs");
 	const TOOL = join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "yard-canvas.ts");
 
-	async function board(ws: string) {
+	async function docsHome(ws: string) {
 		const ref = { workspaceId: ws, container: null };
 		const t = createTestRunner();
 		const home = (await t.call("workspace.provision", { workspaceId: ws, orgId: "org_x" })).home;
@@ -695,15 +695,15 @@ describe("yard-canvas on a board that keeps docs", () => {
 		return { t, ref, home, entry, ask, tool };
 	}
 
-	test("before the board has docs, the canvas requests work and file/place are refused; after, the other way round", async () => {
-		const c = await board("ws_docsrefuse000000000000000");
+	test("before the document has docs, the canvas requests work and file/place are refused; after, the other way round", async () => {
+		const c = await docsHome("ws_docsrefuse000000000000000");
 		try {
 			const note = addBlock(c.entry.doc, { type: "note", x: 0, y: 0, title: "One" }, "api");
 			expect(await c.ask({ op: "move", target: note.id, x: 400, y: 40 })).toMatchObject({ ok: true });
 			expect(await c.ask({ op: "file", target: note.id, folder: "Research" })).toMatchObject({ ok: false });
 			addDoc(c.entry.doc, { title: "Editors compared" });
 			for (const req of [{ op: "size", target: note.id, w: 400 }, { op: "move", target: note.id, x: 0, y: 0 }, { op: "connect", from: note.id, to: note.id }, { op: "layout", layout: "grid" }]) {
-				expect(await c.ask(req)).toEqual({ ok: false, error: "boards have no canvas: use file/place" });
+				expect(await c.ask(req)).toEqual({ ok: false, error: "the docs have no canvas: use file/place" });
 			}
 			// What does not lay out a canvas still works.
 			expect(await c.ask({ op: "monitor", id: "flw_abcdef123" })).toMatchObject({ ok: true });
@@ -713,7 +713,7 @@ describe("yard-canvas on a board that keeps docs", () => {
 	});
 
 	test("file makes a block of a file the agent wrote and files it; place shows it in a doc after a heading; docs lists both", async () => {
-		const c = await board("ws_docsfile00000000000000000");
+		const c = await docsHome("ws_docsfile00000000000000000");
 		try {
 			const meta = addDoc(c.entry.doc, { title: "Editors compared" });
 			applyMarkdownToFragment(pageFragment(c.entry.doc, meta.id), "## Options\n\nThree.\n\n## Decision\n\nPick one.\n", "api");
@@ -748,8 +748,8 @@ describe("yard-canvas on a board that keeps docs", () => {
 		}
 	});
 
-	test("the box's yard-canvas files, places and lists against the runner, and refuses move on a board with docs", async () => {
-		const c = await board("ws_docstool00000000000000000");
+	test("the box's yard-canvas files, places and lists against the runner, and refuses move in a document with docs", async () => {
+		const c = await docsHome("ws_docstool00000000000000000");
 		try {
 			const meta = addDoc(c.entry.doc, { title: "Notes" });
 			mkdir(join(c.home, "research"), { recursive: true });
@@ -758,7 +758,7 @@ describe("yard-canvas on a board that keeps docs", () => {
 			expect(filed).toMatchObject({ ok: true, folder: "Research/plans" });
 			expect(await c.tool("place", filed.blockId, "--doc", meta.id)).toMatchObject({ ok: true, docId: meta.id });
 			expect((await c.tool("docs")).docs).toEqual([{ id: meta.id, title: "Notes", file: "docs/notes.md" }]);
-			expect(await c.tool("move", filed.blockId, "10", "10")).toEqual({ ok: false, error: "boards have no canvas: use file/place" });
+			expect(await c.tool("move", filed.blockId, "10", "10")).toEqual({ ok: false, error: "the docs have no canvas: use file/place" });
 			expect(await c.tool("file", "research/plan.md", "--folder", "../up")).toMatchObject({ ok: false, error: expect.stringContaining("not a folder name") });
 		} finally {
 			await c.t.stop();
