@@ -145,6 +145,15 @@ export class GoalDesignState {
 		}
 	}
 
+	/** No design yet: every part is missing, and nothing is read. */
+	none(): void {
+		++this.#reading;
+		this.research = { state: "missing" };
+		this.rules = { state: "missing" };
+		this.system = { state: "missing" };
+		this.screens = { state: "missing" };
+	}
+
 	/** Reads the four files again (what is on screen stays until each one is in). */
 	load(): Promise<void> {
 		const n = ++this.#reading;

@@ -14,11 +14,13 @@
 	let { session, goal, canEdit }: Props = $props();
 
 	const view = $derived(new GoalDesignState(session, goal.slug));
-	// Read again when the agent makes a round, or the goal otherwise changes.
+	// Read again when the agent makes a round, or the goal otherwise changes. Before the design phase there are no
+	// files to read: nothing is asked for (a missing file would only be a failed request).
 	$effect(() => {
 		void goal.designRound;
 		void goal.updatedAt;
-		void view.load();
+		if (goal.phase === "design" || goal.designRound > 0 || goal.designKeptAt) void view.load();
+		else view.none();
 	});
 
 	const refs = $derived(view.references);

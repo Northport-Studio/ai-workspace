@@ -56,7 +56,7 @@
 				</span>
 				{#if entry.change && entry.change.diff.length}
 					<div class="max-w-[520px]">
-						<PlanChangeCard lines={entry.change.diff} undone={!!entry.change.undoneAt} busy={undoing === entry.change.id} onundo={canEdit ? () => void undo(entry.change!.id) : undefined} />
+						<PlanChangeCard title={entry.change.summary === "First plan" ? "The plan" : "Plan change"} note={entry.change.summary === "First plan" ? "Written from the decisions so far." : undefined} lines={entry.change.diff} undone={!!entry.change.undoneAt} busy={undoing === entry.change.id} onundo={canEdit ? () => void undo(entry.change!.id) : undefined} />
 					</div>
 				{/if}
 			</div>

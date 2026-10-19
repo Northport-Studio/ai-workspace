@@ -237,6 +237,16 @@ describe("a goal", () => {
 		expect((await json<{ goals: Goal[] }>(await alex.get(`/v1/workspaces/${wsId}/goals`))).goals.map((g) => g.id)).toEqual([made.id]);
 	});
 
+	test("Decide all for me asks the goal's agent to decide every open row itself, as assumed", async () => {
+		const n = prompts.length;
+		expect((await viewer.post(`/v1/goals/${made.id}/decide-all`, {})).status).toBe(403);
+		expect((await alex.post(`/v1/goals/${made.id}/decide-all`, {})).status).toBe(200);
+		await until(() => prompts.length > n, "the turn");
+		expect(prompts.at(-1)).toContain("Decide all for me: decide every open row of goal.md yourself. Write each one as `assumed`");
+		ends.at(-1)!({ code: 0 });
+		await until(async () => (await json<{ status: string }>(await alex.get(`/v1/chats/${made.chatId}`))).status !== "running", "the turn to end");
+	});
+
 	test("another organization does not find it", async () => {
 		for (const res of [await outsider.get(`/v1/goals/${made.id}`), await outsider.post(`/v1/goals/${made.id}/pause`, {}), await outsider.patch(`/v1/goals/${made.id}`, { title: "Mine" })]) {
 			expect(res.status).toBe(404);
