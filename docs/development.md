@@ -189,7 +189,9 @@ An agent (or a terminal) in a Yard box can run the e2e suite as it is: no
   cgroup's `pids.max`), and one file's stack and Chromium take about 1,150
   of them. `e2e:changed` runs no more files at once than fit (it says when it
   lowers `--jobs`): past the limit nothing can start a thread and Chromium's
-  tabs die with "Target crashed". The runner gives a box 8192.
+  tabs die with "Target crashed". The runner gives a box 8192, and raises
+  a box made with less (2048 before) in place, running or stopped, the next
+  time it uses it: the box is not recreated.
 - **Core dumps.** `e2e:changed` runs `bun test` with core dumps off, so a
   browser that crashes leaves no `core` file in the checkout; a stray one is
   ignored by git all the same.
