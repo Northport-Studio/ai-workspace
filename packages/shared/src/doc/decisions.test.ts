@@ -41,12 +41,36 @@ describe("decisions in a doc", () => {
 	});
 
 	test("a fence that does not read stays a code block, unchanged", () => {
-		for (const body of ["Users | Many | maybe |", "Users | Many | you", "a | b | you | c | d", "Path | C:\\temp | you |", "Users | Many | You |"]) {
+		for (const body of ["Users | Many | maybe |", "Users | Many", "a | b | you | c | d", "Users | Many | you |\nNot a row at all"]) {
 			const markdown = `## Scale\n\n\`\`\`decisions\n${body}\n\`\`\`\n`;
 			expect(readDecisions(body)).toBeNull();
 			expect(types(markdown)).toEqual(["heading", "codeBlock"]);
 			expect(nodeToMarkdown(markdownToNode(markdown))).toBe(markdown);
 		}
+	});
+
+	test("a table the way agents write one reads as rows, and is written back in the fence's own form", () => {
+		const body = [
+			"| Key | Value | State | Why |",
+			"| --- | :---: | --- | --- |",
+			"| Users, year one | Under 1,000 | You | |",
+			"| Messages | About 20,000 a day | Assumed | From 40 \\_active\\_ people |",
+			"Grow to | 100k users | open",
+			"Path | C:\\temp | limit | Kept as written",
+		].join("\n");
+		const rows = [
+			{ key: "Users, year one", value: "Under 1,000", state: "you", why: "" },
+			{ key: "Messages", value: "About 20,000 a day", state: "assumed", why: "From 40 _active_ people" },
+			{ key: "Grow to", value: "100k users", state: "open", why: "" },
+			{ key: "Path", value: "C:\\temp", state: "limit", why: "Kept as written" },
+		];
+		expect(readDecisions(body)).toEqual(rows as DecisionRow[]);
+		const markdown = `## Scale\n\n\`\`\`decisions\n${body}\n\`\`\`\n`;
+		expect(types(markdown)).toEqual(["heading", "decisions"]);
+		const written = nodeToMarkdown(markdownToNode(markdown));
+		expect(written).toBe(`## Scale\n\n\`\`\`decisions\n${writeDecisions(rows as DecisionRow[])}\n\`\`\`\n`);
+		expect(nodeToMarkdown(markdownToNode(written))).toBe(written);
+		expect(decisionsInMarkdown(markdown)[0]!.rows).toHaveLength(4);
 	});
 
 	test("rows someone tampered with are kept as a code block", () => {

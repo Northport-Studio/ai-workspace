@@ -220,6 +220,8 @@ export const CreateGoalBody = z
 			)
 			.max(10)
 			.optional(),
+		/** False: no goal block is put on the workspace's Main canvas (the caller places one on another canvas). */
+		placeBlock: z.boolean().optional(),
 		/** Context, as a chat message takes it. */
 		blocks: z.array(BlockRef).max(50).optional(),
 		contextDocs: z.array(ChatContextDoc).max(20).optional(),

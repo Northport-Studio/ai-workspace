@@ -57260,6 +57260,7 @@ export interface components {
                 repoId: string;
                 branch?: string;
             }[];
+            placeBlock?: boolean;
             blocks?: components["schemas"]["BlockRef"][];
             contextDocs?: components["schemas"]["ChatContextDoc"][];
             contextCanvases?: components["schemas"]["ChatContextCanvas"][];

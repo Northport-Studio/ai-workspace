@@ -9787,6 +9787,9 @@
 						},
 						"maxItems": 10
 					},
+					"placeBlock": {
+						"type": "boolean"
+					},
 					"blocks": {
 						"type": "array",
 						"items": {

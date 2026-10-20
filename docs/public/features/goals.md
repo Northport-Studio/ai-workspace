@@ -50,7 +50,9 @@ Two settings come with the sentence:
 
 **Set the goal** opens the goal's page. The goal is listed under **Goals** in
 the sidebar, with what it waits for: *Needs you*, *Working*, *Paused* or
-*Goal met*.
+*Goal met*. It also gets a **goal block** on the workspace's **Main** canvas,
+so the canvas shows the goal itself and not only its doc (goal.md, under
+**Docs**).
 
 ## The goal's page
 
@@ -105,6 +107,11 @@ Kubernetes | No, not below 10k concurrent | limit | Cost limit
 ```
 ````
 
+A table written the usual Markdown way works too: outer bars
+(`| a | b | you | why |`), a `Key | Value | State | Why` header and a `---`
+row are read, the state in any case, and the why can be left out. Yard writes
+it back in the form above.
+
 Limits are yours. If the goal agent changes or removes one in goal.md, Yard puts
 it back when the agent's turn ends and says so in the goal's chat, on Ask me and
 on Autopilot alike. To move a Limit, change it in goal.md yourself.
@@ -120,6 +127,6 @@ next step.
 ## On a canvas
 
 **Add**, then **Goal**, on a canvas sets a goal with that canvas as its
-context, and puts the goal on the canvas as a block: its status, criteria and
+context, and puts the goal on that canvas as a block (instead of on Main): its status, criteria and
 stages, the question it waits on, **Pause**, **Preview** and **Open the
 goal**. An agent places one with `yard-canvas goal <id>`.
