@@ -4,6 +4,7 @@
  * is), offers "Workspace | this place" while a place is open, and words its composer from it. One small function, so
  * the sidebar, the doc column and the pages with a chat of their own never disagree about which room is shown.
  */
+import type { IconName } from "@yard/shared/ui";
 import { chatPlaceLabel, type ChatPlaceInput } from "#lib/workspace/chat-place.ts";
 
 export type ChatRoomKind = "workspace" | "project" | "doc" | "prototype" | "canvas" | "goal";
@@ -20,8 +21,8 @@ export interface ChatRoom {
 	path: { label: string; href?: string }[];
 	/** Under the band of the workspace's room: whose chat it is. */
 	subtitle?: string;
-	/** What the chat reads, as the line under the composer says it: "Reads **this project**: 2 repositories." */
-	reads: { what: string; detail?: string };
+	/** What the chat reads, as the line under the composer says it: "Reads **this project**" and `after` (": 2 repositories."). */
+	reads: { what: string; after: string };
 	/** The place's side of the room switch: "This project", "Dev canvas". Null where there is no switch. */
 	switchLabel: string | null;
 	/** The words in the empty composer: "Message the Fix invite emails project…". */
@@ -69,7 +70,7 @@ function workspaceRoom(input: ChatRoomInput, switchLabel: string | null): ChatRo
 		name: input.workspace.name,
 		path: [],
 		subtitle: input.workspace.org ? `The workspace's own chat · everyone in ${input.workspace.org}` : "The workspace's own chat",
-		reads: label === "the whole workspace" ? { what: "the whole workspace", detail: "Not a project's or a block's chat." } : { what: label },
+		reads: label === "the whole workspace" ? { what: "the whole workspace", after: ". Not a project's or a block's chat." } : { what: label, after: "." },
 		switchLabel,
 		placeholder: "Message the workspace…",
 		back: false,
@@ -82,8 +83,8 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 	const log = input.log;
 	if (log) {
 		const name = tail(log.title);
-		if (log.kind === "goal") return { kind: "goal", tag: "Goal", id: log.blockId, name, path: [{ label: ws }, { label: "Goals" }, { label: name }], reads: { what: "this goal", detail: "Its decisions, goal.md and its stages." }, switchLabel: null, placeholder: `Message the ${name} goal…`, back: false };
-		if (log.kind === "investigation") return { kind: "canvas", tag: "Investigation", id: log.blockId, name, path: [{ label: ws }, { label: "Investigations" }, { label: name }], reads: { what: "this investigation", detail: "The repositories it reads, and what you select." }, switchLabel: null, placeholder: "Ask a follow-up…", back: false };
+		if (log.kind === "goal") return { kind: "goal", tag: "Goal", id: log.blockId, name, path: [{ label: ws }, { label: "Goals" }, { label: name }], reads: { what: "this goal", after: ": its decisions, goal.md and its stages." }, switchLabel: null, placeholder: `Message the ${name} goal…`, back: false };
+		if (log.kind === "investigation") return { kind: "canvas", tag: "Investigation", id: log.blockId, name, path: [{ label: ws }, { label: "Investigations" }, { label: name }], reads: { what: "this investigation", after: ": the repositories it reads, and what you select." }, switchLabel: null, placeholder: "Ask a follow-up…", back: false };
 		const stat = log.kind === "stat";
 		const where = input.canvas ? input.canvas.name : stat ? "Insights" : "Canvas";
 		return {
@@ -92,7 +93,7 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 			id: log.blockId,
 			name,
 			path: [{ label: ws }, { label: where }, { label: name }],
-			reads: { what: stat ? "this stat" : "this prototype", detail: "Not the canvas around it." },
+			reads: { what: stat ? "this stat" : "this prototype", after: ". Not the canvas around it." },
 			switchLabel: null,
 			placeholder: `Message the ${name} ${stat ? "stat" : "prototype"}…`,
 			back: true,
@@ -103,18 +104,18 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 		const name = tail(input.project.title);
 		if (side === "workspace") return workspaceRoom(input, "This project");
 		const held = [input.project.repos ? count(input.project.repos, "repository", "repositories") : "", input.project.blocks ? count(input.project.blocks, "block", "blocks") : ""].filter(Boolean).join(", ");
-		return { kind: "project", tag: "Project", id: input.project.id, name, path: [{ label: ws }, { label: "Work" }, { label: name }], reads: { what: "this project", detail: held ? `${held}.` : undefined }, switchLabel: "This project", placeholder: `Message the ${name} project…`, back: false };
+		return { kind: "project", tag: "Project", id: input.project.id, name, path: [{ label: ws }, { label: "Work" }, { label: name }], reads: { what: "this project", after: held ? `: ${held}.` : "." }, switchLabel: "This project", placeholder: `Message the ${name} project…`, back: false };
 	}
 	if (input.doc) {
 		const name = tail(input.doc.title);
 		if (side === "workspace") return workspaceRoom(input, "This doc");
-		return { kind: "doc", tag: "Doc", id: input.doc.id, name, path: [{ label: ws }, ...(input.doc.path ?? ["Docs"]).map((label) => ({ label })), { label: name }], reads: { what: "this doc" }, switchLabel: "This doc", placeholder: `Message the ${name} doc…`, back: false };
+		return { kind: "doc", tag: "Doc", id: input.doc.id, name, path: [{ label: ws }, ...(input.doc.path ?? ["Docs"]).map((label) => ({ label })), { label: name }], reads: { what: "this doc", after: "." }, switchLabel: "This doc", placeholder: `Message the ${name} doc…`, back: false };
 	}
 	if (input.canvas) {
 		const name = tail(input.canvas.name);
 		const label = `${name} canvas`;
 		if (side === "workspace") return workspaceRoom(input, label);
-		return { kind: "canvas", tag: "Canvas", id: input.canvas.id, name, path: [{ label: ws }, { label: "Canvases" }, { label: name }], reads: { what: "this canvas", detail: "And its blocks." }, switchLabel: label, placeholder: `Message the ${label}…`, back: false };
+		return { kind: "canvas", tag: "Canvas", id: input.canvas.id, name, path: [{ label: ws }, { label: "Canvases" }, { label: name }], reads: { what: "this canvas", after: " and its blocks." }, switchLabel: label, placeholder: `Message the ${label}…`, back: false };
 	}
 	return workspaceRoom(input, null);
 }
@@ -159,3 +160,6 @@ export function inRoom(room: Pick<ChatRoom, "kind" | "id">, ref: { kind: string;
 			return ref.id === room.id;
 	}
 }
+
+/** The icon of a chip for something dropped on the composer, by its kind. */
+export const DROPPED_ICONS: Record<string, IconName> = { doc: "file-text", canvas: "board", project: "layers", goal: "target", repo: "repo", chat: "chat", research: "search", file: "file" };

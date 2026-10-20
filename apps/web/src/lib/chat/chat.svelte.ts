@@ -54,6 +54,8 @@ export type SubmitChoice = AgentChoice & Pick<SendOptions, "docId">;
 
 export interface SendOptions extends AgentChoice {
 	contextBlockIds?: string[];
+	/** Things attached from outside the chat's place, told to the agent as links. */
+	contextLinks?: components["schemas"]["ChatContextLink"][];
 	/** Pinned blocks left out of this message's context (the pin chips the person unselected). */
 	excludedPins?: string[];
 	/** Context blocks from other tabs than the open one, each with its tab. */
@@ -125,14 +127,21 @@ export interface ChatContextBlock {
 	label: string;
 	/** Set for a block picked from another tab than the open one ("Edit context"): the tab it is on (null: the first tab). */
 	sheetId?: string | null;
+	/** Attached from outside the chat's place: the section it came from ("Canvas", "Prototypes"). Told to the agent as a link. */
+	from?: string;
 }
 
-/** A doc or canvas tab dropped on the composer: context of the next message, whole. */
+/**
+ * Something dropped on the composer or picked from its attach menu, for the next message: a doc or canvas tab (read
+ * whole where the chat can), or a project, goal, repository or chat (told to the agent as a link).
+ */
 export interface ChatDroppedDoc {
-	kind: "doc" | "canvas";
-	/** The doc's id, or the canvas tab's sheet id. */
+	kind: "doc" | "canvas" | "project" | "goal" | "repo" | "chat" | "research" | "file";
+	/** The doc's id, the canvas tab's sheet id, the project's, goal's, repository's or chat's id. */
 	id: string;
 	label: string;
+	/** Attached from outside the chat's place: the section it came from ("Docs", "Projects"). Told to the agent as a link. */
+	from?: string;
 }
 
 /** A block or repository linked to the project from its chat: a chip until the next message, which names it as newly added. */
@@ -607,7 +616,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], ...(options.excludedPins?.length && !this.containerId ? { excludedPins: options.excludedPins } : {}), sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(this.host.location?.() && !this.containerId ? { location: this.host.location()! } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.contextCanvases?.length ? { contextCanvases: options.contextCanvases } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), ...(this.containerId && this.host.reviewChanges?.().length ? { reviewChanges: this.host.reviewChanges() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], ...(options.excludedPins?.length && !this.containerId ? { excludedPins: options.excludedPins } : {}), sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(this.host.location?.() && !this.containerId ? { location: this.host.location()! } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.contextCanvases?.length ? { contextCanvases: options.contextCanvases } : {}), ...(options.contextLinks?.length ? { contextLinks: options.contextLinks } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), ...(this.containerId && this.host.reviewChanges?.().length ? { reviewChanges: this.host.reviewChanges() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
@@ -714,8 +723,10 @@ export class ChatController {
 		this.dropped = [];
 		const excludedPins = this.excludedPins;
 		this.excludedPins = [];
+		// What came from outside the chat's place is named to the agent as a link, whatever else reads it.
+		const links = [...this.context.flatMap((block) => (block.from ? [{ kind: "block" as const, id: block.id, label: block.label, from: block.from }] : [])), ...dropped.flatMap((d) => (d.from || !(d.kind === "doc" || d.kind === "canvas") ? [{ kind: d.kind, id: d.id, label: d.label, ...(d.from ? { from: d.from } : {}) }] : []))];
 		const newly = added.length ? { blockIds: added.flatMap((a) => (a.kind === "block" ? [a.id] : [])), repos: added.flatMap((a) => (a.kind === "repository" ? [a.name ?? a.label] : [])) } : undefined;
-		const item = await this.#send(text, { ...choice, excludedPins, ...(newly ? { added: newly } : {}), contextBlockIds: this.context.filter((block) => block.sheetId === undefined).map((block) => block.id), blocks: this.context.flatMap((block) => (block.sheetId === undefined ? [] : [{ sheetId: block.sheetId, blockId: block.id }])), monitorIds: monitors.map((monitor) => monitor.id), ...(dropped.some((d) => d.kind === "doc") ? { contextDocs: dropped.flatMap((d) => (d.kind === "doc" ? [{ docId: d.id, whole: true }] : [])) } : {}), ...(dropped.some((d) => d.kind === "canvas") ? { contextCanvases: dropped.flatMap((d) => (d.kind === "canvas" ? [{ sheetId: d.id }] : [])) } : {}), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
+		const item = await this.#send(text, { ...choice, excludedPins, ...(newly ? { added: newly } : {}), contextBlockIds: this.context.filter((block) => block.sheetId === undefined).map((block) => block.id), blocks: this.context.flatMap((block) => (block.sheetId === undefined ? [] : [{ sheetId: block.sheetId, blockId: block.id }])), monitorIds: monitors.map((monitor) => monitor.id), ...(dropped.some((d) => d.kind === "doc") ? { contextDocs: dropped.flatMap((d) => (d.kind === "doc" ? [{ docId: d.id, whole: true }] : [])) } : {}), ...(dropped.some((d) => d.kind === "canvas") ? { contextCanvases: dropped.flatMap((d) => (d.kind === "canvas" ? [{ sheetId: d.id }] : [])) } : {}), ...(links.length ? { contextLinks: links } : {}), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
 		if (!item && this.problem) {
 			if (!this.draft) this.draft = draft;
 			if (!this.monitors.length) this.monitors = monitors;

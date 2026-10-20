@@ -18,7 +18,7 @@ describe("roomOf", () => {
 		const project = { id: "ctr_1", title: "Fix invite emails", repos: 2, blocks: 1 };
 		const room = roomOf({ workspace, project });
 		expect(room).toMatchObject({ kind: "project", tag: "Project", id: "ctr_1", switchLabel: "This project", placeholder: "Message the Fix invite emails project…", back: false });
-		expect(room.reads).toEqual({ what: "this project", detail: "2 repositories, 1 block." });
+		expect(room.reads).toEqual({ what: "this project", after: ": 2 repositories, 1 block." });
 		expect(room.path.map((p) => p.label)).toEqual(["useyard.app", "Work", "Fix invite emails"]);
 		const other = roomOf({ workspace, project, side: "workspace" });
 		expect(other).toMatchObject({ kind: "workspace", id: null, switchLabel: "This project" });
