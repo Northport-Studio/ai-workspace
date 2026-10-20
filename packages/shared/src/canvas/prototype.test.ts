@@ -189,7 +189,8 @@ describe("texts made from a prototype", () => {
 		expect(text).toContain("make round 3 in prototypes/x/round-3/ from 1 comment on round 2");
 		expect(text).toContain("Screen “Delete” (id delete, page prototypes/x/round-2/delete.html):");
 		expect(text).toContain('- Say how many assets, not "these items". (Alex)');
-		expect(text).toContain("Without a comment, to copy unchanged: The page today, Undo.");
+		expect(text).toContain("Without a comment, to copy unchanged: The page today, Undo. Except: when a comment changes something these screens show too (the brand name, the navigation");
+		expect(text).toContain("make the same change on them, render them again");
 	});
 
 	test("the refine message takes the overall comment and sketches, nests replies, places pins, and leaves out screens not kept", () => {

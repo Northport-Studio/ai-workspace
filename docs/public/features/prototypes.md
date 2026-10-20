@@ -5,7 +5,7 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan in docs
 order: 23
-updated: 2026-10-19
+updated: 2026-10-20
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/PrototypePage.svelte
@@ -172,7 +172,9 @@ message, each with the screen and the page it is about. The agent makes the
 next round in `round-<n+1>/`:
 
 - A screen with a comment is reworked.
-- A screen without a comment is copied unchanged.
+- A screen without a comment is copied unchanged, except where a comment on
+  another screen changes something it shows too (the brand name, the
+  navigation, a shared header): that change is made on it as well.
 - A new screen is added when a comment asks for one.
 - A screen marked **Not kept** is dropped from the next round.
 
