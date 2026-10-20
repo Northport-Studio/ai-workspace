@@ -5,7 +5,7 @@ description: Docs that gather what a piece of work needs, listed with prototypes
 section: How-to
 group: Plan on the board
 order: 1
-updated: 2026-10-19
+updated: 2026-10-20
 covers:
   - apps/web/src/lib/board/**
   - apps/web/src/lib/editor/page-views.svelte.ts
@@ -254,9 +254,12 @@ message can still be sent.
 
 Write what you want, then pick what it starts:
 
-- **Ask** answers in a chat: on a board, in its chat column (the chat shown
-  when it is on the open doc, else a new one); anywhere else, in your
-  workspace chat. With something in the context it can go without words.
+- **Ask** answers in a new chat of your own, so the question does not land
+  in the middle of the conversation you have open: on a board, a new tab of
+  its chat column; anywhere else, a new tab of the workspace chat. A chat
+  with nothing in it yet is used rather than another one made. To go on in
+  a chat, write in that chat. With something in the context it can go
+  without words.
 - **Work** starts a project with what is in the context. There is nothing
   to pick about where it goes: it is the workspace's. **Create a spec
   first** decides how it starts: off, the agent starts on the code right away

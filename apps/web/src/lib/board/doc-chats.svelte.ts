@@ -311,12 +311,16 @@ export class DocChatsState {
 		}
 	}
 
-	/** The chat a question from the composer goes to: the chat shown when it is on the open doc, else a new one. */
-	async chatForAsk(): Promise<string | null> {
+	/**
+	 * The chat a question goes to: the chat shown when it is on the open doc, else a new one. With `fresh` (Ask in the
+	 * work composer, a conversation of its own) the chat shown is taken only while nothing is in it.
+	 */
+	async chatForAsk(fresh = false): Promise<string | null> {
 		const tab = this.activeTab;
 		if (tab?.kind === "chat") {
 			const chat = this.session.chatTabs.chats.find((c) => c.id === tab.id);
-			if (chat && (this.docOf(chat) === this.board.docId || !this.elsewhere)) return tab.id;
+			const empty = !!chat && chat.messages === 0 && chat.status !== "running" && !this.session.chats.peek(chat.id)?.queue.length;
+			if (chat && (this.docOf(chat) === this.board.docId || !this.elsewhere) && (!fresh || empty)) return tab.id;
 		}
 		return this.create();
 	}

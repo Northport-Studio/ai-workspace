@@ -19,9 +19,9 @@ export interface RefinePlace {
 	send: (overall: string, attachments: string[]) => Promise<boolean>;
 }
 
-/** Asks in the board's chat column: the chat shown when it is on the open doc, else a new one. */
-export async function askOnBoard(session: WorkspaceSession, board: BoardState, chats: DocChatsState, send: Pick<WorkSend, "text" | "blocks" | "docIds" | "canvasIds" | "attachments" | "excludedPins" | "choice" | "steer">): Promise<boolean> {
-	const chatId = await chats.chatForAsk();
+/** Asks in the board's chat column: the chat shown when it is on the open doc, else a new one; with `fresh`, a chat with nothing in it yet. */
+export async function askOnBoard(session: WorkspaceSession, board: BoardState, chats: DocChatsState, send: Pick<WorkSend, "text" | "blocks" | "docIds" | "canvasIds" | "attachments" | "excludedPins" | "choice" | "steer">, fresh = false): Promise<boolean> {
+	const chatId = await chats.chatForAsk(fresh && !send.steer);
 	if (!chatId) return false;
 	const chat = session.chats.controller(chatId, null);
 	const body = send.text || `Here ${send.attachments.length === 1 ? "is a file" : "are some files"}.`;
@@ -111,7 +111,8 @@ export function boardPlace(session: WorkspaceSession, board: BoardState, chats: 
 				})),
 			),
 		],
-		ask: (send) => askOnBoard(session, board, chats, send),
+		// Ask in the work composer starts a conversation of its own, not a turn of the chat on screen.
+		ask: (send) => askOnBoard(session, board, chats, send, true),
 		prototype: async (send) => {
 			const prefs: PrototypePrefs = {
 				...(send.prefs.kind ? { kind: send.prefs.kind as PrototypePrefs["kind"] } : {}),
