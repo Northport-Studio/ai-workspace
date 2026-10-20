@@ -4,7 +4,7 @@ import { driverLine, GOAL_DRIVER_MARK } from "../goals/model.ts";
 import { compareVersions, effectiveLimits, memoryKillText, newId, RequestError, smallBox } from "@yard/shared";
 import { blockTitle, keepsDocs, DEFAULT_FILING_RULES, docIds, docSlugs, folderCounts, getBlock, prototypePrefsText, readBlocks, readDocs, readSettings, resolveSpecFiles, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
-import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatTerminal, type ChatSummary, type ChatUsage, type ChatContextCanvas, type ChatContextDoc, type ChatContextLink, type ChatFromChat, type ChatPlace, type ChatScopeKind, type ChatFiledAction, type PrototypePrefs, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
+import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatTerminal, type ChatSummary, type ChatOverview, type ChatUsage, type ChatContextCanvas, type ChatContextDoc, type ChatContextLink, type ChatFromChat, type ChatPlace, type ChatScopeKind, type ChatFiledAction, type PrototypePrefs, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTerminalParams, AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
 import type * as Y from "yjs";
@@ -860,6 +860,49 @@ export class ChatEngine {
 			lastActivityAt: (last?.at ?? row.createdAt).toISOString(),
 			createdAt: row.createdAt.toISOString(),
 		};
+	}
+
+	/**
+	 * Every open chat of the workspace the caller may read, each with the place it belongs to ("All chats"): the
+	 * workspace's, its docs', its projects', its canvases' and investigations', its blocks' and its goals'. As `list`
+	 * does, only chats someone wrote in (or the caller's own, or one at work) are listed; one on a sheet the caller may
+	 * not open (`sheets`, the ones they may: id → name) is left out, as is one of a closed project. Newest activity first.
+	 */
+	async overview(workspaceId: string, callerId: string, sheets: ReadonlyMap<string, string>): Promise<ChatOverview[]> {
+		const { db } = this.deps;
+		const rows = await db.select().from(chat).where(and(eq(chat.workspaceId, workspaceId), isNull(chat.closedAt)));
+		const projects = new Map((await db.select({ id: container.id, title: container.title, slug: container.slug, closedAt: container.closedAt }).from(container).where(eq(container.workspaceId, workspaceId))).map((c) => [c.id, c]));
+		const goals = new Map((await db.select({ id: goal.id, chatId: goal.chatId, title: goal.title, slug: goal.slug }).from(goal).where(eq(goal.workspaceId, workspaceId))).flatMap((g) => (g.chatId ? [[g.chatId, g] as const] : [])));
+		const shown = rows.filter((r) => {
+			if (!(r.nextSeq > 1 || r.userId === callerId || this.isRunning(r.id))) return false;
+			if (r.containerId) return !!projects.get(r.containerId) && !projects.get(r.containerId)!.closedAt;
+			return !r.sheetId || sheets.has(r.sheetId);
+		});
+		const out = await Promise.all(
+			shown.map(async (r): Promise<ChatOverview> => {
+				const summary = await this.summary(r);
+				const [last] = await db.select({ role: chatMessage.role, userId: chatMessage.userId, text: chatMessage.text }).from(chatMessage).where(and(eq(chatMessage.chatId, r.id), inArray(chatMessage.role, ["user", "agent"]))).orderBy(desc(chatMessage.seq)).limit(1);
+				const who = last ? (last.role === "agent" ? "Agent" : ((await this.names([last.userId])).get(last.userId ?? "") ?? "Someone")) : null;
+				const line = last?.text.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+				const project = r.containerId ? projects.get(r.containerId) : undefined;
+				const ofGoal = goals.get(r.id);
+				const place: ChatOverview["place"] = project
+					? { kind: "project", id: project.id, name: project.title, slug: project.slug }
+					: ofGoal
+						? { kind: "goal", id: ofGoal.id, name: ofGoal.title, slug: ofGoal.slug }
+						: r.blockId
+							? { kind: "prototype", id: r.blockId, name: r.blockTitle ?? null, slug: null }
+							: r.scope === "canvas" && r.sheetId
+								? { kind: "canvas", id: r.sheetId, name: sheets.get(r.sheetId) ?? null, slug: null }
+								: isSheetChat(r) && !r.docId
+									? { kind: "investigation", id: r.sheetId, name: sheets.get(r.sheetId!) ?? null, slug: null }
+									: chatScopeOf(r).scope === "doc"
+										? { kind: "doc", id: r.docId, name: null, slug: null }
+										: { kind: "workspace", id: null, name: null, slug: null };
+				return { ...summary, place, last: who ? { who, text: line.length > 160 ? `${line.slice(0, 159)}…` : line } : null };
+			}),
+		);
+		return out.sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
 	}
 
 	/**

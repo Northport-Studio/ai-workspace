@@ -15,7 +15,7 @@
 	import type { WorkRef } from "@yard/shared/ui";
 	import { dropIntoChat } from "#lib/chat/drop-context.ts";
 	import { attachables } from "#lib/chat/attachables.ts";
-	import { DROPPED_ICONS, roomOf, type ChatSide } from "#lib/chat/chat-room.ts";
+	import { DROPPED_ICONS, roomOf } from "#lib/chat/chat-room.ts";
 	import PlaceComposer from "#lib/chat/PlaceComposer.svelte";
 	import { findOrgState } from "#lib/state/orgs.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -90,7 +90,7 @@
 
 	// ── The room: this doc's chats, or the workspace's own (the room switch) ─────────
 	/** Which side of the room switch shows: the doc's chats, or the workspace's. Only a doc has the switch. */
-	let side = $state<ChatSide>("place");
+	const side = $derived(session.docChatSide);
 	const org = findOrgState();
 	const room = $derived(roomOf({ workspace: { name: session.workspace?.name ?? "Workspace", org: org?.org?.name ?? null }, doc: library.current && library.docId ? { id: library.docId, title: docTitle } : null, side }));
 	/** The workspace's own chats are shown in this column. */
@@ -332,7 +332,7 @@
 			{#if onclose}<IconButton label="Close chats" onclick={onclose}><Icon name="close" size={20} /></IconButton>{/if}
 		{/snippet}
 	</ChatScopeBand>
-	{#if room.switchLabel}<ChatRoomSwitch label={room.switchLabel} kind="doc" {side} onchange={(next) => (side = next)} />{/if}
+	{#if room.switchLabel}<ChatRoomSwitch label={room.switchLabel} kind="doc" {side} onchange={(next) => (session.docChatSide = next)} />{/if}
 	{#if wsSide}
 		<div class="flex-none" data-doc-chat-tabs="workspace">
 			<ChatTabs tabs={wsTabList} selected={wsChatId} busy={wsTabs.working} onselect={(id) => wsTabs.select(id)} onnew={session.canEdit ? () => void wsTabs.create() : undefined} {oncollapse} {collapseShortcut} refOf={(id) => ({ kind: "chat", id, label: wsTabList.find((t) => t.id === id)?.label ?? "Chat" })} />

@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { compareVersions, RequestError } from "@yard/shared";
 import { compactedStart } from "@yard/shared/chat";
-import { BlockChatState, Chat, ChatMessage, ChatQueueItem, ChatSummary, ChatTerminal, ChatUsage, ContinueChatBody, ContinueChatResult, CreateChatBody, EditQueuedBody, Ok, OpenBlockChatBody, OpenChatTerminalBody, SendChatBody } from "@yard/shared/contract";
+import { BlockChatState, Chat, ChatMessage, ChatOverview, ChatQueueItem, ChatSummary, ChatTerminal, ChatUsage, ContinueChatBody, ContinueChatResult, CreateChatBody, EditQueuedBody, Ok, OpenBlockChatBody, OpenChatTerminalBody, SendChatBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import { and, eq, inArray } from "drizzle-orm";
 import type { App, AppEnv } from "../app.ts";
@@ -28,6 +28,7 @@ const ListQuery = ScopeQuery.extend({ doc: z.union([z.literal("none"), z.string(
 const CreateQuery = ScopeQuery.extend({ doc: z.string().regex(/^doc_[0-9a-z]{6,40}$/).optional() });
 const workspaceChat = createRoute({ method: "get", path: "/workspaces/{ws}/chat", tags, summary: "Your own chat in the workspace, or in one of its projects (made when you have none)", request: { params: z.object({ ws: z.string() }), query: ScopeQuery }, responses: { 200: jsonRes(Chat), ...errorResponses } });
 const list = createRoute({ method: "get", path: "/workspaces/{ws}/chats", tags, summary: "Everyone's chats in the workspace, or in one of its projects; of one doc", request: { params: z.object({ ws: z.string() }), query: ListQuery }, responses: { 200: jsonRes(z.object({ chats: z.array(ChatSummary) })), ...errorResponses } });
+const all = createRoute({ method: "get", path: "/workspaces/{ws}/chats/all", tags, summary: "Every chat of the workspace the caller may read, each with the place it belongs to (All chats)", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(z.object({ chats: z.array(ChatOverview) })), ...errorResponses } });
 const create = createRoute({
 	method: "post",
 	path: "/workspaces/{ws}/chats",
@@ -254,6 +255,13 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const viewer = { workspaceId: scope.workspace.id, role: scope.role };
 		const sheets = new Set((await visibleSheets(db, scope.auth.user.id, viewer)).map((s) => s.sheet.id));
 		return c.json({ chats: listed.filter((chat) => !chat.sheetId || sheets.has(chat.sheetId)) }, 200);
+	});
+
+	v1.openapi(all, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		// The sheets this person may open: a chat on any other (a restricted canvas, doc or investigation) is not listed.
+		const sheets = new Map((await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role })).map((s) => [s.sheet.id, s.sheet.name]));
+		return c.json({ chats: await chats.overview(scope.workspace.id, scope.auth.user.id, sheets) }, 200);
 	});
 
 	v1.openapi(create, async (c) => {

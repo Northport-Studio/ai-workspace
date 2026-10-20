@@ -1159,6 +1159,17 @@ export class WorkspaceSession {
 		this.toast(`${what} goes with your next message in ${project?.title ?? "the project"}'s chat`, "default", project ? { label: "Open chat", run: () => this.openContainer(project.id, project.slug) } : undefined);
 	}
 
+	/** The side of a doc's chat column (`DocChats`): the doc's own chats, or the workspace's. */
+	docChatSide = $state<ChatSide>("place");
+
+	/** "Workspace chat" in the sidebar: the workspace's own chats, in the chat panel (or a doc's column) on whatever page this is. */
+	openWorkspaceChat(): void {
+		this.setChatSide("workspace");
+		this.docChatSide = "workspace";
+		if (this.layout.chat === "minimised") this.layout.setChat("open");
+		if (this.layout.chatCollapsed) this.layout.setChatCollapsed(false);
+	}
+
 	/** The project whose chats are shown: the open one, unless the switch shows the workspace's. */
 	get chatProject(): ChatScope | null {
 		return this.chatSide === "place" ? this.chatScope : null;

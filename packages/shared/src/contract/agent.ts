@@ -646,6 +646,25 @@ export const ChatSummary = z
 	.meta({ id: "ChatSummary" });
 export type ChatSummary = z.infer<typeof ChatSummary>;
 
+/**
+ * One chat as "All chats" lists it: the place it belongs to (the workspace, a project, a doc, a prototype or stat, a
+ * canvas, an investigation, a goal) with that place's name where the API knows it, and the last thing said in it.
+ */
+export const ChatOverview = ChatSummary.extend({
+	place: z.object({
+		kind: z.enum(["workspace", "project", "doc", "prototype", "canvas", "investigation", "goal"]),
+		/** The project, doc, block, canvas or goal id; null for the workspace. */
+		id: z.string().nullable(),
+		/** The place's name: a project's or goal's title, a canvas's name, a block's. Null for a doc (its title lives in the doc). */
+		name: z.string().nullable(),
+		/** A project's or goal's slug, for its address. */
+		slug: z.string().nullable(),
+	}),
+	/** The last message, clipped: who said it ("Agent" for the agent) and its first line. */
+	last: z.object({ who: z.string(), text: z.string() }).nullable(),
+}).meta({ id: "ChatOverview" });
+export type ChatOverview = z.infer<typeof ChatOverview>;
+
 export const Chat = z
 	.object({
 		id: z.string(),
