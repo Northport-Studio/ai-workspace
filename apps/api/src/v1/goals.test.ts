@@ -5,7 +5,7 @@
  * sections that can be undone, pauses and resumes, and is hidden from other organizations.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { docIds, pageFragment, readDocs } from "@yard/shared/canvas";
+import { docIds, pageFragment, readBlocks, readDocs } from "@yard/shared/canvas";
 import { parseChatActions } from "@yard/shared/chat";
 import type { Goal, GoalApps } from "@yard/shared/contract";
 import { AppSpec } from "@yard/shared/protocol";
@@ -104,7 +104,7 @@ describe("a goal", () => {
 		expect(await t.deps.db.select().from(goal)).toHaveLength(0);
 	});
 
-	test("setting one makes goal.md, a block chat of the goal, and sends the sentence", async () => {
+	test("setting one makes goal.md, the goal's block on the board, a block chat of the goal, and sends the sentence", async () => {
 		const res = await alex.post(`/v1/workspaces/${wsId}/goals`, { statement: STATEMENT, autonomy: "ask", repos: [{ repoId, branch: "main" }] });
 		expect(res.status).toBe(200);
 		made = await json<Goal>(res);
@@ -113,6 +113,7 @@ describe("a goal", () => {
 		expect(made.id).toStartWith("gol_");
 		const board = docOf(docIds.workspace(wsId));
 		expect(readDocs(board).find((d) => d.id === made.docId)).toMatchObject({ title: "Build my own Discord: goal", by: "Alex Kim" });
+		expect(readBlocks(board).filter((b) => b.type === "goal")).toEqual([expect.objectContaining({ type: "goal", goalId: made.id, title: "Build my own Discord", by: "Alex" })]);
 		const md = page(made.docId!);
 		expect(md).toStartWith(`> ${STATEMENT}\n\n## Product and scope\n\n\`\`\`decisions\n\`\`\``);
 		expect(md).toContain("## Limits");

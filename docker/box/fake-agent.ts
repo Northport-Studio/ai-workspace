@@ -45,10 +45,11 @@
  * typed (a bracketed paste is one message, Enter sends it, Esc alone is Stop, Ctrl+C twice or `/exit` ends it) and keeps a transcript
  * as Claude Code does (`__fixtures__/claude-transcript.jsonl`): a `user` line with `origin.kind: "human"` per prompt,
  * the reply, and `system`/`turn_duration`. It answers `@@say <text>` with the text, the lines between `@@reply` and
- * `@@end` with them, and anything else with `Echo: <text>` (`@@sleep <ms>` first waits, until Esc interrupts it). As
- * Claude Code's TUI does (`__fixtures__/claude-tui-reply.jsonl`), it draws the reply a row at a time (`@@rowms <ms>`
- * apart) under the prompt and above an input box, and records the block whole once it is drawn. A headless turn
- * resumed from such a session answers `@@recall` with the prompts typed in it.
+ * `@@end` with them, and anything else with `Echo: <text>` (`@@sleep <ms>` first waits, until Esc interrupts it; each
+ * `@@run <command>` is recorded as a Bash call and its result, `@@hold <ms>` apart). As Claude Code's TUI does
+ * (`__fixtures__/claude-tui-reply.jsonl`), it draws the reply a row at a time (`@@rowms <ms>` apart) under the prompt
+ * and above an input box, and records the block whole once it is drawn. A headless turn resumed from such a session
+ * answers `@@recall` with the prompts typed in it.
  *
  * Started with `--input-format stream-json` (as the runner starts Claude
  * Code), it reads the prompt as a `user` line, honours `stop_task` control
@@ -161,6 +162,15 @@ async function interactiveSession(): Promise<never> {
 		const said = message.match(/^@@say (.+)$/m)?.[1];
 		const lines = message.match(/^@@reply\n([\s\S]*?)\n@@end$/m)?.[1];
 		const reply = lines ?? said ?? `Echo: ${message}`;
+		// `@@run <command>`: a Bash call recorded as Claude Code records one (`tool_use`, then its `tool_result`), with
+		// `@@hold <ms>` between them so the step is seen while it runs.
+		const hold = Number(message.match(/^@@hold (\d+)$/m)?.[1] ?? 0);
+		for (const [, command] of message.matchAll(/^@@run (.+)$/gm)) {
+			const id = `toolu_fake_${++n}`;
+			record({ type: "assistant", message: { id: `msg_fake_${n}`, role: "assistant", model: "fake", content: [{ type: "tool_use", id, name: "Bash", input: { command } }], stop_reason: "tool_use" } });
+			if (hold) await new Promise((r) => setTimeout(r, hold));
+			record({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] } });
+		}
 		// `@@sleep <ms>`: a long answer, which Esc interrupts (nothing more is recorded, as Claude Code stops the turn).
 		const sleep = Number(message.match(/^@@sleep (\d+)$/m)?.[1] ?? 0);
 		if (sleep && (await new Promise<boolean>((resolve) => {

@@ -742,6 +742,8 @@ export class WorkDraft {
 			alwaysAsk: this.alwaysAsk,
 			...(repos.length ? { repos } : {}),
 			...(boardId ? { boardId } : {}),
+			// Set from a canvas's Add menu: its block goes on that canvas, not the board's.
+			...(pendingGoalPlacement.request ? { placeBlock: false } : {}),
 			...(message.blocks.length ? { blocks: message.blocks } : {}),
 			...(message.docIds.length ? { contextDocs: message.docIds.map((docId) => ({ docId, whole: true })) } : {}),
 			...(message.canvasIds?.length ? { contextCanvases: message.canvasIds.map((sheetId) => ({ sheetId })) } : {}),
