@@ -944,6 +944,26 @@ if (mode === "goal") {
 		await say(reply);
 		await finish(reply);
 	}
+	// App changes for the goal's repository: "set up the apps" proposes the web app; "add the gateway" a new gateway
+	// service and a change to web, with a secret only a person can type.
+	const reposDir = ["repos", "../../repos"].find((d) => existsSync(d));
+	const appRepo = reposDir ? (readdirSync(reposDir).filter((d) => !d.startsWith(".")).sort()[0] ?? "app") : "app";
+	const web = { kind: "service", setup: "bun install", start: "bun run --cwd apps/web dev --port 5173", ports: [{ name: "web", port: 5173 }] };
+	if (/\bset up the apps\b/i.test(asked)) {
+		const apps = [{ kind: "app", repo: appRepo, name: "web", why: "the web app's dev script", spec: web }];
+		const reply = `The web app of ${appRepo}, as it runs today.\n\n\`\`\`json chat-actions\n${JSON.stringify(apps, null, 2)}\n\`\`\``;
+		await say(reply);
+		await finish("Proposed the web app.");
+	}
+	if (/\badd the gateway\b/i.test(asked)) {
+		const apps = [
+			{ kind: "app", repo: appRepo, name: "gateway", why: "WebSocket gateway for live messages", spec: { kind: "service", start: "bun run --cwd apps/gateway start", ports: [{ name: "gateway", port: 8090 }], env: { REDIS_URL: "redis://localhost:6379" } } },
+			{ kind: "app", repo: appRepo, name: "web", why: "forwards /gateway to the new app, so the browser stays on one origin", spec: { ...web, dependsOn: ["gateway"], env: { PUBLIC_GATEWAY_URL: "/gateway", LIVEKIT_API_KEY: "{{secret:LIVEKIT_API_KEY}}" } }, secrets: [{ name: "LIVEKIT_API_KEY", why: "voice rooms; only you have it" }] },
+		];
+		const reply = `The gateway is in \`apps/gateway\` and its tests pass. I've proposed two changes on the Apps tab: a **gateway** app, and a forward on **web**. Voice needs a LiveKit key only you can type.\n\n\`\`\`json chat-actions\n${JSON.stringify(apps, null, 2)}\n\`\`\``;
+		await say(reply);
+		await finish("Proposed the gateway.");
+	}
 	if (/\bstatus\b|\bupdate\b/i.test(asked)) {
 		const text = "Stage 1 is out on staging. Stage 2 has messages, channels and the gateway; threads were added after your note.";
 		await viaYard("update", "--health", "on-track", "--text", text);
