@@ -472,7 +472,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 				mkdirSync(join(home, "uploads"), { recursive: true });
 				// A 2×1 PNG.
 				writeFileSync(join(home, "uploads", "report-bulk-bar.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEklEQVR4nGP8z8Dwn4GBgYEJAA4GAgHgV9lMAAAAAElFTkSuQmCC", "base64"));
-				writeFileSync(join(home, ".yard", "report.md"), ["# Bulk select in the asset grid", "", "## Summary", "", "People pick many assets and act on them at once.", "", "## Screenshots", "", "![The bulk bar with three assets selected](uploads/report-bulk-bar.png)", "", "## Checks", "", "- `bun run check`: passed.", "", "<script>document.title = 'owned'</script>", "", "![Somewhere else](https://example.com/away.png)", ""].join("\n"));
+				writeFileSync(join(home, ".yard", "report.md"), ["# Bulk select in the asset grid", "", "## Summary", "", "People pick many assets and act on them at once.", "", "## Screenshots", "", "![The bulk bar with three assets selected](uploads/report-bulk-bar.png)", "", "## Checks", "", "- `bun run check`: passed.", "", "<script>document.title = 'owned'</script>", "", "![Somewhere else](https://example.com/away.png)", "", "## Follow-ups", "", "- **Undo for bulk delete**: deleting many assets cannot be undone yet; it needs a trash in `apps/web/src/lib/assets/`.", ""].join("\n"));
 				await until("the rewritten report", () => card(alex, "report").locator("[data-report-title]").innerText().catch(() => ""), (title) => title === "Bulk select in the asset grid");
 				const picture = card(alex, "report").locator("a[data-chat-image='uploads/report-bulk-bar.png'] img");
 				await until("its picture has loaded from the project's directory", () => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (width) => width === 2);
@@ -480,6 +480,12 @@ describe("a project from selection to merged pull request, then closed, reopened
 				expect(await card(alex, "report").locator("script").count()).toBe(0);
 				expect(await card(alex, "report").locator("img").count()).toBe(1);
 				expect(await alex.title()).not.toBe("owned");
+				// The follow-ups the agent left are listed apart from the text, each with a way to start it.
+				const followUp = card(alex, "report").locator("[data-report-follow-up='Undo for bulk delete']");
+				await followUp.waitFor(T);
+				expect(await card(alex, "report").locator("[data-report-body]").innerText()).not.toContain("Undo for bulk delete");
+				expect(await followUp.getByRole("button", { name: "New project" }).isVisible()).toBe(true);
+				expect(await followUp.getByRole("button", { name: "Continue here" }).isVisible()).toBe(true);
 				if (process.env.REPORT_SHOTS) {
 					await alex.screenshot({ path: join(process.env.REPORT_SHOTS, "report-desktop.png") });
 					await card(alex, "report").screenshot({ path: join(process.env.REPORT_SHOTS, "report-card.png") });

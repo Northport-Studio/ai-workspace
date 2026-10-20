@@ -4,10 +4,13 @@
 	 * reads: what changed, pictures of it, what was checked, what a reviewer should look at. A long report is folded
 	 * to its start. Its pictures load from the project's own directory and open in a lightbox; a file it names opens
 	 * in Files. A closed project keeps its report: its pictures are read from the workspace's archive.
+	 * The follow-ups the agent left for later (`## Follow-ups`) are listed under it, each with "New project" and
+	 * "Continue here": either sends the item to the project's agent, which starts the project or does the work on
+	 * this branch. On a closed project, "New project" opens the work composer with the item instead.
 	 */
 	import { untrack } from "svelte";
-	import { reportParts } from "@yard/shared";
-	import { ChatMessage, ImageLightbox, PageCard, Spinner } from "@yard/shared/ui";
+	import { reportFollowUps, reportParts, type ReportFollowUp } from "@yard/shared";
+	import { Button, ChatMessage, ImageLightbox, PageCard, Spinner } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
 	import { ImageViewer, imagesAround } from "#lib/chat/image-viewer.svelte.ts";
@@ -15,7 +18,7 @@
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { ProjectReport } from "./project-report.svelte.ts";
+	import { FollowUpActions, followUpText, ProjectReport, type FollowUpWay } from "./project-report.svelte.ts";
 	import { reportSrc } from "./report-reader.svelte.ts";
 
 	interface Props {
@@ -58,7 +61,11 @@
 	});
 	const srcOf = $derived(reportSrc((path, slug) => session.fileUrl(path, slug), container));
 
-	const parts = $derived(report.text ? reportParts(report.text) : null);
+	const parts = $derived.by(() => {
+		if (!report.text) return null;
+		const { title, body } = reportParts(report.text);
+		return { title, ...reportFollowUps(body) };
+	});
 	/** Bumped when highlighted code for the report becomes available. */
 	let highlighted = $state(0);
 	const html = $derived.by(() => {
@@ -92,6 +99,24 @@
 		viewer.show(images, index);
 	}
 
+	const followUps = $derived.by(() => {
+		void id;
+		return new FollowUpActions();
+	});
+	const canAct = $derived(session.canEdit);
+	function followUp(item: ReportFollowUp, way: FollowUpWay) {
+		if (closed) {
+			session.work?.start({ mode: "work", specFirst: true, text: followUpText(item) });
+			return;
+		}
+		void followUps.run(item, way, async (text) => {
+			const sent = await session.askProject(container.slug, text);
+			if (!sent) session.toast("The project's agent could not be asked.", "error");
+			return sent;
+		});
+	}
+	const SENT: Record<FollowUpWay, string> = { project: "Sent: the agent is starting it as a new project.", continue: "Sent: the agent is continuing it on this branch." };
+
 	const LINK = "min-h-6 self-start border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 </script>
 
@@ -106,6 +131,31 @@
 				{#if long && !all}<div class="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-surface to-transparent" aria-hidden="true"></div>{/if}
 			</div>
 			{#if long}<button type="button" class={LINK} aria-expanded={all} data-report-more onclick={() => (all = !all)}>{all ? "Show less" : "Show all of the report"}</button>{/if}
+			{#if parts.items.length}
+				<section class="flex min-w-0 max-w-[80ch] flex-col gap-2 border-t border-line pt-3" aria-labelledby="report-follow-ups" data-report-follow-ups>
+					<h4 id="report-follow-ups" class="m-0 text-body font-bold text-fg">Follow-ups</h4>
+					<p class="m-0 text-small text-fg-muted">Left out of this project on purpose. Start one as a project of its own, or have the agent continue it on this branch.</p>
+					<ul class="m-0 flex list-none flex-col gap-2 p-0">
+						{#each parts.items as item (item.title)}
+							{@const sent = followUps.sent[item.title]}
+							<li class="flex flex-col gap-2 rounded-control border border-line p-3" data-report-follow-up={item.title}>
+								<div class="flex min-w-0 flex-col gap-1">
+									<span class="text-body font-semibold text-fg [overflow-wrap:anywhere]">{item.title}</span>
+									{#if item.detail !== item.title}<span class="text-small text-fg-muted [overflow-wrap:anywhere]">{#each item.detail.split(/(`[^`\n]+`)/) as piece, i (i)}{#if piece.length > 2 && piece.startsWith("`") && piece.endsWith("`")}<code class="font-mono">{piece.slice(1, -1)}</code>{:else}{piece}{/if}{/each}</span>{/if}
+								</div>
+								{#if sent}
+									<p class="m-0 text-small text-fg-muted" role="status" data-report-follow-up-sent={sent}>{SENT[sent]}</p>
+								{:else if canAct}
+									<div class="flex flex-wrap gap-2">
+										<Button size="sm" loading={followUps.pending === item.title} disabled={!!followUps.pending} title={closed ? "Write a new project from this follow-up" : "The agent creates a new project for it, with complete instructions"} onclick={() => followUp(item, "project")}>New project</Button>
+										{#if !closed}<Button size="sm" variant="ghost" disabled={!!followUps.pending} title="The agent does it on this project's branch" onclick={() => followUp(item, "continue")}>Continue here</Button>{/if}
+									</div>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
 			{#if closed}<p class="m-0 text-small text-fg-muted">The project is finished: the files the report names are in the workspace's archive.</p>{/if}
 		{:else if report.failed}
 			<p class="m-0 text-body text-fg-muted" data-report-error>The report cannot be read right now.</p>
