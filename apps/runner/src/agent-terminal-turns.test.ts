@@ -141,6 +141,31 @@ test("a chat's turns run in its terminal session; opening it attaches to that se
 	await until(() => !runner.test.runner.ptys.get(`agent-${chat.id}`), 15_000, "the session to end with its chat");
 }, 120_000);
 
+test("the reply streams into the chat as the session's CLI draws it, and the finished block takes its place once", async () => {
+	const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { json: {} });
+	const reply = ["Here is the plan for the **bulk bar**:", "", "1. Add it above the grid.", "2. Keep the selection.", "3. Count what is selected.", "That is all."];
+	await say(alex, chat.id, `@@rowms 500\n@@reply\n${reply.join("\n")}\n@@end`);
+
+	// What the chat shows while the CLI is still answering: it grows a row at a time, before the transcript has the block.
+	const seen: string[] = [];
+	await until(async () => {
+		const c = await chatOf(alex, chat.id);
+		const text = c.live?.terminal?.busy ? c.live.text : "";
+		if (text && seen.at(-1) !== text) seen.push(text);
+		return c.messages.some((m) => m.role === "agent");
+	}, 20_000, "the reply");
+	const streamed = seen.filter((text) => !text.includes("That is all."));
+	expect(streamed.length).toBeGreaterThanOrEqual(2);
+	expect(streamed[0]).toStartWith("Here is the plan for the bulk bar:\n");
+	for (const [i, text] of streamed.entries()) if (i) expect(text.startsWith(streamed[i - 1]!)).toBe(true);
+	expect(streamed.at(-1)).toContain("2. Keep the selection.\n");
+
+	// Once the block is whole, the transcript's copy is the reply: Markdown as written, nothing twice.
+	const state = await answered(alex, chat.id);
+	expect(lastOf(state, "agent")!.text).toBe(reply.join("\n"));
+	expect(state.messages.filter((m) => m.role === "agent")).toHaveLength(1);
+}, 60_000);
+
 test("a turn the session cannot take ends the session first and runs headless, on the same chat", async () => {
 	const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { json: {} });
 	await say(alex, chat.id, "@@say In the terminal.");

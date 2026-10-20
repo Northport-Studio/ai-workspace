@@ -41,13 +41,16 @@ export function browserPath(): string | undefined {
 }
 
 /**
- * Whether Chromium should keep its shared memory in /tmp: yes where `/dev/shm` is small (Docker's 64 MB default),
- * where it would crash tabs; no where it is big enough (a Yard box gets 1 GB), which is faster.
+ * Whether Chromium should keep its shared memory in /tmp: yes where this browser's share of `/dev/shm` is small
+ * (Docker's 64 MB default), where it would crash tabs; no where it is big enough, which is faster. Files that run side
+ * by side (`e2e:changed --jobs`, which sets `E2E_JOBS`) each start a browser on the same `/dev/shm`: a Yard box's
+ * 1 GB is enough for one or two, and eight of them crash ("Target crashed").
  */
 export function smallDevShm(min = 512 * 1024 ** 2): boolean {
+	const jobs = Math.max(1, Math.floor(Number(process.env.E2E_JOBS)) || 1);
 	try {
 		const fs = statfsSync("/dev/shm");
-		return fs.blocks * fs.bsize < min;
+		return (fs.blocks * fs.bsize) / jobs < min;
 	} catch {
 		return true;
 	}

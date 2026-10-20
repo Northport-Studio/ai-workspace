@@ -17,7 +17,7 @@ import { HostSampler } from "./host-stats.ts";
 import { CgroupReader, combine, LoadMonitor } from "./load.ts";
 import { LoginManager } from "./agent/login/manager.ts";
 import { CredentialReturns } from "./agent/returns.ts";
-import { BackgroundWatcher, listTaggedProcesses, stopProcesses } from "./agent/background.ts";
+import { BackgroundWatcher, listTaggedProcesses, stopProcesses, yardRunWork } from "./agent/background.ts";
 import { BoxPortProxy, listBoxPorts } from "./box/port-proxy.ts";
 import { type TurnBox, TurnRunner } from "./agent/turn.ts";
 import type { AgentSessionParams } from "./agent/setup.ts";
@@ -113,7 +113,8 @@ interface LiveTurn {
 	grace: ReturnType<typeof setTimeout> | null;
 	/** The exit code, once the turn is over and only its result waits for a stream. */
 	ended: number | null;
-	cancel(): void;
+	/** `keepRuns`: cut off rather than stopped by a person, so its `yard run` checks go on (`TurnRunner.runSession`). */
+	cancel(keepRuns?: boolean): void;
 	startNow(): void;
 	stopTask(id: string): void;
 	sendMessage(id: string, text: string): void;
@@ -590,13 +591,15 @@ export class Runner {
 	 * Before a turn starts in a box: processes earlier sessions left there are stopped, so they do not compete with
 	 * this one for ports, the database and memory. A process is left alone while its turn runs on this runner, or when
 	 * its turn's background work is still collected (`keep`: this chat's own, and what other chats of the project
-	 * track). The chat is told every process that was stopped.
+	 * track). The checks (`yard run`) of the turn this one carries on from (`supersedes`) are left alone too: it was cut
+	 * off, and what it was waiting for is still worth having. The chat is told every process that was stopped.
 	 */
-	private async stopLeftovers(spec: BoxSpec, turnId: string, keep: string[], emit: (event: AgentEvent) => void): Promise<void> {
+	private async stopLeftovers(spec: BoxSpec, turnId: string, keep: string[], emit: (event: AgentEvent) => void, supersedes?: string): Promise<void> {
 		try {
 			const kept = new Set([turnId, ...keep]);
 			const all = await listTaggedProcesses(this.driver, spec);
-			const left = all.filter((t) => !kept.has(t.turn) && !this.liveTurns.has(t.turn));
+			const runs = new Set(supersedes ? yardRunWork(all, supersedes).map((t) => t.pid) : []);
+			const left = all.filter((t) => !kept.has(t.turn) && !this.liveTurns.has(t.turn) && !runs.has(t.pid));
 			if (!left.length) return;
 			this.background.stopped(spec, left.map((t) => `${t.turn}:${t.pid}`), "Yard");
 			const stopped = await stopProcesses(this.driver, spec, left.map((t) => t.pid), this.config.backgroundStopGraceMs);
@@ -1572,7 +1575,7 @@ export class Runner {
 					this.liveTurns.delete(p.turnId);
 					if (turn.ended !== null) return;
 					log.info("turn_abandoned", { turn: p.turnId, note: "the API did not come back for this turn" });
-					turn.cancel();
+					turn.cancel(true);
 				}, TURN_DETACHED_GRACE_MS);
 				turn.grace.unref?.();
 			});
@@ -1599,7 +1602,7 @@ export class Runner {
 		const before = p.supersedes ? this.liveTurns.get(p.supersedes) : undefined;
 		if (p.supersedes && before) {
 			if (before.grace) clearTimeout(before.grace);
-			before.cancel();
+			before.cancel(true);
 			// cancel() sends SIGTERM, then SIGKILL after 2s; give it that long plus a margin.
 			const deadline = Date.now() + 5_000;
 			while (before.ended === null && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
@@ -1617,7 +1620,7 @@ export class Runner {
 			await this.boxes.ensure(spec);
 			this.runOwners.set(spec.runDir, account);
 			release = this.boxes.hold(spec.id, { kind: "turn", workspaceId: p.workspaceId, container, turnId: p.turnId });
-			await this.stopLeftovers(spec, p.turnId, p.keepBackground ?? [], emit);
+			await this.stopLeftovers(spec, p.turnId, p.keepBackground ?? [], emit, p.supersedes);
 			return { spec, cwd: spec.workdir, release: () => release() };
 		};
 		const ref = { workspaceId: p.workspaceId, container };

@@ -31,6 +31,22 @@ describe("renderMarkdown", () => {
 		expect(html).not.toContain("<b>");
 	});
 
+	test("a decisions fence renders as a table of decisions, its fields escaped", () => {
+		const html = renderMarkdown("```decisions\nName | Termintreu, <b>temporary</b> | you | Goal sentence\nShortcuts | Open | open |\n```");
+		expect(html).toContain('data-decisions-block');
+		expect(html).toContain("<th>Key</th><th>Value</th><th>State</th><th>Why</th>");
+		expect(html).toContain("Termintreu, &lt;b&gt;temporary&lt;/b&gt;");
+		expect(html).toContain('data-decision-state="you">You</span>');
+		expect(html).toContain('<tr class="align-top bg-warn-bg" data-decision-row="open">');
+		expect(html).not.toContain("<pre");
+	});
+
+	test("a decisions fence that does not read stays code", () => {
+		const html = renderMarkdown("```decisions\njust a line\n```");
+		expect(html).toContain('<pre class="hljs-host" tabindex="0"><code>just a line</code></pre>');
+		expect(html).not.toContain("data-decisions-block");
+	});
+
 	test("a fence is highlighted once its grammar has loaded", async () => {
 		const text = "```ts\nconst answer: number = 42;\n```";
 		expect(await highlightFences(text)).toBe(true);

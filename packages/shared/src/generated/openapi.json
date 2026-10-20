@@ -9985,6 +9985,9 @@
 						"type": "string",
 						"maxLength": 40
 					},
+					"placeBlock": {
+						"type": "boolean"
+					},
 					"blocks": {
 						"type": "array",
 						"items": {
