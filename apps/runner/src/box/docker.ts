@@ -106,6 +106,12 @@ export const dataDirNotOnHost = (runDir: string, dataDir: string) =>
 /** What Docker reports as a box's memory limit (`HostConfig.Memory`): bytes, 0 for none. */
 export const memoryBytes = (spec: Pick<BoxSpec, "limits">) => (spec.limits.memory ? Number.parseInt(spec.limits.memory, 10) * 1024 * 1024 : 0);
 
+/**
+ * Processes and threads a box may run at once: a guard against a fork bomb, not a budget. Chromium alone runs about
+ * 1,100 threads for one browser test file, so 2048 crashed a box's browsers as soon as two ran side by side.
+ */
+export const BOX_PIDS_LIMIT = 8192;
+
 /** `owner` is the data directory's instance id (`data-dir-owner.ts`), so runners sharing one Docker host never take each other's boxes. */
 export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?: string): string[] {
 	const windows = isWindowsPath(spec.home);
@@ -122,7 +128,7 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?:
 		"--security-opt",
 		"no-new-privileges",
 		"--pids-limit",
-		String(spec.limits.pids ?? 2048),
+		String(spec.limits.pids ?? BOX_PIDS_LIMIT),
 		"--label",
 		`yard.box=${spec.id}`,
 		"--label",

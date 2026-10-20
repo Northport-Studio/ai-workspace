@@ -13,3 +13,6 @@ playwright-report/
 master.key
 __pycache__/
 .context/
+# Core dumps of a crashed process (a browser in an e2e run)
+/core
+/core.[0-9]*

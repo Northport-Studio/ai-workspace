@@ -17,7 +17,7 @@
  * Docs-only changes run nothing. A changed file the map does not know runs everything and is
  * printed, so the map can be fixed. `bun run e2e` still runs every file (CI on main, releases).
  */
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { RULES } from "../e2e/coverage.ts";
 import { e2eName, importClosure, quickFiles, selectE2E, uncovered, unknownTargets } from "./lib/e2e-select.ts";
@@ -154,11 +154,39 @@ if (!flag("no-build")) {
 // a few per CPU core is the limit, not the core count.
 const cpus = navigator.hardwareConcurrency || 4;
 const asked = Number(opt("jobs"));
-const jobs = Math.max(1, Math.min(files.length, Number.isFinite(asked) && asked > 0 ? asked : Math.min(6, Math.floor(cpus / 2) || 1)));
+const wanted = Math.max(1, Math.min(files.length, Number.isFinite(asked) && asked > 0 ? asked : Math.min(6, Math.floor(cpus / 2) || 1)));
+
+/**
+ * How many files fit under the cgroup's task limit (`pids.max`, which counts threads): one file peaks at about
+ * 1,150 tasks, nearly all Chromium's (measured 2026-10-20 in a Yard box, `org.test.ts`). Past the limit no thread
+ * or process can start, and Chromium's tabs die with "Target crashed". Null where there is no such limit.
+ */
+const TASKS_PER_FILE = 1_300;
+function jobsForTaskLimit(): { fit: number; max: number } | null {
+	try {
+		const max = Number(readFileSync("/sys/fs/cgroup/pids.max", "utf8").trim());
+		if (!Number.isFinite(max)) return null;
+		const used = Number(readFileSync("/sys/fs/cgroup/pids.current", "utf8").trim()) || 0;
+		return { fit: Math.max(1, Math.floor((max - used) / TASKS_PER_FILE)), max };
+	} catch {
+		return null;
+	}
+}
+const tasks = jobsForTaskLimit();
+const jobs = tasks ? Math.min(wanted, tasks.fit) : wanted;
+if (jobs < wanted && tasks) {
+	console.log(`
+This machine allows ${tasks.max} tasks (threads included) and each file's stack and Chromium take about ${TASKS_PER_FILE}: running ${jobs} at a time instead of ${wanted}, as more would crash the browsers.`);
+}
 const bunArgs = ["--timeout", "180000", ...passThrough.filter((a) => !a.endsWith(".test.ts"))];
+// The browsers of files that run at once share /dev/shm: each one's share decides where it keeps its shared memory
+// (`smallDevShm` in e2e/harness.ts).
+const env = { ...process.env, E2E_JOBS: String(jobs) };
+// A crashed Chromium would leave a core dump of hundreds of MB in the checkout: no core files from these runs.
+const testCommand = (testArgs: string[]) => ["sh", "-c", 'ulimit -c 0; exec "$@"', "sh", "bun", "test", ...testArgs];
 
 if (jobs === 1) {
-	const test = Bun.spawnSync(["bun", "test", ...files.map((name) => `./e2e/${name}.test.ts`), ...bunArgs], { cwd: root, stdout: "inherit", stderr: "inherit", stdin: "inherit" });
+	const test = Bun.spawnSync(testCommand([...files.map((name) => `./e2e/${name}.test.ts`), ...bunArgs]), { cwd: root, env, stdout: "inherit", stderr: "inherit", stdin: "inherit" });
 	process.exit(test.exitCode ?? 1);
 }
 
@@ -170,7 +198,7 @@ const started = Date.now();
 async function worker(): Promise<void> {
 	for (let name = queue.shift(); name; name = queue.shift()) {
 		const t0 = Date.now();
-		const proc = Bun.spawn(["bun", "test", `./e2e/${name}.test.ts`, ...bunArgs], { cwd: root, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+		const proc = Bun.spawn(testCommand([`./e2e/${name}.test.ts`, ...bunArgs]), { cwd: root, env, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
 		const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 		const seconds = Math.round((Date.now() - t0) / 1000);
 		results.push({ name, code, seconds });

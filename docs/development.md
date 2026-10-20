@@ -179,9 +179,20 @@ An agent (or a terminal) in a Yard box can run the e2e suite as it is: no
   **Projects**). With less, run one file at a time, or borrow memory for the
   run: `yard run --memory -- bun run e2e:changed --quick`.
 - **`/dev/shm`.** Chromium keeps its shared memory there. A box gets 1 GB by
-  default (at most half its memory limit); the harness then launches Chromium
-  without `--disable-dev-shm-usage`. Under 512 MB it adds that flag and uses
-  /tmp instead, which is slower but does not crash tabs.
+  default (at most half its memory limit). Each browser's share is what
+  counts: `e2e:changed` runs several files at once (`--jobs`, default up to
+  6) and tells each one how many share it (`E2E_JOBS`). With 512 MB or more
+  per browser the harness launches Chromium without
+  `--disable-dev-shm-usage`; under that it adds the flag and uses /tmp
+  instead, which is slower but does not crash tabs ("Target crashed").
+- **Tasks.** A box may start at most so many processes and threads (the
+  cgroup's `pids.max`), and one file's stack and Chromium take about 1,150
+  of them. `e2e:changed` runs no more files at once than fit (it says when it
+  lowers `--jobs`): past the limit nothing can start a thread and Chromium's
+  tabs die with "Target crashed". The runner gives a box 8192.
+- **Core dumps.** `e2e:changed` runs `bun test` with core dumps off, so a
+  browser that crashes leaves no `core` file in the checkout; a stray one is
+  ignored by git all the same.
 - **Which tests.** In a work step, `bun run e2e:step` (`--base HEAD --quick`);
   before finishing, `bun run e2e:changed --quick` once. `bun run build:web`
   first if `e2e:changed` says the build is stale. `yard tests compare
