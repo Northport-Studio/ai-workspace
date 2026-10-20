@@ -11,6 +11,8 @@ import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption } from "#lib/canvas/host.ts";
 import { ChatRegistry, type ChatController, type ChatScope, type ChatTabs } from "#lib/chat/chat.svelte.ts";
 import { roomOf, type ChatRoom, type ChatSide } from "#lib/chat/chat-room.ts";
+import { dropIntoChat } from "#lib/chat/drop-context.ts";
+import type { WorkRef } from "@yard/shared/ui";
 import { SvelteMap } from "svelte/reactivity";
 import { requestAgentTerminal } from "#lib/terminal/list.svelte.ts";
 import { ChatAttention } from "#lib/chat/attention.svelte.ts";
@@ -1141,6 +1143,22 @@ export class WorkspaceSession {
 		return this.chats.tabs(this.chatScope?.containerId ?? null, this.chatCanvasId);
 	}
 
+	/**
+	 * Blocks let go with ⌥ on a project's block: attached to this person's own chat of that project for its next
+	 * message, as links (they stay where they are and are not added to the project).
+	 */
+	async attachToProjectChat(containerId: string, refs: WorkRef[]): Promise<void> {
+		const project = this.containerState?.byId(containerId);
+		const tabs = this.chats.tabs(containerId);
+		if (!tabs.loaded && !(await tabs.load())) return this.toast(tabs.error ?? "The project's chat could not be opened.", "error");
+		const chatId = tabs.mineId ?? tabs.selectedId;
+		if (!chatId) return this.toast("The project has no chat of yours yet.", "error");
+		const chat = this.chats.controller(chatId, containerId);
+		dropIntoChat(chat, refs.map((ref) => (ref.sheetId === undefined ? { ...ref, sheetId: this.sheetId ?? null } : ref)), { kind: "project", id: containerId }, { blocks: new Set(project?.links ?? []) });
+		const what = refs.length === 1 ? `“${refs[0]!.label}”` : `${refs.length} blocks`;
+		this.toast(`${what} goes with your next message in ${project?.title ?? "the project"}'s chat`, "default", project ? { label: "Open chat", run: () => this.openContainer(project.id, project.slug) } : undefined);
+	}
+
 	/** The project whose chats are shown: the open one, unless the switch shows the workspace's. */
 	get chatProject(): ChatScope | null {
 		return this.chatSide === "place" ? this.chatScope : null;
@@ -1426,6 +1444,7 @@ export class WorkspaceSession {
 			// What the project links now, for the badges: read at once, not when the event about it arrives.
 			await containers.refresh(id);
 		},
+		attachToProjectChat: (id, refs) => void session.attachToProjectChat(id, refs),
 		unlinkFromContainer: async (id, blockId) => {
 			const containers = session.containerState;
 			if (!containers || !(await containers.unlink(id, blockId))) throw new Error(containers?.error ?? "The block could not be unlinked.");

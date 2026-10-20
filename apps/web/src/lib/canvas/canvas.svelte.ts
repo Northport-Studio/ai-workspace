@@ -52,7 +52,7 @@ import {
 } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, applyNodeToFragment, docLines, docText, emptyNoteNode, fragmentToMarkdown, fragmentToNode, isEmptyNote, referencesAsText, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
-import { avatarColor, linkEdgePath, sourceEdgePath, type NotePreviewLine, type BlockAction, type CanvasEdge, type CanvasMode, type ResizeGrip } from "@yard/shared/ui";
+import { avatarColor, linkEdgePath, sourceEdgePath, type NotePreviewLine, type BlockAction, type CanvasEdge, type CanvasMode, type ResizeGrip, type WorkRef } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
 import { API_URL } from "#lib/env.ts";
 import { CommentsState } from "#lib/comments/comments.svelte.ts";
@@ -366,6 +366,11 @@ export class CanvasState {
 	dropHint = $state.raw<{ frameId: string; text: string } | null>(null);
 	/** The project (a container id) whose sidebar row the dragged blocks are over: letting go links them into it. */
 	projectDropId = $state<string | null>(null);
+	/**
+	 * The block standing for a project (its spec, its report) the dragged blocks are over: letting go links them into
+	 * that project, as its sidebar row does; with ⌥ (`attach`) they are attached to its chat's next message instead.
+	 */
+	projectBlockDrop = $state.raw<{ blockId: string; containerId: string; title: string; attach: boolean; count: number; fresh: number } | null>(null);
 	/** The projects menu, while it is open. */
 	projectMenu = $state.raw<ProjectMenu | null>(null);
 	/** A link or an unlink is on its way to the runner. */
@@ -1408,6 +1413,31 @@ export class CanvasState {
 			this.select([]);
 			this.host.toast("Turned off on this sheet. “Show hidden” in the toolbar shows it again.");
 		}
+	}
+
+	/** The topmost block under `pointer` (not one being dragged) that stands for an open project: a spec it was made from, its report. */
+	#projectBlockAt(pointer: Point, dragged: ReadonlySet<string>): { block: Block; project: CanvasProject } | null {
+		if (!this.canLink || ![...dragged].some((id) => this.#linkable(this.byId.get(id)))) return null;
+		for (const block of [...this.topLevel].reverse()) {
+			if (dragged.has(block.id) || block.archived) continue;
+			const containerId = block.type === "spec" || block.type === "report" ? block.containerId : undefined;
+			if (!containerId) continue;
+			const rect = this.rectOf(block);
+			const h = this.heights.get(block.id) ?? rect.h;
+			if (pointer.x < rect.x || pointer.x > rect.x + rect.w || pointer.y < rect.y || pointer.y > rect.y + h) continue;
+			const project = this.projects.find((candidate) => candidate.id === containerId && !candidate.closed);
+			if (project) return { block, project };
+		}
+		return null;
+	}
+
+	/** Blocks as a chat or composer takes them (dragged onto a chat, attached to a project's chat). */
+	refsOf(ids: string[]): WorkRef[] {
+		return ids.flatMap((id): WorkRef[] => {
+			const block = this.byId.get(id);
+			if (!block) return [];
+			return [{ kind: block.type === "prototype" ? "prototype" : "block", id, label: this.titleOf(block) || "Untitled", blockType: block.type, ...(block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {}) }];
+		});
 	}
 
 	/** Linking is on offer: this is the workspace canvas, it can be edited, and the page can link. */
@@ -2659,6 +2689,16 @@ export class CanvasState {
 		this.drag = { ids: this.drag.ids, dx, dy, pointer, into, projectId };
 		this.#presence();
 		this.projectDropId = projectId && this.canLink && this.projects.some((project) => project.id === projectId && !project.closed) && [...this.drag.ids].some((id) => this.#linkable(this.byId.get(id))) ? projectId : null;
+		this.projectBlockDrop = null;
+		if (!projectId) {
+			// Over a block that stands for a project: that project takes them.
+			const over = this.#projectBlockAt(pointer, this.drag.ids);
+			if (over) {
+				const ids = [...this.drag.ids].filter((id) => this.#linkable(this.byId.get(id)));
+				this.projectDropId = over.project.id;
+				this.projectBlockDrop = { blockId: over.block.id, containerId: over.project.id, title: over.project.title, attach: into, count: ids.length, fresh: ids.filter((id) => !over.project.links.includes(id)).length };
+			}
+		}
 		this.dropTargetId = null;
 		this.dropHint = null;
 		if (this.projectDropId) {
@@ -2698,13 +2738,17 @@ export class CanvasState {
 	#endDrag(commit: boolean): void {
 		const drag = this.drag;
 		const project = this.projectDropId;
+		const onBlock = this.projectBlockDrop;
 		this.dropTargetId = null;
 		this.dropHint = null;
 		this.projectDropId = null;
+		this.projectBlockDrop = null;
 		if (!drag) return;
 		if (commit && project) {
 			this.noteDrop?.cancel();
 			this.drag = null;
+			// ⌥ on a project's block: the blocks go with the next message in its chat, and stay out of the project.
+			if (onBlock?.attach && this.host.attachToProjectChat) return void this.host.attachToProjectChat(project, this.refsOf([...drag.ids]));
 			void this.linkTo(project, [...drag.ids]);
 			return;
 		}
