@@ -7,7 +7,7 @@ import { navSection, dock, journey, keepShot, openDoc, openDock } from "./helper
  * Starting work from a doc with the floating work composer (the dock): ⌘J on a doc opens it with nothing in its
  * context and a banner saying the doc is not in it; "Add this doc" adds the doc and the repositories it has selected as
  * chips; "Start work" makes a project that keeps the doc it started from (`sourceDocId`); the project is listed under
- * its board → Projects in the sidebar, and the doc shows it in its "Linked work" band, with "Open project".
+ * Work in the sidebar, and the doc shows it in its "Linked work" band, with "Open project".
  *
  * The dock is not modal: with it open the sidebar still navigates, and the dock stays with its draft. Escape minimises
  * it to its "Start work" pill, and the pill brings it back.
@@ -102,7 +102,7 @@ describe("the work dock", () => {
 	);
 
 	test(
-		"Start work makes a project from the doc: it keeps the doc, is listed under its board's Projects, and the doc shows it as linked work with Open project",
+		"Start work makes a project from the doc: it keeps the doc, is listed under Work in the sidebar, and the doc shows it as linked work with Open project",
 		journey("work-dock-start", () => [alex], async () => {
 			const had = new Set((await containers()).map((c) => c.id));
 			await dock(alex).locator("[data-composer-submit]").click();
@@ -112,7 +112,7 @@ describe("the work dock", () => {
 			// The dock closes once the work is started.
 			await alex.locator("[data-work-dock='open']").waitFor({ state: "detached", ...T });
 
-			// Under the board, in its Projects group.
+			// In the sidebar, under Work.
 			const tree = await navSection(alex, "projects");
 			await tree.locator(`[data-nav-doc='${project!.id}'][data-nav-kind='project']`).waitFor(T);
 
