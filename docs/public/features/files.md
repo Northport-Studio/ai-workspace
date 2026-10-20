@@ -5,7 +5,7 @@ description: Upload files, preview them on a canvas, browse the workspace's file
 section: How-to
 group: Plan in docs
 order: 3
-updated: 2026-10-19
+updated: 2026-10-20
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -85,8 +85,22 @@ open the page at that file. On a project's page Files is the project's
   **Copy path** and **Delete…**. Delete asks first; a folder goes with everything in it, and
   the file's tabs close. What Yard keeps for itself (a project's folder,
   `repos/`, `.yard/`) has no Delete.
-- Drag a file row onto the [Start work composer](canvas.md#start-work) to
-  add it as context.
+- Drag a file row (of the workspace or of a repository) to use it
+  elsewhere:
+  - onto the [Start work composer](canvas.md#start-work) to add it as
+    context;
+  - onto a chat's message box: it goes with the next message as an
+    attachment, so the agent reads it;
+  - onto a doc's row in the sidebar, or into an open doc: the doc gets a
+    reference to the file (an image shows as a picture, a repository's
+    file as live code);
+  - onto a canvas's row in the sidebar: the file becomes a block on that
+    canvas, without leaving the Files page;
+  - onto a prototype's row: the file goes on the prototype's canvas,
+    connected to the prototype, so its agent reads it when it makes the
+    next round;
+  - onto a project's row: the file goes on the project's canvas (a
+    repository's file adds its repository to the project).
 
 ## The file dialog {#the-file-dialog}
 
