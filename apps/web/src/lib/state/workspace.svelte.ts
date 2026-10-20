@@ -10,6 +10,8 @@ import { goto } from "$app/navigation";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption } from "#lib/canvas/host.ts";
 import { ChatRegistry, type ChatController, type ChatScope, type ChatTabs } from "#lib/chat/chat.svelte.ts";
+import { roomOf, type ChatRoom, type ChatSide } from "#lib/chat/chat-room.ts";
+import { SvelteMap } from "svelte/reactivity";
 import { requestAgentTerminal } from "#lib/terminal/list.svelte.ts";
 import { ChatAttention } from "#lib/chat/attention.svelte.ts";
 import { ConflictsState } from "#lib/conflicts/conflicts.svelte.ts";
@@ -1109,9 +1111,53 @@ export class WorkspaceSession {
 		this.layout.setChat("open");
 	}
 
-	/** Everyone's chats where the sidebar is: the workspace's, or the open container's. */
+	/**
+	 * Which side of the room switch each open place shows (`chatPlaceKey` → side), for this browser session: the
+	 * place's own chats unless the person switched to the workspace's there.
+	 */
+	readonly #chatSides = new SvelteMap<string, ChatSide>();
+
+	/** The open place whose chats the panel can show besides the workspace's: a project, or a canvas of the workspace. */
+	get chatPlaceKey(): string | null {
+		return this.chatScope ? `project:${this.chatScope.containerId}` : this.chatCanvasId ? `canvas:${this.chatCanvasId}` : null;
+	}
+
+	/** The side of the room switch shown: the workspace's own chats, or the open place's. Always the workspace's where no place is open. */
+	get chatSide(): ChatSide {
+		const key = this.chatPlaceKey;
+		return key ? (this.#chatSides.get(key) ?? "place") : "workspace";
+	}
+
+	/** The room switch: the workspace's chats or the place's. A block's chat shown over them is put away. */
+	setChatSide(side: ChatSide): void {
+		const key = this.chatPlaceKey;
+		this.closeBlockLog();
+		if (key) this.#chatSides.set(key, side);
+	}
+
+	/** Everyone's chats of the room shown: the workspace's, or the open place's (a container's, a canvas's). */
 	get chatTabs(): ChatTabs {
+		if (this.chatSide === "workspace") return this.chats.tabs(null);
 		return this.chats.tabs(this.chatScope?.containerId ?? null, this.chatCanvasId);
+	}
+
+	/** The project whose chats are shown: the open one, unless the switch shows the workspace's. */
+	get chatProject(): ChatScope | null {
+		return this.chatSide === "place" ? this.chatScope : null;
+	}
+
+	/** The room the chat panel shows (see `roomOf`). `org` names the organization in the workspace room's band. */
+	chatRoomOf(org: string | null = null): ChatRoom {
+		const project = this.chatScope ? (this.containerState?.byId(this.chatScope.containerId) ?? null) : null;
+		const canvas = this.chatCanvasId ? (this.sheet ?? null) : null;
+		const log = this.chatScope ? null : this.blockLog;
+		return roomOf({
+			workspace: { name: this.workspace?.name ?? "Workspace", org },
+			project: this.chatScope ? { id: this.chatScope.containerId, title: project?.title ?? this.chatScope.title, repos: project?.repos.filter((repo) => !repo.worktreeRemoved).length ?? 0, blocks: project?.links.length ?? 0 } : null,
+			canvas: canvas && this.chatCanvasId ? { id: this.chatCanvasId, name: canvas.name || "Canvas" } : null,
+			log: log ? { blockId: log.blockId, kind: log.kind, title: log.title } : null,
+			side: this.chatSide,
+		});
 	}
 
 	/** The canvas whose own chats the panel shows: the open canvas page of the workspace (not a project's). Null elsewhere: the workspace chat. */
@@ -1125,7 +1171,8 @@ export class WorkspaceSession {
 		const log = this.chatScope ? null : this.blockLog;
 		if (log) return log.chatId ? this.chats.controller(log.chatId, null) : null;
 		const tabs = this.chatTabs;
-		return tabs.selectedId ? this.chats.controller(tabs.selectedId, tabs.containerId) : null;
+		const id = tabs === this.chats.tabs(null) && this.chatLocation?.page !== "doc" ? tabs.roomSelected : tabs.selectedId;
+		return id ? this.chats.controller(id, tabs.containerId) : null;
 	}
 
 	/**

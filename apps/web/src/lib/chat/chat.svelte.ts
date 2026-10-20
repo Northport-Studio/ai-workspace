@@ -1274,6 +1274,28 @@ export class ChatTabs {
 	}
 
 	/**
+	 * The chats of this room, in `ordered`'s order. The workspace's list also holds the chats of its docs (each a room
+	 * of its own, shown in the doc's column): the workspace's room leaves them out. A project's and a canvas's are theirs.
+	 */
+	get room(): ChatSummaryDto[] {
+		const all = this.ordered;
+		return this.containerId || this.canvasId ? all : all.filter((chat) => chat.scope === "workspace");
+	}
+
+	/** The chat the room shows: the one selected when it is the room's, else this person's own there, else the first. */
+	get roomSelected(): string | null {
+		const room = this.room;
+		if (!this.loaded || room.some((chat) => chat.id === this.selectedId)) return this.selectedId;
+		const me = this.host.user().id;
+		return (room.find((chat) => chat.id === this.mineId) ?? room.find((chat) => chat.owner?.id === me) ?? room[0])?.id ?? null;
+	}
+
+	/** Messages in the room's chats not yet seen here: the sidebar's "Workspace chat · 2 new". */
+	get roomUnread(): number {
+		return this.room.reduce((sum, chat) => sum + (chat.id === this.selectedId ? 0 : this.unread(chat.id)), 0);
+	}
+
+	/**
 	 * The agents at work here: how many chats run a turn, and the step the newest of them is on (or finished last),
 	 * when this tab has followed its turn. For the workspace row in the left sidebar.
 	 */

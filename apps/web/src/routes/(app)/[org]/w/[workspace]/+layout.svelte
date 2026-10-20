@@ -301,7 +301,7 @@
 		const scope = session?.chatScope;
 		return { ...chosen, project: projectChatReads(chosen.project, scope ? session?.containerState?.byId(scope.containerId) : null) };
 	});
-	const chatPlace = $derived(chatPlaceLabel({ place, project: !!session?.chatScope, focus: session?.chatFocus, defaults: chatDefaults }));
+	const chatPlace = $derived(chatPlaceLabel({ place, project: !!session?.chatProject, focus: session?.chatFocus, defaults: chatDefaults }));
 	// Starting work: one draft for the workspace, so what is written stays while the person moves around it.
 	const ready = $derived(workspace?.status === "ready");
 	$effect(() => {
