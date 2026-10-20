@@ -69,6 +69,10 @@ export class UploadsState {
 				return "Pasted into the composer";
 			case "upload":
 				return "Uploaded here";
+			case "canvas": {
+				const canvas = from.sheetId ? this.session.sheets?.byId(from.sheetId) : undefined;
+				return canvas ? `Added on the canvas ${canvas.name}` : "Added on a canvas";
+			}
 			case "agent":
 				return "The agent";
 			default:

@@ -1250,6 +1250,11 @@ export class WorkspaceSession {
 		get sheets() {
 			return container ? undefined : (session.sheets?.items ?? []).map((sheet) => ({ id: sheet.id, name: tabName(sheet), docId: sheet.docId, canEdit: sheet.role !== "viewer" }));
 		},
+		// A canvas open to the whole workspace keeps what is added to it in the workspace's library, and links it.
+		get gathersInto() {
+			const sheet = container ? undefined : session.sheet;
+			return sheet?.id && sheet.kind === "canvas" && sheet.access !== "restricted" ? docIds.workspace(session.#id) : null;
+		},
 		get showHidden() {
 			return !container && session.showHidden;
 		},
@@ -1314,6 +1319,7 @@ export class WorkspaceSession {
 		// "Add", then "Goal": the composer in Goal mode with this canvas as context; the goal set from it is placed here.
 		addGoal: container ? undefined : () => startGoalOnCanvas(session, docIds.sheet(session.#id, session.sheetId)),
 		goalHref: (goalId) => `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/g/${encodeURIComponent(goalId)}`,
+		prototypeHref: container ? undefined : (blockId) => `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/prototypes/${encodeURIComponent(blockId)}`,
 		askAgent: container ? (text, contextBlockIds) => session.askProject(container, text, contextBlockIds) : undefined,
 		get agentWorking() {
 			return container ? session.containers.find((c) => c.slug === container)?.agentState === "running" : undefined;

@@ -1,5 +1,5 @@
 import { addBlock, type Block, type BlockOf, blocksMap, blockTitle, DEFAULT_WIDTH, emptySpot, getBlock, noteFragmentName, readBlocks } from "@yard/shared/canvas";
-import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
+import { docText, fragmentToMarkdown, fragmentToNode, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState, type HubSocket } from "@yard/shared/realtime";
 import * as Y from "yjs";
 import type { CanvasSheet } from "./host.ts";
@@ -72,6 +72,13 @@ export class MirrorSources {
 		this.#revision++;
 	}
 
+	/** A followed document once it is in sync, so what is added to it lands at once; null while it loads or when it is not followed. */
+	synced(docId: string): { doc: Y.Doc; provider: DocProvider } | null {
+		void this.#revision;
+		const source = this.#sources.get(docId);
+		return source?.state === "synced" ? { doc: source.doc, provider: source.provider } : null;
+	}
+
 	view(mirror: BlockOf<"mirror">): MirrorView {
 		void this.#revision;
 		const sheet = this.sheetOf(mirror.source.doc);
@@ -92,7 +99,14 @@ export class MirrorSources {
 		if (view.status === "no-access") return "No access";
 		if (view.status === "removed") return "Removed";
 		if (view.status === "loading") return "…";
-		if (view.block.type === "note") return titleFromMarkdown(fragmentToMarkdown(view.doc.getXmlFragment(noteFragmentName(view.block.id))), "") || "Note";
+		if (view.block.type === "note") {
+			try {
+				// Its first line as text: a bold or heading line reads without its marks.
+				return docText(fragmentToNode(view.doc.getXmlFragment(noteFragmentName(view.block.id))))[0] || "Note";
+			} catch {
+				return titleFromMarkdown(fragmentToMarkdown(view.doc.getXmlFragment(noteFragmentName(view.block.id))), "") || "Note";
+			}
+		}
 		return blockTitle(view.block);
 	}
 

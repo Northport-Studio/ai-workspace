@@ -57,6 +57,13 @@ export interface CanvasHost {
 	 * mirror is drawn from its source only when its sheet is among them. Absent on a project's canvas.
 	 */
 	readonly sheets?: readonly CanvasSheet[];
+	/**
+	 * The document of the workspace's library (`ws:<workspaceId>`) when this canvas gathers into it: notes, files and
+	 * links added here are made there, in the workspace, and the canvas shows each as a link (a `mirror` block), so
+	 * nothing added belongs to the canvas alone. Set for a canvas the whole workspace may open; null or absent for a
+	 * restricted one (its items would otherwise reach everyone), a project's canvas and the docs' own document.
+	 */
+	readonly gathersInto?: string | null;
 	/** Mirrors turned off on this sheet are drawn, faded ("Show hidden" in the toolbar). */
 	readonly showHidden?: boolean;
 	/** "Show hidden" was toggled. Absent: the toggle is not offered. */
@@ -136,6 +143,8 @@ export interface CanvasHost {
 	addGoal?(): void;
 	/** Where a goal's page is (`/<org>/w/<workspace>/g/<goal>`), for a goal block's "Open the goal". Absent: not offered. */
 	goalHref?(goalId: string): string;
+	/** Where a prototype's page is (`/<org>/w/<workspace>/prototypes/<block>`), for a prototype linked onto a canvas. Absent: not offered. */
+	prototypeHref?(blockId: string): string;
 	/** "Add", then "Stat": asks for the database and the question. Absent: the Add menu has no Stat tile. */
 	addStat?(at?: { x: number; y: number }): void;
 	/**

@@ -33,6 +33,7 @@ import {
 	noteFragmentName,
 	organize,
 	ORGANIZE_DISTANCE,
+	parseDocId,
 	readBlocks,
 	updateBlock,
 	AUTO_HEIGHT_CAPPED,
@@ -178,6 +179,8 @@ const VIEW_SAVE_MS = 300;
 const EMPTY_NOTE_HEIGHT = 92;
 /** Room kept for a new link block: its page's preview adds a line for the site and two of description once it has been read. */
 const LINK_PREVIEW_HEIGHT = 128;
+/** What a linked item of the workspace opens as in the expanded panel. */
+const LINKED_EXPANDABLE: ReadonlySet<Block["type"]> = new Set(["note", "image", "file", "link"]);
 /** Block kinds that can be copied and pasted. Setup cards, chat logs and project frames belong to their place. */
 const COPYABLE = new Set<Block["type"]>(["note", "image", "file", "link", "repo", "code", "context"]);
 /** How far pasted blocks land from the ones they were copied from. */
@@ -387,6 +390,8 @@ export class CanvasState {
 	 */
 	pressing = $state(false);
 	linkDialogOpen = $state(false);
+	/** "From the workspace" is open: the library's items to link here. */
+	gatherOpen = $state(false);
 
 	/** Upload progress (0–1) by block id, for uploads started here. */
 	readonly uploads = new SvelteMap<string, number>();
@@ -501,6 +506,9 @@ export class CanvasState {
 			$effect(() => {
 				const own = host.docId;
 				const wanted = new Set(this.#allBlocks.flatMap((block) => (block.type === "mirror" && block.source.doc !== own ? [block.source.doc] : [])));
+				// The library this canvas gathers into is followed from the start: what is added here is made there.
+				const library = host.gathersInto;
+				if (library && library !== own) wanted.add(library);
 				void host.sheets;
 				untrack(() => this.mirrors.follow(wanted));
 			});
@@ -950,6 +958,7 @@ export class CanvasState {
 		if (!this.takeBusy) this.pendingTake = null;
 		this.pendingDelete = null;
 		this.linkDialogOpen = false;
+		this.gatherOpen = false;
 		this.filesOver = false;
 	}
 
@@ -1150,6 +1159,17 @@ export class CanvasState {
 	readonly contextualSelection = $derived(this.selectedBlocks.filter(isContextual));
 	readonly singleSelection = $derived(this.selection.size === 1 ? (this.byId.get([...this.selection][0]!) ?? null) : null);
 	readonly expanded = $derived(this.expandedId ? (this.byId.get(this.expandedId) ?? null) : null);
+	/**
+	 * What the expanded panel shows: the expanded block itself, or for a linked item the item in the workspace's
+	 * library, with the document its note text is in and whether it may be written in.
+	 */
+	readonly expandedItem = $derived.by((): { block: Block; doc: Y.Doc; provider: DocProvider | null; linked: boolean; editable: boolean } | null => {
+		const block = this.expanded;
+		if (!block) return null;
+		if (block.type !== "mirror") return { block, doc: this.doc, provider: this.provider, linked: false, editable: !this.readOnly };
+		const view = block.type === "mirror" && this.isLinkedItem(block) ? this.mirrors.view(block) : null;
+		return view?.status === "ok" ? { block: view.block, doc: view.doc, provider: view.provider, linked: true, editable: !this.readOnly && view.canEdit } : null;
+	});
 
 	readonly #children = $derived.by(() => {
 		const map = new Map<string, Block[]>();
@@ -1304,6 +1324,8 @@ export class CanvasState {
 
 	/** `In N project(s)` for a block that projects link to; `Local edit` on a project's canvas for one changed only there. */
 	badgeFor(block: Block): string | undefined {
+		// An item of the workspace linked here reads as the canvas's own.
+		if (this.isLinkedItem(block)) return undefined;
 		if (block.type === "mirror") {
 			const view = this.mirrors.view(block);
 			return view.status === "ok" ? `From ${view.sheet.name}` : undefined;
@@ -1573,6 +1595,21 @@ export class CanvasState {
 		switch (block.type) {
 			case "mirror": {
 				const view = this.mirrors.view(block);
+				// An item of the workspace linked here: opened, written in and asked about as if it were the canvas's own; removing it only takes the link away.
+				if (this.isLinkedItem(block)) {
+					const source = view.status === "ok" ? view.block : null;
+					const open = source ? this.expandLabelOf(block) : null;
+					const file = source && (source.type === "image" || source.type === "file") && source.file && !source.uploading && this.host.openFile;
+					const prototype = source?.type === "prototype" && this.host.prototypeHref;
+					return [
+						...(open ? [expand(source?.type === "note" && edit && view.status === "ok" && view.canEdit ? "Edit" : open)] : []),
+						...(prototype ? [{ id: "open-prototype", label: "Open prototype", icon: "expand" } satisfies BlockAction] : []),
+						...(file ? [{ id: "open-file", label: "Open in Files", icon: "folder" } satisfies BlockAction] : []),
+						...(source ? [ask, ...comment, ...sheets] : []),
+						...(source && !this.readOnly ? this.#pinAction([block]).map((a) => ({ ...a, overflow: true })) : []),
+						...(this.readOnly ? [] : [{ id: "delete", label: "Remove from this canvas…", tone: "danger", overflow: true } satisfies BlockAction]),
+					];
+				}
 				return [
 					...(view.status === "ok" ? [{ id: "go-to-original", label: "Go to original", icon: "expand" } satisfies BlockAction, ask] : []),
 					...(edit ? [block.hidden ? ({ id: "show-here", label: "Turn on on this sheet", overflow: true } satisfies BlockAction) : ({ id: "hide-here", label: "Turn off on this sheet", overflow: true } satisfies BlockAction)] : []),
@@ -1809,6 +1846,11 @@ export class CanvasState {
 			case "hide-here":
 			case "show-here":
 				return this.setMirrorHidden(blockId, action === "hide-here");
+			case "open-prototype": {
+				const source = this.linkedSource(block);
+				if (source?.type === "prototype") this.#openPrototype(source.id);
+				return;
+			}
 			case "go-to-original":
 				if (block.type === "mirror") {
 					const sheet = this.mirrors.sheetOf(block.source.doc);
@@ -1820,9 +1862,11 @@ export class CanvasState {
 				return this.expand(blockId);
 			case "ask":
 				return this.host.askAbout([blockId]);
-			case "open-file":
-				if ((block.type === "image" || block.type === "file") && block.file) this.host.openFile?.(block.file);
+			case "open-file": {
+				const file = block.type === "mirror" ? this.linkedSource(block) : block;
+				if ((file?.type === "image" || file?.type === "file") && file.file) this.host.openFile?.(file.file);
 				return;
+			}
 			case "show-page":
 			case "show-card":
 				return this.setLinkView(blockId, action === "show-page" ? "web" : "card");
@@ -1889,6 +1933,11 @@ export class CanvasState {
 	 */
 	expandLabelOf(block: Block): string | null {
 		switch (block.type) {
+			case "mirror": {
+				// A linked item opens as what it shows; a mirror of another sheet's block shows all it has.
+				const source = this.linkedSource(block);
+				return source && LINKED_EXPANDABLE.has(source.type) ? this.expandLabelOf(source) : null;
+			}
 			case "note":
 			case "prototype":
 			case "image":
@@ -1922,6 +1971,13 @@ export class CanvasState {
 		const block = this.byId.get(blockId);
 		if (!block) return;
 		switch (block.type) {
+			case "mirror": {
+				const source = this.linkedSource(block);
+				if (source?.type === "prototype") return this.#openPrototype(source.id);
+				if (source?.type === "link" && source.view !== "web") return this.openLink(source.url);
+				if (source && LINKED_EXPANDABLE.has(source.type)) return this.expand(blockId);
+				return;
+			}
 			case "note":
 				return this.expand(blockId);
 			case "spec":
@@ -1952,6 +2008,12 @@ export class CanvasState {
 			case "goal":
 				return this.openGoal(block.goalId);
 		}
+	}
+
+	/** A prototype linked here opens on its own page, where it is reviewed. */
+	#openPrototype(blockId: string): void {
+		const href = this.host.prototypeHref?.(blockId);
+		if (href) void goto(href);
 	}
 
 	/** "Open the goal" on a goal block: the goal's own page. */
@@ -2056,6 +2118,11 @@ export class CanvasState {
 		if (!block) return;
 		if (block.type === "repo" || block.type === "code") return this.openRepo(blockId);
 		if (block.type === "setup" || block.type === "chatlog" || block.type === "container" || block.type === "context") return;
+		// A linked item opens as what it shows (see `expandedItem`); other mirrors show all they have.
+		if (block.type === "mirror") {
+			const source = this.linkedSource(block);
+			if (!source || !LINKED_EXPANDABLE.has(source.type)) return;
+		}
 		// A spec opens in its own panel, with its links and its actions.
 		if (block.type === "spec") {
 			this.prototypes.close();
@@ -2273,6 +2340,181 @@ export class CanvasState {
 		return block;
 	}
 
+	// ── Gathering into the workspace ───────────────────────────────────────
+
+	/** What this canvas makes in the workspace's library: no undo here tracks it, so Undo takes back only the link. */
+	readonly #libraryOrigin = { canvas: "gather" };
+
+	/**
+	 * This canvas gathers what is added to it into the workspace's library (`host.gathersInto`) and links it: a note,
+	 * a file or a link made here is the workspace's, shown here as a mirror, as a file dropped on a doc is the
+	 * workspace's and placed in the doc.
+	 */
+	get gathers(): boolean {
+		const library = this.host.gathersInto;
+		return !!library && library !== this.host.docId;
+	}
+
+	/** The library, in sync, while this canvas may change things; null otherwise (blocks are then made on the canvas itself). */
+	get #library(): { docId: string; doc: Y.Doc } | null {
+		const docId = this.host.gathersInto;
+		if (!docId || !this.gathers || this.readOnly) return null;
+		const synced = this.mirrors.synced(docId);
+		return synced ? { docId, doc: synced.doc } : null;
+	}
+
+	/** What a linked item shows, once its library has it; null for any other block, or while it loads or is gone. */
+	linkedSource(block: Block): Block | null {
+		if (block.type !== "mirror" || !this.isLinkedItem(block)) return null;
+		const view = this.mirrors.view(block);
+		return view.status === "ok" ? view.block : null;
+	}
+
+	/** A mirror here that links an item of the workspace's library: the canvas shows it as its own, without "From …". */
+	isLinkedItem(block: Block): boolean {
+		return block.type === "mirror" && !!this.host.gathersInto && block.source.doc === this.host.gathersInto;
+	}
+
+	/**
+	 * Makes each item in the workspace's library and links it here, at `at`, as wide as the item. A note gets its
+	 * text (`note`, Markdown; empty starts as an empty note). The links are one undo step on this canvas; the items
+	 * stay in the workspace. Null when the library cannot take them right now.
+	 */
+	#gather(items: { input: NewBlock; at: Point; note?: string }[], label: string): { links: string[]; made: Block[] } | null {
+		const library = this.#library;
+		if (!library || items.length === 0) return null;
+		const author = this.#author;
+		const made: Block[] = [];
+		library.doc.transact(() => {
+			for (const item of items) {
+				const spot = emptySpot(readBlocks(library.doc), item.input.w ?? DEFAULT_WIDTH[item.input.type], ESTIMATED_HEIGHT[item.input.type]);
+				const block = addBlock(library.doc, { ...item.input, x: spot.x, y: spot.y, ...author } as NewBlock, this.#libraryOrigin);
+				if (item.note !== undefined) {
+					const fragment = library.doc.getXmlFragment(noteFragmentName(block.id));
+					if (isEmptyNote(item.note)) applyNodeToFragment(fragment, emptyNoteNode(), this.#libraryOrigin);
+					else applyMarkdownToFragment(fragment, item.note, this.#libraryOrigin);
+				}
+				made.push(block);
+			}
+		}, this.#libraryOrigin);
+		const links: string[] = [];
+		this.#edit((doc) => {
+			made.forEach((block, i) => {
+				const at = items[i]!.at;
+				links.push(addBlock(doc, { type: "mirror", x: at.x, y: at.y, w: block.w, source: { doc: library.docId, block: block.id }, ...author }, this.#origin).id);
+			});
+		}, label);
+		return { links, made };
+	}
+
+	/** Links items the workspace already has (blocks of its library) here, side by side from `at` or a free place. One undo step. */
+	linkItems(blockIds: string[], at?: Point): string[] {
+		const docId = this.host.gathersInto;
+		const library = this.#library;
+		if (!docId || !library || this.readOnly) {
+			if (this.readOnly) this.refused();
+			return [];
+		}
+		const author = this.#author;
+		const links: string[] = [];
+		let offset = 0;
+		this.#edit((doc) => {
+			for (const id of blockIds) {
+				const source = getBlock(library.doc, id);
+				if (!source || source.type === "mirror") continue;
+				const w = source.w || DEFAULT_WIDTH[source.type];
+				const spot = at ? freeSpot(this.blocks, at.x + offset, at.y + offset) : this.#spot(w, source.h ?? ESTIMATED_HEIGHT[source.type]);
+				offset += 28;
+				const link = addBlock(doc, { type: "mirror", x: spot.x, y: spot.y, w, ...(source.h ? { h: source.h } : {}), source: { doc: docId, block: id }, ...author }, this.#origin);
+				// Taken up by the next free place: several items do not land on each other.
+				this.blocks = [...this.blocks, link];
+				links.push(link.id);
+			}
+		}, blockIds.length === 1 ? "add from the workspace" : `add ${blockIds.length} from the workspace`);
+		if (links.length) this.select(links);
+		return links;
+	}
+
+	/** The items of the workspace's library this canvas links already, by the library block's id. */
+	get linkedItemIds(): ReadonlySet<string> {
+		return new Set(this.#allBlocks.flatMap((block) => (block.type === "mirror" && this.isLinkedItem(block) ? [block.source.block] : [])));
+	}
+
+	/** The library's blocks, for "From the workspace": what can be linked here. Empty while it loads or when this canvas does not gather. */
+	get libraryBlocks(): Block[] {
+		const docId = this.host.gathersInto;
+		const synced = docId && this.gathers ? this.mirrors.synced(docId) : null;
+		return synced ? readBlocks(synced.doc) : [];
+	}
+
+	/** The workspace's library has arrived, so "From the workspace" lists all of it. */
+	get libraryReady(): boolean {
+		const docId = this.host.gathersInto;
+		return !!docId && !!this.mirrors.synced(docId);
+	}
+
+	/** The title of a library block, a note's from its text. */
+	libraryTitle(block: Block): string {
+		const docId = this.host.gathersInto;
+		const synced = docId ? this.mirrors.synced(docId) : null;
+		if (block.type !== "note" || !synced) return blockTitle(block);
+		try {
+			// Its first line as text, as a note's title reads on the canvas (no Markdown marks).
+			return docText(fragmentToNode(synced.doc.getXmlFragment(noteFragmentName(block.id))))[0] || plainLine(block.title) || "Note";
+		} catch {
+			return plainLine(block.title) || "Note";
+		}
+	}
+
+	/** Reads a link's page for a link made in the library, as `previewLink` does for one made here. */
+	async #previewInLibrary(blockId: string): Promise<void> {
+		const library = this.#library;
+		const block = library ? getBlock(library.doc, blockId) : null;
+		const url = block?.type === "link" ? normalizeUrl(block.url) : null;
+		if (!library || !url || block?.type !== "link" || !this.host.linkPreview) return;
+		let preview: LinkPreviewInfo | null = null;
+		try {
+			preview = await this.host.linkPreview(url);
+		} catch {
+			// The same as a page with nothing to show.
+		}
+		const current = getBlock(library.doc, blockId);
+		if (!preview || current?.type !== "link" || current.url !== block.url) return;
+		const patch = previewPatch(current, preview);
+		if (patch) updateBlock(library.doc, blockId, patch as Partial<Block>, this.#libraryOrigin);
+	}
+
+	/** Uploads a file into a block made in the library; one that fails goes, with its links here. */
+	async #uploadInto(library: Y.Doc, blockId: string, file: File): Promise<void> {
+		try {
+			const result = await this.host.upload(file, (fraction) => this.uploads.set(blockId, fraction));
+			updateBlock(library, blockId, { file: result.path, size: result.size, uploading: undefined } as Partial<Block>, this.#libraryOrigin);
+		} catch (err) {
+			deleteBlocks(library, [blockId], this.#libraryOrigin);
+			const links = readBlocks(this.doc).filter((block) => block.type === "mirror" && block.source.block === blockId).map((block) => block.id);
+			if (links.length) this.doc.transact(() => void deleteBlocks(this.doc, links, "upload"), "upload");
+			this.host.toast(`${file.name || "The file"} could not be uploaded. ${(err as Error)?.message ?? ""}`.trim(), "error");
+		} finally {
+			this.uploads.delete(blockId);
+		}
+	}
+
+	/**
+	 * Notes this person just made from here and left empty, among links about to be removed: they go from the library
+	 * too, so an empty note added and deleted again leaves nothing behind. Anything with text stays in the workspace.
+	 */
+	#blankNotesOf(ids: string[]): string[] {
+		const library = this.#library;
+		if (!library) return [];
+		return ids.flatMap((id) => {
+			const block = this.byId.get(id);
+			if (block?.type !== "mirror" || !this.isLinkedItem(block)) return [];
+			const source = getBlock(library.doc, block.source.block);
+			if (source?.type !== "note" || source.byId !== this.host.user.id) return [];
+			return isEmptyNote(fragmentToMarkdown(library.doc.getXmlFragment(noteFragmentName(source.id)))) ? [source.id] : [];
+		});
+	}
+
 	/**
 	 * Adds a note. With no text it starts as an empty title and an empty line ("Title", "Write something…" show in
 	 * them) and opens to be written in, the caret in the title.
@@ -2286,6 +2528,17 @@ export class CanvasState {
 		const fragment = this.#scope(id);
 		const empty = isEmptyNote(markdown);
 		const spot = this.#spot(DEFAULT_WIDTH.note, empty ? EMPTY_NOTE_HEIGHT : ESTIMATED_HEIGHT.note, at);
+		// On a canvas that gathers, the note is the workspace's and is linked here.
+		const linked = this.#gather([{ input: { type: "note", x: 0, y: 0, title: titleFromMarkdown(markdown, "") } as NewBlock, at: spot, note: markdown }], "add note");
+		if (linked) {
+			const link = linked.links[0]!;
+			this.select([link]);
+			if (empty) {
+				this.expand(link);
+				this.focusTitle = link;
+			}
+			return getBlock(this.doc, link);
+		}
 		let block: Block | null = null;
 		this.#edit((doc) => {
 			block = addBlock(doc, { type: "note", id, x: spot.x, y: spot.y, title: titleFromMarkdown(markdown, ""), ...this.#author }, this.#origin);
@@ -2308,7 +2561,17 @@ export class CanvasState {
 			this.host.toast("Enter a web address, like figma.com/file/…", "error");
 			return false;
 		}
-		const block = this.#add({ type: "link", x: 0, y: 0, url: href, title: title?.trim() || displayUrl(href) }, at, "add link");
+		const input = { type: "link", x: 0, y: 0, url: href, title: title?.trim() || displayUrl(href) } as const;
+		if (this.gathers && !this.readOnly) {
+			const spot = this.#spot(DEFAULT_WIDTH.link, this.host.linkPreview ? LINK_PREVIEW_HEIGHT : ESTIMATED_HEIGHT.link, at);
+			const linked = this.#gather([{ input, at: spot }], "add link");
+			if (linked) {
+				this.select(linked.links);
+				void this.#previewInLibrary(linked.made[0]!.id);
+				return true;
+			}
+		}
+		const block = this.#add(input, at, "add link");
 		if (block) void this.previewLink(block.id, true);
 		return block !== null;
 	}
@@ -2420,6 +2683,26 @@ export class CanvasState {
 		if (this.readOnly) return this.refused();
 		const list = [...files];
 		if (list.length === 0) return;
+		// On a canvas that gathers, the files land in the workspace's Uploads, saying which canvas they came from, and are linked here.
+		if (!board && this.gathers) {
+			const sheetId = parseDocId(this.host.docId)?.sheet ?? undefined;
+			const first = list[0]!.type.startsWith("image/");
+			const start = this.#spot(first ? DEFAULT_WIDTH.image : DEFAULT_WIDTH.file, ESTIMATED_HEIGHT[first ? "image" : "file"], at);
+			const items = list.map((file, i) => {
+				const title = file.name || (file.type.startsWith("image/") ? "image.png" : "file");
+				const kept = { filed: false, cameFrom: { via: "canvas" as const, ...(sheetId ? { sheetId } : {}) } };
+				const input = file.type.startsWith("image/") ? { type: "image" as const, x: 0, y: 0, title, file: "", uploading: true, ...kept } : { type: "file" as const, x: 0, y: 0, title, file: "", size: file.size, mime: file.type || undefined, uploading: true, ...kept };
+				return { input: input as NewBlock, at: { x: start.x + i * 28, y: start.y + i * 28 } };
+			});
+			const library = this.#library;
+			const linked = library ? this.#gather(items, list.length === 1 ? "upload" : `upload of ${list.length} files`) : null;
+			if (library && linked) {
+				for (const block of linked.made) this.uploads.set(block.id, 0);
+				this.select(linked.links.slice(-1));
+				await Promise.all(linked.made.map((block, i) => this.#uploadInto(library.doc, block.id, list[i]!)));
+				return;
+			}
+		}
 		const made: { id: string; file: File }[] = [];
 		let offset = 0;
 		const { by, byId } = this.#author;
@@ -2592,7 +2875,12 @@ export class CanvasState {
 
 	deleteBlocks(ids: string[]): boolean {
 		if (ids.length === 0) return false;
-		return this.#edit((doc) => void deleteBlocks(doc, ids, this.#origin), "delete");
+		// A linked item leaves this canvas only: it stays in the workspace, unless it is a note just made and left empty.
+		const blank = this.#blankNotesOf(ids);
+		const ok = this.#edit((doc) => void deleteBlocks(doc, ids, this.#origin), "delete");
+		const library = this.#library;
+		if (ok && library && blank.length) library.doc.transact(() => void deleteBlocks(library.doc, blank, this.#libraryOrigin), this.#libraryOrigin);
+		return ok;
 	}
 
 	deleteSelection(): void {

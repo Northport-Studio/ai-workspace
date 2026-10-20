@@ -14,7 +14,7 @@ import { canvasHasFocus } from "./gestures.ts";
 import type { RepoMenuState } from "./repo-menu.svelte.ts";
 
 /** What the Add menu adds. */
-export type AddKind = "note" | "upload" | "link" | "repo" | "group" | "tree" | "flow" | "cron" | "insight" | "environment" | "spec" | "goal" | "prototype" | "stat" | "monitor";
+export type AddKind = "note" | "upload" | "link" | "existing" | "repo" | "group" | "tree" | "flow" | "cron" | "insight" | "environment" | "spec" | "goal" | "prototype" | "stat" | "monitor";
 
 export interface ToolbarPage {
 	/** The canvas root: the keys are the canvas's while focus is in it (or nowhere). */
@@ -96,7 +96,9 @@ export class CanvasToolbarState {
 			...(host.addStat ? [] : [{ id: "insight", label: "Insight" }]),
 		];
 		return [
-			{ id: "note", name: "Note, upload or link", icon: "note", detail: "Anything you want to keep. Pasting onto the board does the same.", more: [{ id: "upload", label: "Upload files" }, { id: "link", label: "Link" }] },
+			{ id: "note", name: "Note, upload or link", icon: "note", detail: this.canvas.gathers ? "Kept in the workspace and linked here: it shows in Uploads and can go in any doc." : "Anything you want to keep. Pasting onto the board does the same.", more: [{ id: "upload", label: "Upload files" }, { id: "link", label: "Link" }] },
+			// A canvas that gathers links what the workspace already has.
+			...(this.canvas.gathers ? [{ id: "existing", name: "From the workspace", icon: "folder", detail: "Uploads, notes, links and prototypes the workspace has. Linked here, not copied." } satisfies AddTile] : []),
 			{ id: "repo", name: "Repository", icon: "repo", detail: "A repository of this workspace, to read or to give projects as a worktree." },
 			...(host.addPrototype ? [{ id: "prototype", name: "Prototype", icon: "layers", detail: "The agent mocks a change on your own pages. You review the screens, then make a spec from them." } satisfies AddTile] : []),
 			// A spec is made on a board; a project already is one.
@@ -182,6 +184,7 @@ export class CanvasToolbarState {
 		if (kind === "note") canvas.addNote();
 		else if (kind === "upload") this.page.fileInput()?.click();
 		else if (kind === "link") canvas.linkDialogOpen = true;
+		else if (kind === "existing") canvas.gatherOpen = true;
 		else if (kind === "group") canvas.addGroup();
 		else if (kind === "tree") canvas.addTree();
 		else if (kind === "flow" || kind === "cron" || kind === "insight" || kind === "environment") canvas.monitors.ask(kind);
