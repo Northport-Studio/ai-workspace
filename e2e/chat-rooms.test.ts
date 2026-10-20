@@ -56,9 +56,9 @@ describe("chat rooms", () => {
 			await until("the project's room is back", () => band(alex), (kind) => kind === "project");
 
 			// A doc from the sidebar dropped on the project's composer: attached as a link, dashed, "from Docs".
-			const row = alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']").first();
-			await row.waitFor(T);
-			await row.locator("a").first().dragTo(alex.locator(`${PANEL} [data-place-composer] [data-composer]`));
+			const docRow = alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']").first();
+			await docRow.waitFor(T);
+			await docRow.locator("a").first().dragTo(alex.locator(`${PANEL} [data-place-composer] [data-composer]`));
 			const linked = alex.locator(`${PANEL} [data-composer-chip][data-composer-linked='Docs']`);
 			await linked.waitFor(T);
 			expect(await linked.innerText()).toContain("from Docs");
@@ -69,6 +69,12 @@ describe("chat rooms", () => {
 			await alex.locator("[data-view='chats'] [data-chat-groups]").waitFor(T);
 			await until("the project's chat is under Projects", () => alex.locator(`[data-chat-group='projects'] [data-chat-row]`).evaluateAll((els) => els.map((el) => el.getAttribute("data-chat-row"))), (ids) => projectTabs.some((id) => ids.includes(id)));
 			expect(await alex.locator("[data-chat-group='workspace']").count()).toBe(1);
+			// A row opens its chat in its place: the project's page, in the project's room, on that chat.
+			const row = alex.locator(`[data-chat-group='projects'] [data-chat-row='${projectTabs[0]}']`);
+			await row.click();
+			await until("the project's room shows the chat", async () => `${await band(alex)}:${await alex.locator(PANEL).first().getAttribute("data-chat-id")}`, (t) => t === `project:${projectTabs[0]}`);
+			await alex.locator("[data-sidebar='left']").getByText("All chats", { exact: true }).click();
+			await alex.locator("[data-view='chats'] [data-chat-groups]").waitFor(T);
 
 			// Workspace chat in the sidebar: the workspace's own room, wherever you are.
 			await alex.locator("[data-sidebar='left']").getByText("Workspace chat", { exact: true }).click();
