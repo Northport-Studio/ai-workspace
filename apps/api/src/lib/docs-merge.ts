@@ -1,7 +1,7 @@
 /**
  * Boards went: a workspace keeps its docs and their library (prototypes, uploads, notes) in its own document,
  * `ws:<id>`. Each other board kept its docs in its first tab's document, which the migration that dropped boards left
- * as a sheet of kind `tab` (`drizzle/0088_remove_boards.sql`). This moves them in, with the same ids, so
+ * as a sheet of kind `tab` (`drizzle/0090_remove_boards.sql`). This moves them in, with the same ids, so
  * `[[doc:…]]`, `[[block:…]]`, chats, pins, feedback links and projects' links keep finding them:
  *
  * - a `tab` whose document never had docs (a board that was never opened since docs) is a canvas: its blocks stay;

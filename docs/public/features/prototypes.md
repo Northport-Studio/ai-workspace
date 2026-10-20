@@ -89,9 +89,11 @@ opened review shows the same question with **Answer**, and its row under
 
 With context (linked blocks, a page to start from or attachments) the agent
 builds at once. A request with none of these, or one too vague to build
-from, makes the agent ask first, with questions in the chat: what the page
-is for and who uses it, the platform, and **References**, which you must
-answer:
+from, makes the agent ask first, with questions in the chat. Each one
+names the prototype, so it is clear they are about the page to mock up, not
+about Yard: what the page in the prototype is for and who uses it, which
+platform the prototype is for, and **References for the prototype**, which
+you must answer:
 
 - **Research similar products and designs**;
 - **Find reference images for me to approve**: the agent saves candidate

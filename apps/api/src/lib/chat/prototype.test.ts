@@ -37,7 +37,10 @@ describe("what a prototype's agent is told", () => {
 		for (const text of [prototypeInstructions({ blockId: "blk_proto", sheetId: null, dir: "", round: 0, phone: false }), buildPrompt({ ...base, mode: "chat", message: "Mock up a bar" })]) {
 			expect(text).toContain('When the request says "No context was given"');
 			expect(text).toContain("do not build anything yet. End your reply with a `chat-questions` block");
-			expect(text).toContain("**References** (`choice`, always asked)");
+			expect(text).toContain('**"References for the prototype"** (`choice`, always asked)');
+			expect(text).toContain('"What is the page in this prototype for, and who uses it?"');
+			expect(text).toContain('"Which platform is the prototype for?"');
+			expect(text).toContain("each must say it is about the prototype to make, not about Yard or this chat");
 			expect(text).toContain('"Research similar products and designs", "Find reference images for me to approve", or "No references, just start"');
 			expect(text).toContain("save a few candidates to `uploads/refs/` and ask again with a `multi` question");
 			expect(text).toContain("A request with context, or one clear enough to build from, starts at step 1 at once.");

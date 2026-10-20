@@ -13797,6 +13797,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{org}/vault/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset the org vault (org admins) when no online runner can share its key: an online runner makes a new vault, the runners approved for the old one get its key, and the secrets sealed to the old one are deleted, to be entered again. Refused (409 vault_reachable) while a runner that opens the key is online */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    org: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ResetVaultBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrgVault"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/public-hosting": {
         parameters: {
             query?: never;
@@ -20456,6 +20552,1281 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ContinueInvestigationResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The workspace's open goals, newest first (without goal.md's counts) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoalList"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Set a goal: makes goal.md on the board, the goal's agent chat, and sends the sentence as its first message
+         * @description Needs edit rights and a live runner. The goal's state follows its chat's turns and arrives as `goals.changed` on the workspace channel.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateGoalBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Goal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A goal with its stages, changes, agent time and cost, and goal.md's decisions counted */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Goal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename a goal, or change how much it decides on its own and what it always asks */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateGoalBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Goal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/v1/goals/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause a goal: its stage stops after the step it is on, its apps keep running */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Goal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goals/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume a paused goal where it stopped */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Goal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goals/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close a goal: it is paused and leaves the sidebar; its projects and goal.md stay */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Goal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goals/{id}/changes/{change}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back a change the goal's agent made from a chat message: a plan change, or a section it added to goal.md */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    change: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Goal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goals/{id}/design/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep the goal's design as it is: its design system is frozen and the stages that build UI start from it */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Goal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goals/{id}/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The goal's Apps tab: the apps of its repositories, the app changes its agents proposed (each a diff against the config that applies now) and the secrets that need a value; no secret value is included */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoalApps"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goals/{id}/stages/{stage}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run a stage: a project on its checkpoint (its tag), not started, to run its apps; the running stage answers its own project */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    stage: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoalStageRun"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goals/{id}/stages/{stage}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave feedback on a stage: it goes to the goal's agent, which plans around it */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    stage: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GoalStageFeedbackBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Goal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goals/{id}/stages/{stage}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Roll the goal back to a done stage: the later stages are marked rolled back (their projects and branches stay) and the agent plans the next stage from this checkpoint; main is not rewritten */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    stage: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Goal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goals/{id}/decide-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the goal's agent to decide every open decision itself, writing each down as assumed with its reason */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Goal"];
                     };
                 };
                 /** @description Invalid request */
@@ -54725,6 +56096,8 @@ export interface components {
             pending: components["schemas"]["VaultCandidate"][];
             canManage: boolean;
             legacySecrets: number;
+            reachable: boolean;
+            sealedSecrets: number;
         };
         VaultKey: {
             id: string;
@@ -54739,6 +56112,8 @@ export interface components {
             scope: "official" | "org" | "personal";
             online: boolean;
             ready: boolean;
+            loaded: boolean;
+            error: string | null;
             fingerprint: string | null;
             approvedBy: string | null;
             createdAt: string;
@@ -54757,6 +56132,9 @@ export interface components {
             vault: components["schemas"]["VaultKey"];
         };
         SetUpVaultBody: {
+            runnerId?: string;
+        };
+        ResetVaultBody: {
             runnerId?: string;
         };
         PublicHostingOverview: {
@@ -55703,6 +57081,441 @@ export interface components {
             model?: string;
             effort?: string;
         };
+        Goal: {
+            id: string;
+            workspaceId: string;
+            slug: string;
+            title: string;
+            statement: string;
+            /** @enum {string} */
+            autonomy: "ask" | "autopilot";
+            alwaysAsk: components["schemas"]["GoalAlwaysAsk"][];
+            /** @enum {string} */
+            phase: "goal" | "decisions" | "design" | "build" | "met";
+            /** @enum {string} */
+            state: "running" | "waiting" | "paused" | "done" | "error";
+            pausedAt: string | null;
+            pausedBy: {
+                id: string;
+                name: string;
+            } | null;
+            chatId: string | null;
+            docId: string | null;
+            repos: {
+                repoId: string;
+                slug: string;
+                branch: string | null;
+            }[];
+            /** @enum {string|null} */
+            health: "on-track" | "at-risk" | "off-track" | null;
+            healthText: string | null;
+            healthAt: string | null;
+            designRound: number;
+            designKeptAt: string | null;
+            createdBy: {
+                id: string;
+                name: string;
+            } | null;
+            createdAt: string;
+            updatedAt: string;
+            closedAt: string | null;
+            stages: components["schemas"]["GoalStage"][];
+            changes: components["schemas"]["GoalChange"][];
+            usage: components["schemas"]["GoalUsage"];
+            criteria: {
+                met: number;
+                total: number;
+            };
+            openQuestion: string | null;
+            needsYou: boolean;
+            appChanges: number;
+            decisions: components["schemas"]["GoalDecisions"];
+            waiting: components["schemas"]["GoalWaiting"][];
+            lastCheck: components["schemas"]["GoalCheck"];
+        };
+        GoalAlwaysAsk: {
+            /** @enum {string} */
+            kind: "apps" | "secrets" | "delete-data" | "spend" | "custom";
+            label: string;
+            amount?: number;
+        };
+        GoalStage: {
+            id: string;
+            index: number;
+            title: string;
+            /** @enum {string} */
+            state: "planned" | "building" | "paused" | "done" | "rolled-back";
+            criteria: components["schemas"]["GoalCriterion"][];
+            criteriaDone: number;
+            containerId: string | null;
+            containerSlug: string | null;
+            containerTitle: string | null;
+            branch: string | null;
+            tag: string | null;
+            commit: string | null;
+            doneAt: string | null;
+            pausedAtStep: number | null;
+            stepsDone: number | null;
+            stepsTotal: number | null;
+            currentStep: string | null;
+        };
+        GoalCriterion: {
+            text: string;
+            addedAt?: string | null;
+            note?: string | null;
+        };
+        GoalChange: {
+            id: string;
+            /** @enum {string} */
+            kind: "plan" | "section";
+            summary: string;
+            diff: components["schemas"]["GoalDiffLine"][];
+            heading: string | null;
+            chatMessageId: string | null;
+            createdAt: string;
+            undoneAt: string | null;
+        };
+        GoalDiffLine: {
+            /** @enum {string} */
+            op: "+" | "-" | "~";
+            text: string;
+        };
+        GoalUsage: {
+            agentMs: number;
+            costUsd: number;
+            turns: number;
+        };
+        GoalDecisions: {
+            total: number;
+            decided: number;
+            open: number;
+            limits: number;
+            readiness: number;
+            /** @enum {string} */
+            confidence: "Low" | "Fair" | "Good" | "High";
+            sections: {
+                section: string;
+                total: number;
+                decided: number;
+                open: number;
+                limits: number;
+            }[];
+            assumed: components["schemas"]["GoalDecision"][];
+            openRows: components["schemas"]["GoalDecision"][];
+            limitRows: components["schemas"]["GoalDecision"][];
+        } | null;
+        GoalDecision: {
+            section: string;
+            key: string;
+            value: string;
+            /** @enum {string} */
+            state: "you" | "recommended" | "assumed" | "open" | "limit";
+            why: string;
+        };
+        GoalWaiting: {
+            /** @enum {string} */
+            kind: "question" | "secret" | "apps" | "design" | "stage";
+            title: string;
+            detail: string;
+            app?: string;
+            name?: string;
+        };
+        GoalCheck: {
+            branch: string | null;
+            command: string;
+            ok: boolean;
+            at: string;
+        } | null;
+        CreateGoalBody: {
+            statement: string;
+            title?: string;
+            /**
+             * @default ask
+             * @enum {string}
+             */
+            autonomy: "ask" | "autopilot";
+            /**
+             * @default [
+             *       {
+             *         "kind": "apps",
+             *         "label": "App and domain changes"
+             *       },
+             *       {
+             *         "kind": "secrets",
+             *         "label": "New secrets"
+             *       },
+             *       {
+             *         "kind": "delete-data",
+             *         "label": "Deleting data"
+             *       },
+             *       {
+             *         "kind": "spend",
+             *         "label": "Over €100 a month",
+             *         "amount": 100
+             *       }
+             *     ]
+             */
+            alwaysAsk: components["schemas"]["GoalAlwaysAsk"][];
+            repos?: {
+                repoId: string;
+                branch?: string;
+            }[];
+            blocks?: components["schemas"]["BlockRef"][];
+            contextDocs?: components["schemas"]["ChatContextDoc"][];
+            contextCanvases?: components["schemas"]["ChatContextCanvas"][];
+            attachments?: string[];
+            excludedPins?: string[];
+            /** @enum {string} */
+            provider?: "claude" | "codex" | "cursor" | "fake";
+            model?: string;
+            effort?: string;
+        };
+        ChatContextDoc: {
+            docId: string;
+            whole: boolean;
+            sections?: string[];
+        };
+        ChatContextCanvas: {
+            sheetId: string;
+        };
+        GoalList: {
+            goals: components["schemas"]["Goal"][];
+        };
+        UpdateGoalBody: {
+            title?: string;
+            /** @enum {string} */
+            autonomy?: "ask" | "autopilot";
+            alwaysAsk?: components["schemas"]["GoalAlwaysAsk"][];
+        };
+        GoalApps: {
+            repos: string[];
+            apps: components["schemas"]["ResolvedApp"][];
+            runsOn: {
+                name: string;
+                domain: string | null;
+                online: boolean;
+            } | null;
+            proposals: components["schemas"]["GoalAppProposal"][];
+            secretsNeeded: {
+                app: string;
+                name: string;
+            }[];
+        };
+        ResolvedApp: {
+            repo: string;
+            repoId: string;
+            name: string;
+            source: components["schemas"]["AppConfigLayer"];
+            spec: {
+                /** @enum {string} */
+                kind: "service" | "static" | "dockerfile" | "database";
+                /** @default null */
+                workdir: string | null;
+                /** @default null */
+                setup: string | null;
+                /** @default null */
+                build: string | null;
+                /** @default null */
+                start: string | null;
+                /** @default null */
+                baseImage: string | null;
+                /** @default null */
+                publishDir: string | null;
+                /** @default null */
+                file: string | null;
+                /**
+                 * @default null
+                 * @enum {string|null}
+                 */
+                engine: "postgres" | "mysql" | "redis" | null;
+                /** @default null */
+                version: string | null;
+                /** @default [] */
+                ports: {
+                    /** @default web */
+                    name: string;
+                    port: number;
+                    /**
+                     * @default http
+                     * @enum {string}
+                     */
+                    protocol: "http" | "ws" | "tcp";
+                    /** @default true */
+                    public: boolean;
+                    /** @enum {string} */
+                    visibility?: "team" | "public";
+                    forward?: {
+                        path: string;
+                        app: string;
+                        port?: string;
+                    }[];
+                }[];
+                /** @default {} */
+                env: {
+                    [key: string]: string;
+                };
+                /** @default [] */
+                dependsOn: string[];
+                /** @default [] */
+                databases: {
+                    app: string;
+                    env: string;
+                }[];
+                /** @default null */
+                healthcheck: {
+                    path?: string;
+                    /** @default 5 */
+                    intervalS: number;
+                    /** @default 120 */
+                    graceS: number;
+                } | null;
+                /** @default [] */
+                volumes: {
+                    name: string;
+                    path: string;
+                }[];
+                /**
+                 * @default team
+                 * @enum {string}
+                 */
+                visibility: "team" | "public";
+                /** @default false */
+                disabled: boolean;
+            };
+            overrides: components["schemas"]["AppConfigLayer"] & (string | null);
+            missing: string[];
+            noWorktree: boolean;
+            envIssues: number;
+            instance: components["schemas"]["AppInstance"];
+            hostRename?: {
+                from: string;
+                to: string;
+            } | null;
+        };
+        /** @enum {string} */
+        AppConfigLayer: "org" | "workspace" | "project";
+        AppInstance: {
+            id: string;
+            /** @enum {string} */
+            state: "pending" | "fetching" | "building" | "starting" | "running" | "sleeping" | "stopped" | "error";
+            urls: components["schemas"]["AppUrl"][];
+            sourceSha: string | null;
+            runnerId: string;
+            startedBy: string | null;
+            error: string | null;
+            updatedAt: string;
+        } | null;
+        AppUrl: {
+            port: string;
+            url: string;
+            /** @enum {string} */
+            visibility: "team" | "public";
+            /** @enum {string} */
+            kind: "domain" | "edge";
+        };
+        GoalAppProposal: {
+            chatId: string;
+            messageId: string;
+            index: number;
+            containerId: string | null;
+            stage: number | null;
+            repo: string;
+            name: string;
+            /** @enum {string} */
+            kind: "add" | "change";
+            why: string | null;
+            lines: components["schemas"]["GoalAppDiffLine"][];
+            spec: {
+                /** @enum {string} */
+                kind: "service" | "static" | "dockerfile" | "database";
+                /** @default null */
+                workdir: string | null;
+                /** @default null */
+                setup: string | null;
+                /** @default null */
+                build: string | null;
+                /** @default null */
+                start: string | null;
+                /** @default null */
+                baseImage: string | null;
+                /** @default null */
+                publishDir: string | null;
+                /** @default null */
+                file: string | null;
+                /**
+                 * @default null
+                 * @enum {string|null}
+                 */
+                engine: "postgres" | "mysql" | "redis" | null;
+                /** @default null */
+                version: string | null;
+                /** @default [] */
+                ports: {
+                    /** @default web */
+                    name: string;
+                    port: number;
+                    /**
+                     * @default http
+                     * @enum {string}
+                     */
+                    protocol: "http" | "ws" | "tcp";
+                    /** @default true */
+                    public: boolean;
+                    /** @enum {string} */
+                    visibility?: "team" | "public";
+                    forward?: {
+                        path: string;
+                        app: string;
+                        port?: string;
+                    }[];
+                }[];
+                /** @default {} */
+                env: {
+                    [key: string]: string;
+                };
+                /** @default [] */
+                dependsOn: string[];
+                /** @default [] */
+                databases: {
+                    app: string;
+                    env: string;
+                }[];
+                /** @default null */
+                healthcheck: {
+                    path?: string;
+                    /** @default 5 */
+                    intervalS: number;
+                    /** @default 120 */
+                    graceS: number;
+                } | null;
+                /** @default [] */
+                volumes: {
+                    name: string;
+                    path: string;
+                }[];
+                /**
+                 * @default team
+                 * @enum {string}
+                 */
+                visibility: "team" | "public";
+                /** @default false */
+                disabled: boolean;
+            };
+            secrets: string[];
+        };
+        GoalAppDiffLine: {
+            /** @enum {string} */
+            op: "+" | "-";
+            key: string;
+            text: string;
+        };
+        GoalStageRun: {
+            containerId: string;
+            slug: string;
+        };
+        GoalStageFeedbackBody: {
+            text: string;
+        };
         OrgGithub: {
             configured: boolean;
             appSlug: string | null;
@@ -56211,6 +58024,14 @@ export interface components {
                     kind: "image" | "svg" | "html";
                     path: string;
                 }[];
+                recommended?: string;
+                why?: string;
+                links?: {
+                    label: string;
+                    url: string;
+                }[];
+                area?: string;
+                progress?: string;
             }[];
             actions: ({
                 /** @enum {string} */
@@ -56698,6 +58519,14 @@ export interface components {
                     kind: "image" | "svg" | "html";
                     path: string;
                 }[];
+                recommended?: string;
+                why?: string;
+                links?: {
+                    label: string;
+                    url: string;
+                }[];
+                area?: string;
+                progress?: string;
             }[];
         };
         SendChatBody: {
@@ -56741,14 +58570,6 @@ export interface components {
             sheetId?: string | null;
             tab?: string;
             title?: string;
-        };
-        ChatContextDoc: {
-            docId: string;
-            whole: boolean;
-            sections?: string[];
-        };
-        ChatContextCanvas: {
-            sheetId: string;
         };
         PrototypePrefs: {
             /** @enum {string} */
@@ -57170,8 +58991,6 @@ export interface components {
             updatedBy: string | null;
             updatedAt: string;
         };
-        /** @enum {string} */
-        AppConfigLayer: "org" | "workspace" | "project";
         PutAppConfigBody: {
             spec: {
                 /** @enum {string} */
@@ -57377,116 +59196,6 @@ export interface components {
             }[];
             runsOn: components["schemas"]["HostingRunnerChoice"] & (Record<string, never> | null);
             blocked: string | null;
-        };
-        ResolvedApp: {
-            repo: string;
-            repoId: string;
-            name: string;
-            source: components["schemas"]["AppConfigLayer"];
-            spec: {
-                /** @enum {string} */
-                kind: "service" | "static" | "dockerfile" | "database";
-                /** @default null */
-                workdir: string | null;
-                /** @default null */
-                setup: string | null;
-                /** @default null */
-                build: string | null;
-                /** @default null */
-                start: string | null;
-                /** @default null */
-                baseImage: string | null;
-                /** @default null */
-                publishDir: string | null;
-                /** @default null */
-                file: string | null;
-                /**
-                 * @default null
-                 * @enum {string|null}
-                 */
-                engine: "postgres" | "mysql" | "redis" | null;
-                /** @default null */
-                version: string | null;
-                /** @default [] */
-                ports: {
-                    /** @default web */
-                    name: string;
-                    port: number;
-                    /**
-                     * @default http
-                     * @enum {string}
-                     */
-                    protocol: "http" | "ws" | "tcp";
-                    /** @default true */
-                    public: boolean;
-                    /** @enum {string} */
-                    visibility?: "team" | "public";
-                    forward?: {
-                        path: string;
-                        app: string;
-                        port?: string;
-                    }[];
-                }[];
-                /** @default {} */
-                env: {
-                    [key: string]: string;
-                };
-                /** @default [] */
-                dependsOn: string[];
-                /** @default [] */
-                databases: {
-                    app: string;
-                    env: string;
-                }[];
-                /** @default null */
-                healthcheck: {
-                    path?: string;
-                    /** @default 5 */
-                    intervalS: number;
-                    /** @default 120 */
-                    graceS: number;
-                } | null;
-                /** @default [] */
-                volumes: {
-                    name: string;
-                    path: string;
-                }[];
-                /**
-                 * @default team
-                 * @enum {string}
-                 */
-                visibility: "team" | "public";
-                /** @default false */
-                disabled: boolean;
-            };
-            overrides: components["schemas"]["AppConfigLayer"] & (string | null);
-            missing: string[];
-            noWorktree: boolean;
-            envIssues: number;
-            instance: components["schemas"]["AppInstance"];
-            hostRename?: {
-                from: string;
-                to: string;
-            } | null;
-        };
-        AppInstance: {
-            id: string;
-            /** @enum {string} */
-            state: "pending" | "fetching" | "building" | "starting" | "running" | "sleeping" | "stopped" | "error";
-            urls: components["schemas"]["AppUrl"][];
-            sourceSha: string | null;
-            runnerId: string;
-            startedBy: string | null;
-            error: string | null;
-            updatedAt: string;
-        } | null;
-        AppUrl: {
-            port: string;
-            url: string;
-            /** @enum {string} */
-            visibility: "team" | "public";
-            /** @enum {string} */
-            kind: "domain" | "edge";
         };
         AppActionBody: {
             keepData?: boolean;

@@ -20,7 +20,7 @@
  */
 import { z } from "zod";
 
-export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup", "mirror", "tree", "flow", "cron", "insight", "environment", "spec", "prototype", "stat", "report"]);
+export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup", "mirror", "tree", "flow", "cron", "insight", "environment", "spec", "prototype", "stat", "report", "goal"]);
 export type BlockType = z.infer<typeof BlockType>;
 
 export const Highlight = z.object({
@@ -400,7 +400,16 @@ export const StatBlock = z.object({
 	viz: StatViz.optional().catch(undefined),
 });
 
-export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock, MirrorBlock, TreeBlock, FlowMonitorBlock, CronMonitorBlock, InsightMonitorBlock, EnvironmentBlock, SpecBlock, PrototypeBlock, StatBlock, ReportBlock]);
+/** A goal id, as a block stores it: `gol_` and a `newId`. Written by browsers and agents: only the shape is checked; a block whose goal is gone shows as gone. */
+export const GoalId = z.string().regex(/^gol_[0-9a-z]{6,40}$/);
+
+/**
+ * A goal of the workspace: its status, criteria, stage strip and the question it waits on, with Pause/Resume, Preview
+ * and "Open the goal". It holds only the goal's id (and its last known title); what it shows is read from the API.
+ */
+export const GoalBlock = z.object({ ...base, type: z.literal("goal"), goalId: GoalId, title: monitorTitle });
+
+export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock, MirrorBlock, TreeBlock, FlowMonitorBlock, CronMonitorBlock, InsightMonitorBlock, EnvironmentBlock, SpecBlock, PrototypeBlock, StatBlock, ReportBlock, GoalBlock]);
 export type Block = z.infer<typeof Block>;
 export type BlockOf<T extends BlockType> = Extract<Block, { type: T }>;
 
@@ -426,6 +435,7 @@ export const DEFAULT_WIDTH: Record<BlockType, number> = {
 	prototype: 520,
 	stat: 300,
 	report: 560,
+	goal: 400,
 };
 export const DEFAULT_HEIGHT: Partial<Record<BlockType, number>> = { context: 220, container: 270, report: 560 };
 /**
@@ -469,6 +479,7 @@ export const MIN_SIZE: Record<BlockType, { w: number; h: number }> = {
 	prototype: { w: 320, h: 200 },
 	stat: { w: 200, h: 110 },
 	report: { w: 320, h: 200 },
+	goal: { w: 300, h: 160 },
 };
 
 /**
@@ -639,6 +650,8 @@ export function blockTitle(block: Block): string {
 			return block.title || "Prototype";
 		case "stat":
 			return block.title || block.question || "Stat";
+		case "goal":
+			return block.title || "Goal";
 		default:
 			return block.title;
 	}

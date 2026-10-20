@@ -226,7 +226,7 @@ export const STUCK_COMMANDS = ["yard runner up", "yard runner service logs"];
  * An offline runner that never got going (its setup token unused, never seen, or approved for the vault but never
  * connected to receive a key): what its row says and where "Set up again" leads. Null for any other runner.
  */
-export function setupAgain(runner: Pick<Runner, "online" | "setupPending" | "lastSeenAt">, vault?: "holder" | "waiting" | "pending" | null): { notice: string; vaultLabel?: string; tab?: "security" } | null {
+export function setupAgain(runner: Pick<Runner, "online" | "setupPending" | "lastSeenAt">, vault?: "holder" | "unloaded" | "waiting" | "pending" | null): { notice: string; vaultLabel?: string; tab?: "security" } | null {
 	if (runner.online) return null;
 	if (!runner.setupPending && runner.lastSeenAt && vault !== "waiting") return null;
 	return {

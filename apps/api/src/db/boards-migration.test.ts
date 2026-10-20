@@ -1,5 +1,5 @@
 /**
- * The migration that dropped boards (0088): a workspace of several boards (the first, an open one with two tabs, a
+ * The migration that dropped boards (0090): a workspace of several boards (the first, an open one with two tabs, a
  * restricted one) keeps every sheet. Each other board's first tab stays a `tab`, the document of docs the API merges
  * into the workspace's own (`lib/docs-merge.ts`); every other tab is a canvas. A restricted board's tabs keep its
  * people, and its docs' chats go with that document so they stay as restricted. Running the API's migrations again
@@ -15,7 +15,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 
 const MIGRATIONS = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "drizzle");
-const TAG = "0088_";
+const TAG = "0090_";
 
 test("boards go: their tabs become canvases or documents of docs, restrictions and chats kept", async () => {
 	// The migrations up to the one before, then a workspace of boards, then the rest.
@@ -53,6 +53,7 @@ test("boards go: their tabs become canvases or documents of docs, restrictions a
 				('cht_nodoc', 'wsp_a', 'usr_owner', 'brd_secret', null);
 			insert into chat (id, workspace_id, user_id, board_id, sheet_id, block_id) values ('cht_block', 'wsp_a', 'usr_owner', 'brd_secret', 'sht_hiring', 'blk_proto');
 			insert into chat (id, workspace_id, user_id, board_id, sheet_id, doc_id) values ('cht_ask', 'wsp_a', 'usr_owner', 'brd_secret', 'sht_ask', 'doc_ask000');
+			insert into goal (id, workspace_id, slug, title, statement, board_id, doc_id) values ('gol_a', 'wsp_a', 'discord', 'Discord', 'Build my own Discord', 'brd_open', 'doc_goal00');
 		`);
 		await migrate(db, { migrationsFolder: MIGRATIONS });
 
@@ -90,8 +91,10 @@ test("boards go: their tabs become canvases or documents of docs, restrictions a
 		]);
 
 		for (const table of ["canvas_board", "canvas_board_member"]) expect((await client.query<{ t: string | null }>(`select to_regclass('${table}')::text as t`)).rows[0]!.t).toBeNull();
-		const columns = (await client.query<{ table_name: string }>(`select table_name from information_schema.columns where column_name = 'board_id' and table_name in ('canvas_sheet', 'chat')`)).rows;
+		const columns = (await client.query<{ table_name: string }>(`select table_name from information_schema.columns where column_name = 'board_id' and table_name in ('canvas_sheet', 'chat', 'goal')`)).rows;
 		expect(columns).toEqual([]);
+		// A goal keeps its goal.md by id: it is merged into the workspace's docs with the board's.
+		expect((await client.query<{ doc_id: string }>(`select doc_id from goal where id = 'gol_a'`)).rows).toEqual([{ doc_id: "doc_goal00" }]);
 		// New sheets are canvases unless they say otherwise.
 		await client.exec(`insert into canvas_sheet (id, workspace_id, name) values ('sht_new', 'wsp_a', 'New')`);
 		expect((await client.query<{ kind: string }>(`select kind from canvas_sheet where id = 'sht_new'`)).rows[0]!.kind).toBe("canvas");

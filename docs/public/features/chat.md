@@ -554,16 +554,16 @@ setup or use administrator commands to work around it.
 
 ## The agent in a terminal {#agent-terminal}
 
-In your own Claude Code or Codex chat, the agent runs as its own
-interactive CLI in a terminal session on the box. Your first message starts
-the session (carrying the chat's conversation on), and every message after
-that goes to the same session, with the same context a message always
-carries. Messages you send while the agent answers wait in the queue until
-it is done.
+In your own Claude Code or Codex chat, you can run the agent as its own
+interactive CLI in a terminal session on the box. Until you do, each message
+runs on its own and its reply streams into the chat as it is written.
 
-**Open in terminal** (the terminal icon in the chat's header) shows that
-session as an **Agent** tab in the bottom panel (on a phone, full screen),
-and you can type into it as into the CLI on your own computer. It's in
+**Open in terminal** (the terminal icon in the chat's header) starts the
+session (carrying the chat's conversation on) as an **Agent** tab in the
+bottom panel (on a phone, full screen), and you can type into it as into the
+CLI on your own computer. Every message after that goes to the same session,
+with the same context a message always carries. Messages you send while the
+agent answers wait in the queue until it is done. It's in
 every chat of your own: the floating chat, the chat beside a project page,
 Home or Insights, and a doc's chat column. A block's, a prototype's or an
 investigation's chat has none.
@@ -587,8 +587,8 @@ composer:
 
 When the CLI exits (**End session**, Ctrl+C twice, `/exit`, or 10 minutes
 with nobody watching and the agent idle), the chat says the session ended.
-Your next message, or **Open in terminal** again, resumes the same CLI
-conversation. Work on a spec, Yard's own carrying on of a cut-off turn and
+Your next message runs on its own again and carries the same CLI
+conversation on; **Open in terminal** resumes it in a terminal. Work on a spec, Yard's own carrying on of a cut-off turn and
 messages from another project run without a terminal: one arriving while
 the session lives ends it first. Rich chat messages (cards, question forms)
 show in the chat only; the terminal shows the CLI as it is.

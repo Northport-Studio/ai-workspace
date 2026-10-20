@@ -11,6 +11,7 @@
 
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
 	import { untrack } from "svelte";
 	import { dropTargetOf, ListRow, refFieldsOfItem, type WorkRef, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type StatusTone } from "@yard/shared/ui";
 	import { libraryDocsProps } from "#lib/library/nav-props.svelte.ts";
@@ -24,8 +25,11 @@
 	import { newDoc } from "./new-doc.ts";
 	import { registerNavDropTargets } from "./drop-targets.ts";
 	import { investigationHref, investigationOf } from "./investigations.ts";
-	import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
+	import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
+	import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
+	import CloseProjectsDialog from "./CloseProjectsDialog.svelte";
+	import ProjectSelectionBar from "./ProjectSelectionBar.svelte";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 	import type { NavItemId, NavTree } from "./nav-tree.svelte.ts";
 	import { projectGroup, type ProjectGroup } from "./project-groups.ts";
@@ -104,7 +108,7 @@
 	let customizing = $state(false);
 	const customizable = $derived<SidebarCustomizeItem[]>(tree.sorted([
 		...lowerAll.map((place) => ({ id: place.id, label: place.label, icon: place.icon, group: "places" as const, hidden: tree.isHidden(place.id as NavItemId) })),
-		...(["pinned", "docs", "prototypes", "projects", "repos", "canvases"] as const).map((id) => ({ id, label: { pinned: "Pinned", docs: "Docs", prototypes: "Prototypes", projects: "Work", repos: "Repositories", canvases: "Canvases" }[id], icon: { pinned: "pin", docs: "file-text", prototypes: "square-dashed", projects: "folder", repos: "repo", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
+		...(["pinned", "goals", "docs", "prototypes", "projects", "repos", "canvases"] as const).map((id) => ({ id, label: { pinned: "Pinned", goals: "Goals", docs: "Docs", prototypes: "Prototypes", projects: "Work", repos: "Repositories", canvases: "Canvases" }[id], icon: { pinned: "pin", goals: "target", docs: "file-text", prototypes: "square-dashed", projects: "folder", repos: "repo", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
 	]));
 	const foot = $derived<NavFootRow[]>([
 		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },
@@ -253,6 +257,13 @@
 	const pinnedRepos = $derived(repoRows.map((row) => (pinnedKeys.has(`repo:${row.id}`) || blockPinnedRepos.has(row.id) ? { ...row, pinned: true } : row)));
 	/** A row of a section with its pin icon when pinned. */
 	const mark = (list: NavDoc[], kind: "doc" | "prototype" | "project" | "research") => list.map((item) => (pinnedKeys.has(`${kind}:${item.id}`) ? { ...item, pinned: true } : item));
+	/** The workspace's goals, the one on screen highlighted (`/g/<goal>`). */
+	const goalRows = $derived.by<NavDoc[]>(() => {
+		const path = page.url.pathname;
+		const open = path.startsWith(`${base}/g/`) ? decodeURIComponent(path.slice(base.length + 3).split("/")[0] ?? "") : null;
+		return (session.goals?.items ?? []).map((goal) => goalRow(base, goal, goal.id === open || goal.slug === open));
+	});
+	const goalIds = $derived(new Set(goalRows.map((row) => row.id)));
 	const kinds = $derived.by<NavKindSection[]>(() => {
 		const { docs, prototypes, projects, canvases } = sections;
 		/** "+" starts the composer in the mode of the kind. */
@@ -265,6 +276,7 @@
 		const fold = (id: NavKindSection["id"]) => tree.folded(id);
 		return tree.sorted<NavKindSection>([
 			{ id: "pinned", label: "Pinned", items: pinnedRows, folded: fold("pinned") },
+			{ id: "goals", label: "Goals", items: goalRows, folded: fold("goals"), addLabel: "Set a goal", onadd: add ? start("goal") : undefined },
 			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: mark(docs, "doc"), folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
 			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: mark(prototypes, "prototype"), folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
 			{ id: "projects", label: "Work", href: `${base}/projects`, current: place === "projects", items: mark(projects, "project"), folded: fold("projects"), addLabel: "New work", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
@@ -309,41 +321,20 @@
 			if (row) untrack(() => recordVisit({ kind, id: row.id, workspace: workspace.id, title: row.title }));
 		}
 	});
-	// ── Several projects at once: the merge queue ───────────────────────
-	// ⌘/Ctrl-click toggles a project, Shift-click selects the rows between; a bar under the list queues the Done ones.
+	// ── Several projects at once ────────────────────────────────────
+	// ⌘/Ctrl-click toggles a project, Shift-click selects the rows between; a bar under the list acts on them (project-bulk).
 	const store = $derived(session.containerState);
 	const selection = new ProjectSelection();
+	const bulk = $derived(new ProjectBulk(session, selection));
 	/** In the order of the rows on screen, which a Shift-click range follows. */
 	const projectIds = $derived(shownProjects.map((container) => container.id));
 	$effect(() => selection.prune(projectIds));
 	const picked = $derived(selection.ordered(projectIds).map((id) => session.containers.find((container) => container.id === id)!));
-	/** Done projects not in the queue yet (a failed one is retried). */
-	const queueable = (container: ContainerDto) => container.status === "done" && (!container.mergeQueue || container.mergeQueue.state === "failed");
-	const pickedDone = $derived(picked.filter(queueable));
-	let queueing = $state.raw<{ items: ContainerDto[]; skipped: number } | null>(null);
 
 	function selectProject(item: NavDoc, event: MouseEvent) {
 		const open = openProject?.id ?? null;
 		if (event.shiftKey && !(event.metaKey || event.ctrlKey)) selection.range(projectIds, item.id, open);
 		else selection.toggle(item.id, projectIds, open);
-	}
-	function askQueue() {
-		if (pickedDone.length === 0) session.toast("Only Done projects can be queued for merge.", "error");
-		else queueing = { items: pickedDone, skipped: picked.length - pickedDone.length };
-	}
-	async function queue(options: { method: "merge" | "squash" | "rebase"; closeAfter: boolean }) {
-		if (!store || !queueing) return;
-		const list = queueing.items;
-		const skipped = await store.enqueueMerge(
-			list.map((container) => container.id),
-			options,
-		);
-		queueing = null;
-		if (!skipped) return session.toast(store.error ?? "The projects could not be queued.", "error");
-		selection.clear();
-		const queued = list.length - skipped.length;
-		const left = skipped.length ? `. ${skipped.length} not queued: ${skipped[0]!.reason}` : "";
-		session.toast(queued === 1 ? `Queued "${list.find((item) => !skipped.some((s) => s.containerId === item.id))?.title}" for merge${left}` : `Queued ${queued} projects for merge${left}`, queued ? undefined : "error");
 	}
 
 	/** What a row's ⋯ menu and a drag do with it. */
@@ -413,7 +404,7 @@
 	selectable={["project"]}
 	onitemselect={selectProject}
 	onitemrename={(item, title) => items.rename(item, title)}
-	onitemdrag={(item, event) => items.drag(item, event)}
+	onitemdrag={(item, event) => (goalIds.has(item.id) ? event.preventDefault() : items.drag(item, event))}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
 	onattachdrop={canEdit ? (target, ref) => void items.attach(items.ref(target), ref) : undefined}
 	attachable={(target) => !!dropTargetOf(target.kind ?? "")}
@@ -434,34 +425,26 @@
 />
 
 {#snippet selectionBar()}
-	{@const notDone = picked.length - picked.filter((container) => container.status === "done").length}
-	<div class="sticky bottom-2 z-10 mx-1 mt-1 flex flex-none flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay" data-selection-bar={picked.length}>
-		<div class="flex items-center gap-2">
-			<span class="min-w-0 flex-1 truncate text-small text-fg">{picked.length} selected</span>
-			<button type="button" class="min-h-8 rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover" data-selection-clear onclick={() => selection.clear()}>Clear</button>
-		</div>
-		{#if notDone > 0}
-			<span class="text-small text-fg-muted" data-selection-note>{notDone === picked.length ? "None of them is done: only Done projects can be queued." : `${notDone} ${notDone === 1 ? "is" : "are"} not done and ${notDone === 1 ? "is" : "are"} left out.`}</span>
-		{/if}
-		{#if canEdit}
-			<button type="button" class="h-9 w-full rounded-control border border-line-strong bg-surface px-3 text-body font-medium text-fg hover:bg-surface-hover disabled:opacity-60" disabled={pickedDone.length === 0 || !!store?.busy?.startsWith("queue:")} data-queue-selected onclick={askQueue}>Queue {pickedDone.length || ""} for merge</button>
-		{/if}
-	</div>
+	<ProjectSelectionBar class="mx-1 mt-1" count={picked.length} actions={canEdit ? bulkActions(picked) : []} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} />
 {/snippet}
 
-{#if queueing}
+{#if bulk.queueing}
 	<QueueMergeDialog
-		titles={queueing.items.map((container) => container.title)}
-		skipped={queueing.skipped}
+		titles={bulk.queueing.items.map((container) => container.title)}
+		skipped={bulk.queueing.skipped}
 		waitForChecks={!!workspace.mergeQueueWaitForChecks}
 		busy={!!store?.busy?.startsWith("queue:")}
-		onconfirm={(options) => void queue(options)}
-		oncancel={() => (queueing = null)}
+		onconfirm={(options) => void bulk.queue(options)}
+		oncancel={() => (bulk.queueing = null)}
 		onsettings={() => {
-			queueing = null;
+			bulk.queueing = null;
 			void openSettings("general");
 		}}
 	/>
+{/if}
+
+{#if bulk.closing}
+	<CloseProjectsDialog titles={bulk.closing.map((container) => container.title)} busy={bulk.running === "close"} onconfirm={() => void bulk.close()} oncancel={() => (bulk.closing = null)} />
 {/if}
 
 {#if customizing}

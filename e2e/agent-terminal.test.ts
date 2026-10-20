@@ -91,6 +91,11 @@ describe("the chat's agent in a terminal", () => {
 			const live = await until("the reply in the chat", () => chatOf("alex"), (c) => c.messages.at(-1)?.role === "agent" && c.messages.at(-1)!.text.includes("From the composer."));
 			expect([live.status, live.queue]).toEqual(["terminal", []]);
 
+			// While the CLI works, its steps show in the chat as they happen, not only "Working…" until it is done.
+			await send(alex, "@@run echo one\n@@hold 4000\n@@say Ran it.");
+			await alex.waitForSelector(`${SIDEBAR} [data-chat-activity='live']`, T);
+			await until("the reply after the step", () => chatOf("alex"), (c) => c.messages.at(-1)?.role === "agent" && c.messages.at(-1)!.text.includes("Ran it."));
+
 			// Someone else sees the banner and can watch the terminal, but has no composer in Alex's chat.
 			hannah = await openWorkspace("hannah");
 			await hannah.locator(`${SIDEBAR} [data-chat-tab]`, { hasText: "Alex Kim" }).first().click();

@@ -143,7 +143,7 @@ export async function newProject(page: Page): Promise<void> {
 export const boardRequest = (page: Page) => page.locator("[data-board-request] [data-composer='work']");
 
 /** What the work composer starts: the old request kinds, where "spec" is Work with "Create a spec first" on. */
-export type WorkKind = "ask" | "work" | "spec" | "prototype" | "investigate";
+export type WorkKind = "ask" | "work" | "spec" | "prototype" | "investigate" | "goal";
 
 /**
  * Sets a work composer (`[data-composer='work']`: the dock, Home's, the board's bar) to start `kind`: picks its mode and,

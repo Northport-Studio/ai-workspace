@@ -28,6 +28,9 @@
 	export type { ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	export type { ComposerChip } from "./composer/ComposerChips.svelte";
 	export type { WorkTargetOption } from "./composer/WorkTarget.svelte";
+
+	/** Said under the work composer in Goal mode. */
+	export const GOAL_LINE = "The pinned repository is where the goal builds. With none pinned, the goal agent asks for one once the stack is decided, or offers to create a monorepo.";
 </script>
 
 <script lang="ts">
@@ -41,6 +44,8 @@
 	 * - `work` starts something: the modes (Ask, Work, Prototype, Investigate, and Refine on an open prototype round),
 	 *   where the project is made, "Create a spec first", the prototype's Specify, and a primary button whose word follows
 	 *   the mode. ⌘↵ sends. `head` and `banner` are the caller's rows over it (a title, "not in context").
+	 *   Goal mode adds "Always asks, also on autopilot" over the modes, the autonomy in place of the target, and a
+	 *   Specify with the board the goal is made on and its agent.
 	 */
 	import { type Snippet, tick } from "svelte";
 	import Icon from "../Icon.svelte";
@@ -56,6 +61,8 @@
 	import ComposerChips, { type ComposerChip } from "./composer/ComposerChips.svelte";
 	import SpecFirstToggle from "./composer/SpecFirstToggle.svelte";
 	import SpecifyPrefs from "./composer/SpecifyPrefs.svelte";
+	import GoalAlwaysAsk, { type GoalAlwaysAskItem } from "./composer/GoalAlwaysAsk.svelte";
+	import GoalAutonomy, { type GoalAutonomyValue } from "./composer/GoalAutonomy.svelte";
 	import WorkModes from "./composer/WorkModes.svelte";
 	import WorkTarget, { type WorkTargetOption } from "./composer/WorkTarget.svelte";
 	import { specFirstLine, workAction, type ComposerPrefs, type WorkMode } from "./composer/work.ts";
@@ -163,6 +170,12 @@
 		roundChip?: string;
 		/** Prototype mode's "Specify": the run's preferences. */
 		specify?: { open: boolean; prefs: ComposerPrefs; summary: string; ontoggle: (open: boolean) => void; onchange: (prefs: ComposerPrefs) => void } | null;
+		/** Goal mode: what the goal's agent always asks about, also on autopilot. */
+		alwaysAsk?: GoalAlwaysAskItem[];
+		onalwaysask?: (items: GoalAlwaysAskItem[]) => void;
+		/** Goal mode: whether open decisions wait for the person or the agent decides them. */
+		autonomy?: GoalAutonomyValue;
+		onautonomy?: (value: GoalAutonomyValue) => void;
 		/** The request is being sent: the primary button spins. */
 		sending?: boolean;
 		/** Nothing can be started, and why (a viewer, the runner offline). */
@@ -234,6 +247,10 @@
 		target = null,
 		roundChip,
 		specify = null,
+		alwaysAsk = [],
+		onalwaysask,
+		autonomy = "ask",
+		onautonomy,
 		sending = false,
 		blocked = null,
 		line,
@@ -540,12 +557,37 @@
 			</div>
 		{/if}
 
+		{#if work && mode === "goal" && specify?.open}
+			<!-- The goal's prefs: the board it and goal.md are made on, and its agent. -->
+			<div class="mx-2.5 mt-1.5 flex flex-col gap-2 rounded-control border border-line bg-bg p-2.5" data-composer-goal-specify>
+				<span class="text-small font-semibold text-fg">For this goal</span>
+				{#if target}
+					<div class="flex items-center gap-2">
+						<span class="w-[86px] flex-none text-small text-fg-muted">Made on</span>
+						<WorkTarget value={target.value} options={target.options} onchange={target.onchange} {disabled} />
+					</div>
+				{/if}
+				{#if modelLabel !== undefined && onpickmodel}
+					<div class="flex items-center gap-2">
+						<span class="w-[86px] flex-none text-small text-fg-muted">Agent</span>
+						<button type="button" {disabled} aria-haspopup="dialog" class={secondary} data-composer-goal-model onclick={(e) => onpickmodel(e.currentTarget)}>{modelLabel}<Icon name="chevron-down" size={12} class="flex-none text-fg-muted" /></button>
+					</div>
+				{/if}
+				<p class="m-0 flex items-start gap-1.5 border-t border-line pt-2 text-small text-fg-muted"><Icon name="info" size={12} class="mt-0.5 flex-none" />goal.md, the goal's decision doc, is made on this board. The agent picked here interviews, designs and plans the stages.</p>
+			</div>
+		{/if}
+
+		{#if work && mode === "goal" && onalwaysask}
+			<div class="px-2.5 pt-1.5"><GoalAlwaysAsk items={alwaysAsk} onchange={onalwaysask} {disabled} /></div>
+		{/if}
+
 		{#if work && onmode}
 			<!-- What to start, and where the project goes. -->
 			<div class="flex flex-wrap items-center gap-2 px-2.5 pt-2" data-composer-work-row>
 				<WorkModes {modes} {mode} {onmode} {disabled} />
 				<span class="flex-1"></span>
-				{#if target && (mode === "work" || mode === "prototype" || mode === "investigate")}<WorkTarget value={target.value} options={target.options} onchange={target.onchange} {disabled} />{/if}
+				{#if mode === "goal" && onautonomy}<GoalAutonomy value={autonomy} onchange={onautonomy} {disabled} />
+				{:else if target && (mode === "work" || mode === "prototype" || mode === "investigate")}<WorkTarget value={target.value} options={target.options} onchange={target.onchange} {disabled} />{/if}
 			</div>
 		{/if}
 
@@ -584,7 +626,7 @@
 				</button>
 			{/if}
 			<div class="flex-1"></div>
-			{#if work && mode === "prototype" && specify}
+			{#if work && (mode === "prototype" || mode === "goal") && specify}
 				<button type="button" class={cx(secondary, specify.open && "bg-surface-active")} aria-expanded={specify.open} data-composer-specify-toggle onclick={() => specify.ontoggle(!specify.open)}><Icon name="sliders" size={14} />Specify</button>
 			{/if}
 			{#if work && mode === "work" && onspecfirst}<SpecFirstToggle checked={specFirst} onchange={onspecfirst} {disabled} line={false} />{/if}
@@ -615,7 +657,7 @@
 					data-composer-submit={mode}
 					onclick={onsend}
 				>
-					{#if sending}<Spinner size={12} />{/if}{editing ? "Save" : workAction(mode, specFirst)}<span class="text-small font-medium opacity-70 @max-sm:hidden">⌘↵</span>
+					{#if sending}<Spinner size={12} />{:else if mode === "goal"}<Icon name="target" size={14} />{/if}{editing ? "Save" : workAction(mode, specFirst)}<span class="text-small font-medium opacity-70 @max-sm:hidden">⌘↵</span>
 				</button>
 			{:else if sendLabel}
 				<button type="button" disabled={!canSend} onclick={onsend} class={secondary} data-composer-send>{editing ? "Save" : sendLabel}</button>
@@ -633,8 +675,8 @@
 				</button>
 			{/if}
 		</div>
-		{#if work && (blocked || line || (mode === "work" && onspecfirst))}
-			<p class={cx("m-0 px-3 pb-2 text-small", blocked ? "text-warn-text" : "text-fg-muted")} role={blocked ? "status" : undefined} data-composer-line>{#if blocked}{blocked}{:else if line}{@render line()}{:else}{specFirstLine(specFirst)}{/if}</p>
+		{#if work && (blocked || line || (mode === "work" && onspecfirst) || mode === "goal")}
+			<p class={cx("m-0 px-3 pb-2 text-small", blocked ? "text-warn-text" : "text-fg-muted")} role={blocked ? "status" : undefined} data-composer-line>{#if blocked}{blocked}{:else if line}{@render line()}{:else if mode === "goal"}{GOAL_LINE}{:else}{specFirstLine(specFirst)}{/if}</p>
 		{/if}
 	</div>
 	{#if statusLine}<p class="m-0 flex items-center gap-1.5 px-1 text-small text-fg-muted" role="status" data-composer-sending><Spinner size={10} />{statusLine}</p>{/if}

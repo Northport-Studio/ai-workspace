@@ -456,6 +456,24 @@ export const RULES: readonly Rule[] = [
 		run: ["home", "investigations", "stats", "canvas-tools", "prototypes", "keyboard", "mobile", "workspace", "redesign-criteria"],
 	},
 	{
+		why: "goals: Goal mode in the composer, the goal's page and tabs, its agent's chat, goal.md's Decisions blocks and section marks, the goal block",
+		paths: [
+			"apps/api/src/v1/goals.ts",
+			"apps/api/src/lib/goals/**",
+			"apps/web/src/lib/goals/**",
+			"apps/web/src/lib/state/goals.svelte.ts",
+			"apps/web/src/routes/(app)/*/w/*/g/**",
+			"apps/web/src/lib/editor/section-marks.ts",
+			"apps/web/src/lib/canvas/goal-placement.svelte.ts",
+			"apps/web/src/lib/canvas/blocks/Goal.svelte",
+			"packages/shared/src/contract/goal.ts",
+			"packages/shared/ui/app/{PlanChangeCard,AppConfigDiff,GoalSteps}.svelte",
+			"packages/shared/ui/app/composer/{GoalAlwaysAsk,GoalAutonomy}.svelte",
+			"packages/shared/ui/canvas/{GoalBlock,DecisionsBlock}.svelte",
+		],
+		run: ["goals", "home", "docs"],
+	},
+	{
 		why: "investigations: the question, its tab and its own chat, the bar over the tab, going on from one, and a failing check's Investigate",
 		paths: [
 			"apps/api/src/v1/investigations.ts",

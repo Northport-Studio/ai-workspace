@@ -18,6 +18,7 @@ import { canvasPlace } from "./sheets.ts";
 import { createCanvas, placeCanvas } from "./canvases.ts";
 import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
+import { goalBoxOp, isGoalOp } from "./goals/box-ops.ts";
 
 /** Runners from this version raise a box's memory for a check run (`box.memory`). */
 export const MIN_BOX_MEMORY_VERSION = "0.16.0";
@@ -136,6 +137,8 @@ export class BoxCli {
 		};
 
 		if (isMonitorOp(request)) return monitorBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, kind: claims.kind, container: params.container, ref: claims.ref }, request);
+
+		if (isGoalOp(request)) return goalBoxOp(this.deps, { workspaceId: ws.id, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
 
 		switch (request.op) {
 			case "whoami": {
@@ -371,7 +374,7 @@ export class BoxCli {
 				const work = containers.attachRepos(row, me!, [{ repoId: mounted.id, mode: request.readonly ? "readonly" : "worktree" }]).then(async (next) => {
 					const dto = await containers.toDto(next);
 					const got = dto.repos.find((r) => r.repoId === mounted.id);
-					return { project: dto.slug, repo: request.repo, mode: got?.mode ?? null, branch: got?.branch ?? null, path: `~/workspace/${dto.slug}/${request.repo}` };
+					return { project: dto.slug, repo: request.repo, mode: got?.worktreeRemoved ? "removed" : (got?.mode ?? null), branch: got?.branch ?? null, path: `~/workspace/${dto.slug}/${request.repo}` };
 				});
 				// A clone can take minutes: the box is told it goes on, and checks `worktrees.list` until it is there.
 				const late = new Promise<{ pending: true; project: string; repo: string }>((resolve) => {

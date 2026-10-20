@@ -86,7 +86,7 @@
 
 	/** A top-level kind of thing in the sidebar: every doc, prototype, project or piece of research of the workspace. */
 	export interface NavKindSection {
-		id: "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos";
+		id: "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos" | "goals";
 		label: string;
 		/** Its rows. */
 		items: NavDoc[];

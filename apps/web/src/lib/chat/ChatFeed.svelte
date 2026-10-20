@@ -38,6 +38,8 @@
 		githubPlace?: LinkPlace;
 		/** The cards under an agent message that offers something (`actions`): suggest it, connect what is missing. */
 		actions?: Snippet<[ChatMessageDto]>;
+		/** Under an agent message, after its actions: what its turn changed (a goal's plan change). */
+		after?: Snippet<[ChatMessageDto]>;
 		/** Under a reply that filed things into the library (`message.filed`): the "Filed by the filing rules" card. */
 		filed?: Snippet<[ChatMessageDto]>;
 		/** The person may start a turn that waits in the runner's queue right away, over the runner's limit. */
@@ -72,7 +74,7 @@
 		signedIn?: (provider: string | null, accountId: string | null) => boolean;
 	}
 
-	let { chat, me, intro, docs = false, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images, onsignin, signedIn }: Props = $props();
+	let { chat, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images, onsignin, signedIn }: Props = $props();
 
 	/** The pictures of a reply, opened one at a time over the page. */
 	const viewer = new ImageViewer();
@@ -408,6 +410,9 @@
 					{#if actions && (message.actions?.length ?? 0) > 0}
 						{@render actions(message)}
 					{/if}
+					{#if after && message.role === "agent"}
+						{@render after(message)}
+					{/if}
 					{#if message.cancelled}
 						{#if docs}
 							{@const steps = message.activity.filter((step) => !step.parent)}
@@ -459,6 +464,10 @@
 								onanswer={(id, value) => chat.setAnswer(id, value)}
 								onnote={(value) => chat.setNote(value)}
 								onsubmit={onanswer}
+								ondecide={() => {
+									chat.decideForMe(message.questions);
+									onanswer();
+								}}
 								picture={pictures ? (media) => pictures.picture(media) : undefined}
 							/>
 						</div>

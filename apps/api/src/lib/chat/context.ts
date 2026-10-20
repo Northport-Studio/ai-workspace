@@ -11,7 +11,7 @@ const MISSING = "not checked out in this task (it is not one of the repositories
 /** Nodes of a tree block told to the agent; past this many the rest is counted. */
 const TREE_LIMIT = 80;
 
-const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP", mirror: "MIRROR", tree: "TREE", flow: "FLOW", cron: "CRON MONITOR", insight: "INSIGHT BOARD", environment: "ENVIRONMENT", spec: "SPEC", prototype: "PROTOTYPE", stat: "STAT", report: "REPORT" };
+const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP", mirror: "MIRROR", tree: "TREE", flow: "FLOW", cron: "CRON MONITOR", insight: "INSIGHT BOARD", environment: "ENVIRONMENT", spec: "SPEC", prototype: "PROTOTYPE", stat: "STAT", report: "REPORT", goal: "GOAL" };
 
 export const titleOf = (block: Block): string => {
 	if (block.type === "code") return `${block.path}${block.from ? `:${block.from}-${block.to ?? block.from}` : ""}`;
@@ -499,6 +499,9 @@ export function buildContext(doc: Y.Doc, picked: string[], repoPath: (slug: stri
 				for (const line of changeLogLines(block.changes, block.screens)) out.lines.push(`  - ${line}`);
 				break;
 			}
+			case "goal":
+				out.lines.push(`- ${KIND.goal} “${title}” — goal ${block.goalId} (its decisions are goal.md, its stages are projects)${inside}${tag}`);
+				break;
 			case "tree": {
 				// The outline itself, indented as drawn, with what each node links to: short enough to read in full.
 				out.lines.push(`- ${KIND.tree} “${title}”${block.source ? ` — made from ${prefix}${block.source}` : ""}${inside}${tag}`);

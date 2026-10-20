@@ -46,4 +46,5 @@ export const covers = ["CommentBadge", "CommentThread",
 	"ZoomControl",
 	"CanvasSettings",
 	"ShortcutSheet",
+	"GoalBlock",
 ];

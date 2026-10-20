@@ -101,6 +101,8 @@ export function blockIcon(block: Block): IconName {
 			return "list";
 		case "stat":
 			return "table";
+		case "goal":
+			return "target";
 		default:
 			return "activity";
 	}

@@ -12,6 +12,7 @@ import type { EditorPage, PageNodeInfo } from "#lib/editor/page-views.svelte.ts"
 import { plainReference, type EditorReferences, type ReferenceOption, type ReferenceScope } from "#lib/editor/references.svelte.ts";
 import type { EditorFiles } from "#lib/editor/attachments.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import { goalStatus } from "#lib/state/goals.svelte.ts";
 import { CanvasPreviewState, CanvasSummaries } from "#lib/canvas/canvas-preview.svelte.ts";
 import { tabHref } from "#lib/workspace/places.ts";
 import { canvasEmbed } from "./canvas-embed.ts";
@@ -20,7 +21,7 @@ import { blockIcon, formatBytes, type LibraryState } from "./library.svelte.ts";
 import { INTRO } from "./picked.svelte.ts";
 import * as Y from "yjs";
 
-const KIND_LABEL: Partial<Record<Block["type"], string>> = { note: "Note", image: "Image", file: "File", link: "Link", code: "Code", repo: "Repository", container: "Project", prototype: "Prototype", spec: "Spec", tree: "Tree", stat: "Stat", report: "Report" };
+const KIND_LABEL: Partial<Record<Block["type"], string>> = { note: "Note", image: "Image", file: "File", link: "Link", code: "Code", repo: "Repository", container: "Project", prototype: "Prototype", spec: "Spec", tree: "Tree", stat: "Stat", report: "Report", goal: "Goal" };
 
 /** Which blocks a kind of "/" item picks from. */
 const SCOPE_TYPES: Record<string, Block["type"][]> = {
@@ -107,6 +108,11 @@ export class DocPageState {
 				const text = view.state === "error" ? "The report cannot be read right now." : view.state === "none" ? "This project has no report yet." : view.html ? undefined : "Reading the report.";
 				return { ...base, kind: "report", title: view.title, meta: block.title, age: view.at ? relativeTime(view.at) : base.age, html: view.html ?? undefined, text };
 			}
+			case "goal": {
+				const goal = this.session.goals?.byId(block.goalId);
+				const meta = goal ? [goalStatus(goal).label, `${goal.criteria.met} of ${goal.criteria.total} criteria met`].join(" · ") : "Goal";
+				return { ...base, kind: "other", tag: "Goal", title: goal?.title || base.title, meta, text: goal?.openQuestion ?? undefined };
+			}
 			case "spec":
 				return { ...base, kind: "spec", text: this.canvas.notePreview(block.id).lines.slice(1).join(" ").slice(0, 280) || undefined };
 			default:
@@ -167,6 +173,11 @@ export class DocPageState {
 		}
 		if (block.type === "report") {
 			void goto(this.session.reports.view(block.containerId, block.title).href);
+			return;
+		}
+		// A goal is a page of its own.
+		if (block.type === "goal") {
+			void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/g/${encodeURIComponent(block.goalId)}`);
 			return;
 		}
 		// A prototype is a page of its own: its screens, comments and rounds.

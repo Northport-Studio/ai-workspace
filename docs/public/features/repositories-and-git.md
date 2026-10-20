@@ -367,6 +367,11 @@ adds a worktree of any repository in the workspace that the project does not
 have yet. Agents do the same from the project's terminal with
 `yard worktree add <repo>` (see [the CLI reference](../reference/cli.md#inside-a-yard-box)).
 A worktree made with plain `git worktree add` is one Yard does not know about.
+With **Delete worktrees when done** on, a checkout is removed once its pull
+request merges, and `yard worktree list` shows it as `removed`. The next
+message to the project's agent, Start, or `yard worktree add <repo>` checks it
+out again on the project's branch, from the base branch when the old one is
+gone.
 
 Beside the card, choose **Uncommitted changes**, **All changes** or a single
 commit to read its diff file by file. Shift-click a second commit to select

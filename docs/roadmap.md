@@ -71,7 +71,7 @@ below (the number in brackets is how those checks refer to it).
 - **(127)** Another account when one cannot go on. Already in step 110: an expired account in use falls back to another signed-in account of the same agent, and "Sign in again" signs the same account in again. Still to do: when the chat's own account is signed out or out of usage, the chat says so and offers (like writing into someone else's chat) "Continue with Claude 2": a new turn under the other account that re-reads the chat as text and loses the agent's own context; for usage limits also "Wait": the message is queued and sent when the limit resets (the reset time from the provider's error when it says one). Verify on the deployed API that an expired "Claude" with a signed-in "Claude 2" sends through "Claude 2"
 - **(128)** Merge projects into a new one. Select two or more projects (sidebar or canvas) and "Merge into a new project…": a new project whose worktrees start from merges of their branches per repository (git merge in the box; clean merges done, conflicts left for the agent and the conflict review of step 115), whose canvas and files are the union of theirs (same-named files merged or both kept), with a chat seeded from their specs and chats as text, so its agent can finish the merge and write one spec
 - **(129)** Agents that take turns instead of overwriting. Writes from agents in the same workspace go through a per-file queue on the runner: an agent's edit is a change against the version it read; changes that do not overlap are applied in order, an overlapping one is merged (step 115) or, when it cannot be, the agent is told and waits on that file (its turn pauses with "waiting for a conflict in X") until the conflict is settled, then re-reads and continues. Locks are per file and short; the canvas stays a CRDT. Sized for 2–3 agents on one file at a time, with a fair order and a timeout so none waits forever
-- **Headless turns first, the terminal as a fallback.** Terminal mode now runs every own chat turn in the CLI's TUI, so the chat depends on reading back its transcript. Feedback asks for a mix: run turns headless (`claude -p`, `codex exec`) where that works, with the chat's full formatting, and keep the terminal for when a person opens it or headless is not possible. Decide which one is the default per agent and what Open in terminal does to a headless turn in progress.
+- **Headless turns first, the terminal as a fallback, the rest.** Own chat turns run headless again by default (`CHAT_TERMINAL_AGENTS` is empty), so the reply streams in; a session someone opened takes the chat's turns until it ends. Still open: while a session lives the reply only arrives per transcript entry (Claude Code records no partial text), and Open in terminal during a headless turn still asks to stop it rather than carrying it on in the terminal.
 - **Follow-up projects, the rest.** `yard project create` lets a project's agent create a follow-up project (not started) on new `ctr/…` branches from the default branch. Still open: the workspace chat's agent is only told about the `spec` card, not the command; the `spec` card offered in a project chat does not carry the project's repositories and links over; and the follow-up link in the chat opens in a new tab instead of navigating in place
 - **Messages between projects, the rest.** `yard project message` and `yard project note` let a project's agent write to another open project of the workspace. Still open: the workspace's own box cannot message a project; there is no view of a conversation between two projects, and no notification outside the chat when one arrives; a message to a project that is not started yet waits in its chat and is not carried into its spec draft.
 
@@ -302,6 +302,23 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - **A form's own look**: logo and accent colour, a custom domain, and the "Powered by Yard" line off on paid plans.
 - **Deleting in the workspace and the admin inbox.** Deleting a "Yard app" entry leaves the item in the admin
   inbox, and after a disconnect the two no longer follow each other.
+
+### Goals, the rest
+
+- **Stage branches.** A stage's project works on the usual `ctr/<slug>` branch (from its title, "Stage 2: Text chat"),
+  not `stage-<n>/<slug>`: `CreateContainerBody` has no way to name a new branch.
+- **"Run this stage" from a tag.** It makes a project with the stage's tag as its base; the runner makes worktrees
+  from `origin/<base>`, which a tag is not. Prove it on a real repository, or fetch the tag into a branch first.
+- **Pausing waits in memory.** A pause waits for the stage's next progress step by looking at it every 5 seconds in
+  the API process; an API restart while it waits forgets it (the goal stays paused, the stage's turn runs on).
+- **Design review.** Preview screens get a comment box each and Refine sends them to the goal's chat; pins on a
+  screen, comment states and "kept" are the prototype review's and are not reused yet.
+- **App proposals.** `AppProposalCard` in the chat does not show its change as an `AppConfigDiff` yet, and a goal's
+  "needs a value" notification is not settled once the secret gets one.
+- **Activity.** Built from the goal's changes, stages, health and pause; phase moves and approvals are not recorded
+  as events of their own.
+- **Cost** is shown in US dollars, as `agent_usage` keeps it; turns whose CLI reports no cost count as zero.
+- **The goal block** is not listed under a board's "On this tab".
 
 ## From the product owner, 2026-10-04
 
@@ -689,6 +706,10 @@ terminal resize fix on macOS: all under "Needs a manual check" below,
 each with the command to run.
 
 ## Needs a manual check
+
+### Round of 2026-10-19 — actions for several selected projects
+
+- **Push, Open PRs, Start, Stop and Close from the selection bar** (sidebar and Projects page, `project-bulk.svelte.ts`). Push and Close from the sidebar are covered by `e2e/merge-queue.test.ts`. Open PRs against real GitHub, Start/Stop with real agents, and the bar in the phone drawer at 390×844 were not checked. Not offered in bulk yet: **Merge PRs** and **Delete** (only one project at a time, from its row menu).
 
 ### Round of 2026-10-16 — the agent in a terminal (187)
 

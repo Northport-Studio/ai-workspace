@@ -7,7 +7,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Icon, IconButton, Spinner, WorkRow } from "@yard/shared/ui";
+	import { GoalSteps, Icon, IconButton, Spinner, WorkRow } from "@yard/shared/ui";
 	import { containerProgress, statusCriteria, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import GettingStarted from "#lib/workspace/GettingStarted.svelte";
@@ -102,6 +102,7 @@
 							<IconButton label="Close" size={32} onclick={() => (asking = false)}><Icon name="close" size={16} /></IconButton>
 						</div>
 						{#if draft}<WorkComposer {draft} inline placeholder={PLACEHOLDER} autofocus rows={3} onescape={() => (asking = false)} />{/if}
+						{#if draft?.mode === "goal"}<GoalSteps />{/if}
 					</section>
 				{/if}
 				<GettingStarted
@@ -118,6 +119,8 @@
 			{:else}
 				<h1 class="m-0 text-h1 font-bold">What do you want to work on?</h1>
 				{#if draft}<WorkComposer {draft} inline placeholder={PLACEHOLDER} rows={3} />{/if}
+				<!-- Goal mode: what a goal goes through, right under the composer. -->
+				{#if draft?.mode === "goal"}<GoalSteps />{/if}
 			{/if}
 
 			{#if !guide && recent.length > 0}

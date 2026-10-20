@@ -109,6 +109,25 @@ describe("the yard command in a box", () => {
 		expect(await ask(box, { session: mine, request: { op: "worktrees.fetch", repo: "nope" } })).toMatchObject({ ok: false, code: "worktree_not_found" });
 	}, 90_000);
 
+	test("a checkout removed after its pull request merged is checked out again by worktree add", async () => {
+		const box = boxOf(wsA, project.slug);
+		const mine = session(alex.id, wsA, project.slug);
+		const home = runner.test.runner.account(wsA).home;
+		// What "Delete worktrees when done" does on a merge: the runner drops the checkout and the row says removed.
+		await stack.api.deps.links.call(runner.runnerId, "container.dropWorktrees", { workspaceId: wsA, slug: project.slug, repos: [{ slug: "atlas", branch: `ctr/${project.slug}`, deleteBranch: true }] }, { timeoutMs: 60_000 });
+		const { containerRepo } = await import("../../api/src/db/schema/index.ts");
+		const { eq } = await import("../../api/node_modules/drizzle-orm/index.js");
+		const [link] = await stack.api.deps.db.select().from(containerRepo).where(eq(containerRepo.containerId, project.id));
+		await stack.api.deps.db.update(containerRepo).set({ stats: { ...link!.stats!, removed: true } }).where(eq(containerRepo.containerId, project.id));
+		expect(existsSync(join(home, project.slug, "atlas", ".git"))).toBe(false);
+		expect(await ask(box, { session: mine, request: { op: "worktrees.list" } })).toMatchObject({ ok: true, data: { worktrees: [{ repo: "atlas", mode: "removed" }] } });
+
+		const added = await ask(box, { session: mine, request: { op: "worktrees.add", repo: "atlas" } }, 60_000);
+		expect(added).toMatchObject({ ok: true, data: { repo: "atlas", mode: "worktree", branch: `ctr/${project.slug}` } });
+		expect(await git(join(home, project.slug, "atlas"), "branch", "--show-current")).toBe(`ctr/${project.slug}`);
+		expect(await ask(box, { session: mine, request: { op: "worktrees.list" } })).toMatchObject({ ok: true, data: { worktrees: [{ repo: "atlas", mode: "worktree" }] } });
+	}, 90_000);
+
 	test("the real command, run with the session and run directory a terminal gets", async () => {
 		const box = boxOf(wsA, project.slug);
 		const proc = Bun.spawn(["bun", join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts"), "worktree", "list", "--json"], {

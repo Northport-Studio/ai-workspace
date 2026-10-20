@@ -40,3 +40,5 @@ ALTER TABLE "canvas_sheet" ALTER COLUMN "kind" SET DEFAULT 'canvas';--> statemen
 CREATE INDEX "chat_doc_idx" ON "chat" USING btree ("workspace_id","doc_id");--> statement-breakpoint
 ALTER TABLE "canvas_sheet" DROP COLUMN "board_id";--> statement-breakpoint
 ALTER TABLE "chat" DROP COLUMN "board_id";
+--> statement-breakpoint
+ALTER TABLE "goal" DROP COLUMN "board_id";

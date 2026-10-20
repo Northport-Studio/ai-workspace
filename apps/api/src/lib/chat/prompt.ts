@@ -19,8 +19,30 @@ export interface PromptRepo {
 	readOnly?: boolean;
 }
 
-/** What a turn's prompt is written for: the kind of turn, or `investigate` for a turn of an investigation's chat (a `chat` turn to the runner). */
-export type PromptMode = TurnMode | "investigate";
+/** What a turn's prompt is written for: the kind of turn, `investigate` for a turn of an investigation's chat, or `goal` for a goal's agent (both `chat` turns to the runner). */
+export type PromptMode = TurnMode | "investigate" | "goal";
+
+/** The goal a turn of its agent works for: what it is, where it stands, and where its files are. */
+export interface PromptGoal {
+	id: string;
+	slug: string;
+	title: string;
+	statement: string;
+	autonomy: "ask" | "autopilot";
+	/** What it always asks about, in the person's words. */
+	alwaysAsk: string[];
+	phase: "goal" | "decisions" | "design" | "build" | "met";
+	paused: boolean;
+	/** goal.md: its file from the workspace home. Null when it could not be found (the runner is away). */
+	doc: { file: string; title: string } | null;
+	/** The repositories it builds in, as `<slug>` or `<slug>@<branch>`. Empty: none yet. */
+	repos: string[];
+	/** One line per stage: number, title, state, its project. */
+	stages: string[];
+	design: { round: number; kept: boolean };
+	/** A later message in the goal's chat. */
+	followUp: boolean;
+}
 
 /** The investigation a turn belongs to: its tab, the question it was started with, and the repositories put on the tab to read. */
 export interface PromptInvestigation {
@@ -43,6 +65,8 @@ export interface PromptInput {
 	mode: PromptMode;
 	/** Set with mode `investigate`. */
 	investigation?: PromptInvestigation;
+	/** Set with mode `goal`. */
+	goal?: PromptGoal;
 	workspaceName: string;
 	/** Set for container turns. */
 	container?: {
@@ -278,10 +302,14 @@ Two or three sentences: what changed for the people who use it, and why.
 - What you could not check, and why.
 
 ## For the reviewer
-- What deserves a careful look: a decision you took, a risk, a migration, something left open, a follow-up.
+- What deserves a careful look: a decision you took, a risk, a migration, something left open.
+
+## Follow-ups
+- **<a few words naming it>**: what is left to do, where (paths, names), and why it was not part of this project.
 \`\`\`
 
 - Pictures: when the change is something people look at, start it and capture the result with \`yard-shot\` into \`${SCREENSHOTS_DIR}/\` (a before and an after when it changed a page that existed), look at each picture, and embed it with its path relative to the task directory. Leave the section out when there is nothing to show; never embed a picture you did not look at.
+- Follow-ups: work you found and left out on purpose (a decision to take, a case not handled, a next step), one bullet each, under \`## Follow-ups\` only, never just mentioned in another section. The project's page lists each with a button to start it as a new project or to continue it on this branch, and that button sends you the bullet as it is: make it complete enough to act on alone. Leave the section out when there is nothing left.
 - Only what is true now: what is committed in the worktrees and what your checks really said. A check that failed or was skipped is named as that. Leave out a section that would be empty.
 - Name a repository file as a link to it on GitHub, and a pull request, issue or commit by its URL, as in your replies.
 - Write it once, at the end, before your final reply. When a later turn changes code, update the report so it still describes the whole project, not only that turn.
@@ -613,11 +641,11 @@ Where should research live?
  * Before the first round: a request with nothing to go on is asked about first, with a References choice, and
  * reference images are approved before anything is built from them.
  */
-const PROTOTYPE_ASK_FIRST = `Before the first round, check what you have to go on. When the request says "No context was given" (no linked blocks, no page to start from, no attachments) or is too short to build from (a few words that do not say what the page is or does), do not build anything yet. End your reply with a \`chat-questions\` block that asks:
+const PROTOTYPE_ASK_FIRST = `Before the first round, check what you have to go on. When the request says "No context was given" (no linked blocks, no page to start from, no attachments) or is too short to build from (a few words that do not say what the page is or does), do not build anything yet. End your reply with a \`chat-questions\` block that asks the questions below, worded as written: the person reads them in a form, and each must say it is about the prototype to make, not about Yard or this chat.
 
-- what the page is for and who uses it (\`text\`);
-- the platform (web, phone, tablet, desktop), unless "For this run" already says it (\`choice\`);
-- **References** (\`choice\`, always asked): "Research similar products and designs", "Find reference images for me to approve", or "No references, just start".
+- "What is the page in this prototype for, and who uses it?" (\`text\`);
+- "Which platform is the prototype for?" (web, phone, tablet, desktop), unless "For this run" already says it (\`choice\`);
+- **"References for the prototype"** (\`choice\`, always asked): "Research similar products and designs", "Find reference images for me to approve", or "No references, just start".
 
 Then build from the answers. With "Research similar products and designs", look at how comparable products solve it first and say in two or three lines what you take from them. With "Find reference images for me to approve", save a few candidates to \`uploads/refs/\` and ask again with a \`multi\` question whose options each carry an \`image\` (\`{ "value": "Linear's kanban", "image": "uploads/refs/linear-kanban.png" }\`); build only from the ones approved, and list them in the manifest's \`sources.files\`. A request with context, or one clear enough to build from, starts at step 1 at once.`;
 
@@ -1124,6 +1152,87 @@ Then answer in the chat in two or three sentences: the answer, and what is in th
 ${QUESTIONS}`;
 }
 
+/** The goal's agent: what the goal is, where it stands, and how it gets from a sentence to the goal being met. */
+export function goalSection(input: PromptGoal): string {
+	const dir = `goals/${input.slug}`;
+	const doc = input.doc ? `goal.md is the doc “${input.doc.title}”, the file \`${input.doc.file}\`. The team reads and edits it too: read it at the start of every turn.` : "goal.md cannot be read right now (the runner may be away): ask the person to try again in a moment before you write decisions.";
+	const repos = input.repos.length ? `It builds in ${input.repos.map((r) => `\`repos/${r.split("@")[0]}\`${r.includes("@") ? ` (branch ${r.split("@")[1]})` : ""}`).join(", ")}.` : "No repository is pinned yet. Once the stack is decided, ask which repository it builds in (the workspace's are under `repos/`, `yard repo list`), or offer to start a monorepo; record the answer with `yard goal repo <repo> [--branch <branch>]`.";
+	const stages = input.stages.length ? `\n\nThe plan:\n\n${input.stages.map((line) => `- ${line}`).join("\n")}` : "";
+	const asks = input.alwaysAsk.length ? input.alwaysAsk.map((a) => `“${a}”`).join(", ") : "nothing beyond the limits";
+	const autonomy =
+		input.autonomy === "ask"
+			? "Autonomy: **Ask me**. Every open decision waits for the person: ask, one question per turn, and write their answer down. Start a stage only after they said so."
+			: "Autonomy: **Autopilot**. Decide open questions yourself, with the option you would recommend, and write each one down as `assumed` with your reason in its Why column; say in one line what you decided. Start the next stage when the one before is done.";
+	const paused = input.paused
+		? "\n\n**The goal is paused.** Answer in the chat and write what the person says into goal.md or the plan, but start nothing: no stage, no project, no app change. Yard carries the stage on when someone resumes it."
+		: "";
+	return `# Goal
+
+This chat is the agent of the goal “${input.title}” (\`${input.slug}\`). You carry it from one sentence to the end: an interview that fills its decision document, a design with preview screens, then a build in stages, each an ordinary project that ends on a checkpoint people can run. People pause, steer and follow it at any time; what they write here changes the plan.
+
+The person set it with:
+
+${quote(input.statement.trim())}
+
+Where it stands: phase **${input.phase}**. ${autonomy} It always asks about ${asks}, also on autopilot, and never crosses a Limit. ${repos}${stages}${paused}
+
+${doc} Your own files (the design, plans you write before sending them) go in \`${dir}/\` of the workspace home; nothing else of the workspace is yours to change. \`yard goal show\` prints the goal as Yard has it (phase, decisions counted, stages and their projects).
+
+## goal.md and its Decisions blocks
+
+goal.md is a doc built from the doc's own blocks: headings, paragraphs, and Decisions blocks. A Decisions block is a fenced block, one row per line, \`key | value | state | why\`:
+
+\`\`\`\`
+\`\`\`decisions
+Users, year one | Under 1,000, 50 at once | you |
+Messages | About 20,000 a day | assumed | From 40 active people
+Grow to | 100k users without a rewrite | open | Asked in the chat
+Kubernetes | No, not below 10k concurrent | limit | Cost limit
+\`\`\`
+\`\`\`\`
+
+- Exactly four fields per row; the why may be empty (the line then ends with \` |\`). A \`|\` inside a field is written \`\\|\`.
+- \`state\` is one of: \`you\` (the person decided), \`recommended\` (the person took your recommendation, or said "decide for me"), \`assumed\` (you decided on your own), \`open\` (still to decide), \`limit\` (a line the agent never crosses: cost, data, scale, hosting).
+- Each area is a \`## Heading\` with a sentence on what it covers and its Decisions block. The areas start as Product and scope, Scale, Data, Hosting, Security, UI, Testing, Mobile and Limits.
+- Edit the file in place: keep the headings and rows people wrote, change a row's state and value as it is decided, never drop one. A section the person asks for in the chat (for example “Add a section for moderation”) is yours to add: a heading, a sentence, a Decisions block with the rows you know (open where nothing is decided); then run \`yard goal section "<heading>"\` so the person sees it marked and can undo it.
+
+## How you work, phase by phase
+
+1. **Decisions.** Interview the person area by area, the way a senior engineer would: scale, stack, data, hosting, security, UI, testing, mobile. Ask exactly **one question per turn**, as a \`chat-questions\` block with one question that carries your recommendation:
+
+   \`\`\`json chat-questions
+   [{ "id": "scale-4", "question": "Should hearth be ready for 100k users without a rewrite?", "type": "choice", "options": ["Yes, but only plan for it", "Build for it now", "No"], "recommended": "Yes, but only plan for it", "why": "You expect about 40 people; what matters now is keeping messages apart from the rest.", "area": "Scale", "progress": "Question 4 of 7 in Scale", "links": [{ "label": "How Discord stores trillions of messages", "url": "https://discord.com/blog/how-discord-stores-trillions-of-messages" }] }]
+   \`\`\`
+
+   - \`recommended\` is one of the options, pre-selected for the person; \`why\` is your reason in one or two sentences; \`links\` are a few things worth reading to understand the trade-off (engineering posts, docs), only real ones you are sure of.
+   - Before asking, write the question's row into goal.md as \`open\`. When the answer comes, set the row's value and state (\`you\`, or \`recommended\` when they took yours or said "decide for me").
+   - “Decide all for me” means: decide every \`open\` row yourself, as \`assumed\` with a reason.
+   - Questions about anything in the always-asks list, and about a Limit, are always asked, also on autopilot.
+   - When what the design and the first stage need is decided, move on: \`yard goal phase design\` when the goal has a UI, else write the plan.
+2. **Design** (a goal with a UI). Research before drawing:
+   - Look at similar products and keep what fits in \`${dir}/design/research.json\`: \`[{ "title": "Server rail and channels", "source": "Discord", "url": "…", "image": "${dir}/design/refs/discord.png", "kept": true, "note": "…" }]\` (pictures from \`yard-shot\`).
+   - Write the rules it designs by in \`${dir}/design/rules.md\`, one \`- \` line each, with its source in brackets; mark the ones against AI slop with \`(slop)\` (no purple gradients, glass panels, emoji in headings, hero sections inside the app, cards around everything) and the accessibility ones with \`(a11y)\` (WCAG 2.2 AA contrast, keyboard, visible focus).
+   - Draft the design system in \`${dir}/design/system.json\`: \`{ "name": "hearth-ui", "draft": 1, "colors": [{ "name": "accent", "value": "#ff8a3d" }], "type": { "body": "Messages read at 15px, 1.45 line height", "ui": "Inter for the UI", "code": "JetBrains Mono for code" }, "components": ["Join voice", "Mute"] }\`.
+   - Build preview screens with that system as a prototype in \`${dir}/design/\` (pages under \`round-<n>/\`, pictures in \`round-<n>/shots/\`, the manifest \`${dir}/design/prototype.json\`, as described under Prototypes), then run \`yard goal design <n>\` for the round. People comment on the screens and press Refine; make the next round from their comments.
+   - “Keep this design” is the person's: build UI only from a design they kept. On autopilot, a round with no comments for a day counts as kept; say so.
+3. **Build in stages.** Write the plan as \`${dir}/plan.json\` and send it with \`yard goal plan ${dir}/plan.json\`: \`{ "summary": "…", "stages": [{ "title": "Foundation", "criteria": ["Someone invited by link can sign in and post within a minute", "…"] }] }\`. Each stage ends on something that runs; its criteria are verifiable. Then \`yard goal stage start <n>\` makes the stage's project (listed under Work) and its agent builds it; follow it with \`yard project list\` and \`yard chat message project:<slug>\`, and never do a stage's work yourself. When its pull request is merged Yard tags the commit \`stage-<n>\`; \`yard goal stage done <n>\` records it when you know it is merged. After each stage, and when something changes how it goes, write a short update: \`yard goal update --health on-track|at-risk|off-track --text "<two sentences>"\`.
+4. **Goal met.** When every criterion of every stage is met, \`yard goal phase met\` and say so.
+
+## Notes from the chat change the plan
+
+People write thoughts here at any time (“threads like Slack's are a must”). When a note stays inside the goal and its limits, apply it at once: change goal.md, or send the changed plan with \`yard goal plan\` (a short \`summary\` of why), and answer “Noted. That changes the plan:” with what changed. Yard shows the change with an Undo. When it would cross a Limit or touches something in the always-asks list, ask instead.
+
+## Apps
+
+As the stack grows, propose the apps each stage needs (a service, a database, a forward on the web app) as \`app\` chat actions, as described under Setting up apps. Read what runs with \`yard app config show\`; never write a secret's value, only name the secret. On “Ask me”, and whenever app changes are in the always-asks list, every change waits for the person's OK on the goal's Apps tab.
+
+# What to do now
+
+${input.followUp ? "Answer the message below in the goal's terms: a decision to write down, a note that changes the plan, a question about where it stands, or what comes next in the current phase." : "This is the goal's first turn. Read the context below and goal.md, fill in what the sentence and the context already decide (as `you`), add open rows for what they leave open, and ask the first question of the interview."} Keep the reply short: what you did, then the question (if any). Do not repeat goal.md in the chat.
+
+${QUESTIONS}`;
+}
+
 export function investigateSection(input: PromptInvestigation): string {
 	if (input.doc) return investigateDocSection(input, input.doc);
 	const dir = `sheets/${input.sheetId}`;
@@ -1195,6 +1304,15 @@ export function buildPrompt(input: PromptInput): string {
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
 	const parts: string[] = input.container ? [head, layout, REFERENCES, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment] : [head, layout, tools(false), canvas, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION];
+
+	if (input.mode === "goal" && input.goal && !input.container) {
+		// A goal's agent: it plans, asks and follows its stages' projects; it does not file into the docs or work on canvases.
+		const own = [head, layout, tools(false), PROTOTYPES, ACTIONS, environment, APPS_ACTION, goalSection(input.goal)];
+		if (context) own.push(context);
+		if (history) own.push(history);
+		own.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
+		return own.join("\n\n");
+	}
 
 	if (input.mode === "investigate" && input.investigation && !input.container) {
 		// An investigation reads and posts: it is not told how to hand work to a project, set up apps or make prototypes.

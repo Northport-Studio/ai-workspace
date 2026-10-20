@@ -20,6 +20,7 @@
 	import Stat from "./blocks/Stat.svelte";
 	import Prototype from "./blocks/Prototype.svelte";
 	import Report from "./blocks/Report.svelte";
+	import Goal from "./blocks/Goal.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import { startResize } from "./gestures.ts";
 
@@ -137,6 +138,8 @@
 		<Stat {canvas} {block} preview={!!preview} />
 	{:else if block.type === "prototype"}
 		<Prototype {canvas} {block} preview={!!preview} />
+	{:else if block.type === "goal"}
+		<Goal {canvas} {block} preview={!!preview} />
 	{/if}
 </BlockFrame>
 

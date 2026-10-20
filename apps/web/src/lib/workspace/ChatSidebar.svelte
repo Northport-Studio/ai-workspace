@@ -5,7 +5,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatTabs, ChatTerminalBanner, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatTabs, ChatTerminalBanner, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
 	import { workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands, COMPACT_PROMPT, compactedStart } from "#lib/chat/composer-commands.ts";
@@ -36,6 +36,7 @@
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { dragKinds, refsOfDrop, type WorkRef } from "@yard/shared/ui";
+	import { errorText } from "#lib/state/nav.ts";
 	import { dropIntoChat, refusedText } from "#lib/chat/drop-context.ts";
 	import ContextPickerDialog from "./ContextPickerDialog.svelte";
 	import type { ContextRef } from "./context-ref.ts";
@@ -85,6 +86,9 @@
 	});
 	/** A block's log ("Open its log" on a stat or a prototype): shown in place of the chats here, as one more tab, until that tab is closed. */
 	const log = $derived(scope ? null : session.blockLog);
+	/** On a goal's page: the goal whose agent this is, and the plan changes its turns made (shown under their message). */
+	const goalOfLog = $derived(log?.kind === "goal" ? (session.goals?.byId(log.blockId) ?? null) : null);
+	const goalChanges = $derived((goalOfLog?.changes ?? []).filter((c) => c.kind === "plan" && c.chatMessageId && c.diff.length));
 	const LOG_TAB = "block-log";
 	const tabList = $derived([
 		...tabs.ordered.map((entry) => {
@@ -461,6 +465,8 @@
 		log
 			? log.kind === "investigation"
 				? "This investigation's agent. It reads the repositories, changes no code and posts what it finds to this tab. Ask a follow-up here."
+				: log.kind === "goal"
+				? "This goal's agent. It asks one question at a time, writes every answer into goal.md and follows the stages. What you write here changes the plan."
 				: `The agent of "${log.title}". It works on this block only. What it does shows here.`
 			: scope
 			? `Project agent for "${scope.title}". I work only inside this project's worktrees.`
@@ -707,6 +713,14 @@
 	{#key chat}
 		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {previews} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
+			{#snippet after(message)}
+				<!-- A goal's agent changed the plan in this turn: the change, with Undo. -->
+				{#each goalChanges.filter((c) => c.chatMessageId === message.id) as change (change.id)}
+					<div class="mt-2" data-goal-plan-change={change.id}>
+						<PlanChangeCard title={change.summary === "First plan" ? "The plan" : "Plan change"} note={change.summary === "First plan" ? "Written from the decisions so far." : undefined} lines={change.diff} undone={!!change.undoneAt} onundo={canAct && goalOfLog ? () => void session.goals?.undo(goalOfLog.id, change.id).catch((err) => session.toast(errorText(err), "error")) : undefined} />
+					</div>
+				{/each}
+			{/snippet}
 			{#snippet notice()}
 				{#if chat.problem?.code === "agent_not_connected"}
 					<ConnectAgentCard state={actionsState} ready={agentReady} agentName={readyName} draft={chat.draft} sending={actionsState.sendingNow} error={actionsState.sendNowError} onsend={() => void actionsState.sendNow(chat, agent.choice)} ondismiss={() => actionsState.dismissNow(chat)} />

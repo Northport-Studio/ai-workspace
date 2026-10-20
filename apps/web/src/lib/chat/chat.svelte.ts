@@ -1,4 +1,4 @@
-import { activityText, type ChatQuestion, chatTitle, formatAnswers } from "@yard/shared/chat";
+import { activityText, type ChatQuestion, chatTitle, DECIDE_FOR_ME, formatAnswers } from "@yard/shared/chat";
 import type { components } from "@yard/shared/client";
 import type { ChatDelta, ChatLimitsEvent } from "@yard/shared/contract";
 import type { ChatPlace, PrototypePrefs } from "@yard/shared/contract";
@@ -1042,6 +1042,14 @@ export class ChatController {
 
 	setNote(value: string): void {
 		this.note = value;
+	}
+
+	/** "Decide for me": every question the agent recommended an option for takes that option, and the note says it was left to the agent. */
+	decideForMe(questions: ChatQuestion[]): void {
+		const answers = { ...this.answers };
+		for (const q of questions) if (q.recommended) answers[q.id] = q.recommended;
+		this.answers = answers;
+		this.note = [this.note.trim(), `${DECIDE_FOR_ME}: I take your recommendation. Write it down as recommended.`].filter(Boolean).join("\n\n");
 	}
 
 	/** Sends the filled-in form back to the agent as an ordinary message. */

@@ -12,6 +12,8 @@
 		action?: boolean;
 		/** Other ways in, as small buttons under the sentence: "Upload files", "Link". */
 		more?: { id: string; label: string }[];
+		/** A quiet word beside the name: "new". */
+		badge?: string;
 	}
 </script>
 
@@ -42,7 +44,7 @@
 {#snippet head(tile: AddTile)}
 	<span class="flex h-6 flex-none items-center"><Icon name={tile.icon} size={20} class="text-fg-muted" /></span>
 	<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-		<span class="text-body font-semibold text-fg">{tile.name}</span>
+		<span class="flex min-w-0 items-center gap-2"><span class="text-body font-semibold text-fg">{tile.name}</span>{#if tile.badge}<span class="ml-auto flex-none text-small text-fg-muted" data-add-badge>{tile.badge}</span>{/if}</span>
 		<span class="text-small text-fg-muted">{tile.detail}</span>
 	</span>
 {/snippet}

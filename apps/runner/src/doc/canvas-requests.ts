@@ -5,7 +5,7 @@
  * untrusted: checked here before any field becomes part of a path or names a
  * block. The runner answers each with `<name>.result.json`.
  */
-import { BlockId, BlockPath, CanvasLayout, DocId, FolderPath, NoteFile, PrototypeDir } from "@yard/shared/canvas";
+import { BlockId, BlockPath, CanvasLayout, DocId, FolderPath, GoalId, NoteFile, PrototypeDir } from "@yard/shared/canvas";
 import { z } from "zod";
 
 export const CANVAS_REQUEST_DIR = ".yard/run/canvas";
@@ -83,6 +83,16 @@ const Monitor = z.object({
 });
 
 /**
+ * Puts one of the workspace's goals on the canvas (`gol_…`), or answers the block that already shows it. As for a
+ * monitor, only the id's shape is checked: a block whose goal is gone says so.
+ */
+const Goal = z.object({
+	op: z.literal("goal"),
+	id: GoalId,
+	title: z.string().trim().min(1).max(200).optional(),
+});
+
+/**
  * Puts a spec block on the canvas from a Markdown file of this directory, connected to the blocks it is about. A file
  * in `canvas/` stays the block's own file (a note block already showing it becomes the spec); any other file is copied.
  */
@@ -125,7 +135,7 @@ const Place = z.object({
 /** A document that keeps docs: its docs and its folders. */
 const Docs = z.object({ op: z.literal("docs") });
 
-export const CanvasRequest = z.union([Extract, Size, Group, Move, Connect, Layout, Tree, Monitor, Spec, Prototype, File, Place, Docs]);
+export const CanvasRequest = z.union([Extract, Size, Group, Move, Connect, Layout, Tree, Monitor, Goal, Spec, Prototype, File, Place, Docs]);
 export type CanvasRequest = z.infer<typeof CanvasRequest>;
 
 /** Answers say where the block ended up; `relocated` when it was moved off the place it had or was asked for, to cover nothing. */

@@ -49,6 +49,10 @@ export const vaultGrant = pgTable(
 		/** The admin who approved it; null for the runner that made the vault and for official runners. */
 		approvedByUser: text("approved_by_user").references(() => user.id, { onDelete: "set null" }),
 		wrappedAt: ts("wrapped_at"),
+		/** When the runner last reported it opened this key (`vault.load`); null until it did, or after it failed to. */
+		loadedAt: ts("loaded_at"),
+		/** Why the last try to wrap (`vault.grant` on a holder) or load this key failed; null once one worked. */
+		error: text("error"),
 		createdAt: createdAt(),
 	},
 	(t) => [unique("vault_grant_vault_runner").on(t.vaultId, t.runnerId), index("vault_grant_runner_idx").on(t.runnerId)],

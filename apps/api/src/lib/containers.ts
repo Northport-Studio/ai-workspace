@@ -1257,8 +1257,9 @@ export class Containers {
 
 	/**
 	 * Checks repositories out in a project that exists: a repository it does not have yet (a worktree on
-	 * `ctr/<slug>` or a read-only checkout), or a read-only one made writable. The rows change only when the
-	 * runner managed it, so the git surfaces never list a checkout that is not there.
+	 * `ctr/<slug>` or a read-only checkout), a read-only one made writable, or one removed after its pull request
+	 * merged (checked out again on its branch). The rows change only when the runner managed it, so the git surfaces
+	 * never list a checkout that is not there.
 	 */
 	async attachRepos(row: ContainerRow, actor: UserRef, wanted: { repoId: string; mode: "worktree" | "readonly" }[]): Promise<ContainerRow> {
 		const { db, links, repos, broker } = this.deps;
@@ -1269,6 +1270,7 @@ export class Containers {
 		const existing = await this.repoRows(row.id);
 		const inserted: string[] = [];
 		const promoted: { repoId: string; branch: string }[] = [];
+		const restored: string[] = [];
 		const touched: (typeof mounted)[number]["repo"][] = [];
 		for (const w of wanted) {
 			const found = mounted.find((m) => m.repo.id === w.repoId);
@@ -1283,6 +1285,9 @@ export class Containers {
 			} else if (have.link.mode === "readonly" && w.mode === "worktree") {
 				await db.update(containerRepo).set({ mode: "worktree", branch: containerBranch(row.slug) }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, w.repoId)));
 				promoted.push({ repoId: w.repoId, branch: have.link.branch });
+			} else if (have.link.stats?.removed) {
+				// Removed when its pull request merged ("Delete worktrees when done"): asking for it again brings it back.
+				restored.push(w.repoId);
 			} else continue;
 			if (!touched.some((t) => t.id === found.repo.id)) touched.push(found.repo);
 		}
@@ -1297,6 +1302,10 @@ export class Containers {
 			for (const p of promoted) await db.update(containerRepo).set({ mode: "readonly", branch: p.branch }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, p.repoId)));
 			if (err instanceof RequestError && err.code === "unknown_method") throw new RequestError(409, "runner_update_required", "This workspace's runner is too old to add repositories to a project; update it and try again.");
 			throw err;
+		}
+		for (const { link, repo: r } of existing.filter(({ repo: r }) => restored.includes(r.id))) {
+			const { removed: _gone, ...stats } = link.stats!;
+			await db.update(containerRepo).set({ stats }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
 		}
 		const next = (await this.byId(row.id)) ?? row;
 		this.announce(next);

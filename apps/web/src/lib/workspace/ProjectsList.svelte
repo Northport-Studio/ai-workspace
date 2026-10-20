@@ -3,7 +3,7 @@
 	 * Every open project of the workspace, grouped by what it needs, with the merge queue and the done ones under
 	 * them: the body of the Projects page, and the projects unfolded under the sidebar's Projects row (`in="sidebar"`:
 	 * compact rows, a status icon and dot, their state in a card on hover or behind ⓘ on touch, then "All projects").
-	 * ⌘/Ctrl- and Shift-click select several; with Done ones among them, a bar queues them for merge.
+	 * ⌘/Ctrl- and Shift-click select several; a bar under them acts on them at once (queue, push, open PRs, start, stop, close).
 	 */
 	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, Sheet, SidebarClosedRow, SidebarContainerRow, Status, worktreePrs, type IconName, type StatusTone } from "@yard/shared/ui";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
@@ -13,6 +13,9 @@
 	import { projectState } from "./project-card.ts";
 	import { GROUP_HEADING, groupProjects, projectStatus, SIDEBAR_HEADING, type ProjectGroup } from "./project-groups.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
+	import { bulkActions, ProjectBulk, queueable } from "./project-bulk.svelte.ts";
+	import CloseProjectsDialog from "./CloseProjectsDialog.svelte";
+	import ProjectSelectionBar from "./ProjectSelectionBar.svelte";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 	import { relativeTime } from "./time.ts";
 
@@ -97,16 +100,12 @@
 
 	// Several at once, and the merge queue.
 	const selection = new ProjectSelection();
+	const bulk = $derived(new ProjectBulk(session, selection));
 	/** The rows as they are shown (by group, newest first), which a Shift-click range follows. */
 	const order = $derived(groups.flatMap((entry) => entry.items.map((container) => container.id)));
 	const all = $derived(groupProjects(containers).flatMap((entry) => entry.items.map((container) => container.id)));
 	$effect(() => selection.prune(all));
 	const picked = $derived(selection.ordered(all).map((id) => containers.find((container) => container.id === id)!));
-	/** What "Queue for merge" takes from a selection: Done projects that are not in the queue yet (a failed one is retried). */
-	const queueable = (container: ContainerDto) => container.status === "done" && (!container.mergeQueue || container.mergeQueue.state === "failed");
-	const pickedDone = $derived(picked.filter(queueable));
-	/** The projects waiting for the confirm, in queue order, and how many of the selection were left out. */
-	let queueing = $state.raw<{ items: ContainerDto[]; skipped: number } | null>(null);
 
 	/**
 	 * A plain click opens the project; with ⌘/Ctrl it is added to (or taken from) the selection, with Shift the rows
@@ -123,24 +122,10 @@
 		}
 	}
 
-	function askQueue(items: ContainerDto[], skipped = 0) {
-		if (items.length === 0) session.toast("Only Done projects can be queued for merge.", "error");
-		else queueing = { items, skipped };
-	}
-
-	async function queue(options: { method: "merge" | "squash" | "rebase"; closeAfter: boolean }) {
-		if (!store || !queueing) return;
-		const items = queueing.items;
-		const skipped = await store.enqueueMerge(
-			items.map((container) => container.id),
-			options,
-		);
-		queueing = null;
-		if (!skipped) return session.toast(store.error ?? "The projects could not be queued.", "error");
-		selection.clear();
-		const queued = items.length - skipped.length;
-		const left = skipped.length ? `. ${skipped.length} not queued: ${skipped[0]!.reason}` : "";
-		session.toast(queued === 1 ? `Queued "${items.find((item) => !skipped.some((s) => s.containerId === item.id))?.title}" for merge${left}` : `Queued ${queued} projects for merge${left}`, queued ? undefined : "error");
+	/** "Queue for merge" in a row's menu: the same confirm the selection bar asks. */
+	function askQueue(container: ContainerDto) {
+		if (!queueable(container)) session.toast("Only Done projects can be queued for merge.", "error");
+		else bulk.queueing = { items: [container], skipped: 0 };
 	}
 
 	async function dequeue(container: ContainerDto) {
@@ -248,21 +233,7 @@
 	{/each}
 
 	{#if picked.length > 0}
-		{@const notDone = picked.filter((container) => container.status !== "done").length}
-		<!-- What can be done with the selected rows: for now, queue them for merge. It sticks to the bottom of the list's
-		     scroll area, so "Queue for merge" is in reach however far down the selected rows are. -->
-		<div class={["sticky bottom-2 z-10 flex flex-none flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay", sidebar && "mt-3"]} data-selection-bar={picked.length}>
-			<div class="flex items-center gap-2">
-				<span class="min-w-0 flex-1 truncate text-small text-fg">{picked.length} selected</span>
-				<button type="button" class="min-h-8 rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover" data-selection-clear onclick={() => selection.clear()}>Clear</button>
-			</div>
-			{#if notDone > 0}
-				<span class="text-small text-fg-muted" data-selection-note>{notDone === picked.length ? "None of them is done: only Done projects can be queued." : `${notDone} ${notDone === 1 ? "is" : "are"} not done and ${notDone === 1 ? "is" : "are"} left out.`}</span>
-			{/if}
-			{#if canEdit}
-				<button type="button" class="h-9 w-full rounded-control border border-line-strong bg-surface px-3 text-body font-medium text-fg hover:bg-surface-hover disabled:opacity-60" disabled={pickedDone.length === 0 || !!store?.busy?.startsWith("queue:")} data-queue-selected onclick={() => askQueue(pickedDone, picked.length - pickedDone.length)}>Queue {pickedDone.length || ""} for merge</button>
-			{/if}
-		</div>
+		<ProjectSelectionBar class={sidebar ? "mt-3" : ""} count={picked.length} actions={canEdit ? bulkActions(picked) : []} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} />
 	{/if}
 
 	{#if sidebar && containers.length}
@@ -338,7 +309,7 @@
 		<MenuItem onselect={() => (renaming = target.id)}>Rename</MenuItem>
 		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log in the workspace" : "Add chat log to the workspace"}</MenuItem>
 		{#if target.status === "done" && !target.mergeQueue}
-			<MenuItem onselect={() => askQueue([target])}>Queue for merge</MenuItem>
+			<MenuItem onselect={() => askQueue(target)}>Queue for merge</MenuItem>
 		{:else if target.mergeQueue?.state === "failed"}
 			<MenuItem onselect={() => void retryMerge(target)}>Retry merge</MenuItem>
 			<MenuItem onselect={() => void dequeue(target)}>Remove from merge queue</MenuItem>
@@ -363,17 +334,21 @@
 	</Sheet>
 {/if}
 
-{#if queueing}
+{#if bulk.queueing}
 	<QueueMergeDialog
-		titles={queueing.items.map((container) => container.title)}
-		skipped={queueing.skipped}
+		titles={bulk.queueing.items.map((container) => container.title)}
+		skipped={bulk.queueing.skipped}
 		waitForChecks={!!workspace.mergeQueueWaitForChecks}
 		busy={!!store?.busy?.startsWith("queue:")}
-		onconfirm={(options) => void queue(options)}
-		oncancel={() => (queueing = null)}
+		onconfirm={(options) => void bulk.queue(options)}
+		oncancel={() => (bulk.queueing = null)}
 		onsettings={() => {
-			queueing = null;
+			bulk.queueing = null;
 			void openSettings("general");
 		}}
 	/>
+{/if}
+
+{#if bulk.closing}
+	<CloseProjectsDialog titles={bulk.closing.map((container) => container.title)} busy={bulk.running === "close"} onconfirm={() => void bulk.close()} oncancel={() => (bulk.closing = null)} />
 {/if}

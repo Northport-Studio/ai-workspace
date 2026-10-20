@@ -64,3 +64,13 @@ describe("chat questions", () => {
 		expect(formatAnswers(questions, {}, " Only this ")).toBe("**Which?**\n(no answer)\n\n**Anything else**\nOnly this");
 	});
 });
+
+describe("a question with a recommendation", () => {
+	test("keeps the recommended option, its reason, reading links and its area; drops what does not hold", () => {
+		const text = '```json chat-questions\n[{ "id": "scale-4", "question": "Ready for 100k users?", "type": "choice", "options": ["Plan for it", "Build for it now"], "recommended": "Plan for it", "why": "About 40 people today.", "area": "Scale", "progress": "Question 4 of 7 in Scale", "links": [{ "label": "Message storage", "url": "https://discord.com/blog/how-discord-stores-trillions-of-messages" }, { "label": "Not a link", "url": "javascript:alert(1)" }] }, { "id": "q2", "question": "Which?", "type": "choice", "options": ["a", "b"], "recommended": "c" }]\n```';
+		const [first, second] = parseChatQuestions(text);
+		expect(first).toEqual({ id: "scale-4", question: "Ready for 100k users?", type: "choice", options: ["Plan for it", "Build for it now"], recommended: "Plan for it", why: "About 40 people today.", area: "Scale", progress: "Question 4 of 7 in Scale", links: [{ label: "Message storage", url: "https://discord.com/blog/how-discord-stores-trillions-of-messages" }] });
+		// A recommendation that is not one of the options is left out.
+		expect(second!.recommended).toBeUndefined();
+	});
+});

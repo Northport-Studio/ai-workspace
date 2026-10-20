@@ -187,11 +187,14 @@ from 0.35.0 keep sessions; older ones are never sent `resume`.
 **Turns run in the session.** On runners from 0.36.0, a queued message of
 the chat's owner in their own chat (`mode: chat`, not a block's or an
 investigation's chat, not Yard's resume or another project's or chat's
-message) on an agent `CHAT_TERMINAL_AGENTS` names (default `claude,codex`)
-runs in the chat's terminal session (`ChatEngine.startTurn`): the session
-is started for it when none lives (status `terminal`, `live.terminal.busy`
-from the start), else the built prompt is typed into the live one, without
-the history, once its CLI has finished answering (`busy` false after
+message) runs in the chat's terminal session (`ChatEngine.startTurn`) while
+one lives (someone chose Open in terminal). On an agent
+`CHAT_TERMINAL_AGENTS` names (none by default) the session is also started
+for it when none lives (status `terminal`, `live.terminal.busy` from the
+start). Without one, turns run headless: a terminal session's chat only
+gets whole transcript entries, so its reply cannot stream token by token.
+In a live session the built prompt is typed in, without the
+history, once its CLI has finished answering (`busy` false after
 `turn_end`; `drain` waits for it). Another agent, account or model ends the
 session and the message starts the next one; any other queued item ends the
 session first and runs headless. `POST /v1/chats/{id}/cancel` on such a

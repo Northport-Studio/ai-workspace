@@ -20,6 +20,7 @@ import { holdCanvas, KEEP_MS } from "#lib/library/canvas-hold.ts";
 import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
+import { goalStatus, type GoalDto } from "#lib/state/goals.svelte.ts";
 import { copyText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "./time.ts";
@@ -45,6 +46,24 @@ export function projectRow(session: WorkspaceSession, container: ContainerDto, c
 		note: queueNote(container) ?? workNote(container),
 		card: { kind: "Work", title: container.title || container.slug, project: projectState(container) },
 		menu: true,
+	};
+}
+
+/** A goal's own page. */
+export const goalHref = (base: string, goalId: string): string => `${base}/g/${encodeURIComponent(goalId)}`;
+
+const GOAL_TONE = { warning: "warn", info: "info", neutral: "neutral", success: "ok", danger: "danger" } as const satisfies Record<ReturnType<typeof goalStatus>["tone"], StatusTone>;
+
+/** A goal as a row of the Goals section: its title and where it stands ("Needs you", "Paused", "Working", "Goal met"). */
+export function goalRow(base: string, goal: GoalDto, current: boolean): NavDoc {
+	const status = goalStatus(goal);
+	return {
+		id: goal.id,
+		title: goal.title || "Untitled goal",
+		href: goalHref(base, goal.id),
+		icon: "target",
+		current,
+		note: { label: status.label, tone: GOAL_TONE[status.tone] },
 	};
 }
 

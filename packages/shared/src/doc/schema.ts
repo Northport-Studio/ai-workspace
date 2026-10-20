@@ -108,6 +108,22 @@ import { BlockId, BlockPath, DocId } from "../canvas/model.ts";
  *   answered    A mark on the paragraph a pick was written as. It keeps the
  *               question, so "Change" can put it back; its Markdown form is
  *               the question fence with an `answer:` line.
+ *
+ * What is settled, in a table (`decisions.ts`):
+ *
+ *   decisions   Rows of key, value, state and why, written as a fenced
+ *               block, one row per line:
+ *
+ *               ```decisions
+ *               Users, year one | Under 1,000, 50 at once | you |
+ *               Messages | About 20,000 a day | assumed | From 40 active people
+ *               ```
+ *
+ *               The state is `you`, `recommended`, `assumed`, `open` or
+ *               `limit`; the why may be empty. `\|` and `\\` stand for a bar
+ *               and a backslash inside a field. A fence with no rows is an
+ *               empty table. The node keeps the fence's lines in its `rows`
+ *               attribute. A fence that does not read stays a code block.
  */
 export const ATTACHMENT_TYPES = ["noteImage", "noteFile", "noteLink"] as const;
 export type AttachmentType = (typeof ATTACHMENT_TYPES)[number];
@@ -367,6 +383,19 @@ const Question = Node.create({
 	renderText: ({ node }) => String(node.attrs.question ?? ""),
 });
 
+/** A table of decisions (see above). Drawn by the doc's editor; elsewhere it reads as its fence's lines. */
+const Decisions = Node.create({
+	name: "decisions",
+	group: "attachment",
+	atom: true,
+	selectable: true,
+	draggable: false,
+	addAttributes: () => ({ rows: text("rows", "data-rows") }),
+	parseHTML: () => [{ tag: "div[data-decisions]" }],
+	renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-decisions": "" })],
+	renderText: ({ node }) => String(node.attrs.rows ?? ""),
+});
+
 /** The pick written into a doc in a question's place (see above), with the question and when it was picked. */
 const Answered = Mark.create({
 	name: "answered",
@@ -483,6 +512,7 @@ export const docExtensions = (): Extensions => [
 	Cards,
 	Question,
 	Answered,
+	Decisions,
 ];
 
 export const docSchema = getSchema(docExtensions());
