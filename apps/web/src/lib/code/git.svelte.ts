@@ -520,6 +520,12 @@ export class WorktreeGit {
 			await this.load();
 			return true;
 		} catch (err) {
+			if ((err as { code?: string }).code === "nothing_to_abort") {
+				// It was finished meanwhile: what is shown is read again.
+				this.#toast(`No ${operationName(this.operation)} is in progress any more`);
+				await this.load();
+				return true;
+			}
 			this.#toast(failure(err, "Could not abort."), "error");
 			return false;
 		} finally {
