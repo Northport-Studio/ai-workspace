@@ -190,7 +190,7 @@ describe("the doc page", () => {
 			const docs = await navSection(alex, "docs");
 			// A second doc, for "Reference in…" to offer: Main is not offered for itself.
 			if ((await docs.locator("[data-nav-doc][data-nav-kind='doc']").count()) < 2) {
-				await alex.locator("[data-sidebar='left'] [data-nav-new-doc]").click();
+				await alex.locator("[data-sidebar='left'] [data-nav-kind-add='docs'] button").click();
 				await until("an untitled doc opens", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
 			}
 			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();

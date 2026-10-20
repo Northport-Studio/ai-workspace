@@ -94,7 +94,7 @@ describe("chats per doc", () => {
 	test(
 		"on another doc, the tab of the first doc's chat says which doc, and its banner leads to the open doc's chats",
 		journey("doc-chats-elsewhere", () => [alex], async () => {
-			await alex.locator("[data-sidebar='left'] [data-nav-new-doc]").click();
+			await alex.locator("[data-sidebar='left'] [data-nav-kind-add='docs'] button").click();
 			await until("the new doc is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
 			// The new doc has no chats: a new one is offered.
 			await alex.locator("[data-chat-empty]").waitFor(T);
