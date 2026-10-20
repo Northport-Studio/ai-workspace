@@ -1,4 +1,4 @@
-import { addBlock, type Block, blockTitle, DEFAULT_WIDTH, emptySpot, isContextual, noteFragmentName, readBlocks, updateBlock } from "@yard/shared/canvas";
+import { addBlock, archivedIds, type Block, blockTitle, DEFAULT_WIDTH, emptySpot, isContextual, isOnCanvas, noteFragmentName, readBlocks, updateBlock } from "@yard/shared/canvas";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState, type HubSocket } from "@yard/shared/realtime";
 import * as Y from "yjs";
@@ -129,7 +129,11 @@ export class PinnedIndex {
 		const source = this.#sources.get(sheet.docId);
 		if (!source || source.state !== "synced") return null;
 		const doc = source.doc;
-		return { blocks: readBlocks(doc), titleOf: (block) => (block.type === "note" ? titleFromMarkdown(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(block.id))), "") || blockTitle(block) : block.type === "mirror" ? "Shown from another tab" : blockTitle(block)) };
+		// What the canvas draws of it: a pin inside an archived group, or on a project frame older documents still hold, is
+		// not on any canvas, so it is neither counted nor listed (it could not be unpinned from anywhere).
+		const all = readBlocks(doc).filter(isOnCanvas);
+		const archived = archivedIds(all);
+		return { blocks: all.filter((block) => !archived.has(block.id)), titleOf: (block) => (block.type === "note" ? titleFromMarkdown(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(block.id))), "") || blockTitle(block) : block.type === "mirror" ? "Shown from another tab" : blockTitle(block)) };
 	}
 
 	/**

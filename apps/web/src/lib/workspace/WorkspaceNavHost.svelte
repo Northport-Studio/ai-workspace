@@ -228,14 +228,20 @@
 			}
 		}
 		// Blocks pinned in a document (the agent's context pins) are listed here too, so there is one list of what is pinned.
+		// Every one of them is a row, as the chat's "N pinned" counts them: a repository block is its repository's row, and a
+		// second block of the same repository (on another tab, say) or one whose repository is gone is a row of its own.
 		const seen = new Set(rows.map((row) => row.id.split("@")[0]));
-		for (const { block, title, sheet } of session.pinnedIndex.all.entries) {
+		const repoBlocks = new Set<string>();
+		for (const { block, title, sheet, tab } of session.pinnedIndex.all.entries) {
 			if (block.type === "repo") {
 				const row = repoRows.find((item) => item.id === block.repoId);
-				if (row && !seen.has(row.id)) {
+				if (row && !repoBlocks.has(row.id)) {
+					repoBlocks.add(row.id);
+					if (!seen.has(row.id)) rows.push({ ...row, pinned: true });
 					seen.add(row.id);
-					rows.push({ ...row, pinned: true });
+					continue;
 				}
+				rows.push({ id: `block:${block.id}`, title, href: tabHref(base, sheet.id), icon: "repo", kind: "block", pinned: true, menu: true, note: { label: tab }, ref: { kind: "block", id: block.id, label: title, sheetId: sheet.id, blockType: block.type } });
 				continue;
 			}
 			const id = `block:${block.id}`;
