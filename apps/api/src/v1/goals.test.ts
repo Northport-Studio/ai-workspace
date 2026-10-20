@@ -327,3 +327,29 @@ describe("a goal", () => {
 		expect(await t.deps.db.select().from(goalStage).where(eq(goalStage.goalId, made.id))).toHaveLength(2);
 	});
 });
+
+describe("a goal that cannot be set", () => {
+	test("a step failing after goal.md leaves no goal.md, block, chat or goal behind, and says what failed", async () => {
+		const chats = t.deps.chats;
+		const ensureBlock = chats.ensureBlock.bind(chats);
+		chats.ensureBlock = (async () => {
+			throw new Error("chat table is gone");
+		}) as never;
+		const board = docOf(docIds.workspace(wsId));
+		const docsBefore = readDocs(board).length;
+		const blocksBefore = readBlocks(board).length;
+		const goalsBefore = (await t.deps.db.select().from(goal)).length;
+		try {
+			const res = await alex.post(`/v1/workspaces/${wsId}/goals`, { statement: "Ship the bulk select from this prototype", autonomy: "ask" });
+			expect(res.status).toBe(500);
+			const body = await json<{ code: string; error: string }>(res);
+			expect(body.code).toBe("goal_not_created");
+			expect(body.error).toContain("its chat could not be made");
+		} finally {
+			chats.ensureBlock = ensureBlock;
+		}
+		expect(readDocs(board)).toHaveLength(docsBefore);
+		expect(readBlocks(board)).toHaveLength(blocksBefore);
+		expect(await t.deps.db.select().from(goal)).toHaveLength(goalsBefore);
+	});
+});
