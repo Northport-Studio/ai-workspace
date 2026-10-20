@@ -6,7 +6,7 @@
  */
 import { goto } from "$app/navigation";
 import { type Block, type BlockOf, commentState, isKept, NO_CHANGES, type PrototypeChanges, type PrototypeComment, type PrototypeScreen, refinable, specLinks } from "@yard/shared/canvas";
-import type { PrototypeCard, PrototypeStage, PrototypeUsedIn, ScreenCommentItem, ScreenPin, ScreenThumb } from "@yard/shared/ui";
+import type { PrototypeCard, PrototypeProgressState, PrototypeStage, PrototypeUsedIn, ScreenCommentItem, ScreenPin, ScreenThumb } from "@yard/shared/ui";
 import type { LibraryParts } from "#lib/library/screen.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
@@ -101,6 +101,31 @@ export class PrototypePageState {
 		const making = this.making;
 		if (making) all.add(making);
 		return [...all].sort((a, b) => a - b);
+	}
+
+	/**
+	 * How the round being made stands: its agent at work, waiting for answers, or stopped with an error. Null when no
+	 * round is being made. The first round shows "waiting" until its agent says a word.
+	 */
+	get progress(): PrototypeProgressState | null {
+		const block = this.block;
+		if (!block) return null;
+		const prototypes = this.canvas.prototypes;
+		const next = block.round < 1 ? 1 : block.round + 1;
+		const working = prototypes.working(block);
+		if (working) return { kind: "working", round: next, caption: working.caption };
+		const asking = prototypes.asking(block);
+		if (asking) return { kind: "asking", round: next, questions: asking.questions };
+		const error = prototypes.stopped(block);
+		if (error) return { kind: "stopped", round: next, error };
+		if (block.round < 1) return { kind: "waiting", round: 1 };
+		return this.making ? { kind: "working", round: this.making, caption: null } : null;
+	}
+
+	/** "Answer" and "Open its log": the prototype's own chat, beside the page, where the question form is. */
+	showChat(): void {
+		const chatId = this.canvas.blockChats.of(this.blockId)?.chatId ?? null;
+		this.parts.chats.show({ kind: "block", id: this.blockId, chatId });
 	}
 
 	/** The round on screen. */
@@ -240,7 +265,8 @@ export class PrototypePageState {
 		if (!block) return "Prototype";
 		const from = this.madeFrom;
 		const tail = from ? ` · made from ${from}` : "";
-		if (block.round < 1) return `Prototype · the first round is being made${tail}`;
+		const progress = this.progress;
+		if (block.round < 1) return `Prototype · ${progress?.kind === "asking" ? "waiting for your answers before the first round" : progress?.kind === "stopped" ? "the first round was not made" : "the first round is being made"}${tail}`;
 		const making = this.making;
 		if (making && this.shown === making) return `Prototype · round ${making} in the making${tail}`;
 		if (this.shown !== block.round) return `Prototype · round ${this.shown} · ${plural(this.screensOf(this.shown).length, "screen")}${tail}`;
@@ -294,7 +320,8 @@ export class PrototypePageState {
 		const ids = new Set([...specs.flatMap((s) => (s.containerId ? [s.containerId] : [])), ...linked.flatMap((b) => (b.type === "container" ? [b.containerId] : []))]);
 		const projects = this.canvas.projects.filter((p) => ids.has(p.id) || p.links.includes(block.id));
 		const made = new Set(projects.map((p) => p.id));
-		return prototypeStage({ round: block.round, making: this.making, comments: this.refineCount, specs: specs.filter((s) => !s.containerId || !made.has(s.containerId)).length, projects });
+		const progress = this.progress;
+		return prototypeStage({ round: block.round, making: this.making, asking: progress?.kind === "asking" ? progress.questions.length : null, stopped: progress?.kind === "stopped", comments: this.refineCount, specs: specs.filter((s) => !s.containerId || !made.has(s.containerId)).length, projects });
 	}
 
 	openUsed(id: string): void {

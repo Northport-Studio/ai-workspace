@@ -2,11 +2,12 @@
 	/*
 	 * A prototype's page: its head (rounds, where it is used, Insert into a doc, Start work, Write spec) over the grid of
 	 * its screens, or one screen large with its pins (`?screen=`); "Start work" floats over the bottom and opens the work composer, with Refine; the
-	 * docs' chats are on the right with the prototype's own chat shown. On a phone the grid is one column, the
+	 * docs' chats are on the right with the prototype's own chat shown. While a round is made, a panel over the screens
+	 * says how it stands: the agent at work, its questions to answer (Answer shows its chat), or that it stopped. On a phone the grid is one column, the
 	 * comments a sheet and the chats full screen.
 	 */
 	import { goto } from "$app/navigation";
-	import { AvatarStack, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
+	import { AvatarStack, Icon, IconButton, PrototypeHeader, PrototypeProgress, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
 	import { askInLibrary } from "#lib/library/work-place.ts";
 	import type { LibraryParts } from "#lib/library/screen.svelte.ts";
 	import DocChats from "#lib/library/DocChats.svelte";
@@ -63,6 +64,12 @@
 	function compose() {
 		if (!work) return;
 		work.open([{ kind: "prototype", id: proto.blockId, label: proto.title || "Prototype", sheetId: library.host.homeId() }]);
+	}
+
+	/** "Answer" and "Open its log": the prototype's chat, beside the page or full screen on a phone. */
+	function openChat() {
+		proto.showChat();
+		chatsOpen = phone;
 	}
 
 	function back() {
@@ -155,9 +162,10 @@
 						{:else}
 							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} oncompose={work ? compose : undefined} composeLabel={proto.roundChip ? "Refine or start work" : "Start work"} onspec={() => proto.writeSpec()} {ondelete} />
 						{/if}
-						{#if block.round < 1}
-							<p class="m-0 flex items-center gap-2 text-small text-fg-muted" data-prototype-first><Spinner size={14} />The first round is being made. Its screens show here as they come in.</p>
-						{:else}
+						{#if proto.progress}
+							<PrototypeProgress progress={proto.progress} canEdit={proto.canEdit} onanswer={openChat} onlog={openChat} />
+						{/if}
+						{#if block.round >= 1}
 							<div class={["grid gap-3", phone ? "grid-cols-1" : "grid-cols-[repeat(auto-fill,minmax(210px,1fr))]"]} data-screen-grid bind:clientWidth={gridWidth}>
 								{#each proto.cards as card, i (card.id)}
 									<PrototypeScreenCard

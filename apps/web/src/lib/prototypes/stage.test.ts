@@ -16,6 +16,13 @@ describe("prototypeStage", () => {
 		expect(prototypeStage(facts({ making: 4 }))).toMatchObject({ label: "Making round 4", tone: "info" });
 	});
 
+	test("an agent that waits for an answer, or stopped", () => {
+		expect(prototypeStage(facts({ round: 0, asking: 2 }))).toEqual({ label: "Needs you", tone: "warn", detail: "2 questions to answer in its chat before round 1" });
+		expect(prototypeStage(facts({ making: 4, asking: 0 }))).toMatchObject({ label: "Needs you", detail: "A question to answer in its chat before round 4" });
+		expect(prototypeStage(facts({ round: 0, stopped: true }))).toMatchObject({ label: "Stopped", tone: "danger", detail: "Round 1 was not made · open its log to see why" });
+		expect(prototypeStage(facts({ projects: [project()], asking: 1 }))).toMatchObject({ label: "In a project" });
+	});
+
 	test("a spec without a project", () => {
 		expect(prototypeStage(facts({ specs: 1, making: 4 }))).toMatchObject({ label: "Spec written" });
 	});

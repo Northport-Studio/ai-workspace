@@ -56,6 +56,17 @@ export default [
 		presets: { "In a project": {}, "In review": { stage: "In review" }, "Round in the making": { making: true }, Phone: { phone: true, stage: "In review" }, Done: { stage: "Done" } },
 	}),
 	defineStory({
+		component: "PrototypeProgress",
+		title: "PrototypeProgress",
+		section,
+		note: "how the round being made stands, on a prototype's page: the agent at work with its caption, its questions to answer first (Answer shows its chat), or stopped with an error",
+		render: MiscPrototypes,
+		surface: "canvas",
+		argTypes: { progress: { control: "select", options: ["waiting", "working", "asking", "stopped"] }, round: { control: "number", min: 1, max: 30 }, canEdit: { control: "boolean" } },
+		args: { kind: "PrototypeProgress", progress: "asking", round: 1, canEdit: true },
+		presets: { "Needs answers": {}, "First round": { progress: "waiting" }, Working: { progress: "working", round: 3 }, Stopped: { progress: "stopped", round: 3 } },
+	}),
+	defineStory({
 		component: "PrototypeScreenCard",
 		title: "PrototypeScreenCard",
 		section,
