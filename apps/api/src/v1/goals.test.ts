@@ -11,7 +11,7 @@ import type { Goal, GoalApps } from "@yard/shared/contract";
 import { AppSpec } from "@yard/shared/protocol";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as Y from "yjs";
 import { agentUsage, appConfig, chat, chatMessage, goal, notification, goalStage, repo, runner, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { autopilotApps } from "../lib/goals/goal-apps.ts";
@@ -226,6 +226,21 @@ describe("a goal", () => {
 		await alex.post(`/v1/chats/${made.chatId}/messages/${msg!.id}/apps/1/skip`, {});
 	});
 
+	test("on autopilot with App changes always asked, a turn's app change waits for a person", async () => {
+		const { db } = t.deps;
+		await db.update(goal).set({ autonomy: "autopilot" }).where(eq(goal.id, made.id));
+		expect(made.alwaysAsk.map((a) => a.kind)).toContain("apps");
+		const text = `\`\`\`json chat-actions\n${JSON.stringify([{ kind: "app", repo: "hearth", name: "queue", spec: { kind: "database", engine: "redis", version: "7" } }])}\n\`\`\``;
+		const [msg] = await db.insert(chatMessage).values({ chatId: made.chatId!, seq: 1002, role: "agent", text, meta: { actions: parseChatActions(text), turnId: "trn_asks" } }).returning();
+		const [chatRow] = await db.select().from(chat).where(eq(chat.id, made.chatId!));
+		const end = { chat: chatRow!, mode: "chat", userId: alex.id, ok: true, cancelled: false, questions: [], error: null, todos: [], continues: false, held: false, turnId: "trn_asks", itemId: null, resumesTurnId: null, steered: [], background: [] };
+		await autopilotApps(t.deps, t.deps.chats.goals, end as never);
+		expect((await db.select().from(appConfig).where(eq(appConfig.workspaceId, wsId))).map((c) => c.name)).not.toContain("queue");
+		expect((await json<GoalApps>(await alex.get(`/v1/goals/${made.id}/apps`))).proposals.map((p) => p.name)).toContain("queue");
+		await db.update(goal).set({ autonomy: "ask" }).where(eq(goal.id, made.id));
+		await alex.post(`/v1/chats/${made.chatId}/messages/${msg!.id}/apps/0/skip`, {});
+	});
+
 	test("Ask me and Autopilot persist, pause and resume, and close", async () => {
 		expect((await viewer.patch(`/v1/goals/${made.id}`, { autonomy: "autopilot" })).status).toBe(403);
 		expect((await json<Goal>(await alex.patch(`/v1/goals/${made.id}`, { autonomy: "autopilot" }))).autonomy).toBe("autopilot");
@@ -245,6 +260,36 @@ describe("a goal", () => {
 		expect(prompts.at(-1)).toContain("Decide all for me: decide every open row of goal.md yourself. Write each one as `assumed`");
 		ends.at(-1)!({ code: 0 });
 		await until(async () => (await json<{ status: string }>(await alex.get(`/v1/chats/${made.chatId}`))).status !== "running", "the turn to end");
+	});
+
+	test("on autopilot the agent is told to decide open rows as assumed, and a Limit it changes or removes in its turn is put back", async () => {
+		await alex.patch(`/v1/goals/${made.id}`, { autonomy: "autopilot" });
+		write(made.docId!, `${page(made.docId!)}\n## Budget\n\n\`\`\`decisions\nHosting | One VPS | open |\nSpend | Under €100 a month | limit | Your limit\nKubernetes | No | limit |\n\`\`\`\n`);
+		const n = prompts.length;
+		await alex.post(`/v1/chats/${made.chatId}/messages`, { text: "Decide what you can." });
+		await until(() => prompts.length > n, "the turn");
+		expect(prompts.at(-1)).toContain("Autonomy: **Autopilot**. Decide open questions yourself");
+		expect(prompts.at(-1)).toContain("never crosses a Limit");
+		// The turn: it decides the open row (fine) but also crosses one Limit and drops the other.
+		write(made.docId!, page(made.docId!).replace("Hosting | One VPS | open |", "Hosting | One VPS | assumed | Cheapest that fits 40 people").replace("Spend | Under €100 a month | limit | Your limit", "Spend | €400 a month | assumed | Voice needs more").replace("\nKubernetes | No | limit |", ""));
+		ends.at(-1)!({ code: 0 });
+		await until(async () => (await json<{ status: string }>(await alex.get(`/v1/chats/${made.chatId}`))).status !== "running", "the turn to end");
+		const after = page(made.docId!);
+		expect(after).toContain("Hosting | One VPS | assumed | Cheapest that fits 40 people");
+		expect(after).toContain("Spend | Under €100 a month | limit | Your limit");
+		expect(after).toContain("Kubernetes | No | limit |");
+		expect(after).not.toContain("€400");
+		const notes = await t.deps.db.select({ text: chatMessage.text }).from(chatMessage).where(and(eq(chatMessage.chatId, made.chatId!), eq(chatMessage.role, "system")));
+		expect(notes.some((m) => m.text.includes("2 Limits in goal.md (“Spend”, “Kubernetes”)"))).toBe(true);
+		// A Limit the person changes between turns is theirs: the next turn keeps the new one.
+		write(made.docId!, page(made.docId!).replace("Spend | Under €100 a month | limit | Your limit", "Spend | Under €200 a month | limit | Raised for voice"));
+		const m = prompts.length;
+		await alex.post(`/v1/chats/${made.chatId}/messages`, { text: "Go on." });
+		await until(() => prompts.length > m, "the next turn");
+		ends.at(-1)!({ code: 0 });
+		await until(async () => (await json<{ status: string }>(await alex.get(`/v1/chats/${made.chatId}`))).status !== "running", "the next turn to end");
+		expect(page(made.docId!)).toContain("Spend | Under €200 a month | limit | Raised for voice");
+		await alex.patch(`/v1/goals/${made.id}`, { autonomy: "ask" });
 	});
 
 	test("a design round under review holds the stages back until Keep this design", async () => {

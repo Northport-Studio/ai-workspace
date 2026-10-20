@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { decisionsAttrs, decisionsInMarkdown, decisionsOf, readDecisions, writeDecisions, type DecisionRow } from "./decisions.ts";
+import { decisionsAttrs, decisionsInMarkdown, decisionsOf, keepLimits, readDecisions, writeDecisions, type DecisionRow, type LimitRow } from "./decisions.ts";
 import { markdownToNode, nodeToMarkdown } from "./markdown.ts";
 import { docSchema } from "./schema.ts";
 
@@ -64,5 +64,35 @@ describe("decisions in a doc", () => {
 			["Empty", 0],
 		]);
 		expect(found[2]!.rows[0]).toEqual({ key: "Roles", value: "Owner, moderator, member", state: "recommended", why: "Discord-style" });
+	});
+});
+
+describe("keepLimits", () => {
+	const kubernetes: LimitRow = { section: "Scale", key: "Kubernetes", value: "No, not below 10k concurrent", state: "limit", why: "Cost limit" };
+
+	test("a page whose Limits are as they were is left as it is", () => {
+		expect(keepLimits(PAGE, [kubernetes])).toEqual({ text: PAGE, restored: [] });
+	});
+
+	test("a Limit an agent decided or changed is written back; the other rows of its fence stay", () => {
+		const crossed = PAGE.replace("Kubernetes | No, not below 10k concurrent | limit | Cost limit", "Kubernetes | Yes, from day one | assumed | Easier to scale");
+		const { text, restored } = keepLimits(crossed, [kubernetes]);
+		expect(restored).toEqual(["Kubernetes"]);
+		expect(text).toBe(PAGE);
+	});
+
+	test("a Limit an agent took out comes back in the first fence under its heading, else in a new Limits section", () => {
+		const removed = PAGE.replace("\nKubernetes | No, not below 10k concurrent | limit | Cost limit", "");
+		expect(keepLimits(removed, [kubernetes])).toEqual({ text: PAGE, restored: ["Kubernetes"] });
+		const spend: LimitRow = { section: "Budget", key: "Spend", value: "Under €100 a month", state: "limit", why: "" };
+		const { text, restored } = keepLimits(PAGE, [spend]);
+		expect(restored).toEqual(["Spend"]);
+		expect(decisionsInMarkdown(text).at(-1)).toEqual({ section: "Limits", rows: [{ key: "Spend", value: "Under €100 a month", state: "limit", why: "" }] });
+	});
+
+	test("a code fence that only looks like decisions is not touched", () => {
+		const page = "## Scale\n\n````md\n```decisions\nKubernetes | Yes | assumed |\n```\n````\n";
+		const { text } = keepLimits(page, [kubernetes]);
+		expect(text.startsWith(page.trimEnd())).toBe(true);
 	});
 });

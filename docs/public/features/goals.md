@@ -105,6 +105,10 @@ Kubernetes | No, not below 10k concurrent | limit | Cost limit
 ```
 ````
 
+Limits are yours. If the goal agent changes or removes one in goal.md, Yard puts
+it back when the agent's turn ends and says so in the goal's chat, on Ask me and
+on Autopilot alike. To move a Limit, change it in goal.md yourself.
+
 ## Pause and resume
 
 **Pause** stops the stage being built after the step it is on (a step ends

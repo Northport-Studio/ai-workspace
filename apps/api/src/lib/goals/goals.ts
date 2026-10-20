@@ -1,6 +1,6 @@
 import { RequestError } from "@yard/shared";
 import { addDoc, docSlugs, getDoc, pageFragment, readDocs } from "@yard/shared/canvas";
-import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
+import { applyMarkdownToFragment, fragmentToMarkdown, keepLimits, type LimitRow } from "@yard/shared/doc";
 import type { CreateGoalBody, Goal, GoalChange, GoalPlan, GoalStage, GoalWaiting, UpdateGoalBody } from "@yard/shared/contract";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -35,6 +35,8 @@ export const isGoalChat = (row: Pick<ChatRow, "blockId" | "containerId">): boole
  */
 export class Goals {
 	readonly stages: Stages;
+	/** goal.md's Limits as each goal chat's running turn found them (by chat id): what the turn may not change. */
+	readonly #limitsAtStart = new Map<string, LimitRow[]>();
 
 	constructor(
 		private readonly deps: AppDeps,
@@ -478,6 +480,8 @@ export class Goals {
 		const stages = await this.stagesOf(row.id);
 		const repoRows = row.repos.length ? await this.deps.db.select({ id: repo.id, slug: repo.slug }).from(repo).where(inArray(repo.id, row.repos.map((r) => r.repoId))) : [];
 		const doc = await this.docPlace(row);
+		const page = doc ? await this.deps.rooms.read(doc.boardDocId, doc.runnerId, (ydoc) => fragmentToMarkdown(pageFragment(ydoc, doc.docId))).catch(() => null) : null;
+		if (page !== null) this.#limitsAtStart.set(chatRow.id, countDecisions(page).limitRows.map((r) => ({ ...r, state: "limit" as const })));
 		return {
 			id: row.id,
 			slug: row.slug,
@@ -510,11 +514,35 @@ export class Goals {
 		const { db } = this.deps;
 		const [message] = await db.select({ id: chatMessage.id }).from(chatMessage).where(and(eq(chatMessage.chatId, end.chat.id), eq(chatMessage.role, "agent"), sql`${chatMessage.meta}->>'turnId' = ${end.turnId}`)).orderBy(desc(chatMessage.seq)).limit(1);
 		if (message) await db.update(goalChange).set({ chatMessageId: message.id }).where(and(eq(goalChange.goalId, row.id), eq(goalChange.turnId, end.turnId), isNull(goalChange.chatMessageId)));
+		await this.keepLimits(end.chat, row);
 		if (row.state !== "paused" && row.state !== "done") {
 			const state = !end.ok && !end.cancelled ? "error" : end.questions.length ? "waiting" : (await this.pendingApps(row)).length ? "waiting" : "running";
 			await db.update(goal).set({ state }).where(eq(goal.id, row.id));
 		}
 		this.changed(row.workspaceId, row.id);
+	}
+
+	/**
+	 * A Limit is the person's: whatever the turn did to goal.md, the Limits it started with are put back as they were
+	 * (on Ask me and on Autopilot alike), and the chat says which. A Limit the person changes between turns is the new one.
+	 */
+	private async keepLimits(chatRow: ChatRow, row: GoalRow): Promise<void> {
+		const before = this.#limitsAtStart.get(chatRow.id);
+		this.#limitsAtStart.delete(chatRow.id);
+		if (!before?.length) return;
+		const place = await this.docPlace(row);
+		if (!place) return;
+		let restored: string[] = [];
+		await this.deps.rooms.edit(place.boardDocId, place.runnerId, (ydoc) => {
+			const page = pageFragment(ydoc, place.docId);
+			const kept = keepLimits(fragmentToMarkdown(page), before);
+			restored = kept.restored;
+			if (restored.length) applyMarkdownToFragment(page, kept.text, "api");
+		});
+		if (!restored.length) return;
+		console.error(JSON.stringify({ tag: "goal_limit_restored", goalId: row.id, keys: restored }));
+		const names = restored.map((k) => `“${k}”`).join(", ");
+		await this.chats.post(chatRow, { role: "system", text: `The goal agent changed ${restored.length === 1 ? "a Limit" : `${restored.length} Limits`} in goal.md (${names}). Limits are yours, so ${restored.length === 1 ? "it was" : "they were"} put back. Change a Limit in goal.md yourself to move it.` });
 	}
 
 	/** Waits until the runner has written a file of the workspace home (at most `DOC_FILE_WAIT_MS`). */

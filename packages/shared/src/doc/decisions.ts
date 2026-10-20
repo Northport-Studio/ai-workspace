@@ -124,3 +124,76 @@ export function decisionsInMarkdown(markdown: string): { section: string; rows: 
 	}
 	return out;
 }
+
+/** A Limit row as a page had it: the heading it was under, and the row. */
+export interface LimitRow extends DecisionRow {
+	section: string;
+}
+
+const sameKey = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * Puts a page's Limits back as they were: a Limit is the person's, and an agent never changes or removes one. Every
+ * row of `before` is looked up by its key under the same heading; one whose value, state or why changed is written back,
+ * and one that is gone is added again to the first decisions fence under its heading (else under "Limits", else in a
+ * new "## Limits" section at the end). Fences nothing changed in keep their text. `restored` names the keys put back.
+ */
+export function keepLimits(markdown: string, before: readonly LimitRow[]): { text: string; restored: string[] } {
+	if (!before.length) return { text: markdown, restored: [] };
+	const found = new Set<LimitRow>();
+	const changed = new Set<LimitRow>();
+	const out: string[] = [];
+	// Where the closing line of each heading's first decisions fence is in `out`: a missing Limit goes in before it.
+	const firstFence = new Map<string, number>();
+	let section = "";
+	let open: { opening: string; marker: string; decisions: boolean; lines: string[] } | null = null;
+	for (const line of markdown.split("\n")) {
+		if (open) {
+			const close = FENCE.exec(line);
+			if (close && close[1]![0] === open.marker[0] && close[1]!.length >= open.marker.length && !close[2]!.trim()) {
+				const rows = open.decisions ? readDecisions(open.lines.join("\n")) : null;
+				let body = open.lines;
+				if (rows) {
+					let touched = false;
+					const next = rows.map((row) => {
+						const limit = before.find((l) => l.section === section && sameKey(l.key, row.key));
+						if (!limit) return row;
+						found.add(limit);
+						if (row.value === limit.value && row.state === "limit" && row.why === limit.why) return row;
+						changed.add(limit);
+						touched = true;
+						return { key: limit.key, value: limit.value, state: "limit" as const, why: limit.why };
+					});
+					if (touched) body = writeDecisions(next).split("\n").filter(Boolean);
+				}
+				out.push(open.opening, ...body);
+				if (rows && !firstFence.has(section)) firstFence.set(section, out.length);
+				out.push(line);
+				open = null;
+			} else open.lines.push(line);
+			continue;
+		}
+		const fence = FENCE.exec(line);
+		if (fence && !(fence[1]![0] === "`" && fence[2]!.includes("`"))) {
+			open = { opening: line, marker: fence[1]!, decisions: fence[1]![0] === "`" && fence[2]!.trim() === "decisions", lines: [] };
+			continue;
+		}
+		const heading = HEADING.exec(line);
+		if (heading) section = (heading[1] ?? "").trim();
+		out.push(line);
+	}
+	if (open) out.push(open.opening, ...open.lines);
+	const row = (l: LimitRow): DecisionRow => ({ key: l.key, value: l.value, state: "limit", why: l.why });
+	const inserts = new Map<number, DecisionRow[]>();
+	const appended: LimitRow[] = [];
+	for (const limit of before.filter((l) => !found.has(l))) {
+		const at = firstFence.get(limit.section) ?? firstFence.get("Limits");
+		if (at === undefined) appended.push(limit);
+		else inserts.set(at, [...(inserts.get(at) ?? []), row(limit)]);
+	}
+	// From the end, so the positions before stay right.
+	for (const at of [...inserts.keys()].sort((a, b) => b - a)) out.splice(at, 0, ...writeDecisions(inserts.get(at)!).split("\n"));
+	let text = out.join("\n");
+	if (appended.length) text = `${text.replace(/\n*$/, "")}\n\n## Limits\n\n${decisionsFence(appended.map(row))}\n`;
+	return { text, restored: before.filter((l) => changed.has(l) || !found.has(l)).map((l) => l.key) };
+}
