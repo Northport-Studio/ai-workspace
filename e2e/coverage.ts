@@ -552,7 +552,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "a board as docs: its overview, its doc page and the blocks placed in a doc",
 		paths: ["apps/web/src/lib/board/**", "apps/web/src/lib/editor/{page-views.svelte.ts,EmbedView.svelte,CardsView.svelte}", "packages/shared/ui/canvas/DocEmbed.svelte", "packages/shared/src/canvas/docs.ts", "apps/runner/src/doc/{docs-files.ts,migrate-docs.ts}"],
-		run: ["docs", "composer", "doc-chats", "uploads", "prototype-page", "board-files", "work-dock", "doc-page", "canvas-embed"],
+		run: ["docs", "composer", "doc-chats", "uploads", "prototype-page", "board-files", "work-dock", "doc-page", "canvas-embed", "doc-code-picker"],
 	},
 	{ why: "the list view of a tab and the Pinned page", paths: ["packages/shared/ui/canvas/{BoardList,ListRow,ListSection,BoardViewSwitch}.svelte", "packages/shared/src/canvas/board-outline.ts", "apps/web/src/lib/canvas/{list-rows.ts,board-view.svelte.ts}", "apps/web/src/lib/state/pinned-index.svelte.ts", "apps/web/src/routes/(app)/*/w/*/pinned/**"], run: ["sheets", "mobile", "canvas-tools", "frame", "redesign-criteria"] },
 	{
@@ -677,7 +677,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "notes and the block editor",
 		paths: ["apps/web/src/lib/editor/**", "apps/web/src/lib/canvas/blocks/Note.svelte", "apps/web/src/lib/canvas/note-dnd.ts", "packages/shared/ui/canvas/{Note*,Reference*,Highlight*}.svelte", "packages/shared/src/doc/**"],
-		run: ["notes", "canvas-tools", "spec-flow", "canvas"],
+		run: ["notes", "canvas-tools", "spec-flow", "canvas", "doc-code-picker"],
 	},
 	{
 		why: "sheets of the workspace canvas: the tabs, who may open a board, and blocks shown on another",

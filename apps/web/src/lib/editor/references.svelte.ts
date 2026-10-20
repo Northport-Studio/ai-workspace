@@ -35,10 +35,19 @@ export interface ReferenceShown {
 /** Something the picker offers. `id` is unique among the options given together. */
 export interface ReferenceOption extends ReferencePickerItem {
 	ref: Reference;
+	/** Picking it opens the picker on this scope instead of putting anything in: a repository, then a file of it. */
+	next?: ReferenceScope;
 }
 
-/** Which things a picker lists. */
-export type ReferenceScope = "block" | "repo" | "any" | `kind:${string}`;
+/** Which things a picker lists. `code:<repo>` lists a repository's files, `code:<repo>/<path>` the lines of one. */
+export type ReferenceScope = "block" | "repo" | "any" | `kind:${string}` | `code:${string}`;
+
+/** What the picker says while it lists a scope: its name, the search field's hint, and what shows with nothing to list. */
+export interface ReferencePrompt {
+	label: string;
+	placeholder: string;
+	empty: string;
+}
 
 /** What the editor needs from its host to show, open and add references. */
 export interface EditorReferences {
@@ -48,6 +57,10 @@ export interface EditorReferences {
 	open(ref: Reference): void;
 	/** What can be referenced, in the order to offer it. Read reactively while the picker is open. */
 	options(scope: ReferenceScope): ReferenceOption[];
+	/** What matches the search in a scope the host searches itself (a repository's files, a line range); null for the others, which the picker filters by their words. */
+	search?(scope: ReferenceScope, query: string): ReferenceOption[] | null;
+	/** What the picker says for a scope; null keeps its own words. */
+	prompt?(scope: ReferenceScope): ReferencePrompt | null;
 	/** More options are still being fetched. */
 	readonly loading: boolean;
 	/** The picker opened (the host may start fetching what it lists) or closed. */
