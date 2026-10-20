@@ -224,6 +224,8 @@ export const CreateGoalBody = z
 			.optional(),
 		/** The board goal.md is made on; left out: the workspace's first board. */
 		boardId: z.string().max(40).optional(),
+		/** False: no goal block is put on the board's canvas (the caller places one on another canvas). */
+		placeBlock: z.boolean().optional(),
 		/** Context, as a chat message takes it. */
 		blocks: z.array(BlockRef).max(50).optional(),
 		contextDocs: z.array(ChatContextDoc).max(20).optional(),

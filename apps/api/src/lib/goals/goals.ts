@@ -1,5 +1,5 @@
 import { RequestError } from "@yard/shared";
-import { addDoc, docSlugs, getDoc, pageFragment, readDocs } from "@yard/shared/canvas";
+import { addBlock, addDoc, DEFAULT_WIDTH, docSlugs, getDoc, heightOf, pageFragment, placeNew, readBlocks, readDocs, readSettings, type Block } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, keepLimits, type LimitRow } from "@yard/shared/doc";
 import type { CreateGoalBody, Goal, GoalChange, GoalPlan, GoalStage, GoalWaiting, UpdateGoalBody } from "@yard/shared/contract";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -281,7 +281,8 @@ export class Goals {
 
 	/**
 	 * Sets a goal: its row, goal.md (a doc of the board, holding the sentence and one section per area with an empty
-	 * Decisions block), its chat (a block chat whose block is the goal), and the sentence as the chat's first message,
+	 * Decisions block), its block on the board's canvas (unless `placeBlock` is false: the composer places it on the
+	 * canvas it was opened from), its chat (a block chat whose block is the goal), and the sentence as the chat's first message,
 	 * with the context the composer gave. The caller has checked edit rights and that `runnerId` is live.
 	 */
 	async create(ws: WorkspaceRow, runnerId: string, creator: UserRef, body: z.infer<typeof CreateGoalBody>): Promise<Goal> {
@@ -307,6 +308,12 @@ export class Goals {
 		const doc = await rooms.edit(place.docId, runnerId, (ydoc) => {
 			const meta = addDoc(ydoc, { title: `${title}: goal`, by: creator.name, byId: creator.id });
 			applyMarkdownToFragment(pageFragment(ydoc, meta.id), goalPage(statement), "api");
+			// The board shows the goal as itself (status, stages, Open the goal), not only as its doc.
+			if (body.placeBlock !== false) {
+				const w = DEFAULT_WIDTH.goal;
+				const spot = placeNew(readBlocks(ydoc), w, heightOf({ type: "goal", x: 0, y: 0, w } as Block), readSettings(ydoc).layout);
+				addBlock(ydoc, { type: "goal", x: spot.x, y: spot.y, w, goalId: made!.id, title: title.slice(0, 200), by: creator.name.trim().split(/\s+/)[0] || "You", byId: creator.id }, "api");
+			}
 			return { id: meta.id, file: `${place.prefix}docs/${docSlugs(readDocs(ydoc)).get(meta.id)}.md` };
 		});
 		const chatRow = await this.chats.ensureBlock(ws.id, null, made!.id, creator.id, title);
