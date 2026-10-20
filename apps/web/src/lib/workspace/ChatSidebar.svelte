@@ -566,7 +566,7 @@
 	}
 
 	/** The room as the composer says it; the workspace's reads what the account's defaults say (`place`), but not on a project's page, whose words are the project's. */
-	const shownRoom = $derived(room.kind === "workspace" && place && !session.chatScope ? { ...room, reads: { what: place, after: place.startsWith("the whole workspace") ? ". Not a project's or a block's chat." : session.pinned.length ? `: ${session.pinned.length} pinned. Select blocks to add more.` : "." } } : room);
+	const shownRoom = $derived(room.kind === "workspace" && place && !session.chatScope ? { ...room, reads: { what: place, after: place.startsWith("the whole workspace") ? ". Not a project's or a block's chat." : session.pinned.length ? `: ${session.pinned.length} pinned. Select blocks to add more.` : "." } } : room.kind === "project" && place && place !== "this project" ? { ...room, reads: { what: "this project", after: `: ${place}.` } } : room);
 
 	/** What the project of this room holds: its own blocks and repositories, which are not attached as links. */
 	const roomHas = $derived(scopeContainer ? { blocks: new Set(scopeContainer.links), repos: new Set(scopeContainer.repos.map((repo) => repo.repoId)) } : {});

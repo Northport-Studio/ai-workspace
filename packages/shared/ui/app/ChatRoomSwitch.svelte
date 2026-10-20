@@ -24,7 +24,7 @@
 			type="button"
 			role="tab"
 			aria-selected={side === room.id}
-			class={["flex h-[30px] min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[4px] border-none px-2 text-body", side === room.id ? "bg-surface-active font-bold text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg"]}
+			class={["flex h-[30px] min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-control border-none px-2 text-body", side === room.id ? "bg-surface-active font-bold text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg"]}
 			data-chat-room={room.id}
 			onclick={() => side !== room.id && onchange(room.id)}
 		><Icon name={room.icon} size={14} class="flex-none" /><span class="truncate">{room.text}</span></button>

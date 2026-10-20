@@ -28,7 +28,7 @@ beforeAll(async () => {
 	await outsider.post("/v1/orgs", { name: "Elsewhere" });
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "asset-library", name: "Asset library", status: "ready", createdBy: alex.id }).returning();
 	wsId = ws!.id;
-	await db.insert(workspaceMember).values({ workspaceId: wsId, userId: hannah.id, role: "member" });
+	await db.insert(workspaceMember).values({ workspaceId: wsId, userId: hannah.id, role: "editor" });
 
 	const [dev] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Dev", kind: "canvas", createdBy: alex.id }).returning();
 	const [secret] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Secret", kind: "canvas", access: "restricted", createdBy: alex.id }).returning();

@@ -10,6 +10,8 @@
 		ChatList,
 		ChatMessage,
 		ChatRail,
+		ChatRoomSwitch,
+		ChatScopeBand,
 		ChatTabs,
 		CommandPalette,
 		ComposerSuggest,
@@ -18,6 +20,8 @@
 		FilePeek,
 		GithubPeek,
 		GithubPill,
+		Icon,
+		IconButton,
 		type ActivityStep,
 		type BackgroundRow,
 		type BackgroundTestRun,
@@ -56,7 +60,11 @@
 		stoppable?: boolean;
 		withPort?: boolean;
 		query?: string;
+		scope?: string;
+		side?: "workspace" | "place";
 	} = $props();
+	/** The room switch's side once it was pressed. */
+	let roomSide = $state<"workspace" | "place" | null>(null);
 
 	const now = Date.parse("2026-10-05T10:02:00Z");
 	const markdown = `<p>I added bulk select to <a href="#ChatMessage" data-file-link><code>AssetGrid.tsx</code></a> and wired it to <code>BulkActionBar</code>. Two things to check:</p><ul><li><strong>Undo</strong> restores the previous selection.</li><li>Shift-click selects a range; see the <a href="#ChatMessage">spec</a>.</li></ul><pre><code>pnpm test --filter atlas\n✓ 42 passed</code></pre>`;
@@ -265,6 +273,19 @@
 {:else if p.kind === "ChatRail"}
 	<div class="flex h-[300px] self-start overflow-hidden rounded-panel border border-line">
 		<ChatRail tabs={chatRows} selected={tabSelected} onexpand={() => {}} onselect={(id) => (tabSelected = id)} onnew={() => {}} shortcut={p.shortcut} />
+	</div>
+{:else if p.kind === "ChatScopeBand"}
+	{@const scope = (p.scope ?? "workspace") as "workspace" | "project" | "doc" | "prototype" | "canvas" | "goal"}
+	{@const band = { workspace: { name: "useyard.app", subtitle: "The workspace's own chat · everyone in Northport Studio", path: [] }, project: { name: "Fix invite emails", path: ["useyard.app", "Work", "Fix invite emails"] }, doc: { name: "Pricing notes", path: ["useyard.app", "Docs", "Pricing notes"] }, prototype: { name: "Onboarding flow", path: ["useyard.app", "Dev canvas", "Onboarding flow"] }, canvas: { name: "Dev", path: ["useyard.app", "Canvases", "Dev"] }, goal: { name: "Launch the team plan", path: ["useyard.app", "Goals", "Launch the team plan"] } }[scope]}
+	<div class="w-[380px] self-start overflow-hidden rounded-panel border border-line">
+		<ChatScopeBand kind={scope} name={band.name} subtitle={"subtitle" in band ? band.subtitle : undefined} path={band.path.map((label) => ({ label }))} onback={scope === "prototype" ? () => {} : undefined}>
+			{#snippet actions()}<IconButton label="More chat actions" onclick={() => {}}><Icon name="dots" size={20} /></IconButton><IconButton label="Collapse the chat" onclick={() => {}}><Icon name="panel-right" size={16} /></IconButton>{/snippet}
+		</ChatScopeBand>
+	</div>
+{:else if p.kind === "ChatRoomSwitch"}
+	{@const scope = (p.scope ?? "project") as "project" | "doc" | "canvas"}
+	<div class="w-[380px] self-start overflow-hidden rounded-panel border border-line bg-surface pb-2">
+		<ChatRoomSwitch kind={scope} label={{ project: "This project", doc: "This doc", canvas: "Dev canvas" }[scope]} side={roomSide ?? p.side ?? "place"} onchange={(side) => (roomSide = side)} />
 	</div>
 {:else if p.kind === "BackgroundWorkList"}
 	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-panel bg-surface p-[14px]">
