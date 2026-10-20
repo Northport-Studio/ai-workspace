@@ -58,12 +58,12 @@ export interface CanvasHost {
 	 */
 	readonly sheets?: readonly CanvasSheet[];
 	/**
-	 * The document of the workspace's library (`ws:<workspaceId>`) when this canvas gathers into it: notes, files and
-	 * links added here are made there, in the workspace, and the canvas shows each as a link (a `mirror` block), so
-	 * nothing added belongs to the canvas alone. Set for a canvas the whole workspace may open; null or absent for a
-	 * restricted one (its items would otherwise reach everyone), a project's canvas and the docs' own document.
+	 * The document of the workspace's library (`ws:<workspaceId>`) when the canvas `docId` gathers into it: notes,
+	 * files and links added there are made in the workspace, and the canvas shows each as a link (a `mirror` block), so
+	 * nothing added belongs to the canvas alone. For a canvas the whole workspace may open; null for a restricted one
+	 * (its items would otherwise reach everyone) and the docs' own document. Absent on a project's canvas.
 	 */
-	readonly gathersInto?: string | null;
+	gathersInto?(docId: string): string | null;
 	/** Mirrors turned off on this sheet are drawn, faded ("Show hidden" in the toolbar). */
 	readonly showHidden?: boolean;
 	/** "Show hidden" was toggled. Absent: the toggle is not offered. */

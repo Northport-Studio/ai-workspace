@@ -38,6 +38,19 @@ afterAll(() => e2e?.stop());
 
 describe("a canvas gathers", () => {
 	test(
+		"a canvas is a page of its own: Canvases › its name and how many items it holds, no tabs beside the docs",
+		journey("gather-head", () => [alex], async () => {
+			const head = alex.locator(`[data-canvas-head='${first}']`);
+			await head.waitFor(T);
+			expect((await head.locator("[data-canvas-name]").innerText()).trim()).toBe("Moodboard");
+			expect(await head.locator("[data-canvas-head-up]").getAttribute("href")).toEndWith("/canvases");
+			expect(await alex.locator("[data-board-dock], [data-sheet-tabs]").count()).toBe(0);
+			await until("it holds nothing yet", () => head.locator("[data-canvas-count]").innerText(), (text) => text.trim() === "0 items");
+		}),
+		60_000,
+	);
+
+	test(
 		"a note written on it is the workspace's, linked here: no “From …” tag, written in the side pane",
 		journey("gather-note", () => [alex], async () => {
 			await addOnCanvas(tools(), "Note");
@@ -62,6 +75,7 @@ describe("a canvas gathers", () => {
 			await alex.locator("[data-canvas-upload]").setInputFiles({ name: "hero-shot.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") });
 			await until("it is linked here", () => links().count(), (n) => n === 2);
 			await until("its picture arrives", () => links().locator("img").count(), (n) => n >= 1, 30_000);
+			await until("the head counts both", () => alex.locator("[data-canvas-count]").innerText(), (text) => text.trim() === "2 items");
 			await keepShot(alex, "canvas-gather");
 
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/uploads`, { waitUntil: "domcontentloaded" });
@@ -75,7 +89,15 @@ describe("a canvas gathers", () => {
 	test(
 		"deleting the canvas leaves its items; another canvas links them with “From the workspace”",
 		journey("gather-existing", () => [alex], async () => {
-			await e2e.api("alex", `/v1/sheets/${first}`, { method: "DELETE" });
+			// Deleted from its head's menu: the Canvases page is where it lands.
+			await openCanvasAt(first);
+			await alex.locator("[data-canvas-menu-button]").click();
+			await alex.locator("[data-canvas-command='delete']").click();
+			const sure = alex.getByRole("dialog");
+			await until("it says the items stay", () => sure.innerText(), (text) => text.includes("stays there"));
+			await sure.getByRole("button", { name: "Delete canvas" }).click();
+			await alex.waitForURL(/\/canvases$/, T);
+			await until("the canvas is gone", () => e2e.api<{ sheets: Sheet[] }>("alex", `/v1/workspaces/${ws()}/sheets`).then((r) => r.sheets.some((sheet) => sheet.id === first)), (there) => !there);
 			const second = await newCanvas("Launch");
 			await openCanvasAt(second);
 			await tools().locator("[data-tool='add']").click();
@@ -98,5 +120,23 @@ describe("a canvas gathers", () => {
 			await until("still offered", () => alex.locator("[data-gather-dialog] [data-reference-option='Launch plan']").count(), (n) => n === 1);
 		}),
 		120_000,
+	);
+
+	test(
+		"on a phone the canvas's name and menu are a row over the tools",
+		journey("gather-phone", () => [alex], async () => {
+			const id = await newCanvas("Field notes");
+			const phone = await e2e.open("alex", `/:org/w/:workspace?sheet=${id}`, { width: 390, height: 844 }, { touch: true, docs: true });
+			try {
+				const row = phone.locator(`[data-canvas-head-row] [data-canvas-head='${id}']`);
+				await row.waitFor(T);
+				expect((await row.locator("[data-canvas-name]").innerText()).trim()).toBe("Field notes");
+				expect(await phone.locator("[data-board-tabs-row], [data-sheet-tabs]").count()).toBe(0);
+				await keepShot(phone, "canvas-gather-phone");
+			} finally {
+				await phone.context().close();
+			}
+		}),
+		60_000,
 	);
 });

@@ -10,6 +10,7 @@
 	import { activityText } from "@yard/shared/chat";
 	import { InvestigationBar } from "@yard/shared/ui";
 	import CanvasTabs from "#lib/canvas/CanvasTabs.svelte";
+	import CanvasHead from "#lib/canvas/CanvasHead.svelte";
 	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
 	import { investigationHref, investigationOf } from "#lib/workspace/investigations.ts";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
@@ -109,6 +110,11 @@
 		}
 	});
 	const canvasTab = $derived(session.sheet?.kind === "investigation" || session.sheet?.kind === "canvas" || canvasFallback);
+	/**
+	 * A canvas is an item of the workspace, opened as a page of its own with its head (`CanvasHead`): no tabs beside the
+	 * docs. The strip of tabs is kept only for the docs' old canvas (`?canvas=1`), which goes with it.
+	 */
+	const standalone = $derived(!canvasFallback && session.sheetId !== null);
 	let libraryScreen = $state.raw<LibraryParts | null>(null);
 	$effect(() => {
 		const state = canvas;
@@ -359,7 +365,10 @@
 	<DocShell {session} library={libraryScreen.library} page={libraryScreen.page} chats={libraryScreen.chats} />
 {:else}
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={barWidth} data-view="canvas" data-investigation={investigation?.state} data-board-view={view} data-sheet={session.sheetId ?? "first"}>
-	{#if viewport.phone}
+	{#if viewport.phone && standalone}
+		<!-- A phone's tool row has no room for the canvas's name: it is a row of its own over it. -->
+		<div class="flex h-11 flex-none items-stretch border-b border-line bg-bg px-2" data-canvas-head-row><CanvasHead {session} {base} compact /></div>
+	{:else if viewport.phone}
 		<!-- A phone's tool row has no room for the tabs: they are a row of their own over it, and scroll sideways. -->
 		<div class="flex h-11 flex-none items-stretch overflow-x-auto border-b border-line bg-bg px-2" data-board-tabs-row><h1 class="sr-only">{tab ? tabName(tab) : "Canvas"}</h1><CanvasTabs {session} onCanvas {base} /></div>
 	{/if}
@@ -398,6 +407,8 @@
 					<!-- A phone has no room for the name beside the tools: the switch alone, as icons. -->
 					{#if viewport.phone}
 						<BoardViewSwitch {view} compact onchange={setView} />
+					{:else if standalone}
+						<CanvasHead {session} {base} />
 					{:else}
 						<!-- The tabs are on the strip along the bottom: the row keeps the tools, the view switch and zoom. -->
 						<h1 class="sr-only" data-board-heading>{tab ? tabName(tab) : "Canvas"}</h1>
@@ -411,7 +422,7 @@
 						{#if state.sync === "connecting"}
 							<p class="m-0 text-body text-fg-muted" role="status" data-board-list-state="loading">Loading this tab.</p>
 						{:else if sections.length === 0}
-							<EmptyState title="Nothing on this tab yet" size="page"><span data-board-list-state="empty">Add a note, a repository or a link from the bar above. Blocks show here in sections, and on the canvas where you place them.</span></EmptyState>
+							<EmptyState title={standalone ? "Nothing on this canvas yet" : "Nothing on this tab yet"} size="page"><span data-board-list-state="empty">{standalone ? "Add a note, an upload or a link with +, or what the workspace already has. Items show here in sections, and on the canvas where you place them." : "Add a note, a repository or a link from the bar above. Blocks show here in sections, and on the canvas where you place them."}</span></EmptyState>
 						{:else}
 							<BoardList label="Blocks on this tab" {sections} selected={state.selection} {folded} onselect={(ids) => state.select(ids)} onfold={fold} onopen={(id) => state.activate(id)} />
 						{/if}
@@ -420,7 +431,7 @@
 			{/if}
 		{/key}
 	</div>
-	{#if !viewport.phone}
+	{#if !viewport.phone && !standalone}
 		<!-- The board's tabs on a strip of their own along the bottom (40px), as sheets; they scroll sideways when they do not fit. A docked chat column is beside the page; a floating panel's width is kept free at the right. -->
 		<div class="relative flex h-10 flex-none items-stretch border-t border-line bg-bg" data-board-dock>
 			<div class="flex min-w-0 flex-1 items-stretch overflow-x-auto" data-dock-boards><CanvasTabs {session} onCanvas {base} dock /></div>

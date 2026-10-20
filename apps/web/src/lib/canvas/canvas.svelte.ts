@@ -507,7 +507,7 @@ export class CanvasState {
 				const own = host.docId;
 				const wanted = new Set(this.#allBlocks.flatMap((block) => (block.type === "mirror" && block.source.doc !== own ? [block.source.doc] : [])));
 				// The library this canvas gathers into is followed from the start: what is added here is made there.
-				const library = host.gathersInto;
+				const library = host.gathersInto?.(host.docId) ?? null;
 				if (library && library !== own) wanted.add(library);
 				void host.sheets;
 				untrack(() => this.mirrors.follow(wanted));
@@ -2342,6 +2342,11 @@ export class CanvasState {
 
 	// ── Gathering into the workspace ───────────────────────────────────────
 
+	/** The library this canvas's document gathers into (`host.gathersInto`), or null. */
+	get #gathersInto(): string | null {
+		return this.host.gathersInto?.(this.host.docId) ?? null;
+	}
+
 	/** What this canvas makes in the workspace's library: no undo here tracks it, so Undo takes back only the link. */
 	readonly #libraryOrigin = { canvas: "gather" };
 
@@ -2351,13 +2356,13 @@ export class CanvasState {
 	 * workspace's and placed in the doc.
 	 */
 	get gathers(): boolean {
-		const library = this.host.gathersInto;
+		const library = this.#gathersInto;
 		return !!library && library !== this.host.docId;
 	}
 
 	/** The library, in sync, while this canvas may change things; null otherwise (blocks are then made on the canvas itself). */
 	get #library(): { docId: string; doc: Y.Doc } | null {
-		const docId = this.host.gathersInto;
+		const docId = this.#gathersInto;
 		if (!docId || !this.gathers || this.readOnly) return null;
 		const synced = this.mirrors.synced(docId);
 		return synced ? { docId, doc: synced.doc } : null;
@@ -2372,7 +2377,7 @@ export class CanvasState {
 
 	/** A mirror here that links an item of the workspace's library: the canvas shows it as its own, without "From …". */
 	isLinkedItem(block: Block): boolean {
-		return block.type === "mirror" && !!this.host.gathersInto && block.source.doc === this.host.gathersInto;
+		return block.type === "mirror" && !!this.#gathersInto && block.source.doc === this.#gathersInto;
 	}
 
 	/**
@@ -2409,7 +2414,7 @@ export class CanvasState {
 
 	/** Links items the workspace already has (blocks of its library) here, side by side from `at` or a free place. One undo step. */
 	linkItems(blockIds: string[], at?: Point): string[] {
-		const docId = this.host.gathersInto;
+		const docId = this.#gathersInto;
 		const library = this.#library;
 		if (!docId || !library || this.readOnly) {
 			if (this.readOnly) this.refused();
@@ -2442,20 +2447,20 @@ export class CanvasState {
 
 	/** The library's blocks, for "From the workspace": what can be linked here. Empty while it loads or when this canvas does not gather. */
 	get libraryBlocks(): Block[] {
-		const docId = this.host.gathersInto;
+		const docId = this.#gathersInto;
 		const synced = docId && this.gathers ? this.mirrors.synced(docId) : null;
 		return synced ? readBlocks(synced.doc) : [];
 	}
 
 	/** The workspace's library has arrived, so "From the workspace" lists all of it. */
 	get libraryReady(): boolean {
-		const docId = this.host.gathersInto;
+		const docId = this.#gathersInto;
 		return !!docId && !!this.mirrors.synced(docId);
 	}
 
 	/** The title of a library block, a note's from its text. */
 	libraryTitle(block: Block): string {
-		const docId = this.host.gathersInto;
+		const docId = this.#gathersInto;
 		const synced = docId ? this.mirrors.synced(docId) : null;
 		if (block.type !== "note" || !synced) return blockTitle(block);
 		try {

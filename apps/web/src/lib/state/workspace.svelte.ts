@@ -1,6 +1,6 @@
 import type { ChatPlace } from "@yard/shared/contract";
 import type { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
-import { blockTitle, docIds, isContextual, noteFilePath, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
+import { blockTitle, docIds, isContextual, noteFilePath, parseDocId, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
 import { ReportReader } from "#lib/container/report-reader.svelte.ts";
 import type { AgentAccountsState } from "./agent-accounts.svelte.ts";
 import { buildConflictPrompt } from "@yard/shared/chat";
@@ -1251,10 +1251,13 @@ export class WorkspaceSession {
 			return container ? undefined : (session.sheets?.items ?? []).map((sheet) => ({ id: sheet.id, name: tabName(sheet), docId: sheet.docId, canEdit: sheet.role !== "viewer" }));
 		},
 		// A canvas open to the whole workspace keeps what is added to it in the workspace's library, and links it.
-		get gathersInto() {
-			const sheet = container ? undefined : session.sheet;
-			return sheet?.id && sheet.kind === "canvas" && sheet.access !== "restricted" ? docIds.workspace(session.#id) : null;
-		},
+		gathersInto: container
+			? undefined
+			: (docId: string) => {
+					const id = parseDocId(docId)?.sheet;
+					const sheet = id ? session.sheets?.byId(id) : undefined;
+					return sheet?.kind === "canvas" && sheet.access !== "restricted" ? docIds.workspace(session.#id) : null;
+				},
 		get showHidden() {
 			return !container && session.showHidden;
 		},

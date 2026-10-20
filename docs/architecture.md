@@ -245,9 +245,18 @@ the stage after its next progress step; resuming starts its project again. Agent
 `agent_usage` over the goal's chat and its stages' chats. Every change is told as `goals.changed`.
 
 A **canvas** is a `canvas_sheet` of kind `canvas`: its own Yjs
-document, listed under Canvases in the sidebar and as a tab in `CanvasTabs`. It reaches a chat whole as `contextCanvases: [{ sheetId }]`, expanded
+document, listed under Canvases in the sidebar and opened as a page of its own
+(`CanvasHead`; the tab strip `CanvasTabs` is left only for the docs' old
+canvas, `?canvas=1`). A canvas the whole workspace may open **gathers**: a
+note, upload or link added to it is made in the workspace's own document (the
+library, so uploads are in Uploads) and the canvas holds a `mirror` of it
+(`host.gathersInto`, `#gather` in `apps/web/src/lib/canvas/canvas.svelte.ts`);
+"From the workspace" mirrors library items that exist. Removing a mirror or
+deleting the canvas leaves the item. A restricted canvas keeps its blocks
+itself. It reaches a chat whole as `contextCanvases: [{ sheetId }]`, expanded
 by `canvasContext` in `lib/chat/context.ts` (notes as text, images as files,
-archived blocks left out); `contextBlocks` into a canvas is refused.
+mirrors as their sources as far as the sender may open them, archived blocks
+left out); `contextBlocks` into a canvas is refused.
 
 **What a model may read of a stat.** Each column of an insight source has an
 access, `ai` or `people` (`insight_source.table_structure`; columns that
