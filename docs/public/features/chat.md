@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, with your own chats
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-19
+updated: 2026-10-20
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -579,6 +579,11 @@ composer:
 - What you type in the terminal shows in the chat as your message, marked
   **Typed in the terminal**, and the agent's answer streams in with its
   tool steps, plan and subagents.
+- With Claude Code, the reply streams in line by line as the agent writes
+  it in the terminal. While it is being written it can look plainer than
+  the final message (it is read from the terminal); once each part of the
+  reply is finished, it shows exactly as the agent wrote it, formatting
+  included. With Codex, the reply arrives one finished part at a time.
 - **Stop** interrupts the agent (as Esc does in the CLI). The session goes on.
 - Closing the terminal's tab only puts it away: the session keeps running.
   **Show terminal** brings it back, redrawn for your window, after a reload

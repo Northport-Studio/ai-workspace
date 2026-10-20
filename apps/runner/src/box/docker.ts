@@ -106,6 +106,12 @@ export const dataDirNotOnHost = (runDir: string, dataDir: string) =>
 /** What Docker reports as a box's memory limit (`HostConfig.Memory`): bytes, 0 for none. */
 export const memoryBytes = (spec: Pick<BoxSpec, "limits">) => (spec.limits.memory ? Number.parseInt(spec.limits.memory, 10) * 1024 * 1024 : 0);
 
+/**
+ * Processes and threads a box may run at once: a guard against a fork bomb, not a budget. Chromium alone runs about
+ * 1,100 threads for one browser test file, so 2048 crashed a box's browsers as soon as two ran side by side.
+ */
+export const BOX_PIDS_LIMIT = 8192;
+
 /** `owner` is the data directory's instance id (`data-dir-owner.ts`), so runners sharing one Docker host never take each other's boxes. */
 export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?: string): string[] {
 	const windows = isWindowsPath(spec.home);
@@ -122,7 +128,7 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?:
 		"--security-opt",
 		"no-new-privileges",
 		"--pids-limit",
-		String(spec.limits.pids ?? 2048),
+		String(spec.limits.pids ?? BOX_PIDS_LIMIT),
 		"--label",
 		`yard.box=${spec.id}`,
 		"--label",
@@ -262,12 +268,13 @@ export class DockerDriver implements BoxDriver {
 		// The workspace is mounted at `~/workspace` inside that home: made here for the same reason, or Docker creates the
 		// mount point as root and a move of this workspace to another runner cannot unpack it there.
 		ensureDir(spec.home, `${USER_HOME_DIR}/workspace`, { uid: spec.uid, gid: spec.gid, chown: process.getuid?.() === 0 });
-		const state = await this.exec0(["docker", "inspect", "-f", '{{.State.Running}}|{{index .Config.Labels "yard.layout"}}|{{index .Config.Labels "yard.shape"}}|{{.Image}}|{{index .Config.Labels "yard.runner"}}|{{.HostConfig.Memory}}|{{.Id}}|{{index .Config.Labels "yard.box-context"}}', containerName(spec.id)]);
+		const state = await this.exec0(["docker", "inspect", "-f", '{{.State.Running}}|{{index .Config.Labels "yard.layout"}}|{{index .Config.Labels "yard.shape"}}|{{.Image}}|{{index .Config.Labels "yard.runner"}}|{{.HostConfig.Memory}}|{{.Id}}|{{index .Config.Labels "yard.box-context"}}|{{.HostConfig.PidsLimit}}', containerName(spec.id)]);
 		if (state.code === 0) {
-			const [running, layout, shape, image, owner, memory, container, context] = state.stdout.trim().split("|");
+			const [running, layout, shape, image, owner, memory, container, context, pids] = state.stdout.trim().split("|");
 			// Another runner on this Docker host has a box by this name: it is that runner's, with that runner's files mounted.
 			if (this.foreign(owner)) throw new RpcError("box_owned_elsewhere", "Another runner on this machine has a box for this workspace. Two runners must not serve the same workspace.");
 			if (layout === BOX_LAYOUT) {
+				await this.raisePids(spec, pids);
 				// A running box keeps what it was started with until it stops; changed limits and a rebuilt image apply from its
 				// next start. Its tools do not wait for that: agents are told to use the commands this runner knows.
 				if (running === "true") return this.syncTools(spec, container ?? "", context ?? "");
@@ -319,6 +326,21 @@ export class DockerDriver implements BoxDriver {
 		} catch (err) {
 			log.warn("box_tools_update_failed", { box: spec.id, error: err instanceof Error ? err.message : String(err) });
 		}
+	}
+
+	/**
+	 * Raises the task limit of a box made with a lower one (2048 before boxes got `BOX_PIDS_LIMIT`) to what the box is
+	 * made with now. `docker update` changes it in place, running or stopped, so the box keeps its processes and is not
+	 * replaced. Never lowered: a box already running more tasks would fail to fork. Never fatal.
+	 */
+	private async raisePids(spec: BoxSpec, current: string | undefined): Promise<void> {
+		const has = Number.parseInt(current ?? "", 10);
+		const wanted = spec.limits.pids ?? BOX_PIDS_LIMIT;
+		// Unknown (an older Docker), or no limit at all (0 or -1): nothing to raise.
+		if (!Number.isFinite(has) || has <= 0 || has >= wanted) return;
+		const res = await this.exec0(["docker", "update", "--pids-limit", String(wanted), containerName(spec.id)]);
+		if (res.code === 0) log.info("box_pids_raised", { box: spec.id, from: has, to: wanted });
+		else log.warn("box_pids_raise_failed", { box: spec.id, from: has, to: wanted, error: res.stderr.trim() });
 	}
 
 	/** Creates the workspace's box network (`boxNetwork`) unless it is there. */

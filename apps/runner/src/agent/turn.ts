@@ -6,7 +6,7 @@ import type { BoxDriver, BoxMemory, BoxSpec } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
 import { log } from "../log.ts";
 import { type AgentAdapter, newParseState, type TurnRequest } from "./adapter.ts";
-import { listTurnProcesses, roots, stopProcesses, toBackground } from "./background.ts";
+import { listTurnProcesses, roots, stopProcesses, toBackground, yardRunWork } from "./background.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { AgentSetup, type AgentSessionParams } from "./setup.ts";
 import type { ReturnResult } from "./returns.ts";
@@ -246,7 +246,7 @@ export class TurnRunner {
 	 * writes a user message into the running turn and answers with a
 	 * `steered` event.
 	 */
-	run(prepare: (emit: (event: AgentEvent) => void) => Promise<TurnBox>, params: AgentTurnParams, send: (event: AgentEvent) => void): { cancel(): void; startNow(): void; stopTask(id: string): void; sendMessage(id: string, text: string): void } {
+	run(prepare: (emit: (event: AgentEvent) => void) => Promise<TurnBox>, params: AgentTurnParams, send: (event: AgentEvent) => void): { cancel(keepRuns?: boolean): void; startNow(): void; stopTask(id: string): void; sendMessage(id: string, text: string): void } {
 		let stopOne: ((id: string) => void) | null = null;
 		/** Writes a user message into the running CLI; false when it cannot take one (not started, input closed, not interactive). */
 		let inject: ((text: string) => boolean) | null = null;
@@ -281,6 +281,8 @@ export class TurnRunner {
 		const secret = params.github?.token;
 		const emit = (event: AgentEvent) => send(secret && event.type !== "credentials" ? (JSON.parse(JSON.stringify(event).split(secret).join("[redacted]")) as AgentEvent) : event);
 		let cancelled = false;
+		/** Cancelled because it was cut off, not stopped by a person: its `yard run` checks keep running. */
+		let keepRuns = false;
 		let kill: (() => void) | null = null;
 		let finished = false;
 		const done = (code: number, background: BackgroundProcess[] = []) => {
@@ -291,9 +293,10 @@ export class TurnRunner {
 		let waiting: Waiting | null = null;
 		const handle: SessionHandle = {
 			emit,
-			cancel: () => {
+			cancel: (keep = false) => {
 				if (finished || cancelled) return;
 				cancelled = true;
+				keepRuns = keep;
 				if (waiting) {
 					// Still queued: it never held a slot, so just drop it.
 					this.remove(waiting);
@@ -357,11 +360,13 @@ export class TurnRunner {
 				// turn (on any runner) starts from them.
 				await setup.finish();
 
-				// What the session left running. A cancelled one leaves nothing behind: those are stopped instead.
+				// What the session left running. A cancelled one leaves nothing behind: those are stopped instead, except the
+				// checks of one that was cut off, which the turn carrying it on finds still running.
 				let background: BackgroundProcess[] = [];
 				try {
 					const left = await listTurnProcesses(this.deps.driver, spec, params.turnId);
-					if (cancelled) await stopProcesses(this.deps.driver, spec, left.map((p) => p.pid), this.deps.stopGraceMs);
+					const kept = new Set(keepRuns ? yardRunWork(left, params.turnId).map((p) => p.pid) : []);
+					if (cancelled) await stopProcesses(this.deps.driver, spec, left.filter((p) => !kept.has(p.pid)).map((p) => p.pid), this.deps.stopGraceMs);
 					else background = roots(left).map(toBackground);
 				} catch (err) {
 					log.warn("turn_leftovers_failed", { turn: params.turnId, error: String(err) });
@@ -649,7 +654,8 @@ export interface SessionContext {
 /** A session started with `runSession`. */
 export interface SessionHandle {
 	emit(event: AgentEvent): void;
-	cancel(): void;
+	/** `keepRuns`: the session was cut off rather than stopped, so the checks it started through `yard run` go on. */
+	cancel(keepRuns?: boolean): void;
 	startNow(): void;
 	finished(): boolean;
 	cancelled(): boolean;

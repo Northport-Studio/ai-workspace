@@ -499,6 +499,27 @@ describe("background work", () => {
 		expect(final.find((p) => p.command.includes("41.5"))).toMatchObject({ state: "stopped", stoppedBy: "Alex Kim" });
 		expect(final.find((p) => p.command.includes("41.6"))).toMatchObject({ state: "stopped", stoppedBy: "Yard" });
 	}, 60_000);
+
+	test("a turn carrying on from one that was cut off leaves its `yard run` checks running, and stops the rest", async () => {
+		// A stand-in for the box's `yard run`: the command line is what matters (`withoutYardRun`), and it waits for its command.
+		const dir = mkdtempSync(join(tmpdir(), "yard-run-"));
+		writeFileSync(join(dir, "yard.ts"), 'const dash = process.argv.indexOf("--");\nawait Bun.spawn(process.argv.slice(dash + 1), { stdio: ["ignore", "ignore", "ignore"] }).exited;\n');
+		const cut = turn({ turnId: "tbg_cut", prompt: `@@bg bun ${join(dir, "yard.ts")} run -- sleep 43.5\n@@bg sleep 43.6\n@@sleep 20000` });
+		await until(() => running("43.5") && running("43.6"), 10_000, "the check and the other process");
+		// The link drops; the API carries the turn on with a new one.
+		cut.drop();
+		const next = turn({ prompt: "@@say Carrying on.", supersedes: "tbg_cut" });
+		// The cut-off turn's stream is gone, so its end is not seen here: the new one starts once it has ended.
+		await ended(next);
+		expect(running("43.6")).toBe(false);
+		expect(running("43.5")).toBe(true);
+
+		// A turn that does not carry it on finds it a leftover like any other.
+		const fresh = turn({ prompt: "@@say Fresh start." });
+		await ended(fresh);
+		expect((fresh.chunks.find((e) => e.type === "cleanup") as Extract<AgentEvent, { type: "cleanup" }>).stopped.map((p) => p.command)).toEqual([expect.stringContaining("yard.ts run -- sleep 43.5")]);
+		await until(() => !running("43.5"), 10_000, "the check stopped");
+	}, 60_000);
 });
 
 describe("load gate", () => {

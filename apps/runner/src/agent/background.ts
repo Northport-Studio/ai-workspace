@@ -75,6 +75,15 @@ export function roots(processes: TaggedProcess[]): TaggedProcess[] {
 /** A tagged process as the API and the chat see it. A command run through `yard run` reads as the command itself. */
 export const toBackground = (p: TaggedProcess): BackgroundProcess => ({ id: `${p.turn}:${p.pid}`, pid: p.pid, command: withoutYardRun(p.args) || p.args, startedAt: new Date(p.startedAt).toISOString(), state: "running" });
 
+/**
+ * The checks a turn started through `yard run` (`docker/box/yard.ts`), with everything below them: work meant to outlive
+ * the turn when it is cut off rather than stopped by a person (`TurnRunner.runSession`, `Runner.stopLeftovers`).
+ */
+export function yardRunWork(processes: TaggedProcess[], turnId: string): TaggedProcess[] {
+	const own = processes.filter((p) => p.turn === turnId);
+	return withDescendants(own, own.filter((p) => withoutYardRun(p.args) !== p.args).map((p) => p.pid));
+}
+
 /** These processes and every tagged process below them. */
 function withDescendants(all: TaggedProcess[], pids: number[]): TaggedProcess[] {
 	const chosen = new Set(pids);

@@ -190,7 +190,13 @@
 			finishing = null;
 			await containers.refresh(container.id);
 		} catch (err) {
-			failure = { text: `Could not abort: ${(err as Error).message ?? "the request failed"}`, code: (err as { code?: string }).code ?? null };
+			const code = (err as { code?: string }).code ?? null;
+			if (code === "nothing_to_abort") {
+				// What the page showed was old: the merge was finished meanwhile. Read again, so the banner goes.
+				session.toast(`No ${operationName(repo.operation)} is in progress in ${repo.slug} any more`);
+				finishing = null;
+				await containers.refresh(container.id);
+			} else failure = { text: `Could not abort: ${(err as Error).message ?? "the request failed"}`, code };
 		} finally {
 			gitBusy = null;
 		}

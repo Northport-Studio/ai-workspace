@@ -1,5 +1,6 @@
 import { type AgentEvent, type AgentLimitWindow, type AgentTodo, type SubagentFields, type SubagentStatus, TOOL_TEXT_MAX } from "@yard/shared/contract";
 import { type AgentAdapter, describeTool, type ParseState, safeJson, toolInput, toolOutput, usageLimitOf } from "../adapter.ts";
+import type { ScreenBlock, ScreenRow } from "../screen.ts";
 
 /** The tools that hand work to a subagent (`Task` in older versions). */
 const SUBAGENT_TOOLS = new Set(["Agent", "Task"]);
@@ -249,6 +250,58 @@ function transcriptEvents(line: string, state: ParseState): AgentEvent[] {
 	return [];
 }
 
+/** A rule of the input box. */
+const RULE = /^─{20,}$/;
+/** The colours of a text block's `●` (white in the dark theme, black in the light one); a tool's is gray, green or red. */
+const TEXT_MARK = new Set([-1, 0, 7, 15, 16, 231]);
+/** A row indented this far is not the reply's: the effort hint under it, right-aligned. */
+const FAR = 20;
+
+/**
+ * The reply Claude Code's TUI is writing (`__fixtures__/claude-tui-*.jsonl`, the real CLI's output recorded against a
+ * stand-in API). It runs fullscreen: the conversation, then the input box between two rules. Under the latest prompt
+ * (`❯ …`), a text block starts with a white `●` and goes on in rows indented by two; a tool row has a gray `●`
+ * (blinking, so at times it is not there) with `⎿` rows under it; the spinner and the effort hint come after. The
+ * block being written is the last thing with a `●`, when that is text. A reply taller than the screen scrolls up under
+ * the input box: with no `●` and no prompt left in view, the visible rows go on from the block's start.
+ */
+export function claudeScreenReply(screen: ScreenRow[]): ScreenBlock | null {
+	let bottom = -1;
+	for (let y = screen.length - 2; y > 0 && bottom < 0; y--) if (RULE.test(screen[y]!.text) && screen[y + 1]!.text.startsWith("❯")) bottom = y;
+	if (bottom < 0) return null;
+	let top = 0;
+	for (let y = bottom - 1; y >= 0 && !top; y--) if (screen[y]!.text.startsWith("❯ ")) top = y + 1;
+	let start = -1;
+	for (let y = bottom - 1; y >= top && start < 0; y--) {
+		const row = screen[y]!;
+		if (row.text !== "●" && !row.text.startsWith("● ")) continue;
+		if (!TEXT_MARK.has(row.lead)) return null;
+		start = y;
+	}
+	if (start < 0 && top > 0) return null;
+	const rows: string[] = [];
+	for (let y = Math.max(start, 0); y < bottom; y++) {
+		const text = screen[y]!.text;
+		if (y === start) {
+			rows.push(text.slice(2));
+			continue;
+		}
+		if (!text.trim()) {
+			rows.push("");
+			continue;
+		}
+		// A tool's result, under its row (whose `●` blinked off): neither is the reply's.
+		if (text.trimStart().startsWith("⎿")) {
+			rows.pop();
+			break;
+		}
+		if (!text.startsWith("  ") || text.length - text.trimStart().length >= FAR) break;
+		rows.push(text.slice(2));
+	}
+	while (rows.length && !rows.at(-1)!.trim()) rows.pop();
+	return { rows, head: start >= 0 };
+}
+
 /**
  * The settings that answer Claude Code's first-run screens (`__fixtures__/interactive-first-run.txt`): the theme and
  * the bypass-permissions warning in `settings.json`, onboarding and the folder's trust in `.claude.json`. Merged into
@@ -433,6 +486,8 @@ export const claude: AgentAdapter = {
 	transcriptFiles: { glob: "projects/*/*.jsonl", id: /^([0-9a-f-]{36})\.jsonl$/i },
 
 	transcript: transcriptEvents,
+
+	screenReply: claudeScreenReply,
 
 	// `--resume` with an id it has no transcript for (`__fixtures__/claude-resume-missing.*`).
 	sessionMissing: (text) => /No conversation found with session ID/i.test(text),

@@ -573,12 +573,12 @@
 		const rest: WorkRef[] = [];
 		const blocks: ContextRef[] = [];
 		for (const ref of refs) {
-			if (scopeContainer && canAddContext && ref.kind === "block") blocks.push({ id: ref.id, sheetId: ref.sheetId ?? session.sheetId ?? null, type: (ref.blockType ?? "note") as ContextRef["type"], title: ref.label });
+			if (scopeContainer && canAddContext && (ref.kind === "block" || ref.kind === "prototype")) blocks.push({ id: ref.id, sheetId: ref.sheetId ?? session.sheetId ?? null, type: (ref.kind === "prototype" ? "prototype" : (ref.blockType ?? "note")) as ContextRef["type"], title: ref.label });
 			else if (scopeContainer && canAddContext && ref.kind === "repo" && !ref.path && !ref.ref) {
 				const repo = addableRepos.find((have) => have.repoId === (ref.repoId ?? ref.id));
 				if (repo) void attachRepo(repo.repoId, repo.fullName, "readonly");
 				else session.toast("That repository is already in this project.");
-			} else rest.push(ref.kind === "block" && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref);
+			} else rest.push((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref);
 		}
 		if (blocks.length) void linkBlocks(blocks);
 		const refused = dropIntoChat(current, rest);
