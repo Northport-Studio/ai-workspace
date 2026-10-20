@@ -82,6 +82,23 @@ describe("goals", () => {
 		expect((await goal()).stages[1]!.criteria.find((c) => c.text === "Threads beside a channel")?.addedAt).toBeTruthy();
 	}, 120_000);
 
+	test("on autopilot the first turn asks nothing, and a wake of the goal driver is an iteration its agent reads with yard goal iteration", async () => {
+		const auto = await alex.json<Goal>(`/v1/workspaces/${wsId}/goals`, { json: { statement: "Build a status page for our three services.", autonomy: "autopilot" } });
+		const autoGoal = () => alex.json<Goal>(`/v1/goals/${auto.id}`);
+		await until(async () => (await autoGoal()).stages.length === 2, 60_000, "the plan");
+		await until(async () => (await alex.json<Chat>(`/v1/chats/${auto.chatId}`)).status !== "running", 60_000, "the first turn to end");
+		const after = await autoGoal();
+		expect(after.openQuestion).toBeNull();
+		expect(after.iteration).toMatchObject({ index: 1, reason: "first", outcome: "progress" });
+		// No repository pinned: the driver wakes the agent to ask for one.
+		await stack.api.deps.chats.goals.driver.advance(auto.id);
+		await until(async () => (await autoGoal()).iterations.some((i) => i.index === 2 && !i.running), 60_000, "the woken turn");
+		const chat = await alex.json<Chat>(`/v1/chats/${auto.chatId}`);
+		expect(chat.messages.some((m) => m.role === "system" && m.text === "Goal driver · iteration 2: Ask which repository it builds in")).toBe(true);
+		expect(chat.messages.filter((m) => m.role === "agent").at(-1)!.text).toBe("Carried the goal on. Iteration 2 · continue · running: Ask which repository it builds in");
+		await alex.json(`/v1/goals/${auto.id}/close`, { json: {} });
+	}, 120_000);
+
 	test("pausing and resuming keep the goal", async () => {
 		expect((await alex.json<Goal>(`/v1/goals/${made.id}/pause`, { json: {} })).state).toBe("paused");
 		expect((await alex.json<Goal>(`/v1/goals/${made.id}/resume`, { json: {} })).state).toBe("running");

@@ -1,4 +1,5 @@
 import { canEditWorkspace, RequestError, type WorkspaceRole } from "@yard/shared";
+import type { GoalIteration } from "@yard/shared/contract";
 import type { BoxCliOp } from "@yard/shared/protocol";
 import { and, eq } from "drizzle-orm";
 import { goal, repo, workspaceRepo } from "../../db/schema/index.ts";
@@ -6,6 +7,9 @@ import type { AppDeps } from "../../deps.ts";
 import type { GoalRow } from "./goals.ts";
 
 type GoalOp = Extract<BoxCliOp, { op: `goal.${string}` }>;
+
+/** An iteration as `yard goal` prints it. */
+const iterationLine = (i: GoalIteration) => ({ index: i.index, reason: i.reason, detail: i.detail, running: i.running, outcome: i.outcome, summary: i.summary });
 
 export const isGoalOp = (request: BoxCliOp): request is GoalOp => request.op.startsWith("goal.");
 
@@ -50,7 +54,13 @@ export async function goalBoxOp(deps: AppDeps, caller: { workspaceId: string; ro
 				design: { round: g.designRound, kept: !!g.designKeptAt },
 				decisions: g.decisions ? { total: g.decisions.total, decided: g.decisions.decided, open: g.decisions.open, limits: g.decisions.limitRows.map((l) => `${l.key}: ${l.value}`) } : null,
 				stages: g.stages.map((s) => ({ index: s.index, title: s.title, state: s.state, criteria: s.criteria.map((c) => c.text), project: s.containerSlug, branch: s.branch, tag: s.tag })),
+				waitingFor: g.waitingFor,
+				iterations: g.iterations.slice(0, 5).map(iterationLine),
 			};
+		}
+		case "goal.iteration": {
+			const g = await goals.get(row.id);
+			return { iteration: g.iteration ? iterationLine(g.iteration) : null, waitingFor: g.waitingFor, stalls: g.stalls };
 		}
 		case "goal.phase":
 			await goals.set(row.id, { phase: request.phase });

@@ -117,6 +117,10 @@ describe("the goal driver", () => {
 	test("an Autopilot goal goes from its first turn to stage 1 started, with nobody writing in its chat", async () => {
 		auto = await setGoal({ autonomy: "autopilot" });
 		expect((await iterations(auto.id)).map((i) => [i.index, i.reason, i.endedAt])).toEqual([[1, "first", null]]);
+		expect(turns.at(-1)!.prompt).toContain("This is iteration 1 of the goal. This is the goal's first turn.");
+		expect(turns.at(-1)!.prompt).toContain("then decide what they leave open yourself (as `assumed`, with your reason)");
+		expect(turns.at(-1)!.prompt).toContain("Yard's goal driver carries the goal on between turns.");
+		expect(turns.at(-1)!.prompt).not.toContain("follow it with `yard project list`");
 		// The first turn: the agent decides what the sentence leaves open and writes the plan.
 		write(auto.docId!, `> ${STATEMENT}\n\n## Scale\n\n\`\`\`decisions\nUsers | About 40 | you |\nHosting | One VPS | assumed | Cheapest that fits\n\`\`\`\n`);
 		await t.deps.chats.goals.setPlan(await t.deps.chats.goals.row(auto.id), { stages: [{ title: "Foundation", criteria: ["Sign in by link"] }, { title: "Text chat", criteria: ["Channels and messages"] }] });
@@ -158,6 +162,7 @@ describe("the goal driver", () => {
 		expect(done!.state).toBe("done");
 		await until(() => turns.length > before, "the agent woken");
 		expect(turns.at(-1)!.prompt).toContain("A stage was merged");
+		expect(turns.at(-1)!.prompt).toMatch(/This is iteration \d+ of the goal\. Yard's goal driver woke you: Stage 1 \(Foundation\) was merged/);
 		const messages = await db.select().from(chatMessage).where(eq(chatMessage.chatId, auto.chatId!)).orderBy(desc(chatMessage.seq));
 		const line = messages.find((m) => m.role === "system" && m.text.startsWith("Goal driver"));
 		expect(line!.text).toMatch(/^Goal driver · iteration \d+: Stage 1 \(Foundation\) was merged$/);

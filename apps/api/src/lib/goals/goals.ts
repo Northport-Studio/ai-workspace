@@ -646,6 +646,7 @@ export class Goals {
 			stages: stages.map((s) => `${s.index}. ${s.title}: ${s.state}${s.containerSlug ? `, project ${s.containerSlug}` : ""}${s.tag ? `, tag ${s.tag}` : ""} (${s.criteriaDone} of ${s.criteria.length} criteria)`),
 			design: { round: row.designRound, kept: !!row.designKeptAt },
 			followUp: chatRow.nextSeq > 2,
+			iteration: await this.openIteration(row.id).then((it) => (it ? { index: it.index, reason: it.reason, detail: it.detail } : null)),
 		};
 	}
 

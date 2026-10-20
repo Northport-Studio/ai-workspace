@@ -42,6 +42,8 @@ export interface PromptGoal {
 	design: { round: number; kept: boolean };
 	/** A later message in the goal's chat. */
 	followUp: boolean;
+	/** The iteration this turn is: its number, and why it started (the goal driver's reason, or the person writing). */
+	iteration?: { index: number; reason: string; detail: string | null } | null;
 }
 
 /** The investigation a turn belongs to: its tab, the question it was started with, and the repositories put on the tab to read. */
@@ -1152,6 +1154,18 @@ Then answer in the chat in two or three sentences: the answer, and what is in th
 ${QUESTIONS}`;
 }
 
+/** What a turn of the goal's agent is to do now: its first turn, a wake of the goal driver, or the person's message. */
+function goalNow(input: PromptGoal): string {
+	const it = input.iteration;
+	const at = it ? `This is iteration ${it.index} of the goal. ` : "";
+	if (!input.followUp)
+		return input.autonomy === "autopilot"
+			? `${at}This is the goal's first turn. Read the context below and goal.md, fill in what the sentence and the context already decide (as \`you\`), then decide what they leave open yourself (as \`assumed\`, with your reason), except Limits and what is always asked: ask the first of those, if any. Then move on: the design (\`yard goal phase design\`) when the goal has a UI, else the plan.`
+			: `${at}This is the goal's first turn. Read the context below and goal.md, fill in what the sentence and the context already decide (as \`you\`), add open rows for what they leave open, and ask the first question of the interview.`;
+	if (it && it.reason !== "answered" && it.reason !== "note") return `${at}Yard's goal driver woke you${it.detail ? `: ${it.detail}` : ""}. Do what its message below asks, and take the goal one step further.`;
+	return `${at}Answer the message below in the goal's terms: a decision to write down, a note that changes the plan, a question about where it stands, or what comes next in the current phase.`;
+}
+
 /** The goal's agent: what the goal is, where it stands, and how it gets from a sentence to the goal being met. */
 export function goalSection(input: PromptGoal): string {
 	const dir = `goals/${input.slug}`;
@@ -1162,7 +1176,7 @@ export function goalSection(input: PromptGoal): string {
 	const autonomy =
 		input.autonomy === "ask"
 			? "Autonomy: **Ask me**. Every open decision waits for the person: ask, one question per turn, and write their answer down. Start a stage only after they said so."
-			: "Autonomy: **Autopilot**. Decide open questions yourself, with the option you would recommend, and write each one down as `assumed` with your reason in its Why column; say in one line what you decided. Start the next stage when the one before is done.";
+			: "Autonomy: **Autopilot**. Decide open questions yourself, with the option you would recommend, and write each one down as `assumed` with your reason in its Why column; say in one line what you decided. Yard starts the next stage when the one before is merged.";
 	const paused = input.paused
 		? "\n\n**The goal is paused.** Answer in the chat and write what the person says into goal.md or the plan, but start nothing: no stage, no project, no app change. Yard carries the stage on when someone resumes it."
 		: "";
@@ -1214,9 +1228,15 @@ Kubernetes | No, not below 10k concurrent | limit | Cost limit
    - Write the rules it designs by in \`${dir}/design/rules.md\`, one \`- \` line each, with its source in brackets; mark the ones against AI slop with \`(slop)\` (no purple gradients, glass panels, emoji in headings, hero sections inside the app, cards around everything) and the accessibility ones with \`(a11y)\` (WCAG 2.2 AA contrast, keyboard, visible focus).
    - Draft the design system in \`${dir}/design/system.json\`: \`{ "name": "hearth-ui", "draft": 1, "colors": [{ "name": "accent", "value": "#ff8a3d" }], "type": { "body": "Messages read at 15px, 1.45 line height", "ui": "Inter for the UI", "code": "JetBrains Mono for code" }, "components": ["Join voice", "Mute"] }\`.
    - Build preview screens with that system as a prototype in \`${dir}/design/\` (pages under \`round-<n>/\`, pictures in \`round-<n>/shots/\`, the manifest \`${dir}/design/prototype.json\`, as described under Prototypes), then run \`yard goal design <n>\` for the round. People comment on the screens and press Refine; make the next round from their comments.
-   - “Keep this design” is the person's: build UI only from a design they kept. On autopilot, a round with no comments for a day counts as kept; say so.
-3. **Build in stages.** Write the plan as \`${dir}/plan.json\` and send it with \`yard goal plan ${dir}/plan.json\`: \`{ "summary": "…", "stages": [{ "title": "Foundation", "criteria": ["Someone invited by link can sign in and post within a minute", "…"] }] }\`. Each stage ends on something that runs; its criteria are verifiable. Then \`yard goal stage start <n>\` makes the stage's project (listed under Work) and its agent builds it; follow it with \`yard project list\` and \`yard chat message project:<slug>\`, and never do a stage's work yourself. When its pull request is merged Yard tags the commit \`stage-<n>\`; \`yard goal stage done <n>\` records it when you know it is merged. After each stage, and when something changes how it goes, write a short update: \`yard goal update --health on-track|at-risk|off-track --text "<two sentences>"\`.
+   - “Keep this design” is the person's: build UI only from a design they kept. On autopilot, Yard keeps a round nobody commented on for a day and wakes you to go on.
+3. **Build in stages.** Write the plan as \`${dir}/plan.json\` and send it with \`yard goal plan ${dir}/plan.json\`: \`{ "summary": "…", "stages": [{ "title": "Foundation", "criteria": ["Someone invited by link can sign in and post within a minute", "…"] }] }\`. Each stage ends on something that runs; its criteria are verifiable. Then \`yard goal stage start <n>\` makes the stage's project (listed under Work) and its agent builds it; on autopilot Yard starts it for you. Never do a stage's work yourself: to steer it, write to its project with \`yard chat message project:<slug>\`. Yard follows the project: when it is done with every criterion ticked, Yard queues it for merge (or waits for the person's Merge), tags the merged commit \`stage-<n>\`, and wakes you. After each stage, and when something changes how it goes, write a short update: \`yard goal update --health on-track|at-risk|off-track --text "<two sentences>"\`.
 4. **Goal met.** When every criterion of every stage is met, \`yard goal phase met\` and say so.
+
+## Iterations
+
+Yard's goal driver carries the goal on between turns. It wakes you with a message that says why: carry on, the design was kept, a stage was merged or is stuck, app changes were settled, the goal was resumed, or every stage is done and the goal must be checked. You do not need to wait for anything yourself, or to keep a turn going: end it, and Yard wakes you when there is something to do.
+
+Every turn ends with the goal one step further (a decision written in goal.md, the phase moved, a plan sent, a stage started, a design round drawn) or with exactly one question. A turn that changes none of goal.md, the plan, the phase or the stages is a stall: after three in a row the goal stops until the person presses Try again. When the goal is truly blocked, ask the one question that unblocks it.
 
 ## Notes from the chat change the plan
 
@@ -1228,7 +1248,7 @@ As the stack grows, propose the apps each stage needs (a service, a database, a 
 
 # What to do now
 
-${input.followUp ? "Answer the message below in the goal's terms: a decision to write down, a note that changes the plan, a question about where it stands, or what comes next in the current phase." : "This is the goal's first turn. Read the context below and goal.md, fill in what the sentence and the context already decide (as `you`), add open rows for what they leave open, and ask the first question of the interview."} Keep the reply short: what you did, then the question (if any). Do not repeat goal.md in the chat.
+${goalNow(input)} Keep the reply short: what you did, then the question (if any). Do not repeat goal.md in the chat.
 
 ${QUESTIONS}`;
 }
