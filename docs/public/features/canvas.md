@@ -275,9 +275,12 @@ message can still be sent.
 
 Write what you want, then pick what it starts:
 
-- **Ask** answers in a chat: on a doc, in its chat column (the chat shown
-  when it is on the open doc, else a new one); anywhere else, in your
-  workspace chat. With something in the context it can go without words.
+- **Ask** answers in a new chat of your own, so the question does not land
+  in the middle of the conversation you have open: on a doc, a new tab of
+  its chat column; anywhere else, a new tab of the workspace chat. A chat
+  with nothing in it yet is used rather than another one made. To go on in
+  a chat, write in that chat. With something in the context it can go
+  without words.
 - **Work** starts a project with what is in the context. There is nothing
   to pick about where it goes: it is the workspace's. **Create a spec
   first** decides how it starts: off, the agent starts on the code right away

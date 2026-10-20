@@ -1068,8 +1068,9 @@ export class WorkspaceSession {
 	}
 
 	/**
-	 * "Ask in chat" from the request bar: this person's own chat opens with the blocks as its context. Typed text is sent
-	 * at once (with the files); without any, the composer takes the focus. Resolves to whether the chat took it.
+	 * "Ask in chat" from the request bar: a chat of this person's own with nothing in it yet (`fresh`) opens with the
+	 * blocks as its context, so the question does not land in the middle of the conversation on screen. Typed text is
+	 * sent at once (with the files); without any, the composer takes the focus. Resolves to whether the chat took it.
 	 */
 	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = [], excludedPins: string[] = []): Promise<boolean> {
 		this.layout.setRightOpen(true);
@@ -1079,7 +1080,7 @@ export class WorkspaceSession {
 		const inProject = !!this.chatScope;
 		const tabs = inProject ? this.chats.tabs(null) : this.chatTabs;
 		if (!tabs.loaded) await tabs.load();
-		const chatId = inProject ? await tabs.fresh() : tabs.mineId;
+		const chatId = await tabs.fresh();
 		if (!chatId) return false;
 		tabs.select(chatId);
 		if (inProject) await goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
