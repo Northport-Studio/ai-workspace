@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { effectiveLimits } from "@yard/shared";
-import { BOX_LAYOUT, boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath, boxBridge } from "./docker.ts";
+import { BOX_LAYOUT, BOX_PIDS_LIMIT, boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath, boxBridge } from "./docker.ts";
 import { buildSidecarArgs, DockerSidecars, hasSysbox, sidecarName, sidecarPaths, workspaceNetwork } from "./docker-sidecar.ts";
 import { BoxManager, limitsEnv, lxcfsAvailable } from "./manager.ts";
 import { BOX_TOOLS_MARKER, boxContextHash } from "./context.ts";
@@ -539,14 +539,14 @@ describe("a data directory the Docker host cannot see", () => {
 
 describe("a box whose image is older than the runner gets the runner's tools", () => {
 	/** `ensure` on a Docker that has the box (or not), its image labelled `context`; `marker` is what tools copied in earlier say. */
-	async function ensure(box: { exists?: boolean; running?: boolean; context: string; marker?: string }, times = 1) {
+	async function ensure(box: { exists?: boolean; running?: boolean; context: string; marker?: string; pids?: string }, times = 1) {
 		const dir = mkdtempSync(join(tmpdir(), "yard-tools-"));
 		const calls: string[][] = [];
 		const copied: Record<string, string> = {};
 		const exec = async (argv: string[]) => {
 			calls.push(argv);
 			const verb = argv[1];
-			if (verb === "inspect" && argv[3]!.includes("State.Running")) return box.exists === false ? { code: 1, stdout: "", stderr: "No such object" } : { code: 0, stdout: `${box.running ?? true}|${BOX_LAYOUT}|${boxShape(spec)}|sha256:img|owner|0|ctr1|${box.context}\n`, stderr: "" };
+			if (verb === "inspect" && argv[3]!.includes("State.Running")) return box.exists === false ? { code: 1, stdout: "", stderr: "No such object" } : { code: 0, stdout: `${box.running ?? true}|${BOX_LAYOUT}|${boxShape(spec)}|sha256:img|owner|0|ctr1|${box.context}|${box.pids ?? "8192"}\n`, stderr: "" };
 			if (verb === "inspect") return { code: 0, stdout: `ctr2|${box.context}\n`, stderr: "" };
 			if (verb === "image") return { code: 0, stdout: "sha256:img\n", stderr: "" };
 			if (verb === "exec") return box.marker === undefined ? { code: 1, stdout: "", stderr: "cat: no such file" } : { code: 0, stdout: `${box.marker}\n`, stderr: "" };
@@ -581,6 +581,23 @@ describe("a box whose image is older than the runner gets the runner's tools", (
 		const current = await boxContextHash();
 		expect((await ensure({ context: current })).calls.some((c) => c[1] === "cp" || c[1] === "exec")).toBe(false);
 		expect((await ensure({ context: "0000000000000000", marker: current })).copies).toEqual([]);
+	});
+
+	test("a box made with the old task limit gets the new one in place, running or stopped, and is not replaced", async () => {
+		const current = await boxContextHash();
+		for (const running of [true, false]) {
+			const res = await ensure({ running, context: current, pids: "2048" });
+			expect(res.calls.filter((c) => c[1] === "update")).toEqual([["docker", "update", "--pids-limit", String(BOX_PIDS_LIMIT), "yard-ws-ws_1"]]);
+			expect(res.calls.some((c) => c[1] === "rm" || c[1] === "run")).toBe(false);
+		}
+		// Raised before a stopped box starts, so what runs in it has the new limit from the first fork.
+		const stopped = (await ensure({ running: false, context: current, pids: "2048" })).calls.map((c) => c[1]);
+		expect(stopped.indexOf("update")).toBeLessThan(stopped.indexOf("start"));
+	});
+
+	test("a task limit that is already high enough, unlimited or unknown is left as it is", async () => {
+		const current = await boxContextHash();
+		for (const pids of ["8192", "16384", "0", "-1", "<nil>"]) expect((await ensure({ context: current, pids })).calls.some((c) => c[1] === "update")).toBe(false);
 	});
 
 	test("a new box made from an image that was not rebuilt (a registry or GPU image, a failed build) gets them too", async () => {
