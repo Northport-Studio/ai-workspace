@@ -13027,6 +13027,9 @@
 					"live": {
 						"$ref": "#/components/schemas/ChatLive"
 					},
+					"terminalPending": {
+						"type": "boolean"
+					},
 					"background": {
 						"type": "array",
 						"items": {
@@ -15731,7 +15734,13 @@
 				"type": "object",
 				"properties": {
 					"terminalId": {
-						"type": "string"
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"pending": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -57909,7 +57918,7 @@
 				"tags": [
 					"chat"
 				],
-				"summary": "Open the chat's agent as its own CLI (Claude Code, Codex) in a terminal session that carries the chat's conversation on: its owner types in it, other editors watch, and the chat follows it. Answers the live session's terminal if there is one. Only the chat's owner; 409 `turn_running` while a turn runs.",
+				"summary": "Open the chat's agent as its own CLI (Claude Code, Codex) in a terminal session that carries the chat's conversation on: its owner types in it, other editors watch, and the chat follows it. Answers the live session's terminal if there is one. Only the chat's owner. While a headless turn runs nothing is stopped: the answer is `pending` with a null `terminalId`, and the session opens once the turn is over (`Chat.terminalPending`; `DELETE` takes the request back).",
 				"parameters": [
 					{
 						"schema": {
@@ -58007,7 +58016,7 @@
 				"tags": [
 					"chat"
 				],
-				"summary": "End the chat's terminal session: the agent's CLI is hung up on, and the next message carries the conversation on",
+				"summary": "End the chat's terminal session: the agent's CLI is hung up on, and the next message carries the conversation on. One asked for while a turn runs (`pending`) no longer opens.",
 				"parameters": [
 					{
 						"schema": {

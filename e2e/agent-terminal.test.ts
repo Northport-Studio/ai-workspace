@@ -143,20 +143,25 @@ describe("the chat's agent in a terminal", () => {
 	);
 
 	test(
-		"opening it while a turn runs asks to stop the turn first, then opens it",
-		journey("agent-terminal-stop", pages, async () => {
+		"opening it while a turn runs lets the turn finish, then opens the terminal on the same conversation",
+		journey("agent-terminal-after-turn", pages, async () => {
 			alex ??= await openWorkspace("alex");
-			await send(alex, "@@say Working.\n@@sleep 20000\n@@say Too late.");
+			await send(alex, "@@say Working.\n@@sleep 5000\n@@say Done working.");
 			await status(alex, "running");
+			// Nothing is stopped: the chat says the terminal opens when the turn is done.
 			await alex.locator(`${SIDEBAR} [data-chat-open-terminal] button`).click();
-			const ask = alex.getByRole("dialog", { name: "The agent is working" });
-			await ask.waitFor(T);
-			await ask.getByRole("button", { name: "Stop and open" }).click();
+			await alex.waitForSelector(`${SIDEBAR} [data-chat-terminal-pending]`, T);
+			expect(await alex.getByRole("dialog", { name: "The agent is working" }).count()).toBe(0);
+			await keepShot(alex, "agent-terminal-pending");
+			// The turn's reply reaches the chat once, then the terminal opens on its own, resuming that conversation.
 			await status(alex, "terminal");
 			await alex.waitForSelector(`${AGENT_TAB} [role='tab'][aria-selected='true']`, T);
+			await alex.waitForSelector(`${SIDEBAR} [data-chat-terminal-pending]`, { state: "detached", ...T });
+			await until("the CLI's prompt", () => terminalText(alex!), (t) => t.includes("fake-agent (session"));
+			const chat = await chatOf("alex");
+			expect(chat.messages.filter((m) => m.role === "agent" && m.text.includes("Done working."))).toHaveLength(1);
 			await alex.locator(`${SIDEBAR} [data-chat-terminal-end] button`).click();
 			await status(alex, "idle");
-			expect((await chatOf("alex")).messages.some((m) => m.role === "agent" && m.text.includes("Too late."))).toBe(false);
 		}),
 		90_000,
 	);

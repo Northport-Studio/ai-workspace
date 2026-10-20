@@ -4,7 +4,7 @@ import { driverLine, GOAL_DRIVER_MARK } from "../goals/model.ts";
 import { compareVersions, effectiveLimits, memoryKillText, newId, RequestError, smallBox } from "@yard/shared";
 import { blockTitle, keepsDocs, DEFAULT_FILING_RULES, docIds, docSlugs, folderCounts, getBlock, prototypePrefsText, readBlocks, readDocs, readSettings, resolveSpecFiles, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
-import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatSummary, type ChatUsage, type ChatContextCanvas, type ChatContextDoc, type ChatFromChat, type ChatPlace, type ChatScopeKind, type ChatFiledAction, type PrototypePrefs, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
+import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatTerminal, type ChatSummary, type ChatUsage, type ChatContextCanvas, type ChatContextDoc, type ChatFromChat, type ChatPlace, type ChatScopeKind, type ChatFiledAction, type PrototypePrefs, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTerminalParams, AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
 import type * as Y from "yjs";
@@ -419,6 +419,12 @@ export class ChatEngine {
 	/** Turns stopped while their runner was away: the runner is told to stop them too when it is back. */
 	private readonly orphans = new Map<string, LiveTurn>();
 	private readonly starting = new Set<string>();
+	/**
+	 * "Open in terminal" asked while a headless turn runs: the turn goes on to its end (its reply is posted), then the
+	 * terminal session opens on the owner's account, resuming the CLI session the turn wrote, before the queue goes on.
+	 * Kept in memory: an API restart forgets it, and the person opens the terminal again.
+	 */
+	private readonly terminalAfter = new Map<string, { owner: UserRow; agent: ResolvedAgent; size: { cols: number; rows: number } }>();
 	/** The workspace of each chat in `starting`. */
 	private readonly startingWs = new Map<string, string>();
 	/** The container of each chat in `starting`. */
@@ -728,6 +734,7 @@ export class ChatEngine {
 		await db.delete(chatQueue).where(eq(chatQueue.chatId, row.id));
 		// Its terminal session, waiting for a message that will not come, ends with it.
 		if (this.live.get(row.id)?.terminal) await this.endTerminal(row);
+		this.terminalAfter.delete(row.id);
 		await db.update(chat).set({ closedAt: new Date() }).where(eq(chat.id, row.id));
 		this.publish(row, "chat.closed", { chatId: row.id, containerId: row.containerId });
 		if (row.blockId) for (const hook of this.blockChatChanged) hook({ ...row, closedAt: new Date() });
@@ -1091,7 +1098,7 @@ export class ChatEngine {
 		const fresh = (await this.byId(row.id)) ?? row;
 		const turn = this.live.get(row.id);
 		const { owner, forkedFrom, blockId, sheetId, blockTitle, docId, scope, scopeId } = await this.summary(fresh);
-		return { id: fresh.id, workspaceId: fresh.workspaceId, containerId: fresh.containerId, owner, forkedFrom, blockId, sheetId, blockTitle, docId, scope, scopeId, status: fresh.status, ...(await this.messages(row.id)), queue: await this.queue(row.id), live: turn ? this.toLive(turn) : null, background: fresh.background.map(shownBackground) };
+		return { id: fresh.id, workspaceId: fresh.workspaceId, containerId: fresh.containerId, owner, forkedFrom, blockId, sheetId, blockTitle, docId, scope, scopeId, status: fresh.status, terminalPending: this.terminalAfter.has(row.id), ...(await this.messages(row.id)), queue: await this.queue(row.id), live: turn ? this.toLive(turn) : null, background: fresh.background.map(shownBackground) };
 	}
 
 	/** Appends a message and tells everyone watching. */
@@ -1185,12 +1192,17 @@ export class ChatEngine {
 		return message;
 	}
 
+	/** The chat's status, and whether a terminal session opens once its turn is over (`terminalPending`). */
+	private publishStatus(row: ChatRow, status: ChatStatus): void {
+		this.publish(row, "chat.status", { chatId: row.id, containerId: row.containerId, ...(row.blockId ? { blockId: row.blockId } : {}), status, ...(status === "running" ? { mode: this.live.get(row.id)?.mode ?? null } : {}), ...(this.terminalAfter.has(row.id) ? { terminalPending: true } : {}) });
+	}
+
 	private async setStatus(row: ChatRow, status: ChatStatus): Promise<void> {
 		await this.deps.db
 			.update(chat)
 			.set({ status, turnId: status === "running" || status === "background" || status === "terminal" ? (this.live.get(row.id)?.turnId ?? null) : null })
 			.where(eq(chat.id, row.id));
-		this.publish(row, "chat.status", { chatId: row.id, containerId: row.containerId, ...(row.blockId ? { blockId: row.blockId } : {}), status, ...(status === "running" ? { mode: this.live.get(row.id)?.mode ?? null } : {}) });
+		this.publishStatus(row, status);
 		for (const hook of this.statusChanged) await hook(row, status).catch((err) => console.error(JSON.stringify({ tag: "chat_status_hook_failed", error: String(err) })));
 	}
 
@@ -1318,13 +1330,13 @@ export class ChatEngine {
 	 * Opens the chat's agent as its own interactive CLI in a terminal session, on its owner's account, resuming the
 	 * chat's CLI session: the owner types in it, others may watch, and the chat follows what the CLI records. The
 	 * session is the chat's running turn while it lives (status `terminal`). Answers the terminal to attach to; the live
-	 * one when there is one. A headless turn running (or about to) is `turn_running`.
+	 * one when there is one. While a headless turn runs (or is about to) nothing is stopped: the session opens once the
+	 * turn is over (`terminalAfter`), and the answer is `pending` with no terminal yet.
 	 */
-	async openTerminal(row: ChatRow, owner: UserRow, choice: AgentChoice, size: { cols: number; rows: number }): Promise<{ terminalId: string }> {
+	async openTerminal(row: ChatRow, owner: UserRow, choice: AgentChoice, size: { cols: number; rows: number }): Promise<ChatTerminal> {
 		const { db, links, agents } = this.deps;
 		const live = this.live.get(row.id);
 		if (live?.terminal && !live.finished) return { terminalId: live.terminal.recordId };
-		if (live || this.starting.has(row.id)) throw new RequestError(409, "turn_running", "The agent is working on a turn. Stop it to open the terminal.");
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
 		if (!ws?.runnerId || ws.status !== "ready" || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline.");
@@ -1335,6 +1347,13 @@ export class ChatEngine {
 		// The agent the chat carries on: the one its CLI session is of, unless another is asked for.
 		const agent = await agents.resolve(owner.id, { provider: choice.provider ?? (row.cliSession?.provider as AgentChoice["provider"]), model: choice.model, effort: choice.effort }, await agents.defaultsFor(ws, ctr));
 		if (!TERMINAL_AGENTS.has(agent.provider)) throw new RequestError(409, "agent_unsupported", "Only Claude Code and Codex run in a terminal. Pick one of them for this chat.");
+		// The turn carries on to its end, and the terminal takes the conversation from there (`drain`).
+		if (this.live.has(row.id) || this.starting.has(row.id)) {
+			this.terminalAfter.set(row.id, { owner, agent, size });
+			const fresh = await this.byId(row.id);
+			if (fresh) this.publishStatus(fresh, fresh.status);
+			return { terminalId: null, pending: true };
+		}
 		this.starting.add(row.id);
 		try {
 			const turn = await this.startSession(row, owner, agent, ws, ctr, size);
@@ -1354,6 +1373,8 @@ export class ChatEngine {
 		const version = links.version(runnerId);
 		const turn = this.newTurn(row, owner.id, "chat", null);
 		const ptyId = `agent-${row.id}`;
+		// The session that opens is the one asked for after the turn: it is not opened again.
+		this.terminalAfter.delete(row.id);
 		// Started for a turn: busy with its prompt from the start, so nothing reads it as waiting in between.
 		turn.terminal = { recordId: newId("trm"), ptyId, busy };
 		try {
@@ -1437,6 +1458,12 @@ export class ChatEngine {
 
 	/** Ends the chat's terminal session: the CLI is hung up on. A session the API lost track of (the runner never came back) just ends here. */
 	async endTerminal(row: ChatRow): Promise<boolean> {
+		// Asked for after the running turn and not open yet: it no longer opens, and the turn goes on.
+		if (this.terminalAfter.delete(row.id)) {
+			const fresh = await this.byId(row.id);
+			if (fresh) this.publishStatus(fresh, fresh.status);
+			return true;
+		}
 		const turn = this.live.get(row.id);
 		if (turn?.terminal && !turn.finished) {
 			turn.cancelled = true;
@@ -1740,6 +1767,8 @@ export class ChatEngine {
 		if (this.starting.has(chatId) || (session && (!this.takesTurns(session) || session.terminal.busy))) return;
 		this.starting.add(chatId);
 		this.startingIn.set(chatId, null);
+		/** The terminal was asked for after this drain looked: it opens on the next one, unless a turn now runs. */
+		let looked = false;
 		try {
 			const { db, links } = this.deps;
 			const row = await this.byId(chatId);
@@ -1751,6 +1780,10 @@ export class ChatEngine {
 			// Messages wait for an offline runner rather than failing: `resume` runs them when it is back.
 			const [ws] = await db.select({ runnerId: workspace.runnerId, status: workspace.status }).from(workspace).where(eq(workspace.id, row.workspaceId));
 			if (!ws?.runnerId || ws.status !== "ready" || !links.isOnline(ws.runnerId)) return;
+			// The turn is over and the terminal was asked for while it ran: it opens first, and takes the queue from there.
+			const after = this.terminalAfter.get(chatId);
+			looked = !after;
+			if (after && !session) return void (await this.openAfterTurn(row, after));
 			const [item] = await db.select().from(chatQueue).where(eq(chatQueue.chatId, chatId)).orderBy(asc(chatQueue.createdAt), asc(chatQueue.id)).limit(1);
 			// Waiting for its account's usage to come back: nothing after it runs either, in order.
 			if (!item || item.heldBy) return;
@@ -1766,7 +1799,34 @@ export class ChatEngine {
 			this.starting.delete(chatId);
 			this.startingIn.delete(chatId);
 			this.startingWs.delete(chatId);
+			if (looked && this.terminalAfter.has(chatId) && !this.live.has(chatId)) setTimeout(() => void this.drain(chatId), 0);
 		}
+	}
+
+	/**
+	 * Opens the terminal session asked for while the chat's last turn ran, resuming the CLI session that turn wrote. When
+	 * it cannot open (the project closed, the account signed out) the chat says why, and the queue goes on headless.
+	 */
+	private async openAfterTurn(row: ChatRow, after: { owner: UserRow; agent: ResolvedAgent; size: { cols: number; rows: number } }): Promise<void> {
+		const { db } = this.deps;
+		try {
+			const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
+			const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
+			if (row.closedAt) throw new RequestError(409, "chat_closed", "This chat was closed.");
+			if (row.containerId && (!ctr || ctr.deletedAt)) throw new RequestError(404, "container_not_found", "This project no longer exists.");
+			if (ctr?.closedAt) throw new RequestError(409, "container_closed", "This project is closed. Reopen it to keep working.");
+			if (!ws) throw new RequestError(404, "workspace_not_found", "The workspace no longer exists.");
+			await this.startSession(row, after.owner, after.agent, ws, ctr, after.size);
+		} catch (err) {
+			this.terminalAfter.delete(row.id);
+			const why = err instanceof RequestError ? err.message : "Something went wrong.";
+			if (!(err instanceof RequestError)) console.error(JSON.stringify({ tag: "chat_terminal_after_turn_failed", chatId: row.id, error: String(err) }));
+			await this.post(row, { role: "system", text: `The terminal could not open: ${why}`, meta: { via: "terminal" } });
+			const fresh = await this.byId(row.id);
+			if (fresh) this.publishStatus(fresh, fresh.status);
+		}
+		// What was sent while the turn ran: typed into the session that opened, or run headless when none did.
+		setTimeout(() => void this.drain(row.id), 0);
 	}
 
 	private async startTurn(row: ChatRow, item: QueueRow): Promise<void> {
