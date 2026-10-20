@@ -180,11 +180,11 @@ async function interactiveSession(): Promise<never> {
 		abort = null;
 		const pause = Number(process.env.FAKE_AGENT_DELAY_MS ?? 15) * 4;
 		if (pause) await new Promise((r) => setTimeout(r, pause));
-		// The prompt, then each row of the reply above the input box (bold drawn as bold, as the TUI renders Markdown):
-		// the box is cleared and drawn again under it.
+		// The prompt (over the input line it was typed on), then each row of the reply above the input box (bold drawn
+		// as bold, as the TUI renders Markdown): the box is cleared and drawn again under it.
 		const rowMs = Number(message.match(/^@@rowms (\d+)$/m)?.[1] ?? 0);
 		const box = `${"─".repeat(40)}\r\n❯ \r\n${"─".repeat(40)}`;
-		process.stdout.write(`\r\n❯ ${message.split("\n")[0]!.slice(0, 60)}\r\n${box}`);
+		process.stdout.write(`\r\x1b[K❯ ${message.split("\n")[0]!.slice(0, 60)}\r\n${box}`);
 		for (const [i, row] of reply.split("\n").entries()) {
 			if (i && rowMs) await new Promise((r) => setTimeout(r, rowMs));
 			process.stdout.write(`\r\x1b[2A\x1b[J${i ? "  " : "\x1b[38;5;231m●\x1b[39m "}${row.replace(/\*\*(.+?)\*\*/g, "\x1b[1m$1\x1b[22m")}\r\n${box}`);
