@@ -183,7 +183,7 @@
 		if (board.readOnly || waiting || refs.length === 0) return;
 		const chat = await ensureChat();
 		if (!chat) return;
-		const refused = dropIntoChat(chat, refs.map((ref) => (ref.kind === "block" && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)));
+		const refused = dropIntoChat(chat, refs.map((ref) => ((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)));
 		if (refused.length) session.toast(refusedText(refused));
 	}
 
