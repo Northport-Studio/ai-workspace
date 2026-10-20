@@ -954,15 +954,29 @@ if (mode === "goal") {
 		await say(reply);
 		await finish(reply);
 	}
-	// Woken by Yard's goal driver: it says which iteration this is, decides what is open on autopilot, and goes on.
+	// Woken by Yard's goal driver: it says which iteration this is and takes a step. On Ask me it asks the next open row;
+	// on autopilot it decides what is open, and records the workspace's repository when the goal has none.
 	if (woken) {
 		let iteration = "";
 		await useTool("Bash", { command: "yard goal iteration" }, async () => (iteration = yardCli ? `${(await yard("goal", "iteration")).out}`.trim() : "yard is not here"));
-		if (autopilot && file) {
+		const line = iteration.split("\n")[0] ?? "";
+		const openRow = text.match(/^([^|\n]+)\|[^|\n]*\| open \|[^\n]*$/m)?.[1]?.trim();
+		if (!autopilot && openRow) {
+			const question = [{ id: `open-${openRow.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, question: `What should “${openRow}” be?`, type: "choice", options: ["Keep it small", "Plan for growth"], recommended: "Keep it small", why: "It is the next open row of goal.md." }];
+			const reply = `${line}\n\n\`\`\`json chat-questions\n${JSON.stringify(question, null, 2)}\n\`\`\``;
+			await say(reply);
+			await finish(reply);
+		}
+		if (autopilot && file && openRow) {
 			text = text.replace(/^([^|\n]+\|[^|\n]*)\| open \|[^\n]*$/gm, "$1| assumed | Decided on autopilot");
 			await write(file, text);
 		}
-		const reply = `Carried the goal on. ${iteration.split("\n")[0] ?? ""}`.trim();
+		if (autopilot && /Ask which repository/.test(asked)) {
+			const reposDir = ["repos", "../../repos"].find((d) => existsSync(d));
+			const repo = reposDir ? readdirSync(reposDir).filter((d) => !d.startsWith(".")).sort()[0] : undefined;
+			if (repo) await viaYard("repo", repo);
+		}
+		const reply = `Carried the goal on. ${line}`.trim();
 		await say(reply);
 		await finish(reply);
 	}

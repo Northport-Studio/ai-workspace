@@ -18,6 +18,7 @@ covers:
   - packages/shared/ui/app/PlanChangeCard.svelte
   - packages/shared/ui/canvas/GoalBlock.svelte
   - packages/shared/ui/canvas/DecisionsBlock.svelte
+  - packages/shared/src/protocol/box-cli.ts
   - apps/web/src/lib/goals/**
   - apps/web/src/lib/state/goals.svelte.ts
   - apps/web/src/routes/(app)/*/w/*/g/**
@@ -47,6 +48,8 @@ Two settings come with the sentence:
   can see and change it.
 - **Always asks, also on autopilot**: app and domain changes, new secrets,
   deleting data, spending over an amount a month, and anything you add.
+  **Merging a stage into the base branch** is offered there too, off by
+  default: add it to merge every stage yourself, also on Autopilot.
 
 **Set the goal** opens the goal's page. The goal is listed under **Goals** in
 the sidebar, with what it waits for: *Needs you*, *Working*, *Paused* or
@@ -54,16 +57,54 @@ the sidebar, with what it waits for: *Needs you*, *Working*, *Paused* or
 picked under **Specify**, else the first), next to goal.md, so the board shows
 the goal itself and not only its doc.
 
+## Iterations: how a goal keeps going
+
+A goal does not stop after its agent's turn. Yard's **goal driver** looks at
+every open goal whenever something changes, and at least once a minute, and
+takes the next step. Each step is an **iteration**, with why it started and
+how it ended:
+
+- **Its agent is woken** with the reason: carry on (decide or ask what is
+  open, move to the design, write the plan), the design was kept, a stage was
+  merged, a stage's project stopped with criteria open, app changes were
+  applied or rejected, the goal was resumed, or every stage is done and the
+  goal is checked one last time. The chat shows one line for it,
+  "Goal driver · iteration 7: Stage 1 (Foundation) was merged".
+- **The next stage starts** on Autopilot once the one before it is merged
+  (and the design, if there is one, is kept). On Ask me the agent asks first.
+- **A finished stage is merged.** When its project is done with every
+  criterion ticked, Autopilot puts it in the workspace's merge queue, which
+  pushes it, opens its pull requests and merges them. On Ask me, or with
+  **Merging a stage** among what it always asks, the stage shows **Ready to
+  merge** with **Merge** instead.
+- **A merged stage is checkpointed**: tagged `stage-<n>` and marked done,
+  whether or not anyone has the goal open.
+- **The goal is met** when every stage is done and the agent's last check of
+  their criteria holds.
+
+What you write in the chat starts an iteration of its own (*You answered*, or
+*A note from the chat*). The goal waits instead of going on when there is a
+question for you, app changes to approve, a design to review, a stage to
+merge, or a stage's agent asking something; the next bar, the sidebar and the
+goal block all say which.
+
+An iteration that changes nothing in goal.md, the plan, the phase or the
+stages counts as a stall. After three in a row the goal stops, the chat says
+why, and the next bar shows **Stuck after 3 tries** with **Try again**. When
+the goal's agents cost more this month than the spend it always asks about,
+it pauses and says so; **Resume** goes on.
+
 ## The goal's page
 
 The page has the goal's head (Ask me or Autopilot, **Pause** or **Resume**,
-who set it, its repository, and its agent time and cost), a strip of five
+the iteration it is at, who set it, its repository, and its agent time and
+cost), a strip of five
 steps (Goal, Decisions, Design, Build in stages, Goal met), a bar with what
 moves it on now, and its tabs:
 
 - **Overview**: the goal, whether it is met (its criteria and the last
-  check), what waits for you, what the agent decided on its own (each with
-  **Change**), and its stages.
+  check), what waits for you, its last iterations, what the agent decided on
+  its own (each with **Change**), and its stages.
 - **Decisions**: goal.md, the goal's decision document. It is an ordinary doc
   of the board: headings, text and **Decisions** blocks, edited like any
   other doc. A readiness bar on top says how much is decided. **Decide all
@@ -81,7 +122,7 @@ moves it on now, and its tabs:
 - **Apps**: the apps of the goal's repositories (never their secret values)
   and the app changes its agents propose, as a diff to apply or reject. A
   secret that needs a value is flagged.
-- **Activity**: what happened, newest first.
+- **Activity**: what happened, newest first, every iteration among it.
 
 The chat beside the page is the **goal agent**. It asks one question at a
 time, with the option it recommends selected and its reason, links worth
@@ -121,8 +162,8 @@ on Autopilot alike. To move a Limit, change it in goal.md yourself.
 **Pause** stops the stage being built after the step it is on (a step ends
 with a commit, so its branch builds and runs as it is). Its apps and preview
 keep running, and the goal's agent still answers in the chat; what you write
-goes into the plan when you resume. **Resume** carries the stage on at the
-next step.
+goes into the plan when you resume. A paused goal starts no iteration.
+**Resume** carries the stage on at the next step, and wakes the goal's agent.
 
 ## On a canvas
 

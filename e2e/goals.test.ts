@@ -9,17 +9,21 @@ import { journey, startFrom, WIDE } from "./helpers.ts";
  * sidebar. The scripted agent writes its first decisions into goal.md (shown in the Decisions tab as Decisions blocks)
  * and asks one question with a recommendation and "Decide for me". Asked for a section in the chat, the section is
  * marked in goal.md with an Undo that takes it out; a note about threads shows a Plan change under its reply. Pause
- * shows Paused on the page and in the sidebar; Resume takes it back.
+ * shows Paused on the page and in the sidebar; Resume takes it back. On Autopilot, the goal driver carries a goal from
+ * its sentence to its first stage being built, iteration by iteration, with nobody writing in its chat; paused, it
+ * starts no iteration.
  */
 let e2e: E2E;
 let alex: Page;
 let goalId = "";
+/** Home of the workspace, as the browser opened it. */
+let home = "";
 const T = { timeout: 20_000 };
 const SIDEBAR = "[data-sidebar='right']";
 const SENTENCE = "Build my own Discord: servers, text channels and voice rooms for my gaming group.";
 
-type Goal = { id: string; state: string; changes: { kind: string; undoneAt: string | null }[]; stages: { criteria: { text: string }[] }[] };
-const goal = () => e2e.api<Goal>("alex", `/v1/goals/${goalId}`);
+type Goal = { id: string; state: string; changes: { kind: string; undoneAt: string | null }[]; stages: { state: string; criteria: { text: string }[] }[]; iterations: { index: number; reason: string }[] };
+const goal = (id = goalId) => e2e.api<Goal>("alex", `/v1/goals/${id}`);
 
 /** Writes in the goal agent's chat composer (not the question card's note) and sends. */
 async function say(text: string) {
@@ -33,6 +37,7 @@ beforeAll(async () => {
 	alex = await e2e.open("alex", "/:org/w/:workspace/home", WIDE);
 	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 	await alex.reload();
+	home = alex.url();
 }, 120_000);
 afterAll(() => e2e?.stop());
 
@@ -89,6 +94,43 @@ describe("goals", () => {
 			await until("Paused in the sidebar", () => alex.locator("[data-nav-kind-section='goals'] [data-nav-note]").first().innerText(), (text) => text === "Paused", 15_000);
 			await alex.locator("[data-goal-resume] button").click();
 			await until("running again", goal, (g) => g.state !== "paused", 15_000);
+		}),
+	);
+
+	test(
+		"on Autopilot the goal driver carries a goal from its sentence to building stage 1, with nobody writing in its chat",
+		journey("goal-autopilot", () => [alex], async () => {
+			await alex.goto(home, { waitUntil: "domcontentloaded" });
+			const composer = alex.locator("[data-view='home'] [data-composer='work']").first();
+			await composer.waitFor(T);
+			await composer.locator("[data-composer-mode='goal']").click();
+			await composer.locator("[data-goal-autonomy]").click();
+			await alex.locator("[data-goal-autonomy-option='autopilot']").click();
+			await composer.locator("[data-goal-autonomy='autopilot']").waitFor(T);
+			await startFrom(composer, "goal", "Build a status page for our three services.");
+			await alex.waitForURL(/\/g\/gol_/, { timeout: 30_000 });
+			const autoId = new URL(alex.url()).pathname.split("/g/")[1]!;
+			// The first turn decides and plans; the driver has the agent record the repository, then starts stage 1.
+			await until("stage 1 building", () => goal(autoId), (g) => g.stages[0]?.state === "building", 120_000);
+			const g = await goal(autoId);
+			expect(g.iterations.map((i) => i.reason).reverse()).toEqual(expect.arrayContaining(["first", "continue", "stage-start"]));
+			const chat = await e2e.api<{ messages: { role: string; text: string }[] }>("alex", `/v1/chats/${(await e2e.api<{ chatId: string }>("alex", `/v1/goals/${autoId}`)).chatId}`);
+			expect(chat.messages.filter((m) => m.role === "user")).toHaveLength(1);
+			expect(chat.messages.some((m) => m.role === "system" && /^Goal driver · iteration \d+: Ask which repository it builds in$/.test(m.text))).toBe(true);
+
+			// The page names the iteration and the stage; Overview lists the iterations.
+			await alex.locator("[data-goal-tab='overview']").click();
+			await until("the head line", () => alex.locator("[data-goal-line]").innerText(), (text) => /Iteration \d+ ·/.test(text) && text.includes("Building stage 1"), 30_000);
+			await until("the iterations listed", () => alex.locator("[data-goal-iteration-row]").count(), (n) => n >= 3, 30_000);
+
+			// Paused, it starts no iteration; resumed, it runs again.
+			await alex.locator("[data-goal-pause] button").click();
+			await alex.locator("[data-goal-resume]").waitFor(T);
+			const paused = (await goal(autoId)).iterations.length;
+			await Bun.sleep(3_000);
+			expect((await goal(autoId)).iterations.length).toBe(paused);
+			await alex.locator("[data-goal-resume] button").click();
+			await until("running again", () => goal(autoId), (x) => x.state !== "paused", 15_000);
 		}),
 	);
 });
