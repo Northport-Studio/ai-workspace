@@ -58764,6 +58764,7 @@ export interface components {
             docId?: string;
             contextDocs?: components["schemas"]["ChatContextDoc"][];
             contextCanvases?: components["schemas"]["ChatContextCanvas"][];
+            contextLinks?: components["schemas"]["ChatContextLink"][];
             prototypePrefs?: components["schemas"]["PrototypePrefs"];
             added?: components["schemas"]["ChatAdded"];
             /** @enum {string} */
@@ -58778,6 +58779,13 @@ export interface components {
             sheetId?: string | null;
             tab?: string;
             title?: string;
+        };
+        ChatContextLink: {
+            /** @enum {string} */
+            kind: "project" | "goal" | "repo" | "doc" | "canvas" | "block" | "prototype" | "chat" | "research" | "monitor" | "file";
+            id: string;
+            label: string;
+            from?: string;
         };
         PrototypePrefs: {
             /** @enum {string} */
