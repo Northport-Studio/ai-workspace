@@ -40,6 +40,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	await deps.containers.recover();
 	// After the recovery above: an item left resolving by the restart is looked at again.
 	await deps.mergeQueue.start();
+	// Goals carry on between turns: after the recovery above, so a turn cut off by the restart is not woken twice.
+	await deps.chats.goals.driver.start();
 	// Buckets from before the registry become registry entries; every workspace is pinned to the one holding its files.
 	await deps.storage.importLegacy();
 	await deps.storageMoves.resume();
@@ -92,6 +94,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		async stop() {
 			deps.containers.shutdown();
 			deps.mergeQueue.shutdown();
+			deps.chats.goals.driver.shutdown();
 			deps.repos.shutdown();
 			deps.chats.shutdown();
 			deps.retention.stop();

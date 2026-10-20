@@ -146,6 +146,8 @@ export interface StageSnapshot {
 	state: "planned" | "building" | "paused" | "done" | "rolled-back";
 	project: {
 		agentState: "idle" | "running" | "awaiting_input" | "error" | "background";
+		/** Its agent finished the spec (the project's status is `done`). */
+		done: boolean;
 		/** Criteria of its spec left open (skipped and accepted ones not counted). */
 		criteriaLeft: number;
 		criteriaTotal: number;
@@ -216,7 +218,7 @@ export function nextStep(g: GoalSnapshot): NextStep {
 		const own = p.prs.length > 0 ? p.prs : [];
 		if (own.length && own.every((pr) => pr === "merged")) return { kind: "checkpoint", index: building.index };
 		if (p.agentState === "awaiting_input" || p.agentState === "error") return { kind: "wait", for: "stage-question" };
-		const finished = p.agentState === "idle" && p.criteriaTotal > 0 && p.criteriaLeft === 0;
+		const finished = p.agentState === "idle" && p.done && p.criteriaLeft === 0;
 		if (finished) {
 			if (p.queued) return { kind: "idle" };
 			if (g.autonomy === "ask" || g.alwaysAsk.includes("merge")) return { kind: "wait", for: "merge" };

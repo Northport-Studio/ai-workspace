@@ -67,7 +67,7 @@ export async function goalBoxOp(deps: AppDeps, caller: { workspaceId: string; ro
 			await goals.set(row.id, { health: request.health, healthText: request.text, healthAt: new Date() });
 			return { health: request.health };
 		case "goal.design":
-			await goals.set(row.id, { designRound: request.round, phase: "design" });
+			await goals.set(row.id, { designRound: request.round, phase: "design", designRoundAt: new Date(), ...(request.round !== row.designRound ? { designKeptAt: null } : {}) });
 			return { round: request.round };
 		case "goal.repo": {
 			const [found] = await db.select({ id: repo.id }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(workspaceRepo.workspaceId, row.workspaceId), eq(repo.slug, request.repo)));

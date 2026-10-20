@@ -29,7 +29,7 @@ const goal = (patch: Partial<GoalSnapshot> = {}): GoalSnapshot => ({
 	...patch,
 });
 
-const project = (patch: Partial<NonNullable<StageSnapshot["project"]>> = {}): NonNullable<StageSnapshot["project"]> => ({ agentState: "running", criteriaLeft: 2, criteriaTotal: 3, prs: [null], queued: false, idleSince: NOW - 60_000, ...patch });
+const project = (patch: Partial<NonNullable<StageSnapshot["project"]>> = {}): NonNullable<StageSnapshot["project"]> => ({ agentState: "running", done: false, criteriaLeft: 2, criteriaTotal: 3, prs: [null], queued: false, idleSince: NOW - 60_000, ...patch });
 const stage = (index: number, state: StageSnapshot["state"], p: StageSnapshot["project"] = null): StageSnapshot => ({ index, state, project: p });
 
 describe("nextStep", () => {
@@ -92,12 +92,12 @@ describe("nextStep", () => {
 	});
 
 	test("a stage whose project finished with every criterion ticked is merged on Autopilot, held for Merge on Ask me or with merge always asked", () => {
-		const done = [stage(1, "building", project({ agentState: "idle", criteriaLeft: 0 })), stage(2, "planned")];
+		const done = [stage(1, "building", project({ agentState: "idle", done: true, criteriaLeft: 0 })), stage(2, "planned")];
 		expect(nextStep(goal({ phase: "build", stages: done }))).toEqual({ kind: "finish-stage", index: 1 });
 		expect(nextStep(goal({ phase: "build", stages: done, autonomy: "ask" }))).toEqual({ kind: "wait", for: "merge" });
 		expect(nextStep(goal({ phase: "build", stages: done, alwaysAsk: ["merge"] }))).toEqual({ kind: "wait", for: "merge" });
 		// Queued already: the merge queue carries it.
-		const queued = [stage(1, "building", project({ agentState: "idle", criteriaLeft: 0, queued: true, prs: ["open"] }))];
+		const queued = [stage(1, "building", project({ agentState: "idle", done: true, criteriaLeft: 0, queued: true, prs: ["open"] }))];
 		expect(nextStep(goal({ phase: "build", stages: queued }))).toEqual({ kind: "idle" });
 	});
 
@@ -110,12 +110,15 @@ describe("nextStep", () => {
 		const stuck = [stage(1, "building", project({ agentState: "idle", criteriaLeft: 2, idleSince: NOW - 60_000 }))];
 		expect(nextStep(goal({ phase: "build", stages: stuck }))).toEqual({ kind: "wake", reason: "stage-stuck", index: 1 });
 		expect(nextStep(goal({ phase: "build", stages: stuck, last: { reason: "stage-stuck", startedAt: NOW - 30_000, ended: true } }))).toEqual({ kind: "idle" });
+		// Done by its agent but with criteria nobody ticked or accepted: stuck too, not merged.
+		const unticked = [stage(1, "building", project({ agentState: "idle", done: true, criteriaLeft: 1 }))];
+		expect(nextStep(goal({ phase: "build", stages: unticked }))).toEqual({ kind: "wake", reason: "stage-stuck", index: 1 });
 	});
 
 	test("a stage whose pull requests are all merged is checkpointed, also while the goal's chat is busy", () => {
-		const merged = [stage(1, "building", project({ agentState: "idle", criteriaLeft: 0, prs: ["merged", "merged"] })), stage(2, "planned")];
+		const merged = [stage(1, "building", project({ agentState: "idle", done: true, criteriaLeft: 0, prs: ["merged", "merged"] })), stage(2, "planned")];
 		expect(nextStep(goal({ phase: "build", stages: merged, chatBusy: true }))).toEqual({ kind: "checkpoint", index: 1 });
-		const partly = [stage(1, "building", project({ agentState: "idle", criteriaLeft: 0, prs: ["merged", "open"], queued: true }))];
+		const partly = [stage(1, "building", project({ agentState: "idle", done: true, criteriaLeft: 0, prs: ["merged", "open"], queued: true }))];
 		expect(nextStep(goal({ phase: "build", stages: partly }))).toEqual({ kind: "idle" });
 	});
 

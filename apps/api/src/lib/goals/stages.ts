@@ -158,6 +158,19 @@ export class Stages {
 		}
 	}
 
+	/**
+	 * Merge: a stage whose project is done goes into the workspace's merge queue as the person who pressed it (the queue
+	 * pushes, opens the pull requests and merges them). The goal checkpoints it once merged.
+	 */
+	async merge(g: GoalRow, index: number, ws: typeof workspace.$inferSelect, actor: UserRef): Promise<void> {
+		const stage = await this.stage(g.id, index);
+		if (stage.state !== "building" && stage.state !== "paused") throw new RequestError(409, "stage_not_building", "Only the stage being built can be merged.");
+		if (!stage.containerId) throw new RequestError(409, "stage_not_built", "This stage has no project yet.");
+		const { skipped } = await this.deps.mergeQueue.enqueue(ws, [stage.containerId], actor, { method: "squash", closeAfter: false });
+		if (skipped.length) throw new RequestError(409, "stage_not_mergeable", skipped[0]!.reason);
+		this.goals.changed(g.workspaceId, g.id);
+	}
+
 	/** "Run this stage": a project on the stage's tag (or its branch, before it has one), not started, with its apps to run. */
 	async run(g: GoalRow, index: number, actor: UserRef): Promise<{ containerId: string; slug: string }> {
 		const { db, containers } = this.deps;

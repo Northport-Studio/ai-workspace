@@ -12,9 +12,10 @@ import type { ChatEngine, ChatRow, TurnEnd } from "../chat/engine.ts";
 import type { PromptGoal } from "../chat/prompt.ts";
 import { ensureBoards } from "../sheets.ts";
 import type { WorkspaceRow } from "../workspace-scope.ts";
+import { GoalDriver } from "./driver.ts";
 import { autopilotApps } from "./goal-apps.ts";
 import { Stages } from "./stages.ts";
-import { countDecisions, goalFingerprint, type GoalSnapshot, goalPage, goalSlug, goalTitle, type NextStep, nextStep, normalizePlan, planDiff, removeSection } from "./model.ts";
+import { countDecisions, goalFingerprint, type GoalSnapshot, goalPage, MAX_STALLS, goalSlug, goalTitle, type NextStep, nextStep, normalizePlan, planDiff, removeSection } from "./model.ts";
 
 export type GoalRow = typeof goal.$inferSelect;
 type StageRow = typeof goalStage.$inferSelect;
@@ -37,6 +38,8 @@ export const isGoalChat = (row: Pick<ChatRow, "blockId" | "containerId">): boole
  */
 export class Goals {
 	readonly stages: Stages;
+	/** What carries every open goal on between turns. */
+	readonly driver: GoalDriver;
 	/** goal.md's Limits as each goal chat's running turn found them (by chat id): what the turn may not change. */
 	readonly #limitsAtStart = new Map<string, LimitRow[]>();
 
@@ -45,19 +48,24 @@ export class Goals {
 		private readonly chats: ChatEngine,
 	) {
 		this.stages = new Stages(deps, this);
+		this.driver = new GoalDriver(deps, this);
 	}
 
 	install(): void {
 		this.stages.install();
+		this.driver.install();
 		// Autopilot saves the turn's app changes first, so the goal's state below sees what still waits.
 		this.chats.turnEnded.push((end) => autopilotApps(this.deps, this, end));
 		this.chats.turnEnded.push((end) => this.onTurnEnd(end));
 		this.chats.statusChanged.push(async (row, status) => {
 			if (!isGoalChat(row) || status !== "running") return;
+			const [before] = await this.deps.db.select().from(goal).where(eq(goal.id, row.blockId!));
 			await this.deps.db
 				.update(goal)
 				.set({ state: "running" })
 				.where(and(eq(goal.id, row.blockId!), inArray(goal.state, ["waiting", "error"])));
+			// A turn the driver did not start (the person answered, or wrote a note): an iteration of its own.
+			if (before && !before.closedAt && !(await this.openIteration(before.id))) await this.openIterationFor(before, before.state === "waiting" ? "answered" : "note", null);
 			this.changedById(row.blockId!);
 		});
 	}
@@ -350,6 +358,7 @@ export class Goals {
 				ctr && !ctr.closedAt
 					? {
 							agentState: ctr.agentState,
+							done: ctr.status === "done",
 							criteriaLeft: ctr.criteriaAcceptedAt ? 0 : Math.max(0, ctr.criteriaTotal - ctr.criteriaDone - ctr.criteriaSkipped.length),
 							criteriaTotal: ctr.criteriaTotal,
 							prs: links.filter((l) => l.containerId === ctr.id && l.mode === "worktree").map((l) => l.prState ?? null),
@@ -442,6 +451,7 @@ export class Goals {
 		const [row] = await db.update(goal).set({ chatId: chatRow.id, docId: doc.id }).where(eq(goal.id, made!.id)).returning();
 		this.changed(ws.id, row!.id);
 		await this.waitForFile(runnerId, ws.id, doc.file);
+		await this.openIterationFor(row!, "first", "The goal was set");
 		try {
 			await this.chats.send(chatRow, creator, {
 				text: statement,
@@ -472,7 +482,7 @@ export class Goals {
 	}
 
 	/** Sets fields of a goal the agent changes (`yard goal phase`, `update`). */
-	async set(goalId: string, patch: Partial<Pick<GoalRow, "phase" | "state" | "health" | "healthText" | "healthAt" | "designRound" | "designKeptAt" | "repos">>): Promise<GoalRow> {
+	async set(goalId: string, patch: Partial<Pick<GoalRow, "phase" | "state" | "health" | "healthText" | "healthAt" | "designRound" | "designKeptAt" | "designRoundAt" | "repos" | "stalls">>): Promise<GoalRow> {
 		const [row] = await this.deps.db.update(goal).set(patch).where(eq(goal.id, goalId)).returning();
 		if (!row) throw new RequestError(404, "goal_not_found");
 		this.changed(row.workspaceId, row.id);
@@ -509,6 +519,14 @@ export class Goals {
 	/** Called after a goal is paused or resumed: the stages and the chat follow (`Stages`). */
 	readonly paused: ((row: GoalRow, actor: UserRef) => Promise<void>)[] = [];
 	readonly resumed: ((row: GoalRow, actor: UserRef) => Promise<void>)[] = [];
+
+	/** Try again: the stalls are counted afresh, an error is behind it, and the driver carries the goal on. */
+	async retry(row: GoalRow): Promise<Goal> {
+		await this.deps.db.update(goal).set({ stalls: 0, ...(row.state === "error" ? { state: "running" as const } : {}) }).where(eq(goal.id, row.id));
+		this.changed(row.workspaceId, row.id);
+		this.driver.kick(row.id, { reason: "retry", detail: null });
+		return this.get(row.id);
+	}
 
 	/** Sends a message to the goal's agent as `sender` (Decide all for me, stage feedback). */
 	async tell(row: GoalRow, sender: UserRef, text: string): Promise<void> {
@@ -644,11 +662,35 @@ export class Goals {
 		const [message] = await db.select({ id: chatMessage.id }).from(chatMessage).where(and(eq(chatMessage.chatId, end.chat.id), eq(chatMessage.role, "agent"), sql`${chatMessage.meta}->>'turnId' = ${end.turnId}`)).orderBy(desc(chatMessage.seq)).limit(1);
 		if (message) await db.update(goalChange).set({ chatMessageId: message.id }).where(and(eq(goalChange.goalId, row.id), eq(goalChange.turnId, end.turnId), isNull(goalChange.chatMessageId)));
 		await this.keepLimits(end.chat, row);
+		const waiting = end.questions.length > 0 || (await this.pendingApps(row)).length > 0;
+		const failed = !end.ok && !end.cancelled;
+		const stalls = await this.closeIteration(row, end, message?.id ?? null, failed ? "error" : waiting ? "waiting" : null);
 		if (row.state !== "paused" && row.state !== "done") {
-			const state = !end.ok && !end.cancelled ? "error" : end.questions.length ? "waiting" : (await this.pendingApps(row)).length ? "waiting" : "running";
+			const state = failed || stalls >= MAX_STALLS ? "error" : waiting ? "waiting" : "running";
 			await db.update(goal).set({ state }).where(eq(goal.id, row.id));
 		}
+		if (stalls === MAX_STALLS) await this.chats.post(end.chat, { role: "system", text: `The goal driver stopped: the last ${MAX_STALLS} iterations changed nothing in goal.md, the plan or the stages. Write what should happen next, or press Try again.` });
 		this.changed(row.workspaceId, row.id);
+		this.driver.kick(row.id);
+	}
+
+	/**
+	 * Ends the turn's iteration: its summary (the agent's reply), and its outcome: as given (an error, a question or
+	 * app changes waiting), else progress when the goal changed since it started and no-change when it did not. Three
+	 * no-change iterations in a row are the stalls that stop the driver. Answers the stalls now.
+	 */
+	private async closeIteration(row: GoalRow, end: TurnEnd, messageId: string | null, given: "error" | "waiting" | null): Promise<number> {
+		const { db } = this.deps;
+		const [byTurn] = await db.select().from(goalIteration).where(and(eq(goalIteration.goalId, row.id), eq(goalIteration.turnId, end.turnId)));
+		const iteration = byTurn ?? (await this.openIteration(row.id));
+		if (!iteration || iteration.endedAt) return row.stalls;
+		const [reply] = messageId ? await db.select({ text: chatMessage.text }).from(chatMessage).where(eq(chatMessage.id, messageId)) : [];
+		const outcome = given ?? ((await this.fingerprint(row)) === iteration.fingerprint ? "no-change" : "progress");
+		await db.update(goalIteration).set({ turnId: end.turnId }).where(eq(goalIteration.id, iteration.id));
+		await this.endIteration(iteration, outcome, reply ? summaryOf(reply.text) : null);
+		const stalls = outcome === "no-change" ? row.stalls + 1 : outcome === "error" ? row.stalls : 0;
+		await db.update(goal).set({ stalls }).where(eq(goal.id, row.id));
+		return stalls;
 	}
 
 	/**
@@ -694,4 +736,15 @@ export class Goals {
 function waitingFor(row: GoalRow, step: NextStep): GoalWaitingFor | null {
 	if (row.state === "done" || row.phase === "met") return "met";
 	return step.kind === "wait" ? step.for : null;
+}
+
+/** An agent reply in a line or two: its first paragraph of prose, without code blocks or chat-questions. */
+export function summaryOf(text: string): string | null {
+	const prose = text
+		.replace(/```[\s\S]*?```/g, "")
+		.split(/\n\s*\n/)
+		.map((p) => p.replace(/\s+/g, " ").trim())
+		.find((p) => p.length > 0);
+	if (!prose) return null;
+	return prose.length > 300 ? `${prose.slice(0, 299).replace(/\s+\S*$/, "")}…` : prose;
 }

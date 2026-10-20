@@ -306,6 +306,18 @@ describe("a goal", () => {
 		expect((next as { code?: string }).code).not.toBe("design_not_kept");
 	});
 
+	test("Merge and Try again take edit rights; Merge needs the stage being built, Try again counts the stalls afresh", async () => {
+		expect((await viewer.post(`/v1/goals/${made.id}/stages/1/merge`, {})).status).toBe(403);
+		expect((await viewer.post(`/v1/goals/${made.id}/retry`, {})).status).toBe(403);
+		expect((await outsider.post(`/v1/goals/${made.id}/retry`, {})).status).toBe(404);
+		const notBuilding = await alex.post(`/v1/goals/${made.id}/stages/2/merge`, {});
+		expect(notBuilding.status).toBe(409);
+		expect((await json<{ code: string }>(notBuilding)).code).toBe("stage_not_building");
+		await t.deps.db.update(goal).set({ stalls: 3, state: "error" }).where(eq(goal.id, made.id));
+		const retried = await json<Goal>(await alex.post(`/v1/goals/${made.id}/retry`, {}));
+		expect(retried).toMatchObject({ stalls: 0, state: "running" });
+	});
+
 	test("another organization does not find it", async () => {
 		for (const res of [await outsider.get(`/v1/goals/${made.id}`), await outsider.post(`/v1/goals/${made.id}/pause`, {}), await outsider.patch(`/v1/goals/${made.id}`, { title: "Mine" })]) {
 			expect(res.status).toBe(404);

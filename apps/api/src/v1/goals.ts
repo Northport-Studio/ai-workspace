@@ -33,6 +33,8 @@ const pause = createRoute({ method: "post", path: "/goals/{id}/pause", tags, sum
 const resume = createRoute({ method: "post", path: "/goals/{id}/resume", tags, summary: "Resume a paused goal where it stopped", request: { params: IdParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
 const close = createRoute({ method: "post", path: "/goals/{id}/close", tags, summary: "Close a goal: it is paused and leaves the sidebar; its projects and goal.md stay", request: { params: IdParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
 const undo = createRoute({ method: "post", path: "/goals/{id}/changes/{change}/undo", tags, summary: "Take back a change the goal's agent made from a chat message: a plan change, or a section it added to goal.md", request: { params: ChangeParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
+const merge = createRoute({ method: "post", path: "/goals/{id}/stages/{stage}/merge", tags, summary: "Merge a stage whose project is done: it is queued in the workspace's merge queue, which pushes, opens its pull requests and merges them; the goal checkpoints it once merged", request: { params: StageParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
+const retry = createRoute({ method: "post", path: "/goals/{id}/retry", tags, summary: "Try again: a goal stopped after iterations that changed nothing (or a failed turn) carries on, its stalls counted afresh", request: { params: IdParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
 const decideAll = createRoute({ method: "post", path: "/goals/{id}/decide-all", tags, summary: "Ask the goal's agent to decide every open decision itself, writing each down as assumed with its reason", request: { params: IdParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
 
 const keep = createRoute({ method: "post", path: "/goals/{id}/design/keep", tags, summary: "Keep the goal's design as it is: its design system is frozen and the stages that build UI start from it", request: { params: IdParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
@@ -104,6 +106,7 @@ export function registerGoalRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(keep, async (c) => {
 		const { goal } = await requireGoal(c, c.req.valid("param").id, "edit");
 		await chats.goals.set(goal.id, { designKeptAt: new Date() });
+		chats.goals.driver.kick(goal.id, { reason: "design-kept", detail: `Design round ${goal.designRound} was kept` });
 		return c.json(await chats.goals.get(goal.id), 200);
 	});
 
@@ -135,6 +138,20 @@ export function registerGoalRoutes(v1: App, deps: AppDeps): void {
 		requireLive(scope, (runner) => links.isOnline(runner));
 		await chats.goals.stages.rollback(goal, stage, scope.auth.user);
 		return c.json(await chats.goals.get(goal.id), 200);
+	});
+
+	v1.openapi(merge, async (c) => {
+		const { id, stage } = c.req.valid("param");
+		const { goal, scope } = await requireGoal(c, id, "edit");
+		requireLive(scope, (runner) => links.isOnline(runner));
+		await chats.goals.stages.merge(goal, stage, scope.workspace, scope.auth.user);
+		return c.json(await chats.goals.get(goal.id), 200);
+	});
+
+	v1.openapi(retry, async (c) => {
+		const { goal, scope } = await requireGoal(c, c.req.valid("param").id, "edit");
+		requireLive(scope, (runner) => links.isOnline(runner));
+		return c.json(await chats.goals.retry(goal), 200);
 	});
 
 	v1.openapi(decideAll, async (c) => {
