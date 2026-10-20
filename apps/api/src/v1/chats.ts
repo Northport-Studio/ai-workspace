@@ -74,11 +74,11 @@ const openTerminal = createRoute({
 	path: "/chats/{id}/terminal",
 	tags,
 	summary:
-		"Open the chat's agent as its own CLI (Claude Code, Codex) in a terminal session that carries the chat's conversation on: its owner types in it, other editors watch, and the chat follows it. Answers the live session's terminal if there is one. Only the chat's owner; 409 `turn_running` while a turn runs.",
+		"Open the chat's agent as its own CLI (Claude Code, Codex) in a terminal session that carries the chat's conversation on: its owner types in it, other editors watch, and the chat follows it. Answers the live session's terminal if there is one. Only the chat's owner. While a headless turn runs nothing is stopped: the answer is `pending` with a null `terminalId`, and the session opens once the turn is over (`Chat.terminalPending`; `DELETE` takes the request back).",
 	request: { params: IdParam, body: jsonBody(OpenChatTerminalBody) },
 	responses: { 200: jsonRes(ChatTerminal), ...errorResponses },
 });
-const endTerminal = createRoute({ method: "delete", path: "/chats/{id}/terminal", tags, summary: "End the chat's terminal session: the agent's CLI is hung up on, and the next message carries the conversation on", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ ended: z.boolean() })), ...errorResponses } });
+const endTerminal = createRoute({ method: "delete", path: "/chats/{id}/terminal", tags, summary: "End the chat's terminal session: the agent's CLI is hung up on, and the next message carries the conversation on. One asked for while a turn runs (`pending`) no longer opens.", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ ended: z.boolean() })), ...errorResponses } });
 const get = createRoute({ method: "get", path: "/chats/{id}", tags, summary: "A chat: recent messages, what is queued, and the turn in progress", request: { params: IdParam }, responses: { 200: jsonRes(Chat), ...errorResponses } });
 const older = createRoute({ method: "get", path: "/chats/{id}/messages", tags, summary: "Older messages", request: { params: IdParam, query: z.object({ before: z.coerce.number().int().positive() }) }, responses: { 200: jsonRes(z.object({ messages: z.array(ChatMessage), hasMore: z.boolean() })), ...errorResponses } });
 const send = createRoute({ method: "post", path: "/chats/{id}/messages", tags, summary: "Send a message to the agent (queued if it is busy)", request: { params: IdParam, body: jsonBody(SendChatBody) }, responses: { 200: jsonRes(ChatQueueItem), ...errorResponses } });

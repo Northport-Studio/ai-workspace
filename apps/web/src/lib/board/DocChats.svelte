@@ -7,7 +7,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
-	import { ChatTabs, ChatTerminalBanner, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Spinner, type ChatTab, type ComposerAttachSource } from "@yard/shared/ui";
+	import { ChatTabs, ChatTerminalBanner, Composer, FiledCard, FilingRulesDialog, Icon, IconButton, Spinner, type ChatTab, type ComposerAttachSource } from "@yard/shared/ui";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
 	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
@@ -213,9 +213,9 @@
 	/** The chat shown is the person's own (a doc's or a project's, not a block's): its agent's terminal is offered. */
 	const canTerminal = $derived(!board.readOnly && session.canEdit && session.runnerOnline && tab?.kind !== "block" && offersTerminal(replyChat, agent.provider));
 	const projectSlug = $derived(controller?.container ? (session.containers.find((c) => c.id === controller.container)?.slug ?? null) : null);
-	async function showTerminal(stopFirst = false) {
+	async function showTerminal() {
 		const chat = replyChat;
-		if (!chat || !(await showChatTerminal(session, chat, agent.body, projectSlug, stopFirst))) return;
+		if (!chat || !(await showChatTerminal(session, chat, agent.body, projectSlug))) return;
 		onclose?.();
 	}
 	/** `@` offers the files of the chat's directory: the project's for its tab (once its directory is made), else the workspace's. */
@@ -307,7 +307,7 @@
 			}} />
 		</div>
 		{#if canTerminal && replyChat}
-			<span class="flex h-12 flex-none items-center border-b border-line pr-1.5" data-chat-open-terminal><IconButton label={replyChat.inTerminal ? "Show the terminal" : "Open in terminal"} size={36} disabled={replyChat.openingTerminal} active={replyChat.inTerminal} onclick={() => void showTerminal()}><Icon name="terminal" size={16} /></IconButton></span>
+			<span class="flex h-12 flex-none items-center border-b border-line pr-1.5" data-chat-open-terminal><IconButton label={replyChat.inTerminal ? "Show the terminal" : replyChat.terminalPending ? "Terminal opens after this turn" : "Open in terminal"} size={36} disabled={replyChat.openingTerminal} active={replyChat.inTerminal || replyChat.terminalPending} onclick={() => void showTerminal()}><Icon name="terminal" size={16} /></IconButton></span>
 		{/if}
 		{#if onclose}<span class="flex h-12 flex-none items-center border-b border-line pr-1.5"><IconButton label="Close chats" size={36} onclick={onclose}><Icon name="close" size={16} /></IconButton></span>{/if}
 	</div>
@@ -387,8 +387,8 @@
 	</div>
 
 	<div bind:this={composerEl} class="flex flex-none flex-col gap-2 border-t border-line p-3" data-chat-reply data-chat-drop>
-		{#if replyChat?.inTerminal}
-			<ChatTerminalBanner onshow={replyChat.terminalId && replyChat.mine ? () => void showTerminal() : undefined} onend={replyChat.mine && !board.readOnly ? () => void replyChat.endTerminal() : undefined} ending={replyChat.endingTerminal} />
+		{#if replyChat?.inTerminal || replyChat?.terminalPending}
+			<ChatTerminalBanner onshow={replyChat.terminalId && replyChat.mine ? () => void showTerminal() : undefined} onend={replyChat.mine && !board.readOnly ? () => void replyChat.endTerminal() : undefined} ending={replyChat.endingTerminal} pending={!replyChat.inTerminal && replyChat.terminalPending} />
 		{/if}
 		<Composer
 			value={draft}
@@ -431,14 +431,3 @@
 
 {#if pickerAnchor}<AgentPickerPopover {agent} anchor={pickerAnchor} onclose={() => (pickerAnchor = null)} />{/if}
 
-{#if replyChat?.terminalAsk}
-	{@const current = replyChat}
-	<ConfirmDialog
-		title="The agent is working"
-		body="Its turn is still running. Stop it and open the agent in a terminal? The conversation carries on there."
-		confirmLabel="Stop and open"
-		busy={current.openingTerminal}
-		onconfirm={() => void showTerminal(true)}
-		oncancel={() => current.cancelTerminalAsk()}
-	/>
-{/if}
