@@ -267,6 +267,8 @@
 	}
 
 	let composerEl = $state<HTMLElement>();
+	/** The height of the band, the room switch and the tabs, for where the history opens. */
+	let headHeight = $state(56);
 	const composerButton = (name: string) => composerEl?.querySelector<HTMLElement>(`[data-composer-${name}]`) ?? null;
 	const commands = $derived.by(() => {
 		const chat = controller?.chat;
@@ -324,6 +326,8 @@
 {/if}
 
 <aside class="relative flex h-full min-h-0 w-full flex-col border-l border-line bg-surface" aria-label="Chats" data-doc-chats>
+	<!-- The band, the room switch and the tabs: the history hangs just under them. -->
+	<div class="flex flex-none flex-col" bind:clientHeight={headHeight}>
 	<ChatScopeBand kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.subtitle} live={!!replyChat?.running}>
 		{#snippet actions()}
 			{#if canTerminal && replyChat}
@@ -348,6 +352,8 @@
 	</div>
 	{/if}
 
+	</div>
+
 	{#if wsSide}
 		<!-- The workspace's own chats: nothing of this doc's. -->
 	{:else if chats.elsewhere}
@@ -359,7 +365,7 @@
 	{/if}
 
 	{#if chats.historyOpen}
-		<div class="absolute right-2 top-14 z-20 flex max-h-[calc(100%-72px)] w-[min(360px,calc(100%-16px))] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface shadow-overlay" data-chat-history>
+		<div class="absolute right-2 z-20 flex w-[min(360px,calc(100%-16px))] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface shadow-overlay" style="top:{headHeight + 8}px;max-height:calc(100% - {headHeight + 16}px)" data-chat-history>
 			<label class="m-2 flex h-9 flex-none items-center gap-2 rounded-control border border-line-strong bg-bg px-3">
 				<Icon name="search" size={14} class="text-fg-muted" />
 				<input class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none" placeholder="Find a chat" aria-label="Find a chat" value={chats.historyQuery} oninput={(event) => (chats.historyQuery = (event.currentTarget as HTMLInputElement).value)} onkeydown={(event) => event.key === "Escape" && (chats.historyOpen = false)} />

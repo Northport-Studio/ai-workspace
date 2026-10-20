@@ -35,7 +35,7 @@
 	let { room, chips = [], placeholder, attach = null, onrepository, sources: own = [], onrefs, droppable = true, onattach, disabled, ...rest }: Props = $props();
 
 	const roomChip = $derived<ComposerChip>({ id: `room:${room.kind}:${room.id ?? ""}`, label: room.name, icon: CHAT_SCOPE_ICONS[room.kind], accent: true, fixed: true });
-	const dropLabel = $derived(room.kind === "workspace" ? "Drop to attach to this message" : `Drop to attach to this message. It stays where it is; the agent reads a link to it.`);
+	const dropLabel = $derived(room.kind === "workspace" ? "Drop to attach to this message" : "Drop to attach to this message. It stays where it is; the agent reads a link to it.");
 
 	// Blocks dragged from the canvas (pointer drags, not browser ones) are told to it by the canvas (`data-chat-drop`).
 	let zone = $state<HTMLElement>();

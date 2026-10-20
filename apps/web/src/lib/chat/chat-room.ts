@@ -113,7 +113,7 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 	}
 	if (input.canvas) {
 		const name = tail(input.canvas.name);
-		const label = `${name} canvas`;
+		const label = /\bcanvas$/i.test(name) ? name : `${name} canvas`;
 		if (side === "workspace") return workspaceRoom(input, label);
 		return { kind: "canvas", tag: "Canvas", id: input.canvas.id, name, path: [{ label: ws }, { label: "Canvases" }, { label: name }], reads: { what: "this canvas", after: " and its blocks." }, switchLabel: label, placeholder: `Message the ${label}…`, back: false };
 	}

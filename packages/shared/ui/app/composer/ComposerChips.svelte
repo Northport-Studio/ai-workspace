@@ -118,7 +118,7 @@
 	{/each}
 	{#if note}<span class="text-small text-fg-muted" data-composer-chips-note>{note}</span>{/if}
 	{#if dropping}
-		<span class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-dashed border-accent-text bg-accent-subtle px-2 text-small font-medium text-accent-text" data-composer-drop-hint><Icon name="plus" size={12} />{dropLabel}</span>
+		<span class="inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-control border border-dashed border-accent-text bg-accent-subtle px-2 py-1 text-small font-medium text-accent-text" data-composer-drop-hint><Icon name="plus" size={12} class="flex-none" /><span class="min-w-0">{dropLabel}</span></span>
 	{:else if onadd && !disabled}
 		<button
 			type="button"
