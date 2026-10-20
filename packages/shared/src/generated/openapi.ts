@@ -29306,7 +29306,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Made by this project: the monitors its agent made that are not merged into the workspace yet, with their linked files and what each still needs, and the board tab a merge would use */
+        /** Made by this project: the monitors its agent made that are not merged into the workspace yet, with their linked files and what each still needs, and the document a merge would use */
         get: {
             parameters: {
                 query?: never;
@@ -29400,7 +29400,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Merge into the workspace: the project's ready monitors (or the ready ones among `ids`) are turned on and get a block on a board tab; the others stay in the project */
+        /** Merge into the workspace: the project's ready monitors (or the ready ones among `ids`) are turned on and get a block in a document of the workspace; the others stay in the project */
         post: {
             parameters: {
                 query?: never;
@@ -42163,7 +42163,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Turn on the ready drafts of a board tab (`sheetId`, null for the first tab), or the drafts named in `ids`. The ones that still need values are returned as `waiting`. A project's drafts are merged, not turned on here */
+        /** Turn on the ready drafts of a document (`sheetId`: a canvas, null for the workspace's own), or the drafts named in `ids`. The ones that still need values are returned as `waiting`. A project's drafts are merged, not turned on here */
         post: {
             parameters: {
                 query?: never;
@@ -42257,7 +42257,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What waits for a person: the drafts on each board tab and the unmerged monitors of each project, with how many are ready, and the total for the sidebar */
+        /** What waits for a person: the drafts in each document of the workspace and the unmerged monitors of each project, with how many are ready, and the total for the sidebar */
         get: {
             parameters: {
                 query?: never;
@@ -47937,7 +47937,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Put a monitor the agent proposed in a chat (the card at `index`) on the board as a draft, as the person edited it: its block lands on the tab the chat is on (`sheetId`), or in the project for a project's chat, and a person turns it on. Once per card; 404 `action_not_found` when there is no monitor proposal there. */
+        /** Put a monitor the agent proposed in a chat (the card at `index`) in the workspace as a draft, as the person edited it: its block lands in the document the chat is on (`sheetId`), or in the project for a project's chat, and a person turns it on. Once per card; 404 `action_not_found` when there is no monitor proposal there. */
         post: {
             parameters: {
                 query?: never;
