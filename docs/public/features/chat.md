@@ -208,7 +208,7 @@ The line above the composer shows what the agent will look at:
 Note text is passed in full; for repositories, the lines you highlighted
 are marked as worth particular attention.
 
-On Insights the first chip is **Stats: every one**: the agent gets each
+On Insights the first chip is **Stats: Every canvas**: the agent gets each
 stat's title, its query and its last result. Values of columns set to "Only
 people" are left out before the message reaches a model. An answer that was
 given stats ends with a line Yard writes, not the model: "Read: Newest

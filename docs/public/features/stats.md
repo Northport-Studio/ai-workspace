@@ -121,7 +121,7 @@ on the canvas.
 The chat is part of the page. From a window 1150px wide it is a fixed column
 at the right, headed **Ask about Insights**: it cannot be floated or
 minimised. On a narrower window the chat button opens it as a sheet. Its
-first context chip is **Stats: every one**, so a
+first context chip is **Stats: Every canvas**, so a
 question is asked about the stats on the page; **Edit context** adds a
 repository or blocks from any canvas, to ask about the numbers together with
 the code. The button reads **Ask**. Asking for a new stat there makes one
