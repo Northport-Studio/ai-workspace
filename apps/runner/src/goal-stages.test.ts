@@ -27,7 +27,7 @@ const goals = () => stack.api.deps.chats.goals;
 
 beforeAll(async () => {
 	gh = startFakeGithub();
-	stack = await bootStack({ GITHUB_API_URL: gh.url, GITHUB_WEB_URL: gh.url, YARD_ENABLE_FAKE_AGENT: "1" });
+	stack = await bootStack({ GITHUB_API_URL: gh.url, GITHUB_WEB_URL: gh.url, YARD_ENABLE_FAKE_AGENT: "1", GOAL_DRIVER: "on" });
 	gh.addUser("alexkim-personal-token", { name: "Alex Kim", email: "alex@users.example", repos: ["northport/atlas"] });
 	await gh.addRepo("northport/atlas", { files: { "README.md": "# atlas\n" } });
 	alex = await stack.signUp("alex@northport.dev", "Alex K");
