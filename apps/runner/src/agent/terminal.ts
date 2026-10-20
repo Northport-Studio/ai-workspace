@@ -2,6 +2,7 @@ import { runInBox } from "../box/driver.ts";
 import { log } from "../log.ts";
 import { type Listener, type Pty, PtySession } from "../pty/session.ts";
 import { newParseState } from "./adapter.ts";
+import { ScreenReply } from "./screen.ts";
 import type { SessionContext } from "./turn.ts";
 
 /** With nobody attached and nothing new in the transcript for this long, a terminal session is ended. */
@@ -95,6 +96,8 @@ export class AgentTerminal implements Pty {
 	/** The terminal's size as it was last set. */
 	private size = { cols: 120, rows: 32 };
 	private repaintTimer: ReturnType<typeof setTimeout> | null = null;
+	/** The reply as the TUI writes it, read from its screen, when the adapter can (`screenReply`). */
+	private screen: ScreenReply | null = null;
 	exited = false;
 	exitCode: number | null = null;
 	onExit?: () => void;
@@ -122,6 +125,9 @@ export class AgentTerminal implements Pty {
 		// The transcript, followed from inside the box before the CLI can write to it.
 		const follower = driver.exec(spec, ["python3", "-c", FOLLOW, setup.sessionsDir, adapter.transcriptFiles.glob], { env: { PYTHONUNBUFFERED: "1" } });
 		const state = newParseState();
+		// The transcript has only finished blocks: the screen gives the text before them.
+		const screen = adapter.screenReply ? new ScreenReply(size, adapter.screenReply, (text) => emit({ type: "text.delta", text })) : null;
+		this.screen = screen;
 		let current = setup.request.resume ?? null;
 		let ready: () => void = () => {};
 		const isReady = new Promise<void>((resolve) => (ready = resolve));
@@ -147,7 +153,11 @@ export class AgentTerminal implements Pty {
 					if (event.id === current) continue;
 					current = event.id;
 				}
+				// The CLI answers from its prompt to the end of its turn; a block the transcript has is not streamed again.
+				if (event.type === "turn_end") screen?.disarm();
+				if (event.type === "message" && !event.parent) screen?.close(event.text);
 				if (event.type === "terminal_input") {
+					screen?.arm();
 					const seen = norm(event.text);
 					const i = this.typed.findIndex((typed) => sameTyped(typed, seen));
 					if (i !== -1) {
@@ -186,7 +196,10 @@ export class AgentTerminal implements Pty {
 		session.start(size.cols, size.rows, adapter.interactiveArgv(setup.request));
 		// Its own listener keeps the shell reaper away: this terminal decides when nobody needs it (`armReaper`).
 		this.detachSelf = session.attach((chunk) => {
-			if (chunk.type === "output") this.lastOutput = Date.now();
+			if (chunk.type === "output") {
+				this.lastOutput = Date.now();
+				void screen?.write(Buffer.from(chunk.data, "base64"));
+			}
 			for (const viewer of this.viewers) viewer(chunk);
 		});
 		ctx.onKill(() => this.kill());
@@ -204,6 +217,7 @@ export class AgentTerminal implements Pty {
 		follower.kill();
 		await Promise.race([reading, new Promise((r) => setTimeout(r, 2_000))]);
 		this.detachSelf?.();
+		screen?.dispose();
 		this.onExit?.();
 		return code;
 	}
@@ -230,6 +244,7 @@ export class AgentTerminal implements Pty {
 	resize(cols: number, rows: number): void {
 		this.size = { cols, rows };
 		this.session?.resize(cols, rows);
+		this.screen?.resize(cols, rows);
 	}
 
 	/**

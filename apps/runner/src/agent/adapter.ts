@@ -1,4 +1,5 @@
 import { type AgentEvent, type BackgroundProcess, type SubagentFields, TOOL_TEXT_MAX, type ToolKind, type AgentModelInfo } from "@yard/shared/contract";
+import type { ScreenBlock, ScreenRow } from "./screen.ts";
 
 export interface TurnRequest {
 	model?: string;
@@ -72,6 +73,12 @@ export interface AgentAdapter {
 	transcriptFiles?: { glob: string; id: RegExp };
 	/** One line of a session's transcript as events (`terminal_input`, the reply, tools, `turn_end`). Must never throw. */
 	transcript?(line: string, state: ParseState): AgentEvent[];
+	/**
+	 * The block of the reply a terminal session's TUI is writing, read from its screen (`ScreenReply`), so the chat
+	 * gets the text before the transcript has the block whole. Null when the screen shows none. Absent: the reply
+	 * arrives a block at a time.
+	 */
+	screenReply?(screen: ScreenRow[]): ScreenBlock | null;
 	/** True when the CLI's output says the session asked for with `resume` does not exist (a new runner, a wiped box). */
 	sessionMissing?(text: string): boolean;
 }

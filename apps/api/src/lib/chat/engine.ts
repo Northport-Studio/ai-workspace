@@ -2210,8 +2210,13 @@ export class ChatEngine {
 				return this.appendText(turn, event.text);
 			case "message":
 				if (event.parent) return this.subagentText(turn, event.parent, event.text);
-				// When the block was streamed, its text is already out; the finished block is the authoritative copy.
+				// When the block was streamed, its text is already out; the finished block is the authoritative copy, and
+				// takes the place of what was streamed when that differs (a terminal session streams its TUI's screen).
 				if (!turn.partial) this.appendText(turn, `${turn.blocks.length ? "\n\n" : ""}${event.text}`);
+				else if (turn.partial !== event.text && turn.text.endsWith(turn.partial)) {
+					turn.text = turn.text.slice(0, turn.text.length - turn.partial.length) + event.text;
+					this.delta(turn, { ...ids, kind: "rewrite", text: turn.text });
+				}
 				turn.blocks.push(event.text);
 				turn.partial = "";
 				return;

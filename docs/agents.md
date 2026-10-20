@@ -191,8 +191,9 @@ message) runs in the chat's terminal session (`ChatEngine.startTurn`) while
 one lives (someone chose Open in terminal). On an agent
 `CHAT_TERMINAL_AGENTS` names (none by default) the session is also started
 for it when none lives (status `terminal`, `live.terminal.busy` from the
-start). Without one, turns run headless: a terminal session's chat only
-gets whole transcript entries, so its reply cannot stream token by token.
+start). Without one, turns run headless. A terminal session's transcript
+only has whole entries; for Claude Code the reply text streams from the
+TUI's screen instead (below), Codex's arrives a block at a time.
 In a live session the built prompt is typed in, without the
 history, once its CLI has finished answering (`busy` false after
 `turn_end`; `drain` waits for it). Another agent, account or model ends the
@@ -227,6 +228,28 @@ the box, over the `agent.terminal` stream:
   `adapter.transcript`: `terminal_input` for a typed prompt, text, tools,
   todos, subagents, and `turn_end`. Parsers are tested against transcripts of
   the real CLIs in `__fixtures__/`.
+- The reply text before the transcript has it (`ScreenReply`,
+  `apps/runner/src/agent/screen.ts`, from runners after 0.36.1): the PTY's
+  output also goes through a headless terminal (`@xterm/headless`) of the
+  session's size. From a prompt in the transcript (`terminal_input`) to
+  `turn_end`, the screen is read at most every 150 ms and
+  `adapter.screenReply` (Claude Code's and the scripted agent's,
+  `claudeScreenReply`) finds the block being written: the last white `●`
+  below the latest `❯` prompt and above the input box's rules, down to the
+  spinner, a tool row or a `⎿` row (and the tool row above it, whose gray
+  `●` blinks). Settled rows (all but the last, which may still grow) go out
+  as `text.delta`, one row per line; when the `●` scrolled off, the visible
+  rows continue the sent ones where they overlap. A sent row never changes:
+  when the screen disagrees (another width), nothing more of that block is
+  sent. The transcript's `message` closes the block; a block whose head row
+  or text was closed is never streamed again (a repaint, a resumed
+  session's history). The parser is tested against the real TUI's output
+  (`__fixtures__/claude-tui-*.jsonl`, recorded against a stand-in for the
+  Messages API with no account). In the API, a finished block that differs
+  from what was streamed for it (the screen shows rendered, wrapped
+  Markdown) replaces it: `turn.text` is rewritten and a `rewrite` chat
+  delta carries the whole reply so far, so the kept text is the
+  transcript's and nothing is doubled.
 - The chat's status is `terminal` while it lives. `terminal_input` posts the
   owner's message with `meta.via: "terminal"`; `turn_end` posts the reply. A
   chat message is written into the PTY as a bracketed paste plus Enter
