@@ -3,7 +3,8 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 /** A doc is added to the workspace's docs: they are opened, the doc made, then shown. */
 export async function newDoc(session: WorkspaceSession, base: string): Promise<void> {
-	await goto(base);
+	// With a doc asked for, the workspace's address keeps its docs open instead of going on to Home; "new" names none.
+	await goto(`${base}?doc=new`);
 	for (let i = 0; i < 80; i++) {
 		const screen = session.library;
 		if (screen && !screen.library.readOnly) {
