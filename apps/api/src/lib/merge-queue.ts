@@ -16,7 +16,7 @@ type UserRef = { id: string; name: string; email: string };
 type Method = ItemRow["method"];
 
 /** Items the queue still works on, in `position` order. Only the first is worked on at a time. */
-const ACTIVE: MergeQueueState[] = ["queued", "preparing", "resolving", "waiting", "checks", "merging"];
+export const ACTIVE: MergeQueueState[] = ["queued", "preparing", "resolving", "waiting", "checks", "merging"];
 /** Items that still hold their project: it cannot be queued a second time (a failed one is retried instead). */
 const HELD: MergeQueueState[] = [...ACTIVE, "failed"];
 /** Turns the agent gets to resolve one project's conflicts. */

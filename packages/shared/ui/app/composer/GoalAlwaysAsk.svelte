@@ -1,13 +1,16 @@
 <script lang="ts" module>
 	/** Something a goal's agent always asks about, also on autopilot. `amount`: the monthly spend for `spend`. */
 	export interface GoalAlwaysAskItem {
-		kind: "apps" | "secrets" | "delete-data" | "spend" | "custom";
+		kind: "apps" | "secrets" | "delete-data" | "spend" | "merge" | "custom";
 		label: string;
 		amount?: number;
 	}
 
 	/** The label of the spend limit: "Over €100 a month". */
 	export const spendLabel = (amount: number): string => `Over €${amount} a month`;
+
+	/** Offered, not on by default: with it, a finished stage waits for the person's Merge, also on autopilot. */
+	export const MERGE_ITEM: GoalAlwaysAskItem = { kind: "merge", label: "Merging a stage into the base branch" };
 </script>
 
 <script lang="ts">
@@ -24,7 +27,7 @@
 
 	let { items, onchange, disabled = false }: Props = $props();
 
-	const ICON: Record<Exclude<GoalAlwaysAskItem["kind"], "spend">, IconName> = { apps: "globe", secrets: "key", "delete-data": "trash", custom: "help" };
+	const ICON: Record<Exclude<GoalAlwaysAskItem["kind"], "spend">, IconName> = { apps: "globe", secrets: "key", "delete-data": "trash", merge: "merge", custom: "help" };
 
 	/** "+ Add" is typing a custom one. */
 	let adding = $state(false);
@@ -117,5 +120,10 @@
 				<button type="button" {disabled} class="inline-flex h-6 items-center gap-1 rounded-control border border-line bg-surface px-2 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" onclick={() => void startAdd()} data-goal-ask-add><Icon name="plus" size={12} />Add</button>
 			{/if}
 		</li>
+		{#if !adding && !items.some((item) => item.kind === "merge")}
+			<li class="flex-none">
+				<button type="button" {disabled} class="inline-flex h-6 items-center gap-1 rounded-control border border-dashed border-line bg-transparent px-2 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" title="Without it, Autopilot merges a finished stage through the merge queue and goes on" onclick={() => onchange([...items, MERGE_ITEM])} data-goal-ask-offer="merge"><Icon name="merge" size={12} />{MERGE_ITEM.label}</button>
+			</li>
+		{/if}
 	</ul>
 </div>

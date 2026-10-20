@@ -49,8 +49,8 @@
 		if (kind === "design") return goto(goalHref(base, goal.id, "design"));
 		return goto(goalHref(base, goal.id, "stages"));
 	}
-	const WAITING_ACTION = { question: "Answer", secret: "Set it", apps: "Review", design: "Open", stage: "Open" } as const;
-	const WAITING_ICON = { question: "question", secret: "key", apps: "globe", design: "palette", stage: "layers" } as const;
+	const WAITING_ACTION = { question: "Answer", secret: "Set it", apps: "Review", design: "Open", stage: "Open", merge: "Open" } as const;
+	const WAITING_ICON = { question: "question", secret: "key", apps: "globe", design: "palette", stage: "layers", merge: "merge" } as const;
 </script>
 
 <div class="grid min-w-0 grid-cols-2 items-start gap-4 max-lg:grid-cols-1" data-goal-overview>

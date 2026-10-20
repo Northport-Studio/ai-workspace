@@ -9419,6 +9419,42 @@
 					},
 					"lastCheck": {
 						"$ref": "#/components/schemas/GoalCheck"
+					},
+					"iteration": {
+						"$ref": "#/components/schemas/GoalIteration"
+					},
+					"iterations": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/GoalIteration"
+						}
+					},
+					"waitingFor": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"question",
+							"apps",
+							"design",
+							"merge",
+							"stage-question",
+							"paused",
+							"always-ask",
+							"stuck",
+							"met",
+							null
+						]
+					},
+					"stalls": {
+						"type": "integer"
+					},
+					"readyToMerge": {
+						"type": [
+							"integer",
+							"null"
+						]
 					}
 				},
 				"required": [
@@ -9455,7 +9491,12 @@
 					"appChanges",
 					"decisions",
 					"waiting",
-					"lastCheck"
+					"lastCheck",
+					"iteration",
+					"iterations",
+					"waitingFor",
+					"stalls",
+					"readyToMerge"
 				]
 			},
 			"GoalAlwaysAsk": {
@@ -9468,6 +9509,7 @@
 							"secrets",
 							"delete-data",
 							"spend",
+							"merge",
 							"custom"
 						]
 					},
@@ -9862,7 +9904,8 @@
 							"secret",
 							"apps",
 							"design",
-							"stage"
+							"stage",
+							"merge"
 						]
 					},
 					"title": {
@@ -9911,6 +9954,98 @@
 					"command",
 					"ok",
 					"at"
+				]
+			},
+			"GoalIteration": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"index": {
+						"type": "integer"
+					},
+					"reason": {
+						"type": "string",
+						"enum": [
+							"first",
+							"continue",
+							"answered",
+							"note",
+							"design-kept",
+							"design-timeout",
+							"stage-start",
+							"stage-finished",
+							"stage-merged",
+							"stage-stuck",
+							"apps-applied",
+							"resumed",
+							"verify",
+							"retry"
+						]
+					},
+					"detail": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"phase": {
+						"type": "string",
+						"enum": [
+							"goal",
+							"decisions",
+							"design",
+							"build",
+							"met"
+						]
+					},
+					"summary": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"startedAt": {
+						"type": "string"
+					},
+					"endedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"outcome": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"progress",
+							"waiting",
+							"no-change",
+							"error",
+							null
+						]
+					},
+					"running": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"index",
+					"reason",
+					"detail",
+					"phase",
+					"summary",
+					"startedAt",
+					"endedAt",
+					"outcome",
+					"running"
 				]
 			},
 			"CreateGoalBody": {

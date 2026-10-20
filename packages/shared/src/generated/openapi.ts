@@ -57445,10 +57445,16 @@ export interface components {
             decisions: components["schemas"]["GoalDecisions"];
             waiting: components["schemas"]["GoalWaiting"][];
             lastCheck: components["schemas"]["GoalCheck"];
+            iteration: components["schemas"]["GoalIteration"];
+            iterations: components["schemas"]["GoalIteration"][];
+            /** @enum {string|null} */
+            waitingFor: "question" | "apps" | "design" | "merge" | "stage-question" | "paused" | "always-ask" | "stuck" | "met" | null;
+            stalls: number;
+            readyToMerge: number | null;
         };
         GoalAlwaysAsk: {
             /** @enum {string} */
-            kind: "apps" | "secrets" | "delete-data" | "spend" | "custom";
+            kind: "apps" | "secrets" | "delete-data" | "spend" | "merge" | "custom";
             label: string;
             amount?: number;
         };
@@ -57527,7 +57533,7 @@ export interface components {
         };
         GoalWaiting: {
             /** @enum {string} */
-            kind: "question" | "secret" | "apps" | "design" | "stage";
+            kind: "question" | "secret" | "apps" | "design" | "stage" | "merge";
             title: string;
             detail: string;
             app?: string;
@@ -57538,6 +57544,21 @@ export interface components {
             command: string;
             ok: boolean;
             at: string;
+        } | null;
+        GoalIteration: {
+            id: string;
+            index: number;
+            /** @enum {string} */
+            reason: "first" | "continue" | "answered" | "note" | "design-kept" | "design-timeout" | "stage-start" | "stage-finished" | "stage-merged" | "stage-stuck" | "apps-applied" | "resumed" | "verify" | "retry";
+            detail: string | null;
+            /** @enum {string} */
+            phase: "goal" | "decisions" | "design" | "build" | "met";
+            summary: string | null;
+            startedAt: string;
+            endedAt: string | null;
+            /** @enum {string|null} */
+            outcome: "progress" | "waiting" | "no-change" | "error" | null;
+            running: boolean;
         } | null;
         CreateGoalBody: {
             statement: string;
