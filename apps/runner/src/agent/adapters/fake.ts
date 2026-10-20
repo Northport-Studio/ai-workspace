@@ -29,4 +29,6 @@ export const fake: AgentAdapter = {
 	firstRun: claude.firstRun,
 	transcriptFiles: { glob: "projects/*/*.jsonl", id: /^(.+)\.jsonl$/ },
 	transcript: claude.transcript,
+	// It draws its reply as Claude Code's TUI does.
+	screenReply: claude.screenReply,
 };

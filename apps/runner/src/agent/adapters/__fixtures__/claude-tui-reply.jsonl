@@ -1,0 +1,44 @@
+{"cli":"claude 2.1.302","cols":100,"rows":30}
+{"t": 206, "d": "\u001b7\u001b[r\u001b8\u001b[?25h"}
+{"t": 316, "d": "\u001b[?2004h\u001b[?2031h\u001b[?1004h"}
+{"t": 317, "d": "\u001b]0;\u2733 Claude Code\u0007"}
+{"t": 354, "d": "\u001b[?1049h\u001b[2J\u001b[H\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h\u001b[?25l\u001b[?25l\u001b[H\r\u001b[1B\u001b[38;5;174m \u2590\u001b[48;5;16m\u259b\u2588\u2588\u2588\u259b\u2588\u001b[12G\u001b[39m\u001b[49m\u001b[1mClaude Code\u001b[24G\u001b[22m\u001b[38;5;246mv2.1.302\r\u001b[1B\u001b[38;5;174m\u259d\u259c\u001b[48;5;16m\u2588\u2588\u2588\u2588\u2588\u001b[49m\u2588\u2580\u001b[12G\u001b[38;5;246mOpus 5.5 \u00b7 API Usage Billing\r\u001b[1B\u001b[38;5;174m \u259d\u259d   \u259d\u259d \u001b[12G\u001b[38;5;246m/tmp/claude-62003/probe/work\r\u001b[80C\u001b[22B\u25d0 medium \u00b7 /effort\r\u001b[1B\u001b[38;5;244m\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\r\u001b[1B\u001b[39m\u276f\u00a0\u001b[7m \r\u001b[1B\u001b[27m\u001b[38;5;244m\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\r\u001b[2C\u001b[1B\u001b[38;5;211m\u23f5\u23f5 bypass permissions on\u001b[38;5;246m (shift+tab to cycle) \u00b7 \u2190 for agents\u001b[39m\u001b[30;1H\u001b[28;3H"}
+{"t": 392, "d": "\u001b[>0q\u001b[?u\u001b]7501;?\u0007\u001b[c"}
+{"t": 4099, "in": "\u001b[200~Plan the bulk bar.\u001b[201~"}
+{"t": 4499, "in": "\r"}
+{"t": 4499, "d": "\u001b[H\r\u001b[2C\u001b[27BPlan\u001b[8Gthe\u001b[12Gbulk\u001b[17Gbar.\u001b[7m \r\u001b[47C\u001b[2B\u001b[27m\u001b[K\u001b[30;1H\u001b[28;21H"}
+{"t": 4658, "d": "\u001b]0;\u25d0 Claude Code\u0007"}
+{"t": 4666, "d": "\u001b[H\r\u001b[6B\u001b[48;5;237m\u001b[38;5;246m\u276f \u001b[38;5;231mPlan the bulk bar.\u001b[39m                                                                                \r\u001b[18B\u001b[49m\u001b[38;5;174m\u2722\u001b[3G\u001b[38;5;216mFr\u001b[38;5;174molicking\u2026 \u001b[38;5;246m(0s \u00b7 \u2193\u001b[23G2 tokens)\r\u001b[3B\u276f\u00a0\u001b[39m\u001b[7m \u001b[27m\u001b[K\r\u001b[47C\u001b[2B\u001b[38;5;246m \u00b7 esc to interrupt \u00b7 \u2190 for agents\u001b[39m\u001b[30;1H\u001b[28;3H"}
+{"t": 4748, "d": "\u001b[H\r\u001b[8B\u001b[38;5;231m\u25cf\u001b[39m\u001b[30;1H\u001b[28;3H"}
+{"t": 4763, "d": "\u001b[H\r\u001b[24B\u001b[38;5;174m*\u001b[4Gr\u001b[39m\u001b[30;1H\u001b[28;3H"}
+{"t": 4867, "d": "\u001b[H\r\u001b[24B\u001b[38;5;174m\u2736\u001b[39m\u001b[30;1H\u001b[28;3H"}
+{"t": 4978, "d": "\u001b[H\r\u001b[24B\u001b[38;5;174m\u273b\u001b[3GF\u001b[39m\u001b[30;1H\u001b[28;3H"}
+{"t": 5083, "d": "\u001b[H\r\u001b[24B\u001b[38;5;174m\u273d\u001b[39m\u001b[30;1H\u001b[28;3H"}
+{"t": 5175, "d": "\u001b[H\r\u001b[2C\u001b[8BHere\u001b[8Gis\u001b[11Gthe\u001b[15Gplan\u001b[20Gfor\u001b[24Gthe\u001b[28G\u001b[1masset library\u001b[22m:\r\u001b[16B\u001b[K\u001b[30;1H\u001b[28;3H"}
+{"t": 5290, "d": "\u001b[H\r\u001b[2C\u001b[10B1.\u001b[30;1H\u001b[28;3H"}
+{"t": 5569, "d": "\u001b[H\r\u001b[5C\u001b[10BAdd\u001b[10Ga\u001b[12Gbulk\u001b[17Gbar\u001b[21Gabove\u001b[27Gthe\u001b[31Ggrid.\r\u001b[2C\u001b[1B2.\u001b[30;1H\u001b[28;3H"}
+{"t": 5619, "d": "\u001b]0;\u25d1 Claude Code\u0007"}
+{"t": 6165, "d": "\u001b[H\r\u001b[5C\u001b[11BKeep\u001b[11Gthe\u001b[15Gselection\u001b[25Gwhen\u001b[30Gthe\u001b[34Gpage\u001b[39Gchanges.\r\u001b[2C\u001b[1B3.\u001b[30;1H\u001b[28;3H"}
+{"t": 6550, "d": "\u001b[H\r\u001b[5C\u001b[12BShow\u001b[11Ghow\u001b[15Gmany\u001b[20Gassets\u001b[27Gare\u001b[31Gselected.\u001b[30;1H\u001b[28;3H"}
+{"t": 6579, "d": "\u001b]0;\u25d0 Claude Code\u0007"}
+{"t": 7539, "d": "\u001b]0;\u25d1 Claude Code\u0007"}
+{"t": 7674, "d": "\u001b[H\r\u001b[2C\u001b[14BThe\u001b[7Gchange\u001b[14Gtouches\u001b[22G\u001b[38;5;153mapps/web/src/routes/assets/+page.svelte\u001b[62G\u001b[39mand\u001b[66Gnothing\u001b[74Gelse.\u001b[80GA\u001b[82Glong\u001b[87Gline\u001b[92Gfollows,\u001b[30;1H\u001b[28;3H"}
+{"t": 8500, "d": "\u001b]0;\u25d0 Claude Code\u0007"}
+{"t": 8937, "d": "\u001b[H\r\u001b[2C\u001b[15Bso\u001b[6Gthat\u001b[11Git\u001b[14Gwraps\u001b[20Gon\u001b[23Ga\u001b[25Gnarrow\u001b[32Gterminal\u001b[41Gand\u001b[45Gthe\u001b[49Gfollower\u001b[58Ghas\u001b[62Gto\u001b[65Gjoin\u001b[70Gwrapped\u001b[78Grows\u001b[83Gback\u001b[88Gtogether\u001b[97Ginto\u001b[30;1H\u001b[28;3H"}
+{"t": 9236, "d": "\u001b[H\r\u001b[2C\u001b[16Bone\u001b[7Gparagraph\u001b[17Gof\u001b[20Gtext.\u001b[30;1H\u001b[28;3H"}
+{"t": 9460, "d": "\u001b]0;\u25d1 Claude Code\u0007"}
+{"t": 9639, "d": "\u001b[H\r\u001b[2C\u001b[18B\u001b[34mconst\u001b[9G\u001b[39mselected\u001b[18G=\u001b[20G\u001b[34mnew\u001b[24GSet\u001b[39m<\u001b[36mstring\u001b[39m>();\u001b[30;1H\u001b[28;3H"}
+{"t": 9931, "d": "\u001b]0;\u2733 Claude Code\u0007"}
+{"t": 9935, "d": "\u001b[H\r\u001b[2C\u001b[20BThat\u001b[8Gis\u001b[11Gall.\r\u001b[2B\u001b[38;5;246m\u273b\u001b[3GChurned for 5s \u00b7 done 2:29 AM\r\u001b[5B\u001b[39m\u276f\u00a0\r\u001b[50C\u001b[2B\u001b[38;5;246m\u2190 for agents\u001b[39m\u001b[K\u001b[30;1H\u001b[28;3H"}
+{"t": 10329, "d": "\u001b[H\r\u001b[80C\u001b[25B\u001b[K\u001b[30;1H\u001b[28;3H"}
+{"t": 10346, "d": "\u001b[H\r\u001b[47C\u001b[29B\u001b[K\u001b[30;1H\u001b[28;3H"}
+{"t": 16357, "in": "\u0003"}
+{"t": 16657, "in": "\u0003"}
+{"t": 16657, "d": "\u001b(B\u000f\u001b[?2004h\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h\u001b[H\r\u001b[2C\u001b[29B\u001b[38;5;246mPress Ctrl-C again to exit\u001b[39m\u001b[K\u001b[30;1H\u001b[28;3H"}
+{"t": 16660, "d": "\u001b[?1006l\u001b[?1003l\u001b[?1002l\u001b[?1000l"}
+{"t": 16660, "d": "\u001b[?25h"}
+{"t": 16660, "d": "\u001b[?1004l\u001b[<u\u001b[?1049l\u001b[>4m\u001b[>4m\u001b[<u\u001b[?2031l\u001b[?2004l\u001b(B\u000f\u001b[?1016l\u001b[?1006l\u001b[?1003l\u001b[?1002l\u001b[?1000l\u001b[?25h\u001b7\u001b[r\u001b8"}
+{"t": 16913, "d": "\u001b[?25h"}
+{"t": 16921, "d": "\u001b(B\u000f\u001b[?1016l\u001b[?1006l\u001b[?1003l\u001b[?1002l\u001b[?1000l\u001b[>4m\u001b[?1004l\u001b[?2031l\u001b[?2004l\u001b[<u\u001b[?25h\u001b7\u001b[r\u001b8\u001b]0;\u0007"}
+{"t": 16921, "d": "\u001b[2m\u001b[22m\r\n\u001b[2mResume this session with:\u001b[22m\r\n\u001b[2mclaude --resume 2186dd71-858e-40ef-80c5-0a5f1d27822c\u001b[22m\r\n\u001b[2m\u001b[22m"}
+{"t": 16927, "d": "\u001b[?25h"}

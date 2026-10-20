@@ -827,6 +827,11 @@ export const EditQueuedBody = z.object({ text: z.string().trim().min(1).max(20_0
 /** What `chat.delta` carries. */
 export type ChatDelta =
 	| { chatId: string; turnId: string; kind: "text"; text: string }
+	/**
+	 * The reply so far, whole: a finished block took the place of the text streamed for it, which differed (a
+	 * terminal session streams what its TUI draws: Markdown rendered and wrapped).
+	 */
+	| { chatId: string; turnId: string; kind: "rewrite"; text: string }
 	| { chatId: string; turnId: string; kind: "tool"; activity: ChatActivity }
 	| { chatId: string; turnId: string; kind: "subagent"; subagent: ChatSubagent }
 	| { chatId: string; turnId: string; kind: "todos"; todos: AgentTodo[] }

@@ -437,8 +437,11 @@ export class ChatController {
 		let live: LiveTurn | null = chat.live ? { turnId: chat.live.turnId, text: chat.live.text, activity: chat.live.activity, subagents: chat.live.subagents ?? [], todos: chat.live.todos, queuedPosition: chat.live.queuedPosition, queuedReason: chat.live.queuedReason, load: chat.live.load, canSteer: chat.live.canSteer } : null;
 		if (live) {
 			const deltas = during.filter((event) => event.name === "chat.delta").map((event) => event.payload as ChatDelta).filter((delta) => delta.turnId === live!.turnId);
-			live = { ...live, text: mergeLiveText(live.text, deltas.flatMap((delta) => (delta.kind === "text" ? [delta.text] : []))) };
-			for (const delta of deltas) if (delta.kind !== "text") live = this.#reduce(live, delta);
+			// A rewrite during the load is the whole reply as of then: the text that came after it goes on from it.
+			const rewrite = deltas.findLastIndex((delta) => delta.kind === "rewrite");
+			const base = rewrite < 0 ? live.text : (deltas[rewrite] as Extract<ChatDelta, { kind: "rewrite" }>).text;
+			live = { ...live, text: mergeLiveText(base, deltas.slice(rewrite + 1).flatMap((delta) => (delta.kind === "text" ? [delta.text] : []))) };
+			for (const delta of deltas) if (delta.kind !== "text" && delta.kind !== "rewrite") live = this.#reduce(live, delta);
 		} else if (chat.status === "running" || chat.status === "terminal") {
 			live = emptyLive();
 		}
@@ -523,6 +526,7 @@ export class ChatController {
 	#reduce(live: LiveTurn, delta: ChatDelta): LiveTurn {
 		const next = live.turnId ? live : { ...live, turnId: delta.turnId };
 		if (delta.kind === "text") return { ...next, text: next.text + delta.text };
+		if (delta.kind === "rewrite") return { ...next, text: delta.text };
 		if (delta.kind === "tool") {
 			const at = next.activity.findIndex((step) => step.id === delta.activity.id);
 			return { ...next, activity: at < 0 ? [...next.activity, delta.activity] : next.activity.map((step, i) => (i === at ? delta.activity : step)) };

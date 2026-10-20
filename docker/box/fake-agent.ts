@@ -44,8 +44,11 @@
  * Started with `--interactive` on a terminal (as a terminal session starts Claude Code's TUI), it reads what is
  * typed (a bracketed paste is one message, Enter sends it, Esc alone is Stop, Ctrl+C twice or `/exit` ends it) and keeps a transcript
  * as Claude Code does (`__fixtures__/claude-transcript.jsonl`): a `user` line with `origin.kind: "human"` per prompt,
- * the reply, and `system`/`turn_duration`. It answers `@@say <text>` with the text and anything else with
- * `Echo: <text>` (`@@sleep <ms>` first waits, until Esc interrupts it). A headless turn resumed from such a session answers `@@recall` with the prompts typed in it.
+ * the reply, and `system`/`turn_duration`. It answers `@@say <text>` with the text, the lines between `@@reply` and
+ * `@@end` with them, and anything else with `Echo: <text>` (`@@sleep <ms>` first waits, until Esc interrupts it). As
+ * Claude Code's TUI does (`__fixtures__/claude-tui-reply.jsonl`), it draws the reply a row at a time (`@@rowms <ms>`
+ * apart) under the prompt and above an input box, and records the block whole once it is drawn. A headless turn
+ * resumed from such a session answers `@@recall` with the prompts typed in it.
  *
  * Started with `--input-format stream-json` (as the runner starts Claude
  * Code), it reads the prompt as a `user` line, honours `stop_task` control
@@ -156,7 +159,8 @@ async function interactiveSession(): Promise<never> {
 		// A chat turn types Yard's whole prompt in: its message is what is answered.
 		const message = messageOf(text);
 		const said = message.match(/^@@say (.+)$/m)?.[1];
-		const reply = said ?? `Echo: ${message}`;
+		const lines = message.match(/^@@reply\n([\s\S]*?)\n@@end$/m)?.[1];
+		const reply = lines ?? said ?? `Echo: ${message}`;
 		// `@@sleep <ms>`: a long answer, which Esc interrupts (nothing more is recorded, as Claude Code stops the turn).
 		const sleep = Number(message.match(/^@@sleep (\d+)$/m)?.[1] ?? 0);
 		if (sleep && (await new Promise<boolean>((resolve) => {
@@ -166,9 +170,19 @@ async function interactiveSession(): Promise<never> {
 		abort = null;
 		const pause = Number(process.env.FAKE_AGENT_DELAY_MS ?? 15) * 4;
 		if (pause) await new Promise((r) => setTimeout(r, pause));
+		// The prompt, then each row of the reply above the input box (bold drawn as bold, as the TUI renders Markdown):
+		// the box is cleared and drawn again under it.
+		const rowMs = Number(message.match(/^@@rowms (\d+)$/m)?.[1] ?? 0);
+		const box = `${"─".repeat(40)}\r\n❯ \r\n${"─".repeat(40)}`;
+		process.stdout.write(`\r\n❯ ${message.split("\n")[0]!.slice(0, 60)}\r\n${box}`);
+		for (const [i, row] of reply.split("\n").entries()) {
+			if (i && rowMs) await new Promise((r) => setTimeout(r, rowMs));
+			process.stdout.write(`\r\x1b[2A\x1b[J${i ? "  " : "\x1b[38;5;231m●\x1b[39m "}${row.replace(/\*\*(.+?)\*\*/g, "\x1b[1m$1\x1b[22m")}\r\n${box}`);
+		}
 		record({ type: "assistant", message: { id: `msg_fake_${++n}`, role: "assistant", model: "fake", content: [{ type: "text", text: reply }], stop_reason: "end_turn", usage: { input_tokens: text.length, output_tokens: reply.length } } });
 		record({ type: "system", subtype: "turn_duration", durationMs: Date.now() - started, isMeta: false });
-		out(`\n● ${reply}\n> `);
+		process.stdout.write("\r\x1b[2A\x1b[J");
+		out("> ");
 	};
 	const submit = (text: string) => {
 		if (text.trim() === "/exit") {
