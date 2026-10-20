@@ -106,10 +106,11 @@ const EnvSchema = z.object({
 	 */
 	CUSTOMER_SECRETS_SEALED: bool(false),
 	/**
-	 * The agents whose turns in a person's own chat run in the chat's terminal session (`agent.terminal`), so "Open in
-	 * terminal" attaches to the session that does the work. `none`: every turn runs headless.
+	 * The agents whose turns in a person's own chat start the chat's terminal session (`agent.terminal`), so "Open in
+	 * terminal" attaches to the session that does the work. None by default: turns run headless, where the reply
+	 * streams in as it is written, and only a session someone opened takes the chat's turns.
 	 */
-	CHAT_TERMINAL_AGENTS: csv("claude,codex"),
+	CHAT_TERMINAL_AGENTS: csv(""),
 	/** Test-only switches. Never set in production. */
 	YARD_ENABLE_FAKE_AGENT: bool(false),
 	YARD_TEST_ENDPOINTS: bool(false),
