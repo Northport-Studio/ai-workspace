@@ -725,6 +725,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/goals/{id}/changes/{change}/undo": { policy: "ws.edit" },
 	"POST /v1/goals/{id}/decide-all": { policy: "ws.edit" },
 	"POST /v1/goals/{id}/design/keep": { policy: "ws.edit" },
+	"POST /v1/goals/{id}/retry": { policy: "ws.edit" },
+	"POST /v1/goals/{id}/stages/{stage}/merge": { policy: "ws.edit" },
 	"GET /v1/goals/{id}/apps": { policy: "ws.view" },
 	"POST /v1/goals/{id}/stages/{stage}/run": { policy: "ws.edit" },
 	"POST /v1/goals/{id}/stages/{stage}/feedback": { policy: "ws.edit", body: { text: "Threads should open beside the channel." } },

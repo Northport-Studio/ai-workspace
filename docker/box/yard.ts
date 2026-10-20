@@ -20,7 +20,7 @@
  *   yard preview [<port>]
  *   yard criteria [tick <n> [--note "…"] | open <n> "<reason>"]
  *   yard spec status [done]
- *   yard goal show | phase <phase> | plan <plan.json> | section "<heading>" | update --health <h> --text "<text>"|- | design <round> | repo <repo> [--branch <b>] | stage start|done <n> [--tag <tag>] [--goal <slug>]
+ *   yard goal show | iteration | phase <phase> | plan <plan.json> | section "<heading>" | update --health <h> --text "<text>"|- | design <round> | repo <repo> [--branch <b>] | stage start|done <n> [--tag <tag>] [--goal <slug>]
  *   yard check -- <command…>
  *   yard tests config show|set | baseline <repo> | compare <repo>
  *   yard run [--memory [<size>]] [--timeout <minutes>] -- <command…>
@@ -102,6 +102,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard criteria tick <n> [--note "<how>"]        tick criterion n once it is verified; Yard keeps it with the worktrees' commits
   yard criteria open <n> "<reason>"              untick criterion n, with the reason it is open
   yard goal show [--goal <slug>]                 a goal's agent: the goal, its phase, decisions counted, stages and projects
+  yard goal iteration                            the iteration this turn is, why Yard's goal driver started it, what it waits for
   yard goal phase <decisions|design|build|met>   move the goal to a phase of its strip
   yard goal plan <plan.json>                     write the plan ({ "summary", "stages": [{ "title", "criteria": [] }] });
                                                  the change is shown with an Undo
@@ -971,10 +972,15 @@ if (group === "criteria" || group === "criterion") {
 	fail('usage: yard criteria | tick <n> [--note "…"] | open <n> "<reason>"');
 }
 
+/** "Iteration 7 · stage-merged · running: Stage 1 (Foundation) was merged". */
+function iterationText(i: { index: number; reason: string; detail: string | null; running: boolean; outcome: string | null; summary: string | null }): string {
+	return `Iteration ${i.index} · ${i.reason} · ${i.running ? "running" : (i.outcome ?? "ended")}${i.detail ? `: ${i.detail}` : ""}${i.summary && !i.running ? ` → ${i.summary}` : ""}`;
+}
+
 if (group === "goal") {
 	const goal = flag("--goal");
 	const scoped = goal ? { goal } : {};
-	const usage = 'usage: yard goal show | phase <phase> | plan <plan.json> | section "<heading>" | update --health <h> --text "<text>" | design <round> | repo <repo> [--branch <b>] | stage start|done <n> [--tag <tag>]';
+	const usage = 'usage: yard goal show | iteration | phase <phase> | plan <plan.json> | section "<heading>" | update --health <h> --text "<text>" | design <round> | repo <repo> [--branch <b>] | stage start|done <n> [--tag <tag>]';
 	const number = (value: string | undefined) => {
 		const n = Number.parseInt(value ?? "", 10);
 		if (!Number.isInteger(n) || n < 1 || String(n) !== value) fail(usage);
@@ -988,6 +994,16 @@ if (group === "goal") {
 			if (d.decisions) console.log(`Decisions: ${d.decisions.decided} of ${d.decisions.total - d.decisions.limits.length} decided · ${d.decisions.open} open${d.decisions.limits.length ? `\nLimits: ${d.decisions.limits.join("; ")}` : ""}`);
 			console.log(`Design: ${d.design.round ? `round ${d.design.round}${d.design.kept ? ", kept" : ""}` : "none yet"}${d.health ? ` · health ${d.health}` : ""}`);
 			for (const s of d.stages) console.log(`  ${s.index}. ${s.title} · ${s.state}${s.project ? ` · project ${s.project}` : ""}${s.tag ? ` · ${s.tag}` : ""} · ${s.criteria.length} criteria`);
+			if (d.waitingFor) console.log(`Waits for: ${d.waitingFor}`);
+			if (d.iterations?.length) console.log("Iterations, newest first:");
+			for (const i of d.iterations ?? []) console.log(`  ${iterationText(i)}`);
+		});
+	}
+	if (command === "iteration") {
+		done(await ask({ op: "goal.iteration", ...scoped }), (d) => {
+			console.log(d.iteration ? iterationText(d.iteration) : "No iteration yet.");
+			if (d.waitingFor) console.log(`Waits for: ${d.waitingFor}`);
+			if (d.stalls) console.log(`Iterations in a row that changed nothing: ${d.stalls} of 3`);
 		});
 	}
 	if (command === "phase") {

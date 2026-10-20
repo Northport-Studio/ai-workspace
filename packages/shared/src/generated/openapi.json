@@ -9226,6 +9226,49 @@
 					},
 					"lastCheck": {
 						"$ref": "#/components/schemas/GoalCheck"
+					},
+					"iteration": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/GoalIteration"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"iterations": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/GoalIteration"
+						}
+					},
+					"waitingFor": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"question",
+							"apps",
+							"design",
+							"merge",
+							"stage-question",
+							"paused",
+							"always-ask",
+							"stuck",
+							"met",
+							null
+						]
+					},
+					"stalls": {
+						"type": "integer"
+					},
+					"readyToMerge": {
+						"type": [
+							"integer",
+							"null"
+						]
 					}
 				},
 				"required": [
@@ -9261,7 +9304,12 @@
 					"appChanges",
 					"decisions",
 					"waiting",
-					"lastCheck"
+					"lastCheck",
+					"iteration",
+					"iterations",
+					"waitingFor",
+					"stalls",
+					"readyToMerge"
 				]
 			},
 			"GoalAlwaysAsk": {
@@ -9274,6 +9322,7 @@
 							"secrets",
 							"delete-data",
 							"spend",
+							"merge",
 							"custom"
 						]
 					},
@@ -9668,7 +9717,8 @@
 							"secret",
 							"apps",
 							"design",
-							"stage"
+							"stage",
+							"merge"
 						]
 					},
 					"title": {
@@ -9717,6 +9767,95 @@
 					"command",
 					"ok",
 					"at"
+				]
+			},
+			"GoalIteration": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"index": {
+						"type": "integer"
+					},
+					"reason": {
+						"type": "string",
+						"enum": [
+							"first",
+							"continue",
+							"answered",
+							"note",
+							"design-kept",
+							"design-timeout",
+							"stage-start",
+							"stage-finished",
+							"stage-merged",
+							"stage-stuck",
+							"apps-applied",
+							"resumed",
+							"verify",
+							"retry"
+						]
+					},
+					"detail": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"phase": {
+						"type": "string",
+						"enum": [
+							"goal",
+							"decisions",
+							"design",
+							"build",
+							"met"
+						]
+					},
+					"summary": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"startedAt": {
+						"type": "string"
+					},
+					"endedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"outcome": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"progress",
+							"waiting",
+							"no-change",
+							"error",
+							null
+						]
+					},
+					"running": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"index",
+					"reason",
+					"detail",
+					"phase",
+					"summary",
+					"startedAt",
+					"endedAt",
+					"outcome",
+					"running"
 				]
 			},
 			"CreateGoalBody": {
@@ -49701,6 +49840,196 @@
 						},
 						"required": true,
 						"name": "stage",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Goal"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/goals/{id}/stages/{stage}/merge": {
+			"post": {
+				"tags": [
+					"goals"
+				],
+				"summary": "Merge a stage whose project is done: it is queued in the workspace's merge queue, which pushes, opens its pull requests and merges them; the goal checkpoints it once merged",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 100
+						},
+						"required": true,
+						"name": "stage",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Goal"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/goals/{id}/retry": {
+			"post": {
+				"tags": [
+					"goals"
+				],
+				"summary": "Try again: a goal stopped after iterations that changed nothing (or a failed turn) carries on, its stalls counted afresh",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
 						"in": "path"
 					}
 				],

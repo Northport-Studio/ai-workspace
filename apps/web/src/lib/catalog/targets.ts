@@ -1801,6 +1801,24 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ click: "[data-goal-tab='overview']" },
 		],
 	},
+	// An Autopilot goal the driver carried to its first stage with nobody writing: the head line names the iteration,
+	// Overview lists the iterations, the stage is being built.
+	{
+		id: "goal-autopilot",
+		path: "/:org/w/:workspace/home",
+		waitFor: "[data-goal-overview] [data-goal-card='iterations'] [data-goal-iteration-row='3']",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ click: "[data-view='home'] [data-composer-mode='goal']" },
+			{ click: "[data-view='home'] [data-goal-autonomy]" },
+			{ click: "[data-goal-autonomy-option='autopilot']" },
+			{ fill: ["[data-view='home'] [data-composer-text]", "Build a status page for our three services ({viewport})."] },
+			{ click: "[data-view='home'] [data-composer-submit]" },
+			{ waitFor: "[data-goal-page] [data-goal-iteration]" },
+			{ click: "[data-goal-tab='overview']" },
+		],
+	},
 ];
 
 /** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */

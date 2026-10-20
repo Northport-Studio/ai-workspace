@@ -1,5 +1,5 @@
 /**
- * The migration that dropped boards (0090): a workspace of several boards (the first, an open one with two tabs, a
+ * The migration that dropped boards (0091): a workspace of several boards (the first, an open one with two tabs, a
  * restricted one) keeps every sheet. Each other board's first tab stays a `tab`, the document of docs the API merges
  * into the workspace's own (`lib/docs-merge.ts`); every other tab is a canvas. A restricted board's tabs keep its
  * people, and its docs' chats go with that document so they stay as restricted. Running the API's migrations again
@@ -15,7 +15,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 
 const MIGRATIONS = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "drizzle");
-const TAG = "0090_";
+const TAG = "0091_";
 
 test("boards go: their tabs become canvases or documents of docs, restrictions and chats kept", async () => {
 	// The migrations up to the one before, then a workspace of boards, then the rest.

@@ -5,6 +5,7 @@ import { errorText } from "./nav.ts";
 export type GoalDto = components["schemas"]["Goal"];
 export type GoalStageDto = components["schemas"]["GoalStage"];
 export type GoalChangeDto = components["schemas"]["GoalChange"];
+export type GoalIterationDto = components["schemas"]["GoalIteration"];
 export type GoalAlwaysAskDto = components["schemas"]["GoalAlwaysAsk"];
 export type CreateGoalBody = components["schemas"]["CreateGoalBody"];
 
@@ -153,6 +154,20 @@ export class GoalsState {
 		return goal;
 	}
 
+	/** Merge: the stage whose project is done goes into the merge queue. */
+	async mergeStage(id: string, stage: number): Promise<GoalDto> {
+		const goal = await unwrap(api.POST("/v1/goals/{id}/stages/{stage}/merge", { params: { path: { id, stage } } }));
+		this.#keep(goal);
+		return goal;
+	}
+
+	/** Try again: a goal stopped after iterations that changed nothing carries on. */
+	async retry(id: string): Promise<GoalDto> {
+		const goal = await unwrap(api.POST("/v1/goals/{id}/retry", { params: { path: { id } } }));
+		this.#keep(goal);
+		return goal;
+	}
+
 	async decideAll(id: string): Promise<GoalDto> {
 		const goal = await unwrap(api.POST("/v1/goals/{id}/decide-all", { params: { path: { id } } }));
 		this.#keep(goal);
@@ -160,14 +175,65 @@ export class GoalsState {
 	}
 }
 
-/** What the sidebar row and the canvas block say a goal is doing. */
-export function goalStatus(goal: Pick<GoalDto, "state" | "needsYou" | "phase">): { label: string; tone: "warning" | "info" | "neutral" | "success" | "danger" } {
+/** What keeps a goal from its next iteration, in the words its next bar, sidebar row and canvas block all use; null when nothing does. */
+export function waitingWords(goal: Pick<GoalDto, "waitingFor" | "readyToMerge" | "stages" | "stalls">): string | null {
+	const building = goal.stages.find((s) => s.state === "building" || s.state === "paused");
+	switch (goal.waitingFor) {
+		case "question":
+			return "Needs your answer";
+		case "apps":
+			return "App changes to approve";
+		case "design":
+			return "Review the design";
+		case "merge":
+			return `Stage ${goal.readyToMerge ?? building?.index ?? ""} is ready to merge`.replace("  ", " ");
+		case "stage-question":
+			return building ? `Stage ${building.index}'s agent asks something` : "A stage's agent asks something";
+		case "always-ask":
+			return "Needs your OK";
+		case "stuck":
+			return `Stuck after ${goal.stalls} tries`;
+		case "paused":
+			return "Paused";
+		case "met":
+			return "Goal met";
+		default:
+			return null;
+	}
+}
+
+/** What the sidebar row and the canvas block say a goal is doing: what it waits for, else its iteration at work. */
+export function goalStatus(goal: Pick<GoalDto, "state" | "needsYou" | "phase" | "waitingFor" | "readyToMerge" | "stages" | "stalls" | "iteration">): { label: string; tone: "warning" | "info" | "neutral" | "success" | "danger" } {
 	if (goal.state === "paused") return { label: "Paused", tone: "neutral" };
 	if (goal.phase === "met" || goal.state === "done") return { label: "Goal met", tone: "success" };
+	const words = waitingWords(goal);
+	if (goal.waitingFor === "stuck") return { label: words!, tone: "danger" };
+	if (words) return { label: words, tone: "warning" };
 	if (goal.needsYou) return { label: "Needs you", tone: "warning" };
 	if (goal.state === "error") return { label: "Stopped", tone: "danger" };
-	return { label: "Working", tone: "info" };
+	return { label: goal.iteration ? `Iteration ${goal.iteration.index}` : "Working", tone: "info" };
 }
+
+/** Why an iteration started, in a few words. */
+export const ITERATION_REASON: Record<NonNullable<GoalDto["iteration"]>["reason"], string> = {
+	first: "The goal was set",
+	continue: "Carried on",
+	answered: "You answered",
+	note: "A note from the chat",
+	"design-kept": "The design was kept",
+	"design-timeout": "Design kept after a day",
+	"stage-start": "A stage started",
+	"stage-finished": "A stage was queued for merge",
+	"stage-merged": "A stage was merged",
+	"stage-stuck": "A stage's project stopped",
+	"apps-applied": "App changes were settled",
+	resumed: "Resumed",
+	verify: "Checking the goal is met",
+	retry: "Tried again",
+};
+
+/** How an iteration ended, in a word. */
+export const ITERATION_OUTCOME: Record<NonNullable<NonNullable<GoalDto["iteration"]>["outcome"]>, string> = { progress: "moved it on", waiting: "waits for you", "no-change": "changed nothing", error: "failed" };
 
 /** "31 h", "45 min": a goal's agent time. */
 export function agentTime(ms: number): string {
