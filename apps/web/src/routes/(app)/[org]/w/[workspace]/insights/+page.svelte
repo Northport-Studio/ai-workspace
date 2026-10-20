@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * Insights: the workspace's stats as cards, with the chat about them always at the right (a sheet on a narrow
-	 * window). A question takes the stats of the page as context ("Stats: This board") and, through "Edit context", a
+	 * window). A question takes the stats of the page as context ("Stats: Every canvas") and, through "Edit context", a
 	 * repository and blocks of the boards; what an agent reads of a stat follows the field access.
 	 */
 	import { untrack } from "svelte";
@@ -26,7 +26,7 @@
 		untrack(() => (session.chatStats = on ? { allStats: true } : null));
 		return () => (session.chatStats = null);
 	});
-	const chips = $derived(withStats ? [{ id: "stats", label: "Stats: every one" }] : []);
+	const chips = $derived(withStats ? [{ id: "stats", label: "Stats: Every canvas" }] : []);
 
 	// "Edit context": blocks and repositories from any board join the question.
 	let picking = $state(false);

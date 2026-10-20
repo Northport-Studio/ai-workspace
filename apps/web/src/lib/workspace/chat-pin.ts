@@ -18,7 +18,7 @@ export interface ChatPin {
 	single?: boolean;
 	/** The state of what the chat is about, at the right of its head: a project's "Working". */
 	status?: { label: string; tone: StatusTone };
-	/** Chips of the page's own, before the chat's context chips: "Stats: This canvas". */
+	/** Chips of the page's own, before the chat's context chips: "Stats: Every canvas". */
 	chips?: { id: string; label: string; change?: { repo: string; changeId: string; headSha: string } }[];
 	onremovechip?: (id: string) => void;
 	/** "Edit context" under the chips: the picker. */
