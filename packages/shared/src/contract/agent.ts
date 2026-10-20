@@ -663,6 +663,8 @@ export const Chat = z
 		hasMore: z.boolean(),
 		queue: z.array(ChatQueueItem),
 		live: ChatLive.nullable(),
+		/** "Open in terminal" was asked while a turn runs: the terminal session opens once the turn is over. */
+		terminalPending: z.boolean().optional(),
 		/** Work the agent left running in the box, followed until it ends (ended and stopped ones stay listed until the agent resumes). */
 		background: z.array(ChatBackgroundProcess),
 	})
@@ -817,8 +819,11 @@ export const OpenChatTerminalBody = z
 	.meta({ id: "OpenChatTerminalBody" });
 export type OpenChatTerminalBody = z.infer<typeof OpenChatTerminalBody>;
 
-/** The terminal to attach to (`/ws/terminals/{terminalId}`). */
-export const ChatTerminal = z.object({ terminalId: z.string() }).meta({ id: "ChatTerminal" });
+/**
+ * The terminal to attach to (`/ws/terminals/{terminalId}`). `pending` (with no terminal yet): a headless turn runs,
+ * and the terminal session opens once it is over, carrying the same conversation on (`Chat.terminalPending`).
+ */
+export const ChatTerminal = z.object({ terminalId: z.string().nullable(), pending: z.boolean().optional() }).meta({ id: "ChatTerminal" });
 export type ChatTerminal = z.infer<typeof ChatTerminal>;
 
 /** `PATCH /v1/chats/{id}/queue/{item}`: new words for a message that waits in the queue. It keeps its place. */

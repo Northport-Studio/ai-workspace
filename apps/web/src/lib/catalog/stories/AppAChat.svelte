@@ -252,7 +252,7 @@
 	</div>
 {:else if p.kind === "ChatTerminalBanner"}
 	<div class="flex w-[340px] flex-col gap-[12px] self-start">
-		<ChatTerminalBanner onshow={() => {}} onend={p.variant === "watcher" ? undefined : () => {}} ending={p.ending} />
+		<ChatTerminalBanner onshow={() => {}} onend={p.variant === "watcher" ? undefined : () => {}} ending={p.ending} pending={p.variant === "pending"} />
 	</div>
 {:else if p.kind === "ChatTabs"}
 	<div class="w-[340px] self-start overflow-hidden rounded-panel border border-line bg-surface">

@@ -260,12 +260,12 @@ export class ChatController {
 	terminalId = $state<string | null>(null);
 	/** The terminal session's CLI is answering: the chat shows it working, and Stop interrupts it. */
 	terminalBusy = $state(false);
-	/** "Open in terminal" is on its way (or "Stop and open" waits for the turn to stop first). */
+	/** "Open in terminal" is on its way. */
 	openingTerminal = $state(false);
+	/** "Open in terminal" was asked while a turn runs: the terminal session opens once the turn is over. */
+	terminalPending = $state(false);
 	/** "End" was pressed: waiting for the session to end. */
 	endingTerminal = $state(false);
-	/** "Open in terminal" was refused while a turn runs: "Stop and open" is asked, with the agent it was asked for. */
-	terminalAsk = $state.raw<AgentChoice | null>(null);
 
 	// The composer: kept here so it survives switching to another chat and back.
 	draft = $state("");
@@ -432,6 +432,7 @@ export class ChatController {
 		this.status = chat.status;
 		this.terminalId = chat.status === "terminal" ? (chat.live?.terminal?.terminalId ?? null) : null;
 		this.terminalBusy = chat.status === "terminal" && !!chat.live?.terminal?.busy;
+		this.terminalPending = !!chat.terminalPending;
 		this.background = chat.background ?? [];
 
 		let live: LiveTurn | null = chat.live ? { turnId: chat.live.turnId, text: chat.live.text, activity: chat.live.activity, subagents: chat.live.subagents ?? [], todos: chat.live.todos, queuedPosition: chat.live.queuedPosition, queuedReason: chat.live.queuedReason, load: chat.live.load, canSteer: chat.live.canSteer } : null;
@@ -481,8 +482,9 @@ export class ChatController {
 		} else if (name === "chat.message") {
 			this.#message(payload as ChatMessageDto);
 		} else if (name === "chat.status") {
-			const { status } = payload as { status: ChatStatus };
+			const { status, terminalPending } = payload as { status: ChatStatus; terminalPending?: boolean };
 			this.status = status;
+			this.terminalPending = !!terminalPending;
 			this.#settled();
 			if (status !== "terminal") {
 				this.terminalId = null;
@@ -827,83 +829,64 @@ export class ChatController {
 
 	// ── Terminal session ────────────────────────────────────────────────
 
-	/** Called with the status each time it is known anew: what waits for the chat to be free. */
-	#statusWaiters: ((status: ChatStatus) => void)[] = [];
+	/** Called each time the status is known anew: what waits for the terminal session asked for after a turn. */
+	#statusWaiters: (() => void)[] = [];
 
 	#settled(): void {
-		for (const waiter of this.#statusWaiters.slice()) waiter(this.status);
+		for (const waiter of this.#statusWaiters.slice()) waiter();
 	}
 
-	/** Resolves once the chat is no longer running a turn (true), or after `ms` (false). */
-	#untilFree(ms: number): Promise<boolean> {
-		const free = (status: ChatStatus) => status !== "running" && status !== "background";
-		if (free(this.status)) return Promise.resolve(true);
-		return new Promise((resolve) => {
-			const done = (ok: boolean) => {
-				clearTimeout(timer);
+	/** The terminal asked for after the running turn: it, once the session is open, or null when it did not open. */
+	#terminalWait: Promise<string | null> | null = null;
+
+	#untilTerminal(): Promise<string | null> {
+		this.#terminalWait ??= new Promise<string | null>((resolve) => {
+			const check = () => {
+				const opened = this.status === "terminal" && this.terminalId ? this.terminalId : null;
+				if (!opened && (this.terminalPending || this.status === "terminal")) return;
 				this.#statusWaiters = this.#statusWaiters.filter((waiter) => waiter !== check);
-				resolve(ok);
+				this.#terminalWait = null;
+				resolve(opened);
 			};
-			const check = (status: ChatStatus) => free(status) && done(true);
-			const timer = setTimeout(() => done(false), ms);
 			this.#statusWaiters = [...this.#statusWaiters, check];
+			check();
 		});
+		return this.#terminalWait;
 	}
 
 	/**
 	 * "Open in terminal": the chat's agent as its own CLI in a terminal session, on the chosen agent. Answers the
-	 * terminal to attach to, or null. While a turn runs it is refused: `terminalAsk` then offers "Stop and open".
+	 * terminal to attach to, or null. While a turn runs nothing is stopped: the session opens once the turn is over
+	 * (`terminalPending`), and the answer waits for it.
 	 */
 	async openTerminal(choice: AgentChoice = {}, size?: { cols: number; rows: number }): Promise<string | null> {
 		if (!this.id || this.openingTerminal) return null;
 		if (this.inTerminal && this.terminalId) return this.terminalId;
+		if (this.terminalPending && this.#terminalWait) return this.#terminalWait;
 		this.openingTerminal = true;
-		this.terminalAsk = null;
+		let terminalId: string | null;
 		try {
-			const { terminalId } = await unwrap(
+			({ terminalId } = await unwrap(
 				api.POST("/v1/chats/{id}/terminal", { params: { path: { id: this.id } }, body: { ...(size ? { cols: size.cols, rows: size.rows } : {}), provider: choice.provider, model: choice.model || undefined, effort: choice.effort || undefined } }),
-			);
-			this.terminalId = terminalId;
-			if (!this.inTerminal) {
-				// The status event usually says so first.
-				this.status = "terminal";
-				this.live ??= emptyLive();
-			}
-			return terminalId;
+			));
 		} catch (err) {
-			if (err instanceof ApiRequestError && err.code === "turn_running") this.terminalAsk = choice;
-			else toasts.show(terminalRefusal(err), "error");
+			toasts.show(terminalRefusal(err), "error");
 			return null;
 		} finally {
 			this.openingTerminal = false;
 		}
-	}
-
-	/** "Stop and open": the running turn is stopped, and once the chat is free the terminal session opens. */
-	async stopAndOpenTerminal(size?: { cols: number; rows: number }): Promise<string | null> {
-		const choice = this.terminalAsk ?? {};
-		this.terminalAsk = null;
-		if (!this.id || this.openingTerminal) return null;
-		this.openingTerminal = true;
-		try {
-			if (this.running || this.status === "background") {
-				await unwrap(api.POST("/v1/chats/{id}/cancel", { params: { path: { id: this.id } } }));
-				if (!(await this.#untilFree(30_000))) {
-					toasts.show("The agent did not stop in time. Try again in a moment.", "error");
-					return null;
-				}
-			}
-		} catch (err) {
-			toasts.show(errorText(err), "error");
-			return null;
-		} finally {
-			this.openingTerminal = false;
+		if (!terminalId) {
+			// The turn goes on; the status event usually says so first.
+			this.terminalPending = true;
+			return this.#untilTerminal();
 		}
-		return this.openTerminal(choice, size);
-	}
-
-	cancelTerminalAsk(): void {
-		this.terminalAsk = null;
+		this.terminalId = terminalId;
+		if (!this.inTerminal) {
+			// The status event usually says so first.
+			this.status = "terminal";
+			this.live ??= emptyLive();
+		}
+		return terminalId;
 	}
 
 	/** "End": the agent's CLI is hung up on; the chat says so, and the next message carries the conversation on. */

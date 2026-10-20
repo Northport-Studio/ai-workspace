@@ -28848,7 +28848,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Open the chat's agent as its own CLI (Claude Code, Codex) in a terminal session that carries the chat's conversation on: its owner types in it, other editors watch, and the chat follows it. Answers the live session's terminal if there is one. Only the chat's owner; 409 `turn_running` while a turn runs. */
+        /** Open the chat's agent as its own CLI (Claude Code, Codex) in a terminal session that carries the chat's conversation on: its owner types in it, other editors watch, and the chat follows it. Answers the live session's terminal if there is one. Only the chat's owner. While a headless turn runs nothing is stopped: the answer is `pending` with a null `terminalId`, and the session opens once the turn is over (`Chat.terminalPending`; `DELETE` takes the request back). */
         post: {
             parameters: {
                 query?: never;
@@ -28929,7 +28929,7 @@ export interface paths {
                 };
             };
         };
-        /** End the chat's terminal session: the agent's CLI is hung up on, and the next message carries the conversation on */
+        /** End the chat's terminal session: the agent's CLI is hung up on, and the next message carries the conversation on. One asked for while a turn runs (`pending`) no longer opens. */
         delete: {
             parameters: {
                 query?: never;
@@ -58295,6 +58295,7 @@ export interface components {
             hasMore: boolean;
             queue: components["schemas"]["ChatQueueItem"][];
             live: components["schemas"]["ChatLive"];
+            terminalPending?: boolean;
             background: components["schemas"]["ChatBackgroundProcess"][];
         };
         ChatFork: {
@@ -58913,7 +58914,8 @@ export interface components {
             effort?: string;
         };
         ChatTerminal: {
-            terminalId: string;
+            terminalId: string | null;
+            pending?: boolean;
         };
         OpenChatTerminalBody: {
             cols?: number;

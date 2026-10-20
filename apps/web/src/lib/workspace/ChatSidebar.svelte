@@ -510,10 +510,10 @@
 	const canTerminal = $derived(canAct && !log && blocked === null && offersTerminal(chat, agent.provider));
 
 	/** Shows the chat's terminal session in the bottom panel: the one its turns run in, or one opened now. */
-	async function showTerminal(stopFirst = false) {
+	async function showTerminal() {
 		const current = chat;
 		if (!current?.id) return;
-		if (!(await showChatTerminal(session, current, agent.body, scopeContainer?.slug ?? null, stopFirst))) return;
+		if (!(await showChatTerminal(session, current, agent.body, scopeContainer?.slug ?? null))) return;
 		// A sheet (a phone, a pinned chat below its width) covers the panel: it is put away.
 		if (viewport.narrow && !fixed) onminimise();
 	}
@@ -674,7 +674,7 @@
 		<span class="min-w-2 flex-1"></span>
 		{#if pin?.status && !log}<span class="flex flex-none pr-1" data-chat-pin-status><Status variant="plain" label={pin.status.label} tone={pin.status.tone} /></span>{/if}
 		{#if chat && (canTerminal || (chat.inTerminal && chat.mine))}
-			<span data-chat-open-terminal><IconButton label={chat.inTerminal ? "Show the terminal" : "Open in terminal"} disabled={chat.openingTerminal} active={chat.inTerminal} onclick={() => void showTerminal()}><Icon name="terminal" size={18} /></IconButton></span>
+			<span data-chat-open-terminal><IconButton label={chat.inTerminal ? "Show the terminal" : chat.terminalPending ? "Opens in a terminal when this turn is done" : "Open in terminal"} disabled={chat.openingTerminal} active={chat.inTerminal || chat.terminalPending} onclick={() => void showTerminal()}><Icon name="terminal" size={18} /></IconButton></span>
 		{/if}
 		{#if (canStartOwn || canClear) && !log}
 			<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
@@ -760,8 +760,8 @@
 					{/snippet}
 				</Banner>
 			{/if}
-			{#if chat.inTerminal}
-				<ChatTerminalBanner onshow={chat.terminalId ? () => void showTerminal() : undefined} onend={chat.mine && canAct ? () => void chat.endTerminal() : undefined} ending={chat.endingTerminal} />
+			{#if chat.inTerminal || chat.terminalPending}
+				<ChatTerminalBanner onshow={chat.terminalId ? () => void showTerminal() : undefined} onend={chat.mine && canAct ? () => void chat.endTerminal() : undefined} ending={chat.endingTerminal} pending={!chat.inTerminal && chat.terminalPending} />
 			{/if}
 			{#if blocked}
 				<p class="m-0 text-small text-fg-muted" role="note" data-chat-blocked>{blocked}</p>
@@ -851,17 +851,6 @@
 	</Menu>
 {/if}
 
-{#if chat?.terminalAsk}
-	{@const current = chat}
-	<ConfirmDialog
-		title="The agent is working"
-		body="Its turn is still running. Stop it and open the agent in a terminal? The conversation carries on there."
-		confirmLabel="Stop and open"
-		busy={current.openingTerminal}
-		onconfirm={() => void showTerminal(true)}
-		oncancel={() => current.cancelTerminalAsk()}
-	/>
-{/if}
 
 {#if confirming}
 	<ConfirmDialog

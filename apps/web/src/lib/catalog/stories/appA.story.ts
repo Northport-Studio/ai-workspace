@@ -61,10 +61,10 @@ export default [
 	}),
 	chat({
 		component: "ChatTerminalBanner",
-		note: "above the composer while the chat's agent runs in a terminal session: a Show terminal button, and End for the chat's owner; no explanation line",
-		argTypes: { variant: select(["owner", "watcher"]), ending: { control: "boolean", label: "Ending" } },
+		note: "above the composer while the chat's agent runs in a terminal session: a Show terminal button, and End for the chat's owner; no explanation line. Pending: Open in terminal was asked while a turn runs, and the session opens once it is over (Don't open takes it back)",
+		argTypes: { variant: select(["owner", "watcher", "pending"]), ending: { control: "boolean", label: "Ending" } },
 		args: { variant: "owner", ending: false },
-		presets: { Owner: {}, Ending: { ending: true }, Watcher: { variant: "watcher" } },
+		presets: { Owner: {}, Ending: { ending: true }, Watcher: { variant: "watcher" }, Pending: { variant: "pending" } },
 	}),
 	chat({
 		component: "ChatTabs",
