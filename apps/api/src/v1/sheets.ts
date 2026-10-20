@@ -19,6 +19,18 @@ const tags = ["sheets"];
 const WsParam = z.object({ ws: z.string() });
 const IdParam = z.object({ id: z.string() });
 
+/** A doc's first words as a card shows them: references by their labels, no Markdown, no block directives. */
+function excerpt(markdown: string): string {
+	return markdown
+		.split("\n")
+		.filter((line) => !/^\s*(```|:::|<\?)/.test(line))
+		.join(" ")
+		.replace(/\[\[[a-z]+:[^\]]*\]\]\(([^)]*)\)/g, "$1")
+		.replace(/[#>*_`\[\]()!-]/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
 export { MIN_SHEETS_VERSION } from "../lib/sheets.ts";
 
 const list = createRoute({ method: "get", path: "/workspaces/{ws}/sheets", tags, summary: "The sheets of the workspace the caller may open (canvases, investigations, documents of docs), its own document first", request: { params: WsParam }, responses: { 200: jsonRes(SheetList), ...errorResponses } });
@@ -145,7 +157,7 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 				const items = await deps.rooms
 					.read(place.docId, runnerId, (doc) => ({
 						docs: readDocs(doc).map((meta) => {
-							const text = fragmentToMarkdown(pageFragment(doc, meta.id)).replace(/[#>*_`\[\]()!-]/g, " ").replace(/\s+/g, " ").trim();
+							const text = excerpt(fragmentToMarkdown(pageFragment(doc, meta.id)));
 							return { id: meta.id, title: meta.title || "Untitled", untitled: !meta.title || meta.naming !== "named", archived: !!meta.archived, excerpt: text.slice(0, 220), createdAt: meta.createdAt ?? null, sheetId: place.sheetId };
 						}),
 						// Newest first: the sidebar shows the same order whichever source it reads.

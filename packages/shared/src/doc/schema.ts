@@ -86,7 +86,7 @@ import { BlockId, BlockPath, DocId } from "../canvas/model.ts";
  * the parser never produces that paragraph, so text → document → text is
  * the identity here too.
  *
- * Pages (a board's docs) place blocks of the board's library by id:
+ * Pages (the workspace's docs) place blocks of its library by id:
  *
  *   embed       A `reference` card of kind `block`: one block, shown whole.
  *   cards       Several of them as one group that wraps, three to a row,

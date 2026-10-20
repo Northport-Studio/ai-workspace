@@ -55,8 +55,11 @@ describe("workspace docs", () => {
 		const other = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Pricing", runnerId } })).id;
 		await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${other}`)).status === "ready", 15_000, "workspace");
 		await rooms().edit(docIds.workspace(other), runnerId, (doc) => addBlock(doc, { type: "note", x: 0, y: 0, title: "Tiers" }));
-		const library = () => alex.json<{ docs: { title: string; sheetId: string | null }[] }>(`/v1/workspaces/${other}/library`);
+		const library = () => alex.json<{ docs: { title: string; sheetId: string | null; excerpt: string }[] }>(`/v1/workspaces/${other}/library`);
 		expect((await library()).docs).toMatchObject([{ title: "Main", sheetId: null }]);
+		// Its card reads the note by its title, not as a reference.
+		expect((await library()).docs[0]!.excerpt).toContain("Tiers");
+		expect((await library()).docs[0]!.excerpt).not.toContain("block:");
 		expect((await library()).docs).toHaveLength(1);
 	}, 60_000);
 
