@@ -164,6 +164,20 @@ test("a turn the session cannot take ends the session first and runs headless, o
 	expect(turns().at(-1)!.params.chatId).toBe(chat.id);
 }, 60_000);
 
+test("while the session's CLI answers, its steps show in the chat's live turn as they happen, not only once it is done", async () => {
+	const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { json: {} });
+	await say(alex, chat.id, "@@run echo one\n@@hold 4000\n@@say Done.");
+	let live: Chat["live"] = null;
+	await until(async () => {
+		live = (await chatOf(alex, chat.id)).live;
+		return !!live?.terminal?.busy && live.activity.length > 0;
+	}, 15_000, "the step while the agent works");
+	expect(live!.activity[0]).toMatchObject({ kind: "run", done: false });
+	const state = await answered(alex, chat.id);
+	expect(lastOf(state, "agent")!.text).toBe("Done.");
+	expect(lastOf(state, "agent")!.activity.map((a) => a.done)).toEqual([true]);
+}, 60_000);
+
 test("a prompt the transcript records is matched with the one typed in, whitespace aside and a long one by its start", () => {
 	expect(sameTyped("hello world", "hello world")).toBe(true);
 	expect(sameTyped("hello world", "hello")).toBe(false);
