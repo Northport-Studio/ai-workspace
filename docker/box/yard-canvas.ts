@@ -14,6 +14,7 @@
  *   yard-canvas layout <free|grid|column|radial|tree> [--root <target>]
  *   yard-canvas tree <outline.md|file.json> [--title "<title>"]
  *   yard-canvas monitor <flw_…|cmon_…|ibrd_…|menv_…> [--title "<name>"]
+ *   yard-canvas goal <gol_…> [--title "<name>"]
  *   yard-canvas spec <file.md> [--link <target>]...
  *   yard-canvas prototype <dir> [--link <target>]... [--block <id>] [--sheet <id>]
  *   yard-canvas list
@@ -52,7 +53,9 @@
  * (`menv_…`); asked again for the same id, it answers the block already there.
  * Only the id's shape is checked: a block whose monitor does not exist shows
  * as missing. `yard-canvas connect <environment block> <flow block>` sets that
- * flow's environment. `spec` puts a spec block on the canvas with the text of
+ * flow's environment. `goal` puts one of the workspace's goals (`gol_…`) on
+ * the canvas the same way: its status, criteria and stages, read from the API;
+ * asked again for the same id, it answers the block already there. `spec` puts a spec block on the canvas with the text of
  * a Markdown file (headings, pictures, `- [ ]` checklists), connected by thin
  * lines to each `--link` block it is about; a file in `canvas/` stays the
  * block's own file, and asking again for it only adds links. `prototype` makes or
@@ -83,7 +86,7 @@ import { dirname, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
 const USAGE =
-	'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | move <target> <x> <y> | connect <a> <b> [--label "<text>"] | layout <free|grid|column|radial|tree> [--root <target>] | tree <outline.md|file.json> [--title "<title>"] | monitor <flw_…|cmon_…|ibrd_…|menv_…> [--title "<name>"] | spec <file.md> [--link <target>]... | prototype <dir> [--link <target>]... [--block <id>] [--sheet <id>] | list | file <path|block> --folder <folder> | place <block> --doc <doc> [--after "<heading>"] | docs';
+	'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | move <target> <x> <y> | connect <a> <b> [--label "<text>"] | layout <free|grid|column|radial|tree> [--root <target>] | tree <outline.md|file.json> [--title "<title>"] | monitor <flw_…|cmon_…|ibrd_…|menv_…> [--title "<name>"] | goal <gol_…> [--title "<name>"] | spec <file.md> [--link <target>]... | prototype <dir> [--link <target>]... [--block <id>] [--sheet <id>] | list | file <path|block> --folder <folder> | place <block> --doc <doc> [--after "<heading>"] | docs';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -246,6 +249,16 @@ async function monitor(): Promise<never> {
 	return send({ op: "monitor", id, title: title?.trim() });
 }
 
+const GOAL_ID = /^gol_[0-9a-z]{6,40}$/;
+async function goal(): Promise<never> {
+	const [, id] = positional;
+	if (!id) fail('usage: yard-canvas goal <gol_…> [--title "<name>"]   (a goal of this workspace: its status, criteria and stages, with Pause, Preview and "Open the goal")');
+	if (!GOAL_ID.test(id)) fail(`${id} is not a goal id: it starts with gol_, then 6 to 40 lowercase letters and digits`);
+	const title = flag("--title");
+	if (title !== undefined && (title.trim() === "" || title.trim().length > 200)) fail("--title must be 1 to 200 characters");
+	return send({ op: "goal", id, title: title?.trim() });
+}
+
 async function spec(): Promise<never> {
 	const [, file] = positional;
 	if (!file) fail("usage: yard-canvas spec <file.md> [--link <target>]...   (a Markdown file of this canvas's directory, best in canvas/; each --link is a block the spec is about: its id, a note's file or the file it shows)");
@@ -357,7 +370,7 @@ function estimatedHeight(block): number {
 		const lines = block.from === undefined ? 8 : Math.min(8, Math.max(1, (block.to ?? block.from) - block.from + 1));
 		return 90 + lines * 16;
 	}
-	if (block.type !== "note") return { image: 200, repo: 140, link: 90, file: 90, chatlog: 110, setup: 220, flow: 300, cron: 200, insight: 220, environment: 220 }[block.type] ?? 160;
+	if (block.type !== "note") return { image: 200, repo: 140, link: 90, file: 90, chatlog: 110, setup: 220, flow: 300, cron: 200, insight: 220, environment: 220, goal: 260 }[block.type] ?? 160;
 	let text = "";
 	try {
 		text = readFileSync(join(root.dir, block.file ?? `canvas/${block.id}.md`), "utf8");
@@ -393,7 +406,7 @@ function list(): never {
 			continue;
 		}
 		if (!block || typeof block.id !== "string" || block.type === "container") continue;
-		const what = block.type === "note" || block.type === "spec" ? { title: block.title, file: block.file ?? `canvas/${block.id}.md`, ...(block.slug ? { project: block.slug } : {}) } : block.type === "code" ? { path: block.path, repo: block.repo } : block.type === "prototype" ? { title: block.title, dir: block.dir, round: block.round, screens: (block.screens ?? []).length } : block.file ? { title: block.title, file: block.file } : block.monitorId || block.environmentId ? { title: block.title, monitorId: block.monitorId ?? block.environmentId } : { title: block.title };
+		const what = block.type === "note" || block.type === "spec" ? { title: block.title, file: block.file ?? `canvas/${block.id}.md`, ...(block.slug ? { project: block.slug } : {}) } : block.type === "code" ? { path: block.path, repo: block.repo } : block.type === "prototype" ? { title: block.title, dir: block.dir, round: block.round, screens: (block.screens ?? []).length } : block.file ? { title: block.title, file: block.file } : block.monitorId || block.environmentId ? { title: block.title, monitorId: block.monitorId ?? block.environmentId } : block.goalId ? { title: block.title, goalId: block.goalId } : { title: block.title };
 		const size = block.h === undefined ? { h: estimatedHeight(block), estimated: true } : { h: block.h };
 		console.log(JSON.stringify({ id: block.id, type: block.type, ...what, parent: block.parent, x: block.x, y: block.y, w: block.w, ...size }));
 	}
@@ -431,6 +444,9 @@ switch (positional[0]) {
 		break;
 	case "monitor":
 		await monitor();
+		break;
+	case "goal":
+		await goal();
 		break;
 	case "spec":
 		await spec();

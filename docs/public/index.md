@@ -4,7 +4,7 @@ slug: index
 description: Yard is a shared board for a product team, with coding agents that work in their own containers and leave pull requests to review.
 section: Start
 order: 0
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - apps/web/src/lib/marketing/content.ts
   - docs/architecture.md
@@ -69,7 +69,7 @@ answers a question on a board tab.
   [comments](features/comments.md), [API keys](features/api-keys.md),
   [storage](features/storage.md), [feedback](features/feedback.md),
   [a workspace's feedback](features/feedback-inbox.md),
-  [investigations](features/investigations.md),
+  [investigations](features/investigations.md), [goals](features/goals.md),
   [prototypes](features/prototypes.md), [monitors](features/monitors.md),
   [stats and Insights](features/stats.md) and [apps](features/apps.md).
 - **Tutorials:** [board basics](tutorials/canvas-basics.md), [your first

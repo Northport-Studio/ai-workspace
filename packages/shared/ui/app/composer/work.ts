@@ -5,12 +5,13 @@
 import { baseType, blockTypeOf, readDrop, setItemDrag, type DragItem } from "../../dnd/item.ts";
 import type { IconName } from "../../icons.ts";
 
-/** What sending starts: an answer in a chat, a project, a prototype, an investigation, or a prototype's next round. */
-export type WorkMode = "ask" | "work" | "prototype" | "investigate" | "refine";
+/** What sending starts: an answer in a chat, a project, a goal, a prototype, an investigation, or a prototype's next round. */
+export type WorkMode = "ask" | "work" | "goal" | "prototype" | "investigate" | "refine";
 
 export const WORK_MODES: { value: WorkMode; label: string; icon: IconName }[] = [
 	{ value: "ask", label: "Ask", icon: "chat" },
 	{ value: "work", label: "Work", icon: "layers" },
+	{ value: "goal", label: "Goal", icon: "target" },
 	{ value: "prototype", label: "Prototype", icon: "monitor" },
 	{ value: "investigate", label: "Investigate", icon: "search" },
 	{ value: "refine", label: "Refine", icon: "refresh" },
@@ -23,6 +24,8 @@ export function workAction(mode: WorkMode, specFirst: boolean): string {
 			return "Ask";
 		case "work":
 			return specFirst ? "Start with a spec" : "Start work";
+		case "goal":
+			return "Set the goal";
 		case "prototype":
 			return "Build prototype";
 		case "investigate":

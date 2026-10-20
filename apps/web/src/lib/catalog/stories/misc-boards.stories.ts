@@ -3,7 +3,7 @@ import MiscBoards from "./MiscBoards.svelte";
 
 const section = "boards";
 const embeds = ["note", "image", "link", "file", "code", "project", "prototype", "linked file", "repo", "doc", "research", "gone", "canvas", "canvas gone"];
-const modes = ["ask", "work", "prototype", "investigate", "refine"];
+const modes = ["ask", "work", "prototype", "investigate", "refine", "goal"];
 const openArg = { open: { control: "action", target: "open", label: "Open" } } as const;
 
 export default [
@@ -29,6 +29,7 @@ export default [
 			Refine: { mode: "refine", value: "", attachments: false, chips: false },
 			Ask: { mode: "ask", value: "Which screens does this touch?" },
 			Offline: { mode: "ask", offline: true, attachments: false },
+			Goal: { mode: "goal", value: "Build my own Discord: servers, text channels and voice rooms for my gaming group of about 40 people first.", attachments: false },
 		},
 	}),
 	defineStory({

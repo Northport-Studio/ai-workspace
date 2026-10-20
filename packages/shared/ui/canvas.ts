@@ -34,6 +34,7 @@ export { default as OrganizeDialog, type OrganizeDistanceChoice, type OrganizePr
 export { default as PresenceCursor } from "./canvas/PresenceCursor.svelte";
 export { default as DocEmbed, type DocEmbedData, type DocEmbedScreen } from "./canvas/DocEmbed.svelte";
 export { default as DocQuestion, type DocQuestionData } from "./canvas/DocQuestion.svelte";
+export { default as DecisionsBlock } from "./canvas/DecisionsBlock.svelte";
 export { default as DocAnswered } from "./canvas/DocAnswered.svelte";
 export { default as ReferenceCard, type ReferenceCardKind } from "./canvas/ReferenceCard.svelte";
 export { default as ReferencePicker, type ReferencePickerItem } from "./canvas/ReferencePicker.svelte";
@@ -59,6 +60,7 @@ export { default as BoardViewSwitch, type BoardView } from "./canvas/BoardViewSw
 export { default as SpecBlock } from "./canvas/SpecBlock.svelte";
 export { default as SpecPanel, type SpecLink } from "./canvas/SpecPanel.svelte";
 export { default as AddMenu, type AddTile } from "./canvas/AddMenu.svelte";
+export { default as GoalBlock, type GoalBlockData, type GoalBlockStage } from "./canvas/GoalBlock.svelte";
 export { default as StatBlock, type StatAnswer, type StatProposal } from "./canvas/StatBlock.svelte";
 export { default as PrototypeBlock, type PrototypeTile } from "./canvas/PrototypeBlock.svelte";
 export { default as PrototypeForm } from "./canvas/PrototypeForm.svelte";

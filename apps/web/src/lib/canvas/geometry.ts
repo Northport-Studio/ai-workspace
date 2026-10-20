@@ -87,5 +87,6 @@ export const ESTIMATED_HEIGHT: Record<BlockType, number> = {
 	prototype: 360,
 	stat: 200,
 	report: 560,
+	goal: 260,
 };
 

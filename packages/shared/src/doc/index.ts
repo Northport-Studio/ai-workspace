@@ -4,3 +4,4 @@ export * from "./blocks.ts";
 export * from "./preview.ts";
 export * from "./github.ts";
 export * from "./question.ts";
+export * from "./decisions.ts";

@@ -196,6 +196,10 @@ ready, from your words and the chips in the composer's context. There is no spec
 request instead, and you can still write a spec there to steer it.
 Questions, **Stop** and **Done** work as for any project.
 
+A [goal](goals.md) builds in stages, and each stage is a project of this
+kind, titled "Stage N: …" and listed under **Work**: its spec holds the
+stage's criteria, and its page is the one described here.
+
 ## What a project is
 
 Each project gets its own directory, its own container on the runner and,

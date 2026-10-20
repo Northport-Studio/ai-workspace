@@ -1747,6 +1747,60 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		],
 	},
 	{ id: "container-tab-plan-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container?tab=plan", waitFor: "[data-plan-tab] [data-plan-switch]", needsStack: true, as: "alex" },
+	// Home with the composer in Goal mode: Always asks over the modes, the autonomy at their right, "Set the goal", the line
+	// under the composer and "What happens next" under it.
+	{
+		id: "workspace-home-goal",
+		path: "/:org/w/:workspace/home",
+		waitFor: "[data-view='home'] [data-goal-steps]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ click: "[data-view='home'] [data-composer-mode='goal']" },
+			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group of about 40 people first."] },
+		],
+	},
+	// Goal mode's autonomy menu: Ask me before deciding or Autopilot, each with its hint.
+	{
+		id: "workspace-home-goal-autonomy",
+		path: "/:org/w/:workspace/home",
+		waitFor: "[data-goal-autonomy-option='autopilot']",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		steps: [{ click: "[data-view='home'] [data-composer-mode='goal']" }, { click: "[data-view='home'] [data-goal-autonomy]" }],
+	},
+	// A goal set from Home: its page on the Decisions tab once the scripted agent wrote its first rows into goal.md (the
+	// readiness bar, the Decisions blocks), with the goal agent's question beside it.
+	{
+		id: "goal-decisions",
+		path: "/:org/w/:workspace/home",
+		waitFor: "[data-goal-page] [data-goal-readiness='Fair']",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ click: "[data-view='home'] [data-composer-mode='goal']" },
+			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
+			{ click: "[data-view='home'] [data-composer-submit]" },
+			{ waitFor: "[data-goal-page]" },
+		],
+	},
+	// The same goal's Overview: the goal, Goal met?, what waits for you, what it decided on its own, and its stages.
+	{
+		id: "goal-overview",
+		path: "/:org/w/:workspace/home",
+		waitFor: "[data-goal-overview] [data-goal-card='stages'] [data-goal-stage-row]",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		steps: [
+			{ click: "[data-view='home'] [data-composer-mode='goal']" },
+			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord for my gaming group ({viewport})."] },
+			{ click: "[data-view='home'] [data-composer-submit]" },
+			{ waitFor: "[data-goal-page] [data-goal-readiness]" },
+			{ click: "[data-goal-tab='overview']" },
+		],
+	},
 ];
 
 /** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */

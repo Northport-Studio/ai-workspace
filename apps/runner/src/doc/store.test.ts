@@ -644,6 +644,26 @@ describe("yard-canvas move, connect and layout", () => {
 		}
 	}, 30_000);
 
+	test("yard-canvas goal puts a goal on the canvas once; malformed ids are refused", async () => {
+		const c = await canvas("ws_goalblock0000000000000000");
+		try {
+			const [made] = await c.tool("goal", "gol_abc123def", "--title", "Build my own Discord");
+			expect(made).toMatchObject({ ok: true, existing: false });
+			expect(getBlock(c.entry.doc, made.blockId)).toMatchObject({ type: "goal", goalId: "gol_abc123def", title: "Build my own Discord", by: "Agent", w: 400 });
+			const block = getBlock(c.entry.doc, made.blockId)!;
+			expect(await c.ask({ op: "goal", id: "gol_abc123def" })).toMatchObject({ ok: true, existing: true, blockId: made.blockId, x: block.x, y: block.y });
+			expect(readBlocks(c.entry.doc).filter((b) => b.type === "goal")).toHaveLength(1);
+
+			const before = readBlocks(c.entry.doc).length;
+			for (const id of ["gol_../x", "flw_abc123", "gol_ABC123", "gol_12", "gol_", "../../gol_abc123"]) expect((await c.ask({ op: "goal", id })).ok).toBe(false);
+			expect((await c.ask({ op: "goal", id: "gol_abc123def", title: "" })).ok).toBe(false);
+			expect((await c.tool("goal", "gol_../x"))[0]).toMatchObject({ ok: false, error: expect.stringContaining("not a goal id") });
+			expect(readBlocks(c.entry.doc)).toHaveLength(before);
+		} finally {
+			await c.t.stop();
+		}
+	}, 30_000);
+
 	test("the box's yard-canvas runs move, connect, layout and list against the runner", async () => {
 		const c = await canvas("ws_layouttool0000000000000000");
 		try {

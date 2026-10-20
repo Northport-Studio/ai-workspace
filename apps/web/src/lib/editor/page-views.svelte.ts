@@ -10,8 +10,8 @@ import type { Node as PmNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView, type NodeView } from "@tiptap/pm/view";
 import { mount, unmount } from "svelte";
-import { moveIntoCards, questionAttrs, questionOf, referenceOf, type DocQuestion, type Reference } from "@yard/shared/doc";
-import { dragKinds, DocAnswered, DocQuestion as DocQuestionCard, type DocEmbedData, type DragItem } from "@yard/shared/ui";
+import { decisionsAttrs, decisionsOf, moveIntoCards, questionAttrs, questionOf, referenceOf, type DecisionRow, type DocQuestion, type Reference } from "@yard/shared/doc";
+import { DecisionsBlock, dragKinds, DocAnswered, DocQuestion as DocQuestionCard, type DocEmbedData, type DragItem } from "@yard/shared/ui";
 import { relativeTime } from "#lib/workspace/time.ts";
 import type { EditorFiles } from "./attachments.svelte.ts";
 import type { CanvasPreviewState } from "#lib/canvas/canvas-preview.svelte.ts";
@@ -413,6 +413,69 @@ class QuestionNodeView implements NodeView {
 	}
 }
 
+/**
+ * A table of decisions (`decisions.ts`): its rows are edited in place, and each edit (a cell left, a state picked, a
+ * row added or removed) writes the node's `rows` in one transaction.
+ */
+class DecisionsNodeView implements NodeView {
+	readonly dom: HTMLElement;
+	#node = $state.raw<PmNode | null>(null);
+	#editable = $state(false);
+	#props = $state<{ rows: DecisionRow[]; editable: boolean; onchange: (rows: DecisionRow[]) => void }>({ rows: [], editable: false, onchange: () => {} });
+	readonly #view: Record<string, unknown>;
+	readonly #stop: () => void;
+	readonly #watch: MutationObserver;
+
+	constructor(node: PmNode, view: EditorView, getPos: () => number | undefined) {
+		this.#node = node;
+		this.#editable = view.editable;
+		this.dom = document.createElement("div");
+		this.dom.className = "doc-embed";
+		this.dom.contentEditable = "false";
+		this.#props.onchange = (rows) => {
+			const pos = getPos();
+			const current = pos === undefined ? null : view.state.doc.nodeAt(pos);
+			if (pos === undefined || current?.type.name !== "decisions" || !view.editable) return;
+			view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, decisionsAttrs(rows)));
+		};
+		const draw = () => {
+			const rows = decisionsOf(this.#node!.attrs);
+			// Rows someone tampered with are not drawn as a table to edit: the Markdown keeps them as a code block.
+			this.#props.rows = rows ?? [];
+			this.#props.editable = !!rows && this.#editable;
+		};
+		draw();
+		this.#view = mount(DecisionsBlock, { target: this.dom, props: this.#props });
+		this.#stop = $effect.root(() => {
+			$effect(draw);
+		});
+		// The editor turns editing on and off without redrawing its nodes: follow its own attribute.
+		this.#watch = new MutationObserver(() => (this.#editable = view.editable));
+		this.#watch.observe(view.dom, { attributes: true, attributeFilter: ["contenteditable"] });
+	}
+
+	update(node: PmNode): boolean {
+		if (node.type.name !== "decisions") return false;
+		this.#node = node;
+		return true;
+	}
+
+	// Its cells, state menu and buttons are its own: the editor neither selects nor types into it.
+	stopEvent(event: Event): boolean {
+		return !(event.type === "dragstart" || event.type === "drop");
+	}
+
+	ignoreMutation(): boolean {
+		return true;
+	}
+
+	destroy(): void {
+		this.#watch.disconnect();
+		this.#stop();
+		void unmount(this.#view);
+	}
+}
+
 /** The `answered` mark a top-level paragraph is a pick of: on its first text, with the question it keeps. */
 function answeredMark(node: PmNode) {
 	if (node.type.name !== "paragraph" || !node.firstChild) return null;
@@ -613,6 +676,7 @@ export const pageViews = (page: () => EditorPage | null, references: () => Edito
 										: new ReferenceNodeView(node, references, files, false),
 							cards: (node) => new CardsNodeView(node),
 							question: (node, view, getPos) => new QuestionNodeView(node, view, getPos as () => number | undefined, page),
+							decisions: (node, view, getPos) => new DecisionsNodeView(node, view, getPos as () => number | undefined),
 						},
 						decorations: (state) => answeredDecorations(state.doc, page),
 					},

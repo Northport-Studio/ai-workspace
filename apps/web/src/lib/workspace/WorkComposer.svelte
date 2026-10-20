@@ -92,7 +92,7 @@
 <Composer
 	variant="work"
 	value={draft.text}
-	placeholder={placeholder ?? draft.placeholder}
+	placeholder={draft.mode === "goal" ? draft.placeholder : (placeholder ?? draft.placeholder)}
 	{autofocus}
 	{rows}
 	attachments={draft.attachments}
@@ -130,6 +130,11 @@
 	onspecfirst={(on) => (draft.specFirst = on)}
 	roundChip={draft.mode === "refine" ? draft.place?.refine?.chip() : undefined}
 	specify={{ open: draft.specifyOpen, prefs: draft.prefs, summary: draft.specifySummary, ontoggle: (open) => (draft.specifyOpen = open), onchange: (prefs) => (draft.prefs = { ...prefs, also: [...prefs.also] }) }}
+	target={draft.mode === "goal" ? { ...draft.goalBoards, onchange: (id) => (draft.goalBoard = id) } : null}
+	alwaysAsk={draft.alwaysAsk}
+	onalwaysask={(items) => (draft.alwaysAsk = items)}
+	autonomy={draft.autonomy}
+	onautonomy={(value) => (draft.autonomy = value)}
 	sending={draft.busy}
 	blocked={draft.blocked}
 	onfield={(element) => ((field = element), onfield?.(element))}

@@ -624,6 +624,13 @@
       "when": 1792442644457,
       "tag": "0088_sleepy_radioactive_man",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1792453406685,
+      "tag": "0089_quiet_monster_badoon",
+      "breakpoints": true
     }
   ]
 }

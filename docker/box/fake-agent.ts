@@ -8,7 +8,10 @@
  * (`<!-- yard:mode=… -->`) and behaves sensibly for each (`investigate`: it
  * fills the Answer, What it found and Open questions of the investigation's
  * doc, makes a canvas for it when asked "with a canvas", and ends with one
- * `next` card; one from before gets its notes on its tab), and it obeys
+ * `next` card; one from before gets its notes on its tab; `goal`: it fills
+ * goal.md's first decisions, plans two stages and asks with a recommendation,
+ * adds a section when asked for one, and replans for a note about threads; in `implement`, a criterion that
+ * says "(takes N s)" takes that long), and it obeys
  * explicit directives anywhere in the prompt, one per line:
  *
  *   @@say <text>                 reply with this text
@@ -296,6 +299,34 @@ const write = (path: string, content: string) =>
 		writeFileSync(path, content);
 	});
 
+const { deflateSync, crc32 } = await import("node:zlib");
+/** A 360×225 picture of a page: a top bar, a side list and tiles, in a tone that tells two pictures apart. */
+const picture = (tone: number, marked: boolean): Buffer => {
+	const [w, h] = [360, 225];
+	const raw = Buffer.alloc((w * 3 + 1) * h);
+	for (let y = 0; y < h; y++) {
+		raw[y * (w * 3 + 1)] = 0;
+		for (let x = 0; x < w; x++) {
+			const tile = x > 96 && y > 44 && (x - 96) % 84 < 68 && (y - 44) % 58 < 44;
+			let v = y < 28 ? 222 : x < 80 ? (y % 22 < 8 && y > 44 && x > 12 && x < 64 ? 170 : 240) : tile ? tone : 248;
+			if (marked && y > 190 && x > 120 && x < 300) v = 40;
+			raw.fill(v, y * (w * 3 + 1) + 1 + x * 3, y * (w * 3 + 1) + 4 + x * 3);
+		}
+	}
+	const chunk = (type: string, data: Buffer) => {
+		const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+		const out = Buffer.alloc(body.length + 8);
+		out.writeUInt32BE(data.length, 0);
+		body.copy(out, 4);
+		out.writeUInt32BE(crc32(body) >>> 0, body.length + 4);
+		return out;
+	};
+	const head = Buffer.alloc(13);
+	head.writeUInt32BE(w, 0);
+	head.writeUInt32BE(h, 4);
+	head.set([8, 2, 0, 0, 0], 8);
+	return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+};
 /** The box's `yard` command: the one beside this file (the box's tools), else the PATH's. Null without a box session. */
 const yardCli: string[] | null = !process.env.YARD_BOX_SESSION || !process.env.YARD_RUN_DIR ? null : existsSync(join(import.meta.dir, "yard.ts")) ? ["bun", join(import.meta.dir, "yard.ts")] : Bun.which("yard") ? ["yard"] : null;
 
@@ -670,34 +701,6 @@ if (protoAsk && !protoAnswered && (latest ?? "").includes("No context was given"
 	await finish("Waiting for answers.");
 }
 if (protoAsk || protoRefine) {
-	const { deflateSync, crc32 } = await import("node:zlib");
-	/** A 360×225 picture of a page: a top bar, a side list and tiles, in a tone that tells two pictures apart. */
-	const picture = (tone: number, marked: boolean): Buffer => {
-		const [w, h] = [360, 225];
-		const raw = Buffer.alloc((w * 3 + 1) * h);
-		for (let y = 0; y < h; y++) {
-			raw[y * (w * 3 + 1)] = 0;
-			for (let x = 0; x < w; x++) {
-				const tile = x > 96 && y > 44 && (x - 96) % 84 < 68 && (y - 44) % 58 < 44;
-				let v = y < 28 ? 222 : x < 80 ? (y % 22 < 8 && y > 44 && x > 12 && x < 64 ? 170 : 240) : tile ? tone : 248;
-				if (marked && y > 190 && x > 120 && x < 300) v = 40;
-				raw.fill(v, y * (w * 3 + 1) + 1 + x * 3, y * (w * 3 + 1) + 4 + x * 3);
-			}
-		}
-		const chunk = (type: string, data: Buffer) => {
-			const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
-			const out = Buffer.alloc(body.length + 8);
-			out.writeUInt32BE(data.length, 0);
-			body.copy(out, 4);
-			out.writeUInt32BE(crc32(body) >>> 0, body.length + 4);
-			return out;
-		};
-		const head = Buffer.alloc(13);
-		head.writeUInt32BE(w, 0);
-		head.writeUInt32BE(h, 4);
-		head.set([8, 2, 0, 0, 0], 8);
-		return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
-	};
 	const put = (path: string, data: string | Buffer) => {
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, data);
@@ -860,6 +863,9 @@ if (mode === "implement") {
 	await plan(2);
 	await progress(2, "Implementing the first criterion");
 	for (let c = 0; c < criteria.length; c++) {
+		// A criterion that says "(takes N s)" takes that long, so a test can catch the work between two steps.
+		const takes = Number(criteria[c]!.match(/\(takes (\d+) s\)/)?.[1] ?? 0);
+		if (takes) await Bun.sleep(takes * 1000);
 		for (const dir of worktrees) {
 			const path = join(dir, "yard-changes.md");
 			await useTool("Edit", { file_path: path }, () => appendFileSync(path, `- ${criteria[c]}\n`));
@@ -887,6 +893,123 @@ if (mode === "implement") {
 	await write(".yard/report.md", [`# ${title}`, "", "## Summary", "", `Every step of the plan is finished: ${criteria.length} of the spec's criteria were worked through.`, "", "## What changed", "", ...changed, "", "## Checks", "", ...(criteria.length ? criteria.map((c) => `- ${c}`) : ["- Nothing to check."]), "", "## For the reviewer", "", "- Written by the scripted agent: nothing here was run.", ""].join("\n"));
 	await say("All steps are finished and committed in the worktrees.");
 	await finish("Done.");
+}
+
+// A goal's agent (its goal.md is named in the prompt). On its first turn it fills the Scale and Limits rows of goal.md,
+// sends a plan of two stages and asks its first question with a recommendation. Asked for a section, it adds one to
+// goal.md and records it; a note about threads changes the plan; anything else is noted.
+if (mode === "goal") {
+	const file = prompt.match(/goal\.md is the doc “[^”]*”, the file `([^`]+\.md)`/)?.[1];
+	const first = /^This is the goal's first turn\./m.test(prompt);
+	const planFile = `goals/${prompt.match(/This chat is the agent of the goal “[^”]*” \(`([a-z0-9-]+)`\)/)?.[1] ?? "goal"}/plan.json`;
+	const asked = (latest ?? "").trim();
+	for (let i = 0; i < 40 && file && !existsSync(file); i++) await Bun.sleep(250);
+	let text = file && existsSync(file) ? readFileSync(file, "utf8") : "";
+	/** Adds rows to the Decisions block of a section. */
+	const rows = (section: string, body: string) => (text = text.replace(new RegExp(`(## ${section}\n[\\s\\S]*?\`\`\`decisions\n)`), `$1${body}\n`));
+	const viaYard = (...argv: string[]) => useTool("Bash", { command: `yard goal ${argv.join(" ")}` }, async () => (yardCli ? `${(await yard("goal", ...argv)).out}`.trim() || "ok" : "yard is not here"));
+	const stages = (threads: boolean) => ({
+		summary: threads ? "Threads like Slack's are a must" : "First plan",
+		stages: [
+			{ title: "Foundation", criteria: ["Someone invited by link can sign in and post within a minute", "CI runs on every push"] },
+			{ title: "Text chat", criteria: ["Message list with infinite scroll (takes 6 s)", ...(threads ? ["Threads beside a channel"] : []), "Mentions and unread counts (takes 6 s)"] },
+		],
+	});
+	if (first) {
+		rows("Scale", "Users, year one | Under 1,000, 50 at once | you |\nMessages | About 20,000 a day | assumed | From 40 active people\nGrow to | 100k users without a rewrite | open | Asked in the chat");
+		rows("Limits", "Kubernetes | No, not below 10k concurrent | limit | Cost limit");
+		if (file) await write(file, text);
+		await write(planFile, JSON.stringify(stages(false), null, 2));
+		await viaYard("plan", planFile);
+		const question = [{ id: "scale-1", question: "Should it be ready for 100k users without a rewrite?", type: "choice", options: ["Yes, but only plan for it", "Build for it now", "No"], recommended: "Yes, but only plan for it", why: "You expect about 40 people; what matters now is keeping messages apart from the rest.", area: "Scale", progress: "Question 1 of 3 in Scale", links: [{ label: "How Discord stores trillions of messages", url: "https://discord.com/blog/how-discord-stores-trillions-of-messages" }] }];
+		const reply = `I wrote what the sentence decides into goal.md and planned two stages.\n\n\`\`\`json chat-questions\n${JSON.stringify(question, null, 2)}\n\`\`\``;
+		await say(reply);
+		await finish(reply);
+	}
+	if (/\bsection\b/i.test(asked)) {
+		const named = asked.match(/section (?:for|on|about) ([A-Za-z][A-Za-z ]*?)(?:[:.,]|$)/i)?.[1]?.trim() ?? "Moderation";
+		const heading = named.charAt(0).toUpperCase() + named.slice(1);
+		text = `${text.trimEnd()}\n\n## ${heading}\n\nWho can do what, and how people report it. Decided before stage 2 starts.\n\n\`\`\`decisions\nRoles | Owner, moderator, member | recommended | Discord-style, fewest roles\nBans | Per server | open |\n\`\`\`\n`;
+		if (file) await write(file, text);
+		await viaYard("section", heading);
+		const reply = `Added **${heading}** to the goal's doc, with 2 decisions: one recommended, one open.`;
+		await say(reply);
+		await finish(reply);
+	}
+	const goalDir = planFile.replace(/\/plan\.json$/, "");
+	const startStage = asked.match(/\bstart stage (\d+)\b/i)?.[1];
+	if (startStage) {
+		await viaYard("stage", "start", startStage);
+		const reply = `Stage ${startStage} is a project under Work now; its agent builds it.`;
+		await say(reply);
+		await finish(reply);
+	}
+	// App changes for the goal's repository: "set up the apps" proposes the web app; "add the gateway" a new gateway
+	// service and a change to web, with a secret only a person can type.
+	const reposDir = ["repos", "../../repos"].find((d) => existsSync(d));
+	const appRepo = reposDir ? (readdirSync(reposDir).filter((d) => !d.startsWith(".")).sort()[0] ?? "app") : "app";
+	const web = { kind: "service", setup: "bun install", start: "bun run --cwd apps/web dev --port 5173", ports: [{ name: "web", port: 5173 }] };
+	if (/\bset up the apps\b/i.test(asked)) {
+		const apps = [{ kind: "app", repo: appRepo, name: "web", why: "the web app's dev script", spec: web }];
+		const reply = `The web app of ${appRepo}, as it runs today.\n\n\`\`\`json chat-actions\n${JSON.stringify(apps, null, 2)}\n\`\`\``;
+		await say(reply);
+		await finish("Proposed the web app.");
+	}
+	if (/\badd the gateway\b/i.test(asked)) {
+		const apps = [
+			{ kind: "app", repo: appRepo, name: "gateway", why: "WebSocket gateway for live messages", spec: { kind: "service", start: "bun run --cwd apps/gateway start", ports: [{ name: "gateway", port: 8090 }], env: { REDIS_URL: "redis://localhost:6379" } } },
+			{ kind: "app", repo: appRepo, name: "web", why: "forwards /gateway to the new app, so the browser stays on one origin", spec: { ...web, dependsOn: ["gateway"], env: { PUBLIC_GATEWAY_URL: "/gateway", LIVEKIT_API_KEY: "{{secret:LIVEKIT_API_KEY}}" } }, secrets: [{ name: "LIVEKIT_API_KEY", why: "voice rooms; only you have it" }] },
+		];
+		const reply = `The gateway is in \`apps/gateway\` and its tests pass. I've proposed two changes on the Apps tab: a **gateway** app, and a forward on **web**. Voice needs a LiveKit key only you can type.\n\n\`\`\`json chat-actions\n${JSON.stringify(apps, null, 2)}\n\`\`\``;
+		await say(reply);
+		await finish("Proposed the gateway.");
+	}
+	if (/\bstatus\b|\bupdate\b/i.test(asked)) {
+		const text = "Stage 1 is out on staging. Stage 2 has messages, channels and the gateway; threads were added after your note.";
+		await viaYard("update", "--health", "on-track", "--text", text);
+		const reply = `Update written: on track. ${text}`;
+		await say(reply);
+		await finish(reply);
+	}
+	if (/\bdesign\b/i.test(asked)) {
+		// A design round: references, rules, a draft system, and two preview screens as a prototype manifest.
+		const d = `${goalDir}/design`;
+		const refs = [
+			{ title: "Server rail and channels", source: "Discord", kept: true },
+			{ title: "Threads beside the channel", source: "Slack", kept: true },
+			{ title: "Keyboard-first density", source: "Linear", kept: true },
+			{ title: "Marketing hero", source: "Generic", kept: false },
+		].map((ref, i) => ({ ...ref, image: `${d}/refs/ref-${i + 1}.png` }));
+		await useTool("Bash", { command: `yard-shot url … -o ${d}/refs/ref-1.png` }, () => {
+			mkdirSync(`${d}/refs`, { recursive: true });
+			refs.forEach((ref, i) => writeFileSync(ref.image, picture(100 + i * 40, false)));
+		});
+		await write(`${d}/research.json`, JSON.stringify(refs, null, 2));
+		await write(`${d}/rules.md`, ["- Messages are the page: no cards around them, no shadows [Discord] (slop)", "- No purple gradients, glass panels or emoji in headings (slop)", "- Every action works from the keyboard; focus is always visible [WCAG 2.2] (a11y)", "- WCAG 2.2 AA contrast, also for muted text [WCAG 2.2] (a11y)", ""].join("\n"));
+		await write(`${d}/system.json`, JSON.stringify({ name: "hearth-ui", draft: 1, colors: [{ name: "ground", value: "#14171a" }, { name: "surface", value: "#1e2328" }, { name: "text", value: "#e8ebee" }, { name: "accent", value: "#ff8a3d" }], type: { body: "Messages read at 15px, 1.45 line height", ui: "Inter for the UI", code: "JetBrains Mono for code" }, components: ["Join voice", "Mute"] }, null, 2));
+		for (const [id, name] of [["channels", "Server and channel list"], ["thread", "Channel with a thread open"]] as const) {
+			await write(`${d}/round-1/${id}.html`, `<!doctype html><title>${name}</title><h1>${name}</h1>`);
+			await useTool("Bash", { command: `yard-shot file ${d}/round-1/${id}.html -o ${d}/round-1/shots/${id}.png --viewport 1440x900` }, () => {
+				mkdirSync(`${d}/round-1/shots`, { recursive: true });
+				writeFileSync(`${d}/round-1/shots/${id}.png`, picture(id === "thread" ? 120 : 180, id === "thread"));
+			});
+		}
+		await write(`${d}/prototype.json`, JSON.stringify({ title: "hearth design", rounds: [{ round: 1, screens: [{ id: "channels", name: "Server and channel list", page: "round-1/channels.html", image: "round-1/shots/channels.png" }, { id: "thread", name: "Channel with a thread open", page: "round-1/thread.html", image: "round-1/shots/thread.png" }] }] }, null, 2));
+		await viaYard("design", "1");
+		const reply = "Round 1 of the design is ready: 3 references kept of 4, 4 rules, a draft design system and 2 preview screens.";
+		await say(reply);
+		await finish(reply);
+	}
+	if (/thread/i.test(asked)) {
+		await write(planFile, JSON.stringify(stages(true), null, 2));
+		await viaYard("plan", planFile);
+		const reply = "Noted. That changes the plan: stage 2 gets threads beside a channel.";
+		await say(reply);
+		await finish(reply);
+	}
+	const reply = "Noted. It stays inside the goal and its limits.";
+	await say(reply);
+	await finish(reply);
 }
 
 // An investigation that answers in a doc (its file is named in the prompt): fill its Answer, What it found and Open

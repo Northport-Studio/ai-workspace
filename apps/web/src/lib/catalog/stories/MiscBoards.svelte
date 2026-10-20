@@ -15,6 +15,8 @@
 		type ComposerAttachment,
 		type ComposerChip,
 		type ComposerPrefs,
+		type GoalAlwaysAskItem,
+		type GoalAutonomyValue,
 		type DocEmbedData,
 		type RepoChoice,
 		type UploadRow,
@@ -85,6 +87,13 @@
 	let pickedMode = $state<WorkMode>("work");
 	let spec = $state(true);
 	let prefs = $state<ComposerPrefs>({ kind: "web", directions: 2, also: ["empty"] });
+	let alwaysAsk = $state<GoalAlwaysAskItem[]>([
+		{ kind: "apps", label: "App and domain changes" },
+		{ kind: "secrets", label: "New secrets" },
+		{ kind: "delete-data", label: "Deleting data" },
+		{ kind: "spend", label: "Over €100 a month", amount: 100 },
+	]);
+	let autonomy = $state<GoalAutonomyValue>("ask");
 	$effect(() => {
 		text = value;
 	});
@@ -175,7 +184,7 @@
 			onpickmodel={noop}
 			dictation={{ listening: false, supported: true, ontoggle: noop }}
 			commands={[{ name: "spec", summary: "Work, with a spec written first" }]}
-			modes={pickedMode === "refine" ? ["ask", "work", "prototype", "investigate", "refine"] : undefined}
+			modes={pickedMode === "refine" ? ["ask", "work", "prototype", "investigate", "refine"] : pickedMode === "goal" ? ["ask", "work", "goal", "prototype", "investigate"] : undefined}
 			roundChip={pickedMode === "refine" ? "Round 24 · 6 comments" : undefined}
 			{offline}
 			mode={pickedMode}
@@ -183,6 +192,10 @@
 			specFirst={spec}
 			onspecfirst={(on) => (spec = on)}
 			target={{ value: "dev", options: TARGETS, onchange: (id) => (note = `target ${id}`) }}
+			{alwaysAsk}
+			onalwaysask={(items) => (alwaysAsk = items)}
+			{autonomy}
+			onautonomy={(value) => (autonomy = value)}
 			specify={{ open: pickedMode === "prototype", prefs, summary: "Left as it is, it would make a web app, in the product's styles, two directions, with empty states, from Launch.", ontoggle: noop, onchange: (p) => (prefs = p) }}
 		/>
 	</div>

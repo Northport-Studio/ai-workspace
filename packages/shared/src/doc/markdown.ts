@@ -4,6 +4,7 @@ import MarkdownIt from "markdown-it";
 import type Token from "markdown-it/lib/token.mjs";
 import { MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from "prosemirror-markdown";
 import type * as Y from "yjs";
+import { decisionsAttrs, decisionsFence, decisionsOf, readDecisions } from "./decisions.ts";
 import { questionAttrs, questionOf, readQuestion, writeQuestion } from "./question.ts";
 import { docSchema, isReferenceKind, isReferenceTarget, isWebUrl, isWorkspacePath, type Reference } from "./schema.ts";
 
@@ -254,6 +255,22 @@ md.core.ruler.push("questions", (state) => {
 	}
 });
 
+/** A fence named `decisions` whose every line is a row (`decisions.ts`) is a Decisions block; anything else in it keeps it a code block. */
+md.core.ruler.push("decisions", (state) => {
+	const tokens = state.tokens;
+	for (let i = 0; i < tokens.length; i++) {
+		const fence = tokens[i]!;
+		if (fence.type !== "fence" || fence.level !== 0 || fence.info.trim() !== "decisions") continue;
+		const rows = readDecisions(fence.content);
+		if (!rows) continue;
+		const token = new state.Token("decisions", "", 0);
+		token.block = true;
+		token.map = fence.map;
+		token.meta = decisionsAttrs(rows);
+		tokens.splice(i, 1, token);
+	}
+});
+
 /** A table cell holds one paragraph; markdown-it puts the cell's text straight into it. */
 md.core.ruler.push("table_cells", (state) => {
 	const out: Token[] = [];
@@ -300,6 +317,7 @@ const parser = new MarkdownParser(docSchema, md, {
 	cards: { block: "cards" },
 	question: { node: "question", getAttrs: (tok) => tok.meta },
 	answered: { mark: "answered", getAttrs: (tok) => tok.meta },
+	decisions: { node: "decisions", getAttrs: (tok) => tok.meta },
 	mention: { node: "mention", getAttrs: (tok) => tok.meta },
 	hardbreak: { node: "hardBreak" },
 	em: { mark: "italic" },
@@ -564,6 +582,18 @@ const serializer = new MarkdownSerializer(
 			// A question someone tampered with is kept as its words.
 			if (question) state.write(writeQuestion(question));
 			else state.text(oneLine(node.attrs.question) || "question");
+			state.closeBlock(node);
+		},
+		decisions: (state, node) => {
+			const rows = decisionsOf(node.attrs);
+			// Rows someone tampered with are kept, as a code block of their lines.
+			if (rows) state.write(decisionsFence(rows));
+			else {
+				const lines = String(node.attrs.rows ?? "");
+				const longest = Math.max(2, ...[...lines.matchAll(/`+/g)].map((m) => m[0].length));
+				const fence = "`".repeat(longest + 1);
+				state.write(`${fence}text\n${lines.replace(/\n*$/, "\n")}${fence}`);
+			}
 			state.closeBlock(node);
 		},
 		hardBreak: (state: MarkdownSerializerState, node, parent, index) => {

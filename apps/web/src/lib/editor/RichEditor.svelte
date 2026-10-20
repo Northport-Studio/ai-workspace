@@ -247,6 +247,7 @@
 		kindOf,
 		markdownToNode,
 		moveBlock,
+		decisionsAttrs,
 		moveIntoCards,
 		referenceNode,
 		referenceOf,
@@ -270,6 +271,7 @@
 	import { attachmentFor, attachmentViews, linkClicks, openAttachment, type EditorFiles } from "./attachments.svelte.ts";
 	import { BlockDnd, type BlockZone, type ScreenPoint } from "./block-dnd.svelte.ts";
 	import { CriteriaNotes, setCriteriaNotes, type NoteCriterion } from "./criteria-notes.ts";
+	import { SectionMarks, setSectionMarks, type SectionMark } from "./section-marks.ts";
 	import { blockAtPoint, firstLineHeight, nearestGap, type BlockBox } from "./block-view.ts";
 	import BlockMenu, { type BlockMenuTarget } from "./BlockMenu.svelte";
 	import { isPersonColor } from "./caret.ts";
@@ -326,6 +328,8 @@
 		page?: EditorPage | null;
 		/** A spec's open acceptance criteria: each unticked one shows its `Open:` reason, or its base-branch block, beside it (`criteria-notes.ts`). */
 		criteria?: readonly NoteCriterion[] | null;
+		/** A goal's goal.md: the sections its agent added from a message, marked with an Undo (`section-marks.ts`). */
+		sections?: readonly SectionMark[] | null;
 		/** A block was changed through its handle while `editable` was off: the host should start editing here. */
 		onactivate?: () => void;
 		/** Files are being dragged over this editor, which will take them. */
@@ -334,7 +338,7 @@
 		onblur?: () => void;
 	}
 
-	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, criteria = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
+	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, criteria = null, sections = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
 
 	const canWrite = $derived(writable ?? editable);
 	const showBlocks = $derived(blocks && canWrite);
@@ -384,11 +388,14 @@
 		/** A doc's Blocks: a line saying what it is. */
 		description?: string;
 		section?: "Blocks";
+		/** A word after it, for a block that is new: "New". */
+		badge?: string;
 	}
 
 	/** What "/" offers in a doc, under Blocks. */
-	type BlockItem = "cards" | "image" | "file" | "code" | "link" | "project" | "canvas" | "table";
-	const BLOCK_ITEMS: { id: BlockItem; label: string; glyph: string; description: string }[] = [
+	type BlockItem = "decisions" | "cards" | "image" | "file" | "code" | "link" | "project" | "canvas" | "table";
+	const BLOCK_ITEMS: { id: BlockItem; label: string; glyph: string; description: string; badge?: string }[] = [
+		{ id: "decisions", label: "Decisions", glyph: "K:V", description: "Key, value, state and why, one row each", badge: "New" },
 		{ id: "cards", label: "Cards", glyph: "▦", description: "A group of files and notes that wraps, three to a row" },
 		{ id: "image", label: "Image or video", glyph: "▣", description: "From Images, or upload" },
 		{ id: "file", label: "File", glyph: "▤", description: "A PDF, doc or sheet, with a preview" },
@@ -412,7 +419,7 @@
 	const slashOptions = $derived.by((): SlashOption[] => {
 		const query = slash?.query.trim().toLowerCase() ?? "";
 		const all: SlashOption[] = [
-			...(page && canReference ? BLOCK_ITEMS.map((item) => ({ id: `blocks:${item.id}` as const, label: item.label, glyph: item.glyph, description: item.description, section: "Blocks" as const })) : []),
+			...(page && canReference ? BLOCK_ITEMS.map((item) => ({ id: `blocks:${item.id}` as const, label: item.label, glyph: item.glyph, description: item.description, section: "Blocks" as const, ...(item.badge ? { badge: item.badge } : {}) })) : []),
 			...TEXT_KINDS.map((kind) => ({ id: kind, label: KIND_LABEL[kind], glyph: KIND_GLYPH[kind] })),
 			{ id: "divider", label: "Divider", glyph: "—" },
 			...(canAttach ? [{ id: "attach" as const, label: "Image or file", glyph: "+" }] : []),
@@ -488,6 +495,13 @@
 		} else if (option.id.startsWith("blocks:")) {
 			const item = option.id.slice(7) as BlockItem;
 			const schema = instance.schema;
+			if (item === "decisions") {
+				// One empty row to start from, open until someone settles it.
+				const made = schema.nodes.decisions!.create(decisionsAttrs([{ key: "", value: "", state: "open", why: "" }]));
+				tr.replaceWith(open.pos, open.pos + 2, [made, schema.nodes.paragraph!.create()]);
+				apply({ tr, pos: open.pos + made.nodeSize });
+				return;
+			}
 			if (item === "cards" || item === "table") {
 				const made =
 					item === "cards"
@@ -905,6 +919,7 @@
 						notePlaceholders(() => placeholders),
 						caretPlaceholder(() => (page ? placeholder : null)),
 						...(untrack(() => criteria) ? [CriteriaNotes] : []),
+						...(untrack(() => sections) ? [SectionMarks] : []),
 						...(live
 							? [
 									CollaborationCaret.configure({
@@ -968,6 +983,13 @@
 		const instance = editor;
 		const open = criteria;
 		if (instance && open && !instance.isDestroyed) untrack(() => setCriteriaNotes(instance.view, open));
+	});
+
+	// A goal's sections its agent added, as they change: marked with an Undo.
+	$effect(() => {
+		const instance = editor;
+		const marks = sections;
+		if (instance && marks && !instance.isDestroyed) untrack(() => setSectionMarks(instance.view, marks));
 	});
 
 	// The right to write can go while a block is held (the runner went offline): the block is let go.
@@ -2057,9 +2079,10 @@
 				data-slash-option={option.id}
 				onclick={() => chooseSlash(option)}
 			>
-				<span class={cx("grid h-[20px] w-[24px] flex-none place-items-center rounded-control bg-surface-active text-fg-muted", /^[\w.<>/]+$/.test(option.glyph) ? "font-mono text-small" : "text-small leading-none")} aria-hidden="true">{option.glyph}</span>
+				<span class={cx("grid h-[20px] flex-none place-items-center rounded-control", option.badge ? "min-w-[24px] bg-accent-subtle px-[3px] text-accent-text" : "w-[24px] bg-surface-active text-fg-muted", /^[\w.<>/:]+$/.test(option.glyph) ? "font-mono text-small" : "text-small leading-none")} aria-hidden="true">{option.glyph}</span>
 				{#if option.description}
 					<span class="flex min-w-0 flex-1 flex-col"><span class="truncate font-medium">{option.label}</span><span class="text-small leading-4 text-fg-muted">{option.description}</span></span>
+					{#if option.badge}<span class="flex-none self-center text-small font-semibold text-accent-text" data-slash-badge>{option.badge}</span>{/if}
 				{:else}
 					<span class="min-w-0 flex-1 truncate">{option.label}</span>
 				{/if}
@@ -2185,6 +2208,62 @@
 {/if}
 
 <style>
+	/* A section of goal.md the goal agent added from a message: a tinted band down its left, and the note under its heading. */
+	/* The tint also fills the gap above each block (the shifted copies), so the section reads as one band. */
+	:global(.goal-added) {
+		position: relative;
+		background: var(--accent-subtle);
+		box-shadow:
+			-24px 0 0 var(--accent-subtle),
+			0 -24px 0 var(--accent-subtle),
+			-24px -24px 0 var(--accent-subtle);
+	}
+	:global(.goal-added::before) {
+		content: "";
+		position: absolute;
+		top: -24px;
+		bottom: 0;
+		left: -48px;
+		width: 4px;
+		background: var(--accent-text);
+	}
+	:global(.goal-added-head) {
+		padding-top: 12px;
+		box-shadow: -24px 0 0 var(--accent-subtle);
+	}
+	:global(.goal-added-head::before) {
+		top: 0;
+	}
+	:global(.goal-added-note) {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding-bottom: 4px;
+		background: var(--accent-subtle);
+		box-shadow: -24px 0 0 var(--accent-subtle);
+		position: relative;
+		color: var(--accent-text);
+		font-size: var(--text-small);
+		user-select: none;
+	}
+	:global(.goal-added-note::before) {
+		content: "";
+		position: absolute;
+		inset-block: 0;
+		left: -48px;
+		width: 4px;
+		background: var(--accent-text);
+	}
+	:global(.goal-added-note button) {
+		border: none;
+		background: transparent;
+		padding: 0;
+		color: inherit;
+		font: inherit;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+
 	/* In the spec (18px reading text) the placeholder reads at the same size as the text it stands for. */
 	:global([data-spec-editor]) .rich-placeholder {
 		font-size: var(--text-reading);
