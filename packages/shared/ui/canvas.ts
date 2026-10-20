@@ -35,6 +35,7 @@ export { default as PresenceCursor } from "./canvas/PresenceCursor.svelte";
 export { default as DocEmbed, type DocEmbedData, type DocEmbedScreen } from "./canvas/DocEmbed.svelte";
 export { default as DocQuestion, type DocQuestionData } from "./canvas/DocQuestion.svelte";
 export { default as DecisionsBlock } from "./canvas/DecisionsBlock.svelte";
+export { default as SchemaBlock } from "./canvas/SchemaBlock.svelte";
 export { default as DocAnswered } from "./canvas/DocAnswered.svelte";
 export { default as ReferenceCard, type ReferenceCardKind } from "./canvas/ReferenceCard.svelte";
 export { default as ReferencePicker, type ReferencePickerItem } from "./canvas/ReferencePicker.svelte";
