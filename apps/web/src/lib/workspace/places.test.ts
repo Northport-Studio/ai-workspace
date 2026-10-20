@@ -22,8 +22,8 @@ describe("placeOf", () => {
 		expect(placeOf(`${base}/b/board1/uploads`, base)).toBe("uploads");
 	});
 
-	test("the bare address is the board", () => {
-		expect(placeOf(base, base)).toBe("board");
+	test("the bare address is a sheet: a doc or canvas", () => {
+		expect(placeOf(base, base)).toBe("sheet");
 		expect(placeOf(`${base}/c/slug`, base)).toBe("project");
 	});
 });

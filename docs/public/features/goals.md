@@ -53,9 +53,9 @@ Two settings come with the sentence:
 
 **Set the goal** opens the goal's page. The goal is listed under **Goals** in
 the sidebar, with what it waits for: *Needs you*, *Working*, *Paused* or
-*Goal met*. It also gets a **goal block** on the board it is made on (the one
-picked under **Specify**, else the first), next to goal.md, so the board shows
-the goal itself and not only its doc.
+*Goal met*. It also gets a **goal block** on the workspace's **Main** canvas,
+so the canvas shows the goal itself and not only its doc (goal.md, under
+**Docs**).
 
 ## Iterations: how a goal keeps going
 
@@ -106,7 +106,7 @@ moves it on now, and its tabs:
   check), what waits for you, its last iterations, what the agent decided on
   its own (each with **Change**), and its stages.
 - **Decisions**: goal.md, the goal's decision document. It is an ordinary doc
-  of the board: headings, text and **Decisions** blocks, edited like any
+  of the workspace: headings, text and **Decisions** blocks, edited like any
   other doc. A readiness bar on top says how much is decided. **Decide all
   for me** has the agent decide every open row itself.
 - **Design**: what the agent researched, the rules it designs by (against
@@ -168,6 +168,6 @@ goes into the plan when you resume. A paused goal starts no iteration.
 ## On a canvas
 
 **Add**, then **Goal**, on a canvas sets a goal with that canvas as its
-context, and puts the goal on that canvas as a block (instead of the board's): its status, criteria and
+context, and puts the goal on that canvas as a block (instead of on Main): its status, criteria and
 stages, the question it waits on, **Pause**, **Preview** and **Open the
 goal**. An agent places one with `yard-canvas goal <id>`.

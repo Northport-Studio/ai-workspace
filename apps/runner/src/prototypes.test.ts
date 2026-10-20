@@ -23,10 +23,10 @@ let runner: { runnerId: string; test: TestRunner };
 
 type Proto = BlockOf<"prototype">;
 const rooms = () => stack.api.deps.rooms;
-const board = () => docIds.workspace(wsId);
+const wsDoc = () => docIds.workspace(wsId);
 const home = () => runner.test.runner.account(wsId).home;
 const container = (id: string) => alex.json<Container>(`/v1/containers/${id}`);
-const proto = async (id: string) => (await rooms().read(board(), runner.runnerId, (doc) => getBlock(doc, id))) as Proto;
+const proto = async (id: string) => (await rooms().read(wsDoc(), runner.runnerId, (doc) => getBlock(doc, id))) as Proto;
 const DIR = "prototypes/bulk-select-in-the-asset-library";
 
 beforeAll(async () => {
@@ -49,7 +49,7 @@ describe("prototypes", () => {
 
 	test("the block's own chat makes round 1: pages, pictures and the manifest under prototypes/<slug>/, and the block shows them", async () => {
 		// What "Prototype" on a selection does in the browser: the block at once, connected, then the request in its own chat.
-		({ protoId, noteId } = await rooms().edit(board(), runner.runnerId, (doc) => {
+		({ protoId, noteId } = await rooms().edit(wsDoc(), runner.runnerId, (doc) => {
 			const note = addBlock(doc, { type: "note", x: 0, y: 0, title: "Support thread" });
 			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(note.id)), "# Support thread\n\nPeople want to delete many assets at once.\n", "test");
 			const block = addBlock(doc, { type: "prototype", x: 400, y: 0, title: "Bulk select in the asset library", request: { what: "Bulk select in the asset library" } });
@@ -73,9 +73,9 @@ describe("prototypes", () => {
 		for (const file of ["prototype.json", "round-1/selecting.html", "round-1/bulk-bar.html", "round-1/assets/app.css", "round-1/shots/today.png", "round-1/shots/bulk-bar.png"]) expect(existsSync(join(home(), DIR, file))).toBe(true);
 		// The manifest says what it was made from, and the block is still connected to it.
 		expect(block.sources).toContain(`block:${noteId}`);
-		expect((await rooms().read(board(), runner.runnerId, (doc) => readEdges(doc))).some((e) => e.from === protoId && e.to === noteId)).toBe(true);
+		expect((await rooms().read(wsDoc(), runner.runnerId, (doc) => readEdges(doc))).some((e) => e.from === protoId && e.to === noteId)).toBe(true);
 		// One block shows the folder: the command filled the one that was there.
-		expect((await rooms().read(board(), runner.runnerId, (doc) => readBlocks(doc))).filter((b) => b.type === "prototype")).toHaveLength(1);
+		expect((await rooms().read(wsDoc(), runner.runnerId, (doc) => readBlocks(doc))).filter((b) => b.type === "prototype")).toHaveLength(1);
 		await until(async () => !(await alex.json<{ chats: { blockId: string; working: boolean }[] }>(`/v1/workspaces/${wsId}/block-chats?sheet=first`)).chats.some((c) => c.blockId === protoId && c.working), 30_000, "the turn to end");
 	}, 120_000);
 
@@ -85,13 +85,13 @@ describe("prototypes", () => {
 		// One comment on one screen; "Refine" marks it as sent for round 2 and writes one message.
 		const { comments, sent } = sendForRefine([{ id: "cmt_a", screen: "bulk-bar", text: "Say how many assets are selected.", author: "Alex K", authorId: "usr_x", at }], before.round);
 		// The capture of today is marked "Not kept": round 2 leaves it out, whatever the agent copies.
-		await rooms().edit(board(), runner.runnerId, (doc) => void updateBlock(doc, protoId, { comments, screens: before.screens.map((s) => (s.id === "today" ? { ...s, kept: false } : s)) } as never));
+		await rooms().edit(wsDoc(), runner.runnerId, (doc) => void updateBlock(doc, protoId, { comments, screens: before.screens.map((s) => (s.id === "today" ? { ...s, kept: false } : s)) } as never));
 		const chat = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: protoId, sheetId: null } });
 		const text = prototypeRefineMessage({ title: before.title, dir: before.dir, round: before.round, screens: before.screens, comments: sent });
 		expect(text).toContain("Screen “Bulk bar” (id bulk-bar, page prototypes/bulk-select-in-the-asset-library/round-1/bulk-bar.html):");
 		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text, contextBlockIds: [protoId] } });
 		// A comment written while the agent works is not part of this refine.
-		await rooms().edit(board(), runner.runnerId, (doc) => {
+		await rooms().edit(wsDoc(), runner.runnerId, (doc) => {
 			const now = getBlock(doc, protoId) as Proto;
 			updateBlock(doc, protoId, { comments: [...now.comments, { id: "cmt_b", screen: "selecting", text: "Show the count here too.", author: "Alex K", authorId: "usr_x", at }] } as never);
 		});
@@ -132,7 +132,7 @@ describe("prototypes", () => {
 		expect(missing.error).toContain("prototypes/broken/round-1/shots/a.png");
 		expect((await ask("p2", { op: "prototype", dir: "uploads" })).ok).toBe(false);
 		expect((await ask("p3", { op: "prototype", dir: "prototypes/../canvas" })).ok).toBe(false);
-		expect((await rooms().read(board(), runner.runnerId, (doc) => readBlocks(doc))).filter((b) => b.type === "prototype")).toHaveLength(1);
+		expect((await rooms().read(wsDoc(), runner.runnerId, (doc) => readBlocks(doc))).filter((b) => b.type === "prototype")).toHaveLength(1);
 		rmSync(join(home(), "prototypes/broken"), { recursive: true, force: true });
 	}, 60_000);
 
@@ -149,7 +149,7 @@ describe("prototypes", () => {
 			writeFileSync(join(home(), `prototypes/${slug}/round-1/shots/a.png`), "png");
 			writeFileSync(join(home(), `prototypes/${slug}/prototype.json`), JSON.stringify({ title: slug, rounds: [{ round: 1, screens: [{ id: "a", name: "A", image: "round-1/shots/a.png", capture: true }] }] }));
 		};
-		const empty = () => rooms().edit(board(), runner.runnerId, (doc) => addBlock(doc, { type: "prototype", x: 900, y: 0, title: "Garden theme", request: { what: "Garden theme" } }).id);
+		const empty = () => rooms().edit(wsDoc(), runner.runnerId, (doc) => addBlock(doc, { type: "prototype", x: 900, y: 0, title: "Garden theme", request: { what: "Garden theme" } }).id);
 		const waiting = await empty();
 		folder("garden-theme");
 		expect(await ask("w1", { op: "prototype", dir: "prototypes/garden-theme" })).toMatchObject({ ok: true, blockId: waiting, existing: true });
@@ -160,7 +160,7 @@ describe("prototypes", () => {
 		const made = await ask("w2", { op: "prototype", dir: "prototypes/other-theme" });
 		expect(made).toMatchObject({ ok: true, existing: false });
 		expect([a, b, waiting]).not.toContain(made.blockId);
-		await rooms().edit(board(), runner.runnerId, (doc) => void deleteBlocks(doc, [waiting, a, b, made.blockId!]));
+		await rooms().edit(wsDoc(), runner.runnerId, (doc) => void deleteBlocks(doc, [waiting, a, b, made.blockId!]));
 		for (const slug of ["garden-theme", "other-theme"]) rmSync(join(home(), `prototypes/${slug}`), { recursive: true, force: true });
 	}, 60_000);
 
@@ -192,7 +192,7 @@ describe("prototypes", () => {
 		expect(markdown).toContain(`![Bulk bar](${DIR}/round-2/shots/bulk-bar.png)`);
 		expect(markdown).toContain("- Show the count here too. (Alex K)");
 		// What "Create spec" on the block does in the browser: a spec block connected to the prototype and to what it was made from.
-		const specId = await rooms().edit(board(), runner.runnerId, (doc) => {
+		const specId = await rooms().edit(wsDoc(), runner.runnerId, (doc) => {
 			const spec = addBlock(doc, { type: "spec", x: 900, y: 0, title: "" });
 			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(spec.id)), markdown, "test");
 			connectBlocks(doc, spec.id, protoId);
@@ -213,10 +213,10 @@ describe("prototypes", () => {
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 120_000);
 
-	test("a prototype asked for inside a project is written into the project's directory and document, not onto a board", async () => {
+	test("a prototype asked for inside a project is written into the project's directory and document, not into the workspace's library", async () => {
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Folder permissions", blockIds: [], flow: "direct", start: false } });
 		await until(async () => (await container(made.id)).status !== "creating", 60_000, "the project to be set up");
-		const boardBefore = (await rooms().read(board(), runner.runnerId, (doc) => readBlocks(doc))).filter((b) => b.type === "prototype").length;
+		const before = (await rooms().read(wsDoc(), runner.runnerId, (doc) => readBlocks(doc))).filter((b) => b.type === "prototype").length;
 		const chats = await alex.json<{ chats: { id: string }[] }>(`/v1/workspaces/${wsId}/chats?container=${made.id}`);
 		await alex.json(`/v1/chats/${chats.chats[0]!.id}/messages`, { json: { text: "Make a prototype: Share a folder" } });
 		const inProject = () => rooms().read(docIds.container(wsId, made.slug), runner.runnerId, (doc) => readBlocks(doc).find((b) => b.type === "prototype")) as Promise<Proto | undefined>;
@@ -226,7 +226,7 @@ describe("prototypes", () => {
 		expect((block as { origin?: string }).origin).toBeUndefined();
 		expect(existsSync(join(home(), made.slug, "prototypes/share-a-folder/round-1/bulk-bar.html"))).toBe(true);
 		expect(existsSync(join(home(), "prototypes/share-a-folder"))).toBe(false);
-		expect((await rooms().read(board(), runner.runnerId, (doc) => readBlocks(doc))).filter((b) => b.type === "prototype")).toHaveLength(boardBefore);
+		expect((await rooms().read(wsDoc(), runner.runnerId, (doc) => readBlocks(doc))).filter((b) => b.type === "prototype")).toHaveLength(before);
 		await until(async () => (await container(made.id)).agentState !== "running", 60_000, "the agent to finish");
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 120_000);
@@ -236,7 +236,7 @@ describe("prototypes", () => {
 		const before = await proto(protoId);
 		const at = new Date().toISOString();
 		const { comments } = sendForRefine([...before.comments, { id: "cmt_c", screen: "bulk-bar", text: "Make the bar sticky.", author: "Alex K", authorId: "usr_x", at }], before.round);
-		await rooms().edit(board(), runner.runnerId, (doc) => void updateBlock(doc, protoId, { comments } as never));
+		await rooms().edit(wsDoc(), runner.runnerId, (doc) => void updateBlock(doc, protoId, { comments } as never));
 		expect((await proto(protoId)).comments.find((c) => c.id === "cmt_c")).toMatchObject({ sentForRound: 3 });
 
 		// The agent copies round 2 into round 3 and adds it to prototype.json, but never runs the command.
@@ -268,7 +268,7 @@ describe("prototypes", () => {
 		expect(pendingComments(block.comments).map((c) => c.id)).not.toContain("cmt_c");
 	}, 120_000);
 	test("a prototype with nothing to go on asks first, with the References choice; answering makes round 1", async () => {
-		const id = await rooms().edit(board(), runner.runnerId, (doc) => addBlock(doc, { type: "prototype", x: 0, y: 900, title: "Client portal", request: { what: "Client portal" } }).id);
+		const id = await rooms().edit(wsDoc(), runner.runnerId, (doc) => addBlock(doc, { type: "prototype", x: 0, y: 900, title: "Client portal", request: { what: "Client portal" } }).id);
 		const chat = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: id, sheetId: null, title: "Client portal" } });
 		const text = prototypeRequestMessage({ what: "Client portal" });
 		expect(text).toContain("No context was given");

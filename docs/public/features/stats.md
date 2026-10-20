@@ -1,11 +1,11 @@
 ---
 title: Stats and Quick start
 slug: features/stats
-description: Ask your database a question on a board, approve the query an agent writes for it, and keep the answer as a number, a graph or a table. And the ten steps of the guide a new workspace opens on.
+description: Ask your database a question on a canvas, approve the query an agent writes for it, and keep the answer as a number, a graph or a table. And the ten steps of the guide a new workspace opens on.
 section: How-to
-group: Plan on the board
+group: Plan in docs
 order: 22
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - apps/web/src/lib/canvas/stat-blocks.svelte.ts
   - apps/web/src/lib/canvas/block-chats.svelte.ts
@@ -30,13 +30,13 @@ covers:
   - apps/api/src/lib/quick-start.ts
 ---
 
-A **stat** is a block on a board: one question to a database of yours, shown
+A **stat** is a block on a canvas: one question to a database of yours, shown
 as a number, a line or bar graph, or a table. You add one the way you add a
-note, and it stays on the board with its last answer.
+note, and it stays on the canvas with its last answer.
 
 ## Add a stat {#add}
 
-On any board choose **Add**, then **Stat**. The form asks for three things:
+On any canvas choose **Add**, then **Stat**. The form asks for three things:
 
 - **Database**: a PostgreSQL database connected to the workspace, or
   **Connect a database** to add one. Use a read-only user. The address and
@@ -76,10 +76,10 @@ A stat's menu ("…" on the selected block, or a right-click) has:
 | Open its log | Shows the stat's agent at work, see below. |
 | Delete | Removes the block and its query. |
 
-A tab's menu, in the row of tabs above the board, has **Run all stats
+A tab's menu, in the row of tabs above the canvas, has **Run all stats
 again** when the tab holds stats.
 
-A stat that fails stays on the board and shows the error. **Ask the agent to
+A stat that fails stays on the canvas and shows the error. **Ask the agent to
 fix it** sends the error to the stat's agent, which proposes a corrected
 query for you to approve.
 
@@ -97,16 +97,16 @@ where a query that waits for you reads **Approve**.
 
 ## Insight boards from before {#insight-boards}
 
-Insights used to be boards under Monitors. Each of them is now a tab of a
-board named **Stats**, with one stat per card, already approved and with its
-last result. The old address of an insight board opens its tab.
+Insights used to be insight boards under Monitors. Each of them is now a
+canvas of the workspace with the board's name, listed under **Canvases**, with
+one stat per card, already approved and with its last result. The old address
+of an insight board opens its canvas.
 
 ## The Insights page {#insights}
 
 **Insights** in the sidebar shows the workspace's stats as cards, each with
-the tables its query reads and when it last ran. The cards are the stats on
-the tabs of the board named "Stats"; a workspace without a board of that name
-sees the stats of every board. **Add source** connects a PostgreSQL database
+the tables its query reads and when it last ran. The cards are every stat of
+the workspace on a canvas you can open. **Add source** connects a PostgreSQL database
 (its address is sealed), and the sources are listed under the cards with
 **Rename**, **Read tables again** and **Remove**. With a source and no stat
 yet, **Add a stat** asks the first question; the query waits on its card until
@@ -116,14 +116,14 @@ with the bars on their side.
 A card's **…** menu on this page has **Edit the query**, **What the AI may
 read** (below) and **All tables in Settings**. The rest of a stat's menu
 (Change the question, Show as, Run again, Refresh, Delete) is on its block
-on the board.
+on the canvas.
 
 The chat is part of the page. From a window 1150px wide it is a fixed column
 at the right, headed **Ask about Insights**: it cannot be floated or
 minimised. On a narrower window the chat button opens it as a sheet. Its
-first context chip is **Stats: This board** (or **Stats: Every board**), so a
+first context chip is **Stats: Every canvas**, so a
 question is asked about the stats on the page; **Edit context** adds a
-repository or blocks from any board, to ask about the numbers together with
+repository or blocks from any canvas, to ask about the numbers together with
 the code. The button reads **Ask**. Asking for a new stat there makes one
 the usual way, with a query for you to approve. See
 [chat](chat.md#pages-with-their-own-chat).
@@ -177,7 +177,7 @@ A new workspace opens on **Get started with <workspace>**: ten small things
 a workspace does, one of each, in three groups. The guide is Home while it
 is open. Each row has one button that opens the real place for it.
 
-- **Bring things in:** connect a repository, add context to a board (a
+- **Bring things in:** connect a repository, add context to a doc (a
   note, a screenshot, a document or a link), invite someone.
 - **Ask for something:** work now, write a spec, prototype, investigate.
   All four bring the [work composer](canvas.md#work-composer) up over the
@@ -187,9 +187,9 @@ is open. Each row has one button that opens the real place for it.
   host an app.
 
 A row is marked done when the workspace holds what it describes, however
-that came about: a connected repository, a note on any board, a second
+that came about: a connected repository, a note in any doc or on any canvas, a second
 person or an open invitation, a project that started at once, a project
-that began with a spec, a prototype on a board, an investigation, a monitor
+that began with a spec, a prototype in a doc or on a canvas, an investigation, a monitor
 that is running, an approved stat, an app configured for the workspace.
 Pressing a button never marks anything. The page says "2 of 10 done", and
 only the first open row has the filled button.

@@ -19,7 +19,7 @@
 		/** The ones ticked. */
 		picked: ReadonlySet<string>;
 		kinds: ReadonlySet<DraftKind>;
-		/** The board tabs the drafts can go on, as "Dev, tab Monitors". */
+		/** The documents the drafts can go in: "Docs", or a canvas by its name. */
 		tabs: SelectOption[];
 		tab: string;
 		/** "Anything else": one optional line. */

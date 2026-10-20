@@ -63,6 +63,6 @@ export async function detachFile(deps: Deps, project: ProjectRow, runnerId: stri
 	const { db, links } = deps;
 	const [gone] = await db.delete(containerAttachment).where(and(eq(containerAttachment.id, attachmentId), eq(containerAttachment.containerId, project.id))).returning();
 	if (!gone) throw new RequestError(404, "attachment_not_found");
-	// A file under uploads/ may be on a board too: only what was uploaded as an attachment is deleted.
+	// A file under uploads/ may be in the workspace's library too: only what was uploaded as an attachment is deleted.
 	if (gone.path.startsWith(".yard/attachments/") && runnerId && links.isOnline(runnerId)) await links.call(runnerId, "fs.remove", { root: { workspaceId: project.workspaceId, scope: "container", container: project.slug }, path: gone.path }).catch(() => {});
 }

@@ -130,7 +130,7 @@ describe("stats", () => {
 		expect((await alex.request(`/v1/insights/cards/${stat.id}/run`, { json: {} })).status).toBe(409);
 	}, 90_000);
 
-	test("the same command outside a stat's chat is refused, and yard insight add puts a stat on the board from the workspace's chat", async () => {
+	test("the same command outside a stat's chat is refused, and yard insight add puts a stat in the workspace from its chat", async () => {
 		const own = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/chat`);
 		await alex.json(`/v1/chats/${own.id}/messages`, { json: { text: `@@run ${YARD} insight ask --sql "select 1 as value" --title "One" || true\n@@yard insight add Count-the-orders --viz stat` } });
 		await until(async () => (await alex.json<{ stats: Stat[] }>(`/v1/workspaces/${wsId}/stats?sheet=first`)).stats.length === 2, 30_000, "the added stat");

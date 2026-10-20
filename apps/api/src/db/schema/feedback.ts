@@ -12,7 +12,6 @@ export interface FeedbackMade {
 	id: string;
 	title: string;
 	sheetId?: string | null;
-	board?: string | null;
 	byId: string;
 	byName: string;
 	at: string;

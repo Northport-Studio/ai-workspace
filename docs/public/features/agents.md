@@ -115,7 +115,7 @@ There are two kinds of agent:
 
 - The **workspace agent** answers the workspace chat. It works in the
   workspace's own container, in the workspace's files: it can write notes
-  that appear on the board, look at uploads, and read the repositories,
+  that appear on a canvas, look at uploads, and read the repositories,
   which are read-only reference copies there. It does not change code;
   code changes happen in a project.
 - A **project agent** belongs to one project and works in that project's
@@ -129,11 +129,11 @@ There are two kinds of agent:
   [repositories and git](repositories-and-git.md).
 
 Agents can take screenshots of what they build with a headless browser.
-In the workspace the pictures they save land on the board; a project's agent
+In the workspace the pictures they save land on a canvas; a project's agent
 saves them to `.yard/screenshots/`, and the project's page shows them under
 [Screenshots](projects-and-specs.md#screenshots).
 
-Both kinds put things on the board in a tidy way: a repository file goes
+Both kinds put things on a canvas in a tidy way: a repository file goes
 on as a linked, read-only code block rather than a copy, a note opens sized
 for what it holds (wide when it has pictures or tables), and an agent can
 gather what belongs together into a titled group, one per topic.
@@ -251,10 +251,10 @@ with another person's account, another agent, or on another runner.
 
 ### Which repositories the agent reads
 
-On a board, the workspace agent works only with the repositories that are
+In the workspace, the agent works only with the repositories that are
 part of your request:
 
-- the repository blocks you selected or pinned (pins count on every tab), or
+- the repository blocks you selected or pinned (the pins of the workspace's docs, and of the canvas you are on), or
   that sit in a selected or pinned group;
 - the repositories of code excerpts in the context;
 - a repository your message names;
@@ -263,11 +263,11 @@ part of your request:
 
 "The repo" in your message means those. The other repositories of the
 workspace are named to the agent but it is told not to open, search or quote
-them, and to put nothing from them on a board. When your request needs one,
+them, and to put nothing from them on a canvas or in a doc. When your request needs one,
 the agent asks first with a question card that names it. Once you agree, it
 can use that repository for the rest of the chat. With your
 [context setting](chat.md#context) set to the whole workspace, the
-repository blocks of every board count.
+repository blocks of every canvas count.
 
 This is an instruction to the agent, not a lock: the workspace's copies are
 all in the same box. A project's agent only sees the repositories of its
@@ -279,7 +279,7 @@ An agent can start a long command and end its turn without waiting for it:
 "the full test run is going in the background, I'll pick up when it
 finishes". Yard notices every process the turn left running in the
 project's container, and the project reads **Working in background**
-instead of **Done**. The sidebar, the toolbar, the board card and the bar
+instead of **Done**. The sidebar, the toolbar, the project's block and the bar
 under the spec name the command and how long it has run; the chat lists
 each one under the agent's last reply, with a **Stop** button for each.
 
@@ -342,7 +342,7 @@ An agent can end its reply with questions, shown as a form in the chat, or
 with an offer to connect something that is missing. See
 [chat](chat.md#questions-and-action-cards).
 
-On a board, the agent asks what is open about a doc in the doc itself
+The workspace agent asks what is open about a doc in the doc itself
 instead, in the section the question is about; questions about anything else still come
 as the form in the chat. See [questions from the agent](notes.md#questions).
 This needs runner 0.31.0 or later; with an older runner the agent asks in

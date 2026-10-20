@@ -485,11 +485,11 @@ const listed = (items: string[]) => (items.length < 2 ? items.join("") : `${item
 
 /**
  * What the chat shows for "Draft monitors": one plain sentence under the person's name, saying what was asked for and
- * where it goes ("on Dev, tab Monitors"), and their optional line. The instructions are not part of it: they reach the
+ * where it goes ("in the canvas Monitors"), and their optional line. The instructions are not part of it: they reach the
  * agent with the turn's prompt (`draftMonitorsInstructions`).
  */
 export function draftMonitorsMessage(input: Pick<DraftMonitorsInput, "repos" | "kinds" | "note"> & { where: string }): string {
-	const sentence = `Draft monitors for ${listed([...new Set(input.repos)])}: ${listed(draftKinds(input.kinds).map((kind) => DRAFT_NOUNS[kind]))}, on ${input.where}.`;
+	const sentence = `Draft monitors for ${listed([...new Set(input.repos)])}: ${listed(draftKinds(input.kinds).map((kind) => DRAFT_NOUNS[kind]))}, in ${input.where}.`;
 	const note = input.note?.trim();
 	return note ? `${sentence}\n\n${note}` : sentence;
 }
@@ -1326,7 +1326,7 @@ export function buildPrompt(input: PromptInput): string {
 	const parts: string[] = input.container ? [head, layout, REFERENCES, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment] : [head, layout, tools(false), canvas, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION];
 
 	if (input.mode === "goal" && input.goal && !input.container) {
-		// A goal's agent: it plans, asks and follows its stages' projects; it does not file into the board or work on canvases.
+		// A goal's agent: it plans, asks and follows its stages' projects; it does not file into the docs or work on canvases.
 		const own = [head, layout, tools(false), PROTOTYPES, ACTIONS, environment, APPS_ACTION, goalSection(input.goal)];
 		if (context) own.push(context);
 		if (history) own.push(history);

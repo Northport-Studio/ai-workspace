@@ -13,7 +13,6 @@ export interface FlatRef {
 	kind: string;
 	id: string;
 	label?: string;
-	boardId?: string | null;
 	sheetId?: string | null;
 	blockType?: string;
 	repoId?: string;
@@ -30,7 +29,7 @@ export function entityOfFlat(flat: FlatRef): EntityRef | null {
 	const repoId = flat.repoId ?? (flat.kind === "repo" ? flat.id : undefined);
 	const out: EntityRef = { kind, id: kind === "file" && flat.path ? flat.path : flat.id };
 	if (flat.label !== undefined) out.label = flat.label;
-	if (flat.boardId !== undefined || flat.sheetId !== undefined) out.scope = { ...(flat.boardId !== undefined ? { boardId: flat.boardId } : {}), ...(flat.sheetId !== undefined ? { sheetId: flat.sheetId } : {}) };
+	if (flat.sheetId !== undefined) out.scope = { sheetId: flat.sheetId };
 	if (flat.blockType) out.blockType = flat.blockType;
 	if (repoId && (flat.ref || flat.path || kind === "repo" || kind.startsWith("repo-") || kind === "file")) {
 		out.repo = { repoId, ...(flat.ref ? { ref: flat.ref } : {}), ...(flat.path && kind === "file" ? { path: flat.path } : {}) };
@@ -45,7 +44,6 @@ export function flatOfEntity(ref: EntityRef): FlatRef {
 	const repoKind = ref.kind === "repo-branch" || ref.kind === "repo-pr" || ref.kind === "repo-commit";
 	const flat: FlatRef = { kind: repoKind ? "repo" : ref.kind, id: repoKind ? (ref.repo?.repoId ?? ref.id) : ref.id };
 	if (ref.label !== undefined) flat.label = ref.label;
-	if (ref.scope?.boardId !== undefined) flat.boardId = ref.scope.boardId;
 	if (ref.scope?.sheetId !== undefined) flat.sheetId = ref.scope.sheetId;
 	if (ref.blockType) flat.blockType = ref.blockType;
 	if (ref.repo) {

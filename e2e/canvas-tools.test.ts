@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { organize, organizeSummary, type OrganizeItem } from "../packages/shared/src/canvas/index.ts";
 import { servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
 import { type E2E, startE2E, until, addOnCanvas, blockAction } from "./harness.ts";
-import { boardRequest, boxOf, byId, caretToEnd, drag, grip, journey, layout, newProject, openCanvas, posOf, selectionOf, toFirstBoard, TOP, topCount, viewOf, WIDE, workMode } from "./helpers.ts";
+import { boardRequest, boxOf, byId, caretToEnd, drag, grip, journey, layout, newProject, openCanvas, posOf, selectionOf, toWorkspaceCanvas, TOP, topCount, viewOf, WIDE, workMode } from "./helpers.ts";
 
 /**
  * The canvas's own tools, with two people on it: a note is written in the pane beside the canvas (never on the
@@ -754,7 +754,7 @@ describe("canvas tools", () => {
 			// A new project starts on Home, whose work composer says what is always included: the pinned block, after the chips.
 			await newProject(alex);
 			await until("the composer counts the pinned block", () => alex.locator("[data-view='home'] [data-composer='work'] [data-composer-chips-note]").first().innerText().catch(() => ""), (note) => note.trim() === "and 1 pinned", 15_000);
-			await toFirstBoard(alex);
+			await toWorkspaceCanvas(alex);
 
 			await byId(alex, thread).click({ position: { x: 100, y: 12 } });
 			await blockAction(byId(alex, thread).getByRole("toolbar", { name: "Block actions" }), "Unpin");

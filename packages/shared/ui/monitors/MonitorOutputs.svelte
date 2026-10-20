@@ -32,7 +32,7 @@
 		busy?: boolean;
 		/** How "Merge N into the workspace" is drawn: `primary` where it is the view's one action, `secondary` on a page that has its own primary (the project page's Spec section). */
 		variant?: "primary" | "secondary";
-		/** The board tab the merge puts them on, as the button names it: "Dev, tab Monitors". */
+		/** The document the merge puts them in, as the button names it: "the docs", "the canvas Monitors". */
 		target?: string;
 		/** Other tabs to merge onto, and the one chosen. */
 		tabs?: SelectOption[];
@@ -91,7 +91,7 @@
 			<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-3 py-3" data-outputs-merge>
 				<Button {variant} loading={busy} disabled={busy || mergeable === 0} onclick={() => onmerge?.()}><Icon name="merge" size={16} />Merge {mergeable} into the workspace</Button>
 				{#if tabs.length > 1 && ontab}
-					<span class="flex min-w-0 items-center gap-2 text-small text-fg-muted">onto<span class="min-w-[180px]"><Select size="sm" label="Board tab to merge onto" hideLabel value={tab} options={tabs} disabled={busy} onchange={ontab} /></span></span>
+					<span class="flex min-w-0 items-center gap-2 text-small text-fg-muted">onto<span class="min-w-[180px]"><Select size="sm" label="Canvas to merge onto" hideLabel value={tab} options={tabs} disabled={busy} onchange={ontab} /></span></span>
 				{:else if target}
 					<span class="min-w-0 text-small text-fg-muted" data-outputs-target>onto {target}</span>
 				{/if}

@@ -95,35 +95,9 @@ export const workspaceMember = pgTable(
 );
 
 /**
- * A board: a named set of sheets, shown in the sidebar. Its sheets are its tabs. The `first` board of a workspace
- * holds the workspace canvas itself as its first tab (that sheet has no row); it cannot be deleted or restricted.
- * `restricted`: only workspace owners and the people in `canvas_board_member` may open it, every tab of it alike.
- */
-export const canvasBoard = pgTable(
-	"canvas_board",
-	{
-		id: id("brd"),
-		workspaceId: text("workspace_id")
-			.notNull()
-			.references(() => workspace.id, { onDelete: "cascade" }),
-		name: text("name").notNull(),
-		/** Its icon in the sidebar, one of the contract's `BOARD_ICONS`; null is the default one. */
-		icon: text("icon"),
-		/** Order in the sidebar. */
-		position: integer("position").notNull().default(0),
-		first: boolean("first").notNull().default(false),
-		access: text("access", { enum: ["workspace", "restricted"] }).notNull().default("workspace"),
-		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
-		createdAt: createdAt(),
-	},
-	(t) => [index("canvas_board_workspace_idx").on(t.workspaceId, t.position), uniqueIndex("canvas_board_first_idx").on(t.workspaceId).where(sql`${t.first}`)],
-);
-
-/**
- * A sheet of a workspace canvas other than the first (the first is the workspace canvas itself and has no row). Its
- * blocks are a document of their own, `sheet:<workspaceId>:<id>`, kept on the runner under `~/sheets/<id>/`.
- * Who may open it is its own to say (`access`, with `canvas_sheet_member`): a doc lives in its sheet's document, so
- * restricting the sheet restricts the docs and canvas on it.
+ * A canvas of a workspace, or another document beside the workspace's own (`ws:<workspaceId>`, which holds the
+ * workspace's docs and library and has no row). Its blocks are a document of their own, `sheet:<workspaceId>:<id>`,
+ * kept on the runner under `~/sheets/<id>/`. Who may open it is its own to say (`access`, with `canvas_sheet_member`).
  */
 export const canvasSheet = pgTable(
 	"canvas_sheet",
@@ -132,21 +106,21 @@ export const canvasSheet = pgTable(
 		workspaceId: text("workspace_id")
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
-		/** The board this sheet is a tab of. Null only until `ensureBoards` gives a sheet from before boards one of its own. */
-		boardId: text("board_id").references(() => canvasBoard.id, { onDelete: "set null" }),
 		name: text("name").notNull(),
 		/** `restricted`: only workspace owners and the people in `canvas_sheet_member` may open it. */
 		access: text("access", { enum: ["workspace", "restricted"] }).notNull().default("workspace"),
-		/** Order of the tabs, after the first sheet. */
+		/** Order in the workspace's lists. */
 		position: integer("position").notNull().default(0),
 		/**
-		 * `investigation`: a tab an agent posts what it found onto, answering `question` in the chat `chatId` (a chat bound
+		 * `canvas`: a free-form canvas, given whole as context; it has none of the fields below. `tab`: a document of docs
+		 * kept apart from the workspace's own, because it is restricted (docs cannot be restricted inside the workspace's
+		 * document), or because it is a board's from before boards went and is still to be merged into the workspace's
+		 * (`lib/docs-merge.ts`). `investigation`: a tab an agent posts what it found onto, answering `question` in the chat `chatId` (a chat bound
 		 * to this tab: `chat.sheet_id` with no `block_id`). `state` follows that chat's turns: `running` while one works,
 		 * `finished` when it ended with blocks on the tab, `failed` (with `error`) when it did not. `blocksPosted`: the
-		 * blocks on the tab when its last turn ended. All null for an ordinary tab. `canvas`: a free-form canvas given whole as
-		 * context; it has none of the fields above.
+		 * blocks on the tab when its last turn ended.
 		 */
-		kind: text("kind", { enum: ["tab", "investigation", "canvas"] }).notNull().default("tab"),
+		kind: text("kind", { enum: ["tab", "investigation", "canvas"] }).notNull().default("canvas"),
 		question: text("question"),
 		chatId: text("chat_id"),
 		state: text("state", { enum: ["running", "finished", "failed"] }),
@@ -154,8 +128,8 @@ export const canvasSheet = pgTable(
 		error: text("error"),
 		blocksPosted: integer("blocks_posted"),
 		/**
-		 * An investigation made since investigations answer in a doc: the doc of its board it writes the answer into
-		 * (`DocMeta.id`). Such a row is the investigation's record, not a tab: it holds no blocks, and the board lists the
+		 * An investigation made since investigations answer in a doc: the doc of the workspace it writes the answer into
+		 * (`DocMeta.id`). Such a row is the investigation's record, not a tab: it holds no blocks, and the docs list the
 		 * doc instead. Null for an investigation from before, which posts to its own tab, and for every other sheet.
 		 */
 		docId: text("doc_id"),
@@ -167,22 +141,6 @@ export const canvasSheet = pgTable(
 		createdAt: createdAt(),
 	},
 	(t) => [index("canvas_sheet_workspace_idx").on(t.workspaceId, t.position)],
-);
-
-/** Who may open a restricted board, and whether they may change its tabs. */
-export const canvasBoardMember = pgTable(
-	"canvas_board_member",
-	{
-		boardId: text("board_id")
-			.notNull()
-			.references(() => canvasBoard.id, { onDelete: "cascade" }),
-		userId: text("user_id")
-			.notNull()
-			.references(() => user.id, { onDelete: "cascade" }),
-		role: text("role", { enum: ["editor", "viewer"] }).notNull(),
-		createdAt: createdAt(),
-	},
-	(t) => [primaryKey({ columns: [t.boardId, t.userId] })],
 );
 
 /** Who may open a restricted sheet (a canvas, or the tab holding docs), and whether they may change it. */

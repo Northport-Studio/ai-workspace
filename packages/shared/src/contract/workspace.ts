@@ -50,7 +50,7 @@ export const WorkspaceRunner = z
 
 /**
  * Getting started: ten steps in three groups, each done from what the workspace holds, however that came about.
- * `hiddenAt`: someone hid the guide. The steps read from boards are only as fresh as the documents the API could read
+ * `hiddenAt`: someone hid the guide. The steps read from the workspace's documents are only as fresh as the documents the API could read
  * (see `quick-start.ts`).
  */
 export const QuickStart = z
@@ -58,7 +58,7 @@ export const QuickStart = z
 		steps: z.object({
 			/** Bring things in: a repository is connected to the workspace. */
 			repo: z.boolean(),
-			/** A note, picture, file or link is on a board. */
+			/** A note, picture, file or link is in the workspace's library or on a canvas. */
 			context: z.boolean(),
 			/** A second person is here, or an invitation is open. */
 			invite: z.boolean(),
@@ -66,7 +66,7 @@ export const QuickStart = z
 			work: z.boolean(),
 			/** A project that began with a spec. */
 			spec: z.boolean(),
-			/** A prototype is on a board. */
+			/** A prototype is in the workspace. */
 			prototype: z.boolean(),
 			/** An investigation exists. */
 			investigate: z.boolean(),
@@ -231,7 +231,7 @@ export const CreateUploadBody = z
 		container: z.string().optional(),
 		/** `uploads` for canvas files, `attachments` for files attached to a chat message or a spec request. */
 		purpose: z.enum(["uploads", "attachments"]).default("uploads"),
-		/** `uploads`: an attachment that also goes to the board's Uploads, so it is kept as `uploads/<id>-<name>` like a canvas file, not under `.yard/attachments/`. */
+		/** `uploads`: an attachment that also goes to the workspace's Uploads, so it is kept as `uploads/<id>-<name>` like a canvas file, not under `.yard/attachments/`. */
 		place: z.enum(["uploads"]).optional(),
 	})
 	.meta({ id: "CreateUploadBody" });

@@ -97,13 +97,9 @@ export class CommandPalette {
 			commands.push({ id: `project:${container.id}`, section: "Work", title: container.title, hint: "closed", keywords: "project closed", run: () => session.openContainer(container.id, container.slug) });
 		}
 
-		// ── Boards ─────────────────────────────────────────────────────
-		const sheets = session.sheets;
-		for (const board of sheets?.boards ?? []) {
-			const tabs = sheets!.tabsOf(board.id);
-			commands.push({ id: `board:${board.id}`, section: "Boards", title: board.name, hint: tabs.length > 1 ? `${tabs.length} tabs` : "board", keywords: "board canvas", run: () => void goto(tabHref(base, tabs[0]?.id ?? null)) });
-			// A board with several tabs: each tab is a place of its own.
-			if (tabs.length > 1) for (const tab of tabs) commands.push({ id: `tab:${tab.id ?? "first"}`, section: "Boards", title: `${board.name}: ${tabName(tab)}`, hint: "tab", keywords: "board tab sheet", run: () => void goto(tabHref(base, tab.id)) });
+		// ── Canvases ───────────────────────────────────────────────────
+		for (const canvas of session.sheets?.canvases ?? []) {
+			if (canvas.id) commands.push({ id: `canvas:${canvas.id}`, section: "Canvases", title: tabName(canvas), hint: "canvas", keywords: "canvas sheet tab", run: () => void goto(tabHref(base, canvas.id)) });
 		}
 
 		// ── Blocks of the workspace canvas ─────────────────────────────
@@ -138,11 +134,11 @@ export class CommandPalette {
 		action("share", "Share workspace", () => this.context.share(), { keywords: "invite people access" });
 		if (this.context.canTerminal()) action("terminal", "Open terminal", () => session.openTerminal(), { keywords: "shell console" });
 		const layout = session.layout;
-		action("sidebar", layout.sidebarOpen ? "Collapse sidebar" : "Show sidebar", () => layout.toggleSidebar(), { keywords: "places boards projects panel left", suggested: false });
+		action("sidebar", layout.sidebarOpen ? "Collapse sidebar" : "Show sidebar", () => layout.toggleSidebar(), { keywords: "places docs canvases projects panel left", suggested: false });
 		action("chat", layout.chat !== "minimised" ? "Minimise chat" : "Open chat", () => layout.toggleChat(), { keywords: "agent panel right", suggested: false });
 		action("projects", "Go to projects", () => void goto(`${base}/projects`), { keywords: "projects containers work all", suggested: false });
 		action("pinned", "Go to Pinned", () => void goto(`${base}/pinned`), { keywords: "pins context always", suggested: false });
-		action("canvas", "Go to the board", () => void goto(session.workspaceHref?.startsWith(base) ? session.workspaceHref : base), { keywords: "home canvas", suggested: false });
+		action("canvas", "Go to the canvas", () => void goto(session.workspaceHref?.startsWith(base) ? session.workspaceHref : base), { keywords: "home canvas", suggested: false });
 		action("files", "Go to files", () => void goto(`${base}/files`), { keywords: "workspace files folder uploads", suggested: false });
 		action("monitors", "Go to monitors", () => void goto(`${base}/monitors`), { keywords: "monitors flows checks uptime cron insights environments alerts", suggested: false });
 		action("feedback-inbox", "Go to feedback", () => void goto(`${base}/feedback`), { keywords: "feedback inbox form ideas problems requests", suggested: false });

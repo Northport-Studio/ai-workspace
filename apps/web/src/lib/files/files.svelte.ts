@@ -409,7 +409,7 @@ export class WorkspaceFiles {
 			const isRepo = (block: Block) => block.type === "repo" && block.repoId === repo.id;
 			const room = rooms.find((candidate) => candidate.blocks?.some(isRepo)) ?? rooms.find((candidate) => candidate.blocks);
 			if (!room?.blocks) {
-				session.toast(tabs.length ? "The canvas could not be changed. Try again once it has loaded." : "You have view access to every board of this workspace. Nothing can be added to the canvas.", "error");
+				session.toast(tabs.length ? "The canvas could not be changed. Try again once it has loaded." : "You have view access to every canvas of this workspace. Nothing can be added to the canvas.", "error");
 				return null;
 			}
 			const blocks = room.blocks;

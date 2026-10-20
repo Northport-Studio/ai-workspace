@@ -12,7 +12,7 @@
  *   yard chat list
  *   yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace> (--file <path> | -) [--no-wake]
  *   yard project note <project> --title "<title>" (--file <path> | -)
- *   yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"] [--board <board id>]
+ *   yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]
  *   yard worktree list [--project <name>]
  *   yard worktree add <repo> [--readonly] [--project <name>]
  *   yard worktree fetch [<repo>] [--project <name>]
@@ -68,8 +68,8 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard project note <project> --title "<title>" (--file <path> | -)
                                                  a Markdown note on another project's canvas, for material it should
                                                  keep (findings, a hand-over). Prints its file there
-  yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"] [--board <board id>]
-                                                 a canvas on this chat's board (in the workspace's box), for spatial
+  yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]
+                                                 a canvas of the workspace (in the workspace's box), for spatial
                                                  material: code excerpts, diagrams, groups. With --doc it is placed in
                                                  that doc as [[canvas:<id>]](title), after the section --after heads or
                                                  at the end. Prints its id and directory, ~/workspace/sheets/<id>, where
@@ -153,8 +153,8 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  "assertions": [{ "type": "status_code", "expected": 200 }], "captures" }],
                                                  "schedule": "5m", "active": true, "environmentId": "<name or id>" }
                                                  URLs and values may use {{env.HOST}}, {{steps.0.body.id}}, {{captures.x}}
-                                                 --draft: made as a draft with its block on the board tab this turn was
-                                                 sent from (or --sheet <sht_…>), connected to its repositories; a person
+                                                 --draft: made as a draft with its block in the document this turn was
+                                                 sent from (or the canvas --sheet <sht_…>), connected to its repositories; a person
                                                  turns it on. In a project it is always a draft of the project, merged
                                                  into the workspace by a person. --source <repo>:<path> (repeatable):
                                                  a file it was written from; give one for every such file
@@ -173,12 +173,12 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  (with --draft, --sheet and --source like yard flow create). Without a
                                                  value the variable is only named, for a person to fill in; a secret
                                                  of a draft is always only named: never write a secret's value
-  yard insight list                              the connected databases and the stats on the boards (not in a project)
+  yard insight list                              the connected databases and the stats of the workspace (not in a project)
   yard insight tables [--source <name>] [--refresh]
                                                  a connected database's tables and columns (names and types, never a
                                                  value); read from the database when they never were, or with --refresh
   yard insight add "<question>" [--source <name>] [--viz stat|table|line|bar] [--sheet <sht_…>]
-                                                 put a stat on the board: its own agent writes the query, and a
+                                                 put a stat in the workspace: its own agent writes the query, and a
                                                  person approves it before it runs
   yard insight ask --sql "<query>"|- --title "<title>" [--viz stat|table|line|bar] [--value <col>] [--x <col>] [--y <col>[,<col>…]]
                                                  in a stat's own chat: hand in the query for its question (- reads it
@@ -202,7 +202,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--doc", "--after", "--board", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag"]);
+const VALUED = new Set(["--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag"]);
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
 const positional = own.filter((a, i) => !a.startsWith("--") && !VALUED.has(own[i - 1]));
@@ -726,14 +726,13 @@ if (group === "project" || group === "projects") {
 }
 
 if (group === "canvas" || group === "canvases") {
-	const usage = 'usage: yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"] [--board <board id>]';
+	const usage = 'usage: yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]';
 	if (command !== "create" || !target || positional.length > 3) fail(usage);
 	const doc = flag("--doc");
 	const after = flag("--after");
-	const boardId = flag("--board");
 	if (after && !doc) fail(`--after places the canvas in a doc: give --doc too. ${usage}`);
-	done(await ask({ op: "canvases.create", title: target, ...(doc ? { doc } : {}), ...(after ? { after } : {}), ...(boardId ? { boardId } : {}) }, 60_000), (d) => {
-		console.log(`Created the canvas ${d.title} (${d.canvas}) on ${d.board}`);
+	done(await ask({ op: "canvases.create", title: target, ...(doc ? { doc } : {}), ...(after ? { after } : {}) }, 60_000), (d) => {
+		console.log(`Created the canvas ${d.title} (${d.canvas})`);
 		console.log(`Its directory: ${d.dir} (the yard-canvas commands work there)`);
 		if (d.doc) console.log(`Placed in the doc ${d.doc.title} as [[canvas:${d.canvas}]](${d.title})`);
 		console.log(d.url);
@@ -1370,9 +1369,9 @@ if (group === "insight" || group === "insights") {
 	if (viz !== undefined && !VIZ.includes(viz)) fail(`--viz is one of ${VIZ.join(", ")}`);
 	if ((command ?? "list") === "list") {
 		done(await ask({ op: "insights.list" }), (d) => {
-			if (!d.sources.length) return console.log("No database is connected. A person connects one on a board: Add, then Stat, then Connect a database.");
+			if (!d.sources.length) return console.log("No database is connected. A person connects one on a canvas: Add, then Stat, then Connect a database.");
 			table([["ID", "DATABASE", "WHERE", "TABLES"], ...d.sources.map((s) => [s.id, s.name, s.display, String(s.tables.filter((t) => t.visible).length)])]);
-			if (!d.stats?.length) return console.log('\nNo stats yet: yard insight add "<question>" puts one on the board.');
+			if (!d.stats?.length) return console.log('\nNo stats yet: yard insight add "<question>" puts one in the workspace.');
 			console.log("");
 			table([["ID", "STAT", "STATE", "TAB", "BLOCK"], ...d.stats.map((c) => [c.id, c.title, c.proposal ? "waits for approval" : c.status === "approved" ? (c.error ? "failed" : "approved") : "being written", c.sheetId ?? "first", c.blockId ?? ""])]);
 		});

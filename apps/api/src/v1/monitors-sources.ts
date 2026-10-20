@@ -57,7 +57,7 @@ const turnOnAll = createRoute({
 	method: "post",
 	path: "/workspaces/{ws}/monitors/turn-on",
 	tags,
-	summary: "Turn on the ready drafts of a board tab (`sheetId`, null for the first tab), or the drafts named in `ids`. The ones that still need values are returned as `waiting`. A project's drafts are merged, not turned on here",
+	summary: "Turn on the ready drafts of a document (`sheetId`: a canvas, null for the workspace's own), or the drafts named in `ids`. The ones that still need values are returned as `waiting`. A project's drafts are merged, not turned on here",
 	request: { params: WsParam, body: jsonBody(TurnOnMonitorsBody) },
 	responses: { 200: jsonRes(TurnOnMonitorsResult), ...errorResponses },
 });
@@ -65,7 +65,7 @@ const waiting = createRoute({
 	method: "get",
 	path: "/workspaces/{ws}/monitors/waiting",
 	tags,
-	summary: "What waits for a person: the drafts on each board tab and the unmerged monitors of each project, with how many are ready, and the total for the sidebar",
+	summary: "What waits for a person: the drafts in each document of the workspace and the unmerged monitors of each project, with how many are ready, and the total for the sidebar",
 	request: { params: WsParam },
 	responses: { 200: jsonRes(MonitorsWaiting), ...errorResponses },
 });

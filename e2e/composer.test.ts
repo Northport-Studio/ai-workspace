@@ -18,7 +18,7 @@ const composer = () => dock(alex);
 const text = () => composer().locator("[data-composer-text]");
 const send = () => composer().locator("[data-composer-submit]");
 type Msg = { role: string; text: string; context?: { id: string; type?: string; title?: string }[]; attachments?: string[] };
-type Chat = { id: string; docId: string | null; boardId: string | null; title: string | null; messages: number; blockId: string | null };
+type Chat = { id: string; docId: string | null; sheetId: string | null; scope: string; title: string | null; messages: number; blockId: string | null };
 const chats = () => e2e.api<{ chats: Chat[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/chats`).then((r) => r.chats);
 
 /** The dock, open: from the doc's floating "Start work" (or its pill while minimised). */
@@ -74,7 +74,8 @@ describe("composer", () => {
 			await until("the answer is in", () => alex.locator("[data-doc-chats] :text('Sam gathers for a week.')").count(), (n) => n > 0, 30_000);
 			const chat = (await chats()).find((c) => c.messages > 0 && !c.blockId);
 			expect(chat?.docId).toMatch(/^doc_/);
-			expect(chat?.boardId).toBeTruthy();
+			// A doc of the workspace's own: the chat is the doc's, kept with no sheet.
+			expect(chat).toMatchObject({ scope: "doc", sheetId: null });
 			const full = await e2e.api<{ messages: Msg[] }>("alex", `/v1/chats/${chat!.id}`);
 			const asked = full.messages.find((m) => m.role === "user")!;
 			// The doc went as a doc: what the chip listed.

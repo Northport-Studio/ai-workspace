@@ -40,7 +40,7 @@
 		actions?: Snippet<[ChatMessageDto]>;
 		/** Under an agent message, after its actions: what its turn changed (a goal's plan change). */
 		after?: Snippet<[ChatMessageDto]>;
-		/** Under a reply that filed things on a board (`message.filed`): the "Filed by this board's rules" card. */
+		/** Under a reply that filed things into the library (`message.filed`): the "Filed by the filing rules" card. */
 		filed?: Snippet<[ChatMessageDto]>;
 		/** The person may start a turn that waits in the runner's queue right away, over the runner's limit. */
 		canStartNow?: boolean;
@@ -54,8 +54,8 @@
 		notice?: Snippet;
 		/** The workspace's runner is connected: a resumed turn starts at once rather than when it is back. */
 		runnerOnline?: boolean;
-		/** In a board's chat column: a stopped turn says what it did and offers Continue, a failed one says it could not finish. */
-		board?: boolean;
+		/** In a doc's chat column: a stopped turn says what it did and offers Continue, a failed one says it could not finish. */
+		docs?: boolean;
 		/** The test runs of the project this chat is in: how far each is, in the list of background work. */
 		testRuns?: TestRunDto[];
 		/** The ports the project's box listens on: background work that listens gets an Open button. */
@@ -74,7 +74,7 @@
 		signedIn?: (provider: string | null, accountId: string | null) => boolean;
 	}
 
-	let { chat, me, intro, board = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images, onsignin, signedIn }: Props = $props();
+	let { chat, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images, onsignin, signedIn }: Props = $props();
 
 	/** The pictures of a reply, opened one at a time over the page. */
 	const viewer = new ImageViewer();
@@ -90,7 +90,7 @@
 	const referencePill = $derived(github && githubPlace ? (source: string) => github.referencePill(source, githubPlace) : undefined);
 
 	/** How close to the end still counts as "at the bottom". */
-	/** A monitor named as context by its own id (not a block of a board) says what it is: "Flow: Sign in". */
+	/** A monitor named as context by its own id (not a block) says what it is: "Flow: Sign in". */
 	const MONITOR_KIND: Record<string, string> = { flow: "Flow: ", cron: "Cron monitor: ", environment: "Environment: " };
 	const contextName = (ref: { id: string; type: string; title: string }) => `${ref.id.startsWith("blk_") ? "" : (MONITOR_KIND[ref.type] ?? "")}${ref.title}`;
 	const NEAR = 40;
@@ -337,8 +337,8 @@
 
 			{#each chat.messages as message (message.id)}
 				{#if message.role === "user"}
-					{#if board && message.context.some((c) => c.type === "doc")}
-						<!-- A board's chat: what the composer sent it with, in a word; the context is the doc and what it places. -->
+					{#if docs && message.context.some((c) => c.type === "doc")}
+						<!-- A doc's chat: what the composer sent it with, in a word; the context is the doc and what it places. -->
 						<p class="m-0 flex items-center gap-1.5 text-small text-fg-muted" data-chat-from-composer title={`Context: ${message.context.map(contextName).join(", ")}`}>
 							<Icon name="chat" size={12} />Asked<span class="flex-1"></span>from the composer · {message.context.filter((c) => c.type === "doc").map((c) => c.title).join(", ")}
 						</p>
@@ -414,10 +414,10 @@
 						{@render after(message)}
 					{/if}
 					{#if message.cancelled}
-						{#if board}
+						{#if docs}
 							{@const steps = message.activity.filter((step) => !step.parent)}
 							{@const changed = steps.some((step) => step.kind === "edit")}
-							<div class="flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 text-small text-fg-muted" data-chat-stopped="board">
+							<div class="flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 text-small text-fg-muted" data-chat-stopped="doc">
 								<span class="size-3 flex-none rounded-control border-2 border-fg-muted" aria-hidden="true"></span>
 								<span class="min-w-0 flex-1">You stopped it after {steps.length} step{steps.length === 1 ? "" : "s"}. {changed ? "What it changed so far stays." : "Nothing was changed."}</span>
 								{#if chat.mine && !live}<Button size="sm" variant="ghost" onclick={() => void chat.send("Continue where you stopped.")}><Icon name="play" size={12} />Continue</Button>{/if}
@@ -433,9 +433,9 @@
 						{@const fixed = !!message.error.auth && !!signedIn?.(provider, accountId)}
 						<div data-chat-error={message.error.auth ? (fixed ? "auth-fixed" : "auth") : "failed"} data-chat-interrupted={message.error.interrupted ? "" : undefined}>
 							<Banner tone={fixed ? "info" : "red"}>
-								{fixed ? "Signed in again." : message.error.auth ? "The agent account needs signing in again." : board ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
+								{fixed ? "Signed in again." : message.error.auth ? "The agent account needs signing in again." : docs ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
 								{#if fixed}<span class="mt-[2px] block text-small">{canRetry && message.id === lastAgentId ? "Try again sends the message once more." : "The next message runs with it."}</span>
-								{:else if !board || message.error.auth}<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>{/if}
+								{:else if !docs || message.error.auth}<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>{/if}
 								{#if resumable}
 									<span class="mt-[4px] block text-small" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the runner is back."}</span>
 								{/if}

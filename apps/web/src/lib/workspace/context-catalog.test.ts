@@ -21,6 +21,5 @@ describe("context catalog", () => {
 	it("keeps chips the catalog does not list", () => {
 		const out = withChosen(items, [{ kind: "block", id: "c1", label: "Map" }, { kind: "doc", id: "d1", label: "Launch plan" }]);
 		expect(out).toHaveLength(4);
-		expect(categoryOf({ kind: "board", id: "x", label: "x" })).toBe("blocks");
 	});
 });

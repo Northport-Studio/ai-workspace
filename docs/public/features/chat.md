@@ -1,7 +1,7 @@
 ---
 title: Chat
 slug: features/chat
-description: Talk to the workspace agent and project agents, with your own chats in tabs, context from the board, attachments, a queue and question forms.
+description: Talk to the workspace agent and project agents, with your own chats in tabs, context from docs and canvases, attachments, a queue and question forms.
 section: How-to
 group: Run a project
 order: 8
@@ -69,7 +69,7 @@ While the panel is minimised, the bar shows one chat button at its right
 end. It names the agent, says what it is doing (**Working**, **Waiting for
 your answer** or **Ready**) and counts the messages you have not seen, in
 all chats together. Press it to open the panel. While the panel is open the
-bar shows the board tabs only.
+bar shows the canvas tabs only.
 
 To resize the panel, drag its left edge, its top edge or its top-left
 corner. It stays in the bottom right corner, is never smaller than 320 by
@@ -112,11 +112,11 @@ sheet over the page.
 
 What the chat talks to depends on the page you are on:
 
-- On **Home**, a **board**, Projects, Monitors and Apps, it is the
+- On **Home**, a doc, a canvas, Projects, Monitors and Apps, it is the
   **workspace agent**. Use it to research the repositories, write notes
-  onto the board, or arrange material before you start a project. The
+  onto a canvas, or arrange material before you start a project. The
   context line names what it gets ("Context: pinned, and what you
-  select" on a board).
+  select" on a canvas).
 - On a **project's page** (and on its spec), it is that **project's
   agent**. Use it to refine the spec, ask about the work, steer it or
   answer its questions.
@@ -147,10 +147,11 @@ to theirs. **Start my own chat from this one** in the chat's **…** menu (or
 chat of yours that quotes theirs as text. Viewers can read chats but not
 write in them. Only the chat's owner can close, clear or retry it.
 
-On a board that keeps [docs](canvas.md#docs), a chat belongs to the board
-and to the doc it was started from: a doc's chat column lists that doc's
-chats (see [chats belong to a doc](canvas.md#chats)), and a chat started on
-the board takes the doc of its first message. A doc (or some of its sections,
+A chat started on a [doc](canvas.md#docs) belongs to the workspace and to
+that doc (a doc kept apart for some people keeps its chats with it): the
+doc's chat column lists its chats (see [chats belong to a
+doc](canvas.md#chats)), and a chat started elsewhere takes the doc of its
+first message. A doc (or some of its sections,
 by heading) can be given as context: the agent gets its text and the blocks
 it shows.
 
@@ -181,39 +182,40 @@ clear or close your chats.
 
 The line above the composer shows what the agent will look at:
 
-- With blocks selected on the board, each one is a chip. Remove a chip
+- With blocks selected on a canvas, each one is a chip. Remove a chip
   with its × to leave it out.
-- With nothing selected on the workspace board, only the pinned blocks are
-  the context: the line reads "2 pinned", or "nothing selected" when
-  nothing is pinned. The agent is not given the rest of the board. (If you
-  chose **The whole workspace** for your account, it reads "Whole
-  workspace" and the agent gets a list of every block on the boards you
-  may open; see
-  [account preferences](account-preferences.md#default-context).) On a
-  workspace with several [boards](canvas.md#board-tabs), these are the pins
-  of the board that is open, and the agent is told which board it is.
+- With nothing selected in the workspace, only the pinned blocks are the
+  context: the line reads "2 pinned", or "Nothing selected" when nothing is
+  pinned. The agent is not given the rest of the canvas. (If you chose **The
+  whole workspace** for your account, it reads "Whole workspace" and the
+  agent gets a list of every block on the canvases you may open; see
+  [account preferences](account-preferences.md#default-context).) The pins
+  of every [canvas](canvas.md#canvas-tabs) you may open go along, and the
+  agent is told which doc or canvas the message was sent from.
 - With nothing selected in a project, it reads "whole project" and the
   agent gets a list of everything linked to the project. (If you chose
   **Only pinned blocks** for projects, it reads "Pinned blocks and the
   spec" and the agent gets only those.)
 - **Pinned blocks** are always part of the context, in every chat and every
-  new project made on their board. Pin a block from its menu on the board;
-  it shows a ring and a **Pinned** tag. Boards are kept apart: what is
-  pinned on another board stays out, and each message tells the agent which
-  board and tab it was sent from, so one chat follows you when you switch
-  boards.
+  new project: those of the workspace's docs, and those of the canvas the
+  message is sent from (a canvas's pins stay on that canvas). Pin a block
+  from its menu; it shows a ring and a **Pinned** tag. What is pinned in
+  [restricted docs or on a restricted
+  canvas](sharing-and-roles.md#canvases-and-docs) you may not open stays
+  out, and each message tells the agent which doc or canvas it was sent
+  from, so one chat follows you from page to page.
 
 Note text is passed in full; for repositories, the lines you highlighted
 are marked as worth particular attention.
 
-On Insights the first chip is **Stats: This board**: the agent gets each
+On Insights the first chip is **Stats: Every canvas**: the agent gets each
 stat's title, its query and its last result. Values of columns set to "Only
 people" are left out before the message reaches a model. An answer that was
 given stats ends with a line Yard writes, not the model: "Read: Newest
 customers. Not read: name and email, which are set to "Only people"." Remove
 the chip to ask without the stats. **Edit context** there opens the same
 [context picker](canvas.md#context-picker) as the work composer, so a
-question can take a repository and blocks from any board and tab. See
+question can take a repository and blocks from any canvas. See
 [what the AI may read](stats.md#field-access).
 
 ## Attachments
@@ -221,17 +223,17 @@ question can take a repository and blocks from any board and tab. See
 Attach files with the composer's **Attach** button, by pasting, or by
 dropping them on the composer. Where there is more to attach from than your
 device, the button opens a menu: **This device**, **A workspace file** (starts
-an `@` search) and, in a board's chats, **A screenshot** of a screen, window
+an `@` search) and, in a doc's chats, **A screenshot** of a screen, window
 or tab you share. They upload into the workspace and the agent can open them. A file
 can be at most 50 MB, or 200 MB when the organization has a storage bucket.
-On a board that keeps [docs](canvas.md#docs), what you attach also lands in
-the board's Uploads.
+In a [doc](canvas.md#docs)'s chats, what you attach also lands in the
+workspace's [Uploads](canvas.md#uploads).
 Files already in the workspace or a project are attached by typing `@` and
 part of the name (see below); nothing is uploaded, the agent is told where
 they are.
 
-In a project's chat the menu also has **A board**, which picks blocks from a
-board, and **A repository**, which picks a repository. A block or repository you pick is linked to the project and
+In a project's chat the menu also has **Blocks**, which picks blocks from a
+canvas, and **A repository**, which picks a repository. A block or repository you pick is linked to the project and
 shows as a chip in the composer; your next message tells the agent it was
 newly added.
 
@@ -239,7 +241,7 @@ newly added.
 
 - Type `/` at the start of a message for commands: `/stop` stops the
   agent's turn, `/model` opens the agent and model picker, `/attach` opens
-  the file picker, `/screenshot` (in a board's chats) attaches a screenshot,
+  the file picker, `/screenshot` (in a doc's chats) attaches a screenshot,
   `/spec <what it should do>` opens the [work
   composer](canvas.md#work-composer) on **Work** with **Create a spec
   first**, with that text and the selected blocks as context (see
@@ -508,11 +510,11 @@ An agent can also end with an action card:
   [feedback](feedback.md).
 - **Write spec** cards come from the workspace agent when the work needs
   a project, for example a change to a repository. The card lists the
-  blocks it names; press one to see it on the board. **Write spec…**
+  blocks it names; press one to see it on its canvas. **Write spec…**
   opens the Write spec dialog already filled in with its instructions,
   those blocks, the repositories to work in and any files to attach,
-  without changing what is selected on the board. Check it and choose
-  **Create project**. A block that is no longer on the board is left out,
+  without changing what is selected on the canvas. Check it and choose
+  **Create project**. A block that is no longer in the workspace is left out,
   and the card says so. Once a project is made from it, the card says
   **Spec created** with the project's name and **Open project**, for
   everyone in the chat and after a reload. **Create again…** makes another
@@ -563,7 +565,7 @@ CLI on your own computer. Every message after that goes to the same session,
 with the same context a message always carries. Messages you send while the
 agent answers wait in the queue until it is done. It's in
 every chat of your own: the floating chat, the chat beside a project page,
-Home or Insights, and a board's chat column. A block's, a prototype's or an
+Home or Insights, and a doc's chat column. A block's, a prototype's or an
 investigation's chat has none.
 
 While the session runs, the chat reads as it always does, with
@@ -610,7 +612,7 @@ send while the terminal waits for a turn run after the terminal session ends.
 
 ## Keeping a conversation
 
-A project's chat can be put on the workspace board as a chat log block
-with **Add chat log to the board** in the project's **More** menu or in the
-menu of its row on the Projects page. See
-[projects and specs](projects-and-specs.md#chat-log-on-the-board).
+A project's chat can be put on the workspace's canvas as a chat log block
+with **Add chat log to the workspace** in the project's **More** menu or in
+the menu of its row on the Projects page. See
+[projects and specs](projects-and-specs.md#chat-log).

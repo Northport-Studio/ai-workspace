@@ -18,10 +18,10 @@ const NEEDS_RUNNER: readonly GuideStep[] = ["repo", "work", "spec", "prototype",
 export interface GuideFacts {
 	/** The person may change the workspace: a viewer gets no buttons. */
 	canAct: boolean;
-	/** The runner is there, so boards and projects can be changed. */
+	/** The runner is there, so docs and projects can be changed. */
 	runnerOnline: boolean;
-	/** The first board's name, where context goes. */
-	board: string;
+	/** What the workspace's docs are called, where context goes. */
+	docs: string;
 	/** A connected repository's full name, when one is known. */
 	repo?: string | null;
 	/** A database is connected already: what is missing is a stat. */
@@ -38,8 +38,8 @@ export function guideGroups(steps: GuideSteps, facts: GuideFacts): GuideGroup[] 
 			title: "Bring things in",
 			rows: [
 				row("repo", "Connect a repository", `${steps.repo ? `${facts.repo || "A repository"} is connected. ` : ""}Agents work in their own branch, never on main.`, "Add a repository"),
-				row("context", "Add context", `${steps.context ? "Your boards hold context. " : ""}Notes, screenshots, documents and links are what you point an agent at.`, `Open ${facts.board}`),
-				row("invite", "Invite someone", "Everyone sees the same boards and projects, and can comment and start work.", "Invite"),
+				row("context", "Add context", `${steps.context ? "Your docs hold context. " : ""}Notes, screenshots, documents and links are what you point an agent at.`, `Open ${facts.docs}`),
+				row("invite", "Invite someone", "Everyone sees the same docs and projects, and can comment and start work.", "Invite"),
 			],
 		},
 		{

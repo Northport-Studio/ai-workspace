@@ -42,14 +42,13 @@ import { api, unwrap } from "#lib/api.ts";
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
 
-/** What a prototype started from a board's composer brings: the run's preferences, the docs and files it reads, where it was started. */
+/** What a prototype started from a doc's composer brings: the run's preferences, the docs and files it reads, where it was started. */
 export interface PrototypeRun {
 	prefs?: PrototypePrefs;
 	contextDocs?: { docId: string; whole: boolean; sections?: string[] }[];
 	attachments?: string[];
 	/** Pinned blocks the person unselected in the composer: left out of the first round's context. */
 	excludedPins?: string[];
-	boardId?: string;
 	docId?: string;
 	/** The agent, model and effort its first round runs with; left out, the workspace's default. */
 	choice?: AgentChoice;
@@ -306,7 +305,7 @@ export class PrototypeBlocks {
 			const sheetId = chats.sheetId;
 			const title = (block.type === "prototype" ? this.titleOf(block) : canvas.titleOf(block)).slice(0, 200);
 			const chat = await unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: host.workspaceId } }, body: { blockId: block.id, sheetId, title } }));
-			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, contextBlockIds, sheetId, attachments: run?.attachments ?? [], ...(run?.excludedPins?.length ? { excludedPins: run.excludedPins } : {}), ...(run?.contextDocs?.length ? { contextDocs: run.contextDocs } : {}), ...(run?.boardId ? { boardId: run.boardId } : {}), ...(run?.docId ? { docId: run.docId } : {}), ...(run?.choice?.provider ? { provider: run.choice.provider, model: run.choice.model || undefined, effort: run.choice.effort || undefined } : {}) } }));
+			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, contextBlockIds, sheetId, attachments: run?.attachments ?? [], ...(run?.excludedPins?.length ? { excludedPins: run.excludedPins } : {}), ...(run?.contextDocs?.length ? { contextDocs: run.contextDocs } : {}), ...(run?.docId ? { docId: run.docId } : {}), ...(run?.choice?.provider ? { provider: run.choice.provider, model: run.choice.model || undefined, effort: run.choice.effort || undefined } : {}) } }));
 			run?.onchat?.(chat.id, block.id);
 			return true;
 		} catch (err) {
@@ -494,7 +493,7 @@ export class PrototypeBlocks {
 	 * overall comment and the sketches attached in the composer, in one message to the prototype's own chat. Screens
 	 * that are not kept are left out of the round. False when there was nothing to send or the agent could not be asked.
 	 */
-	async refineKept(block: PrototypeBlock, input: { overall: string; attachments: string[]; run?: Pick<PrototypeRun, "boardId" | "docId" | "onchat"> }): Promise<boolean> {
+	async refineKept(block: PrototypeBlock, input: { overall: string; attachments: string[]; run?: Pick<PrototypeRun, "docId" | "onchat"> }): Promise<boolean> {
 		if (this.canvas.readOnly) return (this.canvas.refused(), false);
 		if (this.busy.has(block.id)) return false;
 		if (this.working(block)) {
@@ -579,7 +578,7 @@ export class PrototypeBlocks {
 
 	/** "Kept" / "Not kept" on a screen of the current round: a screen not kept is left out of the next round, a doc's embed and a spec. */
 	setKept(blockId: string, screenId: string, kept: boolean): void {
-		this.canvas.editBoard((doc, origin) => {
+		this.canvas.editLibrary((doc, origin) => {
 			const block = getBlock(doc, blockId);
 			if (block?.type !== "prototype") return;
 			const screens = block.screens.map((screen) => (screen.id === screenId ? { ...screen, kept: kept ? undefined : false } : screen));

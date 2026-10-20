@@ -180,8 +180,8 @@ export const AddMonitorSourceBody = z.object({ repoId: z.string(), path: SourceP
 /**
  * What every monitor says about being a draft. `liveAt` null: a draft, which never runs on a schedule, never alerts
  * and has no ping or webhook URL. `missing` (drafts only): the values a person still has to give; `ready` when
- * there are none. `containerId`: the project that made it and has not merged it yet. `docId`: the document of the
- * board tab its block is on (a `Sheet`'s `docId`), null when it is on none.
+ * there are none. `containerId`: the project that made it and has not merged it yet. `docId`: the document
+ * its block is in (a `Sheet`'s `docId`: the workspace's own, or a canvas), null when it is in none.
  */
 const draftFields = {
 	liveAt: z.string().nullable(),
@@ -199,28 +199,28 @@ export const MonitorOutput = z
 	.meta({ id: "MonitorOutput" });
 export type MonitorOutput = z.infer<typeof MonitorOutput>;
 
-/** Turns drafts on: every ready one of a tab (`sheetId`, null for the first tab), or the ones named. */
+/** Turns drafts on: every ready one of a document (`sheetId`: a canvas, null for the workspace's own), or the ones named. */
 export const TurnOnMonitorsBody = z
 	.object({ sheetId: z.string().nullable().optional(), ids: z.array(z.string().max(64)).max(200).optional() })
 	.meta({ id: "TurnOnMonitorsBody" });
 export const TurnOnMonitorsResult = z.object({ turnedOn: z.array(MonitorOutput), waiting: z.array(MonitorOutput) }).meta({ id: "TurnOnMonitorsResult" });
 
-/** What waits for a person: drafts on board tabs and monitors a project has not merged. `count` is all of them. */
+/** What waits for a person: drafts in the workspace's documents (its own, its canvases) and monitors a project has not merged. `count` is all of them. */
 export const MonitorsWaiting = z
 	.object({
-		boards: z.array(z.object({ sheetId: z.string().nullable(), docId: z.string(), boardId: z.string().nullable(), boardName: z.string(), tabName: z.string(), count: z.number().int(), ready: z.number().int() })),
+		sheets: z.array(z.object({ sheetId: z.string().nullable(), docId: z.string(), name: z.string(), count: z.number().int(), ready: z.number().int() })),
 		projects: z.array(z.object({ id: z.string(), slug: z.string(), title: z.string(), count: z.number().int(), ready: z.number().int() })),
 		count: z.number().int(),
 	})
 	.meta({ id: "MonitorsWaiting" });
 export type MonitorsWaiting = z.infer<typeof MonitorsWaiting>;
 
-/** The board tab a project's monitors are merged onto unless another is picked. */
-export const OutputTarget = z.object({ sheetId: z.string().nullable(), docId: z.string(), boardName: z.string(), tabName: z.string() }).meta({ id: "OutputTarget" });
+/** The document a project's monitors are merged into unless another is picked: a canvas, or (`sheetId` null) the workspace's own. */
+export const OutputTarget = z.object({ sheetId: z.string().nullable(), docId: z.string(), name: z.string() }).meta({ id: "OutputTarget" });
 /** The monitors a project made and has not merged into the workspace. */
 export const ContainerOutputs = z.object({ outputs: z.array(MonitorOutput), target: OutputTarget }).meta({ id: "ContainerOutputs" });
 export type ContainerOutputs = z.infer<typeof ContainerOutputs>;
-/** Merges the ready ones, or the ones named, onto `sheetId` (null: the first tab; left out: the tab the project was made from). */
+/** Merges the ready ones, or the ones named, into `sheetId` (null: the workspace's own document; left out: the one the project was made from). */
 export const MergeOutputsBody = z.object({ ids: z.array(z.string().max(64)).max(200).optional(), sheetId: z.string().nullable().optional() }).meta({ id: "MergeOutputsBody" });
 export const MergeOutputsResult = z.object({ merged: z.array(MonitorOutput), stayed: z.array(MonitorOutput), target: OutputTarget }).meta({ id: "MergeOutputsResult" });
 export type MergeOutputsResult = z.infer<typeof MergeOutputsResult>;
@@ -761,8 +761,7 @@ export const CreateStatBody = z
 	.meta({ id: "CreateStatBody" });
 /** A stat with the chat its agent works in. */
 export const StatAsked = z.object({ card: InsightCard, chatId: z.string(), blockId: z.string() }).meta({ id: "StatAsked" });
-/** `scope` (only with `place=insights`): `stats-board` when the workspace has a board named "Stats" and these are its stats, else `all`. */
-export const StatList = z.object({ stats: z.array(InsightCard), scope: z.enum(["stats-board", "all"]).optional() }).meta({ id: "StatList" });
+export const StatList = z.object({ stats: z.array(InsightCard) }).meta({ id: "StatList" });
 export const ApproveStatBody = z.object({ /** The query as the person edited it; absent approves the proposed one as written. */ sql: z.string().trim().min(1).max(20_000).optional() }).meta({ id: "ApproveStatBody" });
 export const AskStatBody = z.object({ question: z.string().trim().min(3).max(1000), ...StatAgent }).meta({ id: "AskStatBody" });
 export const FixStatBody = z.object({ ...StatAgent }).meta({ id: "FixStatBody" });

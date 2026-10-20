@@ -251,15 +251,13 @@ test(
 		await finger(cdp, line({ x: text.x + text.width / 2, y: text.y + text.height - 6 }, { x: text.x + text.width / 2, y: text.y + 4 }));
 		await p.waitForFunction((id) => (document.querySelector(`[data-canvas-layer] > [data-bid='${id}'] [data-scroll]`)?.scrollTop ?? 0) > 0, brief, T);
 
-		// ☰: the whole tree as a full-height drawer (Home and Files, Boards, Monitors and the rest, the foot), the open board marked, the focus kept inside, closed by Escape.
+		// ☰: the whole tree as a full-height drawer (Home and Files, Monitors and the rest, the sections, the foot), the focus kept inside, closed by Escape.
 		// A tap right after a swipe only stops the fling the swipe left behind (no click): a moment later, as a person would.
 		await p.waitForTimeout(800);
 		await menu.tap();
 		await drawer.waitFor(T);
-		expect(await drawer.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")).filter((id) => id !== "outline"))).toEqual(["nav", "boards", "lower", "foot"]);
-		expect(await drawer.locator("[data-nav-board]").count()).toBeGreaterThan(0);
-		expect(await drawer.locator("[data-nav-board][data-current]").count()).toBe(1);
-		for (const row of await drawer.locator(":is([data-nav-board] [data-sidebar-nav='board'], [data-sidebar-section='lower'] [data-sidebar-nav])").all()) expect((await boxOf(row)).height).toBeGreaterThanOrEqual(44);
+		expect(await drawer.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")).filter((id) => id !== "outline"))).toEqual(["nav", "lower", "pinned", "docs", "prototypes", "projects", "repos", "canvases", "foot"]);
+		for (const row of await drawer.locator(":is([data-sidebar-section='nav'] [data-sidebar-nav], [data-sidebar-section='lower'] [data-sidebar-nav])").all()) expect((await boxOf(row)).height).toBeGreaterThanOrEqual(44);
 		expect((await boxOf(drawer)).height).toBeGreaterThan(PHONE.height - 4);
 		for (let i = 0; i < 40; i++) await p.keyboard.press("Tab");
 		expect(await drawer.evaluate((el) => el.contains(document.activeElement))).toBe(true);
@@ -281,20 +279,17 @@ test(
 		expect((await boxOf(projects.locator("[data-new-project] button"))).height).toBeGreaterThanOrEqual(44);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 
-		// Picking a project goes to its page; in the tree, it is under its board's Projects, marked.
+		// Picking a project goes to its page; in the tree, it is under Work, marked.
 		await projects.locator(`[data-container-row='${project.slug}'] button`).first().tap();
 		await p.waitForURL(new RegExp(`/c/${project.slug}`), T);
 		await menu.tap();
-		const boardRow = drawer.locator("div[data-nav-board]").first();
-		await boardRow.waitFor(T);
-		if ((await boardRow.getAttribute("data-expanded")) === null) await boardRow.locator("[data-nav-board-expand]").tap();
-		const projectsGroup = drawer.locator(`[data-nav-board-docs='${await boardRow.getAttribute("data-nav-board")}'] [data-nav-group='projects']`);
-		await projectsGroup.waitFor(T);
-		if ((await projectsGroup.getAttribute("data-folded")) !== null) await projectsGroup.tap();
-		await drawer.locator("[data-nav-doc][data-nav-kind='project'] [aria-current='page']").waitFor(T);
+		const work = drawer.locator("[data-nav-kind-section='projects']");
+		await work.waitFor(T);
+		if ((await work.getAttribute("data-folded")) !== null) await work.locator("[data-nav-section-fold='projects']").first().tap();
+		await work.locator("[data-nav-doc][data-nav-kind='project'] [aria-current='page']").waitFor(T);
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
-		// A project has no board tabs: only the chat field is under it, and the page has the full width.
+		// A project has no canvas tabs: only the chat field is under it, and the page has the full width.
 		expect(await p.locator("[data-canvas-dock]").count()).toBe(0);
 		expect(await p.locator("[data-board-tabs-row]").count()).toBe(0);
 		const content = await boxOf(p.locator("[data-content]"));

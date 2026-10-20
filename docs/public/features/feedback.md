@@ -5,7 +5,7 @@ description: Send an idea, a problem or anything else to the Yard team, from any
 section: How-to
 group: Work together
 order: 17
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - apps/web/src/lib/feedback/**
   - packages/shared/ui/app/FeedbackDialog.svelte
@@ -52,7 +52,7 @@ Along with the kind, title and details, Yard sends:
 - the details of that workspace's runner (see below);
 - the app's version and the size of your window.
 
-Nothing from your board, files or chats is attached. If something on the
+Nothing from your docs, canvases, files or chats is attached. If something on the
 page matters, describe it in the details.
 
 ## Suggestions from the chat

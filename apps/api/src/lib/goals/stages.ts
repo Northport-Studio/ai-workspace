@@ -100,7 +100,7 @@ export class Stages {
 			instructions: stageSpec(g, stage, doc?.file ?? null),
 			flow: "direct",
 			repos: g.repos.map((r) => ({ repoId: r.repoId, mode: "worktree", ...(r.branch ? { base: r.branch } : {}) })),
-			...(doc && g.boardId ? { linkedItems: [{ kind: "doc", id: doc.docId, label: doc.title, boardId: g.boardId }] } : {}),
+			...(doc ? { linkedItems: [{ kind: "doc", id: doc.docId, label: doc.title }] } : {}),
 		});
 		const made = await containers.create(ws, actor, body, { instructionsAsSpec: true });
 		await db.update(container).set({ goalId: g.id, goalStageId: stage.id }).where(eq(container.id, made.id));

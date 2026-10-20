@@ -1,10 +1,10 @@
 ---
 title: Hotkeys
 slug: reference/hotkeys
-description: Every keyboard shortcut in Yard, in a workspace, on the board, in notes and specs, in chat, in files and in terminals.
+description: Every keyboard shortcut in Yard, in a workspace, on a canvas, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - apps/web/src/lib/hotkeys.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
@@ -18,7 +18,7 @@ covers:
   - apps/web/src/lib/terminal/session.svelte.ts
   - apps/web/src/lib/workspace/views.svelte.ts
   - apps/web/src/lib/workspace/WorkDock.svelte
-  - apps/web/src/lib/board/BoardShell.svelte
+  - apps/web/src/lib/library/DocShell.svelte
   - packages/shared/ui/app/FileDialog.svelte
 ---
 
@@ -27,20 +27,20 @@ otherwise.
 
 ## Workspace
 
-These work anywhere in a workspace: on the board, in a note, in the chat
+These work anywhere in a workspace: on a doc or a canvas, in a note, in the chat
 and on the Files view. Inside a terminal or the code editor,
 `Ctrl+K` stays theirs.
 
 | Keys | What they do |
 | --- | --- |
-| `⌘K` (Mac) or `Ctrl+K` | Search (the command palette): open it, or close it again. Type part of a project's title, a board's or a tab's name, a block's title, a settings page or an action (Go to projects, Go to Pinned, Go to files, Go to monitors, Go to the board, New note, Connect repository, Write spec, Create workspace, Share workspace, Open terminal, Sign out). |
+| `⌘K` (Mac) or `Ctrl+K` | Search (the command palette): open it, or close it again. Type part of a project's title, a canvas's name, a block's title, a settings page or an action (Go to projects, Go to Pinned, Go to files, Go to monitors, Go to the canvas, New note, Connect repository, Write spec, Create workspace, Share workspace, Open terminal, Sign out). |
 | `↑` `↓`, then `Enter` | In the command palette: choose, and run what is chosen. `Esc` closes it. |
-| `⌘J` (Mac) or `Ctrl+J` | **Start work**: open the floating work composer over the page. On a board's canvas it adds the board as context, on a monitor's page the monitor; a doc is offered with **Add this doc** instead. It works while you type too. On Home, or on a board's canvas with its composer open, it puts the cursor in that composer instead. See [start work from anywhere](../features/canvas.md#start-work). |
+| `⌘J` (Mac) or `Ctrl+J` | **Start work**: open the floating work composer over the page. On a canvas it adds the canvas as context, on a monitor's page the monitor; a doc is offered with **Add this doc** instead. It works while you type too. On Home, or on a canvas with its composer open, it puts the cursor in that composer instead. See [start work from anywhere](../features/canvas.md#start-work). |
 | `Esc` | In the floating work composer: minimise it to its **Start work** pill. Your draft stays. |
 | `⇧⌘J` (Mac) or `Ctrl+Shift+J` | Minimise the chat to its button in the bottom bar, or open it again (a column beside the page on a window 1150px and wider, a panel over it below that). |
-| `⌘B` (Mac) or `Ctrl+B` | Collapse the left sidebar (the places and the boards) to a rail, or expand it. The choice holds on every page and is kept across reloads (below 900px wide: open or close it as a drawer; on a phone: the list of boards). |
+| `⌘B` (Mac) or `Ctrl+B` | Collapse the left sidebar (the places and the lists of docs, prototypes, work and canvases) to a rail, or expand it. The choice holds on every page and is kept across reloads (below 900px wide and on a phone: open or close it as a drawer). |
 | `⌘.` (Mac) or `Ctrl+.` | On a doc: hide the chats column beside it, or show it again. The choice is kept in this browser. Not on a phone. |
-| `←` `→`, `Home` | On the edge of the left sidebar or of a board's chats column: resize it by 16 pixels; `Home` goes back to the default width. |
+| `←` `→`, `Home` | On the edge of the left sidebar or of a doc's chats column: resize it by 16 pixels; `Home` goes back to the default width. |
 
 The account menu (your avatar, top right) leads to **Account settings**,
 **Appearance**, **Organisation settings** (for admins) and **Sign out**.
@@ -57,9 +57,9 @@ header links to.
 | `1` `2` `3` | Workspace: Home, Work (the projects), Monitors. |
 | `1` `2` `3` `4` | Project: its page, then Files, Git and Apps. |
 
-## On the board
+## On a canvas
 
-The board takes these keys while focus is on it (or on nothing in
+A canvas takes these keys while focus is on it (or on nothing in
 particular). They do nothing while you are typing in a note, a field or the
 chat.
 
@@ -72,15 +72,15 @@ chat.
 | `N` | Add a note. |
 | `Shift+R` | Add a repository. |
 | `U` | Upload files. |
-| `Shift+O` | Organize the board. |
-| `Shift+S` | Open the board's settings. |
+| `Shift+O` | Organize the canvas. |
+| `Shift+S` | Open the canvas's settings. |
 | `Shift+1` | Fit everything in view. |
 | `Shift+2` | Go to the nearest block. |
 | `?` | Show the list of keyboard shortcuts for the page you are on. |
 | hold `Space` | Pan while held, in either mode. |
 | `⌘/Ctrl+A` | Select every block. |
 | `Esc` | Clear the selection, or close an expanded block. |
-| `Enter` | Open the one selected block: a note to write in, a group, a picture, a repository; a link or a file expands in a panel over the board. |
+| `Enter` | Open the one selected block: a note to write in, a group, a picture, a repository; a link or a file expands in a panel over the canvas. |
 | `Delete` or `Backspace` | Delete the selected blocks (Yard asks first). |
 | arrow keys | Nudge the selection by 1 pixel. |
 | `Shift` + arrow keys | Nudge by 10 pixels. |
@@ -89,22 +89,22 @@ chat.
 | `⌘/Ctrl+Z` | Undo. |
 | `⌘/Ctrl+Shift+Z` or `Ctrl+Y` | Redo. |
 | `Shift` + click | Add a block to the selection, or take it out. |
-| `Shift+W` | Show who made what on a board several people made blocks on, or hide it. |
+| `Shift+W` | Show who made what on a canvas several people made blocks on, or hide it. |
 | hold `Alt` (`Option`) while dragging | Over a note, put the dragged image, file, link or note block into it when you let go. Without it a drag only moves the block. |
 | `⌘/Ctrl` + wheel, or pinch | Zoom. |
-| wheel | Pan; over a selected block that scrolls, scroll it. A sideways swipe on a trackpad pans too: on a board it never goes Back or Forward in the browser. |
+| wheel | Pan; over a selected block that scrolls, scroll it. A sideways swipe on a trackpad pans too: on a canvas it never goes Back or Forward in the browser. |
 
 On a touch screen:
 
 | Gesture | What it does |
 | --- | --- |
-| one finger, drag | Pan the board; on a selected block, move it; up and down on text longer than its block, scroll it. |
-| tap | Select a block, or clear the selection on empty board. |
+| one finger, drag | Pan the canvas; on a selected block, move it; up and down on text longer than its block, scroll it. |
+| tap | Select a block, or clear the selection on empty canvas. |
 | two fingers, pinch | Zoom. |
-| long press on empty board, then drag | Select the blocks the box crosses. |
+| long press on empty canvas, then drag | Select the blocks the box crosses. |
 | long press on a block | Open its menu. |
 
-Try the selection and group keys in the [board basics
+Try the selection and group keys in the [canvas basics
 tutorial](../tutorials/canvas-basics.md).
 
 ## In notes and specs
@@ -120,7 +120,7 @@ Notes and specs use the same editor. Besides the usual text keys:
 | `⌘/Ctrl+Shift+↑` / `↓` | Move the block the caret is in up or down. |
 | `⌘/Ctrl+B`, `⌘/Ctrl+I` | Bold, italic. |
 | `⌘/Ctrl+Z`, `⌘/Ctrl+Shift+Z` | Undo and redo your own changes (other people's edits stay). |
-| `Esc` | Close a note that is open in the panel over the board; while dragging a block of the note, cancel the drag. |
+| `Esc` | Close a note that is open in the panel over the canvas; while dragging a block of the note, cancel the drag. |
 
 Markdown shortcuts work as you type: `# ` to `### ` for headings, `- ` or
 `* ` for a list, `1. ` for a numbered list, `[ ] ` for a checklist, `> ` for
@@ -134,7 +134,7 @@ a quote and ` ``` ` for code.
 | `⌘/Ctrl+Enter` | While the agent is working: steer the message into the running turn instead of queueing it (Claude Code). |
 | `Shift+Enter` | A new line in the message. |
 | `←` `→` `↑` `↓` | On a resize handle of the chat window (its top edge, left edge or top-left corner): resize it by 20 pixels. |
-| `⌘/Ctrl+Enter` | In a work composer (**Start work**, Home, the board): start the work. `Enter` is a new line there. |
+| `⌘/Ctrl+Enter` | In a work composer (**Start work**, Home, a canvas): start the work. `Enter` is a new line there. |
 | `⌘/Ctrl+Enter` | In the **Write spec** or **Start work** dialog: create the project. `Enter` is a new line there. |
 | `⌘/Ctrl+Enter` | In the note under the agent's questions: send the answers. `Enter` is a new line there. |
 

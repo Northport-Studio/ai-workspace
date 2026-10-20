@@ -96,9 +96,9 @@
 	</figure>
 {/snippet}
 
-<Modal width={560} label="Organize the board" sheet onclose={() => oncancel()}>
+<Modal width={560} label="Organize the canvas" sheet onclose={() => oncancel()}>
 	<div class="contents" data-dialog="organize">
-		<DialogHeader title="Organize the board" description="Tidies the blocks on the board into grids. Blocks inside groups stay in their group. One Undo puts everything back." />
+		<DialogHeader title="Organize the canvas" description="Tidies the blocks on the board into grids. Blocks inside groups stay in their group. One Undo puts everything back." />
 		<DialogBody class="gap-4 py-2.5">
 			<div class="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="How to organize">
 				<OptionCard title="By type" description="A grid per kind: notes, images, files, links, repos with their code, groups. From the top-left of the board." selected={mode === "type"} onselect={() => onmode("type")} />

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { addPin, canPin, movePin, pinKey, refOfPin, refPinKey, removePin } from "./pins.ts";
 
 const doc = { kind: "doc", id: "d1", label: "Doc" } as const;
-const proto = { kind: "prototype", id: "p1", label: "Proto", boardId: "b" } as const;
+const proto = { kind: "prototype", id: "p1", label: "Proto", sheetId: null } as const;
 const file = { kind: "file", id: "uploads/a.png", path: "uploads/a.png", label: "a.png" } as const;
 
 describe("pins", () => {

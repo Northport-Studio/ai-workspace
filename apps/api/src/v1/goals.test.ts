@@ -1,5 +1,5 @@
 /**
- * Goals, against a stand-in runner: setting one makes goal.md on the board (the sentence and a section per area with an
+ * Goals, against a stand-in runner: setting one makes goal.md in the workspace's docs (the sentence and a section per area with an
  * empty Decisions block), the goal's chat (a block chat whose block is the goal) and sends the sentence as its first
  * turn. The goal reads goal.md's Decisions blocks, sums agent time and cost, records plan changes and agent-added
  * sections that can be undone, pauses and resumes, and is hidden from other organizations.
@@ -104,16 +104,16 @@ describe("a goal", () => {
 		expect(await t.deps.db.select().from(goal)).toHaveLength(0);
 	});
 
-	test("setting one makes goal.md, the goal's block on the board, a block chat of the goal, and sends the sentence", async () => {
+	test("setting one makes goal.md, the goal's block on the Main canvas, a block chat of the goal, and sends the sentence", async () => {
 		const res = await alex.post(`/v1/workspaces/${wsId}/goals`, { statement: STATEMENT, autonomy: "ask", repos: [{ repoId, branch: "main" }] });
 		expect(res.status).toBe(200);
 		made = await json<Goal>(res);
 		expect(made).toMatchObject({ title: "Build my own Discord", slug: "build-my-own-discord", autonomy: "ask", phase: "decisions", state: "running", repos: [{ repoId, slug: "hearth", branch: "main" }] });
 		expect(made.alwaysAsk.map((a) => a.kind)).toEqual(["apps", "secrets", "delete-data", "spend"]);
 		expect(made.id).toStartWith("gol_");
-		const board = docOf(docIds.workspace(wsId));
-		expect(readDocs(board).find((d) => d.id === made.docId)).toMatchObject({ title: "Build my own Discord: goal", by: "Alex Kim" });
-		expect(readBlocks(board).filter((b) => b.type === "goal")).toEqual([expect.objectContaining({ type: "goal", goalId: made.id, title: "Build my own Discord", by: "Alex" })]);
+		const home = docOf(docIds.workspace(wsId));
+		expect(readDocs(home).find((d) => d.id === made.docId)).toMatchObject({ title: "Build my own Discord: goal", by: "Alex Kim" });
+		expect(readBlocks(home).filter((b) => b.type === "goal")).toEqual([expect.objectContaining({ type: "goal", goalId: made.id, title: "Build my own Discord", by: "Alex" })]);
 		const md = page(made.docId!);
 		expect(md).toStartWith(`> ${STATEMENT}\n\n## Product and scope\n\n\`\`\`decisions\n\`\`\``);
 		expect(md).toContain("## Limits");

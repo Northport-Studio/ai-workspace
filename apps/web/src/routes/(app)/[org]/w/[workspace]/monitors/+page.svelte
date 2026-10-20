@@ -4,9 +4,9 @@
 	 * Monitors: the checks that run on the runner against any address, in two columns from 1150px. At the left the
 	 * ways to add one, the one line about drafts, the list of checks (a failing flow unfolds to its steps) and, folded
 	 * at the foot, alerts, status pages and incidents. At the right the environment editor (under the checks when the
-	 * window is narrower). Drafts are made on boards and in projects; "Review drafts" lists where they wait. The header
+	 * window is narrower). Drafts are made in the workspace's documents and in projects; "Review drafts" lists where they wait. The header
 	 * has the two ways in: "New monitor" writes one by hand or from a file, live at once, and "Set up monitors" has the
-	 * agent draft them from the repositories (the same dialog the boards have).
+	 * agent draft them from the repositories (the same dialog the docs and canvases have).
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
@@ -26,7 +26,7 @@
 	import { monitorsOf } from "#lib/monitors/store.svelte.ts";
 	import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 	import { groupOf, MonitorsViewState, type MonitorFilter } from "#lib/monitors/view.svelte.ts";
-	import { tabName } from "#lib/state/sheets.svelte.ts";
+	import { placeName } from "#lib/state/sheets.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { tabHref } from "#lib/workspace/places.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
@@ -142,11 +142,11 @@
 		{ id: "openapi", icon: "file-text", label: "Written from an OpenAPI file", menu: "Write from an OpenAPI file", run: () => view.open("import", { format: "openapi" }) },
 	] as const;
 
-	async function turnOnTab(row: { sheetId: string | null; docId: string; boardName: string; tabName: string }) {
+	async function turnOnTab(row: { sheetId: string | null; docId: string; name: string }) {
 		busy = row.docId;
 		try {
 			const n = (await store.turnOnReady({ sheetId: row.sheetId })).turnedOn.length;
-			shell.toast(n ? `Turned on ${count(n, "monitor")} on ${placeOf(row)}.` : "Nothing was ready to turn on.");
+			shell.toast(n ? `Turned on ${count(n, "monitor")} in ${placeOf(row)}.` : "Nothing was ready to turn on.");
 		} catch (err) {
 			shell.toast(`The drafts were not turned on: ${(err as Error).message}`, "error");
 		} finally {
@@ -157,9 +157,9 @@
 	async function mergeProject(project: { id: string; title: string }) {
 		busy = project.id;
 		try {
-			// Without ids the API merges the ready ones, onto the tab the project was made from.
+			// Without ids the API merges the ready ones, into the document the project was made from.
 			const result = await unwrap(api.POST("/v1/containers/{id}/merge-outputs", { params: { path: { id: project.id } }, body: {} }));
-			shell.toast(result.merged.length ? `Merged ${count(result.merged.length, "monitor")} from "${project.title}" onto ${placeOf(result.target)}.` : "Nothing was ready to merge.");
+			shell.toast(result.merged.length ? `Merged ${count(result.merged.length, "monitor")} from "${project.title}" into ${placeOf(result.target)}.` : "Nothing was ready to merge.");
 			void store.load("waiting");
 		} catch (err) {
 			shell.toast(`The monitors were not merged: ${(err as Error).message}`, "error");
@@ -177,10 +177,10 @@
 
 	const runWith = (value: string) => void checks.runWith(value || null, shownFlows);
 
-	/** A tab as the rest of the app names it: its board, then the tab. */
-	const placeOf = (row: { sheetId: string | null; docId: string; boardName: string; tabName: string }) => {
+	/** A document as the rest of the app names it: "the docs", or "the canvas Monitoring". */
+	const placeOf = (row: { sheetId: string | null; docId: string; name: string }) => {
 		const sheet = session.sheets?.byDoc(row.docId);
-		return sheet ? `${session.sheets?.boardOf(sheet.id)?.name ?? row.boardName}, tab ${tabName(sheet)}` : `${row.boardName}, tab ${row.tabName}`;
+		return sheet ? placeName(sheet) : row.sheetId ? `the canvas ${row.name}` : "the docs";
 	};
 	const flowHref = (flow: FlowListItem) => `${base}/monitors/flows/${flow.id}`;
 </script>
@@ -230,7 +230,7 @@
 
 				{#if nothing}
 					<EmptyState title="No checks yet" size="page">
-						<span data-monitors-state="empty">A health check asks one address and expects an answer, an API flow makes several requests in a row, and a cron monitor waits for a job to report. "New monitor" writes one by hand or reads one from an OpenAPI file. "Set up monitors" has the agent draft some from your repositories onto a board for you to review: a draft does not run until you turn it on.</span>
+						<span data-monitors-state="empty">A health check asks one address and expects an answer, an API flow makes several requests in a row, and a cron monitor waits for a job to report. "New monitor" writes one by hand or reads one from an OpenAPI file. "Set up monitors" has the agent draft some from your repositories for you to review: a draft does not run until you turn it on.</span>
 					</EmptyState>
 				{/if}
 
@@ -249,16 +249,16 @@
 
 					{#if filter === "drafts"}
 						<div class="flex flex-col gap-4">
-							<ListSection label="Drafts on boards" count={waiting?.boards.reduce((sum, row) => sum + row.count, 0) ?? 0} open={!foldedDrafts.has("drafts")} ontoggle={() => foldDrafts("drafts")} data={{ "data-monitors-group": "drafts" }}>
-								{#each waiting?.boards ?? [] as row (row.docId)}
+							<ListSection label="Drafts" count={waiting?.sheets.reduce((sum, row) => sum + row.count, 0) ?? 0} open={!foldedDrafts.has("drafts")} ontoggle={() => foldDrafts("drafts")} data={{ "data-monitors-group": "drafts" }}>
+								{#each waiting?.sheets ?? [] as row (row.docId)}
 									<MonitorRow icon="grid" name={placeOf(row)} detail={waitingLine(kindCounts(drafts.filter((d) => d.docId === row.docId && !d.containerId)), row.count, row.ready)} data={{ "data-drafts-tab": row.sheetId ?? "first" }}>
 										{#snippet actions()}
-											<Button variant="secondary" size="sm" href={tabHref(base, row.sheetId)}>Open board</Button>
+											<Button variant="secondary" size="sm" href={tabHref(base, row.sheetId)}>{row.sheetId ? "Open canvas" : "Open docs"}</Button>
 											{#if canEdit && row.ready > 0}<Button variant="secondary" size="sm" loading={busy === row.docId} disabled={busy !== null} onclick={() => void turnOnTab(row)}>Turn on {row.ready}</Button>{/if}
 										{/snippet}
 									</MonitorRow>
 								{:else}
-									<p class="m-0 px-3 py-3 text-small text-fg-muted" data-monitors-none="drafts">No drafts on a board. "Set up monitors" has the agent draft some from your repositories.</p>
+									<p class="m-0 px-3 py-3 text-small text-fg-muted" data-monitors-none="drafts">No drafts. "Set up monitors" has the agent draft some from your repositories.</p>
 								{/each}
 							</ListSection>
 							<ListSection label="Waiting in projects" count={waiting?.projects.reduce((sum, row) => sum + row.count, 0) ?? 0} open={!foldedDrafts.has("projects")} ontoggle={() => foldDrafts("projects")} data={{ "data-monitors-group": "projects" }}>

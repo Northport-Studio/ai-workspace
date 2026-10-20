@@ -5,7 +5,7 @@
 	export interface ComposerChip {
 		id: string;
 		label: string;
-		/** Said before the label in a lighter tone: "board", "Repository". */
+		/** Said before the label in a lighter tone: "Canvas", "Repository". */
 		kind?: string;
 		icon?: IconName;
 		/** A pinned block: it carries a pin. */

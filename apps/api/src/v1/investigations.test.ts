@@ -1,7 +1,7 @@
 /**
  * Investigations (spec phase 4) and context blocks of several tabs (phase 2, step 7), against a stand-in runner.
  *
- * An investigation answers in a doc of its board: creating one adds the doc (the question and empty Answer, What it
+ * An investigation answers in a doc of the workspace: creating one adds the doc (the question and empty Answer, What it
  * found and Open questions sections), keeps its record as a sheet of kind `investigation` (with the repositories to
  * read) and a chat bound to that record that is also the doc's, and sends the question as the chat's first turn, in
  * the prompt mode `investigate`. It is finished when the doc's Answer section has text. Going on from one makes a
@@ -10,13 +10,13 @@
  * out the pinned blocks the person removed.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, docIds, noteFragmentName, pageFragment, readBlocks, readDocs, readSettings } from "@yard/shared/canvas";
+import { addBlock, docIds, noteFragmentName, pageFragment, readBlocks, readDocs, readSettings, settingsMap } from "@yard/shared/canvas";
 import { type Chat, type Container, type ContinueInvestigationResult, DEFAULT_ALERT_SETTINGS, FlowStep, type Investigation, type Sheet } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { canvasBoard, canvasSheet, chat, chatMessage, flow, flowRun, repo, runner, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { canvasSheet, chat, chatMessage, flow, flowRun, repo, runner, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -30,7 +30,6 @@ let outsider: TestUser;
 let wsId: string;
 let runnerId: string;
 let repoId: string;
-let boardId: string;
 let devSheet: string;
 let flowId: string;
 const docs = new Map<string, Y.Doc>();
@@ -62,11 +61,11 @@ const endTurn = async (chatId: string, code = 0) => {
 	await until(async () => (await json<Chat>(await alex.get(`/v1/chats/${chatId}`))).status !== "running", "the turn to end");
 };
 const investigation = async (sheetId: string) => (await json<{ investigations: Investigation[] }>(await alex.get(`/v1/workspaces/${wsId}/investigations`))).investigations.find((i) => i.sheetId === sheetId)!;
-/** An investigation's doc page as Markdown, from its board's document (by default the "Creative" board's: its tab "Dev"). */
-const page = (docId: string, board = docIds.sheet(wsId, devSheet)) => fragmentToMarkdown(pageFragment(docOf(board), docId));
-/** The agent's edit of the doc's file, as the runner brings it into the board's document. */
-const write = (docId: string, markdown: string, board = docIds.sheet(wsId, devSheet)) => {
-	const doc = docOf(board);
+/** An investigation's doc page as Markdown, from the workspace's own document. */
+const page = (docId: string) => fragmentToMarkdown(pageFragment(docOf(docIds.workspace(wsId)), docId));
+/** The agent's edit of the doc's file, as the runner brings it into the workspace's document. */
+const write = (docId: string, markdown: string) => {
+	const doc = docOf(docIds.workspace(wsId));
 	doc.transact(() => applyMarkdownToFragment(pageFragment(doc, docId), markdown, "file"));
 };
 const note = (doc: Y.Doc, title: string, extra: Record<string, unknown> = {}) => {
@@ -94,20 +93,20 @@ beforeAll(async () => {
 	const [rp] = await db.insert(repo).values({ orgId, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" }).returning();
 	repoId = rp!.id;
 	await db.insert(workspaceRepo).values({ workspaceId: wsId, repoId, status: "ready", head: "1111111" });
-	const [board] = await db.insert(canvasBoard).values({ workspaceId: wsId, name: "Creative", position: 1, createdBy: alex.id }).returning();
-	boardId = board!.id;
-	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, boardId, name: "Dev", createdBy: alex.id }).returning();
+	// "Dev" is a restricted document of docs kept apart from the workspace's own: blocks of it are picked singly.
+	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Dev", kind: "tab", access: "restricted", createdBy: alex.id }).returning();
 	devSheet = sheet!.id;
 	const [flw] = await db.insert(flow).values({ orgId, workspaceId: wsId, name: "Thumbnail API", steps: [FlowStep.parse({ id: "s1", name: "Health", method: "GET", url: "https://api.northport.dev/thumbs/health" })], webhookToken: "hook-token-0000000000000000", alerts: DEFAULT_ALERT_SETTINGS, alertState: EMPTY_ALERT_STATE }).returning();
 	flowId = flw!.id;
 	await db.insert(flowRun).values({ flowId, workspaceId: wsId, status: "failed", triggeredBy: "schedule", failedStep: 0 });
 
-	// Two tabs: the workspace canvas with a note and two pinned notes, and "Dev" with one note.
+	// Two documents: the workspace's own with a note and two pinned notes, and "Dev" with one note.
 	const first = docOf(docIds.workspace(wsId));
 	blk.first = note(first, "Deploy checklist");
 	blk.pinned = note(first, "House rules", { pinned: true });
 	blk.left = note(first, "Tone of voice", { pinned: true });
 	blk.dev = note(docOf(docIds.sheet(wsId, devSheet)), "Thumbnail worker");
+	settingsMap(docOf(docIds.sheet(wsId, devSheet))).set("docsVersion", 1);
 
 	// The runner: documents in memory, turns that keep their prompt and end when the test says so.
 	links.isOnline = () => true;
@@ -152,11 +151,10 @@ describe("an investigation", () => {
 		expect(await t.deps.db.select().from(canvasSheet).where(eq(canvasSheet.kind, "investigation"))).toHaveLength(0);
 	});
 
-	test("creating one adds a doc to the board, a record with a chat bound to it that is the doc's, and sends the question in the investigate mode with blocks of two tabs", async () => {
+	test("creating one adds a doc to the workspace, a record with a chat bound to it that is the doc's, and sends the question in the investigate mode with blocks of two tabs", async () => {
 		const n = prompts.length;
 		const res = await alex.post(`/v1/workspaces/${wsId}/investigations`, {
 			question: QUESTION,
-			boardId,
 			blocks: [
 				{ sheetId: null, blockId: blk.first },
 				{ sheetId: devSheet, blockId: blk.dev },
@@ -168,35 +166,34 @@ describe("an investigation", () => {
 		});
 		expect(res.status).toBe(200);
 		made = await json<Investigation>(res);
-		expect(made).toMatchObject({ boardId, boardName: "Creative", question: QUESTION, state: "running", name: "Investigate: Why are thumbnails regenerated on every deploy?", error: null, finishedAt: null, answer: null });
+		expect(made).toMatchObject({ question: QUESTION, state: "running", name: "Investigate: Why are thumbnails regenerated on every deploy?", error: null, finishedAt: null, answer: null });
 		expect(made.sheetId).toStartWith("sht_");
 		expect(made.chatId).toStartWith("cht_");
 		expect(made.docId).toStartWith("doc_");
 
-		// The doc is on the board, in its document (its first tab's): the question, then the sections to fill.
-		const board = docOf(docIds.sheet(wsId, devSheet));
-		expect(readDocs(board).find((d) => d.id === made.docId)).toMatchObject({ title: "Investigate: Why are thumbnails regenerated on every deploy?", by: "Alex Kim" });
+		// The doc is the workspace's, in its own document: the question, then the sections to fill.
+		expect(readDocs(docOf(docIds.workspace(wsId))).find((d) => d.id === made.docId)).toMatchObject({ title: "Investigate: Why are thumbnails regenerated on every deploy?", by: "Alex Kim" });
 		expect(page(made.docId!)).toBe(`> ${QUESTION}\n\n## Answer\n\n## What it found\n\n## Open questions\n`);
 		// It waited for the runner to write the doc's file before sending the question.
-		expect(calls.some((c) => c.method === "fs.read" && c.params.path === "sheets/" + devSheet + "/docs/investigate-why-are-thumbnails-regenerated-on-every-deploy.md")).toBe(true);
+		expect(calls.some((c) => c.method === "fs.read" && c.params.path === "docs/investigate-why-are-thumbnails-regenerated-on-every-deploy.md")).toBe(true);
 
 		// The record is a sheet of kind `investigation` with the doc; it holds no blocks: the repositories are on the row.
 		const { sheets } = await json<{ sheets: Sheet[] }>(await alex.get(`/v1/workspaces/${wsId}/sheets`));
 		const tab = sheets.find((s) => s.id === made.sheetId)!;
-		expect(tab).toMatchObject({ kind: "investigation", boardId, investigation: { question: QUESTION, chatId: made.chatId, state: "running", blocksPosted: null, docId: made.docId } });
+		expect(tab).toMatchObject({ kind: "investigation", investigation: { question: QUESTION, chatId: made.chatId, state: "running", blocksPosted: null, docId: made.docId } });
 		expect(readBlocks(docOf(docIds.sheet(wsId, made.sheetId)))).toEqual([]);
 		const [record] = await t.deps.db.select().from(canvasSheet).where(eq(canvasSheet.id, made.sheetId));
 		expect(record!.repoIds).toEqual([repoId]);
 		// The chat is bound to the record and is the doc's: listed with the doc's chats.
 		const [row] = await t.deps.db.select().from(chat).where(eq(chat.id, made.chatId!));
-		expect(row).toMatchObject({ sheetId: made.sheetId, blockId: null, containerId: null, boardId, docId: made.docId });
+		expect(row).toMatchObject({ sheetId: made.sheetId, blockId: null, containerId: null, docId: made.docId });
 		const listed = (await json<{ chats: { id: string; docId: string | null }[] }>(await alex.get(`/v1/workspaces/${wsId}/chats`))).chats;
 		expect(listed.find((c) => c.id === made.chatId)).toMatchObject({ docId: made.docId });
 		expect(await json<Chat>(await alex.get(`/v1/chats/${made.chatId}`))).toMatchObject({ sheetId: made.sheetId, blockId: null });
 
 		const prompt = await nextPrompt(n);
 		expect(prompt).toStartWith("<!-- yard:mode=investigate -->");
-		expect(prompt).toContain(`The answer goes into a doc of its own, “Investigate: Why are thumbnails regenerated on every deploy?”, the file \`sheets/${devSheet}/docs/investigate-why-are-thumbnails-regenerated-on-every-deploy.md\``);
+		expect(prompt).toContain(`The answer goes into a doc of its own, “Investigate: Why are thumbnails regenerated on every deploy?”, the file \`docs/investigate-why-are-thumbnails-regenerated-on-every-deploy.md\``);
 		expect(prompt).toContain("The repository to read: `repos/atlas`.");
 		expect(prompt).toContain(`yard canvas create "<title>" --doc ${made.docId} --after "What it found"`);
 		expect(prompt).toContain("Do not write notes into a `canvas/` folder");
@@ -213,7 +210,7 @@ describe("an investigation", () => {
 		expect(prompt).toContain(`- FLOW “Thumbnail API” — yard flow show ${flowId}`);
 		expect(prompt).toContain("1. GET https://api.northport.dev/thumbs/health");
 		expect(prompt).toContain("Last failed run");
-		// Attachments go with the request; nothing of them is put on a board.
+		// Attachments go with the request; nothing of them is put in the library.
 		expect(prompt).toContain("<attachments>\n- .yard/attachments/deploy-log.txt\n</attachments>");
 		expect(prompt).toEndWith(`<message>\n${QUESTION}\n</message>`);
 		const [asked] = await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, made.chatId!));
@@ -221,10 +218,10 @@ describe("an investigation", () => {
 		expect(asked!.meta.excludedPins).toEqual([blk.left]);
 	});
 
-	test("the list gives the ones a person may see, newest first, with board and state", async () => {
+	test("the list gives the ones a person may see, newest first, with their state", async () => {
 		const list = (await json<{ investigations: Investigation[] }>(await viewer.get(`/v1/workspaces/${wsId}/investigations`))).investigations;
 		expect(list.map((i) => i.sheetId)).toEqual([made.sheetId]);
-		expect(list[0]).toMatchObject({ boardId, boardName: "Creative", state: "running", createdBy: { id: alex.id, name: "Alex Kim" } });
+		expect(list[0]).toMatchObject({ state: "running", createdBy: { id: alex.id, name: "Alex Kim" } });
 		expect((await outsider.get(`/v1/workspaces/${wsId}/investigations`)).status).toBe(404);
 		// A restricted investigation is only listed for the people on its list (and workspace owners).
 		await t.deps.db.update(canvasSheet).set({ access: "restricted" }).where(eq(canvasSheet.id, made.sheetId));
@@ -235,7 +232,7 @@ describe("an investigation", () => {
 
 	test("the turn's end sets the state: finished when the doc's Answer has text, with the blocks of an embedded canvas, and everyone's tabs are told", async () => {
 		// The agent wrote the answer into the doc, and made a canvas for its excerpts, embedded in the doc.
-		const [canvas] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, boardId, name: "Deploy evidence", kind: "canvas", createdBy: alex.id }).returning();
+		const [canvas] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, name: "Deploy evidence", kind: "canvas", createdBy: alex.id }).returning();
 		for (const title of ["Worker", "Deploy hook"]) note(docOf(docIds.sheet(wsId, canvas!.id)), title);
 		write(made.docId!, `> ${QUESTION}\n\n## Answer\n\nThe deploy hook clears the **thumbnail cache** before the worker starts.\n\n## What it found\n\n- The hook: [[code:atlas/deploy/hook.ts#L4-L9]](clears the cache)\n\n[[canvas:${canvas!.id}]](Deploy evidence)\n\n## Open questions\n\n- [ ] Keep the cache across deploys?\n`);
 		const told = published.length;
@@ -264,7 +261,7 @@ describe("an investigation", () => {
 	});
 
 	test("going on makes a project (work, spec) with the doc and its canvas as context, or a prototype placed in the doc", async () => {
-		const boardDoc = docOf(docIds.sheet(wsId, devSheet));
+		const library = docOf(docIds.workspace(wsId));
 		expect((await viewer.post(`/v1/investigations/${made.sheetId}/continue`, { as: "work" })).status).toBe(403);
 		expect((await outsider.post(`/v1/investigations/${made.sheetId}/continue`, { as: "work" })).status).toBe(404);
 		// A tab that is no investigation is not one.
@@ -300,12 +297,12 @@ describe("an investigation", () => {
 		const n = prompts.length;
 		const proto = await json<ContinueInvestigationResult>(await alex.post(`/v1/investigations/${made.sheetId}/continue`, { as: "prototype", suggestion: "Show the cache state in the asset list" }));
 		if (proto.kind !== "prototype") throw new Error("expected a prototype");
-		// In the board's library, placed at the end of the doc.
-		const block = readBlocks(boardDoc).find((b) => b.id === proto.blockId)!;
+		// In the workspace's library, placed at the end of the doc.
+		const block = readBlocks(library).find((b) => b.id === proto.blockId)!;
 		expect(block).toMatchObject({ type: "prototype", title: "Show the cache state in the asset list", request: { what: "Show the cache state in the asset list" } });
 		expect(page(made.docId!)).toEndWith(`[[block:${proto.blockId}]](Show the cache state in the asset list)\n`);
 		const [own] = await t.deps.db.select().from(chat).where(eq(chat.id, proto.chatId));
-		expect(own).toMatchObject({ blockId: proto.blockId, sheetId: devSheet });
+		expect(own).toMatchObject({ blockId: proto.blockId, sheetId: null });
 		await until(() => prompts.slice(n).some((p) => p.includes("Make a prototype: Show the cache state in the asset list")), "the prototype's first turn");
 	});
 
@@ -324,21 +321,20 @@ describe("an investigation", () => {
 	test("one whose agent leaves the Answer empty fails and says so", async () => {
 		const n = prompts.length;
 		const empty = await json<Investigation>(await alex.post(`/v1/workspaces/${wsId}/investigations`, { question: "Is the upload limit enforced on the server?\nI could not find it." }));
-		// Named from the question's first line, on the first board; with no repository asked for and none pinned, none is read.
+		// Named from the question's first line; with no repository asked for and none pinned, none is read.
 		expect(empty.name).toBe("Investigate: Is the upload limit enforced on the server?");
-		expect(empty.boardName).toBe("Board");
 		expect(readDocs(docOf(docIds.workspace(wsId))).map((d) => d.id)).toContain(empty.docId!);
 		const prompt = await nextPrompt(n);
 		expect(prompt).toContain("No repository was named");
 		// The agent wrote under What it found, but not the answer.
-		write(empty.docId!, "> Is the upload limit enforced on the server?\n> I could not find it.\n\n## Answer\n\n<!-- to do -->\n\n## What it found\n\n- Nothing yet.\n\n## Open questions\n", docIds.workspace(wsId));
+		write(empty.docId!, "> Is the upload limit enforced on the server?\n> I could not find it.\n\n## Answer\n\n<!-- to do -->\n\n## What it found\n\n- Nothing yet.\n\n## Open questions\n");
 		await endTurn(empty.chatId!);
 		await until(async () => (await investigation(empty.sheetId)).state !== "running", "the investigation to fail");
 		expect(await investigation(empty.sheetId)).toMatchObject({ state: "failed", error: "No answer was written in the doc's Answer section.", blocksPosted: null, answer: null });
 	}, 20_000);
 
 	test("one from before, with no doc, still posts to its tab, is counted by its blocks, and builds its prototype in the library", async () => {
-		const [old] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, boardId, name: "Old question", kind: "investigation", question: "Old question", state: "running", createdBy: alex.id }).returning();
+		const [old] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, name: "Old question", kind: "investigation", question: "Old question", state: "running", createdBy: alex.id }).returning();
 		const row = await t.deps.chats.ensureSheet(wsId, old!.id, alex.id, "Old question");
 		await t.deps.db.update(canvasSheet).set({ chatId: row.id }).where(eq(canvasSheet.id, old!.id));
 		const tab = docOf(docIds.sheet(wsId, old!.id));
@@ -352,7 +348,7 @@ describe("an investigation", () => {
 		await endTurn(row.id);
 		await until(async () => (await investigation(old!.id)).state !== "running", "the old investigation to finish");
 		expect(await investigation(old!.id)).toMatchObject({ state: "finished", blocksPosted: 3, docId: null });
-		// Its chat stays its tab's: not one of the board's chat tabs.
+		// Its chat stays its tab's: not one of the workspace's chat tabs.
 		expect((await json<{ chats: { id: string }[] }>(await alex.get(`/v1/workspaces/${wsId}/chats`))).chats.map((c) => c.id)).not.toContain(row.id);
 
 		// Build prototype: made in the workspace's prototype library, never on the old tab (a canvas now), with the tab's blocks as context.
