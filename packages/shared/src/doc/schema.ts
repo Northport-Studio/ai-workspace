@@ -124,6 +124,20 @@ import { BlockId, BlockPath, DocId } from "../canvas/model.ts";
  *               and a backslash inside a field. A fence with no rows is an
  *               empty table. The node keeps the fence's lines in its `rows`
  *               attribute. A fence that does not read stays a code block.
+ *
+ * A data model, in tables (`schema-block.ts`):
+ *
+ *   schemaBlock Tables and their fields (name, type, constraints, note),
+ *               written as a fenced block, a `## name | note` line per
+ *               table and a line per field under it:
+ *
+ *               ```schema
+ *               ## users | Who signs in
+ *               email | text | unique, not null | Sign-in address
+ *               ```
+ *
+ *               The node keeps the fence's lines in its `tables` attribute.
+ *               A fence that does not read stays a code block.
  */
 export const ATTACHMENT_TYPES = ["noteImage", "noteFile", "noteLink"] as const;
 export type AttachmentType = (typeof ATTACHMENT_TYPES)[number];
@@ -396,6 +410,19 @@ const Decisions = Node.create({
 	renderText: ({ node }) => String(node.attrs.rows ?? ""),
 });
 
+/** A data model's tables (see above). Drawn by every editor; elsewhere it reads as its fence's lines. */
+const SchemaBlock = Node.create({
+	name: "schemaBlock",
+	group: "attachment",
+	atom: true,
+	selectable: true,
+	draggable: false,
+	addAttributes: () => ({ tables: text("tables", "data-tables") }),
+	parseHTML: () => [{ tag: "div[data-schema-block]" }],
+	renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-schema-block": "" })],
+	renderText: ({ node }) => String(node.attrs.tables ?? ""),
+});
+
 /** The pick written into a doc in a question's place (see above), with the question and when it was picked. */
 const Answered = Mark.create({
 	name: "answered",
@@ -513,6 +540,7 @@ export const docExtensions = (): Extensions => [
 	Question,
 	Answered,
 	Decisions,
+	SchemaBlock,
 ];
 
 export const docSchema = getSchema(docExtensions());

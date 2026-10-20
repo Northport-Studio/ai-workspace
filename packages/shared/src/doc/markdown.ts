@@ -5,6 +5,7 @@ import type Token from "markdown-it/lib/token.mjs";
 import { MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from "prosemirror-markdown";
 import type * as Y from "yjs";
 import { decisionsAttrs, decisionsFence, decisionsOf, readDecisions } from "./decisions.ts";
+import { readSchema, schemaAttrs, schemaFence, schemaOf } from "./schema-block.ts";
 import { questionAttrs, questionOf, readQuestion, writeQuestion } from "./question.ts";
 import { docSchema, isReferenceKind, isReferenceTarget, isWebUrl, isWorkspacePath, type Reference } from "./schema.ts";
 
@@ -271,6 +272,22 @@ md.core.ruler.push("decisions", (state) => {
 	}
 });
 
+/** A fence named `schema` whose every line is a table or a field (`schema-block.ts`) is a Schema block; anything else keeps it a code block. */
+md.core.ruler.push("schema_block", (state) => {
+	const tokens = state.tokens;
+	for (let i = 0; i < tokens.length; i++) {
+		const fence = tokens[i]!;
+		if (fence.type !== "fence" || fence.level !== 0 || fence.info.trim() !== "schema") continue;
+		const tables = readSchema(fence.content);
+		if (!tables) continue;
+		const token = new state.Token("schema_block", "", 0);
+		token.block = true;
+		token.map = fence.map;
+		token.meta = schemaAttrs(tables);
+		tokens.splice(i, 1, token);
+	}
+});
+
 /** A table cell holds one paragraph; markdown-it puts the cell's text straight into it. */
 md.core.ruler.push("table_cells", (state) => {
 	const out: Token[] = [];
@@ -318,6 +335,7 @@ const parser = new MarkdownParser(docSchema, md, {
 	question: { node: "question", getAttrs: (tok) => tok.meta },
 	answered: { mark: "answered", getAttrs: (tok) => tok.meta },
 	decisions: { node: "decisions", getAttrs: (tok) => tok.meta },
+	schema_block: { node: "schemaBlock", getAttrs: (tok) => tok.meta },
 	mention: { node: "mention", getAttrs: (tok) => tok.meta },
 	hardbreak: { node: "hardBreak" },
 	em: { mark: "italic" },
@@ -426,6 +444,13 @@ function cellText(state: MarkdownSerializerState, cell: PmNode): string {
 }
 
 const DELIMITER: Record<string, string> = { left: ":--", center: ":-:", right: "--:" };
+
+/** Lines as a `text` code block, its fence longer than any run of backticks in them. */
+function textFence(lines: string): string {
+	const longest = Math.max(2, ...[...lines.matchAll(/`+/g)].map((m) => m[0].length));
+	const fence = "`".repeat(longest + 1);
+	return `${fence}text\n${lines.replace(/\n*$/, "\n")}${fence}`;
+}
 
 /**
  * A GFM pipe table. The first row is the header whatever its cells are, and
@@ -587,13 +612,13 @@ const serializer = new MarkdownSerializer(
 		decisions: (state, node) => {
 			const rows = decisionsOf(node.attrs);
 			// Rows someone tampered with are kept, as a code block of their lines.
-			if (rows) state.write(decisionsFence(rows));
-			else {
-				const lines = String(node.attrs.rows ?? "");
-				const longest = Math.max(2, ...[...lines.matchAll(/`+/g)].map((m) => m[0].length));
-				const fence = "`".repeat(longest + 1);
-				state.write(`${fence}text\n${lines.replace(/\n*$/, "\n")}${fence}`);
-			}
+			state.write(rows ? decisionsFence(rows) : textFence(String(node.attrs.rows ?? "")));
+			state.closeBlock(node);
+		},
+		schemaBlock: (state, node) => {
+			const tables = schemaOf(node.attrs);
+			// Tables someone tampered with are kept, as a code block of their lines.
+			state.write(tables ? schemaFence(tables) : textFence(String(node.attrs.tables ?? "")));
 			state.closeBlock(node);
 		},
 		hardBreak: (state: MarkdownSerializerState, node, parent, index) => {
