@@ -50,6 +50,16 @@ describe("workspace docs", () => {
 		expect(res.status).toBe(404);
 	}, 60_000);
 
+	test("listing the docs does the same, once: a workspace first seen on its Docs page has its canvas as a doc there", async () => {
+		const orgId = (await alex.json<{ orgId: string }>(`/v1/workspaces/${wsId}`)).orgId;
+		const other = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Pricing", runnerId } })).id;
+		await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${other}`)).status === "ready", 15_000, "workspace");
+		await rooms().edit(docIds.workspace(other), runnerId, (doc) => addBlock(doc, { type: "note", x: 0, y: 0, title: "Tiers" }));
+		const library = () => alex.json<{ docs: { title: string; sheetId: string | null }[] }>(`/v1/workspaces/${other}/library`);
+		expect((await library()).docs).toMatchObject([{ title: "Main", sheetId: null }]);
+		expect((await library()).docs).toHaveLength(1);
+	}, 60_000);
+
 	test("name suggestions come from a one-shot turn of the caller's agent, cleaned up; a failed one is a 502", async () => {
 		const named = await alex.json<{ suggestions: string[] }>(`/v1/workspaces/${wsId}/docs/name-suggestions`, { json: { text: "We compare editors. @@names 1. Editors compared | “Picking an editor” | Editors compared | Editor research" } });
 		expect(named.suggestions).toEqual(["Editors compared", "Picking an editor", "Editor research"]);

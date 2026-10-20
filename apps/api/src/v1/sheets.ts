@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, compareVersions, ErrorBody, notFound, RequestError } from "@yard/shared";
-import { docIds, isKept, pageFragment, readBlocks, readDocs } from "@yard/shared/canvas";
+import { docIds, isKept, pageFragment, readBlocks, readDocs, readSettings } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { CreateSheetBody, DocNameSuggestions, DocNameSuggestionsBody, Library, MigrateDocsResult, Ok, SetSheetAccessBody, SetSheetMemberBody, Sheet, SheetList, SheetMembers, UpdateSheetBody } from "@yard/shared/contract";
 import { and, eq, inArray, ne } from "drizzle-orm";
@@ -109,6 +109,14 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		accessChanged(deps.broker, { workspaceId: sheet.workspaceId });
 	};
 
+	/** The workspace's own canvas becomes a doc on the runner (once: the runner does nothing when it has docs). */
+	const migrateWorkspaceDocs = async (workspaceId: string, runnerId: string): Promise<{ made: number }> => {
+		await requireDocsRunner(db, runnerId);
+		const result = await links.call(runnerId, "doc.migrateDocs", { workspaceId, container: null, sheet: null, tabs: [{ sheet: null, title: FIRST_TAB_TITLE }] }, { timeoutMs: 120_000 });
+		await rooms.settle(docIds.workspace(workspaceId));
+		return { made: result.made };
+	};
+
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
 		// Insight boards from before stats become canvases, once, when the runner is there to write them.
@@ -128,6 +136,10 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		const out: z.infer<typeof Library> = { docs: [], prototypes: [] };
 		// The workspace's own document, then each document of docs kept apart that this person may open; a runner that is offline gives none.
 		if (runnerId && deps.links.isOnline(runnerId)) {
+			// The workspace's document from before docs: its canvas becomes a doc, once, the first time someone who may edit it lists the docs.
+			if (canEditWorkspace(scope.role) && (await rooms.read(docIds.workspace(scope.workspace.id), runnerId, (doc) => !readSettings(doc).docsVersion && !readDocs(doc).length).catch(() => false))) {
+				await migrateWorkspaceDocs(scope.workspace.id, runnerId).catch((err) => console.error(JSON.stringify({ tag: "docs_migrate_failed", workspaceId: scope.workspace.id, error: String(err) })));
+			}
 			const places = [{ sheetId: null, docId: docIds.workspace(scope.workspace.id) }, ...rows.filter(({ sheet }) => sheet.kind === "tab").map(({ sheet }) => ({ sheetId: sheet.id, docId: docIds.sheet(scope.workspace.id, sheet.id) }))];
 			for (const place of places) {
 				const items = await deps.rooms
@@ -239,9 +251,7 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		// Opening the workspace's docs is the line: anyone who may edit it may move it to docs, which is done once for everyone.
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
-		await requireDocsRunner(db, runnerId);
-		const result = await links.call(runnerId, "doc.migrateDocs", { workspaceId: scope.workspace.id, container: null, sheet: null, tabs: [{ sheet: null, title: FIRST_TAB_TITLE }] }, { timeoutMs: 120_000 });
-		return c.json({ made: result.made }, 200);
+		return c.json(await migrateWorkspaceDocs(scope.workspace.id, runnerId), 200);
 	});
 
 	v1.openapi(nameSuggestions, async (c) => {
