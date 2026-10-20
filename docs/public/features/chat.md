@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, with your own chats
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-19
+updated: 2026-10-20
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -591,9 +591,17 @@ messages from another project run without a terminal: one arriving while
 the session lives ends it first. Rich chat messages (cards, question forms)
 show in the chat only; the terminal shows the CLI as it is.
 
+If the agent is working on a message when you choose **Open in terminal**,
+nothing is stopped: **Terminal opens after this turn** shows above the
+composer, the agent finishes and its reply reaches the chat as usual, and
+then the terminal opens on its own, carrying the same conversation on.
+Messages you send meanwhile are typed into the terminal once it is open.
+**Stop** ends the turn early (the terminal then opens at once), and
+**Don't open** takes the request back.
+
 Other people see that the agent runs in a terminal and can watch it, but cannot type in
-it. Cursor has no terminal mode, and runners older than 0.36.0 run each
-message on its own and ask to **Stop and open** when the agent is working.
+it. Cursor has no terminal mode. On runners older than 0.36.0, messages you
+send while the terminal waits for a turn run after the terminal session ends.
 
 ## Keeping a conversation
 

@@ -86,7 +86,7 @@ test("the chat's agent in a terminal: typed prompts and chat messages reach it a
 	await say(alex, chat.id, "@@sleep 3000\n@@say Slow.");
 	await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the slow turn");
 	const terminalsBefore = terminals().length;
-	expect(await alex.json(`/v1/chats/${chat.id}/terminal`, { json: { cols: 100, rows: 30 } })).toEqual({ terminalId: null, pending: true });
+	expect(await alex.json<{ terminalId: string | null; pending?: boolean }>(`/v1/chats/${chat.id}/terminal`, { json: { cols: 100, rows: 30 } })).toEqual({ terminalId: null, pending: true });
 	expect(await chatOf(alex, chat.id)).toMatchObject({ status: "running", terminalPending: true });
 	expect(terminals()).toHaveLength(terminalsBefore);
 	await until(async () => (await chatOf(alex, chat.id)).status === "terminal", 20_000, "the terminal after the turn");

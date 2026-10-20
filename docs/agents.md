@@ -234,8 +234,27 @@ the box, over the `agent.terminal` stream:
 - The CLI exiting, `DELETE /v1/chats/{id}/terminal`, or 10 minutes with
   nobody attached and no new transcript entries ends it: credentials are
   returned, the chat says so and goes `idle`, and the next turn (or the next
-  terminal) resumes the same session. Opening it while a turn runs answers
-  409 `turn_running`. A live session is reattached after an API restart.
+  terminal) resumes the same session. A live session is reattached after an
+  API restart.
+- **Opened while a headless turn runs** (or is about to), nothing is
+  stopped: the request is kept (`ChatEngine.terminalAfter`, with the owner,
+  the resolved agent and the size; checked like any open first), the answer
+  is `{ terminalId: null, pending: true }`, and the chat state and its
+  `chat.status` events carry `terminalPending` until it opens. The turn runs
+  to its end and posts its reply as any turn does; then `drain` opens the
+  session (`openAfterTurn`) before the next queued message, resuming the CLI
+  session the turn just recorded (`chat.cli_session`), so the terminal
+  carries on the same conversation and its transcript follower starts after
+  the turn's entries: nothing is posted twice. Messages sent meanwhile are
+  typed into the session once it is up. Stop on the turn ends it early and
+  the terminal opens at once; `DELETE /v1/chats/{id}/terminal` takes the
+  request back. When it cannot open (the project closed, the account signed
+  out), the chat says why and the queue runs headless. The request lives in
+  the API's memory: after an API restart it is gone and the person opens the
+  terminal again. Handing over mid-turn (interrupting the headless CLI and
+  typing "continue" into a resumed TUI) was not chosen: an interrupted
+  Claude Code or Codex turn can leave a tool call without its result, and
+  the half-written reply would be posted twice or lost.
 
 ### What the prompt contains
 
