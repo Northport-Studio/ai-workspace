@@ -110,6 +110,11 @@ describe("every registered type", () => {
 		expect(docReferenceOfItem(repoFile)).toEqual({ kind: "code", target: "api/src/a.ts::feature/x", title: "a.ts" });
 		expect(itemTypeOf("file")!.asDocNode!(repoFile)).toEqual({ node: "reference", attrs: { kind: "code", target: "api/src/a.ts::feature/x", title: "a.ts" } });
 	});
+	test("a repository row of the sidebar carries only its id: the doc names its directory, or refuses it", () => {
+		const row: DragItem = { type: "repo", id: "r1", label: "lambda-binder", source: {} };
+		expect(docReferenceOfItem(row)).toBeNull();
+		expect(docReferenceOfItem(row, (repoId) => (repoId === "r1" ? "lambda-binder" : undefined))).toEqual({ kind: "repo", target: "lambda-binder", title: "lambda-binder" });
+	});
 });
 
 describe("registries", () => {
