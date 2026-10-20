@@ -15,7 +15,7 @@
 import MarkdownIt, { type StateCore, type StateInline } from "markdown-it";
 import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
 import { stripReviewExplanations } from "@yard/shared/review";
-import { readReference } from "@yard/shared/doc";
+import { DECISION_STATE_LABEL, readDecisions, readReference, type DecisionRow, type DecisionState } from "@yard/shared/doc";
 import { githubPillHtml, type GithubPillProps } from "@yard/shared/ui/github-pill.ts";
 import { ICONS } from "@yard/shared/ui/icons.ts";
 import { escapeHtml, highlightLines, languageFor } from "#lib/code/highlight.ts";
@@ -39,9 +39,32 @@ const md = new MarkdownIt({ html: false, linkify: true, breaks: false });
 // A reply must not make the browser fetch from wherever the agent (or text it read) points: images stay as written.
 md.disable("image");
 
+/** The state tags of a Decisions block (`DecisionsBlock.svelte`), so a table of decisions reads the same here. */
+const STATE_CLASS: Record<DecisionState, string> = {
+	you: "border-line bg-surface text-fg",
+	recommended: "border-ok-text bg-transparent text-ok-text",
+	assumed: "border-transparent bg-info-bg text-info-text",
+	open: "border-warn bg-warn-bg font-semibold text-warn-text",
+	limit: "border-line bg-surface-active font-semibold text-fg",
+};
+
+/** A `decisions` fence that reads (`decisions.ts`), as a read-only table; open rows are tinted, as in a doc. */
+function decisionsHtml(rows: DecisionRow[]): string {
+	const body = rows
+		.map((row) => {
+			const tag = `<span class="inline-flex items-center whitespace-nowrap rounded-control border px-1.5 text-small ${STATE_CLASS[row.state]}" data-decision-state="${row.state}">${DECISION_STATE_LABEL[row.state]}</span>`;
+			return `<tr class="align-top${row.state === "open" ? " bg-warn-bg" : ""}" data-decision-row="${row.state}"><td class="text-fg-muted">${escapeHtml(row.key)}</td><td>${escapeHtml(row.value)}</td><td>${tag}</td><td class="text-fg-muted">${escapeHtml(row.why)}</td></tr>`;
+		})
+		.join("");
+	return `<div class="md-table" role="region" aria-label="Decisions" tabindex="0" data-decisions-block><table><thead><tr><th>Key</th><th>Value</th><th>State</th><th>Why</th></tr></thead><tbody>${body}</tbody></table></div>\n`;
+}
+
 md.renderer.rules.fence = (tokens, idx) => {
 	const token = tokens[idx]!;
 	const code = token.content.replace(/\n$/, "");
+	// A fence named `decisions` that does not read stays code, as in a doc.
+	const decisions = token.info.trim() === "decisions" ? readDecisions(code) : null;
+	if (decisions) return decisionsHtml(decisions);
 	const body = highlighted.get(cacheKey(token.info, code)) ?? escapeHtml(code);
 	// Focusable so the keyboard can scroll a long line.
 	return `<pre class="hljs-host" tabindex="0"><code>${body}</code></pre>\n`;
