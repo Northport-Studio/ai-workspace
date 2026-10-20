@@ -61,6 +61,7 @@
 			title: goal.title,
 			status: { label: status.label, tone: TONE[status.tone] },
 			autonomy: goal.autonomy,
+			iteration: goal.iteration?.index ?? null,
 			stage: stage ? { index: stage.index, count: goal.stages.length } : null,
 			criteria: { met: goal.criteria.met, total: goal.criteria.total, current: active ? Math.max(0, active.criteria.length - active.criteriaDone) : 0 },
 			decisions: goal.decisions ? { decided: goal.decisions.decided, total: goal.decisions.total } : null,

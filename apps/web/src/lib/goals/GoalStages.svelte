@@ -131,6 +131,10 @@
 								{#if stage.branch}<span>branch <span class="font-mono text-fg">{stage.branch}</span></span>{/if}
 								{#if stage.state === "paused"}<span>· paused after step {stage.pausedAtStep ?? 0}, its preview keeps running</span>{/if}
 								<span class="flex-1"></span>
+								{#if goal.readyToMerge === stage.index}
+									<span class="inline-flex items-center gap-1.5 font-medium text-warn-text" data-goal-stage-ready><Icon name="merge" size={14} />Ready to merge</span>
+									{#if canEdit}<Button variant="primary" size="sm" loading={busy === `merge:${stage.index}`} onclick={() => act(`merge:${stage.index}`, () => goals.mergeStage(goal.id, stage.index))}><Icon name="merge" size={14} />Merge</Button>{/if}
+								{/if}
 								<Button variant="secondary" size="sm" href={session.containerHref(stage.containerSlug)}><Icon name="external" size={14} />Open preview</Button>
 								{#if canEdit}<Button variant="ghost" size="sm" onclick={() => (feedbackFor = stage)}><Icon name="comment" size={14} />Feedback</Button>{/if}
 							{:else}

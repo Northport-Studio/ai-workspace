@@ -57630,7 +57630,7 @@ export interface components {
             decisions: components["schemas"]["GoalDecisions"];
             waiting: components["schemas"]["GoalWaiting"][];
             lastCheck: components["schemas"]["GoalCheck"];
-            iteration: components["schemas"]["GoalIteration"];
+            iteration: components["schemas"]["GoalIteration"] | null;
             iterations: components["schemas"]["GoalIteration"][];
             /** @enum {string|null} */
             waitingFor: "question" | "apps" | "design" | "merge" | "stage-question" | "paused" | "always-ask" | "stuck" | "met" | null;
@@ -57744,7 +57744,7 @@ export interface components {
             /** @enum {string|null} */
             outcome: "progress" | "waiting" | "no-change" | "error" | null;
             running: boolean;
-        } | null;
+        };
         CreateGoalBody: {
             statement: string;
             title?: string;

@@ -237,7 +237,7 @@ export const Goal = z
 		waiting: z.array(GoalWaiting),
 		lastCheck: GoalCheck.nullable(),
 		/** The last iteration (running or not); null before the first. */
-		iteration: GoalIteration.nullable(),
+		iteration: z.union([GoalIteration, z.null()]),
 		/** The last 20 iterations, newest first; empty in a list. */
 		iterations: z.array(GoalIteration),
 		/** What keeps it from its next iteration (see `GoalWaitingFor`). */

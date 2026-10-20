@@ -9421,7 +9421,14 @@
 						"$ref": "#/components/schemas/GoalCheck"
 					},
 					"iteration": {
-						"$ref": "#/components/schemas/GoalIteration"
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/GoalIteration"
+							},
+							{
+								"type": "null"
+							}
+						]
 					},
 					"iterations": {
 						"type": "array",
@@ -9957,10 +9964,7 @@
 				]
 			},
 			"GoalIteration": {
-				"type": [
-					"object",
-					"null"
-				],
+				"type": "object",
 				"properties": {
 					"id": {
 						"type": "string"

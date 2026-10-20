@@ -1,11 +1,12 @@
 <script lang="ts">
 	/*
 	 * A goal's Overview: the goal itself (its sentence and what goal.md holds), whether it is met (its criteria and the
-	 * last check), what waits for the person, what the agent decided on its own (each with Change), and its stages.
+	 * last check), what waits for the person, its last iterations, what the agent decided on its own (each with Change),
+	 * and its stages.
 	 */
 	import { goto } from "$app/navigation";
 	import { Button, Icon, PageCard } from "@yard/shared/ui";
-	import type { GoalDto } from "#lib/state/goals.svelte.ts";
+	import { ITERATION_OUTCOME, ITERATION_REASON, type GoalDto } from "#lib/state/goals.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -120,6 +121,25 @@
 				</ul>
 			{:else}
 				<p class="m-0 px-4 py-3 text-small text-fg-muted">Nothing waits for you right now.</p>
+			{/if}
+		</PageCard>
+
+		<PageCard title="Iterations" flush data={{ "data-goal-card": "iterations" }}>
+			{#snippet aside()}<a class={LINK} href={goalHref(base, goal.id, "activity")}>All in Activity</a>{/snippet}
+			{#if goal.iterations.length}
+				<ul class="m-0 flex list-none flex-col p-0">
+					{#each goal.iterations.slice(0, 4) as it (it.id)}
+						<li class="flex items-start gap-3 border-t border-line px-4 py-3 first:border-t-0" data-goal-iteration-row={it.index} data-goal-iteration-outcome={it.running ? "running" : it.outcome}>
+							<Icon name={it.running ? "loader" : it.outcome === "no-change" || it.outcome === "error" ? "alert" : it.outcome === "waiting" ? "clock" : "check-circle"} size={16} class={`mt-0.5 flex-none ${it.running ? "text-info-text" : it.outcome === "progress" ? "text-ok-text" : it.outcome === "waiting" ? "text-warn-text" : "text-fg-muted"}`} />
+							<span class="flex min-w-0 flex-1 flex-col">
+								<span class="text-body"><span class="font-semibold">{it.index}</span> · {it.detail ?? ITERATION_REASON[it.reason]}</span>
+								<span class="text-small text-fg-muted">{it.running ? "Running" : it.outcome ? ITERATION_OUTCOME[it.outcome] : "Ended"}{it.summary ? ` · ${it.summary}` : ""} · {relativeTime(it.startedAt)}</span>
+							</span>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="m-0 px-4 py-3 text-small text-fg-muted">The first iteration starts once the goal agent reads the goal.</p>
 			{/if}
 		</PageCard>
 
