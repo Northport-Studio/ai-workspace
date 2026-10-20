@@ -137,6 +137,8 @@ export function agentTimeText(ms: number): string {
 
 /** Iterations in a row that may change nothing before the driver stops and the goal reads as an error. */
 export const MAX_STALLS = 3;
+/** A stage's project idle this long without having finished (a stopped agent, not one about to start) is stuck. */
+export const STAGE_IDLE_MS = 5 * 60_000;
 /** On autopilot, a design round nobody commented on for this long counts as kept. */
 export const DESIGN_TIMEOUT_MS = 24 * 3_600_000;
 
@@ -224,8 +226,10 @@ export function nextStep(g: GoalSnapshot): NextStep {
 			if (g.autonomy === "ask" || g.alwaysAsk.includes("merge")) return { kind: "wait", for: "merge" };
 			return { kind: "finish-stage", index: building.index };
 		}
-		// Its agent stopped with criteria left and nothing asked: the goal's agent looks into it, once per stop.
-		if (p.agentState === "idle" && !g.chatBusy && !(g.last?.reason === "stage-stuck" && g.last.startedAt >= p.idleSince)) {
+		// Its agent stopped with criteria left and nothing asked (done with some unticked, or idle a while without
+		// finishing; a project just made is idle until its first turn): the goal's agent looks into it, once per stop.
+		const stopped = p.agentState === "idle" && (p.done ? p.criteriaLeft > 0 : g.now - p.idleSince >= STAGE_IDLE_MS);
+		if (stopped && !g.chatBusy && !(g.last?.reason === "stage-stuck" && g.last.startedAt >= p.idleSince)) {
 			if (g.questions) return { kind: "wait", for: "question" };
 			return { kind: "wake", reason: "stage-stuck", index: building.index };
 		}

@@ -3,7 +3,7 @@
  * stage), what the goal waits for, and why its agent is woken.
  */
 import { describe, expect, test } from "bun:test";
-import { DESIGN_TIMEOUT_MS, driverLine, driverMessage, GOAL_DRIVER_MARK, type GoalSnapshot, MAX_STALLS, nextStep, type StageSnapshot } from "./model.ts";
+import { DESIGN_TIMEOUT_MS, STAGE_IDLE_MS, driverLine, driverMessage, GOAL_DRIVER_MARK, type GoalSnapshot, MAX_STALLS, nextStep, type StageSnapshot } from "./model.ts";
 
 const NOW = Date.parse("2026-10-20T12:00:00Z");
 
@@ -107,9 +107,12 @@ describe("nextStep", () => {
 	});
 
 	test("a stage whose project stopped with criteria left wakes the goal's agent once per stop", () => {
-		const stuck = [stage(1, "building", project({ agentState: "idle", criteriaLeft: 2, idleSince: NOW - 60_000 }))];
+		const stuck = [stage(1, "building", project({ agentState: "idle", criteriaLeft: 2, idleSince: NOW - STAGE_IDLE_MS }))];
 		expect(nextStep(goal({ phase: "build", stages: stuck }))).toEqual({ kind: "wake", reason: "stage-stuck", index: 1 });
 		expect(nextStep(goal({ phase: "build", stages: stuck, last: { reason: "stage-stuck", startedAt: NOW - 30_000, ended: true } }))).toEqual({ kind: "idle" });
+		// Just made, before its first turn: not stuck.
+		const fresh = [stage(1, "building", project({ agentState: "idle", criteriaLeft: 0, criteriaTotal: 0, idleSince: NOW - 5_000 }))];
+		expect(nextStep(goal({ phase: "build", stages: fresh }))).toEqual({ kind: "idle" });
 		// Done by its agent but with criteria nobody ticked or accepted: stuck too, not merged.
 		const unticked = [stage(1, "building", project({ agentState: "idle", done: true, criteriaLeft: 1 }))];
 		expect(nextStep(goal({ phase: "build", stages: unticked }))).toEqual({ kind: "wake", reason: "stage-stuck", index: 1 });

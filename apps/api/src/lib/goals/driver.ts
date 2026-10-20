@@ -210,7 +210,7 @@ export class GoalDriver {
 	/** A step the driver took itself (a stage started, a checkpoint): an iteration that ends at once. */
 	private async record(row: GoalRow, reason: GoalWakeReason, detail: string): Promise<void> {
 		const iteration = await this.goals.openIterationFor(row, reason, detail);
-		await this.goals.endIteration(iteration, "progress", detail);
+		await this.goals.endIteration(iteration, "progress", null);
 		await this.deps.db.update(goal).set({ stalls: 0 }).where(eq(goal.id, row.id));
 	}
 
