@@ -225,6 +225,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("tests.compare"), project: Slug.optional(), repo: RepoSlug, cached: z.boolean().optional(), criterion: z.string().min(1).max(1000).optional(), job: z.string().uuid().optional() }),
 	// A goal's agent (`yard goal …`): the goal is the one whose chat the turn runs in, or the one `goal` names (its slug).
 	z.object({ op: z.literal("goal.show"), goal: Slug.optional() }),
+	z.object({ op: z.literal("goal.iteration"), goal: Slug.optional() }),
 	z.object({ op: z.literal("goal.phase"), goal: Slug.optional(), phase: GoalPhase }),
 	z.object({ op: z.literal("goal.plan"), goal: Slug.optional(), plan: GoalPlan }),
 	z.object({ op: z.literal("goal.section"), goal: Slug.optional(), heading: z.string().trim().min(1).max(200) }),

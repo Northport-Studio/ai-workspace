@@ -132,3 +132,151 @@ export function agentTimeText(ms: number): string {
 	const hours = ms / 3_600_000;
 	return `${hours < 10 ? Math.round(hours * 10) / 10 : Math.round(hours)} h`;
 }
+
+// ---- the goal driver's next step ----------------------------------------------------------------
+
+/** Iterations in a row that may change nothing before the driver stops and the goal reads as an error. */
+export const MAX_STALLS = 3;
+/** A stage's project idle this long without having finished (a stopped agent, not one about to start) is stuck. */
+export const STAGE_IDLE_MS = 5 * 60_000;
+/** On autopilot, a design round nobody commented on for this long counts as kept. */
+export const DESIGN_TIMEOUT_MS = 24 * 3_600_000;
+
+/** A stage as the driver sees it: its state, and its project's (agent state, criteria, the PR state of each worktree repository). */
+export interface StageSnapshot {
+	index: number;
+	state: "planned" | "building" | "paused" | "done" | "rolled-back";
+	project: {
+		agentState: "idle" | "running" | "awaiting_input" | "error" | "background";
+		/** Its agent finished the spec (the project's status is `done`). */
+		done: boolean;
+		/** Criteria of its spec left open (skipped and accepted ones not counted). */
+		criteriaLeft: number;
+		criteriaTotal: number;
+		/** One per worktree repository; null when it has no pull request yet. */
+		prs: ("open" | "closed" | "merged" | null)[];
+		/** It is in the workspace's merge queue (queued, merging). */
+		queued: boolean;
+		/** When its agent's last turn ended, or it last changed (ms). */
+		idleSince: number;
+	} | null;
+}
+
+/** What the driver decides from: the goal, its chat, goal.md's counts, its stages, and its last iteration. */
+export interface GoalSnapshot {
+	autonomy: "ask" | "autopilot";
+	phase: "goal" | "decisions" | "design" | "build" | "met";
+	state: "running" | "waiting" | "paused" | "done" | "error";
+	closed: boolean;
+	/** The kinds of what it always asks about (`merge` holds a finished stage for the person). */
+	alwaysAsk: string[];
+	hasRepo: boolean;
+	designRound: number;
+	designKept: boolean;
+	/** When the design round under review was made (ms); null when not known. */
+	designRoundAt: number | null;
+	/** goal.md's open rows; null when it cannot be read. */
+	openDecisions: number | null;
+	/** Questions in the goal's chat nobody answered. */
+	questions: number;
+	/** App changes that wait for the person. */
+	appChanges: number;
+	/** A turn of the goal's chat is running or queued. */
+	chatBusy: boolean;
+	stages: StageSnapshot[];
+	/** Criteria of the live stages, and how many are met. */
+	criteria: { met: number; total: number };
+	stalls: number;
+	last: { reason: string; startedAt: number; ended: boolean } | null;
+	now: number;
+}
+
+export type NextStep =
+	| { kind: "wait"; for: "question" | "apps" | "design" | "merge" | "stage-question" | "paused" | "always-ask" | "stuck" }
+	| { kind: "wake"; reason: "continue" | "design-timeout" | "stage-stuck" | "verify"; index?: number }
+	| { kind: "start-stage"; index: number }
+	| { kind: "finish-stage"; index: number }
+	| { kind: "checkpoint"; index: number }
+	| { kind: "met" }
+	| { kind: "idle" };
+
+const live = (stages: StageSnapshot[]) => stages.filter((s) => s.state !== "rolled-back");
+
+/**
+ * What moves a goal on now. Steps that need no turn come first (a merged stage is checkpointed, a finished one is
+ * merged or held for the person), then what the goal waits for, then a wake of its agent with the reason. The driver
+ * carries the step out; `idle` means there is nothing to do until something changes.
+ */
+export function nextStep(g: GoalSnapshot): NextStep {
+	if (g.closed || g.state === "done") return { kind: "idle" };
+	if (g.state === "paused") return { kind: "wait", for: "paused" };
+	if (g.state === "error" && g.stalls >= MAX_STALLS) return { kind: "wait", for: "stuck" };
+	if (g.phase === "met") return { kind: "met" };
+
+	const stages = live(g.stages);
+	const building = stages.find((s) => s.state === "building");
+	if (building?.project) {
+		const p = building.project;
+		const own = p.prs.length > 0 ? p.prs : [];
+		if (own.length && own.every((pr) => pr === "merged")) return { kind: "checkpoint", index: building.index };
+		if (p.agentState === "awaiting_input" || p.agentState === "error") return { kind: "wait", for: "stage-question" };
+		const finished = p.agentState === "idle" && p.done && p.criteriaLeft === 0;
+		if (finished) {
+			if (p.queued) return { kind: "idle" };
+			if (g.autonomy === "ask" || g.alwaysAsk.includes("merge")) return { kind: "wait", for: "merge" };
+			return { kind: "finish-stage", index: building.index };
+		}
+		// Its agent stopped with criteria left and nothing asked (done with some unticked, or idle a while without
+		// finishing; a project just made is idle until its first turn): the goal's agent looks into it, once per stop.
+		const stopped = p.agentState === "idle" && (p.done ? p.criteriaLeft > 0 : g.now - p.idleSince >= STAGE_IDLE_MS);
+		if (stopped && !g.chatBusy && !(g.last?.reason === "stage-stuck" && g.last.startedAt >= p.idleSince)) {
+			if (g.questions) return { kind: "wait", for: "question" };
+			return { kind: "wake", reason: "stage-stuck", index: building.index };
+		}
+	}
+
+	if (g.chatBusy) return { kind: "idle" };
+	if (g.questions) return { kind: "wait", for: "question" };
+	if (g.appChanges) return { kind: "wait", for: "apps" };
+	if (g.designRound > 0 && !g.designKept) {
+		if (g.autonomy === "autopilot" && g.designRoundAt !== null && g.now - g.designRoundAt >= DESIGN_TIMEOUT_MS) return { kind: "wake", reason: "design-timeout" };
+		return { kind: "wait", for: "design" };
+	}
+	// A stage at work (or paused by its project) is followed above; the goal's agent waits for it.
+	if (building || stages.some((s) => s.state === "paused")) return { kind: "idle" };
+
+	// The interview: the agent asks (Ask me) or decides (Autopilot) until nothing is open and a plan is written.
+	if (g.phase === "goal" || g.phase === "decisions") {
+		if (g.openDecisions === null) return { kind: "idle" };
+		if (g.openDecisions > 0 || !stages.length) return { kind: "wake", reason: "continue" };
+	}
+	// The design: its first round is drawn before any stage.
+	if (g.phase === "design" && g.designRound === 0) return { kind: "wake", reason: "continue" };
+	if (!stages.length) return { kind: "wake", reason: "continue" };
+	const next = stages.find((s) => s.state === "planned");
+	if (next) {
+		if (g.autonomy === "autopilot" && g.hasRepo && (g.designRound === 0 || g.designKept)) return { kind: "start-stage", index: next.index };
+		return { kind: "wake", reason: "continue" };
+	}
+	// Every live stage is done: one last check before the goal is met.
+	if (g.last?.reason === "verify" && !g.last.ended) return { kind: "idle" };
+	return { kind: "wake", reason: "verify" };
+}
+
+/** What a goal's state comes down to, for telling whether an iteration changed anything. */
+export function goalFingerprint(parts: { phase: string; designRound: number; designKept: boolean; decisions: { decided: number; open: number; total: number } | null; stages: { index: number; title: string; state: string; criteria: number }[]; changes: number; health: string | null; healthText: string | null; repos: number; appChanges: number }): string {
+	return JSON.stringify(parts);
+}
+
+/** Opens a message the goal driver sends its agent: the chat shows one system line for it instead of its text. */
+export const GOAL_DRIVER_MARK = "<!-- yard:goal-driver -->";
+
+/** The driver's message: the mark, the line the chat shows, then what the agent is told. */
+export function driverMessage(line: string, body: string): string {
+	return `${GOAL_DRIVER_MARK}\n${line.replace(/\s+/g, " ").trim()}\n\n${body.trim()}`;
+}
+
+/** The line a driver message shows in the chat. */
+export function driverLine(text: string): string {
+	return text.slice(GOAL_DRIVER_MARK.length).trim().split("\n")[0] ?? "";
+}

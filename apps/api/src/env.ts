@@ -19,6 +19,11 @@ const optional = z
 
 const EnvSchema = z.object({
 	NODE_ENV: z.string().default("development"),
+	/**
+	 * The goal driver, which carries every open goal on between turns: `on` or `off`. Unset: on, except under tests
+	 * (where the e2e stack turns it on and API tests drive it by hand).
+	 */
+	GOAL_DRIVER: z.enum(["on", "off"]).optional(),
 	PORT: z.coerce.number().int().default(8787),
 	PUBLIC_API_URL: z.string().default("http://localhost:8787"),
 	PUBLIC_WEB_URL: z.string().default("http://localhost:5173"),

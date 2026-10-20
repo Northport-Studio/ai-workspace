@@ -9,7 +9,9 @@
  * fills the Answer, What it found and Open questions of the investigation's
  * doc, makes a canvas for it when asked "with a canvas", and ends with one
  * `next` card; one from before gets its notes on its tab; `goal`: it fills
- * goal.md's first decisions, plans two stages and asks with a recommendation,
+ * goal.md's first decisions, plans two stages and asks with a recommendation
+ * (on autopilot it decides and asks nothing; woken by the goal driver it runs
+ * `yard goal iteration`, decides what is open and says which iteration it is),
  * adds a section when asked for one, and replans for a note about threads; in `implement`, a criterion that
  * says "(takes N s)" takes that long), and it obeys
  * explicit directives anywhere in the prompt, one per line:
@@ -924,7 +926,9 @@ if (mode === "implement") {
 // goal.md and records it; a note about threads changes the plan; anything else is noted.
 if (mode === "goal") {
 	const file = prompt.match(/goal\.md is the doc “[^”]*”, the file `([^`]+\.md)`/)?.[1];
-	const first = /^This is the goal's first turn\./m.test(prompt);
+	const first = /^(?:This is iteration \d+ of the goal\. )?This is the goal's first turn\./m.test(prompt);
+	const autopilot = prompt.includes("Autonomy: **Autopilot**");
+	const woken = /^This is iteration \d+ of the goal\. Yard's goal driver woke you/m.test(prompt);
 	const planFile = `goals/${prompt.match(/This chat is the agent of the goal “[^”]*” \(`([a-z0-9-]+)`\)/)?.[1] ?? "goal"}/plan.json`;
 	const asked = (latest ?? "").trim();
 	for (let i = 0; i < 40 && file && !existsSync(file); i++) await Bun.sleep(250);
@@ -939,6 +943,43 @@ if (mode === "goal") {
 			{ title: "Text chat", criteria: ["Message list with infinite scroll (takes 6 s)", ...(threads ? ["Threads beside a channel"] : []), "Mentions and unread counts (takes 6 s)"] },
 		],
 	});
+	// On autopilot the first turn decides what the sentence leaves open and goes on: no question.
+	if (first && autopilot) {
+		rows("Scale", "Users, year one | Under 1,000, 50 at once | you |\nMessages | About 20,000 a day | assumed | From 40 active people\nGrow to | 100k users without a rewrite | assumed | Plan for it, build for 40 people now");
+		rows("Limits", "Kubernetes | No, not below 10k concurrent | limit | Cost limit");
+		if (file) await write(file, text);
+		await write(planFile, JSON.stringify(stages(false), null, 2));
+		await viaYard("plan", planFile);
+		const reply = "I decided what the sentence leaves open (written as assumed in goal.md) and planned two stages.";
+		await say(reply);
+		await finish(reply);
+	}
+	// Woken by Yard's goal driver: it says which iteration this is and takes a step. On Ask me it asks the next open row;
+	// on autopilot it decides what is open, and records the workspace's repository when the goal has none.
+	if (woken) {
+		let iteration = "";
+		await useTool("Bash", { command: "yard goal iteration" }, async () => (iteration = yardCli ? `${(await yard("goal", "iteration")).out}`.trim() : "yard is not here"));
+		const line = iteration.split("\n")[0] ?? "";
+		const openRow = text.match(/^([^|\n]+)\|[^|\n]*\| open \|[^\n]*$/m)?.[1]?.trim();
+		if (!autopilot && openRow) {
+			const question = [{ id: `open-${openRow.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, question: `What should “${openRow}” be?`, type: "choice", options: ["Keep it small", "Plan for growth"], recommended: "Keep it small", why: "It is the next open row of goal.md." }];
+			const reply = `${line}\n\n\`\`\`json chat-questions\n${JSON.stringify(question, null, 2)}\n\`\`\``;
+			await say(reply);
+			await finish(reply);
+		}
+		if (autopilot && file && openRow) {
+			text = text.replace(/^([^|\n]+\|[^|\n]*)\| open \|[^\n]*$/gm, "$1| assumed | Decided on autopilot");
+			await write(file, text);
+		}
+		if (autopilot && /Ask which repository/.test(asked)) {
+			const reposDir = ["repos", "../../repos"].find((d) => existsSync(d));
+			const repo = reposDir ? readdirSync(reposDir).filter((d) => !d.startsWith(".")).sort()[0] : undefined;
+			if (repo) await viaYard("repo", repo);
+		}
+		const reply = `Carried the goal on. ${line}`.trim();
+		await say(reply);
+		await finish(reply);
+	}
 	if (first) {
 		rows("Scale", "Users, year one | Under 1,000, 50 at once | you |\nMessages | About 20,000 a day | assumed | From 40 active people\nGrow to | 100k users without a rewrite | open | Asked in the chat");
 		rows("Limits", "Kubernetes | No, not below 10k concurrent | limit | Cost limit");

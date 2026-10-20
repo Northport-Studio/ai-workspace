@@ -171,6 +171,8 @@ export class Containers {
 	/** `<runnerId>:<workspaceId>` pairs already reported as missing on their runner. */
 	private readonly missingOnRunner = new Set<string>();
 	private prSweep: ReturnType<typeof setInterval> | null = null;
+	/** A pull request of a project changed state (opened, merged, closed): the goal driver checkpoints a stage on it. */
+	readonly prChanged: ((row: ContainerRow) => void)[] = [];
 	/** Container documents edited a moment ago, waiting for the edits to pause (`startOnSpecEdit`). */
 	private readonly specEdits = new Map<string, ReturnType<typeof setTimeout>>();
 	/** spec.md of a container document as it was when Yard itself added to its canvas (`yard project note|message`): that edit starts nothing. */
@@ -1996,6 +1998,7 @@ export class Containers {
 		});
 		if (!found) return;
 		const before = found.old;
+		if (before.prState !== pr.state || before.prNumber !== pr.number) for (const hook of this.prChanged) hook(row);
 		const base = link.base.replace(/^origin\//, "");
 		const event = (kind: ChatGitEvent["kind"]): ChatGitEvent => ({ kind, repo: r.slug, branch: link.branch, base, number: pr.number, url: pr.url || undefined, by: by.name, onGitHub: by.onGitHub });
 		const samePr = before.prNumber === pr.number;

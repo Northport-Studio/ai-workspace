@@ -10,9 +10,11 @@
 	/** What the block shows of a goal. */
 	export interface GoalBlockData {
 		title: string;
-		/** "Needs you", "Working", "Paused", "Goal met". */
+		/** What it waits for ("Needs your answer", "Stage 2 is ready to merge"), else "Iteration 7", "Paused", "Goal met". */
 		status: { label: string; tone: StatusTone };
 		autonomy: "ask" | "autopilot";
+		/** The iteration it is at; null before the first. */
+		iteration?: number | null;
 		/** The stage it is at, 1-based, of how many; null before the plan has stages. */
 		stage: { index: number; count: number } | null;
 		/** Criteria met of all; `current`: those of the stage being built that are still open (the blue part of the bar). */
@@ -70,7 +72,7 @@
 		const end = text.search(/[?.!](\s|$)/);
 		return end < 0 || end === text.length - 1 ? { lead: text, rest: "" } : { lead: text.slice(0, end + 1), rest: text.slice(end + 1).trim() };
 	});
-	const meta = $derived(goal ? [goal.autonomy === "autopilot" ? "Autopilot" : "Ask me", goal.stage ? `stage ${goal.stage.index} of ${goal.stage.count}` : null].filter(Boolean).join(" · ") : "");
+	const meta = $derived(goal ? [goal.autonomy === "autopilot" ? "Autopilot" : "Ask me", goal.iteration ? `iteration ${goal.iteration}` : null, goal.stage ? `stage ${goal.stage.index} of ${goal.stage.count}` : null].filter(Boolean).join(" · ") : "");
 	const counts = $derived(goal ? [`${goal.criteria.met} of ${goal.criteria.total} criteria met`, goal.decisions ? `${goal.decisions.decided} of ${goal.decisions.total} decisions` : null].filter(Boolean).join(" · ") : "");
 </script>
 

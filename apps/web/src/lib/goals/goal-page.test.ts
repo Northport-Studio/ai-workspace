@@ -1,7 +1,8 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { GoalDto } from "#lib/state/goals.svelte.ts";
-import { goalState, goalStep, nextBar, tabCounts } from "./goal-page.ts";
+import { goalStatus, waitingWords } from "#lib/state/goals.svelte.ts";
+import { goalState, goalStep, iterationLabel, nextBar, tabCounts } from "./goal-page.ts";
 
 /** A goal as the API gives it, in the decisions phase with nothing waiting. */
 function goal(over: Partial<GoalDto> = {}): GoalDto {
@@ -40,12 +41,47 @@ function goal(over: Partial<GoalDto> = {}): GoalDto {
 		decisions: { total: 58, decided: 41, open: 3, limits: 6, readiness: 41 / 52, confidence: "Good", sections: [], assumed: [], openRows: [], limitRows: [] },
 		waiting: [],
 		lastCheck: null,
+		iteration: null,
+		iterations: [],
+		waitingFor: null,
+		stalls: 0,
+		readyToMerge: null,
 		...over,
 	} as GoalDto;
 }
 
 const stage = (index: number, state: GoalDto["stages"][number]["state"], over: Partial<GoalDto["stages"][number]> = {}) =>
 	({ id: `gst_${index}`, index, title: `Stage ${index}`, state, criteria: [{ text: "a" }, { text: "b" }], criteriaDone: 0, containerId: null, containerSlug: null, containerTitle: null, branch: null, tag: null, commit: null, doneAt: null, pausedAtStep: null, stepsDone: null, stepsTotal: null, currentStep: null, ...over }) as GoalDto["stages"][number];
+
+const iteration = (index: number, over: Partial<NonNullable<GoalDto["iteration"]>> = {}) => ({ id: `git_${index}`, index, reason: "continue", detail: null, phase: "build", summary: null, startedAt: "2026-10-19T10:00:00Z", endedAt: null, outcome: null, running: true, ...over }) as NonNullable<GoalDto["iteration"]>;
+
+describe("a goal's iterations and what it waits for", () => {
+	test("a stage ready to merge: Merge, and Open the project", () => {
+		const g = goal({ phase: "build", readyToMerge: 2, waitingFor: "merge", stages: [stage(1, "done"), stage(2, "building", { containerId: "ctr_2", containerSlug: "stage-2" })] });
+		expect(nextBar(g)).toMatchObject({ tone: "warn", label: "Stage 2 is ready to merge", actions: [{ id: "open-project" }, { id: "merge", primary: true }] });
+		expect(waitingWords(g)).toBe("Stage 2 is ready to merge");
+		expect(goalStatus(g)).toEqual({ label: "Stage 2 is ready to merge", tone: "warning" });
+	});
+	test("a stage's agent asking something: Open the project", () => {
+		const g = goal({ phase: "build", waitingFor: "stage-question", stages: [stage(1, "building", { containerId: "ctr_1", containerSlug: "stage-1" })] });
+		expect(nextBar(g)).toMatchObject({ label: "Stage 1's agent asks something", actions: [{ id: "open-project", primary: true }] });
+		expect(goalStatus(g).label).toBe("Stage 1's agent asks something");
+	});
+	test("stuck after three iterations that changed nothing: Try again", () => {
+		const g = goal({ state: "error", stalls: 3, waitingFor: "stuck" });
+		expect(nextBar(g)).toMatchObject({ label: "Stuck after 3 tries", actions: [{ id: "retry", label: "Try again", primary: true }] });
+		expect(goalStatus(g)).toEqual({ label: "Stuck after 3 tries", tone: "danger" });
+	});
+	test("met: the next bar says so", () => {
+		expect(nextBar(goal({ phase: "met", state: "done", waitingFor: "met" }))).toMatchObject({ tone: "ok", label: "Goal met", actions: [] });
+	});
+	test("at work: the head line, the sidebar and the block name the iteration", () => {
+		const g = goal({ phase: "build", decisions: null, iteration: iteration(7), stages: [stage(1, "building")] });
+		expect(iterationLabel(g)).toBe("Iteration 7");
+		expect(goalStatus(g)).toEqual({ label: "Iteration 7", tone: "info" });
+		expect(iterationLabel(goal())).toBeNull();
+	});
+});
 
 describe("a goal's next bar", () => {
 	test("open decisions: Decide all for me", () => {

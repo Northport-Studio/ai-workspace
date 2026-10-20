@@ -55,7 +55,8 @@ export function goalState(goal: GoalDto): { label: string; tone: StatusTone; ico
 /** The chat column's pill: what the goal's agent waits for, or that it works. */
 export function chatPill(goal: GoalDto): { label: string; tone: "warn" | "info" | "neutral" | "danger" } {
 	if (goal.state === "paused") return { label: "Paused", tone: "neutral" };
-	if (goal.state === "error") return { label: "Stopped", tone: "danger" };
+	if (goal.state === "error") return { label: goal.waitingFor === "stuck" ? `Stuck after ${goal.stalls} tries` : "Stopped", tone: "danger" };
+	if (goal.readyToMerge !== null) return { label: "Ready to merge", tone: "warn" };
 	const first = goal.waiting[0];
 	if (first?.kind === "question") return { label: "Needs your answer", tone: "warn" };
 	if (first?.kind === "apps" || first?.kind === "secret") return { label: "Needs your OK", tone: "warn" };
@@ -63,10 +64,13 @@ export function chatPill(goal: GoalDto): { label: string; tone: "warn" | "info" 
 	return { label: "Working", tone: "info" };
 }
 
-export type NextAction = "decide-all" | "open-screens" | "keep-design" | "review-apps" | "resume" | "run-stage";
+export type NextAction = "decide-all" | "open-screens" | "keep-design" | "review-apps" | "resume" | "run-stage" | "merge" | "open-project" | "retry";
+
+/** "Iteration 7": the head line's count of the steps the goal was taken on; null before the first. */
+export const iterationLabel = (goal: Pick<GoalDto, "iteration">): string | null => (goal.iteration ? `Iteration ${goal.iteration.index}` : null);
 
 /** The next bar: what moves the goal on now, in one line, and the buttons for it. Null when nothing needs saying. */
-export function nextBar(goal: GoalDto, now = Date.now()): { tone: "warn" | "info" | "neutral"; label: string; text: string; actions: { id: NextAction; label: string; primary?: boolean }[]; aside?: string } | null {
+export function nextBar(goal: GoalDto, now = Date.now()): { tone: "warn" | "info" | "neutral" | "ok"; label: string; text: string; actions: { id: NextAction; label: string; primary?: boolean }[]; aside?: string } | null {
 	const running = runningStage(goal);
 	if (goal.state === "paused") {
 		const since = goal.pausedAt ? new Date(goal.pausedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
@@ -74,6 +78,22 @@ export function nextBar(goal: GoalDto, now = Date.now()): { tone: "warn" | "info
 		const where = running ? `, after stage ${running.index}${running.pausedAtStep !== null ? ` step ${running.pausedAtStep}` : ""}` : "";
 		return { tone: "neutral", label: "Paused", text: `${since ? `Since ${since}` : "Paused"}${by}${where}. Its apps keep running; nothing is lost.`, actions: [{ id: "resume", label: "Resume", primary: true }] };
 	}
+	if (goal.phase === "met" || goal.state === "done") return { tone: "ok", label: "Goal met", text: "Every stage is done and its criteria are checked.", actions: [] };
+	if (goal.waitingFor === "stuck")
+		return { tone: "warn", label: `Stuck after ${goal.stalls} tries`, text: `The last ${goal.stalls} iterations changed nothing in goal.md, the plan or the stages. Write in the chat what should happen next, or try again.`, actions: [{ id: "retry", label: "Try again", primary: true }] };
+	if (goal.state === "error") return { tone: "warn", label: "Stopped", text: "The goal agent's last turn failed. Its chat says why.", actions: [{ id: "retry", label: "Try again", primary: true }] };
+	if (goal.readyToMerge !== null)
+		return {
+			tone: "warn",
+			label: `Stage ${goal.readyToMerge} is ready to merge`,
+			text: "Its project is done with every criterion ticked. Merge queues it: the merge queue pushes, opens its pull requests and merges them.",
+			actions: [
+				{ id: "open-project", label: "Open the project" },
+				{ id: "merge", label: "Merge", primary: true },
+			],
+		};
+	if (goal.waitingFor === "stage-question" && running)
+		return { tone: "warn", label: `Stage ${running.index}'s agent asks something`, text: "Its project waits for an answer, or stopped with an error.", actions: [{ id: "open-project", label: "Open the project", primary: true }] };
 	if (goal.appChanges > 0)
 		return { tone: "warn", label: `${goal.appChanges} app change${goal.appChanges === 1 ? "" : "s"} to approve`, text: running ? `Stage ${running.index} waits until they are applied.` : "The goal's agent proposed them for its apps.", actions: [{ id: "review-apps", label: "Review" }] };
 	if (goal.phase === "design" && goal.designRound > 0 && !goal.designKeptAt)

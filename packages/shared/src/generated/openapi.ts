@@ -22068,6 +22068,191 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/goals/{id}/stages/{stage}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge a stage whose project is done: it is queued in the workspace's merge queue, which pushes, opens its pull requests and merges them; the goal checkpoints it once merged */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    stage: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Goal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goals/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Try again: a goal stopped after iterations that changed nothing (or a failed turn) carries on, its stalls counted afresh */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Goal"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/goals/{id}/decide-all": {
         parameters: {
             query?: never;
@@ -57445,10 +57630,16 @@ export interface components {
             decisions: components["schemas"]["GoalDecisions"];
             waiting: components["schemas"]["GoalWaiting"][];
             lastCheck: components["schemas"]["GoalCheck"];
+            iteration: components["schemas"]["GoalIteration"] | null;
+            iterations: components["schemas"]["GoalIteration"][];
+            /** @enum {string|null} */
+            waitingFor: "question" | "apps" | "design" | "merge" | "stage-question" | "paused" | "always-ask" | "stuck" | "met" | null;
+            stalls: number;
+            readyToMerge: number | null;
         };
         GoalAlwaysAsk: {
             /** @enum {string} */
-            kind: "apps" | "secrets" | "delete-data" | "spend" | "custom";
+            kind: "apps" | "secrets" | "delete-data" | "spend" | "merge" | "custom";
             label: string;
             amount?: number;
         };
@@ -57527,7 +57718,7 @@ export interface components {
         };
         GoalWaiting: {
             /** @enum {string} */
-            kind: "question" | "secret" | "apps" | "design" | "stage";
+            kind: "question" | "secret" | "apps" | "design" | "stage" | "merge";
             title: string;
             detail: string;
             app?: string;
@@ -57539,6 +57730,21 @@ export interface components {
             ok: boolean;
             at: string;
         } | null;
+        GoalIteration: {
+            id: string;
+            index: number;
+            /** @enum {string} */
+            reason: "first" | "continue" | "answered" | "note" | "design-kept" | "design-timeout" | "stage-start" | "stage-finished" | "stage-merged" | "stage-stuck" | "apps-applied" | "resumed" | "verify" | "retry";
+            detail: string | null;
+            /** @enum {string} */
+            phase: "goal" | "decisions" | "design" | "build" | "met";
+            summary: string | null;
+            startedAt: string;
+            endedAt: string | null;
+            /** @enum {string|null} */
+            outcome: "progress" | "waiting" | "no-change" | "error" | null;
+            running: boolean;
+        };
         CreateGoalBody: {
             statement: string;
             title?: string;

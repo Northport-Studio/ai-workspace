@@ -1,4 +1,4 @@
-import type { GoalAlwaysAsk, GoalCriterion, GoalDiffLine, GoalPlan } from "@yard/shared/contract";
+import { GOAL_WAKE_REASONS, type GoalAlwaysAsk, type GoalCriterion, type GoalDiffLine, type GoalPlan } from "@yard/shared/contract";
 import { index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { container } from "./agent.ts";
@@ -38,6 +38,10 @@ export const goal = pgTable(
 		healthAt: ts("health_at"),
 		designRound: integer("design_round").notNull().default(0),
 		designKeptAt: ts("design_kept_at"),
+		/** When the design round under review was made: on autopilot, a round nobody commented on for a day counts as kept. */
+		designRoundAt: ts("design_round_at"),
+		/** Iterations in a row that changed nothing: at `MAX_STALLS` the driver stops and the goal reads as an error. */
+		stalls: integer("stalls").notNull().default(0),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		closedAt: ts("closed_at"),
 		createdAt: createdAt(),
@@ -91,4 +95,33 @@ export const goalChange = pgTable(
 		createdAt: createdAt(),
 	},
 	(t) => [index("goal_change_goal_idx").on(t.goalId)],
+);
+
+/**
+ * An iteration of a goal: one step the goal driver took it on, from what woke it (`reason`) to how its turn ended. A
+ * wake of the goal's agent is a turn (`turnId`); a stage the driver started, finished or checkpointed itself has none.
+ */
+export const goalIteration = pgTable(
+	"goal_iteration",
+	{
+		id: id("git"),
+		goalId: text("goal_id")
+			.notNull()
+			.references(() => goal.id, { onDelete: "cascade" }),
+		/** 1-based, per goal. */
+		index: integer("index").notNull(),
+		reason: text("reason", { enum: GOAL_WAKE_REASONS }).notNull(),
+		/** What changed, in a sentence ("Stage 1 was merged and tagged stage-1"). */
+		detail: text("detail"),
+		phase: text("phase", { enum: ["goal", "decisions", "design", "build", "met"] }).notNull(),
+		turnId: text("turn_id"),
+		/** The goal as it stood when the iteration started (`goalFingerprint`): its end compares to it for `no-change`. */
+		fingerprint: text("fingerprint"),
+		/** What the turn did, from its agent message. */
+		summary: text("summary"),
+		startedAt: ts("started_at").notNull().defaultNow(),
+		endedAt: ts("ended_at"),
+		outcome: text("outcome", { enum: ["progress", "waiting", "no-change", "error"] }),
+	},
+	(t) => [index("goal_iteration_goal_idx").on(t.goalId, t.index), index("goal_iteration_turn_idx").on(t.turnId)],
 );

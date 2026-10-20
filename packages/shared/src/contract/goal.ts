@@ -26,7 +26,7 @@ export type GoalHealth = z.infer<typeof GoalHealth>;
 /** What the agent always asks about, also on autopilot. `amount`: the monthly spend for `spend`. */
 export const GoalAlwaysAsk = z
 	.object({
-		kind: z.enum(["apps", "secrets", "delete-data", "spend", "custom"]),
+		kind: z.enum(["apps", "secrets", "delete-data", "spend", "merge", "custom"]),
 		label: z.string().trim().min(1).max(80),
 		amount: z.number().int().positive().max(1_000_000).optional(),
 	})
@@ -40,6 +40,47 @@ export const DEFAULT_ALWAYS_ASK: GoalAlwaysAsk[] = [
 	{ kind: "delete-data", label: "Deleting data" },
 	{ kind: "spend", label: "Over €100 a month", amount: 100 },
 ];
+
+/** Offered under "Always asks", not on by default: with it, a finished stage waits for the person's Merge, also on autopilot. */
+export const MERGE_ALWAYS_ASK: GoalAlwaysAsk = { kind: "merge", label: "Merging a stage into the base branch" };
+
+/**
+ * Why an iteration of a goal started: its first turn, the driver carrying it on (`continue`), the person answering or
+ * writing a note, the design kept (or, on autopilot, a day without comments), a stage started, finished, merged or
+ * stuck, app changes settled, a resume, the last check before the goal is met (`verify`), or Try again (`retry`).
+ */
+export const GOAL_WAKE_REASONS = ["first", "continue", "answered", "note", "design-kept", "design-timeout", "stage-start", "stage-finished", "stage-merged", "stage-stuck", "apps-applied", "resumed", "verify", "retry"] as const;
+export const GoalWakeReason = z.enum(GOAL_WAKE_REASONS);
+export type GoalWakeReason = z.infer<typeof GoalWakeReason>;
+
+/** How an iteration ended: it moved the goal on, it waits for the person, it changed nothing, or its turn failed. */
+export const GoalIterationOutcome = z.enum(["progress", "waiting", "no-change", "error"]);
+export type GoalIterationOutcome = z.infer<typeof GoalIterationOutcome>;
+
+/** One step the goal was taken on: what woke it, what the turn did, and how it ended. `running`: not ended yet. */
+export const GoalIteration = z
+	.object({
+		id: z.string(),
+		index: z.number().int(),
+		reason: GoalWakeReason,
+		detail: z.string().nullable(),
+		phase: GoalPhase,
+		summary: z.string().nullable(),
+		startedAt: z.string(),
+		endedAt: z.string().nullable(),
+		outcome: GoalIterationOutcome.nullable(),
+		running: z.boolean(),
+	})
+	.meta({ id: "GoalIteration" });
+export type GoalIteration = z.infer<typeof GoalIteration>;
+
+/**
+ * What keeps the goal from its next iteration: a question, app changes, a design to review, a stage to merge, a stage
+ * project's question, a pause, the spend always-asked about, three iterations that changed nothing (`stuck`), or
+ * nothing left (`met`). Null: it is working, or about to.
+ */
+export const GoalWaitingFor = z.enum(["question", "apps", "design", "merge", "stage-question", "paused", "always-ask", "stuck", "met"]);
+export type GoalWaitingFor = z.infer<typeof GoalWaitingFor>;
 
 export const GoalStageState = z.enum(["planned", "building", "paused", "done", "rolled-back"]);
 export type GoalStageState = z.infer<typeof GoalStageState>;
@@ -134,7 +175,7 @@ export type GoalDecisions = z.infer<typeof GoalDecisions>;
 /** Something the goal waits for the person on. */
 export const GoalWaiting = z
 	.object({
-		kind: z.enum(["question", "secret", "apps", "design", "stage"]),
+		kind: z.enum(["question", "secret", "apps", "design", "stage", "merge"]),
 		title: z.string(),
 		detail: z.string(),
 		/** For `secret`: the app (`<repo>/<name>`) and the variable. */
@@ -195,6 +236,16 @@ export const Goal = z
 		decisions: GoalDecisions.nullable(),
 		waiting: z.array(GoalWaiting),
 		lastCheck: GoalCheck.nullable(),
+		/** The last iteration (running or not); null before the first. */
+		iteration: z.union([GoalIteration, z.null()]),
+		/** The last 20 iterations, newest first; empty in a list. */
+		iterations: z.array(GoalIteration),
+		/** What keeps it from its next iteration (see `GoalWaitingFor`). */
+		waitingFor: GoalWaitingFor.nullable(),
+		/** Iterations in a row that changed nothing. */
+		stalls: z.number().int(),
+		/** The stage whose project is done and waits for Merge; null when none. */
+		readyToMerge: z.number().int().nullable(),
 	})
 	.meta({ id: "Goal" });
 export type Goal = z.infer<typeof Goal>;

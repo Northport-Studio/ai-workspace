@@ -1,23 +1,26 @@
 import { RequestError } from "@yard/shared";
 import { addBlock, addDoc, DEFAULT_WIDTH, docSlugs, getDoc, heightOf, pageFragment, placeNew, readBlocks, readDocs, readSettings, type Block } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, keepLimits, type LimitRow } from "@yard/shared/doc";
-import type { CreateGoalBody, Goal, GoalChange, GoalPlan, GoalStage, GoalWaiting, UpdateGoalBody } from "@yard/shared/contract";
+import type { CreateGoalBody, Goal, GoalChange, GoalIteration, GoalPlan, GoalStage, GoalWaiting, GoalWaitingFor, UpdateGoalBody } from "@yard/shared/contract";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
-import { agentUsage, chat, chatMessage, container, containerCheck, containerRepo, goal, goalChange, goalStage, repo, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { agentUsage, chat, chatMessage, container, containerCheck, containerRepo, goal, goalChange, goalIteration, goalStage, mergeQueueItem, repo, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { boardDocPlace } from "../canvases.ts";
+import { ACTIVE as QUEUE_ACTIVE } from "../merge-queue.ts";
 import type { ChatEngine, ChatRow, TurnEnd } from "../chat/engine.ts";
 import type { PromptGoal } from "../chat/prompt.ts";
 import { ensureBoards } from "../sheets.ts";
 import type { WorkspaceRow } from "../workspace-scope.ts";
+import { GoalDriver } from "./driver.ts";
 import { autopilotApps } from "./goal-apps.ts";
 import { Stages } from "./stages.ts";
-import { countDecisions, goalPage, goalSlug, goalTitle, normalizePlan, planDiff, removeSection } from "./model.ts";
+import { countDecisions, goalFingerprint, type GoalSnapshot, goalPage, MAX_STALLS, goalSlug, goalTitle, type NextStep, nextStep, normalizePlan, planDiff, removeSection } from "./model.ts";
 
 export type GoalRow = typeof goal.$inferSelect;
 type StageRow = typeof goalStage.$inferSelect;
 type ChangeRow = typeof goalChange.$inferSelect;
+type IterationRow = typeof goalIteration.$inferSelect;
 type UserRef = { id: string; name: string; email: string };
 
 /** How long a new goal waits for the runner to write goal.md's file before its first message is sent. */
@@ -35,6 +38,8 @@ export const isGoalChat = (row: Pick<ChatRow, "blockId" | "containerId">): boole
  */
 export class Goals {
 	readonly stages: Stages;
+	/** What carries every open goal on between turns. */
+	readonly driver: GoalDriver;
 	/** goal.md's Limits as each goal chat's running turn found them (by chat id): what the turn may not change. */
 	readonly #limitsAtStart = new Map<string, LimitRow[]>();
 
@@ -43,19 +48,24 @@ export class Goals {
 		private readonly chats: ChatEngine,
 	) {
 		this.stages = new Stages(deps, this);
+		this.driver = new GoalDriver(deps, this);
 	}
 
 	install(): void {
 		this.stages.install();
+		this.driver.install();
 		// Autopilot saves the turn's app changes first, so the goal's state below sees what still waits.
 		this.chats.turnEnded.push((end) => autopilotApps(this.deps, this, end));
 		this.chats.turnEnded.push((end) => this.onTurnEnd(end));
 		this.chats.statusChanged.push(async (row, status) => {
 			if (!isGoalChat(row) || status !== "running") return;
+			const [before] = await this.deps.db.select().from(goal).where(eq(goal.id, row.blockId!));
 			await this.deps.db
 				.update(goal)
 				.set({ state: "running" })
 				.where(and(eq(goal.id, row.blockId!), inArray(goal.state, ["waiting", "error"])));
+			// A turn the driver did not start (the person answered, or wrote a note): an iteration of its own.
+			if (before && !before.closedAt && !(await this.openIteration(before.id))) await this.openIterationFor(before, before.state === "waiting" ? "answered" : "note", null);
 			this.changedById(row.blockId!);
 		});
 	}
@@ -201,7 +211,6 @@ export class Goals {
 	/** The goal as the page and the canvas block show it. `full`: also read goal.md (for one goal, not a list). */
 	async describe(row: GoalRow, full = true): Promise<Goal> {
 		const { db } = this.deps;
-		if (full) await this.stages.sync(row).catch((err) => console.error(JSON.stringify({ tag: "goal_stage_sync_failed", goalId: row.id, error: String(err) })));
 		const people = await this.names([row.createdBy, row.pausedBy]);
 		const repoRows = row.repos.length ? await db.select({ id: repo.id, slug: repo.slug }).from(repo).where(inArray(repo.id, row.repos.map((r) => r.repoId))) : [];
 		const stages = await this.stagesOf(row.id);
@@ -214,10 +223,14 @@ export class Goals {
 		const questions = row.chatId ? await this.chats.openQuestions(row.chatId) : [];
 		const apps = await this.pendingApps(row);
 		const decisions = full ? await this.readDoc(row).then((page) => (page === null ? null : countDecisions(page))) : null;
+		const iterations = await this.iterationsOf(row.id, full ? 20 : 1);
+		const step = nextStep(await this.snapshot(row, { questions: questions.length, appChanges: apps.length, decisions, last: iterations[0] ?? null }));
 		const waiting: GoalWaiting[] = [];
 		for (const q of questions) waiting.push({ kind: "question", title: q.question, detail: "The goal agent waits for your answer" });
 		if (apps.length) waiting.push({ kind: "apps", title: `${apps.length} app change${apps.length === 1 ? "" : "s"} to approve`, detail: "Apps · waits for your OK" });
 		if (row.phase === "design" && row.designRound > 0 && !row.designKeptAt) waiting.push({ kind: "design", title: "Review the design", detail: `Design · round ${row.designRound} is ready to comment on` });
+		const readyToMerge = step.kind === "wait" && step.for === "merge" ? (stages.find((s) => s.state === "building")?.index ?? null) : null;
+		if (readyToMerge !== null) waiting.push({ kind: "merge", title: `Stage ${readyToMerge} is ready to merge`, detail: "Stages · its project is done; Merge queues it" });
 		const building = stages.find((s) => s.state === "building" || s.state === "paused");
 		const lastStage = building ?? [...stages].reverse().find((s) => s.containerId);
 		const [check] = lastStage?.containerId ? await db.select().from(containerCheck).where(eq(containerCheck.containerId, lastStage.containerId)).orderBy(desc(containerCheck.createdAt)).limit(1) : [];
@@ -258,6 +271,124 @@ export class Goals {
 			decisions,
 			waiting,
 			lastCheck: check ? { branch: lastStage?.branch ?? null, command: check.command, ok: check.ok, at: check.createdAt.toISOString() } : null,
+			iteration: iterations[0] ? this.iterationDto(iterations[0]) : null,
+			iterations: full ? iterations.map((i) => this.iterationDto(i)) : [],
+			waitingFor: waitingFor(row, step),
+			stalls: row.stalls,
+			readyToMerge,
+		};
+	}
+
+	// ---- iterations and the driver's view ---------------------------------------------------------
+
+	private iterationDto(row: IterationRow): GoalIteration {
+		return { id: row.id, index: row.index, reason: row.reason, detail: row.detail, phase: row.phase, summary: row.summary, startedAt: row.startedAt.toISOString(), endedAt: row.endedAt?.toISOString() ?? null, outcome: row.outcome, running: !row.endedAt };
+	}
+
+	/** The goal's last iterations, newest first. */
+	async iterationsOf(goalId: string, limit: number): Promise<IterationRow[]> {
+		return this.deps.db.select().from(goalIteration).where(eq(goalIteration.goalId, goalId)).orderBy(desc(goalIteration.index)).limit(limit);
+	}
+
+	/** The iteration not ended yet, if any. */
+	async openIteration(goalId: string): Promise<IterationRow | null> {
+		const [row] = await this.deps.db.select().from(goalIteration).where(and(eq(goalIteration.goalId, goalId), isNull(goalIteration.endedAt))).orderBy(desc(goalIteration.index)).limit(1);
+		return row ?? null;
+	}
+
+	/**
+	 * Opens an iteration: its number, why it started, and the goal as it stands (to tell at its end whether it changed
+	 * anything). An iteration still open is ended first, as superseded by this one.
+	 */
+	async openIterationFor(row: GoalRow, reason: GoalIteration["reason"], detail: string | null, turnId: string | null = null): Promise<IterationRow> {
+		const { db } = this.deps;
+		const open = await this.openIteration(row.id);
+		if (open) await db.update(goalIteration).set({ endedAt: new Date(), outcome: open.outcome ?? "progress" }).where(eq(goalIteration.id, open.id));
+		const [last] = await this.iterationsOf(row.id, 1);
+		const [made] = await db
+			.insert(goalIteration)
+			.values({ goalId: row.id, index: (last?.index ?? 0) + 1, reason, detail: detail?.slice(0, 300) ?? null, phase: row.phase, turnId, fingerprint: await this.fingerprint(row) })
+			.returning();
+		this.changed(row.workspaceId, row.id);
+		return made!;
+	}
+
+	/** Ends an iteration: what its turn did, and how it ended. */
+	async endIteration(iteration: IterationRow, outcome: NonNullable<IterationRow["outcome"]>, summary: string | null): Promise<void> {
+		await this.deps.db.update(goalIteration).set({ endedAt: new Date(), outcome, summary: summary?.slice(0, 300) ?? null }).where(eq(goalIteration.id, iteration.id));
+	}
+
+	/** The goal as it stands, in one string: an iteration that ends where it started changed nothing. */
+	async fingerprint(row: GoalRow): Promise<string> {
+		const [fresh] = await this.deps.db.select().from(goal).where(eq(goal.id, row.id));
+		const g = fresh ?? row;
+		const page = await this.readDoc(g);
+		const d = page === null ? null : countDecisions(page);
+		const stages = await this.deps.db.select({ index: goalStage.index, title: goalStage.title, state: goalStage.state, criteria: goalStage.criteria }).from(goalStage).where(eq(goalStage.goalId, g.id)).orderBy(goalStage.index);
+		const [changes] = await this.deps.db.select({ n: sql<number>`count(*)::int` }).from(goalChange).where(eq(goalChange.goalId, g.id));
+		return goalFingerprint({
+			phase: g.phase,
+			designRound: g.designRound,
+			designKept: !!g.designKeptAt,
+			decisions: d ? { decided: d.decided, open: d.open, total: d.total } : null,
+			stages: stages.map((s) => ({ index: s.index, title: s.title, state: s.state, criteria: s.criteria.length })),
+			changes: changes?.n ?? 0,
+			health: g.health,
+			healthText: g.healthText,
+			repos: g.repos.length,
+			appChanges: (await this.pendingApps(g)).length,
+		});
+	}
+
+	/**
+	 * What the driver decides from (see `nextStep`): the goal, its chat, goal.md's counts, and each live stage with its
+	 * project's agent state, criteria, pull requests and place in the merge queue. What the caller read already is
+	 * passed in.
+	 */
+	async snapshot(row: GoalRow, known: { questions?: number; appChanges?: number; decisions?: ReturnType<typeof countDecisions> | null; last?: IterationRow | null } = {}): Promise<GoalSnapshot> {
+		const { db } = this.deps;
+		const stageRows = await db.select({ stage: goalStage, ctr: container }).from(goalStage).leftJoin(container, eq(container.id, goalStage.containerId)).where(eq(goalStage.goalId, row.id)).orderBy(goalStage.index);
+		const ids = stageRows.flatMap((r) => (r.ctr ? [r.ctr.id] : []));
+		const links = ids.length ? await db.select({ containerId: containerRepo.containerId, prState: containerRepo.prState, mode: containerRepo.mode }).from(containerRepo).where(inArray(containerRepo.containerId, ids)) : [];
+		const queued = ids.length ? await db.select({ containerId: mergeQueueItem.containerId }).from(mergeQueueItem).where(and(inArray(mergeQueueItem.containerId, ids), inArray(mergeQueueItem.state, QUEUE_ACTIVE))) : [];
+		const stages: GoalSnapshot["stages"] = stageRows.map(({ stage, ctr }) => ({
+			index: stage.index,
+			state: stage.state,
+			project:
+				ctr && !ctr.closedAt
+					? {
+							agentState: ctr.agentState,
+							done: ctr.status === "done",
+							criteriaLeft: ctr.criteriaAcceptedAt ? 0 : Math.max(0, ctr.criteriaTotal - ctr.criteriaDone - ctr.criteriaSkipped.length),
+							criteriaTotal: ctr.criteriaTotal,
+							prs: links.filter((l) => l.containerId === ctr.id && l.mode === "worktree").map((l) => l.prState ?? null),
+							queued: queued.some((q) => q.containerId === ctr.id),
+							idleSince: ctr.updatedAt.getTime(),
+						}
+					: null,
+		}));
+		const decisions = known.decisions !== undefined ? known.decisions : await this.readDoc(row).then((page) => (page === null ? null : countDecisions(page)));
+		const last = known.last !== undefined ? known.last : ((await this.iterationsOf(row.id, 1))[0] ?? null);
+		const liveStages = stageRows.filter((r) => r.stage.state !== "rolled-back");
+		return {
+			autonomy: row.autonomy,
+			phase: row.phase,
+			state: row.state,
+			closed: !!row.closedAt,
+			alwaysAsk: row.alwaysAsk.map((a) => a.kind),
+			hasRepo: row.repos.length > 0,
+			designRound: row.designRound,
+			designKept: !!row.designKeptAt,
+			designRoundAt: row.designRoundAt?.getTime() ?? null,
+			openDecisions: decisions ? decisions.open : null,
+			questions: known.questions ?? (row.chatId ? (await this.chats.openQuestions(row.chatId)).length : 0),
+			appChanges: known.appChanges ?? (await this.pendingApps(row)).length,
+			chatBusy: !!row.chatId && this.chats.liveState(row.chatId) !== null,
+			stages,
+			criteria: { met: liveStages.reduce((n, r) => n + (r.stage.state === "done" ? r.stage.criteria.length : Math.min(r.ctr?.criteriaDone ?? 0, r.stage.criteria.length)), 0), total: liveStages.reduce((n, r) => n + r.stage.criteria.length, 0) },
+			stalls: row.stalls,
+			last: last ? { reason: last.reason, startedAt: last.startedAt.getTime(), ended: !!last.endedAt } : null,
+			now: Date.now(),
 		};
 	}
 
@@ -320,6 +451,7 @@ export class Goals {
 		const [row] = await db.update(goal).set({ chatId: chatRow.id, docId: doc.id }).where(eq(goal.id, made!.id)).returning();
 		this.changed(ws.id, row!.id);
 		await this.waitForFile(runnerId, ws.id, doc.file);
+		await this.openIterationFor(row!, "first", "The goal was set");
 		try {
 			await this.chats.send(chatRow, creator, {
 				text: statement,
@@ -350,7 +482,7 @@ export class Goals {
 	}
 
 	/** Sets fields of a goal the agent changes (`yard goal phase`, `update`). */
-	async set(goalId: string, patch: Partial<Pick<GoalRow, "phase" | "state" | "health" | "healthText" | "healthAt" | "designRound" | "designKeptAt" | "repos">>): Promise<GoalRow> {
+	async set(goalId: string, patch: Partial<Pick<GoalRow, "phase" | "state" | "health" | "healthText" | "healthAt" | "designRound" | "designKeptAt" | "designRoundAt" | "repos" | "stalls">>): Promise<GoalRow> {
 		const [row] = await this.deps.db.update(goal).set(patch).where(eq(goal.id, goalId)).returning();
 		if (!row) throw new RequestError(404, "goal_not_found");
 		this.changed(row.workspaceId, row.id);
@@ -387,6 +519,14 @@ export class Goals {
 	/** Called after a goal is paused or resumed: the stages and the chat follow (`Stages`). */
 	readonly paused: ((row: GoalRow, actor: UserRef) => Promise<void>)[] = [];
 	readonly resumed: ((row: GoalRow, actor: UserRef) => Promise<void>)[] = [];
+
+	/** Try again: the stalls are counted afresh, an error is behind it, and the driver carries the goal on. */
+	async retry(row: GoalRow): Promise<Goal> {
+		await this.deps.db.update(goal).set({ stalls: 0, ...(row.state === "error" ? { state: "running" as const } : {}) }).where(eq(goal.id, row.id));
+		this.changed(row.workspaceId, row.id);
+		this.driver.kick(row.id, { reason: "retry", detail: null });
+		return this.get(row.id);
+	}
 
 	/** Sends a message to the goal's agent as `sender` (Decide all for me, stage feedback). */
 	async tell(row: GoalRow, sender: UserRef, text: string): Promise<void> {
@@ -506,6 +646,7 @@ export class Goals {
 			stages: stages.map((s) => `${s.index}. ${s.title}: ${s.state}${s.containerSlug ? `, project ${s.containerSlug}` : ""}${s.tag ? `, tag ${s.tag}` : ""} (${s.criteriaDone} of ${s.criteria.length} criteria)`),
 			design: { round: row.designRound, kept: !!row.designKeptAt },
 			followUp: chatRow.nextSeq > 2,
+			iteration: await this.openIteration(row.id).then((it) => (it ? { index: it.index, reason: it.reason, detail: it.detail } : null)),
 		};
 	}
 
@@ -522,11 +663,35 @@ export class Goals {
 		const [message] = await db.select({ id: chatMessage.id }).from(chatMessage).where(and(eq(chatMessage.chatId, end.chat.id), eq(chatMessage.role, "agent"), sql`${chatMessage.meta}->>'turnId' = ${end.turnId}`)).orderBy(desc(chatMessage.seq)).limit(1);
 		if (message) await db.update(goalChange).set({ chatMessageId: message.id }).where(and(eq(goalChange.goalId, row.id), eq(goalChange.turnId, end.turnId), isNull(goalChange.chatMessageId)));
 		await this.keepLimits(end.chat, row);
+		const waiting = end.questions.length > 0 || (await this.pendingApps(row)).length > 0;
+		const failed = !end.ok && !end.cancelled;
+		const stalls = await this.closeIteration(row, end, message?.id ?? null, failed ? "error" : waiting ? "waiting" : null);
 		if (row.state !== "paused" && row.state !== "done") {
-			const state = !end.ok && !end.cancelled ? "error" : end.questions.length ? "waiting" : (await this.pendingApps(row)).length ? "waiting" : "running";
+			const state = failed || stalls >= MAX_STALLS ? "error" : waiting ? "waiting" : "running";
 			await db.update(goal).set({ state }).where(eq(goal.id, row.id));
 		}
+		if (stalls === MAX_STALLS) await this.chats.post(end.chat, { role: "system", text: `The goal driver stopped: the last ${MAX_STALLS} iterations changed nothing in goal.md, the plan or the stages. Write what should happen next, or press Try again.` });
 		this.changed(row.workspaceId, row.id);
+		this.driver.kick(row.id);
+	}
+
+	/**
+	 * Ends the turn's iteration: its summary (the agent's reply), and its outcome: as given (an error, a question or
+	 * app changes waiting), else progress when the goal changed since it started and no-change when it did not. Three
+	 * no-change iterations in a row are the stalls that stop the driver. Answers the stalls now.
+	 */
+	private async closeIteration(row: GoalRow, end: TurnEnd, messageId: string | null, given: "error" | "waiting" | null): Promise<number> {
+		const { db } = this.deps;
+		const [byTurn] = await db.select().from(goalIteration).where(and(eq(goalIteration.goalId, row.id), eq(goalIteration.turnId, end.turnId)));
+		const iteration = byTurn ?? (await this.openIteration(row.id));
+		if (!iteration || iteration.endedAt) return row.stalls;
+		const [reply] = messageId ? await db.select({ text: chatMessage.text }).from(chatMessage).where(eq(chatMessage.id, messageId)) : [];
+		const outcome = given ?? ((await this.fingerprint(row)) === iteration.fingerprint ? "no-change" : "progress");
+		await db.update(goalIteration).set({ turnId: end.turnId }).where(eq(goalIteration.id, iteration.id));
+		await this.endIteration(iteration, outcome, reply ? summaryOf(reply.text) : null);
+		const stalls = outcome === "no-change" ? row.stalls + 1 : outcome === "error" ? row.stalls : 0;
+		await db.update(goal).set({ stalls }).where(eq(goal.id, row.id));
+		return stalls;
 	}
 
 	/**
@@ -566,4 +731,21 @@ export class Goals {
 		console.error(JSON.stringify({ tag: "goal_doc_late", workspaceId, path }));
 		return false;
 	}
+}
+
+/** What keeps a goal from its next iteration, as its page, block and sidebar name it. */
+function waitingFor(row: GoalRow, step: NextStep): GoalWaitingFor | null {
+	if (row.state === "done" || row.phase === "met") return "met";
+	return step.kind === "wait" ? step.for : null;
+}
+
+/** An agent reply in a line or two: its first paragraph of prose, without code blocks or chat-questions. */
+export function summaryOf(text: string): string | null {
+	const prose = text
+		.replace(/```[\s\S]*?```/g, "")
+		.split(/\n\s*\n/)
+		.map((p) => p.replace(/\s+/g, " ").trim())
+		.find((p) => p.length > 0);
+	if (!prose) return null;
+	return prose.length > 300 ? `${prose.slice(0, 299).replace(/\s+\S*$/, "")}…` : prose;
 }

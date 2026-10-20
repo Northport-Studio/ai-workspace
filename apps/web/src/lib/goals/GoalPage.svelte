@@ -18,7 +18,7 @@
 	import GoalOverview from "./GoalOverview.svelte";
 	import GoalStages from "./GoalStages.svelte";
 	import GoalTabs from "./GoalTabs.svelte";
-	import { GOAL_STEPS, goalHref, goalState, goalStep, nextBar, setByLine, tabCounts, type GoalTab, type NextAction } from "./goal-page.ts";
+	import { GOAL_STEPS, goalHref, goalState, goalStep, iterationLabel, nextBar, setByLine, tabCounts, type GoalTab, type NextAction } from "./goal-page.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -66,6 +66,12 @@
 		if (id === "review-apps") return goto(goalHref(base, goal.id, "apps"));
 		if (id === "open-screens") return goto(goalHref(base, goal.id, "design"));
 		if (id === "keep-design") return act("keep-design", () => goals.keepDesign(goal.id));
+		if (id === "merge" && goal.readyToMerge !== null) return act("merge", () => goals.mergeStage(goal.id, goal.readyToMerge!));
+		if (id === "retry") return act("retry", () => goals.retry(goal.id));
+		if (id === "open-project") {
+			const stage = goal.stages.find((s) => (s.state === "building" || s.state === "paused") && s.containerId);
+			if (stage?.containerId && stage.containerSlug) session.openContainer(stage.containerId, stage.containerSlug);
+		}
 	}
 
 	/** goal.md on its board's doc page. */
@@ -104,6 +110,7 @@
 					</div>
 				</div>
 				<p class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-fg-muted max-sm:text-small" data-goal-line>
+					{#if iterationLabel(goal)}<span class="font-medium text-fg" title={goal.iteration?.detail ?? undefined} data-goal-iteration={goal.iteration?.index}>{iterationLabel(goal)} ·</span>{/if}
 					<span
 						class={[
 							"inline-flex items-center gap-1.5 font-medium",
@@ -124,18 +131,18 @@
 				<div
 					class={[
 						"flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border px-4 py-2.5",
-						next.tone === "warn" ? "border-warn bg-warn-bg" : next.tone === "info" ? "border-line bg-surface" : "border-line bg-surface",
+						next.tone === "warn" ? "border-warn bg-warn-bg" : next.tone === "ok" ? "border-ok bg-ok-bg" : "border-line bg-surface",
 					]}
 					data-goal-next={next.actions[0]?.id ?? "info"}
 				>
-					<span class={["inline-flex flex-none items-center gap-1.5 text-body font-semibold", next.tone === "warn" ? "text-warn-text" : next.tone === "info" ? "text-info-text" : "text-fg-muted"]}>
-						<Icon name={next.tone === "warn" ? "alert" : next.tone === "info" ? "loader" : "pause"} size={16} />{next.label}
+					<span class={["inline-flex flex-none items-center gap-1.5 text-body font-semibold", next.tone === "warn" ? "text-warn-text" : next.tone === "info" ? "text-info-text" : next.tone === "ok" ? "text-ok-text" : "text-fg-muted"]}>
+						<Icon name={next.tone === "warn" ? "alert" : next.tone === "info" ? "loader" : next.tone === "ok" ? "check-circle" : "pause"} size={16} />{next.label}
 					</span>
 					<span class="min-w-[200px] flex-1 text-body text-fg">{next.text}</span>
 					{#if next.aside}<span class="flex-none text-small text-fg-muted">{next.aside}</span>{/if}
 					{#if canEdit}
 						{#each next.actions as action (action.id)}
-							<Button variant={action.primary ? "primary" : "secondary"} size="sm" loading={busy === action.id} onclick={() => onnext(action.id)}>{#if action.id === "resume"}<Icon name="play" size={16} />{/if}{action.label}</Button>
+							<Button variant={action.primary ? "primary" : "secondary"} size="sm" loading={busy === action.id} onclick={() => onnext(action.id)}>{#if action.id === "resume"}<Icon name="play" size={16} />{:else if action.id === "merge"}<Icon name="merge" size={16} />{:else if action.id === "retry"}<Icon name="refresh" size={16} />{/if}{action.label}</Button>
 						{/each}
 					{/if}
 				</div>
