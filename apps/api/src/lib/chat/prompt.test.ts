@@ -645,8 +645,8 @@ describe("prompts", () => {
 
 describe("Draft monitors", () => {
 	test("the chat shows one sentence: what was asked, where it goes, and the person's own line", () => {
-		expect(draftMonitorsMessage({ repos: ["atlas", "tokens", "atlas"], kinds: ["environment", "flow", "cron"], where: "Dev, tab Monitors" })).toBe("Draft monitors for atlas and tokens: flows, cron monitors and environments, on Dev, tab Monitors.");
-		expect(draftMonitorsMessage({ repos: ["api"], kinds: ["flow"], where: "Board, tab Canvas", note: "  skip the admin routes " })).toBe("Draft monitors for api: flows, on Board, tab Canvas.\n\nskip the admin routes");
+		expect(draftMonitorsMessage({ repos: ["atlas", "tokens", "atlas"], kinds: ["environment", "flow", "cron"], where: "the canvas Monitors" })).toBe("Draft monitors for atlas and tokens: flows, cron monitors and environments, in the canvas Monitors.");
+		expect(draftMonitorsMessage({ repos: ["api"], kinds: ["flow"], where: "the workspace's docs", note: "  skip the admin routes " })).toBe("Draft monitors for api: flows, in the workspace's docs.\n\nskip the admin routes");
 	});
 
 	test("the instructions name the repositories, the chosen kinds and tab, and require a source for every file", () => {
@@ -674,7 +674,7 @@ describe("Draft monitors", () => {
 	});
 
 	test("the instructions reach the agent in the turn's prompt, not in the message", () => {
-		const message = draftMonitorsMessage({ repos: ["api"], kinds: ["flow"], where: "Dev, tab Monitors" });
+		const message = draftMonitorsMessage({ repos: ["api"], kinds: ["flow"], where: "the canvas Monitors" });
 		const prompt = buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], repos: [], empty: true }, history: [], message, draftMonitors: { repos: ["api"], kinds: ["flow"], sheetId: "sht_monitors1" } });
 		expect(prompt).toContain("# Draft monitors\n\nThe message below was sent from the “Draft monitors” dialog");
 		expect(prompt.indexOf("# Draft monitors\n")).toBeLessThan(prompt.indexOf("# What to do now"));

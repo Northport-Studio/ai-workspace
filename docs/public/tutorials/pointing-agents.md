@@ -4,7 +4,7 @@ slug: tutorials/pointing-agents
 description: Give an agent exactly the context it needs: selected blocks as chips, pinned blocks, frames, the design system, a repository or one file.
 section: Tutorials
 order: 3
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - packages/shared/ui/app/ContextChips.svelte
   - apps/web/src/lib/chat/**
@@ -13,13 +13,13 @@ covers:
   - packages/shared/ui/app/composer/ComposerAttachMenu.svelte
 ---
 
-An agent works from what you give it. In Yard that is the board: what you
-select goes with your message, what is pinned always goes, and with nothing
+An agent works from what you give it. In Yard that is your docs and
+canvases: what you select goes with your message, what is pinned always goes, and with nothing
 selected only what is pinned goes.
 
 ## Chips are the selection
 
-Open the chat over the board and select blocks: each one shows as a chip
+Open the chat over a canvas and select blocks: each one shows as a chip
 above the message box. Remove a chip with its ×, or select something else.
 Try it here, on sample data:
 
@@ -38,13 +38,14 @@ takes the same drops: they become chips for the next message.
 Some blocks belong in every conversation: the product brief, the design
 system, the coding conventions. Pin them from the block's "…" menu. A pinned block gets a ring
 and a **Pinned** tag on its corner, and pinned blocks go along with every
-message and every new project started from their board, selected or not.
-Boards are kept apart: a pin on one board never reaches a message sent
-from another.
+message and every new project, selected or not: the pins of the workspace's
+docs always, a canvas's pins when you send from that canvas. A pin in
+[restricted docs](../features/sharing-and-roles.md#canvases-and-docs) only
+goes along for the people who can open them.
 
 ## Point at the design system
 
-Keep the design system on the board as a frame: the component list, a
+Keep the design system on a canvas as a frame: the component list, a
 screenshot of the tokens, a link to the live catalogue. Pin the frame, or
 select it when you ask for UI work, and say so in the message:
 
@@ -58,11 +59,11 @@ No new colours: use the tokens.
 - Select a **repository** block to give the agent the whole repository.
 - Pin lines in the repository explorer as **highlights** with a note: the
   agent gets the lines and your note.
-- Extract a file onto the board as a block and select just that file when
+- Extract a file onto a canvas as a block and select just that file when
   the question is about it.
 - In a project's spec, type `@` to mention a block, a file or a repository
   by name.
-- In a project's chat, **Attach** then **A board** or **A repository**
+- In a project's chat, **Attach** then **Blocks** or **A repository**
   links a block or a repository to the project; the next message tells the
   agent it was newly added.
 

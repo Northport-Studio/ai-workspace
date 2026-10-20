@@ -9,10 +9,10 @@ import type { ContextRef } from "./context-ref.ts";
 export type WholeThing = "pinned" | "repositories" | "monitors" | "insights";
 
 export const WHOLE_THINGS: { id: WholeThing; label: string; icon: "pin" | "repo" | "activity" | "table"; types: readonly string[] | null; empty: string }[] = [
-	{ id: "pinned", label: "Pinned blocks", icon: "pin", types: null, empty: "Nothing is pinned. Select a block on a board and choose Pin." },
-	{ id: "repositories", label: "Repositories", icon: "repo", types: ["repo"], empty: "No repository is on a board yet." },
-	{ id: "monitors", label: "Monitors", icon: "activity", types: ["flow", "cron", "environment"], empty: "No monitor is on a board yet." },
-	{ id: "insights", label: "Insights", icon: "table", types: ["stat", "insight"], empty: "No stat is on a board yet." },
+	{ id: "pinned", label: "Pinned blocks", icon: "pin", types: null, empty: "Nothing is pinned. Select a block on a canvas and choose Pin." },
+	{ id: "repositories", label: "Repositories", icon: "repo", types: ["repo"], empty: "No repository is on a canvas yet." },
+	{ id: "monitors", label: "Monitors", icon: "activity", types: ["flow", "cron", "environment"], empty: "No monitor is on a canvas yet." },
+	{ id: "insights", label: "Insights", icon: "table", types: ["stat", "insight"], empty: "No stat is on a canvas yet." },
 ];
 
 /** Pointer travel before a press is a box rather than a click. */
@@ -22,7 +22,7 @@ export class ContextPicker {
 	/** The blocks chosen, in the order they were chosen. */
 	chosen = $state.raw<ContextRef[]>([]);
 	/** What the right side shows: a tab of a board, or a whole thing. */
-	view = $state.raw<{ kind: "tab"; boardId: string; sheetId: string | null } | { kind: "whole"; id: WholeThing }>({ kind: "whole", id: "pinned" });
+	view = $state.raw<{ kind: "tab"; sheetId: string | null } | { kind: "whole"; id: WholeThing }>({ kind: "whole", id: "pinned" });
 	/** The box being dragged, in the board area's own coordinates. */
 	box = $state.raw<Rect | null>(null);
 	/** A drag just ended: the click that follows it picks nothing. */

@@ -20,13 +20,14 @@ covers:
 ---
 
 Everything in a workspace is plain files in a git repository on its runner:
-notes as Markdown, uploads as they are, and the layout of the board. Every
+docs and notes as Markdown, uploads as they are, and the layout of each
+canvas. Every
 change is saved there, so you can always look back and go back.
 
 ## Everything is git
 
-The workspace's history covers its board, its notes, its uploaded files and
-its groups. Changes made by people and by agents end up in the same history,
+The workspace's history covers its docs, its canvases, its notes, its
+uploaded files and its groups. Changes made by people and by agents end up in the same history,
 each entry with an author and a message.
 
 Repositories are separate. Their code lives on GitHub and in each project's
@@ -34,7 +35,7 @@ own branch; see [repositories and git](repositories-and-git.md).
 
 ## Saving happens by itself
 
-You never have to save the board. Yard collects your changes and saves them
+You never have to save a doc or a canvas. Yard collects your changes and saves them
 as one history entry 20 seconds after you stop editing. While changes are
 waiting, the footer shows an amber **● N unsaved** chip.
 
@@ -60,7 +61,7 @@ it changed, file by file.
 ## Reverting
 
 Every entry except the current one has **Revert**. Yard asks first, then
-puts the board back to how it was at that entry. The revert is saved as a
+puts the workspace back to how it was at that entry. The revert is saved as a
 new entry, so nothing in the history is lost, and you can revert the revert.
 
 Viewers cannot revert, and history is not available while the runner is
@@ -68,7 +69,7 @@ offline.
 
 ## Undo reaches into history
 
-**Undo** on the board (`⌘/Ctrl+Z`) first takes back your own steps in this
+**Undo** on a canvas (`⌘/Ctrl+Z`) first takes back your own steps in this
 session. Keep going and it reaches saved entries made by others or by
 agents, undoing each as a new entry. A message names what was undone, and
 **Redo** puts it back. Typing inside a note has the note's own Undo while the

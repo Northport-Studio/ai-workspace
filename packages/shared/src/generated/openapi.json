@@ -444,13 +444,6 @@
 						"type": "string",
 						"maxLength": 300
 					},
-					"boardId": {
-						"type": [
-							"string",
-							"null"
-						],
-						"maxLength": 200
-					},
 					"sheetId": {
 						"type": [
 							"string",
@@ -524,10 +517,6 @@
 					"workspace": {
 						"type": "string",
 						"minLength": 1,
-						"maxLength": 64
-					},
-					"board": {
-						"type": "string",
 						"maxLength": 64
 					},
 					"title": {
@@ -7124,17 +7113,10 @@
 						"items": {
 							"$ref": "#/components/schemas/Sheet"
 						}
-					},
-					"boards": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/Board"
-						}
 					}
 				},
 				"required": [
-					"sheets",
-					"boards"
+					"sheets"
 				]
 			},
 			"Sheet": {
@@ -7147,9 +7129,6 @@
 						]
 					},
 					"name": {
-						"type": "string"
-					},
-					"boardId": {
 						"type": "string"
 					},
 					"docId": {
@@ -7206,7 +7185,6 @@
 				"required": [
 					"id",
 					"name",
-					"boardId",
 					"docId",
 					"role",
 					"canManage",
@@ -7281,103 +7259,9 @@
 					"answer"
 				]
 			},
-			"Board": {
+			"Library": {
 				"type": "object",
 				"properties": {
-					"id": {
-						"type": "string"
-					},
-					"name": {
-						"type": "string"
-					},
-					"icon": {
-						"$ref": "#/components/schemas/BoardIcon"
-					},
-					"first": {
-						"type": "boolean"
-					},
-					"access": {
-						"type": "string",
-						"enum": [
-							"workspace",
-							"restricted"
-						]
-					},
-					"role": {
-						"type": "string",
-						"enum": [
-							"owner",
-							"editor",
-							"viewer"
-						]
-					},
-					"canManage": {
-						"type": "boolean"
-					}
-				},
-				"required": [
-					"id",
-					"name",
-					"icon",
-					"first",
-					"access",
-					"role",
-					"canManage"
-				]
-			},
-			"BoardIcon": {
-				"type": [
-					"string",
-					"null"
-				],
-				"enum": [
-					"board",
-					"grid",
-					"layers",
-					"list",
-					"table",
-					"note",
-					"pencil",
-					"image",
-					"code",
-					"terminal",
-					"branch",
-					"activity",
-					"monitor",
-					"server",
-					"globe",
-					"chat",
-					"megaphone",
-					"mail",
-					"users",
-					"folder",
-					"pin",
-					"bell",
-					"key",
-					"home",
-					null
-				]
-			},
-			"BoardItemsList": {
-				"type": "object",
-				"properties": {
-					"boards": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/BoardItems"
-						}
-					}
-				},
-				"required": [
-					"boards"
-				]
-			},
-			"BoardItems": {
-				"type": "object",
-				"properties": {
-					"boardId": {
-						"type": "string"
-					},
 					"docs": {
 						"type": "array",
 						"items": {
@@ -7403,6 +7287,12 @@
 										"string",
 										"null"
 									]
+								},
+								"sheetId": {
+									"type": [
+										"string",
+										"null"
+									]
 								}
 							},
 							"required": [
@@ -7411,7 +7301,8 @@
 								"untitled",
 								"archived",
 								"excerpt",
-								"createdAt"
+								"createdAt",
+								"sheetId"
 							]
 						}
 					},
@@ -7437,6 +7328,12 @@
 										"string",
 										"null"
 									]
+								},
+								"sheetId": {
+									"type": [
+										"string",
+										"null"
+									]
 								}
 							},
 							"required": [
@@ -7444,13 +7341,13 @@
 								"title",
 								"archived",
 								"round",
-								"image"
+								"image",
+								"sheetId"
 							]
 						}
 					}
 				},
 				"required": [
-					"boardId",
 					"docs",
 					"prototypes"
 				]
@@ -7462,16 +7359,6 @@
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 60
-					},
-					"boardId": {
-						"type": "string"
-					},
-					"kind": {
-						"type": "string",
-						"enum": [
-							"tab",
-							"canvas"
-						]
 					}
 				},
 				"required": [
@@ -7493,65 +7380,7 @@
 					}
 				}
 			},
-			"CreatedBoard": {
-				"type": "object",
-				"properties": {
-					"board": {
-						"$ref": "#/components/schemas/Board"
-					},
-					"sheet": {
-						"$ref": "#/components/schemas/Sheet"
-					}
-				},
-				"required": [
-					"board",
-					"sheet"
-				]
-			},
-			"CreateBoardBody": {
-				"type": "object",
-				"properties": {
-					"name": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 60
-					},
-					"tab": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 60
-					}
-				},
-				"required": [
-					"name"
-				]
-			},
-			"UpdateBoardBody": {
-				"type": "object",
-				"properties": {
-					"name": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 60
-					},
-					"icon": {
-						"$ref": "#/components/schemas/BoardIcon"
-					},
-					"position": {
-						"type": "integer",
-						"minimum": 0,
-						"maximum": 1000
-					},
-					"access": {
-						"type": "string",
-						"enum": [
-							"workspace",
-							"restricted"
-						]
-					}
-				}
-			},
-			"BoardMembers": {
+			"SheetMembers": {
 				"type": "object",
 				"properties": {
 					"access": {
@@ -7564,7 +7393,7 @@
 					"members": {
 						"type": "array",
 						"items": {
-							"$ref": "#/components/schemas/BoardMember"
+							"$ref": "#/components/schemas/SheetMember"
 						}
 					}
 				},
@@ -7573,7 +7402,7 @@
 					"members"
 				]
 			},
-			"BoardMember": {
+			"SheetMember": {
 				"type": "object",
 				"properties": {
 					"userId": {
@@ -7615,7 +7444,7 @@
 					"access"
 				]
 			},
-			"SetBoardMemberBody": {
+			"SetSheetMemberBody": {
 				"type": "object",
 				"properties": {
 					"role": {
@@ -7677,12 +7506,6 @@
 						"type": "string"
 					},
 					"name": {
-						"type": "string"
-					},
-					"boardId": {
-						"type": "string"
-					},
-					"boardName": {
 						"type": "string"
 					},
 					"chatId": {
@@ -7757,8 +7580,6 @@
 				"required": [
 					"sheetId",
 					"name",
-					"boardId",
-					"boardName",
 					"chatId",
 					"question",
 					"state",
@@ -7785,10 +7606,6 @@
 							"$ref": "#/components/schemas/BlockRef"
 						},
 						"maxItems": 50
-					},
-					"boardId": {
-						"type": "string",
-						"maxLength": 40
 					},
 					"repos": {
 						"type": "array",
@@ -8902,10 +8719,6 @@
 					"label": {
 						"type": "string",
 						"maxLength": 200
-					},
-					"boardId": {
-						"type": "string",
-						"maxLength": 40
 					}
 				},
 				"required": [
@@ -9266,12 +9079,6 @@
 							"null"
 						]
 					},
-					"boardId": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
 					"docId": {
 						"type": [
 							"string",
@@ -9477,7 +9284,6 @@
 					"pausedAt",
 					"pausedBy",
 					"chatId",
-					"boardId",
 					"docId",
 					"repos",
 					"health",
@@ -10119,10 +9925,6 @@
 							]
 						},
 						"maxItems": 10
-					},
-					"boardId": {
-						"type": "string",
-						"maxLength": 40
 					},
 					"placeBlock": {
 						"type": "boolean"
@@ -12089,7 +11891,7 @@
 						],
 						"enum": [
 							"in_use",
-							"on_board",
+							"on_canvas",
 							null
 						]
 					},
@@ -13181,12 +12983,6 @@
 							"null"
 						]
 					},
-					"boardId": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
 					"docId": {
 						"type": [
 							"string",
@@ -13250,7 +13046,6 @@
 					"blockId",
 					"sheetId",
 					"blockTitle",
-					"boardId",
 					"docId",
 					"scope",
 					"scopeId",
@@ -15343,12 +15138,6 @@
 							"null"
 						]
 					},
-					"boardId": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
 					"docId": {
 						"type": [
 							"string",
@@ -15400,7 +15189,6 @@
 					"blockId",
 					"sheetId",
 					"blockTitle",
-					"boardId",
 					"docId",
 					"scope",
 					"scopeId",
@@ -15414,13 +15202,13 @@
 			"CreateChatBody": {
 				"type": "object",
 				"properties": {
-					"boardId": {
-						"type": "string",
-						"maxLength": 40
-					},
 					"docId": {
 						"type": "string",
 						"pattern": "^doc_[0-9a-z]{6,40}$"
+					},
+					"sheetId": {
+						"type": "string",
+						"maxLength": 40
 					},
 					"title": {
 						"type": "string",
@@ -15728,10 +15516,6 @@
 					},
 					"location": {
 						"$ref": "#/components/schemas/ChatPlace"
-					},
-					"boardId": {
-						"type": "string",
-						"maxLength": 40
 					},
 					"docId": {
 						"type": "string",
@@ -16472,18 +16256,14 @@
 					"docId": {
 						"type": "string"
 					},
-					"boardName": {
-						"type": "string"
-					},
-					"tabName": {
+					"name": {
 						"type": "string"
 					}
 				},
 				"required": [
 					"sheetId",
 					"docId",
-					"boardName",
-					"tabName"
+					"name"
 				]
 			},
 			"MergeOutputsResult": {
@@ -21787,7 +21567,7 @@
 			"MonitorsWaiting": {
 				"type": "object",
 				"properties": {
-					"boards": {
+					"sheets": {
 						"type": "array",
 						"items": {
 							"type": "object",
@@ -21801,16 +21581,7 @@
 								"docId": {
 									"type": "string"
 								},
-								"boardId": {
-									"type": [
-										"string",
-										"null"
-									]
-								},
-								"boardName": {
-									"type": "string"
-								},
-								"tabName": {
+								"name": {
 									"type": "string"
 								},
 								"count": {
@@ -21823,9 +21594,7 @@
 							"required": [
 								"sheetId",
 								"docId",
-								"boardId",
-								"boardName",
-								"tabName",
+								"name",
 								"count",
 								"ready"
 							]
@@ -21866,7 +21635,7 @@
 					}
 				},
 				"required": [
-					"boards",
+					"sheets",
 					"projects",
 					"count"
 				]
@@ -24513,13 +24282,6 @@
 						"items": {
 							"$ref": "#/components/schemas/InsightCard"
 						}
-					},
-					"scope": {
-						"type": "string",
-						"enum": [
-							"stats-board",
-							"all"
-						]
 					}
 				},
 				"required": [
@@ -25667,12 +25429,6 @@
 							"null"
 						]
 					},
-					"board": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
 					"by": {
 						"type": [
 							"object",
@@ -25704,7 +25460,6 @@
 					"title",
 					"slug",
 					"sheetId",
-					"board",
 					"by",
 					"at",
 					"removed"
@@ -47582,7 +47337,7 @@
 				"tags": [
 					"sheets"
 				],
-				"summary": "The sheets of the workspace canvas the caller may open, the first one first",
+				"summary": "The sheets of the workspace the caller may open (canvases, investigations, documents of docs), its own document first",
 				"parameters": [
 					{
 						"schema": {
@@ -47670,7 +47425,7 @@
 				"tags": [
 					"sheets"
 				],
-				"summary": "Add a sheet to the workspace canvas",
+				"summary": "Add a canvas to the workspace",
 				"parameters": [
 					{
 						"schema": {
@@ -47765,12 +47520,12 @@
 				}
 			}
 		},
-		"/v1/workspaces/{ws}/board-items": {
+		"/v1/workspaces/{ws}/library": {
 			"get": {
 				"tags": [
 					"sheets"
 				],
-				"summary": "The docs and prototypes of every board the caller may open",
+				"summary": "The docs and prototypes of the workspace the caller may open, each with the document it is kept in",
 				"parameters": [
 					{
 						"schema": {
@@ -47787,7 +47542,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/BoardItemsList"
+									"$ref": "#/components/schemas/Library"
 								}
 							}
 						}
@@ -48043,300 +47798,12 @@
 				}
 			}
 		},
-		"/v1/workspaces/{ws}/boards": {
-			"post": {
-				"tags": [
-					"sheets"
-				],
-				"summary": "Add a board, with its first tab",
-				"parameters": [
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "ws",
-						"in": "path"
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/CreateBoardBody"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/CreatedBoard"
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid request",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "Not allowed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"404": {
-						"description": "Not found",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Conflict",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"429": {
-						"description": "Too many attempts",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/v1/boards/{id}": {
-			"patch": {
-				"tags": [
-					"sheets"
-				],
-				"summary": "Rename a board, change its icon, move it, or change who may open it",
-				"parameters": [
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "id",
-						"in": "path"
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/UpdateBoardBody"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Board"
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid request",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "Not allowed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"404": {
-						"description": "Not found",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Conflict",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"429": {
-						"description": "Too many attempts",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					}
-				}
-			},
-			"delete": {
-				"tags": [
-					"sheets"
-				],
-				"summary": "Delete a board with its tabs (their files are archived in the workspace's history)",
-				"parameters": [
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "id",
-						"in": "path"
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Ok"
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid request",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "Not allowed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"404": {
-						"description": "Not found",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Conflict",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"429": {
-						"description": "Too many attempts",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
 		"/v1/sheets/{id}/members": {
 			"get": {
 				"tags": [
 					"sheets"
 				],
-				"summary": "Who may open a sheet (a canvas, or a tab with its docs), and who is on its list",
+				"summary": "Who may open a sheet (a canvas, or a document of docs), and who is on its list",
 				"parameters": [
 					{
 						"schema": {
@@ -48353,7 +47820,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/BoardMembers"
+									"$ref": "#/components/schemas/SheetMembers"
 								}
 							}
 						}
@@ -48453,7 +47920,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/BoardMembers"
+									"$ref": "#/components/schemas/SheetMembers"
 								}
 							}
 						}
@@ -48550,7 +48017,7 @@
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/SetBoardMemberBody"
+								"$ref": "#/components/schemas/SetSheetMemberBody"
 							}
 						}
 					}
@@ -48561,7 +48028,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/BoardMembers"
+									"$ref": "#/components/schemas/SheetMembers"
 								}
 							}
 						}
@@ -48657,7 +48124,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/BoardMembers"
+									"$ref": "#/components/schemas/SheetMembers"
 								}
 							}
 						}
@@ -48725,12 +48192,12 @@
 				}
 			}
 		},
-		"/v1/workspaces/{ws}/boards/{board}/migrate-docs": {
+		"/v1/workspaces/{ws}/migrate-docs": {
 			"post": {
 				"tags": [
 					"sheets"
 				],
-				"summary": "Move a board's tabs into docs, once: each tab becomes a doc, its blocks the board's library",
+				"summary": "Move the workspace's first canvas into docs, once: it becomes a doc, its blocks the workspace's library",
 				"parameters": [
 					{
 						"schema": {
@@ -48738,14 +48205,6 @@
 						},
 						"required": true,
 						"name": "ws",
-						"in": "path"
-					},
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "board",
 						"in": "path"
 					}
 				],
@@ -48948,8 +48407,8 @@
 				"tags": [
 					"investigations"
 				],
-				"summary": "Ask a question an agent answers by reading repositories: makes a board tab for what it finds and a chat bound to that tab, and sends the question as the chat's first message",
-				"description": "Needs edit rights and a live runner, like adding a tab. The tab's state (`running`, `finished`, `failed`) follows the chat's turns and arrives as `sheets.changed`; a follow-up is a message in the chat (`POST /v1/chats/{id}/messages`).",
+				"summary": "Ask a question an agent answers by reading repositories: makes a doc of the workspace for its answer, a record of the investigation and a chat bound to it, and sends the question as the chat's first message",
+				"description": "Needs edit rights and a live runner, like adding a canvas. The investigation's state (`running`, `finished`, `failed`) follows the chat's turns and arrives as `sheets.changed`; a follow-up is a message in the chat (`POST /v1/chats/{id}/messages`).",
 				"parameters": [
 					{
 						"schema": {
@@ -49047,7 +48506,7 @@
 				"tags": [
 					"investigations"
 				],
-				"summary": "The workspace's investigations on tabs you may open, newest first, each with its board and state",
+				"summary": "The workspace's investigations you may open, newest first, each with its state",
 				"parameters": [
 					{
 						"schema": {
@@ -53066,7 +52525,7 @@
 				"tags": [
 					"repositories"
 				],
-				"summary": "A repository left the boards: remove the workspace's copy, unless a board still shows it or a project works in it",
+				"summary": "A repository left the workspace's documents: remove the workspace's copy, unless a doc or canvas still shows it or a project works in it",
 				"parameters": [
 					{
 						"schema": {
@@ -57298,7 +56757,7 @@
 				"tags": [
 					"chat"
 				],
-				"summary": "Everyone's chats in the workspace, or in one of its projects; of one board, and of one doc of it",
+				"summary": "Everyone's chats in the workspace, or in one of its projects; of one doc",
 				"parameters": [
 					{
 						"schema": {
@@ -57323,15 +56782,6 @@
 						},
 						"required": false,
 						"name": "canvas",
-						"in": "query"
-					},
-					{
-						"schema": {
-							"type": "string",
-							"maxLength": 40
-						},
-						"required": false,
-						"name": "board",
 						"in": "query"
 					},
 					{
@@ -57442,7 +56892,7 @@
 				"tags": [
 					"chat"
 				],
-				"summary": "Start another chat of your own in the workspace, or in one of its projects: a new tab (stored with the board and doc it was started from)",
+				"summary": "Start another chat of your own in the workspace, or in one of its projects: a new tab (stored with the doc it was started from)",
 				"parameters": [
 					{
 						"schema": {
@@ -57467,15 +56917,6 @@
 						},
 						"required": false,
 						"name": "canvas",
-						"in": "query"
-					},
-					{
-						"schema": {
-							"type": "string",
-							"maxLength": 40
-						},
-						"required": false,
-						"name": "board",
 						"in": "query"
 					},
 					{
@@ -60847,7 +60288,7 @@
 				"tags": [
 					"containers"
 				],
-				"summary": "Made by this project: the monitors its agent made that are not merged into the workspace yet, with their linked files and what each still needs, and the board tab a merge would use",
+				"summary": "Made by this project: the monitors its agent made that are not merged into the workspace yet, with their linked files and what each still needs, and the document a merge would use",
 				"parameters": [
 					{
 						"schema": {
@@ -60937,7 +60378,7 @@
 				"tags": [
 					"containers"
 				],
-				"summary": "Merge into the workspace: the project's ready monitors (or the ready ones among `ids`) are turned on and get a block on a board tab; the others stay in the project",
+				"summary": "Merge into the workspace: the project's ready monitors (or the ready ones among `ids`) are turned on and get a block in a document of the workspace; the others stay in the project",
 				"parameters": [
 					{
 						"schema": {
@@ -74976,7 +74417,7 @@
 				"tags": [
 					"monitors"
 				],
-				"summary": "Turn on the ready drafts of a board tab (`sheetId`, null for the first tab), or the drafts named in `ids`. The ones that still need values are returned as `waiting`. A project's drafts are merged, not turned on here",
+				"summary": "Turn on the ready drafts of a document (`sheetId`: a canvas, null for the workspace's own), or the drafts named in `ids`. The ones that still need values are returned as `waiting`. A project's drafts are merged, not turned on here",
 				"parameters": [
 					{
 						"schema": {
@@ -75076,7 +74517,7 @@
 				"tags": [
 					"monitors"
 				],
-				"summary": "What waits for a person: the drafts on each board tab and the unmerged monitors of each project, with how many are ready, and the total for the sidebar",
+				"summary": "What waits for a person: the drafts in each document of the workspace and the unmerged monitors of each project, with how many are ready, and the total for the sidebar",
 				"parameters": [
 					{
 						"schema": {
@@ -80020,7 +79461,7 @@
 				"tags": [
 					"insights"
 				],
-				"summary": "The stats on the tabs you may open, each with its query, what waits for approval, its last result and who gets each column's values. `sheet`: one tab only (`first` for the first tab). `place=insights`: the stats of the Insights page, which are the ones on the tabs of the board named Stats, or of every board when no board has that name (`scope` says which)",
+				"summary": "The stats on the tabs you may open, each with its query, what waits for approval, its last result and who gets each column's values. `sheet`: one tab only (`first` for the first tab). `place=insights`: the stats of the Insights page, every one you may open",
 				"parameters": [
 					{
 						"schema": {
@@ -81118,7 +80559,7 @@
 				"tags": [
 					"monitors"
 				],
-				"summary": "Put a monitor the agent proposed in a chat (the card at `index`) on the board as a draft, as the person edited it: its block lands on the tab the chat is on (`sheetId`), or in the project for a project's chat, and a person turns it on. Once per card; 404 `action_not_found` when there is no monitor proposal there.",
+				"summary": "Put a monitor the agent proposed in a chat (the card at `index`) in the workspace as a draft, as the person edited it: its block lands in the document the chat is on (`sheetId`), or in the project for a project's chat, and a person turns it on. Once per card; 404 `action_not_found` when there is no monitor proposal there.",
 				"parameters": [
 					{
 						"schema": {

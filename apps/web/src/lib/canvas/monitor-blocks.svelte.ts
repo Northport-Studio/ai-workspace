@@ -306,6 +306,6 @@ export class MonitorBlocks {
 				failed.push(m.title);
 			}
 		}
-		if (failed.length) this.canvas.host.toast(`Not deleted: ${failed.join(", ")}. Their blocks are gone from the board.`, "error");
+		if (failed.length) this.canvas.host.toast(`Not deleted: ${failed.join(", ")}. Their blocks are gone from the canvas.`, "error");
 	}
 }

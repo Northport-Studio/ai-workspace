@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boardGroup, boxOf, dock, drag, grip, journey, keepShot, openCanvas, openDoc, openDock, openFilesPanel, TOP } from "./helpers.ts";
+import { navSection, boxOf, dock, drag, grip, journey, keepShot, openCanvas, openDoc, openDock, openFilesPanel, TOP } from "./helpers.ts";
 
 /**
  * The doc page and what hangs off it: the header (the repository selector, whose choices stay on the doc, "Add
@@ -187,10 +187,10 @@ describe("the doc page", () => {
 	test(
 		"a doc row's ⋯ menu offers Start work, New chat, Open beside, Mention in this chat, Reference in…, Copy link, Rename and Archive, and no Move to board; with the dock open, Add to the open composer too, which adds it",
 		journey("doc-page-row-menu", () => [alex], async () => {
-			const docs = await boardGroup(alex, "docs");
+			const docs = await navSection(alex, "docs");
 			// A second doc, for "Reference in…" to offer: Main is not offered for itself.
 			if ((await docs.locator("[data-nav-doc][data-nav-kind='doc']").count()) < 2) {
-				await alex.locator("[data-sidebar='left'] [data-nav-new-doc]").click();
+				await alex.locator("[data-sidebar='left'] [data-nav-kind-add='docs'] button").click();
 				await until("an untitled doc opens", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
 			}
 			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();
@@ -226,7 +226,7 @@ describe("the doc page", () => {
 		journey("doc-page-home-menu", () => [alex], async () => {
 			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='home']").first().click();
 			await alex.locator("[data-view='home']").waitFor(T);
-			const docs = await boardGroup(alex, "docs");
+			const docs = await navSection(alex, "docs");
 			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']:not([data-archived])", { hasText: "Untitled" }).first();
 			const docId = (await row.getAttribute("data-nav-doc"))!;
 			await row.hover();
@@ -260,7 +260,7 @@ describe("the doc page", () => {
 		journey("doc-page-drag", () => [alex], async () => {
 			await openDock(alex);
 			const zone = alex.locator("[data-work-dock='open'] [data-work-drop] [data-composer='work']");
-			const docs = await boardGroup(alex, "docs");
+			const docs = await navSection(alex, "docs");
 			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();
 			const docId = (await row.getAttribute("data-nav-doc"))!;
 			await row.locator("a").first().dragTo(zone);

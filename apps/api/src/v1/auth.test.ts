@@ -120,7 +120,7 @@ describe("email verification is required", () => {
 	test("recently opened items are the account's own list, replaced whole and checked", async () => {
 		const pia = await t.signUp("pia2@example.com", "Pia");
 		const ole = await t.signUp("ole2@example.com", "Ole");
-		const item = { kind: "doc", id: "d1", workspace: "w1", board: "b1", title: "Plan", at: "2026-10-14T10:00:00.000Z", count: 2, since: "2026-10-01T10:00:00.000Z" };
+		const item = { kind: "doc", id: "d1", workspace: "w1", title: "Plan", at: "2026-10-14T10:00:00.000Z", count: 2, since: "2026-10-01T10:00:00.000Z" };
 		await pia.patch("/v1/auth/me/preferences", { canvas: { snap: true }, recent: [item, { ...item, id: "d2", kind: "file" }] });
 		const next = await body(await pia.patch("/v1/auth/me/preferences", { recent: [{ ...item, id: "d3" }] }));
 		expect(next.preferences).toEqual({ canvas: { snap: true }, recent: [{ ...item, id: "d3" }] });

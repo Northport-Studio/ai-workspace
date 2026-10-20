@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { type GuideSteps, guideGroups } from "./getting-started.ts";
 
 const OPEN: GuideSteps = { repo: false, context: false, invite: false, work: false, spec: false, prototype: false, investigate: false, monitor: false, numbers: false, app: false };
-const facts = { canAct: true, runnerOnline: true, board: "Dev" };
+const facts = { canAct: true, runnerOnline: true, docs: "Docs" };
 const rows = (steps: GuideSteps, f = facts) => guideGroups(steps, f).flatMap((group) => group.rows);
 
 describe("getting started", () => {

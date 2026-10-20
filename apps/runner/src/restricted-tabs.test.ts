@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { addDoc, docIds } from "@yard/shared/canvas";
 import type { Chat } from "@yard/shared/contract";
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
 import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
 
 /*
- * A restricted tab (or board) holds for everything on it, not only its document: its chats (read, list, send, the
+ * A restricted sheet (a canvas, or a document of docs) holds for everything on it, not only its document: its chats (read, list, send, the
  * live channel) and its files under `sheets/<id>/`. Hannah edits the workspace but is not on the tab's list.
  */
 let stack: TestStack;
@@ -13,6 +14,7 @@ let hannah: Person;
 let wsId: string;
 let secret: { id: string; docId: string };
 let blockChat: string;
+let runnerId: string;
 const sockets: HubSocket[] = [];
 
 const hub = (who: Person) => {
@@ -34,7 +36,8 @@ beforeAll(async () => {
 	hannah = await stack.signUp("hannah@northport.dev", "Hannah Lee");
 	await hannah.json(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, { method: "POST", json: {} });
 	const runner = await stack.startRunner(alex, orgId, "northport-01");
-	wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Asset library", runnerId: runner.runnerId } })).id;
+	runnerId = runner.runnerId;
+	wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Asset library", runnerId } })).id;
 	await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${wsId}`)).status === "ready", 10_000, "workspace");
 	await alex.json(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: "editor" } });
 
@@ -57,18 +60,23 @@ describe("a restricted tab's chats", () => {
 		expect(listed.chats.map((c) => c.chatId)).not.toContain(blockChat);
 	});
 
-	test("a chat of a restricted board is not found, nor listed, for someone not on its list", async () => {
-		const { board } = await alex.json<{ board: { id: string } }>(`/v1/workspaces/${wsId}/boards`, { json: { name: "Board", tab: "Tab" } });
-		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { json: { boardId: board.id, title: "Board chat" } });
-		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: "@@say ok" } });
-		// Boards are no longer restricted from the app; one restricted before that still holds.
-		const { canvasBoard } = await import("../../api/src/db/schema/index.ts");
-		const { eq } = await import("../../api/node_modules/drizzle-orm/index.js");
-		await stack.api.deps.db.update(canvasBoard).set({ access: "restricted" }).where(eq(canvasBoard.id, board.id));
+	test("a doc's chat kept in a restricted document of docs is not found, nor listed, for someone not on its list", async () => {
+		// A restricted board's docs from before boards went: a document of docs of its own, restricted, beside the workspace's.
+		const { canvasSheet } = await import("../../api/src/db/schema/index.ts");
+		const [store] = await stack.api.deps.db.insert(canvasSheet).values({ workspaceId: wsId, name: "Hiring", kind: "tab", access: "restricted", createdBy: alex.id }).returning();
+		const docId = await stack.api.deps.rooms.edit(docIds.sheet(wsId, store!.id), runnerId, (doc) => addDoc(doc, { title: "Candidates" }).id);
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { json: { docId, sheetId: store!.id, title: "Hiring chat" } });
+		expect(chat).toMatchObject({ docId, sheetId: store!.id, scope: "doc" });
+		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: "@@say ok", docId, sheetId: store!.id } });
 		expect((await hannah.request(`/v1/chats/${chat.id}`)).status).toBe(404);
 		const listed = await hannah.json<{ chats: { id: string }[] }>(`/v1/workspaces/${wsId}/chats`);
 		expect(listed.chats.map((c) => c.id)).not.toContain(chat.id);
 		expect((await alex.json<{ chats: { id: string }[] }>(`/v1/workspaces/${wsId}/chats`)).chats.map((c) => c.id)).toContain(chat.id);
+		// Nor can she keep a chat of her own there.
+		expect((await hannah.request(`/v1/workspaces/${wsId}/chats`, { json: { docId, sheetId: store!.id } })).status).toBe(404);
+		// Reading the sheets leaves it as it is: a restricted document of docs is not merged into the workspace's.
+		await alex.json(`/v1/workspaces/${wsId}/sheets`);
+		expect((await alex.json<{ sheets: { id: string | null; kind: string }[] }>(`/v1/workspaces/${wsId}/sheets`)).sheets.find((s) => s.id === store!.id)).toMatchObject({ kind: "tab" });
 	});
 
 	test("its live channel is refused to her, and the workspace channel carries none of its text", async () => {

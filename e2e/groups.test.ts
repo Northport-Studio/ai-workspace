@@ -932,9 +932,9 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await byId(alex, ids.repo).locator("[data-repo-menu]").click();
 			const menu = alex.getByRole("menu", { name: "More block actions" });
 			await menu.waitFor({ timeout: 5000 });
-			expect(await menu.locator("[data-block-menu-section]").allInnerTexts()).toEqual(["This board", "On GitHub"]);
+			expect(await menu.locator("[data-block-menu-section]").allInnerTexts()).toEqual(["This canvas", "On GitHub"]);
 			expect(await menu.locator("[data-block-menu='branch-reads']").innerText()).toContain("main");
-			expect(await menu.locator("[data-block-menu='delete']").innerText()).toBe("Remove from board…");
+			expect(await menu.locator("[data-block-menu='delete']").innerText()).toBe("Remove from canvas…");
 			await alex.keyboard.press("Escape");
 			// The list is read when the panel opens: both branches, the default one on top, the one checked out marked, and a search.
 			await openPanel();

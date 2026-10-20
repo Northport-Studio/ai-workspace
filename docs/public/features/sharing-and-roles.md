@@ -5,7 +5,7 @@ description: Organization and workspace roles, the Share dialog, organization-wi
 section: How-to
 group: Work together
 order: 12
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - packages/shared/src/roles.ts
   - apps/web/src/lib/workspace/SheetAccessDialog.svelte
@@ -27,7 +27,7 @@ your role on each **workspace**.
 
 | Role | What it adds |
 | --- | --- |
-| **Viewer** | Opens every workspace they can see, its board, files, monitors and status pages, and gets alerts, read only, whatever a workspace's own settings say. |
+| **Viewer** | Opens every workspace they can see, its docs and canvases, files, monitors and status pages, and gets alerts, read only, whatever a workspace's own settings say. |
 | **Member** | Opens the workspaces shared with them and creates new ones. |
 | **Admin** | Manages members and invites, runners, repositories, storage, usage and organization API keys. Owns every workspace. |
 | **Owner** | Everything an admin can, plus making people owners, changing an owner's role, removing admins, and deleting the organization. |
@@ -78,8 +78,8 @@ invite join again.
 
 | Role | Can |
 | --- | --- |
-| **Viewer** | Open the board, files, projects and every chat, read only. |
-| **Editor** | Everything a viewer can, plus edit the board and files, chat with agents, run projects, push and open pull requests, and use [terminals](terminals.md). |
+| **Viewer** | Open the docs, canvases, files, projects and every chat, read only. |
+| **Editor** | Everything a viewer can, plus edit the docs, canvases and files, chat with agents, run projects, push and open pull requests, and use [terminals](terminals.md). |
 | **Owner** | Everything an editor can, plus decide who has access and change the workspace's settings, such as its name, runner, limits and archiving. |
 
 Organization owners and admins are always owners of every workspace. Other
@@ -88,15 +88,21 @@ people get their role in this order:
 1. a role given to them on the workspace;
 2. otherwise, what **Anyone in** the organization gets on it.
 
-## Canvases and docs {#boards}
+## Canvases and docs {#canvases-and-docs}
 
-Each canvas tab and each doc of the workspace is open to everyone in the
-workspace, or, from **Access…** in its menu (the tab's menu, or the **⋯**
-menu of the doc), to **Only these people**. It is set per canvas or doc,
-not on a board: in **Who can open "<name>"**, choose **Everyone in this
-workspace** or **Only these people**, then give each person on the list
-**Editor**, **Viewer** or **No access**, and choose **Done**. The
-workspace's own first canvas is always open to everyone in the workspace.
+The workspace holds its docs, prototypes, work and canvases itself; there
+are no boards to share. Each canvas of the workspace is open to everyone in
+the workspace, or, from **Access…** in its tab's menu, to **Only these
+people**: in **Who can open "<name>"**, choose **Everyone in this workspace**
+or **Only these people**, then give each person on the list **Editor**,
+**Viewer** or **No access**, and choose **Done**.
+
+The workspace's docs, and the files and prototypes placed in them, are open
+to everyone in the workspace. Docs that were on a board only some people could
+open, before boards went, kept that: they are in a document of their own,
+listed under **Docs** with the others, and **Access…** in a doc's **⋯** menu
+sets who can open them (all of them at once). Opened to the whole workspace,
+they join its docs. See [where boards went](canvas.md#boards).
 
 - Workspace owners (and so organization owners and admins) can always open
   everything.
@@ -105,12 +111,12 @@ workspace's own first canvas is always open to everyone in the workspace.
   workspace viewer listed as an editor still only views it.
 - What is on a restricted canvas or doc, and the chat context taken from
   it, reaches only the people who can open it. Blocks of a restricted
-  canvas shown on a tab someone else can open read **No access** to them.
+  canvas shown on another canvas someone else can open read **No access** to them.
 - Workspace owners and whoever made it change its access and list. Others
   do not see **Access…**.
 
 A restricted canvas or doc covers everything on it in Yard: its chats (the
-chats of its blocks and its investigation) and its files are not found by
+chats of its blocks, of its docs and of its investigation) and its files are not found by
 people who may not open it, and live updates of those chats never reach
 them. It is hidden in Yard, not on disk: the workspace's agent and anyone
 with a [terminal](terminals.md) in the workspace can still read its files.

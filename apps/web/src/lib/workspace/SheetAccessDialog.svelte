@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, MemberRow, Modal, OptionRow, Select, Spinner, type SelectOption } from "@yard/shared/ui";
-	import { tabName, type BoardPerson, type SheetAccessState } from "#lib/state/sheets.svelte.ts";
+	import { tabName, type SheetPerson, type SheetAccessState } from "#lib/state/sheets.svelte.ts";
 
 	interface Props {
 		/** The item's access, read when the dialog opened. */
@@ -24,7 +24,7 @@
 	];
 	const OWNER_OPTIONS: SelectOption[] = [{ value: "owner", label: "Owner" }];
 
-	const roleOf = (person: BoardPerson) => (person.owner ? "owner" : (person.role ?? "none"));
+	const roleOf = (person: SheetPerson) => (person.owner ? "owner" : (person.role ?? "none"));
 </script>
 
 <Modal width={520} label={`Who can open "${name}"`} {onclose}>

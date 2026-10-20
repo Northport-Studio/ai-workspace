@@ -30,7 +30,6 @@ export function pinOf(ref: WorkRef): NavPin | null {
 	// A file of a repository is told from a workspace file by its repository; it is read at the ref the pin names.
 	const inRepo = kind === "file" && !!ref.repoId;
 	const pin: NavPin = { kind, id: kind === "file" ? (inRepo ? `${ref.repoId}:${ref.path ?? ref.id}` : (ref.path ?? ref.id)) : ref.id, label: ref.label };
-	if (ref.boardId !== undefined) pin.boardId = ref.boardId;
 	if (ref.sheetId !== undefined) pin.sheetId = ref.sheetId;
 	if (ref.blockType) pin.blockType = ref.blockType;
 	if (kind === "file") pin.path = ref.path ?? ref.id;
@@ -42,7 +41,7 @@ export function pinOf(ref: WorkRef): NavPin | null {
 
 /** The ref a pin stands for. */
 export function refOfPin(pin: NavPin): WorkRef {
-	return { kind: pin.kind, id: pin.id, label: pin.label, boardId: pin.boardId, sheetId: pin.sheetId, blockType: pin.blockType, path: pin.path, repoId: pin.kind === "repo" ? (pin.repoId ?? pin.id) : pin.kind === "file" ? pin.repoId : undefined, ...(pin.ref ? { ref: pin.ref } : {}) };
+	return { kind: pin.kind, id: pin.id, label: pin.label, sheetId: pin.sheetId, blockType: pin.blockType, path: pin.path, repoId: pin.kind === "repo" ? (pin.repoId ?? pin.id) : pin.kind === "file" ? pin.repoId : undefined, ...(pin.ref ? { ref: pin.ref } : {}) };
 }
 
 /** `ref` added at the end, or at `at`; a ref that is pinned already keeps its place. */

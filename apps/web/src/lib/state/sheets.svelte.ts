@@ -3,29 +3,33 @@ import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "./nav.ts";
 
 export type SheetDto = components["schemas"]["Sheet"];
-export type BoardDto = components["schemas"]["Board"];
-export type BoardMembersDto = components["schemas"]["BoardMembers"];
-export type BoardItemsDto = components["schemas"]["BoardItems"];
+export type SheetMembersDto = components["schemas"]["SheetMembers"];
+export type LibraryDto = components["schemas"]["Library"];
+export type SheetAccess = SheetDto["access"];
 
-/** What the first tab of the first board is called while it still has the name it was made with. */
+/** What the workspace's first canvas is called while it still has the name it was made with. */
 export const FIRST_TAB_NAME = "Main";
 
 /** A tab's name as it is shown: the workspace canvas reads "Main" until it is named otherwise. */
 export const tabName = (sheet: Pick<SheetDto, "id" | "name">): string => (sheet.id === null && (sheet.name === "Canvas" || !sheet.name) ? FIRST_TAB_NAME : sheet.name);
 
+/** Where something is, as a line says it: "the docs" (the workspace's own document), "the canvas Plans", or a restricted document of docs by its name. */
+export const placeName = (sheet: Pick<SheetDto, "id" | "kind" | "name">): string => (sheet.id === null ? "the docs" : sheet.kind === "canvas" ? `the canvas ${sheet.name}` : sheet.name);
+
 /**
- * The boards of a workspace this person may open and their tabs (the code's "sheets"); who may open a board is set
- * on the board, for all its tabs. The first tab of the first
- * board is the workspace canvas itself (id null). Kept live: a change anyone makes arrives as `sheets.changed` on the
- * workspace channel, and the list is read again (the server only ever answers with what this person may see).
+ * The documents of a workspace this person may open (the code's "sheets"): the workspace's own (id null), which keeps
+ * its docs and library; its canvases; its investigations; and documents of docs kept apart from its own (kind `tab`: a
+ * restricted one, or one from before boards went still to be merged). Who may open one is its own to say. Kept live: a
+ * change anyone makes arrives as `sheets.changed` on the workspace channel, and the list is read again (the server only
+ * ever answers with what this person may see).
  */
 export class SheetsState {
-	/** Every tab, in tab order (the tabs of one board follow each other in the order they have on it). */
+	/** Every sheet, the workspace's own document first, then in the order the workspace keeps them. */
 	items = $state.raw<SheetDto[]>([]);
-	/** The boards, in sidebar order. */
-	boards = $state.raw<BoardDto[]>([]);
-	/** What each board holds (docs, prototypes), read from the server: boards not on screen are listed from it. */
-	boardItems = $state.raw<BoardItemsDto[]>([]);
+	/** The workspace's docs and prototypes, each with the document it is kept in, read from the server. */
+	library = $state.raw<LibraryDto>({ docs: [], prototypes: [] });
+	/** The library was read at least once. */
+	libraryLoaded = $state(false);
 	loaded = $state(false);
 	error = $state<string | null>(null);
 	#reading: Promise<void> | null = null;
@@ -33,7 +37,7 @@ export class SheetsState {
 
 	constructor(readonly workspaceId: string) {}
 
-	/** The sheet with this id; null is the first sheet. Undefined while the list is not read, or when the person may not see it. */
+	/** The sheet with this id; null is the workspace's own document. Undefined while the list is not read, or when the person may not see it. */
 	byId(id: string | null): SheetDto | undefined {
 		return this.items.find((sheet) => sheet.id === id);
 	}
@@ -43,36 +47,45 @@ export class SheetsState {
 		return this.items.find((sheet) => sheet.docId === docId);
 	}
 
-	/**
-	 * The tabs of a board, in the order of its bottom bar: the sheets that keep its docs and prototypes. Canvases are not
-	 * tabs, and neither is an investigation: one that answers in a doc holds no blocks, and one from before is a canvas.
-	 */
-	tabsOf(boardId: string): SheetDto[] {
-		return this.items.filter((sheet) => sheet.boardId === boardId && sheet.kind !== "canvas" && sheet.kind !== "investigation");
+	/** The documents that keep docs, the workspace's own first: the others are restricted (or still to be merged into it). */
+	get docHomes(): SheetDto[] {
+		return this.items.filter((sheet) => sheet.kind === "tab");
 	}
 
-	/** The investigations of a board, those that answer in a doc and those with a tab of their own. */
-	investigationsOn(boardId: string): SheetDto[] {
-		return this.items.filter((sheet) => sheet.boardId === boardId && sheet.kind === "investigation");
+	/** The investigations, those that answer in a doc and those with a sheet of their own. */
+	get investigations(): SheetDto[] {
+		return this.items.filter((sheet) => sheet.kind === "investigation");
 	}
 
 	/**
-	 * The canvases of a board (sheets of kind `canvas`): content of their own, not tabs of the bottom bar. An
-	 * investigation from before investigations answered in docs posted to a sheet of its own: that sheet is a canvas too.
+	 * The canvases (sheets of kind `canvas`). An investigation from before investigations answered in docs posted to a
+	 * sheet of its own: that sheet is a canvas too.
 	 */
-	canvasesOf(boardId: string): SheetDto[] {
-		return this.items.filter((sheet) => sheet.boardId === boardId && (sheet.kind === "canvas" || (sheet.kind === "investigation" && !sheet.investigation?.docId)));
+	get canvases(): SheetDto[] {
+		return this.items.filter((sheet) => sheet.kind === "canvas" || (sheet.kind === "investigation" && !sheet.investigation?.docId));
 	}
 
-	/** The board a tab is on; null is the workspace canvas, on the first board. */
-	boardOf(sheetId: string | null): BoardDto | undefined {
-		const sheet = this.byId(sheetId);
-		return sheet ? this.boards.find((board) => board.id === sheet.boardId) : undefined;
+	/** The document a doc is kept in (null: the workspace's own); undefined while the library does not know it. */
+	homeOfDoc(docId: string): string | null | undefined {
+		return this.library.docs.find((doc) => doc.id === docId)?.sheetId;
 	}
 
-	/** The first board: it holds the workspace canvas and cannot be deleted. */
-	get firstBoard(): BoardDto | undefined {
-		return this.boards.find((board) => board.first);
+	/** The document a prototype is kept in (null: the workspace's own); undefined while the library does not know it. */
+	homeOfPrototype(blockId: string): string | null | undefined {
+		return this.library.prototypes.find((proto) => proto.id === blockId)?.sheetId;
+	}
+
+	/**
+	 * The document of docs an address names (`?sheet=`), else the one the library keeps `prototypeId` in, else the
+	 * workspace's own (null). Undefined while that cannot be told yet; a named one this person may not open is "missing".
+	 */
+	homeFor(named: string | null, prototypeId?: string): string | null | "missing" | undefined {
+		if (!this.loaded) return undefined;
+		if (named) return this.byId(named)?.kind === "tab" ? named : "missing";
+		// Only the workspace's own keeps docs: nothing to wait for.
+		if (this.docHomes.length <= 1 || !prototypeId) return null;
+		if (!this.libraryLoaded) return undefined;
+		return this.homeOfPrototype(prototypeId) ?? null;
 	}
 
 	/** Reads the list. Calls that arrive while it is being read make it read once more afterwards, not once each. */
@@ -85,12 +98,11 @@ export class SheetsState {
 			try {
 				do {
 					this.#again = false;
-					const { sheets, boards } = await unwrap(api.GET("/v1/workspaces/{ws}/sheets", { params: { path: { ws: this.workspaceId } } }));
+					const { sheets } = await unwrap(api.GET("/v1/workspaces/{ws}/sheets", { params: { path: { ws: this.workspaceId } } }));
 					this.items = sheets;
-					this.boards = boards;
 					this.loaded = true;
 					this.error = null;
-					void this.loadItems();
+					void this.loadLibrary();
 				} while (this.#again);
 			} catch (err) {
 				this.error = errorText(err);
@@ -101,11 +113,11 @@ export class SheetsState {
 		return this.#reading;
 	}
 
-	/** Reads what every board holds again. Quiet: a failed read keeps what was there. */
-	async loadItems(): Promise<void> {
+	/** Reads the library again. Quiet: a failed read keeps what was there. */
+	async loadLibrary(): Promise<void> {
 		try {
-			const { boards } = await unwrap(api.GET("/v1/workspaces/{ws}/board-items", { params: { path: { ws: this.workspaceId } } }));
-			this.boardItems = boards;
+			this.library = await unwrap(api.GET("/v1/workspaces/{ws}/library", { params: { path: { ws: this.workspaceId } } }));
+			this.libraryLoaded = true;
 		} catch {
 			// Kept as it was.
 		}
@@ -113,13 +125,13 @@ export class SheetsState {
 
 	/** A prototype just deleted leaves the lists at once, before the server is read again. */
 	forgetPrototype(id: string): void {
-		if (!this.boardItems.some((held) => held.prototypes.some((proto) => proto.id === id))) return;
-		this.boardItems = this.boardItems.map((held) => ({ ...held, prototypes: held.prototypes.filter((proto) => proto.id !== id) }));
+		if (!this.library.prototypes.some((proto) => proto.id === id)) return;
+		this.library = { ...this.library, prototypes: this.library.prototypes.filter((proto) => proto.id !== id) };
 	}
 
-	/** Adds a tab to a board (the first board when none is named), after its others. Resolves to it, or rejects with a readable message. */
-	async create(name: string, boardId?: string, kind?: "tab" | "canvas"): Promise<SheetDto> {
-		const sheet = await unwrap(api.POST("/v1/workspaces/{ws}/sheets", { params: { path: { ws: this.workspaceId } }, body: { name, ...(boardId ? { boardId } : {}), ...(kind ? { kind } : {}) } }));
+	/** Adds a canvas. Resolves to it, or rejects with a readable message. */
+	async create(name: string): Promise<SheetDto> {
+		const sheet = await unwrap(api.POST("/v1/workspaces/{ws}/sheets", { params: { path: { ws: this.workspaceId } }, body: { name } }));
 		await this.load();
 		return sheet;
 	}
@@ -129,23 +141,21 @@ export class SheetsState {
 		await this.load();
 	}
 
-	/**
-	 * Moves a tab one place left (-1) or right (+1) among the tabs of its own board. The workspace canvas (id null)
-	 * is always the first tab of the first board and never moves; nothing moves in front of it.
-	 */
+	/** Moves a canvas one place up (-1) or down (+1) among the canvases. The workspace's own document never moves. */
 	async move(id: string, by: -1 | 1): Promise<void> {
 		const sheet = this.byId(id);
 		if (!sheet || sheet.id === null) return;
-		const mine = this.tabsOf(sheet.boardId).filter((tab) => tab.id !== null);
+		const mine = this.canvases;
 		const at = mine.findIndex((tab) => tab.id === id);
 		const to = at + by;
 		if (at < 0 || to < 0 || to >= mine.length) return;
-		// Optimistic: the tabs move at once, the list read afterwards puts them where the server has them.
+		// Optimistic: the canvases move at once, the list read afterwards puts them where the server has them.
 		const next = [...mine];
 		next.splice(to, 0, next.splice(at, 1)[0]!);
+		const moving = new Set(mine.map((tab) => tab.id));
 		let i = 0;
-		this.items = this.items.map((tab) => (tab.boardId === sheet.boardId && tab.id !== null ? next[i++]! : tab));
-		await unwrap(api.PATCH("/v1/sheets/{id}", { params: { path: { id } }, body: { position: to } })).finally(() => this.load());
+		this.items = this.items.map((tab) => (moving.has(tab.id) ? next[i++]! : tab));
+		await unwrap(api.PATCH("/v1/sheets/{id}", { params: { path: { id } }, body: { position: this.items.filter((tab) => tab.id !== null).findIndex((tab) => tab.id === id) } })).finally(() => this.load());
 	}
 
 	async remove(id: string): Promise<void> {
@@ -153,29 +163,29 @@ export class SheetsState {
 		await this.load();
 	}
 
-	async sheetMembers(id: string): Promise<BoardMembersDto> {
+	async sheetMembers(id: string): Promise<SheetMembersDto> {
 		return unwrap(api.GET("/v1/sheets/{id}/members", { params: { path: { id } } }));
 	}
 
-	async setSheetAccess(id: string, access: BoardDto["access"]): Promise<BoardMembersDto> {
+	async setSheetAccess(id: string, access: SheetAccess): Promise<SheetMembersDto> {
 		const members = await unwrap(api.PUT("/v1/sheets/{id}/access", { params: { path: { id } }, body: { access } }));
 		await this.load();
 		return members;
 	}
 
-	async setSheetMember(id: string, userId: string, role: "editor" | "viewer"): Promise<BoardMembersDto> {
+	async setSheetMember(id: string, userId: string, role: "editor" | "viewer"): Promise<SheetMembersDto> {
 		return unwrap(api.PUT("/v1/sheets/{id}/members/{user}", { params: { path: { id, user: userId } }, body: { role } }));
 	}
 
-	async removeSheetMember(id: string, userId: string): Promise<BoardMembersDto> {
+	async removeSheetMember(id: string, userId: string): Promise<SheetMembersDto> {
 		return unwrap(api.DELETE("/v1/sheets/{id}/members/{user}", { params: { path: { id, user: userId } } }));
 	}
 }
 
 type ShareDto = components["schemas"]["Share"];
 
-/** A person on a restricted canvas or doc's list, or one who could be put on it. */
-export interface BoardPerson {
+/** A person on a restricted canvas or document of docs' list, or one who could be put on it. */
+export interface SheetPerson {
 	userId: string;
 	name: string;
 	email: string;
@@ -185,9 +195,9 @@ export interface BoardPerson {
 	owner: boolean;
 }
 
-/** Who may open one canvas (or the tab a doc lives on), while its Access dialog is open. */
+/** Who may open one canvas (or the document a doc is kept in), while its Access dialog is open. */
 export class SheetAccessState {
-	members = $state.raw<BoardMembersDto | null>(null);
+	members = $state.raw<SheetMembersDto | null>(null);
 	/** Everyone who can open the workspace: the list can only narrow it. */
 	share = $state.raw<ShareDto | null>(null);
 	loading = $state(true);
@@ -208,7 +218,7 @@ export class SheetAccessState {
 	}
 
 	/** The people with access to the workspace, each with their place on this item's list. */
-	get people(): BoardPerson[] {
+	get people(): SheetPerson[] {
 		const listed = new Map((this.members?.members ?? []).map((member) => [member.userId, member.role]));
 		return (this.share?.members ?? [])
 			.filter((member) => member.role !== null)
@@ -228,7 +238,7 @@ export class SheetAccessState {
 		}
 	}
 
-	async #run(work: () => Promise<BoardMembersDto>): Promise<void> {
+	async #run(work: () => Promise<SheetMembersDto>): Promise<void> {
 		this.busy = true;
 		try {
 			this.members = await work();
@@ -240,7 +250,7 @@ export class SheetAccessState {
 		}
 	}
 
-	setAccess(access: BoardDto["access"]): Promise<void> {
+	setAccess(access: SheetAccess): Promise<void> {
 		return this.#run(() => this.sheets.setSheetAccess(this.sheetId, access));
 	}
 

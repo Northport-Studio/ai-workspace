@@ -12,7 +12,7 @@ const SAME_VISIT_MS = 60 * 1000;
 /** Opened this often in the last 30 days: listed first, most often first. */
 export const FREQUENT_AT = 3;
 
-type Visit = Pick<RecentItem, "kind" | "id" | "workspace" | "board" | "title">;
+type Visit = Pick<RecentItem, "kind" | "id" | "workspace" | "title">;
 
 /** The list after a visit at `now`: the item first, counted again, the list capped. */
 export function withVisit(list: readonly RecentItem[], visit: Visit, now = Date.now()): RecentItem[] {
@@ -21,7 +21,6 @@ export function withVisit(list: readonly RecentItem[], visit: Visit, now = Date.
 	if (before && now - Date.parse(before.at) < SAME_VISIT_MS && before.title === visit.title) return [...list];
 	const fresh = !before || now - Date.parse(before.since) > WINDOW_MS;
 	const item: RecentItem = { ...visit, at, count: fresh ? 1 : before.count + 1, since: fresh ? at : before.since };
-	if (!visit.board) delete item.board;
 	const rest = list.filter((entry) => entry !== before);
 	const mine = rest.filter((entry) => entry.workspace === visit.workspace).slice(0, PER_WORKSPACE - 1);
 	const others = rest.filter((entry) => entry.workspace !== visit.workspace);

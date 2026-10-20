@@ -1,6 +1,6 @@
 /**
  * Draft monitors and linked files with a real API, a real runner and the real `yard` command: `yard flow create
- * --draft --source` puts a draft on the workspace's board connected to its repository, with the file's blob from
+ * --draft --source` puts a draft in the workspace's document connected to its repository, with the file's blob from
  * `repo.blobs`; a commit on the default branch that a fetch brings in shows as a changed file with its author and
  * leaves the flow as it was; and what a project's agent makes is a draft of the project until a person merges it.
  */
@@ -68,7 +68,7 @@ afterAll(async () => {
 describe("drafts and linked files, end to end", () => {
 	let flowId = "";
 
-	test("yard flow create --draft --source drafts it on the board, connected to its repository, with the file's blob", async () => {
+	test("yard flow create --draft --source drafts it in the workspace, connected to its repository, with the file's blob", async () => {
 		const box = boxOf(null);
 		const file = join(box.home, "flow.json");
 		writeFileSync(file, JSON.stringify({ name: "Health", schedule: "5m", active: true, steps: [{ id: "s1", name: "Health", method: "GET", url: "https://atlas.example/health" }] }));

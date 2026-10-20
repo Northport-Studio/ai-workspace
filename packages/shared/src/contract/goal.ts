@@ -4,7 +4,7 @@ import { AppSpec, ResolvedApp } from "./apps.ts";
 
 /**
  * A goal: one sentence ("Build my own Discord") that an agent carries to the end. It interviews the person into a
- * decision document (goal.md, a doc of a board), designs, then builds in stages, each an ordinary project that ends on
+ * decision document (goal.md, a doc of the workspace), designs, then builds in stages, each an ordinary project that ends on
  * a checkpoint you can run. The goal's chat (`chatId`) is its agent: notes written there change the plan.
  */
 
@@ -206,8 +206,6 @@ export const Goal = z
 		pausedAt: z.string().nullable(),
 		pausedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
 		chatId: z.string().nullable(),
-		/** goal.md: a doc of this board. */
-		boardId: z.string().nullable(),
 		docId: z.string().nullable(),
 		/** The pinned repositories it builds in. Empty: none yet (the agent asks once the stack is decided). */
 		repos: z.array(z.object({ repoId: z.string(), slug: z.string(), branch: z.string().nullable() })),
@@ -273,9 +271,7 @@ export const CreateGoalBody = z
 			)
 			.max(10)
 			.optional(),
-		/** The board goal.md is made on; left out: the workspace's first board. */
-		boardId: z.string().max(40).optional(),
-		/** False: no goal block is put on the board's canvas (the caller places one on another canvas). */
+		/** False: no goal block is put on the workspace's Main canvas (the caller places one on another canvas). */
 		placeBlock: z.boolean().optional(),
 		/** Context, as a chat message takes it. */
 		blocks: z.array(BlockRef).max(50).optional(),

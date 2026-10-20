@@ -99,12 +99,12 @@ Repositories among them are checked out, as a worktree unless the workspace
 has them read-only; a pinned or dropped branch or pull request is where that
 repository's project starts. A doc among the chips goes with its text, and
 the project keeps it: the doc shows it as [linked
-work](canvas.md#linked-work). A project is not made on a board: everything in
+work](canvas.md#linked-work). A project is not made on a canvas: everything in
 the context is linked to it. **Write spec** in the command palette and
 `/spec` in a chat open the composer with that choice made.
 
-**From a spec block.** Write the spec on the board first
-([specs on the board](canvas.md#specs-on-the-board)), then press **Write
+**From a spec block.** Write the spec on a canvas first
+([specs on a canvas](canvas.md#specs-on-a-canvas)), then press **Write
 spec** on the block or in its panel. A short confirmation lists the blocks
 linked to the spec, the pinned blocks, the repositories (the ones those
 blocks point at, as worktrees unless they are read-only) and the agent, all
@@ -115,7 +115,7 @@ criteria that are missing) and waits for your review. **Start work** in the
 panel does the same and goes straight to work.
 
 From then on the block and the project show one document. The block on the
-board shows the project's status word and **Open project**; the text in its
+canvas shows the project's status word and **Open project**; the text in its
 panel is the project's spec, so an edit in either place shows in the other.
 Deleting the project gives the block its draft back, with what the spec
 said last. A closed project leaves its text on the block, read-only.
@@ -233,7 +233,7 @@ work. The page is the spec, with the project's chat at the right.
   draft the agent does not touch code.
 - Beside **Chat** the column has a second tab, **Context 4**: the blocks the
   spec is written from, the pinned ones, attached files and the
-  repositories. **Add from a board**, **Attach** and **Add a repository**
+  repositories. **Add blocks**, **Attach** and **Add a repository**
   are there; see [the project's context](#the-project-s-context).
 - The foot says "Nothing is built until you start. The agent then works in
   its own branch of <repository>." with **Discard** (deletes the project)
@@ -250,8 +250,8 @@ right. A header at the top, then six tabs.
 
 The header has the project's title, its status, **Open the spec** and the
 project's menu (`⋯`). Under the title it says how the project started
-("Started by Alex, 3 hours ago."), with **Open the board** when it was made
-from a spec block or blocks on a canvas tab. A line of four stages shows
+("Started by Alex from 2 blocks in the canvas Dev, 3 hours ago."), with
+**Open it** when it was made from a spec block or blocks on a canvas. A line of four stages shows
 where it is: **Spec**, **Work**, **Review**, **Merged**. Review means the
 work is done and something is left to commit, push, open or merge; Merged
 means every pull request is merged.
@@ -366,10 +366,10 @@ work**.
 The **Context** card of the project page (the **Context N** tab of the chat
 on the spec page) lists everything the agent works from, one row each:
 
-- the blocks linked from a board, with their kind (Note, Link, Code), the
-  board and tab each is on ("On Dev, tab Context") and who added it. Click a
+- the blocks linked from the workspace, with their kind (Note, Link, Code),
+  the canvas each is on ("In the canvas Dev") and who added it. Click a
   row to open the block (a note in its editor); its **×** unlinks it from
-  the project. The block stays on its board;
+  the project. The block stays where it is;
 - **From Pinned, N items**: the [pinned](canvas.md) blocks the project
   started with. Unfold the row to see them. **Leave out** takes one out of
   this project's context without unpinning it for the workspace (the row
@@ -383,30 +383,31 @@ on the spec page) lists everything the agent works from, one row each:
 
 A block that was made in the project (by its agent, or from its Files view)
 reads "Made in this project" and has **Take into workspace**: after you
-confirm, the block is put on a board, with what is inside it when it is a
-group, and its files move into the workspace. Blocks linked from a board do
-not have it; they are on a board already.
+confirm, the block is put on the workspace's canvas, with what is inside it
+when it is a group, and its files move into the workspace. Blocks linked from
+the workspace do not have it; they are there already.
 
 Repositories are also listed under **Worktrees**, with their git state, and
 the files uploaded to a project are in its **Files** view, under
 `uploads/`.
 
 Blocks in a project's context are copies. Editing one marks it **Edited
-here**, and the Context card says "N blocks edited here" with **Send to
-the board** to write the changes back, or **Discard** to drop them.
+here**, and the Context card says "N blocks edited here. The workspace still
+has the text from before." with **Send back** to write the changes back, or
+**Discard** to drop them.
 
 To add more context while a project runs:
 
-- **Add from a board** opens the same picker as the work composer's **+**
-  ([the context picker](canvas.md#context-picker)): every board and tab, small and
+- **Add blocks** opens the same picker as the work composer's **+**
+  ([the context picker](canvas.md#context-picker)): every canvas, small and
   read-only, to click blocks or drag a box around several. Blocks already
   in the project are faded and marked **In project**. **Add N blocks** links
   them.
 - **Attach** uploads files from your computer into the project (at most 50
-  per project). They are not put on a board.
-- **Link to project** on a workspace block does the same from the board.
-- In the project's chat, the paperclip's **From a board…** and
-  **Repository…** link a block or a repository from the composer. It shows
+  per project). They are not put on a canvas.
+- **Link to project** on a workspace block does the same from the canvas.
+- In the project's chat, the paperclip's **Blocks** and **A repository**
+  link a block or a repository from the composer. It shows
   as a chip there, and your next message tells the agent it was newly added.
 
 The agent reads what you add at its next step: a turn that is already
@@ -540,7 +541,8 @@ before). A picture opens in a viewer that steps through all of them, with a
 way to its file in Files; Files lists `.yard/screenshots/` too. The card is
 hidden while there are none.
 When a project's first report arrives, a large **report** block appears
-beside the project on its board and on the project's canvas; later reports
+beside the project where it was made from (its spec block on a canvas, or the
+doc that places it) and on the project's canvas; later reports
 update the same block. Pictures in it are read from the project's directory
 (`uploads/x.png`).
 
@@ -617,8 +619,8 @@ conflicts, nothing is merged and the message names it.
 
 When the agent finished its work but left acceptance criteria unticked, the
 project never reads plain **Done**: it reads **K criteria open** in amber
-(for example **1 criterion open**) on its page, on the Projects page, on the
-board and in the **Projects** tab of the workspace settings, and the bar on
+(for example **1 criterion open**) on its page, on the Projects page, on its
+block and in the **Projects** tab of the workspace settings, and the bar on
 the Git card is headed the same way. The notification says it "finished" rather than "is
 done", and a line in the chat names the open criteria with the agent's
 reasons. A card above the bar lists each open criterion and offers two ways
@@ -652,7 +654,7 @@ collapsed: each keeps its headline and its buttons, and **Show criteria** or
 than half the pane and scrolls on its own, so the spec stays readable.
 
 If you send the agent a message in a finished project, the project reads
-**Working** (on its page, on the Projects page and on the board) with what
+**Working** (on its page, on the Projects page and on its block) with what
 the agent is doing right now, and its page offers **Stop** instead
 of merge and close. When the turn ends it reads **Done** again.
 
@@ -848,10 +850,10 @@ whether the agent is still working or work is not on GitHub yet. A finished proj
 **Delete forever…**, in the **More** menu of its page or on its row. Files of deleted projects stay in storage for the
 organization's [retention period](storage.md#retention).
 
-## Chat log on the board
+## Chat log in the workspace {#chat-log}
 
-To keep the conversation with the work, choose **Add chat log to board**
-in the project's **More** menu or the menu of its row on the Projects
-page. It becomes a
-block on the workspace board and stays there even if the project is
-deleted. After that, the same item reads **Show chat log on board**.
+To keep the conversation with the work, choose **Add chat log to the
+workspace** in the project's **More** menu or the menu of its row on the
+Projects page. It becomes a block on the workspace's canvas and stays there
+even if the project is deleted. After that, the same item reads **Show chat
+log in the workspace**.

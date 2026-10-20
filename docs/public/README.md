@@ -25,7 +25,7 @@ goes to the Yard team", not what an instance admin sees.
 | `slug` | The page's path under `docs/public` without `.md`; must match the file. |
 | `description` | One sentence for search engines and link previews. |
 | `section` | The sidebar section, in Diátaxis order: `Start`, `Tutorials`, `How-to`, `Reference` or `Install`. |
-| `group` | How-to pages only: the task they help with, `Plan on the board`, `Run a project`, `Work together`, `Connect and configure` or `Examples and tips`. |
+| `group` | How-to pages only: the task they help with, `Plan in docs`, `Run a project`, `Work together`, `Connect and configure` or `Examples and tips`. |
 | `order` | A whole number; pages in a section are listed by it. |
 | `updated` | `YYYY-MM-DD`: when the page was last checked against the code. |
 | `covers` | A list of repository paths or globs: the code the page describes. |
@@ -36,7 +36,7 @@ title: The canvas
 slug: features/canvas
 description: Blocks, selection, groups and moving around the canvas.
 section: How-to
-group: Plan on the board
+group: Plan in docs
 order: 1
 updated: 2026-10-03
 covers:

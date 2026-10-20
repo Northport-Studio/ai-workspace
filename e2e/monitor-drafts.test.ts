@@ -158,10 +158,10 @@ describe("draft monitors", () => {
 				// One row, with its count and its action.
 				const tab = page.locator("[data-monitors-group='drafts'] [data-drafts-tab]");
 				await tab.waitFor({ timeout: 20_000 });
-				await tab.getByRole("link", { name: "Open board" }).waitFor();
+				await tab.getByRole("link", { name: "Open canvas" }).waitFor();
 				expect(await tab.locator("[data-monitor-detail]").innerText()).toContain("1 environment. 1 ready.");
 				// The sidebar says how many wait, beside Monitors.
-				await showProjects(page, "boards");
+				await showProjects(page, "sidebar");
 				await page.locator("[data-nav-note]").filter({ hasText: "unconfigured" }).first().waitFor({ timeout: 10_000 });
 				// What runs is under the Running filter.
 				await page.locator("[data-monitors-filters]:visible").getByRole("tab", { name: /^Running/ }).click();

@@ -121,7 +121,7 @@ export class Repos {
 			.from(workspaceRepo)
 			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
 			.where(and(eq(workspaceRepo.workspaceId, workspaceId), eq(repo.slug, slug)));
-		if (!row) throw new RequestError(404, "repo_not_found", "That repository is not on a board of this workspace.");
+		if (!row) throw new RequestError(404, "repo_not_found", "That repository is not in this workspace.");
 		return row.repo;
 	}
 
@@ -152,17 +152,17 @@ export class Repos {
 	}
 
 	/**
-	 * A repository left the boards: takes the workspace's copy away, unless a board still shows it or a project works
-	 * in it. Boards are read from their documents, every tab of every board, whoever may open them; a code excerpt
-	 * shows the repository as much as its block does. The runner has to be online for that.
+	 * A repository left the workspace's documents: takes the workspace's copy away, unless one still shows it or a
+	 * project works in it. Every document is read (its own, every canvas), whoever may open it; a code excerpt shows the
+	 * repository as much as its block does. The runner has to be online for that.
 	 */
-	async release(ws: { id: string; runnerId: string | null }, row: RepoRow): Promise<{ released: boolean; kept: "in_use" | "on_board" | null; message: string | null }> {
+	async release(ws: { id: string; runnerId: string | null }, row: RepoRow): Promise<{ released: boolean; kept: "in_use" | "on_canvas" | null; message: string | null }> {
 		const { db, rooms, links } = this.deps;
-		if (!ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so its boards cannot be read.");
+		if (!ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so its documents cannot be read.");
 		const sheets = await db.select({ id: canvasSheet.id }).from(canvasSheet).where(eq(canvasSheet.workspaceId, ws.id));
 		for (const docId of [docIds.workspace(ws.id), ...sheets.map((sheet) => docIds.sheet(ws.id, sheet.id))]) {
 			const shown = await rooms.read(docId, ws.runnerId, (doc) => readBlocks(doc).some((block) => (block.type === "repo" || block.type === "code") && block.repoId === row.id));
-			if (shown) return { released: false, kept: "on_board", message: null };
+			if (shown) return { released: false, kept: "on_canvas", message: null };
 		}
 		try {
 			await this.unmount(ws, row);

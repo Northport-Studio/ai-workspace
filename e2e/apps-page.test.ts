@@ -167,7 +167,7 @@ beforeAll(async () => {
 	await alex.locator("[data-chat-window]").first().waitFor(T);
 	await minimiseChat(alex);
 	// The sidebar with its rows (a new browser starts with it as a rail; the choice is kept).
-	await showProjects(alex, "boards");
+	await showProjects(alex, "sidebar");
 }, 120_000);
 afterAll(async () => {
 	hosting.close();

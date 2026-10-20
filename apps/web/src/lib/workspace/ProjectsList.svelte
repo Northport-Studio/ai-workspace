@@ -228,7 +228,7 @@
 		</section>
 	{:else}
 		<p class={["m-0 rounded-panel border border-dashed border-line-strong p-3 text-small text-fg-muted", sidebar && "mt-2"]} data-projects-empty>
-			{containers.length ? "No project matches." : "No open project. Say what you want on Home, or select blocks on a board, and a project starts from it."}
+			{containers.length ? "No project matches." : "No open project. Say what you want on Home, or select blocks on a canvas, and a project starts from it."}
 		</p>
 	{/each}
 
@@ -307,7 +307,7 @@
 	<Menu anchor={menu.anchor} placement="bottom-end" width={228} label={`Actions for ${target.title}`} onclose={() => (menu = null)}>
 		<MenuItem onselect={() => session.openContainer(target.id, target.slug)}>Open project</MenuItem>
 		<MenuItem onselect={() => (renaming = target.id)}>Rename</MenuItem>
-		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log on the board" : "Add chat log to the board"}</MenuItem>
+		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log in the workspace" : "Add chat log to the workspace"}</MenuItem>
 		{#if target.status === "done" && !target.mergeQueue}
 			<MenuItem onselect={() => askQueue(target)}>Queue for merge</MenuItem>
 		{:else if target.mergeQueue?.state === "failed"}

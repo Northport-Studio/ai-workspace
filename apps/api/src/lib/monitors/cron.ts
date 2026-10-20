@@ -138,7 +138,7 @@ export class CronMonitors {
 		if (problem) throw new RequestError(400, "invalid_schedule", problem);
 	}
 
-	/** `draft`: made as a draft (no ping URL, nothing expected) in a project or on a board tab. Without it the monitor is live at once. */
+	/** `draft`: made as a draft (no ping URL, nothing expected) in a project or in a document of the workspace. Without it the monitor is live at once. */
 	async create(ws: { id: string; orgId: string }, body: CreateCronMonitorBody, userId: string, draft?: DraftPlace): Promise<CronRow> {
 		const timezone = body.timezone ?? "UTC";
 		this.checkSchedule(body.schedule, timezone);
@@ -202,7 +202,7 @@ export class CronMonitors {
 
 	/**
 	 * Turns a draft on: from now it has a ping URL and expects its job on schedule. `place` moves it out of its
-	 * project (the workspace merge) and says which board tab its block is on. A live one is returned as it is.
+	 * project (the workspace merge) and says which document its block is in. A live one is returned as it is.
 	 */
 	async turnOn(row: CronRow, place?: { docId: string | null }): Promise<CronRow> {
 		if (row.liveAt) return row;

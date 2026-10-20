@@ -94,7 +94,7 @@ class EmbedNodeView implements NodeView {
 		const draw = () => {
 			const id = String(this.#node!.attrs.target);
 			const page = host();
-			this.#props.data = page?.embed(id) ?? { id, kind: "missing", icon: "file", label: "Block", title: String(this.#node!.attrs.title || "Not on this board") };
+			this.#props.data = page?.embed(id) ?? { id, kind: "missing", icon: "file", label: "Block", title: String(this.#node!.attrs.title || "Not in this workspace") };
 			this.#props.onopen = page ? () => page.open(id) : undefined;
 			this.#props.ondropscreen = page?.dropScreen ? (screen: string) => page.dropScreen!(id, screen) : undefined;
 			this.dom.dataset.embed = id;

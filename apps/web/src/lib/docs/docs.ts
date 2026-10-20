@@ -13,7 +13,7 @@ export const SECTIONS = ["Start", "Tutorials", "How-to", "Reference", "Install"]
 export type Section = (typeof SECTIONS)[number];
 
 /** How-to pages are grouped by the task they help with, in this order. */
-export const HOWTO_GROUPS = ["Plan on the board", "Run a project", "Work together", "Connect and configure", "Examples and tips"] as const;
+export const HOWTO_GROUPS = ["Plan in docs", "Run a project", "Work together", "Connect and configure", "Examples and tips"] as const;
 
 /** A run of rendered Markdown, or a live demo placed by a ```` ```demo <id> ```` fence. */
 export type DocPart = { kind: "html"; html: string } | { kind: "demo"; id: string };

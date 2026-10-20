@@ -1,6 +1,6 @@
 /**
  * The words of the work composer: what a message starts (its mode), the button that starts it, and the prototype
- * preferences of a run. One vocabulary for every place work is started from: Home, the dock, a board, a dialog.
+ * preferences of a run. One vocabulary for every place work is started from: Home, the dock, a doc, a dialog.
  */
 import { baseType, blockTypeOf, readDrop, setItemDrag, type DragItem } from "../../dnd/item.ts";
 import type { IconName } from "../../icons.ts";
@@ -77,12 +77,10 @@ export const PREF_ALSO = [
 
 /** Something work starts from, as a chip of the work composer and as a drag item (`itemOfWorkRef`). */
 export interface WorkRef {
-	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "board" | "monitor" | "file" | "repo" | "chat";
+	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "monitor" | "file" | "repo" | "chat";
 	id: string;
 	label: string;
-	/** The board it belongs to (a doc, a prototype, a block). */
-	boardId?: string | null;
-	/** The tab a block is on; null for the board's first. */
+	/** The document a block or prototype is in; null for the workspace's own. */
 	sheetId?: string | null;
 	/** A block's type: `note`, `repo`, `image`. */
 	blockType?: string;
@@ -105,14 +103,14 @@ export interface WorkRepoRef {
 export const refKey = (ref: Pick<WorkRef, "kind" | "id"> & { ref?: WorkRepoRef }): string => `${ref.kind}:${ref.id}${ref.ref ? `@${ref.ref.type}:${ref.ref.number ?? ref.ref.name}` : ""}`;
 
 const REPO_ITEMS: Record<string, WorkRepoRef["type"]> = { "repo-branch": "branch", "repo-pr": "pr", "repo-commit": "commit" };
-const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "board", "monitor", "file", "repo", "chat"]);
+const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "monitor", "file", "repo", "chat"]);
 
 /** A `WorkRef` as the one drag item (`setItemDrag(data, itemOfWorkRef(ref))`). */
 export const itemOfWorkRef = (ref: WorkRef): DragItem => ({
 	type: ref.kind === "block" && ref.blockType ? `block:${ref.blockType}` : ref.kind === "repo" && ref.ref ? `repo-${ref.ref.type}` : ref.kind,
 	id: ref.kind === "repo" && ref.ref ? ref.ref.name : ref.id,
 	label: ref.label,
-	source: { boardId: ref.boardId, sheetId: ref.sheetId, repoId: ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined), path: ref.path },
+	source: { sheetId: ref.sheetId, repoId: ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined), path: ref.path },
 	...(ref.ref ? { data: { ref: ref.ref } } : {}),
 });
 
@@ -134,7 +132,6 @@ export function workRefOfItem(item: DragItem): WorkRef | null {
 		kind: kind as WorkRef["kind"],
 		id: item.id,
 		label: item.label || "Untitled",
-		...(item.source.boardId !== undefined ? { boardId: item.source.boardId } : {}),
 		...(item.source.sheetId !== undefined ? { sheetId: item.source.sheetId } : {}),
 		...(blockTypeOf(item) ? { blockType: blockTypeOf(item) } : {}),
 		...(item.source.repoId ? { repoId: item.source.repoId } : {}),

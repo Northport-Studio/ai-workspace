@@ -6,33 +6,33 @@ import * as Y from "yjs";
 import { appConfig, canvasSheet, container, cronMonitor, flow, insightBoard, insightCard, insightSource, orgInvite, orgMember, repo, runner, workspace, workspaceRepo } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
-import { boardFactsOf, quickStartOf, readQuickStart } from "./quick-start.ts";
+import { documentFactsOf, quickStartOf, readQuickStart } from "./quick-start.ts";
 
-const NONE = { boards: null, repoConnected: false, invited: false, directProject: false, specProject: false, investigation: false, liveMonitor: false, approvedStat: false, app: false };
+const NONE = { documents: null, repoConnected: false, invited: false, directProject: false, specProject: false, investigation: false, liveMonitor: false, approvedStat: false, app: false };
 const OPEN = { repo: false, context: false, invite: false, work: false, spec: false, prototype: false, investigate: false, monitor: false, numbers: false, app: false };
 
 describe("quick start, from facts", () => {
 	test("a step is done from what the workspace holds", () => {
 		expect(quickStartOf(NONE, null)).toEqual({ steps: OPEN, done: 0, total: 10, hiddenAt: null });
-		const all = quickStartOf({ boards: { context: true, prototype: true }, repoConnected: true, invited: true, directProject: true, specProject: true, investigation: true, liveMonitor: true, approvedStat: true, app: true }, new Date("2026-10-10T08:00:00Z"));
+		const all = quickStartOf({ documents: { context: true, prototype: true }, repoConnected: true, invited: true, directProject: true, specProject: true, investigation: true, liveMonitor: true, approvedStat: true, app: true }, new Date("2026-10-10T08:00:00Z"));
 		expect(all).toMatchObject({ done: 10, total: 10, hiddenAt: "2026-10-10T08:00:00.000Z" });
 		expect(Object.keys(all.steps)).toEqual(["repo", "context", "invite", "work", "spec", "prototype", "investigate", "monitor", "numbers", "app"]);
 	});
 
-	test("the boards decide context and the prototype when they can be read; what was last seen stands in when they cannot", () => {
-		expect(quickStartOf({ ...NONE, boards: { context: true, prototype: false } }, null).steps).toMatchObject({ context: true, prototype: false });
-		expect(quickStartOf({ ...NONE, boards: null }, null).steps).toMatchObject({ context: false, prototype: false });
-		expect(quickStartOf({ ...NONE, boards: null, lastBoards: { context: false, prototype: true } }, null).steps).toMatchObject({ context: false, prototype: true });
-		// The boards read now win over what was seen before.
-		expect(quickStartOf({ ...NONE, boards: { context: false, prototype: false }, lastBoards: { context: true, prototype: true } }, null).steps).toMatchObject({ context: false, prototype: false });
+	test("the documents decide context and the prototype when they can be read; what was last seen stands in when they cannot", () => {
+		expect(quickStartOf({ ...NONE, documents: { context: true, prototype: false } }, null).steps).toMatchObject({ context: true, prototype: false });
+		expect(quickStartOf({ ...NONE, documents: null }, null).steps).toMatchObject({ context: false, prototype: false });
+		expect(quickStartOf({ ...NONE, documents: null, lastDocuments: { context: false, prototype: true } }, null).steps).toMatchObject({ context: false, prototype: true });
+		// The documents read now win over what was seen before.
+		expect(quickStartOf({ ...NONE, documents: { context: false, prototype: false }, lastDocuments: { context: true, prototype: true } }, null).steps).toMatchObject({ context: false, prototype: false });
 	});
 
 	test("context is a note, a picture, a file or a link; an archived block is nothing", () => {
-		expect(boardFactsOf([{ type: "note", archived: { at: "x" } }, { type: "prototype", archived: { at: "x" } }])).toEqual({ context: false, prototype: false });
-		for (const type of ["note", "image", "file", "link"]) expect({ type, ...boardFactsOf([{ type }]) }).toEqual({ type, context: true, prototype: false });
+		expect(documentFactsOf([{ type: "note", archived: { at: "x" } }, { type: "prototype", archived: { at: "x" } }])).toEqual({ context: false, prototype: false });
+		for (const type of ["note", "image", "file", "link"]) expect({ type, ...documentFactsOf([{ type }]) }).toEqual({ type, context: true, prototype: false });
 		// What the product puts on a board (a repository, a spec, a monitor) is not context someone brought in.
-		expect(boardFactsOf([{ type: "repo" }, { type: "spec" }, { type: "flow" }, { type: "setup" }])).toEqual({ context: false, prototype: false });
-		expect(boardFactsOf([{ type: "repo" }, { type: "prototype" }])).toEqual({ context: false, prototype: true });
+		expect(documentFactsOf([{ type: "repo" }, { type: "spec" }, { type: "flow" }, { type: "setup" }])).toEqual({ context: false, prototype: false });
+		expect(documentFactsOf([{ type: "repo" }, { type: "prototype" }])).toEqual({ context: false, prototype: true });
 	});
 });
 

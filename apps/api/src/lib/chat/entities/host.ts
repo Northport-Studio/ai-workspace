@@ -1,5 +1,5 @@
 /**
- * What the evaluators read from. The API supplies it per request (`docHost` reads a board's Yjs document, the
+ * What the evaluators read from. The API supplies it per request (`docHost` reads the workspace's Yjs documents, the
  * runner-backed ones read repositories); tests supply a fake. Every method returns null for what is not there, so
  * a deleted doc or a merged branch is context that says "gone", not an error.
  */

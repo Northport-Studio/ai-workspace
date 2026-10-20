@@ -463,10 +463,10 @@ describe("the yard command in a box", () => {
 		expect(text).toContain(`From the project [${sender.title}]`);
 	}, 120_000);
 
-	test("yard canvas create: a canvas on the board with its directory ready, placed in a doc after a section; refused for viewers and in a project's box", async () => {
+	test("yard canvas create: a canvas of the workspace with its directory ready, placed in a doc after a section; refused for viewers and in a project's box", async () => {
 		const rooms = stack.api.deps.rooms;
-		const board = docIds.workspace(wsA);
-		const docId = await rooms.edit(board, runner.runnerId, (doc) => {
+		const wsDoc = docIds.workspace(wsA);
+		const docId = await rooms.edit(wsDoc, runner.runnerId, (doc) => {
 			const meta = addDoc(doc, { title: "Checkout findings" });
 			applyMarkdownToFragment(pageFragment(doc, meta.id), "## Evidence\n\nThe total is computed twice.\n\n## Next\n\nCache it.\n");
 			return meta.id;
@@ -494,7 +494,7 @@ describe("the yard command in a box", () => {
 		writeFileSync(join(home, "sheets", id!, "canvas", "where-it-slows.md"), "# Where it slows\n\nTwice per request.\n");
 		await until(() => rooms.read(docIds.sheet(wsA, id!), runner.runnerId, (doc) => readBlocks(doc).some((b) => b.type === "note")), 15_000, "the note on the canvas");
 		// In the doc: after the Evidence section, before Next, and in the doc's file.
-		const page = await rooms.read(board, runner.runnerId, (doc) => fragmentToMarkdown(pageFragment(doc, docId)));
+		const page = await rooms.read(wsDoc, runner.runnerId, (doc) => fragmentToMarkdown(pageFragment(doc, docId)));
 		expect(page).toBe(`## Evidence\n\nThe total is computed twice.\n\n[[canvas:${id}]](Checkout flow)\n\n## Next\n\nCache it.\n`);
 		await until(() => readdirSync(join(home, "docs")).some((f) => readFileSync(join(home, "docs", f), "utf8").includes(`[[canvas:${id}]](Checkout flow)`)), 15_000, "the doc's file");
 

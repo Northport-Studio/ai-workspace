@@ -4,11 +4,10 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { dock, journey, keepShot, openDock, openDoc, openFilesPanel } from "./helpers.ts";
 
 /**
- * A board as docs: opening it moves its tabs into docs once (a group becomes a heading and a Cards block of its
- * members; a tab with nothing on it makes none) and shows the board's overview, its docs and the workspace's projects,
- * never the canvas and no doc of its own accord; an old tab's link opens the doc that tab became. The workspace
- * sidebar lists the docs under the board (its Docs group), and the workspace's Files panel beside the sidebar holds the
- * board's folder with the doc's file. A new doc is Untitled and names itself from what is written in it. "/" offers
+ * The workspace's docs: opened once, the workspace's own canvas becomes a doc (a group becomes a heading and a Cards
+ * block of its members) and its Docs page lists every doc as a card, never the canvas and no doc of its own accord; an
+ * old board's address (`/b/<board>`) opens that page. The sidebar lists the docs under Docs, and the workspace's Files
+ * panel beside the sidebar holds the docs folder with the doc's file. A new doc is Untitled and names itself from what is written in it. "/" offers
  * Blocks; a block dragged onto the doc is placed where it is dropped, and a file's "Add to this doc" (the file dialog)
  * places it; the doc is a Markdown file on the runner, and editing that file changes the doc. The page has no composer
  * of its own: "Start work" floats over it and opens the work composer. The open doc is never in that composer's context
@@ -18,13 +17,12 @@ import { dock, journey, keepShot, openDock, openDoc, openFilesPanel } from "./he
  */
 let e2e: E2E;
 let alex: Page;
-let pricingSheet = "";
 
 const T = { timeout: 20_000 };
 const DOC_READY = "[data-doc-page] [data-doc-body] .paper-doc";
 const ws = () => e2e.seeded.workspace!.id;
 const file = (path: string) => e2e.api<{ content: string }>("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`);
-/** The board's docs under it in the workspace sidebar (the archived ones are behind "Archived"). */
+/** The workspace's docs in the sidebar (the archived ones are behind "Archived"). */
 const docRows = () => alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']:not([data-archived])");
 const titleOf = (el: Element) => el.querySelector("span.truncate, span[class*='truncate']")?.textContent?.trim() ?? "";
 const docTitles = () => docRows().evaluateAll((els) => els.map((el) => el.querySelector("span.truncate, span[class*='truncate']")?.textContent?.trim() ?? ""));
@@ -50,7 +48,13 @@ async function closeFilesPanel() {
 	}
 }
 /** The floating Start work button over the page, and the work composer it opens. */
-const startButton = () => alex.locator("[data-doc-page] [data-start-work], [data-board-overview-page] [data-start-work]").first();
+const startButton = () => alex.locator("[data-doc-page] [data-start-work]").first();
+/** The workspace's Docs page. */
+const DOCS_PAGE = "[data-section-overview='docs']";
+const toDocsPage = async (page: Page = alex) => {
+	await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/docs")}`);
+	await page.locator(DOCS_PAGE).waitFor(T);
+};
 const closeDock = async () => {
 	if (await dock(alex).count()) await alex.locator("[data-work-dock] [data-work-dock-head] button[aria-label='Close']").click();
 	await alex.locator("[data-work-dock]").waitFor({ state: "detached", ...T });
@@ -58,23 +62,19 @@ const closeDock = async () => {
 
 beforeAll(async () => {
 	e2e = await startE2E();
-	// A second tab on the first board, made before the board is ever opened as docs: with nothing on it, it makes no doc.
-	const sheet = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws()}/sheets`, { json: { name: "Pricing" } });
-	pricingSheet = sheet.id;
-	alex = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
+	alex = await e2e.open("alex", "/:org/w/:workspace/docs", { width: 1440, height: 900 }, { docs: true });
 	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 	await alex.reload();
-	await alex.locator("[data-board-overview-page] [data-overview-doc]").first().waitFor(T);
+	await alex.locator(`${DOCS_PAGE} [data-overview-card]`).first().waitFor(T);
 }, 180_000);
 afterAll(() => e2e?.stop());
 
 describe("docs", () => {
 	test(
-		"opening the board shows its overview, not the canvas nor a doc; the tab with blocks is a doc, the empty one none; a group is a heading and Cards of its members; the files are listed by kind",
+		"the Docs page lists the workspace's docs, not the canvas nor a doc; the canvas with blocks is a doc; a group is a heading and Cards of its members; the docs folder holds its file",
 		journey("docs-open", () => [alex], async () => {
 			expect(await alex.locator("[data-canvas]").count()).toBe(0);
 			expect(await alex.locator("[data-doc-page]").count()).toBe(0);
-			expect(await alex.locator("[data-overview-projects]").count()).toBe(1);
 			await until("one doc in the sidebar", docTitles, (titles) => titles.length === 1);
 			expect(await docTitles()).toEqual(["Main"]);
 			await keepShot(alex, "docs-overview");
@@ -82,9 +82,9 @@ describe("docs", () => {
 			// The seeded group "UI rules" became a heading with its members as cards.
 			await alex.locator(`${DOC_READY} h2:has-text('UI rules')`).waitFor(T);
 			expect(await alex.locator(`${DOC_READY} > .doc-cards`).count()).toBeGreaterThanOrEqual(1);
-			// The workspace's Files panel, beside the sidebar and left of the page: the board's folder (open, it is on screen) holds the doc's file, then uploads.
+			// The workspace's Files panel, beside the sidebar and left of the page: the docs folder (open, it is on screen) holds the doc's file, then uploads.
 			const panel = await openFilesPanel(alex);
-			await panel.locator("[data-file-tag='board']").first().waitFor(T);
+			await panel.locator("[data-file-tag='docs']").first().waitFor(T);
 			await panel.locator('[data-file-row="docs/main.md"]').waitFor(T);
 			await panel.locator('[data-file-row="uploads"]').waitFor(T);
 			const [side, files, page] = await Promise.all(["[data-sidebar='left']", "[data-files-panel-body]", "[data-doc-page]"].map((sel) => alex.locator(sel).first().boundingBox()));
@@ -98,42 +98,15 @@ describe("docs", () => {
 	);
 
 	test(
-		"the overview has Start work too: a doc card's box ticks it, the work composer reads it, Clear unticks it",
-		journey("docs-overview-composer", () => [alex], async () => {
-			// Back to the overview: the open doc's own tick goes with it, so nothing is picked.
-			// The board's own row in the sidebar goes to its overview.
-			await alex.locator("[data-sidebar='left'] [data-nav-board][data-expanded] [data-sidebar-nav='board']").first().click();
-			await alex.locator("[data-board-overview-page]").waitFor(T);
-			await alex.locator("[data-overview-composer-dock] [data-start-work]").waitFor(T);
-			expect(await alex.locator("[data-board-overview-page] [data-composer]").count()).toBe(0);
-			const card = alex.locator("[data-overview-doc]:not([data-archived])", { hasText: "Main" });
-			await card.locator("[data-tick]").click();
-			await until("the tick is on", () => card.locator("[data-tick]").getAttribute("data-tick"), (v) => v === "on");
-			expect(await alex.locator("[data-board-overview-page] [data-picked-count]").innerText()).toBe("1 picked");
-			// Ticking does not open the doc.
+		"a doc's card on the Docs page opens it; the sidebar's Docs heading goes back to the page",
+		journey("docs-page-cards", () => [alex], async () => {
+			await alex.locator("[data-sidebar='left'] [data-nav-section-link='docs']").first().click();
+			await alex.locator(DOCS_PAGE).waitFor(T);
 			expect(await alex.locator("[data-doc-page]").count()).toBe(0);
-			// Start work: the work composer has the ticked doc in its context.
-			await alex.locator("[data-overview-composer-dock] [data-start-work]").click();
-			const composer = dock(alex);
-			await composer.waitFor(T);
-			const mainId = await card.getAttribute("data-overview-doc");
-			await composer.locator(`[data-composer-chip='doc:${mainId}']`).waitFor(T);
-			await keepShot(alex, "docs-overview-composer");
-			await closeDock();
-			await alex.locator("[data-board-overview-page] [data-picked-clear]").click();
-			await until("untick", () => card.locator("[data-tick]").getAttribute("data-tick"), (v) => v === "off");
-			// On a phone the page scrolls clear of Start work too.
-			const phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 }, { docs: true, touch: true });
-			await phone.locator("[data-overview-composer-dock] [data-start-work]").waitFor(T);
-			await phone.locator("[data-doc-scroll]").evaluate((el) => (el.scrollTop = el.scrollHeight));
-			await phone.waitForTimeout(300);
-			const last = await phone.locator("[data-overview-projects]").boundingBox();
-			const start = await phone.locator("[data-overview-composer-dock] [data-start-work]").boundingBox();
-			expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual(start?.y ?? 0);
-			if (process.env.YARD_E2E_SHOTS) await phone.screenshot({ path: `${process.env.YARD_E2E_SHOTS}/docs-overview-composer-phone.png` });
-			await phone.close();
-			// The journeys after this one start on the doc.
-			await openDoc(alex, "Main");
+			const card = alex.locator(`${DOCS_PAGE} [data-overview-card]`, { hasText: "Main" }).first();
+			await card.locator("a").first().click();
+			await alex.waitForSelector(DOC_READY, T);
+			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
 		}),
 	);
 
@@ -158,10 +131,11 @@ describe("docs", () => {
 	);
 
 	test(
-		"an old link to a tab that made no doc opens the overview, not the canvas",
+		"an old board's address opens the workspace's Docs page, not the canvas nor a doc",
 		journey("docs-old-link", () => [alex], async () => {
-			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}?sheet=${pricingSheet}`);
-			await alex.locator("[data-board-overview-page]").waitFor(T);
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/b/brd_gone`);
+			await alex.locator(DOCS_PAGE).waitFor(T);
+			expect(new URL(alex.url()).pathname).toBe(e2e.path("/:org/w/:workspace/docs"));
 			expect(await alex.locator("[data-canvas]").count()).toBe(0);
 			expect(await alex.locator("[data-doc-page]").count()).toBe(0);
 		}),
@@ -170,7 +144,7 @@ describe("docs", () => {
 	test(
 		"a new doc is Untitled, suggests names once something is written in it, and takes one when picked",
 		journey("docs-untitled", () => [alex], async () => {
-			await alex.locator("[data-sidebar='left'] [data-nav-new-doc]").click();
+			await alex.locator("[data-sidebar='left'] [data-nav-kind-add='docs'] button").click();
 			await until("an untitled doc opens", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
 			await alex.locator("[data-sidebar='left'] [data-nav-doc][data-current] [data-doc-naming]").waitFor(T);
 			await alex.locator(DOC_READY).click();
@@ -490,7 +464,7 @@ describe("docs", () => {
 	);
 
 	test(
-		"a doc row's ⋯ menu archives a doc and deletes it; the last doc can go too, and the overview stays",
+		"a doc row's ⋯ menu archives a doc and deletes it; the last doc can go too, and the Docs page says there is none",
 		journey("docs-archive-delete", () => [alex], async () => {
 			const menuOf = async (title: string) => {
 				const row = navDoc(title);
@@ -517,13 +491,13 @@ describe("docs", () => {
 			await alex.waitForSelector(DOC_READY, T);
 			await menuOf("Main");
 			await confirmDelete();
-			await alex.locator("[data-board-overview-page] [data-overview-empty]").waitFor(T);
+			await toDocsPage();
+			await alex.locator(`${DOCS_PAGE} [data-overview-empty]`).waitFor(T);
 			expect(await docRows().count()).toBe(0);
-			expect(await alex.locator("[data-overview-projects]").count()).toBe(1);
 			await keepShot(alex, "docs-none-left");
-			// It stays gone: the board does not make a new one on the way back in.
+			// It stays gone: the workspace does not make a new one on the way back in.
 			await alex.reload();
-			await alex.locator("[data-board-overview-page] [data-overview-empty]").waitFor(T);
+			await alex.locator(`${DOCS_PAGE} [data-overview-empty]`).waitFor(T);
 			expect(await docRows().count()).toBe(0);
 		}),
 	);

@@ -77,7 +77,7 @@
 		if (!zone) return;
 		const over = (event: Event) => (blocksOver = (event as CustomEvent<boolean>).detail);
 		const drop = (event: Event) => {
-			for (const ref of (event as CustomEvent<WorkRef[]>).detail) draft.add({ ...ref, sheetId: ref.sheetId ?? session.sheetId, boardId: ref.boardId ?? draft.place?.boardId ?? null });
+			for (const ref of (event as CustomEvent<WorkRef[]>).detail) draft.add({ ...ref, sheetId: ref.sheetId ?? session.sheetId });
 		};
 		zone.addEventListener("workrefover", over);
 		zone.addEventListener("workrefdrop", drop);
@@ -130,7 +130,6 @@
 	onspecfirst={(on) => (draft.specFirst = on)}
 	roundChip={draft.mode === "refine" ? draft.place?.refine?.chip() : undefined}
 	specify={{ open: draft.specifyOpen, prefs: draft.prefs, summary: draft.specifySummary, ontoggle: (open) => (draft.specifyOpen = open), onchange: (prefs) => (draft.prefs = { ...prefs, also: [...prefs.also] }) }}
-	target={draft.mode === "goal" ? { ...draft.goalBoards, onchange: (id) => (draft.goalBoard = id) } : null}
 	alwaysAsk={draft.alwaysAsk}
 	onalwaysask={(items) => (draft.alwaysAsk = items)}
 	autonomy={draft.autonomy}
