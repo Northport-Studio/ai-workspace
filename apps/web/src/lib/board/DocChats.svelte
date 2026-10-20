@@ -307,7 +307,7 @@
 			}} />
 		</div>
 		{#if canTerminal && replyChat}
-			<span class="flex h-12 flex-none items-center border-b border-line pr-1.5" data-chat-open-terminal><IconButton label={replyChat.inTerminal ? "Show the terminal" : replyChat.terminalPending ? "Opens in a terminal when this turn is done" : "Open in terminal"} size={36} disabled={replyChat.openingTerminal} active={replyChat.inTerminal || replyChat.terminalPending} onclick={() => void showTerminal()}><Icon name="terminal" size={16} /></IconButton></span>
+			<span class="flex h-12 flex-none items-center border-b border-line pr-1.5" data-chat-open-terminal><IconButton label={replyChat.inTerminal ? "Show the terminal" : replyChat.terminalPending ? "Terminal opens after this turn" : "Open in terminal"} size={36} disabled={replyChat.openingTerminal} active={replyChat.inTerminal || replyChat.terminalPending} onclick={() => void showTerminal()}><Icon name="terminal" size={16} /></IconButton></span>
 		{/if}
 		{#if onclose}<span class="flex h-12 flex-none items-center border-b border-line pr-1.5"><IconButton label="Close chats" size={36} onclick={onclose}><Icon name="close" size={16} /></IconButton></span>{/if}
 	</div>

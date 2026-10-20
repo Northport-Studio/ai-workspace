@@ -21,7 +21,7 @@
      waits for the running turn, one line says it opens when the turn is done. -->
 {#if pending}
 	<div role="status" aria-label="The terminal opens after this turn" class="flex flex-wrap items-center gap-[6px]" data-chat-terminal-banner data-chat-terminal-pending>
-		<span class="flex items-center gap-[6px] text-small text-fg-muted"><Icon name="terminal" size={16} />Opens in a terminal when this turn is done</span>
+		<span class="flex items-center gap-[6px] text-small text-fg-muted"><Icon name="terminal" size={16} />Terminal opens after this turn</span>
 		{#if onend}<span data-chat-terminal-end><Button variant="ghost" size="sm" loading={ending} disabled={ending} onclick={() => onend()}>Don't open</Button></span>{/if}
 	</div>
 {:else}
