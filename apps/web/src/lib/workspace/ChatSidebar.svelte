@@ -42,6 +42,8 @@
 	import { DROPPED_ICONS } from "#lib/chat/chat-room.ts";
 	import PlaceComposer from "#lib/chat/PlaceComposer.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
+	import ContextPickerDialog from "./ContextPickerDialog.svelte";
+	import type { ContextRef } from "./context-ref.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	interface Props {
@@ -526,8 +528,31 @@
 	/** A project chat that can take more context: one this person may write in, of a project past its setting up. */
 	const canAddContext = $derived(!!scopeContainer && canAct && scopeContainer.status !== "creating");
 
-	function addContext(_kind: "repository", anchor: HTMLElement) {
-		repoMenuAnchor = anchor;
+	/** "Blocks into this project": the picker is open. */
+	let pickingBlocks = $state(false);
+	const linkingBlocks = $derived(!!scopeContainer && !!session.containerState?.isBusy(scopeContainer.id, "link"));
+
+	function addContext(kind: "blocks" | "repository", anchor: HTMLElement) {
+		if (kind === "blocks") pickingBlocks = true;
+		else repoMenuAnchor = anchor;
+	}
+
+	/** Links the picked blocks to the project, tab by tab, as the project page does; each is a chip until the next message. */
+	async function linkBlocks(refs: ContextRef[]) {
+		const containers = session.containerState;
+		const current = chat;
+		if (!scopeContainer || !containers || !current || refs.length === 0) return;
+		const bySheet = new Map<string | null, ContextRef[]>();
+		for (const ref of refs) bySheet.set(ref.sheetId, [...(bySheet.get(ref.sheetId) ?? []), ref]);
+		const linked: ContextRef[] = [];
+		for (const [sheetId, group] of bySheet) {
+			if (await containers.link(scopeContainer.id, group.map((ref) => ref.id), sheetId)) linked.push(...group);
+			else session.toast(containers.error ?? "The blocks could not be added.", "error");
+		}
+		if (!linked.length) return;
+		pickingBlocks = false;
+		current.addLinked(linked.map((ref) => ({ kind: "block", id: ref.id, label: ref.title.slice(0, 22) || "Untitled" })));
+		session.toast(linked.length === 1 ? "Added 1 block to the project" : `Added ${linked.length} blocks to the project`);
 	}
 
 	async function attachRepo(repoId: string, fullName: string, mode: "worktree" | "readonly") {
@@ -540,8 +565,8 @@
 		session.toast(mode === "worktree" ? "Worktree ready" : "Repository added, read-only");
 	}
 
-	/** The room as the composer says it; the workspace's reads what the account's defaults say (`place`). */
-	const shownRoom = $derived(room.kind === "workspace" && place ? { ...room, reads: { what: place, after: place.startsWith("the whole workspace") ? ". Not a project's or a block's chat." : "." } } : room);
+	/** The room as the composer says it; the workspace's reads what the account's defaults say (`place`), but not on a project's page, whose words are the project's. */
+	const shownRoom = $derived(room.kind === "workspace" && place && !session.chatScope ? { ...room, reads: { what: place, after: place.startsWith("the whole workspace") ? ". Not a project's or a block's chat." : session.pinned.length ? `: ${session.pinned.length} pinned. Select blocks to add more.` : "." } } : room);
 
 	/** What the project of this room holds: its own blocks and repositories, which are not attached as links. */
 	const roomHas = $derived(scopeContainer ? { blocks: new Set(scopeContainer.links), repos: new Set(scopeContainer.repos.map((repo) => repo.repoId)) } : {});
@@ -647,7 +672,7 @@
 <div class="flex h-full min-h-0 w-full flex-col bg-surface" bind:clientHeight={frameHeight} data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
 	<!-- The band says whose room this is and holds the panel's buttons. It does not move the panel. -->
 	<div class="flex-none" bind:clientHeight={headHeight}>
-	<ChatScopeBand kind={room.kind} tag={room.tag} name={room.name} path={room.path} subtitle={room.kind === "workspace" ? (pin?.title ?? room.subtitle) : room.subtitle} live={!!chat?.running} {sheet} onback={room.back ? () => session.closeBlockLog() : undefined}>
+	<ChatScopeBand kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.kind === "workspace" ? (pin?.title ?? room.subtitle) : room.subtitle} live={!!chat?.running} {sheet} onback={room.back ? () => session.closeBlockLog() : undefined}>
 		{#snippet extra()}
 			{#if pin?.mark && pin.mark !== room.tag}<span class="flex-none rounded-control border border-line px-1.5 text-small text-fg-muted" data-chat-mark>{pin.mark}</span>{/if}
 			{#if pin?.status && !log}<span class="flex flex-none pr-1" data-chat-pin-status><Status variant="plain" label={pin.status.label} tone={pin.status.tone} /></span>{/if}
@@ -765,11 +790,12 @@
 			onremovechip={removeChip}
 			{attach}
 			onrepository={canAddContext && blocked === null ? (anchor) => addContext("repository", anchor) : undefined}
+			sources={canAddContext && blocked === null ? [{ id: "blocks", label: "Blocks into this project", icon: "square-dashed", run: () => addContext("blocks", composerButton("attach")!) }] : []}
 			onrefs={dropRefs}
 			droppable={blocked === null}
 			value={chat.draft}
 			sendLabel={pin?.sendLabel}
-			placeholder={blocked ? "Chat is read-only" : !chat.mine ? `Continue ${chat.owner?.name ?? "their"}'s chat…` : shownRoom.kind === "workspace" && pin?.placeholder ? pin.placeholder : shownRoom.kind === "workspace" && session.view === "start" ? "Ask how something works, or tell the agent to do a step" : undefined}
+			placeholder={blocked ? "Chat is read-only" : !chat.mine ? `Continue ${chat.owner?.name ?? "their"}'s chat…` : shownRoom.kind === "workspace" && !session.chatScope && pin?.placeholder ? pin.placeholder : shownRoom.kind === "workspace" && session.view === "start" ? "Ask how something works, or tell the agent to do a step" : undefined}
 			working={chat.working && blocked === null}
 			disabled={blocked !== null}
 			busy={chat.live?.queuedReason === "load" ? "Runner busy" : settingUp ? "Setting up the project…" : null}
@@ -814,6 +840,10 @@
 			<p class="m-0 px-3 py-2 text-small text-fg-muted">Every repository of the workspace is in this project. Connect more from Pinned, a doc or a canvas.</p>
 		{/each}
 	</Menu>
+{/if}
+
+{#if pickingBlocks && scopeContainer}
+	<ContextPickerDialog {session} title="Add blocks" description="Pick the blocks this project should work from. Your next message tells the agent they were added." initial={[]} taken={scopeContainer.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linkingBlocks} onconfirm={(refs) => void linkBlocks(refs)} onclose={() => (pickingBlocks = false)} />
 {/if}
 
 <AgentConnectDialogs state={actionsState} runnersHref={`/${session.orgSlug}/runners`} />

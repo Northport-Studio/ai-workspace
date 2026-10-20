@@ -36,6 +36,8 @@
 		path?: { label: string; href?: string }[];
 		/** Said instead of a path (the workspace's room): "The workspace's own chat · everyone in Northport Studio". */
 		subtitle?: string;
+		/** The place's id (a project, a block, a canvas), on the band for tests and tools: `data-chat-place`. */
+		placeId?: string | null;
 		/** An agent works in the chat shown. */
 		live?: boolean;
 		/** The back arrow: the room this one was opened from. */
@@ -48,7 +50,7 @@
 		extra?: Snippet;
 	}
 
-	let { kind, tag, name, path = [], subtitle, live = false, onback, sheet = false, actions, extra }: Props = $props();
+	let { kind, tag, name, path = [], subtitle, placeId = null, live = false, onback, sheet = false, actions, extra }: Props = $props();
 
 	const word = $derived(tag ?? { workspace: "Workspace", project: "Project", doc: "Doc", prototype: "Prototype", canvas: "Canvas", goal: "Goal" }[kind]);
 	const stone = $derived(kind === "workspace");
@@ -60,7 +62,7 @@
 			<span class="-ml-2 flex flex-none" data-chat-back><IconButton label="Back" size={28} onclick={onback}><Icon name="arrow-left" size={16} /></IconButton></span>
 		{/if}
 		<span class={["inline-flex h-[22px] flex-none items-center gap-1 whitespace-nowrap rounded-control px-1.5 text-small font-bold", CHAT_SCOPE_TAGS[kind]]} data-chat-kind={kind}><Icon name={CHAT_SCOPE_ICONS[kind]} size={13} />{word}</span>
-		<h2 class="m-0 min-w-0 flex-1 truncate text-body font-bold" title={name} data-chat-scope>{name}</h2>
+		<h2 class="m-0 min-w-0 flex-1 truncate text-body font-bold" title={name} data-chat-scope data-chat-place={placeId ?? undefined}>{name}</h2>
 		{#if live}<span class="size-2 flex-none rounded-full bg-accent-text" aria-hidden="true" data-chat-live></span>{/if}
 		{@render extra?.()}
 		{@render actions?.()}

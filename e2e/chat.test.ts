@@ -565,7 +565,7 @@ describe("the workspace chat", () => {
 			expect(ids.container).not.toBe(ids.workspace);
 			const scopeIs = async (scope: "workspace" | "container") => {
 				await alex.waitForSelector(`${SIDEBAR}[data-chat-id='${ids[scope]}']`, T);
-				await until("the chat header names what it is about", async () => `${await alex.locator("[data-chat-scope]").innerText()}: ${await alex.locator("[data-chat-scope]").getAttribute("title")}`, (t) => t.includes(scope === "container" ? "Project agent: Bulk select for assets" : "Workspace agent: Asset library"));
+				await until("the chat's band names whose room it is", async () => `${await alex.locator(`${SIDEBAR} [data-chat-band]`).getAttribute("data-chat-band")}: ${await alex.locator(`${SIDEBAR} [data-chat-scope]`).innerText()}`, (t) => t === (scope === "container" ? "project: Bulk select for assets" : "workspace: Asset library"));
 			};
 			await toBoard(alex);
 			await alex.waitForURL((url) => !url.pathname.includes("/c/"), T);
@@ -914,8 +914,8 @@ describe("the workspace chat", () => {
 			const container = e2e.seeded.container!;
 			await alex.goto(`${base}/c/${container.slug}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector(`${SIDEBAR}[data-chat-status='idle'] textarea:not([disabled])`, T);
-			// (On a project's page the head reads as that page names it; its title says whose agent it is.)
-			await until("the container's chat is shown", () => alex.locator("[data-chat-scope]").getAttribute("title"), (text) => !!text?.startsWith("Project agent"));
+			// (On a project's page the band is the project's room.)
+			await until("the container's chat is shown", () => alex.locator(`${SIDEBAR} [data-chat-band]`).getAttribute("data-chat-band"), (kind) => kind === "project");
 			await send(alex, "@@write test.md\n# Test\n\nMade by the agent.\n@@end\n@@append atlas/yard-notes.md A note in the worktree.\n@@say test.md now exists at the root of the task directory, laid out as the spec describes. The worktree has `atlas/yard-notes.md`, and `example.com` is not a file.");
 			const made = alex.locator("[data-chat-message='agent']").filter({ hasText: "now exists at the root of the task directory" }).last();
 			await until("the file names become links", () => links(made).allInnerTexts(), (names) => names.length === 2, 20_000);

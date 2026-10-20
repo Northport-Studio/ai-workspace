@@ -324,7 +324,7 @@
 {/if}
 
 <aside class="relative flex h-full min-h-0 w-full flex-col border-l border-line bg-surface" aria-label="Chats" data-doc-chats>
-	<ChatScopeBand kind={room.kind} tag={room.tag} name={room.name} path={room.path} subtitle={room.subtitle} live={!!replyChat?.running}>
+	<ChatScopeBand kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.subtitle} live={!!replyChat?.running}>
 		{#snippet actions()}
 			{#if canTerminal && replyChat}
 				<span data-chat-open-terminal><IconButton label={replyChat.inTerminal ? "Show the terminal" : replyChat.terminalPending ? "Terminal opens after this turn" : "Open in terminal"} disabled={replyChat.openingTerminal} active={replyChat.inTerminal || replyChat.terminalPending} onclick={() => void showTerminal()}><Icon name="terminal" size={18} /></IconButton></span>

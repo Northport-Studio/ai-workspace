@@ -24,13 +24,15 @@
 		attach?: Attachables | null;
 		/** "A repository": hung from the attach button. Left out, there is no such row. */
 		onrepository?: (anchor: HTMLElement) => void;
+		/** Rows only this room has, after the repository: a project's "Blocks into this project". */
+		sources?: ComposerAttachSource[];
 		/** Something was dropped on the box or picked from the attach menu. */
 		onrefs: (refs: WorkRef[]) => void;
 		/** Drops are taken (the chat can be written in). */
 		droppable?: boolean;
 	}
 
-	let { room, chips = [], placeholder, attach = null, onrepository, onrefs, droppable = true, onattach, disabled, ...rest }: Props = $props();
+	let { room, chips = [], placeholder, attach = null, onrepository, sources: own = [], onrefs, droppable = true, onattach, disabled, ...rest }: Props = $props();
 
 	const roomChip = $derived<ComposerChip>({ id: `room:${room.kind}:${room.id ?? ""}`, label: room.name, icon: CHAT_SCOPE_ICONS[room.kind], accent: true, fixed: true });
 	const dropLabel = $derived(room.kind === "workspace" ? "Drop to attach to this message" : `Drop to attach to this message. It stays where it is; the agent reads a link to it.`);
@@ -62,6 +64,7 @@
 	const sources = $derived<ComposerAttachSource[]>([
 		...(canCaptureScreen() ? [{ id: "screenshot", label: "A screenshot", icon: "image" as const, hint: "⇧⌘S", run: () => void screenshot() }] : []),
 		...(onrepository ? [{ id: "repository", label: "A repository", icon: "repo" as const, run: () => onrepository(attachButton()!) }] : []),
+		...own,
 	]);
 	const find = $derived(attach && droppable ? { place: room.kind === "workspace" ? "In this workspace" : `In this ${room.tag.toLowerCase()}`, items: attach.items, onpick: (id: string) => { const ref = attach.refOf(id); if (ref) onrefs([ref]); } } : null);
 </script>
