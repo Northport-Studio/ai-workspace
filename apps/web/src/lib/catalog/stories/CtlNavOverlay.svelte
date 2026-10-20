@@ -57,7 +57,6 @@
 			kind={itemKind as "doc"}
 			title="Design 2: Avoid and craft"
 			icon={icons[itemKind as "doc"] ?? "file-text"}
-			board="Development"
 			references={6}
 			onclose={() => (shown = false)}
 			onstartwork={() => (note = "start work")}

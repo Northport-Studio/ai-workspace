@@ -26,7 +26,7 @@ export const CHAT_FOCUS: Record<string, string> = {
 };
 
 const PLACE: Record<WorkspacePlace, string> = {
-	board: "pinned, and what you select",
+	sheet: "pinned, and what you select",
 	uploads: "what you tick",
 	prototype: "this prototype",
 	pinned: "everything pinned, and the rows you select",
@@ -48,7 +48,7 @@ const PLACE: Record<WorkspacePlace, string> = {
 
 /** The places whose chat reads the pinned blocks until something is selected: with "The whole workspace" chosen, it reads that instead. */
 const WHOLE: Partial<Record<WorkspacePlace, string>> = {
-	board: "the whole workspace, until you select blocks",
+	sheet: "the whole workspace, until you select blocks",
 	pinned: "the whole workspace, until you select rows",
 	files: "the whole workspace",
 	monitors: "the whole workspace",

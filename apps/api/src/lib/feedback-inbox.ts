@@ -3,7 +3,7 @@ import { FEEDBACK_SLUG_PATTERN, type AddFeedbackLinkBody, type CreateFeedbackEnt
 import { and, count, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
-import { canvasBoard, canvasSheet, chat, container, feedback, feedbackEntry, feedbackForm, org, setting, user, workspace } from "../db/schema/index.ts";
+import { canvasSheet, chat, container, feedback, feedbackEntry, feedbackForm, org, setting, user, workspace } from "../db/schema/index.ts";
 import type { FeedbackMade } from "../db/schema/feedback.ts";
 import type { AppDeps } from "../deps.ts";
 import { requireAuth } from "../middleware/auth.ts";
@@ -45,7 +45,6 @@ export async function madeOf(deps: Deps, rows: Pick<EntryRow, "id" | "made">[]):
 			title: project?.title ?? m.title,
 			slug: project?.slug ?? null,
 			sheetId: m.kind === "prototype" ? (m.sheetId ?? null) : null,
-			board: m.kind === "prototype" ? (m.board ?? null) : null,
 			by: { id: m.byId, name: m.byName },
 			at: m.at,
 			removed: m.kind === "project" ? !project : !!m.sheetId && !sheets.has(m.sheetId),
@@ -240,12 +239,10 @@ export async function addEntryLink(deps: Deps, row: EntryRow, body: AddFeedbackL
 		// Linked after the project was already set up and started (`markStartedFrom` ran before the link was there): in progress.
 		if (await isStarted(deps, project)) started = project.id;
 	} else {
-		// The first tab has no row of its own: it is the first board's.
-		const [place] = body.sheetId
-			? await db.select({ board: canvasBoard.name }).from(canvasSheet).leftJoin(canvasBoard, eq(canvasBoard.id, canvasSheet.boardId)).where(and(eq(canvasSheet.id, body.sheetId), eq(canvasSheet.workspaceId, row.workspaceId)))
-			: await db.select({ board: canvasBoard.name }).from(canvasBoard).where(and(eq(canvasBoard.workspaceId, row.workspaceId), eq(canvasBoard.first, true)));
+		// The workspace's own document has no row; any other must be one of the entry's workspace.
+		const [place] = body.sheetId ? await db.select({ id: canvasSheet.id }).from(canvasSheet).where(and(eq(canvasSheet.id, body.sheetId), eq(canvasSheet.workspaceId, row.workspaceId))) : [];
 		if (body.sheetId && !place) throw notFound("sheet_not_found");
-		made = { kind: "prototype", id: body.id, title: body.title || "Prototype", sheetId: body.sheetId, board: place?.board ?? null, byId: by.id, byName: by.name, at: new Date().toISOString() };
+		made = { kind: "prototype", id: body.id, title: body.title || "Prototype", sheetId: body.sheetId, byId: by.id, byName: by.name, at: new Date().toISOString() };
 	}
 	if (row.made.some((m) => m.kind === made.kind && m.id === made.id)) return row;
 	// Appended in one statement, so two people acting on the same entry both stay on the list.

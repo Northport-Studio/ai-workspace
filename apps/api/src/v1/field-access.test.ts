@@ -11,7 +11,7 @@ import type { InsightCard, InsightResult, InsightSource } from "@yard/shared/con
 import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { canvasBoard, canvasSheet, canvasSheetMember, chatMessage, insightBoard, insightCard, insightSnapshot, insightSource, runner, workspace } from "../db/schema/index.ts";
+import { canvasSheet, canvasSheetMember, chatMessage, insightBoard, insightCard, insightSnapshot, insightSource, runner, workspace } from "../db/schema/index.ts";
 import { BoxCli } from "../lib/box-cli.ts";
 import { describeStats, statsReadLine } from "../lib/monitors/context.ts";
 import { errorForAgent, forAgent, normalizeTables, resultColumns } from "../lib/monitors/insights.ts";
@@ -167,8 +167,7 @@ describe("no value of an Only people column reaches a model", () => {
 		]);
 		expect(seen.sourceName).toBe("Shop");
 		expect(seen.tables).toEqual(["users"]);
-		const listed = await json<{ stats: InsightCard[]; scope?: string }>(await alex.get(`/v1/workspaces/${wsId}/stats?place=insights`));
-		expect(listed.scope).toBe("all");
+		const listed = await json<{ stats: InsightCard[] }>(await alex.get(`/v1/workspaces/${wsId}/stats?place=insights`));
 		expect(JSON.stringify(listed.stats)).toContain(EMAIL);
 		expect(JSON.stringify(listed.stats)).toContain(HIDDEN);
 		expect(listed.stats.find((s) => s.id === hiddenCardId)!.columns).toEqual([{ name: "remark", type: "text", access: "people", detected: null, own: false, derived: true }]);
@@ -249,8 +248,7 @@ describe("no value of an Only people column reaches a model", () => {
 	test("a stat on a tab the sender may not open is not given, and one of another workspace is not either", async () => {
 		const { db } = t.deps;
 		const vic = await t.signUp("vic@northport.dev", "Vic");
-		const [board] = await db.insert(canvasBoard).values({ workspaceId: wsId, name: "Private", position: 3, createdBy: vic.id }).returning();
-		const [tab] = await db.insert(canvasSheet).values({ workspaceId: wsId, boardId: board!.id, name: "Closed", access: "restricted", createdBy: vic.id }).returning();
+		const [tab] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Closed", access: "restricted", createdBy: vic.id }).returning();
 		await db.insert(canvasSheetMember).values({ sheetId: tab!.id, userId: vic.id, role: "editor" });
 		const [holder] = await db.insert(insightBoard).values({ orgId, workspaceId: wsId, sourceId, name: "Shop", holder: true, sheetId: tab!.id, createdBy: vic.id }).returning();
 		const [closed] = await db.insert(insightCard).values({ boardId: holder!.id, question: "?", title: "Closed stat", sql: "SELECT u.plan AS plan FROM users u", viz: "table", status: "approved", blockId: "blk_closed", createdBy: vic.id }).returning();

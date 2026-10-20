@@ -153,7 +153,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const container = containerOf(body.container);
 		const id = newId("upl");
 		const name = safeFileName(body.name);
-		// A composer's attachment that goes to the board's Uploads is kept where canvas files are.
+		// A composer's attachment that goes to the workspace's Uploads is kept where canvas files are.
 		const dir = body.purpose === "attachments" && body.place !== "uploads" ? ".yard/attachments" : "uploads";
 		const path = `${dir}/${id.slice(4, 12)}-${name}`;
 		const key = keys.upload(scope.org.id, id, name);

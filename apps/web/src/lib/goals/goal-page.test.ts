@@ -19,7 +19,6 @@ function goal(over: Partial<GoalDto> = {}): GoalDto {
 		pausedAt: null,
 		pausedBy: null,
 		chatId: "cht_x",
-		boardId: null,
 		docId: "doc_x",
 		repos: [],
 		health: null,

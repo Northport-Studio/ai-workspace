@@ -94,7 +94,7 @@ describe("chats per doc", () => {
 	test(
 		"on another doc, the tab of the first doc's chat says which doc, and its banner leads to the open doc's chats",
 		journey("doc-chats-elsewhere", () => [alex], async () => {
-			await alex.locator("[data-sidebar='left'] [data-nav-new-doc]").click();
+			await alex.locator("[data-sidebar='left'] [data-nav-kind-add='docs'] button").click();
 			await until("the new doc is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
 			// The new doc has no chats: a new one is offered.
 			await alex.locator("[data-chat-empty]").waitFor(T);
@@ -148,9 +148,9 @@ describe("chats per doc", () => {
 			expect(await alex.locator("[data-doc-chats] [data-chat-retry]").count()).toBe(1);
 			await ask("@@sleep 20000");
 			await alex.locator("[data-composer-stop]").click();
-			await alex.locator("[data-doc-chats] [data-chat-stopped='board']").waitFor({ timeout: 30_000 });
-			expect(await alex.locator("[data-doc-chats] [data-chat-stopped='board']").innerText()).toMatch(/You stopped it after \d+ steps?\. Nothing was changed\./);
-			expect(await alex.locator("[data-doc-chats] [data-chat-stopped='board'] button:has-text('Continue')").count()).toBe(1);
+			await alex.locator("[data-doc-chats] [data-chat-stopped='doc']").waitFor({ timeout: 30_000 });
+			expect(await alex.locator("[data-doc-chats] [data-chat-stopped='doc']").innerText()).toMatch(/You stopped it after \d+ steps?\. Nothing was changed\./);
+			expect(await alex.locator("[data-doc-chats] [data-chat-stopped='doc'] button:has-text('Continue')").count()).toBe(1);
 		}),
 	);
 

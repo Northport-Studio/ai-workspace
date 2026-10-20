@@ -82,7 +82,7 @@ entry as a **Feedback** chip.
 
 | Button | How the composer opens | What it makes |
 | --- | --- | --- |
-| **Prototype** | **Prototype** | A [prototype](prototypes.md) block on a board |
+| **Prototype** | **Prototype** | A [prototype](prototypes.md), listed under **Prototypes** |
 | **Write spec** | **Work** with **Create a spec first** on | A [project](projects-and-specs.md) whose agent drafts spec.md and waits for you |
 | **Start work** | **Work** with **Create a spec first** off | A project whose agent starts on it at once |
 
@@ -110,8 +110,8 @@ repository with the branch it starts from), and you can attach files, pick
 the model, switch the mode and turn **Create a spec first** on or off.
 Closing it makes nothing; the draft stays for next time. Removing the
 **Feedback** chip sends the request without tying what it makes to the
-entries. A prototype is made on the board the composer's target button
-names.
+entries. A prototype is listed under **Prototypes**, and you land on the
+Prototypes page with it.
 
 Your pinned items go along, as with every request.
 
@@ -120,8 +120,8 @@ a message names the project, with **Open project** to go to it. After
 **Write spec** the project opens, since its spec waits for your review.
 
 The entry then lists what was made from it, with who made it and when:
-**Project: Export over 10 MB**, **Prototype on Board 1**. Each is a link
-to the project or to the block on its board. Something deleted since is
+**Project: Export over 10 MB**, **Prototype**. Each is a link to the
+project or to the prototype's page. Something deleted since is
 listed as removed. An entry that was **New** becomes **Seen**.
 
 A project made from an entry shows its state next to its link, as the

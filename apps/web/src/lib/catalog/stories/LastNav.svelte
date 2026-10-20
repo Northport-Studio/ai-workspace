@@ -22,10 +22,10 @@
 	/** The content sections: every doc, prototype, project and piece of research of the workspace, across boards. */
 	let kindFolded = $state<Record<string, boolean>>({ research: true });
 	const kinds = $derived<NavKindSection[]>([
-		{ id: "docs", label: "Docs", folded: kindFolded.docs, addLabel: "New doc", onadd: () => (navNote = "new doc"), items: [{ id: "d1", title: "Launch plan", href: "#doc-d1", icon: "file-text", board: "dev", current: current === "doc-d1", menu: true }, { id: "d2", title: "Onboarding notes", href: "#doc-d2", icon: "file-text", board: "support", chats: 2, menu: true }] },
-		{ id: "prototypes", label: "Prototypes", folded: kindFolded.prototypes, addLabel: "New prototype", onadd: () => (navNote = "new prototype"), items: [{ id: "p1", title: "Checkout flow", href: "#proto-p1", icon: "monitor", kind: "prototype", board: "dev", menu: true }] },
-		{ id: "projects", label: "Work", folded: kindFolded.projects, addLabel: "New work", onadd: () => (navNote = "new project"), items: [{ id: "pr1", title: "Restructure nav", href: "#project-pr1", icon: "layers", kind: "project", board: "dev", running: true, menu: true }, { id: "pr2", title: "Billing export", href: "#project-pr2", icon: "layers", kind: "project", board: "dev", note: { label: "needs you", tone: "warn" }, menu: true }] },
-		{ id: "research", label: "Investigate", folded: kindFolded.research, addLabel: "New investigation", onadd: () => (navNote = "new research"), items: [{ id: "r1", title: "How do teams use boards?", href: "#research-r1", icon: "search", kind: "research", board: "dev", menu: true }] },
+		{ id: "docs", label: "Docs", folded: kindFolded.docs, addLabel: "New doc", onadd: () => (navNote = "new doc"), items: [{ id: "d1", title: "Launch plan", href: "#doc-d1", icon: "file-text", current: current === "doc-d1", menu: true }, { id: "d2", title: "Onboarding notes", href: "#doc-d2", icon: "file-text", chats: 2, menu: true }] },
+		{ id: "prototypes", label: "Prototypes", folded: kindFolded.prototypes, addLabel: "New prototype", onadd: () => (navNote = "new prototype"), items: [{ id: "p1", title: "Checkout flow", href: "#proto-p1", icon: "monitor", kind: "prototype", menu: true }] },
+		{ id: "projects", label: "Work", folded: kindFolded.projects, addLabel: "New work", onadd: () => (navNote = "new project"), items: [{ id: "pr1", title: "Restructure nav", href: "#project-pr1", icon: "layers", kind: "project", running: true, menu: true }, { id: "pr2", title: "Billing export", href: "#project-pr2", icon: "layers", kind: "project", note: { label: "needs you", tone: "warn" }, menu: true }] },
+		{ id: "research", label: "Investigate", folded: kindFolded.research, addLabel: "New investigation", onadd: () => (navNote = "new research"), items: [{ id: "r1", title: "How do teams use boards?", href: "#research-r1", icon: "search", kind: "research", menu: true }] },
 	]);
 	const foot: NavFootRow[] = [
 		{ id: "repositories", label: "Repositories", icon: "repo", count: 1 },
@@ -60,8 +60,8 @@
 		{places}
 		onnavigate={(href) => (current = href.slice(1))}
 		itemMenu={navItemMenu}
-		onitemrename={(board, item, title) => (navNote = `rename ${item.id} of ${board}: ${title}`)}
-		onitemdrag={(board, item, event) => (event.dataTransfer?.setData("text/plain", item.title), (navNote = `drag ${item.id} of ${board}`))}
+		onitemrename={(item, title) => (navNote = `rename ${item.id}: ${title}`)}
+		onitemdrag={(item, event) => (event.dataTransfer?.setData("text/plain", item.title), (navNote = `drag ${item.id}`))}
 		{lower}
 		{kinds}
 		onkindfold={(kind) => (kindFolded = { ...kindFolded, [kind]: !kindFolded[kind] })}
@@ -84,7 +84,6 @@
 		{kind}
 		title={item.title}
 		icon={item.icon}
-		board="Development"
 		edited={kind === "project" ? "2h ago" : undefined}
 		references={kind === "doc" ? 6 : undefined}
 		{onclose}

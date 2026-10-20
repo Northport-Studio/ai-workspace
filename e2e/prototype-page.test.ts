@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boardGroup, dock, journey, keepShot, openDock, openDoc, startFrom } from "./helpers.ts";
+import { navSection, dock, journey, keepShot, openDock, openDoc, startFrom } from "./helpers.ts";
 
 /**
  * A prototype as a page of its own: made from the work composer's Prototype mode (⌘J on a doc, with "Add this doc"), it is listed under its
@@ -40,7 +40,7 @@ describe("prototype page", () => {
 			await startFrom(composer, "prototype", "Bulk select in the asset library");
 			await alex.keyboard.press("Escape");
 			// Listed under the board's Prototypes in the sidebar; its row opens its page.
-			const tree = await boardGroup(alex, "prototypes");
+			const tree = await navSection(alex, "prototypes");
 			const row = tree.locator("[data-nav-doc][data-nav-kind='prototype']").first();
 			await row.waitFor({ timeout: 60_000 });
 			// Opened once its first round is in: a prototype page opened while the round is being made does not show it until

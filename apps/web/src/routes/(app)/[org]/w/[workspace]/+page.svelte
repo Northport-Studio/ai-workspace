@@ -9,7 +9,7 @@
 	import { listGroups } from "#lib/canvas/list-rows.ts";
 	import { activityText } from "@yard/shared/chat";
 	import { InvestigationBar } from "@yard/shared/ui";
-	import BoardTabs from "#lib/canvas/BoardTabs.svelte";
+	import CanvasTabs from "#lib/canvas/CanvasTabs.svelte";
 	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
 	import { investigationHref, investigationOf } from "#lib/workspace/investigations.ts";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
@@ -24,10 +24,10 @@
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { homeHref } from "#lib/workspace/places.ts";
-	import BoardShell from "#lib/board/BoardShell.svelte";
-	import { openBoardScreen, type BoardParts } from "#lib/board/screen.svelte.ts";
-	import { holdCanvas } from "#lib/board/canvas-hold.ts";
-	import { BOARD_CANVAS_KEY } from "#lib/board/board.svelte.ts";
+	import DocShell from "#lib/library/DocShell.svelte";
+	import { openLibraryScreen, type LibraryParts } from "#lib/library/screen.svelte.ts";
+	import { holdCanvas } from "#lib/library/canvas-hold.ts";
+	import { LIBRARY_CANVAS_KEY } from "#lib/library/library.svelte.ts";
 
 	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
@@ -42,8 +42,8 @@
 	const sheets = $derived(session.sheets);
 	const settled = $derived(!wanted || !!sheets?.loaded || !!sheets?.error);
 	/**
-	 * A board is its first tab's document. A link to one of its other tabs (from before boards had docs) opens the board
-	 * and, once its docs are in, the doc that tab became.
+	 * A link to a sheet that is gone (a board's tab from before docs, merged into the workspace's own document since) opens
+	 * the workspace's docs and, once they are in, the doc that tab became.
 	 */
 	let legacySheet = $state<string | null>(null);
 	$effect(() => {
@@ -52,19 +52,13 @@
 		if (!settled) return;
 		untrack(() => {
 			const known = id && list?.loaded ? list.byId(id) : undefined;
+			// Gone, or not this person's: the workspace's own document, where the doc an old tab became is opened.
 			if (id && !known) {
-				if (list?.loaded) session.openSheet(null);
-				else session.sheetId = null;
+				if (list?.loaded) legacySheet = id;
+				session.sheetId = null;
 				return;
 			}
-			let target = id ?? null;
-			if (known && known.kind === "tab" && list && !untrack(() => canvasFallback)) {
-				const first = list.tabsOf(known.boardId)[0];
-				if (first && first.id !== known.id) {
-					legacySheet = known.id;
-					target = first.id;
-				}
-			}
+			const target = id ?? null;
 			if (session.sheetId !== target) session.sheetId = target;
 		});
 	});
@@ -73,7 +67,7 @@
 		const list = session.sheets;
 		if (!list?.loaded || session.sheetId === null || list.byId(session.sheetId)) return;
 		untrack(() => {
-			session.toast("That board is no longer there for you. Showing the first board.");
+			session.toast("That canvas is no longer there for you. Showing the docs.");
 			session.openSheet(null);
 		});
 	});
@@ -107,20 +101,20 @@
 	const canvasFallback = $derived.by(() => {
 		const asked = page.url.searchParams.get("canvas");
 		try {
-			if (asked === "1") localStorage.setItem(BOARD_CANVAS_KEY, "1");
-			if (asked === "0") localStorage.removeItem(BOARD_CANVAS_KEY);
-			return localStorage.getItem(BOARD_CANVAS_KEY) === "1";
+			if (asked === "1") localStorage.setItem(LIBRARY_CANVAS_KEY, "1");
+			if (asked === "0") localStorage.removeItem(LIBRARY_CANVAS_KEY);
+			return localStorage.getItem(LIBRARY_CANVAS_KEY) === "1";
 		} catch {
 			return asked === "1";
 		}
 	});
 	const canvasTab = $derived(session.sheet?.kind === "investigation" || session.sheet?.kind === "canvas" || canvasFallback);
-	let boardScreen = $state.raw<BoardParts | null>(null);
+	let libraryScreen = $state.raw<LibraryParts | null>(null);
 	$effect(() => {
 		const state = canvas;
 		if (!state || canvasTab) return;
 		const opened = untrack(() =>
-			openBoardScreen(session, state, {
+			openLibraryScreen(session, state, {
 				base,
 				href: (params) => {
 					const url = new URL(page.url.href);
@@ -134,36 +128,36 @@
 				},
 			}),
 		);
-		boardScreen = opened.parts;
+		libraryScreen = opened.parts;
 		return () => {
 			opened.dispose();
-			boardScreen = null;
+			libraryScreen = null;
 		};
 	});
-	// The doc in the address, or none (the board's overview); an old tab's link opens the doc that tab became.
+	// The doc in the address, or none; an old tab's link opens the doc that tab became.
 	$effect(() => {
-		const screen = boardScreen;
+		const screen = libraryScreen;
 		const wantedDoc = page.url.searchParams.get("doc");
-		const docs = screen?.board.docs;
+		const docs = screen?.library.docs;
 		if (!screen || !docs) return;
 		untrack(() => {
-			// A board has no page of its own any more: without a doc in the address, Home is the place.
+			// The docs have no page of their own here: without a doc in the address, Home is the place.
 			if (!wantedDoc && !legacySheet) {
-				screen.board.docId = null;
+				screen.library.docId = null;
 				void goto(homeHref(base), { replaceState: true });
 				return;
 			}
 			if (!docs.length) return;
 			if (legacySheet) {
-				const migrated = screen.board.docOfSheet(legacySheet);
+				const migrated = screen.library.docOfSheet(legacySheet);
 				legacySheet = null;
-				if (migrated) return screen.board.open(migrated.id);
+				if (migrated) return screen.library.open(migrated.id);
 			}
-			if (wantedDoc && wantedDoc !== screen.board.docId && docs.some((d) => d.id === wantedDoc)) screen.board.docId = wantedDoc;
+			if (wantedDoc && wantedDoc !== screen.library.docId && docs.some((d) => d.id === wantedDoc)) screen.library.docId = wantedDoc;
 		});
 	});
 
-	// The tab's document, as the list of boards knows it.
+	// The sheet's document.
 	const docId = $derived(session.workspace ? docIds.sheet(session.workspace.id, session.sheetId) : null);
 
 	// Canvas or List: this person's choice for this tab, kept in the browser. A narrow window starts with the list.
@@ -292,11 +286,11 @@
 	$effect(() => {
 		const work = session.work;
 		const state = canvas;
-		if (!work || !state || (boardScreen && !canvasTab)) return;
+		if (!work || !state || (libraryScreen && !canvasTab)) return;
 		return untrack(() =>
 			work.usePlace({
-				get boardId() {
-					return session.sheets?.boardOf(session.sheetId)?.id ?? session.sheets?.firstBoard?.id ?? "first";
+				get homeId() {
+					return null;
 				},
 				selection: () => selectionRefs(session).map((ref) => workRef(ref)),
 				deselect: (id) => state.select([...state.selection].filter((other) => other !== id)),
@@ -305,7 +299,7 @@
 	});
 	let requesting = $state(false);
 	$effect(() =>
-		hotkeys.register([{ keys: "R", label: "New request", group: "Board", when: () => !!canvas && !canvas.readOnly, run: () => void (requesting = true) }]),
+		hotkeys.register([{ keys: "R", label: "New request", group: "Canvas", when: () => !!canvas && !canvas.readOnly, run: () => void (requesting = true) }]),
 	);
 
 	// ── An investigation's tab: its own chat is the column at the right, and a bar over the canvas says how it stands ──
@@ -344,33 +338,30 @@
 		chat.submit();
 	}
 
-	// The open board's tab in the bottom bar says how many blocks it shows.
+	// The open canvas's tab in the bottom bar says how many blocks it shows.
 	$effect(() => {
 		const count = canvas?.topLevel.length;
-		untrack(() => (session.boardCount = count));
+		untrack(() => (session.tabBlockCount = count));
 	});
-	$effect(() => () => (session.boardCount = undefined));
+	$effect(() => () => (session.tabBlockCount = undefined));
 
-	// How much room the bar has: under about 940px the switch is two icons, and under 860px the board's name (the
+	// How much room the bar has: under about 940px the switch is two icons, and under 860px the canvas's name (the
 	// sidebar and the bottom bar say it too) makes way for the tools.
 	let barWidth = $state(0);
-	// The bar names the board and, when it has several, the tab.
-	const board = $derived(session.sheets?.boardOf(session.sheetId));
 	const tab = $derived(session.sheet);
-	const several = $derived(!!board && (session.sheets?.tabsOf(board.id).length ?? 0) > 1);
 </script>
 
 {#if investigation}
 	<PageWithChat {session} title={investigation.title} mark="Investigation" placeholder="Ask a follow-up question. The agent adds to this tab." single>{#snippet children()}{/snippet}</PageWithChat>
 {/if}
 
-{#if boardScreen && !canvasTab}
-	<BoardShell {session} board={boardScreen.board} page={boardScreen.page} chats={boardScreen.chats} />
+{#if libraryScreen && !canvasTab}
+	<DocShell {session} library={libraryScreen.library} page={libraryScreen.page} chats={libraryScreen.chats} />
 {:else}
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={barWidth} data-view="canvas" data-investigation={investigation?.state} data-board-view={view} data-sheet={session.sheetId ?? "first"}>
 	{#if viewport.phone}
 		<!-- A phone's tool row has no room for the tabs: they are a row of their own over it, and scroll sideways. -->
-		<div class="flex h-11 flex-none items-stretch overflow-x-auto border-b border-line bg-bg px-2" data-board-tabs-row><h1 class="sr-only">{board?.name ?? "Board"}</h1><BoardTabs {session} onBoard {base} /></div>
+		<div class="flex h-11 flex-none items-stretch overflow-x-auto border-b border-line bg-bg px-2" data-board-tabs-row><h1 class="sr-only">{tab ? tabName(tab) : "Canvas"}</h1><CanvasTabs {session} onCanvas {base} /></div>
 	{/if}
 	<div class="relative min-h-0 min-w-0 flex-1">
 		<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
@@ -409,7 +400,7 @@
 						<BoardViewSwitch {view} compact onchange={setView} />
 					{:else}
 						<!-- The tabs are on the strip along the bottom: the row keeps the tools, the view switch and zoom. -->
-						<h1 class="sr-only" data-board-heading>{board?.name ?? "Board"}{several && tab ? `, ${tabName(tab)}` : ""}</h1>
+						<h1 class="sr-only" data-board-heading>{tab ? tabName(tab) : "Canvas"}</h1>
 					{/if}
 				{/snippet}
 				<StatDialogs canvas={state} />
@@ -432,7 +423,7 @@
 	{#if !viewport.phone}
 		<!-- The board's tabs on a strip of their own along the bottom (40px), as sheets; they scroll sideways when they do not fit. A docked chat column is beside the page; a floating panel's width is kept free at the right. -->
 		<div class="relative flex h-10 flex-none items-stretch border-t border-line bg-bg" data-board-dock>
-			<div class="flex min-w-0 flex-1 items-stretch overflow-x-auto" data-dock-boards><BoardTabs {session} onBoard {base} dock /></div>
+			<div class="flex min-w-0 flex-1 items-stretch overflow-x-auto" data-dock-boards><CanvasTabs {session} onCanvas {base} dock /></div>
 			<!-- An open chat panel stands here (`--chat-cover`): the tabs stop short of it. -->
 			<div class="flex-none" style="width:var(--chat-cover, 0px)" aria-hidden="true" data-dock-cover></div>
 		</div>

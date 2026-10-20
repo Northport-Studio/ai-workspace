@@ -642,7 +642,7 @@ describe("the workspace canvas, shared by two people", () => {
 				// The board's old canvas, as the harness's own pages have it.
 				await context.addInitScript(() => {
 					try {
-						localStorage.setItem("yard:board-canvas", "1");
+						localStorage.setItem("yard:library-canvas", "1");
 					} catch {}
 				});
 				const phone = await context.newPage();

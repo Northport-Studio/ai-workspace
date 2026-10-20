@@ -8,7 +8,7 @@ import { relativeTime } from "./time.ts";
  */
 
 const VIEW_WHERE: Record<string, string> = {
-	canvas: "On the board",
+	canvas: "On a canvas",
 	home: "On Home",
 	files: "In Files",
 	pinned: "On Pinned",
@@ -20,8 +20,8 @@ const VIEW_WHERE: Record<string, string> = {
 const VIEW_PATH: Record<string, string> = { home: "/home", files: "/files", pinned: "/pinned", insights: "/insights", monitors: "/monitors", conflicts: "/conflicts" };
 
 /** Where someone is, from the view presence reports ("canvas", "files" or a project's slug), and where "Go to" takes you. */
-export function presenceWhere(view: string, base: string, boardHref: string): { where: string; href: string } {
-	if (view === "canvas") return { where: VIEW_WHERE.canvas!, href: boardHref };
+export function presenceWhere(view: string, base: string, sheetHref: string): { where: string; href: string } {
+	if (view === "canvas") return { where: VIEW_WHERE.canvas!, href: sheetHref };
 	if (VIEW_WHERE[view]) return { where: VIEW_WHERE[view]!, href: VIEW_PATH[view] ? `${base}${VIEW_PATH[view]}` : base };
 	return { where: `In project ${view}`, href: `${base}/c/${encodeURIComponent(view)}` };
 }

@@ -4,7 +4,7 @@ import { Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boardGroup, boardRequest, byId, journey, openCanvas, openProjectsPage, selectionOf, showProjects, TOP, WIDE, workMode } from "./helpers.ts";
+import { navSection, boardRequest, byId, journey, openCanvas, openProjectsPage, selectionOf, showProjects, TOP, WIDE, workMode } from "./helpers.ts";
 
 /**
  * Home: where a workspace opens for a browser that has not been here, with the work composer first
@@ -17,10 +17,10 @@ import { boardGroup, boardRequest, byId, journey, openCanvas, openProjectsPage, 
  * The composer: the pinned blocks are not chips but a note after them ("and 2 pinned"), and every one of them goes with
  * the project that is made; each mode goes straight to its result without a dialog (a working project, a spec to
  * review, a prototype block, an investigation's doc). "+" after the chips opens the context picker: a click, a dragged
- * box, "Select all", a whole thing, from two tabs and two boards, then "Use N blocks". Under the composer: "Needs you"
- * and "In progress", with a running investigation, their actions and their empty states. On a board, a file attached
- * in the composer goes with the request and is not put on the board. In the sidebar, a project that asks a question is
- * a row of its board's Projects group with "needs you" in the warning colour, and Monitors says how many checks fail.
+ * box and a whole thing, from the workspace's library, then "Use N blocks". Under the composer: "Needs you"
+ * and "In progress", with a running investigation, their actions and their empty states. On a canvas, a file attached
+ * in the composer goes with the request and is not put on the canvas. In the sidebar, a project that asks a question is
+ * a row of the Work section with "needs you" in the warning colour, and Monitors says how many checks fail.
  */
 let e2e: E2E;
 let alex: Page;
@@ -28,7 +28,6 @@ let ws = "";
 let brief = "";
 let thread = "";
 let research = "";
-let support = { board: "", sheet: "" };
 const notes = { research: [] as string[], support: [] as string[] };
 const T = { timeout: 20_000 };
 
@@ -72,21 +71,19 @@ beforeAll(async () => {
 	ws = e2e.seeded.workspace!.id;
 	brief = e2e.seeded.blocks!.brief;
 	thread = e2e.seeded.blocks!.thread;
-	// A second tab on the first board and a second board, each with two notes; the brief and the thread are pinned.
+	// Two canvases of the workspace, and four more notes in its own document (its library): two research notes side by
+	// side, apart from the rest, and two support threads. The brief and the thread are pinned.
 	research = (await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/sheets`, { json: { name: "Research" } })).id;
-	const made = await e2e.api<{ board: { id: string }; sheet: { id: string } }>("alex", `/v1/workspaces/${ws}/boards`, { json: { name: "Support" } });
-	support = { board: made.board.id, sheet: made.sheet.id };
+	await e2e.api("alex", `/v1/workspaces/${ws}/sheets`, { json: { name: "Support" } });
 	const open = (docId: string) => openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId });
-	const tab = await open(`sheet:${ws}:${research}`);
-	notes.research = [tab.add({ type: "note", x: 80, y: 80, title: "" }, "# Interview notes\n\nPeople want bulk actions.\n"), tab.add({ type: "note", x: 480, y: 80, title: "" }, "# Competitors\n\nTwo of three have it.\n")];
-	const other = await open(`sheet:${ws}:${support.sheet}`);
-	notes.support = [other.add({ type: "note", x: 80, y: 80, title: "" }, "# Thread 4502\n\nRead-only folders.\n"), other.add({ type: "note", x: 480, y: 80, title: "" }, "# Thread 4610\n\nShared folders.\n")];
 	const main = await open(`ws:${ws}`);
+	notes.research = [main.add({ type: "note", x: 80, y: 2400, title: "" }, "# Interview notes\n\nPeople want bulk actions.\n"), main.add({ type: "note", x: 480, y: 2400, title: "" }, "# Competitors\n\nTwo of three have it.\n")];
+	notes.support = [main.add({ type: "note", x: 2400, y: 80, title: "" }, "# Thread 4502\n\nRead-only folders.\n"), main.add({ type: "note", x: 2400, y: 480, title: "" }, "# Thread 4610\n\nShared folders.\n")];
 	main.update(brief, { pinned: true });
 	main.update(thread, { pinned: true });
 	// Written to the runner before the sockets go.
 	await new Promise((r) => setTimeout(r, 1500));
-	for (const doc of [tab, other, main]) doc.close();
+	main.close();
 }, 120_000);
 afterAll(() => e2e?.stop());
 
@@ -208,7 +205,7 @@ describe("Home", () => {
 			await alex.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
 			await alex.waitForURL(/\/projects$/, T);
-			// A board's tab too: the bare address opens the tab that was open.
+			// A canvas too: the bare address opens the canvas that was open.
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}?sheet=${research}`);
 			await alex.locator(`[data-view='canvas'][data-sheet='${research}']`).waitFor(T);
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
@@ -269,7 +266,7 @@ describe("Home", () => {
 			expect(await label(field(alex))).toBe("Build prototype");
 			await field(alex).locator("[data-composer-text]").fill("A settings screen for teams");
 			const protos = alex.locator("[data-section-overview='prototypes'] [data-overview-card]");
-			const listed = async () => (await e2e.api<{ boards: { prototypes: unknown[] }[] }>("alex", `/v1/workspaces/${ws}/board-items`)).boards.reduce((n, board) => n + board.prototypes.length, 0);
+			const listed = async () => (await e2e.api<{ prototypes: unknown[] }>("alex", `/v1/workspaces/${ws}/library`)).prototypes.length;
 			const before = await listed();
 			await submit(field(alex)).click();
 			await alex.waitForURL(/\/prototypes(\?|$)/, { timeout: 30_000 });
@@ -352,14 +349,14 @@ describe("Home", () => {
 	);
 
 	test(
-		"+ after the chips opens the context picker: a click, a dragged box, Select all and a whole thing, from two tabs and two boards, then Use N blocks",
+		"+ after the chips opens the context picker: a click, a dragged box and a whole thing, from the workspace's library, then Use N blocks",
 		journey("home-picker", () => [alex], async () => {
 			await field(alex).locator("[data-composer-chip-add]").click();
 			const picker = alex.locator("[data-dialog='context-picker']");
 			await picker.waitFor(T);
 			const chosen = () => picker.locator("[data-picker-chosen]").getAttribute("data-picker-chosen").then(Number);
 			const chips = () => picker.locator("[data-picker-chosen] [data-picker-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-picker-chip")!));
-			// It opens on the first board with nothing picked: the pinned blocks go with the work anyway, they are not chips.
+			// It opens on the workspace's library with nothing picked: the pinned blocks go with the work anyway, they are not chips.
 			await picker.locator(`[data-pick-block='${brief}']`).waitFor(T);
 			expect(await chosen()).toBe(0);
 			// A click picks a block: both pinned blocks are picked like any other.
@@ -376,14 +373,13 @@ describe("Home", () => {
 			await picker.locator(`[data-pick-block='${thread}']`).click();
 			await until("the thread is back", chosen, (n) => n === 2);
 
-			// The other tab of this board: a box dragged around both notes picks them.
-			await picker.locator("[data-picker-tab]", { hasText: "Research" }).click();
+			// A box dragged around the two research notes picks them.
 			const [first, second] = [picker.locator(`[data-pick-block='${notes.research[0]}']`), picker.locator(`[data-pick-block='${notes.research[1]}']`)];
 			await first.waitFor(T);
 			await second.waitFor(T);
-			// The small board settles on its blocks before it is dragged on.
+			// The small view settles on its blocks before it is dragged on.
 			let last = "";
-			await until("the tab is laid out", async () => JSON.stringify([await first.boundingBox(), await second.boundingBox()]), (now) => (now === last ? true : ((last = now), false)), 10_000);
+			await until("the library is laid out", async () => JSON.stringify([await first.boundingBox(), await second.boundingBox()]), (now) => (now === last ? true : ((last = now), false)), 10_000);
 			const [a, b] = [(await first.boundingBox())!, (await second.boundingBox())!];
 			const from = { x: Math.min(a.x, b.x) - 12, y: Math.min(a.y, b.y) - 12 };
 			const to = { x: Math.max(a.x + a.width, b.x + b.width) + 12, y: Math.max(a.y + a.height, b.y + b.height) + 12 };
@@ -398,16 +394,12 @@ describe("Home", () => {
 			expect(await first.getAttribute("data-picked")).not.toBeNull();
 			expect(await second.getAttribute("data-picked")).not.toBeNull();
 
-			// The other board: "Select all" takes every block of its tab, and the board says how many it has.
-			await picker.locator(`[data-picker-board='${support.board}']`).click();
-			await picker.locator(`[data-pick-block='${notes.support[0]}']`).waitFor(T);
-			expect((await picker.locator("[data-picker-select-all] button").innerText()).trim()).toBe("Select all 2");
-			await picker.locator("[data-picker-select-all] button").click();
-			await until("the board's notes are picked", chosen, (n) => n === 6);
-			expect((await picker.locator(`[data-picker-board='${support.board}'] [data-picker-board-count]`).innerText()).trim()).toBe("2 selected");
-			expect((await picker.locator("[data-picker-select-all] button").innerText()).trim()).toBe("Clear these");
+			// The support threads, one click each; the library says how many of its blocks are picked.
+			for (const id of notes.support) await picker.locator(`[data-pick-block='${id}']`).click();
+			await until("the threads are picked", chosen, (n) => n === 6);
+			expect((await picker.locator("[data-picker-home='workspace'] [data-picker-home-count]").innerText()).trim()).toBe("6 selected");
 
-			// A whole thing: every repository block of every board, as rows.
+			// A whole thing: every repository block of the workspace, as rows.
 			await picker.locator("[data-picker-whole='repositories']").click();
 			const rows = picker.locator("[data-picker-whole-list='repositories'] [data-pick-row]");
 			await until("the repositories are listed", () => rows.count(), (n) => n > 0, 15_000);
@@ -436,7 +428,7 @@ describe("Home", () => {
 			await picker.waitFor({ state: "detached", ...T });
 			expect(await fieldChips.count()).toBe(7);
 
-			// The request takes them along: the project links the blocks picked on the other tab and the other board.
+			// The request takes them along: the project links the blocks picked.
 			await kind(field(alex), "work");
 			await field(alex).locator("[data-composer-text]").fill("Summarise what people ask for");
 			await submit(field(alex)).click();
@@ -501,12 +493,12 @@ describe("the sidebar", () => {
 	const noteText = (page: Page, id: string) => until(`the note of ${id}`, async () => ((await note(page, id).count()) ? (await note(page, id).innerText()).trim() : ""), () => true);
 
 	test(
-		"every row opens its place and is marked there; a project that asks is \"needs you\" in the warning colour under its board's Projects, Monitors says how many fail, and nothing otherwise",
+		"every row opens its place and is marked there; a project that asks is \"needs you\" in the warning colour under Work, Monitors says how many fail, and nothing otherwise",
 		journey("home-sidebar", () => [alex], async () => {
 			await toHome(alex);
-			await showProjects(alex, "boards");
+			await showProjects(alex, "sidebar");
 			// Projects and Pinned have no row any more: the sidebar's places are Home and Files at the top, then Monitors,
-			// Insights, Apps and Feedback below the boards.
+			// Insights, Apps and Feedback below them.
 			expect(await alex.locator("[data-sidebar='left'] [data-sidebar-nav='projects'], [data-sidebar='left'] [data-sidebar-nav='pinned']").count()).toBe(0);
 			await nav(alex, "files").waitFor(T);
 			// Each row opens its place, and is the one marked as the page there.
@@ -514,7 +506,6 @@ describe("the sidebar", () => {
 				["monitors", "[data-view='monitors']"],
 				["insights", "[data-view='insights']"],
 				["apps", "[data-view='apps']"],
-				["board", "[data-view='canvas'] [data-canvas]"],
 				["home", "[data-view='home']"],
 			];
 			for (const [id, view] of places) {
@@ -527,8 +518,8 @@ describe("the sidebar", () => {
 			await alex.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
 			await toHome(alex);
 
-			// A project is a row of its board's Projects group; "needs you" is its note while it waits for an answer.
-			const tree = await boardGroup(alex, "projects");
+			// A project is a row of the Work section; "needs you" is its note while it waits for an answer.
+			const tree = await navSection(alex, "projects");
 			const projectRow = (id: string) => tree.locator(`[data-nav-doc='${id}'][data-nav-kind='project']`);
 			const needsYou = tree.locator("[data-nav-kind='project'] [data-nav-note]");
 			// Nothing waits for an answer: no project row says anything. (What only waits for a review is on Home, not here.)

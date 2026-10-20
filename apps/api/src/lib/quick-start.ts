@@ -25,15 +25,15 @@ import type { DocRooms } from "../ws/doc-rooms.ts";
  */
 
 /** What the documents say; null where none could be read. */
-export interface BoardFacts {
+export interface DocumentFacts {
 	context: boolean;
 	prototype: boolean;
 }
 
 export interface QuickStartFacts {
-	boards: BoardFacts | null;
+	documents: DocumentFacts | null;
 	/** What the documents said the last time they could be read. */
-	lastBoards?: BoardFacts | null;
+	lastDocuments?: DocumentFacts | null;
 	repoConnected: boolean;
 	invited: boolean;
 	directProject: boolean;
@@ -45,14 +45,14 @@ export interface QuickStartFacts {
 }
 
 export function quickStartOf(facts: QuickStartFacts, hiddenAt: Date | null): QuickStart {
-	const boards = facts.boards ?? facts.lastBoards ?? null;
+	const documents = facts.documents ?? facts.lastDocuments ?? null;
 	const steps = {
 		repo: facts.repoConnected,
-		context: boards?.context ?? false,
+		context: documents?.context ?? false,
 		invite: facts.invited,
 		work: facts.directProject,
 		spec: facts.specProject,
-		prototype: boards?.prototype ?? false,
+		prototype: documents?.prototype ?? false,
 		investigate: facts.investigation,
 		monitor: facts.liveMonitor,
 		numbers: facts.approvedStat,
@@ -66,7 +66,7 @@ export function quickStartOf(facts: QuickStartFacts, hiddenAt: Date | null): Qui
 const CONTEXT_TYPES = new Set(["note", "image", "file", "link"]);
 
 /** The facts of one document's blocks. */
-export function boardFactsOf(blocks: readonly { type: string; archived?: unknown }[]): BoardFacts {
+export function documentFactsOf(blocks: readonly { type: string; archived?: unknown }[]): DocumentFacts {
 	const shown = blocks.filter((b) => !b.archived);
 	return { context: shown.some((b) => CONTEXT_TYPES.has(b.type)), prototype: shown.some((b) => b.type === "prototype") };
 }
@@ -78,12 +78,12 @@ const READ_TIMEOUT_MS = 4_000;
 /** Tabs read at most. */
 const MAX_TABS = 60;
 
-const seen = new WeakMap<DocRooms, Map<string, { at: number; facts: BoardFacts }>>();
+const seen = new WeakMap<DocRooms, Map<string, { at: number; facts: DocumentFacts }>>();
 
-function cacheOf(rooms: DocRooms): Map<string, { at: number; facts: BoardFacts }> {
+function cacheOf(rooms: DocRooms): Map<string, { at: number; facts: DocumentFacts }> {
 	let cache = seen.get(rooms);
 	if (!cache) {
-		const made = new Map<string, { at: number; facts: BoardFacts }>();
+		const made = new Map<string, { at: number; facts: DocumentFacts }>();
 		// What was read is out of date as soon as someone changes a tab: the next read looks again.
 		rooms.changed.push((docId) => {
 			const ref = parseDocId(docId);
@@ -97,14 +97,14 @@ function cacheOf(rooms: DocRooms): Map<string, { at: number; facts: BoardFacts }
 }
 
 /** Reads every tab of the workspace for a block of context and a prototype; null when they cannot be read now. */
-async function readBoards(deps: Pick<AppDeps, "db" | "rooms" | "links">, ws: { id: string; runnerId: string | null; status: string }): Promise<BoardFacts | null> {
+async function readDocuments(deps: Pick<AppDeps, "db" | "rooms" | "links">, ws: { id: string; runnerId: string | null; status: string }): Promise<DocumentFacts | null> {
 	const runnerId = ws.runnerId;
 	if (!runnerId || ws.status !== "ready" || !deps.links.isOnline(runnerId)) return null;
 	const sheets = await deps.db.select({ id: canvasSheet.id }).from(canvasSheet).where(eq(canvasSheet.workspaceId, ws.id)).orderBy(canvasSheet.position).limit(MAX_TABS);
-	const facts: BoardFacts = { context: false, prototype: false };
+	const facts: DocumentFacts = { context: false, prototype: false };
 	const read = (async () => {
 		for (const docId of [docIds.workspace(ws.id), ...sheets.map((s) => docIds.sheet(ws.id, s.id))]) {
-			const one = await deps.rooms.read(docId, runnerId, (doc) => boardFactsOf(readBlocks(doc)));
+			const one = await deps.rooms.read(docId, runnerId, (doc) => documentFactsOf(readBlocks(doc)));
 			facts.context ||= one.context;
 			facts.prototype ||= one.prototype;
 			if (facts.context && facts.prototype) break;
@@ -128,17 +128,17 @@ async function readBoards(deps: Pick<AppDeps, "db" | "rooms" | "links">, ws: { i
 }
 
 /**
- * The workspace's quick start. `docs: false` reads no document (a list of many workspaces): the boards' part is then
+ * The workspace's quick start. `docs: false` reads no document (a list of many workspaces): the documents' part is then
  * what was last seen, or the database's stand-ins.
  */
 export async function readQuickStart(deps: Pick<AppDeps, "db" | "rooms" | "links">, ws: { id: string; orgId: string; runnerId: string | null; status: string; quickStartHiddenAt: Date | null }, opts: { docs?: boolean } = {}): Promise<QuickStart> {
 	const { db } = deps;
 	const cache = cacheOf(deps.rooms);
 	const known = cache.get(ws.id) ?? null;
-	let boards: BoardFacts | null = known && Date.now() - known.at < FRESH_MS ? known.facts : null;
-	if (!boards && opts.docs !== false) {
-		boards = await readBoards(deps, ws);
-		if (boards) cache.set(ws.id, { at: Date.now(), facts: boards });
+	let documents: DocumentFacts | null = known && Date.now() - known.at < FRESH_MS ? known.facts : null;
+	if (!documents && opts.docs !== false) {
+		documents = await readDocuments(deps, ws);
+		if (documents) cache.set(ws.id, { at: Date.now(), facts: documents });
 	}
 	const [connected] = await db.select({ id: workspaceRepo.repoId }).from(workspaceRepo).where(eq(workspaceRepo.workspaceId, ws.id)).limit(1);
 	const projects = await db.selectDistinct({ flow: container.flow }).from(container).where(and(eq(container.workspaceId, ws.id), isNull(container.deletedAt)));
@@ -153,8 +153,8 @@ export async function readQuickStart(deps: Pick<AppDeps, "db" | "rooms" | "links
 	const [app] = await db.select({ id: appConfig.id }).from(appConfig).where(and(eq(appConfig.scope, "workspace"), eq(appConfig.workspaceId, ws.id), eq(appConfig.disabled, false))).limit(1);
 	return quickStartOf(
 		{
-			boards,
-			lastBoards: known?.facts ?? null,
+			documents,
+			lastDocuments: known?.facts ?? null,
 			repoConnected: !!connected,
 			invited: await hasSecondPerson(db, ws),
 			directProject: projects.some((p) => p.flow === "direct"),

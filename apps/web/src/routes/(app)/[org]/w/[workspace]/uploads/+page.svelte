@@ -1,46 +1,43 @@
 <script lang="ts">
-	/* The workspace's Uploads (`<base>/uploads`, `?board=<id>` for a board other than the first): the document is opened as on its doc page. */
+	/* The workspace's Uploads (`<base>/uploads`, `?sheet=<id>` for those of a restricted document of docs): the document is opened as on its doc page. */
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
 	import { Spinner } from "@yard/shared/ui";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
-	import { holdCanvas } from "#lib/board/canvas-hold.ts";
-	import { openBoardScreen, type BoardParts } from "#lib/board/screen.svelte.ts";
-	import UploadsPage from "#lib/board/UploadsPage.svelte";
-	import { UploadsState } from "#lib/board/uploads.svelte.ts";
+	import { holdCanvas } from "#lib/library/canvas-hold.ts";
+	import { openLibraryScreen, type LibraryParts } from "#lib/library/screen.svelte.ts";
+	import UploadsPage from "#lib/library/UploadsPage.svelte";
+	import { UploadsState } from "#lib/library/uploads.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 
 	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
-	const boardParam = $derived(page.url.searchParams.get("board") ?? "first");
-
-	// The board's first tab is its document; a board this person may not open is not found.
-	const board = $derived(boardParam === "first" ? session.sheets?.firstBoard : session.sheets?.boards.find((b) => b.id === boardParam));
-	const missing = $derived(!!session.sheets?.loaded && !board);
+	// The workspace's own document, or the restricted one the address names; one this person may not open is not found.
+	const home = $derived(session.sheets?.homeFor(page.url.searchParams.get("sheet")));
+	const missing = $derived(home === "missing");
 	const viewer = $derived(session.workspace?.role === "viewer" || session.sheetReadOnly);
 	$effect(() => {
-		const list = session.sheets;
-		if (!list?.loaded || !board) return;
-		const first = list.tabsOf(board.id)[0]?.id ?? null;
+		const id = home;
+		if (id === undefined || id === "missing") return;
 		untrack(() => {
-			if (session.sheetId !== first) session.sheetId = first;
+			if (session.sheetId !== id) session.sheetId = id;
 		});
 	});
 
-	let parts = $state.raw<BoardParts | null>(null);
+	let parts = $state.raw<LibraryParts | null>(null);
 	let uploads = $state.raw<UploadsState | null>(null);
 	$effect(() => {
-		if (!board || !session.sheets?.loaded) return;
+		if (home === undefined || home === "missing") return;
 		void session.sheetId;
 		void viewer;
 		const opened = untrack(() => {
 			session.setView("canvas");
 			const canvas = holdCanvas(session.canvasHost, viewer, () => new CanvasState(session.canvasHost));
-			const screen = openBoardScreen(session, canvas.state, { base, onUploads: true });
+			const screen = openLibraryScreen(session, canvas.state, { base, onUploads: true });
 			return { canvas, screen };
 		});
 		parts = opened.screen.parts;
-		uploads = new UploadsState(session, opened.screen.parts.board, opened.screen.parts.chats);
+		uploads = new UploadsState(session, opened.screen.parts.library, opened.screen.parts.chats);
 		return () => {
 			opened.screen.dispose();
 			opened.canvas.release();

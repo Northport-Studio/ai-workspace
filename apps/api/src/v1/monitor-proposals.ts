@@ -12,14 +12,14 @@ import { requireWorkspace } from "../lib/workspace-scope.ts";
 
 const tags = ["monitors"];
 const Params = z.object({ id: z.string(), messageId: z.string(), index: z.coerce.number().int().min(0).max(100) });
-/** `docId`: the document the draft's block was put on (a board tab's, or the project's own). */
+/** `docId`: the document the draft's block was put in (the workspace's own, a canvas, or the project's own). */
 const Created = z.object({ monitor: z.enum(["flow", "cron", "environment"]), id: z.string(), docId: z.string(), message: ChatMessage }).meta({ id: "MonitorProposalCreated" });
 
 const confirm = createRoute({
 	method: "post",
 	path: "/chats/{id}/messages/{messageId}/monitors/{index}",
 	tags,
-	summary: "Put a monitor the agent proposed in a chat (the card at `index`) on the board as a draft, as the person edited it: its block lands on the tab the chat is on (`sheetId`), or in the project for a project's chat, and a person turns it on. Once per card; 404 `action_not_found` when there is no monitor proposal there.",
+	summary: "Put a monitor the agent proposed in a chat (the card at `index`) in the workspace as a draft, as the person edited it: its block lands in the document the chat is on (`sheetId`), or in the project for a project's chat, and a person turns it on. Once per card; 404 `action_not_found` when there is no monitor proposal there.",
 	request: { params: Params, body: jsonBody(ConfirmMonitorProposalBody) },
 	responses: { 200: jsonRes(Created), ...errorResponses },
 });

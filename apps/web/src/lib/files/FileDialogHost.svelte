@@ -47,7 +47,7 @@
 	const facts = $derived({ where: panel.where(subject), edited: [made, bench.dirty ? "now by you" : null].filter(Boolean).join(" · ") || undefined, refs: panel.refs(subject), openNow: openNow(targets) });
 
 	async function addToDoc() {
-		const board = session.board?.board;
+		const board = session.library?.library;
 		if (!board?.current) return;
 		try {
 			// A repository's file is copied into the workspace's uploads first: a doc places files of the workspace.

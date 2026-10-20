@@ -16,7 +16,6 @@
 	import MonitorsRow from "#lib/monitors/MonitorsRow.svelte";
 	import { monitorsOf } from "#lib/monitors/store.svelte.ts";
 	import { monitorUi } from "#lib/monitors/ui.svelte.ts";
-	import { tabName } from "#lib/state/sheets.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { tabHref } from "#lib/workspace/places.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
@@ -54,9 +53,9 @@
 	);
 	const history = $derived((listed?.recent ?? []).map((r) => ({ tone: barTone(r.status), label: `${runStatus(r.status).label}, ${durationText(r.responseTimeMs)}, ${relativeTime(r.at)}` })));
 	const failed = $derived((listed?.recent ?? []).filter((r) => r.status === "failed" || r.status === "timeout" || r.status === "error").length);
-	const board = $derived.by(() => {
+	const placed = $derived.by(() => {
 		const sheet = flow?.docId ? session.sheets?.byDoc(flow.docId) : undefined;
-		return sheet ? { href: tabHref(base, sheet.id), label: `${session.sheets?.boardOf(sheet.id)?.name ?? "Board"}, tab ${tabName(sheet)}` } : null;
+		return sheet ? { href: tabHref(base, sheet.id), label: sheet.id ? sheet.name : "Docs" } : null;
 	});
 	const project = $derived(flow?.containerId ? session.containers.find((c) => c.id === flow.containerId) : undefined);
 	/** A draft that still needs values cannot run: it says which. */
@@ -208,10 +207,10 @@
 									<dd class="m-0 min-w-0 text-right text-fg">{new Date(flow.nextRunAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</dd>
 								</div>
 							{/if}
-							{#if board}
+							{#if placed}
 								<div class="flex min-w-0 items-baseline justify-between gap-4 border-t border-line py-2.5">
-									<dt class="flex-none text-fg-muted">On board</dt>
-									<dd class="m-0 min-w-0 truncate text-right"><a href={board.href} class="text-accent-text underline">{board.label}</a></dd>
+									<dt class="flex-none text-fg-muted">Block in</dt>
+									<dd class="m-0 min-w-0 truncate text-right"><a href={placed.href} class="text-accent-text underline">{placed.label}</a></dd>
 								</div>
 							{/if}
 						</dl>
@@ -227,7 +226,7 @@
 		{#if canEdit && !draft && flow.schedule}
 			<MenuItem onselect={() => void attempt(store.patchFlow(id, { active: !flow.active }), "The schedule did not change")}>{flow.active ? "Pause the schedule" : "Resume the schedule"}</MenuItem>
 		{/if}
-		{#if board}<MenuItem onselect={() => void goto(board.href)}>Go to the board</MenuItem>{/if}
+		{#if placed}<MenuItem onselect={() => void goto(placed.href)}>Go to its block</MenuItem>{/if}
 		<MenuItem onselect={() => void goto(`${base}/monitors`)}>Back to Monitors</MenuItem>
 		{#if canEdit}
 			<MenuDivider />
@@ -237,5 +236,5 @@
 {/if}
 
 {#if confirmDelete && flow}
-	<ConfirmDialog title={`Delete "${flow.name}"?`} body="Its steps and every run go with it. Blocks of it on a board show it as missing." confirmLabel="Delete flow" tone="danger" onconfirm={() => void remove()} oncancel={() => (confirmDelete = false)} />
+	<ConfirmDialog title={`Delete "${flow.name}"?`} body="Its steps and every run go with it. Blocks of it in a doc or canvas show it as missing." confirmLabel="Delete flow" tone="danger" onconfirm={() => void remove()} oncancel={() => (confirmDelete = false)} />
 {/if}

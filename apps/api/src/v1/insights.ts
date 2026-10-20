@@ -27,7 +27,7 @@ const patchBoard = createRoute({ method: "patch", path: "/insights/boards/{id}",
 const deleteBoard = createRoute({ method: "delete", path: "/insights/boards/{id}", tags, summary: "Delete a board and its cards", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const ask = createRoute({ method: "post", path: "/insights/boards/{id}/ask", tags, summary: "Ask a question on a board from before stats: your own agent writes one SELECT, kept as a proposed card. It does not run until a person approves it", request: { params: IdParam, body: jsonBody(AskInsightBody) }, responses: { 200: jsonRes(InsightCard), ...errorResponses } });
 const refresh = createRoute({ method: "post", path: "/insights/boards/{id}/refresh", tags, summary: "Run every approved card of a board again now", request: { params: IdParam }, responses: { 200: jsonRes(InsightBoard), ...errorResponses } });
-const listStats = createRoute({ method: "get", path: "/workspaces/{ws}/stats", tags, summary: "The stats on the tabs you may open, each with its query, what waits for approval, its last result and who gets each column's values. `sheet`: one tab only (`first` for the first tab). `place=insights`: the stats of the Insights page, which are the ones on the tabs of the board named Stats, or of every board when no board has that name (`scope` says which)", request: { params: WsParam, query: z.object({ sheet: z.string().max(40).optional(), place: z.enum(["insights"]).optional() }) }, responses: { 200: jsonRes(StatList), ...errorResponses } });
+const listStats = createRoute({ method: "get", path: "/workspaces/{ws}/stats", tags, summary: "The stats on the tabs you may open, each with its query, what waits for approval, its last result and who gets each column's values. `sheet`: one tab only (`first` for the first tab). `place=insights`: the stats of the Insights page, every one you may open", request: { params: WsParam, query: z.object({ sheet: z.string().max(40).optional(), place: z.enum(["insights"]).optional() }) }, responses: { 200: jsonRes(StatList), ...errorResponses } });
 const createStat = createRoute({ method: "post", path: "/workspaces/{ws}/stats", tags, summary: "Add a stat: the question goes to the stat block's own chat, whose agent writes one read-only query. It is kept as a proposal and does not run until a person approves it", request: { params: WsParam, body: jsonBody(CreateStatBody) }, responses: { 200: jsonRes(StatAsked), ...errorResponses } });
 const runStats = createRoute({ method: "post", path: "/workspaces/{ws}/stats/run", tags, summary: "Run all stats of a tab again: every approved one, now", request: { params: WsParam, body: jsonBody(RunStatsBody) }, responses: { 200: jsonRes(StatList), ...errorResponses } });
 const getCard = createRoute({ method: "get", path: "/insights/cards/{id}", tags, summary: "A stat: its query, what waits for approval, and its last result", request: { params: IdParam }, responses: { 200: jsonRes(InsightCard), ...errorResponses } });
@@ -85,7 +85,7 @@ export function registerInsightRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(listBoards, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		// Boards from before stats move to tabs of the "Stats" board the first time the runner is there for it.
+		// Boards from before stats move to canvases the first time the runner is there for it.
 		await insights().migrateBoards(scope.workspace).catch((err) => console.error(JSON.stringify({ tag: "insight_board_move_failed", workspaceId: scope.workspace.id, error: String(err) })));
 		return c.json({ boards: await insights().boards(scope.workspace.id) }, 200);
 	});
@@ -98,7 +98,7 @@ export function registerInsightRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(getBoard, async (c) => {
 		const { row, scope } = await requireMonitorRow(c, insightBoard, c.req.valid("param").id, "view", "board_not_found");
-		// `monitors/insights/<id>` opens the tab the board became: it is moved there now when it was not yet.
+		// `monitors/insights/<id>` opens the canvas the board became: it is moved there now when it was not yet.
 		if (!row.holder) await insights().migrateBoards(scope.workspace).catch((err) => console.error(JSON.stringify({ tag: "insight_board_move_failed", workspaceId: row.workspaceId, error: String(err) })));
 		return c.json(await insights().board((await insights().getBoard(row.id)) ?? row), 200);
 	});
@@ -147,24 +147,16 @@ export function registerInsightRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
 		const sheet = c.req.valid("query").sheet;
 		const open = new Set((await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role })).map((s) => s.sheet.id));
-		if (c.req.valid("query").place === "insights") {
-			const found = await insights().placeStats(scope.workspace.id);
-			return c.json({ stats: found.stats.filter((card) => card.sheetId === null || open.has(card.sheetId)), scope: found.scope }, 200);
-		}
-		const stats = (await insights().stats(scope.workspace.id, sheet === undefined ? undefined : sheet === "first" ? null : sheet)).filter((card) => card.sheetId === null || open.has(card.sheetId));
+		const every = c.req.valid("query").place === "insights" || sheet === undefined;
+		const stats = (await insights().stats(scope.workspace.id, every ? undefined : sheet === "first" ? null : sheet)).filter((card) => card.sheetId === null || open.has(card.sheetId));
 		return c.json({ stats }, 200);
 	});
 
 	v1.openapi(createStat, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		const body = c.req.valid("json");
-		let wanted = body.sheetId ?? null;
-		if (body.place === "insights") {
-			// Asked on the Insights page: on the first tab of the board "Stats" this person may open, when there is one.
-			const tabs = await insights().statsTabs(scope.workspace.id);
-			const open = tabs ? new Set((await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role })).map((s) => s.sheet.id)) : null;
-			wanted = tabs?.first ? null : (tabs?.sheetIds.find((id) => open!.has(id)) ?? null);
-		}
+		// Asked on the Insights page: in the workspace's own document.
+		const wanted = body.place === "insights" ? null : (body.sheetId ?? null);
 		const sheetId = await tabOf(c, scope.workspace.id, scope.auth.user.id, wanted);
 		await mayAsk(scope, body);
 		return c.json(await insights().addStat(scope.workspace, { ...body, sheetId }, scope.auth.user), 200);

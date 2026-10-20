@@ -173,7 +173,7 @@ describe("the merge queue", () => {
 			const first = await doneProject("Bulk first", "bulk-first.md");
 			const second = await doneProject("Bulk second", "bulk-second.md");
 			await alex.goto(e2e.baseUrl + e2e.path("/:org/w/:workspace"), { waitUntil: "domcontentloaded" });
-			await showProjects(alex, "boards");
+			await showProjects(alex, "sidebar");
 			const sidebar = alex.locator("[data-sidebar='left']");
 			const navRow = (title: string) => sidebar.locator("a[data-sidebar-nav='project']").filter({ hasText: title });
 			await navRow("Bulk first").waitFor(T);

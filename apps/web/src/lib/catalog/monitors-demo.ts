@@ -212,7 +212,7 @@ const ENVIRONMENTS: MonitorEnvironment[] = [
 	},
 ];
 
-const WAITING: MonitorsWaiting = { boards: [{ sheetId: null, docId: "doc_demomonitors", boardId: null, boardName: "Dev", tabName: "Monitors", count: 3, ready: 0 }], projects: [], count: 3 };
+const WAITING: MonitorsWaiting = { sheets: [{ sheetId: null, docId: "doc_demomonitors", name: "Docs", count: 3, ready: 0 }], projects: [], count: 3 };
 
 const LIVE = [HEALTH, SITE, SIGN_IN, INVOICE];
 
