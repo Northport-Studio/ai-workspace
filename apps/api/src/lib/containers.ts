@@ -183,6 +183,8 @@ export class Containers {
 	private readonly workingStep = new Map<string, string | null>();
 	/** Who pushed a project's branch from Yard just now (`<container>:<repo>`), so the push line the next measure finds names them. */
 	private readonly pushers = new Map<string, { name: string; at: number }>();
+	/** Each project is measured by one refresh at a time (`refresh`). */
+	private readonly measures = new Map<string, Promise<unknown>>();
 	/** Each project's spec criteria are read by one refresh at a time (`readCriteria`). */
 	private readonly criteriaReads = new Map<string, Promise<unknown>>();
 	/** Each project's pull requests are brought in step with its criteria one run at a time (`syncCriteriaPulls`). */
@@ -1530,8 +1532,24 @@ export class Containers {
 
 	// ---- measured state ----------------------------------------------------------------
 
-	/** Asks the runner for branch state and reads the spec's checklist; stores both on the rows. */
-	async refresh(row: ContainerRow): Promise<ContainerRow> {
+	/**
+	 * Asks the runner for branch state and reads the spec's checklist; stores both on the rows. A project is measured
+	 * by one refresh at a time, in the order asked: two that overlapped could otherwise store the older measure last
+	 * (a merge read as half done just before its commit, kept after it), and nothing would read it again.
+	 */
+	refresh(row: ContainerRow): Promise<ContainerRow> {
+		const before = this.measures.get(row.id);
+		// One that waited reads the row again: the refresh before it changed it.
+		const run = (before ?? Promise.resolve()).then(async () => this.measure(before ? ((await this.byId(row.id)) ?? row) : row));
+		const kept = run.catch(() => {});
+		this.measures.set(row.id, kept);
+		void kept.then(() => {
+			if (this.measures.get(row.id) === kept) this.measures.delete(row.id);
+		});
+		return run;
+	}
+
+	private async measure(row: ContainerRow): Promise<ContainerRow> {
 		const { db, links, rooms } = this.deps;
 		const ws = await this.workspaceOf(row);
 		// A workspace in error (its runner does not have it, say) has nothing to measure; asking would only fail again.
