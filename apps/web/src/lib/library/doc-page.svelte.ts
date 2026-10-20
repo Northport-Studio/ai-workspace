@@ -8,6 +8,7 @@ import { type Block, type BlockOf, blockTitle, isKept, type PlaceAt, pageFragmen
 import { baseName, parseCodeTarget, type DocQuestion, type Reference } from "@yard/shared/doc";
 import { containerStatusInfo, type DocEmbedData } from "@yard/shared/ui";
 import { containerProgress } from "#lib/container/progress.ts";
+import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import type { EditorPage, PageNodeInfo } from "#lib/editor/page-views.svelte.ts";
 import { plainReference, type EditorReferences, type ReferenceOption, type ReferenceScope } from "#lib/editor/references.svelte.ts";
 import type { EditorFiles } from "#lib/editor/attachments.svelte.ts";
@@ -237,13 +238,22 @@ export class DocPageState {
 		filesIntoCards: (files, cardsIndex, at) => this.filesIntoCards(files, cardsIndex, at),
 		card: (ref) => this.card(ref),
 		refuse: (item) => (item.type === "doc" && item.id === this.library.docId ? "A doc cannot reference itself." : null),
-		repoSlug: (repoId) => this.canvas.blocks.find((block): block is BlockOf<"repo"> => block.type === "repo" && (block.id === repoId || block.slug === repoId) && !block.archived)?.slug,
+		repoSlug: (repoId) => this.repoSlug(repoId),
 		notice: (message) => this.canvas.host.toast?.(message),
 		chatName: (chatId) => this.session.chatTabs.chats.find((chat) => chat.id === chatId)?.title || "this doc's chat",
 		answered: (question, answer) => void this.answered(question, answer),
 		canvasPreview: (sheetId) => new CanvasPreviewState(this.session, sheetId),
 		canvasSeen: (sheetId, blocks) => this.#canvases.seen(sheetId, blocks),
 	};
+
+	/**
+	 * The directory name a dropped repository is referenced by: a repo block of this canvas, else a repository
+	 * mounted in the workspace (a row of the sidebar's Repositories has no block here).
+	 */
+	repoSlug(repoId: string): string | undefined {
+		const block = this.canvas.blocks.find((block): block is BlockOf<"repo"> => block.type === "repo" && (block.id === repoId || block.slug === repoId) && !block.archived);
+		return block?.slug ?? sourcesOf(this.session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId || mounted.repo.slug === repoId)?.repo.slug;
+	}
 
 	/**
 	 * A canvas (or an investigation's tab) placed in the doc: its name, how many blocks it holds and when it last
