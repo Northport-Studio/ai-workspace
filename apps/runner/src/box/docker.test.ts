@@ -34,7 +34,7 @@ describe("docker run arguments", () => {
 		expect(joined).toContain("--user 62000:61000");
 		expect(joined).toContain("--cap-drop ALL");
 		expect(joined).toContain("--security-opt no-new-privileges");
-		expect(joined).toContain("--pids-limit 2048");
+		expect(joined).toContain("--pids-limit 8192");
 		expect(args).not.toContain("--privileged");
 	});
 
