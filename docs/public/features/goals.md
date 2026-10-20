@@ -107,6 +107,11 @@ Kubernetes | No, not below 10k concurrent | limit | Cost limit
 ```
 ````
 
+A table written the usual Markdown way works too: outer bars
+(`| a | b | you | why |`), a `Key | Value | State | Why` header and a `---`
+row are read, the state in any case, and the why can be left out. Yard writes
+it back in the form above.
+
 Limits are yours. If the goal agent changes or removes one in goal.md, Yard puts
 it back when the agent's turn ends and says so in the goal's chat, on Ask me and
 on Autopilot alike. To move a Limit, change it in goal.md yourself.

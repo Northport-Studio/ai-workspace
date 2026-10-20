@@ -8,9 +8,14 @@
  *   ```
  *
  * A row is `key | value | state | why`: four fields, the why may be empty (the line then ends in ` |`). A `|` inside
- * a field is written `\|`, a backslash `\\`; any other backslash makes the fence not read. The state is one of
- * `DECISION_STATES`, in lower case. Blank lines are skipped; a fence with no rows is an empty table. A fence named
- * `decisions` that does not read this way stays a code block, as a `cards` fence does.
+ * a field is written `\|`, a backslash `\\`. The state is one of `DECISION_STATES`. Blank lines are skipped; a fence
+ * with no rows is an empty table. A fence named `decisions` that does not read stays a code block, as a `cards` fence
+ * does.
+ *
+ * Agents write tables the way they know them, so reading also takes: a row as a table row (`| a | b | you | c |`), a
+ * header row (`Key | Value | State | Why`) and a `---` separator row (both skipped), a row with no why at all, the
+ * state in any case, and Markdown's other backslash escapes (`\_` reads `_`; a backslash before anything else is
+ * kept). What is written back is always the form above.
  *
  * Everything here arrives from a file an agent wrote or a document another browser changed: `readDecisions` is the
  * one place it is checked.
@@ -35,15 +40,17 @@ export const DECISIONS_FENCE = /^[ \t]{0,3}(`{3,})decisions[ \t]*$/;
 
 export const isDecisionState = (value: unknown): value is DecisionState => typeof value === "string" && (DECISION_STATES as readonly string[]).includes(value);
 
-/** A row's line split at its unescaped bars, the escapes undone; null when a backslash escapes anything else. */
-function fields(line: string): string[] | null {
+/** Characters Markdown lets a backslash escape. */
+const ESCAPABLE = /[!-/:-@[-`{-~]/;
+
+/** A row's line split at its unescaped bars, the escapes undone. */
+function fields(line: string): string[] {
 	const out: string[] = [];
 	let field = "";
 	for (let i = 0; i < line.length; i++) {
 		const c = line[i]!;
-		if (c === "\\") {
-			const next = line[i + 1];
-			if (next !== "|" && next !== "\\") return null;
+		const next = line[i + 1];
+		if (c === "\\" && next !== undefined && ESCAPABLE.test(next)) {
 			field += next;
 			i++;
 		} else if (c === "|") {
@@ -55,14 +62,30 @@ function fields(line: string): string[] | null {
 	return out;
 }
 
+/** A table's separator row: `---|---`, `| :--- | ---: |`. */
+const SEPARATOR = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+
+/** A row's fields: a table row's outer bars dropped, a missing why added; null when it is not four. */
+function rowFields(line: string): string[] | null {
+	const parts = fields(line).map((part) => part.trim());
+	if (parts.length > 4 && line.trimStart().startsWith("|") && parts[0] === "") parts.shift();
+	if (parts.length > 4 && parts.at(-1) === "") parts.pop();
+	if (parts.length === 3) parts.push("");
+	return parts.length === 4 ? parts : null;
+}
+
+const isHeader = ([key, value, state, why]: string[]) => key!.toLowerCase() === "key" && value!.toLowerCase() === "value" && state!.toLowerCase() === "state" && ["why", ""].includes(why!.toLowerCase());
+
 /** A decisions fence's lines (without the fence), read: null when any line is not a row. */
 export function readDecisions(text: string): DecisionRow[] | null {
 	const rows: DecisionRow[] = [];
 	for (const raw of text.split("\n")) {
-		if (!raw.trim()) continue;
-		const parts = fields(raw);
-		if (!parts || parts.length !== 4) return null;
-		const [key, value, state, why] = parts.map((part) => part.trim()) as [string, string, string, string];
+		if (!raw.trim() || SEPARATOR.test(raw)) continue;
+		const parts = rowFields(raw);
+		if (!parts) return null;
+		if (isHeader(parts)) continue;
+		const [key, value, written, why] = parts as [string, string, string, string];
+		const state = written.toLowerCase();
 		if (!isDecisionState(state)) return null;
 		rows.push({ key, value, state, why });
 	}
