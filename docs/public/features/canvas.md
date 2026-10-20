@@ -111,7 +111,8 @@ page) brings it back. **Delete…** asks first, and any doc can go, the last
 one too; you land on Home. The files placed in a deleted doc stay in the
 workspace's files.
 
-Type **/** on an empty line for **Blocks**: Cards, Image or video, File, Code
+Type **/** on an empty line for **Blocks**: Decisions, Schema (a data model as
+tables, see [Notes](notes.md#schemas)), Cards, Image or video, File, Code
 from a repository, Link, Project and Table, each with a line saying what it is.
 They, headings and the divider only appear on an otherwise empty line. After
 a space in a line of text, **/** offers **Mention a repository…** instead

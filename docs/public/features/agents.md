@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex or Cursor with your own account, pick a 
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-10-19
+updated: 2026-10-20
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -220,6 +220,11 @@ With every message, the agent gets:
 
 A project agent also gets the instructions and `spec.md`. Highlights set
 priority, but the agent can still read the whole repository.
+
+Every agent is told to write a data structure (database tables, an API
+payload, a config file) in a spec, plan or doc as a [Schema
+block](notes.md#schemas) rather than as nested lists, and other tabular facts
+as a Markdown table.
 
 It is also told to judge test and typecheck failures with `yard tests
 compare`, and to fix only the new ones: what already fails on the base branch
