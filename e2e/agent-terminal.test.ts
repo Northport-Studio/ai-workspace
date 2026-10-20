@@ -114,6 +114,16 @@ describe("the chat's agent in a terminal", () => {
 			expect(replayed).not.toContain("Not mine to type.");
 			expect((await chatOf("alex")).messages.some((m) => m.text.includes("Not mine to type."))).toBe(false);
 
+			// A longer answer streams into the chat as the CLI draws it, then stands as the finished block, once.
+			await send(alex, "@@rowms 900\n@@reply\nThe plan for the **bulk bar**:\n1. Add it above the grid.\n2. Keep the selection.\n3. Count what is selected.\n@@end");
+			await until("the reply as it is written", () => alex!.locator(`${SIDEBAR} [data-chat-streaming]`).innerText().catch(() => ""), (t) => t.includes("Add it above the grid."));
+			expect(await alex.locator(`${SIDEBAR} [data-chat-streaming]`).innerText()).not.toContain("Count what is selected.");
+			await keepShot(alex, "agent-terminal-streaming");
+			const written = await until("the finished reply", () => chatOf("alex"), (c) => c.messages.at(-1)?.role === "agent" && c.messages.at(-1)!.text.includes("Count what is selected."));
+			expect(written.messages.at(-1)!.text).toBe("The plan for the **bulk bar**:\n1. Add it above the grid.\n2. Keep the selection.\n3. Count what is selected.");
+			await alex.waitForSelector(`${SIDEBAR} [data-chat-streaming]`, { state: "detached", ...T });
+			expect(await alex.locator(`${SIDEBAR} [data-chat-message='agent']`).last().innerText()).toContain("bulk bar");
+
 			// End: the CLI is hung up on, the chat says so and is free; the next message carries the same conversation on.
 			await alex.locator(`${SIDEBAR} [data-chat-terminal-end] button`).click();
 			await status(alex, "idle");
