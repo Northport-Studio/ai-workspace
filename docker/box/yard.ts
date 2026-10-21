@@ -22,7 +22,7 @@
  *   yard spec status [done]
  *   yard goal show | iteration | phase <phase> | plan <plan.json> | section "<heading>" | update --health <h> --text "<text>"|- | design <round> | repo <repo> [--branch <b>] | stage start|done <n> [--tag <tag>] [--goal <slug>]
  *   yard check -- <command…>
- *   yard tests config show|set | baseline <repo> | compare <repo>
+ *   yard tests config show|set | baseline <repo> | compare <repo> | base <repo>
  *   yard run [--memory [<size>]] [--timeout <minutes>] -- <command…>
  *   yard pg start | stop | reset | url
  *   yard redis start | stop | reset | url
@@ -125,6 +125,11 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard tests compare <repo> [--cached] [--for "<criterion>"]
                                                  run this checkout's tests and sort failures into new / also on main / fixed;
                                                  exits non-zero on new failures or a command with no result
+  yard tests base <repo> [--setup "<install>"] [-- <command…>]
+                                                 run your last failing \`yard run\` in <repo> (or the last of that command)
+                                                 again on the base branch, in the same directory: which of its failures
+                                                 fail there too, and which are new. Kept with the run for people to see.
+                                                 --setup installs dependencies first when the repo has no test config
 
   yard run -- <command…>                         run a slow command (tests above all) with its output kept for Yard, so the
                                                  project shows how far it is: tests done of the total, failures by name.
@@ -202,7 +207,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag"]);
+const VALUED = new Set(["--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup"]);
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
 const positional = own.filter((a, i) => !a.startsWith("--") && !VALUED.has(own[i - 1]));
@@ -288,9 +293,12 @@ if (args[0] === "run") {
 			const id = `${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
 			const dir = join(runDir, "runs", id);
 			mkdirSync(dir, { recursive: true, mode: 0o700 });
-			const top = Bun.spawnSync(["git", "rev-parse", "--show-toplevel"], { stdout: "pipe", stderr: "ignore" });
-			const repo = top.exitCode === 0 ? basename(top.stdout.toString().trim()) : null;
-			const meta = { id, pid: process.pid, command: command.join(" "), cwd: process.cwd(), repo, turn: process.env.YARD_TURN ?? null, startedAt: new Date().toISOString() };
+			const top = Bun.spawnSync(["git", "rev-parse", "--show-toplevel", "--show-prefix"], { stdout: "pipe", stderr: "ignore" });
+			const [root, prefix] = top.exitCode === 0 ? top.stdout.toString().split("\n") : [];
+			const repo = root ? basename(root.trim()) : null;
+			// Where in the checkout it runs (`apps/runner/`), so `yard tests base` runs it there on the base branch.
+			const inRepo = repo && prefix?.trim() ? prefix.trim() : null;
+			const meta = { id, pid: process.pid, command: command.join(" "), cwd: process.cwd(), repo, dir: inRepo, turn: process.env.YARD_TURN ?? null, startedAt: new Date().toISOString() };
 			beatAlive(dir);
 			writeFileSync(join(dir, "output.log"), "");
 			writeFileSync(join(dir, ".meta.tmp"), JSON.stringify(meta));
@@ -1222,7 +1230,39 @@ if (group === "tests" || group === "test") {
 		else if (d.criterion === "failing") console.log("Criterion: not blocked by the base branch — fix the new failures (or the commands with no result) first.");
 		process.exit(bad ? 1 : 0);
 	}
-	fail('usage: yard tests config show|set | baseline <repo> | compare <repo> [--cached] [--for "<criterion>"]');
+	if (command === "base") {
+		const usage = 'usage: yard tests base <repo> [--setup "<install command>"] [-- <command…>]';
+		if (!target) fail(usage);
+		const run = dashes > -1 ? args.slice(dashes + 1).join(" ") : "";
+		const setup = flag("--setup");
+		const result = await follow({ op: "tests.base", ...scoped, repo: target, ...(run ? { command: run } : {}), ...(setup ? { setup } : {}) }, `Running it on the base branch of ${target}`);
+		const b = result.ok ? result.data.run.base : null;
+		const bad = !b || b.state !== "checked" || b.new.length > 0;
+		if (json) {
+			console.log(JSON.stringify(result));
+			process.exit(bad ? 1 : 0);
+		}
+		if (!result.ok) fail(result.error ?? result.code ?? "refused");
+		const r = result.data.run;
+		console.log(`${target} · ran \`${r.command}\`${r.dir ? ` in ${r.dir}` : ""} on ${b.branch}@${short(b.sha)} (here: ${r.failed} failed, ${ago(r.endedAt ?? r.startedAt)})`);
+		if (b.state !== "checked") {
+			console.log(`No result on ${b.branch}: ${b.why ?? "its output could not be read"}. Nothing is known about which failures are the base's.`);
+			process.exit(1);
+		}
+		const section = (label, list, max = 30) => {
+			const head = `${label} (${list.length})`;
+			if (!list.length) return console.log(head);
+			const pad = 25;
+			console.log(`${`${head}:`.padEnd(pad)}${failureText(list[0])}`);
+			for (const f of list.slice(1, max)) console.log(`${" ".repeat(pad)}${failureText(f)}`);
+			if (list.length > max) console.log(`${" ".repeat(pad)}… and ${list.length - max} more`);
+		};
+		section("New failures", b.new);
+		section(`Also fail on ${b.branch}`, b.alsoOnBase);
+		if (b.why) console.log(`(${b.why})`);
+		process.exit(bad ? 1 : 0);
+	}
+	fail('usage: yard tests config show|set | baseline <repo> | compare <repo> [--cached] [--for "<criterion>"] | base <repo> [--setup "<install>"] [-- <command…>]');
 }
 
 /** Reads a JSON file an agent wrote (`yard flow create <file.json>`). */

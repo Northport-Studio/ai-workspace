@@ -439,14 +439,19 @@ export const RULES: readonly Rule[] = [
 		run: ["spec-blocks", "canvas-tools", "spec-flow", "redesign-criteria"],
 	},
 	{
-		why: "starting work: the one work composer (Home, a canvas's bar, the ⌘J dock and its Start work button), its draft, where it starts from on a doc's page, and the context picker",
+		why: "starting work: the one work composer (Home, a canvas's bar, the ⌘J dock and its Start work button), its draft, where it starts from on a doc's page, and its context selector",
 		paths: [
-			"apps/web/src/lib/workspace/{WorkComposer.svelte,WorkDock.svelte,work-draft.svelte.ts,context-ref.ts,request-repos.ts,ContextPickerDialog.svelte,context-picker.svelte.ts}",
+			"apps/web/src/lib/workspace/{WorkComposer.svelte,WorkDock.svelte,work-draft.svelte.ts,context-ref.ts,request-repos.ts,ContextSelectorDialog.svelte}",
 			"apps/web/src/lib/library/work-place.ts",
 			"packages/shared/ui/app/{WorkDockHead,StartWorkButton}.svelte",
 			"packages/shared/ui/app/composer/**",
 		],
 		run: ["work-dock", "doc-page", "composer", "home", "investigations", "stats", "canvas-tools", "prototypes", "prototype-page", "keyboard", "mobile", "workspace", "redesign-criteria", "spec-flow"],
+	},
+	{
+		why: "the block picker (a project's Add blocks and its chat's Attach › Blocks, the spec dialog, Insights): the library's items, canvases, whole things",
+		paths: ["apps/web/src/lib/workspace/{ContextPickerDialog.svelte,context-picker.svelte.ts}"],
+		run: ["project-page", "spec-flow", "insights"],
 	},
 	{
 		why: "Home, its work composer and the getting-started guide",

@@ -104,9 +104,9 @@ export default [
 	chat({
 		component: "BackgroundWorkList",
 		note: "what the agent left running in the box: how long each has run, Open on a port, Stop on a running one; test runs show progress and failures",
-		argTypes: { variant: select(["running", "ended", "test runs", "test results"]), stoppable: { control: "boolean", label: "Can stop" }, withPort: { control: "boolean", label: "Unclaimed port" } },
+		argTypes: { variant: select(["running", "ended", "test runs", "test results", "on the base branch"]), stoppable: { control: "boolean", label: "Can stop" }, withPort: { control: "boolean", label: "Unclaimed port" } },
 		args: { variant: "running", stoppable: true, withPort: true },
-		presets: { Running: {}, Ended: { variant: "ended" }, "Test runs": { variant: "test runs" }, "Test results": { variant: "test results" }, "Read only": { stoppable: false } },
+		presets: { Running: {}, Ended: { variant: "ended" }, "Test runs": { variant: "test runs" }, "Test results": { variant: "test results" }, "On the base branch": { variant: "on the base branch" }, "Read only": { stoppable: false } },
 	}),
 	chat({
 		component: "FilePeek",

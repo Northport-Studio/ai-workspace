@@ -5,9 +5,10 @@ description: What already fails on the base branch, so agents fix only the failu
 section: How-to
 group: Run a project
 order: 19
-updated: 2026-10-19
+updated: 2026-10-21
 covers:
   - apps/api/src/lib/test-baselines.ts
+  - apps/api/src/lib/test-runs.ts
   - apps/api/src/v1/tests.ts
   - apps/runner/src/tests/*.ts
   - packages/shared/src/tests/*.ts
@@ -94,6 +95,52 @@ Fixed vs. main (0)
 It exits non-zero when there are new failures or a command gave no result,
 and names each such command with the reason. `--cached` prints the last run
 again without running anything; `--json` prints the whole comparison.
+
+## Failures of other commands {#base}
+
+A baseline covers the commands of the test config. An agent often runs
+others: one journey, one package's unit tests, a script such as
+`bun run check:overlays`, or tests in a repository that has no config.
+`yard tests base <repo>` checks those against the base branch:
+
+```
+yard run -- bun test ./src            # in apps/runner, fails with 14
+yard tests base ai-workspace          # the same command, on main
+```
+
+```
+ai-workspace · ran `bun test ./src` in apps/runner on main@a1b2c3d (here: 14 failed, 3 min ago)
+New failures (0)
+Also fail on main (14):  src/box/docker.test.ts › docker › copies the tools
+                         …
+```
+
+Yard takes the agent's last failing `yard run` in that repository (or,
+with `-- <command>`, the last run of that command), runs it again at the
+head of the workspace's branch in a scratch checkout, in the directory it
+ran in, and reads both runs the same way, with the readers that count any
+[test run](test-progress.md). The failures that fail there too were there
+before the change; the others are new.
+
+- **Setup.** The base checkout needs its dependencies: the test config's
+  setup is used, or `--setup "<install command>"` when there is no config
+  (`--setup true` when nothing needs installing). Without either, Yard
+  refuses rather than read a checkout without dependencies as "everything
+  is new".
+- **No result.** A run on the base that could not be read (the setup
+  failed, it was killed for memory or timed out, no test tool was
+  recognised, or more failures than Yard names one by one) gives no result,
+  never "nothing fails there".
+- **Kept with the run.** The result stays with the run in the project's
+  test runs: the chat's row says "All 14 fail on main@a1b2c3d too" or "2 new,
+  12 also fail on main", marks each failing test that fails on main too, and
+  a failed run nobody checked reads "Not checked on the base branch". The
+  agent's next turn reads the same, and agents are told to call a failure
+  pre-existing only when `yard tests compare` or `yard tests base` said so.
+
+It needs runner 0.38.0 or newer, and `yard run` from a box updated with it
+(older ones do not record the directory, and their command runs at the
+root of the checkout).
 
 ## Criteria blocked by the base branch {#blocked}
 

@@ -35,6 +35,7 @@ import {
 	ORGANIZE_DISTANCE,
 	parseDocId,
 	readBlocks,
+	recordTakeBack,
 	updateBlock,
 	AUTO_HEIGHT_CAPPED,
 	DEFAULT_HEIGHT,
@@ -2726,6 +2727,42 @@ export class CanvasState {
 	 */
 	editLibrary(change: (doc: Y.Doc, origin: unknown, author: { by: string; byId: string }) => void, label = "change"): boolean {
 		return this.#edit((doc) => change(doc, this.#origin, this.#author), label);
+	}
+
+	/**
+	 * A board: runs a change like `editLibrary`, kept so that exactly it can be taken back later (a toast's Undo), whatever
+	 * was done since. `scope` names the types it changes (`docsScope`, `blocksScope`). Taking it back also takes its step
+	 * off the toolbar's Undo, so it is not undone twice; once another document is shown here it can no longer be taken
+	 * back. The function says whether it was; null when the change changed nothing.
+	 */
+	editLibraryUndoable(change: (doc: Y.Doc, origin: unknown, author: { by: string; byId: string }) => boolean, label: string, scope: (doc: Y.Doc) => Y.AbstractType<any>[]): (() => boolean) | null {
+		const opened = this.#shown;
+		const undo = this.#undo;
+		if (!opened) return null;
+		const doc = this.doc;
+		let step: Y.UndoManager["undoStack"][number] | undefined;
+		const back = recordTakeBack(doc, scope(doc), this.#origin, () => {
+			const before = undo?.undoStack.length ?? 0;
+			let changed = false;
+			this.#edit((d) => void (changed = change(d, this.#origin, this.#author)), label);
+			if (undo && undo.undoStack.length > before) step = undo.undoStack.at(-1);
+			return changed;
+		});
+		if (!back) return null;
+		opened.stop.push(() => back.drop());
+		return () => {
+			if (this.readOnly) {
+				this.refused();
+				return false;
+			}
+			if (!back.undo()) return false;
+			const at = step && undo ? undo.undoStack.indexOf(step) : -1;
+			if (at >= 0) undo!.undoStack.splice(at, 1);
+			this.#syncHistory();
+			this.#blocksDirty = true;
+			this.#flush();
+			return true;
+		};
 	}
 
 	/**

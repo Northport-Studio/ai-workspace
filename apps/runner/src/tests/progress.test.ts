@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { TestRun } from "@yard/shared/contract";
 import type { BoxSpec } from "../box/driver.ts";
 import { endState, TestRunTracker } from "./progress.ts";
+import { progressResult } from "./run.ts";
 
 /**
  * `yard run` in a box and the runner's tracker, together: the real command writes its run directory, the tracker
@@ -30,8 +31,8 @@ function box(options: ConstructorParameters<typeof TestRunTracker>[2] = {}) {
 }
 
 /** Runs a shell command through `yard run`, as an agent turn does: not on a terminal, with the box's tags. */
-async function yardRun(runDir: string, script: string, flags: string[] = []): Promise<number> {
-	const child = Bun.spawn(["bun", YARD, "run", ...flags, "--", script], { env: { ...process.env, YARD_RUN_DIR: runDir, YARD_TURN: "evc_turn", CLAUDECODE: "1" }, stdout: "pipe", stderr: "pipe" });
+async function yardRun(runDir: string, script: string, flags: string[] = [], cwd?: string): Promise<number> {
+	const child = Bun.spawn(["bun", YARD, "run", ...flags, "--", script], { cwd, env: { ...process.env, YARD_RUN_DIR: runDir, YARD_TURN: "evc_turn", CLAUDECODE: "1" }, stdout: "pipe", stderr: "pipe" });
 	await new Response(child.stdout).text();
 	return child.exited;
 }
@@ -58,6 +59,22 @@ describe("a run through yard run", () => {
 		const last = await ended(reports);
 		expect(last).toMatchObject({ state: "failed", passed: 1, failed: 1, total: 2, totalKind: "exact", exitCode: 1, failures: [{ file: "", name: "multiplies" }] });
 		await until(() => (readdirSync(join(runDir, "runs")).length === 0 ? true : undefined), "the run directory to go");
+	});
+
+	test("in a subdirectory of a checkout it names the repository and the directory, for a run on the base", async () => {
+		const { runDir, reports } = box();
+		const checkout = join(mkdtempSync(join(tmpdir(), "yard-checkout-")), "atlas");
+		dirs.push(checkout);
+		mkdirSync(join(checkout, "apps", "runner"), { recursive: true });
+		Bun.spawnSync(["git", "init", "-q", checkout]);
+		await yardRun(runDir, 'printf "not ok 1 - copies the tools\n1..1\n"; exit 1', [], join(checkout, "apps", "runner"));
+		expect(await ended(reports)).toMatchObject({ repo: "atlas", dir: "apps/runner", state: "failed" });
+		// At the root of the checkout there is no directory to name.
+		const root = box();
+		await yardRun(root.runDir, 'printf "ok 1 - adds\n1..1\n"', [], checkout);
+		const atRoot = await ended(root.reports);
+		expect(atRoot.repo).toBe("atlas");
+		expect(atRoot.dir).toBeUndefined();
 	});
 
 	test("the progress file wins over the output, and the agent's markers are cleared for the command", async () => {
@@ -179,5 +196,20 @@ describe("a run whose yard run stopped reporting", () => {
 		const last = await ended(reports);
 		expect(last).toMatchObject({ state: "passed", passed: count });
 		await until(() => (readdirSync(join(runDir, "runs")).length === 0 ? true : undefined), "the run directory to go");
+	});
+});
+
+describe("an agent's command read on the base branch (`format: \"progress\"`)", () => {
+	const run = (over: Partial<TestRun>): TestRun => ({ id: "r", command: "bun test", label: "bun test", repo: "atlas", origin: "baseline", processId: null, source: "output", tool: "bun-test", unit: "tests", passed: 3, failed: 1, skipped: 0, total: 4, totalKind: "exact", current: null, failures: [{ file: "a.test.ts", name: "a > b" }], lastLine: null, startedAt: "2026-10-21T10:00:00Z", lastReportAt: null, state: "failed", endedAt: "2026-10-21T10:01:00Z", exitCode: 1, ...over });
+
+	test("its named failures are its result", () => {
+		expect(progressResult(run({}))).toEqual({ ok: true, failures: [{ kind: "test", file: "a.test.ts", name: "a > b" }] });
+		expect(progressResult(run({ failed: 0, failures: [], exitCode: 0, state: "passed" }))).toEqual({ ok: true, failures: [] });
+	});
+
+	test("output nobody could count, more failures than are named, or an exit with no failing test is no result", () => {
+		expect(progressResult(run({ source: "activity", tool: null }))).toMatchObject({ ok: false, why: "no test tool was recognised in its output" });
+		expect(progressResult(run({ failed: 63 }))).toMatchObject({ ok: false, why: "63 failed, more than Yard names one by one (1)" });
+		expect(progressResult(run({ failed: 0, failures: [], exitCode: 1 }))).toMatchObject({ ok: false, why: "exited with code 1 without a failing test" });
 	});
 });

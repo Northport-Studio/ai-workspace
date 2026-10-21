@@ -13,7 +13,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { untrack } from "svelte";
-	import { dropTargetOf, ListRow, refFieldsOfItem, type WorkRef, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type StatusTone } from "@yard/shared/ui";
+	import { dropTargetOf, ListRow, refFieldsOfItem, type WorkRef, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type NavSelectHow, type StatusTone } from "@yard/shared/ui";
 	import { libraryDocsProps } from "#lib/library/nav-props.svelte.ts";
 	import { libraryHref } from "#lib/library/screen.svelte.ts";
 	import { outlineItems } from "#lib/canvas/list-rows.ts";
@@ -22,7 +22,6 @@
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { pinKey, refOfPin } from "#lib/state/pins.ts";
-	import { collapsePinned } from "#lib/state/pinned-refs.ts";
 	import { newDoc } from "./new-doc.ts";
 	import { goalDocIds } from "./goal-docs.ts";
 	import { registerNavDropTargets } from "./drop-targets.ts";
@@ -215,7 +214,10 @@
 		const idle = <T extends { running?: boolean }>(list: T[]): T[] => [...list.filter((row) => !row.running), ...list.filter((row) => row.running)];
 		return { docs, prototypes: idle(prototypes), projects, research: idle(research), canvases };
 	});
-	/** The person's pins as rows: each resolved against what the sidebar lists; a pin whose target is gone is left out. */
+	/**
+	 * The person's pins as rows: each resolved against what the sidebar lists; a pin whose target is gone is left out.
+	 * Blocks pinned on a canvas (the agent's context pins) are not listed: the sidebar shows only pins it can take off.
+	 */
 	const pinnedRows = $derived.by<NavDoc[]>(() => {
 		const { docs, prototypes, projects, research } = sections;
 		const rows: NavDoc[] = [];
@@ -239,33 +241,6 @@
 				if (sheets?.byId(pin.sheetId ?? null)) rows.push({ id: `block:${pin.id}`, title: pin.label || "Block", href: tabHref(base, pin.sheetId ?? null), icon: "square-dashed", kind: "block", pinned: true, menu: true, ref: refOfPin(pin) });
 			}
 		}
-		// Blocks pinned in a document (the agent's context pins) are listed here too, so there is one list of what is pinned.
-		// Each pin the chat counts is a row (`collapsePinned`): a repository block is its repository's row, and the same
-		// repository at another branch, or one whose repository is gone, is a row of its own. A block that pins a repository
-		// at a branch again (on another tab, say) is not counted: it stays a row, "also on" its tab, so it can be found and unpinned.
-		const seen = new Set(rows.map((row) => row.id.split("@")[0]));
-		const repoBlocks = new Set<string>();
-		const blockRow = (entry: (typeof session.pinnedIndex.all.entries)[number], icon: "repo" | "square-dashed", note?: string): NavDoc => {
-			const { block, title, sheet } = entry;
-			return { id: `block:${block.id}`, title, href: tabHref(base, sheet.id), icon, kind: "block", pinned: true, menu: true, ...(note ? { note: { label: note } } : {}), ref: { kind: "block", id: block.id, label: title, sheetId: sheet.id, blockType: block.type } };
-		};
-		for (const { head, also } of collapsePinned(session.pinnedIndex.all.entries)) {
-			const { block, tab } = head;
-			if (block.type === "repo") {
-				const row = repoRows.find((item) => item.id === block.repoId);
-				if (row && !repoBlocks.has(row.id)) {
-					repoBlocks.add(row.id);
-					if (!seen.has(row.id)) rows.push({ ...row, pinned: true });
-					seen.add(row.id);
-				} else rows.push(blockRow(head, "repo", row ? block.branch : tab));
-				for (const other of also) rows.push(blockRow(other, "repo", `also on ${other.tab}`));
-				continue;
-			}
-			const id = `block:${block.id}`;
-			if (seen.has(id)) continue;
-			seen.add(id);
-			rows.push(blockRow(head, "square-dashed"));
-		}
 		return rows;
 	});
 	/** The repositories connected to the workspace, as rows: draggable like any row, onto Pinned, a doc, a project or the composer. */
@@ -276,8 +251,7 @@
 		});
 	});
 	const pinnedKeys = $derived(new Set(session.pins.list.filter((pin) => !pin.ref).map(pinKey)));
-	const blockPinnedRepos = $derived(new Set(session.pinnedIndex.all.entries.flatMap(({ block }) => (block.type === "repo" ? [block.repoId] : []))));
-	const pinnedRepos = $derived(repoRows.map((row) => (pinnedKeys.has(`repo:${row.id}`) || blockPinnedRepos.has(row.id) ? { ...row, pinned: true } : row)));
+	const pinnedRepos = $derived(repoRows.map((row) => (pinnedKeys.has(`repo:${row.id}`) ? { ...row, pinned: true } : row)));
 	/** A row of a section with its pin icon when pinned. */
 	const mark = (list: NavDoc[], kind: "doc" | "prototype" | "project" | "research") => list.map((item) => (pinnedKeys.has(`${kind}:${item.id}`) ? { ...item, pinned: true } : item));
 	/** The workspace's goals, the one on screen highlighted (`/g/<goal>`). */
@@ -358,9 +332,10 @@
 	$effect(() => selection.prune(projectIds));
 	const picked = $derived(selection.ordered(projectIds).map((id) => session.containers.find((container) => container.id === id)!));
 
-	function selectProject(item: NavDoc, event: MouseEvent) {
+	function selectProject(item: NavDoc, how: NavSelectHow) {
 		const open = openProject?.id ?? null;
-		if (event.shiftKey && !(event.metaKey || event.ctrlKey)) selection.range(projectIds, item.id, open);
+		if (how === "range") selection.range(projectIds, item.id, open);
+		else if (how === "pick") selection.toggle(item.id);
 		else selection.toggle(item.id, projectIds, open);
 	}
 
@@ -373,17 +348,29 @@
 	const rowsPicked = $derived(rows.ordered(rowsOrder.map((item) => item.id)).map((id) => rowsOrder.find((item) => item.id === id)!));
 	$effect(() => rows.prune(rowsOrder.map((item) => item.id)));
 
-	function selectRow(item: NavDoc, event: MouseEvent, section: NavKindSection["id"] | null) {
+	/**
+	 * A selection started by touch (a long press, or "Select" in a row's menu): until it is empty, a tap on a row of its
+	 * section selects that row or takes it out, as a phone has no ⌘/Ctrl to add to it.
+	 */
+	let picking = $state(false);
+	const selecting = $derived(!picking ? null : picked.length ? "projects" : rowsPicked.length ? rowsSection : null);
+	$effect(() => {
+		if (!picked.length && !rowsPicked.length) picking = false;
+	});
+
+	function selectRow(item: NavDoc, how: NavSelectHow, section: NavKindSection["id"] | null) {
+		if (how === "pick") picking = true;
 		if (!section || section === "projects") {
 			rows.clear();
-			return selectProject(item, event);
+			return selectProject(item, how);
 		}
 		selection.clear();
 		if (rowsSection !== section) rows.clear();
 		rowsSection = section;
 		const order = rowsOrder.map((row) => row.id);
 		const open = rowsOrder.find((row) => row.current)?.id ?? null;
-		if (event.shiftKey && !(event.metaKey || event.ctrlKey)) rows.range(order, item.id, open);
+		if (how === "range") rows.range(order, item.id, open);
+		else if (how === "pick") rows.toggle(item.id);
 		else rows.toggle(item.id, order, open);
 	}
 
@@ -455,6 +442,7 @@
 	{itemMenu}
 	selectable={["project", "pinned", "goals", "docs", "prototypes", "repos", "canvases"]}
 	onitemselect={selectRow}
+	{selecting}
 	onitemrename={(item, title) => items.rename(item, title)}
 	onitemdrag={(item, event) => (goalIds.has(item.id) ? event.preventDefault() : items.drag(item, event))}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
@@ -518,11 +506,11 @@
 	<SidebarCustomizeDialog items={customizable} ontoggle={(id, hidden) => tree.setHidden(id as NavItemId, hidden)} onmove={(ids, id, by) => tree.move(ids, id, by)} onreset={() => (tree.showAll(), tree.resetOrder())} onclose={() => (customizing = false)} />
 {/if}
 
-{#snippet itemMenu({ item, anchor, onclose, rename }: NavItemMenuArgs)}
+{#snippet itemMenu({ item, anchor, onclose, rename, select }: NavItemMenuArgs)}
 	{@const model = items.menu(item, rename)}
 	<!-- A goal closes and is deleted through the same confirm as the bulk bar's. -->
 	{@const goal = item.kind === "goal" && canEdit ? { onarchive: () => rowsBulk.ask("close", "goals", [item]), ondelete: () => rowsBulk.ask("delete", "goals", [item]) } : {}}
-	<NavItemMenu {anchor} title={item.title} icon={item.icon} {onclose} {...model} {...goal} />
+	<NavItemMenu {anchor} title={item.title} icon={item.icon} {onclose} {...model} {...goal} selected={!!item.selected} onselect={select} />
 {/snippet}
 
 {#snippet outlineSection()}

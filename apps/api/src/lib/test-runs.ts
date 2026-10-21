@@ -1,4 +1,4 @@
-import type { TestRun } from "@yard/shared/contract";
+import type { TestRun, TestRunBase } from "@yard/shared/contract";
 import { testRunFinished, testRunLine } from "@yard/shared/tests";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { chat, chatMessage, container, testRunResult, workspace } from "../db/schema/index.ts";
@@ -155,6 +155,41 @@ export class TestRuns {
 	/** The commands of a baseline being taken for a repository, as far as they are. */
 	forBaseline(workspaceId: string, repo: string): TestRun[] {
 		return this.#list(this.#held.get(`${workspaceId}:`) ?? new Map()).filter((r) => r.origin === "baseline" && r.repo === repo && r.state === "running");
+	}
+
+	/**
+	 * The latest run of the agent's (`yard run`) in a project's checkout of a repository that failed with its failures
+	 * named, from the runs the project keeps; with `command`, the latest of that command.
+	 */
+	async lastFailed(containerId: string, repo: string, command?: string): Promise<TestRun | null> {
+		const rows = await this.deps.db
+			.select({ run: testRunResult.run })
+			.from(testRunResult)
+			.where(and(eq(testRunResult.containerId, containerId), eq(testRunResult.repo, repo)))
+			.orderBy(desc(testRunResult.endedAt))
+			.limit(50);
+		return rows.map((r) => r.run).find((r) => r.origin === "agent" && r.state === "failed" && r.failures.length > 0 && (!command || r.command === command)) ?? null;
+	}
+
+	/** A run's check on the base branch (`TestBaselines.checkOnBase`): kept with the run, and shown wherever its project's runs are. */
+	async setBase(workspaceId: string, containerId: string, runId: string, base: TestRunBase): Promise<TestRun | null> {
+		const { db } = this.deps;
+		await this.#load(workspaceId, containerId);
+		const [row] = await db
+			.select({ id: testRunResult.id, run: testRunResult.run })
+			.from(testRunResult)
+			.where(and(eq(testRunResult.containerId, containerId), sql`${testRunResult.run}->>'id' = ${runId}`))
+			.orderBy(desc(testRunResult.endedAt))
+			.limit(1);
+		if (!row) return null;
+		const run = { ...row.run, base };
+		await db.update(testRunResult).set({ run }).where(eq(testRunResult.id, row.id));
+		const held = this.#held.get(`${workspaceId}:${containerId}`);
+		const h = held?.get(runId);
+		if (held && h) held.set(runId, { ...h, run: { ...h.run, base } });
+		const runs = this.#list(held ?? new Map());
+		for (const fn of this.changed) fn(workspaceId, containerId, runs, run);
+		return run;
 	}
 
 	/** Forgets a project's runs (it was deleted; the stored ones go with its row). */

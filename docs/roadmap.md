@@ -149,7 +149,8 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 - Baselines run in the workspace's own box, which shares its memory limit with everything else there; a box of their own, with more memory, would keep a large suite from being killed (and from slowing the workspace's terminals).
 - Flaky tests: a test that fails on one run and not the next shows as new or fixed. Retrying failures to tell flaky from broken.
 - More output formats (JUnit XML, vitest, jest), and suggesting a test config from `package.json`.
-- A baseline for a project's base when it is not the workspace's branch: `compare` uses the workspace's branch.
+- A baseline for a project's base when it is not the workspace's branch: `compare` and `yard tests base` use the workspace's branch.
+- `yard tests base`: no button for it in the web app yet (only the `yard` command), and its result is not written into the project's report or pull request by Yard: the agent writes it there. A check on the base shows on the repository block as "Taking test baseline", since it runs as a baseline's command does.
 - Setting up a repository's tests in the web app (today: `yard tests config set` and the API).
 
 ### Test progress, the rest
@@ -290,8 +291,6 @@ The sidebar of places, Home with the work composer, the context picker, investig
   board" (the entry as a block), entries as chat context for the workspace agent, and telling the sender what
   became of their feedback.
 - **Undo for a bulk mark or archive.** Marking or archiving a selection has no undo; the toast could offer one.
-- **Selecting sidebar rows on a touch screen.** Several rows of a sidebar list are selected with ⌘/Ctrl- or Shift-click (`nav-bulk.svelte.ts`); a phone or tablet has no modifier key, so the drawer cannot select. A long press (or a "Select" entry in the row's ⋯ menu) could start a selection there.
-- **Bulk delete of docs and prototypes has no undo.** The sidebar's selection bar deletes them after a confirm, in one change of their document; the toast could offer Undo from the document's history.
 - **Who marked an entry before this round.** Entries marked seen or done before `0067` have no "by" and show the
   state alone.
 - **A prototype from an entry joins blocks of one tab.** Blocks picked on other tabs are left out without a word

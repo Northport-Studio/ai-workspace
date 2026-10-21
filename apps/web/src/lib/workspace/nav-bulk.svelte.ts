@@ -1,10 +1,11 @@
 /*
  * What can be done to several selected rows of a sidebar section other than Work (that one is project-bulk): start
  * work with them, pin or unpin them, pause, resume, close or delete goals, archive, restore or delete docs, delete
- * prototypes and canvases. A goal row's ⋯ menu closes and deletes one goal through the same confirm. Each action takes only the selected rows it applies to; closing and deleting ask first, the rest run
- * at once, one row after the other.
+ * prototypes and canvases. A goal row's ⋯ menu closes and deletes one goal through the same confirm. Each action takes
+ * only the selected rows it applies to; closing and deleting ask first, the rest run at once, one row after the other.
+ * Deleted docs and prototypes can be brought back from the toast's Undo.
  */
-import { archiveDoc, deleteDoc } from "@yard/shared/canvas";
+import { archiveDoc, blocksScope, deleteBlocks, deleteDoc, docsScope } from "@yard/shared/canvas";
 import type { NavDoc, NavKindSection } from "@yard/shared/ui";
 import type { GoalDto } from "#lib/state/goals.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -79,6 +80,12 @@ const NOUN: Record<BulkSection, [string, string]> = {
 	research: ["investigation", "investigations"],
 };
 const counting = (section: BulkSection, count: number) => `${count} ${NOUN[section][count === 1 ? 0 : 1]}`;
+
+/** Takes one document's part of a delete back (false when it no longer can), and how many rows it holds. */
+interface Undo {
+	run: () => boolean;
+	count: number;
+}
 
 /** The confirm a close or a delete waits on. */
 export interface BulkConfirm {
@@ -156,6 +163,7 @@ export class NavBulk {
 		this.running = id;
 		let done = 0;
 		const failed: string[] = [];
+		const undos: Undo[] = [];
 		const each = async (act: (row: NavDoc) => Promise<unknown> | unknown) => {
 			for (const row of targets) {
 				try {
@@ -179,7 +187,7 @@ export class NavBulk {
 				const goals = session.goals;
 				if (goals) await each((row) => goals.delete(row.id));
 			} else if (id === "delete" && section === "canvases") await each((row) => session.sheets?.remove(row.id));
-			else done = await this.#library(id, section, targets);
+			else done = await this.#library(id, section, targets, undos);
 		} finally {
 			this.running = null;
 		}
@@ -191,21 +199,39 @@ export class NavBulk {
 		if (id === "work") return;
 		if (!done && !failed.length) return session.toast(`The ${NOUN[section][1]} could not be changed`, "error");
 		const text = done ? `${verb} ${counting(section, done)}` : "";
-		if (!failed.length) return session.toast(text);
-		session.toast(`${text ? `${text}. ` : ""}${failed.length} failed, ${failed[0]}`, "error");
+		const undo = undos.length ? { label: "Undo", run: () => this.#undo(section, undos) } : undefined;
+		if (!failed.length) return session.toast(text, "default", undo);
+		session.toast(`${text ? `${text}. ` : ""}${failed.length} failed, ${failed[0]}`, "error", undo);
 	}
 
-	/** A pin of the person's own, or a block pinned in a document (the agent's context pins). */
+	/** The toast's Undo after a delete: each document that kept them takes its one change back. */
+	#undo(section: BulkSection, undos: Undo[]): void {
+		const session = this.#session;
+		let back = 0;
+		let lost = 0;
+		for (const undo of undos) {
+			if (undo.run()) back += undo.count;
+			else lost += undo.count;
+		}
+		if (back && section === "prototypes") void session.sheets?.loadLibrary();
+		if (!lost) return session.toast(`Restored ${counting(section, back)}`);
+		const why = `${counting(section, lost)} could not be restored: ${lost === 1 ? "its" : "their"} canvas is no longer open here. The canvas's history has ${lost === 1 ? "it" : "them"}.`;
+		session.toast(back ? `Restored ${counting(section, back)}. ${why}` : why, "error");
+	}
+
+	/** A pin of the person's own: the only pins the sidebar lists. */
 	#unpin(row: NavDoc): void {
 		const session = this.#session;
 		const ref = this.#items.ref(row);
-		if (session.pins.isPinned(ref)) return session.pins.unpin(ref);
-		if (ref.kind === "block" && session.pinnedIndex.unpin(ref.id)) return;
-		throw new Error("it is pinned on a canvas");
+		if (!session.pins.isPinned(ref)) throw new Error("it is not pinned");
+		session.pins.unpin(ref);
 	}
 
-	/** Archives, restores or deletes docs and prototypes, in one change per document that keeps them: how many it did. */
-	async #library(id: NavBulkActionId, section: BulkSection, targets: NavDoc[]): Promise<number> {
+	/**
+	 * Archives, restores or deletes docs and prototypes, in one change per document that keeps them: how many it did.
+	 * A delete puts what takes each change back into `undos`.
+	 */
+	async #library(id: NavBulkActionId, section: BulkSection, targets: NavDoc[], undos: Undo[]): Promise<number> {
 		const homes = new Map<string | null, NavDoc[]>();
 		for (const row of targets) homes.set(row.sheetId ?? null, [...(homes.get(row.sheetId ?? null) ?? []), row]);
 		let done = 0;
@@ -215,18 +241,21 @@ export class NavBulk {
 			const { library } = screen;
 			const ids = rows.map((row) => row.id);
 			if (section === "prototypes") {
-				if (!library.canvas.deleteBlocks(ids)) continue;
+				const undo = library.canvas.editLibraryUndoable((doc, origin) => deleteBlocks(doc, ids, origin).length > 0, "delete", blocksScope);
+				// Null: they were gone already.
+				if (undo) undos.push({ run: undo, count: rows.length });
 				for (const blockId of ids) this.#session.sheets?.forgetPrototype(blockId);
 				if (screen.prototypeId && ids.includes(screen.prototypeId)) library.overview();
+			} else if (id === "delete") {
+				const undo = library.canvas.editLibraryUndoable((doc, origin) => ids.map((docId) => deleteDoc(doc, docId, origin)).some(Boolean), "delete docs", (doc) => docsScope(doc, ids));
+				if (undo) undos.push({ run: undo, count: rows.length });
+				if (library.docId && ids.includes(library.docId)) library.overview();
 			} else {
 				const changed = library.canvas.editLibrary((doc, origin) => {
-					for (const docId of ids) {
-						if (id === "delete") deleteDoc(doc, docId, origin);
-						else archiveDoc(doc, docId, id === "archive", origin);
-					}
+					for (const docId of ids) archiveDoc(doc, docId, id === "archive", origin);
 				}, `${id} docs`);
 				if (!changed) continue;
-				if (id !== "restore" && library.docId && ids.includes(library.docId)) library.overview();
+				if (id === "archive" && library.docId && ids.includes(library.docId)) library.overview();
 			}
 			done += rows.length;
 		}

@@ -62,6 +62,10 @@
 		onpin?: () => void;
 		oncopylink?: () => void;
 		onrename?: () => void;
+		/** In the selection of several rows now: the entry says "Deselect". Absent `onselect`: no entry. */
+		selected?: boolean;
+		/** Selects the row to act on several at once: on a touch screen, which has no ⌘/Ctrl or Shift. */
+		onselect?: () => void;
 		/** Docs only. */
 		onduplicate?: () => void;
 		/** A doc picked whole for the composer, or not. */
@@ -76,7 +80,7 @@
 		ondelete?: () => void;
 	}
 
-	let { anchor, kind, title, icon, place, edited, references, onclose, onstartwork, onnewchat, onopenbeside, onaddtocomposer, onmention, targets = [], onreference, attachTargets = [], onattach, pinned = false, onpin, oncopylink, onrename, onduplicate, ticked = false, ontick, paused = false, onpause, archiveLabel = "Archive", onarchive, ondelete }: Props = $props();
+	let { anchor, kind, title, icon, place, edited, references, onclose, onstartwork, onnewchat, onopenbeside, onaddtocomposer, onmention, targets = [], onreference, attachTargets = [], onattach, pinned = false, onpin, oncopylink, onrename, selected = false, onselect, onduplicate, ticked = false, ontick, paused = false, onpause, archiveLabel = "Archive", onarchive, ondelete }: Props = $props();
 
 	let panel = $state<HTMLDivElement>();
 	let sub = $state<HTMLDivElement>();
@@ -100,7 +104,7 @@
 		return groups;
 	});
 	const hasContext = $derived(!!(onaddtocomposer || onmention || (onreference && targets.length) || (onattach && attachTargets.length)));
-	const hasOwn = $derived(!!(onpin || oncopylink || onrename || onduplicate || ontick));
+	const hasOwn = $derived(!!(onselect || onpin || oncopylink || onrename || onduplicate || ontick));
 
 	$effect(() => {
 		if (!panel) return;
@@ -229,6 +233,7 @@
 	{/if}
 	{#if hasOwn}
 		<div role="separator" class="my-1 h-px flex-none bg-line"></div>
+		{#if onselect}{@render row(selected ? "Deselect" : "Select", "check", onselect, undefined, "select")}{/if}
 		{#if onpin}{@render row(pinned ? "Unpin" : "Pin to the sidebar", "pin", onpin, undefined, "pin")}{/if}
 		{#if oncopylink}{@render row("Copy link", "copy", oncopylink, undefined, "copy-link")}{/if}
 		{#if onrename}{@render row("Rename", "pencil", onrename, undefined, "rename")}{/if}

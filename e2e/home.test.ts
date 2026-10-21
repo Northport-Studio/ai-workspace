@@ -14,13 +14,14 @@ import { navSection, boardRequest, byId, journey, openCanvas, openProjectsPage, 
  * workspace holds, only the first open row primary; a row's button opens its thing, an "Ask for something" row brings
  * the work composer up over the guide with its mode chosen, and "Hide the guide" leaves the composer.
  *
- * The composer: the pinned blocks are not chips but a note after them ("and 2 pinned"), and every one of them goes with
- * the project that is made; each mode goes straight to its result without a dialog (a working project, a spec to
- * review, a prototype block, an investigation's doc). "+" after the chips opens the context picker: a click, a dragged
- * box and a whole thing, from the workspace's library, then "Use N blocks". Under the composer: "Needs you"
+ * The composer: the pinned blocks are one chip ("2 Pinned") that lists them, and every one of them goes with the
+ * project that is made; each mode goes straight to its result without a dialog (a working project, a spec to review, a
+ * prototype block, an investigation's doc). (The block picker is the project chat's Attach › Blocks, in
+ * `project-page.test.ts`.) Under the composer: "Needs you"
  * and "In progress", with a running investigation, their actions and their empty states. On a canvas, a file attached
- * in the composer goes with the request and is not put on the canvas. In the sidebar, a project that asks a question is
- * a row of the Work section with "needs you" in the warning colour, and Monitors says how many checks fail.
+ * in the composer goes with the request and is not put on the canvas. In the sidebar, every project is a row of the Work
+ * section that says where it stands, "Needs input" in the warning colour while it asks a question, and Monitors says
+ * how many checks fail ("unconfigured" while no live check has passed).
  */
 let e2e: E2E;
 let alex: Page;
@@ -28,7 +29,6 @@ let ws = "";
 let brief = "";
 let thread = "";
 let research = "";
-const notes = { research: [] as string[], support: [] as string[] };
 const T = { timeout: 20_000 };
 
 type Ctr = { id: string; slug: string; title: string; flow: string; status: string; agentState: string | null; instructions: string; links: string[] };
@@ -42,6 +42,8 @@ const field = (page: Page) => page.locator("[data-view='home'] [data-composer='w
 /** Picks what should come back: a mode of the composer (a spec is Work with "Create a spec first"). */
 const kind = (target: Locator, value: "work" | "spec" | "prototype" | "investigate") => workMode(target, value);
 const submit = (target: Locator) => target.locator("[data-composer-submit]");
+/** The chosen mode, which the composer's field box carries. */
+const modeNow = (target: Locator) => target.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now");
 /** The primary button's label, without its ⌘↵ hint. */
 const label = async (target: Locator) => (await submit(target).innerText()).replace(/⌘↵/g, "").trim();
 const noDialog = async (page: Page) => expect(await page.locator("[data-dialog], [role='dialog']").count()).toBe(0);
@@ -71,14 +73,11 @@ beforeAll(async () => {
 	ws = e2e.seeded.workspace!.id;
 	brief = e2e.seeded.blocks!.brief;
 	thread = e2e.seeded.blocks!.thread;
-	// Two canvases of the workspace, and four more notes in its own document (its library): two research notes side by
-	// side, apart from the rest, and two support threads. The brief and the thread are pinned.
+	// Two canvases of the workspace; the brief and the thread are pinned.
 	research = (await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/sheets`, { json: { name: "Research" } })).id;
 	await e2e.api("alex", `/v1/workspaces/${ws}/sheets`, { json: { name: "Support" } });
 	const open = (docId: string) => openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId });
 	const main = await open(`ws:${ws}`);
-	notes.research = [main.add({ type: "note", x: 80, y: 2400, title: "" }, "# Interview notes\n\nPeople want bulk actions.\n"), main.add({ type: "note", x: 480, y: 2400, title: "" }, "# Competitors\n\nTwo of three have it.\n")];
-	notes.support = [main.add({ type: "note", x: 2400, y: 80, title: "" }, "# Thread 4502\n\nRead-only folders.\n"), main.add({ type: "note", x: 2400, y: 480, title: "" }, "# Thread 4610\n\nShared folders.\n")];
 	main.update(brief, { pinned: true });
 	main.update(thread, { pinned: true });
 	// Written to the runner before the sockets go.
@@ -147,12 +146,12 @@ describe("the guide on Home", () => {
 			await shown.locator("[data-quick-start-row='investigate']").getByRole("button").click();
 			const ask = page.locator("[data-view='home'] [data-home-ask] [data-composer='work']");
 			await ask.waitFor(T);
-			expect(await ask.getAttribute("data-composer-mode-now")).toBe("investigate");
+			expect(await modeNow(ask)).toBe("investigate");
 			expect(await label(ask)).toBe("Investigate");
 			await shown.waitFor();
 			// Another row changes the mode of the same composer.
 			await shown.locator("[data-quick-start-row='prototype']").getByRole("button").click();
-			await until("the mode follows", () => ask.getAttribute("data-composer-mode-now"), (value) => value === "prototype");
+			await until("the mode follows", () => modeNow(ask), (value) => value === "prototype");
 			expect(await label(ask)).toBe("Build prototype");
 			// Escape in it puts it away again.
 			await ask.locator("[data-composer-text]").focus();
@@ -196,7 +195,7 @@ describe("Home", () => {
 			expect(await alex.locator("[data-sidebar='left'] [data-sidebar-nav='home']").first().getAttribute("aria-current")).toBe("page");
 			// The modes are Ask, Work, Goal, Prototype and Investigate, Work chosen with "Create a spec first" off.
 			expect(await field(alex).locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "goal", "prototype", "investigate"]);
-			expect(await field(alex).getAttribute("data-composer-mode-now")).toBe("work");
+			expect(await modeNow(field(alex))).toBe("work");
 			expect(await field(alex).locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("off");
 			expect(await label(field(alex))).toBe("Start work");
 			expect(await submit(field(alex)).isDisabled()).toBe(true);
@@ -219,12 +218,17 @@ describe("Home", () => {
 	);
 
 	test(
-		"the pinned blocks are not chips but \"and 2 pinned\", and both go with the project, which is made without a dialog (Start work)",
+		"the pinned blocks are one chip, \"2 Pinned\", that lists them, and both go with the project, which is made without a dialog (Start work)",
 		journey("home-pins", () => [alex], async () => {
-			// Pins cannot be left out from Home any more: they are a note after the chips, not chips that can be removed.
-			const note = field(alex).locator("[data-composer-chips-note]");
-			await until("the pins are the note", async () => ((await note.count()) ? (await note.innerText()).trim() : ""), (text) => text === "and 2 pinned", 20_000);
-			expect(await field(alex).locator("[data-composer-chip]").count()).toBe(0);
+			// The pins are one chip that stands for both; a click lists them, each with its own remove button.
+			const pins = field(alex).locator("[data-composer-chip='pinned']");
+			const pinsText = async () => ((await pins.count()) ? (await pins.innerText()).trim() : "");
+			await until("the pins are one chip", pinsText, (text) => text === "2 Pinned", 20_000);
+			expect(await field(alex).locator("[data-composer-chip]").count()).toBe(1);
+			await pins.getByRole("button", { name: "2 Pinned" }).click();
+			await until("it lists both", () => pins.locator("[data-composer-group-item]").count(), (n) => n === 2);
+			await pins.getByRole("button", { name: "2 Pinned" }).click();
+			await pins.locator("[data-composer-group-list]").waitFor({ state: "detached", ...T });
 			const had = (await containers()).length;
 			// What the agent is given as context is what it says back.
 			await field(alex).locator("[data-composer-text]").fill("Tidy the asset list\n@@context");
@@ -239,9 +243,9 @@ describe("Home", () => {
 			const linked = await until("the project links both pins", async () => (await containers()).find((c) => c.id === project.id)?.links ?? [], (links) => links.includes(brief) && links.includes(thread), 30_000);
 			expect(linked).toContain(brief);
 			expect(excludedPinsOf(project.slug)).toEqual([]);
-			// Home's composer starts over: empty, and the pins still the note.
+			// Home's composer starts over: empty, and the pins still the one chip.
 			await toHome(alex);
-			await until("the pins are the note again", async () => ((await note.count()) ? (await note.innerText()).trim() : ""), (text) => text === "and 2 pinned", 20_000);
+			await until("the pins are the chip again", pinsText, (text) => text === "2 Pinned", 20_000);
 			expect(await field(alex).locator("[data-composer-text]").inputValue()).toBe("");
 		}),
 		150_000,
@@ -347,98 +351,6 @@ describe("Home", () => {
 		}),
 		300_000,
 	);
-
-	test(
-		"+ after the chips opens the context picker: a click, a dragged box and a whole thing, from the workspace's library, then Use N blocks",
-		journey("home-picker", () => [alex], async () => {
-			await field(alex).locator("[data-composer-chip-add]").click();
-			const picker = alex.locator("[data-dialog='context-picker']");
-			await picker.waitFor(T);
-			const chosen = () => picker.locator("[data-picker-chosen]").getAttribute("data-picker-chosen").then(Number);
-			const chips = () => picker.locator("[data-picker-chosen] [data-picker-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-picker-chip")!));
-			// It opens on the workspace's library with nothing picked: the pinned blocks go with the work anyway, they are not chips.
-			await picker.locator(`[data-pick-block='${brief}']`).waitFor(T);
-			expect(await chosen()).toBe(0);
-			// A click picks a block: both pinned blocks are picked like any other.
-			await picker.locator(`[data-pick-block='${brief}']`).click();
-			await picker.locator(`[data-pick-block='${thread}']`).click();
-			await until("the pins are in", chips, (ids) => ids.slice().sort().join() === [brief, thread].sort().join(), 20_000);
-			await picker.locator(`[data-pick-block='${brief}'][data-picked]`).waitFor(T);
-			expect((await picker.locator("[data-picker-confirm] button").innerText()).trim()).toBe("Use 2 blocks");
-
-			// A click takes a block out, and puts it back.
-			await picker.locator(`[data-pick-block='${thread}']`).click();
-			await until("the thread is out", chosen, (n) => n === 1);
-			expect(await picker.locator(`[data-pick-block='${thread}']`).getAttribute("data-picked")).toBeNull();
-			await picker.locator(`[data-pick-block='${thread}']`).click();
-			await until("the thread is back", chosen, (n) => n === 2);
-
-			// A box dragged around the two research notes picks them.
-			const [first, second] = [picker.locator(`[data-pick-block='${notes.research[0]}']`), picker.locator(`[data-pick-block='${notes.research[1]}']`)];
-			await first.waitFor(T);
-			await second.waitFor(T);
-			// The small view settles on its blocks before it is dragged on.
-			let last = "";
-			await until("the library is laid out", async () => JSON.stringify([await first.boundingBox(), await second.boundingBox()]), (now) => (now === last ? true : ((last = now), false)), 10_000);
-			const [a, b] = [(await first.boundingBox())!, (await second.boundingBox())!];
-			const from = { x: Math.min(a.x, b.x) - 12, y: Math.min(a.y, b.y) - 12 };
-			const to = { x: Math.max(a.x + a.width, b.x + b.width) + 12, y: Math.max(a.y + a.height, b.y + b.height) + 12 };
-			await alex.mouse.move(from.x, from.y);
-			await alex.mouse.down();
-			await alex.mouse.move(from.x + 30, from.y + 30, { steps: 3 });
-			await alex.mouse.move(to.x, to.y, { steps: 10 });
-			await picker.locator("[data-picker-box]").waitFor({ timeout: 5000 });
-			await alex.mouse.up();
-			await picker.locator("[data-picker-box]").waitFor({ state: "detached", timeout: 5000 });
-			await until("both notes are picked", chosen, (n) => n === 4);
-			expect(await first.getAttribute("data-picked")).not.toBeNull();
-			expect(await second.getAttribute("data-picked")).not.toBeNull();
-
-			// The support threads, one click each; the library says how many of its blocks are picked.
-			for (const id of notes.support) await picker.locator(`[data-pick-block='${id}']`).click();
-			await until("the threads are picked", chosen, (n) => n === 6);
-			expect((await picker.locator("[data-picker-home='workspace'] [data-picker-home-count]").innerText()).trim()).toBe("6 selected");
-
-			// A whole thing: every repository block of the workspace, as rows.
-			await picker.locator("[data-picker-whole='repositories']").click();
-			const rows = picker.locator("[data-picker-whole-list='repositories'] [data-pick-row]");
-			await until("the repositories are listed", () => rows.count(), (n) => n > 0, 15_000);
-			const repo = (await rows.first().getAttribute("data-pick-row"))!;
-			await rows.first().getByRole("checkbox").click();
-			await until("the repository is picked", chosen, (n) => n === 7);
-			expect(await rows.first().getAttribute("data-picked")).not.toBeNull();
-			// The pinned blocks are a whole thing too: both are in.
-			await picker.locator("[data-picker-whole='pinned']").click();
-			expect(await picker.locator("[data-picker-whole-list='pinned'] [data-pick-row][data-picked]").count()).toBe(2);
-
-			// "Use 7 blocks": the composer has them as chips (`block:<id>`).
-			expect((await picker.locator("[data-picker-confirm] button").innerText()).trim()).toBe("Use 7 blocks");
-			const all = await chips();
-			expect(all.slice().sort()).toEqual([brief, thread, ...notes.research, ...notes.support, repo].sort());
-			await picker.locator("[data-picker-confirm] button").click();
-			await picker.waitFor({ state: "detached", ...T });
-			const fieldChips = field(alex).locator("[data-composer-chip]");
-			await until("the chips", () => fieldChips.count(), (n) => n === 7);
-			expect((await fieldChips.evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!.replace(/^[a-z]+:/, "")))).sort()).toEqual(all.slice().sort());
-
-			// The picker opens again on what the composer holds; Cancel changes nothing.
-			await field(alex).locator("[data-composer-chip-add]").click();
-			await until("it starts from the field's context", chosen, (n) => n === 7, 15_000);
-			await picker.getByRole("button", { name: "Cancel" }).click();
-			await picker.waitFor({ state: "detached", ...T });
-			expect(await fieldChips.count()).toBe(7);
-
-			// The request takes them along: the project links the blocks picked.
-			await kind(field(alex), "work");
-			await field(alex).locator("[data-composer-text]").fill("Summarise what people ask for");
-			await submit(field(alex)).click();
-			const project = await projectOnPage(alex);
-			await noDialog(alex);
-			const linked = await until("the blocks are linked", async () => (await containers()).find((c) => c.id === project.id)?.links ?? [], (links) => links.length >= 4, 30_000);
-			expect(linked.length).toBeGreaterThanOrEqual(4);
-		}),
-		240_000,
-	);
 });
 
 describe("the work composer on a board", () => {
@@ -493,7 +405,7 @@ describe("the sidebar", () => {
 	const noteText = (page: Page, id: string) => until(`the note of ${id}`, async () => ((await note(page, id).count()) ? (await note(page, id).innerText()).trim() : ""), () => true);
 
 	test(
-		"every row opens its place and is marked there; a project that asks is \"needs you\" in the warning colour under Work, Monitors says how many fail, and nothing otherwise",
+		"every row opens its place and is marked there; a project that asks is \"Needs input\" in the warning colour under Work, Monitors says how many fail, and unconfigured otherwise",
 		journey("home-sidebar", () => [alex], async () => {
 			await toHome(alex);
 			await showProjects(alex, "sidebar");
@@ -518,11 +430,11 @@ describe("the sidebar", () => {
 			await alex.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
 			await toHome(alex);
 
-			// A project is a row of the Work section; "needs you" is its note while it waits for an answer.
+			// A project is a row of the Work section, with where it stands as its note: "Needs input" while it waits for an answer.
 			const tree = await navSection(alex, "projects");
 			const projectRow = (id: string) => tree.locator(`[data-nav-doc='${id}'][data-nav-kind='project']`);
-			const needsYou = tree.locator("[data-nav-kind='project'] [data-nav-note]");
-			// Nothing waits for an answer: no project row says anything. (What only waits for a review is on Home, not here.)
+			const needsYou = tree.locator("[data-nav-kind='project'] [data-nav-note]").filter({ hasText: /^Needs input$/ });
+			// Nothing waits for an answer: no project row asks for input.
 			const answer = async (id: string) => {
 				const { chatId } = await e2e.api<{ chatId: string }>("alex", `/v1/containers/${id}`);
 				await e2e.api("alex", `/v1/chats/${chatId}/messages`, { json: { text: "The first one.", provider: "fake" } });
@@ -535,16 +447,16 @@ describe("the sidebar", () => {
 			await projectRow(asks.id).waitFor(T);
 			await until("the agent asked", async () => (await containers()).find((c) => c.id === asks.id)?.agentState ?? null, (state) => state === "awaiting_input", 90_000);
 			const asking = projectRow(asks.id).locator("[data-nav-note]");
-			await until("the row's note", async () => ((await asking.count()) ? (await asking.innerText()).trim() : ""), (text) => text === "needs you", 20_000);
+			await until("the row's note", async () => ((await asking.count()) ? (await asking.innerText()).trim() : ""), (text) => text === "Needs input", 20_000);
 			// In the warning colour, and the only project that says so.
 			expect(await asking.getAttribute("class")).toContain("text-warn-text");
 			expect(await needsYou.count()).toBe(1);
 			// Answered, nothing waits any more.
 			await answer(asks.id);
-			await asking.waitFor({ state: "detached", ...T });
+			await until("the row no longer asks", () => needsYou.count(), (n) => n === 0, 20_000);
 
-			// No check fails and nothing waits: the Monitors row says nothing.
-			expect(await noteText(alex, "monitors")).toBe("");
+			// No check is live yet: the Monitors row says so.
+			await until("the Monitors note", () => noteText(alex, "monitors"), (text) => text === "unconfigured", 20_000);
 			// A live flow whose last run failed.
 			const flow = await e2e.api<{ id: string; liveAt: string | null }>("alex", `/v1/workspaces/${ws}/monitors/flows`, {
 				json: { name: "API is up", active: true, steps: [{ id: "s1", name: "Health", method: "GET", url: "http://127.0.0.1:9/health", timeoutMs: 2000 }] },
@@ -553,9 +465,9 @@ describe("the sidebar", () => {
 			await e2e.api("alex", `/v1/monitors/flows/${flow.id}/run`, { json: {} }).catch(() => {});
 			await until("the flow's run failed", async () => (await e2e.api<{ flows: { id: string; lastRun: { status: string } | null }[] }>("alex", `/v1/workspaces/${ws}/monitors/flows`)).flows.find((f) => f.id === flow.id)?.lastRun?.status ?? null, (state) => state === "failed", 30_000);
 			await until("the Monitors note", () => noteText(alex, "monitors"), (text) => text === "1 failing", 20_000);
-			// Paused, it is not a check that fails any more.
+			// Paused, it is not a check that fails any more: no live check has passed, so it is unconfigured again.
 			await e2e.api("alex", `/v1/monitors/flows/${flow.id}`, { method: "PATCH", json: { active: false } });
-			await note(alex, "monitors").waitFor({ state: "detached", ...T });
+			await until("the Monitors note", () => noteText(alex, "monitors"), (text) => text === "unconfigured", 20_000);
 		}),
 		240_000,
 	);

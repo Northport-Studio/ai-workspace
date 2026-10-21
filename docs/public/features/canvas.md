@@ -89,13 +89,11 @@ also be dragged onto the work composer, a chat's reply box, a doc or a
 project to add it as context.
 
 **Pinned** lists what you pinned from a row's menu or by dragging it there
-(docs, prototypes, projects, research, repositories, files), in your order, and
-the blocks pinned on a canvas, each one row. A repository pinned at another
-branch is a row of its own with the branch, and one whose repository is no
-longer connected has the name of its tab. A second block that pins the same
-repository at the same branch (on another tab, say) counts as the same pin: its
-row says **also on** and its tab, so you can find and unpin it. Pins are yours;
-they do not change what the agent reads.
+(docs, prototypes, projects, research, repositories, blocks, files), in your
+order. A repository pinned at another branch is a row of its own with the
+branch. Every row can be unpinned from its menu. Pins are yours; they do not
+change what the agent reads. Blocks pinned on a canvas for the agent's context
+are not listed here: they are on the **Pinned** page, where they are unpinned.
 
 ## Docs {#docs}
 

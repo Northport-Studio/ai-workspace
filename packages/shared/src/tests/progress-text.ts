@@ -23,6 +23,18 @@ export interface TestRunLike {
 	state: "running" | "passed" | "failed" | "stopped" | "timed_out" | "oom";
 	endedAt: string | null;
 	exitCode: number | null;
+	/** The same command run on the base branch (`yard tests base`). */
+	base?: TestRunBaseLike;
+}
+
+/** What these need of a run's check on the base branch (`TestRunBase`). */
+export interface TestRunBaseLike {
+	branch: string;
+	sha: string;
+	state: "checking" | "checked" | "no_result";
+	alsoOnBase: ProgressFailure[];
+	new: ProgressFailure[];
+	why: string | null;
 }
 
 /** A run that reported nothing for this long is marked as stalled. */
@@ -176,6 +188,22 @@ export function testRunResult(run: TestRunLike, now = Date.now()): string {
 		case "oom":
 			return `Killed for memory after ${took}${far}`;
 	}
+}
+
+/**
+ * What a failed run's check on the base branch says: "All 14 fail on main too", "2 new, 12 also fail on main" ("1 also fails"),
+ * "Checking on main…", "No result on main: setup: …"; "Not checked on the base branch" for a failed run nobody checked.
+ * Null for a run with nothing to check.
+ */
+export function testRunBaseText(run: Pick<TestRunLike, "state" | "failures" | "base">): string | null {
+	const b = run.base;
+	if (!b) return run.state === "failed" && run.failures.length > 0 ? "Not checked on the base branch" : null;
+	const at = `${b.branch}@${b.sha.slice(0, 7)}`;
+	if (b.state === "checking") return `Checking on ${b.branch}…`;
+	if (b.state === "no_result") return `No result on ${at}${b.why ? `: ${b.why}` : ""}`;
+	if (!b.new.length) return `${b.alsoOnBase.length === 1 ? "It fails" : `All ${b.alsoOnBase.length} fail`} on ${at} too`;
+	if (!b.alsoOnBase.length) return `${b.new.length} new: ${b.new.length === 1 ? "it passes" : "none fail"} on ${at}`;
+	return `${b.new.length} new, ${b.alsoOnBase.length} also ${b.alsoOnBase.length === 1 ? "fails" : "fail"} on ${at}`;
 }
 
 /** The word next to a run's status colour. */

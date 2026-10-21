@@ -143,7 +143,7 @@ every page:
 - At the foot: **Repositories**, **People**, **Settings**, and the
   runner's state.
 
-**Pinned** lists what you have pinned, docs, blocks and repositories alike.
+**Pinned** lists what you have pinned to the sidebar, docs, blocks and repositories alike.
 Each list folds from its header, like a section of a code editor, and
 stays folded across reloads. Every doc, prototype, project, research and goal row has a
 **⋯** menu: **Start work**, **New chat**, **Open beside**, **Add to the
@@ -152,7 +152,10 @@ row onto the work composer to add it as context. The Projects and Pinned
 pages also open from Search (**Go to projects**, **Go to Pinned**).
 
 **⌘-click** (Ctrl-click) or **Shift-click** rows of a list to select several
-of them; a plain click still opens a row. A bar under the list says how many
+of them; a plain click still opens a row. On a phone or tablet, hold a
+finger on a row (or choose **Select** in its ⋯ menu): it is selected, and
+until the selection is cleared a tap on another row of that list selects it
+or takes it out instead of opening it. A bar under the list says how many
 are selected and offers what can be done to them together, each action only
 when it applies (with how many it takes in brackets when that is not all):
 
@@ -165,7 +168,9 @@ when it applies (with how many it takes in brackets when that is not all):
 | Repositories | Start work with them, Pin |
 | Work | see [several projects at once](features/projects-and-specs.md#several-projects-at-once) |
 
-Close and Delete ask first. The selection stays in one list: selecting in
+Close and Delete ask first. After deleting docs or prototypes, **Undo** on
+the message that says so brings them back, pages and all, while the canvas
+that kept them is still open. The selection stays in one list: selecting in
 another list starts a new one, and **Clear** ends it.
 
 Drag the sidebar's right edge to make it wider or narrower; a double click

@@ -320,6 +320,23 @@ describe("prompts", () => {
 		expect(buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "" })).not.toContain("# Test runs");
 	});
 
+	test("a failed run says what its check on the base branch found, or that nobody checked it", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
+		const at = Date.now();
+		const a = { file: "src/a.test.ts", name: "a" };
+		const b = { file: "src/b.test.ts", name: "b" };
+		const failed = {
+			id: "r1", command: "bun test", label: "bun test", repo: "atlas", dir: "apps/runner", origin: "agent" as const, processId: null, source: "output" as const, tool: "bun-test" as const, unit: "tests" as const,
+			passed: 40, failed: 2, skipped: 0, total: 42, totalKind: "exact" as const, current: null, failures: [a, b], lastLine: null,
+			startedAt: new Date(at - 3 * 60_000).toISOString(), lastReportAt: new Date(at).toISOString(), state: "failed" as const, endedAt: new Date(at - 60_000).toISOString(), exitCode: 1,
+		};
+		const checked = { ...failed, id: "r2", command: "bun test ./src", base: { branch: "main", sha: "a1b2c3d4e5", state: "checked" as const, alsoOnBase: [a], new: [b], why: null, checkedAt: new Date(at).toISOString() } };
+		const prompt = buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", testRuns: [failed, checked] });
+		expect(prompt).toContain("- `bun test` in atlas/apps/runner: 2 of 42 failed in 2 min. Failing: src/a.test.ts › a; src/b.test.ts › b. Not checked on the base branch.");
+		expect(prompt).toContain("1 new, 1 also fails on main@a1b2c3d; new: src/b.test.ts › b.");
+		expect(prompt).toContain("`yard tests base <repo>` runs your last failing one again on the base branch");
+	});
+
 	test("a message from another project's agent names the project and the person, and says how to answer", () => {
 		const text = projectMessage({ slug: "importer", title: "CSV importer", sender: "Alex Kim", text: "  Take the parser.\n" });
 		expect(text).toBe(
