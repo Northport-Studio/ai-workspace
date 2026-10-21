@@ -554,6 +554,11 @@ export const RULES: readonly Rule[] = [
 		run: ["canvas-embed", "doc-page"],
 	},
 	{
+		why: "New doc (the Docs page's button and the sidebar's +): the doc is made and opened, the workspace's address does not go on to Home",
+		paths: ["apps/web/src/lib/workspace/{new-doc.ts,SectionOverviewPage.svelte,WorkspaceNavHost.svelte}", "apps/web/src/routes/(app)/*/w/*/+page.svelte", "packages/shared/ui/app/SectionOverview.svelte"],
+		run: ["new-doc"],
+	},
+	{
 		why: "the workspace's docs: their overview, the doc page and the blocks placed in a doc",
 		paths: ["apps/web/src/lib/library/**", "apps/api/src/lib/docs-merge.ts", "apps/web/src/lib/editor/{page-views.svelte.ts,EmbedView.svelte,CardsView.svelte}", "packages/shared/ui/canvas/DocEmbed.svelte", "packages/shared/src/canvas/docs.ts", "apps/runner/src/doc/{docs-files.ts,migrate-docs.ts}"],
 		run: ["docs", "composer", "doc-chats", "uploads", "prototype-page", "work-dock", "doc-page", "canvas-embed", "doc-code-picker"],
