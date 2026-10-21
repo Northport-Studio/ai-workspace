@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until, addOnCanvas } from "./harness.ts";
-import { blockWith, boxOf, byId, CANVAS_READY, drag, idOf, journey, keepShot, openCanvas, posOf, selectionOf, setRole, showProjects, toast, topCount } from "./helpers.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, drag, idOf, journey, keepShot, openCanvas, posOf, rememberCanvas, selectionOf, setRole, showProjects, toast, topCount } from "./helpers.ts";
 
 /**
  * The frame around the canvas: the workspace list, sidebars, history,
@@ -357,7 +357,7 @@ describe("the workspace frame", () => {
 	test(
 		"the board has one toolbar row: the Canvas/List switch, the tools and the zoom at the right; its tabs are on a strip of their own along the bottom; it has no view tabs",
 		journey("workspace-view-tabs", pages, async () => {
-			const page = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 });
+			const page = await openCanvas(e2e, "alex", { width: 1440, height: 900 });
 			try {
 				await page.waitForSelector(CANVAS_READY, T);
 				// One row above the board: the mode switch, the tools, the zoom on the right. The tabs are not in it.
@@ -388,7 +388,7 @@ describe("the workspace frame", () => {
 	test.todo(
 		"a project is a header with links to Files, Git and Apps over one page of sections, the opened spec lies over or beside that page, and Files and Git have a row with the way back",
 		journey("workspace-project-page", pages, async () => {
-			const page = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 });
+			const page = await openCanvas(e2e, "alex", { width: 1440, height: 900 });
 			try {
 				await page.waitForSelector(CANVAS_READY, T);
 
@@ -480,7 +480,7 @@ describe("the workspace frame", () => {
 		"the sidebar sits beside the board, the files and a project alike; collapsing it holds on every page and across a reload; its rail has Home, Files, the boards and the lower places, no projects",
 		journey("workspace-sidebar-pins", pages, async () => {
 			const wide = { width: 1440, height: 900 };
-			const page = await e2e.open("alex", "/:org/w/:workspace", wide);
+			const page = await openCanvas(e2e, "alex", wide);
 			try {
 				await page.waitForSelector(CANVAS_READY, T);
 				// A new browser: a rail beside the board.
@@ -556,7 +556,10 @@ describe("the workspace frame", () => {
 				{ width: 1440, height: 900 },
 				{ width: 390, height: 844 },
 			]) {
-				const page = await e2e.open("alex", "/:org/w/:workspace", viewport);
+				const context = await e2e.context("alex", viewport);
+				await rememberCanvas(e2e, context, "alex");
+				const page = await context.newPage();
+				await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
 				try {
 					await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 					// A wide window starts with the chat open; a phone with it minimised.
@@ -830,7 +833,7 @@ describe("the workspace frame", () => {
 			await menuOf(hannah).waitFor({ state: "detached", ...T });
 
 			// Sign out, as someone the later tests do not need.
-			const sam = await e2e.open("sam", "/:org/w/:workspace");
+			const sam = await openCanvas(e2e, "sam");
 			try {
 				await sam.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 				await (await open(sam)).locator("[data-account-item='signout']").click();

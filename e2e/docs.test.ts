@@ -217,7 +217,7 @@ describe("docs", () => {
 			const menu = alex.locator("[data-slash-menu]");
 			await menu.waitFor(T);
 			const blocks = await menu.locator("[data-slash-option^='blocks:']").evaluateAll((els) => els.map((el) => el.textContent?.replace(/\s+/g, " ").trim() ?? ""));
-			expect(blocks).toHaveLength(9);
+			expect(blocks).toHaveLength(10);
 			expect(blocks[0]).toContain("Key, value, state and why, one row each");
 			expect(blocks.join("|")).toContain("A group of files and notes that wraps, three to a row");
 			await alex.keyboard.type("car");

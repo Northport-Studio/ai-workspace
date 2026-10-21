@@ -6,7 +6,7 @@ import { $, Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc, type OpenCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, snapshotFailure, startE2E, until, addOnCanvas, blockAction, blockActionNames } from "./harness.ts";
-import { blockWith, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, projectForm, projectPage, selectionOf, setRole, specTab, toast, topCount, viewOf, WIDE, barOf } from "./helpers.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, projectForm, projectPage, rememberCanvas, selectionOf, setRole, specTab, toast, topCount, viewOf, WIDE, barOf } from "./helpers.ts";
 
 /**
  * Groups, projects without a frame on the canvas (linked into from a block's
@@ -1382,6 +1382,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			let holding = false;
 			const held: (() => void)[] = [];
 			const context = await e2e.context("alex", WIDE);
+			await rememberCanvas(e2e, context, "alex");
 			const late = await context.newPage();
 			await late.routeWebSocket(/\/ws$/, (ws) => {
 				const server = ws.connectToServer();
