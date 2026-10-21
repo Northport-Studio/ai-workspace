@@ -158,10 +158,10 @@
 		onholdopen?: (target: NavDoc) => void;
 		/** Whether things can be attached to this row (a doc, a project, research). */
 		attachable?: (target: NavDoc) => boolean;
-		/** A row was clicked with ⌘/Ctrl or Shift: the host selects it (rows of the kinds in `selectable`). The click then goes nowhere. */
-		onitemselect?: (item: NavDoc, event: MouseEvent) => void;
-		/** The kinds of rows that can be selected several at once. */
-		selectable?: NavItemKind[];
+		/** A row was clicked with ⌘/Ctrl or Shift: the host selects it in the section it is listed in (rows of the kinds or sections in `selectable`). The click then goes nowhere. */
+		onitemselect?: (item: NavDoc, event: MouseEvent, section: NavKindSection["id"] | null) => void;
+		/** The kinds of rows, or the sections, whose rows can be selected several at once. */
+		selectable?: (NavItemKind | NavKindSection["id"])[];
 		/** A place or a row was clicked without a modifier key: the host goes there (and closes a drawer). */
 		onnavigate: (href: string) => void;
 		/** "On this tab": the open tab's blocks as a tree. Left out away from a canvas tab. */
@@ -443,7 +443,7 @@
 	</div>
 {/if}
 
-{#snippet docRow(doc: NavDoc, pinnedIndex: number | null = null)}
+{#snippet docRow(doc: NavDoc, pinnedIndex: number | null = null, section: NavKindSection["id"] | null = null)}
 	{@const kind = doc.kind ?? "doc"}
 	{@const armed = hover?.id === doc.id && hover.armed && !!onattachdrop && (attachable?.(doc) ?? false)}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -485,7 +485,7 @@
 				data-sidebar-nav={kind === "research" ? "investigation" : kind}
 				data-nav-investigation={kind === "research" ? doc.id : undefined}
 				data-running={doc.running ? "" : undefined}
-				onclick={(event) => (onitemselect && selectable.includes(kind) && (event.metaKey || event.ctrlKey || event.shiftKey) ? (event.preventDefault(), onitemselect(doc, event)) : go(event, doc.href))}
+				onclick={(event) => (onitemselect && (selectable.includes(kind) || (!!section && selectable.includes(section))) && (event.metaKey || event.ctrlKey || event.shiftKey) ? (event.preventDefault(), onitemselect(doc, event, section)) : go(event, doc.href))}
 				ondragstart={onitemdrag && ((event) => onitemdrag(doc, event))}
 				ondragend={endDrag}
 			>
@@ -568,14 +568,14 @@
 			{#if section.onadd}<span class="flex" data-nav-kind-add={section.id}><IconButton label={section.addLabel ?? `New ${section.label}`} size={roomy ? 44 : 28} onclick={section.onadd}><Icon name="plus" size={16} /></IconButton></span>{/if}
 		</div>
 		{#if !section.folded}
-			{#each live as item, index (item.id)}{@render docRow(item, pinnedHere ? index : null)}{/each}
+			{#each live as item, index (item.id)}{@render docRow(item, pinnedHere ? index : null, section.id)}{/each}
 			{#if archived.length}
 				<button type="button" class={["flex items-center gap-2 rounded-control border-none bg-transparent pr-2 text-left text-small text-fg-muted hover:bg-surface-hover", row, roomy ? "pl-[36px]" : "pl-[24px]"]} aria-expanded={shown} data-nav-archived={section.id} onclick={() => toggleArchived(section.id)}>
 					<Icon name={shown ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
 					<span class="min-w-0 flex-1 truncate">Archived</span>
 					<span class="flex-none">{archived.length}</span>
 				</button>
-				{#if shown}{#each archived as item (item.id)}{@render docRow(item)}{/each}{/if}
+				{#if shown}{#each archived as item (item.id)}{@render docRow(item, null, section.id)}{/each}{/if}
 			{/if}
 			{#if !live.length && !archived.length}
 				<span class={["flex items-center text-small text-fg-muted", row, roomy ? "pl-[36px]" : "pl-[24px]"]} data-nav-empty={section.id}>{pinnedHere && onpindrop ? "Drag things here to pin them" : "None yet"}</span>

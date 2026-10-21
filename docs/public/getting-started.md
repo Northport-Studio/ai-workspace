@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-19
+updated: 2026-10-21
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -12,6 +12,7 @@ covers:
   - apps/web/src/lib/workspace/nav.svelte.ts
   - apps/web/src/lib/workspace/places.ts
   - apps/web/src/lib/workspace/WorkspaceNavHost.svelte
+  - apps/web/src/lib/workspace/nav-bulk.svelte.ts
   - packages/shared/ui/app/WorkspaceNav.svelte
   - apps/web/src/lib/workspace/GettingStarted.svelte
   - apps/web/src/lib/workspace/getting-started.ts
@@ -149,6 +150,23 @@ stays folded across reloads. Every doc, prototype, project and research row has 
 open composer**, **Copy link**, **Rename**, **Archive** (**Close project** for a project) and more. Drag a
 row onto the work composer to add it as context. The Projects and Pinned
 pages also open from Search (**Go to projects**, **Go to Pinned**).
+
+**⌘-click** (Ctrl-click) or **Shift-click** rows of a list to select several
+of them; a plain click still opens a row. A bar under the list says how many
+are selected and offers what can be done to them together, each action only
+when it applies (with how many it takes in brackets when that is not all):
+
+| List | Together |
+| --- | --- |
+| Goals | Pause, Resume, Close |
+| Docs | Start work with them, Pin, Archive, Restore, Delete |
+| Prototypes, Canvases | Start work with them, Pin, Delete |
+| Pinned | Start work with them, Unpin |
+| Repositories | Start work with them, Pin |
+| Work | see [several projects at once](features/projects-and-specs.md#several-projects-at-once) |
+
+Close and Delete ask first. The selection stays in one list: selecting in
+another list starts a new one, and **Clear** ends it.
 
 Drag the sidebar's right edge to make it wider or narrower; a double click
 on the edge gives the default width back.

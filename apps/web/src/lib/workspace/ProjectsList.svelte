@@ -15,7 +15,7 @@
 	import { ProjectSelection } from "./project-selection.svelte.ts";
 	import { bulkActions, ProjectBulk, queueable } from "./project-bulk.svelte.ts";
 	import CloseProjectsDialog from "./CloseProjectsDialog.svelte";
-	import ProjectSelectionBar from "./ProjectSelectionBar.svelte";
+	import RowSelectionBar from "./RowSelectionBar.svelte";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 	import { relativeTime } from "./time.ts";
 
@@ -233,7 +233,7 @@
 	{/each}
 
 	{#if picked.length > 0}
-		<ProjectSelectionBar class={sidebar ? "mt-3" : ""} count={picked.length} actions={canEdit ? bulkActions(picked) : []} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} />
+		<RowSelectionBar label="Selected projects" class={sidebar ? "mt-3" : ""} count={picked.length} actions={canEdit ? bulkActions(picked) : []} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} />
 	{/if}
 
 	{#if sidebar && containers.length}
