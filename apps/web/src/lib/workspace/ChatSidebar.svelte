@@ -5,7 +5,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatTabs, ChatTerminalBanner, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatScopeBand, ChatTabs, ChatTerminalBanner, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
 	import { workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands, COMPACT_PROMPT, compactedStart } from "#lib/chat/composer-commands.ts";
@@ -35,7 +35,7 @@
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { dragKinds, refsOfDrop, type WorkRef } from "@yard/shared/ui";
+	import { dragKinds, refsOfDrop, type ChatPlaceKind, type ChatRoom, type WorkRef } from "@yard/shared/ui";
 	import { errorText } from "#lib/state/nav.ts";
 	import { dropIntoChat, refusedText } from "#lib/chat/drop-context.ts";
 	import ContextPickerDialog from "./ContextPickerDialog.svelte";
@@ -170,6 +170,30 @@
 		confirming = null;
 	}
 	const me = $derived(session.user.id);
+
+	// ── Whose room this is: the band at the top, and the switch between the workspace's room and the place's ──
+	/** The open canvas, when the panel shows its own chats. */
+	const canvasSheet = $derived(!scope && !log && session.chatRoom === "place" && session.chatCanvasId ? session.sheet : null);
+	const placeSheet = $derived(session.chatCanvasId ? session.sheet : null);
+	const band = $derived.by((): { kind: ChatPlaceKind; title: string; path: string[]; note?: string } => {
+		const ws = workspace.name;
+		if (log) {
+			const kind: ChatPlaceKind = log.kind === "prototype" ? "prototype" : log.kind === "goal" ? "goal" : log.kind === "investigation" ? "canvas" : "block";
+			const where = log.kind === "goal" ? "Goals" : log.kind === "stat" ? "Insights" : session.sheet ? `${session.sheet.name} canvas` : "Canvases";
+			return { kind, title: log.title, path: [ws, where, log.title] };
+		}
+		if (scope) return { kind: "project", title: scope.title, path: [ws, "Work", scope.title] };
+		if (canvasSheet) return { kind: "canvas", title: canvasSheet.name, path: [ws, "Canvases", canvasSheet.name] };
+		return { kind: "workspace", title: ws, path: [], note: `The workspace's own chat · everyone in ${org.org?.name ?? ws}` };
+	});
+	/** Workspace | this place, on a page with a room of its own; a block's chat has a back arrow instead. */
+	const rooms = $derived.by((): ChatRoom[] => {
+		if (log || !session.chatPlaceKey) return [];
+		const own: ChatRoom = session.chatScope ? { id: "place", label: "This project", icon: "layers" } : { id: "place", label: `${placeSheet?.name ?? "This"} canvas`, icon: "board" };
+		return [{ id: "workspace", label: "Workspace", icon: "grid" }, own];
+	});
+	/** A block's chat opened from the block goes back to the room it came from; a goal's or an investigation's is its page's. */
+	const back = $derived(log && log.kind !== "goal" && log.kind !== "investigation" ? () => session.closeBlockLog() : undefined);
 
 	// What the conversation used, and the owner's plan limits (the API leaves those out for anyone else).
 	let usageOpen = $state(false);
@@ -666,32 +690,32 @@
 	<ChatRail tabs={tabList} selected={log ? LOG_TAB : tabs.selectedId} shortcut={collapseShortcut} busy={tabs.working} onexpand={() => oncollapse(false)} onselect={(id) => (selectTab(id), oncollapse(false))} onnew={canAct ? () => (newChat(), oncollapse(false)) : undefined} />
 {:else}
 <div class="flex h-full min-h-0 w-full flex-col bg-surface" bind:clientHeight={frameHeight} data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
-	<!-- The head names the agent and holds the panel's buttons. It does not move the panel. -->
-	<div class={["flex flex-none items-center gap-1 border-b border-line py-1.5 pl-4 pr-2", sheet && "min-h-14"]} bind:clientHeight={headHeight} data-chat-header>
-		{#if chat?.running}<span class="size-2 flex-none rounded-full bg-accent-text" aria-hidden="true" data-chat-live></span>{/if}
-		<h2 class="m-0 min-w-0 truncate text-body font-bold" title={log ? `Log of ${log.title}` : scope ? `Project agent: ${scope.title}` : `Workspace agent: ${workspace.name}`} data-chat-scope data-chat-log={log?.blockId}>{pin?.title ?? (log ? log.title : scope ? "Project agent" : "Workspace agent")}</h2>
-		{#if pin?.mark}<span class="flex-none rounded-control border border-line px-1.5 text-small text-fg-muted" data-chat-mark>{pin.mark}</span>{/if}
-		<span class="min-w-2 flex-1"></span>
-		{#if pin?.status && !log}<span class="flex flex-none pr-1" data-chat-pin-status><Status variant="plain" label={pin.status.label} tone={pin.status.tone} /></span>{/if}
-		{#if chat && (canTerminal || (chat.inTerminal && chat.mine))}
-			<span data-chat-open-terminal><IconButton label={chat.inTerminal ? "Show the terminal" : chat.terminalPending ? "Terminal opens after this turn" : "Open in terminal"} disabled={chat.openingTerminal} active={chat.inTerminal || chat.terminalPending} onclick={() => void showTerminal()}><Icon name="terminal" size={18} /></IconButton></span>
-		{/if}
-		{#if (canStartOwn || canClear) && !log}
-			<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
-		{/if}
-		{#if oncollapse}
-			<span class="flex" data-chat-collapse><IconButton label="Collapse the chat" shortcut={collapseShortcut} onclick={() => oncollapse(true)}><Icon name="panel-right" size={16} /></IconButton></span>
-		{/if}
-		{#if !sheet && !fixed}
-			<!-- The bar puts the panel away, whatever chat it shows: it is not a close. A chat is closed for good by the × on its tab below. -->
-			<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="minus" size={20} /></IconButton>
-		{/if}
-		{#if ontogglefull}
-			<IconButton label={expanded ? "Shrink chat" : "Expand chat"} onclick={ontogglefull}><Icon name={expanded ? "restore" : "maximize"} size={18} /></IconButton>
-		{/if}
-		{#if sheet}
-			<IconButton label="Close chat" size={44} onclick={onminimise}><Icon name="close" size={20} /></IconButton>
-		{/if}
+	<!-- The band names whose room this is and holds the panel's buttons. It does not move the panel. -->
+	<div class="flex-none" bind:clientHeight={headHeight} data-chat-log={log?.blockId}>
+		<ChatScopeBand kind={band.kind} title={pin?.title ?? band.title} path={band.path} note={band.note} tag={pin?.mark} onback={back} live={!!chat?.running} {rooms} room={session.chatRoom} onroom={(id) => ((listing = false), session.setChatRoom(id === "workspace" ? "workspace" : "place"))} tall={sheet}>
+			{#snippet actions()}
+				{#if pin?.status && !log}<span class="flex flex-none pr-1" data-chat-pin-status><Status variant="plain" label={pin.status.label} tone={pin.status.tone} /></span>{/if}
+				{#if chat && (canTerminal || (chat.inTerminal && chat.mine))}
+					<span data-chat-open-terminal><IconButton label={chat.inTerminal ? "Show the terminal" : chat.terminalPending ? "Terminal opens after this turn" : "Open in terminal"} disabled={chat.openingTerminal} active={chat.inTerminal || chat.terminalPending} onclick={() => void showTerminal()}><Icon name="terminal" size={18} /></IconButton></span>
+				{/if}
+				{#if (canStartOwn || canClear) && !log}
+					<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
+				{/if}
+				{#if oncollapse}
+					<span class="flex" data-chat-collapse><IconButton label="Collapse the chat" shortcut={collapseShortcut} onclick={() => oncollapse(true)}><Icon name="panel-right" size={16} /></IconButton></span>
+				{/if}
+				{#if !sheet && !fixed}
+					<!-- The bar puts the panel away, whatever chat it shows: it is not a close. A chat is closed for good by the × on its tab below. -->
+					<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="minus" size={20} /></IconButton>
+				{/if}
+				{#if ontogglefull}
+					<IconButton label={expanded ? "Shrink chat" : "Expand chat"} onclick={ontogglefull}><Icon name={expanded ? "restore" : "maximize"} size={18} /></IconButton>
+				{/if}
+				{#if sheet}
+					<IconButton label="Close chat" size={44} onclick={onminimise}><Icon name="close" size={20} /></IconButton>
+				{/if}
+			{/snippet}
+		</ChatScopeBand>
 	</div>
 
 	{#if !pin?.single && (tabList.length > 1 || (canAct && tabList.length > 0))}

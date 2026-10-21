@@ -38,6 +38,8 @@
 		kind: ChatPlaceKind;
 		/** The place's name: the workspace's, the project's, the doc's. */
 		title: string;
+		/** The tag's word instead of the kind's: "Investigation", "Insights". */
+		tag?: string;
 		/** Where the place is, from the workspace down: `["useyard.app", "Work", "Fix invite emails"]`. */
 		path?: string[];
 		/** Said in place of the path: "The workspace's own chat · everyone in Northport Studio". */
@@ -56,9 +58,10 @@
 		tall?: boolean;
 	}
 
-	let { kind, title, path = [], note, onback, live = false, actions, rooms = [], room, onroom, tall = false }: Props = $props();
+	let { kind, title, tag: word, path = [], note, onback, live = false, actions, rooms = [], room, onroom, tall = false }: Props = $props();
 
 	const tag = $derived(CHAT_PLACE[kind]);
+	const label = $derived(word ?? tag.label);
 	const stone = $derived(kind === "workspace");
 </script>
 
@@ -76,7 +79,7 @@
 					kind === "goal" && "bg-warn-bg text-warn-text",
 					(kind === "doc" || kind === "canvas" || kind === "block") && "border border-line bg-bg-subtle text-fg",
 				)}
-				data-chat-kind={kind}><Icon name={tag.icon} size={13} />{tag.label}</span
+				data-chat-kind={kind}><Icon name={tag.icon} size={13} />{label}</span
 			>
 			<h2 class="m-0 min-w-0 flex-1 truncate text-body font-bold" {title} data-chat-scope>{title}</h2>
 			{#if actions}<span class="flex flex-none items-center gap-0.5">{@render actions()}</span>{/if}
