@@ -168,7 +168,9 @@ when it applies (with how many it takes in brackets when that is not all):
 | Repositories | Start work with them, Pin |
 | Work | see [several projects at once](features/projects-and-specs.md#several-projects-at-once) |
 
-Close and Delete ask first. The selection stays in one list: selecting in
+Close and Delete ask first. After deleting docs or prototypes, **Undo** on
+the message that says so brings them back, pages and all, while the canvas
+that kept them is still open. The selection stays in one list: selecting in
 another list starts a new one, and **Clear** ends it.
 
 Drag the sidebar's right edge to make it wider or narrower; a double click
