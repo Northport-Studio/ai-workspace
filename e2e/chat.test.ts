@@ -1014,11 +1014,16 @@ describe("the workspace chat", () => {
 
 			const hannah = (other = await open("hannah"));
 			await hannah.click(`${SIDEBAR} [data-chat-tab]:has-text('Alex Kim')`);
-			const theirs = hannah.locator(`${SIDEBAR} [data-composer-toolbar] [data-usage-meter]`);
-			await theirs.waitFor(T);
-			expect(await theirs.getAttribute("aria-label")).toContain("tok");
-			expect(await theirs.getAttribute("aria-label")).not.toContain("5h");
-			expect(await theirs.getAttribute("data-usage-percent")).toBe("0");
+			// Someone else's chat has no composer (only its owner continues it), so no meter: the tokens are on each
+			// reply, shown while the pointer rests on it, and never the owner's plan limits.
+			expect(await hannah.locator(`${SIDEBAR} [data-chat-owner-note]`).count()).toBe(1);
+			expect(await hannah.locator(`${SIDEBAR} [data-usage-meter]`).count()).toBe(0);
+			const reply = hannah.locator(`${SIDEBAR} [data-chat-message='agent']`).filter({ hasText: "measured" }).last();
+			await reply.hover();
+			const theirs = reply.locator("[data-chat-turn-usage]");
+			await until("the reply's tokens show", async () => ((await theirs.isVisible()) ? await theirs.innerText() : ""), (text) => /[\d.]+k? tokens/.test(text));
+			expect(await theirs.innerText()).not.toContain("5h");
+			expect(await theirs.innerText()).not.toContain("%");
 			await hannah.context().close();
 			other = undefined;
 		}),
