@@ -233,6 +233,19 @@ const AGENT_MARKERS = ["CLAUDECODE", "CLAUDE_CODE", "AI_AGENT", "AGENT", "REPL_I
 const RUN_LOG_MAX = 64 * 1024 * 1024;
 
 /**
+ * The heartbeat Yard reads to know a run still goes: written whole (a new file renamed over the old one), so it is never
+ * read empty, and never fatal: once Yard removed the directory there is nobody left to tell.
+ */
+function beatAlive(dir: string): void {
+	try {
+		writeFileSync(join(dir, "alive.tmp"), String(Date.now()));
+		renameSync(join(dir, "alive.tmp"), join(dir, "alive"));
+	} catch {
+		// Gone, or not writable: the command goes on all the same.
+	}
+}
+
+/**
  * `yard run [--memory [<size>]] [--timeout <minutes>] -- <command…>`: runs the command and keeps its output where
  * Yard reads it, so a test run shows how far it is (`docs/public/test-progress.md`). The command also gets
  * `$YARD_TEST_PROGRESS`, a file it may write its own progress to. With `--memory` Yard is first asked to raise this
@@ -278,7 +291,7 @@ if (args[0] === "run") {
 			const top = Bun.spawnSync(["git", "rev-parse", "--show-toplevel"], { stdout: "pipe", stderr: "ignore" });
 			const repo = top.exitCode === 0 ? basename(top.stdout.toString().trim()) : null;
 			const meta = { id, pid: process.pid, command: command.join(" "), cwd: process.cwd(), repo, turn: process.env.YARD_TURN ?? null, startedAt: new Date().toISOString() };
-			writeFileSync(join(dir, "alive"), String(Date.now()));
+			beatAlive(dir);
 			writeFileSync(join(dir, "output.log"), "");
 			writeFileSync(join(dir, ".meta.tmp"), JSON.stringify(meta));
 			renameSync(join(dir, ".meta.tmp"), join(dir, "meta.json"));
@@ -342,7 +355,7 @@ if (args[0] === "run") {
 					kill("SIGTERM");
 					setTimeout(() => kill("SIGKILL"), 10_000).unref?.();
 				}, timeoutMin * 60_000);
-	const beat = kept ? setInterval(() => writeFileSync(join(kept.dir, "alive"), String(Date.now())), 5_000) : null;
+	const beat = kept ? setInterval(() => beatAlive(kept.dir), 5_000) : null;
 	const closed = new Promise((done) => child.once("close", done));
 	const [code, signalCode] = await new Promise<[number | null, NodeJS.Signals | null]>((done) => child.once("exit", (c, sig) => done([c, sig])));
 	// What it wrote last is still on its way; something it left running may hold the pipes open, and is not waited for.

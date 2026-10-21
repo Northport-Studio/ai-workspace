@@ -1,5 +1,5 @@
 import { type ParsedDocId, parseDocId } from "@yard/shared/canvas";
-import { BinaryKind, encodeBinaryFrame, type GitAuthor } from "@yard/shared/protocol";
+import { BinaryKind, encodeBinaryFrame, type GitAuthor, LinkCloseCode } from "@yard/shared/protocol";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
@@ -9,6 +9,12 @@ import type { LinkRegistry } from "../lib/link-registry.ts";
 
 const EVICT_AFTER_MS = 60_000;
 const APPLY_TIMEOUT_MS = 15_000;
+/**
+ * How often a write is sent to a runner that times out on it but still answers its pings, before it is dropped: four
+ * times 15 s outlasts the 35 s a stalled runner would have been silent for, so what is left is a runner that is there
+ * and does not apply documents, which only a reconnect (`resync`) puts right.
+ */
+const APPLY_ATTEMPTS = 4;
 
 /** Origin of a change the API makes itself (placing a container block, say), carrying who it is attributed to. */
 class ApiEdit {
@@ -104,19 +110,27 @@ export class DocRooms {
 				void hold();
 				return;
 			}
-			room.toRunner = room.toRunner
-				.then(() => this.links.call(room.runnerId, "doc.apply", { ...room.ref, update: payload, author }, { timeoutMs: APPLY_TIMEOUT_MS }))
-				.then(
-					() => {},
-					(err) => {
-						console.error(JSON.stringify({ tag: "doc_apply_failed", docId, error: String(err) }));
-						void hold();
-						// A runner that takes this long over a small write is not there any more, whatever its socket says.
-						// Dropping it makes the workspace read-only for everyone at once; what was typed stays in this
-						// replica and reaches the runner when it reconnects (`resync`).
-						if ((err as { code?: string }).code === "timeout") this.links.drop(room.runnerId, "not answering");
-					},
-				);
+			const send = (update: string, attempt: number): void => {
+				room.toRunner = room.toRunner
+					.then(() => this.links.call(room.runnerId, "doc.apply", { ...room.ref, update, author }, { timeoutMs: APPLY_TIMEOUT_MS }))
+					.then(
+						() => {},
+						(err) => {
+							console.error(JSON.stringify({ tag: "doc_apply_failed", docId, attempt, error: String(err) }));
+							if ((err as { code?: string }).code !== "timeout") return void hold();
+							// A runner that still answers its pings is busy, not gone: the whole replica goes again (applying
+							// it twice changes nothing), and the link stays. One that has been silent as long, or keeps timing
+							// out, is not there any more, whatever its socket says. Dropping it makes the workspace read-only
+							// for everyone at once; what was typed stays in this replica and reaches the runner when it
+							// reconnects (`resync`).
+							const quietMs = this.links.health(room.runnerId)?.quietMs ?? Number.POSITIVE_INFINITY;
+							if (quietMs < APPLY_TIMEOUT_MS && attempt < APPLY_ATTEMPTS) return send(Buffer.from(Y.encodeStateAsUpdate(room.doc)).toString("base64"), attempt + 1);
+							void hold();
+							this.links.drop(room.runnerId, "not answering", LinkCloseCode.notAnswering);
+						},
+					);
+			};
+			send(payload, 1);
 		});
 
 		room.awareness.on("update", ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {

@@ -236,7 +236,7 @@ if (-not $Token) {
  * should pick up: the file sets it as RUNNER_COMPOSE_VERSION, the runner reports it, and the Runners page tells the
  * person to redeploy the file when theirs is older than this. Files from before it was versioned count as 1.
  */
-export const RUNNER_COMPOSE_VERSION = 2;
+export const RUNNER_COMPOSE_VERSION = 3;
 
 /**
  * `GET /runner-compose.yml`: the runner as one container, for hosts that
@@ -281,6 +281,9 @@ services:
   yard-runner:
     image: buildpack-deps:bookworm-curl
     restart: unless-stopped
+    # When the server runs out of memory, the kernel ends a build or a test in a workspace container first, not the
+    # runner: the runner going down cuts off every agent at work on it. Workspace containers get +500.
+    oom_score_adj: -500
     environment:
       RUNNER_API_URL: \${RUNNER_API_URL:-${api}}
       RUNNER_TOKEN: \${RUNNER_TOKEN:?set RUNNER_TOKEN to the token from Yard -> Runners -> Register runner}

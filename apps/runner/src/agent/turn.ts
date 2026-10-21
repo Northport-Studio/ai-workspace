@@ -76,6 +76,8 @@ export interface TurnBox {
 	spec: BoxSpec;
 	cwd: string;
 	release(): void;
+	/** Said to the agent after its prompt: what getting the box ready did that it should know (the commands it stopped). */
+	promptNote?: string | null;
 }
 
 interface Waiting {
@@ -250,7 +252,12 @@ export class TurnRunner {
 		let stopOne: ((id: string) => void) | null = null;
 		/** Writes a user message into the running CLI; false when it cannot take one (not started, input closed, not interactive). */
 		let inject: ((text: string) => boolean) | null = null;
-		const session = this.runSession(prepare, params, send, (ctx) =>
+		const ready = async (emit: (event: AgentEvent) => void) => {
+			const box = await prepare(emit);
+			if (box.promptNote) params = { ...params, prompt: `${params.prompt}\n\n${box.promptNote}` };
+			return box;
+		};
+		const session = this.runSession(ready, params, send, (ctx) =>
 			this.headless(ctx, params, {
 				onStopOne: (fn) => (stopOne = fn),
 				onInject: (fn) => (inject = fn),

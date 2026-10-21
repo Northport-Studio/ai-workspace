@@ -1,7 +1,8 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Chat, ChatMessage } from "@yard/shared/contract";
+import { runInBox } from "./box/driver.ts";
 import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 
@@ -106,6 +107,28 @@ describe("memory kills", () => {
 	}, 60_000);
 });
 
+describe("memory kills while the link is down", () => {
+	test("a kill seen while the runner is offline reaches the chat once it is back", async () => {
+		const r = runner.test.runner;
+		const chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
+		// Past the window in which a new line would only rewrite the last one.
+		await Bun.sleep(10_500);
+		const before = memoryLines(await chatOf(alex, chatId)).length;
+		const spec = await r.boxes.ensure(r.boxes.spec(r.account(wsId), null));
+		r.link!.stop();
+		try {
+			expect((await runInBox(r.driver, spec, ["bash", "-c", KILLED.slice("bash -c '".length, -1)])).code).toBe(137);
+			// The watcher took the record out of the box while nobody could hear it.
+			await until(async () => existsSync(join(spec.runDir, "oom")) && readdirSync(join(spec.runDir, "oom")).length === 0, 5_000, "the record to be taken");
+			await Bun.sleep(300);
+		} finally {
+			r.link!.start();
+		}
+		await r.link!.waitUntilConnected(10_000);
+		await until(async () => memoryLines(await chatOf(alex, chatId)).length === before + 1, 10_000, "the kill to reach the chat");
+	}, 60_000);
+});
+
 describe("check runs borrow memory (yard run --memory)", () => {
 	const yard = join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts");
 	/** The real `yard run` in the workspace's box, with the session a terminal gets; it prints the box's memory.max. */
@@ -122,11 +145,21 @@ describe("check runs borrow memory (yard run --memory)", () => {
 	}
 	const GB = 1024 ** 3;
 
-	test("off by default: the command runs at the normal limit and says why", async () => {
+	test("without a memory limit there is nothing to borrow: it says so and runs", async () => {
+		const res = await run("--memory");
+		expect(res.code).toBe(0);
+		expect(res.stderr).toContain("This workspace's containers have no memory limit: the command can use what the machine has.");
+		expect(res.stderr).not.toContain("does not let check runs borrow memory");
+		expect(res.during).toBe(res.after);
+	}, 30_000);
+
+	test("with a limit but no allowance: the command runs at the normal limit and says why", async () => {
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: null, memoryMb: 1024 } } });
 		const res = await run("--memory");
 		expect(res.code).toBe(0);
 		expect(res.stderr).toContain("does not let check runs borrow memory");
 		expect(res.during).toBe(res.after);
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: null, memoryMb: null } } });
 	}, 30_000);
 
 	test("with “check runs may use up to” set, memory.max is raised while the command runs and put back after; more than allowed is refused", async () => {

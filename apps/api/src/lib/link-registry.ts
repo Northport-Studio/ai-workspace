@@ -3,7 +3,9 @@ import {
 	type ApiMethod,
 	type BoxStats,
 	type HostStats,
+	LinkCloseCode,
 	type LinkMessage,
+	type LinkPreviousExit,
 	type MethodParams,
 	type MethodResult,
 	type RunnerCapabilities,
@@ -30,6 +32,15 @@ function mean(values: (number | null)[], want: number, known = 1): number | null
 	const numbers = values.filter((v): v is number => v !== null);
 	return values.length < want || numbers.length < known ? null : numbers.reduce((a, b) => a + b, 0) / numbers.length;
 }
+
+/**
+ * Why a runner's link last went away, as far as the API can tell: it stopped answering (`silent`), a call it should
+ * have answered quickly timed out (`not_answering`), its process started again (`restarted`, `restarted_oom` when its
+ * container was killed for memory), or the socket just closed (`closed`).
+ */
+export type LinkLoss = "silent" | "not_answering" | "closed" | "restarted" | "restarted_oom";
+/** How long a loss is still the explanation for a turn that ends cut off: the 5 minutes a turn waits, and some. */
+const LOSS_KEPT_MS = 10 * 60_000;
 
 /** A workspace's load changed (`workspaceId`), or the machine's did, which concerns every workspace on the runner (`workspaceId: null`). */
 export interface LoadChange {
@@ -153,6 +164,9 @@ export class LinkRegistry {
 	private readonly eventHandlers = new Map<string, ((runnerId: string, payload: any) => unknown)[]>();
 	private readonly statusListeners: ((runnerId: string, online: boolean) => void | Promise<void>)[] = [];
 	private readonly loadListeners: ((change: LoadChange) => void | Promise<void>)[] = [];
+	/** Why each runner's link last went away, and the process (`hello.instance`) that held it last. */
+	private readonly losses = new Map<string, { cause: LinkLoss; at: number }>();
+	private readonly instances = new Map<string, string>();
 	private nextId = 1;
 
 	/**
@@ -200,16 +214,22 @@ export class LinkRegistry {
 	 * Another process on the same token while the current one still answers is refused instead, with the host that
 	 * holds the link; otherwise the two would take turns replacing each other and neither would stay reachable.
 	 */
-	attach(runnerId: string, socket: RunnerSocket, info: { capabilities: RunnerCapabilities; version: string; instance?: string; protocol?: number }): { ok: true } | { ok: false; heldBy: string } {
+	attach(runnerId: string, socket: RunnerSocket, info: { capabilities: RunnerCapabilities; version: string; instance?: string; protocol?: number; previousExit?: LinkPreviousExit | null }): { ok: true } | { ok: false; heldBy: string } {
 		const previous = this.connections.get(runnerId);
 		if (previous && previous.socket !== socket && previous.instance && info.instance && previous.instance !== info.instance && Date.now() - previous.lastFrameAt < ANSWERING_MS) {
 			return { ok: false, heldBy: previous.capabilities.hostname };
 		}
+		// A new process: whatever else the old link's end looked like, the runner started again.
+		const before = this.instances.get(runnerId);
+		if (info.previousExit) this.losses.set(runnerId, { cause: info.previousExit.oomKilled ? "restarted_oom" : "restarted", at: Date.now() });
+		else if (before && info.instance && before !== info.instance) this.losses.set(runnerId, { cause: "restarted", at: Date.now() });
+		if (info.instance) this.instances.set(runnerId, info.instance);
+		const { previousExit: _previousExit, ...kept } = info;
 		if (previous && previous.socket !== socket) {
 			this.failRunner(runnerId, "superseded");
 			previous.socket.close(4009, "superseded by a newer connection");
 		}
-		this.connections.set(runnerId, { runnerId, socket, ...info, protocol: info.protocol ?? 2, connectedAt: Date.now(), lastFrameAt: Date.now(), rttMs: null, host: null, hostReadings: [], boxReadings: [], machineLoad: NORMAL_LOAD, limitsLoad: new Map() });
+		this.connections.set(runnerId, { runnerId, socket, ...kept, protocol: info.protocol ?? 2, connectedAt: Date.now(), lastFrameAt: Date.now(), rttMs: null, host: null, hostReadings: [], boxReadings: [], machineLoad: NORMAL_LOAD, limitsLoad: new Map() });
 		if (!previous) for (const l of this.statusListeners) void l(runnerId, true);
 		return { ok: true };
 	}
@@ -230,6 +250,12 @@ export class LinkRegistry {
 		// Every pong carries the runner's latest snapshot, which changes every 30 s: only a new one is a new reading.
 		if (boxes && JSON.stringify(boxes) !== JSON.stringify(conn.boxReadings.at(-1))) conn.boxReadings = [...conn.boxReadings, boxes].slice(-BOX_READINGS);
 		if (host || boxes) this.settle(conn);
+	}
+
+	/** Why the runner's link last went away, when that happened since `since` (and not too long ago). */
+	lossCause(runnerId: string, since = 0): LinkLoss | null {
+		const loss = this.losses.get(runnerId);
+		return loss && loss.at >= since && Date.now() - loss.at <= LOSS_KEPT_MS ? loss.cause : null;
 	}
 
 	/** The machine as its kept readings say: CPU averaged, everything else as last read. */
@@ -291,14 +317,15 @@ export class LinkRegistry {
 	 * closed with a code the runner reconnects on, so it is shown offline now
 	 * rather than when the silence check gets to it.
 	 */
-	drop(runnerId: string, reason: string): void {
-		this.connections.get(runnerId)?.socket.close(4000, reason);
+	drop(runnerId: string, reason: string, code: number = LinkCloseCode.helloTimeout): void {
+		this.connections.get(runnerId)?.socket.close(code, reason);
 	}
 
-	/** Called when a runner's socket closes. Ignored if a newer socket already took over. */
-	detach(runnerId: string, socket: RunnerSocket): void {
+	/** Called when a runner's socket closes, with its close code. Ignored if a newer socket already took over. */
+	detach(runnerId: string, socket: RunnerSocket, closeCode?: number): void {
 		if (this.connections.get(runnerId)?.socket !== socket) return;
 		this.connections.delete(runnerId);
+		this.losses.set(runnerId, { cause: closeCode === LinkCloseCode.silent ? "silent" : closeCode === LinkCloseCode.notAnswering ? "not_answering" : "closed", at: Date.now() });
 		this.failRunner(runnerId, "runner_offline");
 		for (const l of this.statusListeners) void l(runnerId, false);
 	}

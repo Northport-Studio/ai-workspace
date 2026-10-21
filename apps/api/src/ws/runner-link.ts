@@ -33,6 +33,8 @@ interface LinkData {
 	ip: string | null;
 	/** Connected with the runner's setup token (its hash): once greeted, it is handed the runner token in exchange. */
 	setupHash: string | null;
+	/** The worst event-loop lag the runner reported in its last pong (0.37.2 and up). */
+	loopLagMs: number | null;
 }
 
 /**
@@ -49,7 +51,7 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 	const startPings = (ws: ServerWebSocket<WsData>, data: LinkData) => {
 		if (data.pingTimer) return;
 		data.pingTimer = setInterval(() => {
-			if (Date.now() - data.lastFrameAt > SILENCE_MS) return ws.close(LinkCloseCode.helloTimeout, "silent");
+			if (Date.now() - data.lastFrameAt > SILENCE_MS) return ws.close(LinkCloseCode.silent, "silent");
 			data.socket!.send({ type: "ping", t: Date.now() });
 		}, PING_EVERY_MS);
 	};
@@ -63,7 +65,8 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 		// Everything the welcome says is read first, so it follows the attach with no wait in between.
 		const [listed] = await deps.db.select({ name: runner.name, scope: runner.scope, org: org.name }).from(runner).leftJoin(org, eq(org.id, runner.orgId)).where(eq(runner.id, data.runnerId));
 		const directKeys = await deps.direct.publicKeys();
-		const attached = deps.links.attach(data.runnerId, data.socket!, { capabilities: message.capabilities, version: message.version, instance: message.instance, protocol: message.protocol });
+		const attached = deps.links.attach(data.runnerId, data.socket!, { capabilities: message.capabilities, version: message.version, instance: message.instance, protocol: message.protocol, previousExit: message.previousExit ?? null });
+		if (message.previousExit) console.warn(JSON.stringify({ tag: "runner_previous_exit", runnerId: data.runnerId, version: message.version, ...message.previousExit }));
 		if (!attached.ok) {
 			// Not greeted: closing it must not detach the connection that holds the link.
 			return ws.close(LinkCloseCode.duplicate, `another runner with this token is connected (${attached.heldBy})`.slice(0, 120));
@@ -92,7 +95,7 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 			// An unknown token is still upgraded and then closed with 4003: a plain HTTP 401 would look
 			// like a network problem to the runner, and it would retry forever.
 			const ip = deps.env.TRUST_PROXY ? (forwardedClient(req.headers.get("x-forwarded-for"), deps.env.TRUST_PROXY_HOPS) ?? null) : null;
-			return { runnerId: row?.id ?? "", socket: null, greeted: false, lastFrameAt: Date.now(), helloTimer: null, pingTimer: null, hello: null, nonce: null, heldFor: null, ip, setupHash: row && row.setupTokenHash === hash ? hash : null };
+			return { runnerId: row?.id ?? "", socket: null, greeted: false, lastFrameAt: Date.now(), helloTimer: null, pingTimer: null, hello: null, nonce: null, heldFor: null, ip, loopLagMs: null, setupHash: row && row.setupTokenHash === hash ? hash : null };
 		},
 
 		open(ws, data) {
@@ -169,15 +172,20 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 			}
 
 			if (message.type === "ping") return data.socket!.send({ type: "pong", t: message.t });
-			if (message.type === "pong") return deps.links.heard(data.runnerId, data.socket!, Math.max(0, Date.now() - message.t), message.host, message.boxes);
+			if (message.type === "pong") {
+				if (message.loopLagMs !== undefined) data.loopLagMs = message.loopLagMs;
+				return deps.links.heard(data.runnerId, data.socket!, Math.max(0, Date.now() - message.t), message.host, message.boxes);
+			}
 			await deps.links.receive(data.runnerId, message);
 		},
 
-		async close(_ws, data) {
+		async close(_ws, data, code, reason) {
 			stop(data);
 			if (data.heldFor) deps.devices.release(data.runnerId, data.heldFor);
 			if (data.socket && data.greeted) {
-				deps.links.detach(data.runnerId, data.socket);
+				// Why it went: the close code says who ended it (4005 silent, 4006 not answering, 1006 the connection broke).
+				console.warn(JSON.stringify({ tag: "runner_link_closed", runnerId: data.runnerId, code, reason: reason || null, silentForMs: Date.now() - data.lastFrameAt, loopLagMs: data.loopLagMs }));
+				deps.links.detach(data.runnerId, data.socket, code);
 				await deps.db.update(runner).set({ lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId)).catch(() => {});
 			}
 		},

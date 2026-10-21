@@ -28,7 +28,22 @@ export const LinkCloseCode = {
 	deviceRejected: 4013,
 	/** The device proof did not verify. */
 	deviceProofInvalid: 4014,
+	/** The API heard nothing from the runner for its silence limit (35 s). Before runner 0.37.2 this was `helloTimeout`. */
+	silent: 4005,
+	/** A call the runner should have answered quickly timed out while the link was silent too (`doc.apply`). */
+	notAnswering: 4006,
 } as const;
+
+/**
+ * How the runner's previous process ended, said in `hello` since 0.37.2: null when it stopped cleanly or there was
+ * none. `oomKilled` and `restartCount` come from the runner's own container (`docker inspect`), when it runs in one.
+ */
+export const LinkPreviousExit = z.object({
+	startedAt: z.string().max(40),
+	oomKilled: z.boolean().nullable(),
+	restartCount: z.number().int().min(0).nullable(),
+});
+export type LinkPreviousExit = z.infer<typeof LinkPreviousExit>;
 
 /**
  * The machine a runner runs on. `publicKey` is the runner's device key
@@ -100,6 +115,8 @@ export const LinkHello = z.object({
 	 * verifies against the pinned device key.
 	 */
 	encryptionKey: z.object({ publicKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/), signature: z.string().min(40).max(200) }).optional(),
+	/** The previous runner process died without stopping (0.37.2): see `LinkPreviousExit`. */
+	previousExit: LinkPreviousExit.nullable().optional(),
 });
 
 /** API → runner after a protocol-2 hello: sign this nonce with the device key. */
@@ -230,6 +247,8 @@ export const LinkPong = z.object({
 	host: HostStats.optional(),
 	/** The running boxes' numbers, by workspace id. Absent on the process driver and before runner 0.13.1. */
 	boxes: z.record(z.string(), z.array(BoxStats)).optional(),
+	/** The worst event-loop lag of the last minute, in ms (0.37.2): how long the runner could not answer anything. */
+	loopLagMs: z.number().int().min(0).optional(),
 });
 
 export const LinkMessage = z.discriminatedUnion("type", [

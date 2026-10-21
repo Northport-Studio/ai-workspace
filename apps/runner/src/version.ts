@@ -1,1 +1,1 @@
-export const RUNNER_VERSION = "0.37.1";
+export const RUNNER_VERSION = "0.37.2";

@@ -13,6 +13,7 @@ import { commandChain, detailLine, failureCause, headerLine, type SetupStep, nex
 import { hostCwd, hostExec, resolveProgram, spawnError, unrunnableOnPath } from "./exec.ts";
 import { encryptionKeyFingerprint } from "./vault/keys.ts";
 import { acquireInstanceLock, clearRuntimeStatus, heartbeatInstanceLock, heldByOtherRunner, readRuntimeStatus, otherInstance, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
+import { readPreviousExit } from "./previous-exit.ts";
 import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
 import { hosterAlias } from "./cli/hoster.ts";
@@ -728,11 +729,14 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 	// What runners in other containers read as "alive" (see `LOCK_FRESH_MS`).
 	// The token as it is now: a rotation over the link changes `config.token`, and the lock follows.
 	setInterval(() => heartbeatInstanceLock(config.dataDir, config.token), 10_000).unref();
+	// Read before this process writes its own status: a status left behind means the previous one died.
+	const previousExit = await readPreviousExit(config.dataDir, hostExec);
 	const runtime: RuntimeStatus = { pid: process.pid, startedAt: new Date().toISOString(), version: RUNNER_VERSION, service: by, apiUrl: config.apiUrl, connected: false, runnerId: null, changedAt: new Date().toISOString() };
 	writeRuntimeStatus(config.dataDir, runtime);
 	// The first start under the per-org layout moves the single-org state to `orgs/default` (backup kept).
 	await adoptOrgLayout(config, hostExec);
 	const runner = new Runner(config);
+	runner.previousExit = previousExit;
 	log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, mode: config.mode, posixMode: config.posixMode, dataDir: config.dataDir });
 	if (config.mode === "direct") log.warn("not_containerized", { note: "direct mode: workspaces run as processes on this machine" });
 	else if (config.driver === "docker") {

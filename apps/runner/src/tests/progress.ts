@@ -64,7 +64,7 @@ export class RunProgress {
 		this.#lastReportAt = at.toISOString();
 	}
 
-	run(end?: { exitCode: number | null; signal?: string | null; timedOut?: boolean; endedAt?: string; state?: Exclude<TestRunState, "running"> }): TestRun {
+	run(end?: { exitCode: number | null; signal?: string | null; timedOut?: boolean; endedAt?: string; state?: Exclude<TestRunState, "running">; lost?: boolean }): TestRun {
 		const out = this.#out.snapshot();
 		const counted = this.#file.seen ? this.#file.snapshot() : out;
 		const source = this.#file.seen ? "file" : out.tool ? "output" : "activity";
@@ -80,7 +80,7 @@ export class RunProgress {
 			totalKind: counted.total === null ? null : "exact",
 			current: end ? null : counted.current,
 			failures: counted.failures.map((f) => ({ file: f.file.slice(0, 400), name: f.name.slice(0, 400) })),
-			lastLine: out.lastLine,
+			lastLine: end?.lost ? LOST_LINE : out.lastLine,
 			lastReportAt: this.#lastReportAt,
 			state: end ? (end.state ?? endState(end, counted.failed)) : "running",
 			endedAt: end ? (end.endedAt ?? new Date().toISOString()) : null,
@@ -93,6 +93,12 @@ interface Followed {
 	progress: RunProgress;
 	outOffset: number;
 	fileOffset: number;
+	/** When the run started (`meta.json`): the heartbeat counts from it until `alive` can be read. */
+	startedAt: number;
+	/** When a look first found the heartbeat stale; null while it is fresh. */
+	staleSince: number | null;
+	/** How it ended, once known: the rest of its log is read over the next looks before it is reported. */
+	end: RunEnd | null;
 	/** What was reported last, to report only changes. */
 	sent: string;
 }
@@ -106,6 +112,11 @@ interface WatchedBox {
 	unreadable: Map<string, number>;
 }
 
+type RunEnd = { exitCode: number | null; signal: string | null; timedOut: boolean; endedAt?: string; state?: Exclude<TestRunState, "running">; lost?: boolean };
+
+/** What a run reads as when its `yard run` stopped reporting without saying how it ended. */
+const LOST_LINE = "Yard lost track of this run: it stopped reporting without saying how it ended.";
+
 const text = (v: unknown, max: number): string | null => (typeof v === "string" && v.length > 0 ? v.slice(0, max) : null);
 
 export class TestRunTracker {
@@ -114,6 +125,12 @@ export class TestRunTracker {
 	constructor(
 		private readonly report: (report: TestRunReport) => void,
 		private readonly pollMs = POLL_MS,
+		private readonly options: {
+			/** The longest the runner's own event loop stalled within the last `ms` (`LoopLag.worstWithin`). */
+			stalledMs?: (ms: number) => number;
+			/** Tests: how long a heartbeat may be silent (`DEAD_AFTER_MS`). */
+			deadAfterMs?: number;
+		} = {},
 	) {}
 
 	/** Follows the box's runs until every holder has let go and no run in it is still going. */
@@ -199,6 +216,9 @@ export class TestRunTracker {
 			}),
 			outOffset: 0,
 			fileOffset: 0,
+			startedAt: Date.parse(startedAt),
+			staleSince: null,
+			end: null,
 			sent: "",
 		};
 		box.runs.set(name, followed);
@@ -209,34 +229,23 @@ export class TestRunTracker {
 		const { spec } = box;
 		const dir = `${RUNS_DIR}/${name}`;
 		// The end is looked for first: what the log holds by then is all of it, and is read below.
-		let end: { exitCode: number | null; signal: string | null; timedOut: boolean; endedAt?: string } | null = null;
-		const raw = safeRead(spec.runDir, `${dir}/end.json`, 4096);
-		if (raw) {
-			try {
-				const e = JSON.parse(raw.toString("utf8")) as Record<string, unknown>;
-				const endedAt = text(e.endedAt, 40);
-				end = { exitCode: typeof e.exitCode === "number" && Number.isInteger(e.exitCode) ? e.exitCode : null, signal: text(e.signal, 20), timedOut: e.timedOut === true, ...(endedAt && !Number.isNaN(Date.parse(endedAt)) ? { endedAt: new Date(Date.parse(endedAt)).toISOString() } : {}) };
-			} catch {
-				end = { exitCode: null, signal: "SIGKILL", timedOut: false };
-			}
-		} else {
-			const alive = Number(safeRead(spec.runDir, `${dir}/alive`, 32)?.toString("utf8") ?? NaN);
-			// `yard run` itself was killed: nothing says how, so the run reads as stopped.
-			if (!(Date.now() - alive < DEAD_AFTER_MS)) end = { exitCode: null, signal: "SIGTERM", timedOut: false };
-		}
-		for (;;) {
-			const out = safeReadFrom(spec.runDir, `${dir}/output.log`, followed.outOffset, READ_BYTES);
-			if (!out || out.data.length === 0) break;
+		followed.end ??= this.ended(spec, dir, followed);
+		const end = followed.end;
+		// A slice per look, also once it ended: a 64 MB log read in one go would hold the runner's event loop (and its
+		// pongs) for that long. The end is reported once the log is read to its end.
+		let rest = false;
+		const out = safeReadFrom(spec.runDir, `${dir}/output.log`, followed.outOffset, READ_BYTES);
+		if (out && out.data.length > 0) {
 			followed.outOffset = out.offset;
 			followed.progress.output(out.data);
-			// While it runs the rest waits for the next look; at the end all of it is read.
-			if (!end || out.offset >= out.size) break;
+			rest = out.offset < out.size;
 		}
 		const file = safeReadFrom(spec.runDir, `${dir}/progress.jsonl`, followed.fileOffset, READ_BYTES);
 		if (file?.data.length) {
 			followed.fileOffset = file.offset;
 			followed.progress.file(file.data);
 		}
+		if (end && rest) return;
 		const run = followed.progress.run(end ?? undefined);
 		const now = JSON.stringify(run);
 		if (now !== followed.sent) {
@@ -247,6 +256,39 @@ export class TestRunTracker {
 			box.runs.delete(name);
 			this.remove(box, name);
 		}
+	}
+
+	/**
+	 * How a run ended, or null while it runs. `end.json` says it; without one, a run whose heartbeat (`alive`, every
+	 * 5 s) went stale is over only when two looks at least `DEAD_AFTER_MS` apart both find it stale, and then longer
+	 * still when the runner itself stalled meanwhile (its own lag is no sign of the run's). An `alive` that cannot be
+	 * read (empty, half written, gone) says nothing: the heartbeat then counts from the run's start.
+	 */
+	private ended(spec: BoxSpec, dir: string, followed: Followed): RunEnd | null {
+		const raw = safeRead(spec.runDir, `${dir}/end.json`, 4096);
+		if (raw) {
+			try {
+				const e = JSON.parse(raw.toString("utf8")) as Record<string, unknown>;
+				const endedAt = text(e.endedAt, 40);
+				return { exitCode: typeof e.exitCode === "number" && Number.isInteger(e.exitCode) ? e.exitCode : null, signal: text(e.signal, 20), timedOut: e.timedOut === true, ...(endedAt && !Number.isNaN(Date.parse(endedAt)) ? { endedAt: new Date(Date.parse(endedAt)).toISOString() } : {}) };
+			} catch {
+				return { exitCode: null, signal: "SIGKILL", timedOut: false };
+			}
+		}
+		const now = Date.now();
+		const beat = Number(safeRead(spec.runDir, `${dir}/alive`, 32)?.toString("utf8").trim() || Number.NaN);
+		const last = Number.isFinite(beat) && beat > 0 ? Math.max(beat, followed.startedAt) : followed.startedAt;
+		const deadAfter = this.options.deadAfterMs ?? DEAD_AFTER_MS;
+		if (now - last < deadAfter) {
+			followed.staleSince = null;
+			return null;
+		}
+		followed.staleSince ??= now;
+		const wait = deadAfter + (this.options.stalledMs?.(deadAfter * 3) ?? 0);
+		if (now - followed.staleSince < wait) return null;
+		// `yard run` itself is gone without a word: nothing says how its command ended, so it reads as lost, not stopped by a signal.
+		log.warn("test_run_lost", { boxId: spec.id, run: dir, staleForMs: now - last });
+		return { exitCode: null, signal: null, timedOut: false, state: "stopped", lost: true };
 	}
 
 	/** A run that is over leaves nothing behind: its output was the command's own, which the agent has. */
