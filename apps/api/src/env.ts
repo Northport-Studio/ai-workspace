@@ -123,8 +123,25 @@ const EnvSchema = z.object({
 
 export type Env = z.infer<typeof EnvSchema>;
 
+/**
+ * Hosted by Yard as a workspace's or project's `api` app, next to a `web` app: what is unset is taken from what Yard
+ * injects (docs/hosting.md, "Web calls api"). The web's dev server forwards `/api` here, so the browser's origin is the
+ * web's and the API's public address is `<web>/api`. Anything set explicitly wins.
+ */
+export function hostedDefaults(source: Record<string, string | undefined>): Record<string, string | undefined> {
+	const web = source.YARD_APP_WEB_URL?.trim().replace(/\/+$/, "");
+	if (!web) return source;
+	const unset = (name: string) => !source[name]?.trim();
+	return {
+		...source,
+		...(unset("PUBLIC_WEB_URL") ? { PUBLIC_WEB_URL: web } : {}),
+		...(unset("WEB_ORIGINS") ? { WEB_ORIGINS: web } : {}),
+		...(unset("PUBLIC_API_URL") ? { PUBLIC_API_URL: `${web}/api` } : {}),
+	};
+}
+
 export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
-	const env = EnvSchema.parse(source);
+	const env = EnvSchema.parse(hostedDefaults(source));
 	if (env.NODE_ENV === "production") {
 		if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required in production");
 		if (env.YARD_ENABLE_FAKE_AGENT || env.YARD_TEST_ENDPOINTS) {
