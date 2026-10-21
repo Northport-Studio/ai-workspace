@@ -415,7 +415,7 @@
 			{#if controller}
 				{#key controller.chat}
 					<div class="flex min-h-0 flex-1 flex-col">
-						<ChatFeed chat={controller.chat} {me} intro="" docs {filed} onanswer={() => controller?.chat.openQuestions && void controller.chat.answer(controller.chat.openQuestions.questions)} fileSrc={srcOf} runnerOnline={session.runnerOnline}>
+						<ChatFeed chat={controller.chat} {me} intro={room.intro} docs {filed} onanswer={() => controller?.chat.openQuestions && void controller.chat.answer(controller.chat.openQuestions.questions)} fileSrc={srcOf} runnerOnline={session.runnerOnline}>
 							{#snippet actions(message)}<NextStepCards {message} canAct={session.canEdit} />{/snippet}
 						</ChatFeed>
 					</div>
