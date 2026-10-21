@@ -31,8 +31,10 @@
 	import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
 	import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
+	import { NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
+	import { ConfirmDialog } from "@yard/shared/ui";
 	import CloseProjectsDialog from "./CloseProjectsDialog.svelte";
-	import ProjectSelectionBar from "./ProjectSelectionBar.svelte";
+	import RowSelectionBar from "./RowSelectionBar.svelte";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 	import type { NavItemId, NavTree } from "./nav-tree.svelte.ts";
 	import { projectGroup, type ProjectGroup } from "./project-groups.ts";
@@ -287,7 +289,7 @@
 	const goalIds = $derived(new Set(goalRows.map((row) => row.id)));
 	/** Each goal's goal.md: listed under Goals as the goal itself, not again under Docs. */
 	const goalDocs = $derived(goalDocIds(session.goals?.items));
-	const kinds = $derived.by<NavKindSection[]>(() => {
+	const listed = $derived.by<NavKindSection[]>(() => {
 		const { docs, prototypes, projects, canvases } = sections;
 		/** "+" starts the composer in the mode of the kind. */
 		const start = (mode: WorkMode) => () => {
@@ -307,6 +309,8 @@
 			{ id: "canvases", label: "Canvases", href: `${base}/canvases`, current: place === "canvases", items: canvases, folded: fold("canvases"), addLabel: "New canvas", onadd: canEdit && sheets ? newCanvas : undefined },
 		]).filter((section) => !tree.isHidden(section.id));
 	});
+	/** The sections with the rows selected in them marked, and the selection bar under the one they are in. */
+	const kinds = $derived(listed.map((section) => (section.id !== "projects" && section.id === rowsSection && rowsPicked.length ? { ...section, items: section.items.map((item) => (rows.has(item.id) ? { ...item, selected: true } : item)), footer: rowsBar } : section)));
 	/** "+" on Canvases: a new canvas, opened at once. */
 	async function newCanvas() {
 		if (!sheets) return;
@@ -360,8 +364,32 @@
 		else selection.toggle(item.id, projectIds, open);
 	}
 
+	// The rows of any other section (goals, docs, prototypes, canvases, pinned, repositories) are selected the same way,
+	// in one section at a time: selecting in another section, or among the projects, starts afresh.
+	const rows = new ProjectSelection();
+	let rowsSection = $state<BulkSection | null>(null);
+	/** The rows of the section the selection is in, in the order on screen. */
+	const rowsOrder = $derived(listed.find((section) => section.id === rowsSection)?.items ?? []);
+	const rowsPicked = $derived(rows.ordered(rowsOrder.map((item) => item.id)).map((id) => rowsOrder.find((item) => item.id === id)!));
+	$effect(() => rows.prune(rowsOrder.map((item) => item.id)));
+
+	function selectRow(item: NavDoc, event: MouseEvent, section: NavKindSection["id"] | null) {
+		if (!section || section === "projects") {
+			rows.clear();
+			return selectProject(item, event);
+		}
+		selection.clear();
+		if (rowsSection !== section) rows.clear();
+		rowsSection = section;
+		const order = rowsOrder.map((row) => row.id);
+		const open = rowsOrder.find((row) => row.current)?.id ?? null;
+		if (event.shiftKey && !(event.metaKey || event.ctrlKey)) rows.range(order, item.id, open);
+		else rows.toggle(item.id, order, open);
+	}
+
 	/** What a row's ⋯ menu and a drag do with it. */
 	const items = $derived(new NavItemActions(session, base, navigate));
+	const rowsBulk = $derived(new NavBulk(session, items, () => rows.clear()));
 	// The row is named by its own title in the toasts, not by the dragged item's label.
 	registerNavDropTargets((kind, targetId, item) => items.attach(items.targetRef(kind as AttachTarget, targetId), refFieldsOfItem(item) as WorkRef));
 
@@ -425,8 +453,8 @@
 	onfoot={footRow}
 	{runner}
 	{itemMenu}
-	selectable={["project"]}
-	onitemselect={selectProject}
+	selectable={["project", "pinned", "goals", "docs", "prototypes", "repos", "canvases"]}
+	onitemselect={selectRow}
 	onitemrename={(item, title) => items.rename(item, title)}
 	onitemdrag={(item, event) => (goalIds.has(item.id) ? event.preventDefault() : items.drag(item, event))}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
@@ -449,8 +477,23 @@
 />
 
 {#snippet selectionBar()}
-	<ProjectSelectionBar class="mx-1 mt-1" count={picked.length} actions={canEdit ? bulkActions(picked) : []} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} />
+	<RowSelectionBar label="Selected projects" class="mx-1 mt-1" count={picked.length} actions={canEdit ? bulkActions(picked) : []} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} />
 {/snippet}
+
+{#snippet rowsBar()}
+	<RowSelectionBar label={`Selected ${rowsSection === "repos" ? "repositories" : (rowsSection ?? "items")}`} class="mx-1 mt-1" count={rowsPicked.length} actions={rowsSection ? rowsBulk.actions(rowsSection, rowsPicked) : []} running={rowsBulk.running} onaction={(id) => rowsSection && rowsBulk.ask(id, rowsSection, rowsPicked)} onclear={() => rows.clear()} />
+{/snippet}
+
+{#if rowsBulk.confirming}
+	{@const ask = rowsBulk.confirming}
+	<ConfirmDialog title={ask.title} body={ask.body} confirmLabel={ask.confirmLabel} tone="danger" busy={rowsBulk.running !== null} onconfirm={() => void rowsBulk.confirm()} oncancel={() => (rowsBulk.confirming = null)}>
+		{#if ask.rows.length > 1}
+			<ul class="m-0 mt-[6px] flex max-h-[160px] list-none flex-col gap-[4px] overflow-y-auto rounded-panel bg-bg p-[8px]" data-bulk-confirm-list>
+				{#each ask.rows as row (row.id)}<li class="min-w-0 truncate text-small text-fg">{row.title}</li>{/each}
+			</ul>
+		{/if}
+	</ConfirmDialog>
+{/if}
 
 {#if bulk.queueing}
 	<QueueMergeDialog

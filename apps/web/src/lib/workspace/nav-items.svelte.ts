@@ -182,6 +182,17 @@ export class NavItemActions {
 		return screen;
 	}
 
+	/** The docs of `home` ready to change: those on screen, else `href` (a row's own page among them) opened first. Null if they never sync. */
+	async editable(home: string | null, href: string): Promise<LibraryScreen | null> {
+		const ready = () => {
+			const screen = this.#loaded(home);
+			return screen && !screen.library.readOnly ? screen : null;
+		};
+		if (ready()) return ready();
+		await this.navigate(href);
+		return when(ready);
+	}
+
 	/** The doc page of `home`, with these search params. */
 	#libraryHref(home: string | null, params: Record<string, string> = {}): string {
 		const url = new URL(this.base, "http://x");

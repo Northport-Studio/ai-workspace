@@ -8,14 +8,13 @@ import { doneBar } from "#lib/container/done-bar.ts";
 import { statusCriteria, type ContainerDto } from "#lib/state/containers.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { ProjectSelection } from "./project-selection.svelte.ts";
+import type { SelectionAction } from "./RowSelectionBar.svelte";
 
 export type BulkActionId = "queue" | "push" | "prs" | "start" | "stop" | "close";
 
-/** One button of the selection bar: what it does, and how many of the selection it would act on. */
-export interface BulkAction {
+/** One button of the selection bar (`RowSelectionBar`). */
+export interface BulkAction extends SelectionAction {
 	id: BulkActionId;
-	label: string;
-	count: number;
 }
 
 /** Done projects not in the queue yet (a failed one is retried). */
@@ -50,12 +49,12 @@ export function bulkActions(picked: ContainerDto[]): BulkAction[] {
 	const all = picked.length;
 	const counted = (count: number, text: string) => (count === all ? text : `${text} (${count})`);
 	const actions: BulkAction[] = [
-		{ id: "queue", label: `Queue ${n("queue")} for merge`, count: n("queue") },
+		{ id: "queue", label: `Queue ${n("queue")} for merge`, count: n("queue"), wide: true },
 		{ id: "push", label: counted(n("push"), "Push"), count: n("push") },
 		{ id: "prs", label: counted(n("prs"), "Open PRs"), count: n("prs") },
 		{ id: "start", label: counted(n("start"), bulkTargets(picked, "start").some((container) => container.status === "draft") ? "Start" : "Resume"), count: n("start") },
 		{ id: "stop", label: counted(n("stop"), "Stop"), count: n("stop") },
-		{ id: "close", label: counted(all, "Close"), count: all },
+		{ id: "close", label: counted(all, "Close"), count: all, danger: true },
 	];
 	return actions.filter((action) => action.count > 0);
 }
@@ -86,7 +85,8 @@ export class ProjectBulk {
 	}
 
 	/** A press on the bar: the confirm for queueing and closing, the action itself for the rest. */
-	ask(id: BulkActionId, picked: ContainerDto[]): void {
+	ask(action: string, picked: ContainerDto[]): void {
+		const id = action as BulkActionId;
 		const targets = bulkTargets(picked, id);
 		if (targets.length === 0) return;
 		if (id === "queue") this.queueing = { items: targets, skipped: picked.length - targets.length };

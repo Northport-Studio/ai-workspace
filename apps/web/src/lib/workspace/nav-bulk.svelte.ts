@@ -1,0 +1,228 @@
+/*
+ * What can be done to several selected rows of a sidebar section other than Work (that one is project-bulk): start
+ * work with them, pin or unpin them, pause, resume or close goals, archive, restore or delete docs, delete prototypes
+ * and canvases. Each action takes only the selected rows it applies to; closing and deleting ask first, the rest run
+ * at once, one row after the other.
+ */
+import { archiveDoc, deleteDoc } from "@yard/shared/canvas";
+import type { NavDoc, NavKindSection } from "@yard/shared/ui";
+import type { GoalDto } from "#lib/state/goals.svelte.ts";
+import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { NavItemActions } from "./nav-items.svelte.ts";
+import type { SelectionAction } from "./RowSelectionBar.svelte";
+
+/** A section whose rows are selected several at once here: every one but Work. */
+export type BulkSection = Exclude<NavKindSection["id"], "projects">;
+export type NavBulkActionId = "work" | "pin" | "unpin" | "pause" | "resume" | "close" | "archive" | "restore" | "delete";
+
+/** What the bar needs to know of the person and the rows to offer an action. */
+export interface BulkFacts {
+	canEdit: boolean;
+	/** The work composer can be opened. */
+	canWork: boolean;
+	goalState: (id: string) => GoalDto["state"] | undefined;
+	pinned: (row: NavDoc) => boolean;
+	pinnable: (row: NavDoc) => boolean;
+}
+
+/** The selected rows an action applies to, in the sidebar's order. */
+export function navBulkTargets(section: BulkSection, rows: NavDoc[], id: NavBulkActionId, facts: BulkFacts): NavDoc[] {
+	const { canEdit } = facts;
+	switch (id) {
+		// A goal is not a chip of the composer.
+		case "work":
+			return facts.canWork && section !== "goals" ? rows : [];
+		case "pin":
+			return section === "pinned" || section === "goals" ? [] : rows.filter((row) => facts.pinnable(row) && !facts.pinned(row));
+		case "unpin":
+			return section === "pinned" ? rows : rows.filter((row) => section !== "goals" && facts.pinned(row));
+		case "pause":
+			return canEdit && section === "goals" ? rows.filter((row) => ["running", "waiting", "error"].includes(facts.goalState(row.id) ?? "")) : [];
+		case "resume":
+			return canEdit && section === "goals" ? rows.filter((row) => facts.goalState(row.id) === "paused") : [];
+		case "close":
+			return canEdit && section === "goals" ? rows : [];
+		case "archive":
+			return canEdit && section === "docs" ? rows.filter((row) => !row.archived) : [];
+		case "restore":
+			return canEdit && section === "docs" ? rows.filter((row) => row.archived) : [];
+		case "delete":
+			return canEdit && (section === "docs" || section === "prototypes" || section === "canvases") ? rows : [];
+	}
+}
+
+/** The bar's buttons for this selection: every action that applies to at least one selected row. */
+export function navBulkActions(section: BulkSection, rows: NavDoc[], facts: BulkFacts): SelectionAction[] {
+	const n = (id: NavBulkActionId) => navBulkTargets(section, rows, id, facts).length;
+	const counted = (id: NavBulkActionId, text: string) => (n(id) === rows.length ? text : `${text} (${n(id)})`);
+	const actions: SelectionAction[] = [
+		{ id: "work", label: "Start work with them", count: n("work"), wide: true },
+		{ id: "pause", label: counted("pause", "Pause"), count: n("pause") },
+		{ id: "resume", label: counted("resume", "Resume"), count: n("resume") },
+		{ id: "pin", label: counted("pin", "Pin"), count: n("pin") },
+		{ id: "unpin", label: counted("unpin", "Unpin"), count: n("unpin") },
+		{ id: "archive", label: counted("archive", "Archive"), count: n("archive") },
+		{ id: "restore", label: counted("restore", "Restore"), count: n("restore") },
+		{ id: "close", label: counted("close", "Close"), count: n("close"), danger: true },
+		{ id: "delete", label: counted("delete", "Delete"), count: n("delete"), danger: true },
+	];
+	return actions.filter((action) => action.count > 0);
+}
+
+const NOUN: Record<BulkSection, [string, string]> = {
+	pinned: ["item", "items"],
+	goals: ["goal", "goals"],
+	docs: ["doc", "docs"],
+	prototypes: ["prototype", "prototypes"],
+	repos: ["repository", "repositories"],
+	canvases: ["canvas", "canvases"],
+	research: ["investigation", "investigations"],
+};
+const counting = (section: BulkSection, count: number) => `${count} ${NOUN[section][count === 1 ? 0 : 1]}`;
+
+/** The confirm a close or a delete waits on. */
+export interface BulkConfirm {
+	id: "close" | "delete";
+	section: BulkSection;
+	rows: NavDoc[];
+	title: string;
+	body: string;
+	confirmLabel: string;
+}
+
+/** The bulk actions of the sidebar's other sections: the confirm they wait on, and running them. */
+export class NavBulk {
+	confirming = $state.raw<BulkConfirm | null>(null);
+	/** The action going through the selected rows now. */
+	running = $state<NavBulkActionId | null>(null);
+
+	#session: WorkspaceSession;
+	#items: NavItemActions;
+	#clear: () => void;
+
+	constructor(session: WorkspaceSession, items: NavItemActions, clear: () => void) {
+		this.#session = session;
+		this.#items = items;
+		this.#clear = clear;
+	}
+
+	facts(): BulkFacts {
+		const session = this.#session;
+		return {
+			canEdit: session.canEdit,
+			canWork: session.canEdit && !!session.work,
+			goalState: (id) => session.goals?.byId(id)?.state,
+			pinned: (row) => !!row.pinned,
+			pinnable: (row) => session.pins.canPin(this.#items.ref(row)),
+		};
+	}
+
+	actions(section: BulkSection, rows: NavDoc[]): SelectionAction[] {
+		return navBulkActions(section, rows, this.facts());
+	}
+
+	/** A press on the bar: the confirm for closing and deleting, the action itself for the rest. */
+	ask(action: string, section: BulkSection, rows: NavDoc[]): void {
+		const id = action as NavBulkActionId;
+		const targets = navBulkTargets(section, rows, id, this.facts());
+		if (!targets.length) return;
+		if (id === "close" || id === "delete") {
+			const one = targets.length === 1;
+			const what = one ? `“${targets[0]!.title}”` : counting(section, targets.length);
+			const body =
+				id === "close"
+					? `${one ? "It is" : "They are"} paused and leave${one ? "s" : ""} the sidebar. ${one ? "Its" : "Their"} projects and goal.md stay.`
+					: section === "canvases"
+						? `${one ? "It is" : "They are"} deleted for everyone, with every block on ${one ? "it" : "them"}.`
+						: `${one ? "It is" : "They are"} deleted for everyone.`;
+			this.confirming = { id, section, rows: targets, title: `${id === "close" ? "Close" : "Delete"} ${what}?`, body, confirmLabel: `${id === "close" ? "Close" : "Delete"} ${one ? NOUN[section][0] : counting(section, targets.length)}` };
+			return;
+		}
+		void this.#run(id, section, targets);
+	}
+
+	async confirm(): Promise<void> {
+		const ask = this.confirming;
+		if (!ask) return;
+		await this.#run(ask.id, ask.section, ask.rows);
+		this.confirming = null;
+	}
+
+	async #run(id: NavBulkActionId, section: BulkSection, targets: NavDoc[]): Promise<void> {
+		if (this.running) return;
+		const session = this.#session;
+		this.running = id;
+		let done = 0;
+		const failed: string[] = [];
+		const each = async (act: (row: NavDoc) => Promise<unknown> | unknown) => {
+			for (const row of targets) {
+				try {
+					await act(row);
+					done++;
+				} catch (error) {
+					failed.push(`"${row.title}": ${error instanceof Error ? error.message : "it did not go through"}`);
+				}
+			}
+		};
+		try {
+			if (id === "work") {
+				session.work?.open(targets.map((row) => this.#items.ref(row)));
+				done = targets.length;
+			} else if (id === "pin") await each((row) => session.pins.pin(this.#items.ref(row)));
+			else if (id === "unpin") await each((row) => this.#unpin(row));
+			else if (id === "pause" || id === "resume" || id === "close") {
+				const goals = session.goals;
+				if (goals) await each((row) => (id === "pause" ? goals.pause(row.id) : id === "resume" ? goals.resume(row.id) : goals.close(row.id)));
+			} else if (id === "delete" && section === "canvases") await each((row) => session.sheets?.remove(row.id));
+			else done = await this.#library(id, section, targets);
+		} finally {
+			this.running = null;
+		}
+		if (done) this.#clear();
+		const verb = { work: "Started work with", pin: "Pinned", unpin: "Unpinned", pause: "Paused", resume: "Resumed", close: "Closed", archive: "Archived", restore: "Restored", delete: "Deleted" }[id];
+		// The composer opening is answer enough.
+		if (id === "work") return;
+		if (!done && !failed.length) return session.toast(`The ${NOUN[section][1]} could not be changed`, "error");
+		const text = done ? `${verb} ${counting(section, done)}` : "";
+		if (!failed.length) return session.toast(text);
+		session.toast(`${text ? `${text}. ` : ""}${failed.length} failed, ${failed[0]}`, "error");
+	}
+
+	/** A pin of the person's own, or a block pinned in a document (the agent's context pins). */
+	#unpin(row: NavDoc): void {
+		const session = this.#session;
+		const ref = this.#items.ref(row);
+		if (session.pins.isPinned(ref)) return session.pins.unpin(ref);
+		if (ref.kind === "block" && session.pinnedIndex.unpin(ref.id)) return;
+		throw new Error("it is pinned on a canvas");
+	}
+
+	/** Archives, restores or deletes docs and prototypes, in one change per document that keeps them: how many it did. */
+	async #library(id: NavBulkActionId, section: BulkSection, targets: NavDoc[]): Promise<number> {
+		const homes = new Map<string | null, NavDoc[]>();
+		for (const row of targets) homes.set(row.sheetId ?? null, [...(homes.get(row.sheetId ?? null) ?? []), row]);
+		let done = 0;
+		for (const [home, rows] of homes) {
+			const screen = await this.#items.editable(home, rows[0]!.href);
+			if (!screen) continue;
+			const { library } = screen;
+			const ids = rows.map((row) => row.id);
+			if (section === "prototypes") {
+				if (!library.canvas.deleteBlocks(ids)) continue;
+				for (const blockId of ids) this.#session.sheets?.forgetPrototype(blockId);
+				if (screen.prototypeId && ids.includes(screen.prototypeId)) library.overview();
+			} else {
+				const changed = library.canvas.editLibrary((doc, origin) => {
+					for (const docId of ids) {
+						if (id === "delete") deleteDoc(doc, docId, origin);
+						else archiveDoc(doc, docId, id === "archive", origin);
+					}
+				}, `${id} docs`);
+				if (!changed) continue;
+				if (id !== "restore" && library.docId && ids.includes(library.docId)) library.overview();
+			}
+			done += rows.length;
+		}
+		return done;
+	}
+}

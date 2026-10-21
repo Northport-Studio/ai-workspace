@@ -423,6 +423,11 @@ export const RULES: readonly Rule[] = [
 		run: ["review-digest", "project-page"],
 	},
 	{
+		why: "several rows of a sidebar section selected at once (goals, docs, prototypes, canvases, pinned, repositories) and the selection bar's actions",
+		paths: ["apps/web/src/lib/workspace/nav-bulk.svelte.ts", "apps/web/src/lib/workspace/RowSelectionBar.svelte", "apps/web/src/lib/workspace/project-selection.svelte.ts", "apps/web/src/lib/workspace/WorkspaceNavHost.svelte", "packages/shared/ui/app/WorkspaceNav.svelte"],
+		run: ["sidebar-select", "merge-queue"],
+	},
+	{
 		why: "the merge queue: queuing from the sidebar's selection, and the server merging one project at a time",
 		paths: ["apps/web/src/lib/workspace/project-selection.svelte.ts", "apps/web/src/lib/workspace/QueueMergeDialog.svelte", "apps/web/src/lib/container/merge-queue.ts", "apps/api/src/lib/merge-queue.ts", "apps/api/src/v1/merge-queue.ts"],
 		run: ["merge-queue", "spec-flow"],
