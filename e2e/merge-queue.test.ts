@@ -101,10 +101,10 @@ describe("the merge queue", () => {
 			const otherRow = rowOn(other, project.slug);
 			await otherRow.waitFor(T);
 			expect(await otherRow.getAttribute("data-merge-queue-state")).toBeNull();
-			// The project's page: the Done bar is in its Git card. The page has no list of projects beside it any more:
+			// The project's page: the Done bar is in the strip under the stage line. The page has no list of projects beside it any more:
 			// here the bar itself says where the project is, and the row is read on the Projects page of the other tab.
 			await alex.goto(e2e.baseUrl + e2e.path(`/:org/w/:workspace/c/${project.slug}`), { waitUntil: "domcontentloaded" });
-			const doneBar = alex.locator("[data-project-card='git'] [data-spec-actions] [data-done-bar]");
+			const doneBar = alex.locator("[data-project-next] [data-spec-actions] [data-done-bar]");
 			await doneBar.waitFor(T);
 			expect(await doneBar.getAttribute("data-done-bar")).not.toBe("queued");
 
@@ -115,7 +115,7 @@ describe("the merge queue", () => {
 			await dialog.getByRole("button", { name: "Queue for merge" }).click(T);
 
 			// No reload, and no waiting on a re-read: the action's own answer puts the project in the queue.
-			await alex.locator("[data-project-card='git'] [data-spec-actions] [data-done-bar='queued']").waitFor({ timeout: 1_000 });
+			await alex.locator("[data-project-next] [data-spec-actions] [data-done-bar='queued']").waitFor({ timeout: 1_000 });
 			// The other tab hears it from the workspace channel: its row and the strip under the list say so.
 			await other.locator(`[data-view='projects'] [data-container-row='${project.slug}'][data-status='done'][data-merge-queue-state='queued']`).waitFor(T);
 			await other.locator("[data-view='projects'] [data-merge-queue-strip]").waitFor(T);

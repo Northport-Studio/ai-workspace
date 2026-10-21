@@ -72,8 +72,8 @@ describe("background work", () => {
 			}
 			await alex.locator("[data-sidebar='right'] [data-chat-message='system']").filter({ hasText: "The background work ended" }).waitFor(T);
 			expect(await alex.locator("[data-sidebar='right'] [data-chat-background]").count()).toBe(0);
-			// What a done project offers is in its Git card.
-			await alex.locator("[data-project-card='git'] [data-done-bar]").waitFor(T);
+			// What a done project offers is in the strip under the stage line.
+			await alex.locator("[data-project-next] [data-done-bar]").waitFor(T);
 			expect(await alex.locator("[data-view='container'] [data-working-bar]").count()).toBe(0);
 		}),
 		180_000,
@@ -190,8 +190,8 @@ describe("background work", () => {
 			await alex.clock.install();
 			await rowOf(alex, made.slug).locator("button").first().click();
 			await alex.locator("[data-view='container'] [data-status-pill='background']").waitFor(T);
-			// Nothing is closed, pushed or reviewed while files change. A done project's bar is in its Git card.
-			const pane = alex.locator("[data-project-card='git']");
+			// Nothing is closed, pushed or reviewed while files change. A done project's bar is in the strip under the stage line.
+			const pane = alex.locator("[data-project-next]");
 			const bar = pane.locator("[data-working-bar='done'][data-working-agent='background']");
 			await bar.waitFor(T);
 			expect(await bar.innerText()).toMatch(/In background: .*sleep 90\.5, <1 min/);
@@ -207,10 +207,10 @@ describe("background work", () => {
 			await setRole(e2e, "hannah", "viewer");
 			const hannah = await e2e.open("hannah", `/:org/w/:workspace/c/${made.slug}`);
 			try {
-				const line = hannah.locator("[data-project-card='git'] [data-working-line='background']");
+				const line = hannah.locator("[data-project-next] [data-working-line='background']");
 				await line.waitFor(T);
 				expect(await line.innerText()).toMatch(/Agent working: In background: .*sleep 90\.5/);
-				expect(await hannah.locator("[data-project-card='git']").getByRole("button", { name: "Stop" }).count()).toBe(0);
+				expect(await hannah.locator("[data-project-next]").getByRole("button", { name: "Stop" }).count()).toBe(0);
 				expect(await hannah.locator("[data-view='container'] [data-done-bar]").count()).toBe(0);
 			} finally {
 				await hannah.close();
