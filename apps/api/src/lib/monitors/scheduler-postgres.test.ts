@@ -1,23 +1,27 @@
 /**
  * The flow scheduler on a real Postgres with two API processes (`CLUSTER=postgres`): advisory locks, `FOR UPDATE
- * SKIP LOCKED` and the unique (flow, slot) run row. Opt-in, because it needs a database: set `MONITORS_PG_URL` to an
- * empty database (`yard pg start` prints one), e.g. `MONITORS_PG_URL=postgres://… bun test scheduler-postgres`.
+ * SKIP LOCKED` and the unique (flow, slot) run row. Opt-in, because it needs a Postgres server: set `TEST_DATABASE_URL`
+ * (`yard pg start` prints one), e.g. `TEST_DATABASE_URL=postgres://… bun test scheduler-postgres`. It runs on a fresh
+ * database of its own on that server, dropped afterwards.
  * Without a runner every run is inconclusive (`runner_offline`), which is all this needs: one run row per slot.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { flow, flowRun, org, user, workspace } from "../../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../../db/schema/monitors.ts";
 import { bootApi, type RunningApi } from "../../index.ts";
 import { loadEnv } from "../../env.ts";
+import { createTestDatabase, testServerUrl, type TestDatabase } from "../../testing/database.ts";
 
-const url = process.env.MONITORS_PG_URL;
 const apis: RunningApi[] = [];
+let database: TestDatabase | undefined;
 let flowId = "";
 
-describe.skipIf(!url)("scheduler on Postgres with two API processes", () => {
+describe.skipIf(!testServerUrl())("scheduler on Postgres with two API processes", () => {
 	beforeAll(async () => {
+		database = await createTestDatabase();
+		const url = database.url;
 		for (let i = 0; i < 2; i++) {
 			const probe = Bun.serve({ port: 0, fetch: () => new Response() });
 			const port = probe.port!;
@@ -30,7 +34,6 @@ describe.skipIf(!url)("scheduler on Postgres with two API processes", () => {
 			);
 		}
 		const { db } = apis[0]!.deps;
-		await db.execute(sql`delete from flow_run`);
 		const [u] = await db.insert(user).values({ email: `sched-${crypto.randomUUID()}@northport.dev`, name: "Sched", passwordHash: "x" }).returning();
 		const [o] = await db.insert(org).values({ slug: `sched-${crypto.randomUUID().slice(0, 8)}`, name: "Sched" }).returning();
 		const [ws] = await db.insert(workspace).values({ orgId: o!.id, slug: "sched", name: "Sched", status: "ready", createdBy: u!.id }).returning();
@@ -42,6 +45,7 @@ describe.skipIf(!url)("scheduler on Postgres with two API processes", () => {
 	});
 	afterAll(async () => {
 		for (const api of apis) await api.stop();
+		await database?.drop();
 	});
 
 	test("each slot runs once, though both processes tick for it at the same time, and the next slot is a minute on", async () => {

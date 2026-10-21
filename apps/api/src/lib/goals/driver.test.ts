@@ -43,14 +43,18 @@ const write = (docId: string, markdown: string) => {
 const get = async (id: string) => json<Goal>(await alex.get(`/v1/goals/${id}`));
 const driver = () => t.deps.chats.goals.driver;
 const idle = (chatId: string) => until(async () => (await json<{ status: string }>(await alex.get(`/v1/chats/${chatId}`))).status !== "running", "the turn to end");
+/** Turns whose end hooks (the driver's among them) have all run: the chat goes idle before they do. */
+let hooked = 0;
 const iterations = async (goalId: string) => t.deps.db.select().from(goalIteration).where(eq(goalIteration.goalId, goalId)).orderBy(goalIteration.index);
 
 /** Ends the last turn: the agent says `text` (and may change goal.md or the plan first). */
 async function answer(chatId: string, text: string, code = 0) {
 	const turn = turns.at(-1)!;
+	const before = hooked;
 	turn.say(text);
 	turn.end(code);
 	await idle(chatId);
+	await until(() => hooked > before, "the turn's end hooks");
 }
 
 /** Sets a goal through the API, its first turn answered as the agent would: rows decided, nothing open. */
@@ -63,6 +67,8 @@ async function setGoal(body: Record<string, unknown>): Promise<Goal> {
 beforeAll(async () => {
 	t = await createTestApp();
 	const { db, links, agents, rooms } = t.deps;
+	// Pushed after every hook the app registers, so it runs last.
+	t.deps.chats.turnEnded.push(async () => void hooked++);
 	// Nothing merges on its own: the merge queue's steps are not taken here.
 	t.deps.mergeQueue.shutdown();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
