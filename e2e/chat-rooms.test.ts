@@ -1,16 +1,21 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
-import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot } from "./helpers.ts";
+import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
+import { byId, grip, journey, keepShot, openCanvas, toast, TOP } from "./helpers.ts";
 
 /**
  * Every chat is in one place's room. The workspace's own chat has a stone band; a project's page has its project's
  * band and a Workspace | This project switch whose sides keep their own tabs. A doc dragged from the sidebar onto the
  * project's composer is attached as a link (a dashed "from Docs" chip): it is not part of the project. The sidebar's
  * Workspace chat opens the workspace's room, and All chats lists the chats by the place they belong to.
+ *
+ * On the canvas, selecting a block leaves the chat panel as it is. A spec block made into a project takes blocks
+ * dropped on it: letting go links them into the project, as its sidebar row does; with ⌥ held they go with the next
+ * message in the project's chat instead, as links, and the project is left as it was.
  */
 let e2e: E2E;
 let alex: Page;
+let board: Page | undefined;
 
 const T = { timeout: 20_000 };
 const PANEL = "[data-sidebar='right']";
@@ -81,5 +86,94 @@ describe("chat rooms", () => {
 			await until("the workspace's room shows", () => band(alex), (kind) => kind === "workspace");
 		}),
 		120_000,
+	);
+});
+
+type Ctr = { id: string; slug: string; title: string; links: string[]; specBlockId: string | null };
+const containers = async () => (await e2e.api<{ containers: Ctr[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/containers`)).containers;
+
+describe("chat rooms on the canvas", () => {
+	test(
+		"selecting a block leaves the chat panel alone; a block dropped on a project's block is linked into it, and with ⌥ it is attached to the project's chat instead",
+		journey("chat-rooms-canvas", () => [board], async () => {
+			const page = (board = await openCanvas(e2e, "alex"));
+			const { brief, thread } = e2e.seeded.blocks!;
+			await page.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
+			await page.reload({ waitUntil: "domcontentloaded" });
+			await page.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]", T);
+			await until("the workspace's room shows", () => band(page), (kind) => kind === "workspace", 20_000);
+			const before = await page.locator(PANEL).first().getAttribute("data-chat-id");
+
+			// Selecting a block: the block is selected, the panel stays the workspace's room on the same chat.
+			await byId(page, brief).locator("[data-note-head]").click();
+			await until("the note is selected", () => byId(page, brief).getAttribute("data-selected"), (v) => v !== null);
+			expect(await band(page)).toBe("workspace");
+			expect(await page.locator(PANEL).first().getAttribute("data-chat-id")).toBe(before);
+			expect(await page.locator(`${PANEL} [data-chat-back]`).count()).toBe(0);
+			await page.keyboard.press("Escape");
+
+			// A spec block made into a project: it stands for that project on the canvas.
+			await addOnCanvas(page.locator("[data-canvas-toolbar]"), "Spec");
+			const specPanel = page.locator("[data-spec-panel]");
+			await specPanel.waitFor(T);
+			const specId = (await page.locator("[data-spec-pane]").getAttribute("data-spec-pane"))!;
+			await specPanel.getByRole("button", { name: "Write spec" }).click();
+			const dialog = page.locator("[data-dialog='create-spec']");
+			await dialog.waitFor(T);
+			await dialog.getByRole("button", { name: "Write spec" }).click();
+			const made = await until("the project", containers, (list) => list.some((c) => c.specBlockId === specId), 30_000);
+			const project = made.find((c) => c.specBlockId === specId)!;
+			await page.waitForURL(new RegExp(`/c/${project.slug}`), T);
+			await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
+			const spec = byId(page, specId);
+			await until("the block stands for the project", () => spec.locator("[data-spec-block]").getAttribute("data-spec-project"), (label) => !!label, 30_000);
+			expect(project.links).not.toContain(thread);
+
+			// Held over the project's block: it is outlined and says what letting go does; letting go links the note in.
+			const target = await spec.boundingBox();
+			const from = await grip(byId(page, thread));
+			const at = { x: target!.x + target!.width / 2, y: target!.y + 20 };
+			await page.mouse.move(from.x, from.y);
+			await page.mouse.down();
+			await page.mouse.move(from.x + 6, from.y + 6, { steps: 2 });
+			await page.mouse.move(at.x, at.y, { steps: 12 });
+			const note = page.locator(`[data-project-drop='${project.id}']`);
+			await note.waitFor(T);
+			expect(await note.getAttribute("data-project-drop-attach")).toBeNull();
+			expect(await note.innerText()).toContain(`Add it to ${project.title}`);
+			await keepShot(page, "chat-rooms-drop-on-project");
+			await page.mouse.up();
+			await until("the note is linked into the project", containers, (list) => !!list.find((c) => c.id === project.id)?.links.includes(thread), 20_000);
+
+			// With ⌥ held it is not linked: it goes with the next message in the project's chat, as a link.
+			// (Nothing selected first: the selection's work composer floats over the bottom of the board.)
+			await page.keyboard.press("Escape");
+			await until("nothing selected", () => page.locator("[data-board-request]").count(), (n) => n === 0);
+			// Every block on screen (Fit), then the seeded note, which is not in the project.
+			await page.locator("[data-canvas-toolbar]").getByRole("button", { name: "Fit", exact: true }).click();
+			await page.waitForTimeout(400);
+			const other = brief;
+			const fitted = (await spec.boundingBox())!;
+			const onSpec = { x: fitted.x + fitted.width / 2, y: fitted.y + Math.min(20, fitted.height / 3) };
+			const altFrom = await grip(byId(page, other));
+			await page.keyboard.down("Alt");
+			await page.mouse.move(altFrom.x, altFrom.y);
+			await page.mouse.down();
+			await page.mouse.move(altFrom.x + 6, altFrom.y + 6, { steps: 2 });
+			await page.mouse.move(onSpec.x, onSpec.y, { steps: 12 });
+			await until("the note says it attaches", () => note.getAttribute("data-project-drop-attach"), (v) => v !== null);
+			await page.mouse.up();
+			await page.keyboard.up("Alt");
+			const said = toast(page, /goes with your next message/);
+			await said.waitFor(T);
+			expect((await containers()).find((c) => c.id === project.id)!.links).not.toContain(other);
+			await said.getByRole("button", { name: "Open chat" }).click();
+			await page.waitForURL(new RegExp(`/c/${project.slug}`), T);
+			await until("the project's room shows", () => band(page), (kind) => kind === "project", 20_000);
+			const chip = page.locator(`${PANEL} [data-composer-chip='${other}']`);
+			await chip.waitFor(T);
+			expect(await chip.getAttribute("data-composer-linked")).toBe("Canvas");
+		}),
+		180_000,
 	);
 });
