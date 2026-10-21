@@ -43,13 +43,16 @@ export function chatState(chat: Pick<ChatOverviewDto, "status" | "place" | "last
 	return { label: relativeTime(chat.lastActivityAt, now), tone: null, busy: false };
 }
 
-/** The rows of the page, by group, each group newest first; `docTitle` names a doc (its title lives in the doc). */
+/**
+ * The rows of the page, by group, each group newest first. A doc's chat is named by `docTitle` (the loaded library's
+ * title, which follows edits live), else by the title the API read, else "A doc".
+ */
 export function chatRows(chats: readonly ChatOverviewDto[], docTitle: (id: string) => string | null, query = "", now = Date.now()): Record<ChatGroupId, ChatRow[]> {
 	const rows: Record<ChatGroupId, ChatRow[]> = { workspace: [], projects: [], docs: [], prototypes: [], canvases: [], goals: [] };
 	const q = query.trim().toLowerCase();
 	for (const chat of chats) {
 		const group = GROUP_OF[chat.place.kind];
-		const name = chat.place.kind === "doc" ? (chat.place.id ? docTitle(chat.place.id) : null) || "A doc" : chat.place.name;
+		const name = chat.place.kind === "doc" ? (chat.place.id ? docTitle(chat.place.id) : null) || chat.place.name || "A doc" : chat.place.name;
 		const own = chat.title ?? (chat.owner?.name ? `${chat.owner.name}'s` : "New chat");
 		const title = group === "workspace" ? own : `${name ?? "Untitled"} · ${own}`;
 		const line = chat.last ? `${chat.last.who} · ${chat.last.text}` : "Nothing said yet";
