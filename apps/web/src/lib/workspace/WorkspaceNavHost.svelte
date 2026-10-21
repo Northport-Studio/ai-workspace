@@ -24,6 +24,7 @@
 	import { pinKey, refOfPin } from "#lib/state/pins.ts";
 	import { collapsePinned } from "#lib/state/pinned-refs.ts";
 	import { newDoc } from "./new-doc.ts";
+	import { goalDocIds } from "./goal-docs.ts";
 	import { registerNavDropTargets } from "./drop-targets.ts";
 	import type { AttachTarget } from "./nav-attach.ts";
 	import { investigationHref, investigationOf } from "./investigations.ts";
@@ -283,7 +284,7 @@
 	});
 	const goalIds = $derived(new Set(goalRows.map((row) => row.id)));
 	/** Each goal's goal.md: listed under Goals as the goal itself, not again under Docs. */
-	const goalDocIds = $derived(new Set((session.goals?.items ?? []).flatMap((goal) => (goal.docId ? [goal.docId] : []))));
+	const goalDocs = $derived(goalDocIds(session.goals?.items));
 	const kinds = $derived.by<NavKindSection[]>(() => {
 		const { docs, prototypes, projects, canvases } = sections;
 		/** "+" starts the composer in the mode of the kind. */
@@ -297,7 +298,7 @@
 		return tree.sorted<NavKindSection>([
 			{ id: "pinned", label: "Pinned", items: pinnedRows, folded: fold("pinned") },
 			{ id: "goals", label: "Goals", items: goalRows, folded: fold("goals"), addLabel: "Set a goal", onadd: add ? start("goal") : undefined },
-			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: mark(docs.filter((doc) => !goalDocIds.has(doc.id)), "doc"), folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
+			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: mark(docs.filter((doc) => !goalDocs.has(doc.id)), "doc"), folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
 			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: mark(prototypes, "prototype"), folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
 			{ id: "projects", label: "Work", href: `${base}/projects`, current: place === "projects", items: mark(projects, "project"), folded: fold("projects"), addLabel: "New work", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
 			{ id: "repos", label: "Repositories", href: `${base}/repos`, current: place === "repos", items: pinnedRepos, folded: fold("repos") },
