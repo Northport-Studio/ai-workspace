@@ -8,7 +8,6 @@
 		FilingRulesDialog,
 		LinkedWorkBand,
 		MoveToPopover,
-		RepoSelect,
 		StartWorkButton,
 		UploadsTable,
 		WorkDockHead,
@@ -18,7 +17,6 @@
 		type GoalAlwaysAskItem,
 		type GoalAutonomyValue,
 		type DocEmbedData,
-		type RepoChoice,
 		type UploadRow,
 		type WorkMode,
 	} from "@yard/shared/ui";
@@ -41,7 +39,6 @@
 		label = "Start work",
 		tone = "info",
 		moved = false,
-		repoOn = true,
 	}: {
 		kind?: string;
 		open?: boolean;
@@ -60,7 +57,6 @@
 		label?: string;
 		tone?: string;
 		moved?: boolean;
-		repoOn?: boolean;
 	} = $props();
 
 	let note = $state("");
@@ -155,14 +151,6 @@
 	});
 	let anchor = $state<HTMLElement | null>(null);
 
-	let repoChoices = $state<RepoChoice[]>([]);
-	$effect(() => {
-		repoChoices = [
-			{ id: "ai-workspace", name: "Northport-Studio/ai-workspace", branch: "main", on: repoOn, reason: "mentioned 3 times" },
-			{ id: "design-system", name: "Northport-Studio/design-system", branch: "main", on: true, reason: "dragged on from Files" },
-			{ id: "billing", name: "Northport-Studio/billing", branch: "release/2", on: false },
-		];
-	});
 </script>
 
 {#if kind === "Composer"}
@@ -248,12 +236,6 @@
 	{#if shown}
 		X"Development" onsave={() => ((shown = false), (note = "rules saved"))} onclose={() => (shown = false)} />
 	{/if}
-{:else if kind === "RepoSelect"}
-	<div class="flex h-[340px] w-[380px] items-start justify-end">
-		{#key shown}
-			<RepoSelect repos={repoChoices} open={shown} ontoggle={(id, on) => ((repoChoices = repoChoices.map((repo) => (repo.id === id ? { ...repo, on } : repo))), (note = `${id} ${on ? "on" : "off"}`))} onconnect={say("connect a repository")} />
-		{/key}
-	</div>
 {:else}
 	<div class="w-full max-w-[760px]">
 		<LinkedWorkBand

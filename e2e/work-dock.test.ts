@@ -35,18 +35,15 @@ describe("the work dock", () => {
 	let repos: string[] = [];
 
 	test(
-		"⌘J on a doc opens the dock with nothing in it and the doc not in context; Add this doc adds the doc and its selected repos as chips",
+		"⌘J on a doc opens the dock with nothing in it and the doc not in context; Add this doc adds the doc and the repos it references as chips",
 		journey("work-dock-add-doc", () => [alex], async () => {
-			// The doc's repository selector: at least one repository is on, so it comes along with the doc.
-			await alex.locator("[data-doc-page] [data-repo-select]").click();
-			const list = alex.locator("[data-repo-select-list]");
-			await list.waitFor(T);
-			if (!(await list.locator("[data-repo-choice][data-on]").count())) await list.locator("[data-repo-choice]").first().getByRole("checkbox").click();
-			await list.locator("[data-repo-choice][data-on]").first().waitFor(T);
-			repos = await list.locator("[data-repo-choice][data-on]").evaluateAll((els) => els.map((el) => el.getAttribute("data-repo-choice")!));
-			expect(repos.length).toBeGreaterThan(0);
-			await alex.keyboard.press("Escape");
-			await list.waitFor({ state: "detached", ...T });
+			// A repository mentioned in the doc comes along with it.
+			await alex.locator("[data-doc-page] [data-doc-add-repo]").click();
+			const picker = alex.locator("[data-reference-menu='repo']");
+			await picker.getByRole("option").first().waitFor(T);
+			await alex.keyboard.press("Enter");
+			await picker.waitFor({ state: "detached", ...T });
+			await alex.locator("[data-doc-page] p [data-reference='repo']").first().waitFor(T);
 
 			// The floating "Start work" button is on the doc while the dock is closed.
 			await alex.locator("[data-start-work]").first().waitFor(T);
@@ -64,11 +61,12 @@ describe("the work dock", () => {
 
 			await banner.locator("[data-work-dock-add-doc]").click();
 			await banner.waitFor({ state: "detached", ...T });
-			const ids = await until("the doc and its repos are chips", chipIds, (now) => now.length === 1 + repos.length, 15_000);
+			const ids = await until("the doc and its repos are chips", chipIds, (now) => now.some((id) => id.startsWith("repo:")), 15_000);
+			repos = ids.filter((id) => id.startsWith("repo:")).map((id) => id.slice("repo:".length));
 			const doc = ids.find((id) => id.startsWith("doc:"));
 			expect(doc).toBeTruthy();
 			docId = doc!.slice("doc:".length);
-			expect(ids.filter((id) => id.startsWith("repo:")).sort()).toEqual(repos.map((id) => `repo:${id}`).sort());
+			expect(repos.length).toBeGreaterThan(0);
 			await keepShot(alex, "work-dock-add-doc");
 		}),
 	);

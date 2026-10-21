@@ -38,7 +38,7 @@
 [data-skin="web2000s"]:not(#_) :is([data-presence], [data-doc-bar]) span[title].inline-grid, [data-skin="web2000s"]:not(#_) [data-chat-feed] span[title].inline-grid { border-radius: 6px; border: 2px solid #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); }
 
 /* Buttons: gel. Primary ones are orange. */
-[data-skin="web2000s"]:not(#_) :is([data-doc-add-reference], [data-repo-select], [data-composer-model], [data-chat-action-item]) { background: var(--sk-gel); border: 1px solid #8fb4d1; border-radius: 12px; color: #1d5c93; font-weight: 700; text-shadow: 0 1px #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.15); }
+[data-skin="web2000s"]:not(#_) :is([data-doc-add-reference], [data-doc-add-repo], [data-composer-model], [data-chat-action-item]) { background: var(--sk-gel); border: 1px solid #8fb4d1; border-radius: 12px; color: #1d5c93; font-weight: 700; text-shadow: 0 1px #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.15); }
 [data-skin="web2000s"]:not(#_) button[class*="bg-accent"]:not([class*="bg-accent-subtle"]), [data-skin="web2000s"]:not(#_) [data-chat-action="create"], [data-skin="web2000s"]:not(#_) [data-composer-send] { background: var(--sk-gel-orange); border: 1px solid #d96c00; border-radius: 12px; color: #fff; font-weight: 700; text-shadow: 0 -1px rgb(0 0 0 / 0.25); box-shadow: 0 1px 2px rgb(0 0 0 / 0.2), inset 0 1px rgb(255 255 255 / 0.4); }
 [data-skin="web2000s"]:not(#_) [data-composer="chat"] [data-composer-send] { border-radius: 50%; width: 30px; height: 30px; }
 [data-skin="web2000s"]:not(#_) [data-chat-action="create"] { height: 30px; font-size: 13px; }

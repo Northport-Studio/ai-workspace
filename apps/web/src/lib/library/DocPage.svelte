@@ -1,12 +1,12 @@
 <script lang="ts">
 	/*
-	 * A doc of a library: its header (the library's name over the doc's, saved, its repositories, "Add reference", "Chat N"
+	 * A doc of a library: its header (the library's name over the doc's, saved, "Add repo", "Add reference", "Chat N"
 	 * while the chat column is hidden, who is here), the work started from it, its title (or, untitled, the names it
 	 * suggests), and its page, which grows downwards. "Start work" floats over the bottom of the column; the page leaves room under its last line
 	 * for it, so nothing written is ever behind it.
 	 */
 	import type { Snippet } from "svelte";
-	import { AvatarStack, dragKinds, Icon, IconButton, LinkedWorkBand, Menu, MenuItem, MenuDivider, RepoSelect, Spinner, type LinkedWork, type RepoChoice } from "@yard/shared/ui";
+	import { AvatarStack, dragKinds, Icon, IconButton, LinkedWorkBand, Menu, MenuItem, MenuDivider, Spinner, type LinkedWork } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { pageFragment } from "@yard/shared/canvas";
@@ -30,8 +30,6 @@
 		phone?: boolean;
 		/** A phone: the chats button, with how many the doc has. */
 		chats?: { count: number; onopen: () => void };
-		/** The doc's repositories: the selector in the header. */
-		repos?: { list: RepoChoice[]; ontoggle: (id: string, on: boolean) => void; onconnect?: () => void };
 		/** "Chat N" in the header, while the chat column is hidden: shows it again. */
 		chatHidden?: { count: number; onshow: () => void } | null;
 		/** The projects started from this doc, under the header. */
@@ -42,7 +40,7 @@
 		band?: Snippet;
 	}
 
-	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, repos, chatHidden = null, linked = [], onaccess, band }: Props = $props();
+	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onaccess, band }: Props = $props();
 
 	const meta = $derived(library.current);
 	const canvas = $derived(library.canvas);
@@ -113,8 +111,8 @@
 		{#if onstartwork && !library.readOnly && meta}
 			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border-none bg-accent px-3 text-small font-medium text-accent-contrast hover:bg-accent-hover" data-doc-start-work data-start-work onclick={onstartwork}><Icon name="play" size={14} />{phone ? "" : "Start work"}</button>
 		{/if}
-		{#if repos && !phone}<RepoSelect repos={repos.list} ontoggle={repos.ontoggle} onconnect={repos.onconnect} disabled={library.readOnly} />{/if}
 		{#if !phone && !library.readOnly && meta}
+			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" title="Mention a repository of the workspace at the end of the doc: work started from the doc begins with the repositories it references" data-doc-add-repo onclick={() => pageEditor?.pickRepoAtEnd()}><Icon name="repo" size={14} />Add repo</button>
 			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" data-doc-add-reference onclick={() => pageEditor?.slashAtEnd()}><Icon name="link" size={14} />Add reference</button>
 		{/if}
 		{#if chatHidden && !phone}

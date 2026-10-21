@@ -40,6 +40,8 @@ const isResearch = (block: Block): boolean => block.folder === "Research" || !!b
 
 /** The "/" menu's "New canvas": not a canvas yet, made when it is picked. */
 const NEW_CANVAS = "new-canvas";
+/** A repository of the workspace that has no block on the library yet: picking it adds one. */
+const MOUNTED = "mounted:";
 
 const extOf = (name: string): string => (name.includes(".") ? (name.split(".").pop() ?? "").toUpperCase().slice(0, 6) : "");
 
@@ -69,7 +71,7 @@ export class DocPageState {
 				return repoCode.loading;
 			},
 			picking: (open) => repoCode.picking(open),
-			pick: async (option: ReferenceOption) => (option.id === NEW_CANVAS ? this.newCanvas() : this.#pickCode(option) ?? option.ref),
+			pick: async (option: ReferenceOption) => (option.id === NEW_CANVAS ? this.newCanvas() : option.id.startsWith(MOUNTED) ? this.#addRepo(option) : (this.#pickCode(option) ?? option.ref)),
 			failed: (err) => this.session.toast((err as Error)?.message || "That could not be put in.", "error"),
 		};
 	}
@@ -426,7 +428,13 @@ export class DocPageState {
 			return [...blocks, ...this.#repoCode.repos()];
 		}
 		if (scope === "repo") {
-			return this.canvas.blocks.flatMap((block) => (block.type === "repo" ? [{ id: block.id, title: block.title, meta: block.branch, kind: "repo" as const, ref: { kind: "repo" as const, target: block.slug, title: block.title } }] : []));
+			// The library's repositories, then every other one mounted in the workspace.
+			const onLibrary = this.canvas.blocks.filter((block): block is BlockOf<"repo"> => block.type === "repo" && !block.archived);
+			const mounted = sourcesOf(this.session.workspace!.id).repos.filter((entry) => !onLibrary.some((block) => block.repoId === entry.repo.id));
+			return [
+				...onLibrary.map((block) => ({ id: block.id, title: block.title, meta: block.branch, kind: "repo" as const, ref: { kind: "repo" as const, target: block.slug, title: block.title } })),
+				...mounted.map((entry) => ({ id: `${MOUNTED}${entry.repo.id}`, title: entry.repo.fullName, meta: entry.branch || entry.repo.defaultBranch, kind: "repo" as const, ref: { kind: "repo" as const, target: entry.repo.slug, title: entry.repo.fullName } })),
+			];
 		}
 		const types = SCOPE_TYPES[kind ?? "any"] ?? SCOPE_TYPES.any!;
 		// The library's other docs, by name, after its blocks.
@@ -436,6 +444,14 @@ export class DocPageState {
 			.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
 			.map((block) => ({ id: block.id, title: this.library.titleOf(block), meta: block.filed === false ? "In Uploads" : (block.folder ?? KIND_LABEL[block.type]), kind: "block" as const, ref: { kind: "block", target: block.id, title: this.library.titleOf(block) } satisfies Reference }));
 		return [...blocks, ...docs];
+	}
+
+	/** A workspace repository picked in the doc: its block goes on the library, so the mention names it. */
+	async #addRepo(option: ReferenceOption): Promise<Reference> {
+		const entry = sourcesOf(this.session.workspace!.id).repos.find((mount) => mount.repo.id === option.id.slice(MOUNTED.length));
+		if (!entry) throw new Error(`${option.title} is no longer in the workspace.`);
+		if (!this.canvas.addRepo({ repoId: entry.repo.id, slug: entry.repo.slug, title: entry.repo.fullName, branch: entry.branch || entry.repo.defaultBranch })) throw new Error(`${option.title} could not be added to this library.`);
+		return option.ref;
 	}
 
 	/** Pictures and files in text (a reference to a path) load from the workspace. */

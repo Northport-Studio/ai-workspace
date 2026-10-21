@@ -129,16 +129,6 @@ export default [
 		args: { kind: "FilingRulesDialog", open: false },
 	}),
 	defineStory({
-		component: "RepoSelect",
-		title: "RepoSelect",
-		section,
-		note: "a doc's repositories in its header: the ones it references (on unless turned off, with why), the workspace's others, and Connect another repository…",
-		render: MiscBoards,
-		surface: "deep",
-		argTypes: { ...openArg, repoOn: { control: "boolean", label: "First repo on" } },
-		args: { kind: "RepoSelect", open: false, repoOn: true },
-	}),
-	defineStory({
 		component: "LinkedWorkBand",
 		title: "LinkedWorkBand",
 		section,
