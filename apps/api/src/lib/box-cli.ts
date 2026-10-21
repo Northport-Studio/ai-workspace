@@ -534,7 +534,9 @@ export class BoxCli {
 				if (!version || compareVersions(version, MIN_BOX_MEMORY_VERSION) < 0) throw new RequestError(409, "runner_outdated", `This workspace's runner must be updated to ${MIN_BOX_MEMORY_VERSION} or newer before check runs can borrow memory.`);
 				if (request.op === "box.memory.lower") return this.deps.links.call(runnerId, "box.memory", { workspaceId: ws.id, container: params.container, memoryMb: null });
 				const allowed = ws.checkMemoryMb;
-				if (allowed === null || ws.limitMemoryMb === null) throw new RequestError(403, "check_memory_off", "This workspace does not let check runs borrow memory. A workspace owner can turn it on in Settings → Resources (“Check runs may use up to”).");
+				// Without a memory limit there is nothing to borrow: the command already may use what the machine has.
+				if (ws.limitMemoryMb === null) return { applied: false, memoryMb: null, reason: "no_limit" as const, message: "This workspace's containers have no memory limit: the command can use what the machine has." };
+				if (allowed === null) throw new RequestError(403, "check_memory_off", "This workspace does not let check runs borrow memory. A workspace owner can turn it on in Settings → Resources (“Check runs may use up to”).");
 				const wanted = request.memoryMb ?? allowed;
 				if (wanted > allowed) throw new RequestError(403, "check_memory_too_large", `Check runs in this workspace may use up to ${memorySize(allowed * 1024 * 1024, true)}.`);
 				return this.deps.links.call(runnerId, "box.memory", { workspaceId: ws.id, container: params.container, memoryMb: wanted });

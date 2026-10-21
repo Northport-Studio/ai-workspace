@@ -102,7 +102,7 @@ describe("runner downloads", () => {
 	test("a changed compose file comes with a new RUNNER_COMPOSE_VERSION", () => {
 		// The file as it was at each version. Changed it? Bump RUNNER_COMPOSE_VERSION when running deployments should
 		// redeploy it (the Runners page then tells them to), and record the new file's hash under that version here.
-		const HASHES: Record<number, string> = { 2: "498033b55ff31384b4273591cbfa20c94897359549e8bbdd6f528876a577b5d3" };
+		const HASHES: Record<number, string> = { 2: "498033b55ff31384b4273591cbfa20c94897359549e8bbdd6f528876a577b5d3", 3: "bc81d4385225e7507062b94c0cf20e7d1e178975a1f77fe0bfa6a5014f12229c" };
 		const hash = new Bun.CryptoHasher("sha256").update(runnerCompose("https://api.example.com")).digest("hex");
 		expect(HASHES[RUNNER_COMPOSE_VERSION]).toBe(hash);
 	});

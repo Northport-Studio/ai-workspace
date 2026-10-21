@@ -111,6 +111,12 @@ export const memoryBytes = (spec: Pick<BoxSpec, "limits">) => (spec.limits.memor
  * 1,100 threads for one browser test file, so 2048 crashed a box's browsers as soon as two ran side by side.
  */
 export const BOX_PIDS_LIMIT = 8192;
+/**
+ * A machine that runs out of memory kills a build or a test in a box before the runner (`oom_score_adj` -500 in its
+ * compose files and service unit), whose death cuts off every turn on it. Docker cannot change it on a running box:
+ * a box made before it gets it the next time it is made.
+ */
+export const BOX_OOM_SCORE_ADJ = 500;
 
 /** `owner` is the data directory's instance id (`data-dir-owner.ts`), so runners sharing one Docker host never take each other's boxes. */
 export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?: string): string[] {
@@ -129,6 +135,8 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?:
 		"no-new-privileges",
 		"--pids-limit",
 		String(spec.limits.pids ?? BOX_PIDS_LIMIT),
+		"--oom-score-adj",
+		String(BOX_OOM_SCORE_ADJ),
 		"--label",
 		`yard.box=${spec.id}`,
 		"--label",

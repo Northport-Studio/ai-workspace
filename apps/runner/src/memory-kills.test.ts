@@ -145,11 +145,21 @@ describe("check runs borrow memory (yard run --memory)", () => {
 	}
 	const GB = 1024 ** 3;
 
-	test("off by default: the command runs at the normal limit and says why", async () => {
+	test("without a memory limit there is nothing to borrow: it says so and runs", async () => {
+		const res = await run("--memory");
+		expect(res.code).toBe(0);
+		expect(res.stderr).toContain("This workspace's containers have no memory limit: the command can use what the machine has.");
+		expect(res.stderr).not.toContain("does not let check runs borrow memory");
+		expect(res.during).toBe(res.after);
+	}, 30_000);
+
+	test("with a limit but no allowance: the command runs at the normal limit and says why", async () => {
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: null, memoryMb: 1024 } } });
 		const res = await run("--memory");
 		expect(res.code).toBe(0);
 		expect(res.stderr).toContain("does not let check runs borrow memory");
 		expect(res.during).toBe(res.after);
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: null, memoryMb: null } } });
 	}, 30_000);
 
 	test("with “check runs may use up to” set, memory.max is raised while the command runs and put back after; more than allowed is refused", async () => {

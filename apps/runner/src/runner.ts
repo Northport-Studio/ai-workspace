@@ -172,7 +172,7 @@ export class Runner {
 	previousExit: LinkPreviousExit | null = null;
 	/** Memory kills seen while the link was down, sent when it is back (newest `OOM_BACKLOG_MAX`). */
 	private oomBacklog: BoxOom[] = [];
-	readonly testRuns = new TestRunTracker((report) => this.api.emit("tests.progress", report));
+	readonly testRuns = new TestRunTracker((report) => this.api.emit("tests.progress", report), undefined, { stalledMs: (ms) => this.loopLag.worstWithin(ms) });
 	/** What a turn or terminal holds while it runs in a box: the `yard` command is answered, and test runs are followed. */
 	private readonly boxWatch = {
 		hold: (spec: BoxSpec) => {

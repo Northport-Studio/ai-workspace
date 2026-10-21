@@ -758,6 +758,13 @@ The same settings page shows what the containers use (`docker stats`), the
 size of each part of the home, and the processes inside a container, with a
 button to end one. The runner sends `TERM`, then `KILL` two seconds later.
 
+When the machine itself runs out of memory, the kernel picks a process to
+end. Boxes are created with `--oom-score-adj 500` and the runner runs with
+`-500` (`oom_score_adj` in both compose files, `OOMScoreAdjust` in the
+system unit), so a build or a test in a box goes first, never the runner,
+whose end cuts off every turn on it. A box made before 0.37.2 gets the
+score the next time it is made.
+
 ## Reference clones are read-only
 
 A repository mounted in a workspace is cloned to `~/repos/<name>` for
@@ -1393,6 +1400,24 @@ canvas meanwhile are merged when it reconnects. What can still be seen (and
 whether the workspace can be moved elsewhere) while it is away depends on
 the organization having a storage bucket: see "Storage" in
 [deploy.md](deploy.md).
+
+Why a link went away is logged on both ends. The API logs
+`runner_link_closed` with the close code, the reason, how long the runner
+had been silent and the worst event-loop lag it last reported: `4005` when
+it heard nothing for 35 seconds, `4006` when a document write timed out
+while the runner was silent as well (a runner that still answers its pings
+gets the write again, up to four times, instead of losing its link), `1006`
+when the connection just broke. The runner answers pings at once with the
+numbers it read last (they are read on a timer of their own), measures how
+late its own event loop runs (`event_loop_stalled` for a stall over two
+seconds, `loopLagMs` in every pong), and reads a finished check's log two
+megabytes per second rather than all at once. A runner whose previous
+process died without stopping (its `runner.status.json` is still there)
+logs `runner_previous_exit` at startup and says so in its hello, with
+whether Docker killed its container for memory and how often it restarted
+it. The chat of a turn that was cut off names the cause the API knows (see
+[Agents](public/features/agents.md)). Kills for memory seen while the link
+is down are kept (the last 50) and reported when it is back.
 
 **One runner per token.** Two processes with the same runner token (the
 background service and a `yard runner start` typed in a terminal, or a copy

@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex or Cursor with your own account, pick a 
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-10-20
+updated: 2026-10-21
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -184,7 +184,9 @@ yard run --memory 8g -- bun test
 ```
 
 That works when an owner has set **Check runs may use up to** under the
-memory limit. The container's limit is raised in place while the command
+memory limit. A workspace without a memory limit has nothing to borrow:
+`yard run --memory` then says the command can use what the machine has,
+and runs it. The container's limit is raised in place while the command
 runs (it does not restart) and goes back afterwards, after an hour at the
 latest. It is raised only when the runner has the extra memory free, plus
 1 GB, and is not under heavy load; otherwise the command runs at the normal
@@ -310,6 +312,12 @@ each one under the agent's last reply, with a **Stop** button for each.
   left behind are stopped, so they do not fight the new one for ports, the
   database or memory. The chat says which ones were stopped. Work a chat is
   still waiting on, in this or another chat of the project, is kept.
+- A turn cut off by its runner carries on by itself, up to three times. The
+  chat line says why when Yard knows: **the runner stopped answering for
+  35 s**, **the runner restarted** (**after it was killed for memory** when
+  it was), or **the box ran out of memory**; otherwise **the runner lost its
+  connection**. The agent that carries on is told which of its commands
+  were stopped; checks started with `yard run` keep running.
 - Claude Code keeps its own background shells (`run_in_background`) open in
   the same turn; the project shows the same background state, and the agent
   continues in its own session when they finish (for up to 6 hours, after

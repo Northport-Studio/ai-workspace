@@ -290,7 +290,7 @@ ExecStart=${env.argv.join(" ")} start
 Restart=always
 RestartSec=5
 # The token was refused or the runner is not enrolled: starting it again will not help.
-RestartPreventExitStatus=${EXIT_CONFIG}
+RestartPreventExitStatus=${EXIT_CONFIG}${t.root ? "\n# Out of memory, the kernel ends a build or a test in a box (+500) before the runner, whose death cuts off every turn.\nOOMScoreAdjust=-500" : ""}
 
 [Install]
 WantedBy=${t.root ? "multi-user.target" : "default.target"}
