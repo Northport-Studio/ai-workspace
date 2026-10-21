@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { navSection, boxOf, dock, drag, grip, journey, keepShot, openCanvas, openDoc, openDock, openFilesPanel, TOP } from "./helpers.ts";
+import { navSection, boxOf, dock, drag, grip, journey, keepShot, openCanvas, openDoc, openDock, openFilesPage, TOP } from "./helpers.ts";
 
 /**
  * The doc page and what hangs off it: the header (the repository selector, whose choices stay on the doc, "Add
  * reference", and "Chat N" while ⌘. has the chat column hidden, which a reload keeps); a question the agent wrote into
  * the doc, answered there and posted to its chat; the ⋯ menu of a row under a board; ⌘J away from a doc; and context
- * dragged onto the Start work composer from the sidebar and from the Files panel.
+ * dragged onto the Start work composer from the sidebar and from the Files page.
  */
 let e2e: E2E;
 let alex: Page;
@@ -123,14 +123,21 @@ describe("the doc page", () => {
 	test(
 		"the file dialog offers Attach to chat, Attach to composer and Add to this doc only while each is open, and each one works",
 		journey("doc-page-file-uses", () => [alex], async () => {
-			await put("uploads/use-me.md", "# Use me\n");
-			const panel = await openFilesPanel(alex);
-			const row = panel.locator("[data-file-row='uploads/use-me.md'] [role='treeitem']");
+			// A file of the workspace opens in the file dialog from where it is placed (a doc) or from Uploads. Dropped on
+			// the doc, before its second heading, it is an upload placed there, clear of the Start work dock.
+			await alex.evaluate(() => {
+				const dt = new DataTransfer();
+				dt.items.add(new File(["# Use me\n"], "use-me.md", { type: "text/markdown" }));
+				const target = document.querySelector("[data-doc-body] .paper-doc > h2")!;
+				const rect = target.getBoundingClientRect();
+				for (const type of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: rect.left + 10, clientY: rect.top + 4 }));
+			});
+			const placed = alex.locator(`${DOC_READY} [data-doc-embed]`, { hasText: "use-me.md" });
+			await placed.first().waitFor(T);
 			const dialog = alex.locator("[data-file-dialog]");
 			const uses = () => dialog.locator("[data-file-use]").evaluateAll((els) => els.map((el) => el.getAttribute("data-file-use")!));
-			const openFile = async () => {
-				await row.waitFor(T);
-				await row.click();
+			const openFile = async (opener = placed.first()) => {
+				await opener.click();
 				await dialog.locator("[data-file-dialog-foot]").waitFor(T);
 			};
 			const closeFile = async () => {
@@ -146,7 +153,7 @@ describe("the doc page", () => {
 			if (await dialog.count()) await closeFile();
 			await openFile();
 			await dialog.locator("[data-file-use='doc'] button").click();
-			await alex.locator(`${DOC_READY} [data-doc-embed], ${DOC_READY} [data-bid]`, { hasText: "use-me" }).first().waitFor(T);
+			await until("placed in the doc again", () => placed.count(), (n) => n === 2);
 			if (await dialog.count()) await closeFile();
 
 			// With the Start work composer open, it is offered too, and the file goes into it.
@@ -159,16 +166,13 @@ describe("the doc page", () => {
 			await until("the file is in the composer", () => dock(alex).innerText(), (text) => text.includes("use-me.md"));
 			await closeDock();
 
-			// Away from the doc nothing offers Add to this doc.
-			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='monitors']").first().click();
-			await alex.locator("[data-view='monitors']").waitFor(T);
-			const away = await openFilesPanel(alex);
-			await away.locator("[data-file-row='uploads/use-me.md'] [role='treeitem']").click();
-			await dialog.locator("[data-file-dialog-foot]").waitFor(T);
+			// Away from the doc (its row on the Uploads page) nothing offers Add to this doc.
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/uploads")}`);
+			const row = alex.locator("[data-upload-row]", { hasText: "use-me.md" }).first();
+			await openFile(row.getByRole("button", { name: /^use-me\.md/ }));
 			expect(await uses()).not.toContain("doc");
 			expect(await uses()).not.toContain("composer");
 			await closeFile();
-			await away.locator("[data-files-close] button").click();
 			await alex.goBack();
 			await alex.waitForSelector(DOC_READY, T);
 		}),
@@ -257,16 +261,19 @@ describe("the doc page", () => {
 			await until("the dragged doc is a chip", chipIds, (ids) => ids.includes(`doc:${docId}`));
 
 			await put("uploads/dragged-note.md", "# Dragged\n");
-			const panel = await openFilesPanel(alex);
-			const fileRow = panel.locator("[data-file-row='uploads/dragged-note.md'] [role='treeitem']");
+			// A row of the Files page: the dock stays open over it.
+			const tree = await openFilesPage(alex);
+			const fileRow = tree.locator("[data-file-row='uploads/dragged-note.md'] [role='treeitem']");
+			if (!(await fileRow.count())) await tree.locator("[data-file-row='uploads'] [role='treeitem']").click();
 			await fileRow.waitFor(T);
 			const before = (await chipIds()).length;
 			await fileRow.dragTo(zone);
 			const ids = await until("the dragged file is a chip", chipIds, (list) => list.length === before + 1);
 			expect(ids.some((id) => id.includes("dragged-note.md"))).toBe(true);
 			await keepShot(alex, "doc-page-drag");
-			await panel.locator("[data-files-close] button").click();
 			await closeDock();
+			await alex.goBack();
+			await alex.waitForSelector(DOC_READY, T);
 		}),
 	);
 

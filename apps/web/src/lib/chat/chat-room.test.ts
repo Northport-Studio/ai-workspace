@@ -42,6 +42,28 @@ describe("roomOf", () => {
 	});
 });
 
+describe("intro", () => {
+	const canvas = { id: "sht_1", name: "Dev" };
+	test("every room opens with its own line, naming the place", () => {
+		expect(roomOf({ workspace }).intro).toBe("Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat.");
+		expect(roomOf({ workspace, project: { id: "ctr_1", title: "Fix invite emails" } }).intro).toBe('Project agent for "Fix invite emails". I work only inside this project\'s worktrees.');
+		expect(roomOf({ workspace, doc: { id: "doc_1", title: "Pricing notes" } }).intro).toBe('Doc agent for "Pricing notes". I read and edit this doc, and what you attach to the message.');
+		expect(roomOf({ workspace, canvas }).intro).toBe('Canvas agent for "Dev". I read and arrange this canvas\'s blocks. Each project and block has its own agent and chat.');
+		expect(roomOf({ workspace, canvas, log: { blockId: "b1", kind: "prototype", title: "Onboarding flow" } }).intro).toBe('The agent of "Onboarding flow". It works on this block only. What it does shows here.');
+		expect(roomOf({ workspace, log: { blockId: "b2", kind: "stat", title: "Runs" } }).intro).toBe('The agent of "Runs". It works on this block only. What it does shows here.');
+		expect(roomOf({ workspace, log: { blockId: "gol_1", kind: "goal", title: "Launch" } }).intro).toBe("This goal's agent. It asks one question at a time, writes every answer into goal.md and follows the stages. What you write here changes the plan.");
+		expect(roomOf({ workspace, log: { blockId: "investigation:sht_2", kind: "investigation", title: "Why?" } }).intro).toBe("This investigation's agent. It reads the repositories, changes no code and posts what it finds to this tab. Ask a follow-up here.");
+	});
+
+	test("the canvas no longer speaks as the workspace agent; a place's workspace side does", () => {
+		const workspaceIntro = roomOf({ workspace }).intro;
+		expect(roomOf({ workspace, canvas }).intro).not.toBe(workspaceIntro);
+		expect(roomOf({ workspace, canvas, side: "workspace" }).intro).toBe(workspaceIntro);
+		expect(roomOf({ workspace, doc: { id: "doc_1", title: "Pricing notes" }, side: "workspace" }).intro).toBe(workspaceIntro);
+		expect(roomOf({ workspace, project: { id: "ctr_1", title: "X" }, side: "workspace" }).intro).toBe(workspaceIntro);
+	});
+});
+
 describe("inRoom", () => {
 	test("a project holds its linked blocks and repositories, nothing else", () => {
 		const room = { kind: "project" as const, id: "ctr_1" };

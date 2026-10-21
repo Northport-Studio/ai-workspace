@@ -82,12 +82,27 @@ image, and sign in under Account → Agents.
 
 - Unit and integration tests sit next to the code (`*.test.ts`) and run with
   `bun test` in each workspace. API tests use an in-memory Postgres
-  (PGlite). With `TEST_DATABASE_URL=postgres://…` set, each test app gets a
-  fresh database on that server instead, through postgres-js as in
-  production (`yard pg start` prints one). PGlite accepts some parameters
-  postgres-js refuses, such as a JS `Date` inside a raw `sql` template: pass
-  `date.toISOString()` there, or use `gt()`/`lt()` on the column. CI runs the
-  goal and monitor tests that way.
+  (PGlite) by default.
+- **API tests on real Postgres.** Production reaches Postgres through
+  `postgres-js`, which refuses some parameters PGlite accepts (a JS `Date`
+  inside a raw `sql` template, for one: pass `date.toISOString()` there, or
+  use `gt()`/`lt()` on the column). Set `TEST_DATABASE_URL` to a
+  Postgres server and every test app (`createTestApp`) makes a fresh
+  database on it, migrates it and drops it when it closes, so files can run
+  together. In a Yard box `yard pg start` prints a server:
+
+  ```bash
+  cd apps/api
+  TEST_DATABASE_URL=$(yard pg url | tail -1) bun run test:postgres   # the files CI runs on Postgres
+  TEST_DATABASE_URL=$(yard pg url | tail -1) bun test src/v1/goals.test.ts
+  ```
+
+  CI runs `test:postgres` against a `postgres:17` service after the PGlite
+  run. `apps/api/src/lib/monitors/scheduler-postgres.test.ts` needs it too
+  and skips without it. A run killed midway leaves its `test_…` databases
+  behind; drop them or `yard pg reset`. `MONITORS_PG_URL` is something else:
+  a database the runner's insights stack and the e2e stats journeys query as
+  a user's data source (`e2e/stats.test.ts`, `apps/runner/src/insights-stack.test.ts`).
 - `apps/runner/src/*.test.ts` include full-stack tests: a real API and a
   real runner (process driver) talking over the real link, with the stand-in
   GitHub and an in-memory S3.

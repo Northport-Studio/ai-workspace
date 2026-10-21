@@ -194,8 +194,8 @@ describe("Home", () => {
 			expect((await alex.locator("[data-view='home'] h1").innerText()).trim()).toBe("What do you want to work on?");
 			expect(await alex.locator("[data-getting-started]").count()).toBe(0);
 			expect(await alex.locator("[data-sidebar='left'] [data-sidebar-nav='home']").first().getAttribute("aria-current")).toBe("page");
-			// The modes are Ask, Work, Prototype and Investigate, Work chosen with "Create a spec first" off.
-			expect(await field(alex).locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "prototype", "investigate"]);
+			// The modes are Ask, Work, Goal, Prototype and Investigate, Work chosen with "Create a spec first" off.
+			expect(await field(alex).locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "goal", "prototype", "investigate"]);
 			expect(await field(alex).getAttribute("data-composer-mode-now")).toBe("work");
 			expect(await field(alex).locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("off");
 			expect(await label(field(alex))).toBe("Start work");

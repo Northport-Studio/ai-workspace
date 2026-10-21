@@ -459,17 +459,6 @@
 						: null,
 	);
 
-	const intro = $derived(
-		log
-			? log.kind === "investigation"
-				? "This investigation's agent. It reads the repositories, changes no code and posts what it finds to this tab. Ask a follow-up here."
-				: log.kind === "goal"
-				? "This goal's agent. It asks one question at a time, writes every answer into goal.md and follows the stages. What you write here changes the plan."
-				: `The agent of "${log.title}". It works on this block only. What it does shows here.`
-			: scope
-			? `Project agent for "${scope.title}". I work only inside this project's worktrees.`
-			: "Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat.",
-	);
 
 	const queued = $derived(
 		(chat?.queue ?? []).map((item) => ({
@@ -722,7 +711,7 @@
 	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area>
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent || chat.completedOpen}>
 	{#key chat}
-		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {previews} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
+		<ChatFeed {chat} {me} intro={shownRoom.intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {previews} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet after(message)}
 				<!-- A goal's agent changed the plan in this turn: the change, with Undo. -->

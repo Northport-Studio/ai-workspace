@@ -33,6 +33,8 @@ type QueueRow = typeof chatQueue.$inferSelect;
 type UserRow = { id: string; name: string; email: string };
 
 const PAGE = 60;
+/** How long All chats waits for the documents that keep doc titles before it lists doc chats unnamed. */
+const DOC_TITLES_WAIT_MS = 3000;
 /** Runners from this version on apply `yard-canvas file`, `place` and `docs`: the prompt tells the agent to file things only then. */
 const MIN_FILING_VERSION = "0.28.0";
 /** Runners from this version read ```question fences in docs, so a doc chat's agent is told to ask in the doc. */
@@ -878,6 +880,7 @@ export class ChatEngine {
 			if (r.containerId) return !!projects.get(r.containerId) && !projects.get(r.containerId)!.closedAt;
 			return !r.sheetId || sheets.has(r.sheetId);
 		});
+		const docTitles = await this.docTitles(workspaceId, shown.filter((r) => !r.containerId && chatScopeOf(r).scope === "doc"));
 		const out = await Promise.all(
 			shown.map(async (r): Promise<ChatOverview> => {
 				const summary = await this.summary(r);
@@ -897,12 +900,38 @@ export class ChatEngine {
 								: isSheetChat(r) && !r.docId
 									? { kind: "investigation", id: r.sheetId, name: sheets.get(r.sheetId!) ?? null, slug: null }
 									: chatScopeOf(r).scope === "doc"
-										? { kind: "doc", id: r.docId, name: null, slug: null }
+										? { kind: "doc", id: r.docId, name: (r.docId && docTitles.get(r.docId)) ?? null, slug: null }
 										: { kind: "workspace", id: null, name: null, slug: null };
 				return { ...summary, place, last: who ? { who, text: line.length > 160 ? `${line.slice(0, 159)}…` : line } : null };
 			}),
 		);
 		return out.sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
+	}
+
+	/**
+	 * The titles of the docs these doc chats belong to (id → title, "Untitled" for an empty one), read from the documents
+	 * that keep them: the workspace's own, and a restricted document of docs a chat was started in. Each is read once,
+	 * through the workspace's runner (the API's copy when the room is open). With the runner away, or a document that
+	 * cannot be read, its docs are not named.
+	 */
+	private async docTitles(workspaceId: string, rows: readonly ChatRow[]): Promise<Map<string, string>> {
+		const titles = new Map<string, string>();
+		if (!rows.some((r) => r.docId)) return titles;
+		const [ws] = await this.deps.db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, workspaceId));
+		const runnerId = ws?.runnerId;
+		if (!runnerId || !this.deps.links.isOnline(runnerId)) return titles;
+		const stores = new Set([docIds.workspace(workspaceId), ...rows.flatMap((r) => (r.docId && r.scope === "doc" && r.sheetId ? [docIds.sheet(workspaceId, r.sheetId)] : []))]);
+		// A runner slow to load a document does not hold the list up: past DOC_TITLES_WAIT_MS its docs go unnamed.
+		const read = await Promise.all(
+			[...stores].map((store) =>
+				Promise.race([
+					this.deps.rooms.read(store, runnerId, (doc) => readDocs(doc).map((d) => [d.id, d.title || "Untitled"] as const)).catch(() => []),
+					new Promise<[]>((resolve) => setTimeout(() => resolve([]), DOC_TITLES_WAIT_MS).unref?.()),
+				]),
+			),
+		);
+		for (const [id, title] of read.flat()) titles.set(id, title);
+		return titles;
 	}
 
 	/**

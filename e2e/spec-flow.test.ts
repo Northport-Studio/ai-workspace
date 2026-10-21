@@ -1437,7 +1437,7 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 			await specTab(alex, "chat");
 
 			// Unpinned again for what follows, from another window: this one stays on the new project.
-			const canvasPage = await e2e.open("alex", "/:org/w/:workspace");
+			const canvasPage = await openCanvas(e2e, "alex");
 			try {
 				await canvasPage.waitForSelector(CANVAS_READY, T);
 				await fit(canvasPage);

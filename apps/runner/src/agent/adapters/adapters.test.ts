@@ -273,6 +273,21 @@ describe("agent adapters", () => {
 			expect(of(events, "turn_end")).toHaveLength(2);
 		});
 
+		test("claude: an answer that ends its turn ends it at once, also while the CLI holds back the turn's duration for background work", () => {
+			// Claude Code 2.1.304 writes `turn_duration` only once the background subagents and shells it started are done.
+			const lines = readFileSync(join(import.meta.dir, "__fixtures__", "claude-transcript.jsonl"), "utf8").split("\n");
+			const held = lines.filter((line) => !line.includes('"subtype":"turn_duration"'));
+			const state = newParseState();
+			const events = held.flatMap((line) => ADAPTERS.claude.transcript!(line, state));
+			expect(of(events, "turn_end")).toHaveLength(3);
+			// Each end comes after the answer's last text, so the reply posted then has all of it.
+			const ends = events.flatMap((e, i) => (e.type === "turn_end" ? [i] : []));
+			for (const i of ends) expect(events.slice(0, i).findLast((e) => e.type === "message")).toBeDefined();
+			// When the duration does come, the turn is not ended a second time.
+			const late = lines.find((line) => line.includes('"subtype":"turn_duration"'))!;
+			expect(ADAPTERS.claude.transcript!(late, state)).toEqual([]);
+		});
+
 		test("codex: the session, typed prompts (the environment context is none), commands, replies and turn ends with usage", () => {
 			const events = transcriptOf("codex", "codex-rollout");
 			expect(events[0]).toEqual({ type: "session", id: "01a1450b-29ee-7b53-b769-fdda3ed351c5" });

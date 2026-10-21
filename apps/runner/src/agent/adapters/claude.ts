@@ -228,23 +228,32 @@ function transcriptEvents(line: string, state: ParseState): AgentEvent[] {
 		const prompt = humanPrompt(msg);
 		if (prompt !== null) {
 			state.mainIdle = false;
+			state.answered = false;
 			return [{ type: "terminal_input", text: prompt, uuid: str(msg.uuid) || str(msg.promptId) || prompt.slice(0, 64) }];
 		}
 		return toolResultEvents(msg, state);
 	}
 	if (msg.type === "assistant") {
 		state.mainIdle = false;
-		const message = (msg.message ?? {}) as { id?: unknown; usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } };
+		const message = (msg.message ?? {}) as { id?: unknown; stop_reason?: unknown; usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } };
 		const events = assistantEvents(msg, state, {});
 		const id = str(message.id);
 		if (message.usage && id && !state.usageSeen.has(id)) {
 			state.usageSeen.add(id);
 			events.push({ type: "usage", inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens, cacheReadTokens: message.usage.cache_read_input_tokens, cacheWriteTokens: message.usage.cache_creation_input_tokens });
 		}
+		// The answer is done: its reply is posted now (its cards and questions read), not when the CLI writes the turn's
+		// duration. Claude Code (2.1.304) holds that line back while a background subagent or shell it started still runs.
+		state.answered = message.stop_reason === "end_turn";
+		if (state.answered) {
+			state.mainIdle = true;
+			events.push({ type: "turn_end" });
+		}
 		return events;
 	}
 	if (msg.type === "system" && msg.subtype === "turn_duration") {
 		state.mainIdle = true;
+		if (state.answered) return [];
 		return [{ type: "turn_end" }];
 	}
 	return [];

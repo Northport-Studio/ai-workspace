@@ -54,7 +54,7 @@ describe("spec blocks", () => {
 			await field.waitFor(T);
 			expect((await alex.locator("[data-board-request] [data-selection-count]").innerText()).trim()).toBe("2 selected");
 			expect(await field.locator("[data-composer-chip]").count()).toBe(2);
-			expect(await field.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "prototype", "investigate"]);
+			expect(await field.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "goal", "prototype", "investigate"]);
 			expect(await field.locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("off");
 			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start work/);
 			await alex.locator("[data-selection-more]").click();

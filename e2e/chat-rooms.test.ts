@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { byId, grip, journey, keepShot, openCanvas, toast } from "./helpers.ts";
+import { byId, grip, journey, keepShot, openCanvas, openDoc, toast } from "./helpers.ts";
 
 /**
  * Every chat is in one place's room. The workspace's own chat has a stone band; a project's page has its project's
  * band and a Workspace | This project switch whose sides keep their own tabs. A doc dragged from the sidebar onto the
  * project's composer is attached as a link (a dashed "from Docs" chip): it is not part of the project. The sidebar's
- * Workspace chat opens the workspace's room, and All chats lists the chats by the place they belong to.
+ * Workspace chat opens the workspace's room, and All chats lists the chats by the place they belong to. A doc's chat
+ * there is named by its doc's title on a fresh load, before the library has been opened.
  *
  * On the canvas, selecting a block leaves the chat panel as it is. A spec block made into a project takes blocks
  * dropped on it: letting go links them into the project, as its sidebar row does.
@@ -83,6 +84,34 @@ describe("chat rooms", () => {
 			// Workspace chat in the sidebar: the workspace's own room, wherever you are.
 			await alex.locator("[data-sidebar='left']").getByText("Workspace chat", { exact: true }).click();
 			await until("the workspace's room shows", () => band(alex), (kind) => kind === "workspace");
+		}),
+		120_000,
+	);
+});
+
+describe("All chats names a doc's chat", () => {
+	test(
+		"by its doc's title, on a fresh load that has not opened the library",
+		journey("all-chats-doc-title", () => [alex], async () => {
+			// A doc of the workspace, as its page names it.
+			const docPage = await e2e.open("alex", "/:org/w/:workspace/docs", { width: 1440, height: 900 }, { docs: true });
+			await openDoc(docPage);
+			const doc = docPage.locator("[data-doc-page]").first();
+			const docId = (await doc.getAttribute("data-doc-page"))!;
+			const docTitle = (await doc.getAttribute("aria-label"))!;
+			await docPage.context().close();
+			const ws = e2e.seeded.workspace!.id;
+			const started = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/chats`, { method: "POST", json: { docId, title: "Who owns the pricing page?" } });
+			const all = await e2e.api<{ chats: { id: string; place: { kind: string; name: string | null } }[] }>("alex", `/v1/workspaces/${ws}/chats/all`);
+			expect(all.chats.find((c) => c.id === started.id)?.place).toMatchObject({ kind: "doc", name: docTitle });
+
+			// A new browser, straight onto All chats: the row reads "<doc title> · <chat title>", not "A doc".
+			const fresh = await e2e.open("alex", "/:org/w/:workspace/chats", { width: 1440, height: 900 }, { docs: true });
+			const row = fresh.locator(`[data-view='chats'] [data-chat-group='docs'] [data-chat-row='${started.id}']`);
+			await row.waitFor(T);
+			expect(await row.innerText()).toContain(`${docTitle} · Who owns the pricing page?`);
+			await keepShot(fresh, "all-chats-doc-title");
+			await fresh.context().close();
 		}),
 		120_000,
 	);

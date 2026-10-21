@@ -11,7 +11,7 @@ import { journey, startFrom, WIDE } from "./helpers.ts";
  * marked in goal.md with an Undo that takes it out; a note about threads shows a Plan change under its reply. Pause
  * shows Paused on the page and in the sidebar; Resume takes it back. On Autopilot, the goal driver carries a goal from
  * its sentence to its first stage being built, iteration by iteration, with nobody writing in its chat; paused, it
- * starts no iteration.
+ * starts no iteration. goal.md is on its goal's page only: neither Docs in the sidebar nor the Docs page lists it.
  */
 let e2e: E2E;
 let alex: Page;
@@ -98,6 +98,22 @@ describe("goals", () => {
 			await until("running again", goal, (g) => g.state !== "paused", 15_000);
 		}),
 		120_000,
+	);
+
+	test(
+		"goal.md is not listed as a doc: neither under Docs in the sidebar nor on the Docs page",
+		journey("goal-doc-hidden", () => [alex], async () => {
+			const { docId } = await e2e.api<{ docId: string | null }>("alex", `/v1/goals/${goalId}`);
+			expect(docId).toBeTruthy();
+			// The goal's page shows it.
+			expect(await alex.locator(`[data-goal-doc='${docId}']`).count()).toBe(1);
+			await alex.locator("[data-nav-kind-section='docs']").waitFor(T);
+			expect(await alex.locator(`[data-nav-kind-section='docs'] a[href*='${docId}']`).count()).toBe(0);
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/docs`, { waitUntil: "domcontentloaded" });
+			await alex.locator("[data-section-overview='docs']").waitFor(T);
+			await until("the docs listed", () => alex.locator("[data-overview-loading]").count(), (n) => n === 0, 15_000);
+			expect(await alex.locator(`[data-overview-card='${docId}']`).count()).toBe(0);
+		}),
 	);
 
 	test(
