@@ -91,8 +91,10 @@ project to add it as context.
 
 **Pinned** lists what you pinned from a row's menu or by dragging it there
 (docs, prototypes, projects, research, repositories, files), in your order, and
-the blocks pinned on a canvas. Pins are yours; they do not change what the
-agent reads.
+the blocks pinned on a canvas, each one row: a second pinned block of the same
+repository, or one whose repository is no longer connected, is a row of its own
+with the name of its tab, so you can find and unpin it. Pins are yours; they do
+not change what the agent reads.
 
 ## Docs {#docs}
 
