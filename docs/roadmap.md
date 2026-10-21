@@ -719,9 +719,8 @@ each with the command to run.
 
 ### Round of 2026-10-21 — Work as a place, and the project strip on a prototype
 
-- **The prototype page in a project, in the real app.** Seen here only on `/design-system` (`PrototypeProjectStrip`, `WorkspaceNav`). Run `bun run capture --stack` on a prototype that a project was made from (one, two open and one done, none) at 1440×900 next to `prototypes/project-in-prototype/round-1/shots/in-project.png`, `two-projects.png` and `no-project.png`: the strip over the head, the breadcrumb through Work, the layers mark on the prototype's row and the outlined project row under Work. Open the strip's "2 projects" menu and **Link to a project**'s list by hand.
-- **Link to a project** goes through `NavItemActions.attach` like a drop on a project's row; check that the strip turns to the in-project one once the project's `links` come back over the workspace stream, without a reload.
-- **Journeys whose selectors changed**: `frame`, `mobile`, `home`, `work-dock` and `prototype-page` (`e2e/helpers.ts` `navSection("projects")` now returns the rows under the Work place).
+- **Covered by `e2e/prototype-project.test.ts`**: the quiet strip, Link to a project, the in-project strip, the breadcrumb through Work, the sidebar's marks, Start work, and the rows under Work (hover card, Pin, a drop that attaches, Ctrl-click with the selection bar). Still by hand: the "2 projects" menu and the done-only strip in the real app (seen in `/design-system` only).
+- **Journeys whose selectors changed but that fail on main before reaching them**: `frame`, `mobile`, `work-dock` and `prototype-page` (the composer has no `[data-work-dock-add-doc]`, and `/:org/w/:workspace` opens Home, so `CANVAS_READY` never comes). Rerun them once those are fixed.
 
 ### Round of 2026-10-19 — actions for several selected projects
 
