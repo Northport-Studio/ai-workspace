@@ -13,6 +13,19 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    services:
+      # The API tests that run on real Postgres (postgres-js, as in production) as well as on PGlite.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,6 +37,11 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run test
+      - name: API tests on Postgres
+        # Each test app makes a database of its own on this server and drops it when it closes.
+        run: bun --filter @yard/api test:postgres
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
       - run: bun run check:codegen
       - run: bun run check:docs
       - run: bun run check:catalog

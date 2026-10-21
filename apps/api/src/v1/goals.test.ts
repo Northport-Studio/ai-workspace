@@ -47,10 +47,15 @@ const write = (docId: string, markdown: string) => {
 	const doc = docOf(docIds.workspace(wsId));
 	doc.transact(() => applyMarkdownToFragment(pageFragment(doc, docId), markdown, "file"));
 };
+/** Turns whose end hooks have all run. A chat goes idle before its hooks run, so a turn is over once both hold. */
+let hooked = 0;
+const turnOver = (what: string) => until(async () => hooked >= prompts.length && (await json<{ status: string }>(await alex.get(`/v1/chats/${made.chatId}`))).status !== "running", what);
 const get = async () => json<Goal>(await alex.get(`/v1/goals/${made.id}`));
 
 beforeAll(async () => {
 	t = await createTestApp();
+	// Pushed after every hook the app registers, so it runs last.
+	t.deps.chats.turnEnded.push(async () => void hooked++);
 	const { db, links, agents, rooms } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
 	orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
@@ -260,7 +265,7 @@ describe("a goal", () => {
 		await until(() => prompts.length > n, "the turn");
 		expect(prompts.at(-1)).toContain("Decide all for me: decide every open row of goal.md yourself. Write each one as `assumed`");
 		ends.at(-1)!({ code: 0 });
-		await until(async () => (await json<{ status: string }>(await alex.get(`/v1/chats/${made.chatId}`))).status !== "running", "the turn to end");
+		await turnOver("the turn to end");
 	});
 
 	test("on autopilot the agent is told to decide open rows as assumed, and a Limit it changes or removes in its turn is put back", async () => {
@@ -274,7 +279,7 @@ describe("a goal", () => {
 		// The turn: it decides the open row (fine) but also crosses one Limit and drops the other.
 		write(made.docId!, page(made.docId!).replace("Hosting | One VPS | open |", "Hosting | One VPS | assumed | Cheapest that fits 40 people").replace("Spend | Under €100 a month | limit | Your limit", "Spend | €400 a month | assumed | Voice needs more").replace("\nKubernetes | No | limit |", ""));
 		ends.at(-1)!({ code: 0 });
-		await until(async () => (await json<{ status: string }>(await alex.get(`/v1/chats/${made.chatId}`))).status !== "running", "the turn to end");
+		await turnOver("the turn to end");
 		const after = page(made.docId!);
 		expect(after).toContain("Hosting | One VPS | assumed | Cheapest that fits 40 people");
 		expect(after).toContain("Spend | Under €100 a month | limit | Your limit");
@@ -288,7 +293,7 @@ describe("a goal", () => {
 		await alex.post(`/v1/chats/${made.chatId}/messages`, { text: "Go on." });
 		await until(() => prompts.length > m, "the next turn");
 		ends.at(-1)!({ code: 0 });
-		await until(async () => (await json<{ status: string }>(await alex.get(`/v1/chats/${made.chatId}`))).status !== "running", "the next turn to end");
+		await turnOver("the next turn to end");
 		expect(page(made.docId!)).toContain("Spend | Under €200 a month | limit | Raised for voice");
 		await alex.patch(`/v1/goals/${made.id}`, { autonomy: "ask" });
 	});
