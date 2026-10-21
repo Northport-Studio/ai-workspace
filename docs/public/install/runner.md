@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-19
+updated: 2026-10-21
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -609,7 +609,12 @@ and terminals in that workspace's containers can then use `docker` and
 `docker compose`. They talk to a Docker daemon of the workspace's own, run in
 a sandboxed container next to them, never to the machine's Docker, and no
 container is ever privileged. A port a container publishes is reached at
-`docker:<port>`. Without Sysbox the switch is not shown. See the runner
+`docker:<port>`. Without Sysbox there is no switch: the **Docker** section
+says the runner has no Sysbox and names the runners the workspace could move
+to that have it. A [Docker Compose](#docker-compose) runner gets it the same
+way: install Sysbox on the host, then `docker compose -f runner-compose.yml
+up -d` again so the runner sees the runtime and builds the sidecar image.
+Runners with it are marked "Docker" in the runner list. See the runner
 guide in the repository (the "Docker inside containers" section of
 `docs/runner.md`) for
 what the sandbox can touch.
