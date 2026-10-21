@@ -60,7 +60,7 @@ export function rememberPlace(userId: string, workspaceId: string, base: string,
 export function lastPlace(userId: string, workspaceId: string, base: string): string | null {
 	const rest = read()[`${userId}:${workspaceId}`];
 	// Only what `rememberPlace` writes: nothing, a query, or a path of this workspace.
-	if (typeof rest !== "string" || !/^(|\?[^#]*|\/(home|pinned|files|docs|prototypes|canvases|repos|projects|monitors|insights|apps|feedback)([/?][^#]*)?)$/.test(rest)) return null;
+	if (typeof rest !== "string" || !/^(|\?[^#]*|\/(home|chats|pinned|files|docs|prototypes|canvases|repos|projects|monitors|insights|apps|feedback)([/?][^#]*)?)$/.test(rest)) return null;
 	return `${base}${rest}`;
 }
 
