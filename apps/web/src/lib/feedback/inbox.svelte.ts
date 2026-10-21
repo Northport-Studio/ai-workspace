@@ -2,6 +2,9 @@ import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { API_URL } from "#lib/env.ts";
 import { copyText, errorText } from "#lib/state/nav.ts";
+import { countSources, fromSource, type FeedbackSourceFilter } from "./sources.ts";
+
+export type { FeedbackSourceFilter } from "./sources.ts";
 
 type S = components["schemas"];
 export type FeedbackEntry = S["FeedbackEntry"];
@@ -40,17 +43,23 @@ export class FeedbackInbox {
 
 	/** The state the list is filtered to; it stays when switching between the inbox and the archive. */
 	state = $state<FeedbackStateFilter>("new");
-	/** How many entries of the list are in each state: the summary above it. */
+	/** Where the entries the list shows come from; it stays when switching between the inbox and the archive too. */
+	source = $state<FeedbackSourceFilter>("all");
+	/** How many entries of the list come from each source. */
+	readonly sourceCounts = $derived(countSources(this.entries ?? []));
+	/** The entries of the chosen source, whatever their state. */
+	readonly #ofSource = $derived(this.entries && this.source !== "all" ? this.entries.filter((e) => fromSource(e, this.source)) : this.entries);
+	/** How many entries of the chosen source are in each state: the summary above the list. */
 	readonly stateCounts = $derived.by(() => {
 		const counts = { all: 0, new: 0, seen: 0, in_progress: 0, done: 0 };
-		for (const e of this.entries ?? []) {
+		for (const e of this.#ofSource ?? []) {
 			counts.all++;
 			counts[e.status]++;
 		}
 		return counts;
 	});
-	/** The entries the list shows: those of the chosen state. */
-	readonly shown = $derived(this.entries && this.state !== "all" ? this.entries.filter((e) => e.status === this.state) : this.entries);
+	/** The entries the list shows: those of the chosen source and state. */
+	readonly shown = $derived(this.#ofSource && this.state !== "all" ? this.#ofSource.filter((e) => e.status === this.state) : this.#ofSource);
 
 	/** The ticked entries, by id: to make one project or prototype from, or to mark or archive together. Only entries the list shows. */
 	selection = $state.raw<ReadonlySet<string>>(new Set());
@@ -123,6 +132,13 @@ export class FeedbackInbox {
 	filter(state: FeedbackStateFilter): void {
 		if (state === this.state) return;
 		this.state = state;
+		this.#keepSelected();
+	}
+
+	/** Shows only feedback people sent, only follow-ups, or both; entries it hides are no longer selected. */
+	filterSource(source: FeedbackSourceFilter): void {
+		if (source === this.source) return;
+		this.source = source;
 		this.#keepSelected();
 	}
 

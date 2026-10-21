@@ -12,12 +12,19 @@ export type FeedbackKind = z.infer<typeof FeedbackKind>;
 /** `in_progress`: a project made from it was started; it becomes `done` (and is archived) once that project is merged. */
 export const FeedbackStatus = z.enum(["new", "seen", "in_progress", "done"]).meta({ id: "FeedbackStatus" });
 export type FeedbackStatus = z.infer<typeof FeedbackStatus>;
-/** `form`: the hosted form. `api`: sent with an API key or to the form's address. `yard`: Yard's in-app feedback, connected by an instance admin. */
-export const FeedbackSource = z.enum(["form", "api", "yard"]).meta({ id: "FeedbackSource" });
+/**
+ * `form`: the hosted form. `api`: sent with an API key or to the form's address. `yard`: Yard's in-app feedback, connected
+ * by an instance admin. `project`: a follow-up a project's report left open when the project was closed.
+ */
+export const FeedbackSource = z.enum(["form", "api", "yard", "project"]).meta({ id: "FeedbackSource" });
 export type FeedbackSource = z.infer<typeof FeedbackSource>;
 /** Whether the hosted form asks for an email address. */
 export const FeedbackEmailField = z.enum(["off", "optional", "required"]).meta({ id: "FeedbackEmailField" });
 export type FeedbackEmailField = z.infer<typeof FeedbackEmailField>;
+
+/** The project a follow-up came from: by its title now, or as it was called when it closed once it was deleted (`removed`). */
+export const FeedbackFrom = z.object({ id: z.string().nullable(), slug: z.string().nullable(), title: z.string(), removed: z.boolean() }).meta({ id: "FeedbackFrom" });
+export type FeedbackFrom = z.infer<typeof FeedbackFrom>;
 
 export const FEEDBACK_SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
 const Slug = z.string().min(1).max(48).regex(FEEDBACK_SLUG_PATTERN, "Lowercase letters, digits and dashes");
@@ -45,6 +52,8 @@ export const FeedbackEntry = z
 		context: FeedbackContext.nullable(),
 		/** What was made from it: projects and prototype blocks, oldest first. */
 		made: z.array(FeedbackLink),
+		/** Follow-ups only (`source: project`): the project whose report named it. */
+		from: FeedbackFrom.nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "FeedbackEntry" });

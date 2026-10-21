@@ -1,7 +1,8 @@
 import type { FeedbackContext } from "@yard/shared/contract";
+import { sql } from "drizzle-orm";
 import { boolean, index, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
-import { feedback } from "./agent.ts";
+import { container, feedback } from "./agent.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
 import { workspace } from "./workspace.ts";
@@ -53,7 +54,7 @@ export const feedbackEntry = pgTable(
 		workspaceId: text("workspace_id")
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
-		source: text("source", { enum: ["form", "api", "yard"] }).notNull(),
+		source: text("source", { enum: ["form", "api", "yard", "project"] }).notNull(),
 		kind: text("kind", { enum: ["feature", "bug", "other"] }).notNull(),
 		title: text("title").notNull(),
 		body: text("body").notNull(),
@@ -74,7 +75,15 @@ export const feedbackEntry = pgTable(
 		context: jsonb("context").$type<FeedbackContext>(),
 		/** What was made from it, oldest first. Titles are as they were then; a project's is read fresh when it still exists. */
 		made: jsonb("made").$type<FeedbackMade[]>().notNull().default([]),
+		/** A follow-up (`source: project`): the project whose report named it, and its title when it closed (kept once it is deleted). */
+		fromProjectId: text("from_project_id").references(() => container.id, { onDelete: "set null" }),
+		fromProjectTitle: text("from_project_title"),
 		createdAt: createdAt(),
 	},
-	(t) => [index("feedback_entry_workspace_idx").on(t.workspaceId, t.createdAt), uniqueIndex("feedback_entry_mirror_idx").on(t.workspaceId, t.feedbackId)],
+	(t) => [
+		index("feedback_entry_workspace_idx").on(t.workspaceId, t.createdAt),
+		uniqueIndex("feedback_entry_mirror_idx").on(t.workspaceId, t.feedbackId),
+		// One entry per follow-up of a project, however often it is closed.
+		uniqueIndex("feedback_entry_follow_up_idx").on(t.workspaceId, t.fromProjectId, t.title).where(sql`${t.source} = 'project'`),
+	],
 );

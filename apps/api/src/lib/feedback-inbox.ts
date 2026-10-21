@@ -1,5 +1,5 @@
-import { notFound, randomToken, RequestError, slugify } from "@yard/shared";
-import { FEEDBACK_SLUG_PATTERN, type AddFeedbackLinkBody, type CreateFeedbackEntryBody, type FeedbackConnection, type FeedbackEntry, type FeedbackLink, type FeedbackForm, type FeedbackSource, type PublicFeedbackForm, type SaveFeedbackFormBody } from "@yard/shared/contract";
+import { notFound, randomToken, reportFollowUps, reportParts, RequestError, slugify } from "@yard/shared";
+import { FEEDBACK_SLUG_PATTERN, type AddFeedbackLinkBody, type CreateFeedbackEntryBody, type FeedbackConnection, type FeedbackEntry, type FeedbackFrom, type FeedbackLink, type FeedbackForm, type FeedbackSource, type PublicFeedbackForm, type SaveFeedbackFormBody } from "@yard/shared/contract";
 import { and, count, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
@@ -53,9 +53,23 @@ export async function madeOf(deps: Deps, rows: Pick<EntryRow, "id" | "made">[]):
 	return new Map(rows.map((row) => [row.id, row.made.map(link)]));
 }
 
+/** The projects follow-ups came from, as they are now: by their title and address, and `removed` once deleted. */
+async function fromOf(deps: Deps, rows: Pick<EntryRow, "id" | "source" | "fromProjectId" | "fromProjectTitle">[]): Promise<Map<string, FeedbackFrom>> {
+	const ids = [...new Set(rows.flatMap((row) => (row.fromProjectId ? [row.fromProjectId] : [])))];
+	const projects = new Map((ids.length ? await deps.db.select({ id: container.id, slug: container.slug, title: container.title }).from(container).where(inArray(container.id, ids)) : []).map((p) => [p.id, p]));
+	const from = new Map<string, FeedbackFrom>();
+	for (const row of rows) {
+		if (row.source !== "project") continue;
+		const project = row.fromProjectId ? projects.get(row.fromProjectId) : undefined;
+		from.set(row.id, project ? { id: project.id, slug: project.slug, title: project.title, removed: false } : { id: null, slug: null, title: row.fromProjectTitle ?? "a project", removed: true });
+	}
+	return from;
+}
+
 export const entryDtos = async (deps: Deps, rows: EntryRow[]): Promise<FeedbackEntry[]> => {
 	const made = await madeOf(deps, rows);
-	return rows.map((row) => entryShape(row, made.get(row.id) ?? []));
+	const from = await fromOf(deps, rows);
+	return rows.map((row) => entryShape(row, made.get(row.id) ?? [], from.get(row.id) ?? null));
 };
 export const entryDto = async (deps: Deps, row: EntryRow): Promise<FeedbackEntry> => (await entryDtos(deps, [row]))[0]!;
 
@@ -66,7 +80,7 @@ const statusProject = (row: EntryRow, made: FeedbackLink[]): { id: string; title
 	return { id: row.statusProjectId, title: link?.title ?? "a project" };
 };
 
-const entryShape = (row: EntryRow, made: FeedbackLink[]): FeedbackEntry => ({
+const entryShape = (row: EntryRow, made: FeedbackLink[], from: FeedbackFrom | null): FeedbackEntry => ({
 	id: row.id,
 	source: row.source,
 	kind: row.kind,
@@ -81,6 +95,7 @@ const entryShape = (row: EntryRow, made: FeedbackLink[]): FeedbackEntry => ({
 	archivedAt: row.archivedAt?.toISOString() ?? null,
 	context: row.context ?? null,
 	made,
+	from,
 	createdAt: row.createdAt.toISOString(),
 });
 
@@ -219,6 +234,51 @@ export async function markMergedFrom(deps: Deps, project: { id: string; workspac
 	} catch (err) {
 		console.error(JSON.stringify({ tag: "feedback_done_failed", containerId: project.id, error: String(err) }));
 	}
+}
+
+/** A follow-up as an entry of the inbox: its title and its text, within what an entry takes. */
+const ENTRY_TITLE_MAX = 140;
+const ENTRY_BODY_MAX = 5000;
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+
+/**
+ * The follow-ups a project's report leaves open, each as an entry of its workspace's inbox (`source: project`) that
+ * names the project. Adding them again adds nothing: one entry per follow-up title and project. Answers the entries of
+ * the project's follow-ups, the ones just added and the ones that were there, by follow-up title.
+ */
+export async function addFollowUps(deps: Pick<Deps, "db">, project: Pick<typeof container.$inferSelect, "id" | "workspaceId" | "title" | "report" | "createdBy">): Promise<{ title: string; entryId: string }[]> {
+	const { db } = deps;
+	const items = project.report ? reportFollowUps(reportParts(project.report).body).items : [];
+	if (!items.length) return [];
+	const [ws] = await db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, project.workspaceId));
+	if (!ws) return [];
+	const [author] = project.createdBy ? await db.select({ name: user.name }).from(user).where(eq(user.id, project.createdBy)) : [];
+	const values = items.map((item) => ({
+		orgId: ws.orgId,
+		workspaceId: project.workspaceId,
+		source: "project" as const,
+		kind: "feature" as const,
+		title: clip(item.title, ENTRY_TITLE_MAX),
+		body: clip(item.detail, ENTRY_BODY_MAX),
+		authorName: author?.name ?? null,
+		fromProjectId: project.id,
+		fromProjectTitle: project.title,
+	}));
+	await db
+		.insert(feedbackEntry)
+		.values(values)
+		.onConflictDoNothing({ target: [feedbackEntry.workspaceId, feedbackEntry.fromProjectId, feedbackEntry.title], where: sql`${feedbackEntry.source} = 'project'` });
+	return followUpEntries(deps, project);
+}
+
+/** The entries made from a project's follow-ups, oldest first. */
+export async function followUpEntries(deps: Pick<Deps, "db">, project: { id: string; workspaceId: string }): Promise<{ title: string; entryId: string }[]> {
+	const rows = await deps.db
+		.select({ id: feedbackEntry.id, title: feedbackEntry.title })
+		.from(feedbackEntry)
+		.where(and(eq(feedbackEntry.workspaceId, project.workspaceId), eq(feedbackEntry.source, "project"), eq(feedbackEntry.fromProjectId, project.id)))
+		.orderBy(feedbackEntry.createdAt);
+	return rows.map((row) => ({ title: row.title, entryId: row.id }));
 }
 
 /** How many things an entry lists as made from it; the oldest are dropped past this. */

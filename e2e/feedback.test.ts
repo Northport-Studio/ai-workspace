@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { Glob } from "bun";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
 import { dock, journey, setRole, toast } from "./helpers.ts";
@@ -8,8 +11,8 @@ import { untrustedBlock } from "../packages/shared/src/untrusted.ts";
  * A workspace's Feedback page: the hosted form is set up and published from the page, its link opens a form anyone
  * can send, and what was sent there and through the API is in the inbox, where an entry is marked and archived.
  * Then what is made from an entry (a project through the project dialog, a prototype through its own request dialog) and
- * the link the entry keeps to it; several entries selected and made into one project; and Admin, Feedback, where
- * Yard's own in-app feedback is sent to a workspace.
+ * the link the entry keeps to it; several entries selected and made into one project; the follow-ups a closed project
+ * left, filtered apart and linked both ways; and Admin, Feedback, where Yard's own in-app feedback is sent to a workspace.
  */
 const T = { timeout: 20_000 };
 let e2e: E2E;
@@ -350,6 +353,53 @@ describe("a workspace's feedback", () => {
 			await admin.locator("[data-admin-feedback-workspace='']").waitFor(T);
 			expect(await admin.locator("[data-feedback-open-in-workspace]").count()).toBe(0);
 			await admin.context().close();
+		}),
+		120_000,
+	);
+
+	test(
+		"a closed project's follow-ups arrive as entries naming it, the source filter shows them apart, and its report links to them",
+		journey("feedback-follow-ups", () => [alex], async () => {
+			const ws = e2e.seeded.workspace!.id;
+			const created = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${ws}/containers`, { json: { title: "Export over 10 MB", instructions: "Export over 10 MB. Write down what was found.", blockIds: [], repos: [] } });
+			await until("the draft of Export over 10 MB", () => e2e.api<{ status: string; agentState: string }>("alex", `/v1/containers/${created.id}`), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			const home = dirname([...new Glob(`**/${created.slug}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!);
+			mkdirSync(join(home, ".yard"), { recursive: true });
+			writeFileSync(join(home, ".yard", "report.md"), ["# Export over 10 MB", "", "## Summary", "", "Exports of any size work now.", "", "## Follow-ups", "", "- **Resume a broken upload**: an upload cut off half way starts again from zero (`apps/web/src/lib/upload.ts`).", "- **Progress in the tab title**: show the percentage while an export runs.", ""].join("\n"));
+			// The runner reads the report while the project's page is open.
+			alex = await e2e.open("alex", `/:org/w/:workspace/c/${created.slug}`);
+			await until("the report is read", () => e2e.api<{ reportAt: string | null }>("alex", `/v1/containers/${created.id}`), (c) => c.reportAt !== null, 30_000);
+
+			await e2e.api("alex", `/v1/containers/${created.id}/close?force=true`, { method: "POST" });
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
+			const view = alex.locator("[data-view='feedback'][data-feedback-loaded='true']");
+			const followUps = view.locator("[data-feedback-entry][data-feedback-source='project']");
+			await followUps.first().waitFor(T);
+			expect(await followUps.count()).toBe(2);
+			const resume = followUps.filter({ hasText: "Resume a broken upload" });
+			expect(await resume.innerText()).toContain("Follow-up");
+			expect(await resume.innerText()).toContain("apps/web/src/lib/upload.ts");
+			const from = resume.locator("[data-feedback-from='project'] a");
+			expect(await from.innerText()).toBe("Export over 10 MB");
+			expect(await from.getAttribute("href")).toContain(`/c/${created.slug}`);
+
+			// The source filter: only follow-ups, then only what people sent.
+			const sources = view.locator("[data-feedback-sources-filter]");
+			await sources.getByRole("tab", { name: /^Follow-ups 2$/ }).click();
+			await until("only follow-ups are listed", () => view.locator("[data-feedback-entry]").evaluateAll((rows) => rows.map((r) => r.getAttribute("data-feedback-source"))), (all) => all.length === 2 && all.every((s) => s === "project"));
+			if (process.env.REPORT_SHOTS) await alex.screenshot({ path: join(process.env.REPORT_SHOTS, "feedback-follow-ups.png") });
+			await sources.getByRole("tab", { name: /^Feedback / }).click();
+			await until("no follow-up is listed", () => followUps.count(), (n) => n === 0);
+			await sources.getByRole("tab", { name: /^Everything / }).click();
+
+			// The closed project's report links each follow-up to its entry, which the Feedback page lands on.
+			await from.click();
+			const link = alex.locator("[data-project-card='report'] [data-report-follow-up='Resume a broken upload'] [data-report-follow-up-entry]");
+			await link.waitFor(T);
+			expect(await link.innerText()).toBe("In Feedback");
+			if (process.env.REPORT_SHOTS) await alex.locator("[data-project-card='report']").screenshot({ path: join(process.env.REPORT_SHOTS, "report-closed-follow-ups.png") });
+			await link.click();
+			await view.locator("[data-feedback-entry][data-feedback-landed]").filter({ hasText: "Resume a broken upload" }).waitFor(T);
 		}),
 		120_000,
 	);

@@ -33102,6 +33102,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/containers/{id}/follow-ups/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add the follow-ups of the project's report to the workspace's feedback, one entry each linking back to the project. Closing a project does it; adding them again adds nothing */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContainerFollowUpEntries"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/containers/{id}/archive": {
         parameters: {
             query?: never;
@@ -59134,6 +59226,14 @@ export interface components {
         ContainerReport: {
             text: string;
             updatedAt: string;
+            followUps: components["schemas"]["ContainerFollowUpEntry"][];
+        };
+        ContainerFollowUpEntry: {
+            title: string;
+            entryId: string;
+        };
+        ContainerFollowUpEntries: {
+            entries: components["schemas"]["ContainerFollowUpEntry"][];
         };
         ContainerArchive: {
             spec: string | null;
@@ -61156,14 +61256,21 @@ export interface components {
             archivedAt: string | null;
             context: components["schemas"]["FeedbackContext"] & (Record<string, never> | null);
             made: components["schemas"]["FeedbackLink"][];
+            from: components["schemas"]["FeedbackFrom"];
             createdAt: string;
         };
         /** @enum {string} */
-        FeedbackSource: "form" | "api" | "yard";
+        FeedbackSource: "form" | "api" | "yard" | "project";
         /** @enum {string} */
         FeedbackKind: "feature" | "bug" | "other";
         /** @enum {string} */
         FeedbackStatus: "new" | "seen" | "in_progress" | "done";
+        FeedbackFrom: {
+            id: string | null;
+            slug: string | null;
+            title: string;
+            removed: boolean;
+        } | null;
         CreateFeedbackEntryBody: {
             kind?: components["schemas"]["FeedbackKind"];
             /** @default  */

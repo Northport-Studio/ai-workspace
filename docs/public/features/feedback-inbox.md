@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-10-19
+updated: 2026-10-21
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -15,12 +15,16 @@ covers:
   - packages/shared/src/contract/feedback.ts
   - apps/web/src/lib/feedback/inbox.svelte.ts
   - apps/web/src/lib/feedback/made.ts
+  - apps/web/src/lib/feedback/sources.ts
+  - apps/web/src/lib/container/ReportCard.svelte
   - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/feedback/**
 ---
 
 Every workspace has a **Feedback** page: an inbox for what people tell you
 about your product. Entries reach it through a hosted form anyone can fill
-in, and through the API from your own product or support tool.
+in, and through the API from your own product or support tool. When a
+project closes, the follow-ups its report left open arrive there too (see
+[Follow-ups of closed projects](#follow-ups)).
 
 This page is about feedback you collect. To send feedback about Yard
 itself, see [feedback](feedback.md).
@@ -33,7 +37,7 @@ something from an entry and the setup need edit access.
 
 ## Work through the inbox
 
-Each entry shows its state, where it came from (**Form** or **API**), its kind (**Idea**, **Problem** or **Other**), who sent it,
+Each entry shows its state, where it came from (**Form**, **API** or **Follow-up**), its kind (**Idea**, **Problem** or **Other**), who sent it,
 when, and the page it was sent from when that is known.
 
 - **Mark seen** when you have read it and **Mark done** when it is dealt
@@ -50,6 +54,12 @@ Choose another to show only the entries in that state, and **All** to
 show them all. The filter stays when you switch between the inbox
 and **Archived**, and an entry that changes state leaves the filtered list
 at once.
+
+Next to it, **Everything**, **Feedback** and **Follow-ups** say how many
+entries of the list come from people and how many are follow-ups of closed
+projects: **Everything 6**, **Feedback 4**, **Follow-ups 2**. Choose one to
+show only those; the state counts then count only them. This filter stays
+when you switch between the inbox and **Archived** too.
 
 Next to **Seen** and **Done** the entry says who marked it and when:
 **Seen by Alex Kim, 2 hours ago**. An entry done because a project made
@@ -161,6 +171,34 @@ Every selected entry then lists what was made, and each that was **New**
 becomes **Seen**. **Clear** unticks them all. The selection is for the
 list you are looking at: it is dropped when you switch between **Inbox**
 and **Archived**.
+
+## Follow-ups of closed projects {#follow-ups}
+
+When an agent finishes a project, its report can list **Follow-ups**: work
+it left out on purpose. While the project is open they are on its page,
+where you can start one as a new project or have the agent continue it.
+
+When you close the project, each follow-up still listed in its report
+becomes an entry of the workspace's Feedback, so it is not lost with the
+closed project:
+
+- Its source is **Follow-up**, its kind **Idea**, its title and text are
+  the follow-up's, and the person who created the project is named as
+  sending it.
+- Under its title it says **From** and the project it came from, linked
+  to that project's page. Once that project is deleted it still names it:
+  **From Export over 10 MB (removed)**.
+- You mark, archive, delete and make projects from it like any other
+  entry. A project started from it puts it **In progress**, and merging
+  that project marks it **Done** and archives it.
+
+Closing a project again after reopening it adds nothing twice. A report
+without follow-ups adds nothing.
+
+On the closed project's page, the Report card links each follow-up to its
+entry (**In Feedback**). A project closed before follow-ups went to
+Feedback has **Add to Feedback** there instead: it adds them once. Adding
+them needs edit access.
 
 ## The hosted form
 

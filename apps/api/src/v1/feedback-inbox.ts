@@ -8,7 +8,7 @@ import { feedbackEntry } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
 import { type FeedbackDraft, feedbackPageCsp, renderFeedbackForm, renderFeedbackMessage } from "../lib/feedback-form-page.ts";
-import { addEntry, addEntryLink, connectedWorkspace, connectionDto, connectWorkspace, entryDto, entryDtos, formDto, formOf, listEntries, publicFormDto, publishedForm, requireEntry, saveForm, updateEntries, updateEntry, type FormRow } from "../lib/feedback-inbox.ts";
+import { addEntry, addEntryLink, addFollowUps, connectedWorkspace, connectionDto, connectWorkspace, entryDto, entryDtos, formDto, formOf, listEntries, publicFormDto, publishedForm, requireEntry, saveForm, updateEntries, updateEntry, type FormRow } from "../lib/feedback-inbox.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
 import { clientIp, requireInstanceAdmin } from "../middleware/auth.ts";
@@ -56,6 +56,14 @@ async function takeSubmission(c: Context<AppEnv>, deps: AppDeps, form: FormRow, 
 
 export function registerFeedbackInboxRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
+
+	// A project that closes leaves its open follow-ups in the workspace's feedback. Never holds the close up.
+	deps.containerClosing.push((row) =>
+		addFollowUps(deps, row).then(
+			() => {},
+			(err) => console.error(JSON.stringify({ tag: "follow_ups_to_feedback_failed", containerId: row.id, error: String(err) })),
+		),
+	);
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);

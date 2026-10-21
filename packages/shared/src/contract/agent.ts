@@ -1063,15 +1063,25 @@ export const ContainerArchive = z
 	.meta({ id: "ContainerArchive" });
 export type ContainerArchive = z.infer<typeof ContainerArchive>;
 
+/** A follow-up of a project's report that is an entry of the workspace's feedback. */
+export const ContainerFollowUpEntry = z.object({ title: z.string(), entryId: z.string() }).meta({ id: "ContainerFollowUpEntry" });
+export type ContainerFollowUpEntry = z.infer<typeof ContainerFollowUpEntry>;
+
 /** A project's report: what the agent wrote in `.yard/report.md` when the work was done, as Markdown. Kept after the project is closed. */
 export const ContainerReport = z
 	.object({
 		/** Markdown. Pictures and files are named by their path in the project's directory (`uploads/card.png`). */
 		text: z.string(),
 		updatedAt: z.string(),
+		/** The workspace's feedback entries its follow-ups became (when it was closed, or with "Add to Feedback"), by follow-up title. */
+		followUps: z.array(ContainerFollowUpEntry),
 	})
 	.meta({ id: "ContainerReport" });
 export type ContainerReport = z.infer<typeof ContainerReport>;
+
+/** What `POST /v1/containers/{id}/follow-ups/feedback` answers: the entries of the project's follow-ups in the workspace's feedback. */
+export const ContainerFollowUpEntries = z.object({ entries: z.array(ContainerFollowUpEntry) }).meta({ id: "ContainerFollowUpEntries" });
+export type ContainerFollowUpEntries = z.infer<typeof ContainerFollowUpEntries>;
 
 /** A file attached to a project after it was made: listed under Context on the project page ("Attached by Alex, 1 hour ago"). */
 export const ContainerAttachment = z

@@ -1,5 +1,8 @@
 import type { ReportFollowUp } from "@yard/shared";
+import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
+
+type ContainerFollowUpEntry = components["schemas"]["ContainerFollowUpEntry"];
 
 /**
  * A project's report (`.yard/report.md`, kept by the API), for the Report card of its page. The project says when
@@ -10,6 +13,10 @@ export class ProjectReport {
 	text = $state<string | null>(null);
 	/** The last read failed: the card says so instead of showing nothing. */
 	failed = $state(false);
+	/** The workspace's feedback entries its follow-ups became (once the project closed, or with "Add to Feedback"). */
+	followUps = $state.raw<ContainerFollowUpEntry[]>([]);
+	/** "Add to Feedback" is on its way. */
+	adding = $state(false);
 	/** The `reportAt` the text belongs to. */
 	#at: string | null = null;
 	#seq = 0;
@@ -18,6 +25,7 @@ export class ProjectReport {
 		const seq = ++this.#seq;
 		if (reportAt === null) {
 			this.text = null;
+			this.followUps = [];
 			this.failed = false;
 			this.#at = null;
 			return;
@@ -27,6 +35,7 @@ export class ProjectReport {
 			const report = await unwrap(api.GET("/v1/containers/{id}/report", { params: { path: { id: containerId } } }));
 			if (seq !== this.#seq) return;
 			this.text = report.text;
+			this.followUps = report.followUps;
 			this.failed = false;
 			this.#at = reportAt;
 		} catch {
@@ -34,6 +43,29 @@ export class ProjectReport {
 			if (seq === this.#seq) this.failed = true;
 		}
 	}
+
+	/** "Add to Feedback" on a project closed before follow-ups went there by themselves. Answers false when it failed. */
+	async addToFeedback(containerId: string): Promise<boolean> {
+		if (this.adding) return false;
+		this.adding = true;
+		try {
+			const added = await unwrap(api.POST("/v1/containers/{id}/follow-ups/feedback", { params: { path: { id: containerId } } }));
+			this.followUps = added.entries;
+			return true;
+		} catch {
+			return false;
+		} finally {
+			this.adding = false;
+		}
+	}
+}
+
+/**
+ * The feedback entry a follow-up became, by its title. An entry's title is cut at 140 characters (with "…"), so a
+ * longer follow-up matches the start of its title.
+ */
+export function followUpEntry(entries: ContainerFollowUpEntry[], item: ReportFollowUp): ContainerFollowUpEntry | null {
+	return entries.find((e) => e.title === item.title || (e.title.endsWith("…") && item.title.startsWith(e.title.slice(0, -1)))) ?? null;
 }
 
 /** What a follow-up of the report becomes: a project of its own, or more work on this project's branch. */
