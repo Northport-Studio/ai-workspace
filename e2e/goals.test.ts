@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, startFrom, WIDE } from "./helpers.ts";
+import { journey, startFrom, toast, WIDE } from "./helpers.ts";
 
 /**
  * A goal, from a sentence on Home to its page: Goal mode in the work composer ("Always asks", Ask me before deciding,
@@ -12,6 +12,7 @@ import { journey, startFrom, WIDE } from "./helpers.ts";
  * shows Paused on the page and in the sidebar; Resume takes it back. On Autopilot, the goal driver carries a goal from
  * its sentence to its first stage being built, iteration by iteration, with nobody writing in its chat; paused, it
  * starts no iteration. goal.md is on its goal's page only: neither Docs in the sidebar nor the Docs page lists it.
+ * A goal's sidebar row shows a card on hover and has a ⋯ menu that pauses it and, after a confirm, deletes it.
  */
 let e2e: E2E;
 let alex: Page;
@@ -152,5 +153,37 @@ describe("goals", () => {
 			await until("running again", () => goal(autoId), (x) => x.state !== "paused", 15_000);
 		}),
 		180_000,
+	);
+
+	test(
+		"a goal's row in the sidebar previews it on hover, and its ⋯ menu pauses it and deletes it after a confirm",
+		journey("goal-row-menu", () => [alex], async () => {
+			const row = alex.locator(`[data-sidebar='left'] [data-nav-kind-section='goals'] [data-nav-doc='${goalId}']`).first();
+			await row.waitFor(T);
+			await row.hover();
+			const card = alex.locator(`[data-nav-card='${goalId}']`);
+			await card.waitFor(T);
+			expect(await card.innerText()).toContain("Goal");
+			expect(await card.innerText()).toContain("Now");
+			await alex.screenshot({ path: "test-results/screenshots/goal-row-card.png" });
+
+			await row.locator(`[data-doc-menu='${goalId}']`).click();
+			const menu = alex.locator("[data-nav-item-menu='goal']");
+			await menu.waitFor(T);
+			await alex.screenshot({ path: "test-results/screenshots/goal-row-menu.png" });
+			await menu.locator("[data-doc-command='pause']").click();
+			await until("paused from the menu", goal, (g) => g.state === "paused", 15_000);
+
+			await row.hover();
+			await row.locator(`[data-doc-menu='${goalId}']`).click();
+			await menu.locator("[data-doc-command='delete']").click();
+			const dialog = alex.getByRole("dialog");
+			await dialog.getByRole("button", { name: "Delete goal" }).click();
+			await toast(alex, "Deleted 1 goal").waitFor(T);
+			await row.waitFor({ state: "detached", ...T });
+			const { goals } = await e2e.api<{ goals: { id: string }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/goals`);
+			expect(goals.some((g) => g.id === goalId)).toBe(false);
+		}),
+		60_000,
 	);
 });

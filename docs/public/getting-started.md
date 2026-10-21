@@ -145,9 +145,9 @@ every page:
 
 **Pinned** lists what you have pinned to the sidebar, docs, blocks and repositories alike.
 Each list folds from its header, like a section of a code editor, and
-stays folded across reloads. Every doc, prototype, project and research row has a
+stays folded across reloads. Every doc, prototype, project, research and goal row has a
 **⋯** menu: **Start work**, **New chat**, **Open beside**, **Add to the
-open composer**, **Copy link**, **Rename**, **Archive** (**Close project** for a project) and more. Drag a
+open composer**, **Copy link**, **Rename**, **Archive** (**Close project** for a project, **Pause**, **Close goal** and **Delete…** for a goal) and more. Drag a
 row onto the work composer to add it as context. The Projects and Pinned
 pages also open from Search (**Go to projects**, **Go to Pinned**).
 
@@ -161,7 +161,7 @@ when it applies (with how many it takes in brackets when that is not all):
 
 | List | Together |
 | --- | --- |
-| Goals | Pause, Resume, Close |
+| Goals | Pause, Resume, Close, Delete |
 | Docs | Start work with them, Pin, Archive, Restore, Delete |
 | Prototypes, Canvases | Start work with them, Pin, Delete |
 | Pinned | Start work with them, Unpin |

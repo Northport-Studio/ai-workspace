@@ -724,6 +724,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/goals/{id}/pause": { policy: "ws.edit" },
 	"POST /v1/goals/{id}/resume": { policy: "ws.edit" },
 	"POST /v1/goals/{id}/close": { policy: "ws.edit" },
+	"DELETE /v1/goals/{id}": { policy: "ws.edit", skipAllowed: true },
 	"POST /v1/goals/{id}/changes/{change}/undo": { policy: "ws.edit" },
 	"POST /v1/goals/{id}/decide-all": { policy: "ws.edit" },
 	"POST /v1/goals/{id}/design/keep": { policy: "ws.edit" },

@@ -1,8 +1,9 @@
 /*
  * What can be done to several selected rows of a sidebar section other than Work (that one is project-bulk): start
- * work with them, pin or unpin them, pause, resume or close goals, archive, restore or delete docs, delete prototypes
- * and canvases. Each action takes only the selected rows it applies to; closing and deleting ask first, the rest run
- * at once, one row after the other. Deleted docs and prototypes can be brought back from the toast's Undo.
+ * work with them, pin or unpin them, pause, resume, close or delete goals, archive, restore or delete docs, delete
+ * prototypes and canvases. A goal row's ⋯ menu closes and deletes one goal through the same confirm. Each action takes
+ * only the selected rows it applies to; closing and deleting ask first, the rest run at once, one row after the other.
+ * Deleted docs and prototypes can be brought back from the toast's Undo.
  */
 import { archiveDoc, blocksScope, deleteBlocks, deleteDoc, docsScope } from "@yard/shared/canvas";
 import type { NavDoc, NavKindSection } from "@yard/shared/ui";
@@ -47,7 +48,7 @@ export function navBulkTargets(section: BulkSection, rows: NavDoc[], id: NavBulk
 		case "restore":
 			return canEdit && section === "docs" ? rows.filter((row) => row.archived) : [];
 		case "delete":
-			return canEdit && (section === "docs" || section === "prototypes" || section === "canvases") ? rows : [];
+			return canEdit && (section === "docs" || section === "prototypes" || section === "canvases" || section === "goals") ? rows : [];
 	}
 }
 
@@ -138,7 +139,9 @@ export class NavBulk {
 			const body =
 				id === "close"
 					? `${one ? "It is" : "They are"} paused and leave${one ? "s" : ""} the sidebar. ${one ? "Its" : "Their"} projects and goal.md stay.`
-					: section === "canvases"
+					: section === "goals"
+						? `${one ? "It is" : "They are"} deleted for everyone, with ${one ? "its" : "their"} goal.md, block on the Main canvas and chat. ${one ? "Its" : "Their"} projects stay.`
+						: section === "canvases"
 						? `${one ? "It is" : "They are"} deleted for everyone, with every block on ${one ? "it" : "them"}.`
 						: `${one ? "It is" : "They are"} deleted for everyone.`;
 			this.confirming = { id, section, rows: targets, title: `${id === "close" ? "Close" : "Delete"} ${what}?`, body, confirmLabel: `${id === "close" ? "Close" : "Delete"} ${one ? NOUN[section][0] : counting(section, targets.length)}` };
@@ -180,12 +183,17 @@ export class NavBulk {
 			else if (id === "pause" || id === "resume" || id === "close") {
 				const goals = session.goals;
 				if (goals) await each((row) => (id === "pause" ? goals.pause(row.id) : id === "resume" ? goals.resume(row.id) : goals.close(row.id)));
+			} else if (id === "delete" && section === "goals") {
+				const goals = session.goals;
+				if (goals) await each((row) => goals.delete(row.id));
 			} else if (id === "delete" && section === "canvases") await each((row) => session.sheets?.remove(row.id));
 			else done = await this.#library(id, section, targets, undos);
 		} finally {
 			this.running = null;
 		}
 		if (done) this.#clear();
+		// The goal on screen is gone: Home instead of a page that no longer finds it.
+		if (id === "delete" && section === "goals" && targets.some((row) => row.current && !session.goals?.byId(row.id))) void this.#items.navigate(this.#items.base);
 		const verb = { work: "Started work with", pin: "Pinned", unpin: "Unpinned", pause: "Paused", resume: "Resumed", close: "Closed", archive: "Archived", restore: "Restored", delete: "Deleted" }[id];
 		// The composer opening is answer enough.
 		if (id === "work") return;

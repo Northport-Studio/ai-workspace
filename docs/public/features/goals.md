@@ -54,7 +54,10 @@ Two settings come with the sentence:
 
 **Set the goal** opens the goal's page. The goal is listed under **Goals** in
 the sidebar, with what it waits for: *Needs you*, *Working*, *Paused* or
-*Goal met*. It also gets a **goal block** on the workspace's **Main** canvas,
+*Goal met*. Hover the row for a preview: the goal's sentence (or the
+question it waits on), where it is, its stage and criteria, health and agent
+time. Its **⋯** menu has **Copy link**, **Rename**, **Pause** or **Resume**,
+**Close goal** and **Delete…**. It also gets a **goal block** on the workspace's **Main** canvas,
 so the canvas shows the goal itself and not only its doc, goal.md. goal.md is
 on the goal's page (the **Decisions** tab) and not listed under **Docs**: not
 in the sidebar, on the Docs page or among the docs you pick as context.
@@ -166,6 +169,15 @@ with a commit, so its branch builds and runs as it is). Its apps and preview
 keep running, and the goal's agent still answers in the chat; what you write
 goes into the plan when you resume. A paused goal starts no iteration.
 **Resume** carries the stage on at the next step, and wakes the goal's agent.
+
+## Close or delete a goal
+
+**Close goal** (in the row's **⋯** menu, or for several goals from the
+sidebar's selection bar) pauses it and takes it off the sidebar; its projects
+and goal.md stay. **Delete…** asks first, then deletes it for everyone: the
+goal, goal.md, its block on the Main canvas and its chat. The projects of its
+stages stay, as ordinary projects. Deleting needs the workspace's runner to be
+connected.
 
 ## On a canvas
 

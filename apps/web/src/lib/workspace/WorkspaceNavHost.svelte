@@ -508,7 +508,9 @@
 
 {#snippet itemMenu({ item, anchor, onclose, rename, select }: NavItemMenuArgs)}
 	{@const model = items.menu(item, rename)}
-	<NavItemMenu {anchor} title={item.title} icon={item.icon} {onclose} {...model} selected={!!item.selected} onselect={select} />
+	<!-- A goal closes and is deleted through the same confirm as the bulk bar's. -->
+	{@const goal = item.kind === "goal" && canEdit ? { onarchive: () => rowsBulk.ask("close", "goals", [item]), ondelete: () => rowsBulk.ask("delete", "goals", [item]) } : {}}
+	<NavItemMenu {anchor} title={item.title} icon={item.icon} {onclose} {...model} {...goal} selected={!!item.selected} onselect={select} />
 {/snippet}
 
 {#snippet outlineSection()}
