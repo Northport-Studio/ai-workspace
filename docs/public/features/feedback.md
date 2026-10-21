@@ -63,6 +63,10 @@ a title and details already filled in, which you can change before you
 send it. After sending it says "Sent. Thank you". See
 [chat](chat.md#questions-and-action-cards).
 
+You can also ask for it: write "send this as feedback to Yard" (an idea, a
+bug, a request) and the agent ends its reply with the same form, filled in
+from what you said.
+
 When the agent's box lacks something it needs, such as a system package
 or a GPU, the card is titled **Tell the Yard team what is missing**
 instead. It is sent as a problem, marked as an environment gap, and Yard
