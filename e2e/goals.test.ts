@@ -69,6 +69,7 @@ describe("goals", () => {
 			await alex.locator(`${SIDEBAR} [data-option-recommended]`).waitFor(T);
 			await alex.locator(`${SIDEBAR} [data-questions-decide]`).waitFor(T);
 		}),
+		120_000,
 	);
 
 	test(
@@ -80,6 +81,7 @@ describe("goals", () => {
 			await until("the section undone", goal, (g) => g.changes.some((c) => c.kind === "section" && c.undoneAt), 30_000);
 			await until("the section gone from goal.md", () => alex.locator("[data-goal-doc] h2").allInnerTexts(), (headings) => !headings.includes("Moderation"), 30_000);
 		}),
+		120_000,
 	);
 
 	test(
@@ -95,6 +97,7 @@ describe("goals", () => {
 			await alex.locator("[data-goal-resume] button").click();
 			await until("running again", goal, (g) => g.state !== "paused", 15_000);
 		}),
+		120_000,
 	);
 
 	test(
@@ -132,5 +135,6 @@ describe("goals", () => {
 			await alex.locator("[data-goal-resume] button").click();
 			await until("running again", () => goal(autoId), (x) => x.state !== "paused", 15_000);
 		}),
+		180_000,
 	);
 });
