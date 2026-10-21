@@ -5,12 +5,14 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan in docs
 order: 23
-updated: 2026-10-20
+updated: 2026-10-21
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/PrototypePage.svelte
   - apps/web/src/lib/library/work-place.ts
   - packages/shared/ui/canvas/PrototypeHeader.svelte
+  - packages/shared/ui/canvas/ScreenComments.svelte
+  - apps/web/src/lib/prototypes/prototype-page.svelte.ts
   - packages/shared/ui/canvas/PrototypeProgress.svelte
   - apps/web/src/lib/canvas/prototype-blocks.svelte.ts
   - apps/web/src/lib/canvas/BoardPrototypes.svelte
@@ -153,6 +155,14 @@ a numbered comment there. To comment on the whole screen instead, write in
 **Comment on this screen** under the picture and press **Comment** (or
 Ctrl/⌘+Enter).
 
+A comment or a reply in a screen's comments can carry attachments: press the
+paperclip beside the field for **This device** or a search over the docs and
+blocks, paste or drop a file on it, or drag a doc, a block, a prototype or a
+file from the sidebar or Files onto it. Up to ten per comment; an uploaded file
+is saved with the comment once its upload is in. They show as chips under the
+comment, and **Refine** gives them to the agent with it: files to read, docs
+and blocks as context.
+
 A screen shown large behaves like a small canvas: it fits whole, the mouse
 wheel zooms at the pointer (a trackpad's two-finger scroll moves it), a pinch,
 the **+**, **−** and **0** keys or the controls under it zoom too, and you
@@ -182,7 +192,7 @@ next round in `round-<n+1>/`:
 - A new screen is added when a comment asks for one.
 - A screen marked **Not kept** is dropped from the next round.
 
-The block says **Working** meanwhile, and the round you were looking at
+The block says **Working** meanwhile (the prototype's row in the sidebar shows its spinner on every page), and the round you were looking at
 stays until the new one is in. A comment you write while the agent works is
 kept for the round after.
 

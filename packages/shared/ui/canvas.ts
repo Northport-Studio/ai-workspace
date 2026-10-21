@@ -71,4 +71,4 @@ export { default as PrototypeHeader, type PrototypeStage, type PrototypeUsedIn }
 export { default as PrototypeProgress, type PrototypeProgressState } from "./canvas/PrototypeProgress.svelte";
 export { default as PrototypeScreenCard, type PrototypeCard } from "./canvas/PrototypeScreenCard.svelte";
 export { default as PrototypeScreenView, type ScreenPin, type ScreenThumb } from "./canvas/PrototypeScreenView.svelte";
-export { default as ScreenComments, type ScreenCommentItem, type ScreenCommentReply } from "./canvas/ScreenComments.svelte";
+export { default as ScreenComments, type ScreenCommentAttachment, type ScreenCommentItem, type ScreenCommentReply } from "./canvas/ScreenComments.svelte";

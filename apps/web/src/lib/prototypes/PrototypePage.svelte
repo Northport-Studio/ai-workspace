@@ -246,6 +246,11 @@
 		onsubmit={() => proto.submit(screenId)}
 		onreply={pin ? undefined : (id) => proto.reply(id)}
 		onclose={() => proto.closePopovers()}
+		attached={proto.attached}
+		attachFind={proto.canComment ? proto.attachFind : null}
+		onfiles={proto.canComment ? (files) => proto.attachFiles(files) : undefined}
+		ondropdata={(data) => proto.attachDrop(data)}
+		onunattach={(id) => proto.unattach(id)}
 	/>
 {/snippet}
 

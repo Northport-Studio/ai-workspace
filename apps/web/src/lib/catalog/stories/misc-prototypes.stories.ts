@@ -87,7 +87,7 @@ export default [
 		component: "ScreenComments",
 		title: "ScreenComments",
 		section,
-		note: "the comments of one screen: numbered, with author and age, the agent's reply under a comment, Reply, and one field; read-only on an earlier round; with nothing yet",
+		note: "the comments of one screen: numbered, with author and age, the agent's reply under a comment, Reply, attachments as chips, and one field with a paperclip; read-only on an earlier round; with nothing yet",
 		render: MiscPrototypes,
 		surface: "canvas",
 		argTypes: { commentsMode: { control: "select", options: ["thread", "read-only", "empty"], label: "Mode" } },

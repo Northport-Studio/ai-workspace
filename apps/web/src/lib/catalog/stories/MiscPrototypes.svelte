@@ -101,7 +101,7 @@
 
 	const PAGE_COMMENTS: ScreenCommentItem[] = [
 		{ id: "k1", n: 1, author: "Henrik", age: "10 min ago", text: "Docs read better pinned at the top of the side nav.", replies: [{ id: "k1r", author: "Agent", age: "9 min ago", text: "moving Docs to a pinned row when you refine.", agent: true }] },
-		{ id: "k2", n: 2, author: "Alex", age: "6 min ago", text: "The doc header still has too much in it.", sent: true, replies: [] },
+		{ id: "k2", n: 2, author: "Alex", age: "6 min ago", text: "The doc header still has too much in it.", sent: true, attachments: [{ id: "a1", label: "header-sketch.png", icon: "paperclip", href: "#" }, { id: "a2", label: "Launch plan", icon: "file-text", href: "#" }], replies: [] },
 	];
 	const PINS: ScreenPin[] = [
 		{ id: "k1", n: 1, x: 0.16, y: 0.3 },
@@ -274,7 +274,7 @@
 		<ScreenComments title="A · Page" comments={PAGE_COMMENTS} placeholder="Reply, or comment on A · Page" draft={pageDraft} {replyTo} style="left:calc(100% - 24px);top:calc(100% - 8px)" ondraft={(text) => (pageDraft = text)} onsubmit={() => ((note = `comment: ${pageDraft}`), (pageDraft = ""))} onreply={(id) => (replyTo = id ? { id, author: PAGE_COMMENTS.find((c) => c.id === id)?.author ?? "" } : null)} onclose={() => (openComments = false)} />
 	{/snippet}
 {:else if kind === "ScreenComments"}
-	<div class="relative h-[340px] w-[360px] max-w-full">
+	<div class="relative h-[440px] w-[360px] max-w-full">
 		<ScreenComments
 			title={commentsMode === "empty" ? "Comment 3" : "A · Page"}
 			comments={pageComments}
@@ -283,6 +283,10 @@
 			canEdit={commentsMode !== "read-only"}
 			empty={commentsMode === "empty" ? "What should change here?" : undefined}
 			style="left:0;top:0"
+			attached={commentsMode === "thread" ? [{ id: "d1", label: "flow.pdf", icon: "paperclip", progress: 0.4 }, { id: "d2", label: "Pricing note", icon: "square-dashed" }] : []}
+			attachFind={{ place: "In this workspace", items: [{ id: "doc:1", label: "Launch plan", icon: "file-text", badge: "Doc", inPlace: false }], onpick: noop }}
+			onfiles={noop}
+			onunattach={noop}
 			ondraft={noop}
 			onsubmit={noop}
 			onreply={noop}
