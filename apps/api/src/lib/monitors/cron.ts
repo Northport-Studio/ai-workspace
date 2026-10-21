@@ -375,9 +375,9 @@ export class CronMonitors {
 	async sweep(now = new Date()): Promise<void> {
 		await this.deps.db.execute(sql`
 			delete from cron_ping p using cron_monitor m left join monitor_settings s on s.workspace_id = m.workspace_id
-			where p.monitor_id = m.id and p.received_at < ${now}::timestamptz - make_interval(days => coalesce(s.run_retention_days, 30))`);
+			where p.monitor_id = m.id and p.received_at < ${now.toISOString()}::timestamptz - make_interval(days => coalesce(s.run_retention_days, 30))`);
 		await this.deps.db.execute(sql`
 			delete from cron_execution e using cron_monitor m left join monitor_settings s on s.workspace_id = m.workspace_id
-			where e.monitor_id = m.id and e.status <> 'running' and e.created_at < ${now}::timestamptz - make_interval(days => coalesce(s.run_retention_days, 30))`);
+			where e.monitor_id = m.id and e.status <> 'running' and e.created_at < ${now.toISOString()}::timestamptz - make_interval(days => coalesce(s.run_retention_days, 30))`);
 	}
 }

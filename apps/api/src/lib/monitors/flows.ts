@@ -547,7 +547,7 @@ export class Flows {
 			using workspace w
 			left join monitor_settings s on s.workspace_id = w.id
 			where r.workspace_id = w.id
-			  and r.started_at < ${now}::timestamptz - make_interval(days => coalesce(s.run_retention_days, 30))`);
+			  and r.started_at < ${now.toISOString()}::timestamptz - make_interval(days => coalesce(s.run_retention_days, 30))`);
 		return (res as unknown as { count?: number; rowCount?: number }).count ?? (res as unknown as { rowCount?: number }).rowCount ?? 0;
 	}
 }
