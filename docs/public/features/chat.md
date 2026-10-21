@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, with your own chats
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-20
+updated: 2026-10-21
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -18,6 +18,8 @@ covers:
   - packages/shared/ui/app/composer/ComposerChips.svelte
   - packages/shared/ui/app/ContextChips.svelte
   - packages/shared/ui/app/ChatTabs.svelte
+  - packages/shared/ui/app/ChatScopeBand.svelte
+  - apps/web/src/routes/(app)/[org]/w/[workspace]/chats/**
   - packages/shared/ui/app/ChatForkConfirm.svelte
   - packages/shared/ui/app/ChatMessage.svelte
   - packages/shared/ui/app/ImageLightbox.svelte
@@ -110,13 +112,28 @@ sheet over the page.
 
 ## Workspace chat and project chat
 
+Every chat belongs to one place, and the band at the top of the chat says
+which: a tag (**Workspace**, **Project**, **Canvas**, **Doc**,
+**Prototype**, **Goal**), the place's name and where it is. The
+workspace's own band is dark, in the colour of the sidebar. On a project's
+page or a canvas, a switch under the band moves between **Workspace** (the
+workspace's chats) and the place's own chats; the tabs list only the chats
+of the room you picked. A block's chat, opened from the block, has a back
+arrow that returns to the room it was opened from.
+
+**Workspace chat** at the top of the sidebar opens the chat on the
+workspace's own room wherever you are, and says how many of its chats have
+something new. **All chats** lists every chat of the workspace, grouped by
+the place it belongs to (the workspace, projects, docs, prototypes,
+canvases and goals), with what each one's agent is doing.
+
 What the chat talks to depends on the page you are on:
 
 - On **Home**, a doc, a canvas, Projects, Monitors and Apps, it is the
   **workspace agent**. Use it to research the repositories, write notes
   onto a canvas, or arrange material before you start a project. The
-  context line names what it gets ("Context: pinned, and what you
-  select" on a canvas).
+  line under the composer names what it reads ("Reads pinned, and what
+  you select" on a canvas).
 - On a **project's page** (and on its spec), it is that **project's
   agent**. Use it to refine the spec, ask about the work, steer it or
   answer its questions.
@@ -221,10 +238,15 @@ question can take a repository and blocks from any canvas. See
 ## Attachments
 
 Attach files with the composer's **Attach** button, by pasting, or by
-dropping them on the composer. Where there is more to attach from than your
-device, the button opens a menu: **This device**, **A workspace file** (starts
-an `@` search) and, in a doc's chats, **A screenshot** of a screen, window
-or tab you share. They upload into the workspace and the agent can open them. A file
+dropping them on the composer. The button opens the same menu in every chat:
+**This device**, **A workspace file** (starts an `@` search), **A
+screenshot** of a screen, window or tab you share, and under them a search
+over the workspace's docs, prototypes, canvases and pinned blocks. What is in
+the chat's own place is listed first; what lives elsewhere is attached as a
+link and stays where it is. Its chip is dashed and says where it is from
+("from Docs"). The place itself is always the first chip and cannot be taken
+out. Dragging a doc, a canvas or a block from the sidebar or a canvas onto
+any chat's composer attaches it the same way. They upload into the workspace and the agent can open them. A file
 can be at most 50 MB, or 200 MB when the organization has a storage bucket.
 In a [doc](canvas.md#docs)'s chats, what you attach also lands in the
 workspace's [Uploads](canvas.md#uploads).
@@ -232,7 +254,7 @@ Files already in the workspace or a project are attached by typing `@` and
 part of the name (see below); nothing is uploaded, the agent is told where
 they are.
 
-In a project's chat the menu also has **Blocks**, which picks blocks from a
+In a project's chat the menu also has **Blocks of a board**, which picks blocks from a
 canvas, and **A repository**, which picks a repository. A block or repository you pick is linked to the project and
 shows as a chip in the composer; your next message tells the agent it was
 newly added.
