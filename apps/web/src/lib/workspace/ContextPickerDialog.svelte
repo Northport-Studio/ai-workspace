@@ -1,10 +1,11 @@
 <script lang="ts">
 	/*
-	 * The one picker of blocks: "Edit context" on the request field, and "Add blocks" on a project. Left: the docs'
-	 * libraries (the workspace's own, and a restricted one kept apart, each with how many of its blocks are chosen),
-	 * the canvases (picked whole) and "Whole things" (the pinned blocks, the repositories, the monitors, the stats).
-	 * Right: the library chosen as it is now, small and read-only; a click picks a block and a drag draws a box around
-	 * several. The foot lists what is in the context.
+	 * The one picker of blocks: "Edit context" on the request field, and "Add blocks" on a project (the chat's Attach
+	 * menu too). Left: the docs' libraries (the workspace's own, and a restricted one kept apart), the canvases, and
+	 * "Whole things" (the pinned blocks, the repositories, the monitors, the stats). Right: a library as the list of its
+	 * items, a canvas as itself (its name, its items, small and read-only: a click picks a block and a drag draws a box
+	 * around several; an item it links is picked as the workspace's own), or a whole thing as rows. The foot lists what
+	 * is in the context.
 	 */
 	import { untrack, type Snippet } from "svelte";
 	import { docIds, isContextual, type Block } from "@yard/shared/canvas";
@@ -14,6 +15,7 @@
 	import { MiniBoard } from "#lib/container/mini-board.svelte.ts";
 	import { pickerHost } from "#lib/container/picker-host.ts";
 	import { BLOCK_KIND } from "#lib/container/project-page.ts";
+	import { blockIcon } from "#lib/library/library.svelte.ts";
 	import { placeName, tabName } from "#lib/state/sheets.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { ContextPicker, intersects, WHOLE_THINGS, type WholeThing } from "./context-picker.svelte.ts";
@@ -33,7 +35,7 @@
 		busy?: boolean;
 		/** Shown between the heading and the places: what the blocks are picked for (the request a prototype is asked with). */
 		above?: Snippet;
-		/** Canvases (sheets of kind `canvas`) in the context when it opens; picked whole. Offered only with `oncanvases`. */
+		/** Canvases (sheets of kind `canvas`) in the context when it opens, given whole. Offered only with `oncanvases`. */
 		canvases?: string[];
 		oncanvases?: (ids: string[]) => void;
 		onconfirm: (refs: ContextRef[]) => void;
@@ -43,22 +45,23 @@
 	let { session, title, description = "Select the blocks the agent should read. Your pinned blocks are in by default.", initial, taken = [], takenLabel = "In project", confirm, busy = false, above, canvases = [], oncanvases, onconfirm, onclose }: Props = $props();
 
 	const sheets = $derived(session.sheets);
-	/** The documents of docs, whose libraries' blocks are picked one by one: the workspace's own first. */
+	/** The documents of docs, whose libraries' items are picked one by one: the workspace's own first. */
 	const homes = $derived(sheets?.docHomes ?? []);
+	/** The workspace's canvases, each opened as itself. */
+	const canvasSheets = $derived((sheets?.canvases ?? []).flatMap((sheet) => (sheet.id ? [{ ...sheet, id: sheet.id }] : [])));
 	const index = $derived(session.pinnedIndex);
 	const have = $derived(new Set(taken));
 	const picker = untrack(() => new ContextPicker(initial));
 
-	// It opens on the library on screen (the workspace's own from Home or a canvas).
+	// It opens on what is on screen: a canvas as itself, else the workspace's library.
 	untrack(() => {
-		const onScreen = session.view === "canvas" && sheets?.byId(session.sheetId)?.kind === "tab" ? session.sheetId : null;
-		if (sheets?.loaded) picker.view = { kind: "tab", sheetId: onScreen };
+		if (!sheets?.loaded) return;
+		const onScreen = session.view === "canvas" ? sheets.byId(session.sheetId) : undefined;
+		picker.view = onScreen?.id && onScreen.kind !== "tab" && onScreen.kind !== "investigation" ? { kind: "canvas", sheetId: onScreen.id } : { kind: "library", sheetId: onScreen?.kind === "tab" ? onScreen.id : null };
 	});
 
-	// ── Canvases: picked whole, never block by block ──
-	let showCanvases = $state(false);
+	// ── A canvas given whole: what it links is read with it ──
 	let canvasIds = $state<string[]>(untrack(() => [...canvases]));
-	const allCanvases = $derived((sheets?.items ?? []).flatMap((sheet) => (sheet.kind === "canvas" && sheet.id ? [{ ...sheet, id: sheet.id }] : [])));
 	const toggleCanvas = (id: string) => (canvasIds = canvasIds.includes(id) ? canvasIds.filter((item) => item !== id) : [...canvasIds, id]);
 	const confirmAll = () => {
 		oncanvases?.(canvasIds);
@@ -66,13 +69,13 @@
 	};
 
 	const view = $derived(picker.view);
-	const tabs = $derived(view.kind === "tab" ? (homes.filter((home) => home.id === view.sheetId)) : []);
+	const shownSheet = $derived(view.kind === "whole" ? null : view.kind === "canvas" ? canvasSheets.find((sheet) => sheet.id === view.sheetId) : homes.find((home) => home.id === view.sheetId));
 
-	// ── The tab looked at: its live document, small and read-only ──
+	// ── The library or canvas looked at: its live document, read-only ──
 	const board = new MiniBoard();
 	let canvas = $state.raw<CanvasState | null>(null);
 	$effect(() => {
-		if (view.kind !== "tab" || !session.workspace) return;
+		if (view.kind === "whole" || !session.workspace) return;
 		const docId = docIds.sheet(session.workspace.id, view.sheetId);
 		const state = untrack(() => new CanvasState(pickerHost(session.canvasHost, docId)));
 		canvas = state;
@@ -100,26 +103,45 @@
 					.map((entry) => entry.block)
 			: [],
 	);
-	const rects = $derived(canvas ? blocks.map((block) => canvas!.rectOf(block)) : []);
+	const rects = $derived(canvas && view.kind === "canvas" ? blocks.map((block) => canvas!.rectOf(block)) : []);
 	$effect(() => board.settle(rects));
-	const pickable = (block: Block) => isContextual(block) && !have.has(block.id) && !block.parent;
-	const refOf = (block: Block): ContextRef => contextRef(block, view.kind === "tab" ? view.sheetId : null, canvas?.titleOf(block) ?? "");
-	const candidates = $derived(blocks.filter(pickable));
-	const allOn = $derived(candidates.length > 0 && candidates.every((block) => picker.has(block.id)));
+
+	/**
+	 * A block as the context names it. An item a canvas links (a mirror) is the item itself, in the library it is kept
+	 * in; one that cannot be read (no access, removed, loading) is not picked.
+	 */
+	function refOf(block: Block): ContextRef | null {
+		const state = canvas;
+		if (!state || view.kind === "whole") return null;
+		if (block.type !== "mirror") return contextRef(block, view.sheetId, state.titleOf(block));
+		const source = state.mirrors.view(block);
+		return source.status === "ok" ? contextRef(source.block, source.sheet.id, state.titleOf(block)) : null;
+	}
+	const idOf = (block: Block): string => (block.type === "mirror" && canvas?.mirrors.view(block).status === "ok" ? block.source.block : block.id);
+	const pickable = (block: Block) => isContextual(block) && !block.parent && !have.has(idOf(block)) && refOf(block) !== null;
+	/** A library's items, as its pages list them: what is on its own document, not a project's or a frame's parts. */
+	const items = $derived(view.kind === "library" ? blocks.filter((block) => isContextual(block) && !block.parent && block.type !== "mirror") : []);
+	const candidates = $derived((view.kind === "library" ? items : blocks).filter(pickable));
+	const allOn = $derived(candidates.length > 0 && candidates.every((block) => picker.has(idOf(block))));
+	const pickRefs = (list: Block[]) => list.flatMap((block) => refOf(block) ?? []);
 	const screen = (rect: { x: number; y: number; w: number; h: number }) => ({ x: board.viewport.x + rect.x * board.viewport.zoom, y: board.viewport.y + rect.y * board.viewport.zoom, w: rect.w * board.viewport.zoom, h: rect.h * board.viewport.zoom });
+
+	/** How many items a canvas holds, as its head says it. */
+	const itemCount = $derived(blocks.filter((block) => isContextual(block) && !block.parent).length);
 
 	function click(block: Block) {
 		if (picker.dragged || !pickable(block)) return;
-		picker.toggle(refOf(block));
+		const ref = refOf(block);
+		if (ref) picker.toggle(ref);
 	}
 	function release() {
 		const box = picker.up();
 		if (!box) return;
-		picker.add(blocks.filter((block, i) => pickable(block) && intersects(box, screen(rects[i]!))).map(refOf));
+		picker.add(pickRefs(blocks.filter((block, i) => pickable(block) && intersects(box, screen(rects[i]!)))));
 	}
 	function selectAll() {
-		if (allOn) picker.remove(candidates.map((block) => block.id));
-		else picker.add(candidates.map(refOf));
+		if (allOn) picker.remove(candidates.map(idOf));
+		else picker.add(pickRefs(candidates));
 	}
 
 	// ── Whole things: every block of one kind, from every tab ──
@@ -148,27 +170,31 @@
 			<nav aria-label="Where to pick from" class="flex w-[212px] flex-none flex-col gap-0.5 overflow-y-auto border-r border-line p-2 max-sm:max-h-[168px] max-sm:w-full max-sm:border-b max-sm:border-r-0" data-picker-places>
 				<h3 class="m-0 px-2 pb-1 pt-2 text-small font-semibold text-fg-muted">Docs</h3>
 				{#each homes as item (item.id ?? "workspace")}
-					{@const on = view.kind === "tab" && view.sheetId === item.id}
+					{@const on = view.kind === "library" && view.sheetId === item.id}
 					{@const chosen = picker.countOn([item.id])}
-					<button type="button" class={[LEFT, on ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={on ? "true" : undefined} data-picker-home={item.id ?? "workspace"} onclick={() => ((showCanvases = false), (picker.view = { kind: "tab", sheetId: item.id }))}>
+					<button type="button" class={[LEFT, on ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={on ? "true" : undefined} data-picker-home={item.id ?? "workspace"} onclick={() => (picker.view = { kind: "library", sheetId: item.id })}>
 						<Icon name="file-text" size={16} class="flex-none text-fg-muted" />
 						<span class="min-w-0 flex-1 truncate">{item.id ? item.name : "Library"}</span>
 						{#if chosen > 0}<span class="flex-none text-small font-normal text-fg-muted" data-picker-home-count>{chosen} selected</span>{/if}
 					</button>
 				{/each}
-				{#if oncanvases}
+				{#if canvasSheets.length > 0}
 					<h3 class="m-0 px-2 pb-1 pt-4 text-small font-semibold text-fg-muted">Canvases</h3>
-					<button type="button" class={[LEFT, showCanvases ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={showCanvases ? "true" : undefined} data-picker-canvases onclick={() => (showCanvases = true)}>
-						<Icon name="grid" size={16} class="flex-none text-fg-muted" />
-						<span class="min-w-0 flex-1 truncate">All canvases</span>
-						{#if canvasIds.length > 0}<span class="flex-none text-small font-normal text-fg-muted">{canvasIds.length} selected</span>{/if}
-					</button>
+					{#each canvasSheets as sheet (sheet.id)}
+						{@const on = view.kind === "canvas" && view.sheetId === sheet.id}
+						{@const chosen = picker.countOn([sheet.id])}
+						<button type="button" class={[LEFT, on ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={on ? "true" : undefined} data-picker-canvas={sheet.id} onclick={() => (picker.view = { kind: "canvas", sheetId: sheet.id })}>
+							<Icon name="grid" size={16} class="flex-none text-fg-muted" />
+							<span class="min-w-0 flex-1 truncate">{tabName(sheet)}</span>
+							{#if canvasIds.includes(sheet.id)}<span class="flex-none text-small font-normal text-fg-muted">Whole</span>{:else if chosen > 0}<span class="flex-none text-small font-normal text-fg-muted">{chosen} selected</span>{/if}
+						</button>
+					{/each}
 				{/if}
 				<h3 class="m-0 px-2 pb-1 pt-4 text-small font-semibold text-fg-muted">Whole things</h3>
 				{#each WHOLE_THINGS as thing (thing.id)}
 					{@const on = view.kind === "whole" && view.id === thing.id}
 					{@const total = wholeRows(thing.id).length}
-					<button type="button" class={[LEFT, on ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={on ? "true" : undefined} data-picker-whole={thing.id} onclick={() => ((showCanvases = false), (picker.view = { kind: "whole", id: thing.id }))}>
+					<button type="button" class={[LEFT, on ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={on ? "true" : undefined} data-picker-whole={thing.id} onclick={() => (picker.view = { kind: "whole", id: thing.id })}>
 						<Icon name={thing.icon} size={16} class="flex-none text-fg-muted" />
 						<span class="min-w-0 flex-1 truncate">{thing.label}</span>
 						{#if total > 0}<span class="flex-none text-small font-normal text-fg-muted">{total}</span>{/if}
@@ -177,31 +203,51 @@
 			</nav>
 
 			<div class="flex min-h-0 min-w-0 flex-1 flex-col">
-				{#if showCanvases}
-					<div class="flex h-11 flex-none items-center gap-2 border-b border-line px-4">
-						<h3 class="m-0 min-w-0 flex-1 truncate text-body font-semibold">Canvases</h3>
-						<span class="text-small text-fg-muted">A canvas is read whole, not block by block</span>
+				{#if view.kind === "library"}
+					<div class="flex h-11 flex-none items-center gap-2 border-b border-line px-4" data-picker-head="library">
+						<h3 class="m-0 min-w-0 flex-1 truncate text-body font-semibold">{view.sheetId && shownSheet ? shownSheet.name : "Library"}</h3>
+						{#if candidates.length > 0}
+							<span class="flex flex-none" data-picker-select-all><Button variant="ghost" size="sm" onclick={selectAll}>{allOn ? "Clear these" : `Select all ${candidates.length}`}</Button></span>
+						{/if}
 					</div>
-					<div class="min-h-0 flex-1 overflow-y-auto p-2" data-picker-canvas-list>
-						{#each allCanvases as sheet (sheet.id)}
-							<div class="flex min-h-11 items-center gap-3 rounded-control px-2 hover:bg-surface-hover" data-pick-canvas={sheet.id} data-picked={canvasIds.includes(sheet.id) || undefined}>
-								<span class="min-w-0 flex-1 truncate"><Checkbox checked={canvasIds.includes(sheet.id)} label={tabName(sheet)} onchange={() => toggleCanvas(sheet.id)} /></span>
-							</div>
+					<div class="min-h-0 flex-1 overflow-y-auto p-2" data-picker-library={view.sheetId ?? "workspace"}>
+						{#each items as block (block.id)}
+							{@const already = have.has(block.id)}
+							{@const on = picker.has(block.id)}
+							{@const name = canvas?.titleOf(block) || "Untitled"}
+							<button
+								type="button"
+								class={["flex min-h-11 w-full min-w-0 items-center gap-3 rounded-control border-none bg-transparent px-2 text-left text-body text-fg", already ? "cursor-not-allowed opacity-60" : "hover:bg-surface-hover", on && "bg-surface-active"]}
+								aria-pressed={already ? undefined : on}
+								aria-disabled={already || undefined}
+								aria-label="{name}{already ? `, ${takenLabel.toLowerCase()}` : ''}"
+								data-pick-block={block.id}
+								data-linked={already || undefined}
+								data-picked={on || undefined}
+								onclick={() => click(block)}
+							>
+								<Icon name={on || already ? "check" : block.type === "context" ? "square-dashed" : blockIcon(block)} size={16} class={on ? "flex-none text-accent-text" : "flex-none text-fg-muted"} />
+								<span class={["min-w-0 flex-1 truncate", (block.type === "repo" || block.type === "code") && "font-mono"]}>{name}</span>
+								{#if already}<span class="flex-none text-small text-fg-muted">{takenLabel}</span>{/if}
+								<span class="flex-none text-small text-fg-muted">{BLOCK_KIND[block.type] ?? "Block"}</span>
+							</button>
 						{:else}
-							<p class="m-0 p-4 text-body text-fg-muted" data-picker-state="empty">No canvases yet.</p>
+							{#if canvas?.sync !== "synced"}
+								<div class="grid place-items-center p-6" data-picker-state="loading"><Spinner size={18} /></div>
+							{:else}
+								<p class="m-0 p-4 text-body text-fg-muted" data-picker-state="empty">Nothing is in this library yet.</p>
+							{/if}
 						{/each}
 					</div>
-				{:else if view.kind === "tab"}
-					<div class="flex h-11 flex-none items-stretch gap-1 border-b border-line px-2" data-picker-tabs>
-						<div class="flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto" role="tablist" aria-label="The library">
-							{#each tabs as sheet (sheet.id ?? "first")}
-								{@const on = sheet.id === view.sheetId}
-								{@const chosen = picker.countOn([sheet.id])}
-								<button type="button" role="tab" aria-selected={on} class={["relative flex flex-none items-center gap-1.5 whitespace-nowrap border-none bg-transparent px-3 text-body", on ? "font-semibold text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent-text" : "text-fg hover:bg-surface-hover"]} data-picker-tab={sheet.id ?? "first"} onclick={() => (picker.view = { kind: "tab", sheetId: sheet.id })}>
-									{tabName(sheet)}{#if chosen > 0}<span class="text-small font-normal text-fg-muted">{chosen}</span>{/if}
-								</button>
-							{/each}
-						</div>
+				{:else if view.kind === "canvas"}
+					<div class="flex h-11 flex-none items-center gap-2 border-b border-line px-4" data-picker-head="canvas">
+						<Icon name="grid" size={16} class="flex-none text-fg-muted" />
+						<h3 class="m-0 min-w-0 truncate text-body font-semibold">{shownSheet ? tabName(shownSheet) : "Canvas"}</h3>
+						{#if canvas?.sync === "synced"}<span class="flex-none whitespace-nowrap text-small text-fg-muted" data-canvas-count>{itemCount === 1 ? "1 item" : `${itemCount} items`}</span>{/if}
+						<span class="min-w-0 flex-1"></span>
+						{#if oncanvases}
+							<span class="flex flex-none items-center" data-pick-canvas={view.sheetId} data-picked={canvasIds.includes(view.sheetId) || undefined}><Checkbox checked={canvasIds.includes(view.sheetId)} label="Whole canvas" onchange={() => toggleCanvas(view.sheetId)} /></span>
+						{/if}
 						<span class="flex flex-none items-center text-small text-fg-muted max-md:hidden">Click a block, or drag a box around several</span>
 						{#if candidates.length > 0}
 							<span class="flex flex-none items-center" data-picker-select-all><Button variant="ghost" size="sm" onclick={selectAll}>{allOn ? "Clear these" : `Select all ${candidates.length}`}</Button></span>
@@ -224,17 +270,18 @@
 							{@const state = canvas}
 							<div class="pointer-events-none absolute left-0 top-0 h-px w-px origin-top-left" style="transform:translate({board.viewport.x}px,{board.viewport.y}px) scale({board.viewport.zoom})" aria-hidden="true">
 								{#each blocks as block (block.id)}
-									<div class={["contents", have.has(block.id) && "[&>*]:opacity-40"]}>
-										<CanvasBlock canvas={state} {block} preview={{ picked: picker.has(block.id) }} />
+									<div class={["contents", have.has(idOf(block)) && "[&>*]:opacity-40"]}>
+										<CanvasBlock canvas={state} {block} preview={{ picked: picker.has(idOf(block)) }} />
 									</div>
 								{/each}
 							</div>
 							<!-- What is clicked: one button over each block, in screen space so it stays the block's size at any zoom. -->
 							{#each blocks as block, i (block.id)}
 								{@const rect = screen(rects[i]!)}
-								{@const already = have.has(block.id)}
+								{@const id = idOf(block)}
+								{@const already = have.has(id)}
 								{@const can = pickable(block)}
-								{@const on = picker.has(block.id)}
+								{@const on = picker.has(id)}
 								<button
 									type="button"
 									class={["absolute rounded-panel border-2 bg-transparent p-0", on ? "border-focus" : "border-transparent", can ? "cursor-pointer hover:border-line-strong" : block.parent ? "pointer-events-none" : "cursor-not-allowed"]}
@@ -243,7 +290,7 @@
 									aria-disabled={!can || undefined}
 									tabindex={block.parent ? -1 : 0}
 									aria-label="{state.titleOf(block) || 'Untitled'}{already ? `, ${takenLabel.toLowerCase()}` : can ? '' : ', cannot be picked'}"
-									data-pick-block={block.id}
+									data-pick-block={id}
 									data-linked={already || undefined}
 									data-picked={on || undefined}
 									onclick={() => click(block)}
@@ -254,7 +301,7 @@
 							{#if state.sync !== "synced" && blocks.length === 0}
 								<div class="absolute inset-0 grid place-items-center" data-picker-state="loading"><Spinner size={18} /></div>
 							{:else if blocks.length === 0}
-								<p class="absolute inset-0 m-0 grid place-items-center p-6 text-center text-body text-fg-muted" data-picker-state="empty">This tab is empty.</p>
+								<p class="absolute inset-0 m-0 grid place-items-center p-6 text-center text-body text-fg-muted" data-picker-state="empty">Nothing on this canvas yet.</p>
 							{/if}
 						{/if}
 						{#if picker.box}

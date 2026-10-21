@@ -1,6 +1,6 @@
 /**
- * What the context picker holds while it is open: the blocks chosen so far (from any board and tab), the board and tab
- * looked at, and the box a drag draws around several blocks.
+ * What the context picker holds while it is open: the blocks chosen so far (from any library or canvas), the library or
+ * canvas looked at, and the box a drag draws around several blocks.
  */
 import type { Rect } from "#lib/canvas/geometry.ts";
 import type { ContextRef } from "./context-ref.ts";
@@ -21,8 +21,8 @@ const DRAG_THRESHOLD = 4;
 export class ContextPicker {
 	/** The blocks chosen, in the order they were chosen. */
 	chosen = $state.raw<ContextRef[]>([]);
-	/** What the right side shows: a tab of a board, or a whole thing. */
-	view = $state.raw<{ kind: "tab"; sheetId: string | null } | { kind: "whole"; id: WholeThing }>({ kind: "whole", id: "pinned" });
+	/** What the right side shows: a library's items as a list, a canvas as itself, or a whole thing. */
+	view = $state.raw<{ kind: "library"; sheetId: string | null } | { kind: "canvas"; sheetId: string } | { kind: "whole"; id: WholeThing }>({ kind: "whole", id: "pinned" });
 	/** The box being dragged, in the board area's own coordinates. */
 	box = $state.raw<Rect | null>(null);
 	/** A drag just ended: the click that follows it picks nothing. */
