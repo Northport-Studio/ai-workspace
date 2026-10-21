@@ -2050,7 +2050,10 @@ export class ChatEngine {
 				for (const ask of asked) {
 					const canvas = await canvasPlace(db, sender.id, ws.id, ask.sheetId);
 					if (!canvas || context.refs.some((r) => r.id === canvas.sheetId && r.type === "canvas")) continue;
-					const more = await rooms.read(canvas.docId, runnerId, (doc) => canvasContext(doc, repoPath, { sheetId: canvas.sheetId!, name: canvas.name, prefix: canvas.prefix })).catch(() => null);
+					// The items it links (from the workspace, or another canvas) are read from where they are, as far as the sender may open them.
+					const linked = await rooms.read(canvas.docId, runnerId, (doc) => wantedMirrors(doc, [], true)).catch(() => []);
+					const canvasMirrors = linked.length ? await resolveMirrors(db, rooms, runnerId, sender.id, ws.id, linked) : undefined;
+					const more = await rooms.read(canvas.docId, runnerId, (doc) => canvasContext(doc, repoPath, { sheetId: canvas.sheetId!, name: canvas.name, prefix: canvas.prefix, mirrors: canvasMirrors })).catch(() => null);
 					if (!more) continue;
 					addContext(context, more, null);
 					const ref = context.refs.find((r) => r.id === canvas.sheetId && r.type === "canvas");

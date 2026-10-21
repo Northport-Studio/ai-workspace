@@ -233,11 +233,12 @@ export interface CanvasContext extends BuiltContext {
  * what is inside its groups, through `buildContext` (notes inlined, images and files as paths under `prefix`). The
  * canvas is one item: its blocks come back with no refs of their own, only one for the canvas (`sheetId`, `name`).
  */
-export function canvasContext(doc: Y.Doc, repoPath: (slug: string) => string | null, options: { sheetId: string; name: string; prefix: string }): CanvasContext {
+export function canvasContext(doc: Y.Doc, repoPath: (slug: string) => string | null, options: { sheetId: string; name: string; prefix: string; mirrors?: ReadonlyMap<string, ResolvedMirror> }): CanvasContext {
 	const all = readBlocks(doc);
 	const archived = archivedIds(all);
 	const top = all.filter((b) => !b.parent && isContextual(b) && !archived.has(b.id));
-	const built = buildContext(doc, top.map((b) => b.id), repoPath, false, { prefix: options.prefix, otherTab: options.name });
+	// What the canvas links from the workspace (`mirrors`, resolved by the caller) is told as the items themselves.
+	const built = buildContext(doc, top.map((b) => b.id), repoPath, false, { prefix: options.prefix, otherTab: options.name, mirrors: options.mirrors });
 	const lines = built.lines.length > CANVAS_LINES ? [...built.lines.slice(0, CANVAS_LINES), `- … ${built.lines.length - CANVAS_LINES} more blocks (read ${options.prefix} for the rest)`] : built.lines;
 	let budget = CANVAS_TEXT;
 	const notes = built.notes.flatMap((note) => {

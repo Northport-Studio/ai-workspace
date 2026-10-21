@@ -4,7 +4,7 @@ slug: tutorials/canvas-basics
 description: A five-minute tour of a canvas: add blocks, select them, group them and move around, with a demo to try on this page.
 section: Tutorials
 order: 1
-updated: 2026-10-19
+updated: 2026-10-20
 covers:
   - apps/web/src/lib/canvas/gestures.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
@@ -85,16 +85,19 @@ contexts](../features/groups-and-contexts.md).
 
 Every key is listed on the [hotkeys](../reference/hotkeys.md) page.
 
-## 5. Canvas tabs
+## 5. More canvases
 
-A workspace can have several canvases, with a tab for each along the bottom,
-like a spreadsheet's sheets; each is also a row under **Canvases** in the
-sidebar. Each canvas has its own blocks, and the chat takes its context from
-the canvas that is open. **+** adds one; a tab's menu renames, moves or
-deletes it and sets who may open it. **Show on sheet** in a block's menu puts
-the same block on another canvas at a place of its own, where it can also be
-turned off. More in [canvases as tabs](../features/canvas.md#canvas-tabs) and
-[sharing and roles](../features/sharing-and-roles.md#canvases-and-docs).
+A workspace can have several canvases, each a page of its own listed under
+**Canvases** in the sidebar; **+** there adds one, and the **⋯** beside a
+canvas's name renames it, sets who may open it or deletes it. A canvas
+gathers: a note, an upload or a link added to it is kept in the workspace
+and shown on the canvas, and **Add → From the workspace** shows what the
+workspace already has. The chat takes its context from the canvas that is
+open. **Show on sheet** in a block's menu puts the same block on another
+canvas at a place of its own, where it can also be turned off. More in [a
+canvas is a page of its own](../features/canvas.md#canvas-page), [what a
+canvas gathers](../features/canvas.md#gathers) and [sharing and
+roles](../features/sharing-and-roles.md#canvases-and-docs).
 
 ## Next
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Block } from "@yard/shared/canvas";
+	import { noteFragmentName, type Block } from "@yard/shared/canvas";
 	import { Button, ExpandShell, Icon, ImageViewer, Status, Tag, WebFrame, ZoomButtons } from "@yard/shared/ui";
 	import RepoExplorer from "#lib/code/RepoExplorer.svelte";
 	import RichEditor, { type AppendKind } from "#lib/editor/RichEditor.svelte";
@@ -16,9 +16,14 @@
 
 	let { canvas, variant = "overlay" }: Props = $props();
 
-	const block = $derived(canvas.expanded);
+	// A linked item of the workspace shows what is in the library: its text is written there, for every canvas and doc that has it.
+	const item = $derived(canvas.expandedItem);
+	const block = $derived(item?.block ?? null);
 	// Block objects are replaced on every document change; the text they point at is not. Deriving it keeps the editors mounted.
-	const fragment = $derived(block?.type === "note" ? canvas.noteFragment(block.id) : null);
+	const noteId = $derived(block?.type === "note" ? block.id : null);
+	const fragment = $derived(noteId && item ? (item.linked ? item.doc.getXmlFragment(noteFragmentName(noteId)) : canvas.noteFragment(noteId)) : null);
+	/** The expanded block on the canvas: the link, for a linked item. */
+	const shownId = $derived(canvas.expanded?.id ?? null);
 	
 
 	let editor = $state<RichEditor>();
@@ -38,11 +43,11 @@
 
 
 {#if block}
-	<ExpandShell kind={kindOf(block.type)} title={canvas.titleOf(block)} {variant} oncollapse={() => canvas.collapse()} data-expand-pane={variant === "overlay" ? "overlay" : undefined}>
+	<ExpandShell kind={kindOf(block.type)} title={canvas.titleOf(canvas.expanded ?? block)} {variant} oncollapse={() => canvas.collapse()} data-expand-pane={variant === "overlay" ? "overlay" : undefined}>
 		{#snippet tools()}
-			{@const usage = canvas.badgeFor(block)}
-			{@const tone = canvas.badgeTone(block)}
-			{#if usage}<span class="flex flex-none" title={canvas.badgeTitle(block)} data-expand-badge>{#if tone === "accent"}<Tag>{usage}</Tag>{:else}<Status label={usage} tone={STATUS_TONE[tone]} />{/if}</span>{/if}
+			{@const usage = canvas.expanded ? canvas.badgeFor(canvas.expanded) : undefined}
+			{@const tone = canvas.expanded ? canvas.badgeTone(canvas.expanded) : "accent"}
+			{#if usage}<span class="flex flex-none" title={canvas.expanded ? canvas.badgeTitle(canvas.expanded) : undefined} data-expand-badge>{#if tone === "accent"}<Tag>{usage}</Tag>{:else}<Status label={usage} tone={STATUS_TONE[tone]} />{/if}</span>{/if}
 			{#if block.type === "image"}
 				<ZoomButtons zoom={canvas.expandZoom} onzoomin={() => canvas.zoomExpanded(0.25)} onzoomout={() => canvas.zoomExpanded(-0.25)} />
 			{:else if block.type === "repo"}
@@ -59,22 +64,22 @@
 							label="Note"
 							bind:this={editor}
 							{fragment}
-							provider={canvas.provider}
+							provider={item?.provider ?? canvas.provider}
 							user={canvas.user}
-							editable={!canvas.readOnly}
-							files={noteFiles(canvas)}
-							dnd={noteDnd(canvas)}
+							editable={!!item?.editable}
+							files={item?.linked ? undefined : noteFiles(canvas)}
+							dnd={item?.linked ? undefined : noteDnd(canvas)}
 							plus
-							placeholders={canvas.readOnly ? null : NOTE_PLACEHOLDERS}
-							autofocus={canvas.focusTitle === block.id}
+							placeholders={item?.editable ? NOTE_PLACEHOLDERS : null}
+							autofocus={canvas.focusTitle === shownId}
 						/>
 					{/if}
-					{#if !canvas.readOnly}
+					{#if item?.editable}
 						<div class="mt-2 flex flex-wrap gap-1.5">
 							{#each APPEND as item (item.kind)}
 								<Button variant="secondary" size="sm" onclick={() => editor?.append(item.kind)}><Icon name="plus" size={16} class="text-fg-muted" />{item.label}</Button>
 							{/each}
-							<Button variant="secondary" size="sm" onclick={() => editor?.attach()}><Icon name="plus" size={16} class="text-fg-muted" />Add image or file</Button>
+							{#if !item.linked}<Button variant="secondary" size="sm" onclick={() => editor?.attach()}><Icon name="plus" size={16} class="text-fg-muted" />Add image or file</Button>{/if}
 						</div>
 					{/if}
 				</div>

@@ -92,8 +92,10 @@ const base = {
 	/** A board: where it came from, for the Uploads page's "Came from". */
 	cameFrom: z
 		.object({
-			via: z.enum(["composer", "side", "paste", "agent", "upload"]),
+			via: z.enum(["composer", "side", "paste", "agent", "upload", "canvas"]),
 			docId: z.string().max(64).optional(),
+			/** `canvas`: the canvas it was added on, which links it. */
+			sheetId: z.string().max(64).optional(),
 			chatId: z.string().max(64).optional(),
 			mode: z.string().max(20).optional(),
 		})

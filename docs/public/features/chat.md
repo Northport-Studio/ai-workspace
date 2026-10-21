@@ -227,7 +227,7 @@ after the first show what the agent will also look at:
   whole workspace** for your account, it reads "Whole workspace" and the
   agent gets a list of every block on the canvases you may open; see
   [account preferences](account-preferences.md#default-context).) The pins
-  of every [canvas](canvas.md#canvas-tabs) you may open go along, and the
+  of every [canvas](canvas.md#canvas-page) you may open go along, and the
   agent is told which doc or canvas the message was sent from.
 - With nothing selected in a project, it reads "whole project" and the
   agent gets a list of everything linked to the project. (If you chose

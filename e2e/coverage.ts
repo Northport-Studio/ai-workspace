@@ -31,7 +31,7 @@ export interface Rule {
 /** Everything that happens inside a workspace: the canvas page and what hangs off it. */
 const WORKSPACE = ["mobile", "canvas", "canvas-tools", "chat", "chat-people", "code", "conflicts", "files", "frame", "groups", "notes", "offline-edits", "screenshot", "settings", "sheets", "smoke", "spec-flow", "webview", "workspace", "keyboard"] as const;
 /** Everything that draws or edits blocks on a canvas. */
-const CANVAS = ["mobile", "canvas", "canvas-view", "canvas-tools", "canvas-connectors", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview", "spec-blocks"] as const;
+const CANVAS = ["mobile", "canvas", "canvas-gather", "canvas-view", "canvas-tools", "canvas-connectors", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview", "spec-blocks"] as const;
 /** A project (a "container" in code) and its page. */
 const PROJECT = ["review-digest", "spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard", "spec-blocks", "redesign-criteria", "project-page"] as const;
 /** The agent answering, in a chat or a project. */
@@ -548,6 +548,7 @@ export const RULES: readonly Rule[] = [
 		],
 		run: ["docs", "doc-chats", "work-dock", "composer", "doc-page"],
 	},
+	{ why: "a canvas gathering into the workspace: \"From the workspace\" and the items it links", paths: ["apps/web/src/lib/canvas/{gather.ts,GatherDialog.svelte}"], run: ["canvas-gather"] },
 	{
 		why: "a canvas placed in a doc: its row, quick view and full screen, drawn from the canvas's document or its stored copy",
 		paths: ["apps/web/src/lib/canvas/{canvas-preview.svelte.ts,CanvasPreview.svelte}", "apps/web/src/lib/editor/CanvasEmbedView.svelte", "apps/web/src/lib/library/canvas-embed.ts"],
@@ -701,7 +702,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "sheets of the workspace: the canvases as tabs, who may open one, and blocks shown on another",
 		paths: ["apps/web/src/lib/canvas/SheetTabs.svelte", "apps/web/src/lib/workspace/SheetAccessDialog.svelte", "apps/web/src/lib/canvas/mirrors.svelte.ts", "apps/web/src/lib/canvas/blocks/Mirror.svelte", "apps/web/src/lib/state/sheets.svelte.ts", "apps/api/src/v1/sheets.ts", "apps/api/src/lib/sheets.ts", "packages/shared/src/contract/sheet.ts"],
-		run: ["sheets", "canvas", "redesign-criteria"],
+		run: ["sheets", "canvas", "canvas-gather", "redesign-criteria"],
 	},
 	{
 		why: "the hotkey table (canvas tools, view tabs) and the account's appearance settings (sidebars, files view, canvas)",

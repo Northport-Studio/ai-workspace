@@ -51,6 +51,7 @@
 	import { canvasGestures, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
 	import { CanvasToolbarState, type AddKind } from "./toolbar.svelte.ts";
 	import LinkDialog from "./LinkDialog.svelte";
+	import GatherDialog from "./GatherDialog.svelte";
 	import { RepoMenuState } from "./repo-menu.svelte.ts";
 	import { MONITOR_KINDS } from "./monitor-blocks.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -169,6 +170,7 @@
 		else if (kind === "spec") canvas.specs.add({ at });
 		else if (kind === "flow" || kind === "cron" || kind === "insight" || kind === "environment") canvas.monitors.ask(kind, at);
 		else if (kind === "link") canvas.linkDialogOpen = true;
+		else if (kind === "existing") canvas.gatherOpen = true;
 		else if (kind === "repo") {
 			toolbar.anchor = addPoint ?? null;
 			repoMenu.show();
@@ -181,7 +183,7 @@
 	/** The canvas menu closed: unless what was chosen still needs the point, it goes. */
 	function canvasMenuClosed() {
 		canvas.canvasMenu = null;
-		if (!canvas.linkDialogOpen && !repoMenu.open && !choosing && !canvas.monitors.pending) canvas.addAt = null;
+		if (!canvas.linkDialogOpen && !canvas.gatherOpen && !repoMenu.open && !choosing && !canvas.monitors.pending) canvas.addAt = null;
 	}
 
 	/** The point on screen the canvas menu's Add entries are for, while one of them waits for an answer. */
@@ -745,6 +747,10 @@
 	<LinkDialog {canvas} />
 {/if}
 
+{#if canvas.gatherOpen}
+	<GatherDialog {canvas} />
+{/if}
+
 {#if repoMenu.open}
 	<Popover anchor={repoAnchor} placement="bottom-start" width={420} padding={0} gap={10} label="Add a repository" onclose={() => repoMenu.close()}>
 		<RepoPicker
@@ -859,9 +865,21 @@
 
 {#if canvas.pendingDelete}
 	{@const doomed = canvas.pendingDelete}
+	<!-- Items of the workspace linked here are only taken off this canvas: they stay in the workspace. -->
+	{@const linked = doomed.ids.filter((id) => { const b = canvas.byId.get(id); return !!b && canvas.isLinkedItem(b); }).length}
+	{#if linked === doomed.ids.length}
+		<ConfirmDialog
+			title={doomed.title ? `Remove "${doomed.title}" from this canvas?` : `Remove ${doomed.ids.length} items from this canvas?`}
+			body={`${doomed.ids.length === 1 ? "It stays" : "They stay"} in the workspace: in Uploads and in every doc or canvas that has ${doomed.ids.length === 1 ? "it" : "them"}. Undo (${UNDO_KEYS}) puts ${doomed.ids.length === 1 ? "it" : "them"} back here.`}
+			confirmLabel="Remove"
+			tone="danger"
+			onconfirm={() => canvas.confirmDelete(false)}
+			oncancel={() => canvas.cancelDelete()}
+		/>
+	{:else}
 	<ConfirmDialog
 		title={doomed.title ? `Delete "${doomed.title}"?` : `Delete ${doomed.ids.length} blocks?`}
-		body={`${doomed.inside > 0 ? `The ${plural(doomed.inside)} inside ${doomed.ids.length === 1 ? "it" : "them"} ${doomed.inside === 1 ? "goes" : "go"} too. ` : ""}Undo (${UNDO_KEYS}) brings ${doomed.ids.length === 1 && doomed.inside === 0 ? "it" : "them"} back, and the workspace history keeps every saved version.${canvas.host.releaseRepo && doomed.ids.some((id) => canvas.byId.get(id)?.type === "repo") ? ` ${doomed.ids.length === 1 ? "The repository" : "A repository"} only leaves the canvas: it stays connected to the organization.` : ""}`}
+		body={`${linked > 0 ? `${linked === 1 ? "One item linked from the workspace only leaves" : `${linked} items linked from the workspace only leave`} this canvas. ` : ""}${doomed.inside > 0 ? `The ${plural(doomed.inside)} inside ${doomed.ids.length === 1 ? "it" : "them"} ${doomed.inside === 1 ? "goes" : "go"} too. ` : ""}Undo (${UNDO_KEYS}) brings ${doomed.ids.length === 1 && doomed.inside === 0 ? "it" : "them"} back, and the workspace history keeps every saved version.${canvas.host.releaseRepo && doomed.ids.some((id) => canvas.byId.get(id)?.type === "repo") ? ` ${doomed.ids.length === 1 ? "The repository" : "A repository"} only leaves the canvas: it stays connected to the organization.` : ""}`}
 		confirmLabel={deleteMonitors && doomed.monitors.length ? (doomed.monitors.length === 1 ? `Delete block and ${MONITOR_KINDS[doomed.monitors[0]!.type].noun}` : "Delete blocks and monitors") : "Delete"}
 		tone="danger"
 		onconfirm={() => canvas.confirmDelete(deleteMonitors)}
@@ -878,6 +896,7 @@
 			</div>
 		{/if}
 	</ConfirmDialog>
+	{/if}
 {/if}
 
 {#if canvas.monitors.pending}

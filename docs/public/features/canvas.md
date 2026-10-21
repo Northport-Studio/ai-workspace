@@ -431,8 +431,8 @@ many blocks it holds and when it last changed.
   everyone, and after a reload.
 - **Full screen** shows the same read-only canvas in a window over the doc;
   **Esc** or **Close** closes it.
-- **Open** (or the canvas's name) goes to the canvas itself, where it is
-  edited.
+- **Open** (or the canvas's name) goes to the canvas itself, its page,
+  where it is edited.
 
 To place one, type `/canvas` in the doc and pick a canvas, or
 **New canvas** to make one there and then. Dragging a canvas from the sidebar
@@ -457,7 +457,10 @@ brings those screens' pictures and their comments.
 
 A canvas is an open surface of blocks you place, move and connect: the
 workspace's canvases are listed under **Canvases** in the sidebar, and a
-project keeps one of its own. What follows describes it. The workspace's docs
+project keeps one of its own. A canvas of the workspace is an item like a doc
+or a prototype: it opens as a page of its own, and it **gathers** what you put
+on it rather than owning it (see [What a canvas gathers](#gathers)). What
+follows describes it. The workspace's docs
 from before docs can still be shown as their canvas by adding `?canvas=1` to
 the workspace's address (and `?canvas=0` to go back).
 
@@ -467,17 +470,18 @@ the same canvas, live, with each other's pointers and selections.
 
 ### Adding blocks
 
-There is one row above the canvas: **Select** and **Hand**, the tools, the
-**Canvas** and **List** switch, and the zoom at its right end. The
-workspace's canvases are [tabs](#canvas-tabs) on a strip of their own along the bottom. On a phone
-the tabs are a row of their own above the tools, and the tool row keeps **Select**,
+There is one row above the canvas: the canvas's name (see [A canvas is a
+page of its own](#canvas-page)), **Select** and **Hand**, the tools, the
+**Canvas** and **List** switch, and the zoom at its right end. On a phone
+the name is a row of its own above the tools, and the tool row keeps **Select**,
 **Hand**, **Add** and **…**; the other tools, zooming, **Fit** and 100% are
 under **…**, and a pinch zooms. The keys `1` to `3` go to Home, Work and
 Monitors.
 
 - **Add** opens one menu of tiles, each with a sentence on what it is:
   **Note, upload or link** (a note with `N`; **Upload files** with `U` and
-  **Link** are under it), **Repository** (`Shift+R`), **Spec** (see Specs on
+  **Link** are under it), **From the workspace** (on a canvas that
+  [gathers](#gathers): what the workspace already has), **Repository** (`Shift+R`), **Spec** (see Specs on
   the canvas below), **Goal** (see Goals on the canvas below) and **Monitor**,
   with **Flow**, **Cron monitor** and **Environment** under it (see Monitors on
   the canvas below). Under the
@@ -736,23 +740,32 @@ archived block with the project it was done in and when it was archived.
 **Restore** puts the block back where it was. Viewers see the list but cannot
 restore or archive.
 
-### Canvases as tabs {#canvas-tabs}
+### A canvas is a page of its own {#canvas-page}
 
-The workspace's canvases are **tabs**, like the sheets of a spreadsheet, the
-workspace's own document (**Main**) first. They are on a strip along the
-bottom of a canvas, drawn as sheets: the open tab is raised, with its line on
-top, and their menus open upwards. The strip stops short of an open chat
-panel. On a phone they are a row above the tools instead. Each canvas is also
-a row under **Canvases** in the sidebar.
+A canvas of the workspace is an item, like a doc or a prototype: it is
+opened from **Canvases** in the sidebar, the **Canvases** page, a doc it is
+placed in or a link, and there are no tabs beside the docs. The row above it
+starts with its head: the Canvases icon (back to the **Canvases** page), the
+canvas's name, how many items it holds ("3 items") and its **⋯** menu:
 
-- **+** adds a canvas. Double-click a tab to rename it; its menu moves it
-  left or right, sets who can open it (**Access…**) and deletes it.
+- **Rename** (or double-click the name).
+- **Access…** sets who can open it (see [Sharing and
+  roles](sharing-and-roles.md#canvases-and-docs)). A block of a restricted
+  canvas shown on one someone else can open reads **No access** to them,
+  without its title.
+- **Run all stats again**, while it holds stats.
+- **Delete…** removes it for everyone and goes to the Canvases page. What it
+  linked from the workspace stays there; its own blocks stay in the
+  workspace's [history](history.md).
+
+**New canvas** is the **+** on Canvases in the sidebar, or the button on the
+Canvases page. The open canvas is in the page's address, so a link opens it.
+
 - A search icon marks an [investigation](investigations.md)'s canvas from
   before investigations answered in docs.
-- **Find on all canvases** at the right of the tabs searches every canvas.
-- Each canvas has its own blocks and its own pins. The chat and the work
-  composer take their context from the canvas that is open.
-- The open canvas is in the page's address, so a link opens it.
+- The chat and the work composer take their context from the canvas that is
+  open; given to a chat or to work whole, a canvas brings the items it
+  gathers.
 - **Canvas** and **List** switch how a canvas is shown. The list is the same
   blocks in sections that fold (Specs, Prototypes, Repositories, Groups,
   Notes and files, Links, Stats, Monitors), with the same selection. It is
@@ -766,16 +779,42 @@ a row under **Canvases** in the sidebar.
 - **Turn off on this canvas** hides such a block on one canvas only.
   **Show hidden** in the toolbar draws hidden blocks, faded, so you can turn
   one back on.
-- A canvas can be limited to some people (see [Sharing and
-  roles](sharing-and-roles.md#canvases-and-docs)). A block of such a canvas
-  shown on one someone else can open reads **No access** to them, without
-  its title.
 
 Under the places, the sidebar lists what is **On this tab** as a tree. A
 click selects that block and brings it into view.
 
-Deleting a canvas removes it for everyone; its files stay in the
-workspace's [history](history.md).
+The workspace's docs from before docs can still be shown as their old canvas
+with `?canvas=1`; only there are the canvases still tabs along the bottom,
+with the docs' own document (**Main**) first.
+
+### What a canvas gathers {#gathers}
+
+A canvas gathers items; it does not own them. A note you write on it, a file
+you upload or drop on it, and a link you paste or add are kept in the
+**workspace**, as they are when you drop them on a doc, and the canvas
+shows each where you put it:
+
+- An uploaded file lands in [Uploads](#uploads), which says **Added on the
+  canvas <name>**. It can be placed in any doc, moved to a folder and used in
+  chats like any other upload.
+- A note is written in the pane beside the canvas, as always; its text is the
+  workspace's, so wherever else it shows, it reads the same.
+- **From the workspace**, in **Add**, lists what the workspace already has
+  (uploads, pictures, files, notes, links, code excerpts and prototypes),
+  with a search. Pick one to show it on this canvas too; one that is already
+  here is brought into view instead. A prototype opens on its own page.
+- **Remove from this canvas…** (in a block's **…** menu, or `Delete`) takes
+  an item off this canvas only: it stays in the workspace, in Uploads and in
+  every doc or canvas that has it. **Undo** puts it back. A note you just
+  made and left empty goes altogether.
+- Deleting the canvas leaves every item it gathered in the workspace.
+
+What only arranges the canvas is the canvas's own: frames, trees and
+connectors, and the blocks that stand for something running (repositories,
+specs, monitors, stats, goals). A canvas [restricted](sharing-and-roles.md#canvases-and-docs)
+to some people keeps what is added to it itself, so it does not reach the
+whole workspace. A project's canvas is unchanged: see [projects and
+specs](projects-and-specs.md).
 
 ## Working together
 
