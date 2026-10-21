@@ -42,14 +42,13 @@ import { api, unwrap } from "#lib/api.ts";
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
 
-/** What a prototype started from a board's composer brings: the run's preferences, the docs and files it reads, where it was started. */
+/** What a prototype started from a doc's composer brings: the run's preferences, the docs and files it reads, where it was started. */
 export interface PrototypeRun {
 	prefs?: PrototypePrefs;
 	contextDocs?: { docId: string; whole: boolean; sections?: string[] }[];
 	attachments?: string[];
 	/** Pinned blocks the person unselected in the composer: left out of the first round's context. */
 	excludedPins?: string[];
-	boardId?: string;
 	docId?: string;
 	/** The agent, model and effort its first round runs with; left out, the workspace's default. */
 	choice?: AgentChoice;
@@ -178,6 +177,14 @@ export class PrototypeBlocks {
 		return this.#board ? this.canvas.blockChats.asking(block.id) : null;
 	}
 
+	/** Why the round asked for was not made: the request failed, or the agent's turn stopped with an error before it was in. */
+	stopped(block: PrototypeBlock): string | null {
+		const failed = this.failed.get(block.id);
+		if (failed) return failed;
+		if (this.working(block) || (this.#board ? this.canvas.blockChats.of(block.id)?.status : undefined) !== "error") return null;
+		return block.screens.length === 0 || refinable(block.comments).some((c) => commentState(c) === "sent") ? "The agent stopped with an error. Open its log to see why." : null;
+	}
+
 	titleOf(block: PrototypeBlock): string {
 		return block.title || block.request?.what.split("\n")[0]?.slice(0, 80) || "Untitled prototype";
 	}
@@ -189,8 +196,6 @@ export class PrototypeBlocks {
 
 	view(block: PrototypeBlock): PrototypeView {
 		const working = this.working(block);
-		const chat = this.#board ? this.canvas.blockChats.of(block.id) : undefined;
-		const stopped = !working && chat?.status === "error" ? "The agent stopped with an error. Open its log to see why." : null;
 		return {
 			title: this.titleOf(block),
 			round: block.round,
@@ -201,7 +206,7 @@ export class PrototypeBlocks {
 			working,
 			asking: this.asking(block),
 			request: block.request?.what ?? "",
-			error: this.failed.get(block.id) ?? (block.screens.length === 0 || refinable(block.comments).some((c) => commentState(c) === "sent") ? stopped : null),
+			error: this.stopped(block),
 			selected: this.picked.get(block.id) ?? new Set<string>(),
 			busy: this.busy.get(block.id) ?? null,
 		};
@@ -306,7 +311,7 @@ export class PrototypeBlocks {
 			const sheetId = chats.sheetId;
 			const title = (block.type === "prototype" ? this.titleOf(block) : canvas.titleOf(block)).slice(0, 200);
 			const chat = await unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: host.workspaceId } }, body: { blockId: block.id, sheetId, title } }));
-			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, contextBlockIds, sheetId, attachments: run?.attachments ?? [], ...(run?.excludedPins?.length ? { excludedPins: run.excludedPins } : {}), ...(run?.contextDocs?.length ? { contextDocs: run.contextDocs } : {}), ...(run?.boardId ? { boardId: run.boardId } : {}), ...(run?.docId ? { docId: run.docId } : {}), ...(run?.choice?.provider ? { provider: run.choice.provider, model: run.choice.model || undefined, effort: run.choice.effort || undefined } : {}) } }));
+			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, contextBlockIds, sheetId, attachments: run?.attachments ?? [], ...(run?.excludedPins?.length ? { excludedPins: run.excludedPins } : {}), ...(run?.contextDocs?.length ? { contextDocs: run.contextDocs } : {}), ...(run?.docId ? { docId: run.docId } : {}), ...(run?.choice?.provider ? { provider: run.choice.provider, model: run.choice.model || undefined, effort: run.choice.effort || undefined } : {}) } }));
 			run?.onchat?.(chat.id, block.id);
 			return true;
 		} catch (err) {
@@ -494,7 +499,7 @@ export class PrototypeBlocks {
 	 * overall comment and the sketches attached in the composer, in one message to the prototype's own chat. Screens
 	 * that are not kept are left out of the round. False when there was nothing to send or the agent could not be asked.
 	 */
-	async refineKept(block: PrototypeBlock, input: { overall: string; attachments: string[]; run?: Pick<PrototypeRun, "boardId" | "docId" | "onchat"> }): Promise<boolean> {
+	async refineKept(block: PrototypeBlock, input: { overall: string; attachments: string[]; run?: Pick<PrototypeRun, "docId" | "onchat"> }): Promise<boolean> {
 		if (this.canvas.readOnly) return (this.canvas.refused(), false);
 		if (this.busy.has(block.id)) return false;
 		if (this.working(block)) {
@@ -579,7 +584,7 @@ export class PrototypeBlocks {
 
 	/** "Kept" / "Not kept" on a screen of the current round: a screen not kept is left out of the next round, a doc's embed and a spec. */
 	setKept(blockId: string, screenId: string, kept: boolean): void {
-		this.canvas.editBoard((doc, origin) => {
+		this.canvas.editLibrary((doc, origin) => {
 			const block = getBlock(doc, blockId);
 			if (block?.type !== "prototype") return;
 			const screens = block.screens.map((screen) => (screen.id === screenId ? { ...screen, kept: kept ? undefined : false } : screen));

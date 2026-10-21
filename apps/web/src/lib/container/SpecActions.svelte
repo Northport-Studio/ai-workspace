@@ -390,7 +390,7 @@
 
 {#if moreAnchor}
 	<Menu anchor={moreAnchor} placement="top-end" width={228} label="More actions" onclose={() => (moreAnchor = null)}>
-		<MenuItem onselect={() => void session.chatLogToCanvas(container.id)}>{container.chatLogBlockId ? "Show chat log on the board" : "Add chat log to the board"}</MenuItem>
+		<MenuItem onselect={() => void session.chatLogToCanvas(container.id)}>{container.chatLogBlockId ? "Show chat log in the workspace" : "Add chat log to the workspace"}</MenuItem>
 		<MenuDivider />
 		<MenuItem tone="danger" onselect={() => session.deleteContainer(container.id, container.slug)}>Delete project…</MenuItem>
 	</Menu>

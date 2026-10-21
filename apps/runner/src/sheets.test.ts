@@ -1,5 +1,5 @@
 /**
- * Sheets of a workspace canvas, end to end: the API's rules about who sees which sheet, its realtime rooms, and the
+ * Sheets of a workspace (its canvases, and documents of docs kept apart from its own), end to end: the API's rules about who sees which sheet, its realtime rooms, and the
  * runner keeping each sheet's files apart.
  */
 import { existsSync } from "node:fs";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, docIds, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
-import type { Board, Sheet } from "@yard/shared/contract";
+import type { Sheet } from "@yard/shared/contract";
 import { DocProvider, HubSocket, type HubEvent } from "@yard/shared/realtime";
 import * as Y from "yjs";
 import type { TestRunner } from "./testing/harness.ts";
@@ -105,17 +105,17 @@ describe("sheets", () => {
 		expect(existsSync(join(home, "sheets", second.id!))).toBe(false);
 	});
 
-	test("a restricted board: its tabs hidden from people not on its list, their documents refused to them, open to owners", async () => {
-		const { board, sheet: leadership } = await alex.json<{ board: Board; sheet: Sheet }>(`/v1/workspaces/${wsId}/boards`, { json: { name: "Leadership", tab: "Leadership" } });
+	test("a restricted canvas: hidden from people not on its list, its document refused to them, open to owners", async () => {
+		const leadership = await alex.json<Sheet>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Leadership" } });
 		// Hannah has it open when it is restricted: she is dropped from it.
 		const before = open(hannah, leadership.docId);
 		await before.provider.whenSynced(8000);
-		await alex.json(`/v1/boards/${board.id}`, { method: "PATCH", json: { access: "restricted" } });
+		await alex.json(`/v1/sheets/${leadership.id}/access`, { method: "PUT", json: { access: "restricted" } });
 		await until(() => before.provider.state === "unavailable", 8000, "dropped from the sheet");
 		expect(before.provider.errorCode).toBe("forbidden");
 
 		expect((await sheets(hannah)).map((s) => s.name)).not.toContain("Leadership");
-		for (const path of [`/v1/boards/${board.id}/members`]) expect((await hannah.request(path)).status).toBe(404);
+		expect((await hannah.request(`/v1/sheets/${leadership.id}/members`)).status).toBe(404);
 		expect((await hannah.request(`/v1/sheets/${leadership.id}`, { method: "PATCH", json: { name: "Mine now" } })).status).toBe(404);
 		// Subscribing to its channel directly gets what an unknown channel gets.
 		const direct = open(hannah, leadership.docId);
@@ -124,11 +124,10 @@ describe("sheets", () => {
 		// The owner always has it.
 		const owner = open(alex, leadership.docId);
 		await owner.provider.whenSynced(8000);
-		expect((await sheets(alex)).find((s) => s.id === leadership.id)).toMatchObject({ role: "owner", canManage: true });
-		expect((await alex.json<{ boards: Board[] }>(`/v1/workspaces/${wsId}/sheets`)).boards.find((b) => b.id === board.id)).toMatchObject({ access: "restricted", role: "owner", canManage: true });
+		expect((await sheets(alex)).find((s) => s.id === leadership.id)).toMatchObject({ access: "restricted", role: "owner", canManage: true });
 
 		// On the list as a viewer: she sees it, and what she types there is dropped even though she edits the workspace.
-		await alex.json(`/v1/boards/${board.id}/members/${hannah.id}`, { method: "PUT", json: { role: "viewer" } });
+		await alex.json(`/v1/sheets/${leadership.id}/members/${hannah.id}`, { method: "PUT", json: { role: "viewer" } });
 		expect((await sheets(hannah)).find((s) => s.id === leadership.id)).toMatchObject({ role: "viewer", canManage: false });
 		const viewer = open(hannah, leadership.docId);
 		await viewer.provider.whenSynced(8000);
@@ -140,49 +139,60 @@ describe("sheets", () => {
 		expect(await stack.api.deps.rooms.read(leadership.docId, runner.runnerId, (doc) => readBlocks(doc).some((b) => b.id === ignored.id))).toBe(false);
 
 		// Taken off the list again while it is open: dropped.
-		await alex.json(`/v1/boards/${board.id}/members/${hannah.id}`, { method: "DELETE" });
+		await alex.json(`/v1/sheets/${leadership.id}/members/${hannah.id}`, { method: "DELETE" });
 		await until(() => viewer.provider.state === "unavailable", 8000, "dropped again");
 	});
 
-	test("a block pinned on one tab is context on every other tab and in a new project, but not for someone who may not open its tab", async () => {
+	test("a block pinned in a document of docs is context everywhere and in a new project, but not for someone who may not open it", async () => {
 		const { db, rooms } = stack.api.deps;
-		// Pinned on Dev: a note with text, and a group that brings a link.
-		const mine = open(alex, dev.docId);
+		const { canvasSheet, canvasSheetMember } = await import("../../api/src/db/schema/index.ts");
+		// A restricted board's docs from before boards went: a document of docs kept apart, Hannah on its list.
+		const restrictedDocs = async (name: string, listed: Person[]) => {
+			const [row] = await db.insert(canvasSheet).values({ workspaceId: wsId, name, kind: "tab", access: "restricted", createdBy: alex.id }).returning();
+			for (const person of listed) await db.insert(canvasSheetMember).values({ sheetId: row!.id, userId: person.id, role: "editor" });
+			return { id: row!.id, docId: docIds.sheet(wsId, row!.id) };
+		};
+		const engineering = await restrictedDocs("Engineering", [hannah]);
+		// Pinned there: a note with text, and a group that brings a link.
+		const mine = open(alex, engineering.docId);
 		await mine.provider.whenSynced(8000);
+		mine.doc.getMap("settings").set("docsVersion", 1);
 		const rules = addBlock(mine.doc, { type: "note", x: 0, y: 0, title: "House rules", pinned: true });
 		applyMarkdownToFragment(mine.doc.getXmlFragment(noteFragmentName(rules.id)), "# House rules\n\nTokens only.\n", "t");
 		const group = addBlock(mine.doc, { type: "context", x: 0, y: 300, title: "API", pinned: true });
 		const inside = addBlock(mine.doc, { type: "link", x: 0, y: 0, title: "Style guide", url: "https://example.com/style", parent: group.id });
 		const loose = addBlock(mine.doc, { type: "note", x: 400, y: 0, title: "Not pinned" });
-		await until(() => rooms.read(dev.docId, runner.runnerId, (doc) => readBlocks(doc).some((b) => b.id === inside.id)), 8000, "the server has them");
+		await until(() => rooms.read(engineering.docId, runner.runnerId, (doc) => readBlocks(doc).some((b) => b.id === inside.id)), 8000, "the server has them");
 
-		// Asked from the first tab: Dev's pins come along, with the note's text, and nothing that is not pinned.
+		// Asked from the workspace's own document: the pins come along, with the note's text, and nothing that is not pinned.
 		const first = docIds.workspace(wsId);
 		const elsewhere = await pinnedElsewhere(db, rooms, runner.runnerId, hannah.id, wsId, first);
-		expect(elsewhere.find((tab) => tab.sheetId === dev.id)?.pins.map((pin) => [pin.block.id, pin.members.map((m) => m.block.id)])).toEqual([[rules.id, []], [group.id, [inside.id]]]);
+		expect(elsewhere.find((tab) => tab.sheetId === engineering.id)?.pins.map((pin) => [pin.block.id, pin.members.map((m) => m.block.id)])).toEqual([[rules.id, []], [group.id, [inside.id]]]);
 		const context = await rooms.read(first, runner.runnerId, (doc) => buildContext(doc, [], (slug) => `repos/${slug}`, false, { elsewhere }));
-		expect(context.lines).toEqual(expect.arrayContaining([`- NOTE “House rules” — sheets/${dev.id}/canvas/${rules.id}.md (on the tab “Engineering”) (pinned: always relevant) [block ${rules.id}]`]));
+		expect(context.lines).toEqual(expect.arrayContaining([`- NOTE “House rules” — sheets/${engineering.id}/canvas/${rules.id}.md (on the tab “Engineering”) (pinned: always relevant) [block ${rules.id}]`]));
 		expect(context.lines.some((line) => line.includes("Style guide") && line.includes("in group “API”"))).toBe(true);
 		expect(context.lines.some((line) => line.includes(loose.id))).toBe(false);
 		expect(context.notes.map((note) => note.title)).toContain("House rules");
-		// Asked from Dev itself, its own document gives its pins: they are not read twice.
-		expect((await pinnedElsewhere(db, rooms, runner.runnerId, hannah.id, wsId, dev.docId)).some((tab) => tab.sheetId === dev.id)).toBe(false);
-
-		// A restricted board's pins are for the people on its list only.
-		const { board: closed, sheet: secret } = await alex.json<{ board: Board; sheet: Sheet }>(`/v1/workspaces/${wsId}/boards`, { json: { name: "Secret", tab: "Secret" } });
-		const theirs = open(alex, secret.docId);
-		await theirs.provider.whenSynced(8000);
-		const plan = addBlock(theirs.doc, { type: "note", x: 0, y: 0, title: "Layoffs", pinned: true });
-		await until(() => rooms.read(secret.docId, runner.runnerId, (doc) => readBlocks(doc).some((b) => b.id === plan.id)), 8000, "the server has it");
-		await alex.json(`/v1/boards/${closed.id}`, { method: "PATCH", json: { access: "restricted" } });
+		// Asked from that document itself, its own pins come from it: they are not read twice.
+		expect((await pinnedElsewhere(db, rooms, runner.runnerId, hannah.id, wsId, engineering.docId)).some((tab) => tab.sheetId === engineering.id)).toBe(false);
+		// A canvas's pins are not: a canvas is context whole, when it is given.
+		const pinnedOnCanvas = await rooms.edit(dev.docId, runner.runnerId, (doc) => addBlock(doc, { type: "note", x: 0, y: 0, title: "Canvas pin", pinned: true }).id);
 		const ids = (tabs: Awaited<ReturnType<typeof pinnedElsewhere>>) => tabs.flatMap((tab) => tab.pins.map((pin) => pin.block.id));
-		expect(ids(await pinnedElsewhere(db, rooms, runner.runnerId, hannah.id, wsId, first))).not.toContain(plan.id);
-		expect(ids(await pinnedElsewhere(db, rooms, runner.runnerId, alex.id, wsId, first))).toContain(plan.id);
+		expect(ids(await pinnedElsewhere(db, rooms, runner.runnerId, alex.id, wsId, first))).not.toContain(pinnedOnCanvas);
 
-		// A project made on the first tab links what is pinned on Dev: its own canvas gets the blocks.
+		// Another restricted document's pins are for the people on its list only.
+		const secret = await restrictedDocs("Secret", []);
+		const plan = await rooms.edit(secret.docId, runner.runnerId, (doc) => {
+			doc.getMap("settings").set("docsVersion", 1);
+			return addBlock(doc, { type: "note", x: 0, y: 0, title: "Layoffs", pinned: true }).id;
+		});
+		expect(ids(await pinnedElsewhere(db, rooms, runner.runnerId, hannah.id, wsId, first))).not.toContain(plan);
+		expect(ids(await pinnedElsewhere(db, rooms, runner.runnerId, alex.id, wsId, first))).toContain(plan);
+
+		// A project made from the workspace's own document links what is pinned in Engineering: its own canvas gets the blocks.
 		const project = await hannah.json<{ id: string; slug: string; links: string[] }>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Bulk select", start: false } });
 		expect(project.links).toEqual(expect.arrayContaining([rules.id, group.id]));
-		expect(project.links).not.toContain(plan.id);
+		expect(project.links).not.toContain(plan);
 		await until(() => rooms.read(docIds.container(wsId, project.slug), runner.runnerId, (doc) => [rules.id, inside.id].every((id) => readBlocks(doc).some((b) => b.id === id || b.origin === id))).catch(() => false), 30_000, "the project has the pinned blocks");
 	});
 });

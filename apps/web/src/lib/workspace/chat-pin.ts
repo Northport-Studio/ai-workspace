@@ -9,7 +9,7 @@ import type { StatusTone } from "@yard/shared/ui";
 export interface ChatPin {
 	/** The head's words instead of "Workspace agent": the investigation's question, "Ask about Insights". */
 	title?: string;
-	/** A word beside the title: "Investigation", "This board". */
+	/** A word beside the title: "Investigation", "This canvas". */
 	mark?: string;
 	placeholder?: string;
 	/** The composer's button: "Ask". */
@@ -18,7 +18,7 @@ export interface ChatPin {
 	single?: boolean;
 	/** The state of what the chat is about, at the right of its head: a project's "Working". */
 	status?: { label: string; tone: StatusTone };
-	/** Chips of the page's own, before the chat's context chips: "Stats: This board". */
+	/** Chips of the page's own, before the chat's context chips: "Stats: Every canvas". */
 	chips?: { id: string; label: string; change?: { repo: string; changeId: string; headSha: string } }[];
 	onremovechip?: (id: string) => void;
 	/** "Edit context" under the chips: the picker. */

@@ -629,7 +629,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		{
 			keys: KEYS.deselect,
 			label: "Close the open block, or clear the selection",
-			group: "Board",
+			group: "Canvas",
 			// A focused editor claims Escape for itself, and it must still get out.
 			whileTyping: true,
 			run: () => {
@@ -649,21 +649,21 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 				return false;
 			},
 		},
-		{ keys: KEYS.selectAll, label: "Select all", group: "Board", when: ours, run: () => canvas.selectAll() },
-		{ keys: KEYS.undo, label: "Undo", group: "Board", when: ours, run: () => canvas.undo() },
-		{ keys: KEYS.redo, label: "Redo", group: "Board", when: ours, run: () => canvas.redo() },
-		{ keys: "Mod+Y", label: "Redo", group: "Board", hidden: true, when: (event) => event.ctrlKey && ours(), run: () => canvas.redo() },
+		{ keys: KEYS.selectAll, label: "Select all", group: "Canvas", when: ours, run: () => canvas.selectAll() },
+		{ keys: KEYS.undo, label: "Undo", group: "Canvas", when: ours, run: () => canvas.undo() },
+		{ keys: KEYS.redo, label: "Redo", group: "Canvas", when: ours, run: () => canvas.redo() },
+		{ keys: "Mod+Y", label: "Redo", group: "Canvas", hidden: true, when: (event) => event.ctrlKey && ours(), run: () => canvas.redo() },
 		// The browser's own Ctrl+G is "find next".
-		{ keys: KEYS.group, label: "Group the selection", group: "Board", when: ours, run: () => canvas.groupSelection() },
-		{ keys: KEYS.ungroup, label: "Ungroup", group: "Board", when: ours, run: () => canvas.ungroupSelection() },
-		{ keys: KEYS.select, label: "Select mode", group: "Board", when: ours, run: () => canvas.setMode("select") },
-		{ keys: KEYS.hand, label: "Hand mode", group: "Board", when: ours, run: () => canvas.setMode("hand") },
-		{ keys: KEYS.fit, label: "Fit everything in view", group: "Board", when: ours, run: () => canvas.fit() },
-		{ keys: KEYS.nearest, label: "Go to the nearest block", group: "Board", when: ours, run: () => canvas.goToNearest() },
+		{ keys: KEYS.group, label: "Group the selection", group: "Canvas", when: ours, run: () => canvas.groupSelection() },
+		{ keys: KEYS.ungroup, label: "Ungroup", group: "Canvas", when: ours, run: () => canvas.ungroupSelection() },
+		{ keys: KEYS.select, label: "Select mode", group: "Canvas", when: ours, run: () => canvas.setMode("select") },
+		{ keys: KEYS.hand, label: "Hand mode", group: "Canvas", when: ours, run: () => canvas.setMode("hand") },
+		{ keys: KEYS.fit, label: "Fit everything in view", group: "Canvas", when: ours, run: () => canvas.fit() },
+		{ keys: KEYS.nearest, label: "Go to the nearest block", group: "Canvas", when: ours, run: () => canvas.goToNearest() },
 		{
 			keys: KEYS.pan,
 			label: "Hold to pan",
-			group: "Board",
+			group: "Canvas",
 			when: ours,
 			// Space on a focused button presses it; anywhere else it pans while held.
 			run: (event) => (event.target instanceof HTMLButtonElement ? false : void (canvas.spaceHeld = true)),
@@ -671,7 +671,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		{
 			keys: KEYS.open,
 			label: "Open the selected block",
-			group: "Board",
+			group: "Canvas",
 			when: ours,
 			run: (event) => {
 				// The one selected block opens: a note in the pane to write in, a group, a picture, a repository.
@@ -684,14 +684,14 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		{
 			keys: [KEYS.delete, "Backspace"],
 			label: "Delete the selection",
-			group: "Board",
+			group: "Canvas",
 			when: () => ours() && canvas.selection.size > 0,
 			run: () => canvas.askDelete(),
 		},
-		{ keys: ["ArrowLeft", "Shift+ArrowLeft"], label: "Nudge (Shift: 10px)", group: "Board", when: ours, run: nudge(-1, 0) },
-		{ keys: ["ArrowRight", "Shift+ArrowRight"], label: "Nudge right", group: "Board", hidden: true, when: ours, run: nudge(1, 0) },
-		{ keys: ["ArrowUp", "Shift+ArrowUp"], label: "Nudge up", group: "Board", hidden: true, when: ours, run: nudge(0, -1) },
-		{ keys: ["ArrowDown", "Shift+ArrowDown"], label: "Nudge down", group: "Board", hidden: true, when: ours, run: nudge(0, 1) },
+		{ keys: ["ArrowLeft", "Shift+ArrowLeft"], label: "Nudge (Shift: 10px)", group: "Canvas", when: ours, run: nudge(-1, 0) },
+		{ keys: ["ArrowRight", "Shift+ArrowRight"], label: "Nudge right", group: "Canvas", hidden: true, when: ours, run: nudge(1, 0) },
+		{ keys: ["ArrowUp", "Shift+ArrowUp"], label: "Nudge up", group: "Canvas", hidden: true, when: ours, run: nudge(0, -1) },
+		{ keys: ["ArrowDown", "Shift+ArrowDown"], label: "Nudge down", group: "Canvas", hidden: true, when: ours, run: nudge(0, 1) },
 	];
 	const unregister = hotkeys.register(keys);
 

@@ -160,7 +160,7 @@
 		{:else if repoFiles.error}
 			<p class="m-0 px-2 py-1.5 text-small text-danger-text">{repoFiles.error}</p>
 		{:else if repoFiles.repos.length === 0}
-			<p class="m-0 px-2 py-1.5 text-small text-fg-muted" data-repo-files-empty>No repository is on a board yet. Add one to a board, and its files can be read here.</p>
+			<p class="m-0 px-2 py-1.5 text-small text-fg-muted" data-repo-files-empty>No repository is in the workspace yet. Add one, and its files can be read here.</p>
 		{:else}
 			<div class="min-w-0" data-repo-files>
 				<FileTree
@@ -255,7 +255,7 @@
 	{@const name = repoName(repoFiles.removing.repo.repo.fullName)}
 	<ConfirmDialog
 		title={`Remove ${name} from the workspace?`}
-		body={`Its copy in the workspace (~/repos/${repoFiles.removing.repo.repo.slug}) is deleted. The repository on GitHub is not touched, and its blocks stay on the boards. A project that works in it has to be closed first. Add it to a board again to read it here.`}
+		body={`Its copy in the workspace (~/repos/${repoFiles.removing.repo.repo.slug}) is deleted. The repository on GitHub is not touched, and its blocks stay where they are. A project that works in it has to be closed first. Add it to the workspace again to read it here.`}
 		confirmLabel="Remove"
 		tone="danger"
 		busy={repoFiles.removing.busy}

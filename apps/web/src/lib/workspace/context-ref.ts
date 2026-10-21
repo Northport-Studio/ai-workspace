@@ -24,6 +24,6 @@ export function selectionRefs(session: WorkspaceSession): ContextRef[] {
 }
 
 /** A context entry as a chip of the work composer: a prototype block is a prototype, any other a block. */
-export function workRef(ref: ContextRef, boardId?: string | null): WorkRef {
-	return { kind: ref.type === "prototype" ? "prototype" : "block", id: ref.id, label: ref.title, sheetId: ref.sheetId, blockType: ref.type, ...(boardId !== undefined ? { boardId } : {}), ...(ref.repoId ? { repoId: ref.repoId } : {}) };
+export function workRef(ref: ContextRef): WorkRef {
+	return { kind: ref.type === "prototype" ? "prototype" : "block", id: ref.id, label: ref.title, sheetId: ref.sheetId, blockType: ref.type, ...(ref.repoId ? { repoId: ref.repoId } : {}) };
 }

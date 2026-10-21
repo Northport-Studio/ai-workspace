@@ -1,16 +1,17 @@
 ---
 title: Prototypes
 slug: features/prototypes
-description: Have the agent mock a change on your product's own pages, review the screens on a board, comment and refine, then make a spec or a project from them.
+description: Have the agent mock a change on your product's own pages, review the screens on its page, comment and refine, then make a spec or a project from them.
 section: How-to
-group: Plan on the board
+group: Plan in docs
 order: 23
-updated: 2026-10-19
+updated: 2026-10-20
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/PrototypePage.svelte
-  - apps/web/src/lib/board/work-place.ts
+  - apps/web/src/lib/library/work-place.ts
   - packages/shared/ui/canvas/PrototypeHeader.svelte
+  - packages/shared/ui/canvas/PrototypeProgress.svelte
   - apps/web/src/lib/canvas/prototype-blocks.svelte.ts
   - apps/web/src/lib/canvas/BoardPrototypes.svelte
   - apps/web/src/lib/canvas/PrototypeReviewHost.svelte
@@ -24,8 +25,8 @@ covers:
   - docker/box/yard-canvas.ts
 ---
 
-A **prototype** shows a change before anyone specifies it. It is a block on
-a board: a gallery of screens the workspace agent mocked on your product's
+A **prototype** shows a change before anyone specifies it. It is a page of
+its own, listed under **Prototypes** in the sidebar: a gallery of screens the workspace agent mocked on your product's
 own pages. You look at the screens, comment on the ones that are not right,
 and press **Refine** for the next round. When the screens say what you
 mean, you make a spec or a project from them.
@@ -39,15 +40,13 @@ There are four ways.
 
 - In the [work composer](canvas.md#work-composer), on Home or with **Start
   work** (`⌘J`) on any page: say what to mock, choose **Prototype** and
-  press **Build prototype**. It is made on the board the target button
-  names. On that board's doc or overview it is made there with the chips
-  (docs, ticked things, attached files) as its context, and opens as a tab of
-  the chat column; on a canvas the selected blocks (a note, a
-  support thread, a repository) are its context and the block goes on the
-  open tab. From anywhere else it goes on the first tab of the target board,
-  joined to the blocks among the chips; files attached there do not go along
-  yet. There is no form.
-- Press **Add**, then **Prototype**.
+  press **Build prototype**. It belongs to the workspace: nothing is
+  picked. On a doc it is placed in that doc with the chips (docs, ticked
+  things, attached files) as its context, and opens as a tab of the chat
+  column. From anywhere else, a canvas too, it is made on the **Prototypes**
+  page, joined to the blocks among the chips (a note, a support thread, a
+  repository); files attached there do not go along yet. There is no form.
+- On a canvas, press **Add**, then **Prototype**.
 - Ask in the chat: "prototype bulk select on the assets page".
 - From a finished [investigation](investigations.md): **Build prototype**.
 
@@ -84,8 +83,11 @@ of two pages you mean. It asks in the block's chat, and the block says so:
 it shows **Needs you** and the question, and its primary button is
 **Answer**. Press it and the chat opens in the chat panel with the question
 as a form. Send your answer and the block is back to **Working**. The
-opened review shows the same question with **Answer**, and a list of the
-board marks the block **Needs you**.
+opened review shows the same question with **Answer**, and its row under
+**Prototypes** in the sidebar says **Needs input**. The prototype's page says
+**Needs you** next to its name and lists the questions over the screens (in
+their place before the first round), with **Answer**, which brings up its
+chat beside the page (full screen on a phone).
 
 ### When there is nothing to go on
 
@@ -135,12 +137,12 @@ There is one primary button:
 ## Review and comment
 
 Press the block's open button, or double-click a screen, to open the
-review over the board. It lists the screens with the number of open
+review over the page. It lists the screens with the number of open
 comments on each, and shows the open screen large with the path of its
 page. **Open the page** shows the page's file in Files, in a new tab.
 
 Write in **Add a comment on this screen** and press **Comment**. A screen
-can have several comments, from several people; everyone on the board sees
+can have several comments, from several people; everyone in the workspace sees
 them at once. You can edit or delete your own while it is open. There is no
 approve and no reject: a screen is right when nobody has a comment left.
 
@@ -174,7 +176,9 @@ message, each with the screen and the page it is about. The agent makes the
 next round in `round-<n+1>/`:
 
 - A screen with a comment is reworked.
-- A screen without a comment is copied unchanged.
+- A screen without a comment is copied unchanged, except where a comment on
+  another screen changes something it shows too (the brand name, the
+  navigation, a shared header): that change is made on it as well.
 - A new screen is added when a comment asks for one.
 - A screen marked **Not kept** is dropped from the next round.
 
@@ -200,9 +204,9 @@ rounds, read-only, each with the comments it was made from.
 
 **Create spec** (**Write spec** on the prototype's page) makes a project that
 writes its spec first: the new-project dialog opens with the prototype as
-context, and the agent writes the spec in that project. A board keeps
-prototypes and docs; specs live in projects. To keep going on the board,
-refine the prototype instead.
+context, and the agent writes the spec in that project. The workspace keeps
+prototypes and docs; specs live in projects. To keep going without a
+project, refine the prototype instead.
 
 **Start work** makes a project straight from the prototype and asks only
 for one line.
@@ -219,7 +223,11 @@ A prototype's page says where it stands next to its name, so you do not
 have to work it out from the round number:
 
 - **Making round N**: the agent is making the first round, or the next one
-  after **Refine**.
+  after **Refine**. A panel over the screens says what it is doing now.
+- **Needs you**: the agent asked a question and makes nothing until it is
+  answered. The panel lists the questions, with **Answer**.
+- **Stopped**: the agent's turn ended with an error before the round was in.
+  The panel has **Open its log**, to see why.
 - **In review**: the round is in. Beside it, how many comments wait for
   **Refine**.
 - **Spec written**: a spec block is joined to it, but no project was made
@@ -244,7 +252,7 @@ in the gallery to pass only those. Pinning works as for any block.
 Ask a project's agent for a prototype and it writes one into the project's
 directory. The project page shows it under **Made by this project**, with
 the same gallery and review. **Refine** there writes to the project's chat.
-It stays in the project: it is not copied onto a board.
+It stays in the project: it is not copied into the workspace's **Prototypes**.
 
 ## From an agent
 
@@ -257,7 +265,7 @@ yard-canvas prototype prototypes/<name> [--link <block>]... [--block <id>] [--sh
 It reads `prototype.json`, checks that every page and picture it names
 exists, and makes the prototype block or updates the one that shows the
 folder. `--link` joins it to a block it was made from. `--block` fills a
-block that is already on the board, and `--sheet` names its tab when that
+block that is already there, and `--sheet` names its tab when that
 is not the first.
 
 A round that only made it into `prototype.json` (an agent that forgot the

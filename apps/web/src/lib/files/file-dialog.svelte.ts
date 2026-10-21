@@ -37,16 +37,16 @@ export interface FileTargets {
 }
 
 export function fileTargets(session: WorkspaceSession): FileTargets {
-	const screen = session.board;
+	const screen = session.library;
 	const tab = screen?.chats.activeTab;
 	const chatId = screen ? (tab?.kind === "chat" ? tab.id : null) : session.layout.chat !== "minimised" ? (session.chat?.id ?? null) : null;
 	const controller = chatId ? (screen ? session.chats.controller(chatId, null) : session.chat) : null;
 	const summary = chatId ? session.chatTabs.chats.find((chat) => chat.id === chatId) : undefined;
-	const board = screen?.board;
+	const library = screen?.library;
 	return {
 		chat: controller ? { controller, name: summary?.title || "New chat" } : null,
 		composer: !!session.work?.showing,
-		doc: screen && board?.current && !board.readOnly && !screen.away ? { title: board.current.title || "Untitled" } : null,
+		doc: screen && library?.current && !library.readOnly && !screen.away ? { title: library.current.title || "Untitled" } : null,
 	};
 }
 
@@ -59,7 +59,7 @@ export function fileUses(targets: FileTargets, can: { chat: boolean; composer: b
 	];
 }
 
-/** "Open now": `Doc “Rethinking the board”, its chat “Pain points”, and the Start work composer`. */
+/** "Open now": `Doc “Rethinking the docs”, its chat “Pain points”, and the Start work composer`. */
 export function openNow(targets: FileTargets): string | undefined {
 	const parts = [targets.doc ? `Doc “${targets.doc.title}”` : null, targets.chat ? `${targets.doc ? "its chat" : "the chat"} “${targets.chat.name}”` : null, targets.composer ? "the Start work composer" : null].filter((part): part is string => !!part);
 	if (!parts.length) return undefined;

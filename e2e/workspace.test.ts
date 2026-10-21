@@ -488,7 +488,7 @@ describe("the workspace frame", () => {
 				await rail.waitFor(T);
 				const [railBox, railCanvas] = [await boxOf(rail), await boxOf(page.locator("[data-canvas]").first())];
 				expect(railBox.x + railBox.width).toBeLessThanOrEqual(railCanvas.x + 1);
-				await showProjects(page, "boards");
+				await showProjects(page, "sidebar");
 				const open = await boxOf(page.locator("[data-projects-panel='open']"));
 				const canvas = await boxOf(page.locator("[data-canvas]").first());
 				expect(open.x + open.width).toBeLessThanOrEqual(canvas.x + 1);

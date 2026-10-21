@@ -6,9 +6,8 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 import { canvasSheet, chatMessage, repo, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
-import { boardDocPlace } from "../canvases.ts";
 import { monitorRefs } from "../monitors/context.ts";
-import { ensureBoards, pinnedElsewhere, sheetPlace, sheetRoom, type SheetPlace } from "../sheets.ts";
+import { docHome, pinnedElsewhere, sheetPlace, sheetPrefix, sheetRoom, type SheetPlace } from "../sheets.ts";
 import { type SheetRow, visibleSheets, type WorkspaceRow } from "../workspace-scope.ts";
 import type { WorkspaceRole } from "@yard/shared";
 import { byTab, pinnedOf, titleOf } from "./context.ts";
@@ -19,7 +18,7 @@ import type { PromptInvestigation } from "./prompt.ts";
 type UserRef = { id: string; name: string; email: string };
 type ContainerRow = Awaited<ReturnType<AppDeps["containers"]["create"]>>;
 
-/** The room a new prototype block is given when it is placed (as the board gives it). */
+/** The room a new prototype block is given when it is placed (as the library gives it). */
 const PROTOTYPE_HEIGHT = 420;
 /** How long the runner may take to pick up notes the agent wrote into the tab's folder, before the tab is counted as empty. */
 const SETTLE_MS = 2_000;
@@ -28,9 +27,6 @@ const NO_ANSWER = "No answer was written in the doc's Answer section.";
 /** How long a new investigation waits for the runner to write its doc's file before the question is sent. */
 const DOC_FILE_WAIT_MS = 10_000;
 const STOPPED = "The investigation was stopped before it finished.";
-
-/** The sheet id of a document id (`sheet:<ws>:<id>`); null for the workspace canvas and anything else. */
-const parseTabOf = (docId: string): string | null => (docId.startsWith("sheet:") ? (docId.split(":")[2] ?? null) : null);
 
 /** The doc's name from the question: "Investigate: " and its first line, shortened at a word. */
 export function investigationName(question: string): string {
@@ -61,8 +57,8 @@ export function continueInstructions(question: string, body: { suggestion?: stri
 }
 
 /**
- * Investigations: a question an agent answers by reading repositories, on a board tab of its own (`canvas_sheet.kind`
- * `investigation`) with a chat bound to that tab. The tab's state follows the chat's turns: `running` while one works,
+ * Investigations: a question an agent answers by reading repositories, with a record of its own (`canvas_sheet.kind`
+ * `investigation`) and a chat bound to it. The tab's state follows the chat's turns: `running` while one works,
  * `finished` when it ended with blocks on the tab, `failed` when it did not. Each change is told as `sheets.changed`.
  */
 export class Investigations {
@@ -113,20 +109,22 @@ export class Investigations {
 		return ws?.runnerId && this.deps.links.isOnline(ws.runnerId) ? ws.runnerId : null;
 	}
 
-	/** Where an investigation's doc is: its board's document, the doc's page id, and its file from the workspace home. Null when the doc or its board is gone. */
-	private async docPlace(sheet: SheetRow): Promise<{ boardDocId: string; docId: string; title: string; file: string } | null> {
-		if (!sheet.docId || !sheet.boardId) return null;
-		const boards = await ensureBoards(this.deps.db, sheet.workspaceId);
-		const board = boards.find((b) => b.id === sheet.boardId);
-		const place = board ? await boardDocPlace(this.deps.db, sheet.workspaceId, board) : null;
+	/**
+	 * Where an investigation's doc is: the document that keeps it (the workspace's own, or a restricted one of docs: see
+	 * `lib/docs-merge.ts`), the doc's page id, and its file from the workspace home. Null when the doc is gone.
+	 */
+	private async docPlace(sheet: SheetRow): Promise<{ storeId: string; storeSheetId: string | null; docId: string; title: string; file: string } | null> {
+		if (!sheet.docId) return null;
 		const runnerId = await this.runnerOf(sheet.workspaceId);
-		if (!place || !runnerId) return null;
+		if (!runnerId) return null;
 		const docId = sheet.docId;
+		const home = await docHome(this.deps.db, this.deps.rooms, runnerId, sheet.workspaceId, docId);
+		if (!home) return null;
 		return this.deps.rooms
-			.read(place.docId, runnerId, (doc) => {
+			.read(home.docId, runnerId, (doc) => {
 				const meta = getDoc(doc, docId);
 				if (!meta) return null;
-				return { boardDocId: place.docId, docId, title: meta.title || "Untitled", file: `${place.prefix}docs/${docSlugs(readDocs(doc)).get(docId)}.md` };
+				return { storeId: home.docId, storeSheetId: home.sheetId, docId, title: meta.title || "Untitled", file: `${sheetPrefix(home.sheetId)}docs/${docSlugs(readDocs(doc)).get(docId)}.md` };
 			})
 			.catch(() => null);
 	}
@@ -136,7 +134,7 @@ export class Investigations {
 		const place = await this.docPlace(sheet);
 		const runnerId = await this.runnerOf(sheet.workspaceId);
 		if (!place || !runnerId) return null;
-		const page = await this.deps.rooms.read(place.boardDocId, runnerId, (doc) => fragmentToMarkdown(pageFragment(doc, place.docId))).catch(() => null);
+		const page = await this.deps.rooms.read(place.storeId, runnerId, (doc) => fragmentToMarkdown(pageFragment(doc, place.docId))).catch(() => null);
 		if (page === null) return null;
 		const canvasBlocks: { sheetId: string; blockId: string }[] = [];
 		const ids = canvasIdsOf(page);
@@ -242,12 +240,10 @@ export class Investigations {
 		return new Map(rows.map((r) => [r.id, r]));
 	}
 
-	private dto(row: SheetRow, boards: { id: string; name: string }[], people: Map<string, { id: string; name: string }>): Investigation {
+	private dto(row: SheetRow, people: Map<string, { id: string; name: string }>): Investigation {
 		return {
 			sheetId: row.id,
 			name: row.name,
-			boardId: row.boardId ?? "",
-			boardName: boards.find((b) => b.id === row.boardId)?.name ?? "",
 			chatId: row.chatId,
 			question: row.question ?? "",
 			state: row.state ?? "running",
@@ -262,15 +258,14 @@ export class Investigations {
 	}
 
 	async describe(row: SheetRow): Promise<Investigation> {
-		return this.dto(row, await ensureBoards(this.deps.db, row.workspaceId), await this.names([row.createdBy]));
+		return this.dto(row, await this.names([row.createdBy]));
 	}
 
 	/** The investigations of a workspace on tabs this person may open, newest first. */
 	async list(workspaceId: string, viewer: { userId: string; role: WorkspaceRole }): Promise<Investigation[]> {
 		const rows = (await visibleSheets(this.deps.db, viewer.userId, { workspaceId, role: viewer.role })).map((r) => r.sheet).filter((sheet) => sheet.kind === "investigation");
-		const boards = await ensureBoards(this.deps.db, workspaceId);
 		const people = await this.names(rows.map((r) => r.createdBy));
-		return rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1)).map((row) => this.dto(row, boards, people));
+		return rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1)).map((row) => this.dto(row, people));
 	}
 
 	/**
@@ -298,7 +293,7 @@ export class Investigations {
 	}
 
 	/**
-	 * Makes an investigation: a doc of the board named from the question, holding the question and the sections the
+	 * Makes an investigation: a doc of the workspace named from the question, holding the question and the sections the
 	 * agent fills; its record (a sheet of kind `investigation`, with the repositories to read); a chat bound to that
 	 * record that is also the doc's; and the question as the chat's first message. No canvas is made: the agent adds
 	 * one to the doc when the evidence needs it. The caller has checked that the person may edit the workspace and that
@@ -309,9 +304,6 @@ export class Investigations {
 		// Told now, rather than as a failed turn on a tab that already exists.
 		await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
 		const position = await sheetRoom(db, ws.id, runnerId);
-		const boards = await ensureBoards(db, ws.id);
-		const board = body.boardId ? boards.find((b) => b.id === body.boardId) : boards.find((b) => b.first);
-		if (!board) throw new RequestError(404, "board_not_found");
 		// Context blocks are read from their own tabs, which the person must be able to open.
 		const tabs: { place: SheetPlace; blockIds: string[] }[] = [];
 		// (No tab is "this" one yet, so every block is grouped under its own.)
@@ -326,17 +318,16 @@ export class Investigations {
 
 		const question = body.question.trim();
 		const name = investigationName(question);
-		// The answer goes into a doc of the board, kept in the board's own document (its first tab's).
-		const place = await boardDocPlace(db, ws.id, board);
-		if (!place) throw new RequestError(409, "board_has_no_tab", "This board has no tab to keep the investigation's doc in.");
-		const [made] = await db.insert(canvasSheet).values({ workspaceId: ws.id, boardId: board.id, name, position, createdBy: creator.id, kind: "investigation", question, state: "running", repoIds: repos.map((r) => r.repo.id) }).returning();
+		// The answer goes into a doc of the workspace, kept in its own document.
+		const place = { docId: docIds.workspace(ws.id), prefix: "" };
+		const [made] = await db.insert(canvasSheet).values({ workspaceId: ws.id, name, position, createdBy: creator.id, kind: "investigation", question, state: "running", repoIds: repos.map((r) => r.repo.id) }).returning();
 		const doc = await rooms.edit(place.docId, runnerId, (ydoc) => {
 			const meta = addDoc(ydoc, { title: name, by: creator.name, byId: creator.id });
 			applyMarkdownToFragment(pageFragment(ydoc, meta.id), investigationPage(question), "api");
 			return { id: meta.id, file: `${place.prefix}docs/${docSlugs(readDocs(ydoc)).get(meta.id)}.md` };
 		});
 		// The chat is bound to the investigation's row, and is the doc's chat in the doc's composer.
-		const chatRow = await this.chats.ensureSheet(ws.id, made!.id, creator.id, question, { boardId: board.id, docId: doc.id });
+		const chatRow = await this.chats.ensureSheet(ws.id, made!.id, creator.id, question, { docId: doc.id });
 		const [sheet] = await db.update(canvasSheet).set({ chatId: chatRow.id, docId: doc.id }).where(eq(canvasSheet.id, made!.id)).returning();
 		this.changed(ws.id);
 		// The agent edits the doc's file: it is sent once the runner has written it out, so the agent's edit is not lost to that.
@@ -362,8 +353,8 @@ export class Investigations {
 
 	/**
 	 * Goes on from an investigation that answers in a doc, with the doc as context and every canvas embedded in it (their
-	 * blocks). `work` and `spec` make a project started from the doc; `prototype` puts a prototype block in the board's
-	 * library, placed at the end of the doc, and asks its own chat for the first round.
+	 * blocks). `work` and `spec` make a project started from the doc; `prototype` puts a prototype block in the
+	 * library of the document that keeps the doc, placed at the end of the doc, and asks its own chat for the first round.
 	 */
 	private async continueFromDoc(sheet: SheetRow, ws: WorkspaceRow, runnerId: string, actor: UserRef, body: z.infer<typeof ContinueInvestigationBody>): Promise<{ kind: "project"; container: ContainerRow } | { kind: "prototype"; sheetId: string | null; blockId: string; chatId: string }> {
 		const { rooms, containers, db } = this.deps;
@@ -371,11 +362,9 @@ export class Investigations {
 		const place = await this.docPlace(sheet);
 		if (!place) throw new RequestError(404, "doc_not_found", "The investigation's doc is gone, or its runner is away.");
 		const read = await this.readDoc(sheet);
-		const boards = await ensureBoards(db, ws.id);
-		const board = boards.find((b) => b.id === sheet.boardId)!;
-		// The board's document is its first tab's: the blocks the doc places are linked from that tab.
-		const tabId = board.first ? null : (parseTabOf(place.boardDocId) ?? null);
-		const placed = await rooms.read(place.boardDocId, runnerId, (doc) => pageBlockIds(pageFragment(doc, place.docId))).catch(() => [] as string[]);
+		// The blocks the doc places are linked from the document that keeps it.
+		const tabId = place.storeSheetId;
+		const placed = await rooms.read(place.storeId, runnerId, (doc) => pageBlockIds(pageFragment(doc, place.docId))).catch(() => [] as string[]);
 		const choice = { provider: body.provider, model: body.model, effort: body.effort };
 		const repos = (sheet.repoIds ?? []).map((repoId) => ({ repoId, mode: "worktree" as const }));
 		if (body.as !== "prototype") {
@@ -387,7 +376,7 @@ export class Investigations {
 				sheetId: tabId,
 				docId: place.docId,
 				blocks: (read?.canvasBlocks ?? []).slice(0, 100),
-				linkedItems: [{ kind: "doc", id: place.docId, label: place.title, boardId: board.id }],
+				linkedItems: [{ kind: "doc", id: place.docId, label: place.title }],
 				...(repos.length ? { repos } : {}),
 				...(fromChat ? { fromChat } : {}),
 				...choice,
@@ -398,7 +387,7 @@ export class Investigations {
 		const what = ([body.suggestion?.trim(), body.text?.trim()].filter(Boolean).join("\n\n") || question).slice(0, 2000);
 		const title = (what.split("\n")[0] ?? "").replace(/[.:]\s*$/, "").slice(0, 80);
 		const blockId = newId("blk");
-		await rooms.edit(place.boardDocId, runnerId, (doc) => {
+		await rooms.edit(place.storeId, runnerId, (doc) => {
 			const spot = emptySpot(readBlocks(doc), DEFAULT_WIDTH.prototype, PROTOTYPE_HEIGHT);
 			addBlock(doc, { type: "prototype", id: blockId, x: spot.x, y: spot.y, title, request: { what }, by: actor.name, byId: actor.id });
 			placeInDoc(doc, place.docId, [blockId], "end");

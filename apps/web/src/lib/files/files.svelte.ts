@@ -6,7 +6,7 @@
  */
 import { SvelteMap } from "svelte/reactivity";
 import * as Y from "yjs";
-import { addBlock, codeHeightFor, DEFAULT_WIDTH, docIds, emptySpot, noteFilePath, placeNew, readBlocks, readSettings, spotBeside, type Block } from "@yard/shared/canvas";
+import { addBlock, codeHeightFor, connectBlocks, DEFAULT_WIDTH, docIds, emptySpot, noteFilePath, placeNew, readBlocks, readEdges, readSettings, spotBeside, type Block } from "@yard/shared/canvas";
 import { DocProvider } from "@yard/shared/realtime";
 import { goto } from "$app/navigation";
 import { api, unwrap } from "#lib/api.ts";
@@ -409,7 +409,7 @@ export class WorkspaceFiles {
 			const isRepo = (block: Block) => block.type === "repo" && block.repoId === repo.id;
 			const room = rooms.find((candidate) => candidate.blocks?.some(isRepo)) ?? rooms.find((candidate) => candidate.blocks);
 			if (!room?.blocks) {
-				session.toast(tabs.length ? "The canvas could not be changed. Try again once it has loaded." : "You have view access to every board of this workspace. Nothing can be added to the canvas.", "error");
+				session.toast(tabs.length ? "The canvas could not be changed. Try again once it has loaded." : "You have view access to every canvas of this workspace. Nothing can be added to the canvas.", "error");
 				return null;
 			}
 			const blocks = room.blocks;
@@ -442,6 +442,69 @@ export class WorkspaceFiles {
 				room.doc.destroy();
 			}
 			if (this.busy === key) this.busy = null;
+		}
+	}
+
+	/**
+	 * A file dropped on a canvas's row in the sidebar, or on a prototype's: it goes on that canvas (the prototype's own
+	 * document for a prototype), without opening it. A workspace file is an image or file block of where it is (the
+	 * workspace's documents read the workspace's files); a repository file is a read-only code block of the
+	 * repository, as "Add to canvas" makes it. With `linkTo` (a prototype) the block is connected to it, so its agent
+	 * reads the file as context. A file that is there already is not added twice. Resolves to whether it was done.
+	 */
+	async addToSheet(source: { path: string; repo?: { id: string; slug: string } }, sheetId: string | null, options: { title: string; linkTo?: string }): Promise<boolean> {
+		const session = this.session;
+		const name = nameOf(source.path);
+		if (!session.canEdit) {
+			session.toast(`${this.readOnlyReason ?? "Read-only."} Nothing can be added.`, "error");
+			return false;
+		}
+		const docId = sheetId ? session.sheets?.byId(sheetId)?.docId : docIds.workspace(this.#ws);
+		if (!docId) {
+			session.toast(`${options.title} could not be found.`, "error");
+			return false;
+		}
+		const image = isImagePath(source.path);
+		const size = source.repo || image ? undefined : await this.#sizeOf({ scope: "workspace" }, source.path);
+		const doc = new Y.Doc();
+		const provider = new DocProvider(hub, docId, doc);
+		try {
+			await provider.whenSynced();
+			const blocks = readBlocks(doc);
+			const by = { by: firstName(session.user.name), byId: session.user.id };
+			const repo = source.repo;
+			let block = repo ? blocks.find((b) => b.type === "code" && b.repoId === repo.id && b.path === source.path && b.from === undefined) : blockFor(blocks, source.path);
+			const existing = !!block && (!options.linkTo || readEdges(doc).some((e) => (e.from === block!.id && e.to === options.linkTo) || (e.to === block!.id && e.from === options.linkTo)));
+			if (!block) {
+				const type = repo ? "code" : image ? "image" : "file";
+				const h = repo ? codeHeightFor() : image ? 165 : 84;
+				const anchor = options.linkTo ? blocks.find((b) => b.id === options.linkTo) : undefined;
+				const spot = anchor ? spotBeside(blocks, anchor, DEFAULT_WIDTH[type], h) : emptySpot(blocks, DEFAULT_WIDTH[type], h);
+				block = addBlock(
+					doc,
+					repo
+						? { type: "code", x: spot.x, y: spot.y, repoBlockId: "", repoId: repo.id, repo: repo.slug, path: source.path, ...by }
+						: image
+							? { type: "image", x: spot.x, y: spot.y, title: name, file: source.path, by: by.by }
+							: { type: "file", x: spot.x, y: spot.y, title: name, file: source.path, size, by: by.by },
+					"files",
+				);
+			}
+			if (options.linkTo && !connectBlocks(doc, block.id, options.linkTo, by, "files")) {
+				session.toast(`${options.title} could not be found.`, "error");
+				return false;
+			}
+			const id = block.id;
+			const show = { label: "Show", run: () => this.#showOnSheet(sheetId, id) };
+			session.toast(existing ? `${name} is already on ${options.title}` : `Added ${name} to ${options.title}`, "default", show);
+			return true;
+		} catch (err) {
+			session.toast(this.#errorText(err, `${name} could not be added to ${options.title}.`), "error");
+			return false;
+		} finally {
+			// The update went out as it was made; leaving the room does not take it back.
+			provider.destroy();
+			doc.destroy();
 		}
 	}
 

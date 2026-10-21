@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/SpecActionBar.svelte
@@ -18,18 +18,18 @@ runs in its own container on your runner, and ends with pull requests you
 review and merge. This tutorial walks the whole road once.
 
 You need a workspace on a runner, an agent account connected under
-**Account settings**, **Agents**, and for code changes a repository on the board (see
+**Account settings**, **Agents**, and for code changes a repository in the workspace (see
 [repositories and git](../features/repositories-and-git.md)).
 
 ## 1. Gather what describes the work
 
 Work starts in the [work composer](../features/canvas.md#work-composer).
 Press `⌘/Ctrl+J` on any page to open it, or use the one on Home. On a
-board's canvas, select blocks and it comes up with them as its chips. Give
+canvas, select blocks and it comes up with them as its chips. Give
 it what the agent should start from: the note or doc that describes the
 change, the mockup, the link to the research, the repository. **+** and `@`
 add more; on a doc, **Add this doc** adds the doc and its repositories.
-Pinned blocks of the board always go along: the composer says **and N
+Pinned blocks of the canvas always go along: the composer says **and N
 pinned** after the chips.
 
 ## 2. Start with a spec
@@ -38,10 +38,9 @@ Choose **Work** and turn on **Create a spec first**. Then:
 
 - write what the project should do, in a sentence or two (for example
   "Add bulk select to the asset grid using the sketch. Keep Undo.");
-- check the board it goes to (**New project in** a board);
 - pick the agent and model with the model button.
 
-If the instructions name a note that is not on the board, the dialog warns
+If the instructions name a note that is not on the workspace canvas, the dialog warns
 that the project will not get it. Each repository in the context gets a worktree the agent may change,
 unless the workspace keeps it read-only. Press **Start with a spec** (or
 `⌘/Ctrl+Enter`). The project opens with its agent drafting `spec.md`: a
@@ -95,7 +94,7 @@ command palette) and can be reopened. The blocks it
 
 A project without a repository, or without commits, ends differently: the
 bar offers **Take files into the workspace…** to bring what the agent made
-onto the board, then **Close project**.
+into the workspace, then **Close project**.
 
 ## Next
 

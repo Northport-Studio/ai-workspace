@@ -4,8 +4,8 @@ import type { GitAuthor } from "@yard/shared/protocol";
 import type { AppDeps } from "../../deps.ts";
 
 /**
- * Monitor blocks the API puts on a canvas itself: a draft's block on the board tab it was drafted for, a project's
- * monitors on its own document, and merged ones on the tab they are merged onto. On a board tab the block is
+ * Monitor blocks the API puts on a canvas itself: a draft's block in the document it was drafted for, a project's
+ * monitors on its own document, and merged ones in the document they are merged into. There the block is
  * connected to the block of each repository the monitor was written from, and a repository without a block there
  * gets one. The connector runs **from the monitor block to the repository block** ("this monitor is about that
  * repository"), which `isThinEdge(from, to)` draws thin. A project's document has no repository blocks, so there the

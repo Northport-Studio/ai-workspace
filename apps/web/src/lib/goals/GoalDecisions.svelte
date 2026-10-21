@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
-	 * A goal's Decisions: goal.md in the doc editor, as on its board's doc page (headings, paragraphs, the block handles
-	 * in the gutter, "/" for blocks, the Decisions blocks), under a readiness bar with its confidence word. The board's
+	 * A goal's Decisions: goal.md in the doc editor, as on its doc page (headings, paragraphs, the block handles
+	 * in the gutter, "/" for blocks, the Decisions blocks), under a readiness bar with its confidence word. The workspace's
 	 * document is opened as the prototype page opens it; the sections the goal agent added from a message are marked,
 	 * each with an Undo.
 	 */
@@ -9,8 +9,8 @@
 	import { pageFragment } from "@yard/shared/canvas";
 	import { Spinner } from "@yard/shared/ui";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
-	import { holdCanvas } from "#lib/board/canvas-hold.ts";
-	import { openBoardScreen, type BoardParts } from "#lib/board/screen.svelte.ts";
+	import { holdCanvas } from "#lib/library/canvas-hold.ts";
+	import { openLibraryScreen, type LibraryParts } from "#lib/library/screen.svelte.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import type { SectionMark } from "#lib/editor/section-marks.ts";
 	import type { GoalDto } from "#lib/state/goals.svelte.ts";
@@ -26,13 +26,8 @@
 	let { session, goal, canEdit }: Props = $props();
 
 	const base = $derived(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`);
-	const board = $derived(goal.boardId ? (session.sheets?.boards.find((b) => b.id === goal.boardId) ?? null) : (session.sheets?.firstBoard ?? null));
-	/** The tab whose document keeps the board's docs; undefined until the list of boards says which. */
-	const sheet = $derived.by((): string | null | undefined => {
-		const list = session.sheets;
-		if (!list?.loaded || !board) return undefined;
-		return list.tabsOf(board.id)[0]?.id ?? null;
-	});
+	/** goal.md is a doc of the workspace's own document (null); undefined until the workspace's sheets are in. */
+	const sheet = $derived(session.sheets?.loaded ? null : undefined);
 	const viewer = $derived(!canEdit || session.sheetReadOnly);
 
 	let canvas = $state.raw<CanvasState | null>(null);
@@ -51,13 +46,13 @@
 		};
 	});
 
-	let parts = $state.raw<BoardParts | null>(null);
+	let parts = $state.raw<LibraryParts | null>(null);
 	$effect(() => {
 		const state = canvas;
 		const docId = goal.docId;
 		if (!state || !docId) return;
-		const opened = untrack(() => openBoardScreen(session, state, { base, away: true }));
-		opened.parts.board.docId = docId;
+		const opened = untrack(() => openLibraryScreen(session, state, { base, away: true }));
+		opened.parts.library.docId = docId;
 		parts = opened.parts;
 		return () => {
 			opened.dispose();
@@ -110,7 +105,7 @@
 					fragment={pageFragment(canvas.doc, goal.docId)}
 					provider={canvas.provider}
 					user={canvas.user}
-					editable={!parts.board.readOnly}
+					editable={!parts.library.readOnly}
 					label="goal.md"
 					placeholder="Write, or type / for a block"
 					page={parts.page.page}

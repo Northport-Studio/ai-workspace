@@ -44,8 +44,8 @@ export interface ItemTypeDescriptor {
 	label: string;
 	icon: string;
 	asCanvasBlock?(item: DragItem): CanvasBlockDraft | null;
-	/** `context.boardId` is the board the doc is on: a block of the same board is placed, anything else is a link card. */
-	asDocNode?(item: DragItem, context?: { boardId?: string | null; slugOf?: (repoId: string) => string | undefined }): DocNodeDraft | null;
+	/** `context.sheetId` is the document the doc is kept in (null: the workspace's own): a block of it is placed, anything else is a link card. */
+	asDocNode?(item: DragItem, context?: { sheetId?: string | null; slugOf?: (repoId: string) => string | undefined }): DocNodeDraft | null;
 	asFile?(item: DragItem): FileEntryDraft | null;
 	/** The reference the chat takes: `@label`, or a chip. */
 	asRef?(item: DragItem): { label: string; mention: string } | null;

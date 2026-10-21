@@ -23,13 +23,13 @@ export interface RepoMenuInput {
 }
 
 /**
- * A repo block's actions: Explore files and Ask the agent in its bar; in its menu, **This board** (the branch it reads,
+ * A repo block's actions: Explore files and Ask the agent in its bar; in its menu, **This canvas** (the branch it reads,
  * read-only, the test baseline), **On GitHub** (where projects merge, the repository), the generic entries, and
- * Remove from board last. Pull requests, Branches and New project are the block's own buttons.
+ * Remove from canvas last. Pull requests, Branches and New project are the block's own buttons.
  */
 export function repoMenuActions(input: RepoMenuInput): BlockAction[] {
 	const edit = !input.readOnly;
-	const board = "This board";
+	const board = "This canvas";
 	const github = "On GitHub";
 	return [
 		{ id: "explore", label: "Explore files", icon: "folder" },
@@ -41,7 +41,7 @@ export function repoMenuActions(input: RepoMenuInput): BlockAction[] {
 		...(input.defaultBranch ? [{ id: "merge-into", label: "Projects merge into", icon: "merge", section: github, hint: input.defaultBranch, hintMono: true, disabled: true, overflow: true } satisfies BlockAction] : []),
 		{ id: "open-github", label: "Open on GitHub", icon: "external", section: github, overflow: true },
 		...input.more,
-		...(edit ? [{ id: "delete", label: "Remove from board…", icon: "trash", tone: "danger", overflow: true } satisfies BlockAction] : []),
+		...(edit ? [{ id: "delete", label: "Remove from canvas…", icon: "trash", tone: "danger", overflow: true } satisfies BlockAction] : []),
 	];
 }
 

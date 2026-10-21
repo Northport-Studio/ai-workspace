@@ -105,7 +105,7 @@
 	{@const name = repoName(state.removing.repo.repo.fullName)}
 	<ConfirmDialog
 		title={`Remove ${name} from the workspace?`}
-		body={`Its copy in the workspace (~/repos/${state.removing.repo.repo.slug}) is deleted. The repository on GitHub is not touched, and its blocks stay on the boards. A project that works in it has to be closed first.`}
+		body={`Its copy in the workspace (~/repos/${state.removing.repo.repo.slug}) is deleted. The repository on GitHub is not touched, and its blocks stay where they are. A project that works in it has to be closed first.`}
 		confirmLabel="Remove"
 		tone="danger"
 		busy={state.removing.busy}

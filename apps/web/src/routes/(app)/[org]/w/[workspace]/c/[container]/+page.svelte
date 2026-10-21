@@ -49,9 +49,9 @@
 	import { displayUrl } from "#lib/canvas/canvas.svelte.ts";
 	import ProjectOutputs from "#lib/monitors/ProjectOutputs.svelte";
 	import ProjectPrototypes from "#lib/canvas/ProjectPrototypes.svelte";
-	import { tabName } from "#lib/state/sheets.svelte.ts";
+	import { placeName, tabName } from "#lib/state/sheets.svelte.ts";
 	import { tabHref } from "#lib/workspace/places.ts";
-	import { boardHref } from "#lib/board/screen.svelte.ts";
+	import { libraryHref } from "#lib/library/screen.svelte.ts";
 	import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
 	import AppsPanel from "#lib/apps/AppsPanel.svelte";
 	import PortsPanel from "#lib/container/PortsPanel.svelte";
@@ -251,10 +251,8 @@
 			return found ? session.containerHref(found.slug) : null;
 		}
 		if (item.kind === "research") return tabHref(base, item.id);
-		const board = item.boardId ?? sheets?.boards[0]?.id;
-		if (!board) return null;
-		if (item.kind === "prototype") return prototypeHref(base, board, item.id);
-		if (item.kind === "doc") return boardHref(base, sheets?.tabsOf(board)[0]?.id ?? null, { doc: item.id });
+		if (item.kind === "prototype") return prototypeHref(base, sheets?.homeOfPrototype(item.id) ?? null, item.id);
+		if (item.kind === "doc") return libraryHref(base, sheets?.homeOfDoc(item.id) ?? null, { doc: item.id });
 		return null;
 	}
 
@@ -442,19 +440,18 @@
 	const criteria = $derived(view && synced && view.criteria && view.criteria.total > 0 ? view.criteria : (container?.criteria ?? { done: 0, total: 0 }));
 	const specLoading = $derived(!!container && container.status !== "creating" && !specText && (!view || (view.canvas.sync !== "synced" && view.canvas.sync !== "unavailable")));
 	const specError = $derived(view?.canvas.sync === "unavailable" && !specText ? `spec.md cannot be opened right now${session.runnerOnline ? "." : ": the runner is offline."}` : null);
-	/** The board tab the project was made on: the spec block it started from is there. */
+	/** The document the project was made from: the spec block it started from is there. */
 	const source = $derived.by(() => {
 		const sheets = session.sheets;
 		if (!container || !sheets) return null;
-		// Made from a spec block or from a later tab: that tab. Else the tab of the first block it links (the first tab has no id of its own to remember).
+		// Made from a spec block or from a canvas: that one. Else the document of the first block it links (the workspace's own has no id to remember).
 		const place = container.specBlockId || container.sourceSheetId ? undefined : container.links.length ? session.pinnedIndex.placeOf(container.links[0]!) : undefined;
 		if (!container.specBlockId && !container.sourceSheetId && !place) return null;
 		const sheet = place ? place.sheet : sheets.byId(container.sourceSheetId);
-		const board = sheet ? (sheets.boardOf(sheet.id) ?? place?.board) : undefined;
-		if (!sheet || !board) return null;
-		return { sheetId: sheet.id, board: board.name, label: sheets.tabsOf(board.id).length > 1 ? `From ${board.name}, tab ${tabName(sheet)}` : `From the board ${board.name}` };
+		if (!sheet) return null;
+		return { sheetId: sheet.id, place: placeName(sheet), label: `From ${placeName(sheet)}` };
 	});
-	/** "From Dev, tab Context": that tab opens, on the spec block the project was made from. */
+	/** "From the canvas Context": it opens, on the spec block the project was made from. */
 	function openSource() {
 		if (!container || !source) return;
 		if (container.specBlockId) session.showOnCanvasLater(container.specBlockId);
@@ -476,12 +473,11 @@
 	const linkedIds = $derived(new Set(container?.links ?? []));
 	let pinnedOpen = $state(false);
 	const titleOf = (block: Block) => view?.canvas.titleOf(block) || "Untitled";
-	/** "On Dev, tab Context": where the block a row stands for is, on the boards. */
+	/** "In the canvas Context": where the block a row stands for is in the workspace. */
 	function placeOf(block: Block): string {
 		const place = session.pinnedIndex.placeOf(block.origin ?? block.id);
 		if (!place) return block.origin ? "" : "Made in this project";
-		const several = (session.sheets?.tabsOf(place.sheet.boardId).length ?? 0) > 1;
-		return `On ${place.board?.name ?? "a board"}${several ? `, tab ${place.tab}` : ""}`;
+		return `In ${placeName(place.sheet)}`;
 	}
 	/** What else a row says: a link's host, an excerpt's repository, or who added it and when. */
 	function detailOf(block: Block): string {
@@ -501,14 +497,14 @@
 	// ── Made by this project ────────────────────────────────────────────
 	/** Monitors the project's agent made that are not merged into the workspace yet. */
 	let outputCount = $state(0);
-	/** Prototypes the project's agent made (not the ones linked from a board: those are context). */
+	/** Prototypes the project's agent made (not the ones linked from the workspace: those are context). */
 	let prototypeCount = $state(0);
 	const madeCount = $derived(outputCount + prototypeCount);
 	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 	// ── The spec page ───────────────────────────────────────────────────
 	const specStatus = $derived(!status ? null : status.kind === "creating" ? { label: "Writing spec", tone: "info" as const } : status.kind === "draft" ? { label: "Spec to review", tone: "warn" as const } : { label: status.label, tone: status.tone });
-	/** "Planned by the agent 2m ago. Saved.": only what is known. A spec that came from a board's spec block was not planned by the agent. */
+	/** "Planned by the agent 2m ago. Saved.": only what is known. A spec that came from the workspace's spec block was not planned by the agent. */
 	const savedLine = $derived.by(() => {
 		if (!container || container.status !== "draft") return "";
 		const planned = container.specBlockId || container.unstarted ? "" : `Planned by the agent ${relativeTime(container.updatedAt)}.`;
@@ -525,9 +521,9 @@
 
 	// ── The project page ────────────────────────────────────────────────
 	const stage = $derived(container ? projectStage(container) : 0);
-	/** The board the project's blocks are from, when it was not made from a spec block of a later tab: the board of the first block it links. */
-	const startBoard = $derived(source?.board);
-	const startedText = $derived(container ? startedLine({ by: container.createdBy?.name, blocks: container.links.length || undefined, board: startBoard, when: relativeTime(container.createdAt) }) : "");
+	/** Where the project's blocks are from: the document it was made from, else the one of the first block it links. */
+	const startPlace = $derived(source?.place);
+	const startedText = $derived(container ? startedLine({ by: container.createdBy?.name, blocks: container.links.length || undefined, place: startPlace, when: relativeTime(container.createdAt) }) : "");
 	/** The chat column's head says what the project's agent is at. */
 	const chatStatus = $derived(status ? { label: status.label, tone: status.tone } : undefined);
 	/** Two columns of cards where the page's own column has the room (the chat is beside it), one below that. */
@@ -752,18 +748,18 @@
 			{#if startedText || source}
 				<p class="m-0 text-body text-fg-muted max-sm:text-small" data-project-started>
 					{startedText}
-					{#if source}<button type="button" class={LINK} data-spec-source onclick={openSource}>Open the board</button>{/if}
+					{#if source}<button type="button" class={LINK} data-spec-source onclick={openSource}>Open it</button>{/if}
 				</p>
 			{/if}
 		</header>
 	{/if}
 {/snippet}
 
-<!-- "Add from a board" and "Attach": at the head of the Context card, and of the spec's Context tab. -->
+<!-- "Add blocks" and "Attach": at the head of the Context card, and of the spec's Context tab. -->
 {#snippet contextActions()}
 	{#if container && canEdit}
 		{@const HEAD = "inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover disabled:opacity-60 max-sm:h-11"}
-		{#if view}<button type="button" class={HEAD} data-context-add onclick={() => (picking = true)}><Icon name="plus" size={16} class="text-fg-muted" />Add from a board</button>{/if}
+		{#if view}<button type="button" class={HEAD} data-context-add onclick={() => (picking = true)}><Icon name="plus" size={16} class="text-fg-muted" />Add blocks</button>{/if}
 		{#if container.status !== "creating"}
 			<button type="button" class={HEAD} disabled={attachments.uploading > 0 || !session.runnerOnline} title={session.runnerOnline ? undefined : "The runner is offline: files can be attached when it is back."} data-context-attach onclick={() => fileInput?.click()}>
 				{#if attachments.uploading > 0}<Spinner size={14} />{:else}<Icon name="paperclip" size={16} class="text-fg-muted" />{/if}Attach
@@ -784,9 +780,9 @@
 		{:else}
 			{#if localEdits.length > 0 && canEdit}
 				<div class="flex flex-wrap items-center gap-2 bg-warn-bg px-4 py-2 text-small text-fg" data-local-edits={localEdits.length}>
-					<span class="min-w-0 flex-1 basis-[200px]">{plural(localEdits.length, "block")} edited here. The board still has the text from before.</span>
+					<span class="min-w-0 flex-1 basis-[200px]">{plural(localEdits.length, "block")} edited here. The workspace still has the text from before.</span>
 					<Button variant="secondary" size="sm" disabled={syncing} onclick={() => void discardEdits()}>Discard</Button>
-					<Button variant="secondary" size="sm" loading={syncing} onclick={() => void syncEdits()}>Send to the board</Button>
+					<Button variant="secondary" size="sm" loading={syncing} onclick={() => void syncEdits()}>Send back</Button>
 				</div>
 			{/if}
 			{#each linkedBlocks as block (block.id)}
@@ -819,7 +815,7 @@
 			<p class="m-0 flex items-center gap-2 px-4 py-2 text-small text-fg-muted" role="status" data-context-state="attaching"><Spinner size={14} />Attaching {plural(attachments.uploading, "file")}.</p>
 		{/if}
 		{#if view && (view.canvas.sync === "synced" || contextBlocks.length > 0) && contextBlocks.filter((block) => block.pinned || block.type !== "repo").length === 0 && attached.length === 0}
-			<p class="m-0 px-4 py-3 text-body text-fg-muted" data-context-state="empty">Nothing is linked. {canEdit ? "Add blocks from a board, or attach a file." : "The agent works from the spec alone."}</p>
+			<p class="m-0 px-4 py-3 text-body text-fg-muted" data-context-state="empty">Nothing is linked. {canEdit ? "Add blocks, or attach a file." : "The agent works from the spec alone."}</p>
 		{/if}
 	{/if}
 {/snippet}
@@ -1282,7 +1278,7 @@
 {/if}
 
 {#if picking && container}
-	<ContextPickerDialog {session} title="Add from a board" description="Pick the blocks this project should work from. The agent reads what you add at its next step." initial={[]} taken={container.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linking} onconfirm={(refs) => void linkPicked(refs)} onclose={() => (picking = false)} />
+	<ContextPickerDialog {session} title="Add blocks" description="Pick the blocks this project should work from. The agent reads what you add at its next step." initial={[]} taken={container.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linking} onconfirm={(refs) => void linkPicked(refs)} onclose={() => (picking = false)} />
 {/if}
 
 {#if repoAnchor && container}
@@ -1291,7 +1287,7 @@
 			<MenuItem onselect={() => void attachRepo(repo.repoId, "worktree")}><span data-add-repo-option={repo.fullName}><span class="font-mono">{repo.fullName}</span>, as a worktree</span></MenuItem>
 			<MenuItem onselect={() => void attachRepo(repo.repoId, "readonly")}><span><span class="font-mono">{repo.fullName}</span>, read-only</span></MenuItem>
 		{:else}
-			<p class="m-0 px-3 py-2 text-small text-fg-muted">Every repository of the workspace is in this project. Connect more from Pinned or a board.</p>
+			<p class="m-0 px-3 py-2 text-small text-fg-muted">Every repository of the workspace is in this project. Connect more from Pinned, a doc or a canvas.</p>
 		{/each}
 	</Menu>
 {/if}
@@ -1317,7 +1313,7 @@
 		{#if canEdit}
 			<MenuItem onselect={() => (renaming = true)}>Rename</MenuItem>
 			<MenuItem onselect={() => (depthDraft = target.verificationDepth ?? "")}>Verification depth…</MenuItem>
-			<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log on the board" : "Add chat log to the board"}</MenuItem>
+			<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log in the workspace" : "Add chat log to the workspace"}</MenuItem>
 			<MenuItem disabled={target.status === "creating"} onselect={() => session.takeFiles(target.id)}>Take files into the workspace…</MenuItem>
 			<MenuItem disabled={target.status === "creating"} onselect={() => (shotAnchor = anchor)}>Take a screenshot…</MenuItem>
 			<MenuDivider />

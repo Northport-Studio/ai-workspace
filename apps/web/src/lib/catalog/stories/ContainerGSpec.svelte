@@ -193,7 +193,7 @@
 	<div class="w-[460px] max-w-full">
 		{#if p.card === "context"}
 			<PageCard title={p.title} flush={!!p.flush}>
-				{#snippet aside()}<Button variant="ghost" size="sm">Add from a board</Button><Button variant="ghost" size="sm">Attach</Button>{/snippet}
+				{#snippet aside()}<Button variant="ghost" size="sm">Add blocks</Button><Button variant="ghost" size="sm">Attach</Button>{/snippet}
 				<ProjectRow icon="note" kind="Note" title="Bulk select in the asset library" sub="On Dev, tab Context" onopen={() => {}} />
 				<ProjectRow icon="repo" title="northport/atlas" mono sub="main, as a worktree" />
 				<ProjectRow icon="file" title="panel-widths.pdf" mono sub="Attached by Alex, 1h ago" />

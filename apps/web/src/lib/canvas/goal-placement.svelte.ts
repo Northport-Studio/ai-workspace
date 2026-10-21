@@ -106,15 +106,15 @@ async function placeGoalBlock(request: GoalPlacementRequest, goalId: string, tit
 }
 
 /**
- * "Add", then "Goal" on the canvas on screen: the composer opens in Goal mode with this canvas as context (a tab of
- * its own; the workspace's first tab is the board itself and needs no chip), and the goal set from it is placed here.
+ * "Add", then "Goal" on the canvas on screen: the composer opens in Goal mode with this canvas as context (a canvas
+ * of its own; the workspace's Main canvas needs no chip), and the goal set from it is placed here.
  */
 export function startGoalOnCanvas(session: WorkspaceSession, docId: string): void {
 	const work = session.work;
 	if (!work) return;
 	const sheetId = session.sheetId;
 	const sheet = sheetId ? session.sheets?.byId(sheetId) : undefined;
-	const refs: WorkRef[] = sheet?.id ? [{ kind: "canvas", id: sheet.id, label: tabName(sheet), boardId: sheet.boardId ?? null }] : [];
+	const refs: WorkRef[] = sheet?.id ? [{ kind: "canvas", id: sheet.id, label: tabName(sheet) }] : [];
 	pendingGoalPlacement.ask({ docId, user: { id: session.user.id, name: session.user.name } }, session.goals);
 	work.start({ mode: "goal", refs });
 }

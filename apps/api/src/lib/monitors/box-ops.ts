@@ -85,7 +85,7 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 
 	/**
 	 * Where a monitor made here goes. In a project's box: always a draft of that project, on its own document. In the
-	 * workspace's box: a draft on a board tab when asked (`--draft`, on `--sheet` or the tab the turn was sent from),
+	 * workspace's box: a draft in a document of the workspace when asked (`--draft`, in the canvas `--sheet` or the document the turn was sent from),
 	 * else live at once, as when a person makes one by hand.
 	 */
 	const draftPlace = async (wanted: { draft?: boolean; sheet?: string | null }): Promise<(DraftPlace & { docId: string }) | undefined> => {
@@ -95,7 +95,7 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 			return monitors.drafts.placeFor(caller.workspaceId, caller.userId, project, undefined);
 		}
 		if (!wanted.draft) {
-			if (wanted.sheet) throw new RequestError(400, "invalid_request", "--sheet goes with --draft: a monitor made without --draft runs at once and is on no board.");
+			if (wanted.sheet) throw new RequestError(400, "invalid_request", "--sheet goes with --draft: a monitor made without --draft runs at once and has no block.");
 			return undefined;
 		}
 		const turnSheet = caller.kind === "turn" && caller.ref ? deps.chats.sheetOfTurn(caller.ref) : null;
@@ -115,7 +115,7 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 	const settle = async (ref: { kind: "flow" | "cron" | "environment"; id: string; name: string }, place: (DraftPlace & { docId: string }) | undefined, linked: { repoId: string; path: string }[]) => {
 		const note = await monitors.sources.add(caller.workspaceId, ref, linked, caller.userId);
 		if (place) await monitors.drafts.place(caller.workspaceId, place.docId, [ref]);
-		const where = !place ? null : place.containerId ? "a draft of this project: a person merges it into the workspace from the project page" : "a draft on the board: a person turns it on there";
+		const where = !place ? null : place.containerId ? "a draft of this project: a person merges it into the workspace from the project page" : "a draft in the workspace: a person turns it on from its block";
 		return { draft: !!place, ...(where ? { where } : {}), ...(note ? { note } : {}) };
 	};
 
@@ -275,7 +275,7 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 			const work = (async () => {
 				const read = source.tableStructure.length ? null : await monitors.insights.introspect(source);
 				const made = await monitors.insights.addStat(ws, { sheetId: place.sheetId, sourceId: source.id, question: request.question, viz: request.viz }, me);
-				return { ...made, card: forAgent(made.card), source: source.name, ...(read ? { tablesRead: read.tableStructure.length } : {}), note: "The stat is on the board. Its own agent writes the query now; a person approves it before it runs." };
+				return { ...made, card: forAgent(made.card), source: source.name, ...(read ? { tablesRead: read.tableStructure.length } : {}), note: "The stat is in the workspace. Its own agent writes the query now; a person approves it before it runs." };
 			})();
 			return source.tableStructure.length ? work : deps.testBaselines.start(work, ANSWER_WITHIN_MS);
 		}

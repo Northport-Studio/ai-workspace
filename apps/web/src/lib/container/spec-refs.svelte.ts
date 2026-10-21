@@ -123,7 +123,7 @@ export class SpecReferences implements EditorReferences {
 			}
 			case "doc":
 				// A doc lives on its board, not on a task's canvas: it reads as its title.
-				return { kind: "doc", title, label: "Doc", meta: "a doc of the board" };
+				return { kind: "doc", title, label: "Doc", meta: "a doc of the workspace" };
 			case "project":
 			case "prototype":
 			case "canvas":
@@ -183,7 +183,7 @@ export class SpecReferences implements EditorReferences {
 				return canvas.host.toast("That file cannot be opened here.");
 			}
 			case "doc":
-				return canvas.host.toast("That doc is on its board, not on this task's canvas.");
+				return canvas.host.toast("That doc is in the workspace's docs, not on this task's canvas.");
 			case "project":
 			case "prototype":
 			case "canvas":

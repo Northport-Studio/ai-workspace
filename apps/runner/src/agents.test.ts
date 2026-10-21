@@ -529,10 +529,10 @@ describe("containers", () => {
 		// A repository a container works in cannot be pulled out from under it.
 		const unmount = await alex.request(`/v1/workspaces/${wsId}/repos/${atlasId}`, { method: "DELETE" });
 		expect([unmount.status, ((await unmount.json()) as { code: string }).code]).toEqual([409, "repo_in_use"]);
-		// Its last block leaving the boards does not take it either: while a board shows it, and while a project works in it.
+		// Its last block leaving the workspace's documents does not take it either: while one shows it, and while a project works in it.
 		const release = () => alex.json<{ released: boolean; kept: string | null }>(`/v1/workspaces/${wsId}/repos/${atlasId}/release`, { method: "POST" });
 		const shown = await rooms().edit(docIds.workspace(wsId), runner.runnerId, (doc) => addBlock(doc, { type: "repo", x: 900, y: 900, title: "northport/atlas", repoId: atlasId, slug: "atlas", branch: "main", highlights: [] }).id);
-		expect(await release()).toMatchObject({ released: false, kept: "on_board" });
+		expect(await release()).toMatchObject({ released: false, kept: "on_canvas" });
 		await rooms().edit(docIds.workspace(wsId), runner.runnerId, (doc) => deleteBlocks(doc, [shown]));
 		expect(await release()).toMatchObject({ released: false, kept: "in_use" });
 		expect((await alex.json<{ repos: { repo: { id: string } }[] }>(`/v1/workspaces/${wsId}/repos`)).repos.map((r) => r.repo.id)).toContain(atlasId);
@@ -1713,9 +1713,9 @@ describe("sheets", () => {
 			addBlock(doc, { type: "mirror", x: 600, y: 0, source: { doc: docIds.workspace(wsId), block: noteId }, pinned: true, hidden: true });
 			return pin.id;
 		});
-		// Another board, "Cutroom", with a pin of its own: boards are kept apart, so Dev's chat and projects never see it.
-		const cutroom = await alex.json<{ board: { id: string }; sheet: { id: string; docId: string } }>(`/v1/workspaces/${wsId}/boards`, { json: { name: "Cutroom", tab: "Edits" } });
-		const cutroomPin = await rooms().edit(cutroom.sheet.docId, runner.runnerId, (doc) => {
+		// Another canvas, "Cutroom", with a pin of its own: a canvas's pins are its own context, so Dev's chat and projects never see it.
+		const cutroom = await alex.json<{ id: string; docId: string }>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Cutroom" } });
+		const cutroomPin = await rooms().edit(cutroom.docId, runner.runnerId, (doc) => {
 			const pin = addBlock(doc, { type: "note", x: 0, y: 0, title: "Cutroom rules", pinned: true });
 			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(pin.id)), "# Cutroom rules\n", "test");
 			return pin.id;
@@ -1729,27 +1729,26 @@ describe("sheets", () => {
 		}) as typeof links.openStream;
 		const chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
 		try {
-			await say(alex, chatId, "@@say on cutroom", { sheetId: cutroom.sheet.id });
+			await say(alex, chatId, "@@say on cutroom", { sheetId: cutroom.id });
 			await settled(alex, chatId);
 			await say(alex, chatId, "@@say ok", { sheetId: dev.id });
 			await settled(alex, chatId);
 		} finally {
 			links.openStream = open;
 		}
-		// The same chat, moved to another board: each turn is told its own board, and reads only that board's pins.
+		// The same chat, moved to another canvas: each turn reads that canvas's pins and the workspace's, never another canvas's.
 		const onCutroom = prompts.find((prompt) => prompt.includes("<message>\n@@say on cutroom\n</message>"))!;
-		expect(onCutroom).toContain(`This message was sent from the board “Cutroom”, tab “Edits”: its notes are in sheets/${cutroom.sheet.id}/canvas/`);
+		expect(onCutroom).toContain(`sheets/${cutroom.id}/canvas/`);
 		expect(onCutroom).toContain("Cutroom rules");
-		expect(onCutroom).not.toContain("Workspace house rules");
+		expect(onCutroom).toContain("Workspace house rules");
 		expect(onCutroom).not.toContain("Dev rules");
-		expect(prompts.at(-1)).toContain("This message was sent from the board “Board”, tab “Dev”");
 		expect(prompts.at(-1)).not.toContain("Cutroom rules");
 		const context = prompts.at(-1)!.match(/<context>\n([\s\S]*?)\n<\/context>/)![1]!;
 		expect(context).toStartWith("Nothing was selected, so only the pinned blocks of sheet “Dev” are listed.");
 		expect(context).toContain(`- NOTE “Dev rules” — sheets/${dev.id}/canvas/${devPin}.md (pinned: always relevant) [block ${devPin}]`);
 		expect(context).toContain(`- NOTE “Bulk select” — canvas/${noteId}.md (shown from sheet “Canvas”) (pinned: always relevant) [block ${noteId}]`);
 		expect(context.split("\n").filter((l) => l.includes("Bulk select"))).toHaveLength(1);
-		// What is pinned on another tab of the same board is context too, whatever tab of it the message comes from.
+		// What is pinned in the workspace's own document is context too, whatever canvas the message comes from.
 		expect(context).toContain("Workspace house rules");
 		expect(prompts.at(-1)).toContain("Select many assets at once");
 
@@ -1763,7 +1762,7 @@ describe("sheets", () => {
 		expect(existsSync(join(projectDir, "canvas"))).toBe(true);
 		// A sheet that is not the caller's is refused like one that does not exist.
 		expect((await alex.request(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "x", sheetId: "sht_0000000000000000000000000z" } })).status).toBe(404);
-		// The first tab's pin comes along: a new project gets what is pinned on every tab of its board, and nothing of another board.
+		// The workspace's pin comes along: a new project gets what is pinned in the workspace's documents of docs, and nothing of another canvas.
 		expect(made.links).toContain(firstPin);
 		expect(made.links).not.toContain(cutroomPin);
 		await settled(alex, (await container(made.id)).chatId!, 30_000);
@@ -1792,7 +1791,7 @@ describe("sheets", () => {
 			await say(alex, chatId, "@@say the whole workspace");
 			await settled(alex, chatId);
 			const whole = contextOf("@@say the whole workspace");
-			expect(whole).toStartWith("Nothing was selected, so every block on the workspace's boards is listed:");
+			expect(whole).toStartWith("Nothing was selected, so every block of the workspace's canvases is listed:");
 			expect(whole).toContain(`[block ${loose}]`);
 			// The other tab's blocks too, each once: its pin is not listed again with the rest of its tab.
 			expect(whole.split("\n").filter((l) => l.includes("“Dev rules”"))).toHaveLength(1);

@@ -47,9 +47,9 @@
 	{:else}
 		<EmptyState title={problem === "missing" ? "This insight board is gone" : "This insight board is not a tab yet"} size="page">
 			{problem === "missing"
-				? "It was deleted, or it is not in this workspace. Stats are blocks on boards now: add one with Add, then Stat."
+				? "It was deleted, or it is not in this workspace. Stats are blocks on canvases now: add one with Add, then Stat."
 				: "Insight boards became stats on boards. This one is moved to a tab of the board Stats the next time the workspace's runner is online."}
-			{#snippet action()}<Button variant="secondary" href={base}>Open the board</Button>{/snippet}
+			{#snippet action()}<Button variant="secondary" href={base}>Open it</Button>{/snippet}
 		</EmptyState>
 	{/if}
 </div>

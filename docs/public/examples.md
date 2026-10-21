@@ -5,24 +5,25 @@ description: Ways teams use Yard, each with a prompt you can copy into the work 
 section: How-to
 group: Examples and tips
 order: 1
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - apps/web/src/lib/container/CreateSpecDialog.svelte
   - apps/web/src/lib/chat/**
   - packages/shared/ui/app/Composer.svelte
 ---
 
-Each example says what to put on the board, what to select, and a prompt
+Each example says what to put in a doc or on a canvas, what to pick, and a prompt
 to start from. Use the prompt in the [work
 composer](features/canvas.md#work-composer) (`⌘J`, or Home) to start a
 project, with **Create a spec first** on when you want a plan to edit
-first, or in the workspace chat to ask about the board without changing any
-code. What you select goes into the work composer as its context.
+first, or in a chat to ask about it without changing any code. What you
+tick in a doc or select on a canvas goes into the work composer as its
+context.
 
 ## Fix a bug from a report
 
-Put the bug report on the board (paste the issue link, the screenshot and
-the error from the logs into a note), add the repository, select all of it
+Put the bug report in a doc (paste the issue link, the screenshot and
+the error from the logs into it), add the repository, tick the whole doc
 and start the work with **Create a spec first** on:
 
 ```text
@@ -33,8 +34,8 @@ public API.
 
 ## Build a feature from a sketch
 
-Drop the mockup in, write the behaviour in a note as a checklist, select
-both with the repository:
+Drop the mockup into a doc, write the behaviour under it as a checklist,
+and tick both with the repository:
 
 ```text
 Add bulk select to the asset grid as in the sketch. Shift-click selects a
@@ -44,7 +45,7 @@ undone for 8 seconds. Use the existing BulkActionBar component.
 
 ## Build UI with the design system
 
-Keep a pinned design system frame (see [tips](tips.md)) and select the
+Keep a pinned design system frame (see [tips](tips.md)) and pick the
 screen you want built:
 
 ```text
@@ -64,12 +65,12 @@ for each and how many people mentioned it. Put the numbers in a table and
 write the result as findings.md.
 ```
 
-At the end, **Take files into the workspace…** brings the write-up onto the
-board.
+At the end, **Take files into the workspace…** brings the write-up into the
+workspace's files.
 
 ## Get up to speed on a repository
 
-Add the repository and ask in the workspace chat:
+Add the repository and ask in a chat:
 
 ```text
 Explain how authentication works in this repository: where sessions are
@@ -88,7 +89,7 @@ not ask for.
 
 ## Plan before building
 
-When the work is big, ask for a plan first and keep it on the board:
+When the work is big, ask for a plan first and keep it in a doc:
 
 ```text
 Do not change any code yet. Read the repository and the notes, and write a
@@ -98,7 +99,7 @@ risks of each step. Write it as plan.md.
 
 ## Turn a meeting into tasks
 
-Paste the meeting notes into a note, select it:
+Paste the meeting notes into a doc and tick it:
 
 ```text
 Turn these notes into a checklist of tasks, one line each, with the person

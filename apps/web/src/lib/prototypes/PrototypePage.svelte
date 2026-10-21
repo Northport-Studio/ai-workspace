@@ -2,40 +2,41 @@
 	/*
 	 * A prototype's page: its head (rounds, where it is used, Insert into a doc, Start work, Write spec) over the grid of
 	 * its screens, or one screen large with its pins (`?screen=`); "Start work" floats over the bottom and opens the work composer, with Refine; the
-	 * board's chats are on the right with the prototype's own chat shown. On a phone the grid is one column, the
+	 * docs' chats are on the right with the prototype's own chat shown. While a round is made, a panel over the screens
+	 * says how it stands: the agent at work, its questions to answer (Answer shows its chat), or that it stopped. On a phone the grid is one column, the
 	 * comments a sheet and the chats full screen.
 	 */
 	import { goto } from "$app/navigation";
-	import { AvatarStack, Icon, IconButton, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
-	import { askOnBoard } from "#lib/board/work-place.ts";
-	import type { BoardParts } from "#lib/board/screen.svelte.ts";
-	import DocChats from "#lib/board/DocChats.svelte";
-	import BlockFileDialog from "#lib/board/BlockFileDialog.svelte";
+	import { AvatarStack, Icon, IconButton, PrototypeHeader, PrototypeProgress, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
+	import { askInLibrary } from "#lib/library/work-place.ts";
+	import type { LibraryParts } from "#lib/library/screen.svelte.ts";
+	import DocChats from "#lib/library/DocChats.svelte";
+	import BlockFileDialog from "#lib/library/BlockFileDialog.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { PrototypePageState } from "./prototype-page.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
-		parts: BoardParts;
+		parts: LibraryParts;
 		proto: PrototypePageState;
 	}
 
 	let { session, parts, proto }: Props = $props();
 
-	const board = $derived(parts.board);
+	const library = $derived(parts.library);
 	const chats = $derived(parts.chats);
 	const phone = $derived(viewport.phone);
 	const block = $derived(proto.block);
 	const screen = $derived(proto.screen);
 	/** "Delete": the layout's confirm dialog asks, then the prototype goes and the page with it. */
-	const ondelete = $derived(proto.canEdit && block ? () => (board.deletingPrototype = { id: block.id, title: proto.title }) : undefined);
-	const saved = $derived(board.canvas.sync === "synced" ? "Saved" : board.canvas.sync === "connecting" ? "Opening…" : "Offline");
+	const ondelete = $derived(proto.canEdit && block ? () => (library.deletingPrototype = { id: block.id, title: proto.title }) : undefined);
+	const saved = $derived(library.canvas.sync === "synced" ? "Saved" : library.canvas.sync === "connecting" ? "Opening…" : "Offline");
 
 	let chatsOpen = $state(false);
 	let composerHeight = $state(0);
 	$effect(() => {
-		if (phone && board.shown) chatsOpen = false;
+		if (phone && library.shown) chatsOpen = false;
 	});
 
 	let gridWidth = $state(0);
@@ -55,19 +56,25 @@
 	});
 
 	function ask(text: string) {
-		void askOnBoard(session, board, chats, { text, blocks: [{ sheetId: session.sheetId, blockId: proto.blockId }], docIds: [], attachments: [], choice: chats.agent.choice });
+		void askInLibrary(session, library, chats, { text, blocks: [{ sheetId: session.sheetId, blockId: proto.blockId }], docIds: [], attachments: [], choice: chats.agent.choice });
 		chatsOpen = phone;
 	}
 	/** "Start work" in the header opens the work composer with this prototype as a chip: Refine is its mode while a round is open. */
 	const work = $derived(session.work);
 	function compose() {
 		if (!work) return;
-		work.open([{ kind: "prototype", id: proto.blockId, label: proto.title || "Prototype", sheetId: session.sheetId, boardId: board.host.boardId() }]);
+		work.open([{ kind: "prototype", id: proto.blockId, label: proto.title || "Prototype", sheetId: library.host.homeId() }]);
+	}
+
+	/** "Answer" and "Open its log": the prototype's chat, beside the page or full screen on a phone. */
+	function openChat() {
+		proto.showChat();
+		chatsOpen = phone;
 	}
 
 	function back() {
 		if (screen) proto.openScreen(null);
-		else void goto(board.host.href({ doc: board.docId }));
+		else void goto(library.host.href({ doc: library.docId }));
 	}
 
 	function step(by: number) {
@@ -82,12 +89,12 @@
 
 <div class="relative flex min-h-0 min-w-0 flex-1" data-prototype-page={proto.blockId} data-round-shown={proto.shown || undefined} data-making={proto.making ?? undefined}>
 	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
-		{#if board.shown}
-			<BlockFileDialog {session} {board} />
+		{#if library.shown}
+			<BlockFileDialog {session} {library} />
 		{/if}
 		{#if phone}
-			<header class="frame-stone flex h-14 flex-none items-center gap-1 bg-bg px-1 text-fg" data-board-phone-head data-tap-region>
-				<IconButton label={screen ? "All screens" : `Back to ${board.current?.title || "the board"}`} size={44} onclick={back}><Icon name="arrow-left" size={18} /></IconButton>
+			<header class="frame-stone flex h-14 flex-none items-center gap-1 bg-bg px-1 text-fg" data-library-phone-head data-tap-region>
+				<IconButton label={screen ? "All screens" : `Back to ${library.current?.title || "the docs"}`} size={44} onclick={back}><Icon name="arrow-left" size={18} /></IconButton>
 				<div class="flex min-w-0 flex-1 flex-col px-1">
 					<span class="truncate text-small text-fg-muted">{screen ? `${proto.title} · round ${proto.pictureRound} · ${index} of ${proto.thumbs.length}` : "Prototype"}</span>
 					<span class="truncate text-body font-semibold" data-prototype-title>{screen ? screen.name : proto.title}</span>
@@ -103,7 +110,7 @@
 		{:else}
 			<div class="flex h-12 flex-none items-center gap-2 border-b border-line bg-bg px-4" data-prototype-bar>
 				<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">
-					<a class="truncate text-fg-muted no-underline hover:text-fg" href={board.host.href({ doc: board.docId })}>{board.host.boardName()}</a><span aria-hidden="true">/</span><span>Prototypes</span><span aria-hidden="true">/</span>
+					<a class="truncate text-fg-muted no-underline hover:text-fg" href={library.host.href({ doc: library.docId })}>{library.host.homeName()}</a><span aria-hidden="true">/</span><span>Prototypes</span><span aria-hidden="true">/</span>
 					{#if screen}
 						<button type="button" class="truncate border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" onclick={() => proto.openScreen(null)}>{proto.title}</button><span aria-hidden="true">›</span><span class="truncate font-medium text-fg" data-screen-crumb>{screen.name}</span>
 					{:else}
@@ -120,7 +127,7 @@
 			{#if proto.loading}
 				<div class="grid h-full place-items-center p-6 text-small text-fg-muted"><span class="flex items-center gap-2"><Spinner size={14} />Opening the prototype…</span></div>
 			{:else if !block}
-				<div class="grid h-full place-items-center p-6 text-center text-small text-fg-muted" data-prototype-missing>This prototype is not on the board any more.</div>
+				<div class="grid h-full place-items-center p-6 text-center text-small text-fg-muted" data-prototype-missing>This prototype is not on the library any more.</div>
 			{:else}
 				<div class={["flex flex-col gap-4", phone ? "px-3 pt-3" : "px-6 pt-5"]} style="padding-bottom:{composerHeight + 40}px">
 					{#if screen}
@@ -155,9 +162,10 @@
 						{:else}
 							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} oncompose={work ? compose : undefined} composeLabel={proto.roundChip ? "Refine or start work" : "Start work"} onspec={() => proto.writeSpec()} {ondelete} />
 						{/if}
-						{#if block.round < 1}
-							<p class="m-0 flex items-center gap-2 text-small text-fg-muted" data-prototype-first><Spinner size={14} />The first round is being made. Its screens show here as they come in.</p>
-						{:else}
+						{#if proto.progress}
+							<PrototypeProgress progress={proto.progress} canEdit={proto.canEdit} onanswer={openChat} onlog={openChat} />
+						{/if}
+						{#if block.round >= 1}
 							<div class={["grid gap-3", phone ? "grid-cols-1" : "grid-cols-[repeat(auto-fill,minmax(210px,1fr))]"]} data-screen-grid bind:clientWidth={gridWidth}>
 								{#each proto.cards as card, i (card.id)}
 									<PrototypeScreenCard
@@ -206,11 +214,11 @@
 
 	{#if !phone}
 		<div class="flex min-h-0 w-[420px] flex-none" style="max-width:40vw">
-			<DocChats {session} {board} {chats} onask={ask} />
+			<DocChats {session} {library} {chats} onask={ask} />
 		</div>
 	{:else if chatsOpen}
 		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>
-			<DocChats {session} {board} {chats} onask={ask} onclose={() => (chatsOpen = false)} />
+			<DocChats {session} {library} {chats} onask={ask} onclose={() => (chatsOpen = false)} />
 		</div>
 	{/if}
 </div>

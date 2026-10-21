@@ -104,8 +104,8 @@ const Spec = z.object({
 
 /**
  * Makes or updates a prototype block from the manifest in `dir` (`prototypes/<slug>/prototype.json`, read from the
- * workspace directory, or from the project's in a project). `block`: the block to fill (the one "Prototype" put on the
- * board); without it, the block that already shows `dir`, else the one block still without a prototype, else a new one. `links`: blocks it was made from.
+ * workspace directory, or from the project's in a project). `block`: the block to fill (the one "Prototype" put in the
+ * library); without it, the block that already shows `dir`, else the one block still without a prototype, else a new one. `links`: blocks it was made from.
  */
 const Prototype = z.object({
 	op: z.literal("prototype"),
@@ -115,7 +115,7 @@ const Prototype = z.object({
 });
 
 /**
- * A board that keeps docs: files a block into a folder of its library (and out of Uploads). A path that is no block yet
+ * A document that keeps docs: files a block into a folder of its library (and out of Uploads). A path that is no block yet
  * (a file the agent wrote) becomes one first: a note for `canvas/<name>.md`, an image for a picture, a file otherwise.
  */
 const File = z.object({
@@ -124,7 +124,7 @@ const File = z.object({
 	folder: FolderPath,
 });
 
-/** A board that keeps docs: shows a block in a doc (by id or title), at the end or at the end of the section under a heading. */
+/** A document that keeps docs: shows a block in a doc (by id or title), at the end or at the end of the section under a heading. */
 const Place = z.object({
 	op: z.literal("place"),
 	target: RequestTarget,
@@ -132,7 +132,7 @@ const Place = z.object({
 	after: z.string().trim().min(1).max(200).optional(),
 });
 
-/** A board that keeps docs: its docs and its folders. */
+/** A document that keeps docs: its docs and its folders. */
 const Docs = z.object({ op: z.literal("docs") });
 
 export const CanvasRequest = z.union([Extract, Size, Group, Move, Connect, Layout, Tree, Monitor, Goal, Spec, Prototype, File, Place, Docs]);
@@ -160,7 +160,7 @@ export type CanvasResult =
 			/** `file`: the folder it is filed in. `place`: the doc it was placed in. */
 			folder?: string;
 			docId?: string;
-			/** `docs`: the board's docs and their files, and its folders with how many blocks each. */
+			/** `docs`: the docs and their files, and its folders with how many blocks each. */
 			docs?: { id: string; title: string; file: string }[];
 			folders?: { folder: string; count: number }[];
 	  }
