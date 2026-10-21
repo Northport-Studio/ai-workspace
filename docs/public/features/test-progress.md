@@ -44,6 +44,11 @@ the tool is recognised from what it prints, not from a config.
   `3 of 118 failed in 14 min`, `Stopped after 6 min`, `Timed out after 30 min`
   or `Killed for memory after 6 min`, until the agent's next reply, which
   reports it. The list then leaves the bottom of the chat.
+- **A failed run and the base branch**: once `yard tests base` ran it
+  again on the base branch ([test baselines](test-baselines.md#base)), the
+  row says what it found ("All 14 fail on main@a1b2c3d too", "2 new, 12 also
+  fail on main") and marks each failing test that fails on main too. A failed
+  run nobody checked reads "Not checked on the base branch".
 - **A run Yard lost track of**: `yard run` reports that it is alive every
   few seconds. When it stops doing so for a minute without saying how the
   command ended (it was killed itself), the run reads `Stopped` with the line

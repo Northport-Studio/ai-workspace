@@ -1,9 +1,9 @@
 import { compareVersions, criterionKey, RequestError, tickCriterion } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
-import type { TestBaseline, TestCommandResult, TestComparison, TestConfig, TestConfigBody, TestFailure, TestRun } from "@yard/shared/contract";
+import type { TestBaseline, TestCommandResult, TestComparison, TestConfig, TestConfigBody, TestFailure, TestRun, TestRunBase } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { TestsRunResult } from "@yard/shared/protocol";
-import { compareFailures, describeFailure } from "@yard/shared/tests";
+import { compareFailures, describeFailure, type RunFormat } from "@yard/shared/tests";
 import { and, desc, eq, isNull, ne, or } from "drizzle-orm";
 import { container, containerRepo, criterionBlock, repo, testBaseline, testConfig, testRun, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
@@ -23,6 +23,8 @@ export interface TestWorkspace {
 
 /** The first runner version that has `tests.run`. */
 export const TESTS_RUNNER_VERSION = "0.18.0";
+/** The first runner version that runs an agent's own command on the base (`format: "progress"`, `dir`). */
+export const BASE_CHECK_RUNNER_VERSION = "0.38.0";
 /** At most this many failures of a blocked criterion are kept on it. */
 export const BLOCK_FAILURES = 10;
 /** How long a setup may take on the runner (`apps/runner/src/tests/run.ts`), on top of the commands' own timeouts. */
@@ -37,8 +39,14 @@ const noConfig = (slug: string) =>
 	new RequestError(409, "no_test_config", `Yard has no test config for ${slug}, so it has no baseline. Set one up: yard tests config set ${slug} <file.json> (the commands, their output format and an optional setup).`);
 const outdated = () => new RequestError(409, "runner_outdated", `This workspace's runner is too old to run tests: update the runner (${TESTS_RUNNER_VERSION} or newer) to use test baselines.`);
 
+/** What `tests.run` is asked to run: a test config's commands, or an agent's own command (`checkOnBase`). */
+interface RunSpec {
+	setup: string | null;
+	commands: { name: string; run: string; format: RunFormat; timeoutMin?: number; dir?: string }[];
+}
+
 /** How long a whole run of a config may take. */
-const runBudgetMs = (config: Pick<ConfigRow, "setup" | "commands">) => (config.setup ? SETUP_MS : 0) + config.commands.reduce((sum, c) => sum + (c.timeoutMin ?? 30) * 60_000, 0) + SLACK_MS;
+const runBudgetMs = (config: RunSpec) => (config.setup ? SETUP_MS : 0) + config.commands.reduce((sum, c) => sum + (c.timeoutMin ?? 30) * 60_000, 0) + SLACK_MS;
 
 /** A run's outcome per command, and its failures labelled with the command they came from. */
 function readRun(result: TestsRunResult): { perCommand: TestCommandResult[]; failures: TestFailure[] } {
@@ -250,12 +258,12 @@ export class TestBaselines {
 	}
 
 	/** `tests.run` on the runner, with the config's commands. */
-	async run(runnerId: string, config: Pick<ConfigRow, "setup" | "commands">, where: { root: { workspaceId: string; scope: "repo" | "worktree"; repo: string; container?: string }; checkout?: { sha: string; mergeBranch?: string } }): Promise<TestsRunResult> {
+	async run(runnerId: string, config: RunSpec, where: { root: { workspaceId: string; scope: "repo" | "worktree"; repo: string; container?: string }; checkout?: { sha: string; mergeBranch?: string } }): Promise<TestsRunResult> {
 		try {
 			return await this.deps.links.call(
 				runnerId,
 				"tests.run",
-				{ root: where.root, setup: config.setup, commands: config.commands.map((c) => ({ name: c.name, run: c.run, format: c.format, timeoutMin: c.timeoutMin ?? 30 })), ...(where.checkout ? { checkout: where.checkout } : {}) },
+				{ root: where.root, setup: config.setup, commands: config.commands.map((c) => ({ name: c.name, run: c.run, format: c.format, timeoutMin: c.timeoutMin ?? 30, ...(c.dir ? { dir: c.dir } : {}) })), ...(where.checkout ? { checkout: where.checkout } : {}) },
 				{ timeoutMs: runBudgetMs(config) },
 			);
 		} catch (err) {
@@ -324,6 +332,60 @@ export class TestBaselines {
 			criterion,
 			createdAt: run.createdAt.toISOString(),
 		};
+	}
+
+	/**
+	 * Runs an agent's own failing test command (`yard run`, its latest in the project's checkout of `slug`, or the
+	 * latest of `command`) again at the head of the workspace's branch, in a scratch checkout, in the directory it ran
+	 * in, and reads both sides with the same readers. What fails there too is the base's; the rest is new. The result
+	 * is kept with the run (`TestRun.base`). Covers what `compare` cannot: commands outside the test config, and
+	 * repositories without one. The setup is the test config's, or `setup`; one of them is needed, so a base without
+	 * its dependencies is never read as "everything is new".
+	 */
+	async checkOnBase(row: ContainerRow, slug: string, options: { command?: string; setup?: string } = {}): Promise<{ repo: string; run: TestRun }> {
+		const { db, testRuns } = this.deps;
+		const [ws] = await db.select({ id: workspace.id, orgId: workspace.orgId, runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, row.workspaceId));
+		const [found] = await db.select({ repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(and(eq(containerRepo.containerId, row.id), eq(repo.slug, slug)));
+		if (!ws || !found) throw new RequestError(404, "repo_not_found", `The project ${row.slug} has no checkout of ${slug} (yard worktree list shows them).`);
+		const repoRow = found.repo;
+		const run = await testRuns.lastFailed(row.id, slug, options.command);
+		if (!run) {
+			const which = options.command ? ` of \`${options.command}\`` : "";
+			throw new RequestError(404, "no_test_run", `There is no failing run${which} in ${slug} of ${row.slug} to check: run the tests with yard run -- <command> in the checkout first, then check them on the base.`);
+		}
+		const setup = options.setup ?? (await this.config(ws.id, repoRow.id))?.setup ?? null;
+		if (!setup) throw new RequestError(409, "no_setup", `Yard does not know how to install ${slug}'s dependencies on the base: pass --setup "<install command>" (bun install --frozen-lockfile; --setup true when it needs none), or set a test config with a setup (yard tests config set ${slug} <file.json>).`);
+		const { branch, head } = await this.mount(ws.id, repoRow);
+		if (!head) throw new RequestError(409, "repo_not_ready", `The workspace's copy of ${slug} has not been fetched yet, so there is no base to run on.`);
+		const runnerId = this.runnerOf(ws);
+		const version = this.deps.links.version(runnerId);
+		if (version && compareVersions(version, BASE_CHECK_RUNNER_VERSION) < 0) throw new RequestError(409, "runner_outdated", `This workspace's runner is too old to run a command on the base: update the runner (${BASE_CHECK_RUNNER_VERSION} or newer).`);
+
+		const at = (state: TestRunBase["state"], rest: Partial<TestRunBase> = {}): TestRunBase => ({ branch, sha: head, state, alsoOnBase: [], new: [], why: null, checkedAt: new Date().toISOString(), ...rest });
+		await testRuns.setBase(ws.id, row.id, run.id, at("checking"));
+		// As long again as it took here, twice over, within what one command may take.
+		const tookMin = (Date.parse(run.endedAt ?? run.startedAt) - Date.parse(run.startedAt)) / 60_000;
+		const command = { name: run.label, run: run.command, format: "progress" as const, timeoutMin: Math.min(120, Math.max(10, Math.ceil(tookMin * 2))), ...(run.dir ? { dir: run.dir } : {}) };
+		let base: TestRunBase;
+		try {
+			const result = await this.#enqueue(runnerId, () => this.run(runnerId, { setup, commands: [command] }, { root: { workspaceId: ws.id, scope: "repo", repo: slug }, checkout: { sha: head } }));
+			const ran = result.commands[0];
+			if (result.setupFailed) base = at("no_result", { why: `setup: ${result.setupFailed.why}` });
+			else if (!ran?.ok) base = at("no_result", { why: ran?.why ?? "no result" });
+			else {
+				const cmp = compareFailures(
+					ran.failures,
+					run.failures.map((f) => ({ kind: "test" as const, ...f })),
+				);
+				const named = (list: typeof cmp.new) => list.map((f) => ({ file: f.file, name: f.name }));
+				// Failures past the first 50 are counted, not named: they were not compared.
+				const why = run.failed > run.failures.length ? `only the first ${run.failures.length} of ${run.failed} failures are named, and only those were compared` : null;
+				base = at("checked", { alsoOnBase: named(cmp.alsoOnBase), new: named(cmp.new), why });
+			}
+		} catch (err) {
+			base = at("no_result", { why: (err instanceof Error ? err.message : String(err)).slice(0, 400) });
+		}
+		return { repo: slug, run: (await testRuns.setBase(ws.id, row.id, run.id, base)) ?? { ...run, base } };
 	}
 
 	async #markCriterion(row: ContainerRow, repoRow: RepoRow, base: BaselineRow, run: RunRow, cmp: ReturnType<typeof compareFailures>, text: string): Promise<"blocked" | "clear" | "failing"> {

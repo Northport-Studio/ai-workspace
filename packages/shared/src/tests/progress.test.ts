@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { failureLine, isTestCommand, OutputProgressReader, ProgressFileReader, stalledText, testRunCount, testRunLabel, testRunLine, testRunPercent, testRunResult, testRunsCaption, withoutYardRun, type ProgressSnapshot, type TestRunLike } from "./index.ts";
+import { failureLine, isTestCommand, OutputProgressReader, ProgressFileReader, stalledText, testRunBaseText, testRunCount, testRunLabel, testRunLine, testRunPercent, testRunResult, testRunsCaption, withoutYardRun, type ProgressSnapshot, type TestRunLike } from "./index.ts";
 
 /** Captured from the real tools; how each was made is in `__fixtures__/README.md`. `.cut.txt` is the same run cut off part way. */
 const fixture = (name: string) => readFileSync(join(import.meta.dir, "__fixtures__", "progress", name), "utf8");
@@ -171,6 +171,21 @@ const run = (over: Partial<TestRunLike> = {}): TestRunLike => ({
 });
 
 describe("the wording", () => {
+	test("a failed run's check on the base branch: all there before, some new, none there, checking, no result, not checked", () => {
+		const a = { file: "src/a.test.ts", name: "a" };
+		const b = { file: "src/b.test.ts", name: "b" };
+		const base = (over: Partial<NonNullable<TestRunLike["base"]>>) => ({ branch: "main", sha: "a1b2c3d4e5", state: "checked" as const, alsoOnBase: [a, b], new: [], why: null, ...over });
+		const failed = run({ state: "failed", failures: [a, b] });
+		expect(testRunBaseText({ ...failed, base: base({}) })).toBe("All 2 fail on main@a1b2c3d too");
+		expect(testRunBaseText({ ...failed, base: base({ alsoOnBase: [a] }) })).toBe("It fails on main@a1b2c3d too");
+		expect(testRunBaseText({ ...failed, base: base({ alsoOnBase: [a], new: [b] }) })).toBe("1 new, 1 also fails on main@a1b2c3d");
+		expect(testRunBaseText({ ...failed, base: base({ alsoOnBase: [], new: [a, b] }) })).toBe("2 new: none fail on main@a1b2c3d");
+		expect(testRunBaseText({ ...failed, base: base({ state: "checking", alsoOnBase: [] }) })).toBe("Checking on main…");
+		expect(testRunBaseText({ ...failed, base: base({ state: "no_result", alsoOnBase: [], why: "setup: setup exited with code 1" }) })).toBe("No result on main@a1b2c3d: setup: setup exited with code 1");
+		expect(testRunBaseText(failed)).toBe("Not checked on the base branch");
+		expect(testRunBaseText(run({ state: "passed", failed: 0, failures: [] }))).toBeNull();
+	});
+
 	test("the status line: counts of the total, the failed count from the first failure, how long", () => {
 		expect(testRunLine(run(), at)).toBe("e2e: 42 of 118, 2 failed, 6 min");
 		expect(testRunLine(run({ failed: 0, passed: 42 }), at)).toBe("e2e: 42 of 118, 6 min");
