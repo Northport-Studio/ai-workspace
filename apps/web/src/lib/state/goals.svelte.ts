@@ -125,6 +125,15 @@ export class GoalsState {
 		return goal;
 	}
 
+	/** Deletes the goal with its block, goal.md and chat; its projects stay. */
+	async delete(id: string): Promise<void> {
+		await unwrap(api.DELETE("/v1/goals/{id}", { params: { path: { id } } }));
+		this.items = this.items.filter((g) => g.id !== id);
+		const { [id]: _gone, ...full } = this.full;
+		this.full = full;
+		void this.load();
+	}
+
 	async undo(id: string, change: string): Promise<GoalDto> {
 		const goal = await unwrap(api.POST("/v1/goals/{id}/changes/{change}/undo", { params: { path: { id, change } } }));
 		this.#keep(goal);

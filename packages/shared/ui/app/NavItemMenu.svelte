@@ -2,7 +2,7 @@
 	import type { IconName } from "../icons.ts";
 
 	/** What a row of the sidebar's groups stands for. */
-	export type NavItemKind = "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo";
+	export type NavItemKind = "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "goal";
 
 	/** Somewhere "Reference in…" can put the item: a doc, by its group ("Open now", "On Development"). */
 	export interface NavItemTarget {
@@ -14,12 +14,12 @@
 		group: string;
 	}
 
-	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Investigation", canvas: "Canvas", block: "Block", file: "File", repo: "Repository" };
+	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Investigation", canvas: "Canvas", block: "Block", file: "File", repo: "Repository", goal: "Goal" };
 </script>
 
 <script lang="ts">
 	/*
-	 * The ⋯ menu of a doc, prototype, project or research row in the sidebar. Its head says what the item is; three
+	 * The ⋯ menu of a doc, prototype, project, research or goal row in the sidebar. Its head says what the item is; three
 	 * tiles start something from it (work, a chat on it, a tab beside); "Use it as context" adds it to the open composer,
 	 * mentions it in the open chat or puts a reference to it in another doc ("Reference in…", a searchable list beside
 	 * the menu); then the item's own commands. Each one is shown only when its callback is given, so the host leaves
@@ -67,13 +67,16 @@
 		/** A doc picked whole for the composer, or not. */
 		ticked?: boolean;
 		ontick?: () => void;
-		/** "Archive" (a doc, research), "Restore" (an archived doc), "Close project" (a project). */
+		/** A goal that is not paused yet: "Pause"; a paused one: "Resume". Absent `onpause`: no entry. */
+		paused?: boolean;
+		onpause?: () => void;
+		/** "Archive" (a doc, research), "Restore" (an archived doc), "Close project" (a project), "Close goal" (a goal). */
 		archiveLabel?: string;
 		onarchive?: () => void;
 		ondelete?: () => void;
 	}
 
-	let { anchor, kind, title, icon, place, edited, references, onclose, onstartwork, onnewchat, onopenbeside, onaddtocomposer, onmention, targets = [], onreference, attachTargets = [], onattach, pinned = false, onpin, oncopylink, onrename, onduplicate, ticked = false, ontick, archiveLabel = "Archive", onarchive, ondelete }: Props = $props();
+	let { anchor, kind, title, icon, place, edited, references, onclose, onstartwork, onnewchat, onopenbeside, onaddtocomposer, onmention, targets = [], onreference, attachTargets = [], onattach, pinned = false, onpin, oncopylink, onrename, onduplicate, ticked = false, ontick, paused = false, onpause, archiveLabel = "Archive", onarchive, ondelete }: Props = $props();
 
 	let panel = $state<HTMLDivElement>();
 	let sub = $state<HTMLDivElement>();
@@ -232,8 +235,9 @@
 		{#if onduplicate}{@render row("Duplicate", "file", onduplicate, undefined, "duplicate")}{/if}
 		{#if ontick}{@render row(ticked ? "Untick the whole doc" : "Tick the whole doc", "check", ontick, undefined, "tick")}{/if}
 	{/if}
-	{#if onarchive || ondelete}
+	{#if onpause || onarchive || ondelete}
 		<div role="separator" class="my-1 h-px flex-none bg-line"></div>
+		{#if onpause}{@render row(paused ? "Resume" : "Pause", paused ? "play" : "pause", onpause, undefined, "pause")}{/if}
 		{#if onarchive}{@render row(archiveLabel, "archive", onarchive, undefined, "archive")}{/if}
 		{#if ondelete}{@render row("Delete…", "trash", ondelete, undefined, "delete", "danger")}{/if}
 	{/if}
