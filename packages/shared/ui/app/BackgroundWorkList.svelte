@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { failureLine, hasCounts, lastOutputText, stalledText, testRunCount, testRunFinished, testRunPercent, testRunResult, testRunStateWord, testRunTook, testRunTotal, type TestRunLike } from "../../src/tests/progress-text.ts";
+	import { failureLine, hasCounts, lastOutputText, stalledText, testRunBaseText, testRunCount, testRunFinished, testRunPercent, testRunResult, testRunStateWord, testRunTook, testRunTotal, type TestRunLike } from "../../src/tests/progress-text.ts";
 	import type { StatusTone } from "../Status.svelte";
 
 	export type BackgroundState = "running" | "exited" | "stopped";
@@ -113,6 +113,8 @@
 			{@const total = test ? testRunTotal(test) : null}
 			{@const stalled = test ? stalledText(test, now) : null}
 			{@const listed = !!opened[row.id]}
+			{@const onBase = test?.state === "failed" ? testRunBaseText(test) : null}
+			{@const alsoOnBase = new Set(test?.base?.state === "checked" ? test.base.alsoOnBase.map(failureLine) : [])}
 			<li class="flex min-w-0 items-start gap-1.5 rounded-control pr-1 transition-colors duration-150 hover:bg-surface-hover" data-background-process={row.id} data-background-state={row.state} data-test-run={test?.state} data-test-source={test?.source}>
 				<span class="flex min-w-0 flex-1 items-start gap-2 px-1.5 py-1.5">
 					<span class="flex h-6 flex-none items-center">
@@ -157,6 +159,10 @@
 									<span class="text-small text-fg-muted" data-test-last-line>No output yet</span>
 								{/if}
 							{/if}
+							{#if onBase}
+								<!-- The same command on the base branch (`yard tests base`): which failures were there before this change. -->
+								<span class={["min-w-0 break-words text-small", test.base?.state === "checked" && test.base.new.length > 0 ? "text-danger-text" : "text-fg-muted"]} data-test-base={test.base?.state ?? "unchecked"}>{onBase}</span>
+							{/if}
 							{#if test.failed > 0 && test.failures.length > 0}
 								<button
 									type="button"
@@ -171,7 +177,9 @@
 								{#if listed}
 									<ul class="m-0 flex list-none flex-col gap-1 p-0 pb-1" id="failures-{row.id}" data-test-failures>
 										{#each test.failures as failure, i (i)}
-											<li class="min-w-0 break-words font-mono text-small text-fg" data-test-failure>{failureLine(failure)}</li>
+											<li class="min-w-0 break-words font-mono text-small text-fg" data-test-failure data-test-also-on-base={alsoOnBase.has(failureLine(failure)) || undefined}>
+												{failureLine(failure)}{#if alsoOnBase.has(failureLine(failure))}<span class="font-sans text-fg-muted">{` · also on ${test.base?.branch}`}</span>{/if}
+											</li>
 										{/each}
 										{#if test.failed > test.failures.length}
 											<li class="text-small text-fg-muted">and {test.failed - test.failures.length} more</li>

@@ -172,8 +172,19 @@
 		testEnded("test:4", "timed_out", { passed: 97 }),
 		testEnded("test:5", "oom", { passed: 61, exitCode: 137 }),
 	];
+	// Failed runs checked on the base branch (`yard tests base`): all there before, one new, still checking, no result, not checked.
+	const runnerFailures = [{ file: "src/box/docker.test.ts", name: "docker > copies the tools" }, { file: "src/merge-queue.test.ts", name: "merge queue > rebases the second" }];
+	const onMain = (state: "checking" | "checked" | "no_result", alsoOnBase = runnerFailures, fresh: typeof runnerFailures = [], why: string | null = null) => ({ branch: "main", sha: "a1b2c3d4e5f6", state, alsoOnBase, new: fresh, why });
+	const runnerRun = { command: "bun test", label: "bun test", passed: 401, failed: 2, exitCode: 1, failures: runnerFailures };
+	const testBaseRows: BackgroundRow[] = [
+		{ ...testEnded("base:1", "failed", { ...runnerRun, base: onMain("checked") }), command: "bun test" },
+		{ ...testEnded("base:2", "failed", { ...runnerRun, base: onMain("checked", runnerFailures.slice(1), runnerFailures.slice(0, 1)) }), command: "bun test" },
+		{ ...testEnded("base:3", "failed", { command: "bun test ./e2e/home.test.ts", label: "bun test", passed: 0, failed: 1, exitCode: 1, failures: [{ file: "e2e/home.test.ts", name: "home > shows the projects" }], base: onMain("checking", []) }), command: "bun test ./e2e/home.test.ts" },
+		{ ...testEnded("base:4", "failed", { command: "bun test ./e2e/merge-queue.test.ts", label: "bun test", passed: 3, failed: 1, exitCode: 1, failures: [{ file: "e2e/merge-queue.test.ts", name: "merge queue > pushes" }], base: onMain("no_result", [], [], "setup: setup exited with code 1") }), command: "bun test ./e2e/merge-queue.test.ts" },
+		{ ...testEnded("base:5", "failed", { passed: 115, failed: 1, exitCode: 1, failures: [{ file: "e2e/cart.spec.ts", name: "cart > empties the cart after an order" }] }) },
+	];
 	const rowsFor = $derived(
-		{ running: processes.slice(0, 2), ended: processes.slice(2), "test runs": testRows, "test results": testEndedRows }[p.variant ?? "running"] ?? processes.slice(0, 2),
+		{ running: processes.slice(0, 2), ended: processes.slice(2), "test runs": testRows, "test results": testEndedRows, "on the base branch": testBaseRows }[p.variant ?? "running"] ?? processes.slice(0, 2),
 	);
 
 	// Composer suggest.
@@ -298,7 +309,7 @@
 			onstop={p.stoppable === false ? undefined : () => {}}
 			onopen={() => {}}
 			listening={p.withPort && p.variant === "running" ? [{ port: 4173, command: "python3 -m http.server 4173" }] : []}
-			open={p.variant === "test runs" ? ["evc_2:510"] : []}
+			open={p.variant === "test runs" ? ["evc_2:510"] : p.variant === "on the base branch" ? ["base:2"] : []}
 		/>
 	</div>
 {:else if p.kind === "FilePeek"}

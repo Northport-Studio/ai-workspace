@@ -8225,6 +8225,11 @@
 						],
 						"maxLength": 100
 					},
+					"dir": {
+						"type": "string",
+						"maxLength": 400,
+						"pattern": "^(?!\\/)(?!.*(^|\\/)\\.\\.?(\\/|$))[^\\0\\\\]+$"
+					},
 					"origin": {
 						"type": "string",
 						"enum": [
@@ -8355,6 +8360,9 @@
 							"integer",
 							"null"
 						]
+					},
+					"base": {
+						"$ref": "#/components/schemas/TestRunBase"
 					}
 				},
 				"required": [
@@ -8408,6 +8416,60 @@
 					"stopped",
 					"timed_out",
 					"oom"
+				]
+			},
+			"TestRunBase": {
+				"type": "object",
+				"properties": {
+					"branch": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"sha": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"state": {
+						"type": "string",
+						"enum": [
+							"checking",
+							"checked",
+							"no_result"
+						]
+					},
+					"alsoOnBase": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/TestRunFailure"
+						},
+						"maxItems": 50
+					},
+					"new": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/TestRunFailure"
+						},
+						"maxItems": 50
+					},
+					"why": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 400
+					},
+					"checkedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"branch",
+					"sha",
+					"state",
+					"alsoOnBase",
+					"new",
+					"why",
+					"checkedAt"
 				]
 			},
 			"ProjectProgress": {

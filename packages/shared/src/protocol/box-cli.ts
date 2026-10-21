@@ -222,6 +222,8 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * `refresh`; reading needs edit access. A slow read answers `pending` with a `job` to ask again with.
 	 */
 	z.object({ op: z.literal("insights.tables"), source: z.string().max(100).optional(), refresh: z.boolean().optional(), job: z.string().uuid().optional() }),
+	/** An agent's failing `yard run` run again on the base branch (`TestBaselines.checkOnBase`). */
+	z.object({ op: z.literal("tests.base"), project: Slug.optional(), repo: RepoSlug, command: z.string().min(1).max(2000).optional(), setup: z.string().min(1).max(2000).optional(), job: z.string().uuid().optional() }),
 	z.object({ op: z.literal("tests.compare"), project: Slug.optional(), repo: RepoSlug, cached: z.boolean().optional(), criterion: z.string().min(1).max(1000).optional(), job: z.string().uuid().optional() }),
 	// A goal's agent (`yard goal …`): the goal is the one whose chat the turn runs in, or the one `goal` names (its slug).
 	z.object({ op: z.literal("goal.show"), goal: Slug.optional() }),

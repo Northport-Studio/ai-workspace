@@ -149,7 +149,8 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 - Baselines run in the workspace's own box, which shares its memory limit with everything else there; a box of their own, with more memory, would keep a large suite from being killed (and from slowing the workspace's terminals).
 - Flaky tests: a test that fails on one run and not the next shows as new or fixed. Retrying failures to tell flaky from broken.
 - More output formats (JUnit XML, vitest, jest), and suggesting a test config from `package.json`.
-- A baseline for a project's base when it is not the workspace's branch: `compare` uses the workspace's branch.
+- A baseline for a project's base when it is not the workspace's branch: `compare` and `yard tests base` use the workspace's branch.
+- `yard tests base`: no button for it in the web app yet (only the `yard` command), and its result is not written into the project's report or pull request by Yard: the agent writes it there. A check on the base shows on the repository block as "Taking test baseline", since it runs as a baseline's command does.
 - Setting up a repository's tests in the web app (today: `yard tests config set` and the API).
 
 ### Test progress, the rest

@@ -1,4 +1,4 @@
-import type { TestRun, TestRunState } from "@yard/shared/contract";
+import { type TestRun, TestRunDir, type TestRunState } from "@yard/shared/contract";
 import { OOM_EXIT, OutputProgressReader, ProgressFileReader, testRunLabel } from "@yard/shared/tests";
 import type { BoxSpec } from "../box/driver.ts";
 import { safeList, safeRead, safeReadFrom, safeRemove, safeRemoveDir } from "../fs/safe.ts";
@@ -48,7 +48,7 @@ export class RunProgress {
 	readonly #fileText = new TextDecoder();
 	#lastReportAt: string | null;
 
-	constructor(private readonly base: Pick<TestRun, "id" | "command" | "label" | "repo" | "origin" | "processId" | "startedAt">) {
+	constructor(private readonly base: Pick<TestRun, "id" | "command" | "label" | "repo" | "dir" | "origin" | "processId" | "startedAt">) {
 		this.#lastReportAt = base.startedAt;
 	}
 
@@ -202,6 +202,8 @@ export class TestRunTracker {
 		}
 		box.unreadable.delete(name);
 		const repo = text(meta.repo, 100);
+		// `yard run` in `apps/runner` of the checkout: where the same command runs again on the base (`yard tests base`).
+		const inRepo = TestRunDir.safeParse(typeof meta.dir === "string" ? meta.dir.replace(/\/+$/, "") : null);
 		const turn = text(meta.turn, 100);
 		const pid = typeof meta.pid === "number" && Number.isInteger(meta.pid) ? meta.pid : null;
 		const followed: Followed = {
@@ -210,6 +212,7 @@ export class TestRunTracker {
 				command,
 				label: testRunLabel(command),
 				repo: repo && /^[A-Za-z0-9._-]+$/.test(repo) && repo !== "." && repo !== ".." ? repo : null,
+				...(inRepo.success && repo ? { dir: inRepo.data } : {}),
 				origin: "agent",
 				processId: turn && pid ? `${turn}:${pid}`.slice(0, 200) : null,
 				startedAt: new Date(Date.parse(startedAt)).toISOString(),

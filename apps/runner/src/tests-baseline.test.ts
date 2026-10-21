@@ -61,7 +61,12 @@ const runs: { checkout?: { sha: string; mergeBranch?: string } }[] = [];
 
 /** `yard …` in the project's box, as an agent runs it. */
 async function yard(...args: string[]): Promise<{ code: number; out: string; err: string }> {
-	const proc = Bun.spawn([BUN, YARD, ...args], { env: { ...process.env, YARD_BOX_SESSION: session, YARD_RUN_DIR: box.runDir }, stdout: "pipe", stderr: "pipe" });
+	return yardIn(undefined, ...args);
+}
+
+/** `yard …` in a directory of the box, as an agent runs it there. */
+async function yardIn(cwd: string | undefined, ...args: string[]): Promise<{ code: number; out: string; err: string }> {
+	const proc = Bun.spawn([BUN, YARD, ...args], { cwd, env: { ...process.env, YARD_BOX_SESSION: session, YARD_RUN_DIR: box.runDir }, stdout: "pipe", stderr: "pipe" });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { code, out, err };
 }
@@ -182,6 +187,36 @@ describe("test baselines", () => {
 		expect(fixed.code).toBe(0);
 		expect(fixed.out).toContain("New failures (0)");
 		expect(fixed.out).toContain("Also fail on main (2)");
+	}, 60_000);
+
+	test("a failing yard run outside the test config is run again on the base: what fails there too, and what is new", async () => {
+		// Followed as while a turn runs in the box.
+		releases.push(runner.test.runner.testRuns.hold(box));
+		const before = await yard("tests", "base", "atlas", "--setup", "true");
+		expect(before.code).not.toBe(0);
+		expect(before.err).toContain("There is no failing run in atlas of");
+		// In a subdirectory, with a command that is not in the test config: one failure the base has, one of the project's.
+		writeFileSync(join(worktree(), "tests", "notes.test.ts"), 'import { expect, test } from "bun:test";\ntest("keeps a title", () => { expect("a").toBe("b"); });\n');
+		const ran = await yardIn(join(worktree(), "tests"), "run", "--", `${BUN} test ./math.test.ts ./notes.test.ts`);
+		expect(ran.code).toBe(1);
+		await until(async () => (await container()).testRuns.some((r) => r.origin === "agent" && r.state === "failed"), 10_000, "the agent's run");
+		expect((await container()).testRuns.find((r) => r.origin === "agent")).toMatchObject({ repo: "atlas", dir: "tests", failed: 2 });
+
+		const noSetup = await yard("tests", "base", "atlas");
+		expect(noSetup.code).not.toBe(0);
+		expect(noSetup.err).toContain("Yard does not know how to install atlas's dependencies on the base");
+
+		const res = await yard("tests", "base", "atlas", "--setup", "true");
+		expect(res.code).toBe(1);
+		expect(res.out).toMatch(/atlas · ran `.+ test \.\/math\.test\.ts \.\/notes\.test\.ts` in tests on main@[0-9a-f]{7} \(here: 2 failed/);
+		expect(res.out).toContain("New failures (1):        notes.test.ts › keeps a title");
+		expect(res.out).toContain("Also fail on main (1):   math.test.ts › broken on main");
+		// Kept with the run, for the project's list and the next turn.
+		const kept = (await container()).testRuns.find((r) => r.origin === "agent");
+		expect(kept!.base).toMatchObject({ branch: "main", state: "checked", new: [{ file: "notes.test.ts", name: "keeps a title" }], alsoOnBase: [{ file: "math.test.ts", name: "broken on main" }], why: null });
+		// Run at the base commit in a scratch checkout, never in the worktree.
+		expect(runs.at(-1)!.checkout?.sha).toBe(kept!.base!.sha);
+		rmSync(join(worktree(), "tests", "notes.test.ts"));
 	}, 60_000);
 
 	test("compare --for with only the base's failures blocks the criterion, shown with its failures", async () => {

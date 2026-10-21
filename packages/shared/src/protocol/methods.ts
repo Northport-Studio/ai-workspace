@@ -8,9 +8,9 @@ import { defineMethod, RunnerCapabilities } from "./link.ts";
 import { BoxCliOp, BoxCliResult } from "./box-cli.ts";
 import { ProjectProgress } from "../contract/agent.ts";
 import { FlowRunResult, FlowStep, InsightResult, InsightSslMode, StepResult } from "../contract/monitors.ts";
-import { TEST_FORMATS } from "../tests/types.ts";
+import { RUN_FORMATS } from "../tests/types.ts";
 import { BackgroundProcess } from "../contract/agent-events.ts";
-import { TestRun } from "../contract/test-runs.ts";
+import { TestRun, TestRunDir } from "../contract/test-runs.ts";
 import { BoxPort } from "../contract/previews.ts";
 import { ReviewDigest } from "../contract/review.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
@@ -420,7 +420,20 @@ export const runnerMethods = {
 		z.object({
 			root: RootRef,
 			setup: z.string().max(2000).nullable().optional(),
-			commands: z.array(z.object({ name: z.string(), run: z.string().max(2000), format: z.enum(TEST_FORMATS), timeoutMin: z.number().int().min(1).max(120) })).min(1).max(10),
+			commands: z
+				.array(
+					z.object({
+						name: z.string(),
+						run: z.string().max(2000),
+						/** `progress` since 0.38.0. */
+						format: z.enum(RUN_FORMATS),
+						timeoutMin: z.number().int().min(1).max(120),
+						/** Where in the checkout it runs, relative to its root (0.38.0); the root without. */
+						dir: TestRunDir.optional(),
+					}),
+				)
+				.min(1)
+				.max(10),
 			checkout: z.object({ sha: z.string().regex(/^[0-9a-f]{7,64}$/), mergeBranch: z.string().optional() }).optional(),
 		}),
 		TestsRunResult,

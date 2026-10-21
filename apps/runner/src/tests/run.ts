@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { TestsRunCommand, TestsRunResult } from "@yard/shared/protocol";
-import { OOM_EXIT, parseTestOutput, type TestFormat } from "@yard/shared/tests";
+import { OOM_EXIT, type ParseResult, parseTestOutput, type RunFormat } from "@yard/shared/tests";
 import type { TestRun } from "@yard/shared/contract";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { safeList, safeReadFrom, safeRemove, safeRemoveDir } from "../fs/safe.ts";
@@ -12,8 +12,10 @@ import { RUNS_DIR, RunProgress, SUITE_PREFIX } from "./progress.ts";
 export interface TestCommandSpec {
 	name: string;
 	run: string;
-	format: TestFormat;
+	format: RunFormat;
 	timeoutMin: number;
+	/** Where in the checkout it runs, relative to its root (checked by the protocol: no `..`, not absolute). */
+	dir?: string;
 }
 
 /** What comes back of a command's output: enough to see why it failed. */
@@ -89,7 +91,7 @@ async function runShell(driver: BoxDriver, spec: BoxSpec, cwd: string, command: 
  * One command of a suite, with its progress reported while it runs: read from its output as any test run's, or from
  * the progress file it writes (`$YARD_TEST_PROGRESS`, a file under the box's run directory made for this command).
  */
-async function runReported(driver: BoxDriver, spec: BoxSpec, dir: string, c: TestCommandSpec, report: SuiteReport): Promise<{ exit: number | null; output: string }> {
+async function runReported(driver: BoxDriver, spec: BoxSpec, dir: string, c: TestCommandSpec, report: SuiteReport): Promise<{ exit: number | null; output: string; run: TestRun }> {
 	const started = new Date();
 	const name = `${SUITE_PREFIX}${started.getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 	const rel = `${RUNS_DIR}/${name}`;
@@ -119,8 +121,9 @@ async function runReported(driver: BoxDriver, spec: BoxSpec, dir: string, c: Tes
 			tell();
 		}, { YARD_TEST_PROGRESS: `${inBox}/progress.jsonl` });
 		readFile();
-		report.emit(progress.run({ exitCode: res.exit, timedOut: res.exit === null }));
-		return res;
+		const run = progress.run({ exitCode: res.exit, timedOut: res.exit === null });
+		report.emit(run);
+		return { ...res, run };
 	} catch (err) {
 		report.emit(progress.run({ exitCode: null, state: "stopped" }));
 		throw err;
@@ -130,6 +133,21 @@ async function runReported(driver: BoxDriver, spec: BoxSpec, dir: string, c: Tes
 		safeRemoveDir(spec.runDir, rel);
 	}
 }
+
+/**
+ * A command read as `progress`: the failures the readers named, as any `yard run`'s. Counts that come from nothing
+ * (output no reader knows), and more failures than are kept by name, are no result: a comparison with them would call
+ * failures new that are not.
+ */
+export function progressResult(run: TestRun): ParseResult {
+	if (run.source === "activity") return { ok: false, why: "no test tool was recognised in its output" };
+	if (run.failed > run.failures.length) return { ok: false, why: `${run.failed} failed, more than Yard names one by one (${run.failures.length})` };
+	if (run.failed === 0 && run.exitCode !== 0) return { ok: false, why: `exited with code ${run.exitCode} without a failing test` };
+	return { ok: true, failures: run.failures.map((f) => ({ kind: "test", file: f.file, name: f.name })) };
+}
+
+/** Told nowhere: a `progress` command still needs its output read as it goes. */
+const UNREPORTED: SuiteReport = { origin: "baseline", repo: "", emit: () => {} };
 
 /**
  * Runs the commands in a checkout and reads each one's output. The setup command, when there is one, goes first. With
@@ -147,9 +165,10 @@ export async function runSuite(driver: BoxDriver, spec: BoxSpec, dir: string, se
 	const results: TestsRunCommand[] = [];
 	for (const c of commands) {
 		const started = Date.now();
-		const res = report ? await runReported(driver, spec, dir, c, report) : await runShell(driver, spec, dir, c.run, c.timeoutMin * 60_000);
+		const cwd = c.dir ? join(dir, c.dir) : dir;
+		const res: { exit: number | null; output: string; run?: TestRun } = report || c.format === "progress" ? await runReported(driver, spec, cwd, c, report ?? UNREPORTED) : await runShell(driver, spec, cwd, c.run, c.timeoutMin * 60_000);
 		const oomKilled = res.exit === OOM_EXIT;
-		const parsed = parseTestOutput(c.format, res);
+		const parsed = c.format !== "progress" ? parseTestOutput(c.format, res) : res.exit === OOM_EXIT ? { ok: false as const, why: "killed: out of memory" } : res.exit === null ? { ok: false as const, why: "timed out" } : progressResult(res.run!);
 		const why = parsed.ok ? null : oomKilled ? oomWhy(spec) : res.exit === null ? `timed out after ${c.timeoutMin} min` : parsed.why;
 		results.push({ name: c.name, exit: res.exit, ok: parsed.ok, failures: parsed.ok ? parsed.failures : [], oomKilled, why, tail: tail(res.output) });
 		log.info("tests_command_done", { boxId: spec.id, name: c.name, exit: res.exit, ok: parsed.ok, failures: parsed.ok ? parsed.failures.length : null, ms: Date.now() - started });

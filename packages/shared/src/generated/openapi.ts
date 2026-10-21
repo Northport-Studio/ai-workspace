@@ -57292,6 +57292,7 @@ export interface components {
             command: string;
             label: string;
             repo: string | null;
+            dir?: string;
             /** @enum {string} */
             origin: "agent" | "compare" | "baseline";
             processId: string | null;
@@ -57317,6 +57318,7 @@ export interface components {
             state: components["schemas"]["TestRunState"];
             endedAt: string | null;
             exitCode: number | null;
+            base?: components["schemas"]["TestRunBase"];
         };
         TestRunFailure: {
             file: string;
@@ -57324,6 +57326,16 @@ export interface components {
         };
         /** @enum {string} */
         TestRunState: "running" | "passed" | "failed" | "stopped" | "timed_out" | "oom";
+        TestRunBase: {
+            branch: string;
+            sha: string;
+            /** @enum {string} */
+            state: "checking" | "checked" | "no_result";
+            alsoOnBase: components["schemas"]["TestRunFailure"][];
+            new: components["schemas"]["TestRunFailure"][];
+            why: string | null;
+            checkedAt: string;
+        };
         ProjectProgress: {
             /** @enum {string|null} */
             state: "planning" | "working" | "blocked" | "done" | null;

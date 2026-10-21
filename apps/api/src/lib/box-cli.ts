@@ -527,6 +527,13 @@ export class BoxCli {
 				const far = () => progressLines([...this.deps.testRuns.forBaseline(ws.id, request.repo), ...this.deps.testRuns.running(ws.id, row.id).filter((run) => run.origin === "compare" && run.repo === request.repo)]);
 				return baselines.start(baselines.compare(row, request.repo, { cached: request.cached, criterion: request.criterion }), ANSWER_WITHIN_MS, far);
 			}
+			case "tests.base": {
+				const baselines = this.deps.testBaselines;
+				if (request.job) return baselines.job(request.job);
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot run its tests.");
+				const row = await projectOf(request.project);
+				return baselines.start(baselines.checkOnBase(row, request.repo, { command: request.command, setup: request.setup }), ANSWER_WITHIN_MS, () => progressLines(this.deps.testRuns.forBaseline(ws.id, request.repo)));
+			}
 			case "box.memory.raise":
 			case "box.memory.lower": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot raise its memory.");

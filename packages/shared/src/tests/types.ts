@@ -8,6 +8,12 @@
 /** `junit`: a JUnit XML report on stdout, as `vitest run --reporter=junit` writes it. */
 export const TEST_FORMATS = ["bun-test", "playwright", "tsc", "junit"] as const;
 export type TestFormat = (typeof TEST_FORMATS)[number];
+/**
+ * What a command of `tests.run` may be read as: a test config's formats, or `progress`, the readers that follow any
+ * `yard run` (`./progress.ts`), so an agent's own command run again on the base is read the way its run was.
+ */
+export const RUN_FORMATS = [...TEST_FORMATS, "progress"] as const;
+export type RunFormat = (typeof RUN_FORMATS)[number];
 
 export interface Failure {
 	kind: "test" | "type";
