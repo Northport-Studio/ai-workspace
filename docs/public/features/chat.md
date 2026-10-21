@@ -1,7 +1,7 @@
 ---
 title: Chat
 slug: features/chat
-description: Talk to the workspace agent and project agents, with your own chats in tabs, context from docs and canvases, attachments, a queue and question forms.
+description: Talk to the workspace agent and project agents, each chat in the room of its place, with your own chats in tabs, context from docs and canvases, attachments, a queue and question forms.
 section: How-to
 group: Run a project
 order: 8
@@ -13,6 +13,10 @@ covers:
   - apps/web/src/lib/workspace/CanvasDock.svelte
   - apps/web/src/lib/workspace/PageWithChat.svelte
   - apps/web/src/lib/workspace/chat-pin.ts
+  - apps/web/src/lib/library/DocChats.svelte
+  - apps/web/src/routes/(app)/*/w/*/chats/**
+  - packages/shared/ui/app/ChatScopeBand.svelte
+  - packages/shared/ui/app/ChatRoomSwitch.svelte
   - packages/shared/ui/app/Composer.svelte
   - packages/shared/ui/app/composer/ComposerAttachMenu.svelte
   - packages/shared/ui/app/composer/ComposerChips.svelte
@@ -86,6 +90,33 @@ composer; the composer stays above the keyboard while you type, and the sheet
 stays open after you send so you see the reply. **Close chat** at the top
 right takes you back.
 
+## Rooms: whose chat this is {#rooms}
+
+Every chat belongs to one place: the workspace, a project, a doc, a
+prototype (or a stat), a canvas or a goal. That place is the chat's room.
+A band at the top of the chat names it: a tag with the kind (**Workspace**,
+**Project**, **Doc**, **Prototype**, **Canvas**, **Goal**), the place's
+name, and under it where the place is ("useyard.app › Work › Fix invite
+emails"). The workspace's own room is drawn in the dark stone of the frame
+and says "The workspace's own chat".
+
+While a place is open (a project's page, a canvas, a doc), a switch under
+the band offers its two rooms: **Workspace** and the place (**This
+project**, **This doc**, "Dev canvas"). Each side has its own tabs: a
+project's tabs never list the workspace's chats, and the other way round.
+A doc's chats are its own room too: the workspace's room does not list them.
+
+Selecting a block does not change the chat. A prototype's or a stat's own
+chat opens from the block (**Open its log**); its band has a back arrow
+that returns to the room it was opened from.
+
+**Workspace chat** at the top of the sidebar opens the workspace's own room
+wherever you are, and says how many messages there are new. **All chats**
+lists every chat you may read, grouped by Workspace, Projects, Docs,
+Prototypes, Canvases and Goals, each with what it is doing (**answering**,
+**working**, **needs you**, or when it was last active). Pick one to open it
+in its place.
+
 ## Pages with their own chat {#pages-with-their-own-chat}
 
 Four pages have their chat as part of the page: a spec to review, a
@@ -99,12 +130,14 @@ sheet over the page.
   the spec. Beside **Chat** there is a second tab, **Context N**, which
   lists what the spec is written from. See
   [the spec page](projects-and-specs.md#the-spec-page).
-- **A project** shows its agent under **Agent**, with the project's status
-  at the right of the chat's head ("Working"). See
+- **A project** shows its agent in the project's room, with the project's
+  status at the right of the band ("Working"). See
   [the project page](projects-and-specs.md#the-project-page).
-- **An investigation's tab** shows the investigation's one chat, headed by
-  the question and the word **Investigation**. It has no row of chat tabs.
-- **Insights** shows the workspace agent under **Ask about Insights**. Its
+- **An investigation's tab** shows the investigation's one chat, its band
+  tagged **Investigation** and named by the question. It has no row of chat
+  tabs.
+- **Insights** shows the workspace's room, "Ask about Insights" under its
+  band. Its
   send button reads **Ask**, and **Edit context** under the chips adds a
   repository or blocks to the question.
 
@@ -115,8 +148,9 @@ What the chat talks to depends on the page you are on:
 - On **Home**, a doc, a canvas, Projects, Monitors and Apps, it is the
   **workspace agent**. Use it to research the repositories, write notes
   onto a canvas, or arrange material before you start a project. The
-  context line names what it gets ("Context: pinned, and what you
-  select" on a canvas).
+  line under the composer names what it reads ("Reads pinned, and what you
+  select" on a canvas). A canvas of its own has its own room as well, which
+  reads that canvas and its blocks.
 - On a **project's page** (and on its spec), it is that **project's
   agent**. Use it to refine the spec, ask about the work, steer it or
   answer its questions.
@@ -180,7 +214,10 @@ clear or close your chats.
 
 ## Context
 
-The line above the composer shows what the agent will look at:
+Every chat has the same composer. The room's own chip comes first in the
+box and stays; the placeholder names the place ("Message the Fix invite
+emails project…"); a line under the box says what the chat reads. The chips
+after the first show what the agent will also look at:
 
 - With blocks selected on a canvas, each one is a chip. Remove a chip
   with its × to leave it out.
@@ -196,6 +233,11 @@ The line above the composer shows what the agent will look at:
   agent gets a list of everything linked to the project. (If you chose
   **Only pinned blocks** for projects, it reads "Pinned blocks and the
   spec" and the agent gets only those.)
+- Something from **outside the room** (a doc in a project's chat, a goal,
+  another project) is attached as a link: its chip is dashed, with a link
+  icon and where it came from ("Pricing notes · from Docs"). It stays where
+  it is and is not added to the place; the agent is told what it is, its
+  state and where to find it.
 - **Pinned blocks** are always part of the context, in every chat and every
   new project: those of the workspace's docs, and those of the canvas the
   message is sent from (a canvas's pins stay on that canvas). Pin a block
@@ -221,10 +263,19 @@ question can take a repository and blocks from any canvas. See
 ## Attachments
 
 Attach files with the composer's **Attach** button, by pasting, or by
-dropping them on the composer. Where there is more to attach from than your
-device, the button opens a menu: **This device**, **A workspace file** (starts
-an `@` search) and, in a doc's chats, **A screenshot** of a screen, window
-or tab you share. They upload into the workspace and the agent can open them. A file
+dropping them on the composer. The button opens the same menu in every
+chat: **This device**, **A workspace file** (starts an `@` search), **A
+screenshot** of a screen, window or tab you share (where the browser can),
+and then a search over the workspace's docs, blocks, prototypes, canvases,
+goals and projects. Its results come in two parts: what is in this place,
+and **Elsewhere in the workspace · attached as a link**.
+
+Anything dragged from the sidebar or a canvas onto any chat's composer is
+attached the same way; nothing is refused. While you drag, the box says it
+stays where it is. On a canvas, dropping blocks on a project's block (the
+spec it was made from, or its report) links them into that project, as
+dropping them on its row in the sidebar does; hold `⌥` (Alt) to attach them
+to the next message in that project's chat instead. They upload into the workspace and the agent can open them. A file
 can be at most 50 MB, or 200 MB when the organization has a storage bucket.
 In a [doc](canvas.md#docs)'s chats, what you attach also lands in the
 workspace's [Uploads](canvas.md#uploads).
@@ -232,8 +283,8 @@ Files already in the workspace or a project are attached by typing `@` and
 part of the name (see below); nothing is uploaded, the agent is told where
 they are.
 
-In a project's chat the menu also has **Blocks**, which picks blocks from a
-canvas, and **A repository**, which picks a repository. A block or repository you pick is linked to the project and
+In a project's chat **A repository** picks a repository to add to the
+project, and **Blocks into this project** picks blocks from a canvas. A block or repository you pick is linked to the project and
 shows as a chip in the composer; your next message tells the agent it was
 newly added.
 

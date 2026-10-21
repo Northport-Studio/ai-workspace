@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until, type Who } from "./harness.ts";
-import { journey, keepShot, setRole, TOP, toWorkspaceCanvas, viaPalette } from "./helpers.ts";
+import { journey, keepShot, setRole, TOP, toWorkspaceCanvas, userId, viaPalette } from "./helpers.ts";
 
 /**
  * The chat sidebar and the notifications menu, with the scripted agent
@@ -26,6 +26,15 @@ const chatState = () => e2e.api<ChatState>("alex", `/v1/workspaces/${workspaceId
 
 async function open(who: Who, init?: string): Promise<Page> {
 	const context = await e2e.context(who);
+	// The bare workspace address opens Home for a browser with no last place: this one was last on the canvas.
+	const key = `${await userId(e2e, who)}:${e2e.seeded.workspace!.id}`;
+	await context.addInitScript((key) => {
+		try {
+			localStorage.setItem("yard:last-place", JSON.stringify({ [key]: "" }));
+		} catch {
+			// No storage (a sandboxed frame): nothing to set.
+		}
+	}, key);
 	// Init scripts also run in the blank document a new tab starts with, where storage is not available.
 	if (init) await context.addInitScript(`if (location.origin === ${JSON.stringify(e2e.baseUrl)}) { ${init} }`);
 	const page = await context.newPage();
@@ -44,7 +53,7 @@ afterAll(() => e2e?.stop());
 async function send(page: Page, text: string, how: "button" | "enter" = "button") {
 	await page.fill(`${SIDEBAR} textarea`, text);
 	if (how === "enter") await page.press(`${SIDEBAR} textarea`, "Enter");
-	else await page.click(`${SIDEBAR} [aria-label='Message composer'] button:text-is('Send')`);
+	else await page.click(`${SIDEBAR} [aria-label='Message composer'] button[aria-label='Send']`);
 }
 const status = (page: Page, value: string) => page.waitForSelector(`${SIDEBAR}[data-chat-status='${value}']`, T);
 const streamed = (page: Page) => page.evaluate(() => document.querySelector("[data-chat-streaming]")?.textContent ?? "");
@@ -90,10 +99,11 @@ describe("the workspace chat", () => {
 		journey("chat-send", pages, async () => {
 			await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid] .paper-doc", T);
 			await alex.click(`${TOP}:has(.paper-doc)`);
-			const chip = alex.locator(`${SIDEBAR} [aria-label^='Remove '][aria-label$=' from context']`);
+			// The selection is a chip in the composer's box, after the room's own (which has no remove button).
+			const chip = alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip] [aria-label^='Remove ']`);
 			await chip.first().waitFor(T);
 			expect(await chip.count()).toBe(1);
-			expect(await alex.locator(`${SIDEBAR} span:has(> [aria-label$=' from context'])`).first().innerText()).toContain("Bulk select");
+			expect(await alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip]:has([aria-label^='Remove '])`).first().innerText()).toContain("Bulk select");
 
 			const first = `Part one ${words(30)}.`;
 			const second = `Part two ${words(30, "more")}.`;
@@ -124,7 +134,7 @@ describe("the workspace chat", () => {
 
 			// Removing the chip deselects on the canvas.
 			await chip.first().click();
-			await alex.waitForSelector(`${SIDEBAR} >> text=Nothing selected. Select blocks to give context.`, T);
+			await until("the selection's chip is gone", () => chip.count(), (n) => n === 0);
 			expect(await alex.locator("[data-bid] [aria-label='Block actions']").count()).toBe(0);
 		}),
 		90_000,
@@ -136,7 +146,7 @@ describe("the workspace chat", () => {
 			await send(alex, "@@say working\n@@sleep 30000");
 			await status(alex, "running");
 			await alex.waitForSelector(`${SIDEBAR} button:text-is('Stop')`, T);
-			expect(await alex.locator(`${SIDEBAR} button:text-is('Send')`).count()).toBe(0);
+			expect(await alex.locator(`${SIDEBAR} button[aria-label='Send']`).count()).toBe(0);
 			await alex.waitForSelector("[data-chat-streaming] >> text=working", T);
 			// Queue shows next to Stop only while there is something to send.
 			const queueButton = alex.locator(`${SIDEBAR} button[aria-label='Queue']`);
@@ -196,7 +206,7 @@ describe("the workspace chat", () => {
 			const stopped = alex.locator("[data-chat-stopped]").last();
 			await stopped.waitFor(T);
 			expect(await stopped.innerText()).toContain("Stopped");
-			await alex.waitForSelector(`${SIDEBAR} button:text-is('Send')`, T);
+			await alex.waitForSelector(`${SIDEBAR} button[aria-label='Send']`, T);
 			const state = await chatState();
 			expect(state.messages[state.messages.length - 1]!.cancelled).toBe(true);
 			expect(state.messages.some((m) => ["second message for the queue", "queued by the button", "and one more"].includes(m.text))).toBe(false);
@@ -565,14 +575,15 @@ describe("the workspace chat", () => {
 			expect(ids.container).not.toBe(ids.workspace);
 			const scopeIs = async (scope: "workspace" | "container") => {
 				await alex.waitForSelector(`${SIDEBAR}[data-chat-id='${ids[scope]}']`, T);
-				await until("the chat header names what it is about", async () => `${await alex.locator("[data-chat-scope]").innerText()}: ${await alex.locator("[data-chat-scope]").getAttribute("title")}`, (t) => t.includes(scope === "container" ? "Project agent: Bulk select for assets" : "Workspace agent: Asset library"));
+				await until("the chat's band names whose room it is", async () => `${await alex.locator(`${SIDEBAR} [data-chat-band]`).getAttribute("data-chat-band")}: ${await alex.locator(`${SIDEBAR} [data-chat-scope]`).innerText()}`, (t) => t === (scope === "container" ? "project: Bulk select for assets" : "workspace: Asset library"));
 			};
 			await toBoard(alex);
 			await alex.waitForURL((url) => !url.pathname.includes("/c/"), T);
 			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid] .paper-doc", T);
 			await scopeIs("workspace");
 			await alex.click(`${TOP}:has-text('Open questions')`, { position: { x: 120, y: 14 } });
-			const chips = alex.locator(`${SIDEBAR} [aria-label$=' from context']`);
+			// The selection's chip in the composer's box (an attachment is not one of these).
+			const chips = alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip] [aria-label^='Remove ']:not([aria-label='Remove notes.txt'])`);
 			await chips.first().waitFor(T);
 			await alex.fill(`${SIDEBAR} textarea`, "a draft that must survive");
 			await alex.setInputFiles(`${SIDEBAR} input[type='file']`, { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("attached by the check\n") });
@@ -601,7 +612,7 @@ describe("the workspace chat", () => {
 			await toBoard(alex);
 			await scopeIs("workspace");
 
-			await alex.click(`${SIDEBAR} button:text-is('Send')`);
+			await alex.click(`${SIDEBAR} button[aria-label='Send']`);
 			await alex.waitForSelector(`${SIDEBAR} >> text=/^Attached: .*notes\\.txt/`, T);
 			await status(alex, "idle");
 			const sent = (await chatState()).messages.filter((m) => m.role === "user").pop()!;
@@ -914,8 +925,8 @@ describe("the workspace chat", () => {
 			const container = e2e.seeded.container!;
 			await alex.goto(`${base}/c/${container.slug}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector(`${SIDEBAR}[data-chat-status='idle'] textarea:not([disabled])`, T);
-			// (On a project's page the head reads as that page names it; its title says whose agent it is.)
-			await until("the container's chat is shown", () => alex.locator("[data-chat-scope]").getAttribute("title"), (text) => !!text?.startsWith("Project agent"));
+			// (On a project's page the band is the project's room.)
+			await until("the container's chat is shown", () => alex.locator(`${SIDEBAR} [data-chat-band]`).getAttribute("data-chat-band"), (kind) => kind === "project");
 			await send(alex, "@@write test.md\n# Test\n\nMade by the agent.\n@@end\n@@append atlas/yard-notes.md A note in the worktree.\n@@say test.md now exists at the root of the task directory, laid out as the spec describes. The worktree has `atlas/yard-notes.md`, and `example.com` is not a file.");
 			const made = alex.locator("[data-chat-message='agent']").filter({ hasText: "now exists at the root of the task directory" }).last();
 			await until("the file names become links", () => links(made).allInnerTexts(), (names) => names.length === 2, 20_000);

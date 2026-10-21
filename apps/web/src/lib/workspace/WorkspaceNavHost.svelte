@@ -95,8 +95,13 @@
 	}
 
 	// ── Places ──────────────────────────────────────────────────────────
+	/** The workspace's own chats: messages there not yet read, for "Workspace chat · 2 new". */
+	const workspaceUnread = $derived(session.chats.tabs(null).roomUnread);
+
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: `${base}/home`, current: place === "home" || place === "start" },
+		{ id: "workspace-chat", label: "Workspace chat", icon: "chat", href: `${base}/home`, onselect: () => (session.openWorkspaceChat(), variant !== "beside" && ontoggle(false)), ...(workspaceUnread ? { note: { label: `${workspaceUnread} new`, tone: "neutral" as const } } : {}) },
+		{ id: "chats", label: "All chats", icon: "list", href: `${base}/chats`, current: place === "chats" },
 		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: place === "files" },
 	]);
 	const lowerAll = $derived<NavPlace[]>([

@@ -88,6 +88,20 @@ export default [
 		presets: { Default: {}, "No shortcut": { shortcut: "" } },
 	}),
 	chat({
+		component: "ChatScopeBand",
+		note: "the band at the top of every chat: whose room it is (kind, name, where it is); the workspace's in the stone of the frame; a block's chat with a back arrow",
+		argTypes: { scope: select(["workspace", "project", "doc", "prototype", "canvas", "goal"]) },
+		args: { scope: "workspace" },
+		presets: { Workspace: {}, Project: { scope: "project" }, Doc: { scope: "doc" }, "Prototype (back arrow)": { scope: "prototype" }, Canvas: { scope: "canvas" }, Goal: { scope: "goal" } },
+	}),
+	chat({
+		component: "ChatRoomSwitch",
+		note: "the two rooms of a chat panel while a place is open: the workspace's chats or the place's, each with its own tabs",
+		argTypes: { side: select(["workspace", "place"]), scope: select(["project", "doc", "canvas"]) },
+		args: { side: "place", scope: "project" },
+		presets: { "This project": {}, Workspace: { side: "workspace" }, "Dev canvas": { scope: "canvas" }, "This doc": { scope: "doc" } },
+	}),
+	chat({
 		component: "BackgroundWorkList",
 		note: "what the agent left running in the box: how long each has run, Open on a port, Stop on a running one; test runs show progress and failures",
 		argTypes: { variant: select(["running", "ended", "test runs", "test results"]), stoppable: { control: "boolean", label: "Can stop" }, withPort: { control: "boolean", label: "Unclaimed port" } },

@@ -13,7 +13,19 @@ export const CANVAS_READY = "[data-view='canvas'] [data-canvas][data-sync='synce
 export const WIDE = { width: 1920, height: 1080 };
 
 export async function openCanvas(e2e: E2E, who: Who, viewport?: { width: number; height: number }): Promise<Page> {
-	const page = await e2e.open(who, "/:org/w/:workspace", viewport);
+	// The bare workspace address opens Home for a browser with no last place: this one was last on the canvas itself.
+	// (Run after the harness's own script, which forgets the last place on every load.)
+	const key = `${await userId(e2e, who)}:${e2e.seeded.workspace!.id}`;
+	const context = await e2e.context(who, viewport);
+	await context.addInitScript((key) => {
+		try {
+			localStorage.setItem("yard:last-place", JSON.stringify({ [key]: "" }));
+		} catch {
+			// No storage (a sandboxed frame): nothing to set.
+		}
+	}, key);
+	const page = await context.newPage();
+	await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
 	try {
 		await page.waitForSelector(CANVAS_READY, { state: "attached", timeout: 20_000 });
 		// Under 900px a tab opens as a list: these journeys are about the canvas, which is one press away.

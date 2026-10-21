@@ -27945,6 +27945,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{ws}/chats/all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every chat of the workspace the caller may read, each with the place it belongs to (All chats) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            chats: components["schemas"]["ChatOverview"][];
+                        };
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{ws}/block-chats": {
         parameters: {
             query?: never;
@@ -58695,6 +58789,39 @@ export interface components {
             lastActivityAt: string;
             createdAt: string;
         };
+        ChatOverview: {
+            id: string;
+            workspaceId: string;
+            containerId: string | null;
+            owner: {
+                id: string;
+                name: string;
+            } | null;
+            forkedFrom: components["schemas"]["ChatFork"];
+            blockId: string | null;
+            sheetId: string | null;
+            blockTitle: string | null;
+            docId: string | null;
+            scope: components["schemas"]["ChatScopeKind"];
+            scopeId: string | null;
+            title: string | null;
+            /** @enum {string} */
+            status: "idle" | "running" | "awaiting_input" | "error" | "background" | "terminal";
+            messages: number;
+            lastActivityAt: string;
+            createdAt: string;
+            place: {
+                /** @enum {string} */
+                kind: "workspace" | "project" | "doc" | "prototype" | "canvas" | "investigation" | "goal";
+                id: string | null;
+                name: string | null;
+                slug: string | null;
+            };
+            last: {
+                who: string;
+                text: string;
+            } | null;
+        };
         CreateChatBody: {
             docId?: string;
             sheetId?: string;
@@ -58764,6 +58891,7 @@ export interface components {
             docId?: string;
             contextDocs?: components["schemas"]["ChatContextDoc"][];
             contextCanvases?: components["schemas"]["ChatContextCanvas"][];
+            contextLinks?: components["schemas"]["ChatContextLink"][];
             prototypePrefs?: components["schemas"]["PrototypePrefs"];
             added?: components["schemas"]["ChatAdded"];
             /** @enum {string} */
@@ -58778,6 +58906,13 @@ export interface components {
             sheetId?: string | null;
             tab?: string;
             title?: string;
+        };
+        ChatContextLink: {
+            /** @enum {string} */
+            kind: "project" | "goal" | "repo" | "doc" | "canvas" | "block" | "prototype" | "chat" | "research" | "monitor" | "file";
+            id: string;
+            label: string;
+            from?: string;
         };
         PrototypePrefs: {
             /** @enum {string} */

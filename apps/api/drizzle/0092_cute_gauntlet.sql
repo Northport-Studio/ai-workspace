@@ -1,0 +1,1 @@
+ALTER TABLE "chat_queue" ADD COLUMN "context_links" jsonb;
