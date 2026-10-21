@@ -646,6 +646,25 @@ export const ChatSummary = z
 	.meta({ id: "ChatSummary" });
 export type ChatSummary = z.infer<typeof ChatSummary>;
 
+/**
+ * One chat as "All chats" lists it: the place it belongs to (the workspace, a project, a doc, a prototype or stat, a
+ * canvas, an investigation, a goal) with that place's name where the API knows it, and the last thing said in it.
+ */
+export const ChatOverview = ChatSummary.extend({
+	place: z.object({
+		kind: z.enum(["workspace", "project", "doc", "prototype", "canvas", "investigation", "goal"]),
+		/** The project, doc, block, canvas or goal id; null for the workspace. */
+		id: z.string().nullable(),
+		/** The place's name: a project's or goal's title, a canvas's name, a block's. Null for a doc (its title lives in the doc). */
+		name: z.string().nullable(),
+		/** A project's or goal's slug, for its address. */
+		slug: z.string().nullable(),
+	}),
+	/** The last message, clipped: who said it ("Agent" for the agent) and its first line. */
+	last: z.object({ who: z.string(), text: z.string() }).nullable(),
+}).meta({ id: "ChatOverview" });
+export type ChatOverview = z.infer<typeof ChatOverview>;
+
 export const Chat = z
 	.object({
 		id: z.string(),
@@ -682,6 +701,23 @@ export type ChatContextDoc = z.infer<typeof ChatContextDoc>;
 /** A canvas (a `canvas` sheet) given as context: the whole of it, never single blocks. */
 export const ChatContextCanvas = z.object({ sheetId: z.string().max(40) }).meta({ id: "ChatContextCanvas" });
 export type ChatContextCanvas = z.infer<typeof ChatContextCanvas>;
+
+/**
+ * Something of the workspace attached to a message from outside the chat's place: a project, a goal, a repository, or
+ * a doc, canvas, block or chat that lives elsewhere. The agent is told of it as a reference (what it is, its state, its
+ * address), never as part of the place. A project, goal or repository is looked up in the chat's workspace; anything else
+ * is named by its label.
+ */
+export const ChatContextLink = z
+	.object({
+		kind: z.enum(["project", "goal", "repo", "doc", "canvas", "block", "prototype", "chat", "research", "monitor", "file"]),
+		id: z.string().min(1).max(200),
+		label: z.string().trim().max(200),
+		/** Where it was found: "Docs", "Projects". */
+		from: z.string().trim().max(40).optional(),
+	})
+	.meta({ id: "ChatContextLink" });
+export type ChatContextLink = z.infer<typeof ChatContextLink>;
 
 /** The composer's prototype mode: what is made, how many directions, how finished, and which extra states (`prototypePrefsText`). */
 export const PrototypePrefs = z
@@ -777,6 +813,8 @@ export const SendChatBody = z
 		contextDocs: z.array(ChatContextDoc).max(20).optional(),
 		/** Canvases of the workspace given as context, each whole (its notes as text, its images and files as paths). Ignored in a project; one the sender may not open gives nothing. */
 		contextCanvases: z.array(ChatContextCanvas).max(10).optional(),
+		/** Things attached from outside the chat's place, as links: told to the agent as references, in any chat. */
+		contextLinks: z.array(ChatContextLink).max(20).optional(),
 		/** The composer's prototype mode: told to the agent as one line ("For this run: …"). */
 		prototypePrefs: PrototypePrefs.optional(),
 		/**

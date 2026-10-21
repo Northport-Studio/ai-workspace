@@ -108,7 +108,8 @@ describe("the spec page", () => {
 			const tabs = chat().locator("[data-chat-pin-tabs] [data-chat-pin-tab]");
 			expect((await tabs.allInnerTexts()).map((label) => label.trim())).toEqual(["Chat", "Context 2"]);
 			expect(await chat().locator("[data-chat-pin-tab='chat']").getAttribute("aria-selected")).toBe("true");
-			expect(await chat().locator("textarea").getAttribute("placeholder")).toBe("Say what to change in the spec");
+			// The one composer names the place it writes in.
+			expect(await chat().locator("textarea").getAttribute("placeholder")).toMatch(/^Message the .+ project…$/);
 			// The Context tab: the two linked blocks with where they are from, what adds more, and the repository it will work in.
 			await specTab(alex, "context");
 			const context = chat().locator("[data-chat-pin-context] [data-project-section='context']");
@@ -246,9 +247,12 @@ describe("the project page", () => {
 			await chat().locator(`[data-sidebar='right'][data-chat-id='${project.chatId}'][data-chat-status='running']`).waitFor(T);
 			expect(await chat().getByRole("button", { name: "Minimise chat" }).count()).toBe(0);
 			expect(await chat().locator("[data-chat-pin-tabs]").count()).toBe(0);
-			expect((await chat().locator("[data-chat-scope]").innerText()).trim()).toBe("Agent");
+			// The band names the project's room; the switch offers the workspace's.
+			expect((await chat().locator("[data-chat-kind]").innerText()).trim()).toBe("Project");
+			expect((await chat().locator("[data-chat-scope]").innerText()).trim()).toBe(project.title);
+			expect(await chat().locator("[data-chat-room='workspace']").count()).toBe(1);
 			expect((await chat().locator("[data-chat-pin-status]").innerText()).trim()).toBe("Working");
-			expect(await chat().locator("textarea").getAttribute("placeholder")).toBe("Steer the agent, or ask about the work");
+			expect(await chat().locator("textarea").getAttribute("placeholder")).toBe(`Message the ${project.title} project…`);
 			expect(await chat().getByRole("button", { name: "Stop", exact: true }).isEnabled()).toBe(true);
 			// Steer is there once there is something to steer with, and pushes it into the running turn.
 			expect(await chat().getByRole("button", { name: "Steer", exact: true }).count()).toBe(0);
@@ -348,14 +352,15 @@ describe("the project page", () => {
 		"the chat's attach menu links a block from a board to the project, shows it as a chip, and the next turn names it as newly added",
 		journey("project-chat-add-context", () => [alex], async () => {
 			await until("the turn ends", () => containerOf(project.id), (c) => c.agentState !== "running" && c.agentState !== "background", 90_000);
-			// The paperclip is the one attach menu: this device, a workspace file, a screenshot (where the browser can take one), a repository, a board's blocks; then the search.
+			// The paperclip is a menu in a project's chat: this device, a workspace file, a board's blocks, a repository.
 			await chat().locator("[data-composer-attach]").click();
 			const menu = alex.locator("[role='menu'][aria-label='Attach']");
 			await menu.waitFor(T);
-			expect((await menu.locator("[data-attach-from]").evaluateAll((els) => els.map((el) => el.getAttribute("data-attach-from")))).filter((id) => id !== "screenshot")).toEqual(["device", "workspace", "repository", "board"]);
+			// The same menu as every chat (this device, a workspace file, a screenshot where the browser can, a repository, the search), and this room's own row.
+			expect((await menu.locator("[data-attach-from]").evaluateAll((els) => els.map((el) => el.getAttribute("data-attach-from")))).filter((id) => id !== "screenshot")).toEqual(["device", "workspace", "repository", "blocks"]);
 			expect(await menu.locator("[data-attach-search]").count()).toBe(1);
 			await keepShot(alex, "project-chat-attach-menu");
-			await menu.locator("[data-attach-from='board']").click();
+			await menu.locator("[data-attach-from='blocks']").click();
 			const picker = alex.locator("[data-dialog='context-picker']");
 			await picker.waitFor(T);
 			const questions = picker.locator("[data-pick-block][aria-label^='Open questions']").first();

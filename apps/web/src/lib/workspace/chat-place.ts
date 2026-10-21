@@ -35,6 +35,7 @@ const PLACE: Record<WorkspacePlace, string> = {
 	monitors: "pinned",
 	start: "pinned",
 	home: "pinned",
+	chats: "pinned",
 	projects: "pinned",
 	docs: "pinned",
 	repos: "pinned",
@@ -43,7 +44,6 @@ const PLACE: Record<WorkspacePlace, string> = {
 	insights: "the stats on this page",
 	apps: "pinned",
 	feedback: "pinned",
-	chats: "pinned",
 	other: "pinned",
 };
 
@@ -55,12 +55,12 @@ const WHOLE: Partial<Record<WorkspacePlace, string>> = {
 	monitors: "the whole workspace",
 	start: "the whole workspace",
 	home: "the whole workspace",
+	chats: "the whole workspace",
 	projects: "the whole workspace",
 	docs: "the whole workspace",
 	prototypes: "the whole workspace",
 	canvases: "the whole workspace",
 	apps: "the whole workspace",
-	chats: "the whole workspace",
 	other: "the whole workspace",
 };
 

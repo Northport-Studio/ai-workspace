@@ -11,22 +11,31 @@
 		run: () => void;
 	}
 
-	/** A thing of the workspace the message can read: a doc, a block, a prototype, a canvas, a goal, a project. */
+	/** One thing of the workspace the menu's search finds: a doc, a block, a prototype, a canvas, a goal, a project. */
 	export interface ComposerAttachItem {
 		id: string;
 		label: string;
 		icon: IconName;
-		/** Its tag at the right: "Prototype", "Dev canvas", "In this doc". */
-		kind: string;
-		/** It is part of the chat's own place; otherwise it is attached as a link and stays where it is. */
-		here: boolean;
+		/** Its kind, as the badge at the right says it: "Prototype", "Dev canvas". */
+		badge: string;
+		/** It is part of the chat's place: attached as itself. Otherwise it is attached as a link. */
+		inPlace: boolean;
+	}
+
+	/** The search of the menu: the workspace's things, split into the place's and the rest. */
+	export interface ComposerAttachFind {
+		/** The place, as its section says it: "In this project". */
+		place: string;
+		items: ComposerAttachItem[];
+		onpick: (id: string) => void;
 	}
 </script>
 
 <script lang="ts">
 	/*
-	 * The paperclip's menu, the same in every chat: this device, a screenshot, a repository, then a search over what the
-	 * workspace has, split into what is in this place and what lives elsewhere (attached as a link, it stays there).
+	 * The paperclip's menu: every place a composer attaches from, the same in every chat. With `find`, a search over the
+	 * workspace's docs, blocks, prototypes, canvases and goals follows, split into what is in the chat's place and what is
+	 * elsewhere (attached as a link: it stays where it is).
 	 */
 	import Icon from "../../Icon.svelte";
 	import Menu from "../../controls/Menu.svelte";
@@ -35,61 +44,56 @@
 	interface Props {
 		anchor: HTMLElement | null;
 		sources: ComposerAttachSource[];
-		/** The searchable things. Left out, the menu is only its sources. */
-		items?: ComposerAttachItem[];
-		/** The heading of the things in the place: "In this doc", "In this project". */
-		hereLabel?: string;
-		onitem?: (id: string) => void;
+		find?: ComposerAttachFind | null;
 		onclose: () => void;
 	}
 
-	let { anchor, sources, items = [], hereLabel = "In this place", onitem, onclose }: Props = $props();
+	let { anchor, sources, find = null, onclose }: Props = $props();
 
 	let query = $state("");
-	const LIMIT = 6;
-	const found = $derived.by(() => {
+	/** Rows per section while nothing is typed; a search lists more. */
+	const SHOWN = 6;
+	const matching = $derived.by(() => {
 		const q = query.trim().toLowerCase();
-		return q ? items.filter((item) => item.label.toLowerCase().includes(q) || item.kind.toLowerCase().includes(q)) : items;
+		const items = find?.items ?? [];
+		return q ? items.filter((item) => item.label.toLowerCase().includes(q) || item.badge.toLowerCase().includes(q)) : items;
 	});
-	const here = $derived(found.filter((item) => item.here).slice(0, LIMIT));
-	const elsewhere = $derived(found.filter((item) => !item.here).slice(0, LIMIT));
-	const searchable = $derived(items.length > 0 && !!onitem);
+	const here = $derived(matching.filter((item) => item.inPlace).slice(0, query ? 20 : SHOWN));
+	const elsewhere = $derived(matching.filter((item) => !item.inPlace).slice(0, query ? 20 : SHOWN));
 </script>
 
 {#snippet row(item: ComposerAttachItem)}
-	<MenuItem onselect={() => (onclose(), onitem?.(item.id))}>
+	<MenuItem onselect={() => (onclose(), find?.onpick(item.id))}>
 		{#snippet leading()}<Icon name={item.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
-		<span class="flex min-w-0 flex-1 items-center gap-2" data-attach-item={item.id} data-attach-here={item.here ? "" : undefined}>
+		<span class="flex min-w-0 flex-1 items-center gap-2" data-attach-item={item.id} data-attach-in-place={item.inPlace ? "" : undefined}>
 			<span class="min-w-0 flex-1 truncate">{item.label}</span>
-			<span class={["flex-none rounded-control px-1.5 text-small", item.here ? "bg-ok-bg text-ok-text" : "bg-info-bg text-info-text"]}>{item.kind}</span>
+			<span class={["flex-none rounded-control px-1.5 text-small", item.inPlace ? "bg-ok-bg text-ok-text" : "bg-info-bg text-info-text"]}>{item.badge}</span>
 		</span>
 	</MenuItem>
 {/snippet}
 
-<Menu {anchor} placement="top-start" width={searchable ? 360 : 248} label="Attach" {onclose}>
+<Menu {anchor} placement="top-start" width={find ? 372 : 248} label="Attach" {onclose}>
 	{#each sources as source (source.id)}
 		<MenuItem onselect={() => (onclose(), source.run())}>
 			{#snippet leading()}<Icon name={source.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
 			<span class="flex min-w-0 flex-1 items-center gap-2" data-attach-from={source.id}><span class="min-w-0 flex-1 truncate">{source.label}</span>{#if source.hint}<span class="flex-none text-fg-muted">{source.hint}</span>{/if}</span>
 		</MenuItem>
 	{/each}
-	{#if searchable}
-		<div class="mx-1 my-1 border-t border-line"></div>
-		<label class="mx-1 flex h-9 flex-none items-center gap-2 rounded-control border border-line-strong bg-bg px-2.5">
+	{#if find}
+		<div class="my-1 h-px bg-line" role="separator"></div>
+		<label class="mx-1 mb-1 mt-0.5 flex h-[34px] items-center gap-2 rounded-control border border-line-strong bg-bg px-2">
 			<Icon name="search" size={14} class="flex-none text-fg-muted" />
-			<input class="min-w-0 flex-1 border-none bg-transparent text-small text-fg outline-none" placeholder="Find a doc, block, prototype, canvas, goal…" aria-label="Find something to attach" bind:value={query} data-attach-search />
+			<input class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none placeholder:text-fg-muted" placeholder="Find a doc, block, prototype, canvas, goal…" aria-label="Find something to attach" bind:value={query} data-attach-search />
 		</label>
-		<div class="max-h-[320px] overflow-y-auto">
-			{#if here.length}
-				<p class="m-0 px-2 pb-1 pt-2.5 text-small font-semibold text-fg-muted" data-attach-section="here">{hereLabel}</p>
-				{#each here as item (item.id)}{@render row(item)}{/each}
-			{/if}
-			{#if elsewhere.length}
-				<p class="m-0 px-2 pb-1 pt-2.5 text-small font-semibold text-fg-muted" data-attach-section="elsewhere">Elsewhere in the workspace · attached as a link</p>
-				{#each elsewhere as item (item.id)}{@render row(item)}{/each}
-			{/if}
-			{#if !here.length && !elsewhere.length}<p class="m-0 px-2 py-2 text-small text-fg-muted">Nothing matches.</p>{/if}
-		</div>
+		{#if here.length}
+			<p class="m-0 px-2 pb-0.5 pt-2 text-small font-bold text-fg-muted" data-attach-section="here">{find.place}</p>
+			{#each here as item (item.id)}{@render row(item)}{/each}
+		{/if}
+		{#if elsewhere.length}
+			<p class="m-0 px-2 pb-0.5 pt-2 text-small font-bold text-fg-muted" data-attach-section="elsewhere">Elsewhere in the workspace · attached as a link</p>
+			{#each elsewhere as item (item.id)}{@render row(item)}{/each}
+		{/if}
+		{#if !here.length && !elsewhere.length}<p class="m-0 px-2 py-2 text-small text-fg-muted">{query ? "Nothing matches." : "Nothing else in the workspace yet."}</p>{/if}
 	{:else}
 		<p class="m-0 px-3 pb-1 pt-1.5 text-small text-fg-muted">Up to 50 MB each. Paste or drop files on the box too.</p>
 	{/if}

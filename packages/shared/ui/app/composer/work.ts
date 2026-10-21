@@ -77,7 +77,7 @@ export const PREF_ALSO = [
 
 /** Something work starts from, as a chip of the work composer and as a drag item (`itemOfWorkRef`). */
 export interface WorkRef {
-	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "monitor" | "file" | "repo" | "chat";
+	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "monitor" | "file" | "repo" | "chat" | "goal";
 	id: string;
 	label: string;
 	/** The document a block or prototype is in; null for the workspace's own. */
@@ -103,7 +103,7 @@ export interface WorkRepoRef {
 export const refKey = (ref: Pick<WorkRef, "kind" | "id"> & { ref?: WorkRepoRef }): string => `${ref.kind}:${ref.id}${ref.ref ? `@${ref.ref.type}:${ref.ref.number ?? ref.ref.name}` : ""}`;
 
 const REPO_ITEMS: Record<string, WorkRepoRef["type"]> = { "repo-branch": "branch", "repo-pr": "pr", "repo-commit": "commit" };
-const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "monitor", "file", "repo", "chat"]);
+const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "monitor", "file", "repo", "chat", "goal"]);
 
 /** A `WorkRef` as the one drag item (`setItemDrag(data, itemOfWorkRef(ref))`). */
 export const itemOfWorkRef = (ref: WorkRef): DragItem => ({

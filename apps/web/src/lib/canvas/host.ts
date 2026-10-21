@@ -1,4 +1,5 @@
 import type { Block, CanvasSnapshot } from "@yard/shared/canvas";
+import type { WorkRef } from "@yard/shared/ui";
 import type { HubSocket } from "@yard/shared/realtime";
 import type { CanvasState } from "./canvas.svelte.ts";
 import type { ProjectIntent, ProjectSource } from "./repo-refs.ts";
@@ -219,6 +220,8 @@ export interface CanvasHost {
 	 * them copied into the project and the link recorded (`POST /v1/containers/{id}/links`); it rejects with a readable message.
 	 */
 	linkToContainer?(containerId: string, blockIds: string[]): Promise<void>;
+	/** Blocks let go with ⌥ on a block that stands for a project: attached to that project's chat for its next message, not linked. */
+	attachToProjectChat?(containerId: string, refs: WorkRef[]): void;
 	/**
 	 * "Unlink from <name>" on a workspace block: the project lets go of its copy (`DELETE /v1/containers/{id}/links/{block}`),
 	 * the block stays on the workspace canvas. Rejects with a readable message.

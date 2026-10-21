@@ -7,15 +7,19 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
-	import { ChatScopeBand, ChatTabs, ChatTerminalBanner, Composer, FiledCard, FilingRulesDialog, Icon, IconButton, Spinner, type ChatTab, type ComposerAttachSource } from "@yard/shared/ui";
+	import { ChatRoomSwitch, ChatScopeBand, ChatTabs, ChatTerminalBanner, FiledCard, FilingRulesDialog, Icon, IconButton, Spinner, type ChatTab, type ComposerChip } from "@yard/shared/ui";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
 	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
 	import NextStepCards from "#lib/chat/NextStepCards.svelte";
-	import { dragKinds, refsOfDrop, type WorkRef } from "@yard/shared/ui";
+	import type { WorkRef } from "@yard/shared/ui";
 	import { dropIntoChat, refusedText } from "#lib/chat/drop-context.ts";
-	import { attachEntries, hereHeading, type AttachPlace } from "#lib/chat/attach-items.ts";
+	import { attachables } from "#lib/chat/attachables.ts";
+	import { DROPPED_ICONS, roomOf } from "#lib/chat/chat-room.ts";
+	import PlaceComposer from "#lib/chat/PlaceComposer.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
+	import { findOrgState } from "#lib/state/orgs.svelte.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
 	import type { ChatController } from "#lib/chat/chat.svelte.ts";
 	import { appendDictated } from "#lib/chat/dictation.svelte.ts";
@@ -85,7 +89,28 @@
 		});
 	});
 
-	const controller = $derived.by((): { chat: ChatController; container: string | null } | null => {
+	// ── The room: this doc's chats, or the workspace's own (the room switch) ─────────
+	/** Which side of the room switch shows: the doc's chats, or the workspace's. Only a doc has the switch. */
+	const side = $derived(session.docChatSide);
+	const org = findOrgState();
+	const room = $derived(roomOf({ workspace: { name: session.workspace?.name ?? "Workspace", org: org?.org?.name ?? null }, doc: library.current && library.docId ? { id: library.docId, title: docTitle } : null, side }));
+	/** The workspace's own chats are shown in this column. */
+	const wsSide = $derived(!!library.current && side === "workspace");
+	const wsTabs = $derived(session.chats.tabs(null));
+	$effect(() => {
+		const current = wsTabs;
+		if (wsSide && !current.loaded) untrack(() => void current.load());
+	});
+	const wsChatId = $derived(wsSide ? wsTabs.roomSelected : null);
+	const wsTabList = $derived<ChatTab[]>(
+		wsTabs.room.map((entry) => {
+			const mine = entry.owner?.id === me;
+			return { id: entry.id, label: mine ? (entry.title ?? "New chat") : (entry.owner?.name ?? "Someone"), title: entry.title, owner: mine ? session.user.name : (entry.owner?.name ?? "Someone"), ownerId: entry.owner?.id ?? entry.id, mine, running: entry.status === "running", closable: false, when: relativeTime(entry.lastActivityAt) };
+		}),
+	);
+
+	/** The chat of the doc's side's tab shown. */
+	const placeController = $derived.by((): { chat: ChatController; container: string | null } | null => {
 		if (!tab) return null;
 		if (tab.kind === "chat") return { chat: session.chats.controller(tab.id, null), container: null };
 		if (tab.kind === "block") {
@@ -98,6 +123,8 @@
 		}
 		return null;
 	});
+	/** The chat shown: the doc's side's, or the workspace's own on its side of the switch. */
+	const controller = $derived(wsSide ? (wsChatId ? { chat: session.chats.controller(wsChatId, null), container: null } : null) : placeController);
 	/** Pictures a chat's tool calls read load from its own directory: the project's, or the workspace home. Agents give them absolute paths in the box. */
 	const srcOf = $derived.by(() => {
 		const container = controller?.container ? (session.containers.find((c) => c.id === controller.container)?.slug ?? null) : null;
@@ -142,14 +169,12 @@
 		if (found) chats.show(found);
 	}
 
-	const onDoc = $derived(chats.chatsOn(library.docId));
-	const others = $derived(tab?.kind === "chat" ? onDoc.filter((c) => c.id !== tab.id).length : onDoc.length);
 
 	// ── The reply composer: the agent and model, files, dictation, /commands ─────────
 	const agent = $derived(chats.agent);
 	let pickerAnchor = $state<HTMLElement | null>(null);
 	/** Waiting for a block's or a project's chat to be found: nothing can be written yet. */
-	const waiting = $derived(!!tab && tab.kind !== "chat" && !controller);
+	const waiting = $derived(wsSide ? !controller : !!tab && tab.kind !== "chat" && !controller);
 	/** The chat the reply box writes in: none yet for a new chat. */
 	const replyChat = $derived(controller?.chat);
 	const draft = $derived(controller ? controller.chat.draft : chats.draft);
@@ -158,7 +183,7 @@
 		else chats.draft = value;
 	}
 	/** Where the message is written: a chat with no doc yet is kept with it. */
-	const where = $derived({ ...(library.docId ? { docId: library.docId } : {}) });
+	const where = $derived({ ...(library.docId && !wsSide ? { docId: library.docId } : {}) });
 
 	/** The chat a reply goes to: the one shown, or for a new chat one made now, with what was written moved into it. */
 	async function ensureChat(): Promise<ChatController | null> {
@@ -185,53 +210,32 @@
 		if (library.readOnly || waiting || refs.length === 0) return;
 		const chat = await ensureChat();
 		if (!chat) return;
-		const refused = dropIntoChat(chat, refs.map((ref) => ((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)), (repoId) => sourcesOf(session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
+		const refused = dropIntoChat(chat, refs.map((ref) => ((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)), room, {}, (repoId) => sourcesOf(session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
 		if (refused.length) session.toast(refusedText(refused));
 	}
 
-	// Blocks dragged from the canvas (pointer drags, not browser ones) are told to it by the canvas (`data-chat-drop`).
-	let blocksOver = $state(false);
-	$effect(() => {
-		const zone = composerEl;
-		if (!zone) return;
-		const over = (event: Event) => (blocksOver = (event as CustomEvent<boolean>).detail);
-		const drop = (event: Event) => void dropRefs((event as CustomEvent<WorkRef[]>).detail);
-		zone.addEventListener("workrefover", over);
-		zone.addEventListener("workrefdrop", drop);
-		return () => {
-			zone.removeEventListener("workrefover", over);
-			zone.removeEventListener("workrefdrop", drop);
-		};
-	});
-	// What the reply reads besides the doc: a canvas or its blocks are not in the doc, so they are read from where they are.
-	const droppedChips = $derived([
-		...(replyChat?.monitors ?? []).map((chip) => ({ id: chip.id, label: chip.label, icon: "activity" as const })),
-		...(replyChat?.context ?? []).map((chip) => ({ id: chip.id, label: chip.label, icon: "square-dashed" as const, from: "Canvases" })),
-		...(replyChat?.dropped ?? []).map((item) => ({ id: item.id, label: item.label, icon: item.kind === "doc" ? ("file-text" as const) : ("board" as const), from: item.kind === "doc" ? (item.id === library.docId ? undefined : "Docs") : "Canvases" })),
+	/** The chips of the next message besides the room's own; what came from elsewhere is drawn as a link. */
+	const composerChips = $derived<ComposerChip[]>([
+		...(replyChat?.monitors ?? []).map((m) => ({ id: m.id, label: m.label, icon: "activity" as const })),
+		...(replyChat?.context ?? []).map((b) => ({ id: b.id, label: b.label, icon: "square-dashed" as const, ...(b.from ? { linked: { from: b.from } } : {}) })),
+		...(replyChat?.dropped ?? []).map((d) => ({ id: d.id, label: d.label, icon: DROPPED_ICONS[d.kind], ...(d.from ? { linked: { from: d.from } } : {}) })),
 	]);
-	/** The doc itself, always read: the first chip, which cannot be taken out. */
-	const placeChip = $derived({ id: "doc", label: docTitle, icon: "file-text" as const, accent: true, fixed: true });
-
-	// The paperclip's search, the same as in every chat: what is in this doc first, the rest of the workspace as links.
-	const attachPlace = $derived<AttachPlace>(library.docId ? { kind: "doc", docId: library.docId } : { kind: "workspace" });
-	const attachList = $derived(
-		attachEntries(attachPlace, {
-			docs: (session.sheets?.library.docs ?? []).filter((doc) => !doc.archived),
-			prototypes: (session.sheets?.library.prototypes ?? []).filter((row) => !row.archived),
+	/** The workspace's things the attach menu's search offers, this doc's first. */
+	const attachItems = $derived(
+		attachables(room, {
+			docs: library.docs,
+			blocks: null,
 			canvases: (session.sheets?.canvases ?? []).flatMap((sheet) => (sheet.id ? [{ id: sheet.id, name: sheet.name }] : [])),
-			blocks: session.pinnedIndex.contextual.map((entry) => ({ id: entry.block.id, title: entry.title, sheetId: entry.sheet.id, type: entry.block.type, tab: entry.tab })),
+			goals: session.goals?.items ?? [],
+			projects: session.containers.filter((c) => !c.closedAt).map((c) => ({ id: c.id, title: c.title, links: c.links, repoIds: c.repos.map((repo) => repo.repoId) })),
 		}),
 	);
-	function attachItem(key: string) {
-		const entry = attachList.find((candidate) => candidate.item.id === key);
-		if (entry) void dropRefs([entry.ref]);
-	}
 
 	async function attach(files: File[]) {
 		(await ensureChat())?.attach(files);
 	}
 
-	const project = $derived(tab?.kind === "project" ? chats.projectOf(tab.id) : null);
+	const project = $derived(!wsSide && tab?.kind === "project" ? chats.projectOf(tab.id) : null);
 
 	// ── The agent as its own CLI in a terminal session ("Open in terminal"), as in the workspace chat ──
 	/** The chat shown is the person's own (a doc's or a project's, not a block's): its agent's terminal is offered. */
@@ -263,9 +267,10 @@
 		if (shot) await attach([shot]);
 		else session.toast("No screenshot: the screen was not shared.", "error");
 	}
-	const attachFrom = $derived<ComposerAttachSource[]>(canCaptureScreen() ? [{ id: "screenshot", label: "A screenshot", icon: "monitor", run: () => void screenshot() }] : []);
 
 	let composerEl = $state<HTMLElement>();
+	/** The height of the band, the room switch and the tabs, for where the history opens. */
+	let headHeight = $state(56);
 	const composerButton = (name: string) => composerEl?.querySelector<HTMLElement>(`[data-composer-${name}]`) ?? null;
 	const commands = $derived.by(() => {
 		const chat = controller?.chat;
@@ -323,8 +328,22 @@
 {/if}
 
 <aside class="relative flex h-full min-h-0 w-full flex-col border-l border-line bg-surface" aria-label="Chats" data-doc-chats>
-	<!-- Whose room this is: the doc's. A project's tab here is that project's room, and says so. -->
-	<ChatScopeBand kind={project ? "project" : "doc"} title={project ? project.title : library.current ? docTitle : "Docs"} path={[session.workspace?.name ?? "", project ? "Work" : "Docs", ...(project ? [project.title] : library.current ? [docTitle] : [])]} live={!!replyChat?.running} />
+	<!-- The band, the room switch and the tabs: the history hangs just under them. -->
+	<div class="flex flex-none flex-col" bind:clientHeight={headHeight}>
+	<ChatScopeBand kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.subtitle} live={!!replyChat?.running}>
+		{#snippet actions()}
+			{#if canTerminal && replyChat}
+				<span data-chat-open-terminal><IconButton label={replyChat.inTerminal ? "Show the terminal" : replyChat.terminalPending ? "Terminal opens after this turn" : "Open in terminal"} disabled={replyChat.openingTerminal} active={replyChat.inTerminal || replyChat.terminalPending} onclick={() => void showTerminal()}><Icon name="terminal" size={18} /></IconButton></span>
+			{/if}
+			{#if onclose}<IconButton label="Close chats" onclick={onclose}><Icon name="close" size={20} /></IconButton>{/if}
+		{/snippet}
+	</ChatScopeBand>
+	{#if room.switchLabel}<ChatRoomSwitch label={room.switchLabel} kind="doc" {side} onchange={(next) => (session.docChatSide = next)} />{/if}
+	{#if wsSide}
+		<div class="flex-none" data-doc-chat-tabs="workspace">
+			<ChatTabs tabs={wsTabList} selected={wsChatId} busy={wsTabs.working} onselect={(id) => wsTabs.select(id)} onnew={session.canEdit ? () => void wsTabs.create() : undefined} {oncollapse} {collapseShortcut} refOf={(id) => ({ kind: "chat", id, label: wsTabList.find((t) => t.id === id)?.label ?? "Chat" })} />
+		</div>
+	{:else}
 	<div class="flex flex-none items-center" data-doc-chat-tabs>
 		<div class="min-w-0 flex-1">
 			<ChatTabs tabs={tabList} selected={chats.active} onselect={selectTab} onclose={(id) => (id === NEW_CHAT ? undefined : chats.close(id))} onnew={() => chats.newChat()} newAt="end" onhistory={() => (chats.historyOpen = !chats.historyOpen)} historyOpen={chats.historyOpen} historyLabel="All chats by doc" {oncollapse} {collapseShortcut} tall refOf={(id) => {
@@ -332,28 +351,23 @@
 				return t?.kind === "chat" ? { kind: "chat", id: t.id, label: label(t).text } : t?.kind === "project" ? { kind: "project", id: t.id, label: label(t).text } : null;
 			}} />
 		</div>
-		{#if canTerminal && replyChat}
-			<span class="flex h-12 flex-none items-center border-b border-line pr-1.5" data-chat-open-terminal><IconButton label={replyChat.inTerminal ? "Show the terminal" : replyChat.terminalPending ? "Terminal opens after this turn" : "Open in terminal"} size={36} disabled={replyChat.openingTerminal} active={replyChat.inTerminal || replyChat.terminalPending} onclick={() => void showTerminal()}><Icon name="terminal" size={16} /></IconButton></span>
-		{/if}
-		{#if onclose}<span class="flex h-12 flex-none items-center border-b border-line pr-1.5"><IconButton label="Close chats" size={36} onclick={onclose}><Icon name="close" size={16} /></IconButton></span>{/if}
+	</div>
+	{/if}
+
 	</div>
 
-	{#if chats.elsewhere}
+	{#if wsSide}
+		<!-- The workspace's own chats: nothing of this doc's. -->
+	{:else if chats.elsewhere}
 		<div class="flex flex-none items-center gap-2 border-b border-line bg-info-bg px-3 py-2 text-small text-info-text" data-chat-elsewhere>
 			<Icon name="file-text" size={14} class="flex-none" />
 			<span class="min-w-0 flex-1">This chat is on <strong>{chats.elsewhere.title}</strong>. You have {docTitle} open.</span>
 			<button type="button" class="inline-flex h-7 flex-none items-center gap-1 rounded-control border border-line bg-bg px-2 text-small text-fg hover:bg-surface-hover" data-open-doc-chats onclick={() => chats.showDocChats()}><Icon name="chat" size={12} />{docTitle}'s chats</button>
 		</div>
-	{:else if library.current}
-		<!-- What a chat here reads and does; the other chats on the doc are in the history. -->
-		<div class="flex flex-none items-start gap-2 border-b border-line px-3 py-2 text-small text-fg-muted" data-chat-on-doc>
-			<Icon name="file-text" size={12} class="mt-0.5 flex-none" /><span class="min-w-0 flex-1" data-chat-focus>Focused on this doc · reads the workspace, repos and files · edits the doc</span>
-			{#if others}<button type="button" class="inline-flex flex-none items-center gap-1 border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg" onclick={() => (chats.historyOpen = true)}>{others} more<Icon name="chevron-down" size={10} /></button>{/if}
-		</div>
 	{/if}
 
 	{#if chats.historyOpen}
-		<div class="absolute right-2 top-14 z-20 flex max-h-[calc(100%-72px)] w-[min(360px,calc(100%-16px))] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface shadow-overlay" data-chat-history>
+		<div class="absolute right-2 z-20 flex w-[min(360px,calc(100%-16px))] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface shadow-overlay" style="top:{headHeight + 8}px;max-height:calc(100% - {headHeight + 16}px)" data-chat-history>
 			<label class="m-2 flex h-9 flex-none items-center gap-2 rounded-control border border-line-strong bg-bg px-3">
 				<Icon name="search" size={14} class="text-fg-muted" />
 				<input class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none" placeholder="Find a chat" aria-label="Find a chat" value={chats.historyQuery} oninput={(event) => (chats.historyQuery = (event.currentTarget as HTMLInputElement).value)} onkeydown={(event) => event.key === "Escape" && (chats.historyOpen = false)} />
@@ -380,7 +394,7 @@
 	{/if}
 
 	<div class="relative flex min-h-0 flex-1 flex-col" data-side-body={tab?.kind ?? "new"}>
-		{#if !tab || chats.active === NEW_CHAT}
+		{#if !wsSide && (!tab || chats.active === NEW_CHAT)}
 			<div class="flex min-h-0 flex-1 flex-col justify-end gap-2 p-3" data-chat-empty>
 				<h3 class="m-0 text-body font-semibold">New chat on {docTitle}</h3>
 				<p class="m-0 text-small text-fg-muted">Questions you send from the composer are answered here. Reply here to keep a thread going.</p>
@@ -412,13 +426,18 @@
 		{/if}
 	</div>
 
-	<div bind:this={composerEl} class="flex flex-none flex-col gap-2 border-t border-line p-3" data-chat-reply data-chat-drop>
+	<div bind:this={composerEl} class="flex flex-none flex-col gap-2 border-t border-line p-3" data-chat-reply>
 		{#if replyChat?.inTerminal || replyChat?.terminalPending}
 			<ChatTerminalBanner onshow={replyChat.terminalId && replyChat.mine ? () => void showTerminal() : undefined} onend={replyChat.mine && !library.readOnly ? () => void replyChat.endTerminal() : undefined} ending={replyChat.endingTerminal} pending={!replyChat.inTerminal && replyChat.terminalPending} />
 		{/if}
-		<Composer
+		<PlaceComposer
+			{room}
+			chips={composerChips}
+			attach={attachItems}
+			onrefs={(refs) => void dropRefs(refs)}
+			droppable={!library.readOnly && !waiting}
 			value={draft}
-			placeholder={controller ? "Reply in this chat" : library.current ? "Ask, or tell it what to change in this doc…" : `Ask about ${docTitle}`}
+			placeholder={project ? `Message the ${project.title} project…` : undefined}
 			rows={1}
 			maxHeight={200}
 			working={!!replyChat?.working}
@@ -431,7 +450,6 @@
 			onsend={() => void sendReply()}
 			onstop={() => void replyChat?.stop()}
 			onattach={(list) => void attach(list)}
-			{attachFrom}
 			onremoveattachment={(id) => replyChat?.removeAttachment(id)}
 			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
 			onremovequeued={replyChat ? (id) => void replyChat.unqueue(id) : undefined}
@@ -444,17 +462,7 @@
 			{commands}
 			files={files?.paths ?? []}
 			onmention={(path) => void mention(path)}
-			chips={[...(library.current && !project ? [placeChip] : []), ...droppedChips]}
-			attachItems={library.readOnly || waiting ? [] : attachList.map((entry) => entry.item)}
-			attachHere={hereHeading(attachPlace)}
-			onattachitem={attachItem}
-			reads={project ? undefined : { icon: "file-text", what: library.current ? "this doc" : "this library", rest: "Drop anything here to attach it." }}
-			dropText={{ title: "Drop to attach it to this message", body: "If it is not in this doc, it stays where it is: the agent reads a link to it." }}
 			onremovechip={(id) => replyChat?.removeContext(id)}
-			accepts={(types) => dragKinds(types).items}
-			ondropdata={(data) => void dropRefs(refsOfDrop(data))}
-			dropHint={blocksOver && !library.readOnly && !waiting}
-			onaddchip={() => composerButton("mention")?.click()}
 			dictation={{ listening: chats.dictation.listening, supported: chats.dictation.supported, busy: chats.dictation.transcribing, ontoggle: dictate }}
 		/>
 	</div>

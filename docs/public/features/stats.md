@@ -5,7 +5,7 @@ description: Ask your database a question on a canvas, approve the query an agen
 section: How-to
 group: Plan in docs
 order: 22
-updated: 2026-10-19
+updated: 2026-10-20
 covers:
   - apps/web/src/lib/canvas/stat-blocks.svelte.ts
   - apps/web/src/lib/canvas/block-chats.svelte.ts
@@ -88,7 +88,7 @@ query for you to approve.
 Every stat has a chat of its own, apart from the workspace's chats. **Open
 its log** shows it in the chat panel, titled with the stat's name: the
 agent's messages, the commands it ran, and the query it handed in. The
-context line reads "Context: this stat", and what you write there goes to
+line under the composer reads "Reads this stat", and what you write there goes to
 that stat's agent. Closing the log's tab puts it away; the block keeps it,
 and it is there again after a reload.
 

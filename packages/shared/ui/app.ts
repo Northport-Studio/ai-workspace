@@ -10,12 +10,13 @@ export { default as ChatActivity, type ActivityKind, type ActivityStep } from ".
 export { default as ChatForkConfirm } from "./app/ChatForkConfirm.svelte";
 export { default as ChatOwnerNote } from "./app/ChatOwnerNote.svelte";
 export { default as ChatTerminalBanner } from "./app/ChatTerminalBanner.svelte";
-export { default as ChatScopeBand, CHAT_PLACE, type ChatPlaceKind, type ChatRoom } from "./app/ChatScopeBand.svelte";
 export { default as ChatMessage, type ChatLogTone, type ChatRole } from "./app/ChatMessage.svelte";
 export { default as ChatList } from "./app/ChatList.svelte";
 export { default as ChatRail } from "./app/ChatRail.svelte";
+export { default as ChatScopeBand, CHAT_SCOPE_ICONS, CHAT_SCOPE_TAGS, type ChatRoomKind } from "./app/ChatScopeBand.svelte";
+export { default as ChatRoomSwitch } from "./app/ChatRoomSwitch.svelte";
 export { default as ChatTabs, chatTabState, type ChatTab } from "./app/ChatTabs.svelte";
-export { default as Composer, type ComposerAttachment, type ComposerAttachItem, type ComposerAttachSource, type ComposerChip, type QueuedMessage, type WorkTargetOption } from "./app/Composer.svelte";
+export { default as Composer, type ComposerAttachment, type ComposerAttachFind, type ComposerAttachItem, type ComposerAttachSource, type ComposerChip, type QueuedMessage, type WorkTargetOption } from "./app/Composer.svelte";
 export { default as LinkedWorkBand, type LinkedWork } from "./app/LinkedWorkBand.svelte";
 export { default as StartWorkButton } from "./app/StartWorkButton.svelte";
 export { default as WorkDockHead } from "./app/WorkDockHead.svelte";

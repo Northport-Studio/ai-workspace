@@ -270,11 +270,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	}
 	/** The blocks being dragged, as the work composer's context. */
 	function draggedRefs(): WorkRef[] {
-		return [...(canvas.drag?.ids ?? [])].flatMap((id): WorkRef[] => {
-			const block = canvas.byId.get(id);
-			if (!block) return [];
-			return [{ kind: block.type === "prototype" ? "prototype" : "block", id, label: canvas.titleOf(block) || "Untitled", blockType: block.type, ...(block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {}) }];
-		});
+		return canvas.refsOf([...(canvas.drag?.ids ?? [])]);
 	}
 
 	/** The project row under the pointer, when it is outside the canvas. The pointer is captured, so the element is looked up by position. */
