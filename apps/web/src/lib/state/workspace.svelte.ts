@@ -15,6 +15,8 @@ import { ChatAttention } from "#lib/chat/attention.svelte.ts";
 import { ConflictsState } from "#lib/conflicts/conflicts.svelte.ts";
 import { BoardRepos } from "#lib/canvas/board-repos.ts";
 import { createRepoHost, type RepoHost } from "#lib/code/repos-host.ts";
+import { sourcesOf } from "#lib/code/sources.svelte.ts";
+import { githubFileUrl } from "#lib/files/repo-nodes.ts";
 import { projectRequest, type ProjectIntent, type ProjectSource } from "#lib/canvas/repo-refs.ts";
 import { API_URL } from "#lib/env.ts";
 import { FILE_DRAG_TYPE } from "#lib/files/drag.ts";
@@ -1286,15 +1288,23 @@ export class WorkspaceSession {
 			session.#announce();
 		},
 		fileUrl: (path, from) => session.fileUrl(path, from ?? container),
-		repoFile: (repo, path, line) => {
+		repoFile: (repo, path, line, at) => {
+			const fullName = at?.ref ? sourcesOf(session.#id).repos.find((mount) => mount.repo.slug === repo)?.repo.fullName : undefined;
+			if (at?.ref && fullName) return { href: `${githubFileUrl(fullName, at.ref, path)}${line ? `#L${line}${at.to && at.to !== line ? `-L${at.to}` : ""}` : ""}`, worktree: false, external: true };
 			const query = new URLSearchParams();
-			const own = container ? session.containers.find((c) => c.slug === container)?.repos.find((r) => r.slug === repo && r.mode === "worktree" && !r.worktreeRemoved) : undefined;
+			const project = at?.container ?? container;
+			const own = project ? session.containers.find((c) => c.slug === project)?.repos.find((r) => r.slug === repo && r.mode === "worktree" && !r.worktreeRemoved) : undefined;
 			if (own) query.set("tab", "files");
 			query.set("root", own ? repo : `repo:${repo}`);
 			query.set("path", path);
 			if (line) query.set("line", String(line));
-			const base = own ? session.containerHref(container!) : `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`;
+			const base = own ? session.containerHref(project!) : `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`;
 			return { href: `${base}?${query}`, worktree: !!own };
+		},
+		worktree: (slug, repo) => {
+			const project = session.containers.find((c) => c.slug === slug);
+			const checkout = project?.repos.find((r) => r.slug === repo && r.mode === "worktree");
+			return project && checkout ? { title: project.title, removed: checkout.worktreeRemoved } : null;
 		},
 		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),
 		toast: (text, tone, action) => session.toast(text, tone, action),

@@ -2080,6 +2080,14 @@ export class CanvasState {
 	openRepo(blockId: string): void {
 		const block = this.byId.get(blockId);
 		const repo = block?.type === "code" ? this.byId.get(block.repoBlockId) : block;
+		// An excerpt of another branch or of a project's worktree opens where that version is: GitHub at the ref, or the project's Files.
+		const slug = block?.type === "code" ? (block.repo ?? (repo?.type === "repo" ? repo.slug : undefined)) : undefined;
+		if (block?.type === "code" && slug && (block.ref || block.container)) {
+			const target = this.host.repoFile?.(slug, block.path, block.from, { ref: block.ref, container: block.container, to: block.to });
+			if (target?.external) window.open(target.href, "_blank", "noopener,noreferrer");
+			else if (target) void goto(target.href);
+			return;
+		}
 		// An excerpt a project's agent made has no repo block: its file opens in the Files view of that checkout.
 		if (repo?.type !== "repo" && block?.type === "code" && block.repo) {
 			const target = this.host.repoFile?.(block.repo, block.path, block.from);
@@ -2117,18 +2125,19 @@ export class CanvasState {
 
 	/**
 	 * "/" → Code from a repository in a board's doc: a read-only code block for a file (or some of its lines) of a
-	 * mounted repository, beside its repo block when the board has one. The same excerpt already on the board is
-	 * reused. Not selected or brought into view: the doc places it.
+	 * mounted repository, beside its repo block when the board has one: read at a branch, tag or commit (`ref`) or from
+	 * a project's worktree (`container`) when one was picked. The same excerpt of the same version already on the board
+	 * is reused. Not selected or brought into view: the doc places it.
 	 */
-	addCode(repo: { repoId: string; slug: string }, excerpt: { path: string; from?: number; to?: number }): Block | null {
+	addCode(repo: { repoId: string; slug: string }, excerpt: { path: string; from?: number; to?: number; ref?: string; container?: string }): Block | null {
 		const anchor = this.repoBlock(repo.repoId);
-		const same = this.blocks.find((block) => block.type === "code" && !block.archived && block.repoId === repo.repoId && block.path === excerpt.path && block.from === excerpt.from && block.to === excerpt.to);
+		const same = this.blocks.find((block) => block.type === "code" && !block.archived && block.repoId === repo.repoId && block.path === excerpt.path && block.from === excerpt.from && block.to === excerpt.to && block.ref === excerpt.ref && block.container === excerpt.container);
 		if (same) return same;
 		const rect = anchor ? this.rectOf(anchor) : null;
 		const spot = this.#spot(DEFAULT_WIDTH.code, ESTIMATED_HEIGHT.code, undefined, rect ? { x: rect.x + rect.w + 40, y: rect.y + 20 } : undefined);
 		let block: Block | null = null;
 		this.#edit((doc) => {
-			block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: anchor?.id ?? "", repoId: repo.repoId, ...(anchor ? {} : { repo: repo.slug }), path: excerpt.path, from: excerpt.from, to: excerpt.to, ...this.#author }, this.#origin);
+			block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: anchor?.id ?? "", repoId: repo.repoId, ...(anchor ? {} : { repo: repo.slug }), path: excerpt.path, from: excerpt.from, to: excerpt.to, ...(excerpt.ref ? { ref: excerpt.ref } : {}), ...(excerpt.container ? { container: excerpt.container } : {}), ...this.#author }, this.#origin);
 		}, "add code");
 		return block;
 	}

@@ -37,9 +37,14 @@ export interface ReferenceOption extends ReferencePickerItem {
 	ref: Reference;
 	/** Picking it opens the picker on this scope instead of putting anything in: a repository, then a file of it. */
 	next?: ReferenceScope;
+	/** The scope it was listed in, for a host that reads it back when the option is picked (where a file is read from). */
+	scope?: ReferenceScope;
 }
 
-/** Which things a picker lists. `code:<repo>` lists a repository's files, `code:<repo>/<path>` the lines of one. */
+/**
+ * Which things a picker lists. `code:<repo>` lists a repository's files, `code:<repo>/<path>` the lines of one; the
+ * host may put more in the part before the first slash (where the files are read from).
+ */
 export type ReferenceScope = "block" | "repo" | "any" | `kind:${string}` | `code:${string}`;
 
 /** What the picker says while it lists a scope: its name, the search field's hint, and what shows with nothing to list. */

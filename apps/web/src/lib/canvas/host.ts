@@ -104,9 +104,15 @@ export interface CanvasHost {
 	fileUrl(path: string, container?: string): string;
 	/**
 	 * Where a file of a repository opens from this canvas: in a project with a worktree of `repo`, that worktree, else
-	 * the workspace's read-only reference clone (`repos/<repo>`). `worktree` says which one it is.
+	 * the workspace's read-only reference clone (`repos/<repo>`). `worktree` says which one it is. `at` names another
+	 * source: a project's worktree, or a branch, tag or commit, which opens on GitHub (`external`).
 	 */
-	repoFile?(repo: string, path: string, line?: number): { href: string; worktree: boolean };
+	repoFile?(repo: string, path: string, line?: number, at?: { container?: string; ref?: string; to?: number }): { href: string; worktree: boolean; external?: boolean };
+	/**
+	 * A project's worktree of a repository, for code excerpts read from it: the project's name, and whether the checkout
+	 * was removed (the project closed). Null when there is no such project or worktree.
+	 */
+	worktree?(container: string, repo: string): { title: string; removed: boolean } | null;
 	/** Uploads a file into the workspace and resolves to its path there. */
 	upload(file: File, onProgress?: (fraction: number) => void): Promise<{ path: string; size: number }>;
 	/** `action` puts a button on the toast, e.g. "Undo". */

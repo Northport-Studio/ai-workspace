@@ -166,6 +166,20 @@ export const CodeBlock = z.object({
 	path: BlockPath,
 	from: z.number().int().optional(),
 	to: z.number().int().optional(),
+	/** Read at this branch, tag or commit of the reference clone instead of its checkout (`isGitRef`). */
+	ref: z
+		.string()
+		.max(200)
+		.regex(/^[A-Za-z0-9._+@#][A-Za-z0-9._\-/+@#]*$/)
+		.refine((r) => !r.includes("..") && !r.includes("//") && !r.endsWith("/") && !r.endsWith(".lock"), "not a ref")
+		.optional()
+		.catch(undefined),
+	/** Read from this project's worktree of the repository (a container slug). It goes when the project closes. */
+	container: z
+		.string()
+		.regex(/^[a-z0-9][a-z0-9-]{0,27}$/)
+		.optional()
+		.catch(undefined),
 	/**
 	 * A file with a rendered view (Markdown, JSON) shows that first; "raw" is its text instead. Stored on the block:
 	 * everyone sees the same.

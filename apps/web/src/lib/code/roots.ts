@@ -17,6 +17,8 @@ export interface CodeRoot {
 	container?: string;
 	/** Repo slug, for `worktree` and `repo`. */
 	repo?: string;
+	/** A branch, tag or commit to read files at instead of the checkout, for `worktree` and `repo`. Read-only. */
+	ref?: string;
 }
 
 /** The root as query parameters, without the ones it does not use. */
@@ -24,10 +26,11 @@ export function rootQuery(root: CodeRoot): CodeRoot {
 	const query: CodeRoot = { scope: root.scope };
 	if (root.container && (root.scope === "container" || root.scope === "worktree")) query.container = root.container;
 	if (root.repo && (root.scope === "repo" || root.scope === "worktree")) query.repo = root.repo;
+	if (root.ref && (root.scope === "repo" || root.scope === "worktree")) query.ref = root.ref;
 	return query;
 }
 
-export const rootKey = (root: CodeRoot): string => `${root.scope}:${root.container ?? ""}:${root.repo ?? ""}`;
+export const rootKey = (root: CodeRoot): string => `${root.scope}:${root.container ?? ""}:${root.repo ?? ""}${root.ref ? `@${root.ref}` : ""}`;
 
 /**
  * The file an address asks the Files view to open, and the line to show in it: `?path=src/a.ts&line=12`.

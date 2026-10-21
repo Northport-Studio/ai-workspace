@@ -3,11 +3,12 @@
  * where dropped files and side-nav rows go. The editor (`RichEditor` with `page`) draws; this answers it.
  */
 import { goto } from "$app/navigation";
-import { SvelteMap } from "svelte/reactivity";
 import { type Block, type BlockOf, blockTitle, isKept, type PlaceAt, pageFragment } from "@yard/shared/canvas";
 import { baseName, parseCodeTarget, type DocQuestion, type Reference } from "@yard/shared/doc";
 import { containerStatusInfo, type DocEmbedData } from "@yard/shared/ui";
 import { containerProgress } from "#lib/container/progress.ts";
+import { excerptSource, type ExcerptSource } from "#lib/code/excerpt-source.ts";
+import { fileCache } from "#lib/code/file-cache.svelte.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import type { EditorPage, PageNodeInfo } from "#lib/editor/page-views.svelte.ts";
 import { plainReference, type EditorReferences, type ReferenceOption, type ReferenceScope, type ReferenceShown } from "#lib/editor/references.svelte.ts";
@@ -46,8 +47,6 @@ const MOUNTED = "mounted:";
 const extOf = (name: string): string => (name.includes(".") ? (name.split(".").pop() ?? "").toUpperCase().slice(0, 6) : "");
 
 export class DocPageState {
-	/** The lines of code excerpts, fetched once each. */
-	readonly #code = new SvelteMap<string, string[] | "loading" | "failed">();
 	/** What the rows of the canvases placed in this doc say: their blocks and when they changed, read once each. */
 	readonly #canvases: CanvasSummaries;
 	/** "/" → Code from a repository: the workspace's repositories, their files and lines. */
@@ -114,8 +113,10 @@ export class DocPageState {
 			}
 			case "link":
 				return { ...base, kind: "link", meta: block.site ?? block.url.replace(/^https?:\/\//, "").replace(/\/$/, ""), text: block.description, src: block.image };
-			case "code":
-				return { ...base, kind: "code", meta: this.#codeMeta(block), lines: this.#lines(block) };
+			case "code": {
+				const gone = this.#codeSource(block)?.gone;
+				return { ...base, kind: "code", meta: this.#codeMeta(block), lines: this.#lines(block), ...(gone ? { text: gone } : {}) };
+			}
 			case "repo":
 				return { ...base, kind: "repo", tag: "Repo", meta: `Repository · read-only clone at ${block.branch}` };
 			case "container": {
@@ -160,30 +161,29 @@ export class DocPageState {
 		};
 	}
 
+	/** Where an excerpt is read from: its project's worktree or its ref when it names one, else the reference clone. */
+	#codeSource(block: BlockOf<"code">): ExcerptSource | null {
+		const repo = block.repo ?? (this.canvas.byId.get(block.repoBlockId) as BlockOf<"repo"> | undefined)?.slug;
+		return repo ? excerptSource(block, repo, { scope: "repo", repo }, this.canvas.host.worktree) : null;
+	}
+
 	#codeMeta(block: BlockOf<"code">): string {
 		const repo = block.repo ?? (this.canvas.byId.get(block.repoBlockId) as BlockOf<"repo"> | undefined)?.slug;
 		const branch = (this.canvas.byId.get(block.repoBlockId) as BlockOf<"repo"> | undefined)?.branch;
 		const lines = block.from ? `L${block.from}${block.to && block.to !== block.from ? `–${block.to}` : ""}` : "";
-		return [block.path, lines, repo, branch].filter(Boolean).join(" · ");
+		return [block.path, lines, repo, this.#codeSource(block)?.where ?? branch].filter(Boolean).join(" · ");
 	}
 
+	/** The excerpt's lines, read where it is from (`fileCache`, shared with the canvas). */
 	#lines(block: BlockOf<"code">): DocEmbedData["lines"] {
-		const repo = block.repo ?? (this.canvas.byId.get(block.repoBlockId) as BlockOf<"repo"> | undefined)?.slug;
-		if (!repo || !block.path) return undefined;
-		const key = `${repo}/${block.path}`;
-		const cached = this.#code.get(key);
-		if (cached === undefined) {
-			this.#code.set(key, "loading");
-			fetch(this.session.fileUrl(`repos/${repo}/${block.path}`), { credentials: "include" })
-				.then((res) => (res.ok ? res.text() : Promise.reject(new Error(String(res.status)))))
-				.then((text) => this.#code.set(key, text.split("\n")))
-				.catch(() => this.#code.set(key, "failed"));
-			return undefined;
-		}
-		if (!Array.isArray(cached)) return undefined;
+		const source = this.#codeSource(block);
+		if (!source || source.gone || !block.path) return undefined;
+		const file = fileCache.get(this.session.workspace!.id, source.root, block.path);
+		if (file.status !== "ready" || file.binary) return undefined;
+		const all = file.text.split("\n");
 		const from = block.from ?? 1;
-		const to = Math.min(block.to ?? from + 29, from + 59, cached.length);
-		return { from, text: cached.slice(from - 1, to) };
+		const to = Math.min(block.to ?? from + 29, from + 59, all.length);
+		return { from, text: all.slice(from - 1, to) };
 	}
 
 	open(blockId: string): void {

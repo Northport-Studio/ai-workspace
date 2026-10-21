@@ -14,7 +14,7 @@ const TREE_LIMIT = 80;
 const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP", mirror: "MIRROR", tree: "TREE", flow: "FLOW", cron: "CRON MONITOR", insight: "INSIGHT BOARD", environment: "ENVIRONMENT", spec: "SPEC", prototype: "PROTOTYPE", stat: "STAT", report: "REPORT", goal: "GOAL" };
 
 export const titleOf = (block: Block): string => {
-	if (block.type === "code") return `${block.path}${block.from ? `:${block.from}-${block.to ?? block.from}` : ""}`;
+	if (block.type === "code") return `${block.path}${block.from ? `:${block.from}-${block.to ?? block.from}` : ""}${block.ref ? ` at ${block.ref}` : block.container ? ` in ${block.container}'s worktree` : ""}`;
 	if (block.type === "setup") return "Setup";
 	if (block.type === "mirror") return "Shown from another sheet";
 	return block.title || (block.type === "note" ? "Untitled note" : block.type);

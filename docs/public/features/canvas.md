@@ -131,6 +131,17 @@ then a file: press **Enter** for the whole file, or type a line or a range
 board as a read-only code block and placed in the doc, showing its lines. The
 row above the search, or **Backspace** in an empty search, goes back a step.
 
+The files come from the repository's read-only clone, at the branch it has
+checked out. To take them from somewhere else, pick **From the reference
+clone** above the files: it lists the clone, every project's worktree of the
+repository, and the repository's branches. Type to search them, or type a tag
+or a commit id and pick it. The excerpt then says where it is from (`at
+release/2.0`, `in <project>`) and shows that version's lines; the same lines of
+another branch are a separate excerpt. Opening an excerpt of another branch
+opens it on GitHub at that branch; one from a worktree opens in that project's
+Files. A worktree is removed when its project closes: its excerpts then say so
+instead of showing lines.
+
 To place a file of the workspace, open it from the [Files
 page](files.md#files-page) and press **Add to this doc**. Drag a block's
 handle to move it: a line shows where it lands, between blocks or between the

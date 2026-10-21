@@ -249,6 +249,12 @@ The sidebar of places, Home with the work composer, the context picker, investig
   card: their own views in a doc are still to do.
 - **Comments on a prototype's chat.** The prototype's chat does not fold earlier rounds ("N earlier rounds") or link back
   to a round ("Open round 11") yet.
+- **Code excerpts from another branch or a worktree, the rest.** "/" → Code from a repository reads a branch, tag or
+  commit (`fs/files` and `fs/file` with `ref`, runner 0.38.0) or a project's worktree. Still open: an excerpt at a
+  branch follows the branch as last fetched (it is not pinned to a commit, and nothing fetches on its own); one from a
+  worktree cannot be read once the project closes (it could be kept at the project's pushed branch instead); the Files
+  page cannot show a file at a ref, so such an excerpt opens on GitHub; the repo block's explorer still extracts only
+  from the clone.
 - **What a placed file was removed from.** Removing a block from the library leaves its embeds in docs as "Not on this
   board any more"; they are not taken out of the docs.
 
