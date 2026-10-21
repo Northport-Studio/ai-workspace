@@ -16,7 +16,7 @@ const dataDir = () => {
 	dirs.push(dir);
 	return dir;
 };
-const logged = (spy: ReturnType<typeof spyOn>, tag: string) => spy.mock.calls.map((c) => JSON.parse(String(c[0]))).filter((l) => l.tag === tag);
+const logged = (spy: { mock: { calls: unknown[][] } }, tag: string): Record<string, unknown>[] => spy.mock.calls.map((c) => JSON.parse(String(c[0])) as Record<string, unknown>).filter((l) => l.tag === tag);
 
 describe("how the previous runner process ended", () => {
 	test("a clean stop leaves no status behind: nothing to say", async () => {

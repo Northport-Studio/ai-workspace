@@ -18,12 +18,12 @@ afterEach(() => {
 	for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-function box() {
+function box(options: ConstructorParameters<typeof TestRunTracker>[2] = {}) {
 	const runDir = mkdtempSync(join(tmpdir(), "yard-runs-"));
 	dirs.push(runDir);
 	const spec = { id: "ctr-test", workspaceId: "ws_1", container: "slow-suite", runDir } as BoxSpec;
 	const reports: TestRun[] = [];
-	const tracker = new TestRunTracker((r) => reports.push(r.run), 25);
+	const tracker = new TestRunTracker((r) => reports.push(r.run), 25, options);
 	trackers.push(tracker);
 	const release = tracker.hold(spec);
 	return { runDir, reports, release };
@@ -107,5 +107,77 @@ describe("what a box plants in its run directory", () => {
 		expect(await ended(reports)).toMatchObject({ state: "passed", passed: 0, lastLine: null });
 		expect(existsSync(secret)).toBe(true);
 		expect(reports.every((r) => r.command === "bun run e2e")).toBe(true);
+	});
+});
+
+/** A run directory as `yard run` leaves it, without a `yard run` behind it: the test plays its heartbeat. */
+function plantRun(runDir: string, name: string, alive: string | null, startedAt = new Date(Date.now() - 60_000)) {
+	const dir = join(runDir, "runs", name);
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, "meta.json"), JSON.stringify({ id: name, pid: 7, command: "bun test", cwd: "/", repo: null, turn: "evc_turn", startedAt: startedAt.toISOString() }));
+	writeFileSync(join(dir, "output.log"), "");
+	if (alive !== null) writeFileSync(join(dir, "alive"), alive);
+	return dir;
+}
+
+describe("a run whose yard run stopped reporting", () => {
+	test("yard run outlives its run directory: the heartbeat after it is gone is not fatal", async () => {
+		const runDir = mkdtempSync(join(tmpdir(), "yard-runs-"));
+		dirs.push(runDir);
+		const exit = yardRun(runDir, "sleep 5.5; exit 0");
+		await until(() => (existsSync(join(runDir, "runs")) && readdirSync(join(runDir, "runs")).length ? true : undefined), "the run directory");
+		rmSync(join(runDir, "runs"), { recursive: true, force: true });
+		expect(await exit).toBe(0);
+	}, 20_000);
+
+	test("an empty or missing heartbeat does not end a run that just started: it counts from the start", async () => {
+		const { runDir, reports } = box({ deadAfterMs: 300 });
+		plantRun(runDir, "empty", "", new Date());
+		plantRun(runDir, "missing", null, new Date());
+		await until(() => (reports.length >= 2 ? true : undefined), "both runs");
+		await Bun.sleep(200);
+		expect(reports.every((r) => r.state === "running")).toBe(true);
+	});
+
+	test("is over only after two stale looks a full period apart, and reads as lost, not as stopped by a signal", async () => {
+		const { runDir, reports } = box({ deadAfterMs: 300 });
+		const since = Date.now();
+		plantRun(runDir, "stale", String(Date.now() - 10_000));
+		const last = await ended(reports);
+		expect(Date.now() - since).toBeGreaterThanOrEqual(300);
+		expect(reports.filter((r) => r.state === "running").length).toBeGreaterThan(0);
+		expect(last).toMatchObject({ state: "stopped", exitCode: null, lastLine: "Yard lost track of this run: it stopped reporting without saying how it ended." });
+	});
+
+	test("a fresh heartbeat between two stale looks starts the count again", async () => {
+		const { runDir, reports } = box({ deadAfterMs: 300 });
+		const dir = plantRun(runDir, "flaky", String(Date.now() - 10_000));
+		await until(() => reports[0], "the run");
+		const beat = setInterval(() => writeFileSync(join(dir, "alive"), String(Date.now())), 50);
+		await Bun.sleep(600);
+		clearInterval(beat);
+		expect(reports.every((r) => r.state === "running")).toBe(true);
+	});
+
+	test("while the runner itself stalled, a run gets that much longer", async () => {
+		const { runDir, reports } = box({ deadAfterMs: 300, stalledMs: () => 1_000 });
+		plantRun(runDir, "patient", String(Date.now() - 10_000));
+		await until(() => reports[0], "the run");
+		await Bun.sleep(700);
+		expect(reports.every((r) => r.state === "running")).toBe(true);
+		expect((await ended(reports)).state).toBe("stopped");
+	});
+
+	test("a finished run's long log is read a slice per look, all of it before the end is reported", async () => {
+		const { runDir, reports } = box();
+		const dir = plantRun(runDir, "long", String(Date.now()));
+		// 5 MB of passing TAP lines: three looks at 2 MB.
+		const line = "ok 1 - a test with a long enough name to fill the log quickly\n";
+		const count = Math.ceil((5 * 1024 * 1024) / line.length);
+		writeFileSync(join(dir, "output.log"), `TAP version 13\n${line.repeat(count)}`);
+		writeFileSync(join(dir, "end.json"), JSON.stringify({ exitCode: 0, signal: null, timedOut: false }));
+		const last = await ended(reports);
+		expect(last).toMatchObject({ state: "passed", passed: count });
+		await until(() => (readdirSync(join(runDir, "runs")).length === 0 ? true : undefined), "the run directory to go");
 	});
 });
