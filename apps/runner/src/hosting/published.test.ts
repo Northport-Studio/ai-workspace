@@ -42,7 +42,7 @@ const box = Bun.serve({
 	hostname: "127.0.0.1",
 	port: 0,
 	fetch(req, server) {
-		if (server.upgrade(req, { data: null })) return undefined;
+		if (server.upgrade(req)) return undefined;
 		const url = new URL(req.url);
 		seen.push({ path: url.pathname + url.search, headers: Object.fromEntries(req.headers) });
 		if (url.pathname === "/go") return new Response(null, { status: 302, headers: { location: "http://localhost:5173/next" } });
@@ -51,7 +51,11 @@ const box = Bun.serve({
 		headers.append("set-cookie", "__yard_app=stolen; Path=/");
 		return new Response(`hello from ${req.headers.get("host")}`, { headers });
 	},
-	websocket: { message: (ws, m) => ws.send(`echo ${m}`) },
+	websocket: {
+		message: (ws, m) => {
+			ws.send(`echo ${m}`);
+		},
+	},
 });
 afterAll(() => void box.stop(true));
 
@@ -205,7 +209,7 @@ describe("relay", () => {
 	test("a stopped box answers 502 not running", async () => {
 		const stopped = setup({ open: async () => null });
 		stopped.ports.publish(route());
-		const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (req, s) => stopped.ports.relay(route(), req, s as never) });
+		const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: ((req: Request, s: unknown) => stopped.ports.relay(route(), req, s as never)) as never });
 		const res = await fetch(`http://127.0.0.1:${server.port}/`);
 		expect(res.status).toBe(502);
 		expect(await res.text()).toContain("Not running");

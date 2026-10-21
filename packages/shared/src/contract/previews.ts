@@ -27,26 +27,25 @@ export const PublishUntil = z.enum(["process", "box", "manual"]).meta({ id: "Pub
 export type PublishUntil = z.infer<typeof PublishUntil>;
 
 /** A port published on a hosting runner (docs/previews.md, Publishing a port): an address of its own, for the team or anyone. */
-export const PublishedPort = z
-	.object({
-		port: z.number().int(),
-		/** `https://<host>`. */
-		url: z.string(),
-		host: z.string(),
-		/** The label part of the host and the domain it is under. */
-		label: z.string(),
-		domain: z.string(),
-		/** A free name on the public edge. */
-		edge: z.boolean(),
-		visibility: PublishVisibility,
-		until: PublishUntil,
-		runner: z.object({ id: z.string(), name: z.string() }),
-		publishedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
-		publishedAt: z.string(),
-		/** The command that listened when it was published. */
-		command: z.string().nullable(),
-	})
-	.meta({ id: "PublishedPort" });
+const PublishedPortShape = z.object({
+	port: z.number().int(),
+	/** `https://<host>`. */
+	url: z.string(),
+	host: z.string(),
+	/** The label part of the host and the domain it is under. */
+	label: z.string(),
+	domain: z.string(),
+	/** A free name on the public edge. */
+	edge: z.boolean(),
+	visibility: PublishVisibility,
+	until: PublishUntil,
+	runner: z.object({ id: z.string(), name: z.string() }),
+	publishedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+	publishedAt: z.string(),
+	/** The command that listened when it was published. */
+	command: z.string().nullable(),
+});
+export const PublishedPort = PublishedPortShape.meta({ id: "PublishedPort" });
 export type PublishedPort = z.infer<typeof PublishedPort>;
 
 /** Why a project's ports cannot be published, said in the dialog. */
@@ -57,7 +56,7 @@ export type PublishBlocked = z.infer<typeof PublishBlocked>;
 export const PublishOptions = z
 	.object({
 		possible: z.boolean(),
-		reason: PublishBlocked.nullable(),
+		reason: z.enum(PublishBlocked.options).nullable(),
 		/** The reason, for people to read. */
 		message: z.string().nullable(),
 		/** The runner that holds the box, when it has hosting on. */
@@ -102,7 +101,8 @@ export const PreviewPort = BoxPort.extend({
 	/** The private address of this port: opening it needs a Yard sign-in with access to the project. */
 	url: z.string(),
 	/** Its address on a hosting runner while it is published. */
-	published: PublishedPort.nullable(),
+	// The shape, not the component: `.nullable()` on a component makes the component itself nullable in the document.
+	published: PublishedPortShape.nullable(),
 	/** The address the dialog proposes under each domain on offer: the one it had last time first, so it comes back. */
 	proposals: z.array(PublishLabel),
 }).meta({ id: "PreviewPort" });

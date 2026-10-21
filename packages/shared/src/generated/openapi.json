@@ -19808,7 +19808,92 @@
 						"type": "string"
 					},
 					"published": {
-						"$ref": "#/components/schemas/PublishedPort"
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"port": {
+								"type": "integer"
+							},
+							"url": {
+								"type": "string"
+							},
+							"host": {
+								"type": "string"
+							},
+							"label": {
+								"type": "string"
+							},
+							"domain": {
+								"type": "string"
+							},
+							"edge": {
+								"type": "boolean"
+							},
+							"visibility": {
+								"$ref": "#/components/schemas/PublishVisibility"
+							},
+							"until": {
+								"$ref": "#/components/schemas/PublishUntil"
+							},
+							"runner": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"name"
+								]
+							},
+							"publishedBy": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"name"
+								]
+							},
+							"publishedAt": {
+								"type": "string"
+							},
+							"command": {
+								"type": [
+									"string",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"port",
+							"url",
+							"host",
+							"label",
+							"domain",
+							"edge",
+							"visibility",
+							"until",
+							"runner",
+							"publishedBy",
+							"publishedAt",
+							"command"
+						]
 					},
 					"proposals": {
 						"type": "array",
@@ -19828,11 +19913,116 @@
 					"proposals"
 				]
 			},
+			"PublishVisibility": {
+				"type": "string",
+				"enum": [
+					"team",
+					"public"
+				]
+			},
+			"PublishUntil": {
+				"type": "string",
+				"enum": [
+					"process",
+					"box",
+					"manual"
+				]
+			},
+			"PublishLabel": {
+				"type": "object",
+				"properties": {
+					"label": {
+						"type": "string"
+					},
+					"domain": {
+						"type": "string"
+					},
+					"edge": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"label",
+					"domain",
+					"edge"
+				]
+			},
+			"PublishOptions": {
+				"type": "object",
+				"properties": {
+					"possible": {
+						"type": "boolean"
+					},
+					"reason": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"viewer",
+							"no_hosting_runner",
+							"hosting_down",
+							"no_domain",
+							"runner_update",
+							null
+						]
+					},
+					"message": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"runner": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"domains": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"edgeDomain": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"apps": {
+								"type": "integer"
+							},
+							"maxApps": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"domains",
+							"edgeDomain",
+							"apps",
+							"maxApps"
+						]
+					}
+				},
+				"required": [
+					"possible",
+					"reason",
+					"message",
+					"runner"
+				]
+			},
 			"PublishedPort": {
-				"type": [
-					"object",
-					"null"
-				],
+				"type": "object",
 				"properties": {
 					"port": {
 						"type": "integer"
@@ -19914,117 +20104,6 @@
 					"publishedBy",
 					"publishedAt",
 					"command"
-				]
-			},
-			"PublishVisibility": {
-				"type": "string",
-				"enum": [
-					"team",
-					"public"
-				]
-			},
-			"PublishUntil": {
-				"type": "string",
-				"enum": [
-					"process",
-					"box",
-					"manual"
-				]
-			},
-			"PublishLabel": {
-				"type": "object",
-				"properties": {
-					"label": {
-						"type": "string"
-					},
-					"domain": {
-						"type": "string"
-					},
-					"edge": {
-						"type": "boolean"
-					}
-				},
-				"required": [
-					"label",
-					"domain",
-					"edge"
-				]
-			},
-			"PublishOptions": {
-				"type": "object",
-				"properties": {
-					"possible": {
-						"type": "boolean"
-					},
-					"reason": {
-						"$ref": "#/components/schemas/PublishBlocked"
-					},
-					"message": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"runner": {
-						"type": [
-							"object",
-							"null"
-						],
-						"properties": {
-							"id": {
-								"type": "string"
-							},
-							"name": {
-								"type": "string"
-							},
-							"domains": {
-								"type": "array",
-								"items": {
-									"type": "string"
-								}
-							},
-							"edgeDomain": {
-								"type": [
-									"string",
-									"null"
-								]
-							},
-							"apps": {
-								"type": "integer"
-							},
-							"maxApps": {
-								"type": "integer"
-							}
-						},
-						"required": [
-							"id",
-							"name",
-							"domains",
-							"edgeDomain",
-							"apps",
-							"maxApps"
-						]
-					}
-				},
-				"required": [
-					"possible",
-					"reason",
-					"message",
-					"runner"
-				]
-			},
-			"PublishBlocked": {
-				"type": [
-					"string",
-					"null"
-				],
-				"enum": [
-					"viewer",
-					"no_hosting_runner",
-					"hosting_down",
-					"no_domain",
-					"runner_update",
-					null
 				]
 			},
 			"PublishPortBody": {

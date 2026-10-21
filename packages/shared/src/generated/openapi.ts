@@ -60160,8 +60160,50 @@ export interface components {
             ancestors: number[];
             command: string;
             url: string;
-            published: components["schemas"]["PublishedPort"];
+            published: {
+                port: number;
+                url: string;
+                host: string;
+                label: string;
+                domain: string;
+                edge: boolean;
+                visibility: components["schemas"]["PublishVisibility"];
+                until: components["schemas"]["PublishUntil"];
+                runner: {
+                    id: string;
+                    name: string;
+                };
+                publishedBy: {
+                    id: string;
+                    name: string;
+                } | null;
+                publishedAt: string;
+                command: string | null;
+            } | null;
             proposals: components["schemas"]["PublishLabel"][];
+        };
+        /** @enum {string} */
+        PublishVisibility: "team" | "public";
+        /** @enum {string} */
+        PublishUntil: "process" | "box" | "manual";
+        PublishLabel: {
+            label: string;
+            domain: string;
+            edge: boolean;
+        };
+        PublishOptions: {
+            possible: boolean;
+            /** @enum {string|null} */
+            reason: "viewer" | "no_hosting_runner" | "hosting_down" | "no_domain" | "runner_update" | null;
+            message: string | null;
+            runner: {
+                id: string;
+                name: string;
+                domains: string[];
+                edgeDomain: string | null;
+                apps: number;
+                maxApps: number;
+            } | null;
         };
         PublishedPort: {
             port: number;
@@ -60182,31 +60224,7 @@ export interface components {
             } | null;
             publishedAt: string;
             command: string | null;
-        } | null;
-        /** @enum {string} */
-        PublishVisibility: "team" | "public";
-        /** @enum {string} */
-        PublishUntil: "process" | "box" | "manual";
-        PublishLabel: {
-            label: string;
-            domain: string;
-            edge: boolean;
         };
-        PublishOptions: {
-            possible: boolean;
-            reason: components["schemas"]["PublishBlocked"];
-            message: string | null;
-            runner: {
-                id: string;
-                name: string;
-                domains: string[];
-                edgeDomain: string | null;
-                apps: number;
-                maxApps: number;
-            } | null;
-        };
-        /** @enum {string|null} */
-        PublishBlocked: "viewer" | "no_hosting_runner" | "hosting_down" | "no_domain" | "runner_update" | null;
         PublishPortBody: {
             label: string;
             domain: string;

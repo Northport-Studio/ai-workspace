@@ -49,10 +49,10 @@ beforeAll(async () => {
 	outsider = await t.signUp("bea@elsewhere.dev");
 	await outsider.post("/v1/orgs", { name: "Elsewhere" });
 
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "hetzner-fsn1", tokenHash: "h-1", version: "0.39.0", capabilities: caps, hostingEnabled: true, hostingDomain: "apps.northport.dev", hostingPublicSubdomains: true }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "hetzner-fsn1", tokenHash: "h-1", version: "0.39.0", capabilities: caps, hostingEnabled: true, hostingDomain: "apps.northport.dev", hostingPublicSubdomains: true } as never).returning();
 	runnerId = r!.id;
 	await db.insert(hostingDomain).values({ runnerId, domain: "apps.northport.dev", token: "t".repeat(32), status: "verified", method: "admin", verifiedAt: new Date() });
-	const [edge] = await db.insert(runner).values({ scope: "official", name: "edge", tokenHash: "h-edge", version: "0.39.0", capabilities: caps, hostingEnabled: true, hostingEdge: true, hostingDomain: "yrd.test" }).returning();
+	const [edge] = await db.insert(runner).values({ scope: "official", name: "edge", tokenHash: "h-edge", version: "0.39.0", capabilities: caps, hostingEnabled: true, hostingEdge: true, hostingDomain: "yrd.test" } as never).returning();
 	edgeId = edge!.id;
 	await db.insert(hostingDomain).values({ runnerId: edgeId, domain: "yrd.test", token: "e".repeat(32), status: "verified", method: "admin", verifiedAt: new Date() });
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "landing", name: "Landing", status: "ready", runnerId, createdBy: alex.id }).returning();
