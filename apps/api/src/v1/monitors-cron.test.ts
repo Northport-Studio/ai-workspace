@@ -76,6 +76,19 @@ describe("cron monitors", () => {
 		const { executions } = (await (await alex.get(`/v1/monitors/cron/${id}/executions`)).json()) as { executions: { status: string }[] };
 		expect(executions[0]!.status).toBe("stuck");
 	});
+
+	test("the retention sweep deletes pings and finished executions past 30 days, and only those", async () => {
+		const later = (days: number) => new Date(Date.now() + days * 86_400_000);
+		const pings = async () => ((await (await alex.get(`/v1/monitors/cron/${id}/pings`)).json()) as { pings: unknown[] }).pings;
+		const executions = async () => ((await (await alex.get(`/v1/monitors/cron/${id}/executions`)).json()) as { executions: unknown[] }).executions;
+		await t.deps.monitors.cron.sweep(later(29));
+		expect((await pings()).length).toBeGreaterThan(0);
+		await t.deps.monitors.cron.sweep(later(31));
+		expect(await pings()).toEqual([]);
+		expect(await executions()).toEqual([]);
+		// Flow runs are swept the same way; there are none here.
+		expect(await t.deps.monitors.flows.sweep(later(31))).toBe(0);
+	});
 });
 
 describe("pairing and slow runs", () => {
