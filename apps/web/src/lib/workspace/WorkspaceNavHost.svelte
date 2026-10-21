@@ -22,7 +22,6 @@
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { pinKey, refOfPin } from "#lib/state/pins.ts";
-	import { collapsePinned } from "#lib/state/pinned-refs.ts";
 	import { newDoc } from "./new-doc.ts";
 	import { goalDocIds } from "./goal-docs.ts";
 	import { registerNavDropTargets } from "./drop-targets.ts";
@@ -215,7 +214,10 @@
 		const idle = <T extends { running?: boolean }>(list: T[]): T[] => [...list.filter((row) => !row.running), ...list.filter((row) => row.running)];
 		return { docs, prototypes: idle(prototypes), projects, research: idle(research), canvases };
 	});
-	/** The person's pins as rows: each resolved against what the sidebar lists; a pin whose target is gone is left out. */
+	/**
+	 * The person's pins as rows: each resolved against what the sidebar lists; a pin whose target is gone is left out.
+	 * Blocks pinned on a canvas (the agent's context pins) are not listed: the sidebar shows only pins it can take off.
+	 */
 	const pinnedRows = $derived.by<NavDoc[]>(() => {
 		const { docs, prototypes, projects, research } = sections;
 		const rows: NavDoc[] = [];
@@ -239,33 +241,6 @@
 				if (sheets?.byId(pin.sheetId ?? null)) rows.push({ id: `block:${pin.id}`, title: pin.label || "Block", href: tabHref(base, pin.sheetId ?? null), icon: "square-dashed", kind: "block", pinned: true, menu: true, ref: refOfPin(pin) });
 			}
 		}
-		// Blocks pinned in a document (the agent's context pins) are listed here too, so there is one list of what is pinned.
-		// Each pin the chat counts is a row (`collapsePinned`): a repository block is its repository's row, and the same
-		// repository at another branch, or one whose repository is gone, is a row of its own. A block that pins a repository
-		// at a branch again (on another tab, say) is not counted: it stays a row, "also on" its tab, so it can be found and unpinned.
-		const seen = new Set(rows.map((row) => row.id.split("@")[0]));
-		const repoBlocks = new Set<string>();
-		const blockRow = (entry: (typeof session.pinnedIndex.all.entries)[number], icon: "repo" | "square-dashed", note?: string): NavDoc => {
-			const { block, title, sheet } = entry;
-			return { id: `block:${block.id}`, title, href: tabHref(base, sheet.id), icon, kind: "block", pinned: true, menu: true, ...(note ? { note: { label: note } } : {}), ref: { kind: "block", id: block.id, label: title, sheetId: sheet.id, blockType: block.type } };
-		};
-		for (const { head, also } of collapsePinned(session.pinnedIndex.all.entries)) {
-			const { block, tab } = head;
-			if (block.type === "repo") {
-				const row = repoRows.find((item) => item.id === block.repoId);
-				if (row && !repoBlocks.has(row.id)) {
-					repoBlocks.add(row.id);
-					if (!seen.has(row.id)) rows.push({ ...row, pinned: true });
-					seen.add(row.id);
-				} else rows.push(blockRow(head, "repo", row ? block.branch : tab));
-				for (const other of also) rows.push(blockRow(other, "repo", `also on ${other.tab}`));
-				continue;
-			}
-			const id = `block:${block.id}`;
-			if (seen.has(id)) continue;
-			seen.add(id);
-			rows.push(blockRow(head, "square-dashed"));
-		}
 		return rows;
 	});
 	/** The repositories connected to the workspace, as rows: draggable like any row, onto Pinned, a doc, a project or the composer. */
@@ -276,8 +251,7 @@
 		});
 	});
 	const pinnedKeys = $derived(new Set(session.pins.list.filter((pin) => !pin.ref).map(pinKey)));
-	const blockPinnedRepos = $derived(new Set(session.pinnedIndex.all.entries.flatMap(({ block }) => (block.type === "repo" ? [block.repoId] : []))));
-	const pinnedRepos = $derived(repoRows.map((row) => (pinnedKeys.has(`repo:${row.id}`) || blockPinnedRepos.has(row.id) ? { ...row, pinned: true } : row)));
+	const pinnedRepos = $derived(repoRows.map((row) => (pinnedKeys.has(`repo:${row.id}`) ? { ...row, pinned: true } : row)));
 	/** A row of a section with its pin icon when pinned. */
 	const mark = (list: NavDoc[], kind: "doc" | "prototype" | "project" | "research") => list.map((item) => (pinnedKeys.has(`${kind}:${item.id}`) ? { ...item, pinned: true } : item));
 	/** The workspace's goals, the one on screen highlighted (`/g/<goal>`). */

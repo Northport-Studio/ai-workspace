@@ -188,13 +188,12 @@ export class NavBulk {
 		session.toast(`${text ? `${text}. ` : ""}${failed.length} failed, ${failed[0]}`, "error");
 	}
 
-	/** A pin of the person's own, or a block pinned in a document (the agent's context pins). */
+	/** A pin of the person's own: the only pins the sidebar lists. */
 	#unpin(row: NavDoc): void {
 		const session = this.#session;
 		const ref = this.#items.ref(row);
-		if (session.pins.isPinned(ref)) return session.pins.unpin(ref);
-		if (ref.kind === "block" && session.pinnedIndex.unpin(ref.id)) return;
-		throw new Error("it is pinned on a canvas");
+		if (!session.pins.isPinned(ref)) throw new Error("it is not pinned");
+		session.pins.unpin(ref);
 	}
 
 	/** Archives, restores or deletes docs and prototypes, in one change per document that keeps them: how many it did. */
