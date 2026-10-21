@@ -25,6 +25,7 @@
 	import { collapsePinned } from "#lib/state/pinned-refs.ts";
 	import { newDoc } from "./new-doc.ts";
 	import { registerNavDropTargets } from "./drop-targets.ts";
+	import type { AttachTarget } from "./nav-attach.ts";
 	import { investigationHref, investigationOf } from "./investigations.ts";
 	import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
@@ -353,7 +354,8 @@
 
 	/** What a row's ⋯ menu and a drag do with it. */
 	const items = $derived(new NavItemActions(session, base, navigate));
-	registerNavDropTargets((kind, targetId, item) => items.attach({ kind: kind as "doc" | "project", id: targetId, label: item.label }, refFieldsOfItem(item) as WorkRef));
+	// The row is named by its own title in the toasts, not by the dragged item's label.
+	registerNavDropTargets((kind, targetId, item) => items.attach(items.targetRef(kind as AttachTarget, targetId), refFieldsOfItem(item) as WorkRef));
 
 	// ── On this tab: a canvas tab's blocks ──────────────────────────────
 	const tab = $derived(place === "sheet" && !screen ? session.openTab : null);
