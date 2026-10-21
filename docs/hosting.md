@@ -676,6 +676,12 @@ network `yard-net-<workspace>`, the volumes, the database credentials
   runner 0.24.0). An older runner cannot: the list says so in `blocked` and a
   start answers `409 runner_update_required`. An app whose folder is not on
   the base branch yet is "not on this branch", as in a project.
+- **Follows the base branch.** When a fetch moves the workspace's copy to a
+  new head (GitHub's push webhook, a fetch someone asks for, or a pull request
+  merged through Yard, which fetches the base branch at once), every app of
+  that repository that is not stopped restarts with the new source, in
+  dependency order (`Apps.followHead`, hooked on `Repos.headChanged`).
+  Databases keep running; a stopped app stays stopped.
 - **Routes** mirror a project's: `GET /v1/workspaces/{ws}/apps/view` (the
   apps with their instances, and `previews`), `POST …/apps/{repo}/{name}/start|stop|restart|reset`,
   `POST …/apps/start|stop|reset`, `GET …/apps/{repo}/{name}/logs`, and
@@ -809,6 +815,14 @@ Three patterns work:
 4. **Public api with its own auth.** Set the api port's `visibility` to
    `public` and use `{{app.api.url}}` in the browser variable. Anyone can
    reach it: it needs its own authentication and CORS for the web origin.
+
+Yard's own repository hosted this way (`apps/web` with `dependsOn: ["api"]`)
+uses pattern 2 with no setup: when Yard injects `YARD_APP_API_HOST`, the web's
+Vite dev server forwards `/api` to `http://<api host>:8787` (`API_PROXY_TARGET`
+or `API_PROXY_PORT` override it) and the app calls `/api` unless
+`VITE_PUBLIC_API_URL` is set; the API, given `YARD_APP_WEB_URL`, takes the web's
+address for `PUBLIC_WEB_URL` and `WEB_ORIGINS` and `<web>/api` for
+`PUBLIC_API_URL`, unless they are set.
 
 The setup generator (`APPS_ACTION` in `apps/api/src/lib/chat/prompt.ts`)
 proposes pattern 1 for a web app with a `dependsOn` api. On every start,
