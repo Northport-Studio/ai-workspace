@@ -19,9 +19,92 @@ export const BoxPort = z
 	.meta({ id: "BoxPort" });
 export type BoxPort = z.infer<typeof BoxPort>;
 
+export const PublishVisibility = z.enum(["team", "public"]).meta({ id: "PublishVisibility" });
+export type PublishVisibility = z.infer<typeof PublishVisibility>;
+
+/** When a published port is unpublished by itself: its process ends, the box stops, or only when a person does it. */
+export const PublishUntil = z.enum(["process", "box", "manual"]).meta({ id: "PublishUntil" });
+export type PublishUntil = z.infer<typeof PublishUntil>;
+
+/** A port published on a hosting runner (docs/previews.md, Publishing a port): an address of its own, for the team or anyone. */
+export const PublishedPort = z
+	.object({
+		port: z.number().int(),
+		/** `https://<host>`. */
+		url: z.string(),
+		host: z.string(),
+		/** The label part of the host and the domain it is under. */
+		label: z.string(),
+		domain: z.string(),
+		/** A free name on the public edge. */
+		edge: z.boolean(),
+		visibility: PublishVisibility,
+		until: PublishUntil,
+		runner: z.object({ id: z.string(), name: z.string() }),
+		publishedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+		publishedAt: z.string(),
+		/** The command that listened when it was published. */
+		command: z.string().nullable(),
+	})
+	.meta({ id: "PublishedPort" });
+export type PublishedPort = z.infer<typeof PublishedPort>;
+
+/** Why a project's ports cannot be published, said in the dialog. */
+export const PublishBlocked = z.enum(["viewer", "no_hosting_runner", "hosting_down", "no_domain", "runner_update"]).meta({ id: "PublishBlocked" });
+export type PublishBlocked = z.infer<typeof PublishBlocked>;
+
+/** Whether, where and under which names the ports of a project can be published. */
+export const PublishOptions = z
+	.object({
+		possible: z.boolean(),
+		reason: PublishBlocked.nullable(),
+		/** The reason, for people to read. */
+		message: z.string().nullable(),
+		/** The runner that holds the box, when it has hosting on. */
+		runner: z
+			.object({
+				id: z.string(),
+				name: z.string(),
+				/** Its verified domains, the default first. */
+				domains: z.array(z.string()),
+				/** The edge's domain when the runner gives out free names and an edge is online. */
+				edgeDomain: z.string().nullable(),
+				/** Apps and published ports it serves now, and how many it may. */
+				apps: z.number().int(),
+				maxApps: z.number().int(),
+			})
+			.nullable(),
+	})
+	.meta({ id: "PublishOptions" });
+export type PublishOptions = z.infer<typeof PublishOptions>;
+
+export const PublishPortBody = z
+	.object({
+		/** One DNS label. */
+		label: z
+			.string()
+			.min(1)
+			.max(63)
+			.regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/, "Lower-case letters, digits and dashes; no dash at either end"),
+		/** One of the runner's domains, or its edge domain. */
+		domain: z.string().min(1).max(253),
+		visibility: PublishVisibility.default("team"),
+		until: PublishUntil.default("process"),
+	})
+	.meta({ id: "PublishPortBody" });
+export type PublishPortBody = z.infer<typeof PublishPortBody>;
+
+/** A label the dialog proposes for a port under a domain (an edge name is made once and kept). */
+export const PublishLabel = z.object({ label: z.string(), domain: z.string(), edge: z.boolean() }).meta({ id: "PublishLabel" });
+export type PublishLabel = z.infer<typeof PublishLabel>;
+
 export const PreviewPort = BoxPort.extend({
 	/** The private address of this port: opening it needs a Yard sign-in with access to the project. */
 	url: z.string(),
+	/** Its address on a hosting runner while it is published. */
+	published: PublishedPort.nullable(),
+	/** The address the dialog proposes under each domain on offer: the one it had last time first, so it comes back. */
+	proposals: z.array(PublishLabel),
 }).meta({ id: "PreviewPort" });
 export type PreviewPort = z.infer<typeof PreviewPort>;
 
@@ -32,6 +115,9 @@ export const PreviewPorts = z
 		/** False when the project's box is not running: nothing listens. */
 		running: z.boolean(),
 		ports: z.array(PreviewPort),
+		publishing: PublishOptions,
+		/** Published ports that do not listen right now (`until: manual` while the box is stopped, or a process that is restarting). */
+		published: z.array(PublishedPort),
 	})
 	.meta({ id: "PreviewPorts" });
 export type PreviewPorts = z.infer<typeof PreviewPorts>;
@@ -57,3 +143,4 @@ export const PreviewOpenBody = z
 			.optional(),
 	})
 	.meta({ id: "PreviewOpenBody" });
+

@@ -289,7 +289,7 @@ export class Apps {
 		const instances = await db.select().from(hostedInstance).where(this.owned(hostedInstance, mine));
 		const host = await this.hostingRunnerFor(ws!);
 		const { domain, edge: edgeDomain, options } = await this.addressing(ws!, host);
-		const labels = new Map((await db.select().from(publicHost).where(this.owned(publicHost, mine))).map((l) => [labelKey(l.repoId, l.appName, l.port), l.label]));
+		const labels = new Map((await db.select().from(publicHost).where(and(this.owned(publicHost, mine), isNull(publicHost.publishedPortId)))).flatMap((l) => (l.repoId && l.appName && l.port ? [[labelKey(l.repoId, l.appName, l.port), l.label] as const] : [])));
 		const [o] = await db.select({ slug: org.slug }).from(org).where(eq(org.id, ws!.orgId));
 		// An app of the workspace itself is packed from the workspace's own copy, which its runner must know how to do.
 		const [packer] = !row && ws!.runnerId ? await db.select({ version: runner.version }).from(runner).where(eq(runner.id, ws!.runnerId)) : [];
