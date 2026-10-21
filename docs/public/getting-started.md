@@ -143,7 +143,7 @@ every page:
 - At the foot: **Repositories**, **People**, **Settings**, and the
   runner's state.
 
-**Pinned** lists what you have pinned, docs, blocks and repositories alike.
+**Pinned** lists what you have pinned to the sidebar, docs, blocks and repositories alike.
 Each list folds from its header, like a section of a code editor, and
 stays folded across reloads. Every doc, prototype, project and research row has a
 **⋯** menu: **Start work**, **New chat**, **Open beside**, **Add to the
