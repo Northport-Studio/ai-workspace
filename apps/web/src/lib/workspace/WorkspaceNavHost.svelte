@@ -1,7 +1,8 @@
 <script lang="ts">
 	/*
-	 * The one sidebar of a workspace, the same tree on every page: Home and Files (a page of its own), then Monitors, Insights, Apps and Feedback, then Docs, Prototypes,
-	 * Projects, Investigate and Canvases as sections of their own, each listing every item of the workspace (every row
+	 * The one sidebar of a workspace, the same tree on every page: Home, the chats, Files (a page of its own) and Work, a
+	 * place with its open projects under it, then Monitors, Insights, Apps and Feedback, then Docs, Prototypes,
+	 * Investigate and Canvases as sections of their own, each listing every item of the workspace (every row
 	 * with a ⋯ menu and draggable into the work composer, each section with a "+" that starts the composer in its mode),
 	 * and at the foot Repositories, People, Settings and the runner's state. On a canvas its blocks follow as a tree
 	 * ("On this tab").
@@ -100,11 +101,13 @@
 	/** The workspace's own chats: messages there not yet read, for "Workspace chat · 2 new". */
 	const workspaceUnread = $derived(session.chats.tabs(null).roomUnread);
 
-	const places = $derived<NavPlace[]>([
+	const places = $derived.by<NavPlace[]>(() => [
 		{ id: "home", label: "Home", icon: "home", href: `${base}/home`, current: place === "home" || place === "start" },
 		{ id: "workspace-chat", label: "Workspace chat", icon: "chat", href: `${base}/home`, onselect: () => (session.openWorkspaceChat(), variant !== "beside" && ontoggle(false)), ...(workspaceUnread ? { note: { label: `${workspaceUnread} new`, tone: "neutral" as const } } : {}) },
 		{ id: "chats", label: "All chats", icon: "list", href: `${base}/chats`, current: place === "chats" },
 		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: place === "files" },
+		// Work is a place: its page lists every project, and its open projects are the rows under it.
+		{ id: "work", label: "Work", icon: "layers", href: `${base}/projects`, current: place === "projects", ...(working ? { note: { label: `${working} working`, tone: "neutral" as const } } : {}), items: workRows, section: "projects", footer: picked.length ? selectionBar : undefined },
 	]);
 	const lowerAll = $derived<NavPlace[]>([
 		{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, current: place === "monitors", count: monitors?.count, note: monitors?.note },
@@ -117,7 +120,7 @@
 	let customizing = $state(false);
 	const customizable = $derived<SidebarCustomizeItem[]>(tree.sorted([
 		...lowerAll.map((place) => ({ id: place.id, label: place.label, icon: place.icon, group: "places" as const, hidden: tree.isHidden(place.id as NavItemId) })),
-		...(["pinned", "goals", "docs", "prototypes", "projects", "repos", "canvases"] as const).map((id) => ({ id, label: { pinned: "Pinned", goals: "Goals", docs: "Docs", prototypes: "Prototypes", projects: "Work", repos: "Repositories", canvases: "Canvases" }[id], icon: { pinned: "pin", goals: "target", docs: "file-text", prototypes: "square-dashed", projects: "folder", repos: "repo", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
+		...(["pinned", "goals", "docs", "prototypes", "repos", "canvases"] as const).map((id) => ({ id, label: { pinned: "Pinned", goals: "Goals", docs: "Docs", prototypes: "Prototypes", repos: "Repositories", canvases: "Canvases" }[id], icon: { pinned: "pin", goals: "target", docs: "file-text", prototypes: "square-dashed", repos: "repo", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
 	]));
 	const foot = $derived<NavFootRow[]>([
 		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },
@@ -252,6 +255,10 @@
 	});
 	const pinnedKeys = $derived(new Set(session.pins.list.filter((pin) => !pin.ref).map(pinKey)));
 	const pinnedRepos = $derived(repoRows.map((row) => (pinnedKeys.has(`repo:${row.id}`) ? { ...row, pinned: true } : row)));
+	/** The rows under Work: the open projects, pinned ones marked. */
+	const workRows = $derived.by(() => mark(sections.projects, "project"));
+	/** How many projects have their agent at work, beside Work. */
+	const working = $derived(session.containers.filter((container) => container.agentState === "running").length);
 	/** A row of a section with its pin icon when pinned. */
 	const mark = (list: NavDoc[], kind: "doc" | "prototype" | "project" | "research") => list.map((item) => (pinnedKeys.has(`${kind}:${item.id}`) ? { ...item, pinned: true } : item));
 	/** The workspace's goals, the one on screen highlighted (`/g/<goal>`). */
@@ -264,7 +271,7 @@
 	/** Each goal's goal.md: listed under Goals as the goal itself, not again under Docs. */
 	const goalDocs = $derived(goalDocIds(session.goals?.items));
 	const listed = $derived.by<NavKindSection[]>(() => {
-		const { docs, prototypes, projects, canvases } = sections;
+		const { docs, prototypes, canvases } = sections;
 		/** "+" starts the composer in the mode of the kind. */
 		const start = (mode: WorkMode) => () => {
 			session.work?.start({ mode });
@@ -278,7 +285,6 @@
 			{ id: "goals", label: "Goals", items: goalRows, folded: fold("goals"), addLabel: "Set a goal", onadd: add ? start("goal") : undefined },
 			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: mark(docs.filter((doc) => !goalDocs.has(doc.id)), "doc"), folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
 			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: mark(prototypes, "prototype"), folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
-			{ id: "projects", label: "Work", href: `${base}/projects`, current: place === "projects", items: mark(projects, "project"), folded: fold("projects"), addLabel: "New work", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
 			{ id: "repos", label: "Repositories", href: `${base}/repos`, current: place === "repos", items: pinnedRepos, folded: fold("repos") },
 			{ id: "canvases", label: "Canvases", href: `${base}/canvases`, current: place === "canvases", items: canvases, folded: fold("canvases"), addLabel: "New canvas", onadd: canEdit && sheets ? newCanvas : undefined },
 		]).filter((section) => !tree.isHidden(section.id));
@@ -303,10 +309,10 @@
 	});
 	/** The open doc, prototype, project or investigation: its section unfolds, once. */
 	$effect(() => {
-		const { docs, prototypes, projects, research, canvases } = sections;
-		const lists = { docs, prototypes, projects, research, canvases } as const;
+		const { docs, prototypes, research, canvases } = sections;
+		const lists = { docs, prototypes, research, canvases } as const;
 		let found: [NavKindSection["id"], string] | null = null;
-		for (const kind of ["docs", "prototypes", "projects", "research", "canvases"] as const) {
+		for (const kind of ["docs", "prototypes", "research", "canvases"] as const) {
 			const row = lists[kind].find((item) => item.current);
 			if (row) (found = [kind, row.id]);
 		}

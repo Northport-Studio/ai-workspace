@@ -1,5 +1,5 @@
 /**
- * What the workspace's sidebar tree has folded: its kind sections (Docs, Prototypes, Projects, Investigate), each folded
+ * What the workspace's sidebar tree has folded: its kind sections (Docs, Prototypes, Investigate…; Work is a place, not folded), each folded
  * to its header or not. Going to an item unfolds the section it is in, once; nothing the person folded opens again
  * until they go to another item of it. Remembered in this browser, per workspace (an older tree's board folds are
  * ignored). The layout owns one, for the sidebar and a narrow window's drawer.
@@ -9,12 +9,12 @@ import type { NavKindSection } from "@yard/shared/ui";
 export type NavGroup = NavKindSection["id"];
 
 const KEY = "yard:nav-tree";
-const KINDS: readonly NavGroup[] = ["pinned", "goals", "docs", "prototypes", "projects", "research", "canvases", "repos"];
+const KINDS: readonly NavGroup[] = ["pinned", "goals", "docs", "prototypes", "research", "canvases", "repos"];
 const HIDDEN_KEY = "yard:nav-hidden";
 const ORDER_KEY = "yard:nav-order";
 
 /** The sidebar rows a person can hide: the lower places and the kind sections. */
-export const HIDEABLE = ["monitors", "insights", "apps", "feedback", "pinned", "goals", "docs", "prototypes", "projects", "research", "canvases", "repos"] as const;
+export const HIDEABLE = ["monitors", "insights", "apps", "feedback", "pinned", "goals", "docs", "prototypes", "research", "canvases", "repos"] as const;
 export type NavItemId = (typeof HIDEABLE)[number];
 
 interface Stored {
@@ -72,8 +72,9 @@ export class NavTree {
 		}
 	}
 
-	isHidden(id: NavItemId): boolean {
-		return this.hidden.has(id);
+	/** Hidden by the person; a section that cannot be hidden (Work, once a section) never is. */
+	isHidden(id: NavItemId | NavGroup): boolean {
+		return (this.hidden as ReadonlySet<string>).has(id);
 	}
 
 	/** Hides a row from the sidebar, or shows it again. */
@@ -140,7 +141,7 @@ export class NavTree {
 
 	/** The section whose page is on screen (or null): shown open for as long as it is, unless it is unfolded anyway. */
 	peek(kind: NavGroup | null): void {
-		const next = kind && this.kinds.has(kind) && !this.hidden.has(kind) ? kind : null;
+		const next = kind && this.kinds.has(kind) && !this.isHidden(kind) ? kind : null;
 		if (next !== this.peeked) this.peeked = next;
 	}
 
@@ -160,6 +161,6 @@ export class NavTree {
 		const key = kind && id ? `${kind}:${id}` : null;
 		if (key === this.#item) return;
 		this.#item = key;
-		if (kind && !this.hidden.has(kind) && this.folded(kind)) this.fold(kind, false);
+		if (kind && !this.isHidden(kind) && this.folded(kind)) this.fold(kind, false);
 	}
 }

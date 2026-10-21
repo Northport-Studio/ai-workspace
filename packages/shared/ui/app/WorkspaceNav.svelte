@@ -7,7 +7,10 @@
 	import { createHoldTracker } from "../dnd/hold.ts";
 	import type { ProjectState } from "./ProjectStateCard.svelte";
 
-	/** A place of the workspace: Home and Files at the top, then Monitors, Insights, Apps and Feedback, above the content sections. */
+	/**
+	 * A place of the workspace: Home, the chats, Files and Work at the top, then Monitors, Insights, Apps and Feedback,
+	 * above the content sections. A place may list rows under it (Work: its open projects).
+	 */
 	export interface NavPlace {
 		id: string;
 		label: string;
@@ -20,6 +23,12 @@
 		note?: { label: string; tone?: StatusTone };
 		/** A panel rather than a page (Files beside the sidebar): the row is a toggle button, `current` while the panel is open. */
 		onselect?: () => void;
+		/** Rows listed under it, drawn like a section's rows (Work: its open projects). */
+		items?: NavDoc[];
+		/** The section its rows are selected in, for `onitemselect` and `selecting`. */
+		section?: NavKindSection["id"];
+		/** Drawn under its rows: what can be done with the rows selected. */
+		footer?: Snippet;
 	}
 
 	/** A row at the foot: Repositories, People, Settings. A link when it has an address, else a button. */
@@ -80,6 +89,10 @@
 		sheetId?: string | null;
 		/** Pinned to the sidebar's Pinned section: a pin icon at the right. */
 		pinned?: boolean;
+		/** A small icon at the right, before the note, saying how it relates to something: a prototype in a project. */
+		mark?: { icon: IconName; label: string };
+		/** Outlined: it belongs with what is on screen (the project of the prototype shown). */
+		related?: boolean;
 		/** What it stands for when kind and id do not say (a pinned file or block); a drag carries it. */
 		ref?: WorkRef;
 	}
@@ -136,11 +149,11 @@
 		open: boolean;
 		/** `beside` the page; a `drawer` over it (always open, roomier rows). */
 		variant?: "beside" | "drawer";
-		/** Home and Files, at the top. */
+		/** Home, the chats, Files and Work (with its open projects under it), at the top. */
 		places: NavPlace[];
 		/** Under Home and Files: Monitors, Insights, Apps, Feedback. */
 		lower: NavPlace[];
-		/** Docs, Prototypes, Projects and Research, each its own expandable section. */
+		/** Pinned, Goals, Docs, Prototypes, Research, Repositories and Canvases, each its own expandable section. */
 		kinds?: NavKindSection[];
 		/** A kind section's header was pressed: fold it or unfold it. */
 		onkindfold?: (kind: NavKindSection["id"]) => void;
@@ -525,7 +538,7 @@
 	{@const armed = hover?.id === doc.id && hover.armed && !!onattachdrop && (attachable?.(doc) ?? false)}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class={["group/doc relative flex items-center rounded-control", row, doc.current ? CURRENT : doc.selected ? SELECTED : OTHER, doc.archived && !doc.current && "text-fg-muted", armed && "outline outline-2 -outline-offset-2 outline-focus", pinnedIndex !== null && pinAt === pinnedIndex && "shadow-[0_-2px_0_0_var(--color-focus)]", pinnedIndex !== null && pinAt === pinnedIndex + 1 && pinAt === pinnedCount && "shadow-[0_2px_0_0_var(--color-focus)]"]}
+		class={["group/doc relative flex items-center rounded-control", row, doc.current ? CURRENT : doc.selected ? SELECTED : OTHER, doc.archived && !doc.current && "text-fg-muted", doc.related && !armed && "outline outline-1 -outline-offset-1 outline-accent", armed && "outline outline-2 -outline-offset-2 outline-focus", pinnedIndex !== null && pinAt === pinnedIndex && "shadow-[0_-2px_0_0_var(--color-focus)]", pinnedIndex !== null && pinAt === pinnedIndex + 1 && pinAt === pinnedCount && "shadow-[0_2px_0_0_var(--color-focus)]"]}
 		ondragover={(event) => overRow(event, doc, pinnedIndex, event.currentTarget)}
 		ondragleave={(event) => leaveRow(event, doc)}
 		ondrop={(event) => dropOnRow(event, doc, pinnedIndex)}
@@ -537,6 +550,7 @@
 		data-nav-doc={doc.id} data-nav-kind={kind} data-current={doc.current ? "" : undefined} data-archived={doc.archived ? "" : undefined} data-untitled={doc.untitled ? "" : undefined} data-tick={kind === "doc" && doc.menu ? (doc.ticked ? "on" : "off") : undefined}
 		data-selected={doc.selected ? "" : undefined}
 		data-pinned={doc.pinned ? "" : undefined}
+		data-related={doc.related ? "" : undefined}
 	>
 		{#if renamingDoc === doc.id}
 			<!-- svelte-ignore a11y_autofocus -->
@@ -576,6 +590,7 @@
 				<Icon name={doc.archived ? "archive" : doc.icon} size={14} class={cx("flex-none", aside(doc.current))} />
 				<span class={["min-w-0 flex-1 truncate", (doc.untitled || doc.running) && "italic", doc.running && (doc.current ? "opacity-70" : "text-fg-muted")]} title={doc.title}>{doc.title}</span>
 				{#if doc.pinned}<Icon name="pin" size={12} class={cx("flex-none", aside(doc.current))} label="Pinned" />{/if}
+				{#if doc.mark}<span class="flex flex-none" title={doc.mark.label} data-nav-mark={doc.mark.icon}><Icon name={doc.mark.icon} size={12} class={aside(doc.current, "text-accent-text")} label={doc.mark.label} /></span>{/if}
 				{#if armed}<span class={["flex-none text-small font-normal", aside(doc.current, "text-accent-text")]} data-nav-drop-hint>Add to {doc.title}</span>{/if}
 				{#if doc.selected}<Icon name="check" size={12} class="flex-none text-accent-text" label="Selected" />{/if}
 				{#if doc.ticked}<Icon name="check" size={12} class={cx("flex-none", aside(doc.current, "text-accent-text"))} label="Picked whole" />{/if}
@@ -756,6 +771,12 @@
 					<!-- The sidebar's toggle stays on the Home row whatever is open; a drawer's close is in its header. -->
 					{#if index === 0 && (variant === "beside" || !header)}{@render toggleButton()}{/if}
 				</div>
+				{#if place.items?.length}
+					<div class="flex flex-col gap-0.5" data-nav-place-items={place.id}>
+						{#each place.items as item (item.id)}{@render docRow(item, null, place.section ?? null)}{/each}
+					</div>
+				{/if}
+				{#if place.footer}{@render place.footer()}{/if}
 			{/each}
 		</nav>
 
