@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-10-20
+updated: 2026-10-21
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -91,10 +91,12 @@ project to add it as context.
 
 **Pinned** lists what you pinned from a row's menu or by dragging it there
 (docs, prototypes, projects, research, repositories, files), in your order, and
-the blocks pinned on a canvas, each one row: a second pinned block of the same
-repository, or one whose repository is no longer connected, is a row of its own
-with the name of its tab, so you can find and unpin it. Pins are yours; they do
-not change what the agent reads.
+the blocks pinned on a canvas, each one row. A repository pinned at another
+branch is a row of its own with the branch, and one whose repository is no
+longer connected has the name of its tab. A second block that pins the same
+repository at the same branch (on another tab, say) counts as the same pin: its
+row says **also on** and its tab, so you can find and unpin it. Pins are yours;
+they do not change what the agent reads.
 
 ## Docs {#docs}
 
@@ -326,7 +328,9 @@ sidebar, the Files panel, a canvas or a chat tab, or **Add this doc**.
 On a doc, what is ticked (or, on a canvas, selected) shows as chips too,
 and removing such a chip unticks it. "and 2 pinned" after the chips says how
 many pinned blocks go along (those of the docs' library, and of the canvas
-open), as they do with every chat and project. For **Work**, each repository chip shows where the project
+open), as they do with every chat and project. One repository pinned twice at
+the same branch counts once, and removing its chip leaves both blocks out; at
+two branches it counts twice. For **Work**, each repository chip shows where the project
 starts in it (`new from main` by default); see [the branch a project starts
 from](repositories-and-git.md#the-branch-a-project-starts-from).
 
@@ -641,7 +645,8 @@ then `Esc` in it puts it away again. Viewers do not get it. While it is there,
 `⌘J` goes to it rather than to the floating one, and it holds the same draft.
 
 - Remove a chip with its **×** and that block is deselected. "and 2 pinned"
-  after the chips says how many pinned blocks go along.
+  after the chips says how many pinned blocks go along (a repository pinned
+  twice at the same branch counts once).
 - **+** (or **Blocks** under **Attach**) opens the picker (below) to add
   blocks from the docs' library and other canvases.
 - A prototype asked for here goes on the open tab, joined to the selected
