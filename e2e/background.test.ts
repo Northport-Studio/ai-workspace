@@ -80,6 +80,35 @@ describe("background work", () => {
 	);
 
 	test(
+		"a dev server the agent leaves running is not waited for: the project is Done and the chat lists it as serving",
+		journey("background", () => [alex], async () => {
+			const port = 20_000 + Math.floor(Math.random() * 20_000);
+			const made = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${workspaceId}/containers`, {
+				json: { title: "Dev server", flow: "direct", instructions: `Dev server\n@@bg python3 -m http.server ${port} --bind 127.0.0.1\n@@sleep 1500\n@@say The server is up.`, blockIds: [], repos: [] },
+			});
+			const state = () => e2e.api<{ status: string; agentState: string; background: { command: string; state: string; ports?: number[] }[] }>("alex", `/v1/containers/${made.id}`);
+			const done = await until("the project is done with its server still running", state, (c) => c.status === "done" && c.agentState === "idle" && c.background.some((p) => p.state === "running" && p.ports?.includes(port)), 60_000);
+			expect(done.background.filter((p) => p.state === "running").map((p) => p.command)).toEqual([expect.stringContaining(`http.server ${port}`)]);
+
+			await showProjects(alex);
+			const row = rowOf(alex, made.slug);
+			await until("the row says Done", () => row.locator("[data-status-label]").innerText(), (text) => text === "Done");
+			await row.locator("button").first().click();
+			const list = alex.locator("[data-sidebar='right'] [data-chat-background='serving']");
+			await list.filter({ hasText: "Serving in the box (1)" }).waitFor(T);
+			expect(await list.innerText()).toContain("The agent does not wait for them.");
+
+			// Stopping it wakes nobody: the chat has nothing left to show, and no turn picks anything up.
+			await list.locator("[data-background-stop]").click();
+			await until("the server is gone", state, (c) => c.background.every((p) => p.state !== "running"));
+			await until("the list is gone", () => alex.locator("[data-sidebar='right'] [data-chat-background]").count(), (n) => n === 0);
+			expect(await alex.locator("[data-sidebar='right'] [data-chat-message='system']").filter({ hasText: "The background work ended" }).count()).toBe(0);
+			expect((await state()).agentState).toBe("idle");
+		}),
+		120_000,
+	);
+
+	test(
 		"Stop in the spec ends the work left running, and the project is back to draft",
 		journey("background", () => [alex], async () => {
 			const made = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${workspaceId}/containers`, {

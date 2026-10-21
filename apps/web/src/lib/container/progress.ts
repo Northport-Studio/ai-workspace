@@ -143,9 +143,9 @@ export function projectTestRuns(container: Pick<ContainerDto, "testRuns" | "back
  */
 export function testCaption(container: Pick<ContainerDto, "testRuns" | "background">, now = Date.now()): string | null {
 	const runs = projectTestRuns(container);
-	// Background work that is no test run is counted with the others: "+1 more".
+	// Background work that is no test run is counted with the others: "+1 more". A server (it listens on a port) is not waited on.
 	const tests = new Set(runs.map((run) => run.processId));
-	const others = (container.background ?? []).filter((p) => p.state === "running" && !tests.has(p.id)).length;
+	const others = (container.background ?? []).filter((p) => p.state === "running" && !p.ports?.length && !tests.has(p.id)).length;
 	return testRunsCaption(runs, now, others);
 }
 
@@ -163,7 +163,8 @@ export function backgroundCaption(container: ContainerDto, now = Date.now()): st
 	if (container.agentState !== "background") return null;
 	const tests = testCaption(container, now);
 	if (tests) return tests;
-	const running = (container.background ?? []).filter((p) => p.state === "running");
+	// Servers (they listen on a port) are not what it waits on.
+	const running = (container.background ?? []).filter((p) => p.state === "running" && !p.ports?.length);
 	const first = running[0];
 	if (!first) return "In background";
 	const command = first.command.length > 60 ? `${first.command.slice(0, 59)}…` : first.command;

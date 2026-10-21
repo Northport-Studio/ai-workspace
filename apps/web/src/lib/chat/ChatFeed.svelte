@@ -209,6 +209,8 @@
 	/** The clock running subagents and background work count their time by: ticks only while one runs. */
 	let now = $state(Date.now());
 	const backgroundRunning = $derived(chat.background.filter((p) => p.state === "running").length);
+	/** Of those, the servers (they listen on a port): the agent does not wait for them to end. */
+	const backgroundServing = $derived(chat.background.filter((p) => p.state === "running" && p.ports?.length).length);
 	/** The project's test runs, with the background processes that are a test command started without `yard run`. */
 	const runs = $derived(projectTestRuns({ testRuns, background: chat.background }));
 	/** Each background process, as a test run when it is one. */
@@ -477,12 +479,16 @@
 
 			{#if chat.background.length > 0}
 				<!-- What the agent left running in the box, under its last reply: it picks the result up once all of it ended. -->
-				<div data-chat-background={backgroundRunning > 0 ? "running" : "ended"}>
+				<div data-chat-background={backgroundRunning > backgroundServing ? "running" : backgroundRunning > 0 ? "serving" : "ended"}>
 					<BackgroundWorkList
 						processes={backgroundRows}
 						{now}
-						title={backgroundRunning > 0 ? `In background (${backgroundRunning})` : "Background work ended"}
-						note={backgroundRunning > 0 ? "The agent picks up the result once these end." : "The agent picks up the result now."}
+						title={backgroundRunning > backgroundServing ? `In background (${backgroundRunning})` : backgroundRunning > 0 ? `Serving in the box (${backgroundRunning})` : "Background work ended"}
+						note={backgroundRunning > backgroundServing
+							? `The agent picks up the result once these end.${backgroundServing ? " Servers keep running: it does not wait for them." : ""}`
+							: backgroundRunning > 0
+								? "These servers keep running until they are stopped. The agent does not wait for them."
+								: "The agent picks up the result now."}
 						stopping={chat.stoppingBackground}
 						onstop={canStopSubagents ? (id) => void chat.stopBackground(id) : undefined}
 						onopen={previews?.enabled ? (port) => void previews.openInTab(port) : undefined}

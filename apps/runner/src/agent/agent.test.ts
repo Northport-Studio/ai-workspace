@@ -454,6 +454,52 @@ describe("background work", () => {
 		expect(running("2.1")).toBe(false);
 	}, 30_000);
 
+	test("a server the turn leaves running is named with the ports it listens on", async () => {
+		const turnId = "tbg_serves";
+		const listener = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+		const port = listener.port;
+		listener.stop(true);
+		const done = await ended(turn({ turnId, prompt: `@@bg python3 -m http.server ${port} --bind 127.0.0.1\n@@sleep 1500\n@@say It serves.` }));
+		const [left] = done.background ?? [];
+		expect(left).toMatchObject({ state: "running" });
+		try {
+			// Named on `done` when it listened by then, else by the watcher once it does.
+			const ports = () => (left!.ports?.length ? left!.ports : reports.filter((r) => r.turnId === turnId).flatMap((r) => r.processes.filter((p) => p.id === left!.id).map((p) => (p as { ports?: number[] }).ports ?? [])).at(-1));
+			await until(() => (ports() ?? []).includes(port), 15_000, "the server's port");
+			expect(ports()).toEqual([port]);
+		} finally {
+			// The server and the shell that started it.
+			Bun.spawnSync(["pkill", "-f", `http.server ${port}`]);
+		}
+		await until(() => reports.some((r) => r.turnId === turnId && r.processes.every((p) => p.state === "exited")), 15_000, "the exit reported");
+	}, 30_000);
+
+	test("a turn kept open only for CLI shells that all serve a port ends, and leaves the servers running", async () => {
+		const turnId = "tbg_shell_serves";
+		const listener = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+		const port = listener.port;
+		listener.stop(true);
+		const s = turn({ turnId, prompt: `@@bgshell python3 -m http.server ${port} --bind 127.0.0.1\n@@say It serves.` });
+		try {
+			// Without servers it would stay open for the shells for hours (the 6 h cap); a server is not waited for.
+			await until(() => s.ended !== null, 20_000, "the turn to end");
+			const done = s.chunks.at(-1) as Extract<AgentEvent, { type: "done" }>;
+			expect(done).toMatchObject({ type: "done", code: 0 });
+			expect(done.background).toEqual([expect.objectContaining({ state: "running", ports: [port] })]);
+			expect((await fetch(`http://127.0.0.1:${port}/`)).status).toBe(200);
+		} finally {
+			Bun.spawnSync(["pkill", "-f", `http.server ${port}`]);
+		}
+	}, 30_000);
+
+	test("a CLI shell that serves nothing keeps the turn open", async () => {
+		const s = turn({ turnId: "tbg_shell_waits", prompt: "@@bgshell sleep 8.5\n@@say It runs." });
+		await Bun.sleep(7_000);
+		expect(s.ended).toBeNull();
+		await until(() => s.ended !== null, 15_000, "the turn to end with its shell");
+		expect((s.chunks.at(-1) as Extract<AgentEvent, { type: "done" }>).background ?? []).toEqual([]);
+	}, 30_000);
+
 	test("a cancelled turn leaves none of its processes running", async () => {
 		const s = turn({ prompt: "@@bg sleep 31.5\n@@sleep 20000" });
 		await until(() => running("31.5"), 10_000, "the background process");

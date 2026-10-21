@@ -57192,6 +57192,7 @@ export interface components {
             state: "running" | "exited" | "stopped";
             endedAt?: string;
             stoppedBy?: string;
+            ports?: number[];
             turnId: string;
         };
         TestRun: {

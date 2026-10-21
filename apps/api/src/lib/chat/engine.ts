@@ -4,7 +4,7 @@ import { driverLine, GOAL_DRIVER_MARK } from "../goals/model.ts";
 import { compareVersions, effectiveLimits, memoryKillText, newId, RequestError, smallBox } from "@yard/shared";
 import { blockTitle, keepsDocs, DEFAULT_FILING_RULES, docIds, docSlugs, folderCounts, getBlock, prototypePrefsText, readBlocks, readDocs, readSettings, resolveSpecFiles, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
-import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatTerminal, type ChatSummary, type ChatOverview, type ChatUsage, type ChatContextCanvas, type ChatContextDoc, type ChatContextLink, type ChatFromChat, type ChatPlace, type ChatScopeKind, type ChatFiledAction, type PrototypePrefs, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
+import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatTerminal, type ChatSummary, type ChatOverview, type ChatUsage, type ChatContextCanvas, type ChatContextDoc, type ChatContextLink, type ChatFromChat, type ChatPlace, type ChatScopeKind, type ChatFiledAction, type PrototypePrefs, type QueueReason, TOOL_TEXT_MAX, waitsOn } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTerminalParams, AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
 import type * as Y from "yjs";
@@ -500,7 +500,7 @@ export class ChatEngine {
 			const background = withoutStaleShells(row.background, null);
 			// A chat that waits on someone (a question, an error) keeps saying so.
 			const settled = row.status === "idle" || row.status === "background";
-			const status = settled ? (runningBackground(background).length ? "background" : "idle") : row.status;
+			const status = settled ? (background.some(waitsOn) ? "background" : "idle") : row.status;
 			await db.update(chat).set({ background, status, ...(settled ? { turnId: null } : {}) }).where(eq(chat.id, row.id));
 		}
 		await db.execute(sql`
@@ -2569,7 +2569,8 @@ export class ChatEngine {
 			// Carried on no more (it went through, or the attempts ran out): the next cut-off starts a line of its own.
 			if (!continues) this.attemptLines.delete(row.id);
 			this.live.delete(row.id);
-			await this.setStatus(row, error && !continues ? "error" : questions.length ? "awaiting_input" : background.length ? "background" : "idle");
+			// A server it left (it listens on a port) is not waited for: only other work keeps the chat in the background.
+			await this.setStatus(row, error && !continues ? "error" : questions.length ? "awaiting_input" : background.some(waitsOn) ? "background" : "idle");
 
 			if (turn.agent) await this.recordUsage(turn, error ? "error" : cancelled ? "cancelled" : "ok").catch((err) => console.error(JSON.stringify({ tag: "usage_record_failed", chatId: row.id, error: String(err) })));
 			const end: TurnEnd = { chat: row, mode: turn.mode, userId: turn.userId, ok: !error && !cancelled, cancelled, questions, error, todos: turn.todos, continues, held: false, ...this.turnRef(turn), background };
@@ -2639,23 +2640,33 @@ export class ChatEngine {
 	/**
 	 * Stores the chat's background work and tells everyone watching. With `resume`, work that has now all ended (and
 	 * was not collected yet) queues the turn that collects it: the agent resumes in this chat with nobody writing.
+	 * Servers (`waitsOn`) are not waited for: one still serving does not hold the resume back, one that ended leaves
+	 * the list with nothing to pick up, and a chat left with only servers no longer reads as in the background.
 	 */
-	private async setBackground(row: ChatRow, list: StoredBackground[], resume = false): Promise<void> {
+	private async setBackground(row: ChatRow, all: StoredBackground[], resume = false): Promise<void> {
 		const { db } = this.deps;
+		const list = resume ? all.filter((p) => p.state === "running" || !p.ports?.length) : all;
 		await db.update(chat).set({ background: list }).where(eq(chat.id, row.id));
 		this.publish(row, "chat.background", { chatId: row.id, containerId: row.containerId, background: list.map(shownBackground) });
 		for (const hook of this.backgroundChanged) await hook(row).catch((err) => console.error(JSON.stringify({ tag: "chat_background_hook_failed", error: String(err) })));
 		if (!resume) return;
 		const left = list.filter((p) => !isCliShell(p));
-		if (!left.length || runningBackground(left).length || row.closedAt) return;
+		if (left.some(waitsOn) || row.closedAt) return;
+		const ended = left.filter((p) => p.state !== "running");
+		if (!ended.length) {
+			if (this.live.has(row.id)) return;
+			const fresh = await this.byId(row.id);
+			if (fresh?.status === "background") await this.setStatus(fresh, "idle");
+			return;
+		}
 		const [queued] = await db.select({ id: chatQueue.id }).from(chatQueue).where(and(eq(chatQueue.chatId, row.id), isNotNull(chatQueue.resumesTurnId), sql`${chatQueue.text} <> ''`)).limit(1);
 		if (queued) return;
 		// The latest turn's kind, and its person: the work it left is theirs to pick up.
-		const last = left.reduce((a, b) => (Date.parse(b.startedAt) > Date.parse(a.startedAt) ? b : a));
+		const last = ended.reduce((a, b) => (Date.parse(b.startedAt) > Date.parse(a.startedAt) ? b : a));
 		const userId = last.userId || row.userId;
 		if (!userId) return;
 		// Not counted against `MAX_AUTO_RESUMES`: nothing was cut off.
-		await db.insert(chatQueue).values({ chatId: row.id, userId, text: backgroundEndedText(left.map(shownBackground)), mode: last.mode, resumesTurnId: last.turnId });
+		await db.insert(chatQueue).values({ chatId: row.id, userId, text: backgroundEndedText(ended.map(shownBackground)), mode: last.mode, resumesTurnId: last.turnId });
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 		void this.drain(row.id);
 	}
@@ -2730,7 +2741,7 @@ export class ChatEngine {
 				if ((turnId !== null && entry.turnId !== turnId) || isCliShell(entry) || entry.state !== "running") return entry;
 				const reported = processes.find((p) => p.id === entry.id);
 				if (!reported) return { ...entry, state: "exited", endedAt: now };
-				return { ...entry, state: reported.state, ...(reported.endedAt ? { endedAt: reported.endedAt } : {}), ...(reported.stoppedBy ? { stoppedBy: reported.stoppedBy } : {}) };
+				return { ...entry, state: reported.state, ...(reported.endedAt ? { endedAt: reported.endedAt } : {}), ...(reported.stoppedBy ? { stoppedBy: reported.stoppedBy } : {}), ...(reported.ports?.length ? { ports: reported.ports } : {}) };
 			});
 			const base = fresh.background.find((e) => e.turnId === turnId);
 			if (turnId && base) for (const p of processes) if (p.state === "running" && !list.some((e) => e.id === p.id)) list.push({ ...p, turnId, mode: base.mode, userId: base.userId });
@@ -2832,6 +2843,11 @@ export class ChatEngine {
 	async containerBackground(containerId: string): Promise<ChatBackgroundProcess[]> {
 		const rows = await this.deps.db.select({ background: chat.background }).from(chat).where(and(eq(chat.containerId, containerId), isNull(chat.closedAt)));
 		return rows.flatMap((r) => runningBackground(r.background).map(shownBackground)).sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+	}
+
+	/** As `containerBackground`, without the servers: the work the project's agent is still waiting on. */
+	async containerWaitsOn(containerId: string): Promise<ChatBackgroundProcess[]> {
+		return (await this.containerBackground(containerId)).filter(waitsOn);
 	}
 
 	// ---- runner load -------------------------------------------------------------------
