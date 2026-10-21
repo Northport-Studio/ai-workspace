@@ -295,6 +295,10 @@ question" from Insights. (The work composer's "+" and "From the workspace"
 open "Context for this work", `ContextSelectorDialog`, one list of
 everything the agent can read.)
 
+Both dialogs are built from the same pieces in `packages/shared/ui`:
+`PickerBar` (the search and "Selected only"), `PickerRow` (a row of a list)
+and `PickerChips` (the foot's chips).
+
 - Under the heading, as in "Context for this work": a search ("Search by
   name") and "Selected only (N)". They narrow the lists; on a canvas, the
   blocks they leave out are faded and Select all skips them. A list with

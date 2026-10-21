@@ -10,7 +10,7 @@
 	 */
 	import { tick, untrack, type Snippet } from "svelte";
 	import { docIds, isContextual, type Block } from "@yard/shared/canvas";
-	import { Button, Checkbox, DialogFooter, DialogHeader, Icon, IconButton, Modal, Spinner, Tag, TextField } from "@yard/shared/ui";
+	import { Button, Checkbox, DialogFooter, DialogHeader, Icon, IconButton, Modal, PickerBar, PickerChips, PickerRow, Spinner } from "@yard/shared/ui";
 	import CanvasBlock from "#lib/canvas/CanvasBlock.svelte";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import { MiniBoard } from "#lib/container/mini-board.svelte.ts";
@@ -191,32 +191,14 @@
 	const pinnedIds = $derived(new Set(index.entries.map((entry) => entry.block.id)));
 
 	const kindOf = (type: string) => BLOCK_KIND[type] ?? "Block";
-	/** A row of a list: picked rows are tinted, rows already in are flat and quiet, with a check instead of a box. */
-	const ROW = "flex min-h-11 w-full min-w-0 items-center gap-3 rounded-control border-none px-2 text-left text-body text-fg";
-	const rowTone = (already: boolean, on: boolean) => (already ? "cursor-default bg-bg-subtle text-fg-muted" : on ? "bg-accent-subtle hover:bg-accent-subtle" : "bg-transparent hover:bg-surface-hover");
 	const LEFT = "flex min-h-9 w-full min-w-0 items-center gap-2 rounded-control border-none px-2 text-left text-body text-fg max-sm:min-h-11";
 	const count = $derived(picker.chosen.length);
 	/** Nothing picked and nothing to clear: the button says what to do instead of "Add 0 blocks". */
 	const nothing = $derived(count === 0 && canvasIds.length === 0 && initial.length === 0 && canvases.length === 0);
 </script>
 
-{#snippet box(on: boolean)}
-	<span class={["box-border inline-grid size-4 flex-none place-items-center rounded-control border-[1.5px]", on ? "border-accent-text bg-accent-text text-bg" : "border-gray-9 bg-surface"]} aria-hidden="true">
-		{#if on}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M20 6 9 17l-5-5" /></svg>{/if}
-	</span>
-{/snippet}
-
 {#snippet inTag()}
 	<span class="inline-flex h-6 flex-none items-center gap-1 whitespace-nowrap rounded-control bg-surface-active px-2 text-small text-fg" data-picker-taken><Icon name="check-circle" size={14} class="flex-none text-ok-text" />{takenLabel}</span>
-{/snippet}
-
-{#snippet name(text: string, type: string, already: boolean, where?: string)}
-	<span class="flex min-w-0 flex-1 items-center gap-2">
-		<span class="min-w-0 truncate">{text}</span>
-		<Tag>{kindOf(type)}</Tag>
-		{#if already}{@render inTag()}{/if}
-		{#if where}<span class="min-w-0 truncate text-small text-fg-muted max-sm:hidden">{where}</span>{/if}
-	</span>
 {/snippet}
 
 {#snippet selectAllButton(all: boolean, total: number, onclick: () => void)}
@@ -235,13 +217,7 @@
 	<div class="flex min-h-0 flex-1 flex-col" data-dialog="context-picker">
 		<DialogHeader {title} {description} />
 		{#if above}<div class="flex-none px-5 pb-3" data-picker-above>{@render above()}</div>{/if}
-		<div class="flex flex-none items-center gap-3 border-t border-line px-4 py-2" data-picker-bar>
-			<div class="min-w-0 flex-1"><TextField value={query} size="sm" type="search" placeholder="Search by name" oninput={(value) => (query = value)} /></div>
-			<label class="flex flex-none items-center gap-1 text-small text-fg" data-picker-only-selected>
-				<Checkbox checked={onlySelected} label="Selected only" onchange={() => (onlySelected = !onlySelected)} />
-				<span aria-hidden="true">Selected only ({count})</span>
-			</label>
-		</div>
+		<PickerBar {query} {onlySelected} {count} oninput={(value) => (query = value)} ontoggle={() => (onlySelected = !onlySelected)} />
 		<div class="flex min-h-0 flex-1 border-y border-line max-sm:flex-col">
 			<nav aria-label="Where to pick from" class="flex w-[212px] flex-none flex-col gap-0.5 overflow-y-auto border-r border-line p-2 max-sm:max-h-[168px] max-sm:w-full max-sm:border-b max-sm:border-r-0" data-picker-places>
 				<h3 class="m-0 px-2 pb-1 pt-2 text-small font-semibold text-fg-muted">Docs</h3>
@@ -292,22 +268,17 @@
 						{#each shownItems as block (block.id)}
 							{@const already = have.has(block.id)}
 							{@const on = picker.has(block.id)}
-							{@const text = titleOf(block)}
-							<button
-								type="button"
-								class={[ROW, rowTone(already, on)]}
-								aria-pressed={already ? undefined : on}
-								aria-disabled={already || undefined}
-								aria-label="{text}{already ? `, ${takenLabel.toLowerCase()}` : ''}"
+							<PickerRow
+								title={titleOf(block)}
+								kind={kindOf(block.type)}
+								icon={block.type === "context" ? "square-dashed" : blockIcon(block)}
+								picked={on}
+								taken={already ? takenLabel : undefined}
 								data-pick-block={block.id}
 								data-linked={already || undefined}
 								data-picked={on || undefined}
-								onclick={() => click(block)}
-							>
-								{#if already}<Icon name="check-circle" size={16} class="flex-none text-fg-muted" />{:else}{@render box(on)}{/if}
-								<Icon name={block.type === "context" ? "square-dashed" : blockIcon(block)} size={16} class="flex-none text-fg-muted" />
-								{@render name(text, block.type, already)}
-							</button>
+								ontoggle={() => click(block)}
+							/>
 						{:else}
 							{#if canvas?.sync !== "synced"}
 								<div class="grid place-items-center p-6" data-picker-state="loading"><Spinner size={18} /></div>
@@ -407,17 +378,18 @@
 						{#each listed as ref (ref.id)}
 							{@const already = have.has(ref.id)}
 							{@const on = picker.has(ref.id)}
-							<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-							<div
-								class={[ROW, rowTone(already, on), !already && "cursor-pointer"]}
+							<PickerRow
+								mode="checkbox"
+								title={ref.title}
+								kind={kindOf(ref.type)}
+								where={whereOf(ref.id)}
+								picked={on}
+								taken={already ? takenLabel : undefined}
 								data-pick-row={already ? undefined : ref.id}
 								data-linked={already || undefined}
 								data-picked={on || undefined}
-								onclick={(event) => !already && !(event.target as Element).closest("[role='checkbox']") && picker.toggle(ref)}
-							>
-								{#if already}<Icon name="check-circle" size={16} class="flex-none text-fg-muted" label={takenLabel} />{:else}<Checkbox checked={on} label={ref.title} onchange={() => picker.toggle(ref)} />{/if}
-								{@render name(ref.title, ref.type, already, whereOf(ref.id))}
-							</div>
+								ontoggle={() => picker.toggle(ref)}
+							/>
 						{:else}
 							{@render emptyList(query.trim() ? `Nothing here matches “${query.trim()}”.` : onlySelected ? "Nothing here is selected yet." : thing.empty)}
 						{/each}
@@ -426,19 +398,7 @@
 			</div>
 		</div>
 		<DialogFooter justify="between">
-			<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" data-picker-chosen={count}>
-				{#if count > 0}<span class="text-small text-fg-muted">In context</span>{/if}
-				{#each picker.chosen as ref (ref.id)}
-					<span class="inline-flex h-7 min-w-0 max-w-full flex-none items-center gap-1.5 rounded-control border border-line bg-bg-subtle pl-2 pr-1 text-small text-fg" data-picker-chip={ref.id}>
-						{#if pinnedIds.has(ref.id)}<Icon name="pin" size={14} class="flex-none text-fg-muted" label="Pinned" />{/if}
-						<span class="max-w-[180px] truncate">{ref.title}</span>
-						<span class="flex-none text-fg-muted">{kindOf(ref.type)}</span>
-						<button type="button" aria-label="Remove {ref.title}" class="grid size-5 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg max-sm:size-7" onclick={() => picker.remove([ref.id])}><Icon name="close" size={14} /></button>
-					</span>
-				{:else}
-					{#if canvasIds.length === 0}<span class="text-small text-fg-muted" data-picker-none>Nothing selected yet. Tick items in a list, or click blocks on a canvas.</span>{/if}
-				{/each}
-			</div>
+			<PickerChips chips={picker.chosen.map((ref) => ({ id: ref.id, title: ref.title, kind: kindOf(ref.type), pinned: pinnedIds.has(ref.id) }))} empty={canvasIds.length === 0 ? "Nothing selected yet. Tick items in a list, or click blocks on a canvas." : undefined} onremove={(id) => picker.remove([id])} />
 			<div class="flex flex-none items-center gap-2">
 				<Button variant="ghost" size="sm" disabled={busy} onclick={onclose}>Cancel</Button>
 				<span class="flex" data-picker-confirm><Button variant="primary" size="sm" loading={busy} disabled={nothing} onclick={confirmAll}>{nothing ? "Pick blocks first" : confirm(count + canvasIds.length)}</Button></span>
