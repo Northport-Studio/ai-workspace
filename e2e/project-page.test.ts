@@ -348,11 +348,12 @@ describe("the project page", () => {
 		"the chat's attach menu links a block from a board to the project, shows it as a chip, and the next turn names it as newly added",
 		journey("project-chat-add-context", () => [alex], async () => {
 			await until("the turn ends", () => containerOf(project.id), (c) => c.agentState !== "running" && c.agentState !== "background", 90_000);
-			// The paperclip is a menu in a project's chat: this device, a workspace file, a board's blocks, a repository.
+			// The paperclip is the one attach menu: this device, a workspace file, a screenshot (where the browser can take one), a repository, a board's blocks; then the search.
 			await chat().locator("[data-composer-attach]").click();
 			const menu = alex.locator("[role='menu'][aria-label='Attach']");
 			await menu.waitFor(T);
-			expect(await menu.locator("[data-attach-from]").evaluateAll((els) => els.map((el) => el.getAttribute("data-attach-from")))).toEqual(["device", "workspace", "board", "repository"]);
+			expect((await menu.locator("[data-attach-from]").evaluateAll((els) => els.map((el) => el.getAttribute("data-attach-from")))).filter((id) => id !== "screenshot")).toEqual(["device", "workspace", "repository", "board"]);
+			expect(await menu.locator("[data-attach-search]").count()).toBe(1);
 			await keepShot(alex, "project-chat-attach-menu");
 			await menu.locator("[data-attach-from='board']").click();
 			const picker = alex.locator("[data-dialog='context-picker']");
@@ -365,7 +366,7 @@ describe("the project page", () => {
 			await toast(alex, "Added 1 block to the project").waitFor(T);
 			await until("it is linked to the project", () => containerOf(project.id), (c) => c.links.includes(blockId));
 			// A chip in the composer until the next message.
-			const chip = chat().locator(`[data-context-chip='${blockId}']`);
+			const chip = chat().locator(`[data-composer-chip='${blockId}']`);
 			await chip.waitFor(T);
 			expect(await chip.innerText()).toContain("Open questions");
 			const before = (await agentSaid(project.chatId)).length;

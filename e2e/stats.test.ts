@@ -96,7 +96,7 @@ describe.skipIf(!PG)("stats on boards", () => {
 			await block.locator("[data-stat-log]").click();
 			const chat = alex.locator("[data-sidebar='right']");
 			await until("the log is open", () => chat.locator("[data-chat-log]").getAttribute("data-chat-log"), (id) => id === blockId);
-			await until("the context line names the stat", async () => (await chat.locator("[data-context-place]").innerText()).trim(), (text) => text === "Context: this stat");
+			await until("the line under the composer names the stat", async () => (await chat.locator("[data-composer-reads]").innerText()).trim(), (text) => text.startsWith("Reads this stat."));
 			// The log is one more tab; the workspace's own chats are still there beside it.
 			expect(await chat.getByRole("tab").count()).toBeGreaterThan(1);
 
@@ -138,7 +138,7 @@ describe.skipIf(!PG)("stats on boards", () => {
 			await until("the log has the agent's command", async () => (await chat.innerText()).includes("insight ask"), Boolean, 20_000);
 			await chat.locator("[data-chat-tab-close='block-log']").click();
 			await until("the workspace's chat is back", () => chat.locator("[data-chat-scope-band]").getAttribute("data-chat-scope-band"), (kind) => kind === "workspace");
-			expect((await chat.locator("[data-context-place]").innerText()).trim()).not.toBe("Context: this stat");
+			expect((await chat.locator("[data-composer-reads]").innerText()).trim().startsWith("Reads this stat.")).toBe(false);
 		}),
 		90_000,
 	);

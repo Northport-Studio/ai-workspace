@@ -5,7 +5,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatScopeBand, ChatTabs, ChatTerminalBanner, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, CHAT_PLACE, ChatScopeBand, ChatTabs, ChatTerminalBanner, Composer, ConfirmDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerAttachSource, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
 	import { workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands, COMPACT_PROMPT, compactedStart } from "#lib/chat/composer-commands.ts";
@@ -38,6 +38,8 @@
 	import { dragKinds, refsOfDrop, type ChatPlaceKind, type ChatRoom, type WorkRef } from "@yard/shared/ui";
 	import { errorText } from "#lib/state/nav.ts";
 	import { dropIntoChat, refusedText } from "#lib/chat/drop-context.ts";
+	import { attachEntries, hereHeading, type AttachPlace } from "#lib/chat/attach-items.ts";
+	import { canCaptureScreen, captureScreen } from "#lib/chat/screen-capture.ts";
 	import ContextPickerDialog from "./ContextPickerDialog.svelte";
 	import type { ContextRef } from "./context-ref.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
@@ -631,6 +633,63 @@
 		session.deselect(id);
 	}
 
+	// ── One composer in every room: the place first, what the message reads besides it, one attach menu ──
+	/** The chat's place, always read: the first chip, which cannot be taken out. */
+	const placeChip = $derived<ComposerChip>({ id: "chat-place", label: band.title, icon: CHAT_PLACE[band.kind].icon, accent: true, fixed: true });
+	/** A doc or canvas dropped on a place's chat is not in that place: it is read from where it lives. */
+	const fromElsewhere = $derived(band.kind !== "workspace");
+	const composerChips = $derived<ComposerChip[]>(
+		chat
+			? [
+					placeChip,
+					...(pin?.chips ?? []).map((chip) => ({ id: chip.id, label: chip.label })),
+					...chat.monitors.map((chip) => ({ id: chip.id, label: chip.label, icon: "activity" as const })),
+					...chat.context.map((chip) => ({ id: chip.id, label: chip.label, icon: "square-dashed" as const })),
+					...chat.dropped.map((item) => ({ id: item.id, label: item.label, icon: item.kind === "doc" ? ("file-text" as const) : ("board" as const), from: fromElsewhere ? (item.kind === "doc" ? "Docs" : "Canvases") : undefined })),
+					...chat.added.map((chip) => ({ id: chip.id, label: chip.label })),
+				]
+			: [],
+	);
+	/** The line under the box: what the chat reads, and what a drop does. */
+	const reads = $derived({ icon: CHAT_PLACE[band.kind].icon, what: place ?? (scope ? "this project" : "the workspace"), rest: `${composerChips.length > 1 ? "" : `${scope ? projectText : noneText} `}Drop anything here to attach it.` });
+	const chipsNote = $derived(composerChips.length > 1 && session.pinned.length > 0 ? `and ${session.pinned.length} pinned` : undefined);
+	const dropText = $derived({ title: "Drop to attach it to this message", body: fromElsewhere ? "If it is not in this place, it stays where it is: the agent reads a link to it." : "It stays where it is: the agent reads it with your message." });
+	/** The placeholder names the place: "Message the Fix invite emails project…". */
+	const placeWords = $derived(band.kind === "workspace" ? "the workspace" : band.kind === "project" ? `the ${band.title} project` : band.kind === "canvas" ? `the ${band.title} canvas` : band.kind === "prototype" ? `the ${band.title} prototype` : band.title);
+
+	/** The paperclip's search: the workspace's docs, prototypes, canvases and pinned blocks, the place's own first. */
+	const attachPlace = $derived<AttachPlace>(log ? { kind: "elsewhere" } : scopeContainer ? { kind: "project", links: scopeContainer.links } : band.kind === "canvas" && session.chatCanvasId ? { kind: "canvas", sheetId: session.chatCanvasId } : { kind: "workspace" });
+	const attachList = $derived(
+		attachEntries(attachPlace, {
+			docs: (session.sheets?.library.docs ?? []).filter((doc) => !doc.archived),
+			prototypes: (session.sheets?.library.prototypes ?? []).filter((row) => !row.archived),
+			canvases: (session.sheets?.canvases ?? []).flatMap((sheet) => (sheet.id ? [{ id: sheet.id, name: sheet.name }] : [])),
+			blocks: session.pinnedIndex.contextual.map((entry) => ({ id: entry.block.id, title: entry.title, sheetId: entry.sheet.id, type: entry.block.type, tab: entry.tab })),
+		}),
+	);
+	/** A row of the search is attached as if it were dropped: it stays where it is, the next message reads it. */
+	function attachItem(key: string) {
+		const entry = attachList.find((candidate) => candidate.item.id === key);
+		const current = chat;
+		if (!entry || !current || blocked !== null) return;
+		const refused = dropIntoChat(current, [entry.ref]);
+		if (refused.length) session.toast(refusedText(refused));
+	}
+	async function screenshot() {
+		const shot = await captureScreen().catch(() => null);
+		if (shot) chat?.attach([shot]);
+		else session.toast("No screenshot: the screen was not shared.", "error");
+	}
+	/** This device and a workspace file come from the composer itself; then a screenshot, and in a project its blocks and repositories. */
+	const attachFrom = $derived<ComposerAttachSource[]>(
+		blocked !== null
+			? []
+			: [
+					...(canCaptureScreen() ? [{ id: "screenshot", label: "A screenshot", icon: "image" as const, run: () => void screenshot() }] : []),
+					...(canAddContext ? [{ id: "repository", label: "A repository", icon: "branch" as const, run: () => addContext("repository", composerButton("attach")!) }, { id: "board", label: "Blocks of a board", icon: "square-dashed" as const, run: () => addContext("blocks", composerButton("attach")!) }] : []),
+				],
+	);
+
 	// ── Composer extras: /commands, @files, dictation ───────────────────
 	const dictation = new Dictation(() => session.workspace?.orgId ?? null);
 	$effect(() => () => dictation.stop());
@@ -791,7 +850,6 @@
 				<p class="m-0 text-small text-fg-muted" role="note" data-chat-blocked>{blocked}</p>
 			{/if}
 			{#if !othersChat}
-			<ContextChips chips={[...(pin?.chips ?? []), ...chat.monitors, ...chat.context, ...chat.dropped, ...chat.added]} emptyText={scope ? projectText : noneText} pinned={session.pinned.length} {place} onremove={removeChip} />
 			{#if pin?.oneditcontext && !blocked}
 				<button type="button" class="flex min-h-8 flex-none items-center gap-1.5 self-start rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:min-h-11" data-chat-edit-context onclick={pin.oneditcontext}><Icon name="sliders" size={16} class="text-fg-muted" />Edit context</button>
 			{/if}
@@ -808,7 +866,7 @@
 			ondropdata={(data) => dropRefs(refsOfDrop(data))}
 			dropHint={blocksOver && blocked === null}
 			sendLabel={pin?.sendLabel}
-			placeholder={blocked ? "Chat is read-only" : pin?.placeholder ? pin.placeholder : log ? (log.kind === "stat" ? "Change the question or the query" : log.kind === "prototype" ? "Ask, or tell the agent what to change in the prototype" : "Tell this block's agent what to change") : chat.mine && !scope && session.view === "start" ? "Ask how something works, or tell the agent to do a step" : chat.mine ? "Ask about the workspace or the open project…" : `Continue ${chat.owner?.name ?? "their"}'s chat…`}
+			placeholder={blocked ? "Chat is read-only" : pin?.placeholder ? pin.placeholder : log ? (log.kind === "stat" ? "Change the question or the query" : log.kind === "prototype" ? "Ask, or tell the agent what to change in the prototype" : "Tell this block's agent what to change") : chat.mine && !scope && session.view === "start" ? "Ask how something works, or tell the agent to do a step" : chat.mine ? `Message ${placeWords}…` : `Continue ${chat.owner?.name ?? "their"}'s chat…`}
 			working={chat.working && blocked === null}
 			disabled={blocked !== null}
 			busy={chat.live?.queuedReason === "load" ? "Runner busy" : settingUp ? "Setting up the project…" : null}
@@ -820,7 +878,15 @@
 			onsend={() => chat.submit(agent.choice)}
 			onstop={() => chat.stop()}
 			onattach={(files) => chat.attach(files)}
-			attachFrom={canAddContext && blocked === null ? [{ id: "blocks", label: "Blocks", icon: "square-dashed", run: () => addContext("blocks", composerButton("attach")!) }, { id: "repository", label: "A repository", icon: "branch", run: () => addContext("repository", composerButton("attach")!) }] : []}
+			{attachFrom}
+			attachItems={blocked === null ? attachList.map((entry) => entry.item) : []}
+			attachHere={hereHeading(attachPlace)}
+			onattachitem={attachItem}
+			chips={composerChips}
+			onremovechip={removeChip}
+			{chipsNote}
+			{reads}
+			{dropText}
 			onremoveattachment={(id) => chat.removeAttachment(id)}
 			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
 			onremovequeued={blocked ? undefined : (id) => chat.unqueue(id)}

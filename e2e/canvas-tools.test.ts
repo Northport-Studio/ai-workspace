@@ -324,7 +324,7 @@ describe("canvas tools", () => {
 			await until("the button says Ask", submit, (t) => t === "Ask");
 			await field.locator("[data-composer-submit]").click();
 			const chat = alex.locator("[data-chat-window='open']");
-			await until("the chat has both blocks as context", () => chat.locator("[data-context-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-context-chip")!).sort().join()), (ids) => ids === [brief, thread].sort().join());
+			await until("the chat has both blocks as context", () => chat.locator("[data-composer-chip]:not([data-composer-chip-fixed])").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!).sort().join()), (ids) => ids === [brief, thread].sort().join());
 			await until("the composer has the focus", () => alex.evaluate(() => document.activeElement?.getAttribute("aria-label")), (label) => label === "Message");
 			expect((await selectionOf(alex)).length).toBe(2);
 			await alex.locator("[data-canvas]").first().focus();
@@ -733,7 +733,7 @@ describe("canvas tools", () => {
 			// The chat gets out of the way of what has focus under it (an earlier journey's): open again, it shows its context.
 			const chat = alex.locator("[data-chat-window]");
 			if ((await chat.getAttribute("data-chat-window")) === "minimised") await chat.getByRole("button", { name: "Open chat" }).click();
-			await until("the chat's context counts it", () => alex.locator("[data-context-empty]").innerText().catch(() => ""), (t) => t.includes("1 pinned. Select blocks to add more."));
+			await until("the chat's context counts it", () => alex.locator("[data-sidebar='right'] [data-composer-reads]").innerText().catch(() => ""), (t) => t.includes("1 pinned. Select blocks to add more."));
 
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
