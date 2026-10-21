@@ -2,7 +2,7 @@
  * What several journeys share: opening the workspace canvas, pointing at
  * blocks on it, and keeping a picture when a test fails.
  */
-import type { Locator, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { type E2E, snapshotFailure, type Who } from "./harness.ts";
 
 /** A block drawn on the canvas itself (not a tile inside a context or container). */
@@ -12,8 +12,28 @@ export const CANVAS_READY = "[data-view='canvas'] [data-canvas][data-sync='synce
 
 export const WIDE = { width: 1920, height: 1080 };
 
+/**
+ * The bare workspace address opens the place a person visited last in this browser, and Home for a browser that has
+ * none (the harness forgets it on every load). This browser remembers the workspace's own document for `who`, on every
+ * load, so the bare address (a reload, a `goto`) stays on its canvas, as it does for a person who works there.
+ */
+export async function rememberCanvas(e2e: E2E, context: BrowserContext, who: Who): Promise<void> {
+	await context.addInitScript((key) => {
+		try {
+			const places = JSON.parse(localStorage.getItem("yard:last-place") ?? "{}") as Record<string, string>;
+			localStorage.setItem("yard:last-place", JSON.stringify({ ...places, [key]: "" }));
+		} catch {
+			// A document without storage (a sandboxed frame): nothing to remember.
+		}
+	}, `${await userId(e2e, who)}:${e2e.seeded.workspace!.id}`);
+}
+
+/** A page on the workspace canvas, at the bare workspace address (`rememberCanvas`). */
 export async function openCanvas(e2e: E2E, who: Who, viewport?: { width: number; height: number }): Promise<Page> {
-	const page = await e2e.open(who, "/:org/w/:workspace", viewport);
+	const context = await e2e.context(who, viewport);
+	await rememberCanvas(e2e, context, who);
+	const page = await context.newPage();
+	await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
 	try {
 		await page.waitForSelector(CANVAS_READY, { state: "attached", timeout: 20_000 });
 		// Under 900px a tab opens as a list: these journeys are about the canvas, which is one press away.
@@ -309,14 +329,28 @@ export async function navSection(page: Page, section: "docs" | "prototypes" | "p
 	return box;
 }
 
-/** The workspace's Files panel beside the sidebar, opened from "Files" at the top of the sidebar. */
-export async function openFilesPanel(page: Page): Promise<Locator> {
-	const panel = page.locator("[data-files-panel-body]").first();
-	if (await panel.count()) return panel;
-	await showProjects(page, "sidebar");
-	await page.locator("[data-sidebar='left'] [data-sidebar-nav='files']").first().click();
-	await panel.waitFor({ timeout: 20_000 });
-	return panel;
+/**
+ * The workspace's Files page (`<base>/files`), from "Files" at the top of the sidebar, and its tree. It took the place
+ * of the Files panel: it is a page of its own, so this leaves the page it was called on (the Start work dock stays).
+ * Rows are `[data-file-row='<path>'] [role='treeitem']`; a file deeper down is found with `findInFiles`.
+ */
+export async function openFilesPage(page: Page): Promise<Locator> {
+	const tree = page.locator("[data-view='files'] [data-workbench-tree]").first();
+	if (!(await tree.count())) {
+		await showProjects(page, "sidebar");
+		await page.locator("[data-sidebar='left'] [data-sidebar-nav='files']").first().click();
+	}
+	await tree.locator("[role='treeitem']").first().waitFor({ timeout: 20_000 });
+	return tree;
+}
+
+/** "Find a file" on the Files page: the hits of the workspace's own files for what is typed, as the list shows them. */
+export async function findInFiles(page: Page, query: string): Promise<Locator> {
+	const finder = page.locator("[data-view='files'] [data-file-finder]").first();
+	await finder.getByRole("combobox").fill(query);
+	const hits = finder.getByRole("group", { name: "Workspace files" }).getByRole("option");
+	await hits.first().waitFor({ timeout: 20_000 });
+	return hits;
 }
 
 /**

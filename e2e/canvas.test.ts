@@ -3,7 +3,7 @@ import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { PREVIEW_FIXTURE, servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
 import { type E2E, startE2E, until, addOnCanvas, blockAction, blockActionNames } from "./harness.ts";
-import { blockWith, boxOf, byId, CANVAS_READY, caretToEnd, drag, drag as dragOver, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, caretToEnd, drag, drag as dragOver, grip, idOf, journey, layout, openCanvas, posOf, rememberCanvas, selectionOf, setRole, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
 
 /**
  * The workspace canvas with two people on it. The tests are one journey:
@@ -645,6 +645,7 @@ describe("the workspace canvas, shared by two people", () => {
 						localStorage.setItem("yard:library-canvas", "1");
 					} catch {}
 				});
+				await rememberCanvas(e2e, context, "alex");
 				const phone = await context.newPage();
 				await phone.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
 				await phone.waitForSelector(CANVAS_READY, { timeout: 20_000 });

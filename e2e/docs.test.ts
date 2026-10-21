@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { dock, journey, keepShot, openDock, openDoc, openFilesPanel } from "./helpers.ts";
+import { dock, journey, keepShot, openDock, openDoc, openFilesPage } from "./helpers.ts";
 
 /**
  * The workspace's docs: opened once, the workspace's own canvas becomes a doc (a group becomes a heading and a Cards
@@ -32,20 +32,26 @@ const navDoc = (title: string) => alex.locator("[data-sidebar='left'] [data-nav-
 const openNavDoc = (title: string) => navDoc(title).locator("a").first().click();
 /** Writes a file into the workspace home through the API. */
 const put = (path: string, content: string) => e2e.api("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`, { method: "PUT", json: { content } });
-/** Opens a file of the workspace from the Files panel: it opens in the file dialog. */
-async function openFromPanel(path: string) {
-	const panel = await openFilesPanel(alex);
-	const row = panel.locator(`[data-file-row="${path}"] [role='treeitem']`);
-	await row.waitFor(T);
-	await row.click();
+/** A file placed in the open doc, by its name. */
+const placed = (name: string) => alex.locator(`${DOC_READY} [data-doc-embed]`, { hasText: name });
+/** Opens a file placed in the open doc: it opens in the file dialog, over the doc. */
+async function openPlaced(name: string) {
+	await placed(name).first().click();
 	await alex.locator("[data-file-dialog]").waitFor(T);
 }
-async function closeFilesPanel() {
-	const panel = alex.locator("[data-files-panel-body]");
-	if (await panel.count()) {
-		await panel.locator("[data-files-close] button").click();
-		await panel.waitFor({ state: "detached", ...T });
-	}
+/** A file from the computer dropped on the open doc, before its second heading: uploaded, and placed there on its own. */
+async function dropFile(name: string, text: string) {
+	await alex.evaluate(
+		([name, text]: [string, string]) => {
+			const dt = new DataTransfer();
+			dt.items.add(new File([text], name, { type: "text/markdown" }));
+			const target = document.querySelectorAll("[data-doc-body] .paper-doc > h2")[0]!;
+			const rect = target.getBoundingClientRect();
+			for (const type of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: rect.left + 10, clientY: rect.top + 4 }));
+		},
+		[name, text] as [string, string],
+	);
+	await placed(name).first().waitFor(T);
 }
 /** The floating Start work button over the page, and the work composer it opens. */
 const startButton = () => alex.locator("[data-doc-page] [data-start-work]").first();
@@ -82,15 +88,14 @@ describe("docs", () => {
 			// The seeded group "UI rules" became a heading with its members as cards.
 			await alex.locator(`${DOC_READY} h2:has-text('UI rules')`).waitFor(T);
 			expect(await alex.locator(`${DOC_READY} > .doc-cards`).count()).toBeGreaterThanOrEqual(1);
-			// The workspace's Files panel, beside the sidebar and left of the page: the docs folder (open, it is on screen) holds the doc's file, then uploads.
-			const panel = await openFilesPanel(alex);
-			await panel.locator("[data-file-tag='docs']").first().waitFor(T);
-			await panel.locator('[data-file-row="docs/main.md"]').waitFor(T);
-			await panel.locator('[data-file-row="uploads"]').waitFor(T);
-			const [side, files, page] = await Promise.all(["[data-sidebar='left']", "[data-files-panel-body]", "[data-doc-page]"].map((sel) => alex.locator(sel).first().boundingBox()));
-			expect(files!.x).toBeGreaterThanOrEqual(side!.x + side!.width - 1);
-			expect(files!.x + files!.width).toBeLessThanOrEqual(page!.x + 1);
-			await closeFilesPanel();
+			// The workspace's Files page: the docs folder holds the doc's file.
+			const tree = await openFilesPage(alex);
+			const docsRow = tree.locator('[data-file-row="docs"]');
+			await docsRow.waitFor(T);
+			if (!(await tree.locator('[data-file-row="docs/main.md"]').count())) await docsRow.locator("[role='treeitem']").click();
+			await tree.locator('[data-file-row="docs/main.md"]').waitFor(T);
+			await alex.goBack();
+			await alex.waitForSelector(DOC_READY, T);
 			// The doc is a Markdown file on the runner, its placed blocks as block references.
 			await until("docs/main.md is written", async () => (await file("docs/main.md").catch(() => ({ content: "" }))).content, (text) => text.includes("[[block:"));
 			await keepShot(alex, "docs-open");
@@ -296,17 +301,16 @@ describe("docs", () => {
 			await dropFromComputer(false);
 			await alex.waitForTimeout(300);
 			expect(await alex.locator(DOC_READY).innerText()).not.toContain("file://");
-			// A file from the Files panel: its dialog offers "Add to this doc" while the doc is open, and places it.
-			await put("uploads/added-from-files.md", "# Added from Files\n");
-			await openFromPanel("uploads/added-from-files.md");
+			// Opened from the doc, the file's dialog offers "Add to this doc" while the doc is open, and places it again.
+			const dropped = await placed("dropped-from-computer.md").count();
+			await openPlaced("dropped-from-computer.md");
 			const dialog = alex.locator("[data-file-dialog]");
 			await dialog.locator("[data-file-dialog-fact='open-now']").waitFor(T);
 			expect(await dialog.locator("[data-file-dialog-fact='open-now']").innerText()).toContain("Doc “Main”");
 			await dialog.locator("[data-file-use='doc'] button").click();
-			await alex.locator(`${DOC_READY} [data-doc-embed]`, { hasText: "added-from-files.md" }).first().waitFor(T);
+			await until("placed once more", () => placed("dropped-from-computer.md").count(), (n) => n === dropped + 1);
 			await dialog.locator("[data-file-dialog-close] button").click();
 			await dialog.waitFor({ state: "detached", ...T });
-			await closeFilesPanel();
 		}),
 	);
 
@@ -339,12 +343,8 @@ describe("docs", () => {
 			const cards = alex.locator(`${DOC_READY} > .doc-cards`).filter({ has: alex.locator(".doc-card") }).first();
 			const order = () => cards.locator(".doc-card").evaluateAll((els) => els.map((el) => el.getAttribute("data-embed")));
 			const before = await order();
-			// A file these cards do not hold, placed on its own (at the end) from its file dialog.
-			await put("uploads/into-cards.md", "# Into the cards\n");
-			await openFromPanel("uploads/into-cards.md");
-			await alex.locator("[data-file-dialog] [data-file-use='doc'] button").click();
-			await alex.locator("[data-file-dialog] [data-file-dialog-close] button").click();
-			await closeFilesPanel();
+			// A file these cards do not hold, placed on its own: dropped from the computer before a heading.
+			await dropFile("into-cards.md", "# Into the cards\n");
 			const alone = alex.locator(`${DOC_READY} > .doc-embed`, { hasText: "into-cards.md" });
 			await alone.waitFor(T);
 			const id = (await alone.getAttribute("data-embed"))!;
@@ -408,10 +408,9 @@ describe("docs", () => {
 			await openNavDoc("Main");
 			await until("the banner names Main again", () => banner.innerText(), (t) => t.includes("“Main” is not in context"));
 			// A file opens in the file dialog over the doc: the chats stay as they were, and nothing is ticked.
-			await put("uploads/preview-me.md", "# Preview me\n");
 			const tabs = () => alex.locator("[data-side-body]").getAttribute("data-side-body");
 			const before = await tabs();
-			await openFromPanel("uploads/preview-me.md");
+			await openPlaced("dropped-from-computer.md");
 			const dialog = alex.locator("[data-file-dialog]");
 			expect(await tabs()).toBe(before);
 			expect(await alex.locator("[data-doc-page]").count()).toBe(1);
@@ -420,7 +419,6 @@ describe("docs", () => {
 			await dialog.locator("[data-file-use='composer']").waitFor(T);
 			await dialog.locator("[data-file-dialog-close] button").click();
 			await dialog.waitFor({ state: "detached", ...T });
-			await closeFilesPanel();
 			expect(await alex.locator("[data-picked-count]").count()).toBe(0);
 			// The doc row's ⋯ menu ticks it by hand: the whole doc is picked, and it is in the composer's context.
 			const mainId = await idOf("Main");
