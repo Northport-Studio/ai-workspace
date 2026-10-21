@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { byId, grip, journey, keepShot, openCanvas } from "./helpers.ts";
+import { byId, grip, journey, keepShot, openCanvas, toast } from "./helpers.ts";
 
 /**
  * Every chat is in one place's room. The workspace's own chat has a stone band; a project's page has its project's
@@ -144,6 +144,28 @@ describe("chat rooms on the canvas", () => {
 			await page.mouse.up();
 			await until("the note is linked into the project", containers, (list) => !!list.find((c) => c.id === project.id)?.links.includes(thread), 20_000);
 
+			// With ⌥ held, the block is not linked: it goes with the next message in the project's chat, as a link.
+			const box = await spec.boundingBox();
+			const start = await grip(byId(page, brief));
+			const over = { x: box!.x + box!.width / 2, y: box!.y + 20 };
+			await page.keyboard.down("Alt");
+			await page.mouse.move(start.x, start.y);
+			await page.mouse.down();
+			await page.mouse.move(start.x + 6, start.y + 6, { steps: 2 });
+			await page.mouse.move(over.x, over.y, { steps: 12 });
+			const attach = page.locator(`[data-project-drop='${project.id}'][data-project-drop-attach]`);
+			await attach.waitFor(T);
+			await page.mouse.up();
+			await page.keyboard.up("Alt");
+			const told = toast(page, "goes with your next message");
+			await told.waitFor(T);
+			expect((await containers()).find((c) => c.id === project.id)!.links).not.toContain(brief);
+			await told.getByRole("button", { name: "Open chat" }).click();
+			await until("the project's room shows", () => band(page), (kind) => kind === "project", 20_000);
+			const chip = page.locator(`${PANEL} [data-place-composer] [data-composer-chip][data-composer-linked='Canvas']`);
+			await chip.waitFor(T);
+			expect(await chip.innerText()).toContain("from Canvas");
+			await keepShot(page, "chat-rooms-alt-drop-on-project");
 		}),
 		180_000,
 	);
