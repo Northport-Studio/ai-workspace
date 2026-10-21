@@ -7,7 +7,7 @@
 	 * comments a sheet and the chats full screen.
 	 */
 	import { goto } from "$app/navigation";
-	import { AvatarStack, Icon, IconButton, PrototypeHeader, PrototypeProgress, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
+	import { AvatarStack, Icon, IconButton, Menu, MenuItem, PrototypeHeader, PrototypeProjectStrip, PrototypeProgress, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
 	import { askInLibrary } from "#lib/library/work-place.ts";
 	import type { LibraryParts } from "#lib/library/screen.svelte.ts";
 	import DocChats from "#lib/library/DocChats.svelte";
@@ -65,6 +65,11 @@
 		if (!work) return;
 		work.open([{ kind: "prototype", id: proto.blockId, label: proto.title || "Prototype", sheetId: library.host.homeId() }]);
 	}
+
+	/** "Link to a project": a menu of the open projects it is not in, hung from the strip's button. */
+	let linking = $state<HTMLElement | null>(null);
+	/** On a computer the strip over the head says which project it is in, so the head leaves that stage out. */
+	const headStage = $derived(!phone && proto.projects.length ? null : proto.stage);
 
 	/** "Answer" and "Open its log": the prototype's chat, beside the page or full screen on a phone. */
 	function openChat() {
@@ -160,7 +165,8 @@
 						{#if phone}
 							<div class="-mx-3 -mt-3 border-b border-line"><PrototypeHeader title={proto.title} subtitle={proto.subtitle} short={proto.short} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} phone onround={(n) => proto.showRound(n)} oninsert={() => proto.insert()} oncompose={work ? compose : undefined} composeLabel={proto.roundChip ? "Refine or start work" : "Start work"} {ondelete} /></div>
 						{:else}
-							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} oncompose={work ? compose : undefined} composeLabel={proto.roundChip ? "Refine or start work" : "Start work"} onspec={() => proto.writeSpec()} {ondelete} />
+							<PrototypeProjectStrip projects={proto.projects} canEdit={proto.canEdit} onopen={(slug) => proto.openUsed(`project:${slug}`)} onlink={(anchor) => (linking = anchor)} onstart={work ? compose : undefined} />
+							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={headStage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} oncompose={work ? compose : undefined} composeLabel={proto.roundChip ? "Refine or start work" : "Start work"} onspec={() => proto.writeSpec()} {ondelete} />
 						{/if}
 						{#if proto.progress}
 							<PrototypeProgress progress={proto.progress} canEdit={proto.canEdit} onanswer={openChat} onlog={openChat} />
@@ -222,6 +228,19 @@
 		</div>
 	{/if}
 </div>
+
+{#if linking}
+	<Menu anchor={linking} placement="bottom-end" width={280} label="Link to a project" onclose={() => (linking = null)}>
+		{#each proto.linkable as project (project.id)}
+			<MenuItem onselect={() => ((linking = null), void proto.linkTo(project))}>
+				{#snippet leading()}<Icon name="layers" size={14} class="text-fg-muted" />{/snippet}
+				<span class="min-w-0 flex-1 truncate" data-link-project={project.id}>{project.title}</span>
+			</MenuItem>
+		{:else}
+			<span class="px-2.5 py-1.5 text-small text-fg-muted">No open project to link it to</span>
+		{/each}
+	</Menu>
+{/if}
 
 {#if phone && (proto.commentsOf || proto.openPinView)}
 	{@const id = proto.commentsOf ?? screen?.id}

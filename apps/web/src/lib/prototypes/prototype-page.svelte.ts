@@ -13,6 +13,7 @@ import type { LibraryParts } from "#lib/library/screen.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import type { CanvasProject } from "#lib/canvas/host.ts";
+import { NavItemActions } from "#lib/workspace/nav-items.svelte.ts";
 import { prototypeProjects } from "./projects.ts";
 import { prototypeStage } from "./stage.ts";
 
@@ -366,6 +367,19 @@ export class PrototypePageState {
 		if (kind === "doc") void goto(this.library.host.href({ doc: target }));
 		else if (kind === "spec") this.library.openFile(target);
 		else if (kind === "project") void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/c/${target}`);
+	}
+
+	/** The open projects it could be linked to: every one of the workspace it is not in yet. */
+	get linkable(): { id: string; title: string }[] {
+		const ids = new Set(this.projects.map((p) => p.id));
+		return this.session.containers.filter((c) => !ids.has(c.id)).map((c) => ({ id: c.id, title: c.title || c.slug }));
+	}
+
+	/** "Link to a project": the prototype goes into the project, as when it is dropped on the project's row. */
+	async linkTo(project: { id: string; title: string }): Promise<void> {
+		const base = `/${this.session.orgSlug}/w/${this.session.workspace!.slug}`;
+		const items = new NavItemActions(this.session, base, (href) => goto(href));
+		await items.attach({ kind: "project", id: project.id, label: project.title }, { kind: "prototype", id: this.blockId, label: this.title || "Prototype", sheetId: this.library.host.homeId() });
 	}
 
 	/** The doc "Insert into a doc" places it in: the last open doc. */
