@@ -51,6 +51,7 @@ describe("what a prototype's agent is told", () => {
 		const text = prototypeInstructions({ blockId: "blk_proto", sheetId: null, dir: "prototypes/x", round: 1, phone: false });
 		expect(text).toContain("make the next round in `<dir>/round-<n+1>/`");
 		expect(text).toContain("a screen without one is copied unchanged");
+		expect(text).toContain("is applied on every kept screen that shows it, which is then rendered again");
 		expect(text).toContain("Keep every screen's id from round to round");
 		expect(text).toContain("the earlier rounds stay listed");
 	});

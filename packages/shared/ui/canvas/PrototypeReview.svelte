@@ -222,7 +222,7 @@
 			</details>
 		{/each}
 		{#if readOnly && history.length === 0}
-			<p class="m-0 text-small text-fg-muted">{round === rounds[0] ? "The first round: made from what was asked for, not from comments." : "No comment on this screen went into this round: it was copied unchanged."}</p>
+			<p class="m-0 text-small text-fg-muted">{round === rounds[0] ? "The first round: made from what was asked for, not from comments." : "No comment on this screen went into this round: it was copied, changed only where a comment on another screen applied to it too."}</p>
 		{/if}
 	</section>
 {/snippet}
