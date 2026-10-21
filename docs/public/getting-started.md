@@ -82,7 +82,7 @@ A new workspace opens on **Home**, which shows **Get started with
 <workspace>** until you hide it or finish it: ten small things a workspace
 does, one of each, with "2 of 10 done" at the top.
 
-- **Bring things in:** connect a repository, add context to a board (notes,
+- **Bring things in:** connect a repository, add context to a doc (notes,
   screenshots, documents, links), invite someone.
 - **Ask for something:** work now, write a spec, prototype, investigate.
 - **Keep it running:** add a monitor, read your numbers, host an app.
@@ -102,9 +102,7 @@ with the [work composer](features/canvas.md#work-composer):
    to edit before any code is written), **Prototype** (screens to review)
    or **Investigate** (an answer in a doc of its own, "Investigate: …", with a chat).
 3. **Context**: the chips above the text. **+** picks blocks from any
-   board, and **and N pinned** says the board's pinned blocks go along.
-   The board button says where a project goes ("New project in
-   <board>").
+   canvas, and **and N pinned** says the pinned blocks go along.
 4. Press the button, which reads **Start work**, **Start with a spec**,
    **Ask**, **Build prototype** or **Investigate**, or `⌘/Ctrl+Enter`.
    There is no dialog: you land on the chat, the project, the spec, the
@@ -118,13 +116,13 @@ the composer up over the guide with that mode chosen.
 Under the composer, **Needs you** lists the projects that wait for an
 answer (**Answer**) or are done and wait for a review (**Review**), and
 **In progress** lists the projects and investigations an agent is working
-on (**Open**). The same composer comes up at the bottom of a board's canvas
+on (**Open**). The same composer comes up at the bottom of a canvas
 when you select blocks there.
 
 A workspace has no overview page of its own: its address opens on Home. Open
-a doc from the sidebar to write in it, with the board's chats on the right.
+a doc from the sidebar to write in it, with its chats on the right.
 On a doc and a prototype, a **Start work ⌘J** button at the bottom opens
-the work composer: see [Boards: docs and files](features/canvas.md).
+the work composer: see [Docs, prototypes and canvases](features/canvas.md).
 
 ## Finding your way
 
@@ -133,26 +131,24 @@ every page:
 
 - **Home** and **Files**. **Files** opens the
   [Files page](features/files.md#files-page).
-- **Boards**: one row per board, and **+** for a new board. A board
-  unfolds under its row into **Docs**, **Prototypes**, **Projects** and
-  **Research** (its [investigations](features/investigations.md)), each
-  with its count and each folding on its own; the chevron before a board
-  unfolds or folds it without opening it. A project that needs you says so.
-- Below a line: **Monitors** ("1 failing", else "3 waiting"),
-  **Insights**, **Apps** (the number of apps running) and **Feedback**.
+- **Monitors** ("1 failing", else "3 waiting"), **Insights**, **Apps**
+  (the number of apps running) and **Feedback**.
+- The lists of what the workspace holds, each folding on its own:
+  **Pinned**, **Docs** (with its [investigations](features/investigations.md);
+  **+** is **New doc**), **Prototypes**, **Work** (the projects; one that
+  needs you says so), **Repositories** and **Canvases** (**+** is **New
+  canvas**). Each name opens a page of its own. There are no boards: see
+  [where boards went](features/canvas.md#boards).
 - At the foot: **Repositories**, **People**, **Settings**, and the
   runner's state.
 
-**Pinned** lists what you and the board have pinned, blocks and
-repositories alike.
-**Boards** folds from its header, like a section of a code editor, and
-stays folded across reloads. Going to a board or one of its projects
-unfolds the way to it. Every doc, prototype, project and research row has a
+**Pinned** lists what you have pinned, docs, blocks and repositories alike.
+Each list folds from its header, like a section of a code editor, and
+stays folded across reloads. Every doc, prototype, project and research row has a
 **⋯** menu: **Start work**, **New chat**, **Open beside**, **Add to the
 open composer**, **Copy link**, **Rename**, **Archive** (**Close project** for a project) and more. Drag a
 row onto the work composer to add it as context. The Projects and Pinned
-pages have no row of their own: open them from Search (**Go to projects**,
-**Go to Pinned**).
+pages also open from Search (**Go to projects**, **Go to Pinned**).
 
 Drag the sidebar's right edge to make it wider or narrower; a double click
 on the edge gives the default width back.
@@ -211,5 +207,5 @@ searches the workspace's projects, blocks, settings and actions
 A workspace you have been to before opens on the place you were last, kept
 per browser.
 
-[Board basics](tutorials/canvas-basics.md) and [your first
+[Canvas basics](tutorials/canvas-basics.md) and [your first
 project](tutorials/first-project.md) walk through both.

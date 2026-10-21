@@ -5,7 +5,7 @@
 		name: string;
 		/** Their role here: "Editor", "Viewer". */
 		role?: string;
-		/** Where they are: "On the board", "In project rethinking-the-board". */
+		/** Where they are: "On a canvas", "In project rethinking-the-docs". */
 		where?: string;
 		/** Where "Go to" takes you: the page they are on. */
 		href?: string;

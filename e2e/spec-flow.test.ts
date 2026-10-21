@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until, blockActionNames } from "./harness.ts";
-import { boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestFromBoard, selectionAction, setRole, specTab, startFrom, toast, toFirstBoard, workMode } from "./helpers.ts";
+import { boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestFromBoard, selectionAction, setRole, specTab, startFrom, toast, toWorkspaceCanvas, workMode } from "./helpers.ts";
 
 /**
  * A project (a "container" in code, routes and the API) from start to
@@ -162,7 +162,7 @@ async function renameProject(page: Page, title: string) {
 }
 /** The first board, through the sidebar's Workspace row. */
 async function boardFromNav(page: Page) {
-	await toFirstBoard(page);
+	await toWorkspaceCanvas(page);
 	await page.waitForSelector(CANVAS_READY, T);
 }
 /** Opens a project's page at its address (where these journeys work). */

@@ -25,14 +25,12 @@ export function entityOfItem(item: DragItem): EntityRef | null {
 		kind: refType ? "repo" : base,
 		id: refType ? (item.source.repoId ?? item.id) : item.id,
 		label: item.label,
-		boardId: item.source.boardId,
 		sheetId: item.source.sheetId,
 		blockType: blockTypeOf(item),
 		repoId: item.source.repoId,
 		path: item.source.path,
 		ref: refType ? (data.ref ?? { type: refType, name: item.id }) : data.ref,
 	};
-	if (flat.boardId === undefined) delete flat.boardId;
 	if (flat.sheetId === undefined) delete flat.sheetId;
 	const entity = entityOfFlat(flat);
 	if (entity && data.lines && entity.repo) entity.repo.lines = data.lines;
@@ -53,7 +51,6 @@ export function itemOfEntity(entity: EntityRef, slug?: string): DragItem {
 		id: entity.id,
 		label: entity.label ?? entity.id,
 		source: {
-			...(flat.boardId !== undefined ? { boardId: flat.boardId } : {}),
 			...(flat.sheetId !== undefined ? { sheetId: flat.sheetId } : {}),
 			...(flat.repoId ? { repoId: flat.repoId } : {}),
 			...(flat.path ? { path: flat.path } : {}),

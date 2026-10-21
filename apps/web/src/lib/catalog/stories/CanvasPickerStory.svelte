@@ -22,7 +22,7 @@
 	const refItems = $derived(referenceOptions.filter((i) => i.title.toLowerCase().includes(referenceQuery.trim().toLowerCase())));
 	const refShown = $derived(refItems.some((i) => i.id === referenceActive) ? referenceActive : (refItems[0]?.id ?? null));
 	const repoFileOptions = [
-		{ id: "apps/web/src/lib/board/code-picker.svelte.ts", kind: "code" as const, title: "code-picker.svelte.ts", meta: "apps/web/src/lib/board" },
+		{ id: "apps/web/src/lib/library/code-picker.svelte.ts", kind: "code" as const, title: "code-picker.svelte.ts", meta: "apps/web/src/lib/library" },
 		{ id: "packages/shared/ui/canvas/ReferencePicker.svelte", kind: "code" as const, title: "ReferencePicker.svelte", meta: "packages/shared/ui/canvas" },
 		{ id: "apps/web/src/lib/editor/RichEditor.svelte", kind: "code" as const, title: "RichEditor.svelte", meta: "apps/web/src/lib/editor" },
 	];
@@ -81,7 +81,7 @@
 		{:else if a.state === "no search"}
 			<ReferencePicker search={false} items={referenceOptions.slice(0, 2)} query="" activeId="b2" onquery={none} onactive={none} onpick={none} />
 		{:else if a.state === "repository files"}
-			<ReferencePicker items={repoFileOptions} query="pick" activeId="apps/web/src/lib/board/code-picker.svelte.ts" placeholder="Search files in ai-workspace…" back="Code from a repository" onback={none} onquery={none} onactive={none} onpick={none} />
+			<ReferencePicker items={repoFileOptions} query="pick" activeId="apps/web/src/lib/library/code-picker.svelte.ts" placeholder="Search files in ai-workspace…" back="Code from a repository" onback={none} onquery={none} onactive={none} onpick={none} />
 		{:else if a.state === "lines"}
 			<ReferencePicker items={lineOptions} query="12-40" activeId="lines" placeholder="Lines, like 12-40, or Enter for the whole file" back="Northport-Studio/ai-workspace" onback={none} onquery={none} onactive={none} onpick={none} />
 		{:else if a.state === "nothing matching"}

@@ -129,9 +129,9 @@ describe("where the project is", () => {
 
 describe("the project page's lines", () => {
 	test("how it started names only what is known", () => {
-		expect(startedLine({ by: "Henrik", blocks: 2, board: "Dev", when: "3h ago" })).toBe("Started by Henrik from 2 blocks on the board Dev, 3h ago.");
+		expect(startedLine({ by: "Henrik", blocks: 2, place: "the canvas Dev", when: "3h ago" })).toBe("Started by Henrik from 2 blocks in the canvas Dev, 3h ago.");
 		expect(startedLine({ by: "Henrik", blocks: 1, when: "3h ago" })).toBe("Started by Henrik from 1 block, 3h ago.");
-		expect(startedLine({ by: null, blocks: 0, board: "Dev", when: "yesterday" })).toBe("Started on the board Dev, yesterday.");
+		expect(startedLine({ by: null, blocks: 0, place: "the docs", when: "yesterday" })).toBe("Started in the docs, yesterday.");
 		expect(startedLine({ when: "yesterday" })).toBe("Started, yesterday.");
 		expect(startedLine({})).toBe("");
 	});

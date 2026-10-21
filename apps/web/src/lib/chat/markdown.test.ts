@@ -47,6 +47,19 @@ describe("renderMarkdown", () => {
 		expect(html).not.toContain("data-decisions-block");
 	});
 
+	test("a schema fence renders as a table per table of the schema, its fields escaped", () => {
+		const html = renderMarkdown("```schema\n## users | Who <b>signs</b> in\nemail | text | unique, → orgs | Sign-in\n## empty\n```");
+		expect(html).toContain("data-schema-block");
+		expect(html).toContain("users <span");
+		expect(html).toContain("Who &lt;b&gt;signs&lt;/b&gt; in");
+		expect(html).toContain("<th>Field</th><th>Type</th><th>Constraints</th><th>Note</th>");
+		expect(html).toContain('data-schema-tag="ref">→ orgs</span>');
+		expect(html.match(/<table>/g)?.length).toBe(1);
+		expect(html).not.toContain("<pre");
+		// A fence that does not read stays code.
+		expect(renderMarkdown("```schema\nmodel User {}\n```")).toContain("<pre");
+	});
+
 	test("a fence is highlighted once its grammar has loaded", async () => {
 		const text = "```ts\nconst answer: number = 42;\n```";
 		expect(await highlightFences(text)).toBe(true);

@@ -1,11 +1,11 @@
 ---
 title: Files
 slug: features/files
-description: Upload files, preview them on the board, browse the workspace's files on the Files page, open and edit one in the file dialog, read the files of its repositories, and download them.
+description: Upload files, preview them on a canvas, browse the workspace's files on the Files page, open and edit one in the file dialog, read the files of its repositories, and download them.
 section: How-to
-group: Plan on the board
+group: Plan in docs
 order: 3
-updated: 2026-10-16
+updated: 2026-10-20
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -27,21 +27,21 @@ covers:
 ---
 
 A workspace is a real directory on its runner. Everything you upload lands
-there, and so does anything an agent writes. Yard shows those files on the
-board, and on the Files page.
+there, and so does anything an agent writes. Yard shows those files in docs, on
+canvases, and on the Files page.
 
 ## Uploading
 
 Choose **Add**, then **Note, upload or link** and **Upload files** in the
-board toolbar (or press `U`),
-drop files on the board, or paste an image. Images become image blocks; anything else becomes a file block. A
+canvas toolbar (or press `U`),
+drop files on the canvas, or paste an image. Images become image blocks; anything else becomes a file block. A
 file can be at most 200 MB. The block appears at once and fills in when the
 upload finishes. Uploaded files go to the workspace's `uploads/` folder.
 
 You can also drop files into a [note](notes.md), where they become
 attachments.
 
-## Previews on the board
+## Previews on the canvas
 
 A file block shows what is in the file, sized to the block:
 
@@ -68,28 +68,43 @@ reply, **Open in Files** on a file or image block, and a link with a file path
 open the page at that file. On a project's page Files is the project's
 **Files** tab (`4`).
 
-- The tree has **Workspace files** (one folder per board with its docs,
-  `prototypes/` and `research/`, and `uploads`) and, under them,
+- The tree has **Workspace files** (the workspace's docs,
+  `prototypes/`, `research/`, `uploads/`, and a folder per canvas under
+  `sheets/`) and, under them,
   **Repositories**.
 - **Upload** puts files into the workspace's `uploads/` folder without
   making a block, and **Find a file** lists the files whose name matches what
   you type, the workspace's own first and then each repository's. Pick one to
   open it.
 - Each file row has **Add to canvas** (the **+**, or `⌘`/`Ctrl+Enter` on the
-  row), which puts the file on the workspace board, or into the project's
+  row), which puts the file on the workspace's canvas, or into the project's
   context when it belongs to a project; a dot marks files already there, and
-  the toast's **Show on board** goes to the block.
+  the toast's **Show on canvas** goes to the block.
 - The row's **…** menu (or a right-click on the row) also copies or moves
   the file between a project and the workspace, and has **Download**,
   **Copy path** and **Delete…**. Delete asks first; a folder goes with everything in it, and
   the file's tabs close. What Yard keeps for itself (a project's folder,
   `repos/`, `.yard/`) has no Delete.
-- Drag a file row onto the [Start work composer](canvas.md#start-work) to
-  add it as context.
+- Drag a file row (of the workspace or of a repository) to use it
+  elsewhere:
+  - onto the [Start work composer](canvas.md#start-work) to add it as
+    context;
+  - onto a chat's message box: it goes with the next message as an
+    attachment, so the agent reads it;
+  - onto a doc's row in the sidebar, or into an open doc: the doc gets a
+    reference to the file (an image shows as a picture, a repository's
+    file as live code);
+  - onto a canvas's row in the sidebar: the file becomes a block on that
+    canvas, without leaving the Files page;
+  - onto a prototype's row: the file goes on the prototype's canvas,
+    connected to the prototype, so its agent reads it when it makes the
+    next round;
+  - onto a project's row: the file goes on the project's canvas (a
+    repository's file adds its repository to the project).
 
 ## The file dialog {#the-file-dialog}
 
-A file of a board opened from a doc block, Uploads, a chat or a prototype's
+A file of the workspace opened from a doc block, Uploads, a chat or a prototype's
 page opens in a dialog over the page, which stays as it was beneath. On a
 phone it takes the whole screen.
 
@@ -99,7 +114,7 @@ phone it takes the whole screen.
   disk**) and **Close**. A repository's files have no Edit, and neither has a
   file for a viewer, while the runner is offline, or a file that is not text.
 - The body is the file, in the same editor as the Files page.
-- At the side: **Where** ("Launch board · doc “Rethinking the board”",
+- At the side: **Where** (the workspace and the file's folder, or
   "atlas repository · read-only"), **Edited**, **Referenced in** and **Open
   now** (the doc, the chat and the Start work composer that are open).
 - The foot, **Use it:**, offers only what is open: **Attach to chat** (the
@@ -107,13 +122,13 @@ phone it takes the whole screen.
   **Add to this doc** (places the file in the doc on screen; a repository's
   file is copied into `uploads/` first). Then **Copy path** and **Download**.
 
-Closing with unsaved changes asks first. See also [the board](canvas.md#files).
+Closing with unsaved changes asks first. See also [files of a doc](canvas.md#files).
 
 ## Repository files
 
 The Files page lists two things in its tree: **Workspace
 files**, and under them **Repositories**, one row for each repository that
-is on one of the workspace's boards, with the branch the workspace reads it
+is in one of the workspace's docs or canvases, with the branch the workspace reads it
 at. Unfold a repository to see its folders and files; they are listed the
 first time you do.
 
@@ -124,7 +139,7 @@ Changes to a repository are made in a project, on its branch.
 
 - **Open on GitHub** opens the file on GitHub, at that branch.
 - **Add to canvas** (also the **+** on a file's row) puts a read-only block
-  of the file on the board, linked to the repository, beside the
+  of the file on the canvas, linked to the repository, beside the
   repository's block. It is the same block **Extract this file** makes in a
   repository's explorer (see
   [Repositories and git](repositories-and-git.md)); nothing is copied. A
@@ -135,9 +150,9 @@ Every row of a repository has a **…** menu too (or right-click): **Open on
 GitHub**, **Copy path**, and **Add to canvas** for a file. The repository's
 own row also has **Remove from workspace…**: after asking, it deletes the
 workspace's copy of the repository (nothing on GitHub changes; its blocks
-stay on the boards). It is refused while a project works in the repository.
+stay where they are). It is refused while a project works in the repository.
 
-A repository shows here once it has been added to a board, and stops showing
+A repository shows here once it has been added to a doc or canvas, and stops showing
 when its last block is removed or it is removed from the workspace.
 
 ## Editing and saving

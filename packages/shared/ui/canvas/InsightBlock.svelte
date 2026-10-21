@@ -10,7 +10,7 @@
 		detail?: string;
 		loading?: boolean;
 		missing?: boolean;
-		/** The board became stats on a tab of the board "Stats": the tab's name. The block then only says so and leads there. */
+		/** The insight board became stats on a canvas of its own: that canvas's name. The block then only says so and leads there. */
 		moved?: string;
 		/** "Open tab", when it moved and the person may open that tab. */
 		onopen?: () => void;
@@ -33,11 +33,11 @@
 	{:else if loading}
 		<p class="m-0 text-small text-fg-muted">Loading…</p>
 	{:else if moved !== undefined}
-		<p class="m-0 text-small text-fg-muted">This board moved to Stats. Its cards are stats on the tab {moved || "of the same name"} now, with their queries and results.</p>
+		<p class="m-0 text-small text-fg-muted">This insight board moved to a canvas. Its cards are stats on the canvas {moved || "of the same name"} now, with their queries and results.</p>
 		{#if onopen}<div><Button variant="secondary" size="sm" onclick={() => onopen()}>Open tab</Button></div>{/if}
 	{:else if children}
 		<div class="min-h-0 min-w-0 flex-1">{@render children()}</div>
 	{:else}
-		<p class="m-0 text-small text-fg-muted">No cards yet. Open the board and ask it a question.</p>
+		<p class="m-0 text-small text-fg-muted">No cards yet. Open the canvas and ask it a question.</p>
 	{/if}
 </div>

@@ -58,14 +58,14 @@ export class CanvasToolbarState {
 			{ id: "add", label: "Add", icon: "plus", disabled: !editable, expanded: this.addOpen || this.repoMenu.open, title: "Add a note, files, a link, a repository, a spec or a monitor", keys: keys(KEYS.addMenu) },
 			{ id: "undo", label: "Undo", icon: "undo", iconOnly: true, divider: true, title: canvas.history.undo ? `Undo ${canvas.history.undo}` : "Nothing to undo", disabled: !editable || !canvas.history.undo, keys: keys(KEYS.undo) },
 			{ id: "redo", label: "Redo", icon: "redo", iconOnly: true, title: canvas.history.redo ? `Redo ${canvas.history.redo}` : "Nothing to redo", disabled: !editable || !canvas.history.redo, keys: keys(KEYS.redo) },
-			{ id: "organize", label: "Organize the board", icon: "broom", iconOnly: true, divider: true, title: "Organize the board", disabled: !editable || canvas.topLevel.length === 0, keys: keys(KEYS.organize) },
+			{ id: "organize", label: "Organize the canvas", icon: "broom", iconOnly: true, divider: true, title: "Organize the canvas", disabled: !editable || canvas.topLevel.length === 0, keys: keys(KEYS.organize) },
 			// Blocks archived once their projects were done: listed here to restore. Gone when there are none.
 			...(this.archivedCount > 0 ? [{ id: "archived", label: `Archived (${this.archivedCount})`, icon: "archive", expanded: this.archivedOpen, title: `Archived (${this.archivedCount}): the blocks archived once their projects were done` } satisfies CanvasTool] : []),
 			// Mirrors turned off on this board are not drawn; this shows them, faded, to turn one on again.
 			...(canvas.host.setShowHidden && (canvas.hasHidden || canvas.host.showHidden) ? [{ id: "hidden", label: canvas.host.showHidden ? "Hide again" : "Show hidden", icon: "eye", title: canvas.host.showHidden ? "Stop drawing the blocks turned off on this board" : "Draw the blocks turned off on this board, faded" } satisfies CanvasTool] : []),
 			// Once two or more people made blocks here: their markers (a dot in each person's colour) on or off.
 			...(canvas.authors.size >= 2 ? [{ id: "owners", label: "Show who made what", icon: "user", iconOnly: true, pressed: canvas.showOwners, title: canvas.showOwners ? "Hide who made what" : "Show who made what", keys: keys(KEYS.owners) } satisfies CanvasTool] : []),
-			{ id: "settings", label: "Board settings", icon: "sliders", iconOnly: true, expanded: this.settingsOpen, title: "Board settings", keys: keys(KEYS.settings) },
+			{ id: "settings", label: "Canvas settings", icon: "sliders", iconOnly: true, expanded: this.settingsOpen, title: "Canvas settings", keys: keys(KEYS.settings) },
 		];
 	}
 
@@ -216,9 +216,9 @@ export class CanvasToolbarState {
 			{ keys: KEYS.addNote, label: "Add a note", group: "Add", when: editable, run: () => void canvas.addNote() },
 			{ keys: KEYS.connectRepo, label: "Add a repository…", group: "Add", when: editable, run: () => this.connectRepo() },
 			{ keys: KEYS.upload, label: "Upload files", group: "Add", when: editable, run: () => this.page.fileInput()?.click() },
-			{ keys: KEYS.organize, label: "Organize the board…", group: "Board", when: () => editable() && canvas.topLevel.length > 0, run: () => canvas.openOrganize() },
-			{ keys: KEYS.settings, label: "Board settings", group: "Board", when: ours, run: () => this.toggleSettings() },
-			{ keys: KEYS.owners, label: "Show who made what", group: "Board", when: () => ours() && canvas.authors.size >= 2, run: () => canvas.toggleOwners() },
+			{ keys: KEYS.organize, label: "Organize the canvas…", group: "Canvas", when: () => editable() && canvas.topLevel.length > 0, run: () => canvas.openOrganize() },
+			{ keys: KEYS.settings, label: "Canvas settings", group: "Canvas", when: ours, run: () => this.toggleSettings() },
+			{ keys: KEYS.owners, label: "Show who made what", group: "Canvas", when: () => ours() && canvas.authors.size >= 2, run: () => canvas.toggleOwners() },
 			{ keys: KEYS.shortcuts, label: "Keyboard shortcuts", group: "General", run: () => void (hotkeys.sheetOpen = true) },
 			...KEYS.views.map(
 				(key, index): Hotkey => ({

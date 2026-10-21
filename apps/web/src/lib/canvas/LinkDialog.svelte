@@ -27,7 +27,7 @@
 </script>
 
 <Modal width={460} label="Add a link" onclose={close}>
-	<DialogHeader title="Add a link" description="A link block keeps a web page on the board as context." />
+	<DialogHeader title="Add a link" description="A link block keeps a web page on the canvas as context." />
 	<DialogBody>
 		<TextField
 			label="Address"

@@ -15,12 +15,12 @@ const create = createRoute({
 	method: "post",
 	path: "/workspaces/{ws}/investigations",
 	tags,
-	summary: "Ask a question an agent answers by reading repositories: makes a board tab for what it finds and a chat bound to that tab, and sends the question as the chat's first message",
-	description: "Needs edit rights and a live runner, like adding a tab. The tab's state (`running`, `finished`, `failed`) follows the chat's turns and arrives as `sheets.changed`; a follow-up is a message in the chat (`POST /v1/chats/{id}/messages`).",
+	summary: "Ask a question an agent answers by reading repositories: makes a doc of the workspace for its answer, a record of the investigation and a chat bound to it, and sends the question as the chat's first message",
+	description: "Needs edit rights and a live runner, like adding a canvas. The investigation's state (`running`, `finished`, `failed`) follows the chat's turns and arrives as `sheets.changed`; a follow-up is a message in the chat (`POST /v1/chats/{id}/messages`).",
 	request: { params: WsParam, body: jsonBody(CreateInvestigationBody) },
 	responses: { 200: jsonRes(Investigation), ...errorResponses },
 });
-const list = createRoute({ method: "get", path: "/workspaces/{ws}/investigations", tags, summary: "The workspace's investigations on tabs you may open, newest first, each with its board and state", request: { params: WsParam }, responses: { 200: jsonRes(InvestigationList), ...errorResponses } });
+const list = createRoute({ method: "get", path: "/workspaces/{ws}/investigations", tags, summary: "The workspace's investigations you may open, newest first, each with its state", request: { params: WsParam }, responses: { 200: jsonRes(InvestigationList), ...errorResponses } });
 const go = createRoute({
 	method: "post",
 	path: "/investigations/{id}/continue",
@@ -31,9 +31,9 @@ const go = createRoute({
 });
 
 /**
- * Investigations: a question, a board tab the agent posts its findings onto, and the chat bound to that tab. Making
- * one and going on from one take edit rights (on the workspace, on the tab) and a live runner; the list shows only
- * tabs the person may open. Deleting the tab (`DELETE /v1/sheets/{id}`) closes its chat.
+ * Investigations: a question, the doc the agent writes its answer into, and the chat bound to the investigation's
+ * record. Making one and going on from one take edit rights (on the workspace, on the record) and a live runner; the
+ * list shows only those the person may open. Deleting the tab (`DELETE /v1/sheets/{id}`) closes its chat.
  */
 export function registerInvestigationRoutes(v1: App, deps: AppDeps): void {
 	const { chats, containers, links, limiter } = deps;

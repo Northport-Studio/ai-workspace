@@ -224,7 +224,7 @@ export class Flows {
 		return row.liveAt && row.active && row.schedule ? nextFireAt(row.schedule, { from, timezone: row.timezone }) : null;
 	}
 
-	/** `draft`: made as a draft (never active until it is turned on), in a project or on a board tab. Without it the flow is live at once. */
+	/** `draft`: made as a draft (never active until it is turned on), in a project or in a document of the workspace. Without it the flow is live at once. */
 	async create(ws: { id: string; orgId: string }, body: CreateFlowBody, userId: string, draft?: DraftPlace): Promise<FlowRow> {
 		const steps = normalizeSteps(body.steps ?? []);
 		const timezone = body.timezone ?? "UTC";
@@ -298,7 +298,7 @@ export class Flows {
 
 	/**
 	 * Turns a draft on: it is live from now, active, and scheduled from now. `place` moves it out of its project
-	 * (the workspace merge) and says which board tab its block is on. A live flow is returned as it is.
+	 * (the workspace merge) and says which document its block is in. A live flow is returned as it is.
 	 */
 	async turnOn(row: FlowRow, place?: { docId: string | null }): Promise<FlowRow> {
 		if (row.liveAt) return row;

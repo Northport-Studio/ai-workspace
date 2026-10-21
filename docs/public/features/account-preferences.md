@@ -5,7 +5,7 @@ description: The two steps a new account is shown once, and where to change how 
 section: How-to
 group: Connect and configure
 order: 25
-updated: 2026-10-15
+updated: 2026-10-19
 covers:
   - apps/web/src/routes/(app)/onboarding/**
   - apps/web/src/lib/onboarding/**
@@ -29,8 +29,8 @@ finish them, and lead on to the page you were going to (the organization
 you were invited to, or setting up your own).
 
 1. **Choose how Yard looks**: the theme and the text size.
-2. **Choose what the agent reads when nothing is selected**: on a workspace
-   board, and in a project.
+2. **Choose what the agent reads when nothing is selected**: in a workspace,
+   and in a project.
 
 **Continue** and **Back** move between the steps. **Finish setup** saves the
 second step and opens the app. **Skip setup**, on either step, opens the
@@ -72,7 +72,7 @@ send: someone else in the same chat has their own setting. A selection
 always wins over it, and pinned blocks are part of every request either
 way.
 
-On a workspace board, and on the workspace's other pages (docs, files,
+On a workspace's docs and canvases, and on its other pages (files,
 monitors and so on):
 
 - **Only pinned blocks** (the default): the blocks marked Pinned, and
@@ -91,7 +91,7 @@ In a project:
   left out.
 
 The line above the chat's composer says which one applies: for example
-"Context: the whole workspace, until you select blocks" on a board, or
+"Context: the whole workspace, until you select blocks" on a doc or a canvas, or
 "Context: pinned and the spec, and what you select" in a project. See
 [chat](chat.md#context).
 

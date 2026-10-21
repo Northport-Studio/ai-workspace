@@ -1,18 +1,15 @@
-import { boardHref } from "#lib/board/screen.svelte.ts";
+import { libraryHref } from "#lib/library/screen.svelte.ts";
 import type { SheetDto, SheetsState } from "#lib/state/sheets.svelte.ts";
 import { tabHref } from "./places.ts";
 
 /**
- * An investigation as lists show it: a question an agent answers in a doc of its board (one from before posts its
- * findings to a tab of its own instead).
+ * An investigation as lists show it: a question an agent answers in a doc of the workspace (one from before posts its
+ * findings to a sheet of its own instead).
  */
 export interface InvestigationRow {
 	sheetId: string;
 	/** The question it answers. */
 	title: string;
-	boardId: string;
-	/** The board's name. */
-	board: string;
 	state: "running" | "finished" | "failed";
 	error: string | null;
 	chatId: string | null;
@@ -27,15 +24,14 @@ export interface InvestigationRow {
 /** The investigation a tab is; null for an ordinary tab. */
 export function investigationOf(sheet: SheetDto | null | undefined, sheets: SheetsState | null): InvestigationRow | null {
 	if (!sheet?.id || sheet.kind !== "investigation" || !sheet.investigation) return null;
-	const board = sheets?.boards.find((entry) => entry.id === sheet.boardId);
 	const it = sheet.investigation;
-	return { sheetId: sheet.id, title: it.question || sheet.name, boardId: sheet.boardId, board: board?.name ?? "a board", state: it.state, error: it.error, chatId: it.chatId, blocksPosted: it.blocksPosted, docId: it.docId ?? null, answer: it.answer ?? null };
+	return { sheetId: sheet.id, title: it.question || sheet.name, state: it.state, error: it.error, chatId: it.chatId, blocksPosted: it.blocksPosted, docId: it.docId ?? null, answer: it.answer ?? null };
 }
 
-/** Where an investigation opens: its doc on its board, or for one from before, its tab. */
-export function investigationHref(base: string, item: Pick<InvestigationRow, "sheetId" | "boardId" | "docId">, sheets: SheetsState | null): string {
+/** Where an investigation opens: its doc (in the document that keeps it), or for one from before, its sheet. */
+export function investigationHref(base: string, item: Pick<InvestigationRow, "sheetId" | "docId">, sheets: SheetsState | null): string {
 	if (!item.docId) return tabHref(base, item.sheetId);
-	return boardHref(base, sheets?.tabsOf(item.boardId)[0]?.id ?? null, { doc: item.docId });
+	return libraryHref(base, sheets?.homeOfDoc(item.docId) ?? null, { doc: item.docId });
 }
 
 /** The investigation that answers in this doc, if one does. */

@@ -29,9 +29,9 @@ const sample = (type: string): DragItem => {
 		case "file":
 			return { type, id: "uploads/a.png", label: "a.png", source: { path: "uploads/a.png" } };
 		case "doc":
-			return { type, id: "doc_abc123", label: "Spec", source: { boardId: "b1" } };
+			return { type, id: "doc_abc123", label: "Spec", source: { sheetId: "b1" } };
 		case "block":
-			return { type, id: "blk_1", label: "Block", source: { boardId: "b1" } };
+			return { type, id: "blk_1", label: "Block", source: { sheetId: "b1" } };
 		case "url":
 			return { type, id: "https://example.com", label: "x", source: {}, data: { url: "https://example.com" } };
 		case "repo":
@@ -41,7 +41,7 @@ const sample = (type: string): DragItem => {
 	}
 };
 
-const doc: DragItem = { type: "doc", id: "d1", label: "Spec", source: { boardId: "b1" }, data: { href: "https://app.test/doc" } };
+const doc: DragItem = { type: "doc", id: "d1", label: "Spec", source: { sheetId: "b1" }, data: { href: "https://app.test/doc" } };
 
 describe("setItemDrag / readDrop", () => {
 	test("items survive a round trip, with plain text for other targets", () => {
@@ -57,8 +57,8 @@ describe("setItemDrag / readDrop", () => {
 		expect(data.getData(ITEM_DRAG_TYPE)).not.toContain("file\":");
 	});
 	test("legacy yard/ref becomes an item; a block keeps its block type", () => {
-		const data = transfer({ "yard/ref": JSON.stringify({ kind: "block", id: "b9", label: "Img", boardId: "bx", blockType: "image" }) });
-		expect(readDrop(data)).toEqual([{ type: "block:image", id: "b9", label: "Img", source: { boardId: "bx" } }]);
+		const data = transfer({ "yard/ref": JSON.stringify({ kind: "block", id: "b9", label: "Img", sheetId: "bx", blockType: "image" }) });
+		expect(readDrop(data)).toEqual([{ type: "block:image", id: "b9", label: "Img", source: { sheetId: "bx" } }]);
 	});
 	test("legacy block ids and file rows", () => {
 		expect(readDrop(transfer({ "application/x-yard-block": "a b" })).map((item) => item.id)).toEqual(["a", "b"]);
@@ -101,7 +101,7 @@ describe("every registered type", () => {
 		registerBuiltinItemTypes();
 		const ids = { project: "proj_abc", canvas: "cnv_abc", research: "res_abc", prototype: "blk_abc" };
 		for (const [type, id] of Object.entries(ids)) {
-			const node = itemTypeOf(type)!.asDocNode!({ type, id, label: "X", source: {} }, { boardId: "b1" });
+			const node = itemTypeOf(type)!.asDocNode!({ type, id, label: "X", source: {} }, { sheetId: "b1" });
 			expect(node, type).not.toBeNull();
 		}
 		expect(itemTypeOf("repo-branch")!.asDocNode!(sample("repo-branch"))).toEqual({ node: "reference", attrs: { kind: "branch", target: "api::feature/x", title: "api@feature/x" } });
@@ -109,6 +109,11 @@ describe("every registered type", () => {
 		const repoFile: DragItem = { type: "file", id: "r1:src/a.ts", label: "a.ts", source: { repoId: "r1", path: "src/a.ts" }, data: { slug: "api", ref: { type: "branch", name: "feature/x" } } };
 		expect(docReferenceOfItem(repoFile)).toEqual({ kind: "code", target: "api/src/a.ts::feature/x", title: "a.ts" });
 		expect(itemTypeOf("file")!.asDocNode!(repoFile)).toEqual({ node: "reference", attrs: { kind: "code", target: "api/src/a.ts::feature/x", title: "a.ts" } });
+	});
+	test("a repository row of the sidebar carries only its id: the doc names its directory, or refuses it", () => {
+		const row: DragItem = { type: "repo", id: "r1", label: "lambda-binder", source: {} };
+		expect(docReferenceOfItem(row)).toBeNull();
+		expect(docReferenceOfItem(row, (repoId) => (repoId === "r1" ? "lambda-binder" : undefined))).toEqual({ kind: "repo", target: "lambda-binder", title: "lambda-binder" });
 	});
 });
 
@@ -154,8 +159,8 @@ describe("registries", () => {
 		const type = itemTypeOf(doc)!;
 		expect(type.asCanvasBlock!(doc)).toEqual({ type: "link", fields: { url: "https://app.test/doc", title: "Spec" } });
 		const real = { ...doc, id: "doc_abc123" };
-		expect(type.asDocNode!(real, { boardId: "b1" })).toEqual({ node: "reference", attrs: { kind: "doc", target: "doc_abc123", title: "Spec" } });
-		expect(type.asDocNode!(real, { boardId: "other" })).toEqual({ node: "reference", attrs: { kind: "link", target: "https://app.test/doc", title: "Spec" } });
+		expect(type.asDocNode!(real, { sheetId: "b1" })).toEqual({ node: "reference", attrs: { kind: "doc", target: "doc_abc123", title: "Spec" } });
+		expect(type.asDocNode!(real, { sheetId: "other" })).toEqual({ node: "reference", attrs: { kind: "link", target: "https://app.test/doc", title: "Spec" } });
 	});
 });
 

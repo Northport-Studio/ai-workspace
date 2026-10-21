@@ -1,35 +1,27 @@
 <script lang="ts">
 	/*
-	 * A prototype's page (`<base>/prototypes/<block>`, `?screen=<id>` for one screen large, `?board=<id>` for a board other than the first). The board's
-	 * document is opened as on its doc page (its first tab's), with the composer's Refine mode for this prototype.
+	 * A prototype's page (`<base>/prototypes/<block>`, `?screen=<id>` for one screen large, `?sheet=<id>` for one kept in a
+	 * restricted document of docs). That document is opened as on the doc page, with the composer's Refine mode for this prototype.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Spinner } from "@yard/shared/ui";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
-	import { holdCanvas } from "#lib/board/canvas-hold.ts";
-	import { openBoardScreen, type BoardParts } from "#lib/board/screen.svelte.ts";
+	import { holdCanvas } from "#lib/library/canvas-hold.ts";
+	import { openLibraryScreen, type LibraryParts } from "#lib/library/screen.svelte.ts";
 	import PrototypePage from "#lib/prototypes/PrototypePage.svelte";
 	import { PrototypePageState } from "#lib/prototypes/prototype-page.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 
 	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
-	// The board that holds the prototype is an internal detail now: the first one unless the link names another.
-	const boardParam = $derived(page.url.searchParams.get("board") ?? "first");
 	const blockId = $derived(page.params.block ?? "");
-
-	// The board's first tab is its document. "first" (a board list not read yet when the link was made) is the first board.
-	const board = $derived(boardParam === "first" ? session.sheets?.firstBoard : session.sheets?.boards.find((b) => b.id === boardParam));
-	const missing = $derived(!!session.sheets?.loaded && !board);
-	const boardKey = $derived(board?.id ?? null);
-	/** The tab whose document to open; undefined until the list of boards says which. */
-	const sheet = $derived.by((): string | null | undefined => {
-		const list = session.sheets;
-		if (!list?.loaded || !boardKey) return undefined;
-		return list.tabsOf(boardKey)[0]?.id ?? null;
-	});
+	/** The document that keeps the prototype: the workspace's own unless the address or the library names another. */
+	const home = $derived(session.sheets?.homeFor(page.url.searchParams.get("sheet"), blockId));
+	const missing = $derived(home === "missing");
+	/** The document to open; undefined until it can be told. */
+	const sheet = $derived(home === "missing" ? undefined : home);
 	const viewer = $derived(session.workspace?.role === "viewer" || session.sheetReadOnly);
 
 	let canvas = $state.raw<CanvasState | null>(null);
@@ -37,7 +29,7 @@
 		const sheetId = sheet;
 		void viewer;
 		if (sheetId === undefined) return;
-		// The board's document as its doc page had it open: the page does not load the board again.
+		// The document as its doc page had it open: the page does not load it again.
 		const held = untrack(() => {
 			if (session.sheetId !== sheetId) session.sheetId = sheetId;
 			session.setView("canvas");
@@ -50,7 +42,7 @@
 		};
 	});
 
-	let parts = $state.raw<BoardParts | null>(null);
+	let parts = $state.raw<LibraryParts | null>(null);
 	let proto = $state.raw<PrototypePageState | null>(null);
 	$effect(() => {
 		const state = canvas;
@@ -58,7 +50,7 @@
 		if (!state || !id) return;
 		const made = untrack(() => {
 			let pageState: PrototypePageState | null = null;
-			const opened = openBoardScreen(session, state, {
+			const opened = openLibraryScreen(session, state, {
 				base,
 				away: true,
 				prototypeId: id,

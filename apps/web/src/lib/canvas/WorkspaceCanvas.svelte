@@ -630,7 +630,7 @@
 
 {#if toolbar.addOpen && toolbar.anchor}
 	<!-- One menu for everything a board can hold: a tile each, with one sentence on what it is. -->
-	<Popover anchor={toolbar.anchor} placement="bottom-start" width={400} padding={0} maxHeight={640} label="Add to the board" onclose={() => (toolbar.addOpen = false)}>
+	<Popover anchor={toolbar.anchor} placement="bottom-start" width={400} padding={0} maxHeight={640} label="Add to the canvas" onclose={() => (toolbar.addOpen = false)}>
 		<AddMenu tiles={toolbar.tiles} extras={toolbar.extras} disabled={canvas.readOnly} onadd={(id) => toolbar.add(id as AddKind)} />
 	</Popover>
 {/if}
@@ -732,7 +732,7 @@
 {/if}
 
 {#if toolbar.settingsOpen && toolbar.anchor}
-	<Popover anchor={toolbar.anchor} placement="bottom-end" width={280} label="Board settings" onclose={() => (toolbar.settingsOpen = false)}>
+	<Popover anchor={toolbar.anchor} placement="bottom-end" width={280} label="Canvas settings" onclose={() => (toolbar.settingsOpen = false)}>
 		<CanvasSettings value={settings} onchange={(change) => toolbar.setSettings(change)} />
 	</Popover>
 {/if}
@@ -861,7 +861,7 @@
 	{@const doomed = canvas.pendingDelete}
 	<ConfirmDialog
 		title={doomed.title ? `Delete "${doomed.title}"?` : `Delete ${doomed.ids.length} blocks?`}
-		body={`${doomed.inside > 0 ? `The ${plural(doomed.inside)} inside ${doomed.ids.length === 1 ? "it" : "them"} ${doomed.inside === 1 ? "goes" : "go"} too. ` : ""}Undo (${UNDO_KEYS}) brings ${doomed.ids.length === 1 && doomed.inside === 0 ? "it" : "them"} back, and the workspace history keeps every saved version.${canvas.host.releaseRepo && doomed.ids.some((id) => canvas.byId.get(id)?.type === "repo") ? ` ${doomed.ids.length === 1 ? "The repository" : "A repository"} only leaves the board: it stays connected to the organization.` : ""}`}
+		body={`${doomed.inside > 0 ? `The ${plural(doomed.inside)} inside ${doomed.ids.length === 1 ? "it" : "them"} ${doomed.inside === 1 ? "goes" : "go"} too. ` : ""}Undo (${UNDO_KEYS}) brings ${doomed.ids.length === 1 && doomed.inside === 0 ? "it" : "them"} back, and the workspace history keeps every saved version.${canvas.host.releaseRepo && doomed.ids.some((id) => canvas.byId.get(id)?.type === "repo") ? ` ${doomed.ids.length === 1 ? "The repository" : "A repository"} only leaves the canvas: it stays connected to the organization.` : ""}`}
 		confirmLabel={deleteMonitors && doomed.monitors.length ? (doomed.monitors.length === 1 ? `Delete block and ${MONITOR_KINDS[doomed.monitors[0]!.type].noun}` : "Delete blocks and monitors") : "Delete"}
 		tone="danger"
 		onconfirm={() => canvas.confirmDelete(deleteMonitors)}
@@ -885,7 +885,7 @@
 	{@const kind = MONITOR_KINDS[adding.kind]}
 	{@const choices = canvas.monitors.choices(adding.kind)}
 	<Modal width={460} label="Add {kind.noun}" sheet onclose={() => canvas.monitors.cancel()} data-add-monitor={adding.kind}>
-		<DialogHeader title="Add {kind.noun === 'environment' ? 'an' : 'a'} {kind.noun}" description={choices.length ? `Put one of the workspace's on the board, or name a new one.` : `Name it; it is created in the workspace's monitors and shown here.`} />
+		<DialogHeader title="Add {kind.noun === 'environment' ? 'an' : 'a'} {kind.noun}" description={choices.length ? `Put one of the workspace's on the canvas, or name a new one.` : `Name it; it is created in the workspace's monitors and shown here.`} />
 		<DialogBody>
 			{#if choices.length}
 				<Select label="Which" value={adding.existing} options={[{ value: "", label: `A new ${kind.noun}` }, ...choices]} full onchange={(v) => canvas.monitors.pending && (canvas.monitors.pending = { ...canvas.monitors.pending, existing: v })} />
@@ -897,7 +897,7 @@
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="secondary" onclick={() => canvas.monitors.cancel()}>Cancel</Button>
-			<Button variant="primary" loading={adding.busy} onclick={() => void canvas.monitors.confirm()}>{adding.existing ? "Add to board" : `Create ${kind.noun}`}</Button>
+			<Button variant="primary" loading={adding.busy} onclick={() => void canvas.monitors.confirm()}>{adding.existing ? "Add to canvas" : `Create ${kind.noun}`}</Button>
 		</DialogFooter>
 	</Modal>
 {/if}

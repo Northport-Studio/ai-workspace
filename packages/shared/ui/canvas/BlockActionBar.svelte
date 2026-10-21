@@ -16,7 +16,7 @@
 		expanded?: boolean;
 		/** After the "…" button, at the end of the bar (a frame's Make a spec). */
 		trailing?: boolean;
-		/** In the block's menu: listed under this heading (`This board`, `On GitHub`), before the entries without one. */
+		/** In the block's menu: listed under this heading (`This canvas`, `On GitHub`), before the entries without one. */
 		section?: string;
 		/** In the block's menu: muted text on the right of the entry (`main`, `2h old`); `warn` in the warning tone. */
 		hint?: string;

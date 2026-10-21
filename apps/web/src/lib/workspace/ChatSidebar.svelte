@@ -533,8 +533,8 @@
 	/** A project chat that can take more context: one this person may write in, of a project past its setting up. */
 	const canAddContext = $derived(!!scopeContainer && canAct && scopeContainer.status !== "creating");
 
-	function addContext(kind: "board" | "repository", anchor: HTMLElement) {
-		if (kind === "board") pickingBlocks = true;
+	function addContext(kind: "blocks" | "repository", anchor: HTMLElement) {
+		if (kind === "blocks") pickingBlocks = true;
 		else repoMenuAnchor = anchor;
 	}
 
@@ -581,7 +581,7 @@
 			} else rest.push((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref);
 		}
 		if (blocks.length) void linkBlocks(blocks);
-		const refused = dropIntoChat(current, rest);
+		const refused = dropIntoChat(current, rest, (repoId) => sourcesOf(session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
 		if (refused.length) session.toast(refusedText(refused));
 	}
 
@@ -796,7 +796,7 @@
 			onsend={() => chat.submit(agent.choice)}
 			onstop={() => chat.stop()}
 			onattach={(files) => chat.attach(files)}
-			attachFrom={canAddContext && blocked === null ? [{ id: "board", label: "A board", icon: "board", run: () => addContext("board", composerButton("attach")!) }, { id: "repository", label: "A repository", icon: "branch", run: () => addContext("repository", composerButton("attach")!) }] : []}
+			attachFrom={canAddContext && blocked === null ? [{ id: "blocks", label: "Blocks", icon: "square-dashed", run: () => addContext("blocks", composerButton("attach")!) }, { id: "repository", label: "A repository", icon: "branch", run: () => addContext("repository", composerButton("attach")!) }] : []}
 			onremoveattachment={(id) => chat.removeAttachment(id)}
 			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
 			onremovequeued={blocked ? undefined : (id) => chat.unqueue(id)}
@@ -823,7 +823,7 @@
 <svelte:window onfocus={() => actionsState.refresh()} />
 
 {#if pickingBlocks && scopeContainer}
-	<ContextPickerDialog {session} title="Add from a board" description="Pick the blocks this project should work from. Your next message tells the agent they were added." initial={[]} taken={scopeContainer.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linkingBlocks} onconfirm={(refs) => void linkBlocks(refs)} onclose={() => (pickingBlocks = false)} />
+	<ContextPickerDialog {session} title="Add blocks" description="Pick the blocks this project should work from. Your next message tells the agent they were added." initial={[]} taken={scopeContainer.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linkingBlocks} onconfirm={(refs) => void linkBlocks(refs)} onclose={() => (pickingBlocks = false)} />
 {/if}
 
 {#if repoMenuAnchor && scopeContainer}
@@ -832,7 +832,7 @@
 			<MenuItem onselect={() => void attachRepo(repo.repoId, repo.fullName, "worktree")}><span data-chat-add-repo={repo.fullName}><span class="font-mono">{repo.fullName}</span>, as a worktree</span></MenuItem>
 			<MenuItem onselect={() => void attachRepo(repo.repoId, repo.fullName, "readonly")}><span><span class="font-mono">{repo.fullName}</span>, read-only</span></MenuItem>
 		{:else}
-			<p class="m-0 px-3 py-2 text-small text-fg-muted">Every repository of the workspace is in this project. Connect more from Pinned or a board.</p>
+			<p class="m-0 px-3 py-2 text-small text-fg-muted">Every repository of the workspace is in this project. Connect more from Pinned, a doc or a canvas.</p>
 		{/each}
 	</Menu>
 {/if}

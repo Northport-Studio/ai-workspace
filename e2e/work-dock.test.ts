@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boardGroup, dock, journey, keepShot, openDoc, openDock } from "./helpers.ts";
+import { navSection, dock, journey, keepShot, openDoc, openDock } from "./helpers.ts";
 
 /**
  * Starting work from a doc with the floating work composer (the dock): ⌘J on a doc opens it with nothing in its
  * context and a banner saying the doc is not in it; "Add this doc" adds the doc and the repositories it has selected as
  * chips; "Start work" makes a project that keeps the doc it started from (`sourceDocId`); the project is listed under
- * its board → Projects in the sidebar, and the doc shows it in its "Linked work" band, with "Open project".
+ * Work in the sidebar, and the doc shows it in its "Linked work" band, with "Open project".
  *
  * The dock is not modal: with it open the sidebar still navigates, and the dock stays with its draft. Escape minimises
  * it to its "Start work" pill, and the pill brings it back.
@@ -35,18 +35,15 @@ describe("the work dock", () => {
 	let repos: string[] = [];
 
 	test(
-		"⌘J on a doc opens the dock with nothing in it and the doc not in context; Add this doc adds the doc and its selected repos as chips",
+		"⌘J on a doc opens the dock with nothing in it and the doc not in context; Add this doc adds the doc and the repos it references as chips",
 		journey("work-dock-add-doc", () => [alex], async () => {
-			// The doc's repository selector: at least one repository is on, so it comes along with the doc.
-			await alex.locator("[data-doc-page] [data-repo-select]").click();
-			const list = alex.locator("[data-repo-select-list]");
-			await list.waitFor(T);
-			if (!(await list.locator("[data-repo-choice][data-on]").count())) await list.locator("[data-repo-choice]").first().getByRole("checkbox").click();
-			await list.locator("[data-repo-choice][data-on]").first().waitFor(T);
-			repos = await list.locator("[data-repo-choice][data-on]").evaluateAll((els) => els.map((el) => el.getAttribute("data-repo-choice")!));
-			expect(repos.length).toBeGreaterThan(0);
-			await alex.keyboard.press("Escape");
-			await list.waitFor({ state: "detached", ...T });
+			// A repository mentioned in the doc comes along with it.
+			await alex.locator("[data-doc-page] [data-doc-add-repo]").click();
+			const picker = alex.locator("[data-reference-menu='repo']");
+			await picker.getByRole("option").first().waitFor(T);
+			await alex.keyboard.press("Enter");
+			await picker.waitFor({ state: "detached", ...T });
+			await alex.locator("[data-doc-page] p [data-reference='repo']").first().waitFor(T);
 
 			// The floating "Start work" button is on the doc while the dock is closed.
 			await alex.locator("[data-start-work]").first().waitFor(T);
@@ -64,11 +61,12 @@ describe("the work dock", () => {
 
 			await banner.locator("[data-work-dock-add-doc]").click();
 			await banner.waitFor({ state: "detached", ...T });
-			const ids = await until("the doc and its repos are chips", chipIds, (now) => now.length === 1 + repos.length, 15_000);
+			const ids = await until("the doc and its repos are chips", chipIds, (now) => now.some((id) => id.startsWith("repo:")), 15_000);
+			repos = ids.filter((id) => id.startsWith("repo:")).map((id) => id.slice("repo:".length));
 			const doc = ids.find((id) => id.startsWith("doc:"));
 			expect(doc).toBeTruthy();
 			docId = doc!.slice("doc:".length);
-			expect(ids.filter((id) => id.startsWith("repo:")).sort()).toEqual(repos.map((id) => `repo:${id}`).sort());
+			expect(repos.length).toBeGreaterThan(0);
 			await keepShot(alex, "work-dock-add-doc");
 		}),
 	);
@@ -102,7 +100,7 @@ describe("the work dock", () => {
 	);
 
 	test(
-		"Start work makes a project from the doc: it keeps the doc, is listed under its board's Projects, and the doc shows it as linked work with Open project",
+		"Start work makes a project from the doc: it keeps the doc, is listed under Work in the sidebar, and the doc shows it as linked work with Open project",
 		journey("work-dock-start", () => [alex], async () => {
 			const had = new Set((await containers()).map((c) => c.id));
 			await dock(alex).locator("[data-composer-submit]").click();
@@ -112,8 +110,8 @@ describe("the work dock", () => {
 			// The dock closes once the work is started.
 			await alex.locator("[data-work-dock='open']").waitFor({ state: "detached", ...T });
 
-			// Under the board, in its Projects group.
-			const tree = await boardGroup(alex, "projects");
+			// In the sidebar, under Work.
+			const tree = await navSection(alex, "projects");
 			await tree.locator(`[data-nav-doc='${project!.id}'][data-nav-kind='project']`).waitFor(T);
 
 			// The doc's band: "Linked work: …", with Open project.

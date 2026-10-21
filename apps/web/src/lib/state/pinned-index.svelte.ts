@@ -1,21 +1,20 @@
-import { addBlock, type Block, blockTitle, DEFAULT_WIDTH, emptySpot, isContextual, noteFragmentName, readBlocks, updateBlock } from "@yard/shared/canvas";
+import { addBlock, archivedIds, type Block, blockTitle, DEFAULT_WIDTH, emptySpot, isContextual, isOnCanvas, noteFragmentName, readBlocks, updateBlock } from "@yard/shared/canvas";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState, type HubSocket } from "@yard/shared/realtime";
 import * as Y from "yjs";
-import type { BoardDto, SheetDto, SheetsState } from "./sheets.svelte.ts";
+import type { SheetDto, SheetsState } from "./sheets.svelte.ts";
 import { tabName } from "./sheets.svelte.ts";
+import { type PinnedRef, pinnedRefs } from "./pinned-refs.ts";
 
 /** A pinned block with where it is. */
 export interface PinnedEntry {
 	block: Block;
 	/** What it is called in chips and lists (a note: its first line). */
 	title: string;
-	/** The tab it is on. */
+	/** The document it is in: the workspace's own, a canvas, or a document of docs kept apart. */
 	sheet: SheetDto;
-	/** The tab's name as shown ("Main" for the workspace canvas). */
+	/** That document's name as shown ("Main" for the workspace's own). */
 	tab: string;
-	/** The board that tab belongs to; undefined only while the list is being read again. */
-	board: BoardDto | undefined;
 	/** The person may unpin it there. */
 	canEdit: boolean;
 }
@@ -38,7 +37,7 @@ interface Source {
 }
 
 /**
- * Every pinned block of the workspace, whatever board and tab it is on. Pins live on the blocks, one document per
+ * Every pinned block of the workspace, whatever document it is in. Pins live on the blocks, one document per
  * tab, so this opens each tab's document the way `MirrorSources` reads other sheets: one subscription per tab this
  * person may open, for as long as the workspace is open. The tab the canvas shows is not opened twice: its blocks come
  * from the canvas itself (`setLive`), since a second copy on the same connection would not hear the first one's edits.
@@ -131,11 +130,15 @@ export class PinnedIndex {
 		const source = this.#sources.get(sheet.docId);
 		if (!source || source.state !== "synced") return null;
 		const doc = source.doc;
-		return { blocks: readBlocks(doc), titleOf: (block) => (block.type === "note" ? titleFromMarkdown(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(block.id))), "") || blockTitle(block) : block.type === "mirror" ? "Shown from another tab" : blockTitle(block)) };
+		// What the canvas draws of it: a pin inside an archived group, or on a project frame older documents still hold, is
+		// not on any canvas, so it is neither counted nor listed (it could not be unpinned from anywhere).
+		const all = readBlocks(doc).filter(isOnCanvas);
+		const archived = archivedIds(all);
+		return { blocks: all.filter((block) => !archived.has(block.id)), titleOf: (block) => (block.type === "note" ? titleFromMarkdown(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(block.id))), "") || blockTitle(block) : block.type === "mirror" ? "Shown from another tab" : blockTitle(block)) };
 	}
 
 	/**
-	 * Every pinned block, in board order, then tab order, then top to bottom on its tab. `inside` holds the blocks in
+	 * Every pinned block, in the order of the documents, then top to bottom in its document. `inside` holds the blocks in
 	 * the pinned groups (and in groups inside those), so a list can show a group with what it brings.
 	 */
 	readonly all = $derived.by((): { entries: PinnedEntry[]; inside: PinnedEntry[] } => {
@@ -144,13 +147,10 @@ export class PinnedIndex {
 		const entries: PinnedEntry[] = [];
 		const inside: PinnedEntry[] = [];
 		if (!sheets) return { entries, inside };
-		const order = new Map(sheets.boards.map((board, index) => [board.id, index]));
-		const tabs = [...sheets.items].sort((a, b) => (order.get(a.boardId) ?? 0) - (order.get(b.boardId) ?? 0));
-		for (const sheet of tabs) {
+		for (const sheet of sheets.items) {
 			const read = this.#blocksOf(sheet);
 			if (!read) continue;
-			const board = sheets.boards.find((b) => b.id === sheet.boardId);
-			const entry = (block: Block): PinnedEntry => ({ block, title: read.titleOf(block) || "Untitled", sheet, tab: tabName(sheet), board, canEdit: sheet.role !== "viewer" });
+			const entry = (block: Block): PinnedEntry => ({ block, title: read.titleOf(block) || "Untitled", sheet, tab: tabName(sheet), canEdit: sheet.role !== "viewer" });
 			const pinned = read.blocks.filter((block) => block.pinned && isContextual(block)).sort((a, b) => a.y - b.y || a.x - b.x);
 			const taken = new Set(pinned.map((block) => block.id));
 			entries.push(...pinned.map(entry));
@@ -168,33 +168,31 @@ export class PinnedIndex {
 	});
 
 	/**
-	 * Every block of every tab this person can read that can be context and stands on its own (not inside a group), in
-	 * board order: what the context picker lists under "Whole things" (the repositories, the monitors, the stats).
+	 * Every block of every document this person can read that can be context and stands on its own (not inside a group),
+	 * in the order of the documents: what the context picker lists under "Whole things" (the repositories, the monitors, the stats).
 	 */
 	readonly contextual = $derived.by((): PinnedEntry[] => {
 		void this.#revision;
 		const sheets = this.sheets();
 		if (!sheets) return [];
-		const order = new Map(sheets.boards.map((board, index) => [board.id, index]));
 		const out: PinnedEntry[] = [];
-		for (const sheet of [...sheets.items].sort((a, b) => (order.get(a.boardId) ?? 0) - (order.get(b.boardId) ?? 0))) {
+		for (const sheet of sheets.items) {
 			const read = this.#blocksOf(sheet);
 			if (!read) continue;
-			const board = sheets.boards.find((b) => b.id === sheet.boardId);
-			for (const block of read.blocks) if (isContextual(block) && !block.parent) out.push({ block, title: read.titleOf(block) || "Untitled", sheet, tab: tabName(sheet), board, canEdit: sheet.role !== "viewer" });
+			for (const block of read.blocks) if (isContextual(block) && !block.parent) out.push({ block, title: read.titleOf(block) || "Untitled", sheet, tab: tabName(sheet), canEdit: sheet.role !== "viewer" });
 		}
 		return out;
 	});
 
 	/**
-	 * The tab and board a block is on, pinned or not: what a project's page says of a block it links ("On Dev, tab
-	 * Context"). Undefined when no tab that could be read holds it (it was deleted, or its tab is not this person's to open).
+	 * The document a block is in, pinned or not: what a project's page says of a block it links ("On the canvas
+	 * Context"). Undefined when no document that could be read holds it (it was deleted, or it is not this person's to open).
 	 */
-	placeOf(blockId: string): { sheet: SheetDto; tab: string; board: BoardDto | undefined } | undefined {
+	placeOf(blockId: string): { sheet: SheetDto; tab: string } | undefined {
 		void this.#revision;
 		const sheets = this.sheets();
 		for (const sheet of sheets?.items ?? []) {
-			if (this.#blocksOf(sheet)?.blocks.some((block) => block.id === blockId)) return { sheet, tab: tabName(sheet), board: sheets!.boards.find((board) => board.id === sheet.boardId) };
+			if (this.#blocksOf(sheet)?.blocks.some((block) => block.id === blockId)) return { sheet, tab: tabName(sheet) };
 		}
 		return undefined;
 	}
@@ -208,14 +206,21 @@ export class PinnedIndex {
 		return this.all.entries;
 	}
 
-	/** The pinned blocks of one board: what a chat message or a new project from that board reads (boards are kept apart). */
-	entriesOn(boardId: string | undefined): PinnedEntry[] {
-		return this.entries.filter((entry) => entry.sheet.boardId === boardId);
+	/**
+	 * The pinned blocks a chat message or a new project from a document reads: those of the documents of docs (the
+	 * workspace's own, the ones kept apart) and of investigations, and those of the canvas `sheetId` when it is one. A
+	 * canvas's pins are its own: another canvas is given whole, when it is given.
+	 */
+	entriesFor(sheetId: string | null): PinnedEntry[] {
+		return this.entries.filter((entry) => entry.sheet.kind !== "canvas" || entry.sheet.id === sheetId);
 	}
 
-	/** What the chat's context line and "Write spec" name on a board: one per pinned block of it, with the repository it brings. */
-	refsOn(boardId: string | undefined): { id: string; label: string; repoId?: string }[] {
-		return this.entriesOn(boardId).map(({ block, title }) => ({ id: block.id, label: title, ...((block.type === "repo" || block.type === "code") && block.repoId ? { repoId: block.repoId } : {}) }));
+	/**
+	 * What the chat's context line and "Write spec" name: one per pin it reads (`entriesFor`), with the repository it
+	 * brings. Two pins of one repository at one branch are one (`collapsePinned`).
+	 */
+	refsFor(sheetId: string | null): PinnedRef[] {
+		return pinnedRefs(this.entriesFor(sheetId));
 	}
 
 	/** Unpins a block in its own document. False when it is not there any more, or the person may not change that tab. */

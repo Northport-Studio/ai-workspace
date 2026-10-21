@@ -9,7 +9,7 @@ import { bootStack, type Person, type TestStack, until } from "./testing/stack.t
 import type { TestRunner } from "./testing/harness.ts";
 
 /**
- * A spec block on a board and the project made from it ("Write spec"): the block's text becomes the project's
+ * A spec block in the workspace and the project made from it ("Write spec"): the block's text becomes the project's
  * spec.md, the blocks it is connected to and the pins are its context, the block mirrors the project from then on,
  * and deleting the project gives the block its draft back. Also `yard-canvas spec`, as the runner applies it.
  */
@@ -21,13 +21,13 @@ let runner: { runnerId: string; test: TestRunner };
 
 const DRAFT = "# Add bulk select\n\nPeople select a batch of assets, then delete them.\n\n![sketch](uploads/sketch.png)\n\n- [ ] Shift-click selects a range\n";
 const rooms = () => stack.api.deps.rooms;
-const board = () => docIds.workspace(wsId);
+const wsDoc = () => docIds.workspace(wsId);
 const container = (id: string) => alex.json<Container>(`/v1/containers/${id}`);
 const home = () => runner.test.runner.account(wsId).home;
 
 /** A spec block with `DRAFT`, connected to a note; another note is pinned and a third is neither. */
 async function seed(): Promise<{ spec: string; linked: string; pinned: string; loose: string }> {
-	return rooms().edit(board(), runner.runnerId, (doc) => {
+	return rooms().edit(wsDoc(), runner.runnerId, (doc) => {
 		const note = (title: string, extra: Record<string, unknown> = {}) => {
 			const block = addBlock(doc, { type: "note", x: 0, y: 0, title, ...extra });
 			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(block.id)), `# ${title}\n`, "test");
@@ -63,7 +63,7 @@ describe("spec blocks", () => {
 		await until(() => existsSync(join(home(), `canvas/${ids.spec}.md`)), 10_000, "the spec's file");
 		expect(readFileSync(join(home(), `canvas/${ids.spec}.md`), "utf8")).toContain("- [ ] Shift-click selects a range");
 		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`)).containers).toEqual([]);
-		await rooms().edit(board(), runner.runnerId, (doc) => void readBlocks(doc).forEach((b) => void doc.getMap("blocks").delete(b.id)));
+		await rooms().edit(wsDoc(), runner.runnerId, (doc) => void readBlocks(doc).forEach((b) => void doc.getMap("blocks").delete(b.id)));
 	}, 60_000);
 
 	test("Write spec makes a project from the block: its text is spec.md, linked and pinned blocks are the context, and the block mirrors it", async () => {
@@ -76,7 +76,7 @@ describe("spec blocks", () => {
 		expect([...made.links].sort()).toEqual([ids.linked, ids.pinned].sort());
 
 		// The block names its project at once.
-		const block = await rooms().read(board(), runner.runnerId, (doc) => getBlock(doc, ids.spec));
+		const block = await rooms().read(wsDoc(), runner.runnerId, (doc) => getBlock(doc, ids.spec));
 		expect(block).toMatchObject({ type: "spec", containerId: made.id, slug: made.slug });
 
 		// The agent completed the draft (it did not replace it) and waits for review.
@@ -95,7 +95,7 @@ describe("spec blocks", () => {
 		// Discarding the project gives the block its draft back, with what the spec says now.
 		await rooms().edit(docIds.container(wsId, made.slug), runner.runnerId, (doc) => applyMarkdownToFragment(doc.getXmlFragment(SPEC_FRAGMENT), `${spec.trimEnd()}\n\n- [ ] Undo after a delete\n`, "test"));
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
-		const back = await rooms().read(board(), runner.runnerId, (doc) => ({ block: getBlock(doc, ids.spec), text: fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(ids.spec))), edges: readEdges(doc) }));
+		const back = await rooms().read(wsDoc(), runner.runnerId, (doc) => ({ block: getBlock(doc, ids.spec), text: fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(ids.spec))), edges: readEdges(doc) }));
 		expect(back.block?.type).toBe("spec");
 		expect((back.block as { containerId?: string }).containerId).toBeUndefined();
 		expect((back.block as { slug?: string }).slug).toBeUndefined();
@@ -114,16 +114,16 @@ describe("spec blocks", () => {
 	}, 180_000);
 
 	test("a block that is not a spec, or is gone, is refused", async () => {
-		const note = await rooms().edit(board(), runner.runnerId, (doc) => addBlock(doc, { type: "note", x: 0, y: 900, title: "Just a note" }).id);
+		const note = await rooms().edit(wsDoc(), runner.runnerId, (doc) => addBlock(doc, { type: "note", x: 0, y: 900, title: "Just a note" }).id);
 		for (const specBlockId of [note, "blk_missing"]) {
 			const res = await alex.request(`/v1/workspaces/${wsId}/containers`, { method: "POST", json: { specBlockId } });
 			expect([res.status, ((await res.json()) as { code: string }).code]).toEqual([404, "spec_block_not_found"]);
 		}
 	}, 30_000);
 
-	test("yard-canvas spec puts a spec block on the board, connected to the blocks it names", async () => {
+	test("yard-canvas spec puts a spec block in the workspace, connected to the blocks it names", async () => {
 		const dir = home();
-		const about = await rooms().edit(board(), runner.runnerId, (doc) => addBlock(doc, { type: "note", x: 0, y: 1400, title: "Support thread" }).id);
+		const about = await rooms().edit(wsDoc(), runner.runnerId, (doc) => addBlock(doc, { type: "note", x: 0, y: 1400, title: "Support thread" }).id);
 		mkdirSync(join(dir, "canvas"), { recursive: true });
 		writeFileSync(join(dir, "canvas/export-spec.md"), "# Export as CSV\n\nPeople export the selection.\n\n- [ ] A CSV downloads\n");
 		const requests = join(dir, ".yard/run/canvas");
@@ -132,9 +132,9 @@ describe("spec blocks", () => {
 		await until(() => existsSync(join(requests, "spec1.result.json")), 20_000, "the runner's answer");
 		const result = JSON.parse(readFileSync(join(requests, "spec1.result.json"), "utf8")) as { ok: boolean; blockId: string; connected: number };
 		expect(result).toMatchObject({ ok: true, connected: 1 });
-		// The runner answers once its own copy of the board has the block; the API's copy follows over the link.
-		await until(() => rooms().read(board(), runner.runnerId, (doc) => getBlock(doc, result.blockId)?.type === "spec" && readEdges(doc).some((e) => e.from === result.blockId)), 20_000, "the block and its line to reach the API's copy of the board");
-		const seen = await rooms().read(board(), runner.runnerId, (doc) => ({ block: getBlock(doc, result.blockId), text: fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(result.blockId))), edges: readEdges(doc), files: readBlocks(doc).filter((b) => (b as { file?: string }).file === "canvas/export-spec.md").length }));
+		// The runner answers once its own copy of the document has the block; the API's copy follows over the link.
+		await until(() => rooms().read(wsDoc(), runner.runnerId, (doc) => getBlock(doc, result.blockId)?.type === "spec" && readEdges(doc).some((e) => e.from === result.blockId)), 20_000, "the block and its line to reach the API's copy of the board");
+		const seen = await rooms().read(wsDoc(), runner.runnerId, (doc) => ({ block: getBlock(doc, result.blockId), text: fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(result.blockId))), edges: readEdges(doc), files: readBlocks(doc).filter((b) => (b as { file?: string }).file === "canvas/export-spec.md").length }));
 		expect(seen.block).toMatchObject({ type: "spec", title: "Export as CSV", file: "canvas/export-spec.md" });
 		expect(seen.text).toContain("- [ ] A CSV downloads");
 		expect(seen.edges.some((e) => e.from === result.blockId && e.to === about)).toBe(true);

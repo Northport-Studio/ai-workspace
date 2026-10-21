@@ -32,8 +32,8 @@ const Commits = z.record(RepoSlug, z.string().regex(/^[0-9a-f]{7,64}$/)).refine(
 /** `--source <repo>:<path>`: a repository file a monitor was written from. */
 const MonitorSourceRef = z.object({ repo: RepoSlug, path: SourcePath });
 /**
- * How `yard flow create`, `yard cron create` and `yard env set --create` make a draft: `draft` with `sheet` (a tab's
- * id, or null or left out for the tab the turn was sent from) puts its block on that board tab. In a project's box
+ * How `yard flow create`, `yard cron create` and `yard env set --create` make a draft: `draft` with `sheet` (a canvas's
+ * id, or null or left out for the document the turn was sent from) puts its block in that document. In a project's box
  * what they make is always a draft of that project, whatever is sent. `sources`: the files it was written from.
  */
 const DraftOptions = { draft: z.boolean().optional(), sheet: z.string().max(40).nullable().optional(), sources: z.array(MonitorSourceRef).max(50).optional() };
@@ -97,11 +97,11 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 */
 	z.object({ op: z.literal("projects.note"), to: Slug, title: z.string().trim().min(1).max(80), markdown: z.string().trim().min(1).max(20_000) }),
 	/**
-	 * `yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]`: a canvas on a board (the board of
-	 * the chat the turn runs in, else `boardId`, else the first board), from the workspace's box. With `doc`, it is also
-	 * placed in that doc of the board as `[[canvas:<id>]](title)`, after the section `after` heads or at the end.
+	 * `yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]`: a canvas of the workspace, from the
+	 * workspace's box. With `doc`, it is also placed in that doc of the workspace as `[[canvas:<id>]](title)`, after the
+	 * section `after` heads or at the end.
 	 */
-	z.object({ op: z.literal("canvases.create"), title: z.string().trim().min(1).max(80), boardId: z.string().max(64).optional(), doc: z.string().trim().min(1).max(200).optional(), after: z.string().trim().min(1).max(200).optional() }),
+	z.object({ op: z.literal("canvases.create"), title: z.string().trim().min(1).max(80), doc: z.string().trim().min(1).max(200).optional(), after: z.string().trim().min(1).max(200).optional() }),
 	/** In a project's box the project is always that one; in the workspace's box it must be named. */
 	z.object({ op: z.literal("worktrees.list"), project: Slug.optional() }),
 	z.object({ op: z.literal("worktrees.add"), project: Slug.optional(), repo: RepoSlug, readonly: z.boolean().optional() }),

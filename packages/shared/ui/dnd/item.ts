@@ -14,14 +14,13 @@ const LEGACY_BLOCK = "application/x-yard-block";
 const LEGACY_FILE = "application/x-yard-file";
 
 /**
- * Open string: `doc`, `prototype`, `project`, `research`, `canvas`, `board`, `monitor`, `repo`, `chat`, `file`,
+ * Open string: `doc`, `prototype`, `project`, `research`, `canvas`, `monitor`, `repo`, `chat`, `file`,
  * `image`, `text`, `url`, or `block:<blockType>` for a block of a canvas.
  */
 export type ItemType = string;
 
 /** Where an item lives, so a copy can remember its origin. */
 export interface ItemSource {
-	boardId?: string | null;
 	sheetId?: string | null;
 	/** A workspace file's path. */
 	path?: string;
@@ -74,7 +73,6 @@ interface LegacyRef {
 	kind?: string;
 	id?: string;
 	label?: string;
-	boardId?: string | null;
 	sheetId?: string | null;
 	blockType?: string;
 	repoId?: string;
@@ -86,7 +84,6 @@ export function itemOfRef(ref: LegacyRef): DragItem | null {
 	if (typeof ref.kind !== "string" || typeof ref.id !== "string") return null;
 	const type = ref.kind === "block" && ref.blockType ? `block:${ref.blockType}` : ref.kind;
 	const source: ItemSource = {};
-	if (ref.boardId !== undefined) source.boardId = ref.boardId;
 	if (ref.sheetId !== undefined) source.sheetId = ref.sheetId;
 	if (ref.repoId) source.repoId = ref.repoId;
 	if (ref.path) source.path = ref.path;
@@ -100,7 +97,6 @@ export function refFieldsOfItem(item: DragItem): LegacyRef {
 		kind,
 		id: item.id,
 		label: item.label,
-		...(item.source.boardId !== undefined ? { boardId: item.source.boardId } : {}),
 		...(item.source.sheetId !== undefined ? { sheetId: item.source.sheetId } : {}),
 		...(blockTypeOf(item) ? { blockType: blockTypeOf(item) } : {}),
 		...(item.source.repoId ? { repoId: item.source.repoId } : {}),

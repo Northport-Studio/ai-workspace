@@ -9,7 +9,7 @@ import { applyMarkdownToFragment } from "@yard/shared/doc";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { canvasBoard, canvasSheet, chat, chatMessage, repo, runner, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { canvasSheet, chat, chatMessage, repo, runner, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
@@ -21,7 +21,6 @@ let outsider: TestUser;
 let wsId: string;
 let runnerId: string;
 let repoId: string;
-let boardId: string;
 let devSheet: string;
 const docs = new Map<string, Y.Doc>();
 const docOf = (docId: string) => docs.get(docId) ?? docs.set(docId, new Y.Doc()).get(docId)!;
@@ -76,9 +75,7 @@ beforeAll(async () => {
 	const [rp] = await db.insert(repo).values({ orgId, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" }).returning();
 	repoId = rp!.id;
 	await db.insert(workspaceRepo).values({ workspaceId: wsId, repoId, status: "ready", head: "1111111" });
-	const [board] = await db.insert(canvasBoard).values({ workspaceId: wsId, name: "Creative", position: 1, createdBy: alex.id }).returning();
-	boardId = board!.id;
-	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, boardId, name: "Dev", createdBy: alex.id }).returning();
+	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Dev", kind: "tab", createdBy: alex.id }).returning();
 	devSheet = sheet!.id;
 
 	// Two tabs: the workspace canvas with a note and two pinned notes, and "Dev" with one note.
@@ -87,7 +84,7 @@ beforeAll(async () => {
 	blk.pinned = note(first, "House rules", { pinned: true });
 	blk.left = note(first, "Tone of voice", { pinned: true });
 	blk.dev = note(docOf(docIds.sheet(wsId, devSheet)), "Thumbnail worker");
-	const [canvas] = await db.insert(canvasSheet).values({ workspaceId: wsId, boardId, name: "Launch plan", kind: "canvas", createdBy: alex.id }).returning();
+	const [canvas] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Launch plan", kind: "canvas", createdBy: alex.id }).returning();
 	canvasSheetId = canvas!.id;
 	blk.canvas = note(docOf(docIds.sheet(wsId, canvasSheetId)), "Launch checklist");
 
@@ -137,7 +134,7 @@ describe("scoped chats do not take context from other items", () => {
 	});
 
 	test("a doc chat takes no pin and no block of another tab", async () => {
-		const made = await json<{ id: string; scope: string }>(await alex.post(`/v1/workspaces/${wsId}/chats`, { boardId, docId: "doc_0123456789ab" }));
+		const made = await json<{ id: string; scope: string }>(await alex.post(`/v1/workspaces/${wsId}/chats`, { docId: "doc_0123456789ab" }));
 		expect(made.scope).toBe("doc");
 		const n = prompts.length;
 		await alex.post(`/v1/chats/${made.id}/messages`, { text: "Summarise this doc.", contextBlockIds: [blk.first], blocks: [{ sheetId: devSheet, blockId: blk.dev }], contextCanvases: [{ sheetId: canvasSheetId }] });

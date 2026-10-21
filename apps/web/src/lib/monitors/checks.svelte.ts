@@ -125,7 +125,7 @@ export interface CheckState {
 interface Deps {
 	toast: (text: string, tone?: "error") => void;
 	/** An investigation was made: its tab is opened. */
-	onInvestigation?: (made: { sheetId: string; boardId: string; docId: string | null }) => void | Promise<void>;
+	onInvestigation?: (made: { sheetId: string; docId: string | null }) => void | Promise<void>;
 }
 
 /** What "Investigate" asks about a failing flow. */
@@ -323,7 +323,7 @@ export class ChecksState {
 		this.investigating = flow.id;
 		try {
 			const made = await unwrap(api.POST("/v1/workspaces/{ws}/investigations", { params: { path: { ws: this.store.workspaceId } }, body: { question: investigateQuestion(flow), monitorIds: [flow.id] } }));
-			await this.deps.onInvestigation?.({ sheetId: made.sheetId, boardId: made.boardId, docId: made.docId ?? null });
+			await this.deps.onInvestigation?.({ sheetId: made.sheetId, docId: made.docId ?? null });
 		} catch (err) {
 			this.deps.toast(`The investigation could not be started: ${(err as Error).message}`, "error");
 		} finally {

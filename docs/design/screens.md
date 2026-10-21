@@ -5,12 +5,12 @@ Each section names the states to build and the components (from
 apply to every screen.
 
 The app says **project** for the thing a person creates per task, and
-**board** for the workspace's shared surface; component names keep
-`Container` and `Canvas`.
+**doc**, **prototype** and **canvas** for what the workspace holds itself
+(there are no boards); component names keep `Container` and `Canvas`.
 
 ## Marketing (`/`)
 
-One column, at most 1080px wide, 18px text, on the board's ground
+One column, at most 1080px wide, 18px text, on the canvas's ground
 (`bg-bg-subtle`) under a granite band.
 
 - Header (stone): logo, Docs, Security; Sign in and the outlined "Join
@@ -18,7 +18,7 @@ One column, at most 1080px wide, 18px text, on the board's ground
 - Hero, in the granite band (`.frame-stone`): one sentence that says what
   Yard is (`text-display`, normal tracking), one supporting sentence, "Join
   early access" (lichen) and "Read the docs" (outlined on stone), the early
-  access note. Under them a real screenshot of the board, in the page's theme
+  access note. Under them a real screenshot of the workspace, in the page's theme
   (`Shot raised`, images from `bun run capture -- --marketing`), pulled up so
   it breaks out of the band, with the overlay shadow.
 - How it works: one light sheet with a row per step, the title left and the
@@ -121,20 +121,19 @@ left, the page, the chat, and the footer.
 
 - The sidebar (`WorkspaceNav`) is the one list of places, in this order:
   Home and Files (Files is a toggle: it opens the Files panel beside the
-  sidebar, below); "Boards" with its count and "+", one row per board with
-  its icon (the board icon, or one of 24 picked under "Change icon" in the
-  row's menu: a grid six to a row, the current one marked, no colour). An
-  open board unfolds into four groups, each a small muted heading with a
-  chevron and its count that folds on its own (the folded state is kept):
-  Docs (the doc rows, "Archived N" folded under them, "+ New doc"),
-  Prototypes, Projects ("needs you" in the warning colour, a dot while one
-  runs), Research (the investigations, a search icon and a dot while one
-  runs) and Canvases (free-form canvases, a grid icon; the whole canvas is
-  one chip of context, never its single blocks). Below a line: Monitors ("1 failing" in the danger colour, else "3
-  waiting" in the warning colour, else nothing), Insights, Apps (the number
-  of running apps) and Feedback; no "Work" header, and no Projects or Pinned
-  row (their pages are reached from the palette, a board's overview and
-  their routes). At the foot: Repositories and People with their counts,
+  sidebar, below); below a line, Monitors ("1 failing" in the danger
+  colour, else "3 waiting" in the warning colour, else nothing), Insights,
+  Apps (the number of running apps) and Feedback. Then the lists of what the
+  workspace holds, each a small muted heading with a chevron that folds on
+  its own (the folded state is kept), a "+" that starts the composer in its
+  mode, and a name that opens its page: Pinned; Docs (the doc rows, an
+  investigation among them as "Investigate: …", "Archived N" folded under
+  them, "+" is "New doc"); Prototypes; Work (the projects, "needs you" in
+  the warning colour, a dot while one runs); Repositories; and Canvases
+  (free-form canvases, a grid icon, "+" is "New canvas"; the whole canvas is
+  one chip of context, never its single blocks). "Customize sidebar" hides
+  and orders the lists and the lower places. At the foot: Repositories and
+  People with their counts,
   Settings, and one line for the runner, "Runner connected" or "Runner
   offline". The sidebar is stone (`.frame-stone`), as are the top bar and
   the footer bar; the open place is a lichen fill with dark text and
@@ -146,21 +145,21 @@ left, the page, the chat, and the footer.
   tiles, "Start work", "New chat" and "Open beside"; "Use it as context":
   "Add to the open composer" (only while one is open), "Mention in this
   chat" and "Reference in…", a searchable list beside the menu under "Open
-  now" and "On <board>"; then Copy link, Rename, Duplicate (docs), Tick the
-  whole doc (docs), Archive or "Close project", and "Delete…" (docs) in the
-  danger colour. No "Move to board".
+  now" and "Docs" (or the name of a restricted set of docs); then Copy
+  link, Rename, Duplicate (docs), Tick the whole doc (docs), Archive or
+  "Close project", and "Delete…" (docs) in the danger colour.
 - The open sidebar is 232px wide and resized by its right edge, from 200px
   to 480px and never more than a third of the row: drag it, or focus it and
   use the arrow keys; a double click or Home gives the default back. The
   width is kept per browser, like the chat's. Nothing in it scrolls
   sideways.
-- On a board, "On this tab" follows the places: the open tab's outline as a
-  tree; a click selects the block and brings it into view.
+- On a canvas, "On this tab" follows the places: the open canvas's outline
+  as a tree; a click selects the block and brings it into view.
 - Repositories and Settings open the workspace settings dialog on their tab
   (General, Repositories, Runner, Resources, Processes, Projects, Access,
   Field access); People opens the share dialog.
 - A bare workspace address opens the place the person was on last (kept per
-  browser), else Home. Keys 1 to 4: Home, the board, Projects, Monitors.
+  browser), else Home. Keys 1 to 3: Home, Work, Monitors.
 - ⌘J on any workspace page opens the Start work composer (below); the top
   bar has no button for it.
 - The chat is a column at the right from 1150px, a panel on the bottom bar
@@ -174,9 +173,9 @@ left, the page, the chat, and the footer.
   button while the column shows.
 - Footer: the commit and branch, unsaved changes, Files, Git, Terminal, then
   the runner and "Connected".
-- On a phone: a bottom bar of four places (Home, Boards, Projects, Monitors)
-  with the chat button above it; "Boards" opens the list of boards. Every
-  tab opens as a list and nothing scrolls sideways.
+- On a phone: a bottom bar of three places (Home, Work, Monitors) with the
+  chat button above it; the sidebar is a drawer from the top bar. Every
+  canvas opens as a list and nothing scrolls sideways.
 - The Files page (`/files?path=…`, the file dialog's "Open beside"): a head
   with the title, "Find a file" and "Upload"; a tree with two headed parts,
   "Workspace files" (prototypes are under `prototypes/`) and "Repositories"
@@ -200,8 +199,8 @@ One column up to 880px.
   criteria done", +/− counts, "Review"). Answers first. Empty: "Nothing waits
   for you."
 - "In progress": working projects ("4 of 9 steps done", +/− counts, "Open")
-  and running investigations ("Investigating", "Posts to a tab of the board
-  Dev", "Open"). Empty: "Nothing is running right now."
+  and running investigations ("Investigating", "Answers in its own doc",
+  "Open"). Empty: "Nothing is running right now."
 - Loading: one line with a spinner, "Loading what is under way." With both
   lists empty the page shows only the composer.
 - While the guide is open, Home is the guide (`GettingStartedGuide`): "Get
@@ -230,8 +229,8 @@ copies. Both are always rich:
   a trailing "+"), then attached files as chips with their upload
   percentage, a failed one in the danger colour with "Retry".
 - The toolbar: "Attach" with its menu (`ComposerAttachMenu`: This device, A
-  workspace file "@", then where they apply A board, A repository, A
-  screenshot; "Up to 50 MB each. Paste or drop files on the box too."), "@",
+  workspace file "@", then where they apply From the workspace, A
+  repository, A screenshot; "Up to 50 MB each. Paste or drop files on the box too."), "@",
   the microphone (`DictationButton`), the model pill, the usage ring, and
   the send buttons; Queue, Steer and Stop while an agent works, and "Queued"
   messages over the box. `@` and `/` open `ComposerSuggest` over the text.
@@ -252,9 +251,8 @@ the Write spec dialog) adds:
   ends the row. "and 2 pinned" after the chips.
 - A row under the text: the modes (`WorkModes`, a radio group: Ask, Work,
   Prototype, Investigate, and Refine only on an open prototype round, with
-  the round as a chip over the text, "Round 24 · 6 comments"), and at the
-  right the target (`WorkTarget`: "New project in <board>", a menu of the
-  boards the person can edit) for Work, Prototype and Investigate.
+  the round as a chip over the text, "Round 24 · 6 comments"). Work starts
+  in the workspace; there is no target to choose.
 - In the toolbar: "Specify" (Prototype; opens `SpecifyPrefs` over the row:
   Kind, Directions, Look, Also show, "Reset", and "Left as it is, it would
   make …") or "Create a spec first" (`SpecFirstToggle`, Work), and the one
@@ -291,50 +289,56 @@ chat stay usable, and it stays with its draft while the person moves around.
 
 ## Context picker (`ContextPickerDialog`)
 
-A dialog, 1080 by 660; a sheet on a phone. "Context for this work" from the
-work composer's "+" (or "A board"), "Add from a board" from a project,
-"Context for this question" from Insights.
+A dialog, 1080 by 660; a sheet on a phone. "Add blocks" from a project,
+"Context for this project" from the Write spec dialog, "Context for this
+question" from Insights. (The work composer's "+" and "From the workspace"
+open "Context for this work", `ContextSelectorDialog`, one list of
+everything the agent can read.)
 
-- Left (212px): "Boards", each with "2 selected" when blocks of it are
-  chosen; "Whole things": Pinned blocks, Repositories, Monitors, Insights,
-  each with its count.
-- Right, for a board: its tabs (each with its count chosen), "Click a block,
+- Left (212px): "Docs": the workspace's docs ("Library") and any restricted
+  set of docs kept apart, each with "2 selected" when blocks of it are
+  chosen; "Canvases": "All canvases", with how many are chosen; "Whole
+  things": Pinned blocks, Repositories, Monitors, Insights, each with its
+  count.
+- Right, for docs: their tabs (each with its count chosen), "Click a block,
   or drag a box around several", "Select all 12" (then "Clear these"), and
   the tab small and read-only on the dotted canvas. A chosen block has the
   2px focus outline; a drag draws a box; zoom and "Fit" at the bottom right.
   Blocks already in a project are faded with "In project". Empty: "This tab
   is empty."
-- Right, for a whole thing: rows with a checkbox, the kind and "On Dev, tab
-  Context".
+- Right, for Canvases: a row with a checkbox per canvas under "A canvas is
+  read whole, not block by block"; empty: "No canvases yet."
+- Right, for a whole thing: rows with a checkbox, the kind and where it is
+  ("In the docs", "In the canvas Plans").
 - Foot: "In context" chips (or "Nothing yet"), Cancel, and the primary "Use
   4 blocks" ("Add 4 blocks" for a project).
 
-## Doc page (a board's doc)
+## Doc page (a doc of the workspace)
 
 The doc in the middle, its chat column at the right; the sidebar at the left
 as on every page, the Files panel beside it when open.
 
-- Header, 60px: the board's name small, with its icon, over the doc's title
-  and the "Saved" pill ("Saving…", "Offline"). At the right, in order: "N
-  picked · Clear" while something is ticked, the repository selector, "Add
-  reference", "Chat N" (only while the chat column is hidden), the avatars,
-  and ⋯ (Rename, Tick the whole doc, Archive, Delete…). On a phone: the
+- Header, 60px: "Docs" small, with the doc icon, over the doc's title and
+  the "Saved" pill ("Saving…", "Offline"). At the right, in order: "N
+  picked · Clear" while something is ticked, "Start work", "Add repo",
+  "Add reference", "Chat N" (only while the chat column is
+  hidden), the avatars, and ⋯ (Rename, Tick the whole doc, "Access…" on a
+  restricted set of docs for whoever manages it, Collapse and Expand
+  prototypes, Archive, Delete…). On a phone: the
   title, the chats button with its count, ⋯.
-- The repository selector (`RepoSelect`): the initials of the repositories
-  that are on and "2 repos"; its popover (320px) lists "Referenced in this
-  doc" (a checkbox, the name, the branch and why: "placed in it", "mentioned
-  in it"; empty: "None yet. Mention one, or drag one on from Files."), then
-  "Workspace repositories" unchecked, "Connect another repository…", and
-  "Referenced repos become the default context when you work from this
-  doc." The choices are stored on the doc.
+- "Add repo" (the repo icon) opens the repository picker on a new line at
+  the end of the doc: the repositories on the workspace's canvas, then every
+  other one mounted in the workspace (picking one of those puts its block on
+  the canvas). The pick is a mention in the text. A doc's repositories are
+  the ones it references; there is no separate on/off list.
 - "Add reference" opens the "/" menu on a new line at the end of the doc.
 - Under the header, while projects were started from the doc: the linked-work
   band (`LinkedWorkBand`, on the accent wash), one row each, the running ones
   first: "Linked work:", the title, its state word in its tone, a 120px
   progress bar, "step 3 of 6" and "Open project".
 - The page: up to 760px, the title at `text-h2`, its naming suggestions
-  while it is Untitled, one muted line ("A doc in Launch · you and Mia ·
-  started 2 days ago"), then the editor. References on a line of their own
+  while it is Untitled, one muted line ("A doc · you and Mia · started 2
+  days ago · 3 files placed in it"), then the editor. References on a line of their own
   are typed cards (`DocEmbed` with a tag word): Linked file, Repo, Doc,
   Prototype (its first kept screen, "Prototype · round 3 · 4 screens"),
   Project ("Project · working · 3 of 6 steps"), Research.
@@ -364,12 +368,14 @@ which stays open beside it; on a narrow window and a phone a bottom sheet.
 
 - Head, 48px: "Files", "+" (upload; a spinner while uploading) and close.
   Then "Filter files", a search field.
-- One tree (`FileTree`, with icons), in order: each board as a folder tagged
-  "board" (its docs, `prototypes` with a count, `research` with a count and a
-  folder per investigation); `uploads` with a count and sizes; `repos` with a
-  count, each repository tagged "read-only" and unfolding to its files;
-  `monitors` (one row, "Open Monitors"); `sources`. The board on screen,
-  uploads and repos start open. Empty or filtered: "Listing files…", "No
+- One tree (`FileTree`, with icons), in order: `docs`, tagged "docs" (the
+  doc files, `prototypes` with a count, `research` with a count and a folder
+  per investigation, and `files` for what the agent filed), and a folder of
+  its own, tagged "restricted", for each set of docs kept apart; `uploads`
+  with a count and sizes; `repos` with a count, each repository tagged
+  "read-only" and unfolding to its files; `monitors` (one row, "Open
+  Monitors"); `sources`. The docs on screen, uploads and repos start
+  open. Empty or filtered: "Listing files…", "No
   file matches.", "No files yet."
 - Foot: "Projects keep their own files, under each project", with a layers
   icon.
@@ -385,19 +391,21 @@ which stays open beside it; on a narrow window and a phone a bottom sheet.
   230px: Where, Edited, Referenced in (chips), Open now. Foot: "Use it:",
   then one button per open target ("Attach to chat · <chat>", "Attach to
   composer", "Add to this doc"; the first primary), and at the right Copy
-  path and Download. A board's file (a block) opens in the same dialog with
-  the file's preview as its body.
+  path and Download. A file placed in a doc or on a canvas (a block) opens
+  in the same dialog with the file's preview as its body.
 
-## Board
+## Canvas
 
-- One row at the top of the board: the board's tabs (the open one with an
-  olive line and `aria-selected`, a lock on a private one, a search icon on
-  an investigation, "+" for a new tab, "Find on all boards"), then Select
-  and Hand, "Add", Undo and Redo, organise and board settings, the
-  Canvas/List switch and zoom at the right. On a phone the tabs are a row of
-  their own above the tools and scroll sideways. Nothing is docked at the
-  bottom but the chat button.
-- The board: flat blocks with a 1px border, a kind `Tag`, author and time;
+- One row at the top of the canvas: Select and Hand, "Add", Undo and Redo,
+  organise and the canvas's settings, the Canvas/List switch and zoom at the
+  right. The workspace's canvases are tabs on a strip along the bottom
+  (`CanvasTabs`, drawn as sheets: "Main" first, the open one raised with its
+  line on top, a search icon on an investigation's canvas from before, "+"
+  for a new canvas, each tab's menu with "Access…", and "Find on all
+  canvases" at the right); the strip stops short of an open chat panel. On
+  a phone the tabs are a row of their own above the tools and scroll
+  sideways.
+- The canvas: flat blocks with a 1px border, a kind `Tag`, author and time;
   previews of the content (images, PDFs, CSV sheets as tables, links with
   their picture or quote, code with path and lines, notes in full).
   Repository blocks choose what new projects get: Worktree or Read-only.
@@ -414,12 +422,12 @@ which stays open beside it; on a narrow window and a phone a bottom sheet.
   selection as chips. "R" opens it with nothing selected; Escape then puts it
   away. Over it, at the right: "3 selected" and "More", a menu with Pin (or
   Unpin), Frame, Show on sheet and Draft monitors. Under 900px it is a strip
-  across the bottom of the board, above the chat button. It is not shown to
+  across the bottom of the canvas, above the chat button. It is not shown to
   viewers, or while a spec or a prototype is opened.
 - Spec block: title, first paragraph, first picture, a count line, and a
   footer with the state and one button ("Write spec", then the project's
   status word and "Open project"). Its connectors are thinner and unlabelled.
-  Opened, it is `SpecPanel` along the right of the board.
+  Opened, it is `SpecPanel` along the right of the canvas.
 - Prototype block: the screens as pictures with their open comments, the
   folder and the round; the footer's primary is "Refine" while a comment is
   open, else "Create spec"; "Start work" is secondary. Opened, it is
@@ -436,7 +444,9 @@ which stays open beside it; on a narrow window and a phone a bottom sheet.
 
 ## An investigation's tab
 
-A board tab with a bar over the canvas and its own chat at the right.
+An investigation from before investigations answered in docs: a canvas of
+its own with a bar over it and its own chat at the right. A new
+investigation answers in a doc, "Investigate: …", listed under Docs.
 
 - `InvestigationBar`, one row under the tab row. Running: "Investigating" in
   the information colour and the agent's last step (before the first step:
@@ -457,10 +467,12 @@ A board tab with a bar over the canvas and its own chat at the right.
 
 ## Pinned (`/pinned`)
 
-`BoardList` over the pins of every tab of every board: each row with its
-board, who edited and when, and Unpin; "Add a repository" in the header.
-Empty: two sentences on what pinning does, and "Open a board". Reached from
-the command palette and a phone's "Menu"; it is not a row of the sidebar.
+`BoardList` over the pins of the workspace's docs and every canvas: each
+row with where it is ("In the docs", "In the canvas Plans"), who edited and
+when, and Unpin; "Add a repository" and "New project" in the header. Empty:
+two sentences on what pinning does, and "Open a canvas". Reached from the
+command palette ("Go to Pinned"); the sidebar's Pinned list shows the same
+pins in place.
 
 ## Projects (`/projects`)
 
@@ -507,9 +519,9 @@ Two columns from 1150px: the checks at the left, the environment editor
   run" and "Investigate".
 - After "Run with": one line, "These are the results of one run with
   staging. The checks keep their own environment".
-- The Drafts filter shows two `ListSection`s: "Drafts on boards" (a row per
-  tab, "Open board", "Turn on N") and "Waiting in projects" (a row per
-  project, "Open project", "Merge N").
+- The Drafts filter shows two `ListSection`s: "Drafts" (a row per canvas,
+  or the docs, with "Open canvas" or "Open docs" and "Turn on N") and
+  "Waiting in projects" (a row per project, "Open project", "Merge N").
 - Empty: "No checks yet" and three sentences on the kinds and the ways.
 - The environment editor (`EnvironmentEditor`): "Environment", one sentence,
   the environment `Select` (the default one marked), "New" and a "…" menu
@@ -533,7 +545,7 @@ width), the chat as a fixed column at the right.
 - Header: "Insights", "Numbers from your own data. Queries run on your
   runner, so the data stays with you.", then "Field access" (ghost, with a
   lock) and "Add source" (secondary).
-- The stats as cards that wrap (`StatBlock` in every state of the board's
+- The stats as cards that wrap (`StatBlock` in every state of a canvas's
   stat block, with its source line and a "…" button): a number takes a
   narrow card, a graph a wide one, a table the full width. A bar graph of
   steps in order is drawn with horizontal bars.
@@ -549,8 +561,8 @@ width), the chat as a fixed column at the right.
 - Empty: "No source yet" with the primary "Add source"; with a source and no
   stat, "No stat yet" with the primary "Add a stat". Loading: two skeleton
   cards.
-- The chat: "Ask about Insights" with the mark "This board", the chip
-  "Stats: This board", "Edit context", the placeholder "Ask about these
+- The chat: "Ask about Insights", the chip "Stats: every one", "Edit
+  context", the placeholder "Ask about these
   numbers, or ask for a new stat" and the button "Ask". An answer that read
   stats ends with "Read: … Not read: …, which are set to "Only people"."
 - Field access (workspace settings, tab "Field access"): "What the AI may
@@ -605,7 +617,7 @@ A project made with "Write a spec" opens here until work starts.
 - The chat column has two tabs, "Chat" and "Context 4". Context lists the
   linked blocks (`ProjectRow`: kind tag, title, where it is from, remove),
   "From Pinned" with "Choose", attached files ("Attached by Alex, 1 hour
-  ago"), with "Add from a board" and "Attach" at its head and "The agent
+  ago"), with "Add blocks" and "Attach" at its head and "The agent
   reads what you add at its next step." under it; then "Repositories" with
   "Add a repository". The chat's placeholder is "Say what to change in the
   spec".
@@ -621,7 +633,8 @@ chat at the right. No canvas and no floating action bar.
 - Header: the name (`text-h1`, renamed in place) and one `Status`; at the
   right the links Files, Git (with the pull request numbers), Terminal and
   Apps, then "More". On a phone the links are in "More". Under the name:
-  "Started by Alex on the board Dev, 3 hours ago." and "Open the board".
+  "Started by Alex from 2 blocks in the canvas Dev, 3 hours ago." and
+  "Open it".
 - `StageTracker` (bars): Spec, Work, Review, Merged. Review is a done
   project with something to commit, push, open or merge; Merged is every
   pull request merged.
@@ -646,8 +659,8 @@ chat at the right. No canvas and no floating action bar.
   - App (only with a started app): the address in mono, the state, an open
     link; "Open Apps" when there are several.
   - Context: the linked blocks, "From Pinned", attached files and the
-    repositories ("main, as a worktree", "main, read-only"); "Add from a
-    board" and "Attach" in the heading; "The agent reads what you add at
+    repositories ("main, as a worktree", "main, read-only"); "Add blocks"
+    and "Attach" in the heading; "The agent reads what you add at
     its next step." Empty: "Nothing is linked."
   - Changes: the file count and +/−, the three most changed files in mono
     with their +/−, "Review all 12 files" to the Git view (to Changes by

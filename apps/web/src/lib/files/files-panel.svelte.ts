@@ -1,7 +1,7 @@
 /**
- * The workspace's Files panel beside the sidebar: the workspace home and its repositories as one tree. One folder per
- * board holds the board's docs (`docs/<slug>.md` in the board's directory), its `prototypes/` and its research (the
- * investigation tabs' directories); then `uploads`, the repositories (read-only), monitors and `sources` (the
+ * The workspace's Files panel beside the sidebar: the workspace home and its repositories as one tree. The folder of
+ * the workspace's docs holds them (`docs/<slug>.md`), its `prototypes/` and its research (the investigations'
+ * directories), and a restricted document of docs kept apart has a folder of its own (`sheets/<id>/`); then `uploads`, the repositories (read-only), monitors and `sources` (the
  * workspace's `contexts/`). Folders are folded and unfolded here; what a row opens is `FileSubject`. One per workspace
  * layout; `start()` follows the runner until its teardown runs.
  */
@@ -10,7 +10,7 @@ import { docSlugs } from "@yard/shared/canvas";
 import type { FileReference, FileTreeNode } from "@yard/shared/ui";
 import { SvelteSet } from "svelte/reactivity";
 import { homePath, treeRows, type CodeRoot } from "#lib/code/roots.ts";
-import { formatBytes } from "#lib/board/board.svelte.ts";
+import { formatBytes } from "#lib/library/library.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { investigationOf } from "#lib/workspace/investigations.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
@@ -19,13 +19,13 @@ import { RepoFilesState } from "./repo-files.svelte.ts";
 import { fileIcon, repoKey, splitRepoKey } from "./repo-nodes.ts";
 import { fileView } from "./view-options.svelte.ts";
 
-/** A file the panel (or a board) opens: where it is, and its path there. */
+/** A file the panel (or a doc page) opens: where it is, and its path there. */
 export interface FileSubject {
 	root: CodeRoot;
 	path: string;
 }
 
-const BOARD = "board:";
+const HOME = "docs:";
 const RESEARCH = "research:";
 const REPO = "repo:";
 const REPOS = "repos:";
@@ -35,12 +35,12 @@ export const MONITORS_PAGE = "nav:monitors";
 const UPLOADS = "uploads";
 const SOURCES = "contexts";
 
-/** A board's directory in the home: the first tab of the first board is the home itself, another tab `sheets/<id>/`. */
+/** A sheet's directory in the home: the workspace's own document is the home itself, another sheet `sheets/<id>/`. */
 const sheetDir = (sheetId: string | null | undefined): string => (sheetId ? `sheets/${sheetId}/` : "");
 
 export class FilesPanelState {
 	query = $state("");
-	/** Folders folded or unfolded by hand, against how they start (the board on screen, uploads and the repositories open). */
+	/** Folders folded or unfolded by hand, against how they start (the docs on screen, uploads and the repositories open). */
 	readonly #flipped = new SvelteSet<string>();
 	readonly repos: RepoFilesState;
 
@@ -70,14 +70,13 @@ export class FilesPanelState {
 		return this.#tree.error;
 	}
 
-	/** The board whose folder starts open: the one on screen, else the first. */
-	get #boardOnScreen(): string | undefined {
-		const sheets = this.session.sheets;
-		return (this.session.board ? sheets?.boardOf(this.session.sheetId)?.id : undefined) ?? sheets?.firstBoard?.id;
+	/** The document of docs whose folder starts open: the one on screen, else the workspace's own. */
+	get #homeOnScreen(): string {
+		return this.session.library?.library.host.homeId() ?? "workspace";
 	}
 
 	#startsOpen(key: string): boolean {
-		return key === UPLOADS || key === REPOS || key === `${BOARD}${this.#boardOnScreen}`;
+		return key === UPLOADS || key === REPOS || key === `${HOME}${this.#homeOnScreen}`;
 	}
 
 	isOpen(key: string): boolean {
@@ -127,7 +126,7 @@ export class FilesPanelState {
 		return this.#files.reduce((n, file) => n + (file.startsWith(prefix) ? 1 : 0), 0);
 	}
 
-	/** A file's size, where a block of the board on screen knows it. */
+	/** A file's size, where a block of the docs on screen knows it. */
 	#size(path: string): string | undefined {
 		const block = this.#blockOf(path);
 		return block?.type === "file" ? formatBytes(block.size) || undefined : undefined;
@@ -137,27 +136,28 @@ export class FilesPanelState {
 		return { path: key, name, depth, dir: true, open: this.isOpen(key), ...extra };
 	}
 
-	#boardRows(board: { id: string; name: string }): FileTreeNode[] {
+	/** The folder of one document of docs: the workspace's own (`id` null, with the investigations), or a restricted one. */
+	#homeRows(home: { id: string | null; name: string }): FileTreeNode[] {
 		const sheets = this.session.sheets!;
-		const tabs = sheets.tabsOf(board.id);
-		const first = tabs.find((tab) => !investigationOf(tab, sheets));
-		const dir = sheetDir(first?.id);
-		const key = `${BOARD}${board.id}`;
+		const dir = sheetDir(home.id);
+		const key = `${HOME}${home.id ?? "workspace"}`;
 		const q = this.query.trim().toLowerCase();
 		const docs = this.#files.filter((file) => file.startsWith(`${dir}docs/`) && !file.slice(`${dir}docs/`.length).includes("/") && (!q || file.toLowerCase().includes(q)));
-		const research = tabs.flatMap((tab) => {
-			const item = investigationOf(tab, sheets);
-			return item ? [{ dir: sheetDir(item.sheetId), title: item.title }] : [];
-		});
+		const research = home.id
+			? []
+			: sheets.investigations.flatMap((sheet) => {
+					const item = investigationOf(sheet, sheets);
+					return item ? [{ dir: sheetDir(item.sheetId), title: item.title }] : [];
+				});
 		const prototypes = this.#under(`${dir}prototypes/`, 2);
 		const found = research.map((item) => ({ ...item, rows: this.#under(item.dir, 3, (rest) => !rest.startsWith("prototypes/")) }));
-		// What was filed into the board's library: its Research folder (a write-up per topic, `files/Research/`) beside the
+		// What was filed into the library: its Research folder (a write-up per topic, `files/Research/`) beside the
 		// investigations, and its other folders (`files/<Folder>/`) under `files`.
 		const filedDir = `${dir}files/Research/`;
 		const filed = this.#under(filedDir, 2);
 		const library = this.#under(`${dir}files/`, 2, (rest) => !rest.startsWith("Research/"));
 		if (q && !docs.length && !prototypes.length && !filed.length && !library.length && !found.some((item) => item.rows.length)) return [];
-		const rows: FileTreeNode[] = [this.#folder(key, board.name, 0, { tag: "board", icon: "board" })];
+		const rows: FileTreeNode[] = [this.#folder(key, home.id ? home.name : "docs", 0, { tag: home.id ? "restricted" : "docs", icon: "file-text" })];
 		if (!this.isOpen(key)) return rows;
 		for (const file of docs) rows.push({ path: file, name: file.slice(`${dir}docs/`.length), depth: 1, dir: false, icon: "file-text" });
 		const protoKey = `${dir}prototypes`;
@@ -165,7 +165,7 @@ export class FilesPanelState {
 			rows.push(this.#folder(protoKey, "prototypes", 1, { meta: String(this.#count(`${dir}prototypes/`)) }));
 			if (this.isOpen(protoKey)) rows.push(...prototypes);
 		}
-		const researchKey = `${RESEARCH}${board.id}`;
+		const researchKey = `${RESEARCH}${home.id ?? "workspace"}`;
 		if (!q || filed.length || found.some((item) => item.rows.length)) {
 			const topics = new Set(this.#files.filter((file) => file.startsWith(filedDir)).map((file) => file.slice(filedDir.length).split("/")[0]));
 			rows.push(this.#folder(researchKey, "research", 1, { meta: String(research.length + topics.size) }));
@@ -190,7 +190,7 @@ export class FilesPanelState {
 	readonly nodes = $derived.by((): FileTreeNode[] => {
 		const q = this.query.trim().toLowerCase();
 		const rows: FileTreeNode[] = [];
-		for (const board of this.session.sheets?.boards ?? []) rows.push(...this.#boardRows(board));
+		for (const home of this.session.sheets?.docHomes ?? []) rows.push(...this.#homeRows(home));
 
 		const uploads = this.#under(`${UPLOADS}/`, 1);
 		if (!q || uploads.length) {
@@ -207,7 +207,7 @@ export class FilesPanelState {
 			if (this.isOpen(REPOS)) {
 				if (this.repos.error) rows.push({ path: `${REPOS}error`, name: this.repos.error, depth: 1, dir: false, note: "error" });
 				else if (!this.repos.loaded) rows.push({ path: `${REPOS}loading`, name: "Listing repositories…", depth: 1, dir: false, note: "plain" });
-				else if (!repoRows.length) rows.push({ path: `${REPOS}none`, name: "No repository is on a board yet.", depth: 1, dir: false, note: "plain" });
+				else if (!repoRows.length) rows.push({ path: `${REPOS}none`, name: "No repository is in the workspace yet.", depth: 1, dir: false, note: "plain" });
 				else rows.push(...repoRows);
 			}
 		}
@@ -228,23 +228,22 @@ export class FilesPanelState {
 
 	// ── What is known about a file ───────────────────────────────────────
 
-	/** The board on screen's block that shows a file of the home. */
+	/** The block of the docs on screen that shows a file of the home. */
 	#blockOf(path: string): Block | undefined {
-		const board = this.session.board?.board;
-		return board?.canvas.blocks.find((block) => (block.type === "file" || block.type === "image") && block.file === path);
+		const library = this.session.library?.library;
+		return library?.canvas.blocks.find((block) => (block.type === "file" || block.type === "image") && block.file === path);
 	}
 
-	/** The doc of the board on screen whose file this is. */
+	/** The doc on screen whose file this is. */
 	#docOf(path: string): DocMeta | undefined {
-		const screen = this.session.board;
+		const screen = this.session.library;
 		if (!screen) return undefined;
-		const tab = this.session.sheets?.tabsOf(this.session.sheets.boardOf(this.session.sheetId)?.id ?? "").find((sheet) => !investigationOf(sheet, this.session.sheets));
-		const dir = sheetDir(tab?.id);
-		const slugs = docSlugs(screen.board.docs);
-		return screen.board.docs.find((doc) => `${dir}docs/${slugs.get(doc.id)}.md` === path);
+		const dir = sheetDir(screen.library.host.homeId());
+		const slugs = docSlugs(screen.library.docs);
+		return screen.library.docs.find((doc) => `${dir}docs/${slugs.get(doc.id)}.md` === path);
 	}
 
-	/** Who added or made it, and when, where the board on screen knows: `added 2 h ago by Henrik`. */
+	/** Who added or made it, and when, where the docs on screen know: `added 2 h ago by Henrik`. */
 	edited(subject: FileSubject): string | undefined {
 		if (subject.root.scope !== "workspace") return undefined;
 		const made = this.#docOf(subject.path) ?? this.#blockOf(subject.path);
@@ -256,35 +255,34 @@ export class FilesPanelState {
 	/** The docs that place the file and the projects started from it. */
 	refs(subject: FileSubject): FileReference[] {
 		if (subject.root.scope !== "workspace") return [];
-		const board = this.session.board?.board;
+		const library = this.session.library?.library;
 		const block = this.#blockOf(subject.path);
-		const docs = board && block ? board.placedIn(block.id).map((doc): FileReference => ({ id: doc.id, label: doc.title || "Untitled", icon: "file-text" })) : [];
+		const docs = library && block ? library.placedIn(block.id).map((doc): FileReference => ({ id: doc.id, label: doc.title || "Untitled", icon: "file-text" })) : [];
 		const doc = this.#docOf(subject.path);
 		const linked = [...(doc ? projectsLinkedTo(this.session.containers, "doc", doc.id) : []), ...projectsLinkedTo(this.session.containers, "file", subject.path)];
 		const projects = [...new Map(linked.map((container) => [container.id, container])).values()].map((container): FileReference => ({ id: container.id, label: container.title || container.slug, icon: "layers" }));
 		return [...docs, ...projects];
 	}
 
-	/** Where the file is, in words: `Development board · doc “Design 2”`, `ai-workspace · read-only`. */
+	/** Where the file is, in words: `Docs · doc “Design 2”`, `ai-workspace · read-only`. */
 	where(subject: FileSubject): string {
 		if (subject.root.scope === "repo") return `${subject.root.repo} repository · read-only`;
 		const path = subject.path;
 		if (path.startsWith(`${UPLOADS}/`)) return "Uploads of the workspace";
 		if (path.startsWith(`${SOURCES}/`)) return "Sources of the workspace";
 		const sheets = this.session.sheets;
-		for (const board of sheets?.boards ?? []) {
-			for (const tab of sheets!.tabsOf(board.id)) {
-				const dir = sheetDir(tab.id);
-				if (!path.startsWith(dir) || (!dir && path.startsWith("sheets/"))) continue;
-				const item = investigationOf(tab, sheets);
-				if (item) return `${board.name} board · research “${item.title}”`;
-				if (path.startsWith(`${dir}docs/`)) {
-					const doc = this.#docOf(path);
-					return `${board.name} board · ${doc ? `doc “${doc.title || "Untitled"}”` : "a doc"}`;
-				}
-				if (path.startsWith(`${dir}prototypes/`)) return `${board.name} board · prototypes`;
-				return `${board.name} board`;
+		for (const sheet of [...(sheets?.docHomes ?? []), ...(sheets?.investigations ?? [])]) {
+			const dir = sheetDir(sheet.id);
+			if (!path.startsWith(dir) || (!dir && path.startsWith("sheets/"))) continue;
+			const item = investigationOf(sheet, sheets);
+			if (item) return `Docs · research “${item.title}”`;
+			const name = sheet.id ? sheet.name : "Docs";
+			if (path.startsWith(`${dir}docs/`)) {
+				const doc = this.#docOf(path);
+				return `${name} · ${doc ? `doc “${doc.title || "Untitled"}”` : "a doc"}`;
 			}
+			if (path.startsWith(`${dir}prototypes/`)) return `${name} · prototypes`;
+			return name;
 		}
 		return FilesPanelState.location(subject);
 	}

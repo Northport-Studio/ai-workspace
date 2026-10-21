@@ -5,11 +5,9 @@ import { type E2E, blockAction, startE2E, until } from "./harness.ts";
 import { byId, CANVAS_READY, grip, journey, openCanvas, posOf, selectionOf, TOP, viaPalette, WIDE } from "./helpers.ts";
 
 /**
- * Boards and their tabs (sheets): more canvases in one workspace. A board is a row of the sidebar; its tabs are along the
- * top of the board. Alex adds a tab, Hannah sees it arrive; a note of the first tab is shown on the new one (a mirror at a place of
- * its own, with the same text), and the tabs switch between them. A board only some people may open, set in its menu in the
- * sidebar. Then another board with a tab of its own, the same
- * tab as a list, the Pinned page with what is pinned on either board, and an icon for the board. One journey: each test builds on the one before.
+ * Canvases (sheets): more canvases in one workspace, as tabs along the bottom of a canvas, the workspace's own document
+ * ("Main") first. Alex adds a canvas, Hannah sees it arrive; a note of the first is shown on the new one (a mirror at a
+ * place of its own, with the same text), and the tabs switch between them. One journey: each test builds on the one before.
  */
 let e2e: E2E;
 let alex: Page;
@@ -28,8 +26,8 @@ beforeAll(async () => {
 afterAll(() => e2e?.stop());
 
 const both = () => [alex, hannah];
-const tabs = (page: Page) => page.getByRole("tablist", { name: "Tabs of this board" });
-/** A tab of the open board by its name (its own text, not the count of blocks the open one shows after it: "Tab 2" is a name, the first tab open is "Main" and "2"). */
+const tabs = (page: Page) => page.getByRole("tablist", { name: "Canvases" });
+/** A canvas's tab by its name (its own text, not the count of blocks the open one shows after it: "Canvas 1" is a name, the first tab open is "Main" and "2"). */
 const tab = (page: Page, name: string) => tabs(page).locator(`xpath=.//*[@role='tab'][normalize-space(text()[normalize-space()][1])='${name}']`);
 const tabNames = (page: Page) => tabs(page).getByRole("tab").evaluateAll((els) => els.map((el) => [...el.childNodes].filter((node) => !(node instanceof Element && node.matches("[data-sheet-count]"))).map((node) => node.textContent).join("").trim()));
 const shot = async (page: Page, name: string) => {
@@ -47,10 +45,10 @@ describe("sheets", () => {
 		"the workspace canvas is the first sheet; “+” adds one, which everyone sees at once, and its name sticks",
 		journey("sheets-create", both, async () => {
 			for (const page of both()) expect(await tabNames(page)).toEqual(["Main"]);
-			await alex.locator("[data-sheet-tabs]").getByRole("button", { name: "New tab" }).click();
-			// A new sheet opens, empty, named like a spreadsheet's; a double-click on its tab renames it.
-			await until("it opens", () => tab(alex, "Tab 2").getAttribute("aria-selected"), (v) => v === "true");
-			await tab(alex, "Tab 2").dblclick();
+			await alex.locator("[data-sheet-tabs]").getByRole("button", { name: "New canvas" }).click();
+			// A new canvas opens, empty, numbered; a double-click on its tab renames it.
+			await until("it opens", () => tab(alex, "Canvas 1").getAttribute("aria-selected"), (v) => v === "true");
+			await tab(alex, "Canvas 1").dblclick();
 			const name = alex.locator("[data-sheet-rename]");
 			await name.waitFor({ timeout: 10_000 });
 			await name.fill("Dev");

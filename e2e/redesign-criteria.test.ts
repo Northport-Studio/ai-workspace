@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { byId, journey, openCanvas, requestFromBoard, selectionOf, showProjects, toFirstBoard, TOP, WIDE } from "./helpers.ts";
+import { byId, journey, openCanvas, requestFromBoard, selectionOf, showProjects, toWorkspaceCanvas, TOP, WIDE } from "./helpers.ts";
 
 /**
  * The acceptance criteria of the context-first redesign that no other journey checks in a browser. Each test is
@@ -30,7 +30,7 @@ let source = "";
 
 type Ctr = { id: string; slug: string; title: string; status: string; specBlockId: string | null; sourceSheetId: string | null; closedAt: string | null };
 type Monitor = { id: string; name: string; liveAt: string | null; containerId: string | null; active?: boolean };
-type Sheets = { sheets: { id: string | null; name: string; boardId: string }[]; boards: { id: string; name: string; first: boolean }[] };
+type Sheets = { sheets: { id: string | null; name: string; kind: string }[] };
 const containers = async () => (await e2e.api<{ containers: Ctr[] }>("alex", `/v1/workspaces/${ws}/containers`)).containers;
 const flows = async () => (await e2e.api<{ flows: Monitor[] }>("alex", `/v1/workspaces/${ws}/monitors/flows`)).flows;
 const crons = async () => (await e2e.api<{ monitors: Monitor[] }>("alex", `/v1/workspaces/${ws}/monitors/cron`)).monitors;
@@ -39,23 +39,22 @@ const sheets = () => e2e.api<Sheets>("alex", `/v1/workspaces/${ws}/sheets`);
 const mainDoc = () => openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId: `ws:${ws}` });
 const sheetDoc = (id: string) => openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId: `sheet:${ws}:${id}` });
 
-const tabs = (page: Page) => page.getByRole("tablist", { name: "Tabs of this board" });
+const tabs = (page: Page) => page.getByRole("tablist", { name: "Canvases" });
 const tab = (page: Page, name: string) => tabs(page).locator(`xpath=.//*[@role='tab'][normalize-space(text()[normalize-space()][1])='${name}']`);
 const tabNames = (page: Page) => tabs(page).getByRole("tab").evaluateAll((els) => els.map((el) => [...el.childNodes].filter((node) => !(node instanceof Element && node.matches("[data-sheet-count]"))).map((node) => node.textContent).join("").trim()));
 const openTab = (page: Page) => tabs(page).locator("[data-sheet-tab][data-active]").getAttribute("data-sheet-tab");
 const synced = (page: Page) => page.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { state: "attached", ...T });
 const nav = (page: Page) => page.locator("[data-workspace-nav='open']");
-const boardNames = (page: Page) => nav(page).locator("[data-nav-board] [data-sidebar-nav='board'] span[title]:not([data-nav-board-tabs])").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()));
 const chat = (page: Page) => page.locator("[data-sidebar='right']");
 const bar = (page: Page) => page.locator("[data-canvas-selection-bar]");
 const specPanel = (page: Page) => page.locator("[data-spec-panel]");
 const review = (page: Page) => page.locator("[data-prototype-review]");
 const goto = (page: Page, path: string) => page.goto(`${e2e.baseUrl}${e2e.path(path)}`, { waitUntil: "domcontentloaded" });
 
-/** Adds a tab to the open board and names it; its id. */
+/** Adds a canvas from the strip of tabs and names it; its id. */
 async function addTab(page: Page, name: string): Promise<string> {
 	const before = await tabNames(page);
-	await page.locator("[data-sheet-tabs]").getByRole("button", { name: "New tab" }).click();
+	await page.locator("[data-sheet-tabs]").getByRole("button", { name: "New canvas" }).click();
 	await until("a new tab opens", () => tabNames(page), (names) => names.length === before.length + 1);
 	await until("the new tab's address", async () => new URL(page.url()).searchParams.get("sheet") === (await openTab(page)), Boolean);
 	const id = (await openTab(page))!;
@@ -75,29 +74,6 @@ async function tabCommand(page: Page, id: string, command: "rename" | "left" | "
 	await holder.hover();
 	await holder.locator("[data-sheet-menu-button]").click();
 	await page.locator(`[role='menu'] [data-sheet-command='${command}']`).click();
-}
-
-/** "New board" in the sidebar, named; the id of its one tab. */
-async function addBoard(page: Page, name: string): Promise<string> {
-	await showProjects(page, "boards");
-	const before = await nav(page).locator("[data-nav-board]").count();
-	await nav(page).getByRole("button", { name: "New board" }).click();
-	const field = nav(page).locator("[data-nav-board-rename]");
-	await field.waitFor(T);
-	await field.fill(name);
-	await field.press("Enter");
-	await until(`the board ${name} is listed`, () => boardNames(page), (names) => names.length === before + 1 && names.includes(name));
-	await until("its one tab", () => tabNames(page), (names) => names.join() === "Tab 1");
-	await synced(page);
-	return new URL(page.url()).searchParams.get("sheet")!;
-}
-
-/** A command of a board's menu in the sidebar. */
-async function boardCommand(page: Page, name: string, command: "rename" | "up" | "down" | "delete") {
-	const row = nav(page).locator(`[data-nav-board]:has(span[title="${name}"])`);
-	await row.hover();
-	await row.locator("[data-nav-board-menu]").click();
-	await page.locator(`[role='menu'] [data-board-command='${command}']`).click();
 }
 
 /** "Add", then "Spec" on the open tab, with a title and one line; the block's id. The panel stays open. */
@@ -135,7 +111,7 @@ async function closeSpec(page: Page) {
 
 /** Brings a block of the open tab into view from its row under "On this tab" (a block off screen is not drawn), selected. */
 async function showBlock(page: Page, id: string) {
-	await showProjects(page, "boards");
+	await showProjects(page, "sidebar");
 	await nav(page).locator(`[data-tab-outline] [data-list-row='${id}']`).click();
 	await until("the block is selected", () => selectionOf(page), (ids) => ids.join() === id, 15_000);
 	await byId(page, id).waitFor(T);
@@ -240,17 +216,14 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => e2e?.stop());
 
-describe("redesign criteria: navigation and boards", () => {
+describe("redesign criteria: navigation and canvases", () => {
 	let plans = "";
 	let research = "";
 
 	test(
-		"A board has tabs in its top row; a tab can be added, renamed, reordered and deleted, and a board can be added, renamed and deleted from the sidebar",
+		"The canvases are tabs along the bottom, the workspace's own first: one can be added, renamed, reordered and deleted",
 		journey("criteria-tabs", () => [alex], async () => {
-			// The board that was there before boards had names is the first one, with its canvas as the tab "Main".
-			// (A sheet row from before boards, without `boardId`, becomes a board with that one tab the first time the
-			// list is read: `apps/api/src/lib/boards.test.ts` inserts such a row and reads the list. Here the same list
-			// is what the board's top row and the sidebar draw.)
+			// The workspace's own document is the first tab, "Main"; the canvases follow it.
 			expect(await tabNames(alex)).toEqual(["Main"]);
 
 			// Added and renamed.
@@ -270,7 +243,7 @@ describe("redesign criteria: navigation and boards", () => {
 			await synced(alex);
 			await until("the order after a reload", () => tabNames(alex), (names) => names.join() === "Main,Someday,Plans", 20_000);
 
-			// Every tab is reachable from the board's top row: each opens its own canvas.
+			// Every tab is reachable from the strip: each opens its own canvas.
 			for (const [name, id] of [["Plans", plans], ["Main", "first"], ["Someday", later]] as const) {
 				await tab(alex, name).click();
 				await until(`${name} is open`, () => tab(alex, name).getAttribute("aria-selected"), (v) => v === "true");
@@ -279,27 +252,14 @@ describe("redesign criteria: navigation and boards", () => {
 
 			// Deleted, after a question.
 			await tabCommand(alex, later, "delete");
-			await alex.getByRole("dialog").getByRole("button", { name: "Delete tab" }).click();
+			await alex.getByRole("dialog").getByRole("button", { name: "Delete canvas" }).click();
 			await until("the tab is gone", () => tabNames(alex), (names) => names.join() === "Main,Plans", 20_000);
 			expect((await sheets()).sheets.some((s) => s.id === later)).toBe(false);
 
-			// Boards, from the sidebar: added (with one tab of its own), renamed, and deleted.
-			research = await addBoard(alex, "Research");
-			expect(await boardNames(alex)).toEqual(["Board", "Research"]);
-			await boardCommand(alex, "Research", "rename");
-			await nav(alex).locator("[data-nav-board-rename]").fill("Research notes");
-			await nav(alex).locator("[data-nav-board-rename]").press("Enter");
-			await until("the board is renamed", () => boardNames(alex), (names) => names.join() === "Board,Research notes");
-			await until("the API has the name", async () => (await sheets()).boards.map((b) => b.name), (names) => names.includes("Research notes"));
-
-			await addBoard(alex, "Scrap");
-			expect(await boardNames(alex)).toEqual(["Board", "Research notes", "Scrap"]);
-			await boardCommand(alex, "Scrap", "delete");
-			await alex.getByRole("dialog").getByRole("button", { name: "Delete board" }).click();
-			await until("the board is gone", () => boardNames(alex), (names) => names.join() === "Board,Research notes", 20_000);
-			expect((await sheets()).boards.map((b) => b.name)).toEqual(["Board", "Research notes"]);
-			// Its tab went with it; the first board is on screen again, with its own tabs.
-			await until("the first board's tabs", () => tabNames(alex), (names) => names.join() === "Main,Plans", 20_000);
+			// Another canvas, for the next journey; each is a canvas, none a board.
+			research = await addTab(alex, "Research notes");
+			expect(await tabNames(alex)).toEqual(["Main", "Plans", "Research notes"]);
+			expect((await sheets()).sheets.filter((s) => s.id).every((s) => s.kind === "canvas")).toBe(true);
 		}),
 		180_000,
 	);
@@ -307,7 +267,7 @@ describe("redesign criteria: navigation and boards", () => {
 	test(
 		"On this tab in the sidebar lists the open tab's blocks with groups nested, and a click brings the block into view",
 		journey("criteria-outline", () => [alex], async () => {
-			await toFirstBoard(alex);
+			await toWorkspaceCanvas(alex);
 			// A group far from everything else, with a note inside it.
 			const doc = await mainDoc();
 			const group = doc.add({ type: "context", x: 9000, y: 7000, w: 320, h: 240, title: "Far group", by: "Alex" });
@@ -351,13 +311,13 @@ describe("redesign criteria: navigation and boards", () => {
 		"Addresses that worked before (?sheet=, monitors?section=…, monitors/insights/<id>) still open the right place",
 		journey("criteria-addresses", () => [alex, beside], async () => {
 			const page = (beside = await e2e.open("alex", `/:org/w/:workspace?sheet=${plans}`, WIDE));
-			// ?sheet=<id>: that tab of its board.
+			// ?sheet=<id>: that canvas.
 			await page.waitForSelector(`[data-view='canvas'][data-sheet='${plans}'] [data-canvas][data-sync='synced']`, { state: "attached", timeout: 30_000 });
 			expect(await tab(page, "Plans").getAttribute("aria-selected")).toBe("true");
 			await goto(page, `/:org/w/:workspace?sheet=${research}`);
 			await page.waitForSelector(`[data-view='canvas'][data-sheet='${research}'] [data-canvas][data-sync='synced']`, { state: "attached", ...T });
-			await showProjects(page, "boards");
-			await until("its board is the open one", () => nav(page).locator("[data-nav-board][data-current]").innerText().catch(() => ""), (text) => text.includes("Research notes"));
+			await showProjects(page, "sidebar");
+			await until("it is the open canvas in the sidebar", () => nav(page).locator("[data-nav-kind-section='canvases'] [data-nav-doc][data-current]").innerText().catch(() => ""), (text) => text.includes("Research notes"));
 
 			// monitors?section=…: the one Monitors list, with the part the address names open.
 			// (Made by hand, so they run in the workspace at once: an empty list has no sections to open.)
@@ -374,7 +334,7 @@ describe("redesign criteria: navigation and boards", () => {
 				await page.locator(`[data-view='monitors'] [data-monitors-group='alerts'][data-open='true'] [data-monitors-part='${section}']`).waitFor(T);
 			}
 
-			// monitors/insights/<id>: an insight board from before stats opens as the tab of the board "Stats" it became.
+			// monitors/insights/<id>: an insight board from before stats opens as the canvas it became.
 			const database = source || (await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/insights/sources`, { json: { name: "old-replica", url: "postgres://reader:reader@127.0.0.1:1/old", sslMode: "disable" } })).id;
 			const old = await e2e.api<{ id: string; holder: boolean }>("alex", `/v1/workspaces/${ws}/insights/boards`, { json: { name: "Signups", sourceId: database } });
 			expect(old.holder).toBe(false);
@@ -385,8 +345,8 @@ describe("redesign criteria: navigation and boards", () => {
 			expect(new URL(page.url()).searchParams.get("sheet")).toBe(moved.sheetId);
 			await page.waitForSelector(`[data-view='canvas'][data-sheet='${moved.sheetId}'] [data-canvas][data-sync='synced']`, { state: "attached", ...T });
 			expect(await tab(page, "Signups").getAttribute("aria-selected")).toBe("true");
-			await showProjects(page, "boards");
-			await until("the board Stats is the open one", () => nav(page).locator("[data-nav-board][data-current]").innerText().catch(() => ""), (text) => text.includes("Stats"));
+			await showProjects(page, "sidebar");
+			await until("it is the open canvas in the sidebar", () => nav(page).locator("[data-nav-kind-section='canvases'] [data-nav-doc][data-current]").innerText().catch(() => ""), (text) => text.includes("Signups"));
 			// The old address of the Insights section leads to Insights, where the databases are listed as its sources.
 			await goto(page, "/:org/w/:workspace/monitors?section=insights");
 			await page.waitForURL(/\/insights$/, { timeout: 30_000 });
@@ -449,31 +409,31 @@ describe("redesign criteria: navigation and boards", () => {
 	);
 
 	test(
-		"A workspace can hold several spec blocks on several boards and tabs, each with a project of its own or none",
+		"A workspace can hold several spec blocks on several canvases, each with a project of its own or none",
 		journey("criteria-specs", () => [alex], async () => {
 			const before = new Set((await containers()).map((c) => c.id));
-			// One on the first board's first tab, with a project.
-			await toFirstBoard(alex);
+			// One on the workspace's own canvas, with a project.
+			await toWorkspaceCanvas(alex);
 			const first = await addSpec(alex, "Bulk delete for assets");
 			const firstProject = await writeSpec(alex, first);
-			// "Write spec" opens the project's page (its spec, to review): back to the board for the next one.
+			// "Write spec" opens the project's page (its spec, to review): back to the canvas for the next one.
 			await alex.waitForURL(new RegExp(`/c/${firstProject.slug}`), T);
-			await toFirstBoard(alex);
+			await toWorkspaceCanvas(alex);
 			await closeSpec(alex);
-			// One on another tab of the same board, with a project of its own.
+			// One on another canvas, with a project of its own.
 			await tab(alex, "Plans").click();
 			await alex.waitForSelector(`[data-view='canvas'][data-sheet='${plans}'] [data-canvas][data-sync='synced']`, { state: "attached", ...T });
 			const second = await addSpec(alex, "Folders for the asset library");
 			const secondProject = await writeSpec(alex, second);
 			await alex.waitForURL(new RegExp(`/c/${secondProject.slug}`), T);
-			// One on another board, left without a project.
-			await showProjects(alex, "boards");
-			await nav(alex).locator("[data-nav-board]:has(span[title='Research notes']) [data-sidebar-nav='board']").click();
+			// One on a third canvas, left without a project.
+			await toWorkspaceCanvas(alex);
+			await tab(alex, "Research notes").click();
 			await alex.waitForSelector(`[data-view='canvas'][data-sheet='${research}'] [data-canvas][data-sync='synced']`, { state: "attached", ...T });
 			const third = await addSpec(alex, "Search across folders");
 			await closeSpec(alex);
 
-			// Two projects, each made from its own block, each from its own tab; the third block made none.
+			// Two projects, each made from its own block, each from its own canvas; the third block made none.
 			const made = (await containers()).filter((c) => !before.has(c.id));
 			expect(made.map((c) => c.specBlockId).sort()).toEqual([first, second].sort());
 			expect(firstProject.id).not.toBe(secondProject.id);
@@ -484,8 +444,6 @@ describe("redesign criteria: navigation and boards", () => {
 			// Each block says so where it is: the third has no project, the other two name theirs and open it.
 			expect((await byId(alex, third).locator("[data-spec-state]").innerText()).trim()).toBe("No project yet");
 			expect(await byId(alex, third).getByRole("button", { name: "Write spec" }).count()).toBe(1);
-			await showProjects(alex, "boards");
-			await nav(alex).locator("[data-nav-board]:has(span[title='Board']) [data-sidebar-nav='board']").click();
 			await tab(alex, "Plans").click();
 			await byId(alex, second).waitFor(T);
 			await until("the second block mirrors its project", () => byId(alex, second).locator("[data-spec-block]").getAttribute("data-spec-project"), (label) => !!label, 30_000);
@@ -496,7 +454,7 @@ describe("redesign criteria: navigation and boards", () => {
 			await until("the first block mirrors its project", () => byId(alex, first).locator("[data-spec-block]").getAttribute("data-spec-project"), (label) => !!label, 30_000);
 			await byId(alex, first).getByRole("button", { name: "Open project" }).click();
 			await alex.waitForURL(new RegExp(`/c/${firstProject.slug}`), T);
-			await toFirstBoard(alex);
+			await toWorkspaceCanvas(alex);
 			// Both projects are in the sidebar, as two rows.
 			await showProjects(alex);
 			for (const project of [firstProject, secondProject]) await alex.locator(`[data-container-row='${project.slug}']`).waitFor(T);
@@ -560,7 +518,7 @@ describe("redesign criteria: what a project makes", () => {
 				doc.close();
 			}
 			board.close();
-			await toFirstBoard(alex);
+			await toWorkspaceCanvas(alex);
 			expect(await alex.locator(`${TOP}:has([data-prototype-block])`).count()).toBe(0);
 			await page.context().close();
 			beside = undefined;
@@ -623,7 +581,7 @@ describe("redesign criteria: what a project makes", () => {
 		"Closing a project with unmerged monitors asks whether to merge or delete them: Merge turns them on in the workspace and closes the project",
 		journey("criteria-close-merge", () => [alex], async () => {
 			const project = e2e.seeded.container!;
-			await toFirstBoard(alex);
+			await toWorkspaceCanvas(alex);
 			const ask = await closeFromSidebar(alex, project.slug);
 			// The question: both answers and a way out. One primary button, the merge.
 			await ask.getByRole("button", { name: "Delete them with the project" }).waitFor();
@@ -656,7 +614,7 @@ describe("redesign criteria: what a project makes", () => {
 			const made = await until("the project's flow", async () => (await flows()).find((f) => f.name === "Folders endpoint") ?? null, (f) => !!f, 90_000);
 			expect(made).toMatchObject({ liveAt: null, containerId: project.id });
 
-			await toFirstBoard(alex);
+			await toWorkspaceCanvas(alex);
 			const ask = await closeFromSidebar(alex, project.slug);
 			await ask.getByRole("button", { name: "Merge them into the workspace" }).waitFor();
 			await ask.getByRole("button", { name: "Delete them with the project" }).click();
@@ -684,7 +642,7 @@ describe("redesign criteria: prototypes", () => {
 	test(
 		"The first round includes a capture of the page as it is today: the screen marked as the capture is shown first and labelled so",
 		journey("criteria-prototype-capture", () => [alex], async () => {
-			await toFirstBoard(alex);
+			await toWorkspaceCanvas(alex);
 			const brief = e2e.seeded.blocks!.brief;
 			await showBlock(alex, brief);
 			// "Build prototype" in the request field, with the selected block as its context: the block is on the tab at once.
@@ -847,7 +805,7 @@ describe.skipIf(!PG)("redesign criteria: stats", () => {
 		"A stat that fails shows the error on the block and stays on the board",
 		journey("criteria-stat-fails", () => [alex], async () => {
 			// A tab of its own, so the block's buttons are not under anything else on the board.
-			await toFirstBoard(alex);
+			await toWorkspaceCanvas(alex);
 			const sheet = await addTab(alex, "Numbers");
 			const ask = `How many refunds are there?\n@@run ${YARD} insight ask --sql "select count(*)::int as value from criteria_refunds" --title "Refunds" --viz stat --value value`;
 			const asked = await e2e.api<{ card: { id: string }; blockId: string }>("alex", `/v1/workspaces/${ws}/stats`, { json: { sheetId: sheet, sourceId: source, question: ask } });
@@ -893,7 +851,7 @@ describe.skipIf(!PG)("redesign criteria: stats", () => {
 	);
 
 	test(
-		"Every card of an insight board that existed before is a stat block on a tab of the board Stats, with its last result",
+		"Every card of an insight board that existed before is a stat block on a canvas of its own, with its last result",
 		journey("criteria-insight-cards", () => [alex], async () => {
 			// An insight board as it was before stats: two cards with a query each, run once; one more that was never approved.
 			const old = await e2e.api<{ id: string; holder: boolean }>("alex", `/v1/workspaces/${ws}/insights/boards`, { json: { name: "Revenue", sourceId: source } });
@@ -910,16 +868,16 @@ describe.skipIf(!PG)("redesign criteria: stats", () => {
 			const before = await e2e.api<{ holder: boolean; cards: { id: string; title: string; status: string; latest: { result: { rows: Record<string, unknown>[] } | null } | null }[] }>("alex", `/v1/insights/boards/${old.id}`);
 			expect(before.cards.map((card) => card.title)).toEqual(["Orders", "Order total", "Largest order"]);
 
-			// Its old address opens the tab it became, on the board "Stats".
+			// Its old address opens the canvas it became.
 			await goto(alex, `/:org/w/:workspace/monitors/insights/${old.id}`);
 			await alex.waitForURL(/\?sheet=sht_/, { timeout: 30_000 });
 			const sheet = new URL(alex.url()).searchParams.get("sheet")!;
 			await alex.waitForSelector(`[data-view='canvas'][data-sheet='${sheet}'] [data-canvas][data-sync='synced'] [data-bid]`, { state: "attached", timeout: 30_000 });
 			expect(await tab(alex, "Revenue").getAttribute("aria-selected")).toBe("true");
-			await showProjects(alex, "boards");
-			await until("the board Stats is the open one", () => nav(alex).locator("[data-nav-board][data-current]").innerText().catch(() => ""), (text) => text.includes("Stats"));
+			await showProjects(alex, "sidebar");
+			await until("it is the open canvas in the sidebar", () => nav(alex).locator("[data-nav-kind-section='canvases'] [data-nav-doc][data-current]").innerText().catch(() => ""), (text) => text.includes("Revenue"));
 			const all = await sheets();
-			expect(all.boards.find((b) => b.id === all.sheets.find((s) => s.id === sheet)!.boardId)!.name).toBe("Stats");
+			expect(all.sheets.find((s) => s.id === sheet)).toMatchObject({ name: "Revenue", kind: "canvas" });
 
 			// One stat block per card, none lost and none made up; each card knows its block.
 			const stats = (await e2e.api<{ stats: { id: string; blockId: string | null; title: string; status: string; latest: { result: { rows: Record<string, unknown>[] } | null } | null }[] }>("alex", `/v1/workspaces/${ws}/stats?sheet=${sheet}`)).stats;
@@ -959,7 +917,6 @@ describe("redesign criteria: getting started", () => {
 				await page.goto(`${e2e.baseUrl}${home}/home`, { waitUntil: "domcontentloaded" });
 				await until("ten rows", () => guide.locator("[data-quick-start-row]").count(), (n) => n === 10, 30_000);
 			};
-			const board = () => page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced']", { state: "attached", timeout: 30_000 });
 			await start();
 			const steps = (await e2e.api<{ quickStart: { steps: Record<string, boolean>; done: number } }>("alex", `/v1/workspaces/${fresh.id}`)).quickStart;
 			expect(await guide.getAttribute("data-quick-start")).toBe(`${steps.done}/10`);
@@ -1001,9 +958,9 @@ describe("redesign criteria: getting started", () => {
 			await hand.getByRole("button", { name: "Cancel" }).click();
 			await hand.waitFor({ state: "detached", ...T });
 
-			// "Open <board>": the first board.
-			await row("context").getByRole("button", { name: /^Open / }).click();
-			await board();
+			// "Open Docs": the workspace's docs.
+			await row("context").getByRole("button", { name: "Open Docs" }).click();
+			await page.locator("[data-section-overview='docs']").waitFor(T);
 
 			// "Add an app": the Apps page.
 			await start();
@@ -1036,17 +993,15 @@ describe("redesign criteria: getting started", () => {
 
 describe("redesign criteria: keyboard", () => {
 	test(
-		"all controls are reachable by keyboard with visible focus: the sidebar, the list rows, a spec block's footer, the review's comment field, a stat's Approve and run, the board's work composer, the Monitors rows and the getting-started guide",
+		"all controls are reachable by keyboard with visible focus: the sidebar, the list rows, a spec block's footer, the review's comment field, a stat's Approve and run, the canvas's work composer, the Monitors rows and the getting-started guide",
 		journey("criteria-keyboard", () => [beside], async () => {
 			const page = (beside = await e2e.open("alex", "/:org/w/:workspace", WIDE));
 			await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { state: "attached", timeout: 30_000 });
-			await showProjects(page, "boards");
+			await showProjects(page, "sidebar");
 
-			// The sidebar: Home and Files, a board, "New board", Monitors and the rest, the foot's rows, and the first row of "On this tab".
+			// The sidebar: Home and Files, Monitors and the rest, the foot's rows, and the first row of "On this tab".
 			await tabTo(page, nav(page).locator("[data-sidebar-nav='home']"), "sidebar: Home");
 			await tabTo(page, nav(page).locator("[data-sidebar-nav='files']"), "sidebar: Files");
-			await tabTo(page, nav(page).locator("[data-nav-board] [data-sidebar-nav='board']").first(), "sidebar: a board");
-			await tabTo(page, nav(page).getByRole("button", { name: "New board" }), "sidebar: New board");
 			for (const place of ["monitors", "insights", "apps", "feedback"]) await tabTo(page, nav(page).locator(`[data-sidebar-nav='${place}']`), `sidebar: ${place}`);
 			for (const row of ["repositories", "people", "settings"]) await tabTo(page, nav(page).locator(`[data-sidebar-foot='${row}']`), `sidebar: ${row}`);
 			await tabTo(page, nav(page).locator("[data-tab-outline] [data-list-row][tabindex='0']").first(), "sidebar: On this tab");
@@ -1055,7 +1010,7 @@ describe("redesign criteria: keyboard", () => {
 			expect(await focusShown(page, "[data-tab-outline] [data-list-row]")).toEqual({ there: true, shown: true });
 			// The board's top row: a tab, and "New tab".
 			await tabTo(page, tabs(page).getByRole("tab").first(), "board row: a tab");
-			await tabTo(page, page.locator("[data-sheet-tabs]").getByRole("button", { name: "New tab" }), "board row: New tab");
+			await tabTo(page, page.locator("[data-sheet-tabs]").getByRole("button", { name: "New canvas" }), "board row: New tab");
 			// The work composer of a selection: "+" for more context, its text, the chosen mode and the one primary.
 			await showBlock(page, e2e.seeded.blocks!.brief);
 			const request = page.locator("[data-board-request] [data-composer='work']");

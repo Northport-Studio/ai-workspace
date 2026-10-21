@@ -6,11 +6,10 @@
  */
 
 /** The kinds of the registry (`kinds.ts`). Open for new kinds: a string that is not here is `unknown`. */
-export const ENTITY_KINDS = ["doc", "prototype", "project", "research", "canvas", "board", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "chat", "monitor", "url"] as const;
+export const ENTITY_KINDS = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "chat", "monitor", "url"] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 
 export interface EntityScope {
-	boardId?: string | null;
 	sheetId?: string | null;
 	containerId?: string | null;
 	repoId?: string;

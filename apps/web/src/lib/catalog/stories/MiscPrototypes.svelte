@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeReview, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ReviewComment, type ReviewHistory, type ReviewScreen, type ScreenCommentItem, type ScreenPin } from "@yard/shared/ui";
+	import { PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeProgress, PrototypeReview, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ReviewComment, type ReviewHistory, type ReviewScreen, type ScreenCommentItem, type ScreenPin } from "@yard/shared/ui";
 
 	let {
 		kind = "PrototypeBlock",
@@ -22,6 +22,7 @@
 		pins = true,
 		pinOpen = true,
 		screenKept = true,
+		progress = "asking",
 	}: {
 		kind?: string;
 		blockState?: string;
@@ -43,6 +44,7 @@
 		pins?: boolean;
 		pinOpen?: boolean;
 		screenKept?: boolean;
+		progress?: string;
 	} = $props();
 
 	let note = $state("");
@@ -240,6 +242,21 @@
 			oninsert={say("insert into a doc")}
 			onstart={say("start work")}
 			onspec={say("write spec")}
+		/>
+	</div>
+{:else if kind === "PrototypeProgress"}
+	<div class="w-[720px] max-w-full">
+		<PrototypeProgress
+			progress={progress === "working"
+				? { kind: "working", round, caption: "Rebuilding the asset grid with the product's own styles" }
+				: progress === "stopped"
+					? { kind: "stopped", round, error: "The agent stopped with an error. Open its log to see why." }
+					: progress === "waiting"
+						? { kind: "waiting", round: 1 }
+						: { kind: "asking", round, questions: ["What is the page in this prototype for, and who uses it?", "Which platform is the prototype for?", "References for the prototype"] }}
+			{canEdit}
+			onanswer={say("answer in its chat")}
+			onlog={say("open its log")}
 		/>
 	</div>
 {:else if kind === "PrototypeScreenCard"}

@@ -1,5 +1,5 @@
 /**
- * Goals, against a stand-in runner: setting one makes goal.md on the board (the sentence and a section per area with an
+ * Goals, against a stand-in runner: setting one makes goal.md in the workspace's docs (the sentence and a section per area with an
  * empty Decisions block), the goal's chat (a block chat whose block is the goal) and sends the sentence as its first
  * turn. The goal reads goal.md's Decisions blocks, sums agent time and cost, records plan changes and agent-added
  * sections that can be undone, pauses and resumes, and is hidden from other organizations.
@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { docIds, pageFragment, readBlocks, readDocs } from "@yard/shared/canvas";
 import { parseChatActions } from "@yard/shared/chat";
 import type { Goal, GoalApps } from "@yard/shared/contract";
+import { RequestError } from "@yard/shared";
 import { AppSpec } from "@yard/shared/protocol";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
@@ -104,16 +105,16 @@ describe("a goal", () => {
 		expect(await t.deps.db.select().from(goal)).toHaveLength(0);
 	});
 
-	test("setting one makes goal.md, the goal's block on the board, a block chat of the goal, and sends the sentence", async () => {
+	test("setting one makes goal.md, the goal's block on the Main canvas, a block chat of the goal, and sends the sentence", async () => {
 		const res = await alex.post(`/v1/workspaces/${wsId}/goals`, { statement: STATEMENT, autonomy: "ask", repos: [{ repoId, branch: "main" }] });
 		expect(res.status).toBe(200);
 		made = await json<Goal>(res);
 		expect(made).toMatchObject({ title: "Build my own Discord", slug: "build-my-own-discord", autonomy: "ask", phase: "decisions", state: "running", repos: [{ repoId, slug: "hearth", branch: "main" }] });
 		expect(made.alwaysAsk.map((a) => a.kind)).toEqual(["apps", "secrets", "delete-data", "spend"]);
 		expect(made.id).toStartWith("gol_");
-		const board = docOf(docIds.workspace(wsId));
-		expect(readDocs(board).find((d) => d.id === made.docId)).toMatchObject({ title: "Build my own Discord: goal", by: "Alex Kim" });
-		expect(readBlocks(board).filter((b) => b.type === "goal")).toEqual([expect.objectContaining({ type: "goal", goalId: made.id, title: "Build my own Discord", by: "Alex" })]);
+		const home = docOf(docIds.workspace(wsId));
+		expect(readDocs(home).find((d) => d.id === made.docId)).toMatchObject({ title: "Build my own Discord: goal", by: "Alex Kim" });
+		expect(readBlocks(home).filter((b) => b.type === "goal")).toEqual([expect.objectContaining({ type: "goal", goalId: made.id, title: "Build my own Discord", by: "Alex" })]);
 		const md = page(made.docId!);
 		expect(md).toStartWith(`> ${STATEMENT}\n\n## Product and scope\n\n\`\`\`decisions\n\`\`\``);
 		expect(md).toContain("## Limits");
@@ -325,5 +326,96 @@ describe("a goal", () => {
 		}
 		expect((await alex.get(`/v1/goals/gol_nope`)).status).toBe(404);
 		expect(await t.deps.db.select().from(goalStage).where(eq(goalStage.goalId, made.id))).toHaveLength(2);
+	});
+});
+
+describe("a goal that cannot be set", () => {
+	test("a step failing after goal.md leaves no goal.md, block, chat or goal behind, and says what failed", async () => {
+		const chats = t.deps.chats;
+		const ensureBlock = chats.ensureBlock.bind(chats);
+		chats.ensureBlock = (async () => {
+			throw new Error("chat table is gone");
+		}) as never;
+		const board = docOf(docIds.workspace(wsId));
+		const docsBefore = readDocs(board).length;
+		const blocksBefore = readBlocks(board).length;
+		const goalsBefore = (await t.deps.db.select().from(goal)).length;
+		try {
+			const res = await alex.post(`/v1/workspaces/${wsId}/goals`, { statement: "Ship the bulk select from this prototype", autonomy: "ask" });
+			expect(res.status).toBe(500);
+			const body = await json<{ code: string; error: string }>(res);
+			expect(body.code).toBe("goal_not_created");
+			expect(body.error).toContain("its chat could not be made");
+		} finally {
+			chats.ensureBlock = ensureBlock;
+		}
+		expect(readDocs(board)).toHaveLength(docsBefore);
+		expect(readBlocks(board)).toHaveLength(blocksBefore);
+		expect(await t.deps.db.select().from(goal)).toHaveLength(goalsBefore);
+	});
+});
+
+describe("a goal whose create fails partway", () => {
+	const SENTENCE = "Add voice rooms to Hearth with push to talk.";
+	/** What a create leaves in the workspace: goal rows, goal docs, goal blocks and open goal chats. */
+	const leftovers = async () => {
+		const home = docOf(docIds.workspace(wsId));
+		return {
+			goals: (await t.deps.db.select({ id: goal.id }).from(goal)).length,
+			docs: readDocs(home).filter((d) => d.title.endsWith(": goal")).length,
+			blocks: readBlocks(home).filter((b) => b.type === "goal").length,
+			chats: (await t.deps.db.select({ blockId: chat.blockId, closedAt: chat.closedAt }).from(chat)).filter((c) => c.blockId?.startsWith("gol_") && !c.closedAt).length,
+		};
+	};
+
+	test("goal.md's edit failing after it was applied leaves no goal, doc, block or chat, and answers the error", async () => {
+		const before = await leftovers();
+		const rooms = t.deps.rooms;
+		const edit = rooms.edit;
+		// The edit lands in the document, then the runner refuses it: the case where the API cannot tell what was made.
+		rooms.edit = (async (docId: string, runnerId: string, change: (doc: Y.Doc) => unknown) => {
+			rooms.edit = edit;
+			await edit.call(rooms, docId, runnerId, change);
+			throw new Error("runner refused the edit");
+		}) as never;
+		const res = await alex.post(`/v1/workspaces/${wsId}/goals`, { statement: SENTENCE });
+		rooms.edit = edit;
+		expect(res.status).toBe(500);
+		expect(await leftovers()).toEqual(before);
+	});
+
+	test("the goal's chat failing after it was made leaves no goal, doc, block or chat, and answers the error", async () => {
+		const before = await leftovers();
+		const chats = t.deps.chats;
+		const ensureBlock = chats.ensureBlock;
+		chats.ensureBlock = (async (...args: Parameters<typeof ensureBlock>) => {
+			await ensureBlock.apply(chats, args);
+			throw new RequestError(409, "chat_not_made", "The block's chat could not be opened. Try again.");
+		}) as never;
+		const res = await alex.post(`/v1/workspaces/${wsId}/goals`, { statement: SENTENCE });
+		chats.ensureBlock = ensureBlock;
+		expect(res.status).toBe(409);
+		expect((await json<{ code: string }>(res)).code).toBe("chat_not_made");
+		expect(await leftovers()).toEqual(before);
+	});
+
+	test("reading the goal back failing after its first message answers the goal, which is listed", async () => {
+		const goals = t.deps.chats.goals;
+		const getGoal = goals.get;
+		const sent = prompts.length;
+		goals.get = (async () => {
+			throw new Error("read failed");
+		}) as never;
+		const res = await alex.post(`/v1/workspaces/${wsId}/goals`, { statement: SENTENCE });
+		goals.get = getGoal;
+		expect(res.status).toBe(200);
+		const kept = await json<Goal>(res);
+		expect(kept).toMatchObject({ title: "Add voice rooms to Hearth with push to talk", statement: SENTENCE });
+		expect(kept.chatId).toBeTruthy();
+		expect(kept.docId).toBeTruthy();
+		await until(() => prompts.length > sent, "the first turn");
+		const listed = await json<{ goals: Goal[] } | Goal[]>(await alex.get(`/v1/workspaces/${wsId}/goals`));
+		expect((Array.isArray(listed) ? listed : listed.goals).map((g) => g.id)).toContain(kept.id);
+		ends.at(-1)!({ code: 0 });
 	});
 });

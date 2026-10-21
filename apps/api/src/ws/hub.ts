@@ -86,7 +86,7 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 			return member ? { kind: "plain" } : null;
 		}
 		if (prefix === "ws") return (await workspaceAccess(deps.db, user.id, id)) ? { kind: "plain" } : null;
-		// One chat's events, its text included: for people who may open that chat (its restricted tab or board).
+		// One chat's events, its text included: for people who may open that chat (its restricted sheet).
 		if (prefix === "chat") {
 			const row = await deps.chats.byId(id);
 			return row && (await chatAccess(deps.db, user.id, row)) ? { kind: "plain" } : null;

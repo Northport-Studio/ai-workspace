@@ -12,7 +12,7 @@ type VarRow = typeof monitorEnvVar.$inferSelect;
 /** The name a secret variable is sealed under (org scope). */
 export const envSecretName = (varId: string) => `monitor-env:${varId}`;
 
-/** Where a draft is made: in a project (`containerId`), or with its block on a board tab (`docId`). */
+/** Where a draft is made: in a project (`containerId`), or with its block in a document of the workspace (`docId`). */
 export interface DraftPlace {
 	containerId?: string | null;
 	docId?: string | null;

@@ -8,7 +8,7 @@
 	import { api } from "#lib/api.ts";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
-	import DocDeleteDialog from "#lib/board/DocDeleteDialog.svelte";
+	import DocDeleteDialog from "#lib/library/DocDeleteDialog.svelte";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import ThemeDecor from "#lib/themes/ThemeDecor.svelte";
 	import type { ThemeActions } from "#lib/themes/registry.ts";
@@ -72,9 +72,9 @@
 	const themeActions: ThemeActions = {
 		home: () => void goto(`/${orgSlug}/w/${slug}`),
 		deleteDoc: (id) => {
-			const board = session?.board?.board;
-			const doc = board?.docs.find((d) => d.id === id);
-			if (board && doc && !board.readOnly) board.deleting = doc;
+			const library = session?.library?.library;
+			const doc = library?.docs.find((d) => d.id === id);
+			if (library && doc && !library.readOnly) library.deleting = doc;
 		},
 	};
 	/** How the workspace was arrived at: by its bare address (no place asked for yet), or already on a place. */
@@ -151,8 +151,8 @@
 	const containerSlug = $derived(page.params.container);
 	// The place on screen. The Monitors view and everything under it (a flow's editor, a run, an insight board) is one place.
 	const place = $derived(placeOf(page.url.pathname, viewBase));
-	/** The board tab that was open last, for everything that goes "to the board". */
-	const boardHref = $derived(session?.workspaceHref?.startsWith(viewBase) ? session.workspaceHref : viewBase);
+	/** The doc or canvas that was open last, for everything that goes back to it. */
+	const sheetHref = $derived(session?.workspaceHref?.startsWith(viewBase) ? session.workspaceHref : viewBase);
 	// The keys 1 to 3: Home, Projects, Monitors; in a project, its own views.
 	$effect(() => {
 		viewSwitch.tabs = containerSlug ? projectTabs(viewBase, containerSlug) : placeTabs(viewBase);
@@ -164,7 +164,7 @@
 	const panel = $derived(!layout || !workspace || workspace.status !== "ready" ? null : layout.panel === "terminal" && !canTerminal ? null : layout.panel);
 
 	// ── The frame: the sidebar beside the page, the bottom bar under it, the chat beside or over it ──
-	// One setting for every page: collapsed beside a project, it is collapsed on a board and the files too.
+	// One setting for every page: collapsed beside a project, it is collapsed on a doc and the files too.
 	const projectsOpen = $derived(!!layout && layout.sidebarOpen);
 	/** What the sidebar's tree has folded, per workspace; the sidebar and the drawer share it. */
 	const workspaceId = $derived(workspace?.id ?? null);
@@ -190,9 +190,9 @@
 			if (layout?.drawer) layout.drawer = false;
 		});
 	});
-	/** The board tab on screen, for "the board" to come back to. */
+	/** The doc or canvas on screen, to come back to. */
 	$effect(() => {
-		if (place !== "board" || !session) return;
+		if (place !== "sheet" || !session) return;
 		const href = tabHref(viewBase, session.sheetId);
 		untrack(() => (session!.workspaceHref = href));
 	});
@@ -211,11 +211,11 @@
 	$effect(() => {
 		if (arrival !== "placed" || !workspace || workspace.status !== "ready" || place === "project" || place === "start" || place === "other") return;
 		// A page under Monitors (a flow, an insight board) may be gone next time: the list it belongs to is what is kept.
-		const href = place === "monitors" ? `${viewBase}/monitors` : `${page.url.pathname.replace(/\/$/, "")}${place === "board" && page.url.searchParams.get("sheet") ? `?sheet=${encodeURIComponent(page.url.searchParams.get("sheet")!)}` : ""}`;
+		const href = place === "monitors" ? `${viewBase}/monitors` : `${page.url.pathname.replace(/\/$/, "")}${place === "sheet" && page.url.searchParams.get("sheet") ? `?sheet=${encodeURIComponent(page.url.searchParams.get("sheet")!)}` : ""}`;
 		untrack(() => rememberPlace(auth.user!.id, workspace.id, viewBase, href));
 	});
 
-	// Every pinned block of every tab: the tabs are followed as the list of boards changes, and the chat's context line is fed from them.
+	// Every pinned block of every document: they are followed as the list of sheets changes, and the chat's context line is fed from them.
 	$effect(() => {
 		const current = session;
 		if (!current || workspace?.status !== "ready") return;
@@ -226,11 +226,11 @@
 	$effect(() => {
 		const current = session;
 		if (!current) return;
-		// Only the open board's pins: the agent reads no other board's.
-		const refs = current.pinnedIndex.refsOn(current.sheets?.boardOf(current.sheetId)?.id);
+		// The pins the agent reads from here: those of the documents of docs, and of the canvas on screen.
+		const refs = current.pinnedIndex.refsFor(current.sheetId);
 		untrack(() => {
 			const now = current.pinned;
-			if (now.length !== refs.length || now.some((entry, i) => entry.id !== refs[i]!.id || entry.label !== refs[i]!.label || entry.repoId !== refs[i]!.repoId)) current.pinned = refs;
+			if (now.length !== refs.length || now.some((entry, i) => entry.id !== refs[i]!.id || entry.label !== refs[i]!.label || entry.repoId !== refs[i]!.repoId || entry.ids.join() !== refs[i]!.ids.join())) current.pinned = refs;
 		});
 	});
 	let frameEl = $state<HTMLElement>();
@@ -243,7 +243,7 @@
 	 */
 	/** A wide window has the chat as a column at the right of the page, so it covers nothing. */
 	const chatDocked = $derived(chatDocks(viewport.width));
-	/** A board's page has its chats as a column of its own (`DocChats`): no chat button or panel over it. */
+	/** A doc's page has its chats as a column of its own (`DocChats`): no chat button or panel over it. */
 	// The sidebar's Feedback row: how many inbox entries are new. Read again on every move between places.
 	$effect(() => {
 		void place;
@@ -260,7 +260,7 @@
 		return () => (stale = true);
 	});
 
-	const boardOn = $derived((place === "board" || place === "uploads" || place === "prototype") && !!session?.board);
+	const libraryOn = $derived((place === "sheet" || place === "uploads" || place === "prototype") && !!session?.library);
 	const cover = $derived(!layout || viewport.phone || chatDocked ? 0 : chatCover(layout.chat, frameWidth, layout.chatSize));
 	/** The row the page shares with the sidebar and the docked chat. */
 	let rowWidth = $state(0);
@@ -283,9 +283,9 @@
 		const where: ChatPlace =
 			place === "project" ? { page: "project", ...(containerSlug ? { id: containerSlug } : {}), ...(project?.title ? { title: project.title } : {}) }
 			: place === "prototype" ? { page: "prototype", ...(page.params.block ? { id: page.params.block } : {}) }
-			: place === "board" && docId ? { page: "doc", id: docId, sheetId: current.sheetId }
-			: place === "board" && sheet?.kind === "investigation" ? { page: "investigation", id: current.sheetId ?? undefined, sheetId: current.sheetId, ...(sheet.name ? { title: sheet.name } : {}) }
-			: place === "board" ? { page: "canvas", sheetId: current.sheetId, ...(sheet?.name ? { tab: sheet.name } : {}), ...(sheet?.kind === "canvas" && sheet.name ? { title: sheet.name } : {}) }
+			: place === "sheet" && docId ? { page: "doc", id: docId, sheetId: current.sheetId }
+			: place === "sheet" && sheet?.kind === "investigation" ? { page: "investigation", id: current.sheetId ?? undefined, sheetId: current.sheetId, ...(sheet.name ? { title: sheet.name } : {}) }
+			: place === "sheet" ? { page: "canvas", sheetId: current.sheetId, ...(sheet?.name ? { tab: sheet.name } : {}), ...(sheet?.kind === "canvas" && sheet.name ? { title: sheet.name } : {}) }
 			: place === "docs" ? { page: "docs" }
 			: place === "prototypes" ? { page: "prototypes" }
 			: place === "projects" ? { page: "projects" }
@@ -314,12 +314,12 @@
 			if (current.work === draft) current.work = null;
 		};
 	});
-	/** What ⌘J starts from: the board or the monitor on screen. A doc is not added by itself: the dock offers it. */
+	/** What ⌘J starts from: the canvas or the monitor on screen. A doc is not added by itself: the dock offers it. */
 	function seed(): WorkRef[] {
 		if (!session) return [];
-		if (place === "board" && !session.board?.board.docId) {
-			const board = session.sheets?.boardOf(session.sheetId);
-			if (board) return [{ kind: "board", id: board.id, label: board.name, boardId: board.id }];
+		if (place === "sheet" && !session.library?.library.docId) {
+			const sheet = session.sheet;
+			if (sheet?.id && sheet.kind === "canvas") return [{ kind: "canvas", id: sheet.id, label: sheet.name }];
 		}
 		const monitor = page.url.pathname.slice(viewBase.length).match(/^\/monitors\/(flows|cron)\/([^/]+)/);
 		if (monitor) return [{ kind: "monitor", id: decodeURIComponent(monitor[2]!), label: document.title.split(" · ")[0] || "Monitor" }];
@@ -336,7 +336,7 @@
 	const here = $derived<PresencePerson[]>(
 		session
 			? [
-					...[...new Map(session.people.map((person) => [person.userId, person])).values()].map((person) => ({ id: person.userId, name: person.name, ...presenceWhere(person.view, viewBase, boardHref) })),
+					...[...new Map(session.people.map((person) => [person.userId, person])).values()].map((person) => ({ id: person.userId, name: person.name, ...presenceWhere(person.view, viewBase, sheetHref) })),
 					{ id: session.user.id, name: session.user.name, you: true },
 				]
 			: [],
@@ -500,7 +500,7 @@
 			{#snippet footer()}<WorkspaceFooter session={session!} terminal={canTerminal} runners={nav.runners} {orgAdmin} />{/snippet}
 
 			<div class="relative flex min-h-0 flex-1" bind:clientWidth={rowWidth} bind:clientHeight={rowHeight} data-workspace-row>
-				<!-- Beside the page on every page, so going from a board to a project and back changes only what is right of it. -->
+				<!-- Beside the page on every page, so going from a doc to a project and back changes only what is right of it. -->
 				{#if !settingUp && !drawerMode}
 					<WorkspaceNavHost {session} open={projectsOpen} variant="beside" base={viewBase} {place} tree={navTree!} monitors={session.monitorsNav} apps={runningApps.count} people={people.count} onpeople={() => (shareOpen = true)} ontoggle={(open) => layout.setSidebar(open)} width={navSidebarWidth(rowWidth, layout.sidebarWidth)} resize={sidebarResize} />
 				{/if}
@@ -515,7 +515,7 @@
 									<div class="flex max-w-[400px] flex-col items-center gap-3 text-center" data-workspace-state="provisioning">
 										<Spinner size={20} />
 										<p class="m-0 text-body text-fg">Setting up the workspace on <span class="font-mono text-small">{workspace.runner?.name ?? "its runner"}</span></p>
-										<p class="m-0 text-body text-fg-muted">The board opens as soon as it is ready.</p>
+										<p class="m-0 text-body text-fg-muted">The workspace opens as soon as it is ready.</p>
 									</div>
 								</div>
 							{:else if workspace.status === "error"}
@@ -531,10 +531,10 @@
 							{/if}
 						</div>
 						{#if !settingUp}
-							{#if viewport.phone && !boardOn}{@render footer()}{/if}
+							{#if viewport.phone && !libraryOn}{@render footer()}{/if}
 							<!-- A page with its chat as a fixed column has no chat button: the chat is always there. -->
-							{#if !(chatDocked && session.chatPin) && !boardOn}<CanvasDock session={session!} {layout} prompt={place === "pinned" ? "Ask about what is pinned" : place === "project" ? "Ask the project agent" : undefined} />{/if}
-							{#if !chatDocked && !boardOn}
+							{#if !(chatDocked && session.chatPin) && !libraryOn}<CanvasDock session={session!} {layout} prompt={place === "pinned" ? "Ask about what is pinned" : place === "project" ? "Ask the project agent" : undefined} />{/if}
+							{#if !chatDocked && !libraryOn}
 								<ChatWindow {session} {layout} bounds={{ width: frameWidth, height: frameHeight }} frame={frameEl} place={chatPlace} pin={session.chatPin} />
 							{/if}
 						{/if}
@@ -545,7 +545,7 @@
 					{/if}
 				</div>
 
-				{#if chatDocked && !settingUp && !boardOn}
+				{#if chatDocked && !settingUp && !libraryOn}
 					<ChatWindow {session} {layout} docked bounds={{ width: rowWidth, height: rowHeight }} place={chatPlace} pin={session.chatPin} />
 				{/if}
 			</div>

@@ -52,7 +52,7 @@
 	const WIDTH = { narrow: "flex-[1_1_240px]", wide: "flex-[3_1_420px]", full: "basis-full" } as const;
 </script>
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="insights" data-insights-scope={page.scope}>
+<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="insights">
 	<div class="@container min-h-0 flex-1 overflow-y-auto" data-scroll>
 		<div class="mx-auto flex w-full max-w-[1000px] flex-col gap-4 px-6 pb-16 pt-5 @max-[560px]:px-4">
 			<header class="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">

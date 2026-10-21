@@ -3,8 +3,8 @@ import { AgentChoice, BlockRef, Container } from "./agent.ts";
 import { InvestigationState } from "./sheet.ts";
 
 /**
- * An investigation: a question an agent answers by reading repositories read-only, posting what it found onto a
- * board tab of its own. The tab (`sheetId`) is the investigation's id; its chat (`chatId`) is bound to that tab, and
+ * An investigation: a question an agent answers by reading repositories read-only, writing what it found into a doc
+ * of the workspace (one from before posted onto a tab of its own). The tab (`sheetId`) is the investigation's id; its chat (`chatId`) is bound to that tab, and
  * a follow-up question is an ordinary message in it (`POST /v1/chats/{id}/messages`).
  */
 export const Investigation = z
@@ -13,8 +13,6 @@ export const Investigation = z
 		sheetId: z.string(),
 		/** The tab's name: the question, shortened. */
 		name: z.string(),
-		boardId: z.string(),
-		boardName: z.string(),
 		/** Null only when the chat is gone. */
 		chatId: z.string().nullable(),
 		question: z.string(),
@@ -27,7 +25,7 @@ export const Investigation = z
 		createdAt: z.string(),
 		/** When the last turn ended (finished or failed); null while the first one runs. */
 		finishedAt: z.string().nullable(),
-		/** The doc of its board it answers in; null for one from before, which posts to its own tab. */
+		/** The doc it answers in; null for one from before, which posts to its own tab. */
 		docId: z.string().nullable(),
 		/** The first lines of its doc's Answer section when its last turn ended; null before, and for one with no doc. */
 		answer: z.string().nullable(),
@@ -43,15 +41,13 @@ export const CreateInvestigationBody = z
 		question: z.string().trim().min(1).max(20_000),
 		/** Context blocks from any tab the person may open (`sheetId` null: the first tab). */
 		blocks: z.array(BlockRef).max(50).optional(),
-		/** The board the investigation's tab is added to; left out: the workspace's first board. */
-		boardId: z.string().max(40).optional(),
 		/**
 		 * The repositories to read, each put on the tab as a repository block. With none given: the repository blocks
 		 * among `blocks`, else the workspace's pinned repositories. The agent only ever reads them (`mode` is taken for
 		 * compatibility with `CreateContainerBody.repos` and does not make one writable here).
 		 */
 		repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("readonly") })).max(20).optional(),
-		/** Files for this request only (paths as in `SendChatBody.attachments`); they are not put on a board. */
+		/** Files for this request only (paths as in `SendChatBody.attachments`); they are not put in the library. */
 		attachments: z.array(z.string().max(1100)).max(100).optional(),
 		/** Flows (and other monitors) given as context: each is described to the agent with its steps and its last failing run. */
 		monitorIds: z.array(z.string().max(40)).max(10).optional(),

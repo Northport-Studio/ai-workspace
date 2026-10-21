@@ -16,8 +16,8 @@ import { blocksMap, getBlock, readBlocks, readSettings } from "./ops.ts";
 export const docsMap = (doc: Y.Doc): Y.Map<DocMeta> => doc.getMap<DocMeta>("docs");
 export const pageFragment = (doc: Y.Doc, docId: string): Y.XmlFragment => doc.getXmlFragment(pageFragmentName(docId));
 
-/** A board that keeps docs (moved to docs, or with a doc made on it): it has no canvas to place blocks on any more. */
-export const boardHasDocs = (doc: Y.Doc): boolean => (readSettings(doc).docsVersion ?? 0) >= 1 || docsMap(doc).size > 0;
+/** A document that keeps docs (moved to docs, or with a doc made in it): it has no canvas to place blocks on any more. */
+export const keepsDocs = (doc: Y.Doc): boolean => (readSettings(doc).docsVersion ?? 0) >= 1 || docsMap(doc).size > 0;
 
 /** The board's docs that pass validation, in side-nav order. */
 export function readDocs(doc: Y.Doc): DocMeta[] {
@@ -102,15 +102,6 @@ export function reorderDocs(doc: Y.Doc, ids: readonly string[], origin?: unknown
 /** Archives a doc (it leaves the board's list of docs, its page kept) or brings it back. */
 export function archiveDoc(doc: Y.Doc, id: string, archived: boolean, origin?: unknown): DocMeta | null {
 	return patchDoc(doc, id, { archived: archived || undefined }, origin);
-}
-
-/** Turns a repository on or off for a doc; `null` goes back to the default (on when the doc references it). */
-export function setDocRepo(doc: Y.Doc, id: string, repoId: string, on: boolean | null, origin?: unknown): DocMeta | null {
-	const meta = getDoc(doc, id);
-	if (!meta) return null;
-	const { [repoId]: _was, ...rest } = meta.repos ?? {};
-	const repos = on === null ? rest : { ...rest, [repoId]: on };
-	return patchDoc(doc, id, { repos: Object.keys(repos).length ? repos : undefined }, origin);
 }
 
 /** Deletes a doc and its page. The blocks it placed stay in the library. */

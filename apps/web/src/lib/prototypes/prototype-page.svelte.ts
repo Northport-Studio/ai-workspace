@@ -1,13 +1,13 @@
 /**
- * A prototype's page (`…/b/<board>/prototypes/<block>`): its rounds, the grid of screens with what each round did to
+ * A prototype's page (`…/prototypes/<block>`): its rounds, the grid of screens with what each round did to
  * them, Kept / Not kept, the comments of a screen (numbered, with replies, and pins on its picture when it is shown
- * large with `?screen=`), where it is used, and Refine from the composer. Built on the board's parts (`BoardParts`):
- * the prototype is a block of the board's one document, so everything here is live for everyone on the board.
+ * large with `?screen=`), where it is used, and Refine from the composer. Built on the library's parts (`LibraryParts`):
+ * the prototype is a block of the document that keeps the docs, so everything here is live for everyone there.
  */
 import { goto } from "$app/navigation";
 import { type Block, type BlockOf, commentState, isKept, NO_CHANGES, type PrototypeChanges, type PrototypeComment, type PrototypeScreen, refinable, specLinks } from "@yard/shared/canvas";
-import type { PrototypeCard, PrototypeStage, PrototypeUsedIn, ScreenCommentItem, ScreenPin, ScreenThumb } from "@yard/shared/ui";
-import type { BoardParts } from "#lib/board/screen.svelte.ts";
+import type { PrototypeCard, PrototypeProgressState, PrototypeStage, PrototypeUsedIn, ScreenCommentItem, ScreenPin, ScreenThumb } from "@yard/shared/ui";
+import type { LibraryParts } from "#lib/library/screen.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import { prototypeStage } from "./stage.ts";
@@ -49,18 +49,18 @@ export class PrototypePageState {
 	replyTo = $state<string | null>(null);
 
 	constructor(
-		readonly parts: BoardParts,
+		readonly parts: LibraryParts,
 		readonly session: WorkspaceSession,
 		readonly blockId: string,
 		readonly nav: PrototypePageNav,
 	) {}
 
-	get board() {
-		return this.parts.board;
+	get library() {
+		return this.parts.library;
 	}
 
 	get canvas() {
-		return this.parts.board.canvas;
+		return this.parts.library.canvas;
 	}
 
 	get block(): PrototypeBlock | null {
@@ -101,6 +101,31 @@ export class PrototypePageState {
 		const making = this.making;
 		if (making) all.add(making);
 		return [...all].sort((a, b) => a - b);
+	}
+
+	/**
+	 * How the round being made stands: its agent at work, waiting for answers, or stopped with an error. Null when no
+	 * round is being made. The first round shows "waiting" until its agent says a word.
+	 */
+	get progress(): PrototypeProgressState | null {
+		const block = this.block;
+		if (!block) return null;
+		const prototypes = this.canvas.prototypes;
+		const next = block.round < 1 ? 1 : block.round + 1;
+		const working = prototypes.working(block);
+		if (working) return { kind: "working", round: next, caption: working.caption };
+		const asking = prototypes.asking(block);
+		if (asking) return { kind: "asking", round: next, questions: asking.questions };
+		const error = prototypes.stopped(block);
+		if (error) return { kind: "stopped", round: next, error };
+		if (block.round < 1) return { kind: "waiting", round: 1 };
+		return this.making ? { kind: "working", round: this.making, caption: null } : null;
+	}
+
+	/** "Answer" and "Open its log": the prototype's own chat, beside the page, where the question form is. */
+	showChat(): void {
+		const chatId = this.canvas.blockChats.of(this.blockId)?.chatId ?? null;
+		this.parts.chats.show({ kind: "block", id: this.blockId, chatId });
 	}
 
 	/** The round on screen. */
@@ -228,7 +253,7 @@ export class PrototypePageState {
 		const ids = new Set([...block.sources.filter((s) => s.startsWith("block:")).map((s) => s.slice(6)), ...specLinks(this.canvas.connectors, block.id)]);
 		const blocks = [...ids].flatMap((id) => this.canvas.byId.get(id) ?? []).filter((b) => b.type !== "spec" && b.type !== "container" && b.type !== "prototype");
 		const images = blocks.filter((b) => b.type === "image").length + block.sources.filter((s) => /\.(png|jpe?g|webp|gif|svg)$/i.test(s)).length;
-		const named = blocks.filter((b) => b.type !== "image").map((b) => this.board.titleOf(b));
+		const named = blocks.filter((b) => b.type !== "image").map((b) => this.library.titleOf(b));
 		const pages = block.sources.filter((s) => /^https?:/i.test(s)).length;
 		const files = block.sources.filter((s) => !s.startsWith("block:") && !/^https?:/i.test(s) && !/\.(png|jpe?g|webp|gif|svg)$/i.test(s)).length;
 		const parts = [...named.slice(0, 2), ...(named.length > 2 ? [plural(named.length - 2, "more block")] : []), ...(images ? [plural(images, "image")] : []), ...(pages ? [plural(pages, "page")] : []), ...(files ? [plural(files, "file")] : [])];
@@ -240,7 +265,8 @@ export class PrototypePageState {
 		if (!block) return "Prototype";
 		const from = this.madeFrom;
 		const tail = from ? ` · made from ${from}` : "";
-		if (block.round < 1) return `Prototype · the first round is being made${tail}`;
+		const progress = this.progress;
+		if (block.round < 1) return `Prototype · ${progress?.kind === "asking" ? "waiting for your answers before the first round" : progress?.kind === "stopped" ? "the first round was not made" : "the first round is being made"}${tail}`;
 		const making = this.making;
 		if (making && this.shown === making) return `Prototype · round ${making} in the making${tail}`;
 		if (this.shown !== block.round) return `Prototype · round ${this.shown} · ${plural(this.screensOf(this.shown).length, "screen")}${tail}`;
@@ -274,12 +300,12 @@ export class PrototypePageState {
 	get usedIn(): PrototypeUsedIn[] {
 		const block = this.block;
 		if (!block) return [];
-		const docs = this.board.placedIn(block.id).map((doc) => ({ id: `doc:${doc.id}`, kind: "doc" as const, label: doc.title || "Untitled" }));
+		const docs = this.library.placedIn(block.id).map((doc) => ({ id: `doc:${doc.id}`, kind: "doc" as const, label: doc.title || "Untitled" }));
 		const linked = specLinks(this.canvas.connectors, block.id).flatMap((id) => this.canvas.byId.get(id) ?? []);
 		const specs = linked.filter((b): b is BlockOf<"spec"> => b.type === "spec");
 		const projectIds = new Set([...specs.flatMap((s) => (s.containerId ? [s.containerId] : [])), ...linked.flatMap((b) => (b.type === "container" ? [b.containerId] : []))]);
 		const projects = [...projectIds].flatMap((id) => this.session.containers.find((c) => c.id === id) ?? []);
-		return [...docs, ...specs.map((s) => ({ id: `spec:${s.id}`, kind: "spec" as const, label: this.board.titleOf(s as Block) || "Spec" })), ...projects.map((p) => ({ id: `project:${p.slug}`, kind: "project" as const, label: p.title || "Project" }))];
+		return [...docs, ...specs.map((s) => ({ id: `spec:${s.id}`, kind: "spec" as const, label: this.library.titleOf(s as Block) || "Spec" })), ...projects.map((p) => ({ id: `project:${p.slug}`, kind: "project" as const, label: p.title || "Project" }))];
 	}
 
 	/**
@@ -294,29 +320,30 @@ export class PrototypePageState {
 		const ids = new Set([...specs.flatMap((s) => (s.containerId ? [s.containerId] : [])), ...linked.flatMap((b) => (b.type === "container" ? [b.containerId] : []))]);
 		const projects = this.canvas.projects.filter((p) => ids.has(p.id) || p.links.includes(block.id));
 		const made = new Set(projects.map((p) => p.id));
-		return prototypeStage({ round: block.round, making: this.making, comments: this.refineCount, specs: specs.filter((s) => !s.containerId || !made.has(s.containerId)).length, projects });
+		const progress = this.progress;
+		return prototypeStage({ round: block.round, making: this.making, asking: progress?.kind === "asking" ? progress.questions.length : null, stopped: progress?.kind === "stopped", comments: this.refineCount, specs: specs.filter((s) => !s.containerId || !made.has(s.containerId)).length, projects });
 	}
 
 	openUsed(id: string): void {
 		const at = id.indexOf(":");
 		const kind = id.slice(0, at);
 		const target = id.slice(at + 1);
-		if (kind === "doc") void goto(this.board.host.href({ doc: target }));
-		else if (kind === "spec") this.board.openFile(target);
+		if (kind === "doc") void goto(this.library.host.href({ doc: target }));
+		else if (kind === "spec") this.library.openFile(target);
 		else if (kind === "project") void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/c/${target}`);
 	}
 
-	/** The doc "Insert into a doc" places it in: the board's last open doc. */
+	/** The doc "Insert into a doc" places it in: the last open doc. */
 	get insertDoc(): { id: string; title: string } | null {
-		const doc = this.board.current ?? this.board.docs[0];
+		const doc = this.library.current ?? this.library.docs[0];
 		return doc ? { id: doc.id, title: doc.title || "Untitled" } : null;
 	}
 
 	insert(): void {
 		const doc = this.insertDoc;
-		if (!doc) return this.session.toast("This board has no doc to put it in yet.");
-		if (this.board.placedIn(this.blockId).some((d) => d.id === doc.id)) return this.session.toast(`It is in ${doc.title} already.`);
-		if (this.board.place([this.blockId], "end", doc.id)) this.session.toast(`Placed ${this.title} at the end of ${doc.title}.`);
+		if (!doc) return this.session.toast("This library has no doc to put it in yet.");
+		if (this.library.placedIn(this.blockId).some((d) => d.id === doc.id)) return this.session.toast(`It is in ${doc.title} already.`);
+		if (this.library.place([this.blockId], "end", doc.id)) this.session.toast(`Placed ${this.title} at the end of ${doc.title}.`);
 	}
 
 	startWork(): void {
@@ -324,7 +351,7 @@ export class PrototypePageState {
 		if (block) this.canvas.prototypes.startWork(block);
 	}
 
-	/** "Write spec": a new project that writes its spec from this prototype; the spec is made there, not on the board. */
+	/** "Write spec": a new project that writes its spec from this prototype; the spec is made there, not in the library. */
 	writeSpec(): void {
 		const block = this.block;
 		if (block) this.canvas.prototypes.createSpec(block);
@@ -342,7 +369,7 @@ export class PrototypePageState {
 			return false;
 		}
 		const chats = this.parts.chats;
-		const ok = await this.canvas.prototypes.refineKept(block, { overall, attachments, run: { boardId: this.board.host.boardId(), onchat: (chatId) => chats.show({ kind: "block", id: block.id, chatId }) } });
+		const ok = await this.canvas.prototypes.refineKept(block, { overall, attachments, run: { onchat: (chatId) => chats.show({ kind: "block", id: block.id, chatId }) } });
 		if (!ok) return false;
 		this.round = null;
 		this.closePopovers();

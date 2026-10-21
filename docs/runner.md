@@ -1085,7 +1085,10 @@ yard runner setup                           # builds yard-docker:latest (Dockerf
 
 The runner reports `sandboxedDocker` to Yard. Only then does the Runner tab
 of a workspace show **Docker inside containers** (owners); without Sysbox
-the switch is not there, as **Use GPU** is not without a GPU. There is no
+the switch is not there, and the tab says why instead: no Sysbox on this
+runner, how to add it, and which runners the workspace could move to that
+have it. The agent's prompt says the same, so its "configure" card does not
+point at a switch that is missing. There is no
 fallback: no rootless Docker in a box, no privileged box, no host socket.
 Changing the setting restarts the workspace's boxes.
 

@@ -3,7 +3,7 @@ title: Comments
 slug: features/comments
 description: Discuss blocks and passages of a spec in comment threads, mention people, and resolve threads when done.
 section: How-to
-group: Plan on the board
+group: Plan in docs
 order: 13
 updated: 2026-10-15
 covers:
@@ -15,7 +15,7 @@ covers:
 
 Comments let you talk about a piece of the workspace where it is, instead of
 in a separate chat. A comment starts a **thread**. A thread belongs to one
-block on a board, or to a passage of a project's spec.
+block on a canvas, or to a passage of a project's spec.
 
 ## Commenting on a block
 
@@ -76,7 +76,7 @@ app: authors can edit their comments (an edited comment is marked
 | Viewer | Read every thread. No box to write in. |
 | Not in the workspace | Nothing: threads are not visible. |
 
-Comments are written from the board and the spec, so while the runner is
+Comments are written from the canvas and the spec, so while the runner is
 offline you can read them but not add new ones. Roles are explained in
 [sharing and roles](sharing-and-roles.md).
 

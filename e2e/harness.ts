@@ -235,7 +235,7 @@ async function boot(): Promise<E2E> {
 			if (!options.docs)
 				await context.addInitScript(() => {
 					try {
-						localStorage.setItem("yard:board-canvas", "1");
+						localStorage.setItem("yard:library-canvas", "1");
 					} catch {}
 				});
 			contexts.push(context);

@@ -113,12 +113,12 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		if (!row) throw new RequestError(404, "workspace_not_found");
 		// Same access rule as every other workspace route: no access reads as not found.
 		const scope = await requireWorkspace(c, row.id);
-		return c.json(await workspaces.toDto(scope.workspace, scope.role, undefined, { boards: true }), 200);
+		return c.json(await workspaces.toDto(scope.workspace, scope.role, undefined, { documents: true }), 200);
 	});
 
 	v1.openapi(get, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		return c.json(await workspaces.toDto(scope.workspace, scope.role, undefined, { boards: true }), 200);
+		return c.json(await workspaces.toDto(scope.workspace, scope.role, undefined, { documents: true }), 200);
 	});
 
 	v1.openapi(setQuickStart, async (c) => {
@@ -127,7 +127,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		const row = (hidden ? !scope.workspace.quickStartHiddenAt : !!scope.workspace.quickStartHiddenAt) ? await workspaces.set(scope.workspace.id, { quickStartHiddenAt: hidden ? new Date() : null }) : scope.workspace;
 		// Everyone with the workspace open reads it again: the guide goes from, or comes back to, their sidebar.
 		deps.broker.publish(`ws:${scope.workspace.id}`, "workspace.status", { workspaceId: scope.workspace.id, access: false });
-		return c.json(await workspaces.toDto(row ?? scope.workspace, scope.role, undefined, { boards: true }), 200);
+		return c.json(await workspaces.toDto(row ?? scope.workspace, scope.role, undefined, { documents: true }), 200);
 	});
 
 	v1.openapi(update, async (c) => {

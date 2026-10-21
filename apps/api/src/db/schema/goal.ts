@@ -6,8 +6,8 @@ import { user } from "./auth.ts";
 import { workspace } from "./workspace.ts";
 
 /**
- * A goal: one sentence an agent carries to the end, through a decision document (goal.md, the doc `docId` of the board
- * `boardId`), a design, and a build in stages (`goal_stage`), each an ordinary project. Its agent is the chat `chatId`.
+ * A goal: one sentence an agent carries to the end, through a decision document (goal.md, the doc `docId` of the
+ * workspace's own document), a design, and a build in stages (`goal_stage`), each an ordinary project. Its agent is the chat `chatId`.
  * Its files (the design, the plan's history) are in `goals/<slug>/` of the workspace home.
  */
 export const goal = pgTable(
@@ -29,7 +29,6 @@ export const goal = pgTable(
 		pausedAt: ts("paused_at"),
 		pausedBy: text("paused_by").references(() => user.id, { onDelete: "set null" }),
 		chatId: text("chat_id"),
-		boardId: text("board_id"),
 		docId: text("doc_id"),
 		/** The pinned repositories it builds in, each at a branch (null: the workspace's). */
 		repos: jsonb("repos").$type<{ repoId: string; branch: string | null }[]>().notNull().default([]),

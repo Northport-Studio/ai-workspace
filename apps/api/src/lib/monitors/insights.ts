@@ -3,12 +3,11 @@ import { addBlock, docIds, emptySpot, getBlock, readBlocks, updateBlock } from "
 import { type AgentChoice, type InsightAccess, InsightQuery, insightDisplay, type InsightTarget, parseInsightDisplay, type InsightBoard, type InsightCard, type InsightMapping, type InsightProposal, type InsightResult, type InsightResultColumn, type InsightSource, type InsightTable, type InsightViz } from "@yard/shared/contract";
 import { detectPersonal, InsightSqlError, namesTable, outputsFrom, tablesNamed, validateSelectSql } from "@yard/monitors";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
-import { canvasBoard, canvasSheet, insightBoard, insightCard, insightSnapshot, insightSource, workspace } from "../../db/schema/index.ts";
+import { canvasSheet, insightBoard, insightCard, insightSnapshot, insightSource, workspace } from "../../db/schema/index.ts";
 import type { StoredInsightTable } from "../../db/schema/monitors.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { PromptStat } from "../chat/prompt.ts";
 import { askOnce, firstJsonObject, OneShotError } from "../one-shot.ts";
-import { ensureBoards } from "../sheets.ts";
 import { callMonitor, monitorRunner } from "./runner-call.ts";
 import { customerSecretForRunner, deleteCustomerSecret, putCustomerSecret, requireOpener, type SealedForRunner, type SecretInput, secretNotSealed } from "../vault.ts";
 
@@ -25,9 +24,6 @@ export type SourceRow = typeof insightSource.$inferSelect;
 export type BoardRow = typeof insightBoard.$inferSelect;
 export type CardRow = typeof insightCard.$inferSelect;
 type Person = { id: string; name: string; email: string };
-
-/** What the board that takes the insight boards from before stats is called. */
-export const STATS_BOARD_NAME = "Stats";
 
 /** A card's title until its query has one: the start of the question. */
 const titleOf = (question: string) => {
@@ -747,34 +743,15 @@ export class Insights {
 	}
 
 	/**
-	 * The stats of the Insights page: the ones on the tabs of the board named "Stats" when the workspace has one
-	 * (`scope: "stats-board"`), else the stats of every board (`all`).
-	 */
-	async placeStats(workspaceId: string): Promise<{ stats: InsightCard[]; scope: "stats-board" | "all" }> {
-		const tabs = await this.statsTabs(workspaceId);
-		const all = await this.stats(workspaceId);
-		if (!tabs) return { stats: all, scope: "all" };
-		return { stats: all.filter((card) => (card.sheetId === null ? tabs.first : tabs.sheetIds.includes(card.sheetId))), scope: "stats-board" };
-	}
-
-	/** The tabs of the board named "Stats", in their order (`first`: the workspace's first tab is one of them); null when no board has that name. */
-	async statsTabs(workspaceId: string): Promise<{ sheetIds: string[]; first: boolean } | null> {
-		const boards = await this.deps.db.select().from(canvasBoard).where(and(eq(canvasBoard.workspaceId, workspaceId), eq(canvasBoard.name, STATS_BOARD_NAME))).orderBy(asc(canvasBoard.position), asc(canvasBoard.createdAt));
-		if (!boards.length) return null;
-		const sheets = await this.deps.db.select({ id: canvasSheet.id }).from(canvasSheet).where(and(eq(canvasSheet.workspaceId, workspaceId), inArray(canvasSheet.boardId, boards.map((b) => b.id)))).orderBy(asc(canvasSheet.position), asc(canvasSheet.createdAt));
-		return { sheetIds: sheets.map((sheet) => sheet.id), first: boards.some((b) => b.first) };
-	}
-
-	/**
-	 * Moves the insight boards from before stats onto tabs: each becomes a tab named after it on a board "Stats", with
-	 * one stat block per card, and is from then on that tab's hidden holder. The cards keep their queries, their
+	 * Moves the insight boards from before stats onto canvases: each becomes a canvas named after it, with one stat
+	 * block per card, and is from then on that canvas's hidden holder. The cards keep their queries, their
 	 * approval and their results. Needs the runner (the blocks are written into the tab's document), so it runs when
 	 * the workspace is read while its runner is online; a board is moved once. Returns how many were moved.
 	 *
 	 * An old `insight` block that shows the board on another tab is not turned into stat blocks: a card belongs to one
 	 * tab (its holder board's), and a stat block reads its card from its own tab, so a copy there would find nothing.
-	 * The block stays, reads `holder` and `sheetId` from the board, and says "This board moved to Stats" with the way
-	 * to that tab (`apps/web/src/lib/canvas/blocks/Insight.svelte`).
+	 * The block stays, reads `holder` and `sheetId` from the board, and says the board moved, with the way to that
+	 * canvas (`apps/web/src/lib/canvas/blocks/Insight.svelte`).
 	 */
 	migrateBoards(ws: { id: string; runnerId: string | null; status: string }): Promise<number> {
 		const running = this.migrating.get(ws.id);
@@ -790,14 +767,11 @@ export class Insights {
 		if (!legacy.length) return 0;
 		const runnerId = ws.runnerId;
 		if (!runnerId || ws.status !== "ready" || !links.isOnline(runnerId)) return 0;
-		const boards = await ensureBoards(db, ws.id);
-		let stats = boards.find((b) => !b.first && b.name === STATS_BOARD_NAME);
-		if (!stats) [stats] = await db.insert(canvasBoard).values({ workspaceId: ws.id, name: STATS_BOARD_NAME, position: boards.reduce((max, b) => Math.max(max, b.position + 1), 0) }).returning();
 		let moved = 0;
 		for (const board of legacy) {
 			const cards = await db.select().from(insightCard).where(eq(insightCard.boardId, board.id)).orderBy(asc(insightCard.position), asc(insightCard.createdAt));
 			const [{ position } = { position: 0 }] = await db.select({ position: sql<number>`coalesce(max(${canvasSheet.position}) + 1, 0)::int` }).from(canvasSheet).where(eq(canvasSheet.workspaceId, ws.id));
-			const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws.id, boardId: stats!.id, name: board.name, position, createdBy: board.createdBy }).returning();
+			const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws.id, name: board.name, position, createdBy: board.createdBy, kind: "canvas" }).returning();
 			try {
 				// Three to a row, in the board's order.
 				const blockIds = await rooms.edit(docIds.sheet(ws.id, sheet!.id), runnerId, (doc) => cards.map((card, i) => addBlock(doc, { type: "stat", x: 60 + (i % 3) * 340, y: 60 + Math.floor(i / 3) * 260, w: 300, h: 220, title: card.title, cardId: card.id, sourceId: board.sourceId, question: card.question }, "api").id));
@@ -835,7 +809,7 @@ export class Insights {
 		const due = await this.deps.db
 			.select()
 			.from(insightBoard)
-			.where(and(isNotNull(insightBoard.refreshMinutes), or(sql`${insightBoard.lastRefreshedAt} is null`, lt(insightBoard.lastRefreshedAt, sql`${now}::timestamptz - make_interval(mins => ${insightBoard.refreshMinutes})`))))
+			.where(and(isNotNull(insightBoard.refreshMinutes), or(sql`${insightBoard.lastRefreshedAt} is null`, lt(insightBoard.lastRefreshedAt, sql`${now.toISOString()}::timestamptz - make_interval(mins => ${insightBoard.refreshMinutes})`))))
 			.limit(20);
 		let done = 0;
 		for (const board of due) {
@@ -847,7 +821,7 @@ export class Insights {
 			.select({ card: insightCard, board: insightBoard })
 			.from(insightCard)
 			.innerJoin(insightBoard, eq(insightBoard.id, insightCard.boardId))
-			.where(and(eq(insightCard.status, "approved"), isNotNull(insightCard.refreshMinutes), or(sql`${insightCard.lastRunAt} is null`, lt(insightCard.lastRunAt, sql`${now}::timestamptz - make_interval(mins => ${insightCard.refreshMinutes})`))))
+			.where(and(eq(insightCard.status, "approved"), isNotNull(insightCard.refreshMinutes), or(sql`${insightCard.lastRunAt} is null`, lt(insightCard.lastRunAt, sql`${now.toISOString()}::timestamptz - make_interval(mins => ${insightCard.refreshMinutes})`))))
 			.limit(50);
 		for (const { card, board } of stats) {
 			if (!(await reachable(board.workspaceId))) continue;

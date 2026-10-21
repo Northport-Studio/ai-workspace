@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boardGroup, boxOf, dock, drag, grip, journey, keepShot, openCanvas, openDoc, openDock, openFilesPanel, TOP } from "./helpers.ts";
+import { navSection, boxOf, dock, drag, grip, journey, keepShot, openCanvas, openDoc, openDock, openFilesPanel, TOP } from "./helpers.ts";
 
 /**
  * The doc page and what hangs off it: the header (the repository selector, whose choices stay on the doc, "Add
@@ -40,10 +40,10 @@ afterAll(() => e2e?.stop());
 
 describe("the doc page", () => {
 	test(
-		"the header has the repository selector and Add reference; ⌘. hides the chat column, Chat N brings it back, and a reload keeps the choice",
+		"the header has Add repo and Add reference; ⌘. hides the chat column, Chat N brings it back, and a reload keeps the choice",
 		journey("doc-page-header", () => [alex], async () => {
 			const page = alex.locator("[data-doc-page]");
-			await page.locator("[data-repo-select]").waitFor(T);
+			await page.locator("[data-doc-add-repo]").waitFor(T);
 			await page.locator("[data-doc-add-reference]").waitFor(T);
 			await alex.locator("[data-doc-chats]").waitFor(T);
 			expect(await page.locator("[data-doc-show-chat]").count()).toBe(0);
@@ -68,32 +68,22 @@ describe("the doc page", () => {
 	);
 
 	test(
-		"a repository turned on or off in the doc's selector stays that way after a reload",
+		"Add repo lists the workspace's repositories and mentions the one picked at the end of the doc, kept after a reload",
 		journey("doc-page-repos", () => [alex], async () => {
-			const choices = async () => {
-				await alex.locator("[data-doc-page] [data-repo-select]").click();
-				const list = alex.locator("[data-repo-select-list]");
-				await list.waitFor(T);
-				return list;
-			};
-			const list = await choices();
-			const first = list.locator("[data-repo-choice]").first();
-			const id = (await first.getAttribute("data-repo-choice"))!;
-			const was = (await first.getAttribute("data-on")) !== null;
-			await first.getByRole("checkbox").click();
-			const choice = alex.locator(`[data-repo-select-list] [data-repo-choice='${id}']`);
-			await until("the toggle shows", async () => (await choice.getAttribute("data-on")) !== null, (on) => on === !was);
+			await alex.locator("[data-doc-page] [data-doc-add-repo]").click();
+			const picker = alex.locator("[data-reference-menu='repo']");
+			const first = picker.getByRole("option").first();
+			await first.waitFor(T);
+			const name = (await first.getAttribute("data-reference-option"))!;
 			await keepShot(alex, "doc-page-repos");
-			await alex.keyboard.press("Escape");
-			// The doc keeps it: through the runner's .yard/docs.json, so wait until it is written before reloading.
-			await until("the choice is stored", () => file(".yard/docs.json").then((f) => f.content).catch(() => ""), (text) => text.includes(id), 20_000);
+			await alex.keyboard.press("Enter");
+			await picker.waitFor({ state: "detached", ...T });
+			const mention = alex.locator("[data-doc-page] p [data-reference='repo']").filter({ hasText: name }).last();
+			await mention.waitFor(T);
+			// The doc keeps it: through the runner's docs/main.md, so wait until it is written before reloading.
+			await until("the mention is stored", () => file("docs/main.md").then((f) => f.content).catch(() => ""), (text) => text.includes("[[repo:"), 20_000);
 			await reloadDoc();
-			await choices();
-			expect((await choice.getAttribute("data-on")) !== null).toBe(!was);
-			// Back as it was.
-			await choice.getByRole("checkbox").click();
-			await until("back as it was", async () => (await choice.getAttribute("data-on")) !== null, (on) => on === was);
-			await alex.keyboard.press("Escape");
+			await alex.locator("[data-doc-page] p [data-reference='repo']").filter({ hasText: name }).first().waitFor(T);
 		}),
 	);
 
@@ -187,10 +177,10 @@ describe("the doc page", () => {
 	test(
 		"a doc row's ⋯ menu offers Start work, New chat, Open beside, Mention in this chat, Reference in…, Copy link, Rename and Archive, and no Move to board; with the dock open, Add to the open composer too, which adds it",
 		journey("doc-page-row-menu", () => [alex], async () => {
-			const docs = await boardGroup(alex, "docs");
+			const docs = await navSection(alex, "docs");
 			// A second doc, for "Reference in…" to offer: Main is not offered for itself.
 			if ((await docs.locator("[data-nav-doc][data-nav-kind='doc']").count()) < 2) {
-				await alex.locator("[data-sidebar='left'] [data-nav-new-doc]").click();
+				await alex.locator("[data-sidebar='left'] [data-nav-kind-add='docs'] button").click();
 				await until("an untitled doc opens", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
 			}
 			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();
@@ -226,7 +216,7 @@ describe("the doc page", () => {
 		journey("doc-page-home-menu", () => [alex], async () => {
 			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='home']").first().click();
 			await alex.locator("[data-view='home']").waitFor(T);
-			const docs = await boardGroup(alex, "docs");
+			const docs = await navSection(alex, "docs");
 			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']:not([data-archived])", { hasText: "Untitled" }).first();
 			const docId = (await row.getAttribute("data-nav-doc"))!;
 			await row.hover();
@@ -260,7 +250,7 @@ describe("the doc page", () => {
 		journey("doc-page-drag", () => [alex], async () => {
 			await openDock(alex);
 			const zone = alex.locator("[data-work-dock='open'] [data-work-drop] [data-composer='work']");
-			const docs = await boardGroup(alex, "docs");
+			const docs = await navSection(alex, "docs");
 			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();
 			const docId = (await row.getAttribute("data-nav-doc"))!;
 			await row.locator("a").first().dragTo(zone);

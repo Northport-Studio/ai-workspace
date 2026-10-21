@@ -6,8 +6,8 @@ const NOW = Date.parse("2026-10-13T10:46:00Z");
 const runner = { name: "debian-runner-hel-1", online: true, lastSeenAt: "2026-10-13T10:42:00Z" };
 
 describe("presenceWhere", () => {
-	test("the board goes to the board tab that was open, a project to its page", () => {
-		expect(presenceWhere("canvas", "/n/w/ai", "/n/w/ai?sheet=s1")).toEqual({ where: "On the board", href: "/n/w/ai?sheet=s1" });
+	test("a canvas goes to the doc or canvas that was open, a project to its page", () => {
+		expect(presenceWhere("canvas", "/n/w/ai", "/n/w/ai?sheet=s1")).toEqual({ where: "On a canvas", href: "/n/w/ai?sheet=s1" });
 		expect(presenceWhere("files", "/n/w/ai", "/n/w/ai")).toEqual({ where: "In Files", href: "/n/w/ai/files" });
 		expect(presenceWhere("rethinking-the-board", "/n/w/ai", "/n/w/ai")).toEqual({ where: "In project rethinking-the-board", href: "/n/w/ai/c/rethinking-the-board" });
 	});
