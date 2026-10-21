@@ -16,6 +16,10 @@
 		accent?: boolean;
 		/** One chip standing for several ("3 Pinned"): a click lists them, each with its own remove (and branch) button. */
 		group?: ComposerChip[];
+		/** Not in the chat's place: attached as a link from where it lives ("Docs"). Drawn dashed, with a link icon. */
+		from?: string;
+		/** The chat's place itself: always read, so it has no remove button. */
+		fixed?: boolean;
 	}
 </script>
 
@@ -79,13 +83,16 @@
 			</span>
 		{:else}
 		<span
-			class={["inline-flex h-7 min-w-0 max-w-full flex-none items-center gap-1.5 rounded-control border pl-2 pr-0.5 text-small", chip.accent ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line bg-surface text-fg"]}
+			class={["inline-flex h-7 min-w-0 max-w-full flex-none items-center gap-1.5 rounded-control border pl-2 pr-0.5 text-small", chip.accent ? "border-accent-text bg-accent-subtle font-semibold text-accent-text" : chip.from ? "border-dashed border-info bg-info-bg text-fg" : "border-line bg-surface text-fg"]}
 			data-composer-chip={chip.id}
 			data-pinned={chip.pinned ? "" : undefined}
+			data-composer-chip-from={chip.from}
+			data-composer-chip-fixed={chip.fixed ? "" : undefined}
 		>
-			{#if chip.pinned}<Icon name="pin" size={14} class="flex-none text-fg-muted" label="Pinned" />{:else if chip.icon}<Icon name={chip.icon} size={14} class="flex-none opacity-70" />{/if}
+			{#if chip.pinned}<Icon name="pin" size={14} class="flex-none text-fg-muted" label="Pinned" />{:else if chip.from}<Icon name="link" size={14} class="flex-none opacity-70" />{:else if chip.icon}<Icon name={chip.icon} size={14} class="flex-none opacity-70" />{/if}
 			<span class="min-w-0 max-w-[220px] truncate" title={chip.label}>{chip.label}</span>
 			{#if chip.kind}<span class="flex-none opacity-70">· {chip.kind}</span>{/if}
+			{#if chip.from}<span class="flex-none text-info-text">· from {chip.from}</span>{/if}
 			{#if chip.branch}
 				<button
 					type="button"
@@ -100,7 +107,7 @@
 					<Icon name="branch" size={14} class="flex-none text-fg-muted" /><span class="max-w-[160px] truncate">{chip.branch.label}</span><Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />
 				</button>
 			{/if}
-			{#if onremove && !disabled}
+			{#if onremove && !disabled && !chip.fixed}
 				<button type="button" aria-label="Remove {chip.label}" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-current opacity-70 hover:bg-surface-hover hover:opacity-100" onclick={() => onremove(chip.id)}><Icon name="close" size={12} /></button>
 			{:else}
 				<span class="w-1.5 flex-none"></span>

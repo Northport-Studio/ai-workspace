@@ -7,6 +7,8 @@
 		ChatForkConfirm,
 		ChatOwnerNote,
 		ChatTerminalBanner,
+		ChatScopeBand,
+		type ChatPlaceKind,
 		ChatList,
 		ChatMessage,
 		ChatRail,
@@ -37,6 +39,7 @@
 		answering?: boolean;
 		busy?: boolean;
 		ending?: boolean;
+		back?: boolean;
 		error?: boolean;
 		listing?: boolean;
 		selected?: string;
@@ -253,6 +256,21 @@
 {:else if p.kind === "ChatTerminalBanner"}
 	<div class="flex w-[340px] flex-col gap-[12px] self-start">
 		<ChatTerminalBanner onshow={() => {}} onend={p.variant === "watcher" ? undefined : () => {}} ending={p.ending} pending={p.variant === "pending"} />
+	</div>
+{:else if p.kind === "ChatScopeBand"}
+	{@const kind = (p.variant ?? "workspace") as ChatPlaceKind}
+	{@const place = kind === "workspace" ? null : { canvas: "Dev canvas", project: "This project", doc: "This doc", prototype: "Onboarding flow", goal: "This goal" }[kind as string]}
+	<div class="w-[380px] self-start overflow-hidden rounded-panel border border-line bg-surface pb-2">
+		<ChatScopeBand
+			{kind}
+			title={kind === "workspace" ? "useyard.app" : kind === "project" ? "Fix invite emails" : kind === "doc" ? "Pricing notes" : kind === "prototype" ? "Onboarding flow" : kind === "goal" ? "Launch the team plan" : "Dev"}
+			note={kind === "workspace" ? "The workspace's own chat · everyone in Northport Studio" : undefined}
+			path={kind === "workspace" ? [] : ["useyard.app", kind === "project" ? "Work" : kind === "doc" ? "Docs" : kind === "prototype" ? "Dev canvas" : kind === "goal" ? "Goals" : "Canvases", kind === "project" ? "Fix invite emails" : "…"]}
+			onback={p.back ? () => {} : undefined}
+			rooms={p.back ? [] : [{ id: "workspace", label: "Workspace", icon: "grid" }, { id: "place", label: place ?? "Dev canvas", icon: kind === "project" ? "layers" : kind === "doc" ? "file-text" : "board" }]}
+			room={kind === "workspace" ? "workspace" : "place"}
+			onroom={() => {}}
+		/>
 	</div>
 {:else if p.kind === "ChatTabs"}
 	<div class="w-[340px] self-start overflow-hidden rounded-panel border border-line bg-surface">

@@ -25,7 +25,7 @@
 		editing?: boolean;
 	}
 
-	export type { ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
+	export type { ComposerAttachItem, ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	export type { ComposerChip } from "./composer/ComposerChips.svelte";
 	export type { WorkTargetOption } from "./composer/WorkTarget.svelte";
 
@@ -57,7 +57,8 @@
 	import DictationButton from "./DictationButton.svelte";
 	import UsageMeter, { type UsageTotals, type UsageWindow } from "./UsageMeter.svelte";
 	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerRef, type ComposerSuggestion } from "./composer-assist.ts";
-	import ComposerAttachMenu, { type ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
+	import ComposerAttachMenu, { type ComposerAttachItem, type ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
+	import type { IconName } from "../icons.ts";
 	import ComposerChips, { type ComposerChip } from "./composer/ComposerChips.svelte";
 	import SpecFirstToggle from "./composer/SpecFirstToggle.svelte";
 	import SpecifyPrefs from "./composer/SpecifyPrefs.svelte";
@@ -89,6 +90,15 @@
 		onattach: (files: File[]) => void;
 		/** More places to attach from, after this device and a workspace file: a board, a repository, a screenshot. */
 		attachFrom?: ComposerAttachSource[];
+		/** The searchable list under the paperclip's sources: docs, blocks, prototypes, canvases, goals, in this place or elsewhere. */
+		attachItems?: ComposerAttachItem[];
+		/** Its heading for what is in the place: "In this doc". */
+		attachHere?: string;
+		onattachitem?: (id: string) => void;
+		/** The line under the box: what the chat reads. "Reads **this project**: 2 repositories. Drop anything here to attach it." */
+		reads?: { icon: IconName; what: string; rest?: string };
+		/** What a drop of something that is not a file does, said over the box while it is dragged over it. */
+		dropText?: { title: string; body?: string };
 		onremoveattachment: (id: string) => void;
 		/** "Retry" on an attachment whose upload stopped. */
 		onretryattachment?: (id: string) => void;
@@ -202,6 +212,11 @@
 		onstop,
 		onattach,
 		attachFrom = [],
+		attachItems = [],
+		attachHere,
+		onattachitem,
+		reads,
+		dropText,
 		onremoveattachment,
 		onretryattachment,
 		onpickmodel,
@@ -478,6 +493,12 @@
 		{:else if resending}
 			<p class="m-2.5 mb-0 flex items-center gap-2 rounded-control bg-surface-hover px-2.5 py-1.5 text-small text-fg-muted" role="status"><Spinner size={12} />Back online: sending the draft…</p>
 		{/if}
+		{#if dragging && (dragRef || dropHint) && dropText}
+			<div class="m-2.5 mb-0 flex items-start gap-2 rounded-control border border-line bg-surface p-2.5 shadow-overlay" role="status" data-composer-drop-text>
+				<Icon name="link" size={16} class="mt-0.5 flex-none text-fg-muted" />
+				<span class="flex min-w-0 flex-col"><span class="text-small font-semibold text-fg">{dropText.title}</span>{#if dropText.body}<span class="text-small text-fg-muted">{dropText.body}</span>{/if}</span>
+			</div>
+		{/if}
 		{#if showChips || roundChip}
 			<div class="flex flex-wrap items-center gap-1.5 px-2.5 pt-2.5">
 				{#if roundChip}<span class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2 text-small text-fg" data-composer-round><Icon name="grid" size={13} class="text-fg-muted" />{roundChip}</span>{/if}
@@ -602,12 +623,12 @@
 				aria-haspopup="menu"
 				aria-expanded={attachMenu}
 				data-composer-attach
-				onclick={() => (sources.length > 1 ? (attachMenu = !attachMenu) : picker?.click())}
+				onclick={() => (sources.length > 1 || (attachItems.length > 0 && onattachitem) ? (attachMenu = !attachMenu) : picker?.click())}
 			>
 				<Icon name="paperclip" size={16} /><span class="@max-sm:hidden">Attach</span><Icon name="chevron-down" size={12} class="@max-sm:hidden" />
 			</button>
 			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-composer-picker onchange={picked} />
-			{#if attachMenu}<ComposerAttachMenu anchor={attachButton ?? null} {sources} onclose={() => (attachMenu = false)} />{/if}
+			{#if attachMenu}<ComposerAttachMenu anchor={attachButton ?? null} {sources} items={attachItems} hereLabel={attachHere} onitem={onattachitem} onclose={() => (attachMenu = false)} />{/if}
 			{#if canMention}
 				<button type="button" {disabled} class={cx(tool, "w-8 justify-center px-0")} aria-label="Add with @" title="Add a doc, a block, a repository or a file (@)" data-composer-mention onclick={() => void startMention()}>@</button>
 			{/if}
@@ -679,5 +700,6 @@
 			<p class={cx("m-0 px-3 pb-2 text-small", blocked ? "text-warn-text" : "text-fg-muted")} role={blocked ? "status" : undefined} data-composer-line>{#if blocked}{blocked}{:else if line}{@render line()}{:else if mode === "goal"}{GOAL_LINE}{:else}{specFirstLine(specFirst)}{/if}</p>
 		{/if}
 	</div>
+	{#if reads}<p class="m-0 px-0.5 text-small text-fg-muted" data-composer-reads><Icon name={reads.icon} size={13} class="mr-1 inline-block align-[-2px]" />Reads <b class="font-medium text-fg">{reads.what}</b>.{#if reads.rest}{" "}{reads.rest}{/if}</p>{/if}
 	{#if statusLine}<p class="m-0 flex items-center gap-1.5 px-1 text-small text-fg-muted" role="status" data-composer-sending><Spinner size={10} />{statusLine}</p>{/if}
 </div>

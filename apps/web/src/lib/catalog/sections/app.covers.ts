@@ -15,6 +15,7 @@ export const covers = [
 	"ChatForkConfirm",
 	"ChatOwnerNote",
 	"ChatTerminalBanner",
+	"ChatScopeBand",
 	"ChatList",
 	"ChatMessage",
 	"ChatRail",

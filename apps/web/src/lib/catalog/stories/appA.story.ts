@@ -67,6 +67,13 @@ export default [
 		presets: { Owner: {}, Ending: { ending: true }, Watcher: { variant: "watcher" }, Pending: { variant: "pending" } },
 	}),
 	chat({
+		component: "ChatScopeBand",
+		note: "the head of every chat: the kind of place (Workspace, Project, Doc, Prototype, Canvas, Goal), its name and path; the workspace's in the stone of the frame. Under it, on a place of its own, the switch between the workspace's room and the place's. A block's chat has a back arrow",
+		argTypes: { variant: select(["workspace", "canvas", "project", "doc", "prototype", "goal"]), back: { control: "boolean", label: "Back arrow" } },
+		args: { variant: "workspace", back: false },
+		presets: { Workspace: {}, Canvas: { variant: "canvas" }, Project: { variant: "project" }, "Prototype block": { variant: "prototype", back: true } },
+	}),
+	chat({
 		component: "ChatTabs",
 		note: "above the chat: your own chats first with a × to close, then everyone else's; + starts one, a dot while the agent works",
 		argTypes: { selected: select(tabIds), listing: { control: "boolean", label: "List open" } },
