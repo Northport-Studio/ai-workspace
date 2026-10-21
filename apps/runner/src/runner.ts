@@ -2,13 +2,13 @@ import { isValidContainerSlug, SCREENSHOTS_DIR } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import type { AgentEvent, AgentLoginEvent, TestRun } from "@yard/shared/contract";
-import type { AgentTerminalParams, ConflictActor, ConflictRecord, GitAuthor, LoadPolicy, RootRef, SealTarget, WorkspaceAccount } from "@yard/shared/protocol";
+import type { AgentTerminalParams, ConflictActor, ConflictRecord, GitAuthor, LinkPreviousExit, LoadPolicy, RootRef, SealTarget, WorkspaceAccount } from "@yard/shared/protocol";
 import { blockMetadata } from "./box/metadata-block.ts";
 import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
 import { BoxManager } from "./box/manager.ts";
-import { OomWatcher } from "./box/oom.ts";
+import { type BoxOom, OomWatcher } from "./box/oom.ts";
 import { MemoryHeadroom } from "./box/headroom.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
@@ -64,6 +64,7 @@ import { type ApiChannel, RpcError, RpcRegistry, type StreamContext } from "./rp
 import { type StateFile, stateFile } from "./state.ts";
 import { SyncEngine } from "./sync/engine.ts";
 import { runHousekeeping } from "./trash.ts";
+import { LoopLag } from "./loop-lag.ts";
 import { ReviewDigester } from "./review/digest.ts";
 import { runAtCommit, runSuite } from "./tests/run.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
@@ -105,6 +106,8 @@ const WHILE_FROZEN = new Set([
 const TURN_DETACHED_GRACE_MS = 5 * 60_000;
 /** Events a detached turn keeps for the next stream; past it, streamed text goes first (each finished block repeats it). */
 const TURN_MISSED_MAX = 2_000;
+/** Memory kills kept while the link is down. */
+const OOM_BACKLOG_MAX = 50;
 
 /** An agent turn on this runner, and the stream of the API following it (none while the link is down). */
 interface LiveTurn {
@@ -163,6 +166,12 @@ export class Runner {
 	/** The `yard` command in boxes; a secret it writes is sealed here before it leaves the machine (decision 22). */
 	readonly boxCli = new BoxCliRelay(async (params) => this.api.call("box.call", await this.sealBoxCall(params)));
 	/** The test runs of each box (`yard run`), followed while they go and reported as `tests.progress`. */
+	/** How late the event loop runs: logged when it stalls, sent with every pong (see loop-lag.ts). */
+	readonly loopLag = new LoopLag();
+	/** How the previous runner process ended, read by the CLI at startup: said in the hello until a welcome. */
+	previousExit: LinkPreviousExit | null = null;
+	/** Memory kills seen while the link was down, sent when it is back (newest `OOM_BACKLOG_MAX`). */
+	private oomBacklog: BoxOom[] = [];
 	readonly testRuns = new TestRunTracker((report) => this.api.emit("tests.progress", report));
 	/** What a turn or terminal holds while it runs in a box: the `yard` command is answered, and test runs are followed. */
 	private readonly boxWatch = {
@@ -372,7 +381,9 @@ export class Runner {
 			turnIn: (boxId) => this.turns.turnIn(boxId),
 			emit: (event) => {
 				log.info("box_oom", { workspaceId: event.workspaceId, container: event.container, turnId: event.turnId });
-				this.api.emit("box.oom", event);
+				// Its record is gone from the box by now: while the link is down the kill waits here, and goes on reconnect.
+				if (this.link?.connected) return this.api.emit("box.oom", event);
+				this.oomBacklog = [...this.oomBacklog, event].slice(-OOM_BACKLOG_MAX);
 			},
 			pollMs: config.oomPollMs,
 		});
@@ -594,21 +605,23 @@ export class Runner {
 	 * track). The checks (`yard run`) of the turn this one carries on from (`supersedes`) are left alone too: it was cut
 	 * off, and what it was waiting for is still worth having. The chat is told every process that was stopped.
 	 */
-	private async stopLeftovers(spec: BoxSpec, turnId: string, keep: string[], emit: (event: AgentEvent) => void, supersedes?: string): Promise<void> {
+	private async stopLeftovers(spec: BoxSpec, turnId: string, keep: string[], emit: (event: AgentEvent) => void, supersedes?: string): Promise<string[]> {
 		try {
 			const kept = new Set([turnId, ...keep]);
 			const all = await listTaggedProcesses(this.driver, spec);
 			const runs = new Set(supersedes ? yardRunWork(all, supersedes).map((t) => t.pid) : []);
 			const left = all.filter((t) => !kept.has(t.turn) && !this.liveTurns.has(t.turn) && !runs.has(t.pid));
-			if (!left.length) return;
+			if (!left.length) return [];
 			this.background.stopped(spec, left.map((t) => `${t.turn}:${t.pid}`), "Yard");
 			const stopped = await stopProcesses(this.driver, spec, left.map((t) => t.pid), this.config.backgroundStopGraceMs);
 			// Named by what was started: a process below another one stopped goes with it.
 			const named = stopped.filter((t) => !stopped.some((o) => o.pid === t.ppid && o.turn === t.turn));
 			log.info("turn_leftovers_stopped", { turn: turnId, box: spec.id, count: stopped.length });
 			if (named.length) emit({ type: "cleanup", stopped: named.map((t) => ({ command: t.args })) });
+			return named.map((t) => t.args);
 		} catch (err) {
 			log.warn("turn_leftovers_failed", { turn: turnId, box: spec.id, error: String(err) });
+			return [];
 		}
 	}
 
@@ -1620,8 +1633,10 @@ export class Runner {
 			await this.boxes.ensure(spec);
 			this.runOwners.set(spec.runDir, account);
 			release = this.boxes.hold(spec.id, { kind: "turn", workspaceId: p.workspaceId, container, turnId: p.turnId });
-			await this.stopLeftovers(spec, p.turnId, p.keepBackground ?? [], emit, p.supersedes);
-			return { spec, cwd: spec.workdir, release: () => release() };
+			const stopped = await this.stopLeftovers(spec, p.turnId, p.keepBackground ?? [], emit, p.supersedes);
+			// Carrying on: the agent is told what of its cut-off session no longer runs, so it starts that again if it needs it.
+			const promptNote = p.supersedes && stopped.length ? `Yard stopped these commands, left running when your previous turn was cut off: ${stopped.map((c) => `\`${c.slice(0, 200)}\``).join(", ")}. Run again what you still need. Checks you started with \`yard run\` were kept.` : null;
+			return { spec, cwd: spec.workdir, release: () => release(), promptNote };
 		};
 		const ref = { workspaceId: p.workspaceId, container };
 		const turnKey = `${p.workspaceId}:${container ?? ""}`;
@@ -1862,11 +1877,16 @@ export class Runner {
 			// Without Docker there is no container to measure: send nothing rather than an empty reading.
 			...(this.driver.name === "docker" ? { boxStats: () => this.boxLoad.latest } : {}),
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
+			previousExit: () => this.previousExit,
+			loopLagMs: () => this.loopLag.worst(),
 			encryptionKey: async (device) => (device.signMessage ? signedEncryptionKey(await this.vault.encryptionKey(), device.signMessage) : null),
 			// A data directory another runner connected from first is never served from (see data-dir-owner.ts).
 			verifyOwner: (runnerId): string | null => verifyOwner(orgRoot(this.config), runnerId, token, this.config.secondary ? this.config.orgId : undefined),
 			onConnected: (runnerId) => {
 				this.api = link;
+				// Said once: a later reconnect of this process is not a restart.
+				this.previousExit = null;
+				for (const event of this.oomBacklog.splice(0)) link.emit("box.oom", event);
 				this.credentialReturns.flush();
 				// The API forgets a waiting update whenever the link comes or goes: say it again.
 				if (this.updatePending) link.emit("runner.updatePending", { pending: true });
@@ -1886,6 +1906,7 @@ export class Runner {
 				{ listen: this.config.directListen, cert: this.config.directCert, key: this.config.directKey },
 			);
 		}
+		this.loopLag.start();
 		this.boxes.startIdleSweeper();
 		this.oom.start();
 		this.boxLoad.start();
@@ -1900,6 +1921,7 @@ export class Runner {
 		this.direct?.stop(true);
 		this.direct = null;
 		this.boxes.stopSweeper();
+		this.loopLag.stop();
 		this.oom.stop();
 		this.boxLoad.stop();
 		this.load.stop();

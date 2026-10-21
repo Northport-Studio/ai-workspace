@@ -1,7 +1,8 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Chat, ChatMessage } from "@yard/shared/contract";
+import { runInBox } from "./box/driver.ts";
 import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 
@@ -103,6 +104,28 @@ describe("memory kills", () => {
 		await say(alex, chatId, "@@say starting\n@@sigkill");
 		const killed = await settled(alex, chatId);
 		expect(lastAgent(killed).error?.message).toBe("The agent was stopped or killed (exit 137), not for lack of memory.");
+	}, 60_000);
+});
+
+describe("memory kills while the link is down", () => {
+	test("a kill seen while the runner is offline reaches the chat once it is back", async () => {
+		const r = runner.test.runner;
+		const chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
+		// Past the window in which a new line would only rewrite the last one.
+		await Bun.sleep(10_500);
+		const before = memoryLines(await chatOf(alex, chatId)).length;
+		const spec = await r.boxes.ensure(r.boxes.spec(r.account(wsId), null));
+		r.link!.stop();
+		try {
+			expect((await runInBox(r.driver, spec, ["bash", "-c", KILLED.slice("bash -c '".length, -1)])).code).toBe(137);
+			// The watcher took the record out of the box while nobody could hear it.
+			await until(async () => existsSync(join(spec.runDir, "oom")) && readdirSync(join(spec.runDir, "oom")).length === 0, 5_000, "the record to be taken");
+			await Bun.sleep(300);
+		} finally {
+			r.link!.start();
+		}
+		await r.link!.waitUntilConnected(10_000);
+		await until(async () => memoryLines(await chatOf(alex, chatId)).length === before + 1, 10_000, "the kill to reach the chat");
 	}, 60_000);
 });
 

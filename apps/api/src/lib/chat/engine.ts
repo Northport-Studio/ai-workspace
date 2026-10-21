@@ -177,9 +177,13 @@ export function backgroundEndedText(list: ChatBackgroundProcess[]): string {
 const RESUME_LINES = ["The agent was interrupted and carries on where it left off.", "The background work ended. The agent picks up its result."];
 
 /** What the agent is told when it carries on a turn that was cut off. */
+/** What the chat says of a turn cut off when nothing more is known of why. */
+const LOST_CONNECTION = "The runner lost its connection";
 const RESUME_MESSAGE = "Your previous turn was cut off before it finished (the runner lost its connection, or the workspace moved to another runner). Carry on where you left off: check git status in the worktrees and your todo list, finish what is left, and do not redo finished work.";
 
 interface LiveTurn {
+	/** A process in this turn's box was killed for memory while it ran (`box.oom`). */
+	boxOom?: boolean;
 	/** The stats this turn was given as context: its answer ends with the line that says so (`statsReadLine`). */
 	statsRead?: StatsRead | null;
 	/**
@@ -420,6 +424,8 @@ export class ChatEngine {
 	private readonly settingUp = new Set<string>();
 	/** The "Retrying when the runner is back (attempt N of 3)" line of each chat whose turn is being carried on, rewritten in place. */
 	private readonly attemptLines = new Map<string, string>();
+	/** Why each of those chats' turn was cut off, as its attempt line says it (`cutOffCause`). */
+	private readonly attemptCauses = new Map<string, string>();
 	/** Turns stopped while their runner was away: the runner is told to stop them too when it is back. */
 	private readonly orphans = new Map<string, LiveTurn>();
 	private readonly starting = new Set<string>();
@@ -2522,17 +2528,19 @@ export class ChatEngine {
 			const keepAttempt = this.attemptLines.has(row.id);
 			if (continues && paused) error = { message: "Paused while the workspace moves to another runner. The agent carries on where it left off once the move is done.", auth: false };
 			else if (continues) {
-				error = { message: "The runner lost its connection while the agent was working. It carries on where it left off once the runner is back.", auth: false };
-				attempt = `The runner lost its connection while the agent was working. Retrying when the runner is back (attempt ${Math.min(this.resumes.get(row.id) ?? 1, MAX_AUTO_RESUMES)} of ${MAX_AUTO_RESUMES}).`;
+				const cause = this.cutOffCause(turn);
+				this.attemptCauses.set(row.id, cause);
+				error = { message: `${cause} while the agent was working. It carries on where it left off once the runner is back.`, auth: false };
+				attempt = `${cause} while the agent was working. Retrying when the runner is back (attempt ${Math.min(this.resumes.get(row.id) ?? 1, MAX_AUTO_RESUMES)} of ${MAX_AUTO_RESUMES}).`;
 			} else if (!turn.interrupted) {
 				const attempts = this.resumes.get(row.id) ?? 0;
-				if (keepAttempt && attempts > 0) attempt = `The runner lost its connection while the agent was working. Carried on (attempt ${Math.min(attempts, MAX_AUTO_RESUMES)} of ${MAX_AUTO_RESUMES}).`;
+				if (keepAttempt && attempts > 0) attempt = `${this.attemptCauses.get(row.id) ?? LOST_CONNECTION} while the agent was working. Carried on (attempt ${Math.min(attempts, MAX_AUTO_RESUMES)} of ${MAX_AUTO_RESUMES}).`;
 				this.resumes.delete(row.id);
 			}
 			// Cut off and not carried on: Resume (or the runner coming back) continues it. The attempts ran out: the chat says so.
 			else if (error && !paused) {
 				error = { ...error, interrupted: true };
-				attempt = `The runner lost its connection again. Yard stopped retrying after ${MAX_AUTO_RESUMES} attempts: Resume carries the turn on, Retry sends the message again.`;
+				attempt = `${this.cutOffCause(turn)} again. Yard stopped retrying after ${MAX_AUTO_RESUMES} attempts: Resume carries the turn on, Retry sends the message again.`;
 			}
 			if (turn.agent?.accountId) {
 				await agents.touch(turn.agent.accountId);
@@ -2567,7 +2575,10 @@ export class ChatEngine {
 			});
 			if (attempt) await this.noteAttempt(row, attempt);
 			// Carried on no more (it went through, or the attempts ran out): the next cut-off starts a line of its own.
-			if (!continues) this.attemptLines.delete(row.id);
+			if (!continues) {
+				this.attemptLines.delete(row.id);
+				this.attemptCauses.delete(row.id);
+			}
 			this.live.delete(row.id);
 			await this.setStatus(row, error && !continues ? "error" : questions.length ? "awaiting_input" : background.length ? "background" : "idle");
 
@@ -2987,6 +2998,8 @@ export class ChatEngine {
 		await db.insert(boxOomKill).values({ workspaceId: p.workspaceId, containerId, command, limitBytes: p.limitBytes, peakBytes: p.peakBytes, at });
 		// The running turn's chat, when it is in this box; otherwise the chats someone wrote in, newest first.
 		const live = p.turnId ? [...this.live.values()].find((t) => t.turnId === p.turnId && t.chat.workspaceId === p.workspaceId && (t.chat.containerId ?? null) === containerId) : undefined;
+		// Should the turn be cut off now, its chat says the box ran out of memory rather than that the runner went away.
+		if (live) live.boxOom = true;
 		const rows = live ? [live.chat] : await db.select().from(chat).where(and(this.scopeWhere(p.workspaceId, containerId), isNull(chat.closedAt), gt(chat.nextSeq, 1))).orderBy(desc(chat.createdAt)).limit(5);
 		const notice: ChatMemoryNotice = { command, limitBytes: p.limitBytes, peakBytes: p.peakBytes };
 		for (const row of rows) await this.noteMemory(row, notice);
@@ -3204,6 +3217,28 @@ export class ChatEngine {
 			.where(and(eq(chat.containerId, containerId), isNull(chat.closedAt), isNotNull(chatQueue.resumesTurnId)))
 			.limit(1);
 		return !!item;
+	}
+
+	/**
+	 * Why a turn was cut off, as the chat says it: a process in its box killed for memory, else what the API knows of
+	 * how its runner's link went away since the turn started (`LinkRegistry.lossCause`), else the words used when
+	 * nothing more is known.
+	 */
+	private cutOffCause(turn: LiveTurn): string {
+		if (turn.boxOom) return "The box ran out of memory";
+		const loss = turn.runnerId ? this.deps.links.lossCause(turn.runnerId, turn.startedAt) : null;
+		switch (loss) {
+			case "silent":
+				return "The runner stopped answering for 35 s";
+			case "not_answering":
+				return "The runner stopped answering";
+			case "restarted_oom":
+				return "The runner restarted after it was killed for memory";
+			case "restarted":
+				return "The runner restarted";
+			default:
+				return LOST_CONNECTION;
+		}
 	}
 
 	/** Posts the chat's attempt line, or rewrites the one already there. */

@@ -10,6 +10,7 @@ import {
 	type HostStats,
 	LINK_PROTOCOL_VERSION,
 	LinkCloseCode,
+	type LinkPreviousExit,
 	LinkMessage,
 	type MethodParams,
 	type MethodResult,
@@ -39,6 +40,8 @@ const WAKE_GRACE_MS = 10_000;
 /** A socket that does not finish closing (the network is gone) is abandoned after this long. */
 const CLOSE_GRACE_MS = 3_000;
 const CALL_TIMEOUT_MS = 30_000;
+/** How often the machine's numbers for the pongs are read: about once per ping. */
+const STATS_EVERY_MS = 10_000;
 
 export interface LinkOptions {
 	apiUrl: string;
@@ -59,6 +62,10 @@ export interface LinkOptions {
 	device?: () => Promise<DeviceIdentity>;
 	/** This runner's vault encryption key, signed by the device key, for the hello (decision 22). */
 	encryptionKey?: (device: DeviceIdentity) => Promise<{ publicKey: string; signature: string } | null>;
+	/** How the previous runner process ended, for the hello (null: cleanly, or unknown). Said until a welcome. */
+	previousExit?: () => LinkPreviousExit | null;
+	/** The worst event-loop lag of the last minute, in ms, sent with every pong. */
+	loopLagMs?: () => number;
 	/** The API holds this runner until an admin approves its new machine. */
 	onPending?: () => void;
 	/**
@@ -86,6 +93,9 @@ export class Link implements ApiChannel {
 	private backoff: number;
 	private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 	private watchdog: ReturnType<typeof setInterval> | null = null;
+	/** The machine's and the boxes' numbers as last read, for the pongs; refreshed on a timer of their own. */
+	private stats: { host?: HostStats; boxes?: Record<string, BoxStats[]> } = {};
+	private statsTimer: ReturnType<typeof setInterval> | null = null;
 	private lastFrameAt = 0;
 	private nextId = 1;
 	private readonly pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
@@ -126,11 +136,27 @@ export class Link implements ApiChannel {
 
 	start(): void {
 		this.stopped = false;
+		this.refreshStats();
+		if (!this.statsTimer && (this.options.hostStats || this.options.boxStats)) {
+			this.statsTimer = setInterval(() => this.refreshStats(), STATS_EVERY_MS);
+			this.statsTimer.unref?.();
+		}
 		this.connect();
+	}
+
+	/** Reads the numbers the next pongs carry. */
+	private refreshStats(): void {
+		try {
+			this.stats = { host: this.options.hostStats?.(), boxes: this.options.boxStats?.() };
+		} catch {
+			// The pong matters more than the numbers: the last ones stay.
+		}
 	}
 
 	stop(): void {
 		this.stopped = true;
+		if (this.statsTimer) clearInterval(this.statsTimer);
+		this.statsTimer = null;
 		if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
 		if (this.watchdog) clearInterval(this.watchdog);
 		this.ws?.close(1000, "runner stopping");
@@ -246,6 +272,7 @@ export class Link implements ApiChannel {
 				instance: this.options.instance ?? INSTANCE,
 				...(this.device ? { device: this.device.info } : {}),
 				...(encryptionKey ? { encryptionKey } : {}),
+				...(this.options.previousExit?.() ? { previousExit: this.options.previousExit() } : {}),
 			});
 			let lastTick = Date.now();
 			let lastPing = Date.now();
@@ -350,15 +377,10 @@ export class Link implements ApiChannel {
 				return;
 			}
 			case "ping": {
-				let host: HostStats | undefined;
-				let boxes: Record<string, BoxStats[]> | undefined;
-				try {
-					host = this.options.hostStats?.();
-					boxes = this.options.boxStats?.();
-				} catch {
-					// The pong matters more than the numbers.
-				}
-				this.send({ type: "pong", t: message.t, ...(host ? { host } : {}), ...(boxes ? { boxes } : {}) });
+				// Answered at once with the numbers read last (`refreshStats`): nothing slow stands between a ping and its pong.
+				const { host, boxes } = this.stats;
+				const loopLagMs = this.options.loopLagMs?.();
+				this.send({ type: "pong", t: message.t, ...(host ? { host } : {}), ...(boxes ? { boxes } : {}), ...(loopLagMs !== undefined ? { loopLagMs } : {}) });
 				return;
 			}
 			case "pong":

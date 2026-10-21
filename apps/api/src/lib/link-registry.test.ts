@@ -70,3 +70,34 @@ describe("runner call errors", () => {
 		expect(new RunnerCallError("something_broke", "x").status).toBe(502);
 	});
 });
+
+describe("why a link went away", () => {
+	const socket = (): RunnerSocket => ({ send: () => {}, close: () => {} });
+
+	test("the close code says silent or not answering; a new process says restarted, and why when it died", () => {
+		const links = new LinkRegistry();
+		const first = socket();
+		links.attach("run_1", first, { capabilities: caps, version: "0.37.2", instance: "a" });
+		expect(links.lossCause("run_1")).toBeNull();
+		links.detach("run_1", first, 4005);
+		expect(links.lossCause("run_1")).toBe("silent");
+
+		// The same process dials again: still silent.
+		const again = socket();
+		links.attach("run_1", again, { capabilities: caps, version: "0.37.2", instance: "a" });
+		expect(links.lossCause("run_1")).toBe("silent");
+		links.detach("run_1", again, 4006);
+		expect(links.lossCause("run_1")).toBe("not_answering");
+
+		// Another process: it restarted, whatever the close looked like.
+		const next = socket();
+		links.attach("run_1", next, { capabilities: caps, version: "0.37.2", instance: "b" });
+		expect(links.lossCause("run_1")).toBe("restarted");
+		links.detach("run_1", next, 1006);
+		expect(links.lossCause("run_1")).toBe("closed");
+		links.attach("run_1", socket(), { capabilities: caps, version: "0.37.2", instance: "c", previousExit: { startedAt: "2026-10-21T10:00:00.000Z", oomKilled: true, restartCount: 3 } });
+		expect(links.lossCause("run_1")).toBe("restarted_oom");
+		// Only losses since a turn started explain it.
+		expect(links.lossCause("run_1", Date.now() + 1)).toBeNull();
+	});
+});

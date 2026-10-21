@@ -1530,6 +1530,27 @@ describe("work goes on with nobody watching", () => {
 		expect(lastAgent(await settled(alex, chat.id, 30_000))).toMatchObject({ text: "never gets through", error: null });
 	}, 90_000);
 
+	test("a cut-off turn's attempt line says why when the API knows: the runner restarted after a memory kill", async () => {
+		await settled(alex, (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id, 60_000);
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { method: "POST" });
+		const from = Math.max(0, ...(await chatOf(alex, chat.id)).messages.map((m) => m.seq));
+		const links = stack.api.deps.links;
+		const real = links.lossCause;
+		// What the registry says after a runner came back with `previousExit.oomKilled` in its hello (see link-registry.test.ts).
+		links.lossCause = () => "restarted_oom";
+		const cut = disconnectTurns(1);
+		try {
+			await say(alex, chat.id, "@@say carried on");
+			const after = await settled(alex, chat.id, 30_000);
+			const lines = after.messages.filter((m) => m.seq > from && m.role === "system" && m.text.startsWith("The runner restarted"));
+			expect(lines.map((m) => m.text)).toEqual(["The runner restarted after it was killed for memory while the agent was working. Carried on (attempt 1 of 3)."]);
+			expect(after.status).toBe("idle");
+		} finally {
+			cut.restore();
+			links.lossCause = real;
+		}
+	}, 60_000);
+
 	test("each reply carries what its turn used; the chat sums it; plan limits are shown to the chat's owner only", async () => {
 		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
 		await settled(alex, chat.id, 60_000);
