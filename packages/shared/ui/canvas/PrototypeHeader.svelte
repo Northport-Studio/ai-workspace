@@ -4,6 +4,8 @@
 		id: string;
 		kind: "doc" | "spec" | "project";
 		label: string;
+		/** A project's chip is tinted in this tone (its status), so it reads apart from a doc. */
+		tone?: "ok" | "warn" | "danger" | "info" | "neutral";
 	}
 
 	/** Where the prototype stands: "In review", "Making round 4", "Spec written", "In a project", "Done". */

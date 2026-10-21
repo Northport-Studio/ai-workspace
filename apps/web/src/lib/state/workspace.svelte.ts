@@ -41,6 +41,7 @@ import { errorText } from "./nav.ts";
 import { toasts, type ToastAction } from "./toasts.svelte.ts";
 import { PinsState } from "./pins.svelte.ts";
 import { projectState } from "#lib/container/done-bar.ts";
+import { planStep, projectPlan } from "#lib/container/progress.ts";
 import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
@@ -1433,7 +1434,9 @@ export class WorkspaceSession {
 				// For a spec block that mirrors the project: the tone of its status word, and whether its document can be opened yet.
 				const tone = done === "done" ? ("ok" as const) : containerStatusInfo(item.status, { direct: item.flow === "direct", agentState: item.agentState }).tone;
 				const openable = item.status !== "creating" || item.agentState === "running" || item.agentState === "awaiting_input";
-				return { id: item.id, slug: item.slug, title: item.title, links: item.links ?? [], state: done, statusLabel: label, prs, closed, tone, openable };
+				// Where its plan is, for the project strip of a prototype in it.
+				const at = done === "done" ? null : planStep(projectPlan(item));
+				return { id: item.id, slug: item.slug, title: item.title, links: item.links ?? [], state: done, statusLabel: label, prs, closed, tone, openable, ...(at ? { step: `step ${at.at} of ${at.of}` } : {}) };
 			});
 		},
 		loadRepos: () => session.loadRepos(),

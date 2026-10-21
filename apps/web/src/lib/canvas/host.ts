@@ -339,6 +339,8 @@ export interface CanvasProject {
 	prs: readonly { url: string; number: number; state: "open" | "closed" | "merged" }[];
 	/** Closed (archived, reopenable): its page is the archived one. */
 	closed: boolean;
+	/** Where its plan is while it is open: "step 3 of 5". Absent without a plan, or once it is done. */
+	step?: string;
 	/** The tone of `statusLabel`, for a spec block that shows it. Absent: neutral. */
 	tone?: "ok" | "warn" | "danger" | "info" | "neutral";
 	/** Its document can be opened (the runner has set it up). Absent: assumed so. A spec block reads the project's spec from it. */
