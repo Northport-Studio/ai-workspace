@@ -279,10 +279,12 @@ export function journey(name: string, pages: () => (Page | undefined)[], run: ()
 /** The canvases as tabs: on the strip along the bottom of a canvas, or on a phone the row above the tools. */
 export const SHEET_TABS = ":is([data-board-dock], [data-board-tabs-row]) [data-sheet-tabs]";
 
-/** Back to the workspace's own document as a canvas from anywhere in it: its address, then its tab ("Main") on the strip. */
+/**
+ * Back to the workspace's own document as a canvas from anywhere in it: the palette's "Go to the canvas" (in the app,
+ * no reload, so what lives only in memory, like a chat's draft, stays), then its tab ("Main") on the strip.
+ */
 export async function toWorkspaceCanvas(page: Page): Promise<void> {
-	const base = new URL(page.url()).pathname.match(/^\/[^/]+\/w\/[^/]+/)![0];
-	if (!(await page.locator(`${SHEET_TABS} [data-sheet-tab='first'] [role='tab']`).count())) await page.goto(new URL(base, page.url()).href);
+	if (!(await page.locator(`${SHEET_TABS} [data-sheet-tab='first'] [role='tab']`).count())) await viaPalette(page, "Go to the canvas");
 	await page.locator(`${SHEET_TABS} [data-sheet-tab='first'] [role='tab']`).first().click();
 	await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { state: "attached", timeout: 15_000 });
 }
