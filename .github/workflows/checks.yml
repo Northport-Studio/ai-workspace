@@ -37,7 +37,7 @@ jobs:
         working-directory: apps/api
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
-        run: bun test src/v1/goals.test.ts src/lib/goals src/lib/retention.test.ts src/lib/monitors
+        run: bun test src/v1/goals.test.ts src/v1/admin.test.ts src/lib/goals src/lib/retention.test.ts src/lib/monitors
       - run: bun run check:codegen
       - run: bun run check:docs
       - run: bun run check:catalog
