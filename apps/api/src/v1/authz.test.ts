@@ -343,6 +343,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/git/pr/merge": { policy: "ws.edit", query: wt, body: {} },
 	"GET /v1/workspaces/{ws}/chat": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/chats": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/chats/all": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/containers": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/containers": { policy: "ws.edit", body: { instructions: "Add bulk select." } },
 	"GET /v1/workspaces/{ws}/containers/by-slug/{slug}": { policy: "ws.view" },

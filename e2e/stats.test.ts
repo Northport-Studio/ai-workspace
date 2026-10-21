@@ -95,10 +95,12 @@ describe.skipIf(!PG)("stats on boards", () => {
 			await deselect(alex);
 			await block.locator("[data-stat-log]").click();
 			const chat = alex.locator("[data-sidebar='right']");
-			await until("the log is open", () => chat.locator("[data-chat-scope]").getAttribute("data-chat-log"), (id) => id === blockId);
-			await until("the context line names the stat", async () => (await chat.locator("[data-context-place]").innerText()).trim(), (text) => text === "Context: this stat");
-			// The log is one more tab; the workspace's own chats are still there beside it.
-			expect(await chat.getByRole("tab").count()).toBeGreaterThan(1);
+			await until("the log is open", () => chat.locator("[data-chat-scope]").getAttribute("data-chat-place"), (id) => id === blockId);
+			await until("the line under the composer names the stat", async () => (await chat.locator("[data-chat-reads]").innerText()).trim(), (text) => text.startsWith("Reads this stat"));
+			// The log is a room of its own: its band says so and has a back arrow, and the workspace's tabs are not mixed in.
+			expect((await chat.locator("[data-chat-kind]").innerText()).trim()).toBe("Stat");
+			expect(await chat.locator("[data-chat-back]").count()).toBe(1);
+			expect(await chat.getByRole("tab").count()).toBe(0);
 
 			// The list view says the same of the block.
 			await alex.locator("[data-board-view-switch] [data-board-view='list']").click();
@@ -125,20 +127,20 @@ describe.skipIf(!PG)("stats on boards", () => {
 	);
 
 	test(
-		"the log is still there after a reload, opened from the block's menu; closing its tab brings the workspace's chat back",
+		"the log is still there after a reload, opened from the block's menu; its back arrow brings the workspace's chat back",
 		journey("stat-log", () => [alex], async () => {
 			await alex.reload();
 			await byId(alex, blockId).locator("[data-stat-block][data-stat-state='proposed']").waitFor(T);
 			const chat = alex.locator("[data-sidebar='right']");
 			// After a reload the panel shows the workspace's chat again: a log is opened from its block.
-			await until("the workspace's chat is shown", async () => (await chat.locator("[data-chat-scope]").innerText()).trim(), (text) => text === "Workspace agent");
+			await until("the workspace's chat is shown", () => chat.locator("[data-chat-band]").getAttribute("data-chat-band"), (kind) => kind === "workspace");
 			await byId(alex, blockId).click({ position: { x: 20, y: 12 } });
 			await blockAction(barOf(alex, blockId), "Open its log");
-			await until("the log is open", () => chat.locator("[data-chat-scope]").getAttribute("data-chat-log"), (id) => id === blockId);
+			await until("the log is open", () => chat.locator("[data-chat-scope]").getAttribute("data-chat-place"), (id) => id === blockId);
 			await until("the log has the agent's command", async () => (await chat.innerText()).includes("insight ask"), Boolean, 20_000);
-			await chat.locator("[data-chat-tab-close='block-log']").click();
-			await until("the workspace's chat is back", async () => (await chat.locator("[data-chat-scope]").innerText()).trim(), (text) => text === "Workspace agent");
-			expect((await chat.locator("[data-context-place]").innerText()).trim()).not.toBe("Context: this stat");
+			await chat.locator("[data-chat-back] button").click();
+			await until("the workspace's chat is back", () => chat.locator("[data-chat-band]").getAttribute("data-chat-band"), (kind) => kind === "workspace");
+			expect((await chat.locator("[data-chat-reads]").innerText()).trim()).not.toContain("this stat");
 		}),
 		90_000,
 	);

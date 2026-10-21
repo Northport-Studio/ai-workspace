@@ -24,7 +24,9 @@
 	import { pinKey, refOfPin } from "#lib/state/pins.ts";
 	import { collapsePinned } from "#lib/state/pinned-refs.ts";
 	import { newDoc } from "./new-doc.ts";
+	import { goalDocIds } from "./goal-docs.ts";
 	import { registerNavDropTargets } from "./drop-targets.ts";
+	import type { AttachTarget } from "./nav-attach.ts";
 	import { investigationHref, investigationOf } from "./investigations.ts";
 	import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
@@ -94,8 +96,13 @@
 	}
 
 	// ── Places ──────────────────────────────────────────────────────────
+	/** The workspace's own chats: messages there not yet read, for "Workspace chat · 2 new". */
+	const workspaceUnread = $derived(session.chats.tabs(null).roomUnread);
+
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: `${base}/home`, current: place === "home" || place === "start" },
+		{ id: "workspace-chat", label: "Workspace chat", icon: "chat", href: `${base}/home`, onselect: () => (session.openWorkspaceChat(), variant !== "beside" && ontoggle(false)), ...(workspaceUnread ? { note: { label: `${workspaceUnread} new`, tone: "neutral" as const } } : {}) },
+		{ id: "chats", label: "All chats", icon: "list", href: `${base}/chats`, current: place === "chats" },
 		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: place === "files" },
 	]);
 	const lowerAll = $derived<NavPlace[]>([
@@ -277,7 +284,7 @@
 	});
 	const goalIds = $derived(new Set(goalRows.map((row) => row.id)));
 	/** Each goal's goal.md: listed under Goals as the goal itself, not again under Docs. */
-	const goalDocIds = $derived(new Set((session.goals?.items ?? []).flatMap((goal) => (goal.docId ? [goal.docId] : []))));
+	const goalDocs = $derived(goalDocIds(session.goals?.items));
 	const kinds = $derived.by<NavKindSection[]>(() => {
 		const { docs, prototypes, projects, canvases } = sections;
 		/** "+" starts the composer in the mode of the kind. */
@@ -291,7 +298,7 @@
 		return tree.sorted<NavKindSection>([
 			{ id: "pinned", label: "Pinned", items: pinnedRows, folded: fold("pinned") },
 			{ id: "goals", label: "Goals", items: goalRows, folded: fold("goals"), addLabel: "Set a goal", onadd: add ? start("goal") : undefined },
-			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: mark(docs.filter((doc) => !goalDocIds.has(doc.id)), "doc"), folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
+			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: mark(docs.filter((doc) => !goalDocs.has(doc.id)), "doc"), folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
 			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: mark(prototypes, "prototype"), folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
 			{ id: "projects", label: "Work", href: `${base}/projects`, current: place === "projects", items: mark(projects, "project"), folded: fold("projects"), addLabel: "New work", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
 			{ id: "repos", label: "Repositories", href: `${base}/repos`, current: place === "repos", items: pinnedRepos, folded: fold("repos") },
@@ -353,7 +360,8 @@
 
 	/** What a row's ⋯ menu and a drag do with it. */
 	const items = $derived(new NavItemActions(session, base, navigate));
-	registerNavDropTargets((kind, targetId, item) => items.attach({ kind: kind as "doc" | "project", id: targetId, label: item.label }, refFieldsOfItem(item) as WorkRef));
+	// The row is named by its own title in the toasts, not by the dragged item's label.
+	registerNavDropTargets((kind, targetId, item) => items.attach(items.targetRef(kind as AttachTarget, targetId), refFieldsOfItem(item) as WorkRef));
 
 	// ── On this tab: a canvas tab's blocks ──────────────────────────────
 	const tab = $derived(place === "sheet" && !screen ? session.openTab : null);

@@ -18,6 +18,7 @@
 	import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
 	import { tabHref } from "#lib/workspace/places.ts";
 	import { FREQUENT_AT, listFor } from "#lib/workspace/recent.ts";
+	import { goalDocIds } from "#lib/workspace/goal-docs.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { projectGroup, projectStatus } from "#lib/workspace/project-groups.ts";
 	import WorkComposer from "#lib/workspace/WorkComposer.svelte";
@@ -61,12 +62,14 @@
 		const sheets = session.sheets;
 		if (!sheets?.loaded || !session.containerState?.loaded) return [];
 		const { library } = sheets;
+		// A goal's goal.md is not a doc of its own here: its goal's page shows it.
+		const goalDocs = goalDocIds(session.goals?.items);
 		const rows: { key: string; icon: "file-text" | "monitor" | "layers" | "search" | "folder"; kind: string; title: string; href: string; at: string; often: boolean }[] = [];
 		for (const item of listFor(preferences.value.recent ?? [], workspace.id)) {
 			const common = { key: `${item.kind}:${item.id}`, title: item.title, at: item.at, often: item.count >= FREQUENT_AT };
 			if (item.kind === "doc") {
 				const doc = library.docs.find((d) => d.id === item.id);
-				if (doc && !doc.archived) rows.push({ ...common, title: doc.title, icon: "file-text", kind: "Doc", href: libraryHref(base, doc.sheetId, { doc: item.id }) });
+				if (doc && !doc.archived && !goalDocs.has(doc.id)) rows.push({ ...common, title: doc.title, icon: "file-text", kind: "Doc", href: libraryHref(base, doc.sheetId, { doc: item.id }) });
 			} else if (item.kind === "prototype") {
 				const proto = library.prototypes.find((p) => p.id === item.id);
 				if (proto && !proto.archived) rows.push({ ...common, title: proto.title, icon: "monitor", kind: "Prototype", href: prototypeHref(base, proto.sheetId, item.id) });

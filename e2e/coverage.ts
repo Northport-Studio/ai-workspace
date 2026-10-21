@@ -35,7 +35,7 @@ const CANVAS = ["mobile", "canvas", "canvas-view", "canvas-tools", "canvas-conne
 /** A project (a "container" in code) and its page. */
 const PROJECT = ["review-digest", "spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard", "spec-blocks", "redesign-criteria", "project-page"] as const;
 /** The agent answering, in a chat or a project. */
-const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "runner-settings", "background", "test-progress", "agent-terminal"] as const;
+const AGENT = ["chat", "chat-rooms", "chat-people", "spec-flow", "frame", "groups", "runner-load", "runner-settings", "background", "test-progress", "agent-terminal"] as const;
 
 export const RULES: readonly Rule[] = [
 	// --- documentation the web app renders: before the documentation rule, so it is not skipped ------------------
@@ -554,6 +554,11 @@ export const RULES: readonly Rule[] = [
 		run: ["canvas-embed", "doc-page"],
 	},
 	{
+		why: "New doc (the Docs page's button and the sidebar's +): the doc is made and opened, the workspace's address does not go on to Home",
+		paths: ["apps/web/src/lib/workspace/{new-doc.ts,SectionOverviewPage.svelte,WorkspaceNavHost.svelte}", "apps/web/src/routes/(app)/*/w/*/+page.svelte", "packages/shared/ui/app/SectionOverview.svelte"],
+		run: ["new-doc"],
+	},
+	{
 		why: "the workspace's docs: their overview, the doc page and the blocks placed in a doc",
 		paths: ["apps/web/src/lib/library/**", "apps/api/src/lib/docs-merge.ts", "apps/web/src/lib/editor/{page-views.svelte.ts,EmbedView.svelte,CardsView.svelte}", "packages/shared/ui/canvas/DocEmbed.svelte", "packages/shared/src/canvas/docs.ts", "apps/runner/src/doc/{docs-files.ts,migrate-docs.ts}"],
 		run: ["docs", "composer", "doc-chats", "uploads", "prototype-page", "work-dock", "doc-page", "canvas-embed", "doc-code-picker"],
@@ -644,6 +649,16 @@ export const RULES: readonly Rule[] = [
 		why: "the one composer (its chat and work variants) and the chat tabs, in every chat and wherever work is started",
 		paths: ["packages/shared/ui/app/{Composer,ChatTabs}.svelte"],
 		run: [...AGENT, "doc-chats", "composer", "work-dock", "doc-page", "home", "canvas-tools"],
+	},
+	{
+		why: "chat rooms: the band and room switch of every chat, the one place composer with its attach menu and linked chips, drops on a chat or a project's block, Workspace chat and All chats",
+		paths: [
+			"apps/web/src/lib/chat/{chat-room.ts,PlaceComposer.svelte,attachables.ts,all-chats.svelte.ts,drop-context.ts}",
+			"packages/shared/ui/app/{ChatScopeBand,ChatRoomSwitch}.svelte",
+			"packages/shared/ui/app/composer/{ComposerAttachMenu,ComposerChips}.svelte",
+			"apps/web/src/routes/(app)/*/w/*/chats/**",
+		],
+		run: [...AGENT, "doc-chats", "project-page", "insights", "stats", "canvas-tools"],
 	},
 	{
 		why: "the chat and the agent",

@@ -71,7 +71,9 @@ describe("insights without a database", () => {
 			// The chat is part of the page: a column at the right that cannot be put away.
 			const chat = chatColumn(alex);
 			await chat.waitFor(T);
-			expect((await chat.locator("[data-chat-scope]").innerText()).trim()).toBe("Ask about Insights");
+			// Insights asks the workspace's own room: its band says whose chat it is and what this page asks.
+			expect(await chat.locator("[data-chat-band]").getAttribute("data-chat-band")).toBe("workspace");
+			expect((await chat.locator("[data-chat-path]").innerText()).trim()).toBe("Ask about Insights");
 			expect(await chat.getByRole("button", { name: "Minimise chat" }).count()).toBe(0);
 			expect(await alex.locator("[data-canvas-dock] [data-chat-bar]").count()).toBe(0);
 			await chat.getByRole("button", { name: "Ask", exact: true }).waitFor();
@@ -94,7 +96,7 @@ describe("insights without a database", () => {
 			await view.locator("[data-insights-empty='no-source']").waitFor();
 			await alex.locator("[data-canvas-dock] [data-chat-bar] button").click();
 			await sheet.waitFor(T);
-			expect((await sheet.locator("[data-chat-scope]").innerText()).trim()).toBe("Ask about Insights");
+			expect((await sheet.locator("[data-chat-path]").innerText()).trim()).toBe("Ask about Insights");
 			await sheet.getByRole("button", { name: "Ask", exact: true }).waitFor();
 			await sheet.locator("[data-chat-edit-context]").waitFor();
 			expect((await sheet.locator("[data-chat-composer-area]").innerText()).replace(/\s+/g, " ")).toMatch(/Stats: Every canvas/);

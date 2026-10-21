@@ -13,6 +13,14 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    services:
+      # A real Postgres for the API tests that must also hold on postgres-js, the driver production uses.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,6 +32,12 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run test
+      - name: API tests on postgres-js
+        # PGlite accepts parameters postgres-js refuses (a JS Date inside a raw sql template), which once broke setting a goal in production.
+        working-directory: apps/api
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+        run: bun test src/v1/goals.test.ts src/lib/goals src/lib/retention.test.ts src/lib/monitors
       - run: bun run check:codegen
       - run: bun run check:docs
       - run: bun run check:catalog

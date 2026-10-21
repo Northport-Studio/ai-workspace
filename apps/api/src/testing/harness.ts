@@ -39,12 +39,40 @@ export function cookieFrom(res: Response): string {
 }
 
 /**
- * A fully migrated app on in-memory Postgres. Each call is isolated. Billing is off unless a test turns it on
+ * A database of its own for one test app. In-memory PGlite by default; with `TEST_DATABASE_URL` set to a
+ * `postgres://` server, a fresh database on it through postgres-js, the driver production uses. PGlite accepts
+ * some parameters postgres-js refuses (a JS Date inside a raw sql template), so run there before trusting a query.
+ */
+async function testDb(): Promise<{ handle: DbHandle; drop(): Promise<void> }> {
+	const server = process.env.TEST_DATABASE_URL;
+	if (!server) {
+		const handle = await createDb("pglite://memory");
+		return { handle, drop: () => handle.close() };
+	}
+	const name = `yard_test_${crypto.randomUUID().replaceAll("-", "")}`;
+	const { default: postgres } = await import("postgres");
+	const admin = postgres(server, { max: 1, onnotice: () => {} });
+	await admin.unsafe(`create database ${name}`);
+	const url = new URL(server);
+	url.pathname = `/${name}`;
+	const handle = await createDb(url.toString());
+	return {
+		handle,
+		async drop() {
+			await handle.close();
+			await admin.unsafe(`drop database if exists ${name} with (force)`);
+			await admin.end({ timeout: 5 });
+		},
+	};
+}
+
+/**
+ * A fully migrated app on its own Postgres (see `testDb`). Each call is isolated. Billing is off unless a test turns it on
  * (`BILLING: "1"`), so tests about other things are not limited by plans; pass `BILLING: ""` for the default.
  */
 export async function createTestApp(overrides: Record<string, string> = {}): Promise<TestApp> {
 	const env = loadEnv({ NODE_ENV: "test", WEB_ORIGINS: TEST_ORIGIN, YARD_TEST_ENDPOINTS: "1", BILLING: "0", ...overrides });
-	const dbHandle = await createDb("pglite://memory");
+	const { handle: dbHandle, drop } = await testDb();
 	await dbHandle.migrate();
 	const deps = createDeps(env, dbHandle.db);
 	const app = createApp(deps);
@@ -97,7 +125,7 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
 		},
 		close: () => {
 			deps.chats.shutdown();
-			return dbHandle.close();
+			return drop();
 		},
 	};
 }

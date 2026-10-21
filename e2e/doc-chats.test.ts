@@ -203,7 +203,7 @@ describe("chats per doc", () => {
 			const row = alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']").first();
 			const title = ((await row.innerText()) || "").trim().split("\n")[0]!.slice(0, 22);
 			await row.locator("a").first().dragTo(reply.locator("[data-composer]"));
-			const chip = reply.locator("[data-composer-chip]:not([data-composer-chip='doc'])");
+			const chip = reply.locator("[data-composer-chip]:not([data-composer-chip^='room:'])");
 			await until("the dropped doc is a chip", () => chip.count(), (n) => n >= 1);
 			// Dropped again: still one.
 			await row.locator("a").first().dragTo(reply.locator("[data-composer]"));

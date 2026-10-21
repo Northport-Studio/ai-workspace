@@ -28,7 +28,7 @@ import { projectStatus } from "./project-groups.ts";
 import { projectState } from "./project-card.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { tabName } from "#lib/state/sheets.svelte.ts";
-import { attachTargetOf, closure, routeDrop, type RefGraph } from "./nav-attach.ts";
+import { attachTargetOf, closure, routeDrop, targetLabel, type AttachTarget, type RefGraph } from "./nav-attach.ts";
 
 /** A prototype's own page; `home` is the document it is kept in when it is not the workspace's own. */
 export const prototypeHref = (base: string, home: string | null, block: string): string => `${base}/prototypes/${encodeURIComponent(block)}${home ? `?sheet=${encodeURIComponent(home)}` : ""}`;
@@ -197,6 +197,25 @@ export class NavItemActions {
 		return { kind: kindOf(item), id: item.id, label: item.title, ...(kindOf(item) === "prototype" ? { sheetId: item.sheetId ?? null } : {}) };
 	}
 
+	/** The row a registered drop target stands for, named by its own title: the drop hands over only its kind and id. */
+	targetRef(kind: AttachTarget, id: string): WorkRef {
+		const { session } = this;
+		const sheets = session.sheets;
+		const label = targetLabel(kind, id, {
+			doc: (doc) => (session.library?.library.docs.find((row) => row.id === doc) ?? sheets?.library.docs.find((row) => row.id === doc))?.title,
+			prototype: (proto) => sheets?.library.prototypes.find((row) => row.id === proto)?.title,
+			project: (project) => {
+				const container = session.containers.find((row) => row.id === project);
+				return container ? container.title || container.slug : undefined;
+			},
+			sheet: (sheetId) => {
+				const sheet = sheets?.byId(sheetId);
+				return sheet ? (investigationOf(sheet, sheets)?.title ?? tabName(sheet)) : undefined;
+			},
+		});
+		return { kind, id, label, ...(kind === "prototype" ? { sheetId: sheets?.homeOfPrototype(id) ?? null } : {}) };
+	}
+
 	/** "@<title> " at the end of the open chat composer: the doc chat column on a doc page, else the workspace chat while it is open. */
 	#mentionTarget(): { draft: string; set: (value: string) => void } | null {
 		const screen = this.session.library;
@@ -335,12 +354,9 @@ export class NavItemActions {
 		const repo = this.#repoOf(source.repoId);
 		if (source.repoId && !repo) return void session.toast(`${source.label} is in a repository that is not in the workspace any more`, "error");
 		const path = source.path ?? source.id;
-		// A drop hands over only the row's id: its name is looked up for the toast.
-		if (target.kind === "canvas") {
-			const sheet = session.sheets?.byId(target.id);
-			return void (await session.files.addToSheet({ path, repo }, target.id, { title: sheet ? tabName(sheet) : "the canvas" }));
-		}
-		const name = session.sheets?.library.prototypes.find((proto) => proto.id === target.id)?.title || "the prototype";
+		// A drop may hand over only the row's id: its name is looked up for the toast.
+		const name = this.targetRef(target.kind as AttachTarget, target.id).label;
+		if (target.kind === "canvas") return void (await session.files.addToSheet({ path, repo }, target.id, { title: name }));
 		const home = target.kind === "prototype" ? session.sheets?.homeOfPrototype(target.id) : undefined;
 		if (home === undefined) return void session.toast(`Open ${name} to place ${source.label} there`);
 		await session.files.addToSheet({ path, repo }, home, { title: name, linkTo: target.id });
