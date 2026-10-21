@@ -2,7 +2,7 @@ import { RequestError } from "@yard/shared";
 import { addBlock, addDoc, DEFAULT_WIDTH, docIds, docSlugs, getDoc, heightOf, pageFragment, placeNew, readBlocks, readDocs, readSettings, type Block } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, keepLimits, type LimitRow } from "@yard/shared/doc";
 import type { CreateGoalBody, Goal, GoalChange, GoalIteration, GoalPlan, GoalStage, GoalWaiting, GoalWaitingFor, UpdateGoalBody } from "@yard/shared/contract";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { agentUsage, chat, chatMessage, container, containerCheck, containerRepo, goal, goalChange, goalIteration, goalStage, mergeQueueItem, repo, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
@@ -213,7 +213,7 @@ export class Goals {
 		const changes = await db
 			.select()
 			.from(goalChange)
-			.where(and(eq(goalChange.goalId, row.id), sql`${goalChange.createdAt} > ${new Date(Date.now() - CHANGES_SHOWN_MS)}`))
+			.where(and(eq(goalChange.goalId, row.id), gt(goalChange.createdAt, new Date(Date.now() - CHANGES_SHOWN_MS))))
 			.orderBy(desc(goalChange.createdAt))
 			.limit(50);
 		const questions = row.chatId ? await this.chats.openQuestions(row.chatId) : [];
