@@ -10,6 +10,10 @@ import { goto } from "$app/navigation";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption } from "#lib/canvas/host.ts";
 import { ChatRegistry, type ChatController, type ChatScope, type ChatTabs } from "#lib/chat/chat.svelte.ts";
+import { roomOf, type ChatRoom, type ChatSide } from "#lib/chat/chat-room.ts";
+import { dropIntoChat } from "#lib/chat/drop-context.ts";
+import type { WorkRef } from "@yard/shared/ui";
+import { SvelteMap } from "svelte/reactivity";
 import { requestAgentTerminal } from "#lib/terminal/list.svelte.ts";
 import { ChatAttention } from "#lib/chat/attention.svelte.ts";
 import { ConflictsState } from "#lib/conflicts/conflicts.svelte.ts";
@@ -42,6 +46,7 @@ import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import { contextRef, workRef } from "#lib/workspace/context-ref.ts";
 import { startGoalOnCanvas } from "#lib/canvas/goal-placement.svelte.ts";
+import type { PinnedRef } from "#lib/state/pinned-refs.ts";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
 export type WorkspacePatch = components["schemas"]["UpdateWorkspaceBody"];
@@ -188,7 +193,7 @@ export class WorkspaceSession {
 	 * The pinned blocks of the open board's tabs (fed from `pinnedIndex`): always part of the agent's context and of
 	 * new projects made on that board (the API adds them), so the chat's context line and "Write spec" name them.
 	 */
-	pinned = $state.raw<{ id: string; label: string; repoId?: string }[]>([]);
+	pinned = $state.raw<PinnedRef[]>([]);
 	/** Blocks on the workspace canvas, as the runner last counted them. */
 	blockCount = $state(0);
 	/** The person's sidebar pins in this workspace (not the canvas blocks' agent-context `pinned` flag). */
@@ -1109,9 +1114,80 @@ export class WorkspaceSession {
 		this.layout.setChat("open");
 	}
 
-	/** Everyone's chats where the sidebar is: the workspace's, or the open container's. */
+	/**
+	 * Which side of the room switch each open place shows (`chatPlaceKey` → side), for this browser session: the
+	 * place's own chats unless the person switched to the workspace's there.
+	 */
+	readonly #chatSides = new SvelteMap<string, ChatSide>();
+
+	/** The open place whose chats the panel can show besides the workspace's: a project, or a canvas of the workspace. */
+	get chatPlaceKey(): string | null {
+		return this.chatScope ? `project:${this.chatScope.containerId}` : this.chatCanvasId ? `canvas:${this.chatCanvasId}` : null;
+	}
+
+	/** The side of the room switch shown: the workspace's own chats, or the open place's. Always the workspace's where no place is open. */
+	get chatSide(): ChatSide {
+		const key = this.chatPlaceKey;
+		return key ? (this.#chatSides.get(key) ?? "place") : "workspace";
+	}
+
+	/** The room switch: the workspace's chats or the place's. A block's chat shown over them is put away. */
+	setChatSide(side: ChatSide): void {
+		const key = this.chatPlaceKey;
+		this.closeBlockLog();
+		if (key) this.#chatSides.set(key, side);
+	}
+
+	/** Everyone's chats of the room shown: the workspace's, or the open place's (a container's, a canvas's). */
 	get chatTabs(): ChatTabs {
+		if (this.chatSide === "workspace") return this.chats.tabs(null);
 		return this.chats.tabs(this.chatScope?.containerId ?? null, this.chatCanvasId);
+	}
+
+	/**
+	 * Blocks let go with ⌥ on a project's block: attached to this person's own chat of that project for its next
+	 * message, as links (they stay where they are and are not added to the project).
+	 */
+	async attachToProjectChat(containerId: string, refs: WorkRef[]): Promise<void> {
+		const project = this.containerState?.byId(containerId);
+		const tabs = this.chats.tabs(containerId);
+		if (!tabs.loaded && !(await tabs.load())) return this.toast(tabs.error ?? "The project's chat could not be opened.", "error");
+		const chatId = tabs.mineId ?? tabs.selectedId;
+		if (!chatId) return this.toast("The project has no chat of yours yet.", "error");
+		const chat = this.chats.controller(chatId, containerId);
+		dropIntoChat(chat, refs.map((ref) => (ref.sheetId === undefined ? { ...ref, sheetId: this.sheetId ?? null } : ref)), { kind: "project", id: containerId }, { blocks: new Set(project?.links ?? []) });
+		const what = refs.length === 1 ? `“${refs[0]!.label}”` : `${refs.length} blocks`;
+		this.toast(`${what} goes with your next message in ${project?.title ?? "the project"}'s chat`, "default", project ? { label: "Open chat", run: () => this.openContainer(project.id, project.slug) } : undefined);
+	}
+
+	/** The side of a doc's chat column (`DocChats`): the doc's own chats, or the workspace's. */
+	docChatSide = $state<ChatSide>("place");
+
+	/** "Workspace chat" in the sidebar: the workspace's own chats, in the chat panel (or a doc's column) on whatever page this is. */
+	openWorkspaceChat(): void {
+		this.setChatSide("workspace");
+		this.docChatSide = "workspace";
+		if (this.layout.chat === "minimised") this.layout.setChat("open");
+		if (this.layout.chatCollapsed) this.layout.setChatCollapsed(false);
+	}
+
+	/** The project whose chats are shown: the open one, unless the switch shows the workspace's. */
+	get chatProject(): ChatScope | null {
+		return this.chatSide === "place" ? this.chatScope : null;
+	}
+
+	/** The room the chat panel shows (see `roomOf`). `org` names the organization in the workspace room's band. */
+	chatRoomOf(org: string | null = null): ChatRoom {
+		const project = this.chatScope ? (this.containerState?.byId(this.chatScope.containerId) ?? null) : null;
+		const canvas = this.chatCanvasId ? (this.sheet ?? null) : null;
+		const log = this.chatScope ? null : this.blockLog;
+		return roomOf({
+			workspace: { name: this.workspace?.name ?? "Workspace", org },
+			project: this.chatScope ? { id: this.chatScope.containerId, title: project?.title ?? this.chatScope.title, repos: project?.repos.filter((repo) => !repo.worktreeRemoved).length ?? 0, blocks: project?.links.length ?? 0 } : null,
+			canvas: canvas && this.chatCanvasId ? { id: this.chatCanvasId, name: canvas.name || "Canvas" } : null,
+			log: log ? { blockId: log.blockId, kind: log.kind, title: log.title } : null,
+			side: this.chatSide,
+		});
 	}
 
 	/** The canvas whose own chats the panel shows: the open canvas page of the workspace (not a project's). Null elsewhere: the workspace chat. */
@@ -1125,7 +1201,8 @@ export class WorkspaceSession {
 		const log = this.chatScope ? null : this.blockLog;
 		if (log) return log.chatId ? this.chats.controller(log.chatId, null) : null;
 		const tabs = this.chatTabs;
-		return tabs.selectedId ? this.chats.controller(tabs.selectedId, tabs.containerId) : null;
+		const id = tabs === this.chats.tabs(null) && this.chatLocation?.page !== "doc" ? tabs.roomSelected : tabs.selectedId;
+		return id ? this.chats.controller(id, tabs.containerId) : null;
 	}
 
 	/**
@@ -1379,6 +1456,7 @@ export class WorkspaceSession {
 			// What the project links now, for the badges: read at once, not when the event about it arrives.
 			await containers.refresh(id);
 		},
+		attachToProjectChat: (id, refs) => void session.attachToProjectChat(id, refs),
 		unlinkFromContainer: async (id, blockId) => {
 			const containers = session.containerState;
 			if (!containers || !(await containers.unlink(id, blockId))) throw new Error(containers?.error ?? "The block could not be unlinked.");

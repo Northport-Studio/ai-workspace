@@ -15199,6 +15199,182 @@
 					"createdAt"
 				]
 			},
+			"ChatOverview": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"workspaceId": {
+						"type": "string"
+					},
+					"containerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"owner": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name"
+						]
+					},
+					"forkedFrom": {
+						"$ref": "#/components/schemas/ChatFork"
+					},
+					"blockId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"blockTitle": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"docId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"scope": {
+						"$ref": "#/components/schemas/ChatScopeKind"
+					},
+					"scopeId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"title": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"idle",
+							"running",
+							"awaiting_input",
+							"error",
+							"background",
+							"terminal"
+						]
+					},
+					"messages": {
+						"type": "integer"
+					},
+					"lastActivityAt": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"place": {
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"workspace",
+									"project",
+									"doc",
+									"prototype",
+									"canvas",
+									"investigation",
+									"goal"
+								]
+							},
+							"id": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"name": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"slug": {
+								"type": [
+									"string",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"kind",
+							"id",
+							"name",
+							"slug"
+						]
+					},
+					"last": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"who": {
+								"type": "string"
+							},
+							"text": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"who",
+							"text"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"workspaceId",
+					"containerId",
+					"owner",
+					"forkedFrom",
+					"blockId",
+					"sheetId",
+					"blockTitle",
+					"docId",
+					"scope",
+					"scopeId",
+					"title",
+					"status",
+					"messages",
+					"lastActivityAt",
+					"createdAt",
+					"place",
+					"last"
+				]
+			},
 			"CreateChatBody": {
 				"type": "object",
 				"properties": {
@@ -15535,6 +15711,13 @@
 						},
 						"maxItems": 10
 					},
+					"contextLinks": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatContextLink"
+						},
+						"maxItems": 20
+					},
 					"prototypePrefs": {
 						"$ref": "#/components/schemas/PrototypePrefs"
 					},
@@ -15606,6 +15789,45 @@
 				},
 				"required": [
 					"page"
+				]
+			},
+			"ChatContextLink": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"project",
+							"goal",
+							"repo",
+							"doc",
+							"canvas",
+							"block",
+							"prototype",
+							"chat",
+							"research",
+							"monitor",
+							"file"
+						]
+					},
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"label": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"from": {
+						"type": "string",
+						"maxLength": 40
+					}
+				},
+				"required": [
+					"kind",
+					"id",
+					"label"
 				]
 			},
 			"PrototypePrefs": {
@@ -56946,6 +57168,107 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Chat"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/chats/all": {
+			"get": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Every chat of the workspace the caller may read, each with the place it belongs to (All chats)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"chats": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/ChatOverview"
+											}
+										}
+									},
+									"required": [
+										"chats"
+									]
 								}
 							}
 						}

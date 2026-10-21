@@ -16,6 +16,10 @@
 		accent?: boolean;
 		/** One chip standing for several ("3 Pinned"): a click lists them, each with its own remove (and branch) button. */
 		group?: ComposerChip[];
+		/** Attached from elsewhere in the workspace, not part of the chat's place: a dashed chip with a link, "from Docs". */
+		linked?: { from: string };
+		/** Stays on every message (the chat's own place): no remove button. */
+		fixed?: boolean;
 	}
 </script>
 
@@ -36,10 +40,12 @@
 		note?: string;
 		/** Something is dragged over the composer that it takes as context. */
 		dropping?: boolean;
+		/** What the hint says while something is dragged over. */
+		dropLabel?: string;
 		disabled?: boolean;
 	}
 
-	let { chips, onremove, onadd, addLabel, onbranch, note, dropping = false, disabled = false }: Props = $props();
+	let { chips, onremove, onadd, addLabel, onbranch, note, dropping = false, dropLabel = "Drop to add as context", disabled = false }: Props = $props();
 
 	/** The group chip whose list is open. */
 	let open = $state<string | null>(null);
@@ -79,13 +85,15 @@
 			</span>
 		{:else}
 		<span
-			class={["inline-flex h-7 min-w-0 max-w-full flex-none items-center gap-1.5 rounded-control border pl-2 pr-0.5 text-small", chip.accent ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line bg-surface text-fg"]}
+			class={["inline-flex h-7 min-w-0 max-w-full flex-none items-center gap-1.5 rounded-control border pl-2 pr-0.5 text-small", chip.accent ? "border-transparent bg-accent-subtle font-bold text-accent-text" : chip.linked ? "border-dashed border-info bg-info-bg text-fg" : "border-line bg-surface text-fg"]}
 			data-composer-chip={chip.id}
 			data-pinned={chip.pinned ? "" : undefined}
+			data-composer-linked={chip.linked ? chip.linked.from : undefined}
+			title={chip.linked ? `${chip.label}: attached as a link from ${chip.linked.from}; it stays where it is` : undefined}
 		>
-			{#if chip.pinned}<Icon name="pin" size={14} class="flex-none text-fg-muted" label="Pinned" />{:else if chip.icon}<Icon name={chip.icon} size={14} class="flex-none opacity-70" />{/if}
+			{#if chip.linked}<Icon name="link" size={14} class="flex-none text-info-text" />{:else if chip.pinned}<Icon name="pin" size={14} class="flex-none text-fg-muted" label="Pinned" />{:else if chip.icon}<Icon name={chip.icon} size={14} class="flex-none opacity-70" />{/if}
 			<span class="min-w-0 max-w-[220px] truncate" title={chip.label}>{chip.label}</span>
-			{#if chip.kind}<span class="flex-none opacity-70">· {chip.kind}</span>{/if}
+			{#if chip.linked}<span class="flex-none text-small text-info-text">· from {chip.linked.from}</span>{:else if chip.kind}<span class="flex-none opacity-70">· {chip.kind}</span>{/if}
 			{#if chip.branch}
 				<button
 					type="button"
@@ -100,7 +108,7 @@
 					<Icon name="branch" size={14} class="flex-none text-fg-muted" /><span class="max-w-[160px] truncate">{chip.branch.label}</span><Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />
 				</button>
 			{/if}
-			{#if onremove && !disabled}
+			{#if onremove && !disabled && !chip.fixed}
 				<button type="button" aria-label="Remove {chip.label}" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-current opacity-70 hover:bg-surface-hover hover:opacity-100" onclick={() => onremove(chip.id)}><Icon name="close" size={12} /></button>
 			{:else}
 				<span class="w-1.5 flex-none"></span>
@@ -110,7 +118,7 @@
 	{/each}
 	{#if note}<span class="text-small text-fg-muted" data-composer-chips-note>{note}</span>{/if}
 	{#if dropping}
-		<span class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-dashed border-accent-text bg-accent-subtle px-2 text-small font-medium text-accent-text" data-composer-drop-hint><Icon name="plus" size={12} />Drop to add as context</span>
+		<span class="inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-control border border-dashed border-accent-text bg-accent-subtle px-2 py-1 text-small font-medium text-accent-text" data-composer-drop-hint><Icon name="plus" size={12} class="flex-none" /><span class="min-w-0">{dropLabel}</span></span>
 	{:else if onadd && !disabled}
 		<button
 			type="button"

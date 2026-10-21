@@ -25,7 +25,7 @@
 		editing?: boolean;
 	}
 
-	export type { ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
+	export type { ComposerAttachFind, ComposerAttachItem, ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	export type { ComposerChip } from "./composer/ComposerChips.svelte";
 	export type { WorkTargetOption } from "./composer/WorkTarget.svelte";
 
@@ -57,7 +57,7 @@
 	import DictationButton from "./DictationButton.svelte";
 	import UsageMeter, { type UsageTotals, type UsageWindow } from "./UsageMeter.svelte";
 	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerRef, type ComposerSuggestion } from "./composer-assist.ts";
-	import ComposerAttachMenu, { type ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
+	import ComposerAttachMenu, { type ComposerAttachFind, type ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	import ComposerChips, { type ComposerChip } from "./composer/ComposerChips.svelte";
 	import SpecFirstToggle from "./composer/SpecFirstToggle.svelte";
 	import SpecifyPrefs from "./composer/SpecifyPrefs.svelte";
@@ -89,6 +89,8 @@
 		onattach: (files: File[]) => void;
 		/** More places to attach from, after this device and a workspace file: a board, a repository, a screenshot. */
 		attachFrom?: ComposerAttachSource[];
+		/** The attach menu's search over the workspace (the chat variant): the place's things and the rest, attached as links. */
+		attachFind?: ComposerAttachFind | null;
 		onremoveattachment: (id: string) => void;
 		/** "Retry" on an attachment whose upload stopped. */
 		onretryattachment?: (id: string) => void;
@@ -130,6 +132,8 @@
 		ondropdata?: (data: DataTransfer) => void;
 		/** Context is dragged over it some other way than a browser drag (blocks from the canvas): shows "Drop to add as context". */
 		dropHint?: boolean;
+		/** What the box says while context is dragged over it: "Attach to this message. It stays where it is." */
+		dropLabel?: string;
 		/** The mic button; left out, there is none. */
 		dictation?: { listening: boolean; supported: boolean; busy?: boolean; ontoggle: () => void };
 		/** Said above the box while the agent's turn waits for the runner's load: `Runner busy`. */
@@ -202,6 +206,7 @@
 		onstop,
 		onattach,
 		attachFrom = [],
+		attachFind = null,
 		onremoveattachment,
 		onretryattachment,
 		onpickmodel,
@@ -226,6 +231,7 @@
 		accepts,
 		ondropdata,
 		dropHint = false,
+		dropLabel,
 		dictation,
 		busy = null,
 		busyText = "Your message waits until the runner's load comes down.",
@@ -279,10 +285,21 @@
 	/** `@` names a file or adds a doc, a block or a repository. */
 	const canMention = $derived((files.length > 0 && !!onmention) || (mentions.length > 0 && !!onmentionref));
 	const sources = $derived<ComposerAttachSource[]>([
-		{ id: "device", label: "This device", icon: "upload", run: () => picker?.click() },
+		{ id: "device", label: "This device", icon: "upload", ...(attachFind ? { hint: "Drop or paste" } : {}), run: () => picker?.click() },
 		...(canMention ? [{ id: "workspace", label: "A workspace file", icon: "folder" as const, hint: "@", run: () => void startMention() }] : []),
 		...attachFrom,
 	]);
+
+	/** The `/` button: a `/` in an empty box opens the commands; with words already there, they stay after it. */
+	async function startCommand() {
+		const next = value.startsWith("/") ? value : `/${value}`;
+		oninput(next);
+		dismissed = false;
+		await tick();
+		field?.focus();
+		field?.setSelectionRange(1, 1);
+		caret = 1;
+	}
 
 	/** "A workspace file" and the `@` button: an `@` at the end of the text opens the list. */
 	async function startMention() {
@@ -481,7 +498,7 @@
 		{#if showChips || roundChip}
 			<div class="flex flex-wrap items-center gap-1.5 px-2.5 pt-2.5">
 				{#if roundChip}<span class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2 text-small text-fg" data-composer-round><Icon name="grid" size={13} class="text-fg-muted" />{roundChip}</span>{/if}
-				{#if showChips}<ComposerChips {chips} onremove={onremovechip} onadd={onaddchip} addLabel={addChipLabel} {onbranch} note={chipsNote} dropping={dragging && (dragRef || dropHint)} {disabled} />{/if}
+				{#if showChips}<ComposerChips {chips} onremove={onremovechip} onadd={onaddchip} addLabel={addChipLabel} {onbranch} note={chipsNote} dropping={dragging && (dragRef || dropHint)} {dropLabel} {disabled} />{/if}
 			</div>
 		{/if}
 		{#if items.length > 0}
@@ -602,14 +619,17 @@
 				aria-haspopup="menu"
 				aria-expanded={attachMenu}
 				data-composer-attach
-				onclick={() => (sources.length > 1 ? (attachMenu = !attachMenu) : picker?.click())}
+				onclick={() => (sources.length > 1 || attachFind ? (attachMenu = !attachMenu) : picker?.click())}
 			>
 				<Icon name="paperclip" size={16} /><span class="@max-sm:hidden">Attach</span><Icon name="chevron-down" size={12} class="@max-sm:hidden" />
 			</button>
 			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-composer-picker onchange={picked} />
-			{#if attachMenu}<ComposerAttachMenu anchor={attachButton ?? null} {sources} onclose={() => (attachMenu = false)} />{/if}
+			{#if attachMenu}<ComposerAttachMenu anchor={attachButton ?? null} {sources} find={attachFind} onclose={() => (attachMenu = false)} />{/if}
 			{#if canMention}
 				<button type="button" {disabled} class={cx(tool, "w-8 justify-center px-0")} aria-label="Add with @" title="Add a doc, a block, a repository or a file (@)" data-composer-mention onclick={() => void startMention()}>@</button>
+			{/if}
+			{#if !work && commands.length > 0}
+				<button type="button" {disabled} class={cx(tool, "w-8 justify-center px-0")} aria-label="Commands" title="Commands (/)" data-composer-slash onclick={() => void startCommand()}>/</button>
 			{/if}
 			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}
 			{#if modelLabel !== undefined && onpickmodel}

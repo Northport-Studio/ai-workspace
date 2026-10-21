@@ -895,7 +895,8 @@ describe("the other ways a project can go", () => {
 
 			// The chat beside it is the container's, with the question as a form.
 			await chatColumn(alex).locator(`[data-sidebar='right'][data-chat-id='${asking.chatId}']`).waitFor(T);
-			expect(await alex.locator("[data-chat-scope]").getAttribute("title")).toBe("Project agent: Asking task");
+			expect(await alex.locator("[data-sidebar='right'] [data-chat-band]").getAttribute("data-chat-band")).toBe("project");
+			expect(await alex.locator("[data-sidebar='right'] [data-chat-scope]").getAttribute("title")).toBe("Asking task");
 			const card = alex.locator("[data-sidebar='right'] [data-chat-questions='open']");
 			await card.waitFor(T);
 			expect(await card.innerText()).toContain("Which table holds assets?");
@@ -1415,7 +1416,8 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 
 			// The agent is drafting: this project's conversation is the column beside its page.
 			await chatColumn(alex).locator(`[data-sidebar='right'][data-chat-id='${created.chatId}']`).waitFor(T);
-			expect(await alex.locator("[data-chat-scope]").getAttribute("title")).toBe("Project agent: Pinned only task");
+			expect(await alex.locator("[data-sidebar='right'] [data-chat-band]").getAttribute("data-chat-band")).toBe("project");
+			expect(await alex.locator("[data-sidebar='right'] [data-chat-scope]").getAttribute("title")).toBe("Pinned only task");
 			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
 
 			// On the runner and under Context: the pinned block alone.
@@ -1435,7 +1437,7 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 			await specTab(alex, "chat");
 
 			// Unpinned again for what follows, from another window: this one stays on the new project.
-			const canvasPage = await e2e.open("alex", "/:org/w/:workspace");
+			const canvasPage = await openCanvas(e2e, "alex");
 			try {
 				await canvasPage.waitForSelector(CANVAS_READY, T);
 				await fit(canvasPage);

@@ -9,6 +9,8 @@ import { redactValue } from "./redact.ts";
 
 const CLAIM_TTL_MS = 10 * 60_000;
 const CLAIM_TRIES = 5;
+/** pg_advisory_xact_lock key that serializes first-admin claims (any fixed bigint no other lock uses). */
+const CLAIM_LOCK_KEY = 7_201_644_310;
 
 /** Whether this instance has an admin: someone with the flag. */
 export async function hasAdmin(deps: AppDeps): Promise<boolean> {
@@ -66,15 +68,21 @@ export class AdminClaims {
 				await db.update(adminClaim).set({ tries: pending.tries + 1 }).where(eq(adminClaim.id, pending.id));
 				throw new RequestError(400, "claim_code_wrong", pending.tries + 1 >= CLAIM_TRIES ? "Too many wrong codes. Ask for a new one." : "That is not the code the server printed.");
 			}
-			await db.delete(adminClaim).where(eq(adminClaim.userId, userId));
 		}
-		// Only while there is still no admin: two people racing cannot both win.
-		const won = await db
-			.update(user)
-			.set({ isAdmin: true, isOwner: true, approvedAt: sql`coalesce(${user.approvedAt}, now())` })
-			.where(and(eq(user.id, userId), sql`NOT EXISTS (SELECT 1 FROM ${user} u WHERE u.is_admin)`))
-			.returning({ id: user.id });
-		if (!won.length) throw new RequestError(409, "claim_closed", "Someone else became admin first.");
+		// One claim at a time: the advisory lock makes a second claimant wait until the first commits, and under
+		// READ COMMITTED its UPDATE then sees the new admin. Without the lock two UPDATEs of different rows both
+		// read "no admin yet" and both win. Only the winner's code is used up.
+		const won = await db.transaction(async (tx) => {
+			await tx.execute(sql`SELECT pg_advisory_xact_lock(${CLAIM_LOCK_KEY})`);
+			const rows = await tx
+				.update(user)
+				.set({ isAdmin: true, isOwner: true, approvedAt: sql`coalesce(${user.approvedAt}, now())` })
+				.where(and(eq(user.id, userId), sql`NOT EXISTS (SELECT 1 FROM ${user} u WHERE u.is_admin)`))
+				.returning({ id: user.id });
+			if (rows.length) await tx.delete(adminClaim).where(eq(adminClaim.userId, userId));
+			return rows.length > 0;
+		});
+		if (!won) throw new RequestError(409, "claim_closed", "Someone else became admin first.");
 		await audit(this.deps, null, { actorId: userId, action: "admin.claimed", targetKind: "user", targetId: userId });
 	}
 }

@@ -995,7 +995,7 @@ describe("redesign criteria: keyboard", () => {
 	test(
 		"all controls are reachable by keyboard with visible focus: the sidebar, the list rows, a spec block's footer, the review's comment field, a stat's Approve and run, the canvas's work composer, the Monitors rows and the getting-started guide",
 		journey("criteria-keyboard", () => [beside], async () => {
-			const page = (beside = await e2e.open("alex", "/:org/w/:workspace", WIDE));
+			const page = (beside = await openCanvas(e2e, "alex", WIDE));
 			await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { state: "attached", timeout: 30_000 });
 			await showProjects(page, "sidebar");
 

@@ -22,8 +22,11 @@
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { pinKey, refOfPin } from "#lib/state/pins.ts";
+	import { collapsePinned } from "#lib/state/pinned-refs.ts";
 	import { newDoc } from "./new-doc.ts";
+	import { goalDocIds } from "./goal-docs.ts";
 	import { registerNavDropTargets } from "./drop-targets.ts";
+	import type { AttachTarget } from "./nav-attach.ts";
 	import { investigationHref, investigationOf } from "./investigations.ts";
 	import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
@@ -93,8 +96,13 @@
 	}
 
 	// ── Places ──────────────────────────────────────────────────────────
+	/** The workspace's own chats: messages there not yet read, for "Workspace chat · 2 new". */
+	const workspaceUnread = $derived(session.chats.tabs(null).roomUnread);
+
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: `${base}/home`, current: place === "home" || place === "start" },
+		{ id: "workspace-chat", label: "Workspace chat", icon: "chat", href: `${base}/home`, onselect: () => (session.openWorkspaceChat(), variant !== "beside" && ontoggle(false)), ...(workspaceUnread ? { note: { label: `${workspaceUnread} new`, tone: "neutral" as const } } : {}) },
+		{ id: "chats", label: "All chats", icon: "list", href: `${base}/chats`, current: place === "chats" },
 		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: place === "files" },
 	]);
 	const lowerAll = $derived<NavPlace[]>([
@@ -228,26 +236,31 @@
 			}
 		}
 		// Blocks pinned in a document (the agent's context pins) are listed here too, so there is one list of what is pinned.
-		// Every one of them is a row, as the chat's "N pinned" counts them: a repository block is its repository's row, and a
-		// second block of the same repository (on another tab, say) or one whose repository is gone is a row of its own.
+		// Each pin the chat counts is a row (`collapsePinned`): a repository block is its repository's row, and the same
+		// repository at another branch, or one whose repository is gone, is a row of its own. A block that pins a repository
+		// at a branch again (on another tab, say) is not counted: it stays a row, "also on" its tab, so it can be found and unpinned.
 		const seen = new Set(rows.map((row) => row.id.split("@")[0]));
 		const repoBlocks = new Set<string>();
-		for (const { block, title, sheet, tab } of session.pinnedIndex.all.entries) {
+		const blockRow = (entry: (typeof session.pinnedIndex.all.entries)[number], icon: "repo" | "square-dashed", note?: string): NavDoc => {
+			const { block, title, sheet } = entry;
+			return { id: `block:${block.id}`, title, href: tabHref(base, sheet.id), icon, kind: "block", pinned: true, menu: true, ...(note ? { note: { label: note } } : {}), ref: { kind: "block", id: block.id, label: title, sheetId: sheet.id, blockType: block.type } };
+		};
+		for (const { head, also } of collapsePinned(session.pinnedIndex.all.entries)) {
+			const { block, tab } = head;
 			if (block.type === "repo") {
 				const row = repoRows.find((item) => item.id === block.repoId);
 				if (row && !repoBlocks.has(row.id)) {
 					repoBlocks.add(row.id);
 					if (!seen.has(row.id)) rows.push({ ...row, pinned: true });
 					seen.add(row.id);
-					continue;
-				}
-				rows.push({ id: `block:${block.id}`, title, href: tabHref(base, sheet.id), icon: "repo", kind: "block", pinned: true, menu: true, note: { label: tab }, ref: { kind: "block", id: block.id, label: title, sheetId: sheet.id, blockType: block.type } });
+				} else rows.push(blockRow(head, "repo", row ? block.branch : tab));
+				for (const other of also) rows.push(blockRow(other, "repo", `also on ${other.tab}`));
 				continue;
 			}
 			const id = `block:${block.id}`;
 			if (seen.has(id)) continue;
 			seen.add(id);
-			rows.push({ id, title, href: tabHref(base, sheet.id), icon: "square-dashed", kind: "block", pinned: true, menu: true, ref: { kind: "block", id: block.id, label: title, sheetId: sheet.id, blockType: block.type } });
+			rows.push(blockRow(head, "square-dashed"));
 		}
 		return rows;
 	});
@@ -271,7 +284,7 @@
 	});
 	const goalIds = $derived(new Set(goalRows.map((row) => row.id)));
 	/** Each goal's goal.md: listed under Goals as the goal itself, not again under Docs. */
-	const goalDocIds = $derived(new Set((session.goals?.items ?? []).flatMap((goal) => (goal.docId ? [goal.docId] : []))));
+	const goalDocs = $derived(goalDocIds(session.goals?.items));
 	const kinds = $derived.by<NavKindSection[]>(() => {
 		const { docs, prototypes, projects, canvases } = sections;
 		/** "+" starts the composer in the mode of the kind. */
@@ -285,7 +298,7 @@
 		return tree.sorted<NavKindSection>([
 			{ id: "pinned", label: "Pinned", items: pinnedRows, folded: fold("pinned") },
 			{ id: "goals", label: "Goals", items: goalRows, folded: fold("goals"), addLabel: "Set a goal", onadd: add ? start("goal") : undefined },
-			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: mark(docs.filter((doc) => !goalDocIds.has(doc.id)), "doc"), folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
+			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: mark(docs.filter((doc) => !goalDocs.has(doc.id)), "doc"), folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
 			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: mark(prototypes, "prototype"), folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
 			{ id: "projects", label: "Work", href: `${base}/projects`, current: place === "projects", items: mark(projects, "project"), folded: fold("projects"), addLabel: "New work", onadd: add ? start("work") : undefined, footer: picked.length ? selectionBar : undefined },
 			{ id: "repos", label: "Repositories", href: `${base}/repos`, current: place === "repos", items: pinnedRepos, folded: fold("repos") },
@@ -347,7 +360,8 @@
 
 	/** What a row's ⋯ menu and a drag do with it. */
 	const items = $derived(new NavItemActions(session, base, navigate));
-	registerNavDropTargets((kind, targetId, item) => items.attach({ kind: kind as "doc" | "project", id: targetId, label: item.label }, refFieldsOfItem(item) as WorkRef));
+	// The row is named by its own title in the toasts, not by the dragged item's label.
+	registerNavDropTargets((kind, targetId, item) => items.attach(items.targetRef(kind as AttachTarget, targetId), refFieldsOfItem(item) as WorkRef));
 
 	// ── On this tab: a canvas tab's blocks ──────────────────────────────
 	const tab = $derived(place === "sheet" && !screen ? session.openTab : null);
@@ -415,10 +429,10 @@
 	onitemdrag={(item, event) => (goalIds.has(item.id) ? event.preventDefault() : items.drag(item, event))}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
 	onattachdrop={canEdit ? (target, ref) => void items.attach(items.ref(target), ref) : undefined}
-	attachable={(target) => !!dropTargetOf(target.kind ?? "")}
+	attachable={(target) => !!dropTargetOf(target.kind ?? "doc")}
 	onholdopen={(target) => {
-		// Held over a row for a moment: its page opens and the drag goes on there (a doc takes it at the pointer).
-		if (dropTargetOf(target.kind ?? "") && target.href) void navigate(target.href);
+		// Held over a row for a moment: its page opens and the drag goes on there (a doc takes it at the pointer). A row without a kind is a doc, as the nav draws it.
+		if (dropTargetOf(target.kind ?? "doc") && target.href) void navigate(target.href);
 	}}
 	onnavigate={(href) => void navigate(href)}
 	{ontoggle}

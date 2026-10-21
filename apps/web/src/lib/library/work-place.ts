@@ -43,11 +43,11 @@ export async function askInLibrary(session: WorkspaceSession, library: LibrarySt
 	return ok;
 }
 
-/** The repositories a doc starts work on: the ones it has on, each at the branch or pull request the doc names. */
+/** The repositories a doc starts work on: the ones it references, each at the branch or pull request the doc names. */
 function docWorkRepos(session: WorkspaceSession, library: LibraryState, docId: string): WorkRef[] {
 	const mounted = sourcesOf(session.workspace!.id).repos;
 	const refs = docRepoRefs(library, docId);
-	const on = docRepos(library, docId, mounted.map((entry) => ({ id: entry.repo.id, fullName: entry.repo.fullName }))).filter((repo) => repo.on);
+	const on = docRepos(library, docId, mounted.map((entry) => ({ id: entry.repo.id, fullName: entry.repo.fullName })));
 	const plain = (repo: { repoId: string; name: string }): WorkRef => ({ kind: "repo", id: repo.repoId, repoId: repo.repoId, label: repo.name });
 	const out: WorkRef[] = [];
 	for (const repo of on) {

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, openDoc, openDock, openFilesPanel } from "./helpers.ts";
+import { findInFiles, journey, keepShot, openDoc, openDock, openFilesPage } from "./helpers.ts";
 
 /**
  * Chats belong to the doc they were started on: a question from a doc's composer makes a chat stored with that doc,
@@ -132,10 +132,13 @@ describe("chats per doc", () => {
 			const embed = alex.locator(`${DOC_READY} [data-doc-embed]`, { hasText: "editors-compared" }).first();
 			await embed.waitFor(T);
 			expect(await embed.innerText()).toContain("New");
-			// Filed in the board's folder of the Files panel, found by its name.
-			const panel = await openFilesPanel(alex);
-			await panel.locator("[data-files-filter]").fill("editors-compared");
-			await panel.locator("[data-file-row*='editors-compared']").first().waitFor(T);
+			// Filed in the folder its rules name (Research/editors-compared): "Find a file" on the Files page finds it by its name.
+			await openFilesPage(alex);
+			const hits = await findInFiles(alex, "editors-compared");
+			expect(await hits.allInnerTexts()).toContainEqual(expect.stringContaining("Research/editors-compared"));
+			// Back to the doc for the journeys after this one.
+			await alex.goBack();
+			await alex.waitForSelector(DOC_READY, T);
 		}),
 	);
 
@@ -200,7 +203,7 @@ describe("chats per doc", () => {
 			const row = alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']").first();
 			const title = ((await row.innerText()) || "").trim().split("\n")[0]!.slice(0, 22);
 			await row.locator("a").first().dragTo(reply.locator("[data-composer]"));
-			const chip = reply.locator("[data-composer-chip]:not([data-composer-chip='doc'])");
+			const chip = reply.locator("[data-composer-chip]:not([data-composer-chip^='room:'])");
 			await until("the dropped doc is a chip", () => chip.count(), (n) => n >= 1);
 			// Dropped again: still one.
 			await row.locator("a").first().dragTo(reply.locator("[data-composer]"));

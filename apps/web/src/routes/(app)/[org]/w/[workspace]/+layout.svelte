@@ -230,7 +230,7 @@
 		const refs = current.pinnedIndex.refsFor(current.sheetId);
 		untrack(() => {
 			const now = current.pinned;
-			if (now.length !== refs.length || now.some((entry, i) => entry.id !== refs[i]!.id || entry.label !== refs[i]!.label || entry.repoId !== refs[i]!.repoId)) current.pinned = refs;
+			if (now.length !== refs.length || now.some((entry, i) => entry.id !== refs[i]!.id || entry.label !== refs[i]!.label || entry.repoId !== refs[i]!.repoId || entry.ids.join() !== refs[i]!.ids.join())) current.pinned = refs;
 		});
 	});
 	let frameEl = $state<HTMLElement>();
@@ -301,7 +301,7 @@
 		const scope = session?.chatScope;
 		return { ...chosen, project: projectChatReads(chosen.project, scope ? session?.containerState?.byId(scope.containerId) : null) };
 	});
-	const chatPlace = $derived(chatPlaceLabel({ place, project: !!session?.chatScope, focus: session?.chatFocus, defaults: chatDefaults }));
+	const chatPlace = $derived(chatPlaceLabel({ place, project: !!session?.chatProject, focus: session?.chatFocus, defaults: chatDefaults }));
 	// Starting work: one draft for the workspace, so what is written stays while the person moves around it.
 	const ready = $derived(workspace?.status === "ready");
 	$effect(() => {

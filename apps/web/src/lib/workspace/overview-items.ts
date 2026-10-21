@@ -6,6 +6,7 @@
 import type { NavDoc, OverviewItem } from "@yard/shared/ui";
 import { libraryHref } from "#lib/library/screen.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import { goalDocIds } from "./goal-docs.ts";
 import { prototypeHref } from "./nav-items.svelte.ts";
 import { tabHref } from "./places.ts";
 import { relativeTime } from "./time.ts";
@@ -17,10 +18,12 @@ export interface OverviewRow {
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-/** Every doc of the workspace, archived ones last. */
+/** Every doc of the workspace, archived ones last; a goal's goal.md is on its goal's page instead. */
 export function docRows(session: WorkspaceSession, base: string): OverviewRow[] {
 	const rows: OverviewRow[] = [];
+	const goalDocs = goalDocIds(session.goals?.items);
 	for (const doc of session.sheets?.library.docs ?? []) {
+		if (goalDocs.has(doc.id)) continue;
 		const href = libraryHref(base, doc.sheetId, { doc: doc.id });
 		const screen = session.library && session.library.library.host.homeId() === doc.sheetId ? session.library : null;
 		const chats = screen?.chats.chatsOn(doc.id).length || undefined;

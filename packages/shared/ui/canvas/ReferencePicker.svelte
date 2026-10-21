@@ -48,9 +48,12 @@
 		onpick: (id: string) => void;
 		/** Escape in the search field. */
 		onclose?: () => void;
+		/** Where the list was opened from (a repository, before its files): a row above the search goes back to it, as Backspace in an empty field does. */
+		back?: string;
+		onback?: () => void;
 	}
 
-	let { items, query, activeId, loading = false, busyId = null, placeholder = "Search…", search = true, empty = "Nothing to reference yet.", onquery, onactive, onpick, onclose }: Props = $props();
+	let { items, query, activeId, loading = false, busyId = null, placeholder = "Search…", search = true, empty = "Nothing to reference yet.", onquery, onactive, onpick, onclose, back, onback }: Props = $props();
 	const uid = $props.id();
 
 	const optionId = (id: string) => `${uid}-o-${id}`;
@@ -61,6 +64,11 @@
 		if (event.key === "Escape") {
 			event.preventDefault();
 			onclose?.();
+			return;
+		}
+		if (event.key === "Backspace" && back && onback && !query) {
+			event.preventDefault();
+			onback();
 			return;
 		}
 		if (event.key === "Enter") {
@@ -75,6 +83,11 @@
 		onactive(items[next]!.id);
 	}
 
+	// A press on a row or on the way back leaves the caret in the search: what is typed next (a file's lines) goes there.
+	function keepFocus(event: MouseEvent) {
+		if (search) event.preventDefault();
+	}
+
 	function focusOnMount(node: HTMLInputElement) {
 		node.focus({ preventScroll: true });
 	}
@@ -82,6 +95,12 @@
 
 <!-- A small searchable list of things a document can point at. -->
 <div class="flex flex-col text-fg" data-reference-picker>
+	{#if back && onback}
+		<button type="button" class="flex items-center gap-1 border-none bg-transparent px-2 pb-1 pt-2 text-left text-small text-fg-muted hover:text-fg" data-reference-back onmousedown={keepFocus} onclick={() => onback()}>
+			<Icon name="chevron-left" size={14} class="flex-none" />
+			<span class="min-w-0 truncate">{back}</span>
+		</button>
+	{/if}
 	{#if search}
 		<label data-field="inset" class="flex items-center gap-2 border-b border-line px-3 py-2">
 			<Icon name="search" size={16} class="flex-none text-fg-muted" />
@@ -124,6 +143,7 @@
 					aria-disabled={busyId !== null}
 					data-reference-option={item.title}
 					class={cx("flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 text-body", active ? "bg-surface-hover" : "bg-transparent", busyId !== null && busyId !== item.id && "opacity-50")}
+					onmousedown={keepFocus}
 					onpointermove={() => {
 						if (!active) onactive(item.id);
 					}}

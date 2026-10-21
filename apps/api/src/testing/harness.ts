@@ -41,7 +41,8 @@ export function cookieFrom(res: Response): string {
 
 /**
  * A fully migrated app on its own database: in-memory PGlite, or a fresh database on the Postgres server
- * `TEST_DATABASE_URL` names (`./database.ts`). Each call is isolated. Billing is off unless a test turns it on
+ * `TEST_DATABASE_URL` names (`./database.ts`), reached through postgres-js as in production. PGlite accepts some
+ * parameters postgres-js refuses (a JS Date inside a raw sql template), so run there before trusting a query. Each call is isolated. Billing is off unless a test turns it on
  * (`BILLING: "1"`), so tests about other things are not limited by plans; pass `BILLING: ""` for the default.
  */
 export async function createTestApp(overrides: Record<string, string> = {}): Promise<TestApp> {

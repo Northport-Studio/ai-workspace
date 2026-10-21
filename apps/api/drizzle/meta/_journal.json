@@ -645,6 +645,13 @@
       "when": 1792507750869,
       "tag": "0091_remove_boards",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1792533569808,
+      "tag": "0092_cute_gauntlet",
+      "breakpoints": true
     }
   ]
 }

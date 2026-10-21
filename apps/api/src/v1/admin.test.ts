@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { agentUsage, auditEvent, feedback, runner, user, workspace } from "../db/schema/index.ts";
+import { adminClaim, agentUsage, auditEvent, feedback, runner, user, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -59,6 +59,19 @@ describe("claiming the first admin", () => {
 		const results = await Promise.all([alex.post("/v1/admin/claim", { code: a }), sam.post("/v1/admin/claim", { code: s })]);
 		expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
 		expect((await t.deps.db.select().from(user).where(eq(user.isAdmin, true))).length).toBe(1);
+		// Only the winner's code is used up, and only the winner is in the audit log.
+		expect((await t.deps.db.select().from(adminClaim)).length).toBe(1);
+		expect((await t.deps.db.select().from(auditEvent).where(eq(auditEvent.action, "admin.claimed"))).length).toBe(1);
+	});
+
+	test("two people racing for the button: exactly one becomes admin", async () => {
+		t = await createTestApp({ IGNORE_INITIAL_ADMIN: "force" });
+		const alex = await t.signUp("alex@northport.dev");
+		const sam = await t.signUp("sam@northport.dev");
+		const results = await Promise.all([alex.post("/v1/admin/claim", {}), sam.post("/v1/admin/claim", {})]);
+		expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+		expect((await t.deps.db.select().from(user).where(eq(user.isAdmin, true))).length).toBe(1);
+		expect((await t.deps.db.select().from(auditEvent).where(eq(auditEvent.action, "admin.claimed"))).length).toBe(1);
 	});
 
 	test("IGNORE_INITIAL_ADMIN skips the code only on a local instance", async () => {

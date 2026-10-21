@@ -5,7 +5,7 @@ description: Start from one sentence, choose how much the agent decides on its o
 section: How-to
 group: Run a project
 order: 12
-updated: 2026-10-20
+updated: 2026-10-21
 covers:
   - packages/shared/src/contract/goal.ts
   - apps/api/src/v1/goals.ts
@@ -22,6 +22,7 @@ covers:
   - apps/web/src/lib/goals/**
   - apps/web/src/lib/state/goals.svelte.ts
   - apps/web/src/routes/(app)/*/w/*/g/**
+  - apps/web/src/lib/workspace/goal-docs.ts
   - docker/box/yard.ts
 ---
 
@@ -54,8 +55,9 @@ Two settings come with the sentence:
 **Set the goal** opens the goal's page. The goal is listed under **Goals** in
 the sidebar, with what it waits for: *Needs you*, *Working*, *Paused* or
 *Goal met*. It also gets a **goal block** on the workspace's **Main** canvas,
-so the canvas shows the goal itself and not only its doc (goal.md, under
-**Docs**).
+so the canvas shows the goal itself and not only its doc, goal.md. goal.md is
+on the goal's page (the **Decisions** tab) and not listed under **Docs**: not
+in the sidebar, on the Docs page or among the docs you pick as context.
 
 ## Iterations: how a goal keeps going
 
@@ -105,8 +107,8 @@ moves it on now, and its tabs:
 - **Overview**: the goal, whether it is met (its criteria and the last
   check), what waits for you, its last iterations, what the agent decided on
   its own (each with **Change**), and its stages.
-- **Decisions**: goal.md, the goal's decision document. It is an ordinary doc
-  of the workspace: headings, text and **Decisions** blocks, edited like any
+- **Decisions**: goal.md, the goal's decision document. It is a doc of the
+  workspace kept with its goal, so doc lists leave it out: headings, text and **Decisions** blocks, edited like any
   other doc. A readiness bar on top says how much is decided. **Decide all
   for me** has the agent decide every open row itself.
 - **Design**: what the agent researched, the rules it designs by (against

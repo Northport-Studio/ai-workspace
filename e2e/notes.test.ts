@@ -512,7 +512,7 @@ describe("a note is a list of blocks", () => {
 			await alex.keyboard.type("/");
 			const slash = alex.locator("[data-slash-menu]");
 			await slash.waitFor({ timeout: 5000 });
-			expect((await slash.getByRole("option").allInnerTexts()).map((text) => text.split("\n").pop()!.trim())).toEqual(["Text", "Heading 1", "Heading 2", "Heading 3", "Bulleted list", "Numbered list", "To-do", "Quote", "Code", "Table", "Divider", "Image or file"]);
+			expect((await slash.getByRole("option").allInnerTexts()).map((text) => text.split("\n").pop()!.trim())).toEqual(["Text", "Heading 1", "Heading 2", "Heading 3", "Bulleted list", "Numbered list", "To-do", "Quote", "Code", "Table", "Divider", "Schema", "Image or file"]);
 			await alex.keyboard.type("num");
 			await until("only the numbered list is left", () => slash.getByRole("option").count(), (n) => n === 1);
 			await alex.keyboard.press("Enter");

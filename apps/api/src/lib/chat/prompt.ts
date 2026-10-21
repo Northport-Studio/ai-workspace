@@ -118,6 +118,8 @@ export interface PromptInput {
 	testRuns?: TestRun[];
 	/** A project turn: the blocks and repositories linked from its chat since the last message, named as newly added. */
 	added?: { blocks: { id: string; title: string }[]; repos: string[] };
+	/** Things attached from outside the chat's place, as links: named as references, never as part of the place. */
+	links?: PromptLink[];
 }
 
 /** The page kinds a message can be written on (`ChatPlace.page`). */
@@ -209,6 +211,8 @@ export interface PromptEnvironment {
 	docker?: boolean;
 	/** The runner could give the workspace Docker (it has Sysbox), but the setting is off. */
 	dockerOnRunner?: boolean;
+	/** Without Sysbox on this runner: the names of other runners the workspace could move to that have it. */
+	dockerElsewhere?: string[];
 }
 
 const STANDARD_BOX: PromptEnvironment = { runnerKind: "official", driver: "docker", gpu: false, gpuOnRunner: false, canManageWorkspace: false };
@@ -239,7 +243,12 @@ function dockerLine(env: PromptEnvironment): string {
 	const who = env.canManageWorkspace ? "" : " A workspace owner can turn it on.";
 	return env.dockerOnRunner
 		? ` There is no Docker in this box. The runner supports it: it can be turned on in the workspace's Runner settings ("Docker inside containers"), which restarts the boxes; offer a "configure" card for "workspace-runner" instead of trying to install or start Docker.${who}`
-		: ' There is no Docker in this box, and this runner cannot provide it (it needs the Sysbox runtime). Do not try to install or start Docker; for a database use `yard pg`. If Docker is needed, offer a "configure" card for "workspace-runner" (another runner may have it).';
+		: ` There is no Docker in this box, and this runner cannot provide it: its Docker has no Sysbox runtime, so the Runner settings have no Docker switch for it. Do not try to install or start Docker; for a database use \`yard pg\`. If Docker is needed, offer a "configure" card for "workspace-runner" whose text says exactly that: Docker inside containers needs Sysbox installed on the runner's machine (then the runner restarted), ${moveTo(env.dockerElsewhere)} Never say there is a setting to turn on.`;
+}
+
+/** Where the workspace could move for Docker: the runners that have Sysbox, or that none of them does. */
+function moveTo(runners: string[] | undefined): string {
+	return runners?.length ? `or the workspace moved to a runner that has it (${runners.join(", ")}).` : "since none of the runners this workspace can move to has it.";
 }
 
 /** Step 3 of the environment list: report the gap yourself (`yard feedback`) when the organization allows it, else offer a card. */
@@ -822,6 +831,24 @@ function contextSection(context: BuiltContext, attachments: string[], whole: str
 	return parts.join("\n\n");
 }
 
+/** Something attached to a message from outside the chat's place (`ChatContextLink`), as the prompt names it. */
+export interface PromptLink {
+	/** "project", "goal", "repository", "doc", "canvas", "block", … */
+	kind: string;
+	title: string;
+	/** Its state ("working", "build, running") or where it was found ("from Docs"). */
+	detail?: string;
+	/** How the agent finds it: "project `fix-invite-emails`", the id. */
+	address: string;
+}
+
+/** What was attached from elsewhere in the workspace: references to look up when the message needs them, not the place's own. */
+export function linksSection(links: PromptInput["links"]): string {
+	if (!links?.length) return "";
+	const lines = links.map((l) => `- ${l.kind} “${l.title}”${l.detail ? ` (${l.detail})` : ""}: ${l.address}`);
+	return `<linked>\nAttached to this message as links from elsewhere in the workspace. They are not part of this chat's place and stay where they are: read one when the message needs it, and do not change it unless the message asks.\n${lines.join("\n")}\n</linked>`;
+}
+
 /** What was linked to the project from its chat since the last message, so the agent acts on it rather than overlook it in the list. */
 export function addedSection(added: PromptInput["added"]): string {
 	const items = [...(added?.blocks ?? []).map((b) => `block “${b.title}” (\`${b.id}\`)`), ...(added?.repos ?? []).map((r) => `repository ${r}`)];
@@ -1339,7 +1366,7 @@ export function buildPrompt(input: PromptInput): string {
 	const noContext = pinnedProject
 		? "Nothing was selected and no pinned block is linked to this project, so only the spec is given as context. Open canvas/ or run `yard-canvas list` when the message is about something linked to it."
 		: !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
-	const context = [contextSection(input.context, input.attachments, whole, noContext), input.container ? addedSection(input.added) : ""].filter(Boolean).join("\n\n");
+	const context = [contextSection(input.context, input.attachments, whole, noContext), input.container ? addedSection(input.added) : "", linksSection(input.links)].filter(Boolean).join("\n\n");
 	const history = [madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.

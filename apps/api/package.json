@@ -8,7 +8,7 @@
     "start": "bun src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "test:postgres": "bun test src/v1/goals.test.ts src/lib/goals/ src/v1/stats.test.ts src/v1/insight-tables.test.ts src/v1/monitors-*.test.ts src/v1/monitor-proposals.test.ts src/lib/monitors/",
+    "test:postgres": "bun test src/v1/goals.test.ts src/v1/admin.test.ts src/lib/goals/ src/lib/retention.test.ts src/v1/stats.test.ts src/v1/insight-tables.test.ts src/v1/monitors-*.test.ts src/v1/monitor-proposals.test.ts src/lib/monitors/",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun src/db/migrate-cli.ts"
   },

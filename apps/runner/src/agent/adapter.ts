@@ -137,13 +137,19 @@ export interface ParseState {
 	backgroundShells: Map<string, BackgroundProcess>;
 	/** The main agent has finished its reply and has not started another: only background work goes on. */
 	mainIdle: boolean;
+	/**
+	 * Transcripts (Claude): the main agent's last line ended its answer (`stop_reason: "end_turn"`), so the turn's end
+	 * was told already. The CLI's own `turn_duration` then adds nothing; it may come much later, or not at all while
+	 * background work it started still runs.
+	 */
+	answered: boolean;
 	/** Transcripts: the messages whose usage was counted (one message is written as one line per content block). */
 	usageSeen: Set<string>;
 	/** Transcripts (Codex): the turn's usage as last recorded, told when the turn completes. */
 	turnUsage: Extract<AgentEvent, { type: "usage" }> | null;
 }
 
-export const newParseState = (): ParseState => ({ tools: new Map(), streamed: false, sawResult: false, atResult: false, subagents: new Map(), taskToTool: new Map(), parentOf: new Map(), backgroundRunning: 0, inputsPending: 0, backgroundShells: new Map(), mainIdle: false, usageSeen: new Set(), turnUsage: null });
+export const newParseState = (): ParseState => ({ tools: new Map(), streamed: false, sawResult: false, atResult: false, subagents: new Map(), taskToTool: new Map(), parentOf: new Map(), backgroundRunning: 0, inputsPending: 0, backgroundShells: new Map(), mainIdle: false, answered: false, usageSeen: new Set(), turnUsage: null });
 
 export function safeJson(line: string): Record<string, unknown> | null {
 	const trimmed = line.trim();

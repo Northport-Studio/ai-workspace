@@ -1110,6 +1110,20 @@
 		if (instance?.isEditable) instance.chain().insertContent("/").scrollIntoView().run();
 	}
 
+	/** "Add repo" in a doc's header: the repository picker, on a new line at the end, where the mention goes. */
+	export function pickRepoAtEnd(): void {
+		writeBelow();
+		const instance = editor;
+		if (!instance?.isEditable) return;
+		// After the editor has taken focus for the new line (it does so a frame later), so the picker's search keeps it.
+		requestAnimationFrame(() => {
+			if (instance.isDestroyed) return;
+			const { from } = instance.state.selection;
+			const caret = instance.view.coordsAtPos(from);
+			openPicker("repo", { kind: "range", from, to: from, inline: true }, { left: caret.left, top: caret.bottom });
+		});
+	}
+
 	// ── Blocks: the handle, its menu, drag and drop ─────────────────────────
 
 	interface Held {
@@ -1755,7 +1769,8 @@
 		/** In a line of text, in place of what is between `from` and `to` (as the "@" list does). */
 		| { kind: "range"; from: number; to: number; inline: true };
 
-	let refPicker = $state.raw<{ scope: ReferenceScope; into: PickerPlace; left: number; top: number } | null>(null);
+	/** The open picker; `trail` holds the scopes it went through to get to `scope` (a repository, before its files). */
+	let refPicker = $state.raw<{ scope: ReferenceScope; trail: ReferenceScope[]; into: PickerPlace; left: number; top: number } | null>(null);
 	let refQuery = $state("");
 	let refActive = $state<string | null>(null);
 	let refBusy = $state<string | null>(null);
@@ -1764,6 +1779,8 @@
 	const refOptions = $derived.by((): ReferenceOption[] => {
 		const open = refPicker;
 		if (!open || !references) return [];
+		const searched = references.search?.(open.scope, refQuery);
+		if (searched) return searched;
 		const query = refQuery.trim().toLowerCase();
 		const all = references.options(open.scope);
 		return query ? all.filter((option) => `${option.title} ${option.meta ?? ""}`.toLowerCase().includes(query)) : all;
@@ -1775,7 +1792,25 @@
 		refQuery = "";
 		refActive = null;
 		refBusy = null;
-		refPicker = { scope, into, ...where };
+		refPicker = { scope, trail: [], into, ...where };
+	}
+
+	/** An option that leads on (a repository) was picked: the picker lists what is in it. */
+	function pickerInto(scope: ReferenceScope): void {
+		const open = refPicker;
+		if (!open) return;
+		refQuery = "";
+		refActive = null;
+		refPicker = { ...open, scope, trail: [...open.trail, open.scope] };
+	}
+
+	/** Back to the scope the picker came from. */
+	function pickerBack(): void {
+		const open = refPicker;
+		if (!open?.trail.length) return;
+		refQuery = "";
+		refActive = null;
+		refPicker = { ...open, scope: open.trail.at(-1)!, trail: open.trail.slice(0, -1) };
 	}
 
 	/** Closes the picker; with `refocus` the caret goes back into the text. */
@@ -1792,6 +1827,10 @@
 		const instance = editor;
 		const option = refOptions.find((candidate) => candidate.id === id);
 		if (!open || !host || !instance || !option || refBusy) return;
+		if (option.next) {
+			pickerInto(option.next);
+			return;
+		}
 		refBusy = id;
 		let ref: Reference;
 		try {
@@ -2114,10 +2153,12 @@
 
 {#if refPicker && references}
 	{@const scope = refPicker.scope}
+	{@const said = references.prompt?.(scope) ?? (scope === "repo" ? { label: "Mention a repository", placeholder: "Search repositories…", empty: "No repository is attached to this task." } : { label: "Reference a block", placeholder: "Search blocks…", empty: "There is nothing on the canvas to reference yet." })}
+	{@const back = refPicker.trail.at(-1)}
 	<!-- Where the picker hangs: the caret, or the block handle. -->
 	<span bind:this={refAnchor} use:portal class="pointer-events-none fixed h-px w-px" style="left:{refPicker.left}px;top:{refPicker.top}px" aria-hidden="true"></span>
 	{#if refAnchor}
-		<Popover anchor={refAnchor} placement="bottom-start" width={300} padding={0} gap={6} label={scope === "repo" ? "Mention a repository" : "Reference a block"} onclose={() => closePicker()}>
+		<Popover anchor={refAnchor} placement="bottom-start" width={300} padding={0} gap={6} label={said.label} onclose={() => closePicker()}>
 			<div data-nodrag="1" data-reference-menu={scope}>
 				<ReferencePicker
 					items={refOptions}
@@ -2125,8 +2166,10 @@
 					activeId={refShown}
 					loading={references.loading}
 					busyId={refBusy}
-					placeholder={scope === "repo" ? "Search repositories…" : "Search blocks…"}
-					empty={scope === "repo" ? "No repository is attached to this task." : "There is nothing on the canvas to reference yet."}
+					placeholder={said.placeholder}
+					empty={said.empty}
+					back={back ? (references.prompt?.(back)?.label ?? "Back") : undefined}
+					onback={pickerBack}
 					onquery={(value) => (refQuery = value)}
 					onactive={(id) => (refActive = id)}
 					onpick={(id) => void pickReference(id)}

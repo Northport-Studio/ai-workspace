@@ -5,7 +5,7 @@ description: The two steps a new account is shown once, and where to change how 
 section: How-to
 group: Connect and configure
 order: 25
-updated: 2026-10-19
+updated: 2026-10-20
 covers:
   - apps/web/src/routes/(app)/onboarding/**
   - apps/web/src/lib/onboarding/**
@@ -90,9 +90,8 @@ In a project:
   project's spec. Pinned blocks you left out on the project's page stay
   left out.
 
-The line above the chat's composer says which one applies: for example
-"Context: the whole workspace, until you select blocks" on a doc or a canvas, or
-"Context: pinned and the spec, and what you select" in a project. See
+The line under the workspace chat's composer says which one applies: for
+example "Reads the whole workspace, until you select blocks" on a canvas. See
 [chat](chat.md#context).
 
 The setting is not used where the context is fixed by the page: a

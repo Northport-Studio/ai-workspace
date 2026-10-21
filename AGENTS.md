@@ -137,7 +137,9 @@ the visual contract: `docs/design/`.
   tests for components or getters. Never skip or weaken a test to land a
   change.
 - API tests use `createTestApp()` (`apps/api/src/testing/harness.ts`):
-  in-memory Postgres via PGlite, no network.
+  in-memory Postgres via PGlite, no network. `TEST_DATABASE_URL=postgres://…`
+  runs them on a real server through postgres-js instead
+  (`docs/development.md` → Tests).
 - **Every new route goes into `apps/api/src/v1/authz.test.ts`** with its
   policy and a valid sample request. The test fails for a route that is not
   listed, and calls each one as an anonymous visitor, a member of another
