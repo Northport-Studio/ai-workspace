@@ -1,6 +1,7 @@
 /**
- * Which items of a workspace have a chat that waits for an answer: a doc, a prototype, a canvas, an investigation.
- * The sidebar marks their rows "Needs input". It reads every chat of the workspace once (block chats included, which
+ * Which items of a workspace have a chat that waits for an answer, or one whose agent is at work: a doc, a prototype,
+ * a canvas, an investigation. The sidebar marks their rows "Needs input", or with its spinner while they work, on every
+ * page (the docs on screen also say it from their own page). It reads every chat of the workspace once (block chats included, which
  * the chat tabs leave out) and follows `chat.status` on the workspace channel after that.
  */
 import type { components } from "@yard/shared/client";
@@ -31,6 +32,8 @@ export function attentionKey(chat: Pick<Summary, "scope" | "scopeId" | "docId" |
 export class ChatAttention {
 	/** Chats that wait for an answer, by chat id, with the item each is about. */
 	#waiting = $state.raw<ReadonlyMap<string, string>>(new Map());
+	/** Chats whose turn runs, by chat id, with the item each is about. */
+	#running = $state.raw<ReadonlyMap<string, string>>(new Map());
 	#known = new Map<string, Summary>();
 	#off: (() => void) | null = null;
 	#loading = false;
@@ -41,6 +44,12 @@ export class ChatAttention {
 	/** The chat of this item waits for an answer. */
 	needsInput(kind: AttentionKind, id: string): boolean {
 		for (const key of this.#waiting.values()) if (key === `${kind}:${id}`) return true;
+		return false;
+	}
+
+	/** The chat of this item runs a turn: its agent is at work. */
+	working(kind: AttentionKind, id: string): boolean {
+		for (const key of this.#running.values()) if (key === `${kind}:${id}`) return true;
 		return false;
 	}
 
@@ -60,13 +69,13 @@ export class ChatAttention {
 			(event) => {
 				if (!event.name.startsWith("chat.")) return;
 				const p = event.payload as { chatId?: string; status?: Summary["status"] };
-				if (event.name === "chat.closed" && p.chatId) return this.#set(p.chatId, null);
+				if (event.name === "chat.closed" && p.chatId) return this.#set(p.chatId, null, null);
 				if (event.name === "chat.created") return void this.#load();
 				if (event.name !== "chat.status" || !p.chatId || !p.status) return;
 				const known = this.#known.get(p.chatId);
 				if (!known) return void this.#load();
 				this.#known.set(p.chatId, { ...known, status: p.status });
-				this.#set(p.chatId, p.status === "awaiting_input" ? attentionKey(known) : null);
+				this.#set(p.chatId, p.status, attentionKey(known));
 			},
 			{ onReady: () => void this.#load() },
 		);
@@ -80,12 +89,15 @@ export class ChatAttention {
 			const { chats } = await unwrap(api.GET("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query: {} } }));
 			if (this.#disposed) return;
 			this.#known = new Map(chats.map((chat) => [chat.id, chat]));
-			const next = new Map<string, string>();
+			const waiting = new Map<string, string>();
+			const running = new Map<string, string>();
 			for (const chat of chats) {
-				const key = chat.status === "awaiting_input" ? attentionKey(chat) : null;
-				if (key) next.set(chat.id, key);
+				const key = attentionKey(chat);
+				if (key && chat.status === "awaiting_input") waiting.set(chat.id, key);
+				if (key && chat.status === "running") running.set(chat.id, key);
 			}
-			this.#waiting = next;
+			this.#waiting = waiting;
+			this.#running = running;
 		} catch {
 			// The rows just carry no mark until the next event.
 		} finally {
@@ -93,11 +105,9 @@ export class ChatAttention {
 		}
 	}
 
-	#set(chatId: string, key: string | null): void {
-		const next = new Map(this.#waiting);
-		if (key) next.set(chatId, key);
-		else if (!next.delete(chatId)) return;
-		this.#waiting = next;
+	#set(chatId: string, status: Summary["status"] | null, key: string | null): void {
+		this.#waiting = put(this.#waiting, chatId, status === "awaiting_input" ? key : null);
+		this.#running = put(this.#running, chatId, status === "running" ? key : null);
 	}
 
 	dispose(): void {
@@ -105,4 +115,13 @@ export class ChatAttention {
 		this.#off?.();
 		this.#off = null;
 	}
+}
+
+/** `map` with the chat set to `key` (null: left out); the same map when nothing changes, so nothing redraws. */
+function put(map: ReadonlyMap<string, string>, chatId: string, key: string | null): ReadonlyMap<string, string> {
+	if ((map.get(chatId) ?? null) === key) return map;
+	const next = new Map(map);
+	if (key) next.set(chatId, key);
+	else next.delete(chatId);
+	return next;
 }
