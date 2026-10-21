@@ -1,4 +1,4 @@
-import { RequestError } from "@yard/shared";
+import { newId, RequestError } from "@yard/shared";
 import { addBlock, addDoc, DEFAULT_WIDTH, deleteBlocks, deleteDoc, docIds, docSlugs, getDoc, heightOf, pageFragment, placeNew, readBlocks, readDocs, readSettings, type Block } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, keepLimits, type LimitRow } from "@yard/shared/doc";
 import type { CreateGoalBody, Goal, GoalChange, GoalIteration, GoalPlan, GoalStage, GoalWaiting, GoalWaitingFor, UpdateGoalBody } from "@yard/shared/contract";
@@ -410,6 +410,11 @@ export class Goals {
 	 * Decisions block), its block on the workspace's Main canvas (unless `placeBlock` is false: the composer places it on
 	 * the canvas it was opened from), its chat (a block chat whose block is the goal), and the sentence as the chat's first message,
 	 * with the context the composer gave. The caller has checked edit rights and that `runnerId` is live.
+	 *
+	 * A failure partway leaves no half-made goal. When goal.md, the block or the chat cannot be made, what was made is
+	 * taken out again (`undoCreate`) and the error says which step failed, so the person can try again. The goal stands
+	 * without its first iteration (the driver opens one). Once the first message is sent the agent works on the goal, so
+	 * it is kept: a failed send marks it `error`, and a failed read-back answers what can still be read (`readBack`).
 	 */
 	async create(ws: WorkspaceRow, runnerId: string, creator: UserRef, body: z.infer<typeof CreateGoalBody>): Promise<Goal> {
 		const { db, rooms, agents } = this.deps;
@@ -428,25 +433,27 @@ export class Goals {
 			.values({ workspaceId: ws.id, slug, title, statement, autonomy: body.autonomy, alwaysAsk: body.alwaysAsk, phase: "decisions", state: "running", repos: [...new Map((body.repos ?? []).map((r) => [r.repoId, { repoId: r.repoId, branch: r.branch ?? null }])).values()], createdBy: creator.id })
 			.returning();
 		// Everything after the row is undone when a step fails, so a failed goal leaves no goal.md, block or chat behind.
+		// The ids are picked here, so the undo finds goal.md and the block even when an edit landed and then threw.
+		const docId = newId("doc");
+		const blockId = body.placeBlock !== false ? newId("blk") : null;
 		let step = "goal.md";
 		let doc: { id: string; file: string } | null = null;
-		let blockId: string | null = null;
 		let chatRow: ChatRow | null = null;
 		let row: GoalRow | undefined;
 		try {
 			// Made apart from goal.md: a Yjs edit is not undone when its callback throws, so a failed block leaves no goal.md behind.
 			doc = await rooms.edit(homeDocId, runnerId, (ydoc) => {
-				const meta = addDoc(ydoc, { title: `${title}: goal`, by: creator.name, byId: creator.id });
+				const meta = addDoc(ydoc, { id: docId, title: `${title}: goal`, by: creator.name, byId: creator.id });
 				applyMarkdownToFragment(pageFragment(ydoc, meta.id), goalPage(statement), "api");
 				return { id: meta.id, file: `docs/${docSlugs(readDocs(ydoc)).get(meta.id)}.md` };
 			});
 			// The Main canvas shows the goal as itself (status, stages, Open the goal), not only as its doc.
-			if (body.placeBlock !== false) {
+			if (blockId) {
 				step = "block";
-				blockId = await rooms.edit(homeDocId, runnerId, (ydoc) => {
+				await rooms.edit(homeDocId, runnerId, (ydoc) => {
 					const w = DEFAULT_WIDTH.goal;
 					const spot = placeNew(readBlocks(ydoc), w, heightOf({ type: "goal", x: 0, y: 0, w } as Block), readSettings(ydoc).layout);
-					return addBlock(ydoc, { type: "goal", x: spot.x, y: spot.y, w, goalId: made!.id, title: title.slice(0, 200), by: creator.name.trim().split(/\s+/)[0] || "You", byId: creator.id }, "api").id;
+					addBlock(ydoc, { id: blockId, type: "goal", x: spot.x, y: spot.y, w, goalId: made!.id, title: title.slice(0, 200), by: creator.name.trim().split(/\s+/)[0] || "You", byId: creator.id }, "api");
 				});
 			}
 			step = "chat";
@@ -454,7 +461,7 @@ export class Goals {
 			[row] = await db.update(goal).set({ chatId: chatRow.id, docId: doc.id }).where(eq(goal.id, made!.id)).returning();
 		} catch (err) {
 			console.error(JSON.stringify({ tag: "goal_create_failed", workspaceId: ws.id, goalId: made!.id, step, error: String(err), stack: (err as Error).stack }));
-			await this.undoCreate(made!.id, runnerId, homeDocId, doc?.id ?? null, blockId, chatRow?.id ?? null);
+			await this.undoCreate(ws.id, made!.id, runnerId, homeDocId, docId, blockId);
 			if (err instanceof RequestError) throw err;
 			throw new RequestError(500, "goal_not_created", `The goal could not be set (${step === "goal.md" ? "goal.md could not be written" : step === "block" ? "its block could not be placed on the canvas" : "its chat could not be made"}). Nothing was kept; try again.`);
 		}
@@ -478,22 +485,43 @@ export class Goals {
 			await db.update(goal).set({ state: "error" }).where(eq(goal.id, row!.id));
 			console.error(JSON.stringify({ tag: "goal_first_message_failed", goalId: row!.id, error: String(err) }));
 		}
-		return this.get(row!.id);
+		return this.readBack(row!);
 	}
 
-	/** Takes back what a goal that could not be set had made: its row, goal.md, its block on the Main canvas and its chat. Each part on its own, logged when it fails. */
-	private async undoCreate(goalId: string, runnerId: string, homeDocId: string, docId: string | null, blockId: string | null, chatId: string | null): Promise<void> {
+	/**
+	 * The goal just set, once its first message went out: the agent works on it, so it is kept whatever happens here.
+	 * When the full read fails, the goal as the list shows it; when that fails too, an error that says the goal is there.
+	 */
+	private async readBack(row: GoalRow): Promise<Goal> {
+		try {
+			return await this.get(row.id);
+		} catch (err) {
+			console.error(JSON.stringify({ tag: "goal_read_back_failed", goalId: row.id, error: String(err) }));
+		}
+		try {
+			return await this.describe(await this.row(row.id).catch(() => row), false);
+		} catch (err) {
+			console.error(JSON.stringify({ tag: "goal_read_back_failed", goalId: row.id, error: String(err) }));
+			throw new RequestError(500, "goal_not_read", "The goal was set and is listed under Goals, but it could not be opened here. Open it from Goals.", { goalId: row.id });
+		}
+	}
+
+	/**
+	 * Takes back what a goal that could not be set had made: its row, goal.md, its block on the Main canvas and its chat
+	 * (found by the goal, so a chat `ensureBlock` made before it threw goes too). Each part on its own, logged when it fails.
+	 */
+	private async undoCreate(workspaceId: string, goalId: string, runnerId: string, homeDocId: string, docId: string, blockId: string | null): Promise<void> {
 		const { db, rooms } = this.deps;
 		const log = (part: string) => (err: unknown) => console.error(JSON.stringify({ tag: "goal_create_undo_failed", goalId, part, error: String(err) }));
-		if (docId || blockId)
-			await rooms
-				.edit(homeDocId, runnerId, (ydoc) => {
-					if (blockId) deleteBlocks(ydoc, [blockId], "api");
-					if (docId) deleteDoc(ydoc, docId, "api");
-				})
-				.catch(log("home"));
-		if (chatId) await db.delete(chat).where(eq(chat.id, chatId)).catch(log("chat"));
+		await rooms
+			.edit(homeDocId, runnerId, (ydoc) => {
+				if (blockId) deleteBlocks(ydoc, [blockId], "api");
+				deleteDoc(ydoc, docId, "api");
+			})
+			.catch(log("home"));
+		await db.delete(chat).where(and(eq(chat.workspaceId, workspaceId), eq(chat.blockId, goalId))).catch(log("chat"));
 		await db.delete(goal).where(eq(goal.id, goalId)).catch(log("row"));
+		this.changed(workspaceId, goalId);
 	}
 
 	async update(row: GoalRow, body: z.infer<typeof UpdateGoalBody>): Promise<Goal> {
