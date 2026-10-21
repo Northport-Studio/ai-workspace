@@ -375,6 +375,18 @@ if (args[0] === "run") {
 	process.exit(timedOut ? 124 : signalCode ? 128 + ({ SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 }[signalCode] ?? 0) : (code ?? 1));
 }
 /**
+ * The environment for a server `yard pg` / `yard redis` start: this one without the turn's `YARD_TURN` / `YARD_BOX`
+ * tags. The server belongs to the box, not to the turn that started it: carrying the tags, it would read as that
+ * turn's background work (the chat stays "working" for as long as the database runs, `apps/runner/src/agent/background.ts`)
+ * and the next turn would stop it as a leftover.
+ */
+const serverEnv = () => {
+	const env = { ...process.env };
+	delete env.YARD_TURN;
+	delete env.YARD_BOX;
+	return env;
+};
+/**
  * `yard pg`: a Postgres server for this box alone, run as the box's user (`initdb`, `pg_ctl`), with its data under
  * `~/.cache/yard/pg/<box>`. It listens on 127.0.0.1 only, on a free port, with no Unix socket, and ends with the box.
  * Needs no runner: everything happens here.
@@ -396,7 +408,7 @@ if (args[0] === "pg") {
 		return join(root, versions[0], "bin");
 	})();
 	const run = (tool: string, argv: string[]) => {
-		const r = Bun.spawnSync([join(bin, tool), ...argv], { stdout: "pipe", stderr: "pipe" });
+		const r = Bun.spawnSync([join(bin, tool), ...argv], { stdout: "pipe", stderr: "pipe", env: serverEnv() });
 		return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
 	};
 	const port = () => (existsSync(portFile) ? Number(readFileSync(portFile, "utf8").trim()) : null);
@@ -491,7 +503,7 @@ if (args[0] === "redis") {
 	const url = () => `redis://127.0.0.1:${port()}/0`;
 	const run = (argv: string[]) => {
 		try {
-			const r = Bun.spawnSync(argv, { stdout: "pipe", stderr: "pipe" });
+			const r = Bun.spawnSync(argv, { stdout: "pipe", stderr: "pipe", env: serverEnv() });
 			return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
 		} catch (err) {
 			return { ok: false, out: String(err instanceof Error ? err.message : err) };

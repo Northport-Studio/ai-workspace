@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-10-19
+updated: 2026-10-21
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -316,8 +316,8 @@ everything it can do needs edit access to the workspace anyway.
 | `yard incident list\|show <inc_…>` | Incidents of the workspace's [status pages](../features/status-pages.md), or one with its updates and postmortem. |
 | `yard incident update <inc_…> <status> "<text>"` | Post an update (`investigating`, `identified`, `monitoring`, `resolved`); a published incident's subscribers are emailed. Needs edit access. |
 | `yard incident postmortem <inc_…> [--brief]` | Draft a postmortem (or a brief) from the incident's evidence with your own agent account. Claims that cite no evidence are dropped; a person reviews and applies the draft in the app, and it is never published by this. Needs edit access. |
-| `yard pg start\|url\|reset\|stop` | A PostgreSQL server of this box's own, as your user, on 127.0.0.1 only: `start` prints its `DATABASE_URL` (`postgres://yard@127.0.0.1:<port>/yard`), `url` prints it again, `reset` empties the database, `stop` stops it. Its data is kept in `~/.cache/yard/pg/<box>`; it stops with the box. |
-| `yard redis start\|url\|reset\|stop` | A Redis server of this box's own, as your user, on 127.0.0.1 only: `start` prints its `REDIS_URL` (`redis://127.0.0.1:<port>/0`), `url` prints it again, `reset` empties it (`FLUSHALL`), `stop` stops it. Its data is kept in `~/.cache/yard/redis/<box>`; it stops with the box. |
+| `yard pg start\|url\|reset\|stop` | A PostgreSQL server of this box's own, as your user, on 127.0.0.1 only: `start` prints its `DATABASE_URL` (`postgres://yard@127.0.0.1:<port>/yard`), `url` prints it again, `reset` empties the database, `stop` stops it. Its data is kept in `~/.cache/yard/pg/<box>`; it belongs to the box, not to the agent turn that started it (the turn does not wait on it, and the next turn does not stop it), and it stops with the box. |
+| `yard redis start\|url\|reset\|stop` | A Redis server of this box's own, as your user, on 127.0.0.1 only: `start` prints its `REDIS_URL` (`redis://127.0.0.1:<port>/0`), `url` prints it again, `reset` empties it (`FLUSHALL`), `stop` stops it. Its data is kept in `~/.cache/yard/redis/<box>`; like `yard pg`, it belongs to the box, not to the turn, and it stops with the box. |
 
 `--project` is only needed in the workspace's own terminal. In a project it is
 always that project. `--json` prints the answer as one line of JSON. A person

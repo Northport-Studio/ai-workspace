@@ -124,6 +124,11 @@ describe("backgroundCaption", () => {
 		expect(backgroundCaption(project({ agentState: "running", background }), at)).toBeNull();
 		expect(agentLine(project({ agentState: "background", background }))).toStartWith("In background: bun run dev, ");
 	});
+
+	test("a server (it listens on a port) is not named as what it waits on", () => {
+		const background = [{ ...running("bun run dev", "2026-10-05T10:00:00Z"), ports: [5173] }, running("bunx vite build --watch", "2026-10-05T10:06:00Z")];
+		expect(backgroundCaption(project({ agentState: "background", background }), at)).toBe("In background: bunx vite build --watch, 6 min");
+	});
 });
 
 describe("test runs in the status line", () => {

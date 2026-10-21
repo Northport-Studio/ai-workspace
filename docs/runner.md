@@ -823,6 +823,11 @@ It runs as the box's user (no root), with its data in
 a free port, with no Unix socket. It ends when the box stops; `yard pg start`
 brings it back with its data.
 
+The server is started without the turn's `YARD_TURN` / `YARD_BOX` tags
+(`yard redis` likewise): it belongs to the box, so `yard-procs.sh` does not list
+it as the turn's background work, the chat does not stay "working" while it
+runs, and the next turn's leftover sweep does not stop it.
+
 ## Putting repository files on the canvas
 
 Agents put a repository file (or some of its lines) on the canvas with a

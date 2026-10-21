@@ -1,8 +1,9 @@
 import { posix } from "node:path";
-import type { BackgroundProcess } from "@yard/shared/contract";
+import type { BackgroundProcess, BoxPort } from "@yard/shared/contract";
 import { withoutYardRun } from "@yard/shared/tests";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
+import { listBoxPorts } from "../box/port-proxy.ts";
 import { log } from "../log.ts";
 
 /**
@@ -74,6 +75,24 @@ export function roots(processes: TaggedProcess[]): TaggedProcess[] {
 
 /** A tagged process as the API and the chat see it. A command run through `yard run` reads as the command itself. */
 export const toBackground = (p: TaggedProcess): BackgroundProcess => ({ id: `${p.turn}:${p.pid}`, pid: p.pid, command: withoutYardRun(p.args) || p.args, startedAt: new Date(p.startedAt).toISOString(), state: "running" });
+
+/** The ports a process, or one below it, listens on, sorted. */
+export function portsOf(pid: number, ports: BoxPort[]): number[] {
+	return [...new Set(ports.filter((p) => p.pid === pid || p.ancestors.includes(pid)).map((p) => p.port))].sort((a, b) => a - b);
+}
+
+/** The box's listening ports; null when they could not be listed. */
+export const readBoxPorts = (driver: BoxDriver, spec: BoxSpec): Promise<BoxPort[] | null> => listBoxPorts(driver, spec).catch(() => null);
+
+/** The process with the ports it serves: a server is not waited for (`waitsOn`). */
+export function withPortsOf(p: BackgroundProcess, ports: BoxPort[]): BackgroundProcess {
+	const own = p.pid > 0 ? portsOf(p.pid, ports) : [];
+	const { ports: _old, ...rest } = p;
+	return own.length ? { ...rest, ports: own } : rest;
+}
+
+/** Each process with the ports it serves. */
+export const withPorts = (processes: BackgroundProcess[], ports: BoxPort[]): BackgroundProcess[] => processes.map((p) => withPortsOf(p, ports));
 
 /**
  * The checks a turn started through `yard run` (`docker/box/yard.ts`), with everything below them: work meant to outlive
@@ -242,12 +261,24 @@ export class BackgroundWatcher {
 			// A box that is not running has nothing running in it; one whose listing failed for a moment is looked at again.
 			const all = (await readTaggedProcesses(this.driver, box.spec)) ?? ((await this.driver.running(box.spec.id)) ? null : []);
 			if (!all) return;
+			// What listens on a port is a server: one that starts serving is reported as changed, and stays a server until it
+			// ends. Null: not known this time.
+			const ports = all.length ? await readBoxPorts(this.driver, box.spec) : [];
 			const now = new Date().toISOString();
 			for (const [turnId, known] of box.turns) {
 				const alive = roots(all.filter((p) => p.turn === turnId)).map(toBackground);
 				let changed = announce.has(turnId);
-				for (const p of alive) {
-					if (known.has(p.id)) continue;
+				for (const found of alive) {
+					const was = known.get(found.id);
+					if (was) {
+						if (!ports || was.state !== "running") continue;
+						const serving = withPortsOf(was, ports);
+						if (!serving.ports || serving.ports.join() === (was.ports ?? []).join()) continue;
+						known.set(found.id, serving);
+						changed = true;
+						continue;
+					}
+					const p = ports ? withPortsOf(found, ports) : found;
 					// A child whose parent went away is named on its own from now on.
 					known.set(p.id, p);
 					changed = true;

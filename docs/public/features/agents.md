@@ -290,10 +290,15 @@ instead of **Done**. The sidebar, the toolbar, the project's block and the bar
 under the spec name the command and how long it has run; the chat lists
 each one under the agent's last reply, with a **Stop** button for each.
 
-- A process that listens on a port (a dev server) also gets an **Open**
-  button: the page opens in a new tab at a private address, signed in to
-  Yard ([Open a server running in a project](ports.md)).
-- When the last of them ends (or is stopped), the agent carries on **in the
+- A process that listens on a port (a dev server, an API) is a server: it
+  gets an **Open** button (the page opens in a new tab at a private address,
+  signed in to Yard, see [Open a server running in a project](ports.md)), and
+  nobody waits for it. A project with only servers left running reads
+  **Done**, the chat lists them under **Serving in the box**, and the agent is
+  not woken when one ends or is stopped. A server stays up across later
+  sessions until someone stops it. A database started with `yard pg start`
+  or `yard redis start` belongs to the box and is not listed at all.
+- When the last of the others ends (or is stopped), the agent carries on **in the
   same chat** by itself: Yard tells it which commands finished and when,
   and which were stopped and by whom. It reads their output where it sent
   it (Yard cannot know an exit code). Only that turn decides whether the
@@ -304,7 +309,8 @@ each one under the agent's last reply, with a **Stop** button for each.
   stops its background work, and nothing is picked up after. A project whose
   progress file says the work is finished is then done, not a draft.
 - Pull requests are not merged, and the project is not offered for closing,
-  while background work runs: merge once it has ended, or stop it first.
+  while background work runs (servers aside): merge once it has ended, or
+  stop it first.
 - A restart of Yard does not end the work: the project still reads
   **Working in background**, and a turn the restart cut off carries on once
   the runner is connected.

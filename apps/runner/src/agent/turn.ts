@@ -6,7 +6,7 @@ import type { BoxDriver, BoxMemory, BoxSpec } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
 import { log } from "../log.ts";
 import { type AgentAdapter, newParseState, type TurnRequest } from "./adapter.ts";
-import { listTurnProcesses, roots, stopProcesses, toBackground, yardRunWork } from "./background.ts";
+import { listTurnProcesses, portsOf, readBoxPorts, roots, stopProcesses, toBackground, withPorts, yardRunWork } from "./background.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { AgentSetup, type AgentSessionParams } from "./setup.ts";
 import type { ReturnResult } from "./returns.ts";
@@ -35,6 +35,8 @@ export interface TurnDeps {
 	backgroundMaxMs?: number;
 	/** Tests: a shorter wait before stdin is closed on a CLI silent after its main turn, with nothing still running. */
 	inputIdleMs?: number;
+	/** Tests: how often a turn kept open only for the CLI's background shells looks whether they are all servers. */
+	servingCheckMs?: number;
 }
 
 /**
@@ -49,6 +51,13 @@ const INPUT_IDLE_MS = 10 * 60_000;
  * cap the CLI itself is ended instead, and the shells, still running, are reported on `done` like any leftover.
  */
 const BACKGROUND_MAX_MS = 6 * 3_600_000;
+
+/**
+ * While a turn is kept open only for the CLI's background shells, how often it looks whether every one of them is a
+ * server (it listens on a port: a dev server, an API). Those never end by themselves, so the turn is not kept open for
+ * them: the CLI is ended as at the cap, and the servers are left running like any leftover, which is not waited for.
+ */
+const SERVING_CHECK_MS = 5_000;
 
 /** After the CLI exited, how long its output may stay open: a process it left behind can hold the pipe. */
 const OUTPUT_DRAIN_MS = 2_000;
@@ -374,7 +383,8 @@ export class TurnRunner {
 					const left = await listTurnProcesses(this.deps.driver, spec, params.turnId);
 					const kept = new Set(keepRuns ? yardRunWork(left, params.turnId).map((p) => p.pid) : []);
 					if (cancelled) await stopProcesses(this.deps.driver, spec, left.filter((p) => !kept.has(p.pid)).map((p) => p.pid), this.deps.stopGraceMs);
-					else background = roots(left).map(toBackground);
+					// A server among them (it listens on a port) is named as one: the chat does not wait for it to end.
+					else if (left.length) background = withPorts(roots(left).map(toBackground), (await readBoxPorts(this.deps.driver, spec)) ?? []);
 				} catch (err) {
 					log.warn("turn_leftovers_failed", { turn: params.turnId, error: String(err) });
 				}
@@ -589,7 +599,25 @@ export class TurnRunner {
 			detached = true;
 			await runInBox(this.deps.driver, spec, ["kill", "-KILL", String(cli.pid)], { timeoutMs: 15_000 }).catch(() => null);
 		};
+		// Whether every background shell still running is a server. The CLI's children are its shells (and its own
+		// helpers, MCP servers among them): the shells are all servers when at least as many children serve a port.
+		let serving: ReturnType<typeof setInterval> | null = null;
+		let servingCheck = false;
+		const shellsAllServe = async () => {
+			const shells = [...state.backgroundShells.values()].filter((s) => s.state === "running").length;
+			if (!shells) return false;
+			const own = await listTurnProcesses(this.deps.driver, spec, params.turnId).catch(() => []);
+			const cli = roots(own).sort((a, b) => a.startedAt - b.startedAt)[0];
+			const ports = cli ? await readBoxPorts(this.deps.driver, spec) : null;
+			if (!cli || !ports) return false;
+			return own.filter((p) => p.ppid === cli.pid && portsOf(p.pid, ports).length > 0).length >= shells;
+		};
+		const stopServingCheck = () => {
+			if (serving) clearInterval(serving);
+			serving = null;
+		};
 		const exited = handle.exited.finally(() => {
+			stopServingCheck();
 			closeInput();
 			setTimeout(() => {
 				for (const reader of readers) void reader.cancel().catch(() => {});
@@ -630,6 +658,22 @@ export class TurnRunner {
 				const longest = this.deps.backgroundMaxMs ?? BACKGROUND_MAX_MS;
 				idle = !state.sawResult ? null : shells ? setTimeout(() => void detachShells(), longest) : setTimeout(closeInput, subagents ? longest : (this.deps.inputIdleMs ?? INPUT_IDLE_MS));
 				idle?.unref?.();
+				// Only shells left, and the main agent idle: servers among them are not waited for.
+				if (state.sawResult && state.mainIdle && shells && !subagents) {
+					serving ??= setInterval(() => {
+						if (servingCheck || detached) return;
+						servingCheck = true;
+						void shellsAllServe()
+							.then((all) => {
+								if (!all || detached || !inputOpen) return;
+								stopServingCheck();
+								log.info("turn_background_servers", { turn: params.turnId });
+								return detachShells();
+							})
+							.finally(() => (servingCheck = false));
+					}, this.deps.servingCheckMs ?? SERVING_CHECK_MS);
+					serving.unref?.();
+				} else stopServingCheck();
 			}),
 			readLines(handle.stderr, (line) => {
 				stderrTail = `${stderrTail}${line}\n`.slice(-2000);

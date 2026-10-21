@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { chat, type StoredBackground, workspace } from "../../db/schema/index.ts";
+import { chat, chatQueue, container, type StoredBackground, workspace } from "../../db/schema/index.ts";
 import type { ChatRow } from "./engine.ts";
 import { createTestApp, type TestApp } from "../../testing/harness.ts";
 
 /**
  * A shell the agent CLI keeps open (`<turnId>:task:<id>`) ends with its turn, however the turn ends. One left behind
  * (the API restarted, the turn hit its usage limit) is dropped, and Stop clears it; work left in the box is kept.
+ * A server left in the box (it listens on a port) is followed but never waited for.
  */
 let t: TestApp;
 let wsId: string;
@@ -168,5 +169,57 @@ describe("watchBackground", () => {
 		} finally {
 			engine().live.delete(row.id);
 		}
+	});
+});
+
+describe("servers", () => {
+	const queued = async (chatId: string) => (await t.deps.db.select().from(chatQueue).where(eq(chatQueue.chatId, chatId))).map((q) => q.text);
+	const serving = (turnId: string, pid: number, ports: number[]) => ({ ...entry(`${turnId}:${pid}`, turnId), pid, command: `python3 -m http.server ${ports[0]}`, ports });
+	const report = (row: ChatRow, turnId: string, processes: unknown[]) => engine().onBackgroundReport(row, turnId, processes) as Promise<void>;
+
+	test("a process found serving a port no longer keeps the chat in the background, and nothing resumes", async () => {
+		const row = await seed({ status: "background", background: [boxProcess("trn_srv")] });
+		const { mode: _m, userId: _u, turnId: _t, ...p } = boxProcess("trn_srv");
+		await report(row, "trn_srv", [{ ...p, ports: [18787] }]);
+		const after = await read(row.id);
+		expect(after.status).toBe("idle");
+		expect(after.background).toEqual([expect.objectContaining({ id: "trn_srv:900", state: "running", ports: [18787] })]);
+		expect(await queued(row.id)).toEqual([]);
+	});
+
+	test("work that ends next to a server is picked up, and the server stays followed", async () => {
+		const server = serving("trn_mix", 901, [5173]);
+		const row = await seed({ status: "background", background: [boxProcess("trn_mix"), server] });
+		const strip = ({ mode: _m, userId: _u, turnId: _t, ...p }: StoredBackground) => p;
+		await report(row, "trn_mix", [{ ...strip(boxProcess("trn_mix")), state: "exited", endedAt: new Date().toISOString() }, strip(server)]);
+		const [text] = await queued(row.id);
+		expect(text).toContain("`run trn_mix:900` finished");
+		expect(text).not.toContain("http.server");
+		expect((await read(row.id)).background.find((p) => p.id === server.id)).toMatchObject({ state: "running" });
+	});
+
+	test("a server that ends leaves the list without waking the agent", async () => {
+		const row = await seed({ status: "idle", background: [serving("trn_end", 902, [8080])] });
+		await report(row, "trn_end", []);
+		const after = await read(row.id);
+		expect(after.background).toEqual([]);
+		expect(after.status).toBe("idle");
+		expect(await queued(row.id)).toEqual([]);
+	});
+
+	test("a project's turn that leaves only a server ends idle, one that leaves other work ends in the background", async () => {
+		const end = async (slug: string, left: ReturnType<typeof serving>) => {
+			const [ctr] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug, title: slug, instructions: slug, status: "ready", agentState: "running", createdBy: userId }).returning();
+			const row = await seed({ status: "running", turnId: `trn_${slug}`, containerId: ctr!.id });
+			const { mode: _m, userId: _u, turnId: _t, ...process } = left;
+			const turn = liveTurn(row, `trn_${slug}`, { leftRunning: [process] });
+			engine().live.set(row.id, turn);
+			await engine().finish(turn, 0);
+			const [project] = await t.deps.db.select().from(container).where(eq(container.id, ctr!.id));
+			return { chat: (await read(row.id)).status, project: project!.agentState };
+		};
+		expect(await end("dev", serving("trn_dev", 903, [3000]))).toEqual({ chat: "idle", project: "idle" });
+		const { ports: _p, ...plain } = serving("trn_e2e", 904, [3001]);
+		expect(await end("e2e", { ...plain, command: "bun run e2e", ports: [] })).toEqual({ chat: "background", project: "background" });
 	});
 });

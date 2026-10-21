@@ -3,7 +3,7 @@ import { listAttachments } from "./container-attachments.ts";
 import { docHome, pinnedElsewhere, resolveMirrors, sheetPlace } from "./sheets.ts";
 import { addBlock, Block, keepsDocs, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
-import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerArchive, ContainerOutputs, ContainerReport, ContainerStatus, ContainerStatusEvent, FileConflict, MergeOutputsResult, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
+import { type AgentChoice, type AgentTodo, type ChatActivity, type ChatBackgroundProcess, type ChatGitEvent, type Container, type ContainerArchive, type ContainerOutputs, type ContainerReport, type ContainerStatus, type ContainerStatusEvent, type FileConflict, type MergeOutputsResult, type OpenCriterion, type ProjectProgress, waitsOn } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, sameMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import { byTab, projectLinks } from "./chat/context.ts";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
@@ -1342,8 +1342,8 @@ export class Containers {
 		// A turn that was cut off and carries on by itself is not an error of the project's.
 		const failed = end.continues ? null : end.error;
 		// Work the agent left running in the box (this turn's, or another chat's of the project): not done yet. The turn
-		// that picks up its result, once it ends, decides that.
-		const inBackground = !failed && !end.cancelled && !end.questions.length && (end.background.length > 0 || (await this.deps.chats.containerBackground(row.id)).length > 0);
+		// that picks up its result, once it ends, decides that. A server it left (a dev server) is not waited for.
+		const inBackground = !failed && !end.cancelled && !end.questions.length && (end.background.some(waitsOn) || (await this.deps.chats.containerWaitsOn(row.id)).length > 0);
 		let next: Partial<ContainerRow> = { agentState: failed ? "error" : end.questions.length ? "awaiting_input" : inBackground ? "background" : "idle", error: failed?.message ?? null, errorAuth: !!failed?.auth };
 		// Someone's side conversation ended while the agent is still at work in another chat: the project is still busy.
 		if (end.mode === "chat" && this.deps.chats.busy(row.id)) next = {};
@@ -1927,7 +1927,7 @@ export class Containers {
 		const { db, env, githubUsers } = this.deps;
 		const { token } = await githubUsers.actor(actor);
 		// Work the agent left running in the box still changes files, though no turn is live.
-		if (this.deps.chats.busy(row.id) || (await this.deps.chats.containerBackground(row.id)).length > 0) throw new RequestError(409, "agent_running", "The agent is still working in this project. Merge when it has finished, or stop it first.");
+		if (this.deps.chats.busy(row.id) || (await this.deps.chats.containerWaitsOn(row.id)).length > 0) throw new RequestError(409, "agent_running", "The agent is still working in this project. Merge when it has finished, or stop it first.");
 		// All or nothing: every open pull request is asked first, so a project is never left half merged.
 		const open = (await this.repoRows(row.id)).filter(({ link }) => link.prState === "open" && link.prNumber);
 		const states: { slug: string; number: number; base: string; mergeable: Mergeable }[] = [];
@@ -2433,6 +2433,10 @@ export class Containers {
 				await this.set(current.id, { agentState: "idle", error: null });
 				await settle(this.deps, subjects.containerError(current.id));
 			}
+			// What it was left waiting on turned out to be servers (they listen on a port): nothing is waited for any more.
+			else if (status === "idle" && current.agentState === "background" && !chats.busy(current.id) && !(await chats.resumingIn(current.id)) && !(await chats.containerWaitsOn(current.id)).length) {
+				await this.set(current.id, { agentState: "idle" });
+			}
 		});
 		chats.backgroundChanged.push(async (row) => {
 			if (!row.containerId) return;
@@ -2573,7 +2577,7 @@ export class Containers {
 			.from(container)
 			.where(and(ne(container.status, "creating"), inArray(container.agentState, ["running", "background"])));
 		for (const row of atWork) {
-			const agentState = (await chats.resumingIn(row.id)) ? "running" : (await chats.containerBackground(row.id)).length > 0 ? "background" : "idle";
+			const agentState = (await chats.resumingIn(row.id)) ? "running" : (await chats.containerWaitsOn(row.id)).length > 0 ? "background" : "idle";
 			if (agentState !== row.agentState) await db.update(container).set({ agentState }).where(eq(container.id, row.id));
 		}
 		// A project being set up that the rule above left alone (closed or deleted meanwhile) has no agent either.

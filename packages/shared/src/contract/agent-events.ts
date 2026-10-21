@@ -50,7 +50,9 @@ export type SubagentFields = z.infer<typeof SubagentFields>;
  * A process an agent turn left running in its box when the CLI exited, or a background shell the CLI itself keeps
  * (Claude Code's `run_in_background`). `id` is `<turnId>:<pid>`, so a reused pid is never taken for another process,
  * or `<turnId>:task:<taskId>` for a CLI's shell (its `pid` is then 0). `startedAt` and `endedAt` are ISO times.
- * Nothing says how it exited: it is not the runner's child, so its exit code is not known.
+ * Nothing says how it exited: it is not the runner's child, so its exit code is not known. `ports`: the TCP ports it
+ * (or a process below it) listens on. Such a process is a server (a dev server, an API): it serves until someone stops
+ * it, so nothing waits for it to end (`waitsOn`).
  */
 export const BackgroundProcess = z
 	.object({
@@ -62,9 +64,13 @@ export const BackgroundProcess = z
 		endedAt: z.string().optional(),
 		/** Who stopped it, when a person did: their name; "Yard" when it was stopped with its project's work. */
 		stoppedBy: z.string().optional(),
+		ports: z.array(z.number().int()).optional(),
 	})
 	.meta({ id: "BackgroundProcess" });
 export type BackgroundProcess = z.infer<typeof BackgroundProcess>;
+
+/** Work the agent is waiting on: it is still running and is not a server (one that listens on a port never ends by itself). */
+export const waitsOn = (p: Pick<BackgroundProcess, "state" | "ports">): boolean => p.state === "running" && !p.ports?.length;
 
 /** How many characters of a tool call's input, and of its result, are kept to show in the chat. */
 export const TOOL_TEXT_MAX = 4000;

@@ -25,6 +25,8 @@
  *   @@yard <args>                run the box's `yard` command, and say its exit code and output
  *   @@bg <command>               start a shell command in the background and leave it running (output in
  *                                `.yard/bg/<n>.log`); the turn ends without waiting for it
+ *   @@bgshell <command>          start it as a `run_in_background` shell Claude Code keeps: its own child, listed as a
+ *                                `local_bash` task, ended when stdin closes; the turn stays open while it runs
  *   @@ask <question> | a | b     ask the user (ends the turn)
  *   @@sleep <ms>                 wait
  *   @@fail <message>             end the turn with an error
@@ -412,7 +414,40 @@ const bg = (command: string) =>
 		return `Command running in background with ID: bg${bgCount}. Output is being written to: ${log}`;
 	});
 
+/**
+ * Like a `run_in_background` Bash call Claude Code keeps (`__fixtures__/claude-background-shell.jsonl`): a child of the
+ * CLI, its output in a file, listed by `background_tasks_changed` until it ends, and killed once stdin closes.
+ */
+const shells = new Map<string, string>();
+const shellList = () => [...shells].map(([task_id, description]) => ({ task_id, task_type: "local_bash", description }));
+const bgShell = (command: string) =>
+	useTool("Bash", { command, run_in_background: true }, () => {
+		mkdirSync(".yard/bg", { recursive: true });
+		const taskId = `bfake${++bgCount}`;
+		const log = `.yard/bg/${bgCount}.log`;
+		const fd = openSync(log, "a");
+		const child = spawn("sh", ["-c", command], { stdio: ["ignore", fd, fd] });
+		closeSync(fd);
+		shells.set(taskId, command);
+		emit({ type: "system", subtype: "background_tasks_changed", tasks: shellList(), session_id: session });
+		child.once("exit", () => {
+			shells.delete(taskId);
+			emit({ type: "system", subtype: "background_tasks_changed", tasks: shellList(), session_id: session });
+			emit({ type: "system", subtype: "task_notification", task_id: taskId, status: "completed", summary: command, session_id: session });
+			// As Claude Code does, a shell that ended after the reply brings another turn of the CLI's own.
+			if (!answered) return;
+			emit({ type: "system", subtype: "init", cwd: process.cwd(), session_id: session, model: "fake", permissionMode: "bypassPermissions" });
+			emit({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: `Background command finished: ${command}.` }] }, session_id: session });
+			result("Done.", false);
+		});
+		void inputClosed.then(() => child.kill("SIGTERM"));
+		return `Command running in background with ID: ${taskId}. Output is being written to: ${log}`;
+	});
+
+/** The reply's `result` went out: what happens after it is a turn of the CLI's own. */
+let answered = false;
 const result = (text: string, isError: boolean) => {
+	answered = true;
 	if (!isError) record({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text }], stop_reason: "end_turn" } });
 	emit({ type: "result", subtype: isError ? "error" : "success", is_error: isError, result: text, session_id: session, total_cost_usd: 0, usage: { input_tokens: prompt.length >> 2, output_tokens: 64 } });
 };
@@ -572,6 +607,7 @@ for (let i = 0; i < lines.length; i++) {
 		await say(`yard ${rest} → exit ${res.code}: ${(res.out + res.err).trim()}`);
 	}
 	else if (cmd === "bg") await bg(rest);
+	else if (cmd === "bgshell") await bgShell(rest);
 	else if (cmd === "sleep") await sleep(Number(rest));
 	else if (cmd === "subagent") {
 		const [description, ms, where] = rest.split("|").map((s) => s.trim());
