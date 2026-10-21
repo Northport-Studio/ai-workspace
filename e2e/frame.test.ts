@@ -219,7 +219,7 @@ describe("the projects panel", () => {
 	afterAll(() => viewer?.context().close());
 
 	test(
-		"projects are on the Projects page (reached from the palette), not rows of the sidebar's places or icons of its rail: each open one is a row there with its status",
+		"projects are on the Work page (reached from the palette), rows under the Work place but not icons of the rail: each open one is a row there with its status",
 		journey("frame-sidebar-count", pages, async () => {
 			await openWorkspace(alex);
 			const created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Slow task", instructions: "A task that takes a while.", blockIds: [], repos: [] } });
@@ -232,8 +232,9 @@ describe("the projects panel", () => {
 			const rail = alex.locator("[data-projects-panel='rail']");
 			await rail.waitFor(T);
 			expect(await rail.locator("[data-rail-project], [data-container-row]").count()).toBe(0);
-			// The rail has Home and Files on top and the lower places; Projects is not one of them.
+			// The rail has Home, Files and Work on top and the lower places; no project has an icon of its own.
 			await rail.locator("[data-sidebar-nav='home']").waitFor(T);
+			await rail.locator("[data-sidebar-nav='work']").waitFor(T);
 			expect(await rail.locator("[data-sidebar-nav='projects']").count()).toBe(0);
 			// The Projects page lists them, and says how many are open.
 			await showProjects(alex);
