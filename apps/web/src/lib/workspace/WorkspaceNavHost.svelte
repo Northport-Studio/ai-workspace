@@ -39,6 +39,7 @@
 	import type { NavItemId, NavTree } from "./nav-tree.svelte.ts";
 	import { projectGroup, type ProjectGroup } from "./project-groups.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
+	import { prototypeProjects } from "#lib/prototypes/projects.ts";
 	import { recordVisit } from "./recent.svelte.ts";
 	import { relativeTime } from "./time.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
@@ -208,7 +209,7 @@
 				const info = prototypeInfo.get(row.id);
 				// Its agent at work: from the page when its docs are on screen, else from the workspace's chats, so every page shows it.
 				const running = isOpen && openPrototypes ? row.running : session.attention.working("prototype", row.id);
-				prototypes.push({ ...row, running, sheetId: home, note: row.note ?? asking("prototype", row.id), card: { kind: "Prototype", title: row.title, image: info?.image ?? undefined, facts: info ? [{ label: "Round", value: String(info.round) }] : [] } });
+				prototypes.push({ ...row, running, sheetId: home, note: row.note ?? asking("prototype", row.id), ...(inProject(row.id, isOpen) ? { mark: { icon: "layers" as const, label: "In a project" } } : {}), card: { kind: "Prototype", title: row.title, image: info?.image ?? undefined, facts: info ? [{ label: "Round", value: String(info.round) }] : [] } });
 			}
 		}
 		// Needs you first, then done, then drafts, then what is still running; each keeps its order within.
@@ -255,8 +256,21 @@
 	});
 	const pinnedKeys = $derived(new Set(session.pins.list.filter((pin) => !pin.ref).map(pinKey)));
 	const pinnedRepos = $derived(repoRows.map((row) => (pinnedKeys.has(`repo:${row.id}`) ? { ...row, pinned: true } : row)));
-	/** The rows under Work: the open projects, pinned ones marked. */
-	const workRows = $derived.by(() => mark(sections.projects, "project"));
+	/** The open projects a prototype is in: from its canvas when its docs are on screen, else from what each project links. */
+	function projectsOf(prototypeId: string, onScreen: boolean): Set<string> {
+		if (onScreen && screen) return new Set(prototypeProjects(screen.library.canvas, prototypeId).filter((p) => p.state === "active").map((p) => p.id));
+		return new Set(session.containers.filter((container) => container.links?.includes(prototypeId)).map((container) => container.id));
+	}
+	const inProject = (prototypeId: string, onScreen: boolean) => projectsOf(prototypeId, onScreen).size > 0;
+	/** The prototype on screen, and the projects it is in: their rows under Work are outlined while it is shown. */
+	const shownPrototype = $derived.by(() => {
+		if (place !== "prototype" || !screen?.prototypeId) return null;
+		const block = screen.library.canvas.byId.get(screen.prototypeId);
+		return { id: screen.prototypeId, title: (block && screen.library.titleOf(block)) || "The prototype" };
+	});
+	const shownIn = $derived(shownPrototype ? projectsOf(shownPrototype.id, true) : new Set<string>());
+	/** The rows under Work: the open projects, pinned ones marked, and the projects of the prototype on screen outlined. */
+	const workRows = $derived.by(() => mark(sections.projects, "project").map((row) => (shownIn.has(row.id) ? { ...row, related: true, mark: { icon: "monitor" as const, label: `${shownPrototype!.title} is on screen` } } : row)));
 	/** How many projects have their agent at work, beside Work. */
 	const working = $derived(session.containers.filter((container) => container.agentState === "running").length);
 	/** A row of a section with its pin icon when pinned. */

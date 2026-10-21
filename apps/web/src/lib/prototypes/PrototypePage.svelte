@@ -15,6 +15,7 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { PrototypePageState } from "./prototype-page.svelte.ts";
+	import { primaryProject } from "./projects.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -66,6 +67,9 @@
 		work.open([{ kind: "prototype", id: proto.blockId, label: proto.title || "Prototype", sheetId: library.host.homeId() }]);
 	}
 
+	const base = $derived(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`);
+	/** The project the breadcrumb goes through: the first open one, else the first done one. */
+	const project = $derived(primaryProject(proto.projects));
 	/** "Link to a project": a menu of the open projects it is not in, hung from the strip's button. */
 	let linking = $state<HTMLElement | null>(null);
 	/** On a computer the strip over the head says which project it is in, so the head leaves that stage out. */
@@ -109,13 +113,20 @@
 					<IconButton label="Next screen" size={44} disabled={index >= proto.thumbs.length} onclick={() => step(1)}><Icon name="chevron-right" size={18} /></IconButton>
 				{:else}
 					<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg" aria-label="The prototype's chat" data-phone-chats onclick={() => (chatsOpen = true)}><Icon name="chat" size={18} /></button>
-					<IconButton label="Files" size={44} onclick={() => void goto(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`)}><Icon name="folder" size={18} /></IconButton>
+					<IconButton label="Files" size={44} onclick={() => void goto(`${base}/files`)}><Icon name="folder" size={18} /></IconButton>
 				{/if}
 			</header>
 		{:else}
 			<div class="flex h-12 flex-none items-center gap-2 border-b border-line bg-bg px-4" data-prototype-bar>
 				<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">
-					<a class="truncate text-fg-muted no-underline hover:text-fg" href={library.host.href({ doc: library.docId })}>{library.host.homeName()}</a><span aria-hidden="true">/</span><span>Prototypes</span><span aria-hidden="true">/</span>
+					<a class="truncate text-fg-muted no-underline hover:text-fg" href={library.host.href({ doc: library.docId })}>{library.host.homeName()}</a><span aria-hidden="true">/</span>
+					{#if project}
+						<!-- In a project: through Work and the project, both links, so the page is a way into it. -->
+						<a class="flex-none text-fg-muted no-underline hover:text-fg" href="{base}/projects" data-crumb-work>Work</a><span aria-hidden="true">/</span>
+						<a class="inline-flex min-w-0 items-center gap-1 font-medium text-accent-text no-underline hover:underline" href="{base}/c/{encodeURIComponent(project.slug)}" data-crumb-project={project.slug}><Icon name="layers" size={14} class="flex-none" /><span class="truncate">{project.title || "Project"}</span></a><span aria-hidden="true">/</span>
+					{:else}
+						<span>Prototypes</span><span aria-hidden="true">/</span>
+					{/if}
 					{#if screen}
 						<button type="button" class="truncate border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" onclick={() => proto.openScreen(null)}>{proto.title}</button><span aria-hidden="true">›</span><span class="truncate font-medium text-fg" data-screen-crumb>{screen.name}</span>
 					{:else}
