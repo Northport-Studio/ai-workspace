@@ -295,23 +295,30 @@ question" from Insights. (The work composer's "+" and "From the workspace"
 open "Context for this work", `ContextSelectorDialog`, one list of
 everything the agent can read.)
 
+- Under the heading, as in "Context for this work": a search ("Search by
+  name") and "Selected only (N)". They narrow the lists; on a canvas, the
+  blocks they leave out are faded and Select all skips them. A list with
+  nothing left says so, with "Clear the search".
 - Left (212px): "Docs": the workspace's docs ("Library") and any restricted
-  set of docs kept apart, each with "2 selected" when blocks of it are
-  chosen; "Canvases": "All canvases", with how many are chosen; "Whole
-  things": Pinned blocks, Repositories, Monitors, Insights, each with its
-  count.
-- Right, for docs: their tabs (each with its count chosen), "Click a block,
-  or drag a box around several", "Select all 12" (then "Clear these"), and
-  the tab small and read-only on the dotted canvas. A chosen block has the
-  2px focus outline; a drag draws a box; zoom and "Fit" at the bottom right.
-  Blocks already in a project are faded with "In project". Empty: "This tab
-  is empty."
-- Right, for Canvases: a row with a checkbox per canvas under "A canvas is
-  read whole, not block by block"; empty: "No canvases yet."
-- Right, for a whole thing: rows with a checkbox, the kind and where it is
-  ("In the docs", "In the canvas Plans").
-- Foot: "In context" chips (or "Nothing yet"), Cancel, and the primary "Use
-  4 blocks" ("Add 4 blocks" for a project).
+  set of docs kept apart; "Canvases"; "Whole things": Pinned blocks,
+  Repositories, Monitors, Insights, each with its count. What is chosen in a
+  place shows as a lichen pill ("2 selected", "Whole").
+- Rows (a library's items, a whole thing's blocks): a checkbox, the icon, the
+  name in the body font, then its kind as a tag right after the name (and
+  where it is, for a whole thing). A picked row is tinted lichen. A row
+  already in the project (or the context) has no checkbox: a check, the row
+  flat grey, and an "In project" tag with a green check next to the name.
+- Right, for a canvas: a 44px head with the name, "N items", "Select all 12"
+  (then "Clear these") and, where a canvas can be given whole, a divider and
+  "Whole canvas". The canvas small and read-only on the dots below, measured
+  as on the canvas so a picked block's 2px outline is its real height; a drag
+  draws a box; "Click a block, or drag a box around several" at the bottom
+  left, zoom and "Fit" at the bottom right. Blocks already in are faded with
+  the "In project" tag.
+- Foot: "In context" chips (name, then kind), or "Nothing selected yet. Tick
+  items in a list, or click blocks on a canvas."; Cancel, and the primary
+  "Use 4 blocks" ("Add 4 blocks" for a project). With nothing picked and
+  nothing to clear it reads "Pick blocks first", disabled.
 
 ## Doc page (a doc of the workspace)
 

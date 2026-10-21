@@ -300,6 +300,7 @@ describe("the project page", () => {
 			await picker.locator(`[data-pick-block='${e2e.seeded.blocks!.brief}'][data-linked]`).waitFor(T);
 			await picker.locator(`[data-pick-block='${thread}']`).click();
 			await picker.locator(`[data-pick-block='${thread}'][data-picked]`).waitFor(T);
+			await keepShot(alex, "project-add-from-library");
 			await picker.locator("[data-picker-confirm] button").click();
 			await toast(alex, "Added 1 block to the project").waitFor(T);
 			const added = context.locator(`[data-context-block='${thread}']`);
