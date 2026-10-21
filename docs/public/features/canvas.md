@@ -681,14 +681,17 @@ with **More** for what else the selection can do:
 **+** in the work composer (or **Blocks** under its **Attach**) opens
 **Context for this work**, a dialog with two sides.
 
+- Top: **Search by name** and **Selected only**. They narrow every list; on a
+  canvas, the blocks they leave out are faded.
+
 - Left, **Docs**: the **Library** of the workspace's docs (and a restricted
   document of docs you may open), with how many of its blocks you have chosen
   ("2 selected"). Then **Canvases**, one row per canvas of the workspace.
   Under them, **Whole things**: **Pinned blocks**, **Repositories**,
   **Monitors** and **Insights**. Each lists every block of that kind, with
   where it is, as a row with a checkbox.
-- Right, for a library: its items as a list, each with its icon and kind.
-  Click a row to choose it. **Select all N** takes every item, and reads
+- Right, for a library: its items as a list, each with a checkbox, its icon
+  and its kind next to the name. Click a row to choose it. **Select all N** takes every item, and reads
   **Clear these** once they are all chosen.
 - Right, for a canvas: the canvas as it opens on its own page, with its name
   and how many items it holds, small and read-only. Click a block to choose
@@ -702,7 +705,9 @@ with **More** for what else the selection can do:
 Blocks can come from several places in one request.
 
 The same picker adds blocks to a project (**Add blocks** on its
-page): blocks already in the project are faded and marked **In project**.
+page): blocks already in the project have no checkbox, sit in a grey row
+(faded on a canvas) and are marked **In project**. With nothing chosen, the
+button reads **Pick blocks first**.
 
 ### Specs on a canvas
 
