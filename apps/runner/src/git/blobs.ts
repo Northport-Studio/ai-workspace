@@ -3,6 +3,11 @@
  * touched a path. The fixtures next to the test are what git 2.39 prints.
  */
 
+/** A branch, tag or commit to read at, as `isGitRef` in the shared doc schema allows it, and never an option. */
+export function isReadableRef(ref: string): boolean {
+	return /^[A-Za-z0-9._+@#][A-Za-z0-9._\-/+@#]{0,199}$/.test(ref) && !ref.includes("..") && !ref.endsWith("/") && !ref.endsWith(".lock") && !ref.includes("//") && !ref.includes("@{");
+}
+
 /** A path a linked file may name: inside the repository, and nothing git would read as an option or a pathspec trick. */
 export function isRepoPath(path: string): boolean {
 	if (!path || path.length > 500 || path.startsWith("/") || path.startsWith("-") || path.startsWith(":")) return false;

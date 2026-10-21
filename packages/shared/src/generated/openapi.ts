@@ -24499,6 +24499,8 @@ export interface paths {
                     scope: "workspace" | "container" | "worktree" | "repo";
                     container?: string;
                     repo?: string;
+                    /** @description Branch, tag or commit to read at (`repo` and `worktree` scopes) */
+                    ref?: string;
                 };
                 header?: never;
                 path: {
@@ -24596,6 +24598,8 @@ export interface paths {
                     container?: string;
                     repo?: string;
                     path: string;
+                    /** @description Branch, tag or commit to read at (`repo` and `worktree` scopes) */
+                    ref?: string;
                 };
                 header?: never;
                 path: {
