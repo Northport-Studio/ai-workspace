@@ -780,6 +780,29 @@ Repositories, their files, pull requests, issues and commits are not written in 
 
 When you edit spec.md keep references exactly as they are written. To point at a file of this directory yourself, write one in the same form. A path is written as it is, brackets and parentheses included; only a space in it becomes \`%20\`.`;
 
+/** How a spec, a plan or a doc shows a data structure: as tables Yard draws, not as nested lists. */
+const DATA_MODELS = `# Data models in specs and docs
+
+When a spec, a plan, a design or a doc describes a data structure (database tables, an API payload, a config file, events), write it as a \`schema\` block, never as nested lists of fields. Yard draws it as one table per table, with keys and references tagged, and people edit it in place:
+
+\`\`\`\`
+\`\`\`schema
+## users | Who signs in
+id | uuid | pk
+email | text | unique, not null | Sign-in address
+password_hash | text | | Bun.password, argon2id
+
+## memberships | A user's role in a salon
+salon_id | uuid | not null, → salons | Every tenant index starts with it
+role | owner or staff | not null
+\`\`\`
+\`\`\`\`
+
+- A table is a line \`## <name>\` or \`## <name> | <what it holds>\`; under it, one line per field: \`name | type | constraints | note\`. Trailing parts may be left out; a \`|\` inside a part is written \`\\|\`.
+- Constraints are comma-separated: \`pk\`, \`unique\`, \`not null\`, \`default now()\`, and \`→ <table>\` for a reference.
+- One block per group of related tables, under a heading or a sentence that says what holds for all of them (for example that every tenant table has \`salon_id\`). Name the source file next to it.
+- Other tabular facts (a mapping, a comparison, endpoints and their methods) go in a Markdown table rather than a list.`;
+
 const quote = (text: string) =>
 	text
 		.split("\n")
@@ -1323,11 +1346,11 @@ export function buildPrompt(input: PromptInput): string {
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
-	const parts: string[] = input.container ? [head, layout, REFERENCES, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment] : [head, layout, tools(false), canvas, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION];
 
 	if (input.mode === "goal" && input.goal && !input.container) {
 		// A goal's agent: it plans, asks and follows its stages' projects; it does not file into the docs or work on canvases.
-		const own = [head, layout, tools(false), PROTOTYPES, ACTIONS, environment, APPS_ACTION, goalSection(input.goal)];
+		const own = [head, layout, tools(false), DATA_MODELS, PROTOTYPES, ACTIONS, environment, APPS_ACTION, goalSection(input.goal)];
 		if (context) own.push(context);
 		if (history) own.push(history);
 		own.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
@@ -1355,7 +1378,8 @@ Use this structure:
 
 ## Goal
 ## Plan             (the changes, per repository, as numbered steps; bigger work grouped
-                    into "### Phase N: <title>" sections, each one a commit of its own)
+                    into "### Phase N: <title>" sections, each one a commit of its own;
+                    tables or fields it adds or changes as a schema block)
 ## Acceptance criteria   (a checklist: "- [ ] …", each one verifiable)
 ## Out of scope
 ## Context          (what exists today, with file paths)

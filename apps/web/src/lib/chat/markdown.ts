@@ -15,7 +15,7 @@
 import MarkdownIt, { type StateCore, type StateInline } from "markdown-it";
 import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
 import { stripReviewExplanations } from "@yard/shared/review";
-import { DECISION_STATE_LABEL, readDecisions, readReference, type DecisionRow, type DecisionState } from "@yard/shared/doc";
+import { constraintTags, DECISION_STATE_LABEL, readDecisions, readReference, readSchema, type ConstraintKind, type DecisionRow, type DecisionState, type SchemaTable } from "@yard/shared/doc";
 import { githubPillHtml, type GithubPillProps } from "@yard/shared/ui/github-pill.ts";
 import { ICONS } from "@yard/shared/ui/icons.ts";
 import { escapeHtml, highlightLines, languageFor } from "#lib/code/highlight.ts";
@@ -59,12 +59,40 @@ function decisionsHtml(rows: DecisionRow[]): string {
 	return `<div class="md-table" role="region" aria-label="Decisions" tabindex="0" data-decisions-block><table><thead><tr><th>Key</th><th>Value</th><th>State</th><th>Why</th></tr></thead><tbody>${body}</tbody></table></div>\n`;
 }
 
+/** The constraint tags of a Schema block (`SchemaBlock.svelte`). */
+const TAG_CLASS: Record<ConstraintKind, string> = {
+	key: "border-line bg-surface-active font-semibold text-fg",
+	ref: "border-transparent bg-info-bg text-info-text",
+	plain: "border-line bg-surface text-fg-muted",
+};
+
+/** A `schema` fence that reads (`schema-block.ts`), as one read-only table per table of the schema, under its name. */
+function schemaHtml(tables: SchemaTable[]): string {
+	return tables
+		.map((table) => {
+			const head = `<p class="font-mono font-bold" data-schema-table>${escapeHtml(table.name)}${table.note ? ` <span class="font-sans font-normal text-fg-muted">· ${escapeHtml(table.note)}</span>` : ""}</p>`;
+			const rows = table.fields
+				.map((field) => {
+					const tags = constraintTags(field.constraints)
+						.map((tag) => `<span class="inline-flex items-center whitespace-nowrap rounded-control border px-1.5 text-small ${TAG_CLASS[tag.kind]}" data-schema-tag="${tag.kind}">${escapeHtml(tag.text)}</span>`)
+						.join(" ");
+					return `<tr class="align-top"><td class="font-mono">${escapeHtml(field.name)}</td><td class="font-mono text-fg-muted">${escapeHtml(field.type)}</td><td>${tags}</td><td class="text-fg-muted">${escapeHtml(field.note)}</td></tr>`;
+				})
+				.join("");
+			const body = table.fields.length ? `<div class="md-table" role="region" aria-label="${escapeHtml(table.name || "Table")}" tabindex="0"><table><thead><tr><th>Field</th><th>Type</th><th>Constraints</th><th>Note</th></tr></thead><tbody>${rows}</tbody></table></div>` : "";
+			return head + body;
+		})
+		.join("\n");
+}
+
 md.renderer.rules.fence = (tokens, idx) => {
 	const token = tokens[idx]!;
 	const code = token.content.replace(/\n$/, "");
 	// A fence named `decisions` that does not read stays code, as in a doc.
 	const decisions = token.info.trim() === "decisions" ? readDecisions(code) : null;
 	if (decisions) return decisionsHtml(decisions);
+	const schema = token.info.trim() === "schema" ? readSchema(code) : null;
+	if (schema) return `<div data-schema-block>${schemaHtml(schema)}</div>\n`;
 	const body = highlighted.get(cacheKey(token.info, code)) ?? escapeHtml(code);
 	// Focusable so the keyboard can scroll a long line.
 	return `<pre class="hljs-host" tabindex="0"><code>${body}</code></pre>\n`;

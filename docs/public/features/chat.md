@@ -378,6 +378,8 @@ A reply shows the agent's text and, folded underneath, the steps it took
 (files read and changed, commands run) and its plan. When the agent looked
 at a picture, its step shows that picture. File names in a reply that exist
 in the workspace open in [Files](files.md), at the line when one is given.
+A data model the agent writes as a `schema` block shows as tables, the same
+way it does in a [note or spec](notes.md#schemas).
 
 ### Pictures in a reply
 
