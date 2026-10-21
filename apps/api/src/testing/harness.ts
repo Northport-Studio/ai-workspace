@@ -2,6 +2,7 @@ import { createApp, type App } from "../app.ts";
 import { createDb, type DbHandle } from "../db/client.ts";
 import { createDeps, type AppDeps } from "../deps.ts";
 import { loadEnv, type Env } from "../env.ts";
+import { createTestDatabase } from "./database.ts";
 
 export const TEST_ORIGIN = "http://localhost:5173";
 
@@ -39,13 +40,22 @@ export function cookieFrom(res: Response): string {
 }
 
 /**
- * A fully migrated app on in-memory Postgres. Each call is isolated. Billing is off unless a test turns it on
+ * A fully migrated app on its own database: in-memory PGlite, or a fresh database on the Postgres server
+ * `TEST_DATABASE_URL` names (`./database.ts`). Each call is isolated. Billing is off unless a test turns it on
  * (`BILLING: "1"`), so tests about other things are not limited by plans; pass `BILLING: ""` for the default.
  */
 export async function createTestApp(overrides: Record<string, string> = {}): Promise<TestApp> {
 	const env = loadEnv({ NODE_ENV: "test", WEB_ORIGINS: TEST_ORIGIN, YARD_TEST_ENDPOINTS: "1", BILLING: "0", ...overrides });
-	const dbHandle = await createDb("pglite://memory");
-	await dbHandle.migrate();
+	const database = await createTestDatabase();
+	const dbHandle = await createDb(database.url).catch(async (error) => {
+		await database.drop();
+		throw error;
+	});
+	await dbHandle.migrate().catch(async (error) => {
+		await dbHandle.close();
+		await database.drop();
+		throw error;
+	});
 	const deps = createDeps(env, dbHandle.db);
 	const app = createApp(deps);
 	const request: TestApp["request"] = async (path, init = {}) => {
@@ -95,9 +105,10 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
 			if (!message) throw new Error(`no email was sent to ${to}`);
 			return message.text;
 		},
-		close: () => {
+		close: async () => {
 			deps.chats.shutdown();
-			return dbHandle.close();
+			await dbHandle.close();
+			await database.drop();
 		},
 	};
 }
