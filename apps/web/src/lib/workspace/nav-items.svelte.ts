@@ -14,7 +14,7 @@ import { tabHref } from "./places.ts";
 import { tick } from "svelte";
 import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
-import { setRefDrag, type NavDoc, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
+import { docReferenceOfItem, itemOfWorkRef, setRefDrag, type NavDoc, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
 import { queueCaption } from "#lib/container/merge-queue.ts";
 import { holdCanvas, KEEP_MS } from "#lib/library/canvas-hold.ts";
 import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
@@ -27,6 +27,7 @@ import { relativeTime } from "./time.ts";
 import { projectStatus } from "./project-groups.ts";
 import { projectState } from "./project-card.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
+import { tabName } from "#lib/state/sheets.svelte.ts";
 import { attachTargetOf, closure, routeDrop, type RefGraph } from "./nav-attach.ts";
 
 /** A prototype's own page; `home` is the document it is kept in when it is not the workspace's own. */
@@ -291,12 +292,58 @@ export class NavItemActions {
 		const route = routeDrop(target, source);
 		if (route === "rejected" || !attachTargetOf(target)) return void session.toast(`${source.label} cannot be added to ${target.label}`, "error");
 		if (route === "project") return this.#attachToProject(target, source);
+		if (source.kind === "file" && target.kind !== "doc") return void this.#fileToSheet(target, source);
 		const item: NavDoc = { id: source.id, title: source.label, href: this.#hrefOf(source), icon: "file-text", kind: source.kind === "doc" || source.kind === "prototype" || source.kind === "project" || source.kind === "research" || source.kind === "canvas" || source.kind === "repo" ? source.kind : "doc" };
 		if (target.kind !== "doc") return void session.toast(`Open ${target.label} to place ${source.label} there`);
 		const home = session.sheets?.homeOfDoc(target.id) ?? null;
-		const screen = await this.#open(home, this.#libraryHref(home));
-		if (!screen || screen.library.readOnly) return;
+		// Away from the doc page (Files, Home) it opens on the doc that takes the drop: the bare address is Home now.
+		// Just opened, the docs are read-only until they have loaded: the reference waits for that.
+		const screen = await this.#open(home, this.#libraryHref(home, { doc: target.id })).then((open) => (open ? when(() => (open.library.readOnly ? null : open)) : null));
+		if (!screen) return;
+		if (source.kind === "file") return this.#fileToDoc(screen, source, target.id);
 		this.#reference(source.kind === "doc" ? (session.sheets?.homeOfDoc(source.id) ?? null) : (source.sheetId ?? home), item, target.id);
+	}
+
+	/** The repository a dropped repository file is in, by its directory name; undefined for a workspace file or one that is not mounted. */
+	#repoOf(repoId: string | undefined): { id: string; slug: string } | undefined {
+		const repo = repoId ? sourcesOf(this.session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId)?.repo : undefined;
+		return repo ? { id: repo.id, slug: repo.slug } : undefined;
+	}
+
+	/** A file dropped on a doc's row: a reference to the file itself (an image, a file of the workspace, the file of a repository), as a drop in the doc makes. */
+	#fileToDoc(screen: LibraryScreen, source: WorkRef, docId: string): void {
+		const ref = docReferenceOfItem(itemOfWorkRef(source), (repoId) => this.#repoOf(repoId)?.slug);
+		if (!ref) return void this.session.toast(`${source.label} cannot be referenced in a doc.`, "error");
+		const title = screen.library.docs.find((doc) => doc.id === docId)?.title || "Untitled";
+		const placed = screen.library.canvas.editLibrary((doc, origin) => {
+			const card = new Y.XmlElement("reference");
+			card.setAttribute("kind", ref.kind);
+			card.setAttribute("target", ref.target);
+			card.setAttribute("title", ref.title ?? source.label);
+			const page = pageFragment(doc, docId);
+			doc.transact(() => page.insert(page.length, [card]), origin);
+		}, "reference");
+		if (placed) this.session.toast(`Referenced "${source.label}" in "${title}"`);
+	}
+
+	/**
+	 * A file dropped on a canvas's row goes on that canvas; on a prototype's row it goes beside the prototype, connected
+	 * to it, so the prototype's agent reads it. Neither is opened.
+	 */
+	async #fileToSheet(target: WorkRef, source: WorkRef): Promise<void> {
+		const { session } = this;
+		const repo = this.#repoOf(source.repoId);
+		if (source.repoId && !repo) return void session.toast(`${source.label} is in a repository that is not in the workspace any more`, "error");
+		const path = source.path ?? source.id;
+		// A drop hands over only the row's id: its name is looked up for the toast.
+		if (target.kind === "canvas") {
+			const sheet = session.sheets?.byId(target.id);
+			return void (await session.files.addToSheet({ path, repo }, target.id, { title: sheet ? tabName(sheet) : "the canvas" }));
+		}
+		const name = session.sheets?.library.prototypes.find((proto) => proto.id === target.id)?.title || "the prototype";
+		const home = target.kind === "prototype" ? session.sheets?.homeOfPrototype(target.id) : undefined;
+		if (home === undefined) return void session.toast(`Open ${name} to place ${source.label} there`);
+		await session.files.addToSheet({ path, repo }, home, { title: name, linkTo: target.id });
 	}
 
 	async #attachToProject(target: WorkRef, source: WorkRef): Promise<void> {
