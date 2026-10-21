@@ -1109,9 +1109,35 @@ export class WorkspaceSession {
 		this.layout.setChat("open");
 	}
 
-	/** Everyone's chats where the sidebar is: the workspace's, or the open container's. */
+	/** Everyone's chats of the room the panel shows: the workspace's, or the open place's (a project, a canvas). */
 	get chatTabs(): ChatTabs {
+		if (this.chatRoom === "workspace") return this.chats.tabs(null);
 		return this.chats.tabs(this.chatScope?.containerId ?? null, this.chatCanvasId);
+	}
+
+	/** The place the page is, when it has a room of chats of its own: a project's page, a canvas. Null elsewhere: only the workspace's room. */
+	get chatPlaceKey(): string | null {
+		return this.chatScope ? `project:${this.chatScope.containerId}` : this.chatCanvasId ? `canvas:${this.chatCanvasId}` : null;
+	}
+
+	/** The place whose page asked for the workspace's room instead of its own; another place starts on its own room again. */
+	#workspaceRoomAt = $state<string | null>(null);
+
+	/** Which room the panel shows on a place with chats of its own: its own (the default), or the workspace's. */
+	get chatRoom(): "place" | "workspace" {
+		const key = this.chatPlaceKey;
+		return key && this.#workspaceRoomAt === key ? "workspace" : "place";
+	}
+
+	/** The room switch under the chat's band. A block's chat open in the panel gives way to the room picked. */
+	setChatRoom(room: "place" | "workspace"): void {
+		this.#workspaceRoomAt = room === "workspace" ? this.chatPlaceKey : null;
+		this.closeBlockLog();
+	}
+
+	/** The project whose chats the panel shows: none while the workspace's room is picked on its page. */
+	get chatScopeShown(): ChatScope | null {
+		return this.chatRoom === "workspace" ? null : this.chatScope;
 	}
 
 	/** The canvas whose own chats the panel shows: the open canvas page of the workspace (not a project's). Null elsewhere: the workspace chat. */
@@ -1122,7 +1148,7 @@ export class WorkspaceSession {
 	/** The chat the sidebar shows, once the tabs know which. Its composer (draft, context, attachments) lives on the controller. */
 	get chat(): ChatController | null {
 		// A block's log, opened from the block, is shown in place of the workspace's chats until it is closed.
-		const log = this.chatScope ? null : this.blockLog;
+		const log = this.chatScopeShown ? null : this.blockLog;
 		if (log) return log.chatId ? this.chats.controller(log.chatId, null) : null;
 		const tabs = this.chatTabs;
 		return tabs.selectedId ? this.chats.controller(tabs.selectedId, tabs.containerId) : null;

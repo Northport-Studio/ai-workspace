@@ -74,7 +74,7 @@
 	let { session, onminimise, shortcut, sheet = false, headless = false, expanded = false, ontogglefull, place, pin = null, fixed = false, collapsed = false, oncollapse, collapseShortcut }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
-	const scope = $derived(session.chatScope);
+	const scope = $derived(session.chatScopeShown);
 	/** Everyone's chats here (the workspace's, or the open container's), and the one shown. Each keeps its own messages and composer. */
 	const tabs = $derived(session.chatTabs);
 	const chat = $derived(session.chat);
@@ -224,8 +224,8 @@
 				runnerOnline: () => session.runnerOnline,
 				canManage: () => session.isOwner,
 				accounts: agent.accounts,
-				inProject: () => !!session.chatScope,
-				projectSlug: () => (session.chatScope ? (session.containerState?.byId(session.chatScope.containerId)?.slug ?? null) : null),
+				inProject: () => !!session.chatScopeShown,
+				projectSlug: () => (session.chatScopeShown ? (session.containerState?.byId(session.chatScopeShown.containerId)?.slug ?? null) : null),
 				proposeSpec: (action, source) => session.proposeSpec(action, source),
 				blockTitle: (id) => session.blockTitle(id),
 				showOnCanvas: (id) => session.showOnCanvas(id, { keepSelection: true }),
@@ -245,7 +245,7 @@
 					return containers?.loaded ? null : undefined;
 				},
 				chatProject: () => {
-					const found = session.chatScope ? session.containerState?.byId(session.chatScope.containerId) : null;
+					const found = session.chatScopeShown ? session.containerState?.byId(session.chatScopeShown.containerId) : null;
 					return found ? { id: found.id, slug: found.slug, title: found.title } : null;
 				},
 				openApps: (project) => (project ? session.openContainer(project.id, project.slug, "apps") : void goto(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/apps`)),
@@ -287,7 +287,7 @@
 	// change; in a project's chat, at that project's own limits.
 	const memoryHref = $derived.by(() => {
 		if (!session.isOwner) return null;
-		const slug = session.chatScope ? (session.containerState?.byId(session.chatScope.containerId)?.slug ?? null) : null;
+		const slug = session.chatScopeShown ? (session.containerState?.byId(session.chatScopeShown.containerId)?.slug ?? null) : null;
 		return slug ? projectResourcesUrl(page.url.href, slug) : settingsUrl(page.url.href, "resources");
 	});
 	// An agent connected from a card is the one the chat uses, unless the one picked is connected already.
