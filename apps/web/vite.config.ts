@@ -5,12 +5,13 @@ import { defineConfig } from "vite";
 
 // Hosted by Yard, the dev server answers at `<app>-<workspace>.<domain>`. Yard injects every domain its apps may be
 // served under (the runner's verified domains and the public edge's) as YARD_HOSTING_DOMAINS; a leading dot allows
-// the domain and every subdomain of it. Locally neither is set and only localhost is allowed.
+// the domain and every subdomain of it. npsruntime.com, the runtime domain Yard hosts apps under, is always allowed,
+// so the app answers there even when it was started without those variables.
 const hostingDomains = (process.env.YARD_HOSTING_DOMAINS ?? process.env.YARD_HOSTING_DOMAIN ?? "")
 	.split(",")
 	.map((d) => d.trim().replace(/^\.+/, ""))
 	.filter(Boolean);
-const allowedHosts = hostingDomains.map((d) => `.${d}`);
+const allowedHosts = [...new Set(["npsruntime.com", ...hostingDomains])].map((d) => `.${d}`);
 
 // The web app is a static SPA. It calls the API origin directly (CORS +
 // cookies); there is deliberately no dev proxy and no server-side route.
