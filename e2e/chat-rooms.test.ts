@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { byId, grip, journey, keepShot, openCanvas, toast, TOP } from "./helpers.ts";
+import { byId, grip, journey, keepShot, openCanvas } from "./helpers.ts";
 
 /**
  * Every chat is in one place's room. The workspace's own chat has a stone band; a project's page has its project's
@@ -10,8 +10,7 @@ import { byId, grip, journey, keepShot, openCanvas, toast, TOP } from "./helpers
  * Workspace chat opens the workspace's room, and All chats lists the chats by the place they belong to.
  *
  * On the canvas, selecting a block leaves the chat panel as it is. A spec block made into a project takes blocks
- * dropped on it: letting go links them into the project, as its sidebar row does; with ⌥ held they go with the next
- * message in the project's chat instead, as links, and the project is left as it was.
+ * dropped on it: letting go links them into the project, as its sidebar row does.
  */
 let e2e: E2E;
 let alex: Page;
@@ -94,7 +93,7 @@ const containers = async () => (await e2e.api<{ containers: Ctr[] }>("alex", `/v
 
 describe("chat rooms on the canvas", () => {
 	test(
-		"selecting a block leaves the chat panel alone; a block dropped on a project's block is linked into it, and with ⌥ it is attached to the project's chat instead",
+		"selecting a block leaves the chat panel alone; a block dropped on a project's block is linked into it",
 		journey("chat-rooms-canvas", () => [board], async () => {
 			const page = (board = await openCanvas(e2e, "alex"));
 			const { brief, thread } = e2e.seeded.blocks!;
@@ -145,34 +144,6 @@ describe("chat rooms on the canvas", () => {
 			await page.mouse.up();
 			await until("the note is linked into the project", containers, (list) => !!list.find((c) => c.id === project.id)?.links.includes(thread), 20_000);
 
-			// With ⌥ held it is not linked: it goes with the next message in the project's chat, as a link.
-			// (Nothing selected first: the selection's work composer floats over the bottom of the board.)
-			await page.keyboard.press("Escape");
-			await until("nothing selected", () => page.locator("[data-board-request]").count(), (n) => n === 0);
-			// Every block on screen (Fit), then the seeded note, which is not in the project.
-			await page.locator("[data-canvas-toolbar]").getByRole("button", { name: "Fit", exact: true }).click();
-			await page.waitForTimeout(400);
-			const other = brief;
-			const fitted = (await spec.boundingBox())!;
-			const onSpec = { x: fitted.x + fitted.width / 2, y: fitted.y + Math.min(20, fitted.height / 3) };
-			const altFrom = await grip(byId(page, other));
-			await page.keyboard.down("Alt");
-			await page.mouse.move(altFrom.x, altFrom.y);
-			await page.mouse.down();
-			await page.mouse.move(altFrom.x + 6, altFrom.y + 6, { steps: 2 });
-			await page.mouse.move(onSpec.x, onSpec.y, { steps: 12 });
-			await until("the note says it attaches", () => note.getAttribute("data-project-drop-attach"), (v) => v !== null);
-			await page.mouse.up();
-			await page.keyboard.up("Alt");
-			const said = toast(page, /goes with your next message/);
-			await said.waitFor(T);
-			expect((await containers()).find((c) => c.id === project.id)!.links).not.toContain(other);
-			await said.getByRole("button", { name: "Open chat" }).click();
-			await page.waitForURL(new RegExp(`/c/${project.slug}`), T);
-			await until("the project's room shows", () => band(page), (kind) => kind === "project", 20_000);
-			const chip = page.locator(`${PANEL} [data-composer-chip='${other}']`);
-			await chip.waitFor(T);
-			expect(await chip.getAttribute("data-composer-linked")).toBe("Canvas");
 		}),
 		180_000,
 	);
