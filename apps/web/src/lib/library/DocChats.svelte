@@ -7,13 +7,14 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
-	import { ChatTabs, ChatTerminalBanner, Composer, FiledCard, FilingRulesDialog, Icon, IconButton, Spinner, type ChatTab, type ComposerAttachSource } from "@yard/shared/ui";
+	import { ChatScopeBand, ChatTabs, ChatTerminalBanner, Composer, FiledCard, FilingRulesDialog, Icon, IconButton, Spinner, type ChatTab, type ComposerAttachSource } from "@yard/shared/ui";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
 	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
 	import NextStepCards from "#lib/chat/NextStepCards.svelte";
 	import { dragKinds, refsOfDrop, type WorkRef } from "@yard/shared/ui";
 	import { dropIntoChat, refusedText } from "#lib/chat/drop-context.ts";
+	import { attachEntries, hereHeading, type AttachPlace } from "#lib/chat/attach-items.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
 	import type { ChatController } from "#lib/chat/chat.svelte.ts";
@@ -202,7 +203,29 @@
 			zone.removeEventListener("workrefdrop", drop);
 		};
 	});
-	const droppedChips = $derived([...(replyChat?.monitors ?? []), ...(replyChat?.context ?? []), ...(replyChat?.dropped ?? [])].map((chip) => ({ id: chip.id, label: chip.label })));
+	// What the reply reads besides the doc: a canvas or its blocks are not in the doc, so they are read from where they are.
+	const droppedChips = $derived([
+		...(replyChat?.monitors ?? []).map((chip) => ({ id: chip.id, label: chip.label, icon: "activity" as const })),
+		...(replyChat?.context ?? []).map((chip) => ({ id: chip.id, label: chip.label, icon: "square-dashed" as const, from: "Canvases" })),
+		...(replyChat?.dropped ?? []).map((item) => ({ id: item.id, label: item.label, icon: item.kind === "doc" ? ("file-text" as const) : ("board" as const), from: item.kind === "doc" ? (item.id === library.docId ? undefined : "Docs") : "Canvases" })),
+	]);
+	/** The doc itself, always read: the first chip, which cannot be taken out. */
+	const placeChip = $derived({ id: "doc", label: docTitle, icon: "file-text" as const, accent: true, fixed: true });
+
+	// The paperclip's search, the same as in every chat: what is in this doc first, the rest of the workspace as links.
+	const attachPlace = $derived<AttachPlace>(library.docId ? { kind: "doc", docId: library.docId } : { kind: "workspace" });
+	const attachList = $derived(
+		attachEntries(attachPlace, {
+			docs: (session.sheets?.library.docs ?? []).filter((doc) => !doc.archived),
+			prototypes: (session.sheets?.library.prototypes ?? []).filter((row) => !row.archived),
+			canvases: (session.sheets?.canvases ?? []).flatMap((sheet) => (sheet.id ? [{ id: sheet.id, name: sheet.name }] : [])),
+			blocks: session.pinnedIndex.contextual.map((entry) => ({ id: entry.block.id, title: entry.title, sheetId: entry.sheet.id, type: entry.block.type, tab: entry.tab })),
+		}),
+	);
+	function attachItem(key: string) {
+		const entry = attachList.find((candidate) => candidate.item.id === key);
+		if (entry) void dropRefs([entry.ref]);
+	}
 
 	async function attach(files: File[]) {
 		(await ensureChat())?.attach(files);
@@ -300,6 +323,8 @@
 {/if}
 
 <aside class="relative flex h-full min-h-0 w-full flex-col border-l border-line bg-surface" aria-label="Chats" data-doc-chats>
+	<!-- Whose room this is: the doc's. A project's tab here is that project's room, and says so. -->
+	<ChatScopeBand kind={project ? "project" : "doc"} title={project ? project.title : library.current ? docTitle : "Docs"} path={[session.workspace?.name ?? "", project ? "Work" : "Docs", ...(project ? [project.title] : library.current ? [docTitle] : [])]} live={!!replyChat?.running} />
 	<div class="flex flex-none items-center" data-doc-chat-tabs>
 		<div class="min-w-0 flex-1">
 			<ChatTabs tabs={tabList} selected={chats.active} onselect={selectTab} onclose={(id) => (id === NEW_CHAT ? undefined : chats.close(id))} onnew={() => chats.newChat()} newAt="end" onhistory={() => (chats.historyOpen = !chats.historyOpen)} historyOpen={chats.historyOpen} historyLabel="All chats by doc" {oncollapse} {collapseShortcut} tall refOf={(id) => {
@@ -419,7 +444,12 @@
 			{commands}
 			files={files?.paths ?? []}
 			onmention={(path) => void mention(path)}
-			chips={[...(library.current && !project ? [{ id: "doc", label: "This doc", icon: "file-text" as const, accent: true }] : []), ...droppedChips]}
+			chips={[...(library.current && !project ? [placeChip] : []), ...droppedChips]}
+			attachItems={library.readOnly || waiting ? [] : attachList.map((entry) => entry.item)}
+			attachHere={hereHeading(attachPlace)}
+			onattachitem={attachItem}
+			reads={project ? undefined : { icon: "file-text", what: library.current ? "this doc" : "this library", rest: "Drop anything here to attach it." }}
+			dropText={{ title: "Drop to attach it to this message", body: "If it is not in this doc, it stays where it is: the agent reads a link to it." }}
 			onremovechip={(id) => replyChat?.removeContext(id)}
 			accepts={(types) => dragKinds(types).items}
 			ondropdata={(data) => void dropRefs(refsOfDrop(data))}
