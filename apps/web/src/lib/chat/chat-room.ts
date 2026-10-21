@@ -29,6 +29,8 @@ export interface ChatRoom {
 	placeholder: string;
 	/** Opened from a block's chat button: the band has a back arrow to the room it was opened from. */
 	back: boolean;
+	/** The agent's first line in an empty chat: who it is and what it can reach in this place. */
+	intro: string;
 }
 
 /** Which side of the room switch is shown: the workspace's chats, or the open place's. */
@@ -74,6 +76,7 @@ function workspaceRoom(input: ChatRoomInput, switchLabel: string | null): ChatRo
 		switchLabel,
 		placeholder: "Message the workspace…",
 		back: false,
+		intro: "Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat.",
 	};
 }
 
@@ -83,8 +86,8 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 	const log = input.log;
 	if (log) {
 		const name = tail(log.title);
-		if (log.kind === "goal") return { kind: "goal", tag: "Goal", id: log.blockId, name, path: [{ label: ws }, { label: "Goals" }, { label: name }], reads: { what: "this goal", after: ": its decisions, goal.md and its stages." }, switchLabel: null, placeholder: `Message the ${name} goal…`, back: false };
-		if (log.kind === "investigation") return { kind: "canvas", tag: "Investigation", id: log.blockId, name, path: [{ label: ws }, { label: "Investigations" }, { label: name }], reads: { what: "this investigation", after: ": the repositories it reads, and what you select." }, switchLabel: null, placeholder: "Ask a follow-up…", back: false };
+		if (log.kind === "goal") return { kind: "goal", tag: "Goal", id: log.blockId, name, path: [{ label: ws }, { label: "Goals" }, { label: name }], reads: { what: "this goal", after: ": its decisions, goal.md and its stages." }, switchLabel: null, placeholder: `Message the ${name} goal…`, back: false, intro: "This goal's agent. It asks one question at a time, writes every answer into goal.md and follows the stages. What you write here changes the plan." };
+		if (log.kind === "investigation") return { kind: "canvas", tag: "Investigation", id: log.blockId, name, path: [{ label: ws }, { label: "Investigations" }, { label: name }], reads: { what: "this investigation", after: ": the repositories it reads, and what you select." }, switchLabel: null, placeholder: "Ask a follow-up…", back: false, intro: "This investigation's agent. It reads the repositories, changes no code and posts what it finds to this tab. Ask a follow-up here." };
 		const stat = log.kind === "stat";
 		const where = input.canvas ? input.canvas.name : stat ? "Insights" : "Canvas";
 		return {
@@ -97,6 +100,7 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 			switchLabel: null,
 			placeholder: `Message the ${name} ${stat ? "stat" : "prototype"}…`,
 			back: true,
+			intro: `The agent of "${name}". It works on this block only. What it does shows here.`,
 		};
 	}
 	const side = input.side ?? "place";
@@ -104,18 +108,18 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 		const name = tail(input.project.title);
 		if (side === "workspace") return workspaceRoom(input, "This project");
 		const held = [input.project.repos ? count(input.project.repos, "repository", "repositories") : "", input.project.blocks ? count(input.project.blocks, "block", "blocks") : ""].filter(Boolean).join(", ");
-		return { kind: "project", tag: "Project", id: input.project.id, name, path: [{ label: ws }, { label: "Work" }, { label: name }], reads: { what: "this project", after: held ? `: ${held}.` : "." }, switchLabel: "This project", placeholder: `Message the ${name} project…`, back: false };
+		return { kind: "project", tag: "Project", id: input.project.id, name, path: [{ label: ws }, { label: "Work" }, { label: name }], reads: { what: "this project", after: held ? `: ${held}.` : "." }, switchLabel: "This project", placeholder: `Message the ${name} project…`, back: false, intro: `Project agent for "${name}". I work only inside this project's worktrees.` };
 	}
 	if (input.doc) {
 		const name = tail(input.doc.title);
 		if (side === "workspace") return workspaceRoom(input, "This doc");
-		return { kind: "doc", tag: "Doc", id: input.doc.id, name, path: [{ label: ws }, ...(input.doc.path ?? ["Docs"]).map((label) => ({ label })), { label: name }], reads: { what: "this doc", after: "." }, switchLabel: "This doc", placeholder: `Message the ${name} doc…`, back: false };
+		return { kind: "doc", tag: "Doc", id: input.doc.id, name, path: [{ label: ws }, ...(input.doc.path ?? ["Docs"]).map((label) => ({ label })), { label: name }], reads: { what: "this doc", after: "." }, switchLabel: "This doc", placeholder: `Message the ${name} doc…`, back: false, intro: `Doc agent for "${name}". I read and edit this doc, and what you attach to the message.` };
 	}
 	if (input.canvas) {
 		const name = tail(input.canvas.name);
 		const label = /\bcanvas$/i.test(name) ? name : `${name} canvas`;
 		if (side === "workspace") return workspaceRoom(input, label);
-		return { kind: "canvas", tag: "Canvas", id: input.canvas.id, name, path: [{ label: ws }, { label: "Canvases" }, { label: name }], reads: { what: "this canvas", after: " and its blocks." }, switchLabel: label, placeholder: `Message the ${label}…`, back: false };
+		return { kind: "canvas", tag: "Canvas", id: input.canvas.id, name, path: [{ label: ws }, { label: "Canvases" }, { label: name }], reads: { what: "this canvas", after: " and its blocks." }, switchLabel: label, placeholder: `Message the ${label}…`, back: false, intro: `Canvas agent for "${name}". I read and arrange this canvas's blocks. Each project and block has its own agent and chat.` };
 	}
 	return workspaceRoom(input, null);
 }
