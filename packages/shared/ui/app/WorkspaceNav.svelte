@@ -70,7 +70,7 @@
 		note?: { label: string; tone?: StatusTone };
 		/** Picked whole for the composer (a check beside its name). */
 		ticked?: boolean;
-		/** In the selection of several rows (⌘/Ctrl- or Shift-click, see `onitemselect`). */
+		/** In the selection of several rows (⌘/Ctrl- or Shift-click, a long press, see `onitemselect`). */
 		selected?: boolean;
 		/** Put away: listed under "Archived". */
 		archived?: boolean;
@@ -111,7 +111,15 @@
 		onclose: () => void;
 		/** Types a new name in the row; absent without `onitemrename`. */
 		rename?: () => void;
+		/** Selects the row or takes it out of the selection, as a long press does; absent when it cannot be selected. */
+		select?: () => void;
 	}
+
+	/**
+	 * How a row joins the selection: "toggle" (⌘/Ctrl-click, which takes the open row along), "range" (Shift-click), or
+	 * "pick" (a long press, "Select" in its menu, or a tap while picking): that row alone.
+	 */
+	export type NavSelectHow = "toggle" | "range" | "pick";
 </script>
 
 <script lang="ts">
@@ -158,8 +166,10 @@
 		onholdopen?: (target: NavDoc) => void;
 		/** Whether things can be attached to this row (a doc, a project, research). */
 		attachable?: (target: NavDoc) => boolean;
-		/** A row was clicked with ⌘/Ctrl or Shift: the host selects it in the section it is listed in (rows of the kinds or sections in `selectable`). The click then goes nowhere. */
-		onitemselect?: (item: NavDoc, event: MouseEvent, section: NavKindSection["id"] | null) => void;
+		/** A row was clicked with ⌘/Ctrl or Shift, or held on a touch screen: the host selects it in the section it is listed in (rows of the kinds or sections in `selectable`). The click then goes nowhere. */
+		onitemselect?: (item: NavDoc, how: NavSelectHow, section: NavKindSection["id"] | null) => void;
+		/** The section whose rows are being picked by touch: a plain tap on one of its rows selects it or takes it out instead of opening it. */
+		selecting?: NavKindSection["id"] | null;
 		/** The kinds of rows, or the sections, whose rows can be selected several at once. */
 		selectable?: (NavItemKind | NavKindSection["id"])[];
 		/** A place or a row was clicked without a modifier key: the host goes there (and closes a drawer). */
@@ -204,6 +214,7 @@
 		onnavigate,
 		onitemselect,
 		selectable = [],
+		selecting = null,
 		outline,
 		outlineCount,
 		header,
@@ -237,12 +248,13 @@
 	});
 	const row = $derived(roomy ? "min-h-11" : "min-h-8");
 	/** The row whose ⋯ menu is open, and the button it hangs from. */
-	let itemOpen = $state.raw<{ item: NavDoc; anchor: HTMLElement } | null>(null);
+	type ItemOpen = { item: NavDoc; anchor: HTMLElement; section: NavKindSection["id"] | null };
+	let itemOpen = $state.raw<ItemOpen | null>(null);
 	/**
 	 * The row whose menu was open last. A command closes the menu and then acts; what it changes can redraw the menu once
 	 * more before it is gone, and that last draw reads this row instead of nothing.
 	 */
-	const itemLast: { open: { item: NavDoc; anchor: HTMLElement } | null } = { open: null };
+	const itemLast: { open: ItemOpen | null } = { open: null };
 	$effect.pre(() => {
 		if (itemOpen) itemLast.open = itemOpen;
 	});
@@ -282,6 +294,71 @@
 		resize?.onend();
 	}
 	/** A plain click goes there in place; with a modifier the browser opens the link its own way. */
+	// ── Selecting rows ──────────────────────────────────────────────────
+	// ⌘/Ctrl- or Shift-click selects. A touch screen has neither: holding a finger on a row selects it, and while a
+	// selection made that way is open (`selecting`), a tap on a row of its section selects it or takes it out.
+	const PRESS_MS = 450;
+	/** How far a finger may move during the press before it is a scroll. */
+	const PRESS_SLOP = 8;
+	/** A finger down on a row: it selects the row after `PRESS_MS` unless it moves or lifts first. */
+	let press: { id: string; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
+	/**
+	 * The row a long press just selected: the drag and context menu that follow it are swallowed, and so is the click of
+	 * the lift (cancelled in `touchend`), which would land on whatever is under the finger now, the selection bar.
+	 */
+	let pressed: string | null = null;
+
+	const canSelect = (doc: NavDoc, section: NavKindSection["id"] | null) => !!onitemselect && (selectable.includes(doc.kind ?? "doc") || (!!section && selectable.includes(section)));
+
+	function pressDown(event: PointerEvent, doc: NavDoc, section: NavKindSection["id"] | null) {
+		pressed = null;
+		pressEnd();
+		if (event.pointerType !== "touch" || !canSelect(doc, section)) return;
+		const timer = setTimeout(() => {
+			press = null;
+			pressed = doc.id;
+			navigator.vibrate?.(10);
+			onitemselect?.(doc, "pick", section);
+		}, PRESS_MS);
+		press = { id: doc.id, x: event.clientX, y: event.clientY, timer };
+	}
+
+	function pressMove(event: PointerEvent) {
+		if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > PRESS_SLOP) pressEnd();
+	}
+
+	function pressEnd() {
+		if (press) clearTimeout(press.timer);
+		press = null;
+	}
+
+	/** Held, or about to be: the browser's own long-press (a drag, a context menu, the link's callout) stays out. */
+	const holding = (doc: NavDoc) => press?.id === doc.id || pressed === doc.id;
+
+	/**
+	 * A tap while picking, or the lift of a long press. Caught on the way down (`onclickcapture`): the router's own
+	 * listener on the page would follow the link before a delegated `onclick` could cancel it.
+	 */
+	function pickClick(event: MouseEvent, doc: NavDoc, section: NavKindSection["id"] | null) {
+		if (pressed === doc.id) {
+			pressed = null;
+			return event.preventDefault();
+		}
+		if (canSelect(doc, section) && section && selecting === section && event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey)) {
+			event.preventDefault();
+			onitemselect?.(doc, "pick", section);
+		}
+	}
+
+	function rowClick(event: MouseEvent, doc: NavDoc, section: NavKindSection["id"] | null) {
+		if (event.defaultPrevented) return;
+		if (canSelect(doc, section) && (event.metaKey || event.ctrlKey || event.shiftKey)) {
+			event.preventDefault();
+			return onitemselect?.(doc, event.shiftKey && !(event.metaKey || event.ctrlKey) ? "range" : "toggle", section);
+		}
+		go(event, doc.href);
+	}
+
 	function go(event: MouseEvent, href: string) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
 		event.preventDefault();
@@ -479,14 +556,21 @@
 		{:else}
 			<a
 				href={doc.href}
-				class={[LINK, "self-stretch text-small", roomy ? "pl-[36px]" : "pl-[24px]", doc.current ? "text-accent-contrast" : "text-fg"]}
+				class={[LINK, "self-stretch text-small", roomy ? "pl-[36px]" : "pl-[24px]", doc.current ? "text-accent-contrast" : "text-fg", canSelect(doc, section) && "select-none [-webkit-touch-callout:none]"]}
 				aria-current={doc.current ? "page" : undefined}
 				draggable={onitemdrag ? "true" : undefined}
 				data-sidebar-nav={kind === "research" ? "investigation" : kind}
 				data-nav-investigation={kind === "research" ? doc.id : undefined}
 				data-running={doc.running ? "" : undefined}
-				onclick={(event) => (onitemselect && (selectable.includes(kind) || (!!section && selectable.includes(section))) && (event.metaKey || event.ctrlKey || event.shiftKey) ? (event.preventDefault(), onitemselect(doc, event, section)) : go(event, doc.href))}
-				ondragstart={onitemdrag && ((event) => onitemdrag(doc, event))}
+				onclickcapture={(event) => pickClick(event, doc, section)}
+				onclick={(event) => rowClick(event, doc, section)}
+				onpointerdown={(event) => pressDown(event, doc, section)}
+				onpointermove={pressMove}
+				onpointerup={pressEnd}
+				onpointercancel={pressEnd}
+				ontouchend={(event) => pressed === doc.id && event.preventDefault()}
+				oncontextmenu={(event) => holding(doc) && event.preventDefault()}
+				ondragstart={onitemdrag && ((event) => (holding(doc) ? event.preventDefault() : onitemdrag(doc, event)))}
 				ondragend={endDrag}
 			>
 				<Icon name={doc.archived ? "archive" : doc.icon} size={14} class={cx("flex-none", aside(doc.current))} />
@@ -507,7 +591,7 @@
 					aria-haspopup="menu"
 					aria-expanded={itemOpen?.item.id === doc.id}
 					data-doc-menu={doc.id}
-					onclick={(event) => (itemOpen = itemOpen?.item.id === doc.id ? null : { item: doc, anchor: event.currentTarget })}
+					onclick={(event) => (itemOpen = itemOpen?.item.id === doc.id ? null : { item: doc, anchor: event.currentTarget, section })}
 				>
 					<Icon name="dots" size={14} />
 				</button>
@@ -762,7 +846,7 @@
 {/if}
 
 {#if itemOpen && itemMenu}
-	{@const { item, anchor } = itemOpen ?? itemLast.open!}
-	{@render itemMenu({ item, anchor, onclose: () => (itemOpen = null), rename: onitemrename ? () => (renamingDoc = item.id) : undefined })}
+	{@const { item, anchor, section } = itemOpen ?? itemLast.open!}
+	{@render itemMenu({ item, anchor, onclose: () => (itemOpen = null), rename: onitemrename ? () => (renamingDoc = item.id) : undefined, select: canSelect(item, section) ? () => onitemselect?.(item, "pick", section) : undefined })}
 {/if}
 

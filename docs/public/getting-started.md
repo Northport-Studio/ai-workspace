@@ -152,7 +152,10 @@ row onto the work composer to add it as context. The Projects and Pinned
 pages also open from Search (**Go to projects**, **Go to Pinned**).
 
 **⌘-click** (Ctrl-click) or **Shift-click** rows of a list to select several
-of them; a plain click still opens a row. A bar under the list says how many
+of them; a plain click still opens a row. On a phone or tablet, hold a
+finger on a row (or choose **Select** in its ⋯ menu): it is selected, and
+until the selection is cleared a tap on another row of that list selects it
+or takes it out instead of opening it. A bar under the list says how many
 are selected and offers what can be done to them together, each action only
 when it applies (with how many it takes in brackets when that is not all):
 
