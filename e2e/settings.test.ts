@@ -194,6 +194,8 @@ describe("workspace settings", () => {
 			expect(await runner.locator("[data-move-note]").innerText()).toContain("Moving copies the workspace's files straight to the new runner");
 			expect(await runner.getByRole("combobox", { name: /Runner/ }).innerText()).toContain("northport-gpu-01");
 			expect(await runner.locator("[data-no-gpu]").innerText()).toBe("This runner has no GPU.");
+			// No Docker switch on a runner without Sysbox: the section says why instead of disappearing.
+			expect(await runner.locator("[data-no-docker]").innerText()).toContain("direct mode");
 			await dialog(alex).getByRole("button", { name: "Save" }).click();
 			await dialog(alex).waitFor({ state: "detached", ...T });
 			expect(search(alex)).toBe("");

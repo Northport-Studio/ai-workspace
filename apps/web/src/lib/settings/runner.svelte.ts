@@ -50,15 +50,36 @@ export class RunnerSettings {
 		return this.current?.capabilities?.driver === "process";
 	}
 
+	/** The online runners this workspace may move to. */
+	get #movable(): Runner[] {
+		return this.runners.online.filter((runner) => runner.kind !== "personal" || runner.mine);
+	}
+
 	get options(): SelectOption[] {
-		const options = this.runners.online.filter((runner) => runner.kind !== "personal" || runner.mine).map((runner) => {
+		const options = this.#movable.map((runner) => {
 			const gpu = runner.capabilities?.gpu[0]?.replace(/^NVIDIA\s+(GeForce\s+)?/i, "");
-			return { value: runner.id, label: optionLabel(runner.name, [KIND[runner.kind], gpu]) };
+			return { value: runner.id, label: optionLabel(runner.name, [KIND[runner.kind], gpu, runner.capabilities?.sandboxedDocker && "Docker"]) };
 		});
 		// The current runner stays in the list even when it is offline (or the list has not loaded).
 		const current = this.#workspace.runner;
 		if (current && !options.some((option) => option.value === current.id)) options.unshift({ value: current.id, label: optionLabel(current.name, [KIND[current.kind], !current.online && "offline"]) });
 		return options;
+	}
+
+	/** Other runners the workspace could move to that can give its containers Docker (they have Sysbox). */
+	get dockerElsewhere(): Runner[] {
+		const id = this.#workspace.runner?.id;
+		return this.#movable.filter((runner) => runner.id !== id && runner.capabilities?.sandboxedDocker);
+	}
+
+	/** Why "Docker inside containers" cannot be turned on here, and what would make it possible; null when it can. */
+	get dockerMissing(): string | null {
+		const runner = this.#workspace.runner;
+		if (runner?.sandboxedDocker) return null;
+		if (this.direct) return "This runner runs workspaces without containers (direct mode), so there is no Docker inside containers on it.";
+		const elsewhere = this.dockerElsewhere.map((r) => r.name);
+		const move = elsewhere.length ? ` Or move the workspace to a runner that has it, above: ${elsewhere.join(", ")}.` : " None of the runners this workspace can move to has it yet.";
+		return `${runner?.name ?? "This runner"} cannot run Docker inside containers: its Docker has no Sysbox runtime. Install Sysbox on that machine and restart the runner (with Docker Compose: docker compose up -d again), and the switch appears here.${move}`;
 	}
 
 	get target(): Runner | null {
