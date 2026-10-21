@@ -1115,9 +1115,13 @@
 		writeBelow();
 		const instance = editor;
 		if (!instance?.isEditable) return;
-		const { from } = instance.state.selection;
-		const caret = instance.view.coordsAtPos(from);
-		openPicker("repo", { kind: "range", from, to: from, inline: true }, { left: caret.left, top: caret.bottom });
+		// After the editor has taken focus for the new line (it does so a frame later), so the picker's search keeps it.
+		requestAnimationFrame(() => {
+			if (instance.isDestroyed) return;
+			const { from } = instance.state.selection;
+			const caret = instance.view.coordsAtPos(from);
+			openPicker("repo", { kind: "range", from, to: from, inline: true }, { left: caret.left, top: caret.bottom });
+		});
 	}
 
 	// ── Blocks: the handle, its menu, drag and drop ─────────────────────────
