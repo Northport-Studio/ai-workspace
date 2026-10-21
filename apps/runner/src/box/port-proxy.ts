@@ -289,17 +289,20 @@ class Bridge {
 	}
 }
 
-/** Request headers for the server in the box: it is browsed at `localhost:<port>`, as it would be on a laptop. */
-function requestHeaders(frame: Extract<TunnelFrame, { type: "open" }>, port: number): Headers {
+/**
+ * Request headers for the server in the box: it is browsed at `localhost:<port>`, as it would be on a laptop. Shared
+ * by private previews (the API's frames) and published ports (`hosting/published.ts`), which reach `host` from outside.
+ */
+export function boxRequestHeaders(pairs: Iterable<[string, string]>, host: string, remoteAddr: string, port: number, givenProto?: "http" | "https"): Headers {
 	const headers = new Headers();
-	for (const [name, value] of frame.headers) if (!HOP_HEADERS.has(name.toLowerCase()) && name.toLowerCase() !== "host") headers.append(name, value);
-	const proto = headers.get("x-forwarded-proto") === "http" ? "http" : "https";
-	const external = `${proto}://${frame.host}`;
+	for (const [name, value] of pairs) if (!HOP_HEADERS.has(name.toLowerCase()) && name.toLowerCase() !== "host") headers.append(name, value);
+	const proto = givenProto ?? (headers.get("x-forwarded-proto") === "http" ? "http" : "https");
+	const external = `${proto}://${host}`;
 	const local = `http://localhost:${port}`;
 	headers.set("host", `localhost:${port}`);
-	headers.set("x-forwarded-host", frame.host);
+	headers.set("x-forwarded-host", host);
 	headers.set("x-forwarded-proto", proto);
-	headers.set("x-forwarded-for", frame.remoteAddr);
+	headers.set("x-forwarded-for", remoteAddr);
 	// Frameworks compare Origin with Host (CSRF checks, SvelteKit's form actions): both say localhost.
 	const origin = headers.get("origin");
 	if (origin === external) headers.set("origin", local);
@@ -308,8 +311,10 @@ function requestHeaders(frame: Extract<TunnelFrame, { type: "open" }>, port: num
 	return headers;
 }
 
+const requestHeaders = (frame: Extract<TunnelFrame, { type: "open" }>, port: number) => boxRequestHeaders(frame.headers, frame.host, frame.remoteAddr, port);
+
 /** Response headers for the visitor: a redirect to localhost goes to the preview's own host; cookies lose a localhost domain. */
-function responseHeaders(res: Response, host: string, proto: string, port: number): [string, string][] {
+export function boxResponseHeaders(res: Response, host: string, proto: string, port: number): [string, string][] {
 	const out: [string, string][] = [];
 	for (const [name, value] of headerPairs(res.headers, HOP_HEADERS)) {
 		const n = name.toLowerCase();
@@ -349,7 +354,12 @@ export class BoxPortProxy {
 		return bridge;
 	}
 
-	/** Forgets a box's listeners (it is going away). */
+	/** Where this process reaches a box's port: a loopback listener whose every connection is a relay into the box. */
+	address(spec: BoxSpec, port: number): string {
+		return this.bridge(spec, port).address;
+	}
+
+		/** Forgets a box's listeners (it is going away). */
 	forget(boxId: string): void {
 		for (const [key, bridge] of this.bridges) {
 			if (!key.startsWith(`${boxId}:`)) continue;
@@ -453,7 +463,7 @@ export class BoxPortProxy {
 			send({ type: "end", stream: PREVIEW_STREAM });
 			return finish();
 		}
-		send({ type: "response", stream: PREVIEW_STREAM, status: res.status, headers: responseHeaders(res, frame.host, proto, port) });
+		send({ type: "response", stream: PREVIEW_STREAM, status: res.status, headers: boxResponseHeaders(res, frame.host, proto, port) });
 		const out = new OutBody(send, PREVIEW_STREAM);
 		setResponse(out);
 		try {
