@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-10-20
+updated: 2026-10-21
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -17,7 +17,6 @@ covers:
   - packages/shared/ui/app/StartWorkButton.svelte
   - packages/shared/ui/app/WorkDockHead.svelte
   - packages/shared/ui/app/LinkedWorkBand.svelte
-  - packages/shared/ui/app/RepoSelect.svelte
   - packages/shared/ui/app/UploadsTable.svelte
   - packages/shared/ui/app/MoveToPopover.svelte
   - packages/shared/ui/app/FilingRulesDialog.svelte
@@ -169,8 +168,8 @@ docs too.
 ## The doc page {#doc-page}
 
 The doc's header has the doc's title, with its **Saved** pill; then, at the
-right, **N picked · Clear** while something is ticked, **Start work**, the
-doc's repositories, **Add reference**, **Chat N** while the chat column is
+right, **N picked · Clear** while something is ticked, **Start work**,
+**Add repo**, **Add reference**, **Chat N** while the chat column is
 hidden, who else has the doc open, and the **⋯** menu (Rename, Tick the whole
 doc, **Access…** for whoever manages it, Collapse or Expand prototypes,
 Archive or Restore, Delete…). **Access…** sets who can open the doc: see
@@ -188,20 +187,18 @@ A card opens what it points at.
 
 ### Repositories of a doc {#doc-repos}
 
-The repository button in the header shows the initials of the doc's
-repositories and how many there are ("2 repos"). It opens a list:
+A doc's repositories are the ones it references: a repository or code block
+placed in it, or a repository mentioned in its text. What the doc does not
+reference is not part of it; there is no separate list to tick.
 
-- **Referenced in this doc**: the repositories the doc places (a repository
-  or code block in it) or mentions in its text, each with why ("placed in
-  it", "mentioned in it"). They are on unless you turn them off.
-- **Workspace repositories**: the workspace's other repositories, off unless
-  you turn them on.
-- **Connect another repository…** opens the workspace settings on
-  Repositories.
+**Add repo** in the header opens the list of the workspace's repositories on
+a new line at the end of the doc; picking one mentions it there (and puts its
+block on the workspace's canvas when it has none yet). **/** after a space in
+a line, **@**, or a drag from the Files panel does the same where you write.
 
-The repositories that are on become the repository context of work you start
-from the doc: **Add this doc** in the work composer adds them as repository
-chips. The choice is kept on the doc, for everyone.
+Work you start from the doc begins with these repositories: **Add this doc**
+in the work composer adds them as repository chips, and the doc's chat reads
+them from the doc's text.
 
 ### Linked work {#linked-work}
 
@@ -345,8 +342,8 @@ at the bottom of the page and opens it. `⌘J` on a canvas
 adds the canvas to its context, and on a monitor's page the monitor. A doc is
 never added by itself: opened on a doc,
 a banner says "“Launch” is not in context. Work starts only from what you
-add here." **Add this doc** adds it, with the repositories that are on in its
-[repository list](#doc-repos); the **×** dismisses the banner.
+add here." **Add this doc** adds it, with the
+[repositories it references](#doc-repos); the **×** dismisses the banner.
 
 Drag a row of the sidebar (a doc, prototype, project or research), a row of
 the Files panel, a chat tab or blocks of a canvas onto it: it gets an accent

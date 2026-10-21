@@ -1110,6 +1110,16 @@
 		if (instance?.isEditable) instance.chain().insertContent("/").scrollIntoView().run();
 	}
 
+	/** "Add repo" in a doc's header: the repository picker, on a new line at the end, where the mention goes. */
+	export function pickRepoAtEnd(): void {
+		writeBelow();
+		const instance = editor;
+		if (!instance?.isEditable) return;
+		const { from } = instance.state.selection;
+		const caret = instance.view.coordsAtPos(from);
+		openPicker("repo", { kind: "range", from, to: from, inline: true }, { left: caret.left, top: caret.bottom });
+	}
+
 	// ── Blocks: the handle, its menu, drag and drop ─────────────────────────
 
 	interface Held {

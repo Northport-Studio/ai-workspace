@@ -539,10 +539,10 @@ export const RULES: readonly Rule[] = [
 	{ why: "the repositories page", paths: ["apps/web/src/routes/(app)/*/w/*/repos/**"], run: ["connections", "groups"] },
 	{ why: "the chats of the docs, per doc: the chat column beside a doc (⌘. hides it), its tabs and history", paths: ["apps/web/src/lib/library/{doc-chats.svelte.ts,DocChats.svelte}"], run: ["doc-chats", "composer", "work-dock", "doc-page"] },
 	{
-		why: "a doc's header and what hangs under it: the repository selector, the linked work of projects started from the doc, the agent's questions in the doc",
+		why: "a doc's header and what hangs under it: "Add repo", the linked work of projects started from the doc, the agent's questions in the doc",
 		paths: [
 			"apps/web/src/lib/library/{DocPage.svelte,doc-repos.ts}",
-			"packages/shared/ui/app/{RepoSelect,LinkedWorkBand,QuestionOption}.svelte",
+			"packages/shared/ui/app/{LinkedWorkBand,QuestionOption}.svelte",
 			"packages/shared/ui/canvas/{DocQuestion,DocAnswered}.svelte",
 			"packages/shared/src/doc/question.ts",
 		],
