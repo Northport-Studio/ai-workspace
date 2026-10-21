@@ -1033,7 +1033,7 @@ export class Apps {
 		const host = url.hostname.toLowerCase();
 		// A private preview of a port in a box is signed in the same way, by its own module.
 		if (this.deps.previews.owns(host)) return this.deps.previews.mintTicket(userId, rawUrl, onlyContainer);
-		const found = await this.byHost(host);
+		const found = (await this.byHost(host)) ?? (await this.deps.publishedPorts.byHost(host));
 		const access = found && (!onlyContainer || found.ctr?.id === onlyContainer) ? await workspaceAccess(this.deps.db, userId, found.workspaceId) : null;
 		if (!found || !access) throw new RequestError(404, "not_found", "There is no app of yours at this address.");
 		const exp = Date.now() + TICKET_MS;
@@ -1058,8 +1058,10 @@ export class Apps {
 			return null;
 		}
 		if (claims.exp < Date.now() || claims.h !== host.toLowerCase()) return null;
-		const found = await this.byHost(claims.h);
-		if (!found || found.inst.runnerId !== runnerId) return null;
+		// An app's host, or a port of a box published for the team (docs/previews.md, Publishing a port).
+		const app = await this.byHost(claims.h);
+		const found = app ? { runnerId: app.inst.runnerId, workspaceId: app.workspaceId } : await this.deps.publishedPorts.byHost(claims.h);
+		if (!found || found.runnerId !== runnerId) return null;
 		const access = await workspaceAccess(this.deps.db, claims.sub, found.workspaceId);
 		return access ? { userId: claims.sub } : null;
 	}
