@@ -102,7 +102,7 @@
 					type="button"
 					role="tab"
 					aria-selected={option.id === room}
-					class={cx("flex h-[30px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[4px] border-none text-small", option.id === room ? "bg-surface-active font-bold text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg")}
+					class={cx("flex h-[30px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-control border-none text-small", option.id === room ? "bg-surface-active font-bold text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg")}
 					data-chat-room={option.id}
 					onclick={() => option.id !== room && onroom?.(option.id)}
 				>
