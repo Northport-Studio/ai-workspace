@@ -145,13 +145,22 @@ describe("chat rooms on the canvas", () => {
 			await until("the note is linked into the project", containers, (list) => !!list.find((c) => c.id === project.id)?.links.includes(thread), 20_000);
 
 			// With ⌥ held, the block is not linked: it goes with the next message in the project's chat, as a link.
+			// A note of its own, on the canvas and in no frame (a frame's member is not linked into a project).
+			const ids = () => page.locator("[data-canvas-layer] > [data-bid]").evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")!));
+			const known = new Set(await ids());
+			await addOnCanvas(page.locator("[data-canvas-toolbar]"), "Note");
+			const other = (await until("the new note", ids, (list) => list.some((id) => !known.has(id)))).find((id) => !known.has(id))!;
+			await page.keyboard.type("Attach me");
+			await page.keyboard.press("Escape");
+			await page.locator("[data-expand-pane]").waitFor({ state: "detached", timeout: 5000 }).catch(() => page.keyboard.press("Escape"));
 			const box = await spec.boundingBox();
-			const start = await grip(byId(page, brief));
+			const start = await grip(byId(page, other));
 			const over = { x: box!.x + box!.width / 2, y: box!.y + 20 };
-			await page.keyboard.down("Alt");
+			// ⌥ goes down once the drag has started (as a person does): held at the press, it would select text.
 			await page.mouse.move(start.x, start.y);
 			await page.mouse.down();
 			await page.mouse.move(start.x + 6, start.y + 6, { steps: 2 });
+			await page.keyboard.down("Alt");
 			await page.mouse.move(over.x, over.y, { steps: 12 });
 			const attach = page.locator(`[data-project-drop='${project.id}'][data-project-drop-attach]`);
 			await attach.waitFor(T);
@@ -159,7 +168,7 @@ describe("chat rooms on the canvas", () => {
 			await page.keyboard.up("Alt");
 			const told = toast(page, "goes with your next message");
 			await told.waitFor(T);
-			expect((await containers()).find((c) => c.id === project.id)!.links).not.toContain(brief);
+			expect((await containers()).find((c) => c.id === project.id)!.links).not.toContain(other);
 			await told.getByRole("button", { name: "Open chat" }).click();
 			await until("the project's room shows", () => band(page), (kind) => kind === "project", 20_000);
 			const chip = page.locator(`${PANEL} [data-place-composer] [data-composer-chip][data-composer-linked='Canvas']`);
