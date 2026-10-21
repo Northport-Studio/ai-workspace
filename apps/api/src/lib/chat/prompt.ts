@@ -343,6 +343,7 @@ const ACTIONS = `If you are asked for something you cannot do here — a capabil
 \`\`\`
 
 - "feedback" lets the person send the request to the people who build Yard: a short "title" naming the capability and a "summary" of what they wanted and why.
+- When the person asks you to send something to Yard as feedback (an idea, a bug, a request, "send this as feedback to Yard"), always end your reply with a "feedback" card for it, written from what they said and the conversation. Never answer that you cannot send feedback or that they should suggest it themselves: the card is how it is sent.
 - "connect" offers to connect what is missing: { "kind": "connect", "target": "agent" | "github" | "storage" | "runner" | "integration", "label": "Connect GitHub", "integration": "luma" (only for "integration") }. Use it when the missing piece is a connection the person can make, e.g. GitHub for a private repository, storage for backups.
 Offer at most two actions, and only when they help.`;
 

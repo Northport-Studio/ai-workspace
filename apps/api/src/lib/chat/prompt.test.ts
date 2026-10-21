@@ -607,6 +607,15 @@ describe("prompts", () => {
 		// A workspace turn has no project limits to offer.
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, project: false, cpus: 8, memoryMb: 16384, shmMb: 1024 } })).not.toContain('"project-resources"');
 	});
+	test("a request to send feedback to Yard always gets the feedback card, never a refusal", () => {
+		const container = { slug: "bulk", title: "Bulk", status: "ready" as const, instructions: "", spec: "" };
+		const chat = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "Send this as feedback to Yard." });
+		const project = buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "" });
+		for (const prompt of [chat, project]) {
+			expect(prompt).toContain("When the person asks you to send something to Yard as feedback");
+			expect(prompt).toContain("Never answer that you cannot send feedback");
+		}
+	});
 	test("environment gaps go through yard feedback when the organization allows it, else a card; repeated workarounds are reported too", () => {
 		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
 		const card = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: env });
