@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-19
+updated: 2026-10-21
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -520,9 +520,12 @@ The follow-ups are listed under the report, each with two buttons. **New
 project** asks the agent to start it as a project of its own (`yard project
 create`, with complete instructions); the chat then links to the new project.
 **Continue here** asks the agent to do it on this project's branch. Either way
-the agent takes the item out of the report's follow-ups. On a finished
-project only **New project** is there, and it opens the work composer with
-the item. A report written before follow-ups had their own section shows the
+the agent takes the item out of the report's follow-ups. When you close the
+project, the follow-ups still listed become entries of the workspace's
+[Feedback](feedback-inbox.md#follow-ups), each linking back to the project,
+and the closed project's report links each one to its entry (**In
+Feedback**). A project closed before that has **Add to Feedback** instead,
+and its **New project** opens the work composer with the item. A report written before follow-ups had their own section shows the
 items of **For the reviewer** that call themselves a follow-up.
 
 A follow-up in the chat that changes code makes the agent bring the

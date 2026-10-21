@@ -1,13 +1,14 @@
 <script lang="ts">
 	/*
 	 * Feedback: what people sent this workspace through its hosted form and the API, and (when an instance admin
-	 * sends it here, under Admin, Feedback) through Yard's own Feedback button. The inbox first; where feedback comes from below it.
+	 * sends it here, under Admin, Feedback) through Yard's own Feedback button, and the follow-ups a project's report
+	 * left open when the project was closed, each naming that project. The inbox first; where feedback comes from below it.
 	 */
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
 	import { feedbackHeadline, feedbackRequestsText, feedbackRunnerLine } from "@yard/shared";
 	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, Spinner, Status, Tag, TextArea, TextField, Toggle, type StatusTone } from "@yard/shared/ui";
-	import { FeedbackInbox, type FeedbackEntry, type FeedbackStateFilter } from "#lib/feedback/inbox.svelte.ts";
+	import { FeedbackInbox, type FeedbackEntry, type FeedbackSourceFilter, type FeedbackStateFilter } from "#lib/feedback/inbox.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -25,7 +26,7 @@
 
 	const KIND = { feature: "Idea", bug: "Problem", other: "Other" } as const;
 	const STATUS = { new: { label: "New", tone: "info" }, seen: { label: "Seen", tone: "neutral" }, in_progress: { label: "In progress", tone: "info" }, done: { label: "Done", tone: "ok" } } as const;
-	const SOURCE = { form: "Form", api: "API", yard: "Yard app" } as const;
+	const SOURCE = { form: "Form", api: "API", yard: "Yard app", project: "Follow-up" } as const;
 	const EMAIL = [
 		{ value: "optional", label: "Ask, but allow sending without" },
 		{ value: "required", label: "Require it" },
@@ -39,7 +40,13 @@
 	const states = $derived(
 		(["all", "new", "seen", "in_progress", "done"] as const).map((value) => ({ value, label: `${value === "all" ? "All" : STATUS[value].label} ${inbox.stateCounts[value]}` })),
 	);
+	/** Where the entries come from, each one a filter: "Everything 6", "Feedback 4", "Follow-ups 2". */
+	const sources = $derived(
+		([["all", "Everything"], ["feedback", "Feedback"], ["follow-ups", "Follow-ups"]] as const).map(([value, label]) => ({ value, label: `${label} ${inbox.sourceCounts[value]}` })),
+	);
 	const shown = $derived(inbox.shown ?? []);
+	/** What the list shows when the filters hide every entry: "No new follow-ups". */
+	const hiddenTitle = $derived(`No ${inbox.state === "all" ? "" : `${STATUS[inbox.state].label.toLowerCase()} `}${inbox.source === "follow-ups" ? "follow-ups" : inbox.source === "feedback" ? "feedback" : "entries"}`);
 	const form = $derived(inbox.form);
 	const draft = $derived(inbox.draft);
 	/** Who marked it seen, in progress or done, and when: a person, or the project made from it (started, then merged). */
@@ -92,8 +99,12 @@
 		if (!id || !entries || landed === id) return;
 		if (entries.some((e) => e.id === id)) {
 			landed = id;
-			// The state filter would hide it.
-			if (!inbox.shown?.some((e) => e.id === id)) untrack(() => inbox.filter("all"));
+			// The filters would hide it.
+			if (!inbox.shown?.some((e) => e.id === id))
+				untrack(() => {
+					inbox.filterSource("all");
+					inbox.filter("all");
+				});
 			requestAnimationFrame(() => document.querySelector(`[data-feedback-entry-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" }));
 		} else if (!searched) {
 			// Not in this list: it may have been archived since.
@@ -121,13 +132,14 @@
 		<div class="mx-auto flex w-full max-w-[1000px] flex-col gap-5 px-8 pb-16 pt-6 max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
 			<header class="flex flex-col gap-1">
 				<h1 class="m-0 text-h1 font-bold">Feedback</h1>
-				<p class="m-0 text-body text-fg-muted">What people sent this workspace, from its form and the API. Mark an entry seen when you have read it, done when it is dealt with, and archive it to clear the inbox. An entry you start work on follows its project: in progress while it runs, done and archived once it is merged.</p>
+				<p class="m-0 text-body text-fg-muted">What people sent this workspace, from its form and the API, and the follow-ups closed projects left open. Mark an entry seen when you have read it, done when it is dealt with, and archive it to clear the inbox. An entry you start work on follows its project: in progress while it runs, done and archived once it is merged.</p>
 			</header>
 
 			<section class="flex flex-col gap-3" aria-label="Entries">
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
 					<Segmented label="Feedback lists" items={views} value={inbox.view} onchange={(v) => inbox.show(v as "inbox" | "archived")} />
 					{#if inbox.entries?.length}
+						<span data-feedback-sources-filter={inbox.source}><Segmented label="Filter by source" items={sources} value={inbox.source} onchange={(v) => inbox.filterSource(v as FeedbackSourceFilter)} /></span>
 						<span data-feedback-states={inbox.state}><Segmented label="Filter by state" items={states} value={inbox.state} onchange={(v) => inbox.filter(v as FeedbackStateFilter)} /></span>
 					{/if}
 				</div>
@@ -147,9 +159,9 @@
 						</EmptyState>
 					{/if}
 				{:else if shown.length === 0}
-					<EmptyState title={`No ${STATUS[inbox.state as FeedbackEntry["status"]].label.toLowerCase()} entries`}>
-						None of the {inbox.view === "archived" ? "archived entries" : "entries in the inbox"} is marked {inbox.state}.
-						{#snippet action()}<Button variant="secondary" size="sm" onclick={() => inbox.filter("all")}>Show all</Button>{/snippet}
+					<EmptyState title={hiddenTitle}>
+						{#if inbox.state === "all"}None of the {inbox.view === "archived" ? "archived entries" : "entries in the inbox"} is {inbox.source === "follow-ups" ? "a follow-up of a closed project" : "feedback people sent"}.{:else}None of the {inbox.view === "archived" ? "archived entries" : "entries in the inbox"} {inbox.source === "all" ? "" : inbox.source === "follow-ups" ? "that are follow-ups " : "that people sent "}is marked {STATUS[inbox.state].label.toLowerCase()}.{/if}
+						{#snippet action()}<Button variant="secondary" size="sm" onclick={() => { inbox.filterSource("all"); inbox.filter("all"); }}>Show all</Button>{/snippet}
 					</EmptyState>
 				{:else}
 					{#if inbox.canEdit}
@@ -172,6 +184,11 @@
 										<span class="min-w-0 text-small text-fg-muted [overflow-wrap:anywhere]">{KIND[e.kind]}, {sender(e)}, {relativeTime(e.createdAt)}{e.page ? `, from ${e.page}` : ""}{e.archivedAt ? `, archived ${relativeTime(e.archivedAt)}` : ""}</span>
 									</div>
 									<span class="text-body font-medium text-fg [overflow-wrap:anywhere]">{feedbackHeadline(e)}</span>
+									{#if e.from}
+										<span class="min-w-0 text-small text-fg-muted [overflow-wrap:anywhere]" data-feedback-from={e.from.removed ? "removed" : "project"}>
+											{#if !e.from.removed && e.from.slug}From <a class="text-accent-text no-underline hover:underline" href={session.containerHref(e.from.slug)}>{e.from.title}</a>{:else}From {e.from.title} (removed){/if}
+										</span>
+									{/if}
 									{#if e.body}<p class="m-0 whitespace-pre-wrap text-body text-fg [overflow-wrap:anywhere]">{e.body}</p>{/if}
 									{#if e.context?.appVersion || e.context?.viewport}
 										<span class="text-small text-fg-muted">{[e.context?.appVersion ? `App ${e.context.appVersion}` : "", e.context?.viewport ? `${e.context.viewport.w}×${e.context.viewport.h}` : ""].filter(Boolean).join(", ")}</span>

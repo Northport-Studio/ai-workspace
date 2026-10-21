@@ -6,7 +6,9 @@
 	 * in Files. A closed project keeps its report: its pictures are read from the workspace's archive.
 	 * The follow-ups the agent left for later (`## Follow-ups`) are listed under it, each with "New project" and
 	 * "Continue here": either sends the item to the project's agent, which starts the project or does the work on
-	 * this branch. On a closed project, "New project" opens the work composer with the item instead.
+	 * this branch. A closed project's follow-ups are entries of the workspace's Feedback: each links to its entry there.
+	 * A project closed before that happened by itself has "Add to Feedback" instead, and "New project" opens the work
+	 * composer with an item.
 	 */
 	import { untrack } from "svelte";
 	import { reportFollowUps, reportParts, type ReportFollowUp } from "@yard/shared";
@@ -18,7 +20,7 @@
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { FollowUpActions, followUpText, ProjectReport, type FollowUpWay } from "./project-report.svelte.ts";
+	import { FollowUpActions, followUpEntry, followUpText, ProjectReport, type FollowUpWay } from "./project-report.svelte.ts";
 	import { reportSrc } from "./report-reader.svelte.ts";
 
 	interface Props {
@@ -115,6 +117,14 @@
 			return sent;
 		});
 	}
+	/** A closed project's follow-ups that are not in the workspace's Feedback yet: it was closed before they went there by themselves. */
+	const missing = $derived(closed && !!parts?.items.length && parts.items.every((item) => !followUpEntry(report.followUps, item)));
+	async function addToFeedback() {
+		if (await report.addToFeedback(container.id)) session.toast("Added to Feedback");
+		else session.toast("The follow-ups could not be added to Feedback.", "error");
+	}
+	const entryHref = (entryId: string) => `${base}/feedback?entry=${encodeURIComponent(entryId)}`;
+
 	const SENT: Record<FollowUpWay, string> = { project: "Sent: the agent is starting it as a new project.", continue: "Sent: the agent is continuing it on this branch." };
 
 	const LINK = "min-h-6 self-start border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
@@ -134,16 +144,24 @@
 			{#if parts.items.length}
 				<section class="flex min-w-0 max-w-[80ch] flex-col gap-2 border-t border-line pt-3" aria-labelledby="report-follow-ups" data-report-follow-ups>
 					<h4 id="report-follow-ups" class="m-0 text-body font-bold text-fg">Follow-ups</h4>
-					<p class="m-0 text-small text-fg-muted">Left out of this project on purpose. Start one as a project of its own, or have the agent continue it on this branch.</p>
+					{#if closed}
+						<p class="m-0 text-small text-fg-muted">{missing ? "Left out of this project on purpose. Add them to the workspace's Feedback to work through them there." : "Left out of this project on purpose. They are in the workspace's Feedback, linked back to this project."}</p>
+						{#if missing && canAct}<span class="self-start" data-report-add-to-feedback><Button size="sm" variant="secondary" loading={report.adding} onclick={() => void addToFeedback()}>Add to Feedback</Button></span>{/if}
+					{:else}
+						<p class="m-0 text-small text-fg-muted">Left out of this project on purpose. Start one as a project of its own, or have the agent continue it on this branch. When the project closes, follow-ups left here move to Feedback.</p>
+					{/if}
 					<ul class="m-0 flex list-none flex-col gap-2 p-0">
 						{#each parts.items as item (item.title)}
 							{@const sent = followUps.sent[item.title]}
+							{@const entry = closed ? followUpEntry(report.followUps, item) : null}
 							<li class="flex flex-col gap-2 rounded-control border border-line p-3" data-report-follow-up={item.title}>
 								<div class="flex min-w-0 flex-col gap-1">
 									<span class="text-body font-semibold text-fg [overflow-wrap:anywhere]">{item.title}</span>
 									{#if item.detail !== item.title}<span class="text-small text-fg-muted [overflow-wrap:anywhere]">{#each item.detail.split(/(`[^`\n]+`)/) as piece, i (i)}{#if piece.length > 2 && piece.startsWith("`") && piece.endsWith("`")}<code class="font-mono">{piece.slice(1, -1)}</code>{:else}{piece}{/if}{/each}</span>{/if}
 								</div>
-								{#if sent}
+								{#if entry}
+									<a class="self-start text-small text-accent-text no-underline hover:underline" href={entryHref(entry.entryId)} data-report-follow-up-entry={entry.entryId}>In Feedback</a>
+								{:else if sent}
 									<p class="m-0 text-small text-fg-muted" role="status" data-report-follow-up-sent={sent}>{SENT[sent]}</p>
 								{:else if canAct}
 									<div class="flex flex-wrap gap-2">
