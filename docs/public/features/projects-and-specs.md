@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-19
+updated: 2026-10-21
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -399,8 +399,9 @@ has the text from before." with **Send back** to write the changes back, or
 To add more context while a project runs:
 
 - **Add blocks** opens the same picker as the work composer's **+**
-  ([the context picker](canvas.md#context-picker)): every canvas, small and
-  read-only, to click blocks or drag a box around several. Blocks already
+  ([the context picker](canvas.md#context-picker)): the library's items as a
+  list, and each canvas as it opens on its own page, small and read-only, to
+  click blocks or drag a box around several. Blocks already
   in the project are faded and marked **In project**. **Add N blocks** links
   them.
 - **Attach** uploads files from your computer into the project (at most 50

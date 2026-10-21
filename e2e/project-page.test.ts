@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
+import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
 import { boardRequest, byId, gotoProject, journey, keepShot, openCanvas, openProjectSpec, closeProjectSpec, requestFromBoard, selectionOf, specTab, toast, TOP } from "./helpers.ts";
@@ -14,7 +15,7 @@ import { boardRequest, byId, gotoProject, journey, keepShot, openCanvas, openPro
  * The project page (the work is started): the stage line, the next step, the cards Spec, Progress, Context, Changes
  * and Git (App only once an app was started), and the agent's chat with Stop and Steer while it works. A block added
  * with "Add from a board" and a file attached with "Attach" are listed under Context, and the agent has both at its
- * next turn.
+ * next turn. The picker lists the library's items and shows a canvas as itself, where a dragged box picks blocks.
  */
 let e2e: E2E;
 let alex: Page;
@@ -365,6 +366,10 @@ describe("the project page", () => {
 			await picker.waitFor(T);
 			const questions = picker.locator("[data-pick-block][aria-label^='Open questions']").first();
 			await questions.waitFor(T);
+			// The library is a list of its items, not the docs' old canvas.
+			expect(await picker.locator("[data-picker-library='workspace']").count()).toBe(1);
+			expect(await picker.locator("[data-mini-board]").count()).toBe(0);
+			await keepShot(alex, "project-chat-add-blocks");
 			const blockId = (await questions.getAttribute("data-pick-block"))!;
 			await questions.click();
 			await picker.locator("[data-picker-confirm] button").click();
@@ -381,6 +386,48 @@ describe("the project page", () => {
 			await until("the chip is gone once sent", () => chip.count(), (n) => n === 0);
 		}),
 		180_000,
+	);
+
+	test(
+		"the chat's Attach › Blocks shows a canvas as itself, its name and how many items it holds, and a box dragged there adds its block",
+		journey("project-add-from-canvas", () => [alex], async () => {
+			const canvas = (await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws()}/sheets`, { json: { name: "Research" } })).id;
+			const doc = await openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId: `sheet:${ws()}:${canvas}` });
+			const note = doc.add({ type: "note", x: 120, y: 120, title: "" }, "# Survey results\n\nMost want undo.\n");
+			// Written to the runner before the socket goes.
+			await new Promise((r) => setTimeout(r, 1500));
+			doc.close();
+
+			await chat().locator("[data-composer-attach]").click();
+			await alex.locator("[role='menu'][aria-label='Attach'] [data-attach-from='blocks']").click();
+			const picker = alex.locator("[data-dialog='context-picker']");
+			await picker.waitFor(T);
+			await picker.locator(`[data-picker-canvas='${canvas}']`).click();
+			const head = picker.locator("[data-picker-head='canvas']");
+			await head.waitFor(T);
+			expect(await head.innerText()).toContain("Research");
+			await until("it says how many items it holds", () => head.locator("[data-canvas-count]").innerText(), (text) => text.trim() === "1 item", 20_000);
+			const block = picker.locator(`[data-mini-board] [data-pick-block='${note}']`);
+			await block.waitFor(T);
+			// The small view settles on its blocks before it is dragged on.
+			let last = "";
+			await until("the canvas is laid out", async () => JSON.stringify(await block.boundingBox()), (now) => (now === last ? true : ((last = now), false)), 10_000);
+			const at = (await block.boundingBox())!;
+			await alex.mouse.move(at.x - 12, at.y - 12);
+			await alex.mouse.down();
+			await alex.mouse.move(at.x + 20, at.y + 20, { steps: 3 });
+			await alex.mouse.move(at.x + at.width + 12, at.y + at.height + 12, { steps: 10 });
+			await picker.locator("[data-picker-box]").waitFor({ timeout: 5000 });
+			await alex.mouse.up();
+			await picker.locator(`[data-pick-block='${note}'][data-picked]`).waitFor(T);
+			expect((await picker.locator(`[data-picker-canvas='${canvas}']`).innerText()).replace(/\s+/g, " ")).toContain("1 selected");
+			await keepShot(alex, "project-add-from-canvas");
+			expect((await picker.locator("[data-picker-confirm] button").innerText()).trim()).toBe("Add 1 block");
+			await picker.locator("[data-picker-confirm] button").click();
+			await toast(alex, "Added 1 block to the project").waitFor(T);
+			await until("it is linked to the project", () => containerOf(project.id), (c) => c.links.includes(note));
+		}),
+		120_000,
 	);
 });
 
