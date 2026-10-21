@@ -642,8 +642,13 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "the one composer (its chat and work variants) and the chat tabs, in every chat and wherever work is started",
-		paths: ["packages/shared/ui/app/{Composer,ChatTabs}.svelte"],
+		paths: ["packages/shared/ui/app/{Composer,ChatTabs,ChatScopeBand}.svelte", "packages/shared/ui/app/composer/**"],
 		run: [...AGENT, "doc-chats", "composer", "work-dock", "doc-page", "home", "canvas-tools"],
+	},
+	{
+		why: "All chats: every room of the workspace by the place it belongs to",
+		paths: ["apps/web/src/routes/(app)/[org]/w/[workspace]/chats/**", "apps/web/src/lib/chat/all-chats.svelte.ts"],
+		run: ["chat", "chat-list", "frame"],
 	},
 	{
 		why: "the chat and the agent",

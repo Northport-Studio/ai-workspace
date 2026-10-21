@@ -43,6 +43,7 @@ const PLACE: Record<WorkspacePlace, string> = {
 	insights: "the stats on this page",
 	apps: "pinned",
 	feedback: "pinned",
+	chats: "pinned",
 	other: "pinned",
 };
 
@@ -59,6 +60,7 @@ const WHOLE: Partial<Record<WorkspacePlace, string>> = {
 	prototypes: "the whole workspace",
 	canvases: "the whole workspace",
 	apps: "the whole workspace",
+	chats: "the whole workspace",
 	other: "the whole workspace",
 };
 

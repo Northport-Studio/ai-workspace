@@ -93,8 +93,14 @@
 	}
 
 	// ── Places ──────────────────────────────────────────────────────────
+	/** The workspace's own chats with something new in them, for "Workspace chat": "2 new". */
+	const workspaceTabs = $derived(session.chats.tabs(null));
+	const workspaceNew = $derived(workspaceTabs.ordered.filter((entry) => entry.id !== workspaceTabs.selectedId && workspaceTabs.unread(entry.id) > 0).length);
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: `${base}/home`, current: place === "home" || place === "start" },
+		// The workspace's own room of chats, wherever the person is: the chat panel opens on it.
+		{ id: "workspace-chat", label: "Workspace chat", icon: "chat", href: base, note: workspaceNew ? { label: `${workspaceNew} new`, tone: "neutral" } : undefined, onselect: () => (session.openWorkspaceChat(), variant !== "beside" && ontoggle(false)) },
+		{ id: "chats", label: "All chats", icon: "list", href: `${base}/chats`, current: place === "chats" },
 		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: place === "files" },
 	]);
 	const lowerAll = $derived<NavPlace[]>([

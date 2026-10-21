@@ -1,14 +1,14 @@
 /**
  * The places of a workspace, as the sidebar and a phone's bottom bar list them, and which one a browser opens the
  * workspace on. Addresses: Home `<base>/home`, a doc or canvas `<base>` (a canvas: `?sheet=<id>`), `<base>/projects`, `<base>/docs`, `<base>/prototypes`, `<base>/canvases`,
- * `<base>/monitors…`, `<base>/insights`, `<base>/apps`, `<base>/feedback`, `<base>/pinned`, `<base>/files`, a project `<base>/c/<slug>`,
+ * `<base>/monitors…`, `<base>/insights`, `<base>/apps`, `<base>/feedback`, All chats `<base>/chats`, `<base>/pinned`, `<base>/files`, a project `<base>/c/<slug>`,
  * the workspace's Uploads `<base>/uploads` and a prototype `<base>/prototypes/<block>` (the old `<base>/b/<board>/…` addresses of boards redirect there). A doc is
  * `<base>?doc=<id>` (one kept in a restricted document of docs: `?sheet=<that document>&doc=<id>`).
  * `<base>/start` is the old address of the guide, which is on Home now.
  */
-export type WorkspacePlace = "home" | "start" | "pinned" | "sheet" | "uploads" | "prototype" | "files" | "docs" | "prototypes" | "canvases" | "repos" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "project" | "other";
+export type WorkspacePlace = "home" | "start" | "pinned" | "sheet" | "uploads" | "prototype" | "files" | "docs" | "prototypes" | "canvases" | "repos" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "chats" | "project" | "other";
 
-const NAMED = ["home", "pinned", "files", "docs", "prototypes", "canvases", "repos", "projects", "monitors", "insights", "apps", "feedback", "start"] as const;
+const NAMED = ["home", "pinned", "files", "docs", "prototypes", "canvases", "repos", "projects", "monitors", "insights", "apps", "feedback", "chats", "start"] as const;
 
 /** The place an address is, in the workspace at `base` (`/<org>/w/<workspace>`). Everything under Monitors is Monitors. */
 export function placeOf(pathname: string, base: string): WorkspacePlace {
@@ -59,7 +59,7 @@ export function rememberPlace(userId: string, workspaceId: string, base: string,
 export function lastPlace(userId: string, workspaceId: string, base: string): string | null {
 	const rest = read()[`${userId}:${workspaceId}`];
 	// Only what `rememberPlace` writes: nothing, a query, or a path of this workspace.
-	if (typeof rest !== "string" || !/^(|\?[^#]*|\/(home|pinned|files|docs|prototypes|canvases|repos|projects|monitors|insights|apps|feedback)([/?][^#]*)?)$/.test(rest)) return null;
+	if (typeof rest !== "string" || !/^(|\?[^#]*|\/(home|pinned|files|docs|prototypes|canvases|repos|projects|monitors|insights|apps|feedback|chats)([/?][^#]*)?)$/.test(rest)) return null;
 	return `${base}${rest}`;
 }
 

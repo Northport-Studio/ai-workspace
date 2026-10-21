@@ -1135,6 +1135,17 @@ export class WorkspaceSession {
 		this.closeBlockLog();
 	}
 
+	/** "Workspace chat" in the sidebar, or a workspace chat on All chats: the panel opens on the workspace's room, on that chat when one is named. */
+	openWorkspaceChat(chatId?: string): void {
+		this.closeBlockLog();
+		if (this.chatPlaceKey) this.#workspaceRoomAt = this.chatPlaceKey;
+		this.layout.setRightOpen(true);
+		if (this.layout.chat === "minimised") this.layout.setChat("open");
+		if (!chatId) return;
+		const tabs = this.chats.tabs(null);
+		void (tabs.loaded ? Promise.resolve(true) : tabs.load()).then(() => tabs.select(chatId));
+	}
+
 	/** The project whose chats the panel shows: none while the workspace's room is picked on its page. */
 	get chatScopeShown(): ChatScope | null {
 		return this.chatRoom === "workspace" ? null : this.chatScope;
