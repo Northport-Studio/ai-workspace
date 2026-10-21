@@ -532,7 +532,7 @@ export const RULES: readonly Rule[] = [
 	},
 	// --- the workspace's docs ---------------------------------------------------------------------------------------
 	{ why: "the workspace's uploads page, Move to… and the filing rules", paths: ["apps/web/src/lib/library/{uploads.svelte.ts,UploadsPage.svelte}", "packages/shared/ui/app/{UploadsTable,MoveToPopover,FilingRulesDialog,FiledCard}.svelte", "apps/web/src/routes/(app)/*/w/*/uploads/**"], run: ["uploads"] },
-	{ why: "a prototype as a page of its own", paths: ["apps/web/src/lib/prototypes/**", "packages/shared/ui/canvas/{PrototypeHeader,PrototypeScreenCard,PrototypeScreenView,ScreenComments}.svelte", "apps/web/src/routes/(app)/*/w/*/prototypes/**"], run: ["prototype-page", "prototypes"] },
+	{ why: "a prototype as a page of its own", paths: ["apps/web/src/lib/prototypes/**", "packages/shared/ui/canvas/{PrototypeHeader,PrototypeProgress,PrototypeScreenCard,PrototypeScreenView,ScreenComments}.svelte", "apps/web/src/routes/(app)/*/w/*/prototypes/**"], run: ["prototype-page", "prototypes"] },
 	{ why: "an old board address (`/b/<board>/…`), redirected to the workspace's page", paths: ["apps/web/src/routes/(app)/*/w/*/b/**"], run: ["docs", "prototype-page"] },
 	{ why: "what can be referred to, pinned and dragged: entity refs, pins, drag and drop", paths: ["packages/shared/src/entity/**", "packages/shared/ui/dnd/**", "apps/web/src/lib/state/pins.ts"], run: ["home", "chat", "doc-chats", "canvas-tools", "frame", "docs"] },
 	{ why: "the canvases of a workspace and the monitors proposed onto them", paths: ["apps/api/src/lib/canvases.ts", "apps/api/src/v1/monitor-proposals.ts"], run: ["sheets", "canvas", "monitor-drafts"] },
