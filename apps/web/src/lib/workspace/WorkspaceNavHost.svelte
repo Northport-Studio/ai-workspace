@@ -415,10 +415,10 @@
 	onitemdrag={(item, event) => (goalIds.has(item.id) ? event.preventDefault() : items.drag(item, event))}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
 	onattachdrop={canEdit ? (target, ref) => void items.attach(items.ref(target), ref) : undefined}
-	attachable={(target) => !!dropTargetOf(target.kind ?? "")}
+	attachable={(target) => !!dropTargetOf(target.kind ?? "doc")}
 	onholdopen={(target) => {
-		// Held over a row for a moment: its page opens and the drag goes on there (a doc takes it at the pointer).
-		if (dropTargetOf(target.kind ?? "") && target.href) void navigate(target.href);
+		// Held over a row for a moment: its page opens and the drag goes on there (a doc takes it at the pointer). A row without a kind is a doc, as the nav draws it.
+		if (dropTargetOf(target.kind ?? "doc") && target.href) void navigate(target.href);
 	}}
 	onnavigate={(href) => void navigate(href)}
 	{ontoggle}
