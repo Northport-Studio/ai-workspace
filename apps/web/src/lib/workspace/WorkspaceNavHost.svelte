@@ -13,7 +13,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { untrack } from "svelte";
-	import { dropTargetOf, ListRow, refFieldsOfItem, type WorkRef, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type StatusTone } from "@yard/shared/ui";
+	import { dropTargetOf, ListRow, refFieldsOfItem, type WorkRef, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type NavSelectHow, type StatusTone } from "@yard/shared/ui";
 	import { libraryDocsProps } from "#lib/library/nav-props.svelte.ts";
 	import { libraryHref } from "#lib/library/screen.svelte.ts";
 	import { outlineItems } from "#lib/canvas/list-rows.ts";
@@ -358,9 +358,10 @@
 	$effect(() => selection.prune(projectIds));
 	const picked = $derived(selection.ordered(projectIds).map((id) => session.containers.find((container) => container.id === id)!));
 
-	function selectProject(item: NavDoc, event: MouseEvent) {
+	function selectProject(item: NavDoc, how: NavSelectHow) {
 		const open = openProject?.id ?? null;
-		if (event.shiftKey && !(event.metaKey || event.ctrlKey)) selection.range(projectIds, item.id, open);
+		if (how === "range") selection.range(projectIds, item.id, open);
+		else if (how === "pick") selection.toggle(item.id);
 		else selection.toggle(item.id, projectIds, open);
 	}
 
@@ -373,17 +374,29 @@
 	const rowsPicked = $derived(rows.ordered(rowsOrder.map((item) => item.id)).map((id) => rowsOrder.find((item) => item.id === id)!));
 	$effect(() => rows.prune(rowsOrder.map((item) => item.id)));
 
-	function selectRow(item: NavDoc, event: MouseEvent, section: NavKindSection["id"] | null) {
+	/**
+	 * A selection started by touch (a long press, or "Select" in a row's menu): until it is empty, a tap on a row of its
+	 * section selects that row or takes it out, as a phone has no ⌘/Ctrl to add to it.
+	 */
+	let picking = $state(false);
+	const selecting = $derived(!picking ? null : picked.length ? "projects" : rowsPicked.length ? rowsSection : null);
+	$effect(() => {
+		if (!picked.length && !rowsPicked.length) picking = false;
+	});
+
+	function selectRow(item: NavDoc, how: NavSelectHow, section: NavKindSection["id"] | null) {
+		if (how === "pick") picking = true;
 		if (!section || section === "projects") {
 			rows.clear();
-			return selectProject(item, event);
+			return selectProject(item, how);
 		}
 		selection.clear();
 		if (rowsSection !== section) rows.clear();
 		rowsSection = section;
 		const order = rowsOrder.map((row) => row.id);
 		const open = rowsOrder.find((row) => row.current)?.id ?? null;
-		if (event.shiftKey && !(event.metaKey || event.ctrlKey)) rows.range(order, item.id, open);
+		if (how === "range") rows.range(order, item.id, open);
+		else if (how === "pick") rows.toggle(item.id);
 		else rows.toggle(item.id, order, open);
 	}
 
@@ -455,6 +468,7 @@
 	{itemMenu}
 	selectable={["project", "pinned", "goals", "docs", "prototypes", "repos", "canvases"]}
 	onitemselect={selectRow}
+	{selecting}
 	onitemrename={(item, title) => items.rename(item, title)}
 	onitemdrag={(item, event) => (goalIds.has(item.id) ? event.preventDefault() : items.drag(item, event))}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
@@ -518,9 +532,9 @@
 	<SidebarCustomizeDialog items={customizable} ontoggle={(id, hidden) => tree.setHidden(id as NavItemId, hidden)} onmove={(ids, id, by) => tree.move(ids, id, by)} onreset={() => (tree.showAll(), tree.resetOrder())} onclose={() => (customizing = false)} />
 {/if}
 
-{#snippet itemMenu({ item, anchor, onclose, rename }: NavItemMenuArgs)}
+{#snippet itemMenu({ item, anchor, onclose, rename, select }: NavItemMenuArgs)}
 	{@const model = items.menu(item, rename)}
-	<NavItemMenu {anchor} title={item.title} icon={item.icon} {onclose} {...model} />
+	<NavItemMenu {anchor} title={item.title} icon={item.icon} {onclose} {...model} selected={!!item.selected} onselect={select} />
 {/snippet}
 
 {#snippet outlineSection()}
