@@ -99,10 +99,11 @@ describe("the workspace chat", () => {
 		journey("chat-send", pages, async () => {
 			await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid] .paper-doc", T);
 			await alex.click(`${TOP}:has(.paper-doc)`);
-			const chip = alex.locator(`${SIDEBAR} [aria-label^='Remove '][aria-label$=' from context']`);
+			// The selection is a chip in the composer's box, after the room's own (which has no remove button).
+			const chip = alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip] [aria-label^='Remove ']`);
 			await chip.first().waitFor(T);
 			expect(await chip.count()).toBe(1);
-			expect(await alex.locator(`${SIDEBAR} span:has(> [aria-label$=' from context'])`).first().innerText()).toContain("Bulk select");
+			expect(await alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip]:has([aria-label^='Remove '])`).first().innerText()).toContain("Bulk select");
 
 			const first = `Part one ${words(30)}.`;
 			const second = `Part two ${words(30, "more")}.`;
@@ -133,7 +134,7 @@ describe("the workspace chat", () => {
 
 			// Removing the chip deselects on the canvas.
 			await chip.first().click();
-			await alex.waitForSelector(`${SIDEBAR} >> text=Nothing selected. Select blocks to give context.`, T);
+			await until("the selection's chip is gone", () => chip.count(), (n) => n === 0);
 			expect(await alex.locator("[data-bid] [aria-label='Block actions']").count()).toBe(0);
 		}),
 		90_000,
@@ -581,7 +582,8 @@ describe("the workspace chat", () => {
 			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid] .paper-doc", T);
 			await scopeIs("workspace");
 			await alex.click(`${TOP}:has-text('Open questions')`, { position: { x: 120, y: 14 } });
-			const chips = alex.locator(`${SIDEBAR} [aria-label$=' from context']`);
+			// The selection's chip in the composer's box (an attachment is not one of these).
+			const chips = alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip] [aria-label^='Remove ']:not([aria-label='Remove notes.txt'])`);
 			await chips.first().waitFor(T);
 			await alex.fill(`${SIDEBAR} textarea`, "a draft that must survive");
 			await alex.setInputFiles(`${SIDEBAR} input[type='file']`, { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("attached by the check\n") });
