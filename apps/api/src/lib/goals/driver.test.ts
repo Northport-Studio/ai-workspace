@@ -27,6 +27,8 @@ const docs = new Map<string, Y.Doc>();
 const docOf = (docId: string) => docs.get(docId) ?? docs.set(docId, new Y.Doc()).get(docId)!;
 /** Every turn the runner was asked for: its prompt, and how to make the agent answer and end it. */
 const turns: { prompt: string; say(text: string): void; end(code?: number): void }[] = [];
+/** Turns whose end hooks have all run. The chat is idle before they run, and on a real Postgres they can still be going. */
+let ended = 0;
 
 const json = async <T>(res: Response): Promise<T> => (await res.json()) as T;
 const until = async (ok: () => boolean | Promise<boolean>, what: string) => {
@@ -48,9 +50,11 @@ const iterations = async (goalId: string) => t.deps.db.select().from(goalIterati
 /** Ends the last turn: the agent says `text` (and may change goal.md or the plan first). */
 async function answer(chatId: string, text: string, code = 0) {
 	const turn = turns.at(-1)!;
+	const before = ended;
 	turn.say(text);
 	turn.end(code);
 	await idle(chatId);
+	await until(() => ended > before, "the turn's end hooks");
 }
 
 /** Sets a goal through the API, its first turn answered as the agent would: rows decided, nothing open. */
@@ -65,6 +69,8 @@ beforeAll(async () => {
 	const { db, links, agents, rooms } = t.deps;
 	// Nothing merges on its own: the merge queue's steps are not taken here.
 	t.deps.mergeQueue.shutdown();
+	// Pushed after the goals' own hooks, so it runs once they are done.
+	t.deps.chats.turnEnded.push(async () => void ended++);
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
 	const orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
 	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.24.0", capabilities: caps }).returning();

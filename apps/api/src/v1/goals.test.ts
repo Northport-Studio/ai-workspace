@@ -281,8 +281,9 @@ describe("a goal", () => {
 		expect(after).toContain("Spend | Under €100 a month | limit | Your limit");
 		expect(after).toContain("Kubernetes | No | limit |");
 		expect(after).not.toContain("€400");
-		const notes = await t.deps.db.select({ text: chatMessage.text }).from(chatMessage).where(and(eq(chatMessage.chatId, made.chatId!), eq(chatMessage.role, "system")));
-		expect(notes.some((m) => m.text.includes("2 Limits in goal.md (“Spend”, “Kubernetes”)"))).toBe(true);
+		// The note is posted after the turn ends, so on a real Postgres it can land after the status does.
+		const notes = () => t.deps.db.select({ text: chatMessage.text }).from(chatMessage).where(and(eq(chatMessage.chatId, made.chatId!), eq(chatMessage.role, "system")));
+		await until(async () => (await notes()).some((m) => m.text.includes("2 Limits in goal.md (“Spend”, “Kubernetes”)")), "the note that the Limits were put back");
 		// A Limit the person changes between turns is theirs: the next turn keeps the new one.
 		write(made.docId!, page(made.docId!).replace("Spend | Under €100 a month | limit | Your limit", "Spend | Under €200 a month | limit | Raised for voice"));
 		const m = prompts.length;
