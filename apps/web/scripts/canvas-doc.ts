@@ -12,11 +12,13 @@ export interface OpenCanvasDoc {
 	update(id: string, patch: Partial<Block>): void;
 	/** The blocks in the document right now. */
 	blocks(): { id: string; type: string; parent?: string; x: number; y: number; title?: string }[];
+	/** The connectors in the document right now, each between two blocks it has. */
+	edges(): { id: string; from: string; to: string }[];
 	close(): void;
 }
 
 export async function openCanvasDoc(options: { apiUrl: string; origin: string; cookie: string; docId: string }): Promise<OpenCanvasDoc> {
-	const { addBlock, noteFragmentName, readBlocks, updateBlock } = await import("@yard/shared/canvas");
+	const { addBlock, noteFragmentName, readBlocks, readEdges, updateBlock } = await import("@yard/shared/canvas");
 	const { applyMarkdownToFragment } = await import("@yard/shared/doc");
 	const { DocProvider, HubSocket } = await import("@yard/shared/realtime");
 	const Y = await import("yjs");
@@ -33,6 +35,7 @@ export async function openCanvasDoc(options: { apiUrl: string; origin: string; c
 		},
 		update: (id, patch) => void updateBlock(doc, id, patch),
 		blocks: () => readBlocks(doc) as never,
+		edges: () => readEdges(doc),
 		close() {
 			provider.destroy();
 			socket.stop();

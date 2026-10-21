@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
+import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, navSection, toast } from "./helpers.ts";
 
 /**
  * A file of the workspace dragged out of the Files view, onto the places that take it without opening them: the
- * chat's message box, a doc's row and a canvas's row in the sidebar. One person, one journey each.
+ * chat's message box, a doc's row, a canvas's row and a prototype's row in the sidebar. One person, one journey each.
  */
 let e2e: E2E;
 let wsUrl: string;
@@ -13,6 +14,42 @@ const T = { timeout: 15_000 };
 
 /** Writes a text file of the workspace through the API. */
 const put = (path: string, content: string) => e2e.api("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`, { method: "PUT", json: { content } });
+
+/** The workspace's own document, as a browser has it: where the seeded prototype is kept. */
+const workspaceDoc = () => openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId: `ws:${e2e.seeded.workspace!.id}` });
+
+/**
+ * A prototype on the workspace's own document with one round of one screen, and its folder as `yard-canvas prototype`
+ * leaves it (`prototype.json`, the page and its picture). The stack seeds none. Returns the prototype block's id.
+ */
+async function seedPrototype(title: string): Promise<string> {
+	const dir = "prototypes/drop-target";
+	const screen = { id: "home", name: "Home", page: `${dir}/round-1/home.html`, image: `${dir}/round-1/shots/home.svg` };
+	await put(screen.page, `<!doctype html><title>${title}</title><h1>${title}</h1>\n`);
+	await put(screen.image, `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#eef"/></svg>\n`);
+	await put(`${dir}/prototype.json`, JSON.stringify({ title, rounds: [{ round: 1, screens: [{ id: "home", name: "Home", page: "round-1/home.html", image: "round-1/shots/home.svg" }] }] }, null, 2));
+	const doc = await workspaceDoc();
+	try {
+		const changes = { changed: [], untouched: [] };
+		const id = doc.add({ type: "prototype", x: 1000, y: 60, title, dir, round: 1, screens: [screen], rounds: [{ round: 1, screens: [screen], changes }], changes, by: "Alex" });
+		await until("the prototype is in the library", () => e2e.api<{ prototypes: { id: string; sheetId: string | null }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/library`), (lib) => lib.prototypes.some((p) => p.id === id && p.sheetId === null));
+		return id;
+	} finally {
+		doc.close();
+	}
+}
+
+/** The blocks titled `title` on the workspace's own document, and the connectors between them and `to`. */
+async function placed(title: string, to: string): Promise<{ blocks: string[]; edges: number }> {
+	const doc = await workspaceDoc();
+	try {
+		const blocks = doc.blocks().filter((b) => b.title === title).map((b) => b.id);
+		const edges = doc.edges().filter((e) => (blocks.includes(e.from) && e.to === to) || (blocks.includes(e.to) && e.from === to)).length;
+		return { blocks, edges };
+	} finally {
+		doc.close();
+	}
+}
 
 /** The Markdown file the doc "Main" is kept in. */
 const docFile = () => e2e.api<{ content: string }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/fs/file?scope=workspace&path=${encodeURIComponent("docs/main.md")}`);
@@ -26,6 +63,7 @@ afterAll(() => e2e?.stop());
 describe("a file dragged out of the Files view", () => {
 	/** A browser with docs, so the sidebar lists a doc to drop on; it starts on the Files view. */
 	let alex: Page;
+	let prototypeId: string;
 	const near = () => [alex];
 	const fileRow = (path: string) => alex.locator(`[data-workbench-tree] [data-file-row="${path}"] [role='treeitem']`);
 	const filesView = async () => {
@@ -33,6 +71,8 @@ describe("a file dragged out of the Files view", () => {
 		await alex.locator("[data-workbench-tree] [role='treeitem']").first().waitFor({ timeout: 20_000 });
 	};
 	beforeAll(async () => {
+		// Before the page opens, so the library it reads lists the prototype.
+		prototypeId = await seedPrototype("Drop target");
 		alex = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
 	}, 60_000);
 
@@ -80,6 +120,29 @@ describe("a file dragged out of the Files view", () => {
 			await alex.screenshot({ path: "test-results/screenshots/files-drag-to-canvas-row.png" });
 			await canvas.click();
 			await alex.locator("[data-bid]", { hasText: "drag-to-canvas.md" }).first().waitFor({ timeout: 20_000 });
+		}),
+	);
+
+	test(
+		"dropped on a prototype's row in the sidebar, it goes beside the prototype, connected to it, without leaving the Files view; dropped again, nothing is added",
+		journey("files-drag-to-prototype-row", near, async () => {
+			await put("drag-to-prototype.md", "# Drag me to a prototype\n");
+			await filesView();
+			const row = (await navSection(alex, "prototypes")).locator(`[data-nav-doc='${prototypeId}'][data-nav-kind='prototype']`).first();
+			await row.waitFor({ timeout: 20_000 });
+			await fileRow("drag-to-prototype.md").dragTo(row);
+			await toast(alex, "Added drag-to-prototype.md to Drop target").waitFor(T);
+			expect(alex.url()).toContain("/files");
+			// On the prototype's canvas: one file block, and one connector from it to the prototype, so its agent reads it.
+			const first = await until("the file block and its connector are on the prototype's canvas", () => placed("drag-to-prototype.md", prototypeId), (p) => p.blocks.length > 0 && p.edges > 0, 20_000);
+			expect(first).toEqual({ blocks: [first.blocks[0]!], edges: 1 });
+			await alex.screenshot({ path: "test-results/screenshots/files-drag-to-prototype-row.png" });
+			// The same file again: it is already there, and nothing more is added.
+			await fileRow("drag-to-prototype.md").dragTo(row);
+			await toast(alex, "drag-to-prototype.md is already on Drop target").waitFor(T);
+			// A second block or connector would have reached the document with the toast; give it time to arrive.
+			await Bun.sleep(1000);
+			expect(await placed("drag-to-prototype.md", prototypeId)).toEqual(first);
 		}),
 	);
 });
