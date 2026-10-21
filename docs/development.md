@@ -247,6 +247,8 @@ file in `apps/api/drizzle/`. Migrations run automatically when the API boots.
 - SvelteKit 3: configuration is in `apps/web/vite.config.ts`.
 - Import app code as `#lib/<path>.<ext>`.
 - `VITE_PUBLIC_API_URL` sets the API origin baked into the build.
+  A path (`/api`) is on the page's own origin. Hosted by Yard, the dev server
+  forwards `/api` to the api app and uses that path (docs/hosting.md, "Web calls api").
 - `bun apps/web/scripts/serve.ts` serves the production build with the SPA
   fallback.
 

@@ -1978,7 +1978,7 @@ export class Containers {
 	 * from a button, the webhook and the sweep is one line. A conflict is said once per base commit (`conflictBaseSha`):
 	 * a push or a sync that finds it again on the same base says nothing.
 	 */
-	private async setPr(row: ContainerRow, r: { id: string; slug: string }, link: { branch: string; base: string }, pr: PrUpdate, by: { name: string | null; onGitHub: boolean }): Promise<void> {
+	private async setPr(row: ContainerRow, r: { id: string; slug: string; fullName: string }, link: { branch: string; base: string }, pr: PrUpdate, by: { name: string | null; onGitHub: boolean }): Promise<void> {
 		const where = and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id));
 		const found = await this.deps.db.transaction(async (tx) => {
 			const [old] = await tx.select({ prNumber: containerRepo.prNumber, prState: containerRepo.prState, prMergeable: containerRepo.prMergeable, conflictBaseSha: containerRepo.conflictBaseSha }).from(containerRepo).where(where).for("update");
@@ -2009,7 +2009,12 @@ export class Containers {
 		}
 		// Conflicts are noticed, not done by anyone.
 		if (found.conflict.notice) await this.gitEvent(row, { ...event("pr_conflicting"), by: null, onGitHub: false });
-		if (pr.state === "merged" && (!samePr || before.prState !== "merged")) await this.afterMerge(row, by.name);
+		if (pr.state === "merged" && (!samePr || before.prState !== "merged")) {
+			// The base branch moved: the workspace's copy follows now rather than on GitHub's push webhook, which may not
+			// be set up, and the workspace's apps restart from it (`Repos.headChanged`). Not awaited: a fetch takes a while.
+			void this.deps.repos.syncPushed(r.fullName, base).catch(() => {});
+			await this.afterMerge(row, by.name);
+		}
 	}
 
 	/**

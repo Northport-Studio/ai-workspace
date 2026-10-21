@@ -12,9 +12,18 @@ const hostingDomains = (process.env.YARD_HOSTING_DOMAINS ?? process.env.YARD_HOS
 	.filter(Boolean);
 const allowedHosts = hostingDomains.map((d) => `.${d}`);
 
+// Hosted by Yard, the api is a `team` app on a host of its own, which a browser on the web host cannot call (its
+// sign-in cookie is host-only). The dev server then forwards `/api` to the api over the project network and the app
+// calls it same-origin. Yard names the api's host (YARD_APP_API_HOST); API_PROXY_TARGET overrides the whole target.
+// An explicit VITE_PUBLIC_API_URL still wins.
+const apiProxyTarget = process.env.API_PROXY_TARGET || (process.env.YARD_APP_API_HOST ? `http://${process.env.YARD_APP_API_HOST}:${process.env.API_PROXY_PORT || 8787}` : "");
+const apiProxy = apiProxyTarget ? { "/api": { target: apiProxyTarget, ws: true, xfwd: true, rewrite: (path: string) => path.replace(/^\/api/, "") || "/" } } : undefined;
+const define = apiProxyTarget && !process.env.VITE_PUBLIC_API_URL ? { "import.meta.env.VITE_PUBLIC_API_URL": JSON.stringify("/api") } : undefined;
+
 // The web app is a static SPA. It calls the API origin directly (CORS +
-// cookies); there is deliberately no dev proxy and no server-side route.
+// cookies); there is no server-side route, and the dev proxy above exists only for hosting by Yard.
 export default defineConfig({
+	define,
 	plugins: [
 		tailwindcss(),
 		sveltekit({
@@ -38,6 +47,6 @@ export default defineConfig({
 		}),
 	],
 	// The legal pages are built from docs/legal at the repository root.
-	server: { port: 5173, strictPort: true, allowedHosts, fs: { allow: ["../.."] } },
+	server: { port: 5173, strictPort: true, allowedHosts, proxy: apiProxy, fs: { allow: ["../.."] } },
 	preview: { port: 4173, strictPort: true, allowedHosts },
 });

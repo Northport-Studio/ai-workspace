@@ -143,6 +143,8 @@ export class Apps {
 	private readonly ticketKey: Buffer;
 	/** instance id → where it belongs, for log events (they come often). */
 	private readonly placeOf = new Map<string, Place>();
+	/** workspace and repository → the restart that follows its copy's head, so two fetches do not restart at once. */
+	private readonly following = new Map<string, Promise<void>>();
 
 	constructor(
 		private readonly deps: AppDeps,
@@ -178,6 +180,10 @@ export class Apps {
 		links.handle("auth.check", async (runnerId, params) => {
 			const checked = await this.checkTicket(params.ticket, params.host, runnerId);
 			return checked ? { ok: true, userId: checked.userId, expiresAt: Date.now() + SESSION_MS } : { ok: false, userId: null, expiresAt: null };
+		});
+		// The workspace's copy of a repository moved (a push to its base branch, a merge): its apps take the new source.
+		this.deps.repos.headChanged.push((ws, row) => {
+			void this.followHead(ws.id, row.id).catch((err) => console.error(JSON.stringify({ tag: "apps_follow_head_failed", workspaceId: ws.id, repoId: row.id, error: String(err) })));
 		});
 		// Closing a project stops its apps; deleting it removes them with their data. Neither waits on an offline runner.
 		this.deps.containerClosing.push((row) => this.stop(row, null).then(() => {}, (err) => console.error(JSON.stringify({ tag: "apps_stop_on_close_failed", containerId: row.id, error: String(err) }))));
@@ -853,6 +859,38 @@ export class Apps {
 		}
 		if (ctx.edge) hosting.scheduleEdgeSync();
 		return this.view(owner);
+	}
+
+	/**
+	 * Restarts the workspace's own apps of a repository that are not stopped, in dependency order, once its copy moved
+	 * to a new head: each gets the new source, which the hosting runner builds. Databases keep running. A fetch that
+	 * lands while a restart runs waits for it, then restarts again with what is newest.
+	 */
+	async followHead(workspaceId: string, repoId: string): Promise<void> {
+		const key = `${workspaceId}\u0000${repoId}`;
+		const run = (this.following.get(key) ?? Promise.resolve()).catch(() => {}).then(() => this.restartFromHead(workspaceId, repoId));
+		this.following.set(key, run);
+		try {
+			await run;
+		} finally {
+			if (this.following.get(key) === run) this.following.delete(key);
+		}
+	}
+
+	private async restartFromHead(workspaceId: string, repoId: string): Promise<void> {
+		const [ws] = await this.deps.db.select().from(workspace).where(eq(workspace.id, workspaceId));
+		if (!ws) return;
+		const owner = { workspace: ws };
+		const ctx = await this.context(owner);
+		const slug = this.slugOf(ctx, repoId);
+		const live = (a: MergedApp) => ctx.instances.find((i) => i.repoId === repoId && i.appName === a.name && i.state !== "stopped");
+		for (const app of startOrder(ctx.merged.filter((a) => a.repoId === repoId && a.spec.kind !== "database" && live(a)))) {
+			const startedBy = live(app)?.startedBy;
+			// One that fails says so on its row; the others still take the new source.
+			await this.start(owner, { repo: slug, name: app.name }, startedBy ? { id: startedBy } : null, { restart: true }).catch((err) =>
+				console.error(JSON.stringify({ tag: "apps_follow_head_restart_failed", workspaceId, repo: slug, app: app.name, error: String(err) })),
+			);
+		}
 	}
 
 	private async instancesFor(ctx: ProjectContext, target: AppTarget | null): Promise<InstanceRow[]> {
