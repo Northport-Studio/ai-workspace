@@ -57,26 +57,33 @@
 	const words = (p: PrototypeStripProject) => [p.statusLabel, p.step].filter(Boolean).join(" · ");
 </script>
 
-<div class={["flex min-h-12 min-w-0 items-center gap-3 rounded-lg border px-3 py-2", STRIP[tone]]} data-project-strip={first ? "in" : "none"} data-project-tone={tone}>
+<!-- Narrow, the buttons go to a line of their own rather than squeezing the project's name away. -->
+<div class={["flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2", STRIP[tone]]} data-project-strip={first ? "in" : "none"} data-project-tone={tone}>
 	<span class={["inline-flex h-6 flex-none items-center gap-1 rounded-control px-1.5 text-small font-semibold", TAG[tone]]}><Icon name="layers" size={13} />Project</span>
 	{#if first}
-		<span class="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden whitespace-nowrap">
+		<span class="flex min-w-[12rem] flex-1 items-center gap-2.5 overflow-hidden whitespace-nowrap">
 			<span class="min-w-0 truncate text-body font-semibold text-fg" data-strip-project={first.slug}>{first.title || "Project"}</span>
 			<Status label={first.statusLabel} tone={first.state === "active" ? (first.tone ?? "info") : "ok"} variant="plain" />
 			{#if first.step}<span class="flex-none text-small text-fg-muted" data-strip-step>{first.step}</span>{/if}
 			{#if others.length}
-				<span class="min-w-0 truncate text-small text-fg-muted">and {others.map((p) => `${p.title || "Project"} (${p.statusLabel.toLowerCase()})`).join(", ")}</span>
+				<span class="min-w-0 shrink-[4] truncate text-small text-fg-muted">and {others.map((p) => `${p.title || "Project"} (${p.statusLabel.toLowerCase()})`).join(", ")}</span>
 			{/if}
 		</span>
-		{#if many}
-			<Button size="sm" onclick={(event: MouseEvent) => (menu = event.currentTarget as HTMLElement)}><Icon name="external" size={14} class="text-fg-muted" />{open.length || done.length} projects</Button>
-		{:else}
-			<Button size="sm" onclick={() => onopen(first.slug)}><Icon name="external" size={14} class="text-fg-muted" />Open project</Button>
-		{/if}
+		<span class="ml-auto flex flex-none">
+			{#if many}
+				<Button size="sm" onclick={(event: MouseEvent) => (menu = event.currentTarget as HTMLElement)}><Icon name="external" size={14} class="text-fg-muted" />{open.length || done.length} projects</Button>
+			{:else}
+				<Button size="sm" onclick={() => onopen(first.slug)}><Icon name="external" size={14} class="text-fg-muted" />Open project</Button>
+			{/if}
+		</span>
 	{:else}
-		<span class="min-w-0 flex-1 truncate text-body text-fg-muted">Not in a project yet</span>
-		{#if canEdit && onlink}<Button size="sm" onclick={(event: MouseEvent) => onlink(event.currentTarget as HTMLElement)}><Icon name="link" size={14} class="text-fg-muted" />Link to a project</Button>{/if}
-		{#if canEdit && onstart}<Button size="sm" onclick={onstart}><Icon name="play" size={14} class="text-fg-muted" />Start work</Button>{/if}
+		<span class="min-w-[10rem] flex-1 truncate text-body text-fg-muted">Not in a project yet</span>
+		{#if canEdit && (onlink || onstart)}
+			<span class="ml-auto flex flex-none gap-2">
+				{#if onlink}<Button size="sm" onclick={(event: MouseEvent) => onlink(event.currentTarget as HTMLElement)}><Icon name="link" size={14} class="text-fg-muted" />Link to a project</Button>{/if}
+				{#if onstart}<Button size="sm" onclick={onstart}><Icon name="play" size={14} class="text-fg-muted" />Start work</Button>{/if}
+			</span>
+		{/if}
 	{/if}
 </div>
 

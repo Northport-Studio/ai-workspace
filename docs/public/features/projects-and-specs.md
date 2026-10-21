@@ -40,8 +40,8 @@ chat at the right.
 The **Work** page lists every open project of the workspace. Open it from
 **Work** in the sidebar, the command palette (**Go to projects**), the key
 `2`, or its address, `/projects`. The page's first line counts them: "5 open,
-2 need you". The sidebar's **Work** section lists the same projects in short
-rows under the headings **Needs you**, **Ready**, **Working** and **Drafts**.
+2 need you". In the sidebar, **Work** is a place under **Files**, with the
+same projects in short rows under it (it does not fold or hide).
 A row shows an icon for what it needs, then its state in a few words: **Draft**
 or **Stopped**, and once the work is done where its branches stand on the way
 to merged (**Ready to push**, **Ready for PR**, **PR open**, **Ready to

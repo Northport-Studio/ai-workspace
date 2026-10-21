@@ -717,6 +717,12 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-10-21 — Work as a place, and the project strip on a prototype
+
+- **The prototype page in a project, in the real app.** Seen here only on `/design-system` (`PrototypeProjectStrip`, `WorkspaceNav`). Run `bun run capture --stack` on a prototype that a project was made from (one, two open and one done, none) at 1440×900 next to `prototypes/project-in-prototype/round-1/shots/in-project.png`, `two-projects.png` and `no-project.png`: the strip over the head, the breadcrumb through Work, the layers mark on the prototype's row and the outlined project row under Work. Open the strip's "2 projects" menu and **Link to a project**'s list by hand.
+- **Link to a project** goes through `NavItemActions.attach` like a drop on a project's row; check that the strip turns to the in-project one once the project's `links` come back over the workspace stream, without a reload.
+- **Journeys whose selectors changed**: `frame`, `mobile`, `home`, `work-dock` and `prototype-page` (`e2e/helpers.ts` `navSection("projects")` now returns the rows under the Work place).
+
 ### Round of 2026-10-19 — actions for several selected projects
 
 - **Push, Open PRs, Start, Stop and Close from the selection bar** (sidebar and Projects page, `project-bulk.svelte.ts`). Push and Close from the sidebar are covered by `e2e/merge-queue.test.ts`. Open PRs against real GitHub, Start/Stop with real agents, and the bar in the phone drawer at 390×844 were not checked. Not offered in bulk yet: **Merge PRs** and **Delete** (only one project at a time, from its row menu).

@@ -559,7 +559,7 @@ describe("a steady frame", () => {
 				expect({ x: onProject.x, width: onProject.width }).toEqual(board.sidebar);
 				expect(await page.locator("[data-sheet-tabs]").count()).toBe(0);
 				expect(await page.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").count()).toBe(0);
-				await page.locator(`[data-sidebar='left'] [data-nav-kind-section='projects'] [data-nav-doc='${e2e.seeded.container!.id}'][data-nav-kind='project'] [aria-current='page']`).waitFor(T);
+				await page.locator(`[data-sidebar='left'] [data-nav-place-items='work'] [data-nav-doc='${e2e.seeded.container!.id}'][data-nav-kind='project'] [aria-current='page']`).waitFor(T);
 
 				// The monitors from the rail, Pinned and the files from the command palette; then the board again.
 				await page.locator("[data-sidebar='left'] [data-sidebar-nav='monitors']").click();
@@ -673,29 +673,23 @@ describe("a steady frame", () => {
 				await page.waitForSelector(CANVAS_READY, T);
 				await showProjects(page, "sidebar");
 				const sidebar = page.locator("[data-sidebar='left']");
-				expect(await sidebar.locator("[data-sidebar-section='nav'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home", "files"]);
-				const SECTIONS = ["nav", "lower", "pinned", "docs", "prototypes", "projects", "repos", "canvases", "outline", "foot"];
+				expect(await sidebar.locator("[data-sidebar-section='nav'] [data-nav-place] > [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home", "workspace-chat", "chats", "files", "work"]);
+				const SECTIONS = ["nav", "lower", "pinned", "docs", "prototypes", "repos", "canvases", "outline", "foot"];
 				expect(await sidebar.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")))).toEqual(SECTIONS);
-				// Under Home and Files: Monitors, Insights, Apps and Feedback. Projects and Pinned are not places (the palette goes there).
+				// Under Home and Files: Monitors, Insights, Apps and Feedback. Pinned is not a place; Work is one, under Files.
 				expect(await sidebar.locator("[data-sidebar-section='lower'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["monitors", "insights", "apps", "feedback"]);
 				expect(await sidebar.locator("[data-sidebar-section='foot'] [data-sidebar-foot]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-foot")))).toEqual(["repositories", "people", "settings"]);
 				expect(await sidebar.locator("[data-sidebar-section='foot'] [data-nav-runner]").getAttribute("data-nav-runner")).toBe("ok");
 				expect(await sidebar.getByText("Dashboards").count()).toBe(0);
-				// Projects are not rows of the places; the seeded project is a row of Work, without leaving the canvas.
+				// Work is a place: the seeded project is a row under it, without leaving the canvas.
 				expect(await sidebar.locator("[data-container-row]").count()).toBe(0);
 				const tree = await navSection(page, "projects");
 				expect(await page.locator("[data-view='canvas']").count()).toBe(1);
 				await tree.locator(`[data-nav-doc='${e2e.seeded.container!.id}'][data-nav-kind='project']`).waitFor(T);
 				expect(await sidebar.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")))).toEqual(SECTIONS);
-				// Work folds from its header, and stays folded after a reload.
-				await tree.locator("[data-nav-section-fold='projects']").first().click();
-				await until("Work is folded", () => sidebar.locator("[data-sidebar-section='projects'][data-folded]").count(), (n) => n === 1);
-				expect(await tree.locator("[data-nav-doc][data-nav-kind='project']").count()).toBe(0);
-				await page.reload();
-				await page.waitForSelector(CANVAS_READY, T);
-				await sidebar.locator("[data-sidebar-section='projects'][data-folded]").waitFor(T);
-				await sidebar.locator("[data-nav-section-fold='projects']").first().click();
-				await sidebar.locator(`[data-sidebar-section='projects'] [data-nav-doc='${e2e.seeded.container!.id}']`).waitFor(T);
+				// Work is a place under Files, not a section: it goes to the Work page and does not fold.
+				expect(await sidebar.locator("[data-nav-place='work'] a[data-sidebar-nav='work']").getAttribute("href")).toMatch(/\/projects$/);
+				expect(await sidebar.locator("[data-nav-section-fold='projects']").count()).toBe(0);
 				// Its right edge resizes it: dragged wider, kept for the next visit, and Home gives the default back.
 				const widthOf = async () => Math.round((await box(page, "[data-sidebar='left']")).width);
 				const startWidth = await widthOf();
