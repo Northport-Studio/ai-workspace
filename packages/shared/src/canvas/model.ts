@@ -37,6 +37,9 @@ export type Highlight = z.infer<typeof Highlight>;
 /** Block ids become file names on the runner (`.yard/canvas/<id>.json`, `canvas/<id>.md`). */
 export const BlockId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
+/** A doc id: `doc_` and a short id. Doc ids become fragment names (`page:<id>`). */
+export const DocId = z.string().regex(/^doc_[0-9a-z]{6,40}$/);
+
 /**
  * A path inside a workspace or container directory, as stored on a block.
  * Blocks are written by browsers, so this is untrusted: relative, no `..`,
@@ -332,6 +335,18 @@ export const PrototypeChanges = z.object({
 export type PrototypeChanges = z.infer<typeof PrototypeChanges>;
 export const NO_CHANGES: PrototypeChanges = { changed: [], untouched: [] };
 
+/**
+ * Something attached to a prototype's comment: a workspace file (uploaded with it, or picked from Files), a doc, or a
+ * block of a document (`sheetId`: the document it is on, null the workspace's own). The agent reads it with the comment.
+ */
+export const CommentAttachment = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("file"), path: BlockPath.refine((p) => p !== ""), name: z.string().max(200).default("") }),
+	z.object({ kind: z.literal("doc"), id: DocId, name: z.string().max(200).default("") }),
+	z.object({ kind: z.literal("block"), id: BlockId, sheetId: SheetId.nullable().default(null), blockType: z.string().max(40).optional().catch(undefined), name: z.string().max(200).default("") }),
+]);
+export type CommentAttachment = z.infer<typeof CommentAttachment>;
+export const MAX_COMMENT_ATTACHMENTS = 10;
+
 /** A comment on one screen. Open until a round was made from it (`usedInRound`), history after that. */
 export const PrototypeComment = z.object({
 	id: BlockId,
@@ -352,6 +367,8 @@ export const PrototypeComment = z.object({
 	replyTo: BlockId.optional().catch(undefined),
 	/** Written by the agent, not a person. */
 	agent: z.boolean().optional(),
+	/** Files, docs and blocks attached to it. An attachment that does not parse drops the list, not the comment. */
+	attachments: z.array(CommentAttachment).max(MAX_COMMENT_ATTACHMENTS).optional().catch(undefined),
 });
 export type PrototypeComment = z.infer<typeof PrototypeComment>;
 
@@ -551,8 +568,6 @@ export const noteFragmentName = (blockId: string) => `note:${blockId}`;
 export const hasNoteText = (block: { type: string }): block is BlockOf<"note" | "spec"> => block.type === "note" || block.type === "spec";
 export const noteFilePath = (block: { id: string; file?: string }) => block.file ?? `canvas/${block.id}.md`;
 
-/** A doc id: `doc_` and a short id. Doc ids become fragment names (`page:<id>`). */
-export const DocId = z.string().regex(/^doc_[0-9a-z]{6,40}$/);
 
 /**
  * A doc of a board: a page that grows downwards, kept in the board's document as `docs` (this) and the fragment

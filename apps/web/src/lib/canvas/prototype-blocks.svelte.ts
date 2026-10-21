@@ -33,6 +33,8 @@ import {
 	updateBlock,
 	type Block,
 	type BlockOf,
+	type CommentAttachment,
+	MAX_COMMENT_ATTACHMENTS,
 	type PrototypeComment,
 	type PrototypeScreen,
 	type PrototypePrefs,
@@ -47,6 +49,8 @@ export interface PrototypeRun {
 	prefs?: PrototypePrefs;
 	contextDocs?: { docId: string; whole: boolean; sections?: string[] }[];
 	attachments?: string[];
+	/** Blocks of any tab given as context beside the prototype (a comment's attached blocks). */
+	blocks?: { sheetId: string | null; blockId: string }[];
 	/** Pinned blocks the person unselected in the composer: left out of the first round's context. */
 	excludedPins?: string[];
 	docId?: string;
@@ -311,7 +315,7 @@ export class PrototypeBlocks {
 			const sheetId = chats.sheetId;
 			const title = (block.type === "prototype" ? this.titleOf(block) : canvas.titleOf(block)).slice(0, 200);
 			const chat = await unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: host.workspaceId } }, body: { blockId: block.id, sheetId, title } }));
-			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, contextBlockIds, sheetId, attachments: run?.attachments ?? [], ...(run?.excludedPins?.length ? { excludedPins: run.excludedPins } : {}), ...(run?.contextDocs?.length ? { contextDocs: run.contextDocs } : {}), ...(run?.docId ? { docId: run.docId } : {}), ...(run?.choice?.provider ? { provider: run.choice.provider, model: run.choice.model || undefined, effort: run.choice.effort || undefined } : {}) } }));
+			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, contextBlockIds, sheetId, attachments: run?.attachments ?? [], ...(run?.blocks?.length ? { blocks: run.blocks } : {}), ...(run?.excludedPins?.length ? { excludedPins: run.excludedPins } : {}), ...(run?.contextDocs?.length ? { contextDocs: run.contextDocs } : {}), ...(run?.docId ? { docId: run.docId } : {}), ...(run?.choice?.provider ? { provider: run.choice.provider, model: run.choice.model || undefined, effort: run.choice.effort || undefined } : {}) } }));
 			run?.onchat?.(chat.id, block.id);
 			return true;
 		} catch (err) {
@@ -530,16 +534,22 @@ export class PrototypeBlocks {
 			const sentIds = new Set(sent.map((c) => c.id));
 			const replies = block.comments.filter((c) => c.agent && c.replyTo && sentIds.has(c.replyTo));
 			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: [...sent, ...replies], changes: block.changes, overall, attachments: input.attachments });
-			return await this.#ask(block, text, [block.id], { attachments: input.attachments, ...input.run });
+			// What the comments have attached is read with them: files as attachments, docs and blocks as context.
+			const attached = [...sent, ...replies].flatMap((c) => c.attachments ?? []);
+			const files = [...new Set([...input.attachments, ...attached.flatMap((a) => (a.kind === "file" ? [a.path] : []))])];
+			const docs = [...new Set(attached.flatMap((a) => (a.kind === "doc" ? [a.id] : [])))].map((docId) => ({ docId, whole: true }));
+			const blocks = [...new Map(attached.flatMap((a) => (a.kind === "block" && a.id !== block.id ? [[a.id, { sheetId: a.sheetId, blockId: a.id }] as const] : []))).values()];
+			return await this.#ask(block, text, [block.id], { attachments: files, ...(docs.length ? { contextDocs: docs.slice(0, 20) } : {}), ...(blocks.length ? { blocks: blocks.slice(0, 50) } : {}), ...input.run });
 		} finally {
 			this.busy.delete(block.id);
 		}
 	}
 
 	/** A comment on one screen of the current round from its page: on the whole screen, at a pin (`x`, `y`, 0–1), or a reply. Returns its id. */
-	addComment(blockId: string, input: { screen: string; text: string; x?: number; y?: number; replyTo?: string }): string | null {
+	addComment(blockId: string, input: { screen: string; text: string; x?: number; y?: number; replyTo?: string; attachments?: CommentAttachment[] }): string | null {
 		const text = input.text.trim();
-		if (!text) return null;
+		const attachments = (input.attachments ?? []).slice(0, MAX_COMMENT_ATTACHMENTS);
+		if (!text && !attachments.length) return null;
 		if (this.canvas.readOnly) return (this.canvas.refused(), null);
 		const user = this.canvas.host.user;
 		const clamp = (n: number) => Math.min(1, Math.max(0, n));
@@ -550,6 +560,7 @@ export class PrototypeBlocks {
 			author: user.name.slice(0, 120),
 			authorId: user.id,
 			at: new Date().toISOString(),
+			...(attachments.length ? { attachments } : {}),
 			...(input.replyTo ? { replyTo: input.replyTo } : input.x !== undefined && input.y !== undefined ? { x: clamp(input.x), y: clamp(input.y) } : {}),
 		};
 		return this.#comments(blockId, (comments) => [...comments, added], input.replyTo ? "reply" : "comment") ? added.id : null;

@@ -202,7 +202,9 @@
 			}
 			for (const row of homePrototypes) {
 				const info = prototypeInfo.get(row.id);
-				prototypes.push({ ...row, sheetId: home, note: row.note ?? asking("prototype", row.id), card: { kind: "Prototype", title: row.title, image: info?.image ?? undefined, facts: info ? [{ label: "Round", value: String(info.round) }] : [] } });
+				// Its agent at work: from the page when its docs are on screen, else from the workspace's chats, so every page shows it.
+				const running = isOpen && openPrototypes ? row.running : session.attention.working("prototype", row.id);
+				prototypes.push({ ...row, running, sheetId: home, note: row.note ?? asking("prototype", row.id), card: { kind: "Prototype", title: row.title, image: info?.image ?? undefined, facts: info ? [{ label: "Round", value: String(info.round) }] : [] } });
 			}
 		}
 		// Needs you first, then done, then drafts, then what is still running; each keeps its order within.

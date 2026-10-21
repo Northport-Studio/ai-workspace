@@ -5,7 +5,7 @@
  * Pure, shared by the box tool, the runner, the API and the web app.
  */
 import { z } from "zod";
-import { BlockId, BlockPath, NO_CHANGES, PrototypeChanges, type PrototypeComment, type PrototypeScreen } from "./model.ts";
+import { BlockId, BlockPath, NO_CHANGES, PrototypeChanges, type CommentAttachment, type PrototypeComment, type PrototypeScreen } from "./model.ts";
 
 /** The manifest's name inside a prototype's folder. */
 export const PROTOTYPE_MANIFEST = "prototype.json";
@@ -270,6 +270,7 @@ interface TextComment {
 	screen: string;
 	text: string;
 	author?: string;
+	attachments?: readonly CommentAttachment[];
 }
 
 /** Comments grouped by the screens they are on, in the gallery's order; a comment on a screen that is gone comes last. */
@@ -281,7 +282,21 @@ function byScreen<S extends TextScreen, C extends TextComment>(screens: readonly
 	return out;
 }
 
-const said = (comment: TextComment): string => `${oneLine(comment.text)}${comment.author ? ` (${comment.author})` : ""}`;
+const said = (comment: TextComment): string => `${oneLine(comment.text)}${comment.author ? ` (${comment.author})` : ""}${attachedTo(comment)}`;
+
+/** What is attached to a comment, for the agent: ` — attached: file uploads/a.png, doc “Launch” (doc_…)`. Empty without. */
+function attachedTo(comment: TextComment): string {
+	const list = comment.attachments ?? [];
+	return list.length ? ` — attached: ${list.map(attachmentText).join(", ")}` : "";
+}
+
+function attachmentText(a: CommentAttachment): string {
+	if (a.kind === "file") return `file ${a.path}`;
+	const name = a.name ? `“${oneLine(a.name)}” ` : "";
+	if (a.kind === "doc") return `doc ${name}(${a.id})`;
+	const on = a.sheetId ? ` on ${a.sheetId}` : "";
+	return `block ${name}(${a.id}${on})`;
+}
 
 interface RefineComment extends TextComment {
 	id?: string;

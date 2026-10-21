@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { PrototypeComment } from "./model.ts";
+import { PrototypeComment } from "./model.ts";
 import {
 	changeLogLines,
 	CHANGE_LOG_RULE,
@@ -209,6 +209,20 @@ describe("texts made from a prototype", () => {
 		expect(text).toContain("Without a comment, to copy unchanged: The page today.");
 		expect(text).toContain("Not kept, so left out of round 3 (do not copy, rework or render it): Undo.");
 		expect(prototypeRefineMessage({ title: "T", dir: "prototypes/x", round: 1, screens: [], comments: [], overall: "More air." })).toContain("from an overall comment on round 1");
+	});
+
+	test("a comment's attachments go with it to the agent, and a list with an unsafe path is dropped, not the comment", () => {
+		const attachments = [
+			{ kind: "file" as const, path: "uploads/flow.pdf", name: "flow.pdf" },
+			{ kind: "doc" as const, id: "doc_launch1", name: "Launch" },
+			{ kind: "block" as const, id: "blk_note", sheetId: null, name: "Pricing note" },
+		];
+		const text = prototypeRefineMessage({ title: "T", dir: "prototypes/x", round: 2, screens, comments: [{ id: "c1", screen: "delete", text: "Like this.", author: "Alex", attachments }] });
+		expect(text).toContain("- Like this. (Alex) — attached: file uploads/flow.pdf, doc “Launch” (doc_launch1), block “Pricing note” (blk_note)");
+		const parsed = PrototypeComment.parse({ id: "c2", screen: "delete", text: "Hi", at: "2026-10-21T10:00:00.000Z", attachments: [{ kind: "file", path: "../etc/passwd" }] });
+		expect(parsed.text).toBe("Hi");
+		expect(parsed.attachments).toBeUndefined();
+		expect(PrototypeComment.parse({ id: "c3", screen: "delete", text: "Hi", at: "2026-10-21T10:00:00.000Z", attachments }).attachments).toHaveLength(3);
 	});
 
 	test("the spec starts with the screens as pictures, each with its open comments, and names the folder", () => {
