@@ -14,9 +14,11 @@ import { requireLive, requireSheetPath, requireWorkspace, type Need, withoutHidd
 const tags = ["files and git"];
 const WsParam = z.object({ ws: z.string() });
 const PathQuery = FsQuery.extend({ path: z.string().min(1).max(1000) });
+/** A branch, tag or commit to read a reference clone or a worktree at, instead of its checkout. */
+const AtRef = z.string().min(1).max(200).regex(/^[A-Za-z0-9._+@#][A-Za-z0-9._\-/+@#]*$/).optional().describe("Branch, tag or commit to read at (`repo` and `worktree` scopes)");
 
-const files = createRoute({ method: "get", path: "/workspaces/{ws}/fs/files", tags, summary: "Files under a root (tracked and untracked, ignoring .gitignore'd ones)", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(FileList), ...errorResponses } });
-const readFile = createRoute({ method: "get", path: "/workspaces/{ws}/fs/file", tags, summary: "Read a text file", request: { params: WsParam, query: PathQuery }, responses: { 200: jsonRes(FileContent), ...errorResponses } });
+const files = createRoute({ method: "get", path: "/workspaces/{ws}/fs/files", tags, summary: "Files under a root (tracked and untracked, ignoring .gitignore'd ones)", request: { params: WsParam, query: FsQuery.extend({ ref: AtRef }) }, responses: { 200: jsonRes(FileList), ...errorResponses } });
+const readFile = createRoute({ method: "get", path: "/workspaces/{ws}/fs/file", tags, summary: "Read a text file", request: { params: WsParam, query: PathQuery.extend({ ref: AtRef }) }, responses: { 200: jsonRes(FileContent), ...errorResponses } });
 const writeFile = createRoute({ method: "put", path: "/workspaces/{ws}/fs/file", tags, summary: "Write a text file (merged with changes made since `base`, when given)", request: { params: WsParam, query: PathQuery, body: jsonBody(WriteFileBody) }, responses: { 200: jsonRes(WriteFileResult), ...errorResponses } });
 const transfer = createRoute({ method: "post", path: "/workspaces/{ws}/fs/transfer", tags, summary: "Copy or move a file or directory between roots (a task and the workspace)", request: { params: WsParam, body: jsonBody(TransferBody) }, responses: { 200: jsonRes(TransferResult), ...errorResponses } });
 const remove = createRoute({ method: "post", path: "/workspaces/{ws}/fs/remove", tags, summary: "Delete files and folders under a root", request: { params: WsParam, query: FsQuery, body: jsonBody(RemovePathsBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
@@ -68,16 +70,37 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	const visible = <T>(scope: Awaited<ReturnType<typeof open>>["scope"], query: { scope: string }, items: T[], pathOf: (item: T) => string) =>
 		query.scope === "workspace" ? withoutHiddenSheets(deps.db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role }, items, pathOf) : Promise.resolve(items);
 
+	/** A read at a ref: only a repository has history, and a runner from before 0.38.0 cannot do it. */
+	async function atRef<T>(query: { scope: string }, ask: () => Promise<T>): Promise<T> {
+		if (query.scope !== "repo" && query.scope !== "worktree") throw new RequestError(400, "invalid_request", "Only a repository can be read at a branch, tag or commit.");
+		try {
+			return await ask();
+		} catch (err) {
+			const code = (err as { code?: string }).code;
+			if (code === "unknown_method") throw new RequestError(409, "runner_outdated", "The runner must be updated (0.38.0 or newer) to read another branch.");
+			if (code === "unknown_ref" || code === "not_found") throw new RequestError(404, code, (err as Error).message);
+			throw err;
+		}
+	}
+
 	v1.openapi(files, async (c) => {
-		const query = c.req.valid("query");
+		const { ref, ...query } = c.req.valid("query");
 		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		if (ref) return c.json(await atRef(query, async () => {
+			const listed = await links.call(runnerId, "git.filesAt", { root, ref }, { timeoutMs: 60_000 });
+			return { files: listed.files, truncated: listed.truncated };
+		}), 200);
 		const listed = await links.call(runnerId, "git.files", { root }, { timeoutMs: 60_000 });
 		return c.json({ ...listed, files: await visible(scope, query, listed.files, (path) => path) }, 200);
 	});
 
 	v1.openapi(readFile, async (c) => {
-		const { path, ...query } = c.req.valid("query");
+		const { path, ref, ...query } = c.req.valid("query");
 		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		if (ref) {
+			const file = await atRef(query, () => links.call(runnerId, "git.readAt", { root, ref, path }));
+			return c.json({ path, content: file.content, binary: file.binary, size: file.size, truncated: file.truncated }, 200);
+		}
 		await sheetPath(scope, query, path, "view");
 		const file = await links.call(runnerId, "fs.read", { root, path });
 		return c.json({ path, content: file.encoding === "utf8" ? file.content : "", binary: file.encoding === "base64", size: file.size, truncated: file.truncated }, 200);

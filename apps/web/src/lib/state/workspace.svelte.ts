@@ -15,6 +15,8 @@ import { ChatAttention } from "#lib/chat/attention.svelte.ts";
 import { ConflictsState } from "#lib/conflicts/conflicts.svelte.ts";
 import { BoardRepos } from "#lib/canvas/board-repos.ts";
 import { createRepoHost, type RepoHost } from "#lib/code/repos-host.ts";
+import { sourcesOf } from "#lib/code/sources.svelte.ts";
+import { githubFileUrl } from "#lib/files/repo-nodes.ts";
 import { projectRequest, type ProjectIntent, type ProjectSource } from "#lib/canvas/repo-refs.ts";
 import { API_URL } from "#lib/env.ts";
 import { FILE_DRAG_TYPE } from "#lib/files/drag.ts";
@@ -42,6 +44,7 @@ import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import { contextRef, workRef } from "#lib/workspace/context-ref.ts";
 import { startGoalOnCanvas } from "#lib/canvas/goal-placement.svelte.ts";
+import type { PinnedRef } from "#lib/state/pinned-refs.ts";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
 export type WorkspacePatch = components["schemas"]["UpdateWorkspaceBody"];
@@ -188,7 +191,7 @@ export class WorkspaceSession {
 	 * The pinned blocks of the open board's tabs (fed from `pinnedIndex`): always part of the agent's context and of
 	 * new projects made on that board (the API adds them), so the chat's context line and "Write spec" name them.
 	 */
-	pinned = $state.raw<{ id: string; label: string; repoId?: string }[]>([]);
+	pinned = $state.raw<PinnedRef[]>([]);
 	/** Blocks on the workspace canvas, as the runner last counted them. */
 	blockCount = $state(0);
 	/** The person's sidebar pins in this workspace (not the canvas blocks' agent-context `pinned` flag). */
@@ -1285,15 +1288,23 @@ export class WorkspaceSession {
 			session.#announce();
 		},
 		fileUrl: (path, from) => session.fileUrl(path, from ?? container),
-		repoFile: (repo, path, line) => {
+		repoFile: (repo, path, line, at) => {
+			const fullName = at?.ref ? sourcesOf(session.#id).repos.find((mount) => mount.repo.slug === repo)?.repo.fullName : undefined;
+			if (at?.ref && fullName) return { href: `${githubFileUrl(fullName, at.ref, path)}${line ? `#L${line}${at.to && at.to !== line ? `-L${at.to}` : ""}` : ""}`, worktree: false, external: true };
 			const query = new URLSearchParams();
-			const own = container ? session.containers.find((c) => c.slug === container)?.repos.find((r) => r.slug === repo && r.mode === "worktree" && !r.worktreeRemoved) : undefined;
+			const project = at?.container ?? container;
+			const own = project ? session.containers.find((c) => c.slug === project)?.repos.find((r) => r.slug === repo && r.mode === "worktree" && !r.worktreeRemoved) : undefined;
 			if (own) query.set("tab", "files");
 			query.set("root", own ? repo : `repo:${repo}`);
 			query.set("path", path);
 			if (line) query.set("line", String(line));
-			const base = own ? session.containerHref(container!) : `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`;
+			const base = own ? session.containerHref(project!) : `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`;
 			return { href: `${base}?${query}`, worktree: !!own };
+		},
+		worktree: (slug, repo) => {
+			const project = session.containers.find((c) => c.slug === slug);
+			const checkout = project?.repos.find((r) => r.slug === repo && r.mode === "worktree");
+			return project && checkout ? { title: project.title, removed: checkout.worktreeRemoved } : null;
 		},
 		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),
 		toast: (text, tone, action) => session.toast(text, tone, action),

@@ -52760,6 +52760,19 @@
 						"required": false,
 						"name": "repo",
 						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200,
+							"pattern": "^[A-Za-z0-9._+@#][A-Za-z0-9._\\-/+@#]*$",
+							"description": "Branch, tag or commit to read at (`repo` and `worktree` scopes)"
+						},
+						"required": false,
+						"description": "Branch, tag or commit to read at (`repo` and `worktree` scopes)",
+						"name": "ref",
+						"in": "query"
 					}
 				],
 				"responses": {
@@ -52889,6 +52902,19 @@
 						},
 						"required": true,
 						"name": "path",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200,
+							"pattern": "^[A-Za-z0-9._+@#][A-Za-z0-9._\\-/+@#]*$",
+							"description": "Branch, tag or commit to read at (`repo` and `worktree` scopes)"
+						},
+						"required": false,
+						"description": "Branch, tag or commit to read at (`repo` and `worktree` scopes)",
+						"name": "ref",
 						"in": "query"
 					}
 				],

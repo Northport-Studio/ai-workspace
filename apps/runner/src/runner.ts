@@ -34,7 +34,7 @@ import { assertChildOfRoot, assertUnderRoot } from "./fs/jail.ts";
 import { safeMkdir, safeRead, safeReadText, safeWrite, safeWriteStream } from "./fs/safe.ts";
 import { ARCHIVED_DIR, archivedSheetPath, isValidRepoSlug, repoDir, resolveRoot, sheetPath, USER_HOME_DIR, WORKSPACE_EXCLUDE } from "./fs/layout.ts";
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
-import { isRepoPath } from "./git/blobs.ts";
+import { isReadableRef, isRepoPath } from "./git/blobs.ts";
 import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
 import { gitToolingEnv } from "./git/tooling-env.ts";
@@ -88,6 +88,8 @@ const WHILE_FROZEN = new Set([
 	"git.status",
 	"git.log",
 	"git.files",
+	"git.filesAt",
+	"git.readAt",
 	"git.diff",
 	"review.digest",
 	"history.status",
@@ -469,6 +471,13 @@ export class Runner {
 		// Primary clones are operated on from the workspace box; containers from their own.
 		const spec = await this.boxes.ensure(this.boxes.spec(account, ref.scope === "workspace" || ref.scope === "repo" ? null : (ref.container ?? null)));
 		return { account, root, spec };
+	}
+
+	/** A reference clone or a worktree, to read at a branch, tag or commit: nothing else has a history to read from. */
+	private async rootedAt(ref: RootRef, gitRef: string): Promise<{ root: string; spec: BoxSpec }> {
+		if (ref.scope !== "repo" && ref.scope !== "worktree") throw new RpcError("invalid_request", "Only a repository can be read at a ref.");
+		if (!isReadableRef(gitRef)) throw new RpcError("invalid_ref", "Invalid branch, tag or commit.");
+		return this.rooted(ref);
 	}
 
 	/** Ownership for files under a box's run directory, by the box they belong to. */
@@ -857,6 +866,15 @@ export class Runner {
 			}
 			const { root, spec } = await this.rooted(p.root);
 			return this.gitOps.files(spec, root);
+		});
+		r.method("git.filesAt", async (p) => {
+			const { root, spec } = await this.rootedAt(p.root, p.ref);
+			return this.gitOps.filesAt(spec, root, p.ref);
+		});
+		r.method("git.readAt", async (p) => {
+			if (!isRepoPath(p.path)) throw new RpcError("invalid_path", "A file must be a path inside the repository.");
+			const { root, spec } = await this.rootedAt(p.root, p.ref);
+			return this.gitOps.readAt(spec, root, p.ref, p.path, p.maxBytes);
 		});
 		r.method("git.diffFiles", async (p) => {
 			const { root, spec } = await this.rooted(p.root);

@@ -1,7 +1,6 @@
 /**
- * The repositories of a doc, as its repository selector lists them: the ones it references (a repo or code block
- * placed in it or named in its text), on unless turned off, then the workspace's other repositories, off unless turned
- * on. The choices that differ from that are kept on the doc (`DocMeta.repos`).
+ * The repositories of a doc: the ones it references (a repo or code block placed in it or named in its text). Work
+ * started from the doc begins with them; what is not in the doc is not in its context.
  */
 import { pageFragment } from "@yard/shared/canvas";
 import type { LibraryState } from "./library.svelte.ts";
@@ -11,28 +10,17 @@ export interface DocRepo {
 	/** The repository's short name: `web`. */
 	name: string;
 	fullName: string;
-	on: boolean;
-	/** Why it is listed with the doc: "placed in it", "mentioned in it". Undefined for a workspace repository it does not reference. */
-	reason?: string;
 }
 
-/** `mounted`: the workspace's repositories, listed after the referenced ones. Left out, only the referenced ones are. */
+/** `mounted`: the workspace's repositories, for their full names. */
 export function docRepos(library: LibraryState, docId: string, mounted: { id: string; fullName: string }[] = []): DocRepo[] {
-	const overrides = library.docs.find((meta) => meta.id === docId)?.repos ?? {};
-	const placed = new Set(library.placed(docId));
 	const out: DocRepo[] = [];
 	for (const id of library.referenced(docId)) {
 		const block = library.canvas.byId.get(id);
 		if (!block || (block.type !== "repo" && block.type !== "code") || out.some((repo) => repo.repoId === block.repoId)) continue;
 		const fullName = mounted.find((repo) => repo.id === block.repoId)?.fullName ?? (block.type === "repo" ? block.title : library.titleOf(block));
-		out.push({ repoId: block.repoId, name: fullName.split("/").pop() ?? fullName, fullName, on: overrides[block.repoId] ?? true, reason: placed.has(id) ? "placed in it" : "mentioned in it" });
+		out.push({ repoId: block.repoId, name: fullName.split("/").pop() ?? fullName, fullName });
 	}
-	for (const repo of mounted) {
-		if (out.some((other) => other.repoId === repo.id)) continue;
-		out.push({ repoId: repo.id, name: repo.fullName.split("/").pop() ?? repo.fullName, fullName: repo.fullName, on: overrides[repo.id] ?? false });
-	}
-	// A repository turned on that is no longer mounted still counts for the doc's work, by its id.
-	for (const [repoId, on] of Object.entries(overrides)) if (on && !out.some((repo) => repo.repoId === repoId)) out.push({ repoId, name: repoId, fullName: repoId, on });
 	return out;
 }
 

@@ -337,6 +337,13 @@ export const runnerMethods = {
 	"git.status": defineMethod(z.object({ root: RootRef, base: z.string().optional() }), GitStatus),
 	"git.log": defineMethod(z.object({ root: RootRef, limit: z.number().int().default(50), range: z.string().optional() }), z.object({ commits: z.array(GitCommit) })),
 	"git.files": defineMethod(z.object({ root: RootRef }), z.object({ files: z.array(z.string()), truncated: z.boolean() })),
+	/** The files committed at a branch, tag or commit of a reference clone or worktree (`commit`: what the ref named). Runners from 0.38.0. */
+	"git.filesAt": defineMethod(z.object({ root: RootRef, ref: z.string().min(1).max(200) }), z.object({ files: z.array(z.string()), truncated: z.boolean(), commit: z.string() })),
+	/** A file as committed at a branch, tag or commit. Runners from 0.38.0. */
+	"git.readAt": defineMethod(
+		z.object({ root: RootRef, ref: z.string().min(1).max(200), path: z.string().min(1).max(1000), maxBytes: z.number().int().optional() }),
+		z.object({ content: z.string(), size: z.number(), binary: z.boolean(), truncated: z.boolean(), commit: z.string() }),
+	),
 	"git.diffFiles": defineMethod(z.object({ root: RootRef, target: z.string() }), z.object({ files: z.array(GitFileChange) })),
 	"git.diff": defineMethod(
 		z.object({ root: RootRef, target: z.string(), path: z.string().optional(), maxLines: z.number().int().default(3000) }),

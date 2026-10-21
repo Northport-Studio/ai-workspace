@@ -320,19 +320,17 @@ as on every page, the Files panel beside it when open.
 
 - Header, 60px: "Docs" small, with the doc icon, over the doc's title and
   the "Saved" pill ("Saving…", "Offline"). At the right, in order: "N
-  picked · Clear" while something is ticked, "Start work", the repository
-  selector, "Add reference", "Chat N" (only while the chat column is
+  picked · Clear" while something is ticked, "Start work", "Add repo",
+  "Add reference", "Chat N" (only while the chat column is
   hidden), the avatars, and ⋯ (Rename, Tick the whole doc, "Access…" on a
   restricted set of docs for whoever manages it, Collapse and Expand
   prototypes, Archive, Delete…). On a phone: the
   title, the chats button with its count, ⋯.
-- The repository selector (`RepoSelect`): the initials of the repositories
-  that are on and "2 repos"; its popover (320px) lists "Referenced in this
-  doc" (a checkbox, the name, the branch and why: "placed in it", "mentioned
-  in it"; empty: "None yet. Mention one, or drag one on from Files."), then
-  "Workspace repositories" unchecked, "Connect another repository…", and
-  "Referenced repos become the default context when you work from this
-  doc." The choices are stored on the doc.
+- "Add repo" (the repo icon) opens the repository picker on a new line at
+  the end of the doc: the repositories on the workspace's canvas, then every
+  other one mounted in the workspace (picking one of those puts its block on
+  the canvas). The pick is a mention in the text. A doc's repositories are
+  the ones it references; there is no separate on/off list.
 - "Add reference" opens the "/" menu on a new line at the end of the doc.
 - Under the header, while projects were started from the doc: the linked-work
   band (`LinkedWorkBand`, on the accent wash), one row each, the running ones

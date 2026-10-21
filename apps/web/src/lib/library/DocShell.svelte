@@ -11,7 +11,6 @@
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { containerProgress } from "#lib/container/progress.ts";
 	import { hotkeys, KEYS, formatKeys } from "#lib/hotkeys.svelte.ts";
-	import { openSettings } from "#lib/settings/tabs.ts";
 	import { projectGroup, projectStatus } from "#lib/workspace/project-groups.ts";
 	import BoardSpecPanel from "#lib/canvas/BoardSpecPanel.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -21,7 +20,6 @@
 	import SheetAccessDialog from "#lib/workspace/SheetAccessDialog.svelte";
 	import type { LibraryState } from "./library.svelte.ts";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
-	import { docRepos } from "./doc-repos.ts";
 	import { askInLibrary } from "./work-place.ts";
 	import type { DocPageState } from "./doc-page.svelte.ts";
 	import DocChats from "./DocChats.svelte";
@@ -119,15 +117,10 @@
 		void askInLibrary(session, library, chats, { text, blocks: [], docIds: library.docId ? [library.docId] : [], attachments: [], choice: chats.agent.choice });
 		chatsOpen = phone;
 	}
-	// ── The doc's header: its repositories, the work started from it, the chat column hidden or shown ──
+	// ── The doc's header: the work started from it, the chat column hidden or shown ──
+	// The workspace's repositories, kept fresh for the doc's repository picker ("Add repo", "@").
 	const sources = $derived(sourcesOf(session.workspace!.id));
 	$effect(() => sources.use());
-	const repos = $derived.by(() => {
-		const docId = library.docId;
-		if (!docId) return [];
-		const mounted = sources.repos.map((entry) => ({ id: entry.repo.id, fullName: entry.repo.fullName }));
-		return docRepos(library, docId, mounted).map((repo) => ({ id: repo.repoId, name: repo.fullName, branch: sources.repos.find((entry) => entry.repo.id === repo.repoId)?.branch ?? undefined, on: repo.on, reason: repo.reason }));
-	});
 	/** Projects started from the doc, the active ones first. */
 	const linked = $derived.by((): LinkedWork[] => {
 		const docId = library.docId;
@@ -197,7 +190,6 @@
 				{phone}
 				chats={phone ? { count: chatCount, onopen: () => (chatsOpen = true) } : undefined}
 				picked={{ count: library.picked.count, onclear: () => library.picked.clear() }}
-				repos={{ list: repos, ontoggle: (id, on) => library.setRepo(library.docId!, id, on), onconnect: () => void openSettings("repositories") }}
 				chatHidden={chatHidden ? { count: chatCount, onshow: () => layout.setDocChat(true) } : null}
 				{linked}
 				onstartwork={startWork ? startDocWork : undefined}

@@ -4,6 +4,7 @@ import { DocProvider, type DocSyncState, type HubSocket } from "@yard/shared/rea
 import * as Y from "yjs";
 import type { SheetDto, SheetsState } from "./sheets.svelte.ts";
 import { tabName } from "./sheets.svelte.ts";
+import { type PinnedRef, pinnedRefs } from "./pinned-refs.ts";
 
 /** A pinned block with where it is. */
 export interface PinnedEntry {
@@ -214,9 +215,12 @@ export class PinnedIndex {
 		return this.entries.filter((entry) => entry.sheet.kind !== "canvas" || entry.sheet.id === sheetId);
 	}
 
-	/** What the chat's context line and "Write spec" name: one per pinned block it reads (`entriesFor`), with the repository it brings. */
-	refsFor(sheetId: string | null): { id: string; label: string; repoId?: string }[] {
-		return this.entriesFor(sheetId).map(({ block, title }) => ({ id: block.id, label: title, ...((block.type === "repo" || block.type === "code") && block.repoId ? { repoId: block.repoId } : {}) }));
+	/**
+	 * What the chat's context line and "Write spec" name: one per pin it reads (`entriesFor`), with the repository it
+	 * brings. Two pins of one repository at one branch are one (`collapsePinned`).
+	 */
+	refsFor(sheetId: string | null): PinnedRef[] {
+		return pinnedRefs(this.entriesFor(sheetId));
 	}
 
 	/** Unpins a block in its own document. False when it is not there any more, or the person may not change that tab. */

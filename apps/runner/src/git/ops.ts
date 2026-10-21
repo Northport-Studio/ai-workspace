@@ -266,6 +266,39 @@ export class GitOps {
 	}
 
 	/**
+	 * The commit a branch, tag or commit id names: the remote's branch first (a reference clone has only its own branch
+	 * locally), then the name as it is. Null when it names nothing. The caller checks the name (`isGitRef`).
+	 */
+	async resolveRef(spec: BoxSpec, dir: string, ref: string): Promise<string | null> {
+		if (ref.startsWith("-")) return null;
+		for (const candidate of [`refs/remotes/origin/${ref}`, ref]) {
+			const res = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", "--end-of-options", `${candidate}^{commit}`], { allowFail: true });
+			if (res.code === 0 && res.stdout.trim()) return res.stdout.trim();
+		}
+		return null;
+	}
+
+	/** The files committed at a ref, and the commit it named. */
+	async filesAt(spec: BoxSpec, dir: string, ref: string, cap = 20_000): Promise<{ files: string[]; truncated: boolean; commit: string }> {
+		const commit = await this.resolveRef(spec, dir, ref);
+		if (!commit) throw new RpcError("unknown_ref", `The repository has no branch, tag or commit called ${ref}.`);
+		const res = await this.git.run(spec, dir, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", commit], { maxBytes: 16 * 1024 * 1024 });
+		const all = res.stdout.split("\0").filter(Boolean);
+		return { files: all.slice(0, cap), truncated: all.length > cap || res.truncated, commit };
+	}
+
+	/** A file as it was committed at a ref. The path is checked by the caller (`isRepoPath`). */
+	async readAt(spec: BoxSpec, dir: string, ref: string, path: string, maxBytes = 2 * 1024 * 1024): Promise<{ content: string; size: number; binary: boolean; truncated: boolean; commit: string }> {
+		const commit = await this.resolveRef(spec, dir, ref);
+		if (!commit) throw new RpcError("unknown_ref", `The repository has no branch, tag or commit called ${ref}.`);
+		const size = await this.git.run(spec, dir, ["cat-file", "-s", `${commit}:${path}`], { allowFail: true });
+		if (size.code !== 0) throw new RpcError("not_found", `${path} is not in the repository at ${ref}.`);
+		const res = await this.git.run(spec, dir, ["cat-file", "blob", `${commit}:${path}`], { maxBytes });
+		const binary = res.stdout.slice(0, 8000).includes("\0");
+		return { content: binary ? "" : res.stdout, size: Number(size.stdout.trim()) || 0, binary, truncated: res.truncated, commit };
+	}
+
+	/**
 	 * What a diff view means:
 	 *  - `uncommitted`  working tree (including untracked files) against HEAD
 	 *  - `<sha>`        that one commit

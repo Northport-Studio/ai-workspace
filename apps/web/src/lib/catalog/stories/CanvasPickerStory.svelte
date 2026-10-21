@@ -22,9 +22,16 @@
 	const refItems = $derived(referenceOptions.filter((i) => i.title.toLowerCase().includes(referenceQuery.trim().toLowerCase())));
 	const refShown = $derived(refItems.some((i) => i.id === referenceActive) ? referenceActive : (refItems[0]?.id ?? null));
 	const repoFileOptions = [
+		{ id: "from", kind: "branch" as const, title: "From the reference clone", meta: "main" },
 		{ id: "apps/web/src/lib/library/code-picker.svelte.ts", kind: "code" as const, title: "code-picker.svelte.ts", meta: "apps/web/src/lib/library" },
 		{ id: "packages/shared/ui/canvas/ReferencePicker.svelte", kind: "code" as const, title: "ReferencePicker.svelte", meta: "packages/shared/ui/canvas" },
 		{ id: "apps/web/src/lib/editor/RichEditor.svelte", kind: "code" as const, title: "RichEditor.svelte", meta: "apps/web/src/lib/editor" },
+	];
+	const sourceOptions = [
+		{ id: "clone", kind: "repo" as const, title: "Reference clone", meta: "main", group: "Checked out" },
+		{ id: "wt:bulk-select", kind: "project" as const, title: "Bulk select for assets", meta: "worktree · ctr/bulk-select", group: "Project worktrees" },
+		{ id: "ref:release/2.0", kind: "branch" as const, title: "release/2.0", group: "Branches" },
+		{ id: "ref:main", kind: "branch" as const, title: "main", group: "Branches" },
 	];
 	const lineOptions = [
 		{ id: "lines", kind: "code" as const, title: "Lines 12–40", meta: "code-picker.svelte.ts" },
@@ -82,6 +89,8 @@
 			<ReferencePicker search={false} items={referenceOptions.slice(0, 2)} query="" activeId="b2" onquery={none} onactive={none} onpick={none} />
 		{:else if a.state === "repository files"}
 			<ReferencePicker items={repoFileOptions} query="pick" activeId="apps/web/src/lib/library/code-picker.svelte.ts" placeholder="Search files in ai-workspace…" back="Code from a repository" onback={none} onquery={none} onactive={none} onpick={none} />
+		{:else if a.state === "from"}
+			<ReferencePicker items={sourceOptions} query="" activeId="clone" placeholder="Branch, tag, commit or worktree…" back="Northport-Studio/ai-workspace" onback={none} onquery={none} onactive={none} onpick={none} />
 		{:else if a.state === "lines"}
 			<ReferencePicker items={lineOptions} query="12-40" activeId="lines" placeholder="Lines, like 12-40, or Enter for the whole file" back="Northport-Studio/ai-workspace" onback={none} onquery={none} onactive={none} onpick={none} />
 		{:else if a.state === "nothing matching"}

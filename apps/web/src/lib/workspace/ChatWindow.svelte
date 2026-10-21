@@ -37,10 +37,15 @@
 	}
 
 	let { session, layout, bounds, frame, docked = false, place, pin = null }: Props = $props();
+	/**
+	 * The page's "Context N" tab. Read through this, never `pin.context`: a page drops its context (or its pin) while the
+	 * tab's markup can still update once before its `{#if}` removes it, and a bare read crashed the project page.
+	 */
+	const pinContext = $derived(pin?.context ?? null);
 	/** The pinned column's tab: the chat, or the page's context list. */
-	const pinTab = $derived(pin?.context ? session.chatPinTab : "chat");
+	const pinTab = $derived(pinContext ? session.chatPinTab : "chat");
 	$effect(() => {
-		if (!pin?.context && session.chatPinTab !== "chat") session.chatPinTab = "chat";
+		if (!pinContext && session.chatPinTab !== "chat") session.chatPinTab = "chat";
 	});
 	// A page with its chat as a sheet (below the docking width) opens on the page, not under the sheet: the chat button brings it up.
 	const sheetPinned = $derived(!!pin && !docked && !viewport.phone);
@@ -183,9 +188,9 @@
 {/snippet}
 
 {#snippet pinTabs(closable = false)}
-	{#if pin?.context}
+	{#if pinContext}
 		<div class="flex h-10 flex-none items-stretch gap-1 border-b border-line px-2" role="tablist" aria-label="Chat and context" data-chat-pin-tabs>
-			{#each [{ id: "chat" as const, label: "Chat" }, { id: "context" as const, label: `Context ${pin.context.count}` }] as tab (tab.id)}
+			{#each [{ id: "chat" as const, label: "Chat" }, { id: "context" as const, label: `Context ${pinContext?.count ?? 0}` }] as tab (tab.id)}
 				<button type="button" role="tab" aria-selected={pinTab === tab.id} class={["relative flex items-center border-none bg-transparent px-3 text-body", pinTab === tab.id ? "font-semibold text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent-text" : "text-fg-muted hover:text-fg"]} data-chat-pin-tab={tab.id} onclick={() => (session.chatPinTab = tab.id)}>{tab.label}</button>
 			{/each}
 			<!-- A sheet's close button is in the chat's head: on the Context tab, where that is hidden, it is here. -->
@@ -203,7 +208,7 @@
 		<Sheet title={agentName} bare data={{ "data-chat-sheet": "", "data-chat-window": "open" }} onclose={() => layout.setChat("minimised")}>
 			{@render pinTabs(true)}
 			<div class={["flex min-h-0 flex-1 flex-col", pinTab === "context" && "hidden"]}><ChatSidebar {session} {shortcut} {place} {pin} sheet onminimise={() => layout.setChat("minimised")} /></div>
-			{#if pin?.context && pinTab === "context"}<div class="min-h-0 flex-1 overflow-y-auto" data-chat-pin-context>{@render pin.context.body()}</div>{/if}
+			{#if pinContext && pinTab === "context"}<div class="min-h-0 flex-1 overflow-y-auto" data-chat-pin-context>{@render pinContext?.body()}</div>{/if}
 		</Sheet>
 	{/if}
 {:else if docked && pin}
@@ -211,7 +216,7 @@
 	<aside bind:this={windowEl} aria-label="Chat" class="relative flex min-h-0 flex-none flex-col border-l border-line bg-surface" style="width:{width}px" data-chat-window="open" data-chat-docked data-chat-pinned>
 		{@render pinTabs()}
 		<div class={["flex min-h-0 flex-1 flex-col", pinTab === "context" && "hidden"]}><ChatSidebar {session} {shortcut} {place} {pin} fixed onminimise={() => {}} /></div>
-		{#if pin.context && pinTab === "context"}<div class="min-h-0 flex-1 overflow-y-auto" data-chat-pin-context>{@render pin.context.body()}</div>{/if}
+		{#if pinContext && pinTab === "context"}<div class="min-h-0 flex-1 overflow-y-auto" data-chat-pin-context>{@render pinContext?.body()}</div>{/if}
 		{@render edge()}
 	</aside>
 {:else if minimised}
