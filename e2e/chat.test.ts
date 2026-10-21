@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until, type Who } from "./harness.ts";
-import { journey, keepShot, setRole, TOP, toWorkspaceCanvas, viaPalette } from "./helpers.ts";
+import { journey, keepShot, setRole, TOP, toWorkspaceCanvas, userId, viaPalette } from "./helpers.ts";
 
 /**
  * The chat sidebar and the notifications menu, with the scripted agent
@@ -26,6 +26,15 @@ const chatState = () => e2e.api<ChatState>("alex", `/v1/workspaces/${workspaceId
 
 async function open(who: Who, init?: string): Promise<Page> {
 	const context = await e2e.context(who);
+	// The bare workspace address opens Home for a browser with no last place: this one was last on the canvas.
+	const key = `${await userId(e2e, who)}:${e2e.seeded.workspace!.id}`;
+	await context.addInitScript((key) => {
+		try {
+			localStorage.setItem("yard:last-place", JSON.stringify({ [key]: "" }));
+		} catch {
+			// No storage (a sandboxed frame): nothing to set.
+		}
+	}, key);
 	// Init scripts also run in the blank document a new tab starts with, where storage is not available.
 	if (init) await context.addInitScript(`if (location.origin === ${JSON.stringify(e2e.baseUrl)}) { ${init} }`);
 	const page = await context.newPage();
@@ -44,7 +53,7 @@ afterAll(() => e2e?.stop());
 async function send(page: Page, text: string, how: "button" | "enter" = "button") {
 	await page.fill(`${SIDEBAR} textarea`, text);
 	if (how === "enter") await page.press(`${SIDEBAR} textarea`, "Enter");
-	else await page.click(`${SIDEBAR} [aria-label='Message composer'] button:text-is('Send')`);
+	else await page.click(`${SIDEBAR} [aria-label='Message composer'] button[aria-label='Send']`);
 }
 const status = (page: Page, value: string) => page.waitForSelector(`${SIDEBAR}[data-chat-status='${value}']`, T);
 const streamed = (page: Page) => page.evaluate(() => document.querySelector("[data-chat-streaming]")?.textContent ?? "");
@@ -136,7 +145,7 @@ describe("the workspace chat", () => {
 			await send(alex, "@@say working\n@@sleep 30000");
 			await status(alex, "running");
 			await alex.waitForSelector(`${SIDEBAR} button:text-is('Stop')`, T);
-			expect(await alex.locator(`${SIDEBAR} button:text-is('Send')`).count()).toBe(0);
+			expect(await alex.locator(`${SIDEBAR} button[aria-label='Send']`).count()).toBe(0);
 			await alex.waitForSelector("[data-chat-streaming] >> text=working", T);
 			// Queue shows next to Stop only while there is something to send.
 			const queueButton = alex.locator(`${SIDEBAR} button[aria-label='Queue']`);
@@ -196,7 +205,7 @@ describe("the workspace chat", () => {
 			const stopped = alex.locator("[data-chat-stopped]").last();
 			await stopped.waitFor(T);
 			expect(await stopped.innerText()).toContain("Stopped");
-			await alex.waitForSelector(`${SIDEBAR} button:text-is('Send')`, T);
+			await alex.waitForSelector(`${SIDEBAR} button[aria-label='Send']`, T);
 			const state = await chatState();
 			expect(state.messages[state.messages.length - 1]!.cancelled).toBe(true);
 			expect(state.messages.some((m) => ["second message for the queue", "queued by the button", "and one more"].includes(m.text))).toBe(false);
@@ -601,7 +610,7 @@ describe("the workspace chat", () => {
 			await toBoard(alex);
 			await scopeIs("workspace");
 
-			await alex.click(`${SIDEBAR} button:text-is('Send')`);
+			await alex.click(`${SIDEBAR} button[aria-label='Send']`);
 			await alex.waitForSelector(`${SIDEBAR} >> text=/^Attached: .*notes\\.txt/`, T);
 			await status(alex, "idle");
 			const sent = (await chatState()).messages.filter((m) => m.role === "user").pop()!;
