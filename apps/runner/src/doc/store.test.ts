@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, addDoc, fileBlocks, pageBlockIds, pageFragment, placeInDoc, readDocs, type Block, blocksMap, boxOf, deleteBlocks, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks, readEdges, readSettings, setExcludedPins, updateBlock as updateBlockIn } from "@yard/shared/canvas";
+import { addBlock, addDoc, fileBlocks, pageBlockIds, pageFragment, placeInDoc, readDocs, renameDoc, type Block, blocksMap, boxOf, deleteBlocks, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks, readEdges, readSettings, setExcludedPins, updateBlock as updateBlockIn } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { createTestRunner, type TestRunner } from "../testing/harness.ts";
@@ -128,6 +128,40 @@ describe("canvas document on the runner", () => {
 		// The new title is a new file name; the old file goes.
 		await until(() => existsSync(join(home, "docs", "launch.md")) && !existsSync(file), 4000, "renamed file");
 		expect(pageBlockIds(pageFragment(replica, meta.id))).toEqual([note.id]);
+	});
+
+	test("a write-up to a doc's file just before it is renamed is not lost", async () => {
+		const meta = addDoc(replica);
+		const old = join(home, "docs", "untitled.md");
+		await until(() => existsSync(old), 4000, "doc file");
+		// The agent writes the path it was given, and the doc is renamed before the runner has read the file.
+		writeFileSync(old, "# Untitled\n\n## Findings\n\nWhat the agent found.\n");
+		renameDoc(replica, meta.id, "Hacker News investigation");
+		const renamed = join(home, "docs", "hacker-news-investigation.md");
+		await until(() => existsSync(renamed) && readFileSync(renamed, "utf8").includes("What the agent found."), 4000, "write-up in the renamed file");
+		expect(readFileSync(renamed, "utf8")).toBe("# Hacker News investigation\n\n## Findings\n\nWhat the agent found.\n");
+		expect(fragmentToMarkdown(pageFragment(replica, meta.id))).toContain("What the agent found.");
+		await until(() => !existsSync(old), 4000, "old file gone");
+	});
+
+	test("a write-up to a doc's old path after a rename goes into the doc, and the user's edit meanwhile stays", async () => {
+		const meta = addDoc(replica, { title: "Draft" });
+		const old = join(home, "docs", "draft.md");
+		await until(() => existsSync(old), 4000, "doc file");
+		renameDoc(replica, meta.id, "Release notes");
+		const renamed = join(home, "docs", "release-notes.md");
+		await until(() => existsSync(renamed) && !existsSync(old), 4000, "renamed file");
+		const index = JSON.parse(readFileSync(join(home, ".yard", "docs.json"), "utf8")) as { id: string; file: string; formerFiles?: string[] }[];
+		expect(index.find((e) => e.id === meta.id)).toMatchObject({ file: "docs/release-notes.md", formerFiles: ["docs/draft.md"] });
+		// The user types at the top while the agent, still holding the old path, writes its part below.
+		applyMarkdownToFragment(pageFragment(replica, meta.id), "Intro by the user.\n", "user");
+		await until(() => readFileSync(renamed, "utf8").includes("Intro by the user."), 4000, "user's edit written");
+		writeFileSync(old, "# Draft\n\n## Changes\n\nWhat the agent wrote.\n");
+		await until(() => fragmentToMarkdown(pageFragment(replica, meta.id)).includes("What the agent wrote."), 4000, "old path → doc");
+		// The old heading does not rename the doc back, and the old file goes.
+		expect(readDocs(replica).find((d) => d.id === meta.id)?.title).toBe("Release notes");
+		await until(() => !existsSync(old) && readFileSync(renamed, "utf8").includes("What the agent wrote."), 4000, "old file folded in");
+		expect(readFileSync(renamed, "utf8")).toContain("Intro by the user.");
 	});
 
 	test("filing an upload into a folder moves its file there and keeps its id", async () => {

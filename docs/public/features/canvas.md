@@ -151,6 +151,12 @@ question the agent asks as a ` ```question ` fence (see
 [below](#questions)). Editing that file (an agent, or you in a terminal)
 changes the doc for everyone.
 
+The file follows the doc's title: renaming a doc moves it to its new name.
+What an agent writes to the old path afterwards, or just before the rename,
+still goes into the doc, merged with what was written meanwhile, and the old
+file is removed. `.yard/docs.json` lists each doc's file and the paths it had
+before.
+
 Canvases from before docs were moved once, for everyone: the workspace's first
 canvas became the doc "Main", a group a heading followed by a Cards block of
 its members, and the other blocks are listed in reading order. An old link to a

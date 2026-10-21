@@ -12,7 +12,7 @@ import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
 import { CANVAS_REQUEST_DIR, CanvasRequest, type CanvasResult, RequestName } from "./canvas-requests.ts";
 import { isMigrated, migrateTabsToDocs, type TabSource } from "./migrate-docs.ts";
-import { DOCS_INDEX, docFiles, docFileText, parseDocIndex, readDocFile } from "./docs-files.ts";
+import { DOCS_INDEX, docFiles, docFileText, formerFiles, parseDocIndex, readDocFile } from "./docs-files.ts";
 
 const MATERIALIZE_MS = 1_500;
 const AUTOSAVE_MS = 20_000;
@@ -317,7 +317,7 @@ export class DocStore {
 		doc.transact(() => {
 			const map = docsMap(doc);
 			for (const id of [...map.keys()]) if (!index.some((e) => e.id === id)) map.delete(id);
-			for (const { file: _file, ...meta } of index) if (JSON.stringify(map.get(meta.id)) !== JSON.stringify(meta)) map.set(meta.id, meta);
+			for (const { file: _file, formerFiles: _former, ...meta } of index) if (JSON.stringify(map.get(meta.id)) !== JSON.stringify(meta)) map.set(meta.id, meta);
 		}, origin);
 		entry.metas.set(DOCS_INDEX, indexText!);
 		for (const { id, file } of index) {
@@ -348,17 +348,29 @@ export class DocStore {
 			const text = docFileText(meta, labelEmbeds(fragmentToMarkdown(pageFragment(doc, meta.id)), titles));
 			if (this.write(entry, file, text) && before.some((e) => e.id === meta.id)) changes.push(`Edited the doc ${meta.title || "Untitled"}`);
 		}
-		// A doc that went, or was renamed to another file: its old file goes.
+		// A doc that went, or was renamed to another file: its old file goes. A renamed doc's old text is kept, as the base
+		// to merge against when an agent still writes to that path (see `pollDocs`).
+		const taken = new Set(files.values());
 		for (const old of before) {
 			if (files.get(old.id) === old.file) continue;
-			if (![...files.values()].includes(old.file)) safeRemove(entry.dir, old.file);
+			if (!taken.has(old.file)) safeRemove(entry.dir, old.file);
 			entry.files.delete(old.file);
-			entry.texts.delete(old.file);
-			if (!files.has(old.id)) changes.push(`Deleted the doc ${old.title || "Untitled"}`);
+			if (!files.has(old.id)) {
+				entry.texts.delete(old.file);
+				changes.push(`Deleted the doc ${old.title || "Untitled"}`);
+			}
 		}
 		for (const meta of docs) if (!before.some((e) => e.id === meta.id)) changes.push(`Added the doc ${meta.title || "Untitled"}`);
 		const indexText = `${JSON.stringify(
-			docs.map((meta) => ({ ...meta, file: files.get(meta.id)! })),
+			docs.map((meta) => {
+				const file = files.get(meta.id)!;
+				const former = formerFiles(
+					before.find((e) => e.id === meta.id),
+					file,
+					taken,
+				);
+				return { ...meta, file, ...(former.length ? { formerFiles: former } : {}) };
+			}),
 			null,
 			2,
 		)}\n`;
@@ -397,12 +409,23 @@ export class DocStore {
 		}
 	}
 
-	/** A doc file edited on disk (by an agent, or by hand): its page, and its title when the heading changed, go into the document. */
+	/**
+	 * A doc file edited on disk (by an agent, or by hand): its page, and its title when the heading changed, go into the
+	 * document. So does what was written to a path the doc's file had before a rename (the last one written, not moved
+	 * yet, and those `.yard/docs.json` lists as `formerFiles`): an agent given that path keeps writing there, and its
+	 * write-up would otherwise land in a file no doc reads.
+	 */
 	private pollDocs(entry: CanvasDoc): void {
 		const { doc, dir } = entry;
 		const docs = readDocs(doc);
 		const files = docFiles(docs);
+		const index = parseDocIndex(entry.metas.get(DOCS_INDEX) ?? null) ?? [];
+		const taken = new Set(files.values());
 		for (const meta of docs) {
+			const listed = index.find((e) => e.id === meta.id);
+			for (const former of listed ? [listed.file, ...(listed.formerFiles ?? [])] : []) if (!taken.has(former)) this.adoptFormerFile(entry, meta.id, former);
+		}
+		for (const meta of readDocs(doc)) {
 			const rel = files.get(meta.id)!;
 			const text = safeReadText(dir, rel);
 			if (text === null || entry.files.get(rel) === hash(text)) continue;
@@ -424,6 +447,28 @@ export class DocStore {
 				if (title && title !== meta.title && title !== "Untitled") renameDoc(doc, meta.id, title, "file");
 			}, "file");
 		}
+	}
+
+	/**
+	 * A path a doc's file had before a rename, written to since: its page is merged into the doc's, as an edit of the
+	 * doc's own file is, and the file goes (the doc's file now is where the text is). Its heading is the old title and is
+	 * not taken.
+	 */
+	private adoptFormerFile(entry: CanvasDoc, docId: string, rel: string): void {
+		const { doc, dir } = entry;
+		const text = safeReadText(dir, rel);
+		if (text === null || entry.files.get(rel) === hash(text)) return;
+		const base = entry.texts.get(rel);
+		const ours = labelEmbeds(fragmentToMarkdown(pageFragment(doc, docId)), embedTitles(doc));
+		const theirs = readDocFile(text).page;
+		const baseText = base === undefined ? undefined : readDocFile(base).page;
+		const merged = baseText !== undefined && baseText !== ours && ours !== theirs ? merge3(baseText, theirs, ours) : null;
+		const addedOnly = !!merged && merged.hunks.every((hunk) => hunk.kind !== "conflict" || hunk.base.length === 0);
+		log.info("doc_former_file_adopted", { doc: entry.id, docId, path: rel, conflict: !!merged && !addedOnly });
+		applyMarkdownToFragment(pageFragment(doc, docId), merged && addedOnly ? resolveHunks(merged.hunks, () => "both") : theirs, "file");
+		safeRemove(dir, rel);
+		entry.files.delete(rel);
+		entry.texts.set(rel, text);
 	}
 
 	/**
