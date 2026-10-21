@@ -7,10 +7,12 @@ import { journey, navSection, toast } from "./helpers.ts";
 /**
  * Several rows of a sidebar section selected at once, outside Work: two canvases picked with Ctrl-click and Shift-click,
  * the selection bar under their section, and Delete on both after its confirm; two docs archived together from Home,
- * where their doc page is opened for it.
+ * where their doc page is opened for it; on a phone, two canvases picked in the drawer with a long press, a tap and "Select"
+ * in a row's ⋯ menu.
  */
 let e2e: E2E;
 let alex: Page;
+let phone: Page | undefined;
 const T = { timeout: 15_000 };
 
 beforeAll(async () => {
@@ -77,6 +79,48 @@ describe("selecting several rows of the sidebar", () => {
 			await until("both docs are archived", () => e2e.api<{ docs: { id: string; archived?: boolean }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/library`), (lib) => ids.every((id) => lib.docs.find((d) => d.id === id)?.archived));
 			// They leave the list for its "Archived" fold.
 			for (const id of ids) await section.locator(`[data-nav-doc='${id}']:not([data-archived])`).waitFor({ state: "detached", ...T });
+		}),
+	);
+
+	test(
+		"on a phone, a long press starts a selection, a tap adds to it, and a row's ⋯ menu selects or deselects",
+		journey("sidebar-select-touch", () => [phone], async () => {
+			const one = await e2e.api<{ id: string }>("alex", sheetsUrl(), { method: "POST", json: { name: "Touch one", kind: "canvas" } });
+			const two = await e2e.api<{ id: string }>("alex", sheetsUrl(), { method: "POST", json: { name: "Touch two", kind: "canvas" } });
+			phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 }, { touch: true, docs: true });
+			const cdp = await phone.context().newCDPSession(phone);
+			const section = await navSection(phone, "canvases");
+			const row = (id: string) => section.locator(`[data-nav-doc='${id}'][data-nav-kind='canvas']`).first();
+			await row(two.id).waitFor(T);
+			const url = phone.url();
+			// A finger held on the row: it is selected, nothing opens, and the drawer stays.
+			await row(two.id).scrollIntoViewIfNeeded();
+			const box = (await row(one.id).locator("a").boundingBox())!;
+			await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + 40, y: box.y + box.height / 2 }] });
+			await section.locator(`[data-nav-doc='${one.id}'][data-selected]`).waitFor(T);
+			await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			// The lift's click is not a press on the bar that now lies under the finger: still one row, no composer.
+			const bar = section.locator("[data-selection-bar='1']");
+			await bar.waitFor(T);
+			expect(await phone.locator("[data-composer-chip]").count()).toBe(0);
+			// While picking, a tap selects instead of opening.
+			await row(two.id).locator("a").tap();
+			await section.locator("[data-selection-bar='2']").waitFor(T);
+			expect(phone.url()).toBe(url);
+			await phone.screenshot({ path: "test-results/screenshots/sidebar-select-touch.png" });
+			// The ⋯ menu says what a press would do: Deselect a picked row, Select it again.
+			await row(one.id).locator(`[data-doc-menu='${one.id}']`).tap();
+			await phone.locator("[data-nav-item-menu]").getByRole("menuitem", { name: "Deselect", exact: true }).tap();
+			await section.locator("[data-selection-bar='1']").waitFor(T);
+			await row(one.id).locator(`[data-doc-menu='${one.id}']`).tap();
+			await phone.locator("[data-nav-item-menu]").getByRole("menuitem", { name: "Select", exact: true }).tap();
+			await section.locator("[data-selection-bar='2']").waitFor(T);
+			await section.locator("[data-selection-bar] [data-bulk-action='delete']").tap();
+			await phone.getByRole("dialog").getByRole("button", { name: "Delete 2 canvases" }).tap();
+			await toast(phone, "Deleted 2 canvases").waitFor(T);
+			// The selection is gone: a tap opens a row again.
+			expect(await section.locator("[data-selection-bar]").count()).toBe(0);
+			await phone.context().close();
 		}),
 	);
 

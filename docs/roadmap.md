@@ -290,7 +290,6 @@ The sidebar of places, Home with the work composer, the context picker, investig
   board" (the entry as a block), entries as chat context for the workspace agent, and telling the sender what
   became of their feedback.
 - **Undo for a bulk mark or archive.** Marking or archiving a selection has no undo; the toast could offer one.
-- **Selecting sidebar rows on a touch screen.** Several rows of a sidebar list are selected with ⌘/Ctrl- or Shift-click (`nav-bulk.svelte.ts`); a phone or tablet has no modifier key, so the drawer cannot select. A long press (or a "Select" entry in the row's ⋯ menu) could start a selection there.
 - **Who marked an entry before this round.** Entries marked seen or done before `0067` have no "by" and show the
   state alone.
 - **A prototype from an entry joins blocks of one tab.** Blocks picked on other tabs are left out without a word
