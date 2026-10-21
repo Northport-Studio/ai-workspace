@@ -287,7 +287,7 @@ export function uploadsOf(doc: Y.Doc): Block[] {
 		.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 }
 
-/** Lowercase words joined by dashes: a doc's file name (`docs/<slug>.md`) and a folder name the agent makes. */
+/** Lowercase words joined by dashes: a doc's file name (`docs/<id prefix>-<slug>.md`) and a folder name the agent makes. */
 export function slugify(title: string, fallback = "untitled"): string {
 	const slug = title
 		.normalize("NFKD")
@@ -300,12 +300,19 @@ export function slugify(title: string, fallback = "untitled"): string {
 	return slug || fallback;
 }
 
-/** A file name per doc, unique on the board: the slug of its title, then `-2`, `-3` for the same title again. */
+/** The start of a doc's file name: the first 8 characters of its id, which no rename changes. */
+export const docFilePrefix = (id: string): string => id.replace(/^doc_/, "").slice(0, 8);
+
+/**
+ * A file name per doc, unique on the board: its id's prefix, then the slug of its title (`hhfs2a83-launch-plan`), so a
+ * file still names its doc after a rename, and a new "Untitled" doc never takes the name another had. Two docs whose
+ * ids start alike get `-2`, `-3`.
+ */
 export function docSlugs(docs: readonly DocMeta[]): Map<string, string> {
 	const out = new Map<string, string>();
 	const used = new Set<string>();
 	for (const meta of docs) {
-		const base = slugify(meta.title || "untitled");
+		const base = `${docFilePrefix(meta.id)}-${slugify(meta.title || "untitled")}`;
 		let slug = base;
 		for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;
 		used.add(slug);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addBlock, addDoc, pageFragment, placeInDoc } from "@yard/shared/canvas";
+import { addBlock, addDoc, docFilePrefix, pageFragment, placeInDoc } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { addContext, buildContext, docContext, docSections } from "./context.ts";
@@ -41,7 +41,7 @@ describe("docs given as chat context", () => {
 		const { doc, meta, note, a, b } = board();
 		const got = docContext(doc, [{ docId: meta.id, whole: true }], "sheets/sht_x/");
 		expect(got.refs).toEqual([{ id: meta.id, type: "doc", title: "Editors compared" }]);
-		expect(got.notes[0]!.path).toBe("sheets/sht_x/docs/editors-compared.md");
+		expect(got.notes[0]!.path).toBe(`sheets/sht_x/docs/${docFilePrefix(meta.id)}-editors-compared.md`);
 		expect(got.notes[0]!.text.startsWith("# Editors compared\n\nIntro.")).toBe(true);
 		expect(got.notes[0]!.text).toContain(`[[block:${note.id}]]`);
 		expect(got.blockIds).toEqual([note.id, a.id, b.id]);

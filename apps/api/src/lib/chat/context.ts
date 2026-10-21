@@ -193,7 +193,7 @@ export interface DocsContext {
 }
 
 /**
- * Reads docs from the document that keeps them: the title as a heading and the page as Markdown (`docs/<slug>.md` under
+ * Reads docs from the document that keeps them: the title as a heading and the page as Markdown (`docs/<id prefix>-<slug>.md` under
  * `prefix`, where the runner writes it), or only the parts under `sections` when it is not given whole. A doc that is
  * not there gives nothing.
  */

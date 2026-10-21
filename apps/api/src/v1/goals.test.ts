@@ -5,7 +5,7 @@
  * sections that can be undone, pauses and resumes, and is hidden from other organizations.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { docIds, pageFragment, readBlocks, readDocs } from "@yard/shared/canvas";
+import { docFilePrefix, docIds, pageFragment, readBlocks, readDocs } from "@yard/shared/canvas";
 import { parseChatActions } from "@yard/shared/chat";
 import type { Goal, GoalApps } from "@yard/shared/contract";
 import { RequestError } from "@yard/shared";
@@ -129,7 +129,7 @@ describe("a goal", () => {
 		expect(prompts[0]).toStartWith("<!-- yard:mode=goal -->");
 		expect(prompts[0]).toContain(STATEMENT);
 		expect(prompts[0]).toContain("This chat is the agent of the goal “Build my own Discord” (`build-my-own-discord`).");
-		expect(prompts[0]).toContain("goal.md is the doc “Build my own Discord: goal”, the file `docs/build-my-own-discord-goal.md`.");
+		expect(prompts[0]).toContain(`goal.md is the doc “Build my own Discord: goal”, the file \`docs/${docFilePrefix(made.docId!)}-build-my-own-discord-goal.md\`.`);
 		expect(prompts[0]).toContain("Autonomy: **Ask me**.");
 		expect(prompts[0]).toContain("It builds in `repos/hearth` (branch main).");
 		expect(prompts[0]).toContain("This is the goal's first turn.");

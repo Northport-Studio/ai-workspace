@@ -22,6 +22,8 @@ const T = { timeout: 20_000 };
 const DOC_READY = "[data-doc-page] [data-doc-body] .paper-doc";
 const ws = () => e2e.seeded.workspace!.id;
 const file = (path: string) => e2e.api<{ content: string }>("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`);
+/** The file the doc "Main" is kept in (`docs/<id prefix>-main.md`), from the workspace's index of docs. */
+const mainFile = async () => (JSON.parse((await file(".yard/docs.json")).content) as { title: string; file: string }[]).find((d) => d.title === "Main")!.file;
 /** The workspace's docs in the sidebar (the archived ones are behind "Archived"). */
 const docRows = () => alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']:not([data-archived])");
 const titleOf = (el: Element) => el.querySelector("span.truncate, span[class*='truncate']")?.textContent?.trim() ?? "";
@@ -92,12 +94,13 @@ describe("docs", () => {
 			const tree = await openFilesPage(alex);
 			const docsRow = tree.locator('[data-file-row="docs"]');
 			await docsRow.waitFor(T);
-			if (!(await tree.locator('[data-file-row="docs/main.md"]').count())) await docsRow.locator("[role='treeitem']").click();
-			await tree.locator('[data-file-row="docs/main.md"]').waitFor(T);
+			const main = await mainFile();
+			if (!(await tree.locator(`[data-file-row="${main}"]`).count())) await docsRow.locator("[role='treeitem']").click();
+			await tree.locator(`[data-file-row="${main}"]`).waitFor(T);
 			await alex.goBack();
 			await alex.waitForSelector(DOC_READY, T);
 			// The doc is a Markdown file on the runner, its placed blocks as block references.
-			await until("docs/main.md is written", async () => (await file("docs/main.md").catch(() => ({ content: "" }))).content, (text) => text.includes("[[block:"));
+			await until("Main's file is written", async () => (await file(main).catch(() => ({ content: "" }))).content, (text) => text.includes("[[block:"));
 			await keepShot(alex, "docs-open");
 		}),
 	);
@@ -455,8 +458,9 @@ describe("docs", () => {
 		journey("docs-file", () => [alex], async () => {
 			await openNavDoc("Main");
 			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
-			const { content } = await file("docs/main.md");
-			await e2e.api("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent("docs/main.md")}`, { method: "PUT", json: { content: content.replace(/\n\n/, "\n\nWritten in the file.\n\n") } });
+			const main = await mainFile();
+			const { content } = await file(main);
+			await e2e.api("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent(main)}`, { method: "PUT", json: { content: content.replace(/\n\n/, "\n\nWritten in the file.\n\n") } });
 			await alex.locator(`${DOC_READY} p:has-text('Written in the file.')`).waitFor({ timeout: 30_000 });
 		}),
 	);

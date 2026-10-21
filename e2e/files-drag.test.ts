@@ -52,7 +52,8 @@ async function placed(title: string, to: string): Promise<{ blocks: string[]; ed
 }
 
 /** The Markdown file the doc "Main" is kept in. */
-const docFile = () => e2e.api<{ content: string }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/fs/file?scope=workspace&path=${encodeURIComponent("docs/main.md")}`);
+const read = (path: string) => e2e.api<{ content: string }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`);
+const docFile = async () => read((JSON.parse((await read(".yard/docs.json")).content) as { title: string; file: string }[]).find((d) => d.title === "Main")!.file);
 
 beforeAll(async () => {
 	e2e = await startE2E();
