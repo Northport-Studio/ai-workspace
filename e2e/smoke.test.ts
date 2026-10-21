@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type E2E, startE2E } from "./harness.ts";
+import { openCanvas } from "./helpers.ts";
 
 let e2e: E2E;
 beforeAll(async () => {
@@ -12,8 +13,8 @@ test("the stack boots: the seeded workspace opens for a signed-in person and the
 	await home.waitForSelector("[data-bid='scene-container']");
 	expect(await home.title()).toContain("Yard");
 
-	const page = await e2e.open("alex", "/:org/w/:workspace");
-	await page.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
+	// A new browser opens Home at the bare workspace address: this one remembers the canvas, as a person who works there.
+	const page = await openCanvas(e2e, "alex");
 	expect(await page.locator("[data-bid]").count()).toBeGreaterThan(3);
 
 	// Someone signed out is sent to sign in, not shown an empty shell.
