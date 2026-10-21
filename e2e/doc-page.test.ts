@@ -17,6 +17,8 @@ const DOC_READY = "[data-doc-page] [data-doc-body] .paper-doc";
 const ws = () => e2e.seeded.workspace!.id;
 const file = (path: string) => e2e.api<{ content: string }>("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`);
 const put = (path: string, content: string) => e2e.api("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`, { method: "PUT", json: { content } });
+/** The file the doc "Main" is kept in (`docs/<id prefix>-main.md`), from the workspace's index of docs. */
+const mainFile = async () => (JSON.parse((await file(".yard/docs.json")).content) as { title: string; file: string }[]).find((d) => d.title === "Main")!.file;
 type Chat = { id: string; docId: string | null; messages: number; blockId: string | null };
 const chats = () => e2e.api<{ chats: Chat[] }>("alex", `/v1/workspaces/${ws()}/chats`).then((r) => r.chats.filter((c) => !c.blockId && c.messages > 0));
 const chipIds = () => dock(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
@@ -80,8 +82,8 @@ describe("the doc page", () => {
 			await picker.waitFor({ state: "detached", ...T });
 			const mention = alex.locator("[data-doc-page] p [data-reference='repo']").filter({ hasText: name }).last();
 			await mention.waitFor(T);
-			// The doc keeps it: through the runner's docs/main.md, so wait until it is written before reloading.
-			await until("the mention is stored", () => file("docs/main.md").then((f) => f.content).catch(() => ""), (text) => text.includes("[[repo:"), 20_000);
+			// The doc keeps it: through the runner's file of Main, so wait until it is written before reloading.
+			await until("the mention is stored", async () => file(await mainFile()).then((f) => f.content).catch(() => ""), (text) => text.includes("[[repo:"), 20_000);
 			await reloadDoc();
 			await alex.locator("[data-doc-page] p [data-reference='repo']").filter({ hasText: name }).first().waitFor(T);
 		}),
@@ -96,9 +98,10 @@ describe("the doc page", () => {
 			await alex.locator("[data-doc-chats] [data-composer-send]").click();
 			const chat = (await until("a chat on the doc", chats, (list) => list.some((c) => !!c.docId), 30_000)).find((c) => !!c.docId)!;
 
-			const { content } = await file("docs/main.md");
+			const main = await mainFile();
+			const { content } = await file(main);
 			const fence = ["```question", "id: q-where", `chat: ${chat.id}`, "of: 1 of 1", "Where should research live?", "- Under the board | screens.md does this today", "- Under the doc that started it", "```"].join("\n");
-			await put("docs/main.md", `${content.trimEnd()}\n\n${fence}\n`);
+			await put(main, `${content.trimEnd()}\n\n${fence}\n`);
 			const card = alex.locator(`${DOC_READY} [data-doc-question]`);
 			await card.waitFor({ timeout: 30_000 });
 			expect(await card.innerText()).toContain("The agent asks");

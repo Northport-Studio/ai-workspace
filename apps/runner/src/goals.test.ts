@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { docIds, pageFragment } from "@yard/shared/canvas";
+import { docFilePrefix, docIds, pageFragment } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { Chat, Goal } from "@yard/shared/contract";
 import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
@@ -47,7 +47,7 @@ describe("goals", () => {
 		expect(made).toMatchObject({ title: "Build my own Discord", slug: "build-my-own-discord", phase: "decisions" });
 		await until(async () => (await goal()).stages.length === 2, 60_000, "the plan");
 		await idle();
-		const file = join(home(), "docs", "build-my-own-discord-goal.md");
+		const file = join(home(), "docs", `${docFilePrefix(made.docId!)}-build-my-own-discord-goal.md`);
 		expect(readFileSync(file, "utf8")).toContain("Messages | About 20,000 a day | assumed | From 40 active people");
 		await until(async () => (await page()).includes("Users, year one | Under 1,000, 50 at once | you |"), 20_000, "the decisions in goal.md's page");
 		const now = await goal();

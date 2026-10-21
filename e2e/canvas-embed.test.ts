@@ -17,6 +17,8 @@ const DOC_READY = "[data-doc-page] [data-doc-body] .paper-doc";
 const ws = () => e2e.seeded.workspace!.id;
 const file = (path: string) => e2e.api<{ content: string }>("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`);
 const put = (path: string, content: string) => e2e.api("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`, { method: "PUT", json: { content } });
+/** The file the doc "Main" is kept in (`docs/<id prefix>-main.md`), from the workspace's index of docs. */
+const mainFile = async () => (JSON.parse((await file(".yard/docs.json")).content) as { title: string; file: string }[]).find((d) => d.title === "Main")!.file;
 type Sheet = { id: string | null; name: string; kind: string };
 const sheets = () => e2e.api<{ sheets: Sheet[] }>("alex", `/v1/workspaces/${ws()}/sheets`).then((r) => r.sheets);
 const embed = (id: string) => alex.locator(`${DOC_READY} [data-reference='canvas'][data-target='${id}']`);
@@ -43,8 +45,9 @@ describe("a canvas in a doc", () => {
 	test(
 		"renders as a row with its name, block count and last change; Expand shows the read-only miniature and survives a reload; Full screen closes with Esc; Open goes to its tab",
 		journey("canvas-embed", () => [alex], async () => {
-			const { content } = await file("docs/main.md");
-			await put("docs/main.md", `${content.trimEnd()}\n\n[[canvas:${canvasId}]](Evidence)\n\n[[canvas:sht_gone_for_good]](Old evidence)\n`);
+			const main = await mainFile();
+			const { content } = await file(main);
+			await put(main, `${content.trimEnd()}\n\n[[canvas:${canvasId}]](Evidence)\n\n[[canvas:sht_gone_for_good]](Old evidence)\n`);
 			const row = embed(canvasId);
 			await row.locator("[data-doc-embed='canvas'][data-embed-size='compact']").waitFor({ timeout: 30_000 });
 			// Its sheet's name, not the label it was written with, and never the raw id.
@@ -111,7 +114,7 @@ describe("a canvas in a doc", () => {
 			const made = await until("a new canvas on the board", sheets, (list) => list.filter((s) => s.kind === "canvas").length === before + 1);
 			const fresh = made.find((s) => s.kind === "canvas" && s.id !== canvasId)!;
 			await embed(fresh.id!).locator("[data-doc-embed='canvas']").waitFor(T);
-			await until("it is in the doc's file", () => file("docs/main.md").then((f) => f.content), (text) => text.includes(`[[canvas:${fresh.id}]]`), 20_000);
+			await until("it is in the doc's file", async () => file(await mainFile()).then((f) => f.content), (text) => text.includes(`[[canvas:${fresh.id}]]`), 20_000);
 		}),
 	);
 
@@ -120,7 +123,7 @@ describe("a canvas in a doc", () => {
 		journey("canvas-embed-sidebar", () => [alex], async () => {
 			const main = alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();
 			const mainId = (await main.getAttribute("data-nav-doc"))!;
-			const before = (await file("docs/main.md")).content.split(`[[canvas:${canvasId}]]`).length - 1;
+			const before = (await file(await mainFile())).content.split(`[[canvas:${canvasId}]]`).length - 1;
 			const row = alex.locator(`[data-sidebar='left'] [data-nav-doc='${canvasId}'][data-nav-kind='canvas']`).first();
 			await row.hover();
 			await row.locator("[data-doc-menu]").click();
@@ -129,7 +132,7 @@ describe("a canvas in a doc", () => {
 			await menu.locator("[data-nav-item-refer]", { hasText: "Reference in" }).click();
 			await alex.locator(`[data-nav-item-target='${mainId}']`).click();
 			const count = (text: string) => text.split(`[[canvas:${canvasId}]]`).length - 1;
-			const placed = await until("it is in the doc's file", () => file("docs/main.md").then((f) => f.content), (text) => count(text) === before + 1, 20_000);
+			const placed = await until("it is in the doc's file", async () => file(await mainFile()).then((f) => f.content), (text) => count(text) === before + 1, 20_000);
 			expect(placed).not.toContain("[[link:");
 		}),
 	);

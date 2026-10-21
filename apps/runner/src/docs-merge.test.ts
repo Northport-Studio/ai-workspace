@@ -9,7 +9,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { addBlock, addDoc, connectBlocks, docIds, getBlock, getDoc, noteFragmentName, pageFragment, readBlocks, readDocs, readEdges, settingsMap } from "@yard/shared/canvas";
+import { addBlock, addDoc, connectBlocks, docFilePrefix, docIds, getBlock, getDoc, noteFragmentName, pageFragment, readBlocks, readDocs, readEdges, settingsMap } from "@yard/shared/canvas";
 import { DEFAULT_ALERT_SETTINGS, type Library, type Sheet } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { TestRunner } from "./testing/harness.ts";
@@ -72,7 +72,7 @@ test("an open board's docs join the workspace's with the same ids; a restricted 
 	const [project] = await db().insert(container).values({ workspaceId: wsId, slug: "asset-grid", title: "Asset grid", instructions: "Build it", status: "ready", sourceSheetId: research.id, createdBy: alex.id }).returning();
 	const [draft] = await db().insert(cronMonitor).values({ orgId, workspaceId: wsId, name: "Nightly import", pingToken: "ping-token-merge-000000000001", schedule: "0 3 * * *", alerts: DEFAULT_ALERT_SETTINGS, alertState: EMPTY_ALERT_STATE, liveAt: null, docId: docIds.sheet(wsId, research.id) }).returning();
 	const [entry] = await db().insert(feedbackEntry).values({ orgId, workspaceId: wsId, source: "api", kind: "feature", title: "A grid", body: "Please", made: [{ kind: "prototype", id: held.proto, title: "Asset grid", sheetId: research.id, byId: alex.id, byName: "Alex Kim", at: new Date().toISOString() }] }).returning();
-	await until(() => existsSync(join(home, "sheets", research.id, "docs", "editors-compared.md")), 10_000, "the board's doc file");
+	await until(() => existsSync(join(home, "sheets", research.id, "docs", `${docFilePrefix(held.docId)}-editors-compared.md`)), 10_000, "the board's doc file");
 
 	// Hiring: restricted, Hannah not on its list.
 	const hiring = await tab("Hiring", "restricted");
@@ -110,8 +110,8 @@ test("an open board's docs join the workspace's with the same ids; a restricted 
 	expect(merged.edge).toBe(true);
 	expect(merged.secret).toBeNull();
 	// The runner writes them out at the workspace root, and keeps the old tab's files in its history.
-	await until(() => existsSync(join(home, "docs", "editors-compared.md")), 10_000, "the doc's file at the workspace root");
-	expect(readFileSync(join(home, "docs", "editors-compared.md"), "utf8")).toContain("Which editor do we pick?");
+	await until(() => existsSync(join(home, "docs", `${docFilePrefix(held.docId)}-editors-compared.md`)), 10_000, "the doc's file at the workspace root");
+	expect(readFileSync(join(home, "docs", `${docFilePrefix(held.docId)}-editors-compared.md`), "utf8")).toContain("Which editor do we pick?");
 	await until(() => existsSync(join(home, ".yard", "archive", "sheets", research.id)), 10_000, "the old tab archived");
 	expect(existsSync(join(home, "sheets", research.id))).toBe(false);
 

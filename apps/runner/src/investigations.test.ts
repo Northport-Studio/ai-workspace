@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { docIds, pageFragment, readBlocks, readDocs } from "@yard/shared/canvas";
+import { docFilePrefix, docIds, pageFragment, readBlocks, readDocs } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { Chat, Investigation, Sheet } from "@yard/shared/contract";
 import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
@@ -55,7 +55,7 @@ describe("investigations", () => {
 		expect(await state()).toMatchObject({ state: "finished", error: null, blocksPosted: null });
 		expect((await state()).answer).toContain("Why are thumbnails regenerated on every deploy?");
 		// The answer is in the doc's file and its page; nothing was posted to a tab or the first tab's canvas.
-		const file = join(home(), "docs", "investigate-why-are-thumbnails-regenerated-on-every-deploy.md");
+		const file = join(home(), "docs", `${docFilePrefix(made.docId!)}-investigate-why-are-thumbnails-regenerated-on-every-deploy.md`);
 		expect(readFileSync(file, "utf8")).toContain("## Answer\n\nWhy are thumbnails regenerated on every deploy?");
 		await until(async () => (await page()).includes("The code does this in one place."), 20_000, "the answer in the doc's page");
 		expect(await page()).toContain("- [ ] Should it also happen for archived items?");

@@ -12,7 +12,7 @@ import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
 import { CANVAS_REQUEST_DIR, CanvasRequest, type CanvasResult, RequestName } from "./canvas-requests.ts";
 import { isMigrated, migrateTabsToDocs, type TabSource } from "./migrate-docs.ts";
-import { DOCS_INDEX, docFiles, docFileText, formerFiles, parseDocIndex, readDocFile } from "./docs-files.ts";
+import { DOCS_DIR, DOCS_INDEX, docFiles, docFileText, docOfFile, formerFiles, parseDocIndex, readDocFile } from "./docs-files.ts";
 
 const MATERIALIZE_MS = 1_500;
 const AUTOSAVE_MS = 20_000;
@@ -306,7 +306,7 @@ export class DocStore {
 	}
 
 	/**
-	 * A document's docs as their files say (`.yard/docs.json` and `docs/<slug>.md`), when the index is there: the files
+	 * A document's docs as their files say (`.yard/docs.json` and `docs/<id prefix>-<slug>.md`), when the index is there: the files
 	 * win, as block metadata does. A document without the index keeps what it holds.
 	 */
 	private reconcileDocs(entry: CanvasDoc, origin: string): void {
@@ -412,8 +412,9 @@ export class DocStore {
 	/**
 	 * A doc file edited on disk (by an agent, or by hand): its page, and its title when the heading changed, go into the
 	 * document. So does what was written to a path the doc's file had before a rename (the last one written, not moved
-	 * yet, and those `.yard/docs.json` lists as `formerFiles`): an agent given that path keeps writing there, and its
-	 * write-up would otherwise land in a file no doc reads.
+	 * yet, any other file of `docs/` that starts with the doc's id prefix, and those `.yard/docs.json` lists as
+	 * `formerFiles`): an agent given that path keeps writing there, and its write-up would otherwise land in a file no
+	 * doc reads.
 	 */
 	private pollDocs(entry: CanvasDoc): void {
 		const { doc, dir } = entry;
@@ -424,6 +425,11 @@ export class DocStore {
 		for (const meta of docs) {
 			const listed = index.find((e) => e.id === meta.id);
 			for (const former of listed ? [listed.file, ...(listed.formerFiles ?? [])] : []) if (!taken.has(former)) this.adoptFormerFile(entry, meta.id, former);
+		}
+		for (const name of safeList(dir, DOCS_DIR)) {
+			const rel = `${DOCS_DIR}/${name}`;
+			const owner = taken.has(rel) ? null : docOfFile(rel, docs);
+			if (owner) this.adoptFormerFile(entry, owner.id, rel);
 		}
 		for (const meta of readDocs(doc)) {
 			const rel = files.get(meta.id)!;

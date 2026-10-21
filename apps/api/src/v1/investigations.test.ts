@@ -10,7 +10,7 @@
  * out the pinned blocks the person removed.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, docIds, noteFragmentName, pageFragment, readBlocks, readDocs, readSettings, settingsMap } from "@yard/shared/canvas";
+import { addBlock, docFilePrefix, docIds, noteFragmentName, pageFragment, readBlocks, readDocs, readSettings, settingsMap } from "@yard/shared/canvas";
 import { type Chat, type Container, type ContinueInvestigationResult, DEFAULT_ALERT_SETTINGS, FlowStep, type Investigation, type Sheet } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
@@ -175,7 +175,7 @@ describe("an investigation", () => {
 		expect(readDocs(docOf(docIds.workspace(wsId))).find((d) => d.id === made.docId)).toMatchObject({ title: "Investigate: Why are thumbnails regenerated on every deploy?", by: "Alex Kim" });
 		expect(page(made.docId!)).toBe(`> ${QUESTION}\n\n## Answer\n\n## What it found\n\n## Open questions\n`);
 		// It waited for the runner to write the doc's file before sending the question.
-		expect(calls.some((c) => c.method === "fs.read" && c.params.path === "docs/investigate-why-are-thumbnails-regenerated-on-every-deploy.md")).toBe(true);
+		expect(calls.some((c) => c.method === "fs.read" && c.params.path === `docs/${docFilePrefix(made.docId!)}-investigate-why-are-thumbnails-regenerated-on-every-deploy.md`)).toBe(true);
 
 		// The record is a sheet of kind `investigation` with the doc; it holds no blocks: the repositories are on the row.
 		const { sheets } = await json<{ sheets: Sheet[] }>(await alex.get(`/v1/workspaces/${wsId}/sheets`));
@@ -193,7 +193,7 @@ describe("an investigation", () => {
 
 		const prompt = await nextPrompt(n);
 		expect(prompt).toStartWith("<!-- yard:mode=investigate -->");
-		expect(prompt).toContain(`The answer goes into a doc of its own, “Investigate: Why are thumbnails regenerated on every deploy?”, the file \`docs/investigate-why-are-thumbnails-regenerated-on-every-deploy.md\``);
+		expect(prompt).toContain(`The answer goes into a doc of its own, “Investigate: Why are thumbnails regenerated on every deploy?”, the file \`docs/${docFilePrefix(made.docId!)}-investigate-why-are-thumbnails-regenerated-on-every-deploy.md\``);
 		expect(prompt).toContain("The repository to read: `repos/atlas`.");
 		expect(prompt).toContain(`yard canvas create "<title>" --doc ${made.docId} --after "What it found"`);
 		expect(prompt).toContain("Do not write notes into a `canvas/` folder");

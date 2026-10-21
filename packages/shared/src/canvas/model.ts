@@ -13,7 +13,7 @@
  * (`.yard/canvas/<id>.json`), the connectors one file
  * (`.yard/canvas/edges.json`), the settings another
  * (`.yard/canvas/settings.json`) and each note a markdown file
- * (`canvas/<id>.md`), all under git. A board's docs are `docs/<slug>.md` with their list in `.yard/docs.json`.
+ * (`canvas/<id>.md`), all under git. A board's docs are `docs/<id prefix>-<slug>.md` with their list in `.yard/docs.json`.
  *
  * A board keeps one document (its first tab's): the `blocks` map is the board's library, filed by kind and folder,
  * and the docs place blocks by id. Positions (`x`, `y`, `w`, `h`) only mean something on a project's canvas.

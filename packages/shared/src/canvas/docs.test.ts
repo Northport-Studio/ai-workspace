@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
 import { applyMarkdownToFragment, fragmentToMarkdown, markdownToNode, nodeToMarkdown } from "../doc/markdown.ts";
-import { addDoc, archiveDoc, autoNameDoc, deleteDoc, docSlugs, fileBlocks, folderCounts, markdownReferenceIds, pageBlockIds, pageFragment, pageReferenceIds, placedIn, placeInDoc, readDocs, renameDoc, reorderDocs, suggestDocNames, uploadsOf } from "./docs.ts";
+import { addDoc, archiveDoc, autoNameDoc, deleteDoc, docFilePrefix, docSlugs, fileBlocks, folderCounts, markdownReferenceIds, pageBlockIds, pageFragment, pageReferenceIds, placedIn, placeInDoc, readDocs, renameDoc, reorderDocs, suggestDocNames, uploadsOf } from "./docs.ts";
 import { addBlock, getBlock } from "./ops.ts";
 
 const board = () => {
@@ -91,16 +91,23 @@ describe("docs", () => {
 		expect(getBlock(doc, b.id)!.folder).toBeUndefined();
 	});
 
-	test("doc slugs are unique on a board", () => {
+	test("doc file names start with the doc's id, then the slug of its title", () => {
 		const { doc } = board();
 		const x = addDoc(doc, { title: "Launch plan" });
 		const y = addDoc(doc, { title: "Launch  plan!" });
 		const z = addDoc(doc);
+		expect(docFilePrefix(x.id)).toBe(x.id.slice(4, 12));
 		expect([...docSlugs(readDocs(doc)).entries()]).toEqual([
-			[x.id, "launch-plan"],
-			[y.id, "launch-plan-2"],
-			[z.id, "untitled"],
+			[x.id, `${docFilePrefix(x.id)}-launch-plan`],
+			[y.id, `${docFilePrefix(y.id)}-launch-plan`],
+			[z.id, `${docFilePrefix(z.id)}-untitled`],
 		]);
+		// Ids that start alike still give each doc its own file.
+		const twins = [
+			{ ...readDocs(doc)[0]!, id: "doc_aaaaaaaa1111111111111111aa" },
+			{ ...readDocs(doc)[0]!, id: "doc_aaaaaaaa2222222222222222aa" },
+		];
+		expect([...docSlugs(twins).values()]).toEqual(["aaaaaaaa-launch-plan", "aaaaaaaa-launch-plan-2"]);
 	});
 });
 

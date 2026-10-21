@@ -602,7 +602,7 @@ function filingSection(library: PromptLibrary): string {
 
 On the docs there is no canvas. The workspace has:
 
-- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<slug>.md\` (its \`# Title\` first, then the page). Edit a doc's file to change the doc. A file follows its doc's title, so someone may rename a doc while you work: what you write to its old path still goes into the doc, but read \`.yard/docs.json\` for where each doc's file is now before you edit one again. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row). A canvas shows in a doc as a line of its own, \`[[canvas:<id>]](label)\`: a row people expand into a read-only quick view of it.
+- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<id prefix>-<slug>.md\` (its \`# Title\` first, then the page). Edit a doc's file to change the doc. The slug follows the doc's title, so someone may rename a doc while you work: what you write to its old path (any file of \`docs/\` that starts with the doc's prefix) still goes into the doc, but read \`.yard/docs.json\` for where each doc's file is now before you edit one again. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row). A canvas shows in a doc as a line of its own, \`[[canvas:<id>]](label)\`: a row people expand into a read-only quick view of it.
 - **A library**: every block of the workspace, filed by kind and by folder. A filed image or file lives under \`files/<folder>/…\`.
 - **Uploads**: what people dropped into Uploads and nobody filed yet. Leave it there unless you are asked to file it.
 

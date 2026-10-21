@@ -144,18 +144,22 @@ Click a card to select it: a picture or file pasted then goes in right after
 that card. With the Cards block selected, or the cursor inside it, pasted files
 go in as its last cards.
 
-Each doc is a Markdown file on the runner, `docs/<slug>.md`: its title as the
+Each doc is a Markdown file on the runner, `docs/<id prefix>-<slug>.md` (for
+example `docs/hhfs2a83-launch-plan.md`): its title as the
 heading, a placed block as `[[block:<id>]](label)`, another doc as
 `[[doc:<id>]](title)`, a Cards block as a ` ```cards ` fence of them, and a
 question the agent asks as a ` ```question ` fence (see
 [below](#questions)). Editing that file (an agent, or you in a terminal)
 changes the doc for everyone.
 
-The file follows the doc's title: renaming a doc moves it to its new name.
-What an agent writes to the old path afterwards, or just before the rename,
-still goes into the doc, merged with what was written meanwhile, and the old
-file is removed. `.yard/docs.json` lists each doc's file and the paths it had
-before.
+The start of the name is the doc's id and never changes; the rest follows the
+doc's title, so renaming a doc moves its file, and a new "Untitled" doc never
+takes the name another doc had. What an agent writes to an old path, just
+before or after a rename (any file of `docs/` that starts with the doc's id
+prefix), still goes into the doc, merged with what was written meanwhile, and
+the old file is removed. `.yard/docs.json` lists each doc's file and the paths
+it had before. Files named before the prefix move to the new names once, the
+first time the runner writes the docs out.
 
 Canvases from before docs were moved once, for everyone: the workspace's first
 canvas became the doc "Main", a group a heading followed by a Cards block of

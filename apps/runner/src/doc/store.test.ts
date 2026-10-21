@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, addDoc, fileBlocks, pageBlockIds, pageFragment, placeInDoc, readDocs, renameDoc, type Block, blocksMap, boxOf, deleteBlocks, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks, readEdges, readSettings, setExcludedPins, updateBlock as updateBlockIn } from "@yard/shared/canvas";
+import { addBlock, addDoc, docFilePrefix, fileBlocks, pageBlockIds, pageFragment, placeInDoc, readDocs, renameDoc, type Block, blocksMap, boxOf, deleteBlocks, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks, readEdges, readSettings, setExcludedPins, updateBlock as updateBlockIn } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { createTestRunner, type TestRunner } from "../testing/harness.ts";
@@ -37,6 +37,9 @@ beforeAll(async () => {
 	});
 });
 afterAll(() => t.stop());
+
+/** A doc's file as the runner names it: its id's prefix, then the slug of its title. */
+const docFile = (id: string, slug: string) => `docs/${docFilePrefix(id)}-${slug}.md`;
 
 const lastDirty = () => events.filter((e) => e.name === "canvas.dirty").at(-1)?.payload;
 
@@ -119,25 +122,25 @@ describe("canvas document on the runner", () => {
 		const note = readBlocks(replica).find((b) => b.type === "note")!;
 		const meta = addDoc(replica, { title: "Launch plan" });
 		placeInDoc(replica, meta.id, [note.id]);
-		const file = join(home, "docs", "launch-plan.md");
+		const file = join(home, docFile(meta.id, "launch-plan"));
 		await until(() => existsSync(file), 4000, "doc file");
 		expect(readFileSync(file, "utf8")).toBe(`# Launch plan\n\n[[block:${note.id}]](Bulk select)\n`);
-		expect(JSON.parse(readFileSync(join(home, ".yard", "docs.json"), "utf8"))).toMatchObject([{ id: meta.id, title: "Launch plan", file: "docs/launch-plan.md" }]);
+		expect(JSON.parse(readFileSync(join(home, ".yard", "docs.json"), "utf8"))).toMatchObject([{ id: meta.id, title: "Launch plan", file: docFile(meta.id, "launch-plan") }]);
 		writeFileSync(file, `# Launch\n\nWhat ships first.\n\n[[block:${note.id}]](Bulk select)\n`);
 		await until(() => readDocs(replica)[0]?.title === "Launch" && fragmentToMarkdown(pageFragment(replica, meta.id)).includes("What ships first."), 4000, "file → doc");
 		// The new title is a new file name; the old file goes.
-		await until(() => existsSync(join(home, "docs", "launch.md")) && !existsSync(file), 4000, "renamed file");
+		await until(() => existsSync(join(home, docFile(meta.id, "launch"))) && !existsSync(file), 4000, "renamed file");
 		expect(pageBlockIds(pageFragment(replica, meta.id))).toEqual([note.id]);
 	});
 
 	test("a write-up to a doc's file just before it is renamed is not lost", async () => {
 		const meta = addDoc(replica);
-		const old = join(home, "docs", "untitled.md");
+		const old = join(home, docFile(meta.id, "untitled"));
 		await until(() => existsSync(old), 4000, "doc file");
 		// The agent writes the path it was given, and the doc is renamed before the runner has read the file.
 		writeFileSync(old, "# Untitled\n\n## Findings\n\nWhat the agent found.\n");
 		renameDoc(replica, meta.id, "Hacker News investigation");
-		const renamed = join(home, "docs", "hacker-news-investigation.md");
+		const renamed = join(home, docFile(meta.id, "hacker-news-investigation"));
 		await until(() => existsSync(renamed) && readFileSync(renamed, "utf8").includes("What the agent found."), 4000, "write-up in the renamed file");
 		expect(readFileSync(renamed, "utf8")).toBe("# Hacker News investigation\n\n## Findings\n\nWhat the agent found.\n");
 		expect(fragmentToMarkdown(pageFragment(replica, meta.id))).toContain("What the agent found.");
@@ -146,13 +149,13 @@ describe("canvas document on the runner", () => {
 
 	test("a write-up to a doc's old path after a rename goes into the doc, and the user's edit meanwhile stays", async () => {
 		const meta = addDoc(replica, { title: "Draft" });
-		const old = join(home, "docs", "draft.md");
+		const old = join(home, docFile(meta.id, "draft"));
 		await until(() => existsSync(old), 4000, "doc file");
 		renameDoc(replica, meta.id, "Release notes");
-		const renamed = join(home, "docs", "release-notes.md");
+		const renamed = join(home, docFile(meta.id, "release-notes"));
 		await until(() => existsSync(renamed) && !existsSync(old), 4000, "renamed file");
 		const index = JSON.parse(readFileSync(join(home, ".yard", "docs.json"), "utf8")) as { id: string; file: string; formerFiles?: string[] }[];
-		expect(index.find((e) => e.id === meta.id)).toMatchObject({ file: "docs/release-notes.md", formerFiles: ["docs/draft.md"] });
+		expect(index.find((e) => e.id === meta.id)).toMatchObject({ file: docFile(meta.id, "release-notes"), formerFiles: [docFile(meta.id, "draft")] });
 		// The user types at the top while the agent, still holding the old path, writes its part below.
 		applyMarkdownToFragment(pageFragment(replica, meta.id), "Intro by the user.\n", "user");
 		await until(() => readFileSync(renamed, "utf8").includes("Intro by the user."), 4000, "user's edit written");
@@ -162,6 +165,24 @@ describe("canvas document on the runner", () => {
 		expect(readDocs(replica).find((d) => d.id === meta.id)?.title).toBe("Release notes");
 		await until(() => !existsSync(old) && readFileSync(renamed, "utf8").includes("What the agent wrote."), 4000, "old file folded in");
 		expect(readFileSync(renamed, "utf8")).toContain("Intro by the user.");
+	});
+
+	test("a file of docs/ that starts with a doc's id prefix goes into that doc, and a new Untitled doc gets a name of its own", async () => {
+		const meta = addDoc(replica);
+		await until(() => existsSync(join(home, docFile(meta.id, "untitled"))), 4000, "doc file");
+		renameDoc(replica, meta.id, "Summary");
+		await until(() => existsSync(join(home, docFile(meta.id, "summary"))), 4000, "renamed file");
+		// Another doc made right away is Untitled too, but its file is not the one the first doc had.
+		const next = addDoc(replica);
+		await until(() => existsSync(join(home, docFile(next.id, "untitled"))), 4000, "second doc file");
+		expect(docFile(next.id, "untitled")).not.toBe(docFile(meta.id, "untitled"));
+		// An agent writes under a name of its own that starts with the first doc's prefix.
+		const stray = join(home, "docs", `${docFilePrefix(meta.id)}-summary-draft.md`);
+		writeFileSync(stray, "# Summary draft\n\nWritten under another name.\n");
+		await until(() => fragmentToMarkdown(pageFragment(replica, meta.id)).includes("Written under another name."), 4000, "prefix → doc");
+		await until(() => !existsSync(stray), 4000, "stray file gone");
+		expect(fragmentToMarkdown(pageFragment(replica, next.id))).not.toContain("Written under another name.");
+		expect(readDocs(replica).find((d) => d.id === meta.id)?.title).toBe("Summary");
 	});
 
 	test("filing an upload into a folder moves its file there and keeps its id", async () => {
@@ -795,7 +816,7 @@ describe("yard-canvas on a document that keeps docs", () => {
 			expect(await c.ask({ op: "place", target: picture.blockId, doc: "No such doc" })).toMatchObject({ ok: false, error: expect.stringContaining("Editors compared") });
 
 			const listed = await c.ask({ op: "docs" });
-			expect(listed.docs).toEqual([{ id: meta.id, title: "Editors compared", file: "docs/editors-compared.md" }]);
+			expect(listed.docs).toEqual([{ id: meta.id, title: "Editors compared", file: docFile(meta.id, "editors-compared") }]);
 			expect(listed.folders).toEqual(expect.arrayContaining([{ folder: "Research", count: 1 }, { folder: "Research/editors-compared", count: 1 }]));
 		} finally {
 			await c.t.stop();
@@ -811,7 +832,7 @@ describe("yard-canvas on a document that keeps docs", () => {
 			const filed = await c.tool("file", "research/plan.md", "--folder", "Research/plans");
 			expect(filed).toMatchObject({ ok: true, folder: "Research/plans" });
 			expect(await c.tool("place", filed.blockId, "--doc", meta.id)).toMatchObject({ ok: true, docId: meta.id });
-			expect((await c.tool("docs")).docs).toEqual([{ id: meta.id, title: "Notes", file: "docs/notes.md" }]);
+			expect((await c.tool("docs")).docs).toEqual([{ id: meta.id, title: "Notes", file: docFile(meta.id, "notes") }]);
 			expect(await c.tool("move", filed.blockId, "10", "10")).toEqual({ ok: false, error: "the docs have no canvas: use file/place" });
 			expect(await c.tool("file", "research/plan.md", "--folder", "../up")).toMatchObject({ ok: false, error: expect.stringContaining("not a folder name") });
 		} finally {
