@@ -692,7 +692,7 @@
 <div class="flex h-full min-h-0 w-full flex-col bg-surface" bind:clientHeight={frameHeight} data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
 	<!-- The band names whose room this is and holds the panel's buttons. It does not move the panel. -->
 	<div class="flex-none" bind:clientHeight={headHeight} data-chat-log={log?.blockId}>
-		<ChatScopeBand kind={band.kind} title={pin?.title ?? band.title} path={band.path} note={band.note} tag={pin?.mark} onback={back} live={!!chat?.running} {rooms} room={session.chatRoom} onroom={(id) => ((listing = false), session.setChatRoom(id === "workspace" ? "workspace" : "place"))} tall={sheet}>
+		<ChatScopeBand kind={band.kind} title={band.kind === "workspace" && pin?.title ? pin.title : band.title} path={band.path} note={band.note} tag={pin?.mark} onback={back} live={!!chat?.running} {rooms} room={session.chatRoom} onroom={(id) => ((listing = false), session.setChatRoom(id === "workspace" ? "workspace" : "place"))} tall={sheet}>
 			{#snippet actions()}
 				{#if pin?.status && !log}<span class="flex flex-none pr-1" data-chat-pin-status><Status variant="plain" label={pin.status.label} tone={pin.status.tone} /></span>{/if}
 				{#if chat && (canTerminal || (chat.inTerminal && chat.mine))}
