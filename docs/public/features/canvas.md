@@ -123,6 +123,13 @@ The menu filters as you type (`/car`); **Enter** inserts, **Esc** keeps what
 you typed as text. Picking one opens a list of the blocks of that kind,
 and the other docs.
 
+**Code from a repository** lists the code already on the board and every
+repository of the workspace. Pick a repository to search its files by name,
+then a file: press **Enter** for the whole file, or type a line or a range
+(`12-40`) and press **Enter** for those lines. The excerpt is added to the
+board as a read-only code block and placed in the doc, showing its lines. The
+row above the search, or **Backspace** in an empty search, goes back a step.
+
 To place a file of the workspace, open it from the [Files
 page](files.md#files-page) and press **Add to this doc**. Drag a block's
 handle to move it: a line shows where it lands, between blocks or between the

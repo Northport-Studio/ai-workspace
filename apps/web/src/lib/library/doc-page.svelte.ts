@@ -10,13 +10,14 @@ import { containerStatusInfo, type DocEmbedData } from "@yard/shared/ui";
 import { containerProgress } from "#lib/container/progress.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import type { EditorPage, PageNodeInfo } from "#lib/editor/page-views.svelte.ts";
-import { plainReference, type EditorReferences, type ReferenceOption, type ReferenceScope } from "#lib/editor/references.svelte.ts";
+import { plainReference, type EditorReferences, type ReferenceOption, type ReferenceScope, type ReferenceShown } from "#lib/editor/references.svelte.ts";
 import type { EditorFiles } from "#lib/editor/attachments.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { goalStatus } from "#lib/state/goals.svelte.ts";
 import { CanvasPreviewState, CanvasSummaries } from "#lib/canvas/canvas-preview.svelte.ts";
 import { tabHref } from "#lib/workspace/places.ts";
 import { canvasEmbed } from "./canvas-embed.ts";
+import { RepoCodePicker } from "./code-picker.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import { blockIcon, formatBytes, type LibraryState } from "./library.svelte.ts";
 import { INTRO } from "./picked.svelte.ts";
@@ -47,16 +48,35 @@ export class DocPageState {
 	readonly #code = new SvelteMap<string, string[] | "loading" | "failed">();
 	/** What the rows of the canvases placed in this doc say: their blocks and when they changed, read once each. */
 	readonly #canvases: CanvasSummaries;
+	/** "/" → Code from a repository: the workspace's repositories, their files and lines. */
+	readonly #repoCode: RepoCodePicker;
+	/** What "/" can pick: the library's blocks of a kind, newest first, and for code any file of a repository. */
+	readonly references: EditorReferences;
 
 	constructor(
 		readonly library: LibraryState,
 		readonly session: WorkspaceSession,
 	) {
 		this.#canvases = new CanvasSummaries(session);
+		const repoCode = (this.#repoCode = new RepoCodePicker(session.workspace!.id));
+		this.references = {
+			show: (ref) => this.#show(ref),
+			open: (ref) => this.#openRef(ref),
+			options: (scope: ReferenceScope) => this.options(scope),
+			search: (scope, query) => repoCode.search(scope, query),
+			prompt: (scope) => repoCode.prompt(scope),
+			get loading() {
+				return repoCode.loading;
+			},
+			picking: (open) => repoCode.picking(open),
+			pick: async (option: ReferenceOption) => (option.id === NEW_CANVAS ? this.newCanvas() : this.#pickCode(option) ?? option.ref),
+			failed: (err) => this.session.toast((err as Error)?.message || "That could not be put in.", "error"),
+		};
 	}
 
 	dispose(): void {
 		this.#canvases.dispose();
+		this.#repoCode.dispose();
 	}
 
 	get canvas() {
@@ -340,34 +360,39 @@ export class DocPageState {
 		}, "place in cards");
 	}
 
-	/** What "/" can pick: the library's blocks of a kind, newest first. */
-	readonly references: EditorReferences = {
-		show: (ref) => {
-			if (ref.kind === "doc") {
-				const doc = this.library.docs.find((meta) => meta.id === ref.target);
-				return doc ? { kind: "doc", title: doc.title || "Untitled", label: "Doc" } : { kind: "doc", title: ref.title || "Doc", label: "Doc", meta: "not on this library any more", missing: true };
-			}
-			if (ref.kind === "canvas" || ref.kind === "research") {
-				const card = this.#canvasCard(ref);
-				return { kind: ref.kind, title: card.title, label: card.label, meta: card.meta, missing: card.kind === "missing" };
-			}
-			if (ref.kind !== "block") return plainReference(ref, this.files);
-			const block = this.canvas.byId.get(ref.target);
-			return block ? { kind: "block", title: this.library.titleOf(block), label: KIND_LABEL[block.type] ?? "Block" } : { kind: "block", title: ref.title || "Block", label: "Block", missing: true };
-		},
-		open: (ref) => {
-			if (ref.kind === "block") this.open(ref.target);
-			else if (ref.kind === "doc") this.library.open(ref.target);
-			else if (ref.kind === "canvas" || ref.kind === "research") {
-				if (this.session.sheets?.byId(ref.target)) void goto(this.canvasHref(ref.target));
-			}
-			else if (ref.kind === "link") window.open(ref.target, "_blank", "noopener,noreferrer");
-			else if (ref.kind === "image" || ref.kind === "file") window.open(this.session.fileUrl(ref.target), "_blank", "noopener,noreferrer");
-		},
-		options: (scope: ReferenceScope) => this.options(scope),
-		loading: false,
-		pick: async (option: ReferenceOption) => (option.id === NEW_CANVAS ? this.newCanvas() : option.ref),
-	};
+	#show(ref: Reference): ReferenceShown {
+		if (ref.kind === "doc") {
+			const doc = this.library.docs.find((meta) => meta.id === ref.target);
+			return doc ? { kind: "doc", title: doc.title || "Untitled", label: "Doc" } : { kind: "doc", title: ref.title || "Doc", label: "Doc", meta: "not on this library any more", missing: true };
+		}
+		if (ref.kind === "canvas" || ref.kind === "research") {
+			const card = this.#canvasCard(ref);
+			return { kind: ref.kind, title: card.title, label: card.label, meta: card.meta, missing: card.kind === "missing" };
+		}
+		if (ref.kind !== "block") return plainReference(ref, this.files);
+		const block = this.canvas.byId.get(ref.target);
+		return block ? { kind: "block", title: this.library.titleOf(block), label: KIND_LABEL[block.type] ?? "Block" } : { kind: "block", title: ref.title || "Block", label: "Block", missing: true };
+	}
+
+	#openRef(ref: Reference): void {
+		if (ref.kind === "block") this.open(ref.target);
+		else if (ref.kind === "doc") this.library.open(ref.target);
+		else if (ref.kind === "canvas" || ref.kind === "research") {
+			if (this.session.sheets?.byId(ref.target)) void goto(this.canvasHref(ref.target));
+		}
+		else if (ref.kind === "link") window.open(ref.target, "_blank", "noopener,noreferrer");
+		else if (ref.kind === "image" || ref.kind === "file") window.open(this.session.fileUrl(ref.target), "_blank", "noopener,noreferrer");
+	}
+
+	/** A file or some lines of it, picked in a repository: a code block in the library, which the doc then places. Null for any other option. */
+	#pickCode(option: ReferenceOption): Reference | null {
+		if (option.ref.kind !== "code") return null;
+		const excerpt = this.#repoCode.excerpt(option);
+		if (!excerpt) throw new Error("That repository is not in this workspace any more.");
+		const block = this.canvas.addCode(excerpt.repo, excerpt);
+		if (!block) throw new Error("The library is read-only: nothing can be added to it.");
+		return { kind: "block", target: block.id, title: this.library.titleOf(block) };
+	}
 
 	/** "New canvas" in the "/" menu: a canvas of the workspace, named for the doc, placed where "/" was typed. */
 	async newCanvas(): Promise<Reference> {
@@ -391,6 +416,14 @@ export class DocPageState {
 				...canvases.map((sheet) => ({ id: sheet.id!, title: sheet.name, meta: "Canvas", kind: "canvas" as const, ref: { kind: "canvas", target: sheet.id!, title: sheet.name } satisfies Reference })),
 				{ id: NEW_CANVAS, title: "New canvas", meta: "Make one in the workspace", kind: "canvas" as const, ref: { kind: "canvas", target: NEW_CANVAS, title: "New canvas" } satisfies Reference },
 			];
+		}
+		if (kind === "code") {
+			// The library's code blocks, then every repository of the workspace to pick a file from.
+			const blocks = this.canvas.blocks
+				.filter((block) => block.type === "code" && !block.archived)
+				.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
+				.map((block) => ({ id: block.id, title: this.library.titleOf(block), meta: block.type === "code" ? this.#codeMeta(block) : undefined, kind: "code" as const, group: "In the library", ref: { kind: "block", target: block.id, title: this.library.titleOf(block) } satisfies Reference }));
+			return [...blocks, ...this.#repoCode.repos()];
 		}
 		if (scope === "repo") {
 			return this.canvas.blocks.flatMap((block) => (block.type === "repo" ? [{ id: block.id, title: block.title, meta: block.branch, kind: "repo" as const, ref: { kind: "repo" as const, target: block.slug, title: block.title } }] : []));

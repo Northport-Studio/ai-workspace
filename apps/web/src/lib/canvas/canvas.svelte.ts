@@ -2115,6 +2115,24 @@ export class CanvasState {
 		return block;
 	}
 
+	/**
+	 * "/" → Code from a repository in a board's doc: a read-only code block for a file (or some of its lines) of a
+	 * mounted repository, beside its repo block when the board has one. The same excerpt already on the board is
+	 * reused. Not selected or brought into view: the doc places it.
+	 */
+	addCode(repo: { repoId: string; slug: string }, excerpt: { path: string; from?: number; to?: number }): Block | null {
+		const anchor = this.repoBlock(repo.repoId);
+		const same = this.blocks.find((block) => block.type === "code" && !block.archived && block.repoId === repo.repoId && block.path === excerpt.path && block.from === excerpt.from && block.to === excerpt.to);
+		if (same) return same;
+		const rect = anchor ? this.rectOf(anchor) : null;
+		const spot = this.#spot(DEFAULT_WIDTH.code, ESTIMATED_HEIGHT.code, undefined, rect ? { x: rect.x + rect.w + 40, y: rect.y + 20 } : undefined);
+		let block: Block | null = null;
+		this.#edit((doc) => {
+			block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: anchor?.id ?? "", repoId: repo.repoId, ...(anchor ? {} : { repo: repo.slug }), path: excerpt.path, from: excerpt.from, to: excerpt.to, ...this.#author }, this.#origin);
+		}, "add code");
+		return block;
+	}
+
 	/** Pans just far enough for a box (canvas coordinates) to be on screen, clear of the controls along the edges. */
 	#reveal(rect: Rect): void {
 		const clear = this.#clearView;
