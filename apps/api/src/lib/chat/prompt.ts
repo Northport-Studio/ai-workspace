@@ -209,6 +209,8 @@ export interface PromptEnvironment {
 	docker?: boolean;
 	/** The runner could give the workspace Docker (it has Sysbox), but the setting is off. */
 	dockerOnRunner?: boolean;
+	/** Without Sysbox on this runner: the names of other runners the workspace could move to that have it. */
+	dockerElsewhere?: string[];
 }
 
 const STANDARD_BOX: PromptEnvironment = { runnerKind: "official", driver: "docker", gpu: false, gpuOnRunner: false, canManageWorkspace: false };
@@ -239,7 +241,12 @@ function dockerLine(env: PromptEnvironment): string {
 	const who = env.canManageWorkspace ? "" : " A workspace owner can turn it on.";
 	return env.dockerOnRunner
 		? ` There is no Docker in this box. The runner supports it: it can be turned on in the workspace's Runner settings ("Docker inside containers"), which restarts the boxes; offer a "configure" card for "workspace-runner" instead of trying to install or start Docker.${who}`
-		: ' There is no Docker in this box, and this runner cannot provide it (it needs the Sysbox runtime). Do not try to install or start Docker; for a database use `yard pg`. If Docker is needed, offer a "configure" card for "workspace-runner" (another runner may have it).';
+		: ` There is no Docker in this box, and this runner cannot provide it: its Docker has no Sysbox runtime, so the Runner settings have no Docker switch for it. Do not try to install or start Docker; for a database use \`yard pg\`. If Docker is needed, offer a "configure" card for "workspace-runner" whose text says exactly that: Docker inside containers needs Sysbox installed on the runner's machine (then the runner restarted), ${moveTo(env.dockerElsewhere)} Never say there is a setting to turn on.`;
+}
+
+/** Where the workspace could move for Docker: the runners that have Sysbox, or that none of them does. */
+function moveTo(runners: string[] | undefined): string {
+	return runners?.length ? `or the workspace moved to a runner that has it (${runners.join(", ")}).` : "since none of the runners this workspace can move to has it.";
 }
 
 /** Step 3 of the environment list: report the gap yourself (`yard feedback`) when the organization allows it, else offer a card. */
