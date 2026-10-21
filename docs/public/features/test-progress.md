@@ -5,7 +5,7 @@ description: How far a slow test run is while it goes: tests done of the total, 
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-10-17
+updated: 2026-10-21
 covers:
   - packages/shared/src/tests/progress.ts
   - packages/shared/src/tests/progress-text.ts
@@ -44,6 +44,10 @@ the tool is recognised from what it prints, not from a config.
   `3 of 118 failed in 14 min`, `Stopped after 6 min`, `Timed out after 30 min`
   or `Killed for memory after 6 min`, until the agent's next reply, which
   reports it. The list then leaves the bottom of the chat.
+- **A run Yard lost track of**: `yard run` reports that it is alive every
+  few seconds. When it stops doing so for a minute without saying how the
+  command ended (it was killed itself), the run reads `Stopped` with the line
+  "Yard lost track of this run", not as stopped by a signal.
 - **Baselines and comparisons** ([test baselines](test-baselines.md)): the
   repository block names the command that runs and its counts, and
   `yard tests baseline` and `yard tests compare` print them while they wait.
