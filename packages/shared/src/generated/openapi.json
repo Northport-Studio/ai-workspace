@@ -16764,11 +16764,47 @@
 					},
 					"updatedAt": {
 						"type": "string"
+					},
+					"followUps": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContainerFollowUpEntry"
+						}
 					}
 				},
 				"required": [
 					"text",
-					"updatedAt"
+					"updatedAt",
+					"followUps"
+				]
+			},
+			"ContainerFollowUpEntry": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string"
+					},
+					"entryId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"title",
+					"entryId"
+				]
+			},
+			"ContainerFollowUpEntries": {
+				"type": "object",
+				"properties": {
+					"entries": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContainerFollowUpEntry"
+						}
+					}
+				},
+				"required": [
+					"entries"
 				]
 			},
 			"ContainerArchive": {
@@ -25819,6 +25855,9 @@
 							"$ref": "#/components/schemas/FeedbackLink"
 						}
 					},
+					"from": {
+						"$ref": "#/components/schemas/FeedbackFrom"
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -25838,6 +25877,7 @@
 					"archivedAt",
 					"context",
 					"made",
+					"from",
 					"createdAt"
 				]
 			},
@@ -25846,7 +25886,8 @@
 				"enum": [
 					"form",
 					"api",
-					"yard"
+					"yard",
+					"project"
 				]
 			},
 			"FeedbackKind": {
@@ -25864,6 +25905,38 @@
 					"seen",
 					"in_progress",
 					"done"
+				]
+			},
+			"FeedbackFrom": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"id": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"slug": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"title": {
+						"type": "string"
+					},
+					"removed": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"slug",
+					"title",
+					"removed"
 				]
 			},
 			"CreateFeedbackEntryBody": {
@@ -62750,6 +62823,96 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ContainerReport"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/follow-ups/feedback": {
+			"post": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Add the follow-ups of the project's report to the workspace's feedback, one entry each linking back to the project. Closing a project does it; adding them again adds nothing",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContainerFollowUpEntries"
 								}
 							}
 						}

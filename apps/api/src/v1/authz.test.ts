@@ -443,6 +443,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/merge-outputs": { policy: "ws.edit", body: {} },
 	// A project's report, kept on the API (none written yet: a 404 past the gate).
 	"GET /v1/containers/{id}/report": { policy: "ws.view" },
+	"POST /v1/containers/{id}/follow-ups/feedback": { policy: "ws.edit" },
 	// A closed project's archived spec and blocks, to read (an open one, or no runner: a 409 past the gate).
 	"GET /v1/containers/{id}/archive": { policy: "ws.view" },
 	// Pings: the token in the URL is the credential (monitors-cron.test.ts).

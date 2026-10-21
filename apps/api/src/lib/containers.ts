@@ -20,7 +20,7 @@ import { containerStatusInfo, criteriaLeft, criteriaSentence } from "@yard/share
 import { titleOf } from "./chat/context.ts";
 import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "./naming.ts";
-import { markMergedFrom, markStartedFrom } from "./feedback-inbox.ts";
+import { followUpEntries, markMergedFrom, markStartedFrom } from "./feedback-inbox.ts";
 import { notify, settle, subjects } from "./notify.ts";
 import { BLOCK_FAILURES } from "./test-baselines.ts";
 import { provisionInput } from "./workspaces.ts";
@@ -1690,9 +1690,9 @@ export class Containers {
 	}
 
 	/** The project's report, as the agent wrote it. Read from the project's row: a closed project still has it. */
-	report(row: ContainerRow): ContainerReport {
+	async report(row: ContainerRow): Promise<ContainerReport> {
 		if (!row.report) throw new RequestError(404, "report_not_found", "This project has no report yet. The agent writes one when the work is done.");
-		return { text: row.report, updatedAt: (row.reportAt ?? row.createdAt).toISOString() };
+		return { text: row.report, updatedAt: (row.reportAt ?? row.createdAt).toISOString(), followUps: await followUpEntries(this.deps, row) };
 	}
 
 	/** The repositories marked read-only in a workspace: never checked out as a worktree, written to or pushed. */
