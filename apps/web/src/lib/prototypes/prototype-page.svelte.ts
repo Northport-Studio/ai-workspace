@@ -341,8 +341,8 @@ export class PrototypePageState {
 		if (!block) return [];
 		const docs = this.library.placedIn(block.id).map((doc) => ({ id: `doc:${doc.id}`, kind: "doc" as const, label: doc.title || "Untitled" }));
 		const specs = specLinks(this.canvas.connectors, block.id).flatMap((id) => this.canvas.byId.get(id) ?? []).filter((b): b is BlockOf<"spec"> => b.type === "spec");
-		// A project's chip is tinted in its tone, so it reads apart from a doc.
-		const projects = this.projects.map((p) => ({ id: `project:${p.slug}`, kind: "project" as const, label: p.title || "Project", tone: p.tone ?? "info" }));
+		// A project's chip is tinted in its tone (a neutral one, a draft, as info), so it reads apart from a doc.
+		const projects = this.projects.map((p) => ({ id: `project:${p.slug}`, kind: "project" as const, label: p.title || "Project", tone: p.tone && p.tone !== "neutral" ? p.tone : ("info" as const) }));
 		return [...docs, ...specs.map((s) => ({ id: `spec:${s.id}`, kind: "spec" as const, label: this.library.titleOf(s as Block) || "Spec" })), ...projects];
 	}
 

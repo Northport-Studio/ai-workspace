@@ -44,7 +44,8 @@
 	const done = $derived(projects.filter((p) => p.state !== "active"));
 	const first = $derived(projects[0] ?? null);
 	/** Only done ones: the strip says so in the ok tone. */
-	const tone = $derived(!first ? "neutral" : open.length ? (first.tone ?? "info") : "ok");
+	/** The strip's tint: an open project's tone (a neutral one, a draft, is tinted as info so it never reads as no project), green once all are done. */
+	const tone = $derived(!first ? "neutral" : !open.length ? "ok" : first.tone && first.tone !== "neutral" ? first.tone : "info");
 	/** The menu lists them all when there is more than one to choose from. */
 	const many = $derived(open.length > 1 || (!open.length && done.length > 1));
 	const others = $derived(open.slice(1));
