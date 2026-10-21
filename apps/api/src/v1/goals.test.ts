@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { docIds, pageFragment, readBlocks, readDocs } from "@yard/shared/canvas";
 import { parseChatActions } from "@yard/shared/chat";
 import type { Goal, GoalApps } from "@yard/shared/contract";
+import { RequestError } from "@yard/shared";
 import { AppSpec } from "@yard/shared/protocol";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
@@ -280,8 +281,9 @@ describe("a goal", () => {
 		expect(after).toContain("Spend | Under €100 a month | limit | Your limit");
 		expect(after).toContain("Kubernetes | No | limit |");
 		expect(after).not.toContain("€400");
-		const notes = await t.deps.db.select({ text: chatMessage.text }).from(chatMessage).where(and(eq(chatMessage.chatId, made.chatId!), eq(chatMessage.role, "system")));
-		expect(notes.some((m) => m.text.includes("2 Limits in goal.md (“Spend”, “Kubernetes”)"))).toBe(true);
+		// The note is posted after the turn ends, so on a real Postgres it can land after the status does.
+		const notes = () => t.deps.db.select({ text: chatMessage.text }).from(chatMessage).where(and(eq(chatMessage.chatId, made.chatId!), eq(chatMessage.role, "system")));
+		await until(async () => (await notes()).some((m) => m.text.includes("2 Limits in goal.md (“Spend”, “Kubernetes”)")), "the note that the Limits were put back");
 		// A Limit the person changes between turns is theirs: the next turn keeps the new one.
 		write(made.docId!, page(made.docId!).replace("Spend | Under €100 a month | limit | Your limit", "Spend | Under €200 a month | limit | Raised for voice"));
 		const m = prompts.length;
@@ -325,5 +327,96 @@ describe("a goal", () => {
 		}
 		expect((await alex.get(`/v1/goals/gol_nope`)).status).toBe(404);
 		expect(await t.deps.db.select().from(goalStage).where(eq(goalStage.goalId, made.id))).toHaveLength(2);
+	});
+});
+
+describe("a goal that cannot be set", () => {
+	test("a step failing after goal.md leaves no goal.md, block, chat or goal behind, and says what failed", async () => {
+		const chats = t.deps.chats;
+		const ensureBlock = chats.ensureBlock.bind(chats);
+		chats.ensureBlock = (async () => {
+			throw new Error("chat table is gone");
+		}) as never;
+		const board = docOf(docIds.workspace(wsId));
+		const docsBefore = readDocs(board).length;
+		const blocksBefore = readBlocks(board).length;
+		const goalsBefore = (await t.deps.db.select().from(goal)).length;
+		try {
+			const res = await alex.post(`/v1/workspaces/${wsId}/goals`, { statement: "Ship the bulk select from this prototype", autonomy: "ask" });
+			expect(res.status).toBe(500);
+			const body = await json<{ code: string; error: string }>(res);
+			expect(body.code).toBe("goal_not_created");
+			expect(body.error).toContain("its chat could not be made");
+		} finally {
+			chats.ensureBlock = ensureBlock;
+		}
+		expect(readDocs(board)).toHaveLength(docsBefore);
+		expect(readBlocks(board)).toHaveLength(blocksBefore);
+		expect(await t.deps.db.select().from(goal)).toHaveLength(goalsBefore);
+	});
+});
+
+describe("a goal whose create fails partway", () => {
+	const SENTENCE = "Add voice rooms to Hearth with push to talk.";
+	/** What a create leaves in the workspace: goal rows, goal docs, goal blocks and open goal chats. */
+	const leftovers = async () => {
+		const home = docOf(docIds.workspace(wsId));
+		return {
+			goals: (await t.deps.db.select({ id: goal.id }).from(goal)).length,
+			docs: readDocs(home).filter((d) => d.title.endsWith(": goal")).length,
+			blocks: readBlocks(home).filter((b) => b.type === "goal").length,
+			chats: (await t.deps.db.select({ blockId: chat.blockId, closedAt: chat.closedAt }).from(chat)).filter((c) => c.blockId?.startsWith("gol_") && !c.closedAt).length,
+		};
+	};
+
+	test("goal.md's edit failing after it was applied leaves no goal, doc, block or chat, and answers the error", async () => {
+		const before = await leftovers();
+		const rooms = t.deps.rooms;
+		const edit = rooms.edit;
+		// The edit lands in the document, then the runner refuses it: the case where the API cannot tell what was made.
+		rooms.edit = (async (docId: string, runnerId: string, change: (doc: Y.Doc) => unknown) => {
+			rooms.edit = edit;
+			await edit.call(rooms, docId, runnerId, change);
+			throw new Error("runner refused the edit");
+		}) as never;
+		const res = await alex.post(`/v1/workspaces/${wsId}/goals`, { statement: SENTENCE });
+		rooms.edit = edit;
+		expect(res.status).toBe(500);
+		expect(await leftovers()).toEqual(before);
+	});
+
+	test("the goal's chat failing after it was made leaves no goal, doc, block or chat, and answers the error", async () => {
+		const before = await leftovers();
+		const chats = t.deps.chats;
+		const ensureBlock = chats.ensureBlock;
+		chats.ensureBlock = (async (...args: Parameters<typeof ensureBlock>) => {
+			await ensureBlock.apply(chats, args);
+			throw new RequestError(409, "chat_not_made", "The block's chat could not be opened. Try again.");
+		}) as never;
+		const res = await alex.post(`/v1/workspaces/${wsId}/goals`, { statement: SENTENCE });
+		chats.ensureBlock = ensureBlock;
+		expect(res.status).toBe(409);
+		expect((await json<{ code: string }>(res)).code).toBe("chat_not_made");
+		expect(await leftovers()).toEqual(before);
+	});
+
+	test("reading the goal back failing after its first message answers the goal, which is listed", async () => {
+		const goals = t.deps.chats.goals;
+		const getGoal = goals.get;
+		const sent = prompts.length;
+		goals.get = (async () => {
+			throw new Error("read failed");
+		}) as never;
+		const res = await alex.post(`/v1/workspaces/${wsId}/goals`, { statement: SENTENCE });
+		goals.get = getGoal;
+		expect(res.status).toBe(200);
+		const kept = await json<Goal>(res);
+		expect(kept).toMatchObject({ title: "Add voice rooms to Hearth with push to talk", statement: SENTENCE });
+		expect(kept.chatId).toBeTruthy();
+		expect(kept.docId).toBeTruthy();
+		await until(() => prompts.length > sent, "the first turn");
+		const listed = await json<{ goals: Goal[] } | Goal[]>(await alex.get(`/v1/workspaces/${wsId}/goals`));
+		expect((Array.isArray(listed) ? listed : listed.goals).map((g) => g.id)).toContain(kept.id);
+		ends.at(-1)!({ code: 0 });
 	});
 });

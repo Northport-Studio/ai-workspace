@@ -114,3 +114,23 @@ export function closure(graph: RefGraph, source: { kind: "doc" | "block"; id: st
 	out.already = found > 0 && out.blocks.length === 0 && out.repos.length === 0;
 	return out;
 }
+
+/** Where a drop target's name is looked up; each answers undefined for an id it does not know. */
+export interface TargetNames {
+	doc(id: string): string | undefined;
+	prototype(id: string): string | undefined;
+	project(id: string): string | undefined;
+	/** A canvas's tab name, or an investigation's question. */
+	sheet(id: string): string | undefined;
+}
+
+const UNNAMED: Record<AttachTarget, string> = { doc: "Untitled", prototype: "the prototype", project: "the project", canvas: "the canvas", research: "the research" };
+
+/**
+ * The name of the row a drop landed on, as its toasts say it. A registered target gets only its kind and id, and
+ * the dragged item's label is not the row's: it is looked up here, with a plain fallback while it is not known.
+ */
+export function targetLabel(kind: AttachTarget, id: string, names: TargetNames): string {
+	const name = kind === "canvas" || kind === "research" ? names.sheet(id) : names[kind](id);
+	return name || UNNAMED[kind];
+}

@@ -21,6 +21,15 @@
 	let referenceActive = $state("b1");
 	const refItems = $derived(referenceOptions.filter((i) => i.title.toLowerCase().includes(referenceQuery.trim().toLowerCase())));
 	const refShown = $derived(refItems.some((i) => i.id === referenceActive) ? referenceActive : (refItems[0]?.id ?? null));
+	const repoFileOptions = [
+		{ id: "apps/web/src/lib/library/code-picker.svelte.ts", kind: "code" as const, title: "code-picker.svelte.ts", meta: "apps/web/src/lib/library" },
+		{ id: "packages/shared/ui/canvas/ReferencePicker.svelte", kind: "code" as const, title: "ReferencePicker.svelte", meta: "packages/shared/ui/canvas" },
+		{ id: "apps/web/src/lib/editor/RichEditor.svelte", kind: "code" as const, title: "RichEditor.svelte", meta: "apps/web/src/lib/editor" },
+	];
+	const lineOptions = [
+		{ id: "lines", kind: "code" as const, title: "Lines 12–40", meta: "code-picker.svelte.ts" },
+		{ id: "whole", kind: "code" as const, title: "Whole file", meta: "code-picker.svelte.ts" },
+	];
 
 	// RepoPicker
 	let pickerQuery = $state("");
@@ -71,6 +80,10 @@
 			<ReferencePicker items={referenceOptions.slice(3, 5)} query="" activeId="w1" busyId="w1" loading placeholder="Search blocks…" onquery={none} onactive={none} onpick={none} />
 		{:else if a.state === "no search"}
 			<ReferencePicker search={false} items={referenceOptions.slice(0, 2)} query="" activeId="b2" onquery={none} onactive={none} onpick={none} />
+		{:else if a.state === "repository files"}
+			<ReferencePicker items={repoFileOptions} query="pick" activeId="apps/web/src/lib/library/code-picker.svelte.ts" placeholder="Search files in ai-workspace…" back="Code from a repository" onback={none} onquery={none} onactive={none} onpick={none} />
+		{:else if a.state === "lines"}
+			<ReferencePicker items={lineOptions} query="12-40" activeId="lines" placeholder="Lines, like 12-40, or Enter for the whole file" back="Northport-Studio/ai-workspace" onback={none} onquery={none} onactive={none} onpick={none} />
 		{:else if a.state === "nothing matching"}
 			<ReferencePicker items={[]} query="zzz" activeId={null} placeholder="Search repositories…" onquery={none} onactive={none} onpick={none} />
 		{:else}

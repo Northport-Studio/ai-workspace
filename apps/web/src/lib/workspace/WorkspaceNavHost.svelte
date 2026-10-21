@@ -22,8 +22,10 @@
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { pinKey, refOfPin } from "#lib/state/pins.ts";
+	import { collapsePinned } from "#lib/state/pinned-refs.ts";
 	import { newDoc } from "./new-doc.ts";
 	import { registerNavDropTargets } from "./drop-targets.ts";
+	import type { AttachTarget } from "./nav-attach.ts";
 	import { investigationHref, investigationOf } from "./investigations.ts";
 	import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
@@ -234,26 +236,31 @@
 			}
 		}
 		// Blocks pinned in a document (the agent's context pins) are listed here too, so there is one list of what is pinned.
-		// Every one of them is a row, as the chat's "N pinned" counts them: a repository block is its repository's row, and a
-		// second block of the same repository (on another tab, say) or one whose repository is gone is a row of its own.
+		// Each pin the chat counts is a row (`collapsePinned`): a repository block is its repository's row, and the same
+		// repository at another branch, or one whose repository is gone, is a row of its own. A block that pins a repository
+		// at a branch again (on another tab, say) is not counted: it stays a row, "also on" its tab, so it can be found and unpinned.
 		const seen = new Set(rows.map((row) => row.id.split("@")[0]));
 		const repoBlocks = new Set<string>();
-		for (const { block, title, sheet, tab } of session.pinnedIndex.all.entries) {
+		const blockRow = (entry: (typeof session.pinnedIndex.all.entries)[number], icon: "repo" | "square-dashed", note?: string): NavDoc => {
+			const { block, title, sheet } = entry;
+			return { id: `block:${block.id}`, title, href: tabHref(base, sheet.id), icon, kind: "block", pinned: true, menu: true, ...(note ? { note: { label: note } } : {}), ref: { kind: "block", id: block.id, label: title, sheetId: sheet.id, blockType: block.type } };
+		};
+		for (const { head, also } of collapsePinned(session.pinnedIndex.all.entries)) {
+			const { block, tab } = head;
 			if (block.type === "repo") {
 				const row = repoRows.find((item) => item.id === block.repoId);
 				if (row && !repoBlocks.has(row.id)) {
 					repoBlocks.add(row.id);
 					if (!seen.has(row.id)) rows.push({ ...row, pinned: true });
 					seen.add(row.id);
-					continue;
-				}
-				rows.push({ id: `block:${block.id}`, title, href: tabHref(base, sheet.id), icon: "repo", kind: "block", pinned: true, menu: true, note: { label: tab }, ref: { kind: "block", id: block.id, label: title, sheetId: sheet.id, blockType: block.type } });
+				} else rows.push(blockRow(head, "repo", row ? block.branch : tab));
+				for (const other of also) rows.push(blockRow(other, "repo", `also on ${other.tab}`));
 				continue;
 			}
 			const id = `block:${block.id}`;
 			if (seen.has(id)) continue;
 			seen.add(id);
-			rows.push({ id, title, href: tabHref(base, sheet.id), icon: "square-dashed", kind: "block", pinned: true, menu: true, ref: { kind: "block", id: block.id, label: title, sheetId: sheet.id, blockType: block.type } });
+			rows.push(blockRow(head, "square-dashed"));
 		}
 		return rows;
 	});
@@ -353,7 +360,8 @@
 
 	/** What a row's ⋯ menu and a drag do with it. */
 	const items = $derived(new NavItemActions(session, base, navigate));
-	registerNavDropTargets((kind, targetId, item) => items.attach({ kind: kind as "doc" | "project", id: targetId, label: item.label }, refFieldsOfItem(item) as WorkRef));
+	// The row is named by its own title in the toasts, not by the dragged item's label.
+	registerNavDropTargets((kind, targetId, item) => items.attach(items.targetRef(kind as AttachTarget, targetId), refFieldsOfItem(item) as WorkRef));
 
 	// ── On this tab: a canvas tab's blocks ──────────────────────────────
 	const tab = $derived(place === "sheet" && !screen ? session.openTab : null);

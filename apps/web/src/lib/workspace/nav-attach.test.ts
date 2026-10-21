@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { registeredEntityKinds } from "@yard/shared/entity";
-import { attachTargetOf, closure, dropOutcome, dropRefusal, routeDrop, type RefGraph } from "./nav-attach.ts";
+import { attachTargetOf, closure, dropOutcome, dropRefusal, routeDrop, targetLabel, type RefGraph, type TargetNames } from "./nav-attach.ts";
 
 /** docs: id → blocks it references. */
 function graph(docs: Record<string, string[]>, repos: Record<string, string> = {}): RefGraph {
@@ -123,5 +123,29 @@ describe("every kind on every target", () => {
 
 	test("nothing is dropped on itself", () => {
 		for (const target of targets) expect(dropOutcome({ kind: target, id: "same" }, { kind: target, id: "same" }).result).toBe("refused");
+	});
+});
+
+describe("targetLabel", () => {
+	const names: TargetNames = {
+		doc: (id) => ({ d1: "Launch plan" })[id],
+		prototype: (id) => ({ p1: "Checkout flow" })[id],
+		project: (id) => ({ c1: "Billing revamp" })[id],
+		sheet: (id) => ({ s1: "Roadmap", r1: "Why do signups drop?" })[id],
+	};
+
+	test("each kind of row is named by its own title", () => {
+		expect(targetLabel("doc", "d1", names)).toBe("Launch plan");
+		expect(targetLabel("canvas", "s1", names)).toBe("Roadmap");
+		expect(targetLabel("prototype", "p1", names)).toBe("Checkout flow");
+		expect(targetLabel("project", "c1", names)).toBe("Billing revamp");
+		expect(targetLabel("research", "r1", names)).toBe("Why do signups drop?");
+	});
+
+	test("a row it does not know yet gets a plain name, never another row's", () => {
+		expect(targetLabel("doc", "x", names)).toBe("Untitled");
+		expect(targetLabel("canvas", "d1", names)).toBe("the canvas");
+		expect(targetLabel("prototype", "x", names)).toBe("the prototype");
+		expect(targetLabel("project", "x", names)).toBe("the project");
 	});
 });

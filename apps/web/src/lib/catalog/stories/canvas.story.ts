@@ -237,10 +237,10 @@ export default [
 		args: { noun: "pull requests", state: "rows" },
 		presets: { "Pull requests": {}, Branches: { noun: "branches" }, Loading: { state: "loading" }, Error: { state: "error" }, Empty: { state: "empty" } },
 	}),
-	picker("ReferencePicker", "what “Reference a block…”, “Mention a repository…” and @ open: type to filter, arrows move, Enter picks; a row being linked; without its own search; nothing matching", {
-		argTypes: { state: sel("list", "linking", "no search", "nothing matching") },
+	picker("ReferencePicker", "what “Reference a block…”, “Mention a repository…” and @ open: type to filter, arrows move, Enter picks; a row being linked; without its own search; nothing matching; a doc's Code from a repository opened into a repository's files, then a file's lines (the row above the search, or Backspace, goes back)", {
+		argTypes: { state: sel("list", "linking", "no search", "nothing matching", "repository files", "lines") },
 		args: { state: "list" },
-		presets: by("state", ["list", "linking", "no search", "nothing matching"]),
+		presets: by("state", ["list", "linking", "no search", "nothing matching", "repository files", "lines"]),
 	}),
 	picker("RepoPicker", "the toolbar's repository menu: search (try “docs”), on-canvas marker, adding, create open, loading, nothing connected", {
 		argTypes: { state: sel("list", "adding", "create failed", "loading", "nothing connected") },

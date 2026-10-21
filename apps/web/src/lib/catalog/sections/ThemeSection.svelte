@@ -31,7 +31,6 @@
 		Icon,
 		IconButton,
 		PresenceStack,
-		RepoSelect,
 		TopNav,
 		WorkspaceNav,
 		type ChatTab,
@@ -41,7 +40,6 @@
 		type NavKindSection,
 		type NavPlace,
 		type PresencePerson,
-		type RepoChoice,
 		type WorkMode,
 	} from "@yard/shared/ui";
 	import { applyMarkdownToFragment } from "@yard/shared/doc";
@@ -196,7 +194,6 @@
 	];
 
 	// ── Doc bar ──
-	const repos: RepoChoice[] = [{ id: "atlas", name: "northport/atlas", branch: "main", on: true, reason: "mentioned in it" }];
 	const avatars = [
 		{ id: "u1", name: "Alex Rivera" },
 		{ id: "u2", name: "Sam Lee" },
@@ -302,7 +299,7 @@
 															</span>
 														</nav>
 														<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border-none bg-accent px-3 text-small font-medium text-accent-contrast hover:bg-accent-hover" data-doc-start-work data-start-work><Icon name="play" size={14} />Start work</button>
-														<RepoSelect {repos} ontoggle={noop} />
+														<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" data-doc-add-repo><Icon name="repo" size={14} />Add repo</button>
 														<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" data-doc-add-reference><Icon name="link" size={14} />Add reference</button>
 														<AvatarStack people={avatars} />
 														<IconButton label="More" size={32} onclick={noop}><Icon name="dots" size={16} /></IconButton>

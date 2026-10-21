@@ -614,7 +614,13 @@ describe("prompts", () => {
 		const off = prompt({ docker: false, dockerOnRunner: true });
 		expect(off).toContain('"Docker inside containers"');
 		expect(off).toContain('"configure" card for "workspace-runner"');
-		expect(prompt({})).toContain("this runner cannot provide it");
+		// Without Sysbox there is no switch: the card says to install Sysbox, or names the runners that have it.
+		const noSysbox = prompt({});
+		expect(noSysbox).toContain("this runner cannot provide it");
+		expect(noSysbox).toContain("Sysbox installed on the runner's machine");
+		expect(noSysbox).toContain("none of the runners this workspace can move to has it");
+		expect(noSysbox).toContain("Never say there is a setting to turn on");
+		expect(prompt({ dockerElsewhere: ["docker-box-01"] })).toContain("a runner that has it (docker-box-01)");
 		// Direct mode has no boxes to talk about.
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, driver: "process" } })).not.toContain("Docker works here");
 	});
