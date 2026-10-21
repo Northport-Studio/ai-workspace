@@ -24,6 +24,7 @@ import { untrack } from "svelte";
 import { goto } from "$app/navigation";
 import { pendingGoalPlacement } from "#lib/canvas/goal-placement.svelte.ts";
 import { refOfPin } from "#lib/state/pins.ts";
+import { pinnedRefs } from "#lib/state/pinned-refs.ts";
 import { refKey, type ComposerAttachment, type ComposerChip, type ComposerPrefs, type ComposerRef, type GoalAlwaysAskItem, type GoalAutonomyValue, type WorkMode, type WorkRef } from "@yard/shared/ui";
 import { DEFAULT_ALWAYS_ASK } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
@@ -338,10 +339,13 @@ export class WorkDraft {
 		for (const repo of doc.repos()) this.add(repo);
 	}
 
-	/** The pinned blocks a request from here reads that are still selected: chips of their own, all in unless unselected. */
-	get pins(): { id: string; label: string }[] {
+	/**
+	 * The pinned blocks a request from here reads that are still selected: chips of their own, all in unless unselected.
+	 * Two pins of one repository at one branch are one chip, as the chat counts them (`pinnedRefs`).
+	 */
+	get pins(): { id: string; ids: string[]; label: string }[] {
 		const out = new Set(this.excludedPins);
-		return this.session.pinnedIndex.entriesFor(this.#sheetId).filter(({ block }) => !out.has(block.id)).map(({ block, title }) => ({ id: block.id, label: title }));
+		return pinnedRefs(this.session.pinnedIndex.entriesFor(this.#sheetId)).filter((pin) => !pin.ids.every((id) => out.has(id)));
 	}
 
 	/**
@@ -357,7 +361,7 @@ export class WorkDraft {
 	/** The sidebar's pinned items of this workspace that are not out of this compose session and not a chip already. */
 	get sidebarPins(): WorkRef[] {
 		const out = new Set(this.excludedSidebar);
-		const have = new Set([...this.refs.map(refKey), ...this.pins.map((pin) => `block:${pin.id}`)]);
+		const have = new Set([...this.refs.map(refKey), ...this.pins.flatMap((pin) => pin.ids.map((id) => `block:${id}`))]);
 		return this.session.pins.list.map(refOfPin).filter((ref) => !out.has(refKey(ref)) && !have.has(refKey(ref)));
 	}
 
@@ -372,7 +376,9 @@ export class WorkDraft {
 			return;
 		}
 		if (key.startsWith(PIN_PREFIX)) {
-			this.excludedPins = [...new Set([...this.excludedPins, key.slice(PIN_PREFIX.length)])];
+			// A chip that stands for several blocks (one repository pinned twice) leaves them all out.
+			const id = key.slice(PIN_PREFIX.length);
+			this.excludedPins = [...new Set([...this.excludedPins, ...(this.pins.find((pin) => pin.id === id)?.ids ?? [id])])];
 			return;
 		}
 		if (this.sidebarPins.some((ref) => refKey(ref) === key)) {

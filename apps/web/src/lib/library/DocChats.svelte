@@ -14,6 +14,7 @@
 	import NextStepCards from "#lib/chat/NextStepCards.svelte";
 	import { dragKinds, refsOfDrop, type WorkRef } from "@yard/shared/ui";
 	import { dropIntoChat, refusedText } from "#lib/chat/drop-context.ts";
+	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
 	import type { ChatController } from "#lib/chat/chat.svelte.ts";
 	import { appendDictated } from "#lib/chat/dictation.svelte.ts";
@@ -183,7 +184,7 @@
 		if (library.readOnly || waiting || refs.length === 0) return;
 		const chat = await ensureChat();
 		if (!chat) return;
-		const refused = dropIntoChat(chat, refs.map((ref) => ((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)));
+		const refused = dropIntoChat(chat, refs.map((ref) => ((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)), (repoId) => sourcesOf(session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
 		if (refused.length) session.toast(refusedText(refused));
 	}
 

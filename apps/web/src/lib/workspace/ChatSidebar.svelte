@@ -581,7 +581,7 @@
 			} else rest.push((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref);
 		}
 		if (blocks.length) void linkBlocks(blocks);
-		const refused = dropIntoChat(current, rest);
+		const refused = dropIntoChat(current, rest, (repoId) => sourcesOf(session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
 		if (refused.length) session.toast(refusedText(refused));
 	}
 
