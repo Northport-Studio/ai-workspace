@@ -336,11 +336,14 @@ export function prototypeRefineMessage(input: {
 		lines.push("");
 	}
 	const untouched = kept.filter((screen) => !comments.some((c) => c.screen === screen.id));
-	if (untouched.length) lines.push(`Without a comment, to copy unchanged: ${untouched.map((screen) => screen.name).join(", ")}.`);
+	if (untouched.length) lines.push(`Without a comment, to copy unchanged: ${untouched.map((screen) => screen.name).join(", ")}. ${SHARED_CHANGE_RULE}`);
 	if (dropped.length) lines.push(`Not kept, so left out of round ${next} (do not copy, rework or render ${dropped.length === 1 ? "it" : "them"}): ${dropped.map((screen) => screen.name).join(", ")}.`);
 	lines.push("", ...changeLogLines(input.changes, input.screens), `Start round ${next}'s \`changes\` from this log: keep every \`untouched\` entry and the \`changed\` entries of screens you copy, and add what these comments change (with why).`);
 	return lines.join("\n").trimEnd();
 }
+
+/** A comment on one screen about what other screens show too (the brand name, the navigation, a shared header) changes them as well. */
+export const SHARED_CHANGE_RULE = "Except: when a comment changes something these screens show too (the brand name, the navigation, a shared header or component, a term used across pages), make the same change on them, render them again and add them to that change's `screens` in the log, so every screen stays accurate.";
 
 /** The rule every implementer is told, with or without a log. */
 export const CHANGE_LOG_RULE = "Anything not in the change log must stay as it is in the app; pages drawn simplified or without a feature in the prototype do not mean the feature is removed.";

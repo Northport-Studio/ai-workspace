@@ -4,14 +4,17 @@ import type { ContainerOutputs, MergeOutputsResult, MonitorKind, MonitorOutput, 
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { canvasSheet, container, cronMonitor, flow, monitorEnvironment, monitorEnvVar, repo, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
-import { ensureBoards, FIRST_SHEET_NAME, sheetPlace } from "../sheets.ts";
+import { sheetPlace, type SheetPlace } from "../sheets.ts";
+
+/** What people call a document drafts are in: a canvas by its name, the workspace's own "Docs". */
+const placeName = (place: SheetPlace): string => (place.sheetId ? place.name : "Docs");
 import { type PlacedMonitor, placeMonitorBlocks } from "./blocks.ts";
 import type { CronRow } from "./cron.ts";
 import { deleteEnvironment, type EnvironmentRow, environmentMissing, knownEnvironments, turnOnEnvironment } from "./environments.ts";
 import type { FlowRow } from "./flows.ts";
 
 /**
- * Draft monitors (docs/monitors.md → Drafts): what an agent drafted on a board tab or made in a project, before a
+ * Draft monitors (docs/monitors.md → Drafts): what an agent drafted in a document of the workspace or made in a project, before a
  * person turned it on. This is where the three kinds are treated as one list: which drafts a tab or a project has,
  * what each still needs, turning the ready ones on, and merging a project's into the workspace.
  */
@@ -66,13 +69,13 @@ export class MonitorDrafts {
 		}
 	}
 
-	/** The document of a board tab a person may open (`sheetId` null: the first tab), or null. */
+	/** The document a person may open (`sheetId`: a canvas; null: the workspace's own), or null. */
 	async docOf(workspaceId: string, userId: string, sheetId: string | null): Promise<string | null> {
 		return (await sheetPlace(this.deps.db, userId, workspaceId, sheetId))?.docId ?? null;
 	}
 
 	/**
-	 * "Turn on N ready" on a tab (`sheetId`, null for the first tab), or the drafts named. The ones that still need
+	 * "Turn on N ready" in a document (`sheetId`: a canvas, null for the workspace's own), or the drafts named. The ones that still need
 	 * values are left as they are and returned as `waiting`. A project's drafts are not turned on here: they are merged.
 	 */
 	async turnOn(workspaceId: string, userId: string, input: { sheetId?: string | null; ids?: string[] }): Promise<{ turnedOn: MonitorOutput[]; waiting: MonitorOutput[] }> {
@@ -83,7 +86,7 @@ export class MonitorDrafts {
 			where = { docId };
 		}
 		if (input.ids) where = { ...where, ids: input.ids };
-		if (input.sheetId === undefined && !input.ids) throw new RequestError(400, "invalid_request", "Name a tab (sheetId) or the drafts (ids) to turn on.");
+		if (input.sheetId === undefined && !input.ids) throw new RequestError(400, "invalid_request", "Name a document (sheetId) or the drafts (ids) to turn on.");
 		const items = (await this.drafts(workspaceId, where)).filter((d) => !d.containerId);
 		const ready = items.filter((d) => d.missing.length === 0);
 		for (const d of ready) await this.turnOnOne(d);
@@ -91,27 +94,25 @@ export class MonitorDrafts {
 	}
 
 	/**
-	 * What waits for a person, for the Monitors page and the sidebar's count: per board tab its drafts, per project
-	 * its unmerged monitors. A tab the person may not open is not told to them.
+	 * What waits for a person, for the Monitors page and the sidebar's count: per document (the workspace's own, a
+	 * canvas) its drafts, per project its unmerged monitors. A document the person may not open is not told to them.
 	 */
 	async waiting(workspaceId: string, userId: string): Promise<MonitorsWaiting> {
 		const { db } = this.deps;
 		const items = await this.drafts(workspaceId);
-		const boards: MonitorsWaiting["boards"] = [];
+		const sheets: MonitorsWaiting["sheets"] = [];
 		const onTabs = new Map<string, DraftItem[]>();
 		for (const d of items) if (!d.containerId && d.docId) onTabs.set(d.docId, [...(onTabs.get(d.docId) ?? []), d]);
 		if (onTabs.size) {
-			const allBoards = await ensureBoards(db, workspaceId);
-			const sheets = await db.select().from(canvasSheet).where(eq(canvasSheet.workspaceId, workspaceId));
 			for (const [docId, list] of onTabs) {
 				const ref = parseDocId(docId);
 				if (!ref || ref.container || ref.workspaceId !== workspaceId) continue;
-				if (!(await sheetPlace(db, userId, workspaceId, ref.sheet))) continue;
-				const sheet = ref.sheet ? sheets.find((s) => s.id === ref.sheet) : null;
-				const board = ref.sheet ? allBoards.find((b) => b.id === sheet?.boardId) : allBoards.find((b) => b.first);
-				boards.push({ sheetId: ref.sheet, docId, boardId: board?.id ?? null, boardName: board?.name ?? "", tabName: sheet?.name ?? FIRST_SHEET_NAME, count: list.length, ready: list.filter((d) => d.missing.length === 0).length });
+				const place = await sheetPlace(db, userId, workspaceId, ref.sheet);
+				if (!place) continue;
+				sheets.push({ sheetId: ref.sheet, docId, name: placeName(place), count: list.length, ready: list.filter((d) => d.missing.length === 0).length });
 			}
-			boards.sort((a, b) => a.boardName.localeCompare(b.boardName) || a.tabName.localeCompare(b.tabName));
+			// The workspace's own document first, then the canvases by name.
+			sheets.sort((a, b) => (a.sheetId === null ? -1 : b.sheetId === null ? 1 : a.name.localeCompare(b.name)));
 		}
 		const inProjects = new Map<string, DraftItem[]>();
 		for (const d of items) if (d.containerId) inProjects.set(d.containerId, [...(inProjects.get(d.containerId) ?? []), d]);
@@ -119,7 +120,7 @@ export class MonitorDrafts {
 		const projects = rows
 			.map((row) => ({ ...row, count: inProjects.get(row.id)!.length, ready: inProjects.get(row.id)!.filter((d) => d.missing.length === 0).length }))
 			.sort((a, b) => a.title.localeCompare(b.title));
-		return { boards, projects, count: boards.reduce((n, b) => n + b.count, 0) + projects.reduce((n, p) => n + p.count, 0) };
+		return { sheets, projects, count: sheets.reduce((n, b) => n + b.count, 0) + projects.reduce((n, p) => n + p.count, 0) };
 	}
 
 	// ---- a project's monitors ------------------------------------------------------------------------------------
@@ -130,8 +131,8 @@ export class MonitorDrafts {
 	}
 
 	/**
-	 * The tab a project's monitors are merged onto: the one asked for; else the one the project was made from; else,
-	 * when that one is gone or closed to this person, the first tab of the first board.
+	 * The document a project's monitors are merged into: the one asked for; else the one the project was made from;
+	 * else, when that one is gone or closed to this person, the workspace's own.
 	 */
 	private async target(row: ContainerRef, userId: string, sheetId?: string | null): Promise<ContainerOutputs["target"]> {
 		const { db } = this.deps;
@@ -139,13 +140,10 @@ export class MonitorDrafts {
 		if (!place && sheetId !== undefined) throw new RequestError(404, "sheet_not_found");
 		place ??= await sheetPlace(db, userId, row.workspaceId, null);
 		if (!place) throw new RequestError(404, "sheet_not_found");
-		const boards = await ensureBoards(db, row.workspaceId);
-		const [sheet] = place.sheetId ? await db.select({ boardId: canvasSheet.boardId }).from(canvasSheet).where(eq(canvasSheet.id, place.sheetId)) : [];
-		const board = place.sheetId ? boards.find((b) => b.id === sheet?.boardId) : boards.find((b) => b.first);
-		return { sheetId: place.sheetId, docId: place.docId, boardName: board?.name ?? "", tabName: place.name };
+		return { sheetId: place.sheetId, docId: place.docId, name: placeName(place) };
 	}
 
-	/** "Made by this project": its unmerged monitors with their linked files and what each needs, and the tab a merge would use. */
+	/** "Made by this project": its unmerged monitors with their linked files and what each needs, and the document a merge would use. */
 	async outputsOf(row: ContainerRef, userId: string): Promise<ContainerOutputs> {
 		return { outputs: await this.outputs(await this.drafts(row.workspaceId, { containerId: row.id })), target: await this.target(row, userId) };
 	}
@@ -164,25 +162,25 @@ export class MonitorDrafts {
 	}
 
 	/**
-	 * Puts the blocks of monitors on a document (a board tab, or a project's own), connected to their repositories'
-	 * blocks on a board. Needs the workspace's runner, which holds the documents.
+	 * Puts the blocks of monitors on a document (the workspace's own, a canvas, or a project's own), connected to their
+	 * repositories' blocks there. Needs the workspace's runner, which holds the documents.
 	 */
 	async place(workspaceId: string, docId: string, items: { kind: MonitorKind; id: string; name: string }[]): Promise<void> {
 		const [ws] = await this.deps.db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, workspaceId));
-		if (!ws?.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so the blocks cannot be put on the board.");
+		if (!ws?.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so the blocks cannot be placed.");
 		await placeMonitorBlocks(this.deps, ws.runnerId, docId, await this.placed(workspaceId, items));
 	}
 
 	/**
 	 * "Merge into the workspace": the project's ready monitors (or the ready ones among `ids`) leave the project,
-	 * are turned on, and get a block on a board tab. The ones that still need values stay in the project.
+	 * are turned on, and get a block in a document of the workspace. The ones that still need values stay in the project.
 	 */
 	async merge(row: ContainerRef, userId: string, input: { ids?: string[]; sheetId?: string | null } = {}): Promise<MergeOutputsResult> {
 		const target = await this.target(row, userId, input.sheetId);
 		const all = await this.drafts(row.workspaceId, { containerId: row.id });
 		const picked = all.filter((d) => d.missing.length === 0 && (!input.ids || input.ids.includes(d.id)));
 		if (picked.length) {
-			// The blocks first: a merge that cannot put them on the board changes nothing.
+			// The blocks first: a merge that cannot place them changes nothing.
 			await this.place(row.workspaceId, target.docId, picked);
 			for (const d of picked) await this.turnOnOne(d, { docId: target.docId });
 		}
@@ -208,7 +206,7 @@ export class MonitorDrafts {
 
 	/**
 	 * Before a project is closed or deleted: with unmerged monitors the person must have said what happens to them.
-	 * `merge` merges the ready ones (onto the tab the project was made from); when the project is being deleted, the
+	 * `merge` merges the ready ones (into the document the project was made from); when the project is being deleted, the
 	 * ones that still need values go with it. `delete` deletes them all.
 	 */
 	async requireChoice(row: ContainerRef, userId: string | null, choice: "merge" | "delete" | undefined): Promise<number> {
@@ -226,11 +224,11 @@ export class MonitorDrafts {
 		if (choice === "delete" || leaving === "delete") await this.deleteOutputs(row);
 	}
 
-	/** Where a draft made from a box goes: the project's own document, or the board tab named (`sheet`: an id, or null for the first tab). */
+	/** Where a draft made from a box goes: the project's own document, or the document named (`sheet`: a canvas's id, or null for the workspace's own). */
 	async placeFor(workspaceId: string, userId: string, project: { id: string; slug: string } | null, sheet: string | null | undefined): Promise<{ containerId: string | null; docId: string }> {
 		if (project) return { containerId: project.id, docId: docIds.container(workspaceId, project.slug) };
 		const docId = await this.docOf(workspaceId, userId, sheet ?? null);
-		if (!docId) throw new RequestError(404, "sheet_not_found", `There is no board tab ${sheet} you can open in this workspace.`);
+		if (!docId) throw new RequestError(404, "sheet_not_found", `There is no canvas ${sheet} you can open in this workspace.`);
 		return { containerId: null, docId };
 	}
 }

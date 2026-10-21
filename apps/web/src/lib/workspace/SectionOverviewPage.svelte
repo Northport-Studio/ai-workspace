@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { newDocOnFirstBoard } from "./new-doc.ts";
+	import { newDoc } from "./new-doc.ts";
 	/*
 	 * The overview page of a sidebar section (Docs, Prototypes, Canvases): its items as cards with a preview, a
-	 * search field, "New …" which starts the composer in the section's mode (a doc: a new doc on the first board),
+	 * search field, "New …" which starts the composer in the section's mode (a doc: a new doc of the workspace),
 	 * and each card's ⋯ menu, the same as the sidebar row's.
 	 */
 	import { goto } from "$app/navigation";
@@ -22,7 +22,7 @@
 	const COPY: Record<Props["kind"], { title: string; icon: IconName; lead: string; newLabel: string; empty: string }> = {
 		docs: { title: "Docs", icon: "file-text", lead: "Write things down with the agent: every doc of the workspace.", newLabel: "New doc", empty: "No docs yet. A doc is a page you and the agent write together." },
 		prototypes: { title: "Prototypes", icon: "monitor", lead: "Mock-ups of a change on your product's own pages, refined round by round.", newLabel: "New prototype", empty: "No prototypes yet. Describe a page or a change and the agent mocks it up." },
-		canvases: { title: "Canvases", icon: "grid", lead: "Free-form boards of blocks you and the agent arrange: every canvas of the workspace.", newLabel: "New canvas", empty: "No canvases yet. A canvas is an open surface for blocks, notes and sketches." },
+		canvases: { title: "Canvases", icon: "grid", lead: "Free-form spaces of blocks you and the agent arrange: every canvas of the workspace.", newLabel: "New canvas", empty: "No canvases yet. A canvas is an open surface for blocks, notes and sketches." },
 	};
 
 	const session = useSession();
@@ -38,22 +38,21 @@
 		kind;
 		untrack(() => {
 			session.setView(kind);
-			void session.sheets?.loadItems();
+			void session.sheets?.loadLibrary();
 		});
 	});
 
-	/** A canvas is added on the first board and opened at once. */
+	/** A canvas is added and opened at once. */
 	async function newCanvas() {
-		const first = session.sheets?.firstBoard;
-		if (!first || !session.sheets) return;
+		if (!session.sheets) return;
 		try {
-			const made = await session.sheets.create("Canvas", first.id, "canvas");
+			const made = await session.sheets.create("Canvas");
 			await goto(tabHref(base, made.id));
 		} catch (error) {
 			session.toast(error instanceof Error ? error.message : "The canvas could not be created", "error");
 		}
 	}
-	const onnew = $derived(!session.canEdit ? undefined : kind === "docs" ? () => void newDocOnFirstBoard(session, base) : kind === "canvases" ? () => void newCanvas() : () => session.work?.start({ mode: "prototype" }));
+	const onnew = $derived(!session.canEdit ? undefined : kind === "docs" ? () => void newDoc(session, base) : kind === "canvases" ? () => void newCanvas() : () => session.work?.start({ mode: "prototype" }));
 </script>
 
 <svelte:head><title>{copy.title} · {workspace.name} · Yard</title></svelte:head>
@@ -75,7 +74,7 @@
 	{#snippet itemMenu({ item, anchor, onclose })}
 		{@const row = byId.get(item.id)}
 		{#if row}
-			{@const model = items.menu(row.board, row.nav)}
+			{@const model = items.menu(row.nav)}
 			<NavItemMenu {anchor} title={row.nav.title} icon={row.nav.icon} {onclose} {...model} />
 		{/if}
 	{/snippet}

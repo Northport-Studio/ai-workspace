@@ -1,7 +1,7 @@
 /**
  * Draft monitors, the workspace merge and linked files (docs/monitors.md → Drafts, Linked files).
  *
- * A monitor made by hand runs at once. One an agent drafts on a board (`yard … --draft`) or makes in a project is a
+ * A monitor made by hand runs at once. One an agent drafts in the workspace (`yard … --draft`) or makes in a project is a
  * draft: it is never scheduled, never alerts, has no ping or webhook URL, and says which values a person still has
  * to give. A secret given there is sealed and appears nowhere else. Turning on, the merge of a project's monitors,
  * the refusal to close a project that still has some, running by hand without moving the schedule, and files that
@@ -13,7 +13,7 @@ import type { ContainerOutputs, CronMonitor, Flow, FlowListItem, FlowRunDetail, 
 import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { canvasBoard, canvasSheet, chatMessage, container, cronMonitor, flow, flowRun, monitorAlert, monitorEnvironment, monitorEnvVar, monitorSource, repo, runner, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { canvasSheet, chatMessage, container, cronMonitor, flow, flowRun, monitorAlert, monitorEnvironment, monitorEnvVar, monitorSource, repo, runner, workspace, workspaceRepo } from "../db/schema/index.ts";
 import { BoxCli } from "../lib/box-cli.ts";
 import { describeMonitors } from "../lib/monitors/context.ts";
 import { envSecretName } from "../lib/monitors/environments.ts";
@@ -74,8 +74,7 @@ beforeAll(async () => {
 		await db.insert(workspaceRepo).values({ workspaceId: wsId, repoId: row!.id, status: "ready", head: "1111111" });
 		if (slug === "api") apiRepo = row!.id;
 	}
-	const [board] = await db.insert(canvasBoard).values({ workspaceId: wsId, name: "Checkout", position: 1, createdBy: alex.id }).returning();
-	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, boardId: board!.id, name: "Monitoring", createdBy: alex.id }).returning();
+	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Monitoring", createdBy: alex.id }).returning();
 	sheetId = sheet!.id;
 	const [project] = await db.insert(container).values({ workspaceId: wsId, slug: "menu", title: "Menu", instructions: "Menu", status: "ready", createdBy: alex.id }).returning();
 	projectId = project!.id;
@@ -152,7 +151,7 @@ describe("made by hand", () => {
 	});
 });
 
-describe("drafts on a board", () => {
+describe("drafts in the workspace", () => {
 	test("yard env set --create --draft makes a draft environment; its secret is named, never written", async () => {
 		const made = data<{ id: string; draft: boolean; empty: boolean }>(await box(null, { op: "monitors.env.set", environment: "staging", name: "HOST", value: "https://staging.shop.example", create: true, draft: true, sources: [{ repo: "api", path: ".env.example" }] }));
 		ids.env = made.id;
@@ -221,9 +220,9 @@ describe("drafts on a board", () => {
 		expect(await box(null, { op: "monitors.flows.run", id: ids.draft })).toMatchObject({ ok: false, code: "missing_values" });
 	});
 
-	test("the Monitors page data: the tab's drafts with how many are ready", async () => {
+	test("the Monitors page data: the drafts of each document with how many are ready", async () => {
 		const waiting = await json<MonitorsWaiting>(await alex.get(`/v1/workspaces/${wsId}/monitors/waiting`));
-		expect(waiting.boards).toEqual([{ sheetId: null, docId: docIds.workspace(wsId), boardId: expect.any(String), boardName: "Board", tabName: "Canvas", count: 3, ready: 1 }]);
+		expect(waiting.sheets).toEqual([{ sheetId: null, docId: docIds.workspace(wsId), name: "Docs", count: 3, ready: 1 }]);
 		expect(waiting).toMatchObject({ projects: [], count: 3 });
 		// "Turn on N ready" turns on only the ready one; the others wait.
 		const some = await json<{ turnedOn: { id: string }[]; waiting: { id: string; missing: string[] }[] }>(await alex.post(`/v1/workspaces/${wsId}/monitors/turn-on`, { sheetId: null }));
@@ -408,7 +407,7 @@ describe("linked files", () => {
 			// Draft monitors: the message is one sentence with the person's line; the instructions are in the prompt.
 			const drafting = await turn({ text: "Draft monitors", sheetId, draftMonitors: { repos: ["api", "web"], kinds: ["flow", "cron"], note: "skip the admin routes" } });
 			const shown = (await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId))).find((m) => m.text.startsWith("Draft monitors for"))!;
-			expect(shown.text).toBe("Draft monitors for api and web: flows and cron monitors, on Checkout, tab Monitoring.\n\nskip the admin routes");
+			expect(shown.text).toBe("Draft monitors for api and web: flows and cron monitors, in the canvas Monitoring.\n\nskip the admin routes");
 			expect(shown.meta.draftMonitors).toEqual({ repos: ["api", "web"], kinds: ["flow", "cron"], note: "skip the admin routes" });
 			expect(drafting).toContain("# Draft monitors\n");
 			expect(drafting).toContain(`\`yard flow create <file.json> --draft --sheet ${sheetId} --source <repo>:<path>\``);
@@ -477,7 +476,7 @@ describe("in a project", () => {
 		expect(blocksOf(projectDoc).filter(isMonitorBlock).map((b) => monitorIdOf(b)).sort()).toEqual([made.cron, made.env, made.flow].sort());
 		// A project's document has no repository blocks.
 		expect(blocksOf(projectDoc).some((b) => b.type === "repo")).toBe(false);
-		// Nothing of it is on the workspace's board, and none of it runs.
+		// Nothing of it is in the workspace's document, and none of it runs.
 		expect(blocksOf(docIds.workspace(wsId)).some((b) => isMonitorBlock(b) && Object.values(made).includes(monitorIdOf(b)))).toBe(false);
 		// `yard insight` is not offered in a project.
 		expect(await box("menu", { op: "insights.list" })).toMatchObject({ ok: false });
@@ -487,10 +486,10 @@ describe("in a project", () => {
 		const out = await json<ContainerOutputs>(await alex.get(`/v1/containers/${projectId}/outputs`));
 		expect(out.outputs.map((o) => [o.kind, o.name, o.ready, o.missing])).toEqual([["environment", "menu", false, ["KEY"]], ["flow", "Menu API", true, []], ["cron", "Menu import", true, []]]);
 		expect(out.outputs[1]!.sources.map((s) => `${s.repo}:${s.path}`)).toEqual(["api:src/menu.ts"]);
-		// The project was made from the first tab: that is where a merge puts them unless another is picked.
-		expect(out.target).toEqual({ sheetId: null, docId: docIds.workspace(wsId), boardName: "Board", tabName: "Canvas" });
+		// The project was made from the workspace's own document: that is where a merge puts them unless another is picked.
+		expect(out.target).toEqual({ sheetId: null, docId: docIds.workspace(wsId), name: "Docs" });
 		const waiting = await json<MonitorsWaiting>(await alex.get(`/v1/workspaces/${wsId}/monitors/waiting`));
-		expect(waiting).toMatchObject({ boards: [], projects: [{ id: projectId, slug: "menu", title: "Menu", count: 3, ready: 2 }], count: 3 });
+		expect(waiting).toMatchObject({ sheets: [], projects: [{ id: projectId, slug: "menu", title: "Menu", count: 3, ready: 2 }], count: 3 });
 		// A tab's "Turn on" does not reach into a project.
 		expect((await json<{ turnedOn: unknown[] }>(await alex.post(`/v1/workspaces/${wsId}/monitors/turn-on`, { ids: [made.flow] }))).turnedOn).toEqual([]);
 	});
@@ -506,11 +505,11 @@ describe("in a project", () => {
 		expect(row).toMatchObject({ closedAt: null, deletedAt: null });
 	});
 
-	test("Merge into the workspace turns the ready ones on and puts their blocks on the tab named; the others stay", async () => {
+	test("Merge into the workspace turns the ready ones on and puts their blocks on the canvas named; the others stay", async () => {
 		const merged = await json<MergeOutputsResult>(await alex.post(`/v1/containers/${projectId}/merge-outputs`, { sheetId }));
 		expect(merged.merged.map((o) => [o.kind, o.id])).toEqual([["flow", made.flow], ["cron", made.cron]]);
 		expect(merged.stayed.map((o) => [o.kind, o.id, o.missing])).toEqual([["environment", made.env, ["KEY"]]]);
-		expect(merged.target).toEqual({ sheetId, docId: docIds.sheet(wsId, sheetId), boardName: "Checkout", tabName: "Monitoring" });
+		expect(merged.target).toEqual({ sheetId, docId: docIds.sheet(wsId, sheetId), name: "Monitoring" });
 		const live = await flowOf(made.flow);
 		expect(live.liveAt).not.toBeNull();
 		expect(live).toMatchObject({ containerId: null, active: true, docId: docIds.sheet(wsId, sheetId) });

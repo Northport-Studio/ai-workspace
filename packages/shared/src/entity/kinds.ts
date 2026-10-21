@@ -50,7 +50,7 @@ export function refusalOf(holder: EntityRef, held: EntityRef): string | null {
 
 const ALL_OBJECTS: readonly EntityKind[] = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "url"];
 const NOTHING: readonly EntityKind[] = [];
-/** A canvas, and an investigation's tab, open as a tab of their board: `?sheet=<id>` on the workspace's address. */
+/** A canvas, and an investigation's sheet, open on the workspace's address: `?sheet=<id>`. */
 const sheetHref = (ref: EntityRef): string => `?sheet=${encodeURIComponent(ref.id)}`;
 
 /** The built-in kinds. `registerBuiltinEntityKinds` is idempotent. */
@@ -60,7 +60,6 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 	{ kind: "project", label: "Project", icon: "folder", accepts: ["doc", "prototype", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "url"] },
 	{ kind: "research", label: "Investigation", icon: "search", accepts: ["doc", "prototype", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref },
 	{ kind: "canvas", label: "Canvas", icon: "grid", accepts: ["doc", "prototype", "project", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref },
-	{ kind: "board", label: "Board", icon: "board", accepts: NOTHING },
 	{ kind: "block", label: "Block", icon: "square", accepts: NOTHING },
 	{ kind: "file", label: "File", icon: "file", accepts: NOTHING },
 	{ kind: "repo", label: "Repository", icon: "repo", accepts: NOTHING },

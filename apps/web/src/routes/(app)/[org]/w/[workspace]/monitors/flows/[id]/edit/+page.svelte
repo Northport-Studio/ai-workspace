@@ -267,7 +267,7 @@
 			{#if flow.schedule}<MenuItem onselect={() => editor?.setActive(!flow.active)}>{flow.active ? "Pause the schedule" : "Resume the schedule"}</MenuItem>{/if}
 		{/if}
 		<MenuItem onselect={() => void goto(`${base}/monitors/flows/${page.params.id}`)}>Back to the flow</MenuItem>
-		<MenuItem onselect={() => void goto(base)}>Go to the board</MenuItem>
+		<MenuItem onselect={() => void goto(base)}>Go to the canvas</MenuItem>
 		{#if canEdit}
 			<MenuDivider />
 			<MenuItem tone="danger" onselect={() => (confirmDelete = true)}>Delete flow…</MenuItem>
@@ -288,5 +288,5 @@
 {/if}
 
 {#if confirmDelete && flow}
-	<ConfirmDialog title={`Delete "${flow.name}"?`} body="Its steps and every run go with it. Blocks of it on a board show it as missing." confirmLabel="Delete flow" tone="danger" onconfirm={remove} oncancel={() => (confirmDelete = false)} />
+	<ConfirmDialog title={`Delete "${flow.name}"?`} body="Its steps and every run go with it. Blocks of it on a canvas show it as missing." confirmLabel="Delete flow" tone="danger" onconfirm={remove} oncancel={() => (confirmDelete = false)} />
 {/if}

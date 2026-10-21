@@ -19348,7 +19348,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The sheets of the workspace canvas the caller may open, the first one first */
+        /** The sheets of the workspace the caller may open (canvases, investigations, documents of docs), its own document first */
         get: {
             parameters: {
                 query?: never;
@@ -19426,7 +19426,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Add a sheet to the workspace canvas */
+        /** Add a canvas to the workspace */
         post: {
             parameters: {
                 query?: never;
@@ -19513,14 +19513,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/workspaces/{ws}/board-items": {
+    "/v1/workspaces/{ws}/library": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** The docs and prototypes of every board the caller may open */
+        /** The docs and prototypes of the workspace the caller may open, each with the document it is kept in */
         get: {
             parameters: {
                 query?: never;
@@ -19538,7 +19538,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["BoardItemsList"];
+                        "application/json": components["schemas"]["Library"];
                     };
                 };
                 /** @description Invalid request */
@@ -19777,274 +19777,6 @@ export interface paths {
         };
         trace?: never;
     };
-    "/v1/workspaces/{ws}/boards": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Add a board, with its first tab */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    ws: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CreateBoardBody"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CreatedBoard"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Not signed in */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Not allowed */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Conflict */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Too many attempts */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/boards/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete a board with its tabs (their files are archived in the workspace's history) */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Ok"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Not signed in */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Not allowed */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Conflict */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Too many attempts */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-            };
-        };
-        options?: never;
-        head?: never;
-        /** Rename a board, change its icon, move it, or change who may open it */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["UpdateBoardBody"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Board"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Not signed in */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Not allowed */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Conflict */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-                /** @description Too many attempts */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorBody"];
-                    };
-                };
-            };
-        };
-        trace?: never;
-    };
     "/v1/sheets/{id}/members": {
         parameters: {
             query?: never;
@@ -20052,7 +19784,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Who may open a sheet (a canvas, or a tab with its docs), and who is on its list */
+        /** Who may open a sheet (a canvas, or a document of docs), and who is on its list */
         get: {
             parameters: {
                 query?: never;
@@ -20070,7 +19802,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["BoardMembers"];
+                        "application/json": components["schemas"]["SheetMembers"];
                     };
                 };
                 /** @description Invalid request */
@@ -20167,7 +19899,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["BoardMembers"];
+                        "application/json": components["schemas"]["SheetMembers"];
                     };
                 };
                 /** @description Invalid request */
@@ -20254,7 +19986,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["SetBoardMemberBody"];
+                    "application/json": components["schemas"]["SetSheetMemberBody"];
                 };
             };
             responses: {
@@ -20264,7 +19996,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["BoardMembers"];
+                        "application/json": components["schemas"]["SheetMembers"];
                     };
                 };
                 /** @description Invalid request */
@@ -20343,7 +20075,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["BoardMembers"];
+                        "application/json": components["schemas"]["SheetMembers"];
                     };
                 };
                 /** @description Invalid request */
@@ -20407,7 +20139,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/workspaces/{ws}/boards/{board}/migrate-docs": {
+    "/v1/workspaces/{ws}/migrate-docs": {
         parameters: {
             query?: never;
             header?: never;
@@ -20416,14 +20148,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Move a board's tabs into docs, once: each tab becomes a doc, its blocks the board's library */
+        /** Move the workspace's first canvas into docs, once: it becomes a doc, its blocks the workspace's library */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
                     ws: string;
-                    board: string;
                 };
                 cookie?: never;
             };
@@ -20621,7 +20352,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The workspace's investigations on tabs you may open, newest first, each with its board and state */
+        /** The workspace's investigations you may open, newest first, each with its state */
         get: {
             parameters: {
                 query?: never;
@@ -20700,8 +20431,8 @@ export interface paths {
         };
         put?: never;
         /**
-         * Ask a question an agent answers by reading repositories: makes a board tab for what it finds and a chat bound to that tab, and sends the question as the chat's first message
-         * @description Needs edit rights and a live runner, like adding a tab. The tab's state (`running`, `finished`, `failed`) follows the chat's turns and arrives as `sheets.changed`; a follow-up is a message in the chat (`POST /v1/chats/{id}/messages`).
+         * Ask a question an agent answers by reading repositories: makes a doc of the workspace for its answer, a record of the investigation and a chat bound to it, and sends the question as the chat's first message
+         * @description Needs edit rights and a live runner, like adding a canvas. The investigation's state (`running`, `finished`, `failed`) follows the chat's turns and arrives as `sheets.changed`; a follow-up is a message in the chat (`POST /v1/chats/{id}/messages`).
          */
         post: {
             parameters: {
@@ -24577,7 +24308,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A repository left the boards: remove the workspace's copy, unless a board still shows it or a project works in it */
+        /** A repository left the workspace's documents: remove the workspace's copy, unless a doc or canvas still shows it or a project works in it */
         post: {
             parameters: {
                 query?: never;
@@ -28039,13 +27770,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Everyone's chats in the workspace, or in one of its projects; of one board, and of one doc of it */
+        /** Everyone's chats in the workspace, or in one of its projects; of one doc */
         get: {
             parameters: {
                 query?: {
                     container?: string;
                     canvas?: string;
-                    board?: string;
                     doc?: "none" | string;
                 };
                 header?: never;
@@ -28124,13 +27854,12 @@ export interface paths {
             };
         };
         put?: never;
-        /** Start another chat of your own in the workspace, or in one of its projects: a new tab (stored with the board and doc it was started from) */
+        /** Start another chat of your own in the workspace, or in one of its projects: a new tab (stored with the doc it was started from) */
         post: {
             parameters: {
                 query?: {
                     container?: string;
                     canvas?: string;
-                    board?: string;
                     doc?: string;
                 };
                 header?: never;
@@ -31133,7 +30862,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Made by this project: the monitors its agent made that are not merged into the workspace yet, with their linked files and what each still needs, and the board tab a merge would use */
+        /** Made by this project: the monitors its agent made that are not merged into the workspace yet, with their linked files and what each still needs, and the document a merge would use */
         get: {
             parameters: {
                 query?: never;
@@ -31227,7 +30956,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Merge into the workspace: the project's ready monitors (or the ready ones among `ids`) are turned on and get a block on a board tab; the others stay in the project */
+        /** Merge into the workspace: the project's ready monitors (or the ready ones among `ids`) are turned on and get a block in a document of the workspace; the others stay in the project */
         post: {
             parameters: {
                 query?: never;
@@ -43990,7 +43719,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Turn on the ready drafts of a board tab (`sheetId`, null for the first tab), or the drafts named in `ids`. The ones that still need values are returned as `waiting`. A project's drafts are merged, not turned on here */
+        /** Turn on the ready drafts of a document (`sheetId`: a canvas, null for the workspace's own), or the drafts named in `ids`. The ones that still need values are returned as `waiting`. A project's drafts are merged, not turned on here */
         post: {
             parameters: {
                 query?: never;
@@ -44084,7 +43813,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What waits for a person: the drafts on each board tab and the unmerged monitors of each project, with how many are ready, and the total for the sidebar */
+        /** What waits for a person: the drafts in each document of the workspace and the unmerged monitors of each project, with how many are ready, and the total for the sidebar */
         get: {
             parameters: {
                 query?: never;
@@ -48761,7 +48490,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The stats on the tabs you may open, each with its query, what waits for approval, its last result and who gets each column's values. `sheet`: one tab only (`first` for the first tab). `place=insights`: the stats of the Insights page, which are the ones on the tabs of the board named Stats, or of every board when no board has that name (`scope` says which) */
+        /** The stats on the tabs you may open, each with its query, what waits for approval, its last result and who gets each column's values. `sheet`: one tab only (`first` for the first tab). `place=insights`: the stats of the Insights page, every one you may open */
         get: {
             parameters: {
                 query?: {
@@ -49764,7 +49493,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Put a monitor the agent proposed in a chat (the card at `index`) on the board as a draft, as the person edited it: its block lands on the tab the chat is on (`sheetId`), or in the project for a project's chat, and a person turns it on. Once per card; 404 `action_not_found` when there is no monitor proposal there. */
+        /** Put a monitor the agent proposed in a chat (the card at `index`) in the workspace as a draft, as the person edited it: its block lands in the document the chat is on (`sheetId`), or in the project for a project's chat, and a person turns it on. Once per card; 404 `action_not_found` when there is no monitor proposal there. */
         post: {
             parameters: {
                 query?: never;
@@ -55657,7 +55386,6 @@ export interface components {
             kind: "doc" | "prototype" | "project" | "research" | "block" | "file" | "repo";
             id: string;
             label: string;
-            boardId?: string | null;
             sheetId?: string | null;
             blockType?: string;
             path?: string;
@@ -55674,7 +55402,6 @@ export interface components {
             kind: "doc" | "prototype" | "project" | "research" | "file";
             id: string;
             workspace: string;
-            board?: string;
             title: string;
             at: string;
             count: number;
@@ -57141,12 +56868,10 @@ export interface components {
         };
         SheetList: {
             sheets: components["schemas"]["Sheet"][];
-            boards: components["schemas"]["Board"][];
         };
         Sheet: {
             id: string | null;
             name: string;
-            boardId: string;
             docId: string;
             /** @enum {string} */
             role: "owner" | "editor" | "viewer";
@@ -57172,24 +56897,7 @@ export interface components {
             docId: string | null;
             answer: string | null;
         } | null;
-        Board: {
-            id: string;
-            name: string;
-            icon: components["schemas"]["BoardIcon"];
-            first: boolean;
-            /** @enum {string} */
-            access: "workspace" | "restricted";
-            /** @enum {string} */
-            role: "owner" | "editor" | "viewer";
-            canManage: boolean;
-        };
-        /** @enum {string|null} */
-        BoardIcon: "board" | "grid" | "layers" | "list" | "table" | "note" | "pencil" | "image" | "code" | "terminal" | "branch" | "activity" | "monitor" | "server" | "globe" | "chat" | "megaphone" | "mail" | "users" | "folder" | "pin" | "bell" | "key" | "home" | null;
-        BoardItemsList: {
-            boards: components["schemas"]["BoardItems"][];
-        };
-        BoardItems: {
-            boardId: string;
+        Library: {
             docs: {
                 id: string;
                 title: string;
@@ -57197,6 +56905,7 @@ export interface components {
                 archived: boolean;
                 excerpt: string;
                 createdAt: string | null;
+                sheetId: string | null;
             }[];
             prototypes: {
                 id: string;
@@ -57204,39 +56913,22 @@ export interface components {
                 archived: boolean;
                 round: number;
                 image: string | null;
+                sheetId: string | null;
             }[];
         };
         CreateSheetBody: {
             name: string;
-            boardId?: string;
-            /** @enum {string} */
-            kind?: "tab" | "canvas";
         };
         UpdateSheetBody: {
             name?: string;
             position?: number;
         };
-        CreatedBoard: {
-            board: components["schemas"]["Board"];
-            sheet: components["schemas"]["Sheet"];
-        };
-        CreateBoardBody: {
-            name: string;
-            tab?: string;
-        };
-        UpdateBoardBody: {
-            name?: string;
-            icon?: components["schemas"]["BoardIcon"];
-            position?: number;
-            /** @enum {string} */
-            access?: "workspace" | "restricted";
-        };
-        BoardMembers: {
+        SheetMembers: {
             /** @enum {string} */
             access: "workspace" | "restricted";
-            members: components["schemas"]["BoardMember"][];
+            members: components["schemas"]["SheetMember"][];
         };
-        BoardMember: {
+        SheetMember: {
             userId: string;
             name: string;
             email: string;
@@ -57247,7 +56939,7 @@ export interface components {
             /** @enum {string} */
             access: "workspace" | "restricted";
         };
-        SetBoardMemberBody: {
+        SetSheetMemberBody: {
             /** @enum {string} */
             role: "editor" | "viewer";
         };
@@ -57263,8 +56955,6 @@ export interface components {
         Investigation: {
             sheetId: string;
             name: string;
-            boardId: string;
-            boardName: string;
             chatId: string | null;
             question: string;
             /** @enum {string} */
@@ -57283,7 +56973,6 @@ export interface components {
         CreateInvestigationBody: {
             question: string;
             blocks?: components["schemas"]["BlockRef"][];
-            boardId?: string;
             repos?: {
                 repoId: string;
                 /**
@@ -57517,7 +57206,6 @@ export interface components {
             kind: "doc" | "prototype" | "file" | "project" | "research";
             id: string;
             label?: string;
-            boardId?: string;
         };
         ContainerRepo: {
             repoId: string;
@@ -57597,7 +57285,6 @@ export interface components {
                 name: string;
             } | null;
             chatId: string | null;
-            boardId: string | null;
             docId: string | null;
             repos: {
                 repoId: string;
@@ -57779,7 +57466,6 @@ export interface components {
                 repoId: string;
                 branch?: string;
             }[];
-            boardId?: string;
             placeBlock?: boolean;
             blocks?: components["schemas"]["BlockRef"][];
             contextDocs?: components["schemas"]["ChatContextDoc"][];
@@ -58244,7 +57930,7 @@ export interface components {
         ReleaseRepoResult: {
             released: boolean;
             /** @enum {string|null} */
-            kept: "in_use" | "on_board" | null;
+            kept: "in_use" | "on_canvas" | null;
             message: string | null;
         };
         FileList: {
@@ -58492,7 +58178,6 @@ export interface components {
             blockId: string | null;
             sheetId: string | null;
             blockTitle: string | null;
-            boardId: string | null;
             docId: string | null;
             scope: components["schemas"]["ChatScopeKind"];
             scopeId: string | null;
@@ -59000,7 +58685,6 @@ export interface components {
             blockId: string | null;
             sheetId: string | null;
             blockTitle: string | null;
-            boardId: string | null;
             docId: string | null;
             scope: components["schemas"]["ChatScopeKind"];
             scopeId: string | null;
@@ -59012,8 +58696,8 @@ export interface components {
             createdAt: string;
         };
         CreateChatBody: {
-            boardId?: string;
             docId?: string;
+            sheetId?: string;
             title?: string;
             canvasId?: string;
         };
@@ -59077,7 +58761,6 @@ export interface components {
                 note?: string;
             };
             location?: components["schemas"]["ChatPlace"];
-            boardId?: string;
             docId?: string;
             contextDocs?: components["schemas"]["ChatContextDoc"][];
             contextCanvases?: components["schemas"]["ChatContextCanvas"][];
@@ -59242,8 +58925,7 @@ export interface components {
         OutputTarget: {
             sheetId: string | null;
             docId: string;
-            boardName: string;
-            tabName: string;
+            name: string;
         };
         MergeOutputsResult: {
             merged: components["schemas"]["MonitorOutput"][];
@@ -60456,12 +60138,10 @@ export interface components {
             ids?: string[];
         };
         MonitorsWaiting: {
-            boards: {
+            sheets: {
                 sheetId: string | null;
                 docId: string;
-                boardId: string | null;
-                boardName: string;
-                tabName: string;
+                name: string;
                 count: number;
                 ready: number;
             }[];
@@ -61054,8 +60734,6 @@ export interface components {
         };
         StatList: {
             stats: components["schemas"]["InsightCard"][];
-            /** @enum {string} */
-            scope?: "stats-board" | "all";
         };
         StatAsked: {
             card: components["schemas"]["InsightCard"];
@@ -61309,7 +60987,6 @@ export interface components {
             title: string;
             slug: string | null;
             sheetId: string | null;
-            board: string | null;
             by: {
                 id: string;
                 name: string;

@@ -130,7 +130,7 @@
 			<p class="m-0 text-body text-fg-muted" data-closed-note>
 				This project is finished. Its worktrees and its box were removed; its spec, its context and what it made are kept to read.
 				{canEdit ? "Reopening checks its worktrees out again." : session.runnerOnline ? "Someone who can edit this workspace can reopen it." : "It can be reopened when the runner is back online."}
-				<a href={base} class="text-accent-text underline underline-offset-2">Back to the board</a>
+				<a href={base} class="text-accent-text underline underline-offset-2">Back to the workspace</a>
 			</p>
 
 			<ReportCard {session} {container} {base} />

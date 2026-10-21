@@ -13,6 +13,7 @@
 	import type { RepoOption } from "#lib/canvas/host.ts";
 	import { openConnectRepos } from "#lib/repos/connect.ts";
 	import { errorText } from "#lib/state/nav.ts";
+	import { placeName } from "#lib/state/sheets.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { tabHref } from "#lib/workspace/places.ts";
 
@@ -27,12 +28,11 @@
 	const entries = $derived(index.entries);
 	const byId = $derived(new Map([...index.all.entries, ...index.all.inside].map((entry) => [entry.block.id, entry])));
 	const pinnedIds = $derived(new Set(entries.map((entry) => entry.block.id)));
-	/** A board is named with its tab only when it has more than one. */
+	/** Where a pinned block is: "In the docs", "In the canvas Plans". */
 	const placeOf = (block: Block): string | undefined => {
 		const entry = byId.get(block.id);
 		if (!entry || !pinnedIds.has(block.id)) return undefined;
-		const several = (session.sheets?.tabsOf(entry.sheet.boardId).length ?? 0) > 1;
-		return `On ${entry.board?.name ?? "a board"}${several ? `, ${entry.tab}` : ""}`;
+		return `In ${placeName(entry.sheet)}`;
 	};
 	const sections = $derived(
 		listGroups(boardOutline([...byId.values()].map((entry) => entry.block)), {
@@ -102,8 +102,8 @@
 		try {
 			const mounted = await session.canvasHost.addRepo(option.id, { wait: false });
 			const done = index.pinRepo(mounted, { by: session.user.name, byId: session.user.id });
-			if (done === null) session.toast(`${option.label} could not be pinned from here. Add it to a board and pin its block there.`, "error");
-			else session.toast(done === "already" ? `${option.label} is pinned already.` : done === "added" ? `Pinned ${option.label}. Its block is on the first board.` : `Pinned ${option.label}.`);
+			if (done === null) session.toast(`${option.label} could not be pinned from here. Add it to a doc or canvas and pin its block there.`, "error");
+			else session.toast(done === "already" ? `${option.label} is pinned already.` : done === "added" ? `Pinned ${option.label}. Its block is in the workspace's library.` : `Pinned ${option.label}.`);
 		} catch (err) {
 			session.toast(errorText(err), "error");
 		} finally {
@@ -129,7 +129,7 @@
 			<header class="flex flex-wrap items-start gap-x-6 gap-y-3">
 				<div class="flex min-w-0 flex-1 basis-[320px] flex-col gap-2">
 					<h1 class="m-0 text-h1 font-bold">Pinned</h1>
-					<p class="m-0 max-w-[60ch] text-body text-fg-muted">What every chat and every new project in this workspace starts with. Pin a block on any board and it shows up here.</p>
+					<p class="m-0 max-w-[60ch] text-body text-fg-muted">What every chat and every new project in this workspace starts with. Pin a block anywhere and it shows up here.</p>
 				</div>
 				{#if canEdit && entries.length > 0}
 					<Button variant="secondary" size="md" onclick={() => void goto(`${base}/home`)}><Icon name="plus" size={16} />New project</Button>
@@ -145,8 +145,8 @@
 				<p class="m-0 flex items-center gap-2 text-body text-fg-muted" role="status" data-pinned-state="loading"><Spinner size={14} />Reading every tab for what is pinned.</p>
 			{:else if entries.length === 0}
 				<EmptyState title="Nothing is pinned yet" size="page">
-					<span data-pinned-state="empty">A pinned block goes into every chat and every new project of this workspace, whatever board is open. Open a board, select a block and choose Pin.</span>
-					{#snippet action()}<Button variant="primary" size="md" href={session.workspaceHref?.startsWith(base) ? session.workspaceHref : base}>Open a board</Button>{/snippet}
+					<span data-pinned-state="empty">A pinned block goes into every chat and every new project of this workspace, wherever you are. Open a canvas, select a block and choose Pin.</span>
+					{#snippet action()}<Button variant="primary" size="md" href={session.workspaceHref?.startsWith(base) ? session.workspaceHref : base}>Open a canvas</Button>{/snippet}
 				</EmptyState>
 			{:else}
 				{#if index.unread.length > 0}

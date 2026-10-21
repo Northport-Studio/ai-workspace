@@ -4,7 +4,7 @@ import type { RecentItem } from "@yard/shared/contract";
 import { listFor, withVisit } from "./recent.ts";
 
 const NOW = Date.parse("2026-10-14T12:00:00Z");
-const doc = { kind: "doc", id: "d1", workspace: "w1", board: "b1", title: "Plan" } as const;
+const doc = { kind: "doc", id: "d1", workspace: "w1", title: "Plan" } as const;
 
 describe("recent visits", () => {
 	test("a visit goes first and is counted once", () => {

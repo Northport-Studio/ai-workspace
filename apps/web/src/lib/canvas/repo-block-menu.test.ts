@@ -12,11 +12,11 @@ const more: BlockAction[] = [
 const input: RepoMenuInput = { branch: "release/2.4", defaultBranch: "main", canSwitch: true, readOnly: false, snapshot: false, canFlag: true, repoReadOnly: false, baseline: { text: "2h old", tone: "plain" }, ask, more };
 
 describe("repo block menu", () => {
-	test("This board, then On GitHub, then the generic entries, Remove from board last", () => {
+	test("This canvas, then On GitHub, then the generic entries, Remove from canvas last", () => {
 		const menu = menuOrder(repoMenuActions(input));
 		expect(menu.map((a) => a.id)).toEqual(["branch-reads", "read-only", "refresh-baseline", "merge-into", "open-github", "explore", "ask", "comment", "pin", "delete"]);
-		expect(menu.filter((a) => a.section === "This board").map((a) => a.label)).toEqual(["Branch it reads", "Mark as read-only", "Refresh test baseline"]);
-		expect(menu.at(-1)).toMatchObject({ label: "Remove from board…", tone: "danger" });
+		expect(menu.filter((a) => a.section === "This canvas").map((a) => a.label)).toEqual(["Branch it reads", "Mark as read-only", "Refresh test baseline"]);
+		expect(menu.at(-1)).toMatchObject({ label: "Remove from canvas…", tone: "danger" });
 	});
 
 	test("the hints: the branch it reads, the baseline's age, the default branch (information only)", () => {

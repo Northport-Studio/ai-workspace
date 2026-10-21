@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, docIds, noteFragmentName } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
-import { canvasBoard, canvasSheet, canvasSheetMember, workspace, workspaceMember } from "../db/schema/index.ts";
+import { canvasSheet, canvasSheetMember, workspace, workspaceMember } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import type { DocRooms } from "../ws/doc-rooms.ts";
 import { resolveMirrors } from "./sheets.ts";
@@ -14,7 +14,7 @@ let wsId: string;
 let open: string;
 let restricted: string;
 let alsoRestricted: string;
-let sameBoardOpen: string;
+let alsoOpen: string;
 
 beforeAll(async () => {
 	t = await createTestApp();
@@ -38,18 +38,11 @@ beforeAll(async () => {
 		{ workspaceId: wsId, userId: people.viewer.id, role: "viewer" },
 		{ workspaceId: wsId, userId: people.listed.id, role: "viewer" },
 	]);
-	const [creative, leadership] = await db
-		.insert(canvasBoard)
-		.values([
-			{ workspaceId: wsId, name: "Creative", position: 1, createdBy: people.editor.id },
-			{ workspaceId: wsId, name: "Leadership", position: 2, createdBy: people.editor.id },
-		])
-		.returning();
-	open = (await db.insert(canvasSheet).values({ workspaceId: wsId, boardId: creative!.id, name: "Creative", createdBy: people.editor.id }).returning())[0]!.id;
-	// Two restricted tabs, each with its own list; a third on the same board stays open to the workspace.
-	restricted = (await db.insert(canvasSheet).values({ workspaceId: wsId, boardId: leadership!.id, name: "Plans", position: 1, access: "restricted", createdBy: people.editor.id }).returning())[0]!.id;
-	alsoRestricted = (await db.insert(canvasSheet).values({ workspaceId: wsId, boardId: leadership!.id, name: "Numbers", position: 2, access: "restricted", createdBy: people.owner.id }).returning())[0]!.id;
-	sameBoardOpen = (await db.insert(canvasSheet).values({ workspaceId: wsId, boardId: leadership!.id, name: "Notes", position: 3, createdBy: people.owner.id }).returning())[0]!.id;
+	open = (await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Creative", createdBy: people.editor.id }).returning())[0]!.id;
+	// Two restricted canvases, each with its own list; a third stays open to the workspace.
+	restricted = (await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Plans", position: 1, access: "restricted", createdBy: people.editor.id }).returning())[0]!.id;
+	alsoRestricted = (await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Numbers", position: 2, access: "restricted", createdBy: people.owner.id }).returning())[0]!.id;
+	alsoOpen = (await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Notes", position: 3, createdBy: people.owner.id }).returning())[0]!.id;
 	await db.insert(canvasSheetMember).values([
 		// Whoever restricts a sheet is put on its list.
 		{ sheetId: restricted, userId: people.editor.id, role: "editor" },
@@ -67,7 +60,7 @@ const standing = async (who: keyof typeof people, sheet: string) => {
 };
 
 describe("sheetAccess", () => {
-	test("a tab of a board open to the workspace is what the workspace is to each person", async () => {
+	test("a canvas open to the workspace is what the workspace is to each person", async () => {
 		expect(await standing("owner", open)).toEqual({ role: "owner", canManage: true });
 		expect(await standing("admin", open)).toEqual({ role: "owner", canManage: true });
 		// Its creator manages it; another editor works on it.
@@ -82,18 +75,18 @@ describe("sheetAccess", () => {
 		// Not on the list.
 		expect(await standing("viewer", restricted)).toBeNull();
 		expect(await standing("outsider", restricted)).toBeNull();
-		// An editor of the board who only views the workspace views its tabs.
+		// On the list as an editor, but only a viewer of the workspace: views it.
 		expect(await standing("listed", restricted)).toEqual({ role: "viewer", canManage: false });
 		// On the list: the tab they made is theirs to delete, another person's is not.
 		expect(await standing("editor", restricted)).toEqual({ role: "editor", canManage: true });
 		expect(await standing("editor", alsoRestricted)).toEqual({ role: "editor", canManage: false });
-		// Its own list, whoever made it; a tab of the same board that is not restricted stays open.
+		// Its own list, whoever made it; another that is not restricted stays open.
 		expect(await standing("viewer", alsoRestricted)).toBeNull();
-		expect(await standing("viewer", sameBoardOpen)).toEqual({ role: "viewer", canManage: false });
+		expect(await standing("viewer", alsoOpen)).toEqual({ role: "viewer", canManage: false });
 		expect(await standing("listed", alsoRestricted)).toEqual({ role: "viewer", canManage: false });
 		const seen = async (who: keyof typeof people, role: "editor" | "viewer") => (await visibleSheets(t.deps.db, people[who].id, { workspaceId: wsId, role })).map((s) => s.sheet.id);
-		expect(await seen("viewer", "viewer")).toEqual([open, sameBoardOpen]);
-		expect(await seen("listed", "viewer")).toEqual([open, restricted, alsoRestricted, sameBoardOpen]);
+		expect(await seen("viewer", "viewer")).toEqual([open, alsoOpen]);
+		expect(await seen("listed", "viewer")).toEqual([open, restricted, alsoRestricted, alsoOpen]);
 		expect(await sheetAccess(t.deps.db, people.owner.id, "sht_0000000000000000000000000z")).toBeNull();
 	});
 

@@ -8,6 +8,7 @@
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { isList } from "./blocks.ts";
 import { baseName, referenceLabel } from "./schema.ts";
+import { schemaOf } from "./schema-block.ts";
 
 export interface DocLine {
 	/** `h` heading, `p` paragraph, `li` bullet, `ol` numbered item, `todo`, `quote`, `code` (a whole block, with its line breaks), `rule` divider, `row` of a table. */
@@ -73,6 +74,15 @@ export function docLines(doc: PmNode): DocLine[] {
 				row.forEach((cell) => cells.push(inlineText(cell)));
 				push({ kind: "row", text: cells.filter(Boolean).join(" · "), cells, ...(index === 0 ? { header: true } : {}) }, depth);
 			});
+		} else if (name === "schemaBlock") {
+			// Each table as a header row of its name, then a row per field.
+			for (const table of schemaOf(node.attrs) ?? []) {
+				push({ kind: "row", text: [table.name, table.note].filter(Boolean).join(" · "), cells: [table.name, table.note], header: true }, depth);
+				for (const field of table.fields) {
+					const cells = [field.name, field.type, field.constraints, field.note];
+					push({ kind: "row", text: cells.filter(Boolean).join(" · "), cells }, depth);
+				}
+			}
 		} else {
 			const text = attachmentText(node) ?? inlineText(node);
 			if (text) push({ kind: quoted ? "quote" : "p", text }, depth);

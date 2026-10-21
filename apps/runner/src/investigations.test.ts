@@ -9,7 +9,7 @@ import { bootStack, type Person, type TestStack, until } from "./testing/stack.t
 import type { TestRunner } from "./testing/harness.ts";
 
 /**
- * An investigation end to end without a browser: asking adds a doc to the board and a chat bound to the
+ * An investigation end to end without a browser: asking adds a doc to the workspace and a chat bound to the
  * investigation; the scripted agent (prompt mode `investigate`) fills the doc's file and ends with a suggested next
  * step, the runner takes the file into the doc, and the investigation is finished with the answer. Nothing is posted
  * to a tab. A follow-up in the same chat adds to the same doc.
@@ -23,7 +23,7 @@ let made: Investigation;
 
 const rooms = () => stack.api.deps.rooms;
 const home = () => runner.test.runner.account(wsId).home;
-/** The investigation's doc page, as the board's document has it. */
+/** The investigation's doc page, as the workspace's document has it. */
 const page = () => rooms().read(docIds.workspace(wsId), runner.runnerId, (doc) => fragmentToMarkdown(pageFragment(doc, made.docId!)));
 const state = async () => (await alex.json<{ investigations: Investigation[] }>(`/v1/workspaces/${wsId}/investigations`)).investigations.find((i) => i.sheetId === made.sheetId)!;
 

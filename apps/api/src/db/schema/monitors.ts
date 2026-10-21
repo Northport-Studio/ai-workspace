@@ -23,7 +23,7 @@ const draftColumns = () => ({
 	liveAt: ts("live_at").defaultNow(),
 	/** The project whose agent made it, until it is merged into the workspace. Deleting the project deletes what it never merged. */
 	containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
-	/** The document of the board tab its block was put on (`ws:<id>` or `sheet:<ws>:<id>`); null when it is on none. Kept when it is turned on. */
+	/** The document its block was put in (the workspace's own, or a canvas: `ws:<id>` or `sheet:<ws>:<id>`); null when it is in none. Kept when it is turned on. */
 	docId: text("doc_id"),
 });
 
@@ -310,8 +310,8 @@ export const insightBoard = pgTable(
 		name: text("name").notNull(),
 		/**
 		 * The hidden holder of a tab's stats on this source: its cards are the tab's `stat` blocks. `sheetId` is the tab
-		 * (null: the first tab, the workspace canvas itself). A board from before stats is not a holder until it was
-		 * moved to a tab of the "Stats" board (`Insights.migrateBoards`).
+		 * (null: the workspace's own document). An insight board from before stats is not a holder until it was moved
+		 * to a canvas of its own (`Insights.migrateBoards`).
 		 */
 		holder: boolean("holder").notNull().default(false),
 		sheetId: text("sheet_id").references(() => canvasSheet.id, { onDelete: "cascade" }),
@@ -343,7 +343,7 @@ export const insightCard = pgTable(
 		proposal: jsonb("proposal").$type<InsightProposal>(),
 		/** The question the block's agent was last asked, until its query arrives as `proposal`. */
 		askedQuestion: text("asked_question"),
-		/** The stat block that shows this card, on its board's tab. */
+		/** The stat block that shows this card, in its holder's document. */
 		blockId: text("block_id"),
 		/** Why the last run failed; null after a run that worked. */
 		error: text("error"),

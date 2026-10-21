@@ -89,8 +89,8 @@ export class Workspaces {
 		return { hosted, orgs };
 	}
 
-	/** `boards`: read the tabs' documents for the quick start (one workspace at a time; a list goes without). */
-	async toDto(row: WorkspaceRow, role: WorkspaceRole, runnerRow?: RunnerRow | null, opts: { boards?: boolean } = {}): Promise<Workspace> {
+	/** `documents`: read the workspace's documents for the quick start (one workspace at a time; a list goes without). */
+	async toDto(row: WorkspaceRow, role: WorkspaceRole, runnerRow?: RunnerRow | null, opts: { documents?: boolean } = {}): Promise<Workspace> {
 		const { db, links } = this.deps;
 		const r = runnerRow === undefined ? (row.runnerId ? ((await db.select().from(runner).where(eq(runner.id, row.runnerId)))[0] ?? null) : null) : runnerRow;
 		const extra: Partial<Pick<Workspace, "repoCount" | "containerCount" | "agentWorking">> = {};
@@ -144,7 +144,7 @@ export class Workspaces {
 			head: row.head,
 			lastSyncedAt: row.lastSyncedAt?.toISOString() ?? null,
 			storageConnected: !!(await this.deps.storage.resolve({ orgId: row.orgId, workspaceId: row.id })),
-			quickStart: await readQuickStart(this.deps, row, { docs: !!opts.boards }),
+			quickStart: await readQuickStart(this.deps, row, { docs: !!opts.documents }),
 			archivedAt: row.archivedAt?.toISOString() ?? null,
 			updatedAt: row.updatedAt.toISOString(),
 			createdAt: row.createdAt.toISOString(),

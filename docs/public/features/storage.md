@@ -95,7 +95,7 @@ files are kept.
 
 Archived workspaces are listed under **Archived** on the organization's
 workspaces page. While they are kept, **View** opens a read-only copy of the
-board from storage, and workspace owners can **Recover** the workspace onto
+workspace from storage, and workspace owners can **Recover** the workspace onto
 a runner or **Delete** it. Deleted projects are
 covered in [projects and specs](projects-and-specs.md#close-reopen-or-delete).
 

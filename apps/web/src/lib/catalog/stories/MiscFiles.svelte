@@ -186,7 +186,7 @@
 		</FileTreeSection>
 		{#if empty}
 			<FileTreeSection title="Repositories" count={0}>
-				<p class="m-0 px-2 py-1.5 text-small text-fg-muted">No repository is on a board yet. Add one to a board, and its files can be read here.</p>
+				<p class="m-0 px-2 py-1.5 text-small text-fg-muted">No repository is in the workspace yet. Add one, and its files can be read here.</p>
 			</FileTreeSection>
 		{:else}
 			<FileTreeSection title="Repositories" count={3}>

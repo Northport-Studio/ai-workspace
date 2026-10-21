@@ -6,7 +6,7 @@ import { dock, journey, keepShot, openDoc, workMode } from "./helpers.ts";
 /**
  * The work composer over a doc: the floating "Start work" button opens it (the dock), with nothing in its context
  * until the doc is added; its button is greyed out with nothing to send; Ask answers in the doc's chat column with the
- * doc as its context, in the tab that is open, while Work opens a tab of its own; Attach offers its ways in and an
+ * doc as its context, in a new chat rather than the one that is open, and Work opens a tab of its own; Attach offers its ways in and an
  * attached file goes with the message; offline, the message waits as a draft and goes when the connection is back;
  * Prototype mode's Specify reaches the agent's message and starts from nothing the next time.
  */
@@ -18,7 +18,7 @@ const composer = () => dock(alex);
 const text = () => composer().locator("[data-composer-text]");
 const send = () => composer().locator("[data-composer-submit]");
 type Msg = { role: string; text: string; context?: { id: string; type?: string; title?: string }[]; attachments?: string[] };
-type Chat = { id: string; docId: string | null; boardId: string | null; title: string | null; messages: number; blockId: string | null };
+type Chat = { id: string; docId: string | null; sheetId: string | null; scope: string; title: string | null; messages: number; blockId: string | null };
 const chats = () => e2e.api<{ chats: Chat[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/chats`).then((r) => r.chats);
 
 /** The dock, open: from the doc's floating "Start work" (or its pill while minimised). */
@@ -74,7 +74,8 @@ describe("composer", () => {
 			await until("the answer is in", () => alex.locator("[data-doc-chats] :text('Sam gathers for a week.')").count(), (n) => n > 0, 30_000);
 			const chat = (await chats()).find((c) => c.messages > 0 && !c.blockId);
 			expect(chat?.docId).toMatch(/^doc_/);
-			expect(chat?.boardId).toBeTruthy();
+			// A doc of the workspace's own: the chat is the doc's, kept with no sheet.
+			expect(chat).toMatchObject({ scope: "doc", sheetId: null });
 			const full = await e2e.api<{ messages: Msg[] }>("alex", `/v1/chats/${chat!.id}`);
 			const asked = full.messages.find((m) => m.role === "user")!;
 			// The doc went as a doc: what the chip listed.
@@ -84,27 +85,28 @@ describe("composer", () => {
 	);
 
 	test(
-		"Ask answers again in the tab that is open; Work opens a new tab of its own",
+		"Ask starts a chat of its own instead of going on in the tab that is open; Work opens a new tab of its own",
 		journey("composer-tabs", () => [alex], async () => {
 			const active = () => alex.locator("[data-doc-chats] [data-chat-tab][aria-selected='true']").getAttribute("data-chat-tab");
 			const tabs = () => alex.locator("[data-doc-chats] [data-chat-tab]").count();
+			// The chat the last journey asked in, with its answer.
 			const first = await active();
 			expect(first).toMatch(/^chat:/);
 			const count = await tabs();
 			await addThisDoc();
 			await workMode(composer(), "ask");
-			await text().fill("@@say Still in the same chat.");
+			await text().fill("@@say A chat of its own.");
 			await send().click();
-			await until("the answer is in", () => alex.locator("[data-doc-chats] :text('Still in the same chat.')").count(), (n) => n > 0, 30_000);
-			expect(await active()).toBe(first);
-			expect(await tabs()).toBe(count);
+			const asked = await until("Ask opens a new chat", active, (key) => !!key && key !== first && key.startsWith("chat:"), 30_000);
+			await until("the answer is in", () => alex.locator("[data-doc-chats] :text('A chat of its own.')").count(), (n) => n > 0, 30_000);
+			expect(await tabs()).toBe(count + 1);
 			await openComposer();
 			await workMode(composer(), "work");
 			expect((await send().innerText()).trim()).toMatch(/^Start work/);
 			await text().fill("Add a CSV export to the pricing table");
 			await send().click();
-			await until("Work opens its own tab", active, (key) => !!key && key !== first && key.startsWith("project:"), 30_000);
-			expect(await tabs()).toBe(count + 1);
+			await until("Work opens its own tab", active, (key) => !!key && key !== asked && key.startsWith("project:"), 30_000);
+			expect(await tabs()).toBe(count + 2);
 		}),
 	);
 

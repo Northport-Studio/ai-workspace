@@ -10,8 +10,8 @@ import { hub } from "#lib/realtime/hub.ts";
 export interface OutputTargetInfo {
 	sheetId: string | null;
 	docId: string;
-	boardName: string;
-	tabName: string;
+	/** A canvas's name; the workspace's own document is "Docs". */
+	name: string;
 }
 
 export class ProjectOutputs {

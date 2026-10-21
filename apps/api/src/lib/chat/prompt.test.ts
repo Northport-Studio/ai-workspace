@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { addBlock, noteFragmentName, readBlocks } from "@yard/shared/canvas";
-import { applyMarkdownToFragment } from "@yard/shared/doc";
+import { applyMarkdownToFragment, markdownToNode, schemaOf } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { buildContext, projectLinks, wantedMirrors } from "./context.ts";
 import { buildPrompt, draftMonitorsInstructions, draftMonitorsMessage, projectMessage, repoScope } from "./prompt.ts";
@@ -83,6 +83,19 @@ describe("chat context", () => {
 		expect(prompt).toContain("<context>\nNothing was selected, so only the pinned blocks of sheet “Dev” are listed.");
 		expect(prompt).toContain("This message was sent from the sheet “Dev”: its notes are in sheets/sht_dev/canvas/");
 		expect(buildPrompt({ ...base, sheet: { name: "Dev", dir: "sheets/sht_dev/" }, context: { ...context, lines: [] } })).toContain("nothing is pinned on sheet “Dev”");
+	});
+
+	test("agents are told to write data models as a schema block, and the example in the prompt reads as one", () => {
+		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], notes: [], repos: [], empty: true } };
+		const prompt = buildPrompt(base);
+		expect(prompt).toContain("# Data models in specs and docs");
+		const example = /````\n(```schema\n[\s\S]*?\n```)\n````/.exec(prompt)?.[1];
+		const node = markdownToNode(`${example}\n`).child(0);
+		expect(node.type.name).toBe("schemaBlock");
+		expect(schemaOf(node.attrs)?.map((table) => [table.name, table.fields.length])).toEqual([
+			["users", 3],
+			["memberships", 2],
+		]);
 	});
 
 	test("every workspace message says which page, item and canvas tab it was written on, never a board", () => {
@@ -645,8 +658,8 @@ describe("prompts", () => {
 
 describe("Draft monitors", () => {
 	test("the chat shows one sentence: what was asked, where it goes, and the person's own line", () => {
-		expect(draftMonitorsMessage({ repos: ["atlas", "tokens", "atlas"], kinds: ["environment", "flow", "cron"], where: "Dev, tab Monitors" })).toBe("Draft monitors for atlas and tokens: flows, cron monitors and environments, on Dev, tab Monitors.");
-		expect(draftMonitorsMessage({ repos: ["api"], kinds: ["flow"], where: "Board, tab Canvas", note: "  skip the admin routes " })).toBe("Draft monitors for api: flows, on Board, tab Canvas.\n\nskip the admin routes");
+		expect(draftMonitorsMessage({ repos: ["atlas", "tokens", "atlas"], kinds: ["environment", "flow", "cron"], where: "the canvas Monitors" })).toBe("Draft monitors for atlas and tokens: flows, cron monitors and environments, in the canvas Monitors.");
+		expect(draftMonitorsMessage({ repos: ["api"], kinds: ["flow"], where: "the workspace's docs", note: "  skip the admin routes " })).toBe("Draft monitors for api: flows, in the workspace's docs.\n\nskip the admin routes");
 	});
 
 	test("the instructions name the repositories, the chosen kinds and tab, and require a source for every file", () => {
@@ -674,7 +687,7 @@ describe("Draft monitors", () => {
 	});
 
 	test("the instructions reach the agent in the turn's prompt, not in the message", () => {
-		const message = draftMonitorsMessage({ repos: ["api"], kinds: ["flow"], where: "Dev, tab Monitors" });
+		const message = draftMonitorsMessage({ repos: ["api"], kinds: ["flow"], where: "the canvas Monitors" });
 		const prompt = buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], repos: [], empty: true }, history: [], message, draftMonitors: { repos: ["api"], kinds: ["flow"], sheetId: "sht_monitors1" } });
 		expect(prompt).toContain("# Draft monitors\n\nThe message below was sent from the “Draft monitors” dialog");
 		expect(prompt.indexOf("# Draft monitors\n")).toBeLessThan(prompt.indexOf("# What to do now"));

@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	import type { IconName } from "../icons.ts";
 
-	/** What a row of a board's groups in the sidebar stands for. */
+	/** What a row of the sidebar's groups stands for. */
 	export type NavItemKind = "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo";
 
 	/** Somewhere "Reference in…" can put the item: a doc, by its group ("Open now", "On Development"). */
@@ -10,7 +10,7 @@
 		title: string;
 		kind: NavItemKind;
 		icon: IconName;
-		/** The heading it is listed under: "Open now", "On <board>". */
+		/** The heading it is listed under: "Open now", "Docs". */
 		group: string;
 	}
 
@@ -36,8 +36,8 @@
 		kind: NavItemKind;
 		title: string;
 		icon: IconName;
-		/** The board it is on, by name. */
-		board?: string;
+		/** The document it is kept in, by name, when it is not the workspace's own. */
+		place?: string;
 		/** When it last changed: "2h ago". */
 		edited?: string;
 		/** How many things it references (a doc), or how many docs place it. */
@@ -73,7 +73,7 @@
 		ondelete?: () => void;
 	}
 
-	let { anchor, kind, title, icon, board, edited, references, onclose, onstartwork, onnewchat, onopenbeside, onaddtocomposer, onmention, targets = [], onreference, attachTargets = [], onattach, pinned = false, onpin, oncopylink, onrename, onduplicate, ticked = false, ontick, archiveLabel = "Archive", onarchive, ondelete }: Props = $props();
+	let { anchor, kind, title, icon, place, edited, references, onclose, onstartwork, onnewchat, onopenbeside, onaddtocomposer, onmention, targets = [], onreference, attachTargets = [], onattach, pinned = false, onpin, oncopylink, onrename, onduplicate, ticked = false, ontick, archiveLabel = "Archive", onarchive, ondelete }: Props = $props();
 
 	let panel = $state<HTMLDivElement>();
 	let sub = $state<HTMLDivElement>();
@@ -84,7 +84,7 @@
 	const listed = $derived(listing === "attach" ? attachTargets : targets);
 	let query = $state("");
 
-	const meta = $derived([NAV_ITEM_KIND[kind], board, edited && `edited ${edited}`, references !== undefined && `${references} ${references === 1 ? "reference" : "references"}`].filter(Boolean).join(" · "));
+	const meta = $derived([NAV_ITEM_KIND[kind], place, edited && `edited ${edited}`, references !== undefined && `${references} ${references === 1 ? "reference" : "references"}`].filter(Boolean).join(" · "));
 	const shown = $derived.by(() => {
 		const q = query.trim().toLowerCase();
 		const found = q ? listed.filter((target) => target.title.toLowerCase().includes(q)) : listed;

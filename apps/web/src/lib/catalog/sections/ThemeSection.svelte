@@ -6,7 +6,7 @@
 	 *
 	 *   top bar            AppTopBar.svelte  (TopNav, ContextSwitcher, search, PresenceStack, Invite, bell, AccountPanel)
 	 *   left sidebar       WorkspaceNavHost -> WorkspaceNav (data-sidebar="left", data-sidebar-section, data-sidebar-nav)
-	 *   doc column         BoardShell -> DocPage.svelte (data-doc-page, data-doc-bar, data-doc-scroll, data-doc-body)
+	 *   doc column         DocShell -> DocPage.svelte (data-doc-page, data-doc-bar, data-doc-scroll, data-doc-body)
 	 *   the doc's text     RichEditor (.paper-doc, ProseMirror) with the page's embeds (DocEmbed in .doc-cards / .doc-embed)
 	 *   chat column        DocChats.svelte (data-doc-panel > data-doc-chats), ChatTabs, ChatMessage, ChatActionCard, Composer
 	 *   composer dock      the work Composer in data-doc-composer-dock (DocPage's `start` slot)
@@ -170,24 +170,24 @@
 			addLabel: "New doc",
 			onadd: noop,
 			items: [
-				{ id: "d0", title: "Main", href: "#d0", icon: "file-text", board: "dev" },
-				{ id: "d1", title: "Bulk select", href: "#d1", icon: "file-text", board: "dev", current: true, chats: 2 },
-				{ id: "d2", title: "Launch plan", href: "#d2", icon: "file-text", board: "dev" },
-				{ id: "d3", title: "UI rules", href: "#d3", icon: "file-text", board: "dev" },
+				{ id: "d0", title: "Main", href: "#d0", icon: "file-text" },
+				{ id: "d1", title: "Bulk select", href: "#d1", icon: "file-text", current: true, chats: 2 },
+				{ id: "d2", title: "Launch plan", href: "#d2", icon: "file-text" },
+				{ id: "d3", title: "UI rules", href: "#d3", icon: "file-text" },
 			],
 		},
-		{ id: "prototypes", label: "Prototypes", addLabel: "New prototype", onadd: noop, items: [{ id: "p1", title: "Bulk bar", href: "#p1", icon: "monitor", kind: "prototype", board: "dev" }] },
+		{ id: "prototypes", label: "Prototypes", addLabel: "New prototype", onadd: noop, items: [{ id: "p1", title: "Bulk bar", href: "#p1", icon: "monitor", kind: "prototype" }] },
 		{
 			id: "projects",
 			label: "Work",
 			addLabel: "New work",
 			onadd: noop,
 			items: [
-				{ id: "c1", title: "undo-for-deletes", href: "#c1", icon: "layers", kind: "project", board: "dev", running: true },
-				{ id: "c2", title: "bulk-select", href: "#c2", icon: "layers", kind: "project", board: "dev", note: { label: "Needs you", tone: "warn" } },
+				{ id: "c1", title: "undo-for-deletes", href: "#c1", icon: "layers", kind: "project", running: true },
+				{ id: "c2", title: "bulk-select", href: "#c2", icon: "layers", kind: "project", note: { label: "Needs you", tone: "warn" } },
 			],
 		},
-		{ id: "research", label: "Investigate", addLabel: "New investigation", onadd: noop, folded: true, items: [{ id: "r1", title: "How do teams undo?", href: "#r1", icon: "search", kind: "research", board: "dev" }] },
+		{ id: "research", label: "Investigate", addLabel: "New investigation", onadd: noop, folded: true, items: [{ id: "r1", title: "How do teams undo?", href: "#r1", icon: "search", kind: "research" }] },
 	];
 	const foot: NavFootRow[] = [
 		{ id: "repositories", label: "Repositories", icon: "repo", count: 1 },
@@ -351,7 +351,7 @@
 												</section>
 											</div>
 
-											<!-- The doc's chat column (BoardShell's data-doc-panel around DocChats.svelte). -->
+											<!-- The doc's chat column (DocShell's data-doc-panel around DocChats.svelte). -->
 											<div class="relative flex min-h-0 flex-none" style:width="420px" data-doc-panel>
 												<aside class="relative flex h-full min-h-0 w-full flex-col border-l border-line bg-surface" aria-label="Chats" data-doc-chats>
 													<div class="flex flex-none items-center" data-doc-chat-tabs>

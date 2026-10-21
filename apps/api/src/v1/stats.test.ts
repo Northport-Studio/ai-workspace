@@ -8,7 +8,7 @@ import { addBlock, docIds, getBlock, readBlocks } from "@yard/shared/canvas";
 import type { Chat, InsightCard, InsightResult } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { canvasBoard, canvasSheet, canvasSheetMember, chat, chatQueue, insightBoard, insightCard, insightSnapshot, insightSource, runner, workspace, workspaceMember } from "../db/schema/index.ts";
+import { canvasSheet, canvasSheetMember, chat, chatQueue, insightBoard, insightCard, insightSnapshot, insightSource, runner, workspace, workspaceMember } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -99,8 +99,7 @@ describe("block chats", () => {
 		// A tab of another workspace, or one that does not exist, is not a place for a chat.
 		expect((await alex.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: "blk_x", sheetId: "sht_00000000000000000000000000" })).status).toBe(404);
 		// The same block id on another tab is another block.
-		const [board] = await t.deps.db.insert(canvasBoard).values({ workspaceId: wsId, name: "Private", position: 9, createdBy: alex.id }).returning();
-		const [tab] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, boardId: board!.id, name: "Private", access: "restricted", createdBy: alex.id }).returning();
+		const [tab] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, name: "Private", access: "restricted", createdBy: alex.id }).returning();
 		await t.deps.db.insert(canvasSheetMember).values({ sheetId: tab!.id, userId: alex.id, role: "editor" });
 		const there = await json<Chat>(await alex.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: "blk_proto", sheetId: tab!.id, title: "Secret plan" }));
 		expect(there.id).not.toBe(mine!.id);
@@ -248,7 +247,7 @@ describe("stats", () => {
 		expect((await alex.post(`/v1/workspaces/${wsId}/stats`, { sourceId: "isrc_00000000000000000000000000", question: "Anything at all?" })).status).toBe(400);
 	});
 
-	test("insight boards from before stats become tabs of a board called Stats, each card an approved stat with its result", async () => {
+	test("insight boards from before stats become canvases, each card an approved stat with its result", async () => {
 		const d = t.deps.db;
 		const [board] = await d.insert(insightBoard).values({ orgId, workspaceId: wsId, sourceId, name: "Sales", refreshMinutes: 60 }).returning();
 		const [old] = await d.insert(insightCard).values({ boardId: board!.id, question: "Orders?", title: "Orders", sql: "select count(*) as value from orders", viz: "stat" }).returning();
@@ -256,11 +255,10 @@ describe("stats", () => {
 		// The board is also shown by an old `insight` block on the workspace's first tab.
 		const shown = addBlock(docOf(docIds.workspace(wsId)), { type: "insight", x: 900, y: 900, w: 300, h: 220, title: "Sales", monitorId: board!.id }, "test").id;
 		const before = ran.length;
-		const listed = await json<{ sheets: { id: string | null; name: string; boardId: string }[]; boards: { id: string; name: string }[] }>(await alex.get(`/v1/workspaces/${wsId}/sheets`));
-		const stats = listed.boards.find((b) => b.name === "Stats")!;
+		const listed = await json<{ sheets: { id: string | null; name: string; kind: string }[] }>(await alex.get(`/v1/workspaces/${wsId}/sheets`));
 		const tab = listed.sheets.find((s) => s.name === "Sales")!;
-		expect(tab.boardId).toBe(stats.id);
-		// `monitors/insights/<id>` finds the tab through the board.
+		expect(tab.kind).toBe("canvas");
+		// `monitors/insights/<id>` finds the canvas through the board.
 		const moved = await json<{ holder: boolean; sheetId: string | null; refreshMinutes: number | null; cards: InsightCard[] }>(await alex.get(`/v1/insights/boards/${board!.id}`));
 		expect(moved).toMatchObject({ holder: true, sheetId: tab.id, refreshMinutes: null });
 		expect(moved.cards[0]).toMatchObject({ id: old!.id, status: "approved", refreshMinutes: 60, sheetId: tab.id });
@@ -268,11 +266,11 @@ describe("stats", () => {
 		const blocks = readBlocks(docOf(docIds.sheet(wsId, tab.id!)));
 		expect(blocks).toHaveLength(1);
 		expect(blocks[0]).toMatchObject({ type: "stat", cardId: old!.id, title: "Orders", id: moved.cards[0]!.blockId });
-		// The old block on the other tab is left as it is (a card lives on one tab): what it reads says the board moved and
-		// where to, which is what it shows ("This board moved to Stats", with "Open tab").
+		// The old block in the workspace's document is left as it is (a card lives in one document): what it reads says the
+		// board moved and where to, which is what it shows.
 		expect(getBlock(docOf(docIds.workspace(wsId)), shown)).toMatchObject({ type: "insight", monitorId: board!.id });
 		expect(readBlocks(docOf(docIds.workspace(wsId))).filter((b) => b.type === "stat" && b.cardId === old!.id)).toHaveLength(0);
-		// Moved once: reading again makes no second tab, and moving ran nothing.
+		// Moved once: reading again makes no second canvas, and moving ran nothing.
 		const again = await json<{ sheets: { name: string }[] }>(await alex.get(`/v1/workspaces/${wsId}/sheets`));
 		expect(again.sheets.filter((s) => s.name === "Sales")).toHaveLength(1);
 		expect(ran.length).toBe(before);

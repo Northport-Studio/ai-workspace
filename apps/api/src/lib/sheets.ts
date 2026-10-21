@@ -1,28 +1,23 @@
-import { type Block, docIds, getBlock, hasNoteText, noteFragmentName, parseDocId, readBlocks } from "@yard/shared/canvas";
+import { type Block, docIds, docsMap, getBlock, hasNoteText, noteFragmentName, parseDocId, readBlocks } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { compareVersions, RequestError } from "@yard/shared";
-import { canvasBoard, canvasSheet, container, runner } from "../db/schema/index.ts";
+import { canvasSheet, container, runner } from "../db/schema/index.ts";
 import type { DocRooms } from "../ws/doc-rooms.ts";
 import { pinnedOf, type PinnedElsewhere, type ResolvedMirror } from "./chat/context.ts";
-import { type BoardRow, sheetAccess, visibleSheets, workspaceAccess } from "./workspace-scope.ts";
+import { sheetAccess, visibleSheets, workspaceAccess } from "./workspace-scope.ts";
 
-/** What the first sheet (the workspace canvas itself) is called. */
+/** What the first sheet (the workspace's own document, its docs and library) is called. */
 export const FIRST_SHEET_NAME = "Canvas";
-
-/** What the first board is called until someone renames it. */
-export const FIRST_BOARD_NAME = "Board";
-
-export type { BoardRow };
 
 /** Runners from this version on keep sheets (`DocRef.sheet`, `doc.archive`). An older one would open the workspace canvas instead. */
 export const MIN_SHEETS_VERSION = "0.11.0";
 export const MAX_SHEETS = 50;
-/** Runners from this version on move a board's tabs into docs (`doc.migrateDocs`) and file things for agents (`yard-canvas file`). */
+/** Runners from this version on move a canvas into docs (`doc.migrateDocs`) and file things for agents (`yard-canvas file`). */
 export const MIN_DOCS_VERSION = "0.27.0";
 
-/** What the first tab of the first board (the workspace canvas) is called where people see it, and so the doc it becomes. */
+/** What the workspace's first canvas is called where people see it, and so the doc it becomes. */
 export const FIRST_TAB_TITLE = "Main";
 
 /** Refuses a runner too old to keep docs, with words people can act on. */
@@ -72,44 +67,20 @@ export async function sheetRoom(db: Db, workspaceId: string, runnerId: string): 
 	return last + 1;
 }
 
-/**
- * The boards of a workspace in sidebar order, the first one made on the way when it is not there yet. A sheet from
- * before boards (no `boardId`) gets a board of its own, named after it, so it stays where people left it.
- */
-export async function ensureBoards(db: Db, workspaceId: string): Promise<BoardRow[]> {
-	let boards = await db.select().from(canvasBoard).where(eq(canvasBoard.workspaceId, workspaceId)).orderBy(canvasBoard.position, canvasBoard.createdAt);
-	const orphans = await db.select().from(canvasSheet).where(and(eq(canvasSheet.workspaceId, workspaceId), isNull(canvasSheet.boardId))).orderBy(canvasSheet.position, canvasSheet.createdAt);
-	if (boards.some((board) => board.first) && orphans.length === 0) return boards;
-	if (!boards.some((board) => board.first)) {
-		// Before every other board: it is where the workspace canvas has always been. The partial unique index settles a race.
-		await db.update(canvasBoard).set({ position: sql`${canvasBoard.position} + 1` }).where(eq(canvasBoard.workspaceId, workspaceId));
-		await db.insert(canvasBoard).values({ workspaceId, name: FIRST_BOARD_NAME, position: 0, first: true }).onConflictDoNothing();
-	}
-	let next = boards.reduce((max, board) => Math.max(max, board.position + 1), 0) + 1;
-	for (const sheet of orphans) {
-		const [board] = await db.insert(canvasBoard).values({ workspaceId, name: sheet.name, position: next++, createdBy: sheet.createdBy }).returning();
-		const claimed = await db.update(canvasSheet).set({ boardId: board!.id }).where(and(eq(canvasSheet.id, sheet.id), isNull(canvasSheet.boardId))).returning({ id: canvasSheet.id });
-		// Another request gave it a board meanwhile.
-		if (claimed.length === 0) await db.delete(canvasBoard).where(eq(canvasBoard.id, board!.id));
-	}
-	boards = await db.select().from(canvasBoard).where(eq(canvasBoard.workspaceId, workspaceId)).orderBy(canvasBoard.position, canvasBoard.createdAt);
-	return boards;
-}
-
 /** One sheet as the chat and new projects use it: its document, its name, and where its files are from the workspace home. */
 export interface SheetPlace {
 	sheetId: string | null;
 	docId: string;
 	name: string;
-	/** "" for the first sheet, `sheets/<id>/` for the others. */
+	/** "" for the workspace's own document, `sheets/<id>/` for the others. */
 	prefix: string;
 }
 
 export const sheetPrefix = (sheetId: string | null) => (sheetId ? `sheets/${sheetId}/` : "");
 
 /**
- * The sheet of `workspaceId` a person works from, when they may open it. The first sheet (null) is the workspace
- * canvas. Null when they may not, or it is not a sheet of that workspace.
+ * The sheet of `workspaceId` a person works from, when they may open it. The first sheet (null) is the workspace's
+ * own document. Null when they may not, or it is not a sheet of that workspace.
  */
 export async function sheetPlace(db: Db, userId: string, workspaceId: string, sheetId: string | null): Promise<SheetPlace | null> {
 	if (!sheetId) return (await workspaceAccess(db, userId, workspaceId)) ? { sheetId: null, docId: docIds.workspace(workspaceId), name: FIRST_SHEET_NAME, prefix: "" } : null;
@@ -125,13 +96,10 @@ export async function canvasPlace(db: Db, userId: string, workspaceId: string, s
 	return { sheetId, docId: docIds.sheet(workspaceId, sheetId), name: access.sheet.name, prefix: sheetPrefix(sheetId) };
 }
 
-/** A tab as people read it, "Dev, tab Monitors": the tab asked for, or the first tab when it is gone or closed to this person. */
-export async function tabLabel(db: Db, userId: string, workspaceId: string, sheetId: string | null): Promise<string> {
-	const place = (sheetId ? await sheetPlace(db, userId, workspaceId, sheetId) : null) ?? { sheetId: null, name: FIRST_SHEET_NAME };
-	const boards = await ensureBoards(db, workspaceId);
-	const [sheet] = place.sheetId ? await db.select({ boardId: canvasSheet.boardId }).from(canvasSheet).where(eq(canvasSheet.id, place.sheetId)) : [];
-	const board = place.sheetId ? boards.find((b) => b.id === sheet?.boardId) : boards.find((b) => b.first);
-	return `${board?.name ?? "the board"}, tab ${place.name}`;
+/** A document as people read it: "the workspace's docs", or "the canvas Monitors". One that is gone or closed to this person reads as the docs. */
+export async function placeLabel(db: Db, userId: string, workspaceId: string, sheetId: string | null): Promise<string> {
+	const place = sheetId ? await sheetPlace(db, userId, workspaceId, sheetId) : null;
+	return place?.sheetId ? `the canvas ${place.name}` : "the workspace's docs";
 }
 
 /** The sheet a document id names, when the person may open it. */
@@ -141,56 +109,41 @@ export async function placeOfDoc(db: Db, userId: string, workspaceId: string, do
 	return sheetPlace(db, userId, workspaceId, ref.sheet);
 }
 
-/** Every tab of the workspace this person may open, the first one included, except the one whose document is `exceptDocId`. With `board`: only that board's tabs (none for null, a tab whose board is not known). */
-export async function otherTabs(db: Db, userId: string, workspaceId: string, exceptDocId: string, board?: BoardPlace | null): Promise<SheetPlace[]> {
-	if (board !== undefined) return (board?.tabs ?? []).filter((tab) => tab.docId !== exceptDocId);
+/**
+ * Every document of docs this person may open (the workspace's own, and the restricted ones kept apart from it), and
+ * the investigations from before docs, which posted to a sheet: not the canvases, which are given whole as context,
+ * unless `canvases` (the whole workspace as context). Except the one whose document is `exceptDocId`.
+ */
+export async function otherTabs(db: Db, userId: string, workspaceId: string, exceptDocId: string, opts: { canvases?: boolean } = {}): Promise<SheetPlace[]> {
 	const access = await workspaceAccess(db, userId, workspaceId);
 	if (!access) return [];
 	const tabs: SheetPlace[] = [
 		{ sheetId: null, docId: docIds.workspace(workspaceId), name: FIRST_SHEET_NAME, prefix: "" },
-		...(await visibleSheets(db, userId, { workspaceId, role: access.role })).filter(({ sheet }) => sheet.kind !== "canvas").map(({ sheet }) => ({ sheetId: sheet.id, docId: docIds.sheet(workspaceId, sheet.id), name: sheet.name, prefix: sheetPrefix(sheet.id) })),
+		...(await visibleSheets(db, userId, { workspaceId, role: access.role })).filter(({ sheet }) => opts.canvases || sheet.kind !== "canvas").map(({ sheet }) => ({ sheetId: sheet.id, docId: docIds.sheet(workspaceId, sheet.id), name: sheet.name, prefix: sheetPrefix(sheet.id) })),
 	];
 	return tabs.filter((tab) => tab.docId !== exceptDocId);
 }
 
-/** A board as the chat and new projects use it: its name, and the tabs of it a person may open, in order. */
-export interface BoardPlace {
-	id: string;
-	name: string;
-	/** The first board, whose first tab is the workspace canvas itself. */
-	first: boolean;
-	tabs: SheetPlace[];
+/**
+ * Where the docs of a place are kept: a document of docs kept apart (a sheet of kind `tab`) when `sheetId` names one
+ * this person may open, else the workspace's own. Null when they may not open the workspace.
+ */
+export async function docsPlace(db: Db, userId: string, workspaceId: string, sheetId: string | null): Promise<SheetPlace | null> {
+	if (sheetId) {
+		const access = await sheetAccess(db, userId, sheetId);
+		if (access && access.workspace.id === workspaceId && access.sheet.kind === "tab") return { sheetId, docId: docIds.sheet(workspaceId, sheetId), name: access.sheet.name, prefix: sheetPrefix(sheetId) };
+	}
+	return sheetPlace(db, userId, workspaceId, null);
 }
 
 /**
- * The board a tab is on (`sheetId` null: the first tab, on the first board), with the tabs of it this person may open.
- * Null when they may not open the tab. Boards are kept apart: the chat and new projects read pins from this board's
- * tabs only.
+ * What is pinned in the other documents this person may open (see `otherTabs`), except the one named by `exceptDocId`
+ * (the one the message was sent from, whose pins its own document gives). A document the person may not open, or that
+ * cannot be read right now, contributes nothing.
  */
-export async function boardOfTab(db: Db, userId: string, workspaceId: string, sheetId: string | null): Promise<BoardPlace | null> {
-	const access = await workspaceAccess(db, userId, workspaceId);
-	if (!access) return null;
-	const boards = await ensureBoards(db, workspaceId);
-	const sheets = await visibleSheets(db, userId, { workspaceId, role: access.role });
-	const boardId = sheetId ? sheets.find(({ sheet }) => sheet.id === sheetId)?.sheet.boardId : boards.find((b) => b.first)?.id;
-	const board = boardId ? boards.find((b) => b.id === boardId) : undefined;
-	if (!board) return null;
-	const tabs: SheetPlace[] = [
-		...(board.first ? [{ sheetId: null, docId: docIds.workspace(workspaceId), name: FIRST_SHEET_NAME, prefix: "" }] : []),
-		...sheets.filter(({ sheet }) => sheet.boardId === board.id && sheet.kind !== "canvas").map(({ sheet }) => ({ sheetId: sheet.id, docId: docIds.sheet(workspaceId, sheet.id), name: sheet.name, prefix: sheetPrefix(sheet.id) })),
-	];
-	return { id: board.id, name: board.name, first: board.first, tabs };
-}
-
-/**
- * What is pinned on the other tabs this person may open, except the one named by `exceptDocId` (the tab the message
- * was sent from, whose pins its own document gives). With `board`, only that board's tabs: boards are kept apart, so
- * what is pinned on another board stays out of the chat's context and out of a new project. A tab the person may not
- * open, or whose document cannot be read right now, contributes nothing.
- */
-export async function pinnedElsewhere(db: Db, rooms: DocRooms, runnerId: string, userId: string, workspaceId: string, exceptDocId: string, board?: BoardPlace | null): Promise<PinnedElsewhere[]> {
+export async function pinnedElsewhere(db: Db, rooms: DocRooms, runnerId: string, userId: string, workspaceId: string, exceptDocId: string): Promise<PinnedElsewhere[]> {
 	const out: PinnedElsewhere[] = [];
-	for (const tab of await otherTabs(db, userId, workspaceId, exceptDocId, board)) {
+	for (const tab of await otherTabs(db, userId, workspaceId, exceptDocId)) {
 		const pins = await rooms
 			.read(tab.docId, runnerId, (doc) => {
 				const text = (b: Block) => (hasNoteText(b) ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))) : null);
@@ -240,4 +193,18 @@ export async function resolveMirrors(db: Db, rooms: DocRooms, runnerId: string, 
 		if (resolved) out.set(mirror.id, { ...resolved, prefix: place.prefix, sheet: place.name });
 	}
 	return out;
+}
+
+/**
+ * The document a doc is kept in: the workspace's own, else one of its documents of docs kept apart (sheets of kind
+ * `tab`), whoever may open it: the caller decides who is told. Null when no document has it or the runner is away.
+ */
+export async function docHome(db: Db, rooms: DocRooms, runnerId: string, workspaceId: string, docId: string): Promise<{ sheetId: string | null; docId: string; prefix: string } | null> {
+	const tabs = await db.select({ id: canvasSheet.id }).from(canvasSheet).where(and(eq(canvasSheet.workspaceId, workspaceId), eq(canvasSheet.kind, "tab")));
+	for (const sheetId of [null, ...tabs.map((t) => t.id)]) {
+		const store = sheetId ? docIds.sheet(workspaceId, sheetId) : docIds.workspace(workspaceId);
+		const has = await rooms.read(store, runnerId, (doc) => docsMap(doc).has(docId)).catch(() => false);
+		if (has) return { sheetId, docId: store, prefix: sheetPrefix(sheetId) };
+	}
+	return null;
 }

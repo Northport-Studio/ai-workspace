@@ -16,7 +16,7 @@
 		{ value: "inbox", label: "Inbox" },
 		{ value: "archived", label: "Archived" },
 	];
-	const madeLabel = (m: NonNullable<FeedbackItem["entry"]>["made"][number]) => (m.kind === "project" ? `Project: ${m.title}` : `Prototype on ${m.board ?? "a board"}`);
+	const madeLabel = (m: NonNullable<FeedbackItem["entry"]>["made"][number]) => (m.kind === "project" ? `Project: ${m.title}` : `Prototype: ${m.title}`);
 	const archivedView = $derived(admin.feedbackView === "archived");
 
 	// Where in-app feedback also goes. The connected workspace is listed even when this admin cannot edit it.

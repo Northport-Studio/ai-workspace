@@ -1,16 +1,14 @@
 import { RequestError } from "@yard/shared";
-import { addBlock, addDoc, DEFAULT_WIDTH, deleteBlocks, deleteDoc, docSlugs, getDoc, heightOf, pageFragment, placeNew, readBlocks, readDocs, readSettings, type Block } from "@yard/shared/canvas";
+import { addBlock, addDoc, DEFAULT_WIDTH, deleteBlocks, deleteDoc, docIds, docSlugs, getDoc, heightOf, pageFragment, placeNew, readBlocks, readDocs, readSettings, type Block } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, keepLimits, type LimitRow } from "@yard/shared/doc";
 import type { CreateGoalBody, Goal, GoalChange, GoalIteration, GoalPlan, GoalStage, GoalWaiting, GoalWaitingFor, UpdateGoalBody } from "@yard/shared/contract";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { agentUsage, chat, chatMessage, container, containerCheck, containerRepo, goal, goalChange, goalIteration, goalStage, mergeQueueItem, repo, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
-import { boardDocPlace } from "../canvases.ts";
 import { ACTIVE as QUEUE_ACTIVE } from "../merge-queue.ts";
 import type { ChatEngine, ChatRow, TurnEnd } from "../chat/engine.ts";
 import type { PromptGoal } from "../chat/prompt.ts";
-import { ensureBoards } from "../sheets.ts";
 import type { WorkspaceRow } from "../workspace-scope.ts";
 import { GoalDriver } from "./driver.ts";
 import { autopilotApps } from "./goal-apps.ts";
@@ -33,7 +31,7 @@ export const isGoalChat = (row: Pick<ChatRow, "blockId" | "containerId">): boole
 
 /**
  * Goals: a sentence an agent carries to the end. The goal's chat is its agent (a block chat whose block is the goal),
- * goal.md is a doc of a board, and each stage is an ordinary project (`container.goalId`). Every change is told as
+ * goal.md is a doc of the workspace, and each stage is an ordinary project (`container.goalId`). Every change is told as
  * `goals.changed` on the workspace channel.
  */
 export class Goals {
@@ -107,20 +105,18 @@ export class Goals {
 		return ws?.runnerId && this.deps.links.isOnline(ws.runnerId) ? ws.runnerId : null;
 	}
 
-	/** Where goal.md is: its board's document, its page id, and its file from the workspace home. Null when it is gone or the runner is away. */
-	async docPlace(row: GoalRow): Promise<{ boardDocId: string; docId: string; title: string; file: string; runnerId: string } | null> {
-		if (!row.docId || !row.boardId) return null;
-		const boards = await ensureBoards(this.deps.db, row.workspaceId);
-		const board = boards.find((b) => b.id === row.boardId);
-		const place = board ? await boardDocPlace(this.deps.db, row.workspaceId, board) : null;
+	/** Where goal.md is: the workspace's document, its page id, and its file from the workspace home. Null when it is gone or the runner is away. */
+	async docPlace(row: GoalRow): Promise<{ homeDocId: string; docId: string; title: string; file: string; runnerId: string } | null> {
+		if (!row.docId) return null;
 		const runnerId = await this.runnerOf(row.workspaceId);
-		if (!place || !runnerId) return null;
+		if (!runnerId) return null;
 		const docId = row.docId;
+		const homeDocId = docIds.workspace(row.workspaceId);
 		return this.deps.rooms
-			.read(place.docId, runnerId, (doc) => {
+			.read(homeDocId, runnerId, (doc) => {
 				const meta = getDoc(doc, docId);
 				if (!meta) return null;
-				return { boardDocId: place.docId, docId, title: meta.title || "goal", file: `${place.prefix}docs/${docSlugs(readDocs(doc)).get(docId)}.md`, runnerId };
+				return { homeDocId, docId, title: meta.title || "goal", file: `docs/${docSlugs(readDocs(doc)).get(docId)}.md`, runnerId };
 			})
 			.catch(() => null);
 	}
@@ -129,7 +125,7 @@ export class Goals {
 	async readDoc(row: GoalRow): Promise<string | null> {
 		const place = await this.docPlace(row);
 		if (!place) return null;
-		return this.deps.rooms.read(place.boardDocId, place.runnerId, (doc) => fragmentToMarkdown(pageFragment(doc, place.docId))).catch(() => null);
+		return this.deps.rooms.read(place.homeDocId, place.runnerId, (doc) => fragmentToMarkdown(pageFragment(doc, place.docId))).catch(() => null);
 	}
 
 	// ---- reading ----------------------------------------------------------------------------------
@@ -217,7 +213,7 @@ export class Goals {
 		const changes = await db
 			.select()
 			.from(goalChange)
-			.where(and(eq(goalChange.goalId, row.id), sql`${goalChange.createdAt} > ${new Date(Date.now() - CHANGES_SHOWN_MS)}`))
+			.where(and(eq(goalChange.goalId, row.id), gt(goalChange.createdAt, new Date(Date.now() - CHANGES_SHOWN_MS))))
 			.orderBy(desc(goalChange.createdAt))
 			.limit(50);
 		const questions = row.chatId ? await this.chats.openQuestions(row.chatId) : [];
@@ -249,7 +245,6 @@ export class Goals {
 			pausedAt: row.pausedAt?.toISOString() ?? null,
 			pausedBy: row.pausedBy ? (people.get(row.pausedBy) ?? null) : null,
 			chatId: row.chatId,
-			boardId: row.boardId,
 			docId: row.docId,
 			repos: row.repos.map((r) => ({ repoId: r.repoId, slug: repoRows.find((x) => x.id === r.repoId)?.slug ?? r.repoId, branch: r.branch })),
 			health: row.health,
@@ -411,20 +406,16 @@ export class Goals {
 	// ---- making and changing ----------------------------------------------------------------------
 
 	/**
-	 * Sets a goal: its row, goal.md (a doc of the board, holding the sentence and one section per area with an empty
-	 * Decisions block), its block on the board's canvas (unless `placeBlock` is false: the composer places it on the
-	 * canvas it was opened from), its chat (a block chat whose block is the goal), and the sentence as the chat's first message,
+	 * Sets a goal: its row, goal.md (a doc of the workspace, holding the sentence and one section per area with an empty
+	 * Decisions block), its block on the workspace's Main canvas (unless `placeBlock` is false: the composer places it on
+	 * the canvas it was opened from), its chat (a block chat whose block is the goal), and the sentence as the chat's first message,
 	 * with the context the composer gave. The caller has checked edit rights and that `runnerId` is live.
 	 */
 	async create(ws: WorkspaceRow, runnerId: string, creator: UserRef, body: z.infer<typeof CreateGoalBody>): Promise<Goal> {
 		const { db, rooms, agents } = this.deps;
 		// Told now, rather than as a failed first turn of a goal that already exists.
 		await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
-		const boards = await ensureBoards(db, ws.id);
-		const board = body.boardId ? boards.find((b) => b.id === body.boardId) : boards.find((b) => b.first);
-		if (!board) throw new RequestError(404, "board_not_found");
-		const place = await boardDocPlace(db, ws.id, board);
-		if (!place) throw new RequestError(409, "board_has_no_tab", "This board has no tab to keep goal.md in.");
+		const homeDocId = docIds.workspace(ws.id);
 		const mounted = await db.select({ repoId: workspaceRepo.repoId }).from(workspaceRepo).where(eq(workspaceRepo.workspaceId, ws.id));
 		for (const r of body.repos ?? []) if (!mounted.some((m) => m.repoId === r.repoId)) throw new RequestError(404, "repo_not_found", "That repository is not mounted in this workspace.");
 
@@ -434,7 +425,7 @@ export class Goals {
 		const slug = goalSlug(title, (s) => taken.has(s));
 		const [made] = await db
 			.insert(goal)
-			.values({ workspaceId: ws.id, slug, title, statement, autonomy: body.autonomy, alwaysAsk: body.alwaysAsk, phase: "decisions", state: "running", boardId: board.id, repos: [...new Map((body.repos ?? []).map((r) => [r.repoId, { repoId: r.repoId, branch: r.branch ?? null }])).values()], createdBy: creator.id })
+			.values({ workspaceId: ws.id, slug, title, statement, autonomy: body.autonomy, alwaysAsk: body.alwaysAsk, phase: "decisions", state: "running", repos: [...new Map((body.repos ?? []).map((r) => [r.repoId, { repoId: r.repoId, branch: r.branch ?? null }])).values()], createdBy: creator.id })
 			.returning();
 		// Everything after the row is undone when a step fails, so a failed goal leaves no goal.md, block or chat behind.
 		let step = "goal.md";
@@ -444,15 +435,15 @@ export class Goals {
 		let row: GoalRow | undefined;
 		try {
 			// Made apart from goal.md: a Yjs edit is not undone when its callback throws, so a failed block leaves no goal.md behind.
-			doc = await rooms.edit(place.docId, runnerId, (ydoc) => {
+			doc = await rooms.edit(homeDocId, runnerId, (ydoc) => {
 				const meta = addDoc(ydoc, { title: `${title}: goal`, by: creator.name, byId: creator.id });
 				applyMarkdownToFragment(pageFragment(ydoc, meta.id), goalPage(statement), "api");
-				return { id: meta.id, file: `${place.prefix}docs/${docSlugs(readDocs(ydoc)).get(meta.id)}.md` };
+				return { id: meta.id, file: `docs/${docSlugs(readDocs(ydoc)).get(meta.id)}.md` };
 			});
-			// The board shows the goal as itself (status, stages, Open the goal), not only as its doc.
+			// The Main canvas shows the goal as itself (status, stages, Open the goal), not only as its doc.
 			if (body.placeBlock !== false) {
 				step = "block";
-				blockId = await rooms.edit(place.docId, runnerId, (ydoc) => {
+				blockId = await rooms.edit(homeDocId, runnerId, (ydoc) => {
 					const w = DEFAULT_WIDTH.goal;
 					const spot = placeNew(readBlocks(ydoc), w, heightOf({ type: "goal", x: 0, y: 0, w } as Block), readSettings(ydoc).layout);
 					return addBlock(ydoc, { type: "goal", x: spot.x, y: spot.y, w, goalId: made!.id, title: title.slice(0, 200), by: creator.name.trim().split(/\s+/)[0] || "You", byId: creator.id }, "api").id;
@@ -463,9 +454,9 @@ export class Goals {
 			[row] = await db.update(goal).set({ chatId: chatRow.id, docId: doc.id }).where(eq(goal.id, made!.id)).returning();
 		} catch (err) {
 			console.error(JSON.stringify({ tag: "goal_create_failed", workspaceId: ws.id, goalId: made!.id, step, error: String(err), stack: (err as Error).stack }));
-			await this.undoCreate(made!.id, runnerId, place.docId, doc?.id ?? null, blockId, chatRow?.id ?? null);
+			await this.undoCreate(made!.id, runnerId, homeDocId, doc?.id ?? null, blockId, chatRow?.id ?? null);
 			if (err instanceof RequestError) throw err;
-			throw new RequestError(500, "goal_not_created", `The goal could not be set (${step === "goal.md" ? "goal.md could not be written" : step === "block" ? "its block could not be placed on the board" : "its chat could not be made"}). Nothing was kept; try again.`);
+			throw new RequestError(500, "goal_not_created", `The goal could not be set (${step === "goal.md" ? "goal.md could not be written" : step === "block" ? "its block could not be placed on the canvas" : "its chat could not be made"}). Nothing was kept; try again.`);
 		}
 		this.changed(ws.id, row!.id);
 		await this.waitForFile(runnerId, ws.id, doc.file);
@@ -490,17 +481,17 @@ export class Goals {
 		return this.get(row!.id);
 	}
 
-	/** Takes back what a goal that could not be set had made: its row, goal.md, its block and its chat. Each part on its own, logged when it fails. */
-	private async undoCreate(goalId: string, runnerId: string, boardDocId: string, docId: string | null, blockId: string | null, chatId: string | null): Promise<void> {
+	/** Takes back what a goal that could not be set had made: its row, goal.md, its block on the Main canvas and its chat. Each part on its own, logged when it fails. */
+	private async undoCreate(goalId: string, runnerId: string, homeDocId: string, docId: string | null, blockId: string | null, chatId: string | null): Promise<void> {
 		const { db, rooms } = this.deps;
 		const log = (part: string) => (err: unknown) => console.error(JSON.stringify({ tag: "goal_create_undo_failed", goalId, part, error: String(err) }));
 		if (docId || blockId)
 			await rooms
-				.edit(boardDocId, runnerId, (ydoc) => {
+				.edit(homeDocId, runnerId, (ydoc) => {
 					if (blockId) deleteBlocks(ydoc, [blockId], "api");
 					if (docId) deleteDoc(ydoc, docId, "api");
 				})
-				.catch(log("board"));
+				.catch(log("home"));
 		if (chatId) await db.delete(chat).where(eq(chat.id, chatId)).catch(log("chat"));
 		await db.delete(goal).where(eq(goal.id, goalId)).catch(log("row"));
 	}
@@ -641,7 +632,7 @@ export class Goals {
 		} else if (change.undo.heading) {
 			const place = await this.docPlace(row);
 			if (!place) throw new RequestError(409, "runner_offline", "goal.md cannot be changed while the runner is away.");
-			await rooms.edit(place.boardDocId, place.runnerId, (ydoc) => {
+			await rooms.edit(place.homeDocId, place.runnerId, (ydoc) => {
 				const page = pageFragment(ydoc, place.docId);
 				const { text, removed } = removeSection(fragmentToMarkdown(page), change.undo.heading!);
 				if (removed) applyMarkdownToFragment(page, text, "api");
@@ -661,7 +652,7 @@ export class Goals {
 		const stages = await this.stagesOf(row.id);
 		const repoRows = row.repos.length ? await this.deps.db.select({ id: repo.id, slug: repo.slug }).from(repo).where(inArray(repo.id, row.repos.map((r) => r.repoId))) : [];
 		const doc = await this.docPlace(row);
-		const page = doc ? await this.deps.rooms.read(doc.boardDocId, doc.runnerId, (ydoc) => fragmentToMarkdown(pageFragment(ydoc, doc.docId))).catch(() => null) : null;
+		const page = doc ? await this.deps.rooms.read(doc.homeDocId, doc.runnerId, (ydoc) => fragmentToMarkdown(pageFragment(ydoc, doc.docId))).catch(() => null) : null;
 		if (page !== null) this.#limitsAtStart.set(chatRow.id, countDecisions(page).limitRows.map((r) => ({ ...r, state: "limit" as const })));
 		return {
 			id: row.id,
@@ -739,7 +730,7 @@ export class Goals {
 		const place = await this.docPlace(row);
 		if (!place) return;
 		let restored: string[] = [];
-		await this.deps.rooms.edit(place.boardDocId, place.runnerId, (ydoc) => {
+		await this.deps.rooms.edit(place.homeDocId, place.runnerId, (ydoc) => {
 			const page = pageFragment(ydoc, place.docId);
 			const kept = keepLimits(fragmentToMarkdown(page), before);
 			restored = kept.restored;

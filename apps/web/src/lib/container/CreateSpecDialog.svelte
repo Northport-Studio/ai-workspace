@@ -441,7 +441,7 @@
 	<ContextPickerDialog
 		{session}
 		title="Context for this project"
-		description="Select the blocks the agent should read, from any board. Your pinned blocks are in by default."
+		description="Select the blocks the agent should read, from any canvas or doc. Your pinned blocks are in by default."
 		initial={added}
 		taken={chips.map((chip) => chip.id)}
 		takenLabel="In context"

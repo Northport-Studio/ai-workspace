@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	/** One tab of a board (a "sheet" in code) this person may open. */
+	/** One canvas (a "sheet" in code) this person may open, as a tab. */
 	export interface SheetTab {
 		/** Null for the first sheet, the workspace canvas itself. */
 		id: string | null;
@@ -19,7 +19,7 @@
 
 	interface Props {
 		tabs: SheetTab[];
-		/** The open sheet; undefined when no board is on screen (the files, a project's other views). */
+		/** The open sheet; undefined when no canvas is on screen (the files, a project's other views). */
 		active?: string | null;
 		/** "+" is offered: the person edits the workspace and its runner is there. */
 		canCreate: boolean;
@@ -35,7 +35,7 @@
 		onaccess?: (id: string) => void;
 		/** Blocks on the open tab, shown on it. */
 		count?: number;
-		/** "Find on all boards", at the right end. */
+		/** "Find on all canvases", at the right end. */
 		onfind?: () => void;
 		/** The open tab holds stats: its menu offers "Run all stats again". */
 		onrunstats?: () => void;
@@ -97,11 +97,11 @@
 	}
 </script>
 
-<!-- The tabs of the open board, first in the row at the top of the board; the open one has an olive line under it. -->
+<!-- The canvases as tabs, first in the row at the top of a canvas; the open one has an olive line under it. -->
 <!-- On a canvas they are a strip along the bottom instead (`dock`), as sheets of a spreadsheet: the open one raised, its line on top. -->
-<!-- The tab list holds only the tabs: "New tab" and "Find" sit beside it. Each tab's menu button is for the pointer; the keyboard opens the same menu with the menu key or Shift+F10. -->
+<!-- The tab list holds only the tabs: "New canvas" and "Find" sit beside it. Each tab's menu button is for the pointer; the keyboard opens the same menu with the menu key or Shift+F10. -->
 <div class={["flex h-full flex-none items-stretch gap-0.5", dock && "px-2"]} data-sheet-tabs data-sheet-tabs-dock={dock ? "" : undefined}>
-	<div class="flex flex-none items-stretch gap-0.5" role="tablist" aria-label="Tabs of this board">
+	<div class="flex flex-none items-stretch gap-0.5" role="tablist" aria-label="Canvases">
 		{#each tabs as tab (tab.id ?? "first")}
 			{@const selected = tab.id === active}
 			<div
@@ -158,14 +158,14 @@
 		{/each}
 	</div>
 	{#if canCreate}
-		<button type="button" class="my-2 grid w-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" aria-label="New tab" onclick={() => oncreate()} data-sheet-add>
+		<button type="button" class="my-2 grid w-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" aria-label="New canvas" onclick={() => oncreate()} data-sheet-add>
 			<Icon name="plus" size={16} />
 		</button>
 	{/if}
 	{#if onfind}
 		<span class="min-w-2 flex-1"></span>
 		<button type="button" class="my-1.5 flex flex-none items-center gap-2 rounded-control px-3 text-body text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" data-sheet-find onclick={() => onfind()}>
-			<Icon name="search" size={16} />Find on all boards
+			<Icon name="search" size={16} />Find on all canvases
 		</button>
 	{/if}
 </div>
