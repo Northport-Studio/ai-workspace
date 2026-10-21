@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
-import { CreateGoalBody, Goal, GoalApps, GoalList, GoalStageFeedbackBody, UpdateGoalBody } from "@yard/shared/contract";
+import { CreateGoalBody, Goal, GoalApps, GoalList, GoalStageFeedbackBody, Ok, UpdateGoalBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -32,6 +32,7 @@ const update = createRoute({ method: "patch", path: "/goals/{id}", tags, summary
 const pause = createRoute({ method: "post", path: "/goals/{id}/pause", tags, summary: "Pause a goal: its stage stops after the step it is on, its apps keep running", request: { params: IdParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
 const resume = createRoute({ method: "post", path: "/goals/{id}/resume", tags, summary: "Resume a paused goal where it stopped", request: { params: IdParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
 const close = createRoute({ method: "post", path: "/goals/{id}/close", tags, summary: "Close a goal: it is paused and leaves the sidebar; its projects and goal.md stay", request: { params: IdParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
+const remove = createRoute({ method: "delete", path: "/goals/{id}", tags, summary: "Delete a goal: it is paused, and its canvas block, goal.md, its chat and the goal go; its projects stay", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const undo = createRoute({ method: "post", path: "/goals/{id}/changes/{change}/undo", tags, summary: "Take back a change the goal's agent made from a chat message: a plan change, or a section it added to goal.md", request: { params: ChangeParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
 const merge = createRoute({ method: "post", path: "/goals/{id}/stages/{stage}/merge", tags, summary: "Merge a stage whose project is done: it is queued in the workspace's merge queue, which pushes, opens its pull requests and merges them; the goal checkpoints it once merged", request: { params: StageParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
 const retry = createRoute({ method: "post", path: "/goals/{id}/retry", tags, summary: "Try again: a goal stopped after iterations that changed nothing (or a failed turn) carries on, its stalls counted afresh", request: { params: IdParam }, responses: { 200: jsonRes(Goal), ...errorResponses } });
@@ -95,6 +96,13 @@ export function registerGoalRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(close, async (c) => {
 		const { goal, scope } = await requireGoal(c, c.req.valid("param").id, "edit");
 		return c.json(await chats.goals.close(goal, scope.auth.user), 200);
+	});
+
+	v1.openapi(remove, async (c) => {
+		const { goal, scope } = await requireGoal(c, c.req.valid("param").id, "edit");
+		requireLive(scope, (id) => links.isOnline(id));
+		await chats.goals.delete(goal, scope.auth.user);
+		return c.json({ ok: true as const }, 200);
 	});
 
 	v1.openapi(undo, async (c) => {

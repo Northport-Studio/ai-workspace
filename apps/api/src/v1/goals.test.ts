@@ -2,7 +2,8 @@
  * Goals, against a stand-in runner: setting one makes goal.md in the workspace's docs (the sentence and a section per area with an
  * empty Decisions block), the goal's chat (a block chat whose block is the goal) and sends the sentence as its first
  * turn. The goal reads goal.md's Decisions blocks, sums agent time and cost, records plan changes and agent-added
- * sections that can be undone, pauses and resumes, and is hidden from other organizations.
+ * sections that can be undone, pauses and resumes, is deleted with its block, goal.md and chat, and is hidden from other
+ * organizations.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { docFilePrefix, docIds, pageFragment, readBlocks, readDocs } from "@yard/shared/canvas";
@@ -332,6 +333,22 @@ describe("a goal", () => {
 		}
 		expect((await alex.get(`/v1/goals/gol_nope`)).status).toBe(404);
 		expect(await t.deps.db.select().from(goalStage).where(eq(goalStage.goalId, made.id))).toHaveLength(2);
+	});
+
+	test("Delete takes edit rights and takes away the goal's block, goal.md, chat and stages", async () => {
+		expect((await viewer.delete(`/v1/goals/${made.id}`)).status).toBe(403);
+		expect((await outsider.delete(`/v1/goals/${made.id}`)).status).toBe(404);
+		const home = docOf(docIds.workspace(wsId));
+		expect(readBlocks(home).some((b) => b.type === "goal" && b.goalId === made.id)).toBe(true);
+		const res = await alex.delete(`/v1/goals/${made.id}`);
+		expect(res.status).toBe(200);
+		expect(readBlocks(home).some((b) => b.type === "goal" && b.goalId === made.id)).toBe(false);
+		expect(readDocs(home).some((d) => d.id === made.docId)).toBe(false);
+		expect(await t.deps.db.select().from(chat).where(eq(chat.id, made.chatId!))).toHaveLength(0);
+		expect(await t.deps.db.select().from(goalStage).where(eq(goalStage.goalId, made.id))).toHaveLength(0);
+		expect((await json<{ goals: Goal[] }>(await alex.get(`/v1/workspaces/${wsId}/goals`))).goals.map((g) => g.id)).not.toContain(made.id);
+		expect((await alex.get(`/v1/goals/${made.id}`)).status).toBe(404);
+		expect(published.some((p) => p.name === "goals.changed" && (p.payload as { goalId?: string }).goalId === made.id)).toBe(true);
 	});
 });
 

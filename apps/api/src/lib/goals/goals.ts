@@ -550,6 +550,30 @@ export class Goals {
 	}
 
 	/**
+	 * Deletes a goal: it is paused, its turn stopped, and its block on the Main canvas, goal.md, its chat and its row go.
+	 * The projects of its stages stay, as ordinary projects; its files under `goals/<slug>/` stay in the workspace home.
+	 */
+	async delete(row: GoalRow, actor: UserRef): Promise<void> {
+		const { db, rooms } = this.deps;
+		const runnerId = await this.runnerOf(row.workspaceId);
+		if (!runnerId) throw new RequestError(409, "runner_offline", "The workspace's runner is away, so goal.md cannot be deleted. Try again once it is back.");
+		if (row.state !== "paused") await this.pause(row, actor);
+		if (row.chatId) this.chats.cancel(row.chatId);
+		await rooms.edit(docIds.workspace(row.workspaceId), runnerId, (ydoc) => {
+			const blocks = readBlocks(ydoc)
+				.filter((b) => b.type === "goal" && b.goalId === row.id)
+				.map((b) => b.id);
+			if (blocks.length) deleteBlocks(ydoc, blocks, "api");
+			if (row.docId && getDoc(ydoc, row.docId)) deleteDoc(ydoc, row.docId, "api");
+		});
+		// The pause's wait on a running stage ends by itself once the row is gone.
+		await db.update(container).set({ goalId: null, goalStageId: null }).where(eq(container.goalId, row.id));
+		await db.delete(chat).where(and(eq(chat.workspaceId, row.workspaceId), eq(chat.blockId, row.id)));
+		await db.delete(goal).where(eq(goal.id, row.id));
+		this.changed(row.workspaceId, row.id);
+	}
+
+	/**
 	 * Pauses a goal: its chat takes no new turn (what is written waits in its queue), and the stage being built stops
 	 * after the step it is on (`Stages.pause`). Its apps keep running.
 	 */
