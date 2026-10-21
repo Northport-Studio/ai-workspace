@@ -46,6 +46,7 @@ import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import { contextRef, workRef } from "#lib/workspace/context-ref.ts";
 import { startGoalOnCanvas } from "#lib/canvas/goal-placement.svelte.ts";
+import type { PinnedRef } from "#lib/state/pinned-refs.ts";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
 export type WorkspacePatch = components["schemas"]["UpdateWorkspaceBody"];
@@ -192,7 +193,7 @@ export class WorkspaceSession {
 	 * The pinned blocks of the open board's tabs (fed from `pinnedIndex`): always part of the agent's context and of
 	 * new projects made on that board (the API adds them), so the chat's context line and "Write spec" name them.
 	 */
-	pinned = $state.raw<{ id: string; label: string; repoId?: string }[]>([]);
+	pinned = $state.raw<PinnedRef[]>([]);
 	/** Blocks on the workspace canvas, as the runner last counted them. */
 	blockCount = $state(0);
 	/** The person's sidebar pins in this workspace (not the canvas blocks' agent-context `pinned` flag). */

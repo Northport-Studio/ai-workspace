@@ -230,7 +230,7 @@
 		const refs = current.pinnedIndex.refsFor(current.sheetId);
 		untrack(() => {
 			const now = current.pinned;
-			if (now.length !== refs.length || now.some((entry, i) => entry.id !== refs[i]!.id || entry.label !== refs[i]!.label || entry.repoId !== refs[i]!.repoId)) current.pinned = refs;
+			if (now.length !== refs.length || now.some((entry, i) => entry.id !== refs[i]!.id || entry.label !== refs[i]!.label || entry.repoId !== refs[i]!.repoId || entry.ids.join() !== refs[i]!.ids.join())) current.pinned = refs;
 		});
 	});
 	let frameEl = $state<HTMLElement>();

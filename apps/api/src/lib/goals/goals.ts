@@ -1,8 +1,8 @@
-import { RequestError } from "@yard/shared";
-import { addBlock, addDoc, DEFAULT_WIDTH, docIds, docSlugs, getDoc, heightOf, pageFragment, placeNew, readBlocks, readDocs, readSettings, type Block } from "@yard/shared/canvas";
+import { newId, RequestError } from "@yard/shared";
+import { addBlock, addDoc, DEFAULT_WIDTH, deleteBlocks, deleteDoc, docIds, docSlugs, getDoc, heightOf, pageFragment, placeNew, readBlocks, readDocs, readSettings, type Block } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, keepLimits, type LimitRow } from "@yard/shared/doc";
 import type { CreateGoalBody, Goal, GoalChange, GoalIteration, GoalPlan, GoalStage, GoalWaiting, GoalWaitingFor, UpdateGoalBody } from "@yard/shared/contract";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { agentUsage, chat, chatMessage, container, containerCheck, containerRepo, goal, goalChange, goalIteration, goalStage, mergeQueueItem, repo, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
@@ -213,7 +213,7 @@ export class Goals {
 		const changes = await db
 			.select()
 			.from(goalChange)
-			.where(and(eq(goalChange.goalId, row.id), sql`${goalChange.createdAt} > ${new Date(Date.now() - CHANGES_SHOWN_MS)}`))
+			.where(and(eq(goalChange.goalId, row.id), gt(goalChange.createdAt, new Date(Date.now() - CHANGES_SHOWN_MS))))
 			.orderBy(desc(goalChange.createdAt))
 			.limit(50);
 		const questions = row.chatId ? await this.chats.openQuestions(row.chatId) : [];
@@ -410,6 +410,11 @@ export class Goals {
 	 * Decisions block), its block on the workspace's Main canvas (unless `placeBlock` is false: the composer places it on
 	 * the canvas it was opened from), its chat (a block chat whose block is the goal), and the sentence as the chat's first message,
 	 * with the context the composer gave. The caller has checked edit rights and that `runnerId` is live.
+	 *
+	 * A failure partway leaves no half-made goal. When goal.md, the block or the chat cannot be made, what was made is
+	 * taken out again (`undoCreate`) and the error says which step failed, so the person can try again. The goal stands
+	 * without its first iteration (the driver opens one). Once the first message is sent the agent works on the goal, so
+	 * it is kept: a failed send marks it `error`, and a failed read-back answers what can still be read (`readBack`).
 	 */
 	async create(ws: WorkspaceRow, runnerId: string, creator: UserRef, body: z.infer<typeof CreateGoalBody>): Promise<Goal> {
 		const { db, rooms, agents } = this.deps;
@@ -427,24 +432,45 @@ export class Goals {
 			.insert(goal)
 			.values({ workspaceId: ws.id, slug, title, statement, autonomy: body.autonomy, alwaysAsk: body.alwaysAsk, phase: "decisions", state: "running", repos: [...new Map((body.repos ?? []).map((r) => [r.repoId, { repoId: r.repoId, branch: r.branch ?? null }])).values()], createdBy: creator.id })
 			.returning();
-		const doc = await rooms.edit(homeDocId, runnerId, (ydoc) => {
-			const meta = addDoc(ydoc, { title: `${title}: goal`, by: creator.name, byId: creator.id });
-			applyMarkdownToFragment(pageFragment(ydoc, meta.id), goalPage(statement), "api");
+		// Everything after the row is undone when a step fails, so a failed goal leaves no goal.md, block or chat behind.
+		// The ids are picked here, so the undo finds goal.md and the block even when an edit landed and then threw.
+		const docId = newId("doc");
+		const blockId = body.placeBlock !== false ? newId("blk") : null;
+		let step = "goal.md";
+		let doc: { id: string; file: string } | null = null;
+		let chatRow: ChatRow | null = null;
+		let row: GoalRow | undefined;
+		try {
+			// Made apart from goal.md: a Yjs edit is not undone when its callback throws, so a failed block leaves no goal.md behind.
+			doc = await rooms.edit(homeDocId, runnerId, (ydoc) => {
+				const meta = addDoc(ydoc, { id: docId, title: `${title}: goal`, by: creator.name, byId: creator.id });
+				applyMarkdownToFragment(pageFragment(ydoc, meta.id), goalPage(statement), "api");
+				return { id: meta.id, file: `docs/${docSlugs(readDocs(ydoc)).get(meta.id)}.md` };
+			});
 			// The Main canvas shows the goal as itself (status, stages, Open the goal), not only as its doc.
-			if (body.placeBlock !== false) {
-				const w = DEFAULT_WIDTH.goal;
-				const spot = placeNew(readBlocks(ydoc), w, heightOf({ type: "goal", x: 0, y: 0, w } as Block), readSettings(ydoc).layout);
-				addBlock(ydoc, { type: "goal", x: spot.x, y: spot.y, w, goalId: made!.id, title: title.slice(0, 200), by: creator.name.trim().split(/\s+/)[0] || "You", byId: creator.id }, "api");
+			if (blockId) {
+				step = "block";
+				await rooms.edit(homeDocId, runnerId, (ydoc) => {
+					const w = DEFAULT_WIDTH.goal;
+					const spot = placeNew(readBlocks(ydoc), w, heightOf({ type: "goal", x: 0, y: 0, w } as Block), readSettings(ydoc).layout);
+					addBlock(ydoc, { id: blockId, type: "goal", x: spot.x, y: spot.y, w, goalId: made!.id, title: title.slice(0, 200), by: creator.name.trim().split(/\s+/)[0] || "You", byId: creator.id }, "api");
+				});
 			}
-			return { id: meta.id, file: `docs/${docSlugs(readDocs(ydoc)).get(meta.id)}.md` };
-		});
-		const chatRow = await this.chats.ensureBlock(ws.id, null, made!.id, creator.id, title);
-		const [row] = await db.update(goal).set({ chatId: chatRow.id, docId: doc.id }).where(eq(goal.id, made!.id)).returning();
+			step = "chat";
+			chatRow = await this.chats.ensureBlock(ws.id, null, made!.id, creator.id, title);
+			[row] = await db.update(goal).set({ chatId: chatRow.id, docId: doc.id }).where(eq(goal.id, made!.id)).returning();
+		} catch (err) {
+			console.error(JSON.stringify({ tag: "goal_create_failed", workspaceId: ws.id, goalId: made!.id, step, error: String(err), stack: (err as Error).stack }));
+			await this.undoCreate(ws.id, made!.id, runnerId, homeDocId, docId, blockId);
+			if (err instanceof RequestError) throw err;
+			throw new RequestError(500, "goal_not_created", `The goal could not be set (${step === "goal.md" ? "goal.md could not be written" : step === "block" ? "its block could not be placed on the canvas" : "its chat could not be made"}). Nothing was kept; try again.`);
+		}
 		this.changed(ws.id, row!.id);
 		await this.waitForFile(runnerId, ws.id, doc.file);
-		await this.openIterationFor(row!, "first", "The goal was set");
+		// The goal stands without it: the driver opens an iteration on its next look.
+		await this.openIterationFor(row!, "first", "The goal was set").catch((err) => console.error(JSON.stringify({ tag: "goal_iteration_failed", goalId: row!.id, error: String(err) })));
 		try {
-			await this.chats.send(chatRow, creator, {
+			await this.chats.send(chatRow!, creator, {
 				text: statement,
 				contextBlocks: body.blocks ?? [],
 				excludedPins: body.excludedPins ?? [],
@@ -459,7 +485,43 @@ export class Goals {
 			await db.update(goal).set({ state: "error" }).where(eq(goal.id, row!.id));
 			console.error(JSON.stringify({ tag: "goal_first_message_failed", goalId: row!.id, error: String(err) }));
 		}
-		return this.get(row!.id);
+		return this.readBack(row!);
+	}
+
+	/**
+	 * The goal just set, once its first message went out: the agent works on it, so it is kept whatever happens here.
+	 * When the full read fails, the goal as the list shows it; when that fails too, an error that says the goal is there.
+	 */
+	private async readBack(row: GoalRow): Promise<Goal> {
+		try {
+			return await this.get(row.id);
+		} catch (err) {
+			console.error(JSON.stringify({ tag: "goal_read_back_failed", goalId: row.id, error: String(err) }));
+		}
+		try {
+			return await this.describe(await this.row(row.id).catch(() => row), false);
+		} catch (err) {
+			console.error(JSON.stringify({ tag: "goal_read_back_failed", goalId: row.id, error: String(err) }));
+			throw new RequestError(500, "goal_not_read", "The goal was set and is listed under Goals, but it could not be opened here. Open it from Goals.", { goalId: row.id });
+		}
+	}
+
+	/**
+	 * Takes back what a goal that could not be set had made: its row, goal.md, its block on the Main canvas and its chat
+	 * (found by the goal, so a chat `ensureBlock` made before it threw goes too). Each part on its own, logged when it fails.
+	 */
+	private async undoCreate(workspaceId: string, goalId: string, runnerId: string, homeDocId: string, docId: string, blockId: string | null): Promise<void> {
+		const { db, rooms } = this.deps;
+		const log = (part: string) => (err: unknown) => console.error(JSON.stringify({ tag: "goal_create_undo_failed", goalId, part, error: String(err) }));
+		await rooms
+			.edit(homeDocId, runnerId, (ydoc) => {
+				if (blockId) deleteBlocks(ydoc, [blockId], "api");
+				deleteDoc(ydoc, docId, "api");
+			})
+			.catch(log("home"));
+		await db.delete(chat).where(and(eq(chat.workspaceId, workspaceId), eq(chat.blockId, goalId))).catch(log("chat"));
+		await db.delete(goal).where(eq(goal.id, goalId)).catch(log("row"));
+		this.changed(workspaceId, goalId);
 	}
 
 	async update(row: GoalRow, body: z.infer<typeof UpdateGoalBody>): Promise<Goal> {

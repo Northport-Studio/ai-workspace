@@ -5,12 +5,13 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan in docs
 order: 23
-updated: 2026-10-19
+updated: 2026-10-20
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/PrototypePage.svelte
   - apps/web/src/lib/library/work-place.ts
   - packages/shared/ui/canvas/PrototypeHeader.svelte
+  - packages/shared/ui/canvas/PrototypeProgress.svelte
   - apps/web/src/lib/canvas/prototype-blocks.svelte.ts
   - apps/web/src/lib/canvas/BoardPrototypes.svelte
   - apps/web/src/lib/canvas/PrototypeReviewHost.svelte
@@ -83,7 +84,10 @@ it shows **Needs you** and the question, and its primary button is
 **Answer**. Press it and the chat opens in the chat panel with the question
 as a form. Send your answer and the block is back to **Working**. The
 opened review shows the same question with **Answer**, and its row under
-**Prototypes** in the sidebar says **Needs input**.
+**Prototypes** in the sidebar says **Needs input**. The prototype's page says
+**Needs you** next to its name and lists the questions over the screens (in
+their place before the first round), with **Answer**, which brings up its
+chat beside the page (full screen on a phone).
 
 ### When there is nothing to go on
 
@@ -172,7 +176,9 @@ message, each with the screen and the page it is about. The agent makes the
 next round in `round-<n+1>/`:
 
 - A screen with a comment is reworked.
-- A screen without a comment is copied unchanged.
+- A screen without a comment is copied unchanged, except where a comment on
+  another screen changes something it shows too (the brand name, the
+  navigation, a shared header): that change is made on it as well.
 - A new screen is added when a comment asks for one.
 - A screen marked **Not kept** is dropped from the next round.
 
@@ -217,7 +223,11 @@ A prototype's page says where it stands next to its name, so you do not
 have to work it out from the round number:
 
 - **Making round N**: the agent is making the first round, or the next one
-  after **Refine**.
+  after **Refine**. A panel over the screens says what it is doing now.
+- **Needs you**: the agent asked a question and makes nothing until it is
+  answered. The panel lists the questions, with **Answer**.
+- **Stopped**: the agent's turn ended with an error before the round was in.
+  The panel has **Open its log**, to see why.
 - **In review**: the round is in. Beside it, how many comments wait for
   **Refine**.
 - **Spec written**: a spec block is joined to it, but no project was made

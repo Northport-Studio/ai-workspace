@@ -809,7 +809,7 @@ export class Insights {
 		const due = await this.deps.db
 			.select()
 			.from(insightBoard)
-			.where(and(isNotNull(insightBoard.refreshMinutes), or(sql`${insightBoard.lastRefreshedAt} is null`, lt(insightBoard.lastRefreshedAt, sql`${now}::timestamptz - make_interval(mins => ${insightBoard.refreshMinutes})`))))
+			.where(and(isNotNull(insightBoard.refreshMinutes), or(sql`${insightBoard.lastRefreshedAt} is null`, lt(insightBoard.lastRefreshedAt, sql`${now.toISOString()}::timestamptz - make_interval(mins => ${insightBoard.refreshMinutes})`))))
 			.limit(20);
 		let done = 0;
 		for (const board of due) {
@@ -821,7 +821,7 @@ export class Insights {
 			.select({ card: insightCard, board: insightBoard })
 			.from(insightCard)
 			.innerJoin(insightBoard, eq(insightBoard.id, insightCard.boardId))
-			.where(and(eq(insightCard.status, "approved"), isNotNull(insightCard.refreshMinutes), or(sql`${insightCard.lastRunAt} is null`, lt(insightCard.lastRunAt, sql`${now}::timestamptz - make_interval(mins => ${insightCard.refreshMinutes})`))))
+			.where(and(eq(insightCard.status, "approved"), isNotNull(insightCard.refreshMinutes), or(sql`${insightCard.lastRunAt} is null`, lt(insightCard.lastRunAt, sql`${now.toISOString()}::timestamptz - make_interval(mins => ${insightCard.refreshMinutes})`))))
 			.limit(50);
 		for (const { card, board } of stats) {
 			if (!(await reachable(board.workspaceId))) continue;

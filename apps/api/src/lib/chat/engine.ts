@@ -2116,6 +2116,8 @@ export class ChatEngine {
 			const caps = limit ? (links.capabilities(limit.id) ?? limit.capabilities) : null;
 			const gpuOnRunner = (caps?.gpu.length ?? 0) > 0;
 			const access = await workspaceAccess(db, sender.id, ws.id);
+			// Without Sysbox here, the runners the workspace could move to that have it (online, as the Runner tab lists them).
+			const dockerElsewhere = caps?.driver === "docker" && !caps.sandboxedDocker && !ws.useDocker ? await this.dockerRunnersFor(ws, sender.id) : [];
 			// The box's size, as the runner makes it: a limit that is not set is the machine's.
 			const size = effectiveLimits(limitsOf(ws), ctr ? containerLimitsOf(ctr) : null);
 			const environment: PromptEnvironment = {
@@ -2131,6 +2133,7 @@ export class ChatEngine {
 				agentFeedback: await this.agentFeedbackOf(ws.orgId),
 				docker: ws.useDocker && !!caps?.sandboxedDocker,
 				dockerOnRunner: !!caps?.sandboxedDocker,
+				dockerElsewhere,
 				hosting: !!limit?.hostingEnabled,
 			};
 
@@ -2882,6 +2885,16 @@ export class ChatEngine {
 		const rows = await db.select().from(chat).where(and(this.scopeWhere(p.workspaceId, containerId), isNull(chat.closedAt), gt(chat.nextSeq, 1))).orderBy(desc(chat.createdAt)).limit(5);
 		const text = state === "paused" ? "The workspace was paused because the runner was overloaded. It will restart automatically." : "Workspace restarted.";
 		for (const row of rows) await this.post(row, { role: "system", text, meta: { load: { state } } });
+	}
+
+	/** The online runners other than the workspace's own it could move to whose Docker has Sysbox, by name, as the Runner tab lists them. */
+	private async dockerRunnersFor(ws: { orgId: string; runnerId: string | null }, userId: string): Promise<string[]> {
+		const { db, links } = this.deps;
+		const rows = await db
+			.select({ id: runner.id, name: runner.name, scope: runner.scope, tier: runner.tier })
+			.from(runner)
+			.where(and(or(eq(runner.orgId, ws.orgId), eq(runner.scope, "official"), and(eq(runner.scope, "personal"), eq(runner.ownerId, userId))), eq(runner.acceptsWorkspaces, true), eq(runner.hostingEdge, false), ws.runnerId ? ne(runner.id, ws.runnerId) : undefined));
+		return rows.filter((row) => links.capabilities(row.id)?.sandboxedDocker).map((row) => row.name);
 	}
 
 	/** Whether the organization lets its agents send environment feedback themselves (`yard feedback`). */

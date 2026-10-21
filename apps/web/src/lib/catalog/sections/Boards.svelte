@@ -11,8 +11,6 @@
 		StartWorkButton,
 		WorkDockHead,
 		LinkedWorkBand,
-		RepoSelect,
-		type RepoChoice,
 		type ComposerAttachment,
 		type ComposerChip,
 		type ComposerPrefs,
@@ -24,13 +22,6 @@
 
 	let note = $state("nothing yet");
 	const noop = () => {};
-
-	// ── Doc header ──
-	let repoChoices = $state<RepoChoice[]>([
-		{ id: "ai-workspace", name: "Northport-Studio/ai-workspace", branch: "main", on: true, reason: "mentioned 3 times" },
-		{ id: "design-system", name: "Northport-Studio/design-system", branch: "main", on: true, reason: "dragged on from Files" },
-		{ id: "billing", name: "Northport-Studio/billing", branch: "release/2", on: false },
-	]);
 
 	const SHOT = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="gray" fill-opacity="0.12"/><rect x="8" y="8" width="36" height="84" fill="gray" fill-opacity="0.3"/><rect x="52" y="8" width="100" height="14" fill="gray" fill-opacity="0.3"/>${[0, 1, 2].map((i) => `<rect x="${52 + i * 34}" y="30" width="30" height="24" fill="gray" fill-opacity="0.22"/>`).join("")}</svg>`)}`;
 

@@ -354,6 +354,11 @@ and workspace logos and read-only repositories were done in that round.
   enough, and the agent asks when it is not.
 - **Full Markdown in notes** — tables and the other Markdown forms the note
   editor does not take yet.
+- **Schema blocks, next steps** — a `→ users` tag does not jump to the
+  `users` table yet, and nothing draws the tables as a diagram. Outside Yard
+  (a spec in a pull request on GitHub) the block reads as its fence's lines.
+  A schema is not read from the repository's own schema file (Drizzle,
+  Prisma, SQL); agents copy it by hand.
 - **The PATH line on every install** — the Unix installer already prints
   the `export PATH=…` line when the folder is not on `PATH`; check the
   Windows installer and `yard update` do the same.

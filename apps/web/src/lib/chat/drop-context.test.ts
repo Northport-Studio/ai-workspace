@@ -56,4 +56,21 @@ describe("dropIntoChat", () => {
 		expect(c.dropped).toEqual([]);
 		expect(c.context).toEqual([]);
 	});
+
+	test("a workspace file goes with the next message as an attachment, once", async () => {
+		const { dropIntoChat } = await import("./drop-context.ts");
+		const c = await chat();
+		const refused = dropIntoChat(c, [ref("file", "uploads/brief.pdf", { label: "brief.pdf", path: "uploads/brief.pdf" }), ref("file", "uploads/brief.pdf", { label: "brief.pdf", path: "uploads/brief.pdf" })]);
+		expect(refused).toEqual([]);
+		expect(c.attachments.map((a) => `${a.name}:${a.path}`)).toEqual(["brief.pdf:~/workspace/uploads/brief.pdf"]);
+	});
+
+	test("a repository's file is read in the workspace's clone; one of a repository that is not mounted is refused", async () => {
+		const { dropIntoChat } = await import("./drop-context.ts");
+		const c = await chat();
+		const slug = (repoId: string) => (repoId === "r1" ? "atlas" : undefined);
+		const refused = dropIntoChat(c, [ref("file", "r1:src/a.ts", { label: "a.ts", repoId: "r1", path: "src/a.ts" }), ref("file", "r2:src/b.ts", { label: "b.ts", repoId: "r2", path: "src/b.ts" })], null, {}, slug);
+		expect(refused.map((r) => r.id)).toEqual(["r2:src/b.ts"]);
+		expect(c.attachments.map((a) => a.path)).toEqual(["~/workspace/repos/atlas/src/a.ts"]);
+	});
 });

@@ -71,7 +71,7 @@
 [data-skin="xmin"]:not(#_) [data-doc-bar] nav span { color: #000; font-size: 13px; }
 [data-skin="xmin"]:not(#_) [data-doc-crumb] { font-weight: 700; font-size: 13px; }
 [data-skin="xmin"]:not(#_) [data-doc-saved] { border: 0; background: none; color: #000; font-size: 13px; padding: 0; }
-[data-skin="xmin"]:not(#_) [data-doc-bar] [data-repo-select] { display: none; }
+[data-skin="xmin"]:not(#_) [data-doc-bar] [data-doc-add-repo] { display: none; }
 [data-skin="xmin"]:not(#_) [data-doc-body] { padding-top: 8px; max-width: 720px; }
 [data-skin="xmin"]:not(#_) [data-doc-title] { font-size: 2em; font-weight: 700; border: 0; background: none; padding: 0; }
 [data-skin="xmin"]:not(#_) [data-doc-meta] { font-size: 13px; color: #000; }

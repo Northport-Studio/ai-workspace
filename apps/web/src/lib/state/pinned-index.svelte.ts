@@ -1,9 +1,10 @@
-import { addBlock, type Block, blockTitle, DEFAULT_WIDTH, emptySpot, isContextual, noteFragmentName, readBlocks, updateBlock } from "@yard/shared/canvas";
+import { addBlock, archivedIds, type Block, blockTitle, DEFAULT_WIDTH, emptySpot, isContextual, isOnCanvas, noteFragmentName, readBlocks, updateBlock } from "@yard/shared/canvas";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState, type HubSocket } from "@yard/shared/realtime";
 import * as Y from "yjs";
 import type { SheetDto, SheetsState } from "./sheets.svelte.ts";
 import { tabName } from "./sheets.svelte.ts";
+import { type PinnedRef, pinnedRefs } from "./pinned-refs.ts";
 
 /** A pinned block with where it is. */
 export interface PinnedEntry {
@@ -129,7 +130,11 @@ export class PinnedIndex {
 		const source = this.#sources.get(sheet.docId);
 		if (!source || source.state !== "synced") return null;
 		const doc = source.doc;
-		return { blocks: readBlocks(doc), titleOf: (block) => (block.type === "note" ? titleFromMarkdown(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(block.id))), "") || blockTitle(block) : block.type === "mirror" ? "Shown from another tab" : blockTitle(block)) };
+		// What the canvas draws of it: a pin inside an archived group, or on a project frame older documents still hold, is
+		// not on any canvas, so it is neither counted nor listed (it could not be unpinned from anywhere).
+		const all = readBlocks(doc).filter(isOnCanvas);
+		const archived = archivedIds(all);
+		return { blocks: all.filter((block) => !archived.has(block.id)), titleOf: (block) => (block.type === "note" ? titleFromMarkdown(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(block.id))), "") || blockTitle(block) : block.type === "mirror" ? "Shown from another tab" : blockTitle(block)) };
 	}
 
 	/**
@@ -210,9 +215,12 @@ export class PinnedIndex {
 		return this.entries.filter((entry) => entry.sheet.kind !== "canvas" || entry.sheet.id === sheetId);
 	}
 
-	/** What the chat's context line and "Write spec" name: one per pinned block it reads (`entriesFor`), with the repository it brings. */
-	refsFor(sheetId: string | null): { id: string; label: string; repoId?: string }[] {
-		return this.entriesFor(sheetId).map(({ block, title }) => ({ id: block.id, label: title, ...((block.type === "repo" || block.type === "code") && block.repoId ? { repoId: block.repoId } : {}) }));
+	/**
+	 * What the chat's context line and "Write spec" name: one per pin it reads (`entriesFor`), with the repository it
+	 * brings. Two pins of one repository at one branch are one (`collapsePinned`).
+	 */
+	refsFor(sheetId: string | null): PinnedRef[] {
+		return pinnedRefs(this.entriesFor(sheetId));
 	}
 
 	/** Unpins a block in its own document. False when it is not there any more, or the person may not change that tab. */

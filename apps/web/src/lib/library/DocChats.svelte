@@ -13,10 +13,11 @@
 	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
 	import NextStepCards from "#lib/chat/NextStepCards.svelte";
 	import type { WorkRef } from "@yard/shared/ui";
-	import { dropIntoChat } from "#lib/chat/drop-context.ts";
+	import { dropIntoChat, refusedText } from "#lib/chat/drop-context.ts";
 	import { attachables } from "#lib/chat/attachables.ts";
 	import { DROPPED_ICONS, roomOf } from "#lib/chat/chat-room.ts";
 	import PlaceComposer from "#lib/chat/PlaceComposer.svelte";
+	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { findOrgState } from "#lib/state/orgs.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
@@ -209,7 +210,8 @@
 		if (library.readOnly || waiting || refs.length === 0) return;
 		const chat = await ensureChat();
 		if (!chat) return;
-		dropIntoChat(chat, refs.map((ref) => ((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)), room);
+		const refused = dropIntoChat(chat, refs.map((ref) => ((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)), room, {}, (repoId) => sourcesOf(session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
+		if (refused.length) session.toast(refusedText(refused));
 	}
 
 	/** The chips of the next message besides the room's own; what came from elsewhere is drawn as a link. */

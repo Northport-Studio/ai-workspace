@@ -53,9 +53,9 @@
 	{/if}
 </SettingsSection>
 
-<!-- Shown only where the runner can do it (Sysbox), or while it is on: elsewhere there is nothing to switch. -->
-{#if current?.sandboxedDocker || workspace.useDocker}
-	<SettingsSection title="Docker" description="Each workspace gets a Docker daemon of its own, in a sandboxed container (Sysbox) beside its containers: not the machine's Docker, and never a privileged container.">
+<!-- The switch only where the runner can do it (Sysbox), or while it is on; elsewhere the section says what is missing. -->
+<SettingsSection title="Docker" description="Each workspace gets a Docker daemon of its own, in a sandboxed container (Sysbox) beside its containers: not the machine's Docker, and never a privileged container.">
+	{#if current?.sandboxedDocker || workspace.useDocker}
 		<span class="contents" data-docker-toggle>
 			<ToggleRow
 				title="Docker inside containers"
@@ -65,8 +65,14 @@
 				onchange={(checked) => (form.useDocker = checked)}
 			/>
 		</span>
-	</SettingsSection>
-{/if}
+	{/if}
+	{#if runner.dockerMissing}
+		<p class="m-0 rounded-panel border border-line bg-surface px-[12px] py-[10px] text-body text-fg-muted" data-no-docker>
+			{runner.dockerMissing}
+			<a class="text-accent-text underline underline-offset-2" href="/docs/install/runner#docker">How to set up Sysbox</a>
+		</p>
+	{/if}
+</SettingsSection>
 
 {#if runner.moveTo}
 	<ConfirmDialog

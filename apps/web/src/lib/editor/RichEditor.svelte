@@ -226,7 +226,7 @@
 	import { Editor, Extension } from "@tiptap/core";
 	import Collaboration, { isChangeOrigin } from "@tiptap/extension-collaboration";
 	import CollaborationCaret from "@tiptap/extension-collaboration-caret";
-	import { Slice, type Node as PmNode } from "@tiptap/pm/model";
+	import { Slice, type Node as PmNode, type Schema } from "@tiptap/pm/model";
 	import { NodeSelection, Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
 	import { Transform } from "@tiptap/pm/transform";
 	import { Decoration, DecorationSet } from "@tiptap/pm/view";
@@ -249,6 +249,7 @@
 		moveBlock,
 		decisionsAttrs,
 		moveIntoCards,
+		schemaAttrs,
 		referenceNode,
 		referenceOf,
 		relocate,
@@ -269,6 +270,7 @@
 	import type { DocProvider } from "@yard/shared/realtime";
 	import { cx, Icon, Popover, portal, ReferencePicker } from "@yard/shared/ui";
 	import { attachmentFor, attachmentViews, linkClicks, openAttachment, type EditorFiles } from "./attachments.svelte.ts";
+	import { schemaViews } from "./schema-views.svelte.ts";
 	import { BlockDnd, type BlockZone, type ScreenPoint } from "./block-dnd.svelte.ts";
 	import { CriteriaNotes, setCriteriaNotes, type NoteCriterion } from "./criteria-notes.ts";
 	import { SectionMarks, setSectionMarks, type SectionMark } from "./section-marks.ts";
@@ -382,7 +384,7 @@
 	// ── "/" at the start of an empty line: pick what the block becomes; after a word: a mention ──────
 
 	interface SlashOption {
-		id: TextKind | "divider" | "attach" | "ref-block" | "ref-repo" | `blocks:${BlockItem}`;
+		id: TextKind | "divider" | "schema" | "attach" | "ref-block" | "ref-repo" | `blocks:${BlockItem}`;
 		label: string;
 		glyph: string;
 		/** A doc's Blocks: a line saying what it is. */
@@ -393,9 +395,10 @@
 	}
 
 	/** What "/" offers in a doc, under Blocks. */
-	type BlockItem = "decisions" | "cards" | "image" | "file" | "code" | "link" | "project" | "canvas" | "table";
+	type BlockItem = "decisions" | "schema" | "cards" | "image" | "file" | "code" | "link" | "project" | "canvas" | "table";
 	const BLOCK_ITEMS: { id: BlockItem; label: string; glyph: string; description: string; badge?: string }[] = [
 		{ id: "decisions", label: "Decisions", glyph: "K:V", description: "Key, value, state and why, one row each", badge: "New" },
+		{ id: "schema", label: "Schema", glyph: "⊟", description: "Tables and their fields: type, constraints and a note", badge: "New" },
 		{ id: "cards", label: "Cards", glyph: "▦", description: "A group of files and notes that wraps, three to a row" },
 		{ id: "image", label: "Image or video", glyph: "▣", description: "From Images, or upload" },
 		{ id: "file", label: "File", glyph: "▤", description: "A PDF, doc or sheet, with a preview" },
@@ -422,6 +425,8 @@
 			...(page && canReference ? BLOCK_ITEMS.map((item) => ({ id: `blocks:${item.id}` as const, label: item.label, glyph: item.glyph, description: item.description, section: "Blocks" as const, ...(item.badge ? { badge: item.badge } : {}) })) : []),
 			...TEXT_KINDS.map((kind) => ({ id: kind, label: KIND_LABEL[kind], glyph: KIND_GLYPH[kind] })),
 			{ id: "divider", label: "Divider", glyph: "—" },
+			// A doc offers it under Blocks; a spec or a note, where plans write their tables, offers it here.
+			...(page && canReference ? [] : [{ id: "schema" as const, label: "Schema", glyph: "⊟" }]),
 			...(canAttach ? [{ id: "attach" as const, label: "Image or file", glyph: "+" }] : []),
 			...(canReference
 				? [
@@ -468,6 +473,9 @@
 		return { pos: alone ? at.before(1) : null, from, to: at.pos, query, left: caret.left, top: caret.bottom };
 	}
 
+	/** A schema to start from: one unnamed table with one empty field. */
+	const newSchema = (schema: Schema) => schema.nodes.schemaBlock!.create(schemaAttrs([{ name: "", note: "", fields: [{ name: "", type: "", constraints: "", note: "" }] }]));
+
 	function chooseSlash(option: SlashOption | undefined): void {
 		const instance = editor;
 		const open = slash;
@@ -489,12 +497,23 @@
 		const tr = new Transform(doc);
 		tr.delete(open.pos + 1, open.pos + 1 + paragraph.content.size);
 		let pos = open.pos;
-		if (option.id === "divider") {
+		if (option.id === "schema") {
+			const made = newSchema(instance.schema);
+			tr.replaceWith(open.pos, open.pos + 2, [made, instance.schema.nodes.paragraph!.create()]);
+			apply({ tr, pos: open.pos + made.nodeSize });
+			return;
+		} else if (option.id === "divider") {
 			tr.replaceWith(open.pos, open.pos + 2, [instance.schema.nodes.horizontalRule!.create(), instance.schema.nodes.paragraph!.create()]);
 			pos = open.pos + 1;
 		} else if (option.id.startsWith("blocks:")) {
 			const item = option.id.slice(7) as BlockItem;
 			const schema = instance.schema;
+			if (item === "schema") {
+				const made = newSchema(schema);
+				tr.replaceWith(open.pos, open.pos + 2, [made, schema.nodes.paragraph!.create()]);
+				apply({ tr, pos: open.pos + made.nodeSize });
+				return;
+			}
 			if (item === "decisions") {
 				// One empty row to start from, open until someone settles it.
 				const made = schema.nodes.decisions!.create(decisionsAttrs([{ key: "", value: "", state: "open", why: "" }]));
@@ -897,6 +916,7 @@
 						FileDrop,
 						TableKeys,
 						attachmentViews(() => files, compact),
+						schemaViews(),
 						linkClicks(() => files),
 						githubLinkViews(() => files),
 						blockIdChips(() => references),
@@ -1088,6 +1108,20 @@
 		writeBelow();
 		const instance = editor;
 		if (instance?.isEditable) instance.chain().insertContent("/").scrollIntoView().run();
+	}
+
+	/** "Add repo" in a doc's header: the repository picker, on a new line at the end, where the mention goes. */
+	export function pickRepoAtEnd(): void {
+		writeBelow();
+		const instance = editor;
+		if (!instance?.isEditable) return;
+		// After the editor has taken focus for the new line (it does so a frame later), so the picker's search keeps it.
+		requestAnimationFrame(() => {
+			if (instance.isDestroyed) return;
+			const { from } = instance.state.selection;
+			const caret = instance.view.coordsAtPos(from);
+			openPicker("repo", { kind: "range", from, to: from, inline: true }, { left: caret.left, top: caret.bottom });
+		});
 	}
 
 	// ── Blocks: the handle, its menu, drag and drop ─────────────────────────
@@ -1735,7 +1769,8 @@
 		/** In a line of text, in place of what is between `from` and `to` (as the "@" list does). */
 		| { kind: "range"; from: number; to: number; inline: true };
 
-	let refPicker = $state.raw<{ scope: ReferenceScope; into: PickerPlace; left: number; top: number } | null>(null);
+	/** The open picker; `trail` holds the scopes it went through to get to `scope` (a repository, before its files). */
+	let refPicker = $state.raw<{ scope: ReferenceScope; trail: ReferenceScope[]; into: PickerPlace; left: number; top: number } | null>(null);
 	let refQuery = $state("");
 	let refActive = $state<string | null>(null);
 	let refBusy = $state<string | null>(null);
@@ -1744,6 +1779,8 @@
 	const refOptions = $derived.by((): ReferenceOption[] => {
 		const open = refPicker;
 		if (!open || !references) return [];
+		const searched = references.search?.(open.scope, refQuery);
+		if (searched) return searched;
 		const query = refQuery.trim().toLowerCase();
 		const all = references.options(open.scope);
 		return query ? all.filter((option) => `${option.title} ${option.meta ?? ""}`.toLowerCase().includes(query)) : all;
@@ -1755,7 +1792,25 @@
 		refQuery = "";
 		refActive = null;
 		refBusy = null;
-		refPicker = { scope, into, ...where };
+		refPicker = { scope, trail: [], into, ...where };
+	}
+
+	/** An option that leads on (a repository) was picked: the picker lists what is in it. */
+	function pickerInto(scope: ReferenceScope): void {
+		const open = refPicker;
+		if (!open) return;
+		refQuery = "";
+		refActive = null;
+		refPicker = { ...open, scope, trail: [...open.trail, open.scope] };
+	}
+
+	/** Back to the scope the picker came from. */
+	function pickerBack(): void {
+		const open = refPicker;
+		if (!open?.trail.length) return;
+		refQuery = "";
+		refActive = null;
+		refPicker = { ...open, scope: open.trail.at(-1)!, trail: open.trail.slice(0, -1) };
 	}
 
 	/** Closes the picker; with `refocus` the caret goes back into the text. */
@@ -1772,6 +1827,10 @@
 		const instance = editor;
 		const option = refOptions.find((candidate) => candidate.id === id);
 		if (!open || !host || !instance || !option || refBusy) return;
+		if (option.next) {
+			pickerInto(option.next);
+			return;
+		}
 		refBusy = id;
 		let ref: Reference;
 		try {
@@ -2094,10 +2153,12 @@
 
 {#if refPicker && references}
 	{@const scope = refPicker.scope}
+	{@const said = references.prompt?.(scope) ?? (scope === "repo" ? { label: "Mention a repository", placeholder: "Search repositories…", empty: "No repository is attached to this task." } : { label: "Reference a block", placeholder: "Search blocks…", empty: "There is nothing on the canvas to reference yet." })}
+	{@const back = refPicker.trail.at(-1)}
 	<!-- Where the picker hangs: the caret, or the block handle. -->
 	<span bind:this={refAnchor} use:portal class="pointer-events-none fixed h-px w-px" style="left:{refPicker.left}px;top:{refPicker.top}px" aria-hidden="true"></span>
 	{#if refAnchor}
-		<Popover anchor={refAnchor} placement="bottom-start" width={300} padding={0} gap={6} label={scope === "repo" ? "Mention a repository" : "Reference a block"} onclose={() => closePicker()}>
+		<Popover anchor={refAnchor} placement="bottom-start" width={300} padding={0} gap={6} label={said.label} onclose={() => closePicker()}>
 			<div data-nodrag="1" data-reference-menu={scope}>
 				<ReferencePicker
 					items={refOptions}
@@ -2105,8 +2166,10 @@
 					activeId={refShown}
 					loading={references.loading}
 					busyId={refBusy}
-					placeholder={scope === "repo" ? "Search repositories…" : "Search blocks…"}
-					empty={scope === "repo" ? "No repository is attached to this task." : "There is nothing on the canvas to reference yet."}
+					placeholder={said.placeholder}
+					empty={said.empty}
+					back={back ? (references.prompt?.(back)?.label ?? "Back") : undefined}
+					onback={pickerBack}
 					onquery={(value) => (refQuery = value)}
 					onactive={(id) => (refActive = id)}
 					onpick={(id) => void pickReference(id)}
@@ -2361,6 +2424,10 @@
 	/* A mention is one piece, and its own text is not selected with the line. */
 	/* A doc's placed blocks: an embed full width, Cards as a dashed frame of cards that wraps three to a row. */
 	:global(.paper-doc > .doc-embed) {
+		margin: 8px 0;
+	}
+	/* A schema stands among the blocks of any editor, not only a doc's. */
+	:global(.ProseMirror > .schema-embed) {
 		margin: 8px 0;
 	}
 	:global(.paper-doc > .doc-cards) {

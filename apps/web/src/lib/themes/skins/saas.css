@@ -81,7 +81,7 @@
 [data-skin="saas"]:not(#_) [data-invite] button, [data-skin="saas"]:not(#_) [data-doc-bar] button:not([data-doc-start-work]) { box-shadow: var(--sk-btn-shadow); }
 
 /* Buttons: soft inner highlight; primary has a ring and an indigo glow */
-[data-skin="saas"]:not(#_) :is([data-invite] button, [data-doc-add-reference], [data-repo-select], [data-composer-model]) { background: var(--sk-btn); border-color: var(--sk-btn-edge); box-shadow: var(--sk-btn-shadow); font-weight: 500; }
+[data-skin="saas"]:not(#_) :is([data-invite] button, [data-doc-add-reference], [data-doc-add-repo], [data-composer-model]) { background: var(--sk-btn); border-color: var(--sk-btn-edge); box-shadow: var(--sk-btn-shadow); font-weight: 500; }
 [data-skin="saas"]:not(#_) button[class*="bg-accent"]:not([class*="bg-accent-subtle"]) { background: var(--accent); color: var(--accent-contrast); border-color: transparent; box-shadow: inset 0 1px rgb(255 255 255 / 0.18), 0 0 0 1px var(--sk-primary-ring), var(--sk-primary-glow); font-weight: 500; }
 [data-skin="saas"]:not(#_) button[class*="bg-accent"]:not([class*="bg-accent-subtle"]):hover { background: var(--accent-hover); }
 [data-skin="saas"]:not(#_) :is([data-doc-start-work], [data-composer-send]) { border-radius: 6px; }

@@ -5,7 +5,7 @@ description: Write notes made of blocks, attach images, files and links, and mov
 section: How-to
 group: Plan in docs
 order: 2
-updated: 2026-10-19
+updated: 2026-10-20
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
@@ -56,19 +56,45 @@ it. A link you removed with **Unlink** stays removed as you type on.
 
 Type `/` at the start of an empty line to choose what the line becomes:
 Text, Heading 1, Heading 2, Heading 3, Bulleted list, Numbered list, To-do,
-Quote, Code, Divider, Image or file, and **Reference a block…**. Keep typing to filter the list, use
+Quote, Code, Divider, Schema, Image or file, and **Reference a block…**. Keep typing to filter the list, use
 the arrow keys and `Enter` to pick, or `Esc` to close it. These block options
 only appear on an otherwise empty line; a `/` inside a word (`a/b`) opens
 nothing.
 
-In a doc the menu starts with **Blocks** (Cards, Image or video,
+In a doc the menu starts with **Blocks** (Decisions, Schema, Cards, Image or video,
 File, Code from a repository, Link, Project and Table; see
-[docs](canvas.md#docs)). On a Table block the handle's menu has **Add row**,
+[docs](canvas.md#docs)), and Schema is listed there instead. On a Table block the handle's menu has **Add row**,
 **Add column**, **Delete last row** and **Delete last column**.
 
 In a project's spec or a doc, `/` also opens after a space in a line
 of text, for a mention: "See /repo" offers **Mention a repository…**, and
 the repository you pick goes in the line where the `/` was.
+
+## Schemas
+
+A **Schema** block shows a data model as tables: each table has a name, a
+line on what it holds, and its fields with their type, constraints and a
+note. Keys (`pk`) and references to another table (`→ users`) are tagged.
+Click a cell to change it; `Enter` keeps the change and `Esc` puts back what
+was there. **Add a field**, **Add a table** and the remove buttons that show
+on hover change the rest. A schema works in notes, docs and a project's
+spec, and agents write their plans' tables, payloads and config files as one
+instead of nested lists.
+
+In the Markdown file it is a fence named `schema`, a `## name | note` line
+per table and a `name | type | constraints | note` line per field:
+
+````
+```schema
+## users | Who signs in
+email | text | unique, not null | Sign-in address
+password_hash | text | | argon2id
+```
+````
+
+A `schema` fence that does not read this way (a Prisma model, a JSON
+schema) stays a code block. In a chat reply the same fence shows as tables
+too.
 
 ## Checklists
 

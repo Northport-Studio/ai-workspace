@@ -17,7 +17,6 @@ export { default as ChatScopeBand, CHAT_SCOPE_ICONS, CHAT_SCOPE_TAGS, type ChatR
 export { default as ChatRoomSwitch } from "./app/ChatRoomSwitch.svelte";
 export { default as ChatTabs, chatTabState, type ChatTab } from "./app/ChatTabs.svelte";
 export { default as Composer, type ComposerAttachment, type ComposerAttachFind, type ComposerAttachItem, type ComposerAttachSource, type ComposerChip, type QueuedMessage, type WorkTargetOption } from "./app/Composer.svelte";
-export { default as RepoSelect, type RepoChoice } from "./app/RepoSelect.svelte";
 export { default as LinkedWorkBand, type LinkedWork } from "./app/LinkedWorkBand.svelte";
 export { default as StartWorkButton } from "./app/StartWorkButton.svelte";
 export { default as WorkDockHead } from "./app/WorkDockHead.svelte";

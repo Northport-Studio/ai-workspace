@@ -37,7 +37,7 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { WorkRef } from "@yard/shared/ui";
 	import { errorText } from "#lib/state/nav.ts";
-	import { dropIntoChat } from "#lib/chat/drop-context.ts";
+	import { dropIntoChat, refusedText } from "#lib/chat/drop-context.ts";
 	import { attachables } from "#lib/chat/attachables.ts";
 	import { DROPPED_ICONS } from "#lib/chat/chat-room.ts";
 	import PlaceComposer from "#lib/chat/PlaceComposer.svelte";
@@ -578,7 +578,8 @@
 	function dropRefs(refs: WorkRef[]) {
 		const current = chat;
 		if (!current || blocked !== null || refs.length === 0) return;
-		dropIntoChat(current, refs.map((ref) => ((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)), shownRoom, roomHas);
+		const refused = dropIntoChat(current, refs.map((ref) => ((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)), shownRoom, roomHas, (repoId) => sourcesOf(session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
+		if (refused.length) session.toast(refusedText(refused));
 	}
 
 	/** The room's things the attach menu's search offers, the place's first. */
