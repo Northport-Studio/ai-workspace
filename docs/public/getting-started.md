@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-21
+updated: 2026-10-22
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -103,7 +103,8 @@ with the [work composer](features/canvas.md#work-composer):
    to edit before any code is written), **Prototype** (screens to review)
    or **Investigate** (an answer in a doc of its own, "Investigate: …", with a chat).
 3. **Context**: the chips above the text. **+** picks blocks from any
-   canvas, and **and N pinned** says the pinned blocks go along.
+   canvas; your sidebar's **Pinned** items go along as one chip you can
+   open and leave out. Nothing else goes along by itself.
 4. Press the button, which reads **Start work**, **Start with a spec**,
    **Ask**, **Build prototype** or **Investigate**, or `⌘/Ctrl+Enter`.
    There is no dialog: you land on the chat, the project, the spec, the
@@ -148,8 +149,8 @@ Each list folds from its header, like a section of a code editor, and
 stays folded across reloads. Every doc, prototype, project, research and goal row has a
 **⋯** menu: **Start work**, **New chat**, **Open beside**, **Add to the
 open composer**, **Copy link**, **Rename**, **Archive** (**Close project** for a project, **Pause**, **Close goal** and **Delete…** for a goal) and more. Drag a
-row onto the work composer to add it as context. The Projects and Pinned
-pages also open from Search (**Go to projects**, **Go to Pinned**).
+row onto the work composer to add it as context. The Projects page also
+opens from Search (**Go to projects**).
 
 **⌘-click** (Ctrl-click) or **Shift-click** rows of a list to select several
 of them; a plain click still opens a row. On a phone or tablet, hold a

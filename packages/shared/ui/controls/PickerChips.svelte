@@ -6,8 +6,6 @@
 		title: string;
 		kind?: string;
 		icon?: IconName;
-		/** Marked with the pin: it goes with the work by default. */
-		pinned?: boolean;
 	}
 </script>
 
@@ -30,7 +28,7 @@
 	{#if chips.length > 0}<span class="text-small text-fg-muted">{label}</span>{/if}
 	{#each chips as chip (chip.id)}
 		<span class="inline-flex h-7 min-w-0 max-w-full flex-none items-center gap-1.5 rounded-control border border-line bg-bg-subtle pl-2 pr-1 text-small text-fg" data-picker-chip={chip.id}>
-			{#if chip.pinned}<Icon name="pin" size={14} class="flex-none text-fg-muted" label="Pinned" />{:else if chip.icon}<Icon name={chip.icon} size={14} class="flex-none text-fg-muted" />{/if}
+			{#if chip.icon}<Icon name={chip.icon} size={14} class="flex-none text-fg-muted" />{/if}
 			<span class="max-w-[180px] truncate">{chip.title}</span>
 			{#if chip.kind}<span class="flex-none text-fg-muted">{chip.kind}</span>{/if}
 			<button type="button" aria-label="Remove {chip.title}" class="grid size-5 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg max-sm:size-7" onclick={() => onremove(chip.id)}><Icon name="close" size={14} /></button>

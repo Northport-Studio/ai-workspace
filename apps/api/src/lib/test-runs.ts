@@ -171,6 +171,18 @@ export class TestRuns {
 		return rows.map((r) => r.run).find((r) => r.origin === "agent" && r.state === "failed" && r.failures.length > 0 && (!command || r.command === command)) ?? null;
 	}
 
+	/** A run of the agent's (`yard run`) in a project that failed with its failures named, by its id. */
+	async failedRun(containerId: string, runId: string): Promise<TestRun | null> {
+		const [row] = await this.deps.db
+			.select({ run: testRunResult.run })
+			.from(testRunResult)
+			.where(and(eq(testRunResult.containerId, containerId), sql`${testRunResult.run}->>'id' = ${runId}`))
+			.orderBy(desc(testRunResult.endedAt))
+			.limit(1);
+		const run = row?.run;
+		return run && run.origin === "agent" && run.state === "failed" && run.failures.length > 0 && run.repo ? run : null;
+	}
+
 	/** A run's check on the base branch (`TestBaselines.checkOnBase`): kept with the run, and shown wherever its project's runs are. */
 	async setBase(workspaceId: string, containerId: string, runId: string, base: TestRunBase): Promise<TestRun | null> {
 		const { db } = this.deps;

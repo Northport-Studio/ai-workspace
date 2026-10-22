@@ -125,7 +125,7 @@
 	let storage = $state("r2");
 	let defaultModel = $state("opus");
 	let pickedRunner = $state("yard-standard");
-	let defaultContext = $state("pinned");
+	let defaultContext = $state("selected");
 	let catalogFont = $state("default");
 	let step = $state(2);
 	let nav = $state("ws");

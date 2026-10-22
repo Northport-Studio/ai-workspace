@@ -137,6 +137,13 @@ before the change; the others are new.
   a failed run nobody checked reads "Not checked on the base branch". The
   agent's next turn reads the same, and agents are told to call a failure
   pre-existing only when `yard tests compare` or `yard tests base` said so.
+- **From the chat.** A failed run of the agent's that was not checked
+  offers **Check on main** on its row in the chat (**Try again on main**
+  after a check gave no result), for anyone who can edit the workspace. It
+  runs the same check on that run, without waiting for the agent; the row
+  says "Checking on main…" and then the result. It needs a setup from the
+  test config, since there is no `--setup` to pass from a button
+  (`POST /v1/containers/{id}/test-runs/{runId}/base`).
 
 It needs runner 0.38.0 or newer, and `yard run` from a box updated with it
 (older ones do not record the directory, and their command runs at the

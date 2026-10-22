@@ -32,7 +32,7 @@ import { uploadFile } from "#lib/uploads.ts";
 import { ContainersState } from "./containers.svelte.ts";
 import { GoalsState } from "./goals.svelte.ts";
 import { SheetsState, tabName } from "./sheets.svelte.ts";
-import { PinnedIndex } from "./pinned-index.svelte.ts";
+import { BlockIndex } from "./block-index.svelte.ts";
 import { HistoryState } from "./history.svelte.ts";
 import { announceOfflineApplied } from "./offline-edits.ts";
 import { WorkspaceLayout } from "./layout.svelte.ts";
@@ -47,7 +47,6 @@ import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import { contextRef, workRef } from "#lib/workspace/context-ref.ts";
 import { startGoalOnCanvas } from "#lib/canvas/goal-placement.svelte.ts";
-import type { PinnedRef } from "#lib/state/pinned-refs.ts";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
 export type WorkspacePatch = components["schemas"]["UpdateWorkspaceBody"];
@@ -190,14 +189,9 @@ export class WorkspaceSession {
 	snapshotMissing = $state(false);
 	/** The canvas selection, for the chat's context chips. */
 	selection = $state.raw<Block[]>([]);
-	/**
-	 * The pinned blocks of the open board's tabs (fed from `pinnedIndex`): always part of the agent's context and of
-	 * new projects made on that board (the API adds them), so the chat's context line and "Write spec" name them.
-	 */
-	pinned = $state.raw<PinnedRef[]>([]);
 	/** Blocks on the workspace canvas, as the runner last counted them. */
 	blockCount = $state(0);
-	/** The person's sidebar pins in this workspace (not the canvas blocks' agent-context `pinned` flag). */
+	/** The person's sidebar pins in this workspace. */
 	#pins: PinsState | null = null;
 	get pins(): PinsState {
 		const id = this.workspace?.id ?? "";
@@ -235,7 +229,7 @@ export class WorkspaceSession {
 	/** The sheet the workspace canvas shows (`?sheet=<id>`); null is the first sheet, the workspace canvas itself. */
 	sheetId = $state<string | null>(null);
 	/** Every pinned block of the workspace, on whatever board and tab: what `pinned` is fed from, and what the Pinned page lists. */
-	readonly pinnedIndex = new PinnedIndex(hub, () => this.sheets);
+	readonly blockIndex = new BlockIndex(hub, () => this.sheets);
 	/**
 	 * What the chat is about besides the place it is on, when the page says so (an opened stat, a prototype): its
 	 * `kind` picks the words of the chat's context line (`chatPlaceLabel` in `#lib/workspace/chat-place.ts`).
@@ -572,8 +566,8 @@ export class WorkspaceSession {
 	}
 
 	titleOf(block: Block): string {
-		// Away from a canvas (the Pinned page) a pinned block is still called what its own tab calls it.
-		return this.#canvas?.titleOf(block) ?? this.pinnedIndex.titleOf(block.id) ?? blockTitle(block);
+		// Away from a canvas a block is still called what its own tab calls it.
+		return this.#canvas?.titleOf(block) ?? this.blockIndex.titleOf(block.id) ?? blockTitle(block);
 	}
 
 	// ── Lifecycle ───────────────────────────────────────────────────────
@@ -609,7 +603,7 @@ export class WorkspaceSession {
 		if (this.#greeting) clearTimeout(this.#greeting);
 		this.#greeting = null;
 		this.#canvas = null;
-		this.pinnedIndex.destroy();
+		this.blockIndex.destroy();
 		this.boardRepos.destroy();
 		this.containerState?.dispose();
 		this.chats.dispose();
@@ -1078,7 +1072,7 @@ export class WorkspaceSession {
 	 * blocks as its context, so the question does not land in the middle of the conversation on screen. Typed text is
 	 * sent at once (with the files); without any, the composer takes the focus. Resolves to whether the chat took it.
 	 */
-	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = [], excludedPins: string[] = []): Promise<boolean> {
+	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = []): Promise<boolean> {
 		this.layout.setRightOpen(true);
 		if (this.layout.chat === "minimised") this.layout.setChat("open");
 		// On a project's page the sidebar chat is the project agent's: a question about the workspace goes to a
@@ -1093,7 +1087,6 @@ export class WorkspaceSession {
 		const chat = this.chats.controller(chatId, tabs.containerId);
 		// Blocks of the tab on screen go by id; one from another tab names its tab.
 		chat.setContext(refs.map((ref) => ({ id: ref.id, label: ref.title.slice(0, 22) || "Untitled", ...(ref.sheetId !== this.sheetId ? { sheetId: ref.sheetId } : {}) })));
-		chat.excludedPins = excludedPins;
 		if (!text) {
 			if (attachments.length) chat.attachments = attachments.map((file, i) => ({ id: `ask-${i}-${file.path}`, name: file.name, path: file.path }));
 			requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']")?.focus());

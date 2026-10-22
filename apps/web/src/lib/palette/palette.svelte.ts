@@ -137,7 +137,6 @@ export class CommandPalette {
 		action("sidebar", layout.sidebarOpen ? "Collapse sidebar" : "Show sidebar", () => layout.toggleSidebar(), { keywords: "places docs canvases projects panel left", suggested: false });
 		action("chat", layout.chat !== "minimised" ? "Minimise chat" : "Open chat", () => layout.toggleChat(), { keywords: "agent panel right", suggested: false });
 		action("projects", "Go to projects", () => void goto(`${base}/projects`), { keywords: "projects containers work all", suggested: false });
-		action("pinned", "Go to Pinned", () => void goto(`${base}/pinned`), { keywords: "pins context always", suggested: false });
 		action("canvas", "Go to the canvas", () => void goto(session.workspaceHref?.startsWith(base) ? session.workspaceHref : base), { keywords: "home canvas", suggested: false });
 		action("files", "Go to files", () => void goto(`${base}/files`), { keywords: "workspace files folder uploads", suggested: false });
 		action("monitors", "Go to monitors", () => void goto(`${base}/monitors`), { keywords: "monitors flows checks uptime cron insights environments alerts", suggested: false });

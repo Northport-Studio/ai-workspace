@@ -193,9 +193,9 @@ export default [
 		args: { title: "Bulk select in the asset library", state: "draft", selected: false, linkedBlocks: true, worktrees: 1 },
 		presets: { ...by("state", containerStates), Selected: { state: "working", selected: true }, "Nothing linked": { linkedBlocks: false } },
 	}),
-	box("BlockFrame", "positioned wrapper: idle, selected with toolbar and grips, drop target, dimmed, local edit badge, fixed height, being dragged, pinned, with its maker's dot", {
-		argTypes: { title: text(), width: num(160, 320, 10), selected: bool(), resizable: bool(), dragging: bool(), dimmed: bool(), dropTarget: bool("Drop target"), pinned: bool(), fixedHeight: bool("Fixed height"), badge: text(), badgeTone: sel("neutral", "amber", "green"), owner: text("Made by") },
-		args: { title: "Idle block", width: 230, selected: false, resizable: false, dragging: false, dimmed: false, dropTarget: false, pinned: false, fixedHeight: false, badge: "", badgeTone: "neutral", owner: "" },
+	box("BlockFrame", "positioned wrapper: idle, selected with toolbar and grips, drop target, dimmed, local edit badge, fixed height, being dragged, with its maker's dot", {
+		argTypes: { title: text(), width: num(160, 320, 10), selected: bool(), resizable: bool(), dragging: bool(), dimmed: bool(), dropTarget: bool("Drop target"), fixedHeight: bool("Fixed height"), badge: text(), badgeTone: sel("neutral", "amber", "green"), owner: text("Made by") },
+		args: { title: "Idle block", width: 230, selected: false, resizable: false, dragging: false, dimmed: false, dropTarget: false, fixedHeight: false, badge: "", badgeTone: "neutral", owner: "" },
 		presets: {
 			Idle: {},
 			Selected: { selected: true, resizable: true, badge: "In 2 projects", title: "Selected, with toolbar and grips" },
@@ -205,8 +205,6 @@ export default [
 			Done: { badge: 'Done in "Bulk select in the asset li…"', badgeTone: "green", title: "Done: its project merged" },
 			"Fixed height": { fixedHeight: true, resizable: true, title: "A height of its own: the content fills it" },
 			Dragging: { selected: true, dragging: true, title: "Being dragged" },
-			Pinned: { pinned: true, title: "Pinned: always in the agent's context" },
-			"Pinned and selected": { pinned: true, selected: true, title: "Pinned and selected" },
 			"Made by Noor": { owner: "Noor", title: "Made by Noor" },
 		},
 	}),
@@ -287,18 +285,17 @@ export default [
 		presets: { Two: {}, Viewer: { content: "one", viewer: true }, Empty: { content: "empty" } },
 		surface,
 	}),
-	chrome("SelectionBar", "a selection on a board: Pin, Prototype, Create spec and the one primary, Start work; Unpin; a More menu; Group; disabled; docked; compact", {
-		argTypes: { count: num(1, 4), pin: bool("Pin"), pinned: bool("All pinned (Unpin)"), prototype: bool("Prototype"), start: bool("Start work"), more: bool("More menu"), groupable: bool("Group"), disabled: bool(), docked: bool(), compact: bool() },
-		args: { count: 2, pin: true, pinned: false, prototype: true, start: true, more: false, groupable: false, disabled: false, docked: false, compact: false },
+	chrome("SelectionBar", "a selection on a board: Prototype, Create spec and the one primary, Start work; a More menu; Group; disabled; docked; compact", {
+		argTypes: { count: num(1, 4), prototype: bool("Prototype"), start: bool("Start work"), more: bool("More menu"), groupable: bool("Group"), disabled: bool(), docked: bool(), compact: bool() },
+		args: { count: 2, prototype: true, start: true, more: false, groupable: false, disabled: false, docked: false, compact: false },
 		presets: {
 			Default: {},
-			Unpin: { count: 1, pinned: true, prototype: false },
 			"With More": { count: 3, more: true, prototype: false },
 			Docked: { docked: true, prototype: false },
 			"Docked, compact": { docked: true, compact: true },
-			"No work to start": { pin: false, prototype: false, start: false },
-			Group: { count: 4, groupable: true, pin: false, prototype: false, start: false },
-			Disabled: { disabled: true, pin: false, prototype: false },
+			"No work to start": { prototype: false, start: false },
+			Group: { count: 4, groupable: true, prototype: false, start: false },
+			Disabled: { disabled: true, prototype: false },
 		},
 		surface,
 	}),

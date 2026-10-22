@@ -15,6 +15,7 @@
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
 	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
 	import { projectPreviews } from "#lib/container/previews.svelte.ts";
+	import { projectViewHref } from "#lib/workspace/view-tabs.ts";
 	import ConnectAgentCard from "#lib/chat/ConnectAgentCard.svelte";
 	import SubagentView from "#lib/chat/SubagentView.svelte";
 	import CompletedAgentsView from "#lib/chat/CompletedAgentsView.svelte";
@@ -60,7 +61,7 @@
 		expanded?: boolean;
 		/** Expand / Shrink. */
 		ontogglefull?: () => void;
-		/** Where the person is, as the context line says it after "Context: " ("this project", "pinned, and what you select"). */
+		/** Where the person is, as the context line says it after "Context: " ("this project", "what you select"). */
 		place?: string;
 		/** The page has this chat as part of it: its own title, and (as a column) no way to put it away. */
 		pin?: ChatPin | null;
@@ -338,6 +339,11 @@
 	/** A project's ports, read while the agent has work running in its box: what listens gets an Open button. */
 	const previews = $derived(scope ? projectPreviews(scope.containerId) : null);
 	const backgroundRunning = $derived(!!chat?.background.some((p) => p.state === "running"));
+	/** Where the publish dialog sends someone: the runner's hosting settings, and the project's apps. */
+	const publishHrefs = $derived({
+		runners: `/${session.orgSlug}/runners${workspace.runner ? `?runner=${workspace.runner.id}&runner-tab=hosting` : ""}`,
+		apps: scopeContainer ? projectViewHref(`/${session.orgSlug}/w/${workspace.slug}`, scopeContainer.slug, "apps") : undefined,
+	});
 	$effect(() => {
 		if (previews && backgroundRunning) return previews.watch();
 	});
@@ -517,6 +523,20 @@
 	/** A project chat that can take more context: one this person may write in, of a project past its setting up. */
 	const canAddContext = $derived(!!scopeContainer && canAct && scopeContainer.status !== "creating");
 
+	/** "Check on main" on the agent's failed test runs, for someone who may run work in the project. */
+	const checkBase = $derived.by(() => {
+		const containers = session.containerState;
+		if (!scopeContainer || !containers || blocked !== null) return null;
+		const id = scopeContainer.id;
+		return {
+			branches: Object.fromEntries(scopeContainer.repos.filter((repo) => repo.mode === "worktree").map((repo) => [repo.slug, repo.base.replace(/^origin\//, "")])),
+			checking: scopeContainer.testRuns.filter((run) => containers.isBusy(id, `base:${run.id}`)).map((run) => run.id),
+			oncheck: async (runId: string) => {
+				if (!(await containers.checkOnBase(id, runId))) session.toast(containers.error ?? "The run could not be checked on its base branch.", "error");
+			},
+		};
+	});
+
 	/** "Blocks into this project": the picker is open. */
 	let pickingBlocks = $state(false);
 	const linkingBlocks = $derived(!!scopeContainer && !!session.containerState?.isBusy(scopeContainer.id, "link"));
@@ -555,7 +575,7 @@
 	}
 
 	/** The room as the composer says it; the workspace's reads what the account's defaults say (`place`), but not on a project's page, whose words are the project's. */
-	const shownRoom = $derived(room.kind === "workspace" && place && !session.chatScope ? { ...room, reads: { what: place, after: place.startsWith("the whole workspace") ? ". Not a project's or a block's chat." : session.pinned.length ? `: ${session.pinned.length} pinned. Select blocks to add more.` : "." } } : room.kind === "project" && place && place !== "this project" ? { ...room, reads: { what: "this project", after: `: ${place}.` } } : room);
+	const shownRoom = $derived(room.kind === "workspace" && place && !session.chatScope ? { ...room, reads: { what: place, after: place.startsWith("the whole workspace") ? ". Not a project's or a block's chat." : "." } } : room.kind === "project" && place && place !== "this project" ? { ...room, reads: { what: "this project", after: `: ${place}.` } } : room);
 
 	/** What the project of this room holds: its own blocks and repositories, which are not attached as links. */
 	const roomHas = $derived(scopeContainer ? { blocks: new Set(scopeContainer.links), repos: new Set(scopeContainer.repos.map((repo) => repo.repoId)) } : {});
@@ -711,7 +731,7 @@
 	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area>
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent || chat.completedOpen}>
 	{#key chat}
-		<ChatFeed {chat} {me} intro={shownRoom.intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {previews} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
+		<ChatFeed {chat} {me} intro={shownRoom.intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet after(message)}
 				<!-- A goal's agent changed the plan in this turn: the change, with Undo. -->

@@ -38,7 +38,7 @@
 		expanded = p.expanded ?? false;
 	});
 	let sectionsOpen = $state({ spec: true, worktrees: true });
-	let pinnedOpen = $state(true);
+	let groupOpen = $state(true);
 
 	const toolbarTitle = $derived(p.title || "Bulk select");
 	const doneBar = $derived(DONE_BARS[p.doneKind as string] ?? DONE_BARS.push!);
@@ -225,11 +225,11 @@
 			{:else if p.row === "code"}
 				<ProjectRow kind="Code" title="BulkBar.svelte:1-6" mono meta={["On Dev, tab Context", "From northport/atlas"]} onopen={() => (note = "open code")} />
 			{:else}
-				<ProjectRow icon="pin" title="From Pinned" expanded={pinnedOpen} ontoggle={() => (pinnedOpen = !pinnedOpen)} meta={["3 items, 1 left out"]} />
-				{#if pinnedOpen}
-					<ProjectRow depth={1} kind="Note" title="How we ship" meta={["On Dev"]}><Button variant="ghost" size="sm">Leave out</Button></ProjectRow>
-					<ProjectRow depth={1} kind="Note" title="Tone of voice" muted meta={["Left out of this project"]}><Button variant="ghost" size="sm">Include</Button></ProjectRow>
-					<ProjectRow depth={1} kind="Repository" title="northport/atlas" mono meta={["On Dev"]}><Button variant="ghost" size="sm">Leave out</Button></ProjectRow>
+				<ProjectRow icon="layers" title="UI rules" expanded={groupOpen} ontoggle={() => (groupOpen = !groupOpen)} meta={["3 items"]} />
+				{#if groupOpen}
+					<ProjectRow depth={1} kind="Note" title="How we ship" meta={["On Dev"]} />
+					<ProjectRow depth={1} kind="Note" title="Tone of voice" meta={["On Dev"]} />
+					<ProjectRow depth={1} kind="Repository" title="northport/atlas" mono meta={["On Dev"]} />
 				{/if}
 			{/if}
 		</div>
@@ -260,10 +260,9 @@
 			<ProjectRow icon="branch" title="northport/atlas" mono sub="ctr/bulk-select-for-assets" subMono meta={["No changes yet", "No pull request"]}><a href="#ProjectSections" class="text-accent-text underline underline-offset-2">Git</a></ProjectRow>
 			<ProjectRow icon="lock" title="northport/design-tokens" mono sub="Read-only, on main"><Button variant="secondary" size="sm">Make writable</Button></ProjectRow>
 		</ListSection>
-		<ListSection label="Context" count="2 linked, 9 pinned" open ontoggle={() => {}}>
+		<ListSection label="Context" count="2 linked" open ontoggle={() => {}}>
 			<ProjectRow kind="Note" title="Bulk select in the asset library" meta={["On Dev, tab Context", "Alex, 20 minutes ago"]} onopen={() => {}} />
 			<ProjectRow kind="Link" title="Support thread #4471" meta={["On Dev, tab Context", "support.northport.dev"]} onopen={() => {}} />
-			<ProjectRow icon="pin" title="From Pinned" expanded={false} ontoggle={() => {}} meta={["9 items, 1 left out"]} />
 		</ListSection>
 		{#if p.noRepo}
 			<ListSection label="Worktrees" count="No repository" open ontoggle={() => {}}>

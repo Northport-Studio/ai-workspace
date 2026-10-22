@@ -562,12 +562,9 @@ describe("a steady frame", () => {
 				expect(await page.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").count()).toBe(0);
 				await page.locator(`[data-sidebar='left'] [data-nav-place-items='work'] [data-nav-doc='${e2e.seeded.container!.id}'][data-nav-kind='project'] [aria-current='page']`).waitFor(T);
 
-				// The monitors from the rail, Pinned and the files from the command palette; then the board again.
+				// The monitors from the rail and the files from the command palette; then the board again.
 				await page.locator("[data-sidebar='left'] [data-sidebar-nav='monitors']").click();
 				await page.locator("[data-view='monitors']").waitFor(T);
-				expect(await sidesOf()).toEqual(sides);
-				await viaPalette(page, "Go to Pinned");
-				await page.locator("[data-view='pinned']").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
 				// The files: the bare address is Home with the Files panel beside the sidebar; the sidebar's Files puts it away.
 				await viaPalette(page, "Go to files");

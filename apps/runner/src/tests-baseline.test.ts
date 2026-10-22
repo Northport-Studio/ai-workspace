@@ -224,8 +224,26 @@ describe("test baselines", () => {
 		expect(kept!.base).toMatchObject({ branch: "main", state: "checked", new: [{ file: "notes.test.ts", name: "keeps a title" }], alsoOnBase: [{ file: "math.test.ts", name: "broken on main" }], why: null });
 		// Run at the base commit in a scratch checkout, never in the worktree.
 		expect(runs.at(-1)!.checkout?.sha).toBe(kept!.base!.sha);
+
+		// "Check on main" on the run's row in the chat: the same check, started by a person.
+		const checkOnMain = (runId: string) => alex.request(`/v1/containers/${project.id}/test-runs/${runId}/base`, { method: "POST" });
+		expect((await checkOnMain("run_none")).status).toBe(404);
+		const refused = await checkOnMain(kept!.id);
+		expect(refused.status).toBe(409);
+		expect(((await refused.json()) as { code: string }).code).toBe("no_setup");
+		await alex.json(`/v1/workspaces/${wsId}/repos/atlas/tests/config`, { method: "PUT", json: { ...CONFIG, setup: "true" } });
+		const started = await checkOnMain(kept!.id);
+		expect(started.status).toBe(200);
+		expect(((await started.json()) as TestRun).base).toMatchObject({ branch: "main", state: "checking" });
+		const checkedAt = kept!.base!.checkedAt;
+		await until(async () => {
+			const base = (await container()).testRuns.find((r) => r.id === kept!.id)?.base;
+			return base?.state === "checked" && base.checkedAt !== checkedAt;
+		}, 30_000, "the check on main");
+		expect((await container()).testRuns.find((r) => r.id === kept!.id)!.base).toMatchObject({ new: [{ file: "notes.test.ts", name: "keeps a title" }], alsoOnBase: [{ file: "math.test.ts", name: "broken on main" }] });
+		await alex.json(`/v1/workspaces/${wsId}/repos/atlas/tests/config`, { method: "PUT", json: CONFIG });
 		rmSync(join(worktree(), "tests", "notes.test.ts"));
-	}, 60_000);
+	}, 90_000);
 
 	test("compare --for with only the base's failures blocks the criterion, shown with its failures", async () => {
 		await stack.api.deps.rooms.edit(docIds.container(wsId, project.slug), runner.runnerId, (doc) => applyMarkdownToFragment(doc.getXmlFragment(SPEC_FRAGMENT), `# Bulk select\n\n## Acceptance criteria\n\n- [x] Parsers\n- [ ] ${CRITERION}\n  - Open: blocked by base branch\n- [ ] Docs\n  - Open: later\n`, "test"));

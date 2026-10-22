@@ -60,4 +60,13 @@ describe("ProjectSelection", () => {
 		selection.range(order, "c", "a");
 		expect(selection.ids).toEqual(["a", "b", "c"]);
 	});
+
+	test("the merge queue takes the projects in the order they were picked, not the order they are listed", () => {
+		const selection = new ProjectSelection();
+		selection.toggle("d");
+		selection.toggle("b");
+		const rows = order.map((id) => ({ id }));
+		expect(selection.ordered(order)).toEqual(["b", "d"]);
+		expect(selection.inPickOrder(rows.filter((row) => selection.has(row.id))).map((row) => row.id)).toEqual(["d", "b"]);
+	});
 });

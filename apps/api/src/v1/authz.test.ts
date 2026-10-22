@@ -384,6 +384,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/start": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/stop": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/done": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/test-runs/{runId}/base": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/accept-criteria": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/criteria/skip": { policy: "ws.edit", body: { text: "Undo works" } },
 	"POST /v1/containers/{id}/criteria/restore": { policy: "ws.edit", body: { text: "Undo works" } },
@@ -576,6 +577,9 @@ const ROUTES: Record<string, Route> = {
 	// Private previews (docs/previews.md). No runner is connected: the list says nothing runs; opening needs the preview domain (a local instance has one).
 	"GET /v1/containers/{id}/previews": { policy: "ws.view" },
 	"POST /v1/containers/{id}/previews/{port}/open": { policy: "ws.view", body: {} },
+	// Publishing a port (docs/previews.md, Publishing a port): any member; with no runner it is refused as having no hosting runner (409).
+	"PUT /v1/containers/{id}/previews/{port}/publish": { policy: "ws.edit", body: { label: "web-5173", domain: "apps.test", visibility: "public", until: "process" } },
+	"DELETE /v1/containers/{id}/previews/{port}/publish": { policy: "ws.edit" },
 
 	// Apps (docs/hosting.md). No runner is connected: a call past the gate ends in 404 (no such app) or 409.
 	"GET /v1/containers/{id}/apps": { policy: "ws.view" },
@@ -825,6 +829,7 @@ beforeAll(async () => {
 		index: "0",
 		subagentId: "toolu_none",
 		processId: "evc_none:4242",
+		runId: "run_none",
 		block: "blk_none",
 		attachmentId: "catt_none",
 		"slug@workspaces": "asset-library",

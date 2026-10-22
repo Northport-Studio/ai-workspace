@@ -6,10 +6,9 @@ import type { Rect } from "#lib/canvas/geometry.ts";
 import type { ContextRef } from "./context-ref.ts";
 
 /** A "whole thing" of the workspace: all of one kind of block at once. */
-export type WholeThing = "pinned" | "repositories" | "monitors" | "insights";
+export type WholeThing = "repositories" | "monitors" | "insights";
 
-export const WHOLE_THINGS: { id: WholeThing; label: string; icon: "pin" | "repo" | "activity" | "table"; types: readonly string[] | null; empty: string }[] = [
-	{ id: "pinned", label: "Pinned blocks", icon: "pin", types: null, empty: "Nothing is pinned. Select a block on a canvas and choose Pin." },
+export const WHOLE_THINGS: { id: WholeThing; label: string; icon: "repo" | "activity" | "table"; types: readonly string[]; empty: string }[] = [
 	{ id: "repositories", label: "Repositories", icon: "repo", types: ["repo"], empty: "No repository is on a canvas yet." },
 	{ id: "monitors", label: "Monitors", icon: "activity", types: ["flow", "cron", "environment"], empty: "No monitor is on a canvas yet." },
 	{ id: "insights", label: "Insights", icon: "table", types: ["stat", "insight"], empty: "No stat is on a canvas yet." },
@@ -22,7 +21,7 @@ export class ContextPicker {
 	/** The blocks chosen, in the order they were chosen. */
 	chosen = $state.raw<ContextRef[]>([]);
 	/** What the right side shows: a library's items as a list, a canvas as itself, or a whole thing. */
-	view = $state.raw<{ kind: "library"; sheetId: string | null } | { kind: "canvas"; sheetId: string } | { kind: "whole"; id: WholeThing }>({ kind: "whole", id: "pinned" });
+	view = $state.raw<{ kind: "library"; sheetId: string | null } | { kind: "canvas"; sheetId: string } | { kind: "whole"; id: WholeThing }>({ kind: "whole", id: "repositories" });
 	/** The box being dragged, in the board area's own coordinates. */
 	box = $state.raw<Rect | null>(null);
 	/** A drag just ended: the click that follows it picks nothing. */

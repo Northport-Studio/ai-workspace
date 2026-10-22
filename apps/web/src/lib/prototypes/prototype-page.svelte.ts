@@ -59,6 +59,8 @@ export class PrototypePageState {
 	screenDraft = $state("");
 	/** The comment "Reply" was pressed on. */
 	replyTo = $state<string | null>(null);
+	/** The viewer's own comment or reply being edited, with its text as it is being changed. */
+	editing = $state.raw<{ id: string; text: string } | null>(null);
 	/** What the comments field attaches to the comment it saves. */
 	attached = $state.raw<DraftAttachment[]>([]);
 	#attachSeq = 0;
@@ -195,6 +197,11 @@ export class PrototypePageState {
 		return this.block?.comments.filter((c) => c.replyTo === commentId) ?? [];
 	}
 
+	/** The viewer wrote it and it is still open: Edit and Delete. */
+	#mine(c: PrototypeComment): boolean {
+		return this.canComment && !c.agent && !!c.authorId && c.authorId === this.canvas.host.user.id && commentState(c) === "open";
+	}
+
 	commentItems(screenId: string, only?: string): ScreenCommentItem[] {
 		return this.threads(screenId)
 			.map((c, i) => ({ c, n: i + 1 }))
@@ -207,8 +214,9 @@ export class PrototypePageState {
 				text: c.text,
 				agent: c.agent,
 				sent: commentState(c) === "sent",
+				mine: this.#mine(c),
 				attachments: this.#shown(c.attachments),
-				replies: this.#replies(c.id).map((r) => ({ id: r.id, author: r.author, age: age(r.at), text: r.text, agent: r.agent, attachments: this.#shown(r.attachments) })),
+				replies: this.#replies(c.id).map((r) => ({ id: r.id, author: r.author, age: age(r.at), text: r.text, agent: r.agent, mine: this.#mine(r), attachments: this.#shown(r.attachments) })),
 			}));
 	}
 
@@ -435,6 +443,7 @@ export class PrototypePageState {
 		this.replyTo = null;
 		this.draft = "";
 		this.attached = [];
+		this.editing = null;
 	}
 
 	// ── Attachments of the comment being written ──────────────────────────
@@ -559,6 +568,29 @@ export class PrototypePageState {
 			this.attached = [];
 			if (!this.pin) this.replyTo = null;
 		}
+	}
+
+	/** "Edit" on one of the viewer's own comments or replies (null: stop editing). */
+	edit(commentId: string | null): void {
+		const comment = commentId ? this.block?.comments.find((c) => c.id === commentId) : undefined;
+		this.editing = comment && this.#mine(comment) ? { id: comment.id, text: comment.text } : null;
+	}
+
+	setEditing(text: string): void {
+		if (this.editing) this.editing = { ...this.editing, text };
+	}
+
+	saveEdit(): void {
+		const editing = this.editing;
+		if (editing && this.canvas.prototypes.editComment(this.blockId, editing.id, editing.text)) this.editing = null;
+	}
+
+	/** "Delete" on one of the viewer's own: it goes with its replies, and a pin it was closes. */
+	deleteComment(commentId: string): void {
+		if (!this.canvas.prototypes.removeComment(this.blockId, commentId)) return;
+		if (this.editing?.id === commentId) this.editing = null;
+		if (this.replyTo === commentId) this.replyTo = null;
+		if (this.pin === commentId) this.closePopovers();
 	}
 
 	/** Saves the field under the screen shown large: a comment on the whole screen, without a pin. */

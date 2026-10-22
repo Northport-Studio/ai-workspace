@@ -4,7 +4,7 @@ slug: reference/hotkeys
 description: Every keyboard shortcut in Yard, in a workspace, on a canvas, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-10-19
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/hotkeys.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
@@ -33,7 +33,7 @@ and on the Files view. Inside a terminal or the code editor,
 
 | Keys | What they do |
 | --- | --- |
-| `⌘K` (Mac) or `Ctrl+K` | Search (the command palette): open it, or close it again. Type part of a project's title, a canvas's name, a block's title, a settings page or an action (Go to projects, Go to Pinned, Go to files, Go to monitors, Go to the canvas, New note, Connect repository, Write spec, Create workspace, Share workspace, Open terminal, Sign out). |
+| `⌘K` (Mac) or `Ctrl+K` | Search (the command palette): open it, or close it again. Type part of a project's title, a canvas's name, a block's title, a settings page or an action (Go to projects, Go to files, Go to monitors, Go to the canvas, New note, Connect repository, Write spec, Create workspace, Share workspace, Open terminal, Sign out). |
 | `↑` `↓`, then `Enter` | In the command palette: choose, and run what is chosen. `Esc` closes it. |
 | `⌘J` (Mac) or `Ctrl+J` | **Start work**: open the floating work composer over the page. On a canvas it adds the canvas as context, on a monitor's page the monitor; a doc is offered with **Add this doc** instead. It works while you type too. On Home, or on a canvas with its composer open, it puts the cursor in that composer instead. See [start work from anywhere](../features/canvas.md#start-work). |
 | `Esc` | In the floating work composer: minimise it to its **Start work** pill. Your draft stays. |

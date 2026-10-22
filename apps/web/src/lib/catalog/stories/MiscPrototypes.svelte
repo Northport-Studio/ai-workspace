@@ -114,7 +114,7 @@
 	const reviewed = $derived(reviewRound === 2 ? SCREENS : SCREENS.slice(0, 5).map((screen) => ({ ...screen, page: screen.page.replace("round-2", "round-1"), comments: 0, newest: undefined })));
 
 	const PAGE_COMMENTS: ScreenCommentItem[] = [
-		{ id: "k1", n: 1, author: "Henrik", age: "10 min ago", text: "Docs read better pinned at the top of the side nav.", replies: [{ id: "k1r", author: "Agent", age: "9 min ago", text: "moving Docs to a pinned row when you refine.", agent: true }] },
+		{ id: "k1", n: 1, author: "Henrik", age: "10 min ago", text: "Docs read better pinned at the top of the side nav.", mine: true, replies: [{ id: "k1r", author: "Agent", age: "9 min ago", text: "moving Docs to a pinned row when you refine.", agent: true }] },
 		{ id: "k2", n: 2, author: "Alex", age: "6 min ago", text: "The doc header still has too much in it.", sent: true, attachments: [{ id: "a1", label: "header-sketch.png", icon: "paperclip", href: "#" }, { id: "a2", label: "Launch plan", icon: "file-text", href: "#" }], replies: [] },
 	];
 	const PINS: ScreenPin[] = [
@@ -296,6 +296,7 @@
 		<ScreenComments
 			title={commentsMode === "empty" ? "Comment 3" : "A · Page"}
 			comments={pageComments}
+			editing={commentsMode === "editing" ? { id: "k1", text: "Docs read better pinned at the top of the side nav, above Recent." } : null}
 			placeholder={commentsMode === "read-only" ? "" : "Reply, or comment on A · Page"}
 			draft=""
 			canEdit={commentsMode !== "read-only"}
@@ -309,6 +310,10 @@
 			onsubmit={noop}
 			onreply={noop}
 			onclose={noop}
+			onedit={noop}
+			oneditdraft={noop}
+			onsave={noop}
+			ondelete={noop}
 		/>
 	</div>
 {:else}

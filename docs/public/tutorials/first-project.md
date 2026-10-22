@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-10-19
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/SpecActionBar.svelte
@@ -29,8 +29,8 @@ canvas, select blocks and it comes up with them as its chips. Give
 it what the agent should start from: the note or doc that describes the
 change, the mockup, the link to the research, the repository. **+** and `@`
 add more; on a doc, **Add this doc** adds the doc and its repositories.
-Pinned blocks of the canvas always go along: the composer says **and N
-pinned** after the chips.
+Nothing else goes along by itself: your sidebar's **Pinned** items show as
+one chip you can open and leave out.
 
 ## 2. Start with a spec
 
