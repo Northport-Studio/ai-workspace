@@ -15855,8 +15855,7 @@
 						"items": {
 							"type": "string"
 						},
-						"maxItems": 50,
-						"default": []
+						"maxItems": 50
 					},
 					"sheetId": {
 						"type": [

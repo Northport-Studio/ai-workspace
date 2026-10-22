@@ -59089,8 +59089,7 @@ export interface components {
         };
         SendChatBody: {
             text: string;
-            /** @default [] */
-            contextBlockIds: string[];
+            contextBlockIds?: string[];
             sheetId?: string | null;
             blocks?: components["schemas"]["BlockRef"][];
             excludedPins?: string[];

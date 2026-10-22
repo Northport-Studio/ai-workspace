@@ -771,8 +771,8 @@ export type ChatPlace = z.infer<typeof ChatPlace>;
 export const SendChatBody = z
 	.object({
 		text: z.string().trim().min(1).max(20_000),
-		/** Canvas blocks to use as context. Empty means only what is pinned on the sheet, or everything linked to the container. */
-		contextBlockIds: z.array(z.string()).max(50).default([]),
+		/** Deprecated: give blocks as `context`. Canvas blocks to use as context; empty or absent means only what is pinned on the sheet, or everything linked to the container. */
+		contextBlockIds: z.array(z.string()).max(50).optional(),
 		/** The sheet of the workspace canvas that is open: the blocks above, and the pinned ones, are its. Null or absent: the first sheet. Ignored in a project. */
 		sheetId: z.string().max(40).nullable().optional(),
 		/** Context blocks of any tab, beside `contextBlockIds`: each is read from its own tab's document (one the sender may open). Ignored in a project. */

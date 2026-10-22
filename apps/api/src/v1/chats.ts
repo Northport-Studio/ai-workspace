@@ -160,7 +160,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 
 	/** Blocks of a canvas cannot be context one by one: the canvas is the unit (`contextCanvases`). */
 	async function refuseCanvasBlocks(workspaceId: string, body: z.infer<typeof SendChatBody>) {
-		const ids = [...new Set([...(body.blocks ?? []).flatMap((b) => (b.sheetId ? [b.sheetId] : [])), ...(body.contextBlockIds.length && body.sheetId ? [body.sheetId] : [])])];
+		const ids = [...new Set([...(body.blocks ?? []).flatMap((b) => (b.sheetId ? [b.sheetId] : [])), ...(body.contextBlockIds?.length && body.sheetId ? [body.sheetId] : [])])];
 		if (!ids.length) return;
 		const found = await db.select({ id: canvasSheet.id }).from(canvasSheet).where(and(eq(canvasSheet.workspaceId, workspaceId), eq(canvasSheet.kind, "canvas"), inArray(canvasSheet.id, ids))).limit(1);
 		if (found.length) throw new RequestError(400, "canvas_blocks_not_context", "A canvas is given as context whole. Its blocks cannot be picked one by one.");
