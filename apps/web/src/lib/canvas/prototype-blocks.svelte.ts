@@ -26,11 +26,14 @@ import {
 	prototypeRequestMessage,
 	refinable,
 	roundDir,
+	ROUND_COMMENTS,
+	screenChange,
 	screenContextId,
 	sendForRefine,
 	specLinks,
 	splitContextIds,
 	updateBlock,
+	usedFor,
 	type Block,
 	type BlockOf,
 	type CommentAttachment,
@@ -39,7 +42,7 @@ import {
 	type PrototypeScreen,
 	type PrototypePrefs,
 } from "@yard/shared/canvas";
-import type { PrototypeTile, ReviewComment, ReviewHistory, ReviewScreen } from "@yard/shared/ui";
+import type { PrototypeTile, RailRound, ReviewComment, ReviewHistory, ReviewScreen } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
@@ -78,6 +81,9 @@ export interface PrototypeFormState {
 	error: string | null;
 }
 
+/** What the review shows of the open screen. */
+export type ReviewMode = "round" | "previous" | "today" | "side";
+
 /** What a prototype block draws (`PrototypeBlock`'s props). */
 export interface PrototypeView {
 	title: string;
@@ -93,6 +99,11 @@ export interface PrototypeView {
 	error: string | null;
 	selected: ReadonlySet<string>;
 	busy: "refine" | "spec" | "start" | null;
+	rounds: RailRound[];
+	/** The current round's change log, what it changed on purpose. */
+	changed: string[];
+	/** Open comments on the whole round. */
+	roundComments: number;
 }
 
 /** What the opened review draws (`PrototypeReview`'s props). */
@@ -138,8 +149,16 @@ export class PrototypeBlocks {
 	round = $state<number | null>(null);
 	/** The screen open in the review. */
 	screenId = $state<string | null>(null);
+	/** What the review shows of the open screen: the round looked at, the round before it, today's page, or a comparison. */
+	mode = $state<ReviewMode>("round");
+	/** What the comparison is against. */
+	against = $state<"today" | "previous">("today");
 	/** The comment being written in the review. */
 	draft = $state("");
+	/** A comment on the whole round, written in the refine bar. */
+	roundDraft = $state("");
+	/** Where a new comment is pinned on the open screen (0–1), until it is written. */
+	pin = $state.raw<{ x: number; y: number } | null>(null);
 	/** The comment being edited there. */
 	editing = $state.raw<{ id: string; text: string } | null>(null);
 	/** Screens picked as chat context, by block. */
@@ -195,7 +214,27 @@ export class PrototypeBlocks {
 
 	#tile(block: PrototypeBlock, screen: PrototypeScreen): PrototypeTile {
 		const newest = newestComment(block.comments, screen.id);
-		return { id: screen.id, name: screen.name, src: this.canvas.host.fileUrl(screen.image), comments: pendingComments(block.comments, screen.id).length, newest: newest?.text.replace(/\s+/g, " ").slice(0, 120), capture: screen.capture };
+		return { id: screen.id, name: screen.name, src: this.canvas.host.fileUrl(screen.image), comments: pendingComments(block.comments, screen.id).length, newest: newest?.text.replace(/\s+/g, " ").slice(0, 120), capture: screen.capture, change: this.changeOf(block, block.round, screen.id) };
+	}
+
+	/** What round `round` did to a screen, against the round before it. */
+	changeOf(block: PrototypeBlock, round: number, screenId: string) {
+		const entry = round === block.round ? { screens: block.screens, changes: block.changes } : block.rounds.find((r) => r.round === round);
+		if (!entry) return null;
+		const previous = round > 1 ? (block.rounds.find((r) => r.round === round - 1)?.screens ?? null) : null;
+		return screenChange({ round, screens: entry.screens, changes: entry.changes, previous }, screenId);
+	}
+
+	/** Every made round, oldest first, with what it holds and what it was made from. */
+	rail(block: PrototypeBlock): RailRound[] {
+		if (block.round < 1) return [];
+		const entries = [...block.rounds.filter((r) => r.round < block.round), { round: block.round, screens: block.screens }].sort((a, b) => a.round - b.round);
+		return entries.map((entry) => {
+			const n = entry.screens.filter((screen) => !screen.capture).length;
+			const used = usedFor(block.comments, entry.round).filter((c) => !c.replyTo && !c.agent).length;
+			const from = entry.round === entries[0]!.round ? ", from the request" : used ? `, from ${used} ${used === 1 ? "comment" : "comments"}` : "";
+			return { round: entry.round, detail: `${n} ${n === 1 ? "screen" : "screens"}${from}` };
+		});
 	}
 
 	view(block: PrototypeBlock): PrototypeView {
@@ -213,6 +252,9 @@ export class PrototypeBlocks {
 			error: this.stopped(block),
 			selected: this.picked.get(block.id) ?? new Set<string>(),
 			busy: this.busy.get(block.id) ?? null,
+			rounds: this.rail(block),
+			changed: block.changes.changed.map((c) => c.what.replace(/[.\s]+$/, "")),
+			roundComments: pendingComments(block.comments, ROUND_COMMENTS).length,
 		};
 	}
 
@@ -328,9 +370,11 @@ export class PrototypeBlocks {
 
 	// ── The review ─────────────────────────────────────────────────────────
 
-	open(id: string, screenId?: string): void {
+	open(id: string, screenId?: string, options: { round?: number; mode?: ReviewMode } = {}): void {
 		const block = this.#of(id);
 		if (!block) return;
+		this.mode = options.mode ?? "round";
+		this.pin = null;
 		// One thing open over the board at a time.
 		if (this.canvas.expandedId) this.canvas.collapse();
 		this.canvas.specs.close();
@@ -340,6 +384,7 @@ export class PrototypeBlocks {
 			this.editing = null;
 		}
 		this.openId = id;
+		if (options.round !== undefined && options.round !== block.round) this.round = options.round;
 		this.screenId = screenId ?? (this.openId === id && this.screenId && block.screens.some((screen) => screen.id === this.screenId) ? this.screenId : (block.screens.find((screen) => !screen.capture)?.id ?? block.screens[0]?.id ?? null));
 	}
 
@@ -368,6 +413,9 @@ export class PrototypeBlocks {
 		this.screenId = id;
 		this.draft = "";
 		this.editing = null;
+		this.pin = null;
+		// The whole round has no versions to switch between.
+		if (id === ROUND_COMMENTS) this.mode = "round";
 	}
 
 	#screensOf(block: PrototypeBlock, round: number): PrototypeScreen[] {
