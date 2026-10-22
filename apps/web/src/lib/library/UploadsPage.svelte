@@ -4,7 +4,7 @@
 	 * where it is used. Rows are moved from here (Move to…); nothing is filed for anyone. The chats stay on the right.
 	 */
 	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
-	import { Button, ConfirmDialog, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, MoveToPopover, SelectionBar, UploadsTable } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, MoveToPopover, PageHeader, SelectionBar, TextField, UploadsTable } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { LibraryParts } from "./screen.svelte.ts";
@@ -38,18 +38,9 @@
 	{#snippet children()}
 		<div class="min-h-0 flex-1 overflow-y-auto">
 			<div class="mx-auto flex max-w-[860px] flex-col gap-3 px-6 pb-16 pt-6 max-sm:px-3">
-				<header class="flex items-start gap-3">
-					<span class="grid size-9 flex-none place-items-center rounded-control border border-line bg-surface text-fg-muted"><Icon name="download" size={16} /></span>
-					<div class="flex min-w-0 flex-col gap-1">
-						<h1 class="m-0 text-h3 font-bold">Uploads</h1>
-						<p class="m-0 text-body text-fg-muted">Everything you upload, paste or drop lands here first, newest on top. Move things where they belong; nothing is filed for you.</p>
-					</div>
-				</header>
+				<PageHeader bold small icon="download" title="Uploads" description="Everything you upload, paste or drop lands here first, newest on top. Move things where they belong; nothing is filed for you." />
 				<div class="flex flex-wrap items-center gap-2" data-uploads-filters>
-					<label class="flex h-9 min-w-[200px] flex-1 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 sm:max-w-[240px]">
-						<Icon name="search" size={14} class="text-fg-muted" />
-						<input class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none" placeholder="Find in Uploads" aria-label="Find in Uploads" value={uploads.query} oninput={(event) => (uploads.query = (event.currentTarget as HTMLInputElement).value)} />
-					</label>
+					<TextField type="search" size="sm" class="min-w-[200px] flex-1 sm:max-w-[240px]" value={uploads.query} placeholder="Find in Uploads" ariaLabel="Find in Uploads" oninput={(value) => (uploads.query = value)} />
 					<button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" data-uploads-kind onclick={(event) => (kinds = event.currentTarget as HTMLElement)}>{KIND_LABEL[uploads.kind]}<Icon name="chevron-down" size={12} /></button>
 					<button type="button" class={["inline-flex h-9 items-center gap-1.5 rounded-control border px-3 text-small", uploads.notMoved ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line-strong bg-surface text-fg"]} aria-pressed={uploads.notMoved} data-uploads-not-moved onclick={() => (uploads.notMoved = !uploads.notMoved)}>Not moved yet{#if uploads.notMoved}<Icon name="check" size={12} />{/if}</button>
 					<span class="flex-1"></span>

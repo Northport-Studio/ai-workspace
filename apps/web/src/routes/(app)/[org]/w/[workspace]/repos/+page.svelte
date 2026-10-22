@@ -6,7 +6,7 @@
 	 */
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
-	import { Button, ConfirmDialog, Icon, IconButton, setItemDrag, type WorkRef } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, Icon, IconButton, setItemDrag, type WorkRef, PageHeader } from "@yard/shared/ui";
 	import { RepoFilesState } from "#lib/files/repo-files.svelte.ts";
 	import { repoName } from "#lib/files/repo-nodes.ts";
 	import { useFiles } from "#lib/files/context.ts";
@@ -46,16 +46,9 @@
 <svelte:head><title>Repositories · {shell.workspace.name} · Yard</title></svelte:head>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="repos">
-	<div class="flex flex-none items-center gap-3 border-b border-line bg-bg px-6 py-4 max-sm:px-4 max-sm:py-3">
-		<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-			<h1 class="m-0 text-h2 font-bold" data-view-bar>Repositories</h1>
-			<p class="m-0 text-small text-fg-muted max-sm:hidden">The repositories connected to this workspace. Pin one, or drag it onto a doc, a project or the composer.</p>
-		</div>
-		{#if shell.canEdit}
-			<Button variant="secondary" class="flex-none" onclick={() => void openConnectRepos()}><Icon name="plus" size={16} class="flex-none text-fg-muted" />Add repository</Button>
-		{/if}
-	</div>
-	<div class="min-h-0 flex-1 overflow-y-auto px-6 py-4 max-sm:px-4" data-scroll>
+	<PageHeader variant="bar" bold title="Repositories" description="The repositories connected to this workspace. Pin one, or drag it onto a doc, a project or the composer." titleData={{ "data-view-bar": "" }} action={shell.canEdit ? addRepo : undefined} />
+	{#snippet addRepo()}<Button variant="secondary" class="flex-none" onclick={() => void openConnectRepos()}><Icon name="plus" size={16} class="flex-none text-fg-muted" />Add repository</Button>{/snippet}
+		<div class="min-h-0 flex-1 overflow-y-auto px-6 py-4 max-sm:px-4" data-scroll>
 		{#if !state.loaded}
 			<p class="m-0 text-small text-fg-muted">Listing repositories…</p>
 		{:else if state.error}

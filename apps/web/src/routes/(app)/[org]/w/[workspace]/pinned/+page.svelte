@@ -8,7 +8,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { boardOutline, type Block } from "@yard/shared/canvas";
-	import { BoardList, Button, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Spinner, type ListItem } from "@yard/shared/ui";
+	import { BoardList, Button, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Spinner, type ListItem, PageHeader } from "@yard/shared/ui";
 	import { listGroups } from "#lib/canvas/list-rows.ts";
 	import type { RepoOption } from "#lib/canvas/host.ts";
 	import { openConnectRepos } from "#lib/repos/connect.ts";
@@ -126,15 +126,8 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="pinned">
 	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
 		<div class="mx-auto flex w-full max-w-[960px] flex-col gap-6 px-10 pb-16 pt-8 max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
-			<header class="flex flex-wrap items-start gap-x-6 gap-y-3">
-				<div class="flex min-w-0 flex-1 basis-[320px] flex-col gap-2">
-					<h1 class="m-0 text-h1 font-bold">Pinned</h1>
-					<p class="m-0 max-w-[60ch] text-body text-fg-muted">What every chat and every new project in this workspace starts with. Pin a block anywhere and it shows up here.</p>
-				</div>
-				{#if canEdit && entries.length > 0}
-					<Button variant="secondary" size="md" onclick={() => void goto(`${base}/home`)}><Icon name="plus" size={16} />New project</Button>
-				{/if}
-			</header>
+			<PageHeader bold title="Pinned" description="What every chat and every new project in this workspace starts with. Pin a block anywhere and it shows up here." action={canEdit && entries.length > 0 ? pinnedAction : undefined} />
+			{#snippet pinnedAction()}<Button variant="secondary" size="md" onclick={() => void goto(`${base}/home`)}><Icon name="plus" size={16} />New project</Button>{/snippet}
 
 			{#if index.error}
 				<EmptyState title="The pinned blocks could not be read" size="page">

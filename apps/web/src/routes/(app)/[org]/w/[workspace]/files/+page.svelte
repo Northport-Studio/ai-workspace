@@ -10,7 +10,7 @@
 	import { untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, ConfirmDialog, FileFinder, FilePreview, FileTree, FileTreeSection, Icon, RepoFileHead, setItemDrag, type FileTreeNode } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, FileFinder, FilePreview, FileTree, FileTreeSection, Icon, RepoFileHead, setItemDrag, type FileTreeNode, PageHeader } from "@yard/shared/ui";
 	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import RepoMenu from "#lib/files/RepoMenu.svelte";
@@ -203,18 +203,16 @@
 {/snippet}
 
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="files">
-		<div class="flex flex-none items-center gap-3 border-b border-line bg-bg px-6 py-4 max-sm:flex-wrap max-sm:gap-2 max-sm:px-4 max-sm:py-3">
-			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-				<h1 class="m-0 text-h2 font-bold" data-view-bar>Files</h1>
-				<p class="m-0 text-small text-fg-muted max-sm:hidden">The workspace's own files, and the repositories connected to it.</p>
-			</div>
-			<FileFinder class="w-[260px] flex-none max-sm:order-last max-sm:w-full" query={repoFiles.query} groups={repoFiles.hits} loading={repoFiles.finding} onquery={(value) => repoFiles.find(value)} onfocus={() => repoFiles.prepare()} onpick={found} />
-			{#if files && shell.canEdit}
-				<Button variant="secondary" class="flex-none" loading={files.uploading} onclick={() => picker?.click()}>{#if !files.uploading}<Icon name="upload" size={16} class="flex-none text-fg-muted" />{/if}Upload</Button>
-				<input bind:this={picker} type="file" multiple hidden aria-hidden="true" tabindex="-1" onchange={(event) => void upload(event.currentTarget.files)} data-files-upload />
-			{/if}
-		</div>
-		<FileWorkbench
+		<PageHeader variant="bar" bold title="Files" description="The workspace's own files, and the repositories connected to it." titleData={{ "data-view-bar": "" }}>
+			{#snippet action()}
+				<FileFinder class="w-[260px] flex-none max-sm:order-last max-sm:w-full" query={repoFiles.query} groups={repoFiles.hits} loading={repoFiles.finding} onquery={(value) => repoFiles.find(value)} onfocus={() => repoFiles.prepare()} onpick={found} />
+				{#if files && shell.canEdit}
+					<Button variant="secondary" class="flex-none" loading={files.uploading} onclick={() => picker?.click()}>{#if !files.uploading}<Icon name="upload" size={16} class="flex-none text-fg-muted" />{/if}Upload</Button>
+					<input bind:this={picker} type="file" multiple hidden aria-hidden="true" tabindex="-1" onchange={(event) => void upload(event.currentTarget.files)} data-files-upload />
+				{/if}
+			{/snippet}
+		</PageHeader>
+				<FileWorkbench
 			{workspaceId}
 			{root}
 			{target}

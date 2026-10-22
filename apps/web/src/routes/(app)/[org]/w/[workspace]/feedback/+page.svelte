@@ -7,7 +7,7 @@
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
 	import { feedbackHeadline, feedbackRequestsText, feedbackRunnerLine } from "@yard/shared";
-	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, SelectionBar, Spinner, Status, Tag, TextArea, TextField, Toggle, type StatusTone } from "@yard/shared/ui";
+	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, SelectionBar, Spinner, Status, Tag, TextArea, TextField, Toggle, type StatusTone, PageHeader } from "@yard/shared/ui";
 	import { FeedbackInbox, type FeedbackEntry, type FeedbackSourceFilter, type FeedbackStateFilter } from "#lib/feedback/inbox.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
@@ -130,10 +130,7 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="feedback" data-feedback-loaded={inbox.entries !== null} data-feedback-count={inbox.entries?.length ?? 0}>
 	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
 		<div class="mx-auto flex w-full max-w-[1000px] flex-col gap-5 px-8 pb-16 pt-6 max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
-			<header class="flex flex-col gap-1">
-				<h1 class="m-0 text-h1 font-bold">Feedback</h1>
-				<p class="m-0 text-body text-fg-muted">What people sent this workspace, from its form and the API, and the follow-ups closed projects left open. Mark an entry seen when you have read it, done when it is dealt with, and archive it to clear the inbox. An entry you start work on follows its project: in progress while it runs, done and archived once it is merged.</p>
-			</header>
+			<PageHeader bold title="Feedback" description="What people sent this workspace, from its form and the API, and the follow-ups closed projects left open. Mark an entry seen when you have read it, done when it is dealt with, and archive it to clear the inbox. An entry you start work on follows its project: in progress while it runs, done and archived once it is merged." />
 
 			<section class="flex flex-col gap-3" aria-label="Entries">
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
