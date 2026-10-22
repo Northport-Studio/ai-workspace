@@ -2,6 +2,7 @@
  * The words of the work composer: what a message starts (its mode), the button that starts it, and the prototype
  * preferences of a run. One vocabulary for every place work is started from: Home, the dock, a doc, a dialog.
  */
+import { chipOf } from "../../dnd/convert.ts";
 import { baseType, blockTypeOf, readDrop, setItemDrag, type DragItem } from "../../dnd/item.ts";
 import type { FlatRef } from "../../../src/entity/adapters.ts";
 import type { IconName } from "../../icons.ts";
@@ -136,5 +137,14 @@ export function workRefOfItem(item: DragItem): WorkRef | null {
 /** Puts `ref` on a drag (a row's `ondragstart`). */
 export const setRefDrag = (data: DataTransfer | null, ref: WorkRef): void => setItemDrag(data, itemOfWorkRef(ref));
 
-/** The refs a drop carries (any payload `readDrop` knows), without uploads, text and addresses. */
-export const refsOfDrop = (data: DataTransfer | null | undefined): WorkRef[] => readDrop(data).flatMap((item) => (item.file || item.type === "text" || item.type === "url" ? [] : (workRefOfItem(item) ?? [])));
+/**
+ * The chips a drop becomes in a composer (any payload `readDrop` knows), without uploads, text and addresses: each
+ * item its kind turns into a chip (`becomes.chip`), called what that chip says.
+ */
+export const refsOfDrop = (data: DataTransfer | null | undefined): WorkRef[] =>
+	readDrop(data).flatMap((item) => {
+		if (item.file || item.type === "text" || item.type === "url") return [];
+		const chip = chipOf(item);
+		const ref = chip ? workRefOfItem(item) : null;
+		return ref ? [{ ...ref, label: chip!.label || ref.label }] : [];
+	});
