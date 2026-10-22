@@ -14,7 +14,7 @@
 	import BoardSpecPanel from "#lib/canvas/BoardSpecPanel.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import { SheetAccessState } from "#lib/state/sheets.svelte.ts";
+	import { SheetActions } from "#lib/canvas/sheet-actions.svelte.ts";
 	import SheetAccessDialog from "#lib/workspace/SheetAccessDialog.svelte";
 	import type { LibraryState } from "./library.svelte.ts";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
@@ -113,12 +113,10 @@
 		const sheet = home ? session.sheets?.byId(home) : undefined;
 		return sheet?.id && sheet.canManage ? sheet.id : null;
 	});
-	let access = $state.raw<SheetAccessState | null>(null);
+	/** Access… of the document that keeps the docs: the same as a canvas's. */
+	const sheetActions = $derived(new SheetActions(session));
 	function openAccess() {
-		const sheets = session.sheets;
-		if (!sheets || !holder) return;
-		access = new SheetAccessState(sheets, holder);
-		void access.load();
+		if (holder) sheetActions.openAccess(holder);
 	}
 	function startDocWork() {
 		work?.addDoc();
@@ -172,6 +170,6 @@
 	{/if}
 {/snippet}
 
-{#if access}
-	<SheetAccessDialog {access} kind="doc" onclose={() => (access = null)} />
+{#if sheetActions.access}
+	<SheetAccessDialog access={sheetActions.access} kind="doc" onclose={() => sheetActions.closeAccess()} />
 {/if}
