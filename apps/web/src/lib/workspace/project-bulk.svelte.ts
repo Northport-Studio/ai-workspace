@@ -8,11 +8,11 @@ import { doneBar } from "#lib/container/done-bar.ts";
 import { statusCriteria, type ContainerDto } from "#lib/state/containers.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { ProjectSelection } from "./project-selection.svelte.ts";
-import type { SelectionAction } from "./RowSelectionBar.svelte";
+import type { SelectionAction } from "@yard/shared/ui";
 
 export type BulkActionId = "queue" | "push" | "prs" | "start" | "stop" | "close";
 
-/** One button of the selection bar (`RowSelectionBar`). */
+/** One button of the selection bar (`SelectionBar`). */
 export interface BulkAction extends SelectionAction {
 	id: BulkActionId;
 }
@@ -49,14 +49,14 @@ export function bulkActions(picked: ContainerDto[]): BulkAction[] {
 	const all = picked.length;
 	const counted = (count: number, text: string) => (count === all ? text : `${text} (${count})`);
 	const actions: BulkAction[] = [
-		{ id: "queue", label: `Queue ${n("queue")} for merge`, count: n("queue"), wide: true },
+		{ id: "queue", label: `Queue ${n("queue")} for merge`, count: n("queue"), wide: true, data: { "data-queue-selected": "" } },
 		{ id: "push", label: counted(n("push"), "Push"), count: n("push") },
 		{ id: "prs", label: counted(n("prs"), "Open PRs"), count: n("prs") },
 		{ id: "start", label: counted(n("start"), bulkTargets(picked, "start").some((container) => container.status === "draft") ? "Start" : "Resume"), count: n("start") },
 		{ id: "stop", label: counted(n("stop"), "Stop"), count: n("stop") },
 		{ id: "close", label: counted(all, "Close"), count: all, danger: true },
 	];
-	return actions.filter((action) => action.count > 0);
+	return actions.filter((action) => (action.count ?? 0) > 0);
 }
 
 /** What the toast says once an action has gone through the projects: how many it did, and the first reason one failed. */

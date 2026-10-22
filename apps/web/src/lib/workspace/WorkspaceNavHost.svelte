@@ -31,9 +31,8 @@
 	import { ProjectSelection } from "./project-selection.svelte.ts";
 	import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
 	import { NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
-	import { ConfirmDialog } from "@yard/shared/ui";
+	import { ConfirmDialog, SelectionBar } from "@yard/shared/ui";
 	import CloseProjectsDialog from "./CloseProjectsDialog.svelte";
-	import RowSelectionBar from "./RowSelectionBar.svelte";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 	import type { NavItemId, NavTree } from "./nav-tree.svelte.ts";
 	import { projectGroup, type ProjectGroup } from "./project-groups.ts";
@@ -465,11 +464,11 @@
 />
 
 {#snippet selectionBar()}
-	<RowSelectionBar label="Selected projects" class="mx-1 mt-1" count={picked.length} actions={canEdit ? bulkActions(picked) : []} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} />
+	<SelectionBar label="Selected projects" class="mx-1 mt-1" count={picked.length} actions={canEdit ? bulkActions(picked) : []} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} />
 {/snippet}
 
 {#snippet rowsBar()}
-	<RowSelectionBar label={`Selected ${rowsSection === "repos" ? "repositories" : (rowsSection ?? "items")}`} class="mx-1 mt-1" count={rowsPicked.length} actions={rowsSection ? rowsBulk.actions(rowsSection, rowsPicked) : []} running={rowsBulk.running} onaction={(id) => rowsSection && rowsBulk.ask(id, rowsSection, rowsPicked)} onclear={() => rows.clear()} />
+	<SelectionBar label={`Selected ${rowsSection === "repos" ? "repositories" : (rowsSection ?? "items")}`} class="mx-1 mt-1" count={rowsPicked.length} actions={rowsSection ? rowsBulk.actions(rowsSection, rowsPicked) : []} running={rowsBulk.running} onaction={(id) => rowsSection && rowsBulk.ask(id, rowsSection, rowsPicked)} onclear={() => rows.clear()} />
 {/snippet}
 
 {#if rowsBulk.confirming}

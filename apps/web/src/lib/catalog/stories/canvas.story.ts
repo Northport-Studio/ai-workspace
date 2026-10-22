@@ -307,20 +307,10 @@ export default [
 		presets: { Two: {}, Viewer: { content: "one", viewer: true }, Empty: { content: "empty" } },
 		surface,
 	}),
-	chrome("SelectionBar", "a selection on a board: Pin, Prototype, Create spec and the one primary, Start work; Unpin; a More menu; Group; disabled; docked; compact", {
-		argTypes: { count: num(1, 4), pin: bool("Pin"), pinned: bool("All pinned (Unpin)"), prototype: bool("Prototype"), start: bool("Start work"), more: bool("More menu"), groupable: bool("Group"), disabled: bool(), docked: bool(), compact: bool() },
-		args: { count: 2, pin: true, pinned: false, prototype: true, start: true, more: false, groupable: false, disabled: false, docked: false, compact: false },
-		presets: {
-			Default: {},
-			Unpin: { count: 1, pinned: true, prototype: false },
-			"With More": { count: 3, more: true, prototype: false },
-			Docked: { docked: true, prototype: false },
-			"Docked, compact": { docked: true, compact: true },
-			"No work to start": { pin: false, prototype: false, start: false },
-			Group: { count: 4, groupable: true, pin: false, prototype: false, start: false },
-			Disabled: { disabled: true, pin: false, prototype: false },
-		},
-		surface,
+	chrome("SelectionBar", "what is selected and what can be done to it at once: a card under sidebar rows (stack), the feedback inbox's row, Uploads' strip (and a board's on a phone, large), and the pills over a board's work composer", {
+		argTypes: { variant: { control: "select", options: ["stack", "row", "strip", "float"] }, count: num(1, 9), large: bool("Large (phone)"), running: bool("An action running") },
+		args: { variant: "stack", count: 2, large: false, running: false },
+		presets: { Stack: {}, Row: { variant: "row" }, Strip: { variant: "strip" }, "Strip, phone": { variant: "strip", large: true }, Float: { variant: "float" }, Running: { running: true } },
 	}),
 	chrome("ModeSwitch", "Select V / Hand H; arrow keys switch", {
 		argTypes: { mode: sel("select", "hand") },

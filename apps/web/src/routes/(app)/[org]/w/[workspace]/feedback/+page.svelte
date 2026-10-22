@@ -7,7 +7,7 @@
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
 	import { feedbackHeadline, feedbackRequestsText, feedbackRunnerLine } from "@yard/shared";
-	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, Spinner, Status, Tag, TextArea, TextField, Toggle, type StatusTone } from "@yard/shared/ui";
+	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, SelectionBar, Spinner, Status, Tag, TextArea, TextField, Toggle, type StatusTone } from "@yard/shared/ui";
 	import { FeedbackInbox, type FeedbackEntry, type FeedbackSourceFilter, type FeedbackStateFilter } from "#lib/feedback/inbox.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
@@ -232,23 +232,32 @@
 					</ul>
 					{#if inbox.canEdit && picked.length > 0}
 						<!-- One project or prototype from all the selected entries, or the same mark for all of them. It stays in view while the list scrolls under it. -->
-						<div class="sticky bottom-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay" role="group" aria-label="Selected entries" data-feedback-selection-bar={picked.length}>
-							<span class="min-w-0 flex-1 basis-[160px] text-small text-fg" aria-live="polite">{picked.length === 1 ? "1 entry selected" : `${picked.length} entries selected`}</span>
-							{#if makes(picked)}
-								<div class="flex flex-wrap items-center gap-[6px]" data-feedback-selection-make>
-									<Button variant="secondary" size="sm" onclick={() => make(picked, "prototype")}>Prototype</Button>
-									<Button variant="secondary" size="sm" onclick={() => make(picked, "work", true)}>Write spec</Button>
-									<Button variant="secondary" size="sm" onclick={() => make(picked, "work")}>Start work</Button>
-								</div>
-							{/if}
-							<div class="flex flex-wrap items-center gap-[6px]" data-feedback-selection-mark>
-								{#each ["new", "seen", "done"] as const as status (status)}
-									<Button variant="ghost" size="sm" disabled={inbox.busy !== null || picked.every((e) => e.status === status)} onclick={() => void inbox.markSelected(status)}>Mark {status}</Button>
-								{/each}
-								<Button variant="ghost" size="sm" disabled={inbox.busy !== null} onclick={() => void inbox.archiveSelected(inbox.view === "inbox")}>{inbox.view === "inbox" ? "Archive" : "Unarchive"}</Button>
-								<Button variant="ghost" size="sm" onclick={() => inbox.clearSelection()}>Clear</Button>
-							</div>
-						</div>
+						<SelectionBar
+							variant="row"
+							label="Selected entries"
+							count={picked.length}
+							text={picked.length === 1 ? "1 entry selected" : `${picked.length} entries selected`}
+							data={{ "data-feedback-selection-bar": String(picked.length) }}
+							actions={[
+								...(makes(picked)
+									? [
+											{ id: "prototype", label: "Prototype", group: "make" },
+											{ id: "spec", label: "Write spec", group: "make" },
+											{ id: "work", label: "Start work", group: "make" },
+										]
+									: []),
+								...(["new", "seen", "done"] as const).map((status) => ({ id: `mark:${status}`, label: `Mark ${status}`, tone: "ghost" as const, group: "mark", disabled: inbox.busy !== null || picked.every((e) => e.status === status) })),
+								{ id: "archive", label: inbox.view === "inbox" ? "Archive" : "Unarchive", tone: "ghost", group: "mark", disabled: inbox.busy !== null },
+							]}
+							onaction={(id) => {
+								if (id === "prototype") make(picked, "prototype");
+								else if (id === "spec") make(picked, "work", true);
+								else if (id === "work") make(picked, "work");
+								else if (id === "archive") void inbox.archiveSelected(inbox.view === "inbox");
+								else if (id.startsWith("mark:")) void inbox.markSelected(id.slice(5) as "new" | "seen" | "done");
+							}}
+							onclear={() => inbox.clearSelection()}
+						/>
 					{/if}
 				{/if}
 			</section>

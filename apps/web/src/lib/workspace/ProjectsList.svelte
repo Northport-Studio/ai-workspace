@@ -5,7 +5,7 @@
 	 * compact rows, a status icon and dot, their state in a card on hover or behind ⓘ on touch, then "All projects").
 	 * ⌘/Ctrl- and Shift-click select several; a bar under them acts on them at once (queue, push, open PRs, start, stop, close).
 	 */
-	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, Sheet, SidebarClosedRow, SidebarContainerRow, Status, worktreePrs, type IconName, type StatusTone } from "@yard/shared/ui";
+	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, SelectionBar, Sheet, SidebarClosedRow, SidebarContainerRow, Status, worktreePrs, type IconName, type StatusTone } from "@yard/shared/ui";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, statusShip, testCaption, testsFailing, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
@@ -15,7 +15,6 @@
 	import { ProjectSelection } from "./project-selection.svelte.ts";
 	import { bulkActions, ProjectBulk, queueable } from "./project-bulk.svelte.ts";
 	import CloseProjectsDialog from "./CloseProjectsDialog.svelte";
-	import RowSelectionBar from "./RowSelectionBar.svelte";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 	import { relativeTime } from "./time.ts";
 
@@ -233,7 +232,7 @@
 	{/each}
 
 	{#if picked.length > 0}
-		<RowSelectionBar label="Selected projects" class={sidebar ? "mt-3" : ""} count={picked.length} actions={canEdit ? bulkActions(picked) : []} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} />
+		<SelectionBar label="Selected projects" class={sidebar ? "mt-3" : ""} count={picked.length} actions={canEdit ? bulkActions(picked) : []} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} />
 	{/if}
 
 	{#if sidebar && containers.length}

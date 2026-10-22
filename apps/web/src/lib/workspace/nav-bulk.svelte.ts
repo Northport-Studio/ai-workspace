@@ -10,7 +10,7 @@ import type { NavDoc, NavKindSection } from "@yard/shared/ui";
 import type { GoalDto } from "#lib/state/goals.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { NavItemActions } from "./nav-items.svelte.ts";
-import type { SelectionAction } from "./RowSelectionBar.svelte";
+import type { SelectionAction } from "@yard/shared/ui";
 
 /** A section whose rows are selected several at once here: every one but Work. */
 export type BulkSection = Exclude<NavKindSection["id"], "projects">;
@@ -67,7 +67,7 @@ export function navBulkActions(section: BulkSection, rows: NavDoc[], facts: Bulk
 		{ id: "close", label: counted("close", "Close"), count: n("close"), danger: true },
 		{ id: "delete", label: counted("delete", "Delete"), count: n("delete"), danger: true },
 	];
-	return actions.filter((action) => action.count > 0);
+	return actions.filter((action) => (action.count ?? 0) > 0);
 }
 
 const NOUN: Record<BulkSection, [string, string]> = {

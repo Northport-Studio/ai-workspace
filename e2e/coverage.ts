@@ -424,7 +424,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "several rows of a sidebar section selected at once (goals, docs, prototypes, canvases, pinned, repositories) and the selection bar's actions",
-		paths: ["apps/web/src/lib/workspace/nav-bulk.svelte.ts", "apps/web/src/lib/workspace/RowSelectionBar.svelte", "apps/web/src/lib/workspace/project-selection.svelte.ts", "apps/web/src/lib/workspace/WorkspaceNavHost.svelte", "packages/shared/ui/app/WorkspaceNav.svelte"],
+		paths: ["apps/web/src/lib/workspace/nav-bulk.svelte.ts", "packages/shared/ui/controls/SelectionBar.svelte", "apps/web/src/lib/workspace/project-selection.svelte.ts", "apps/web/src/lib/workspace/WorkspaceNavHost.svelte", "packages/shared/ui/app/WorkspaceNav.svelte"],
 		run: ["sidebar-select", "merge-queue"],
 	},
 	{

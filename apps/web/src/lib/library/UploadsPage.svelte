@@ -4,7 +4,7 @@
 	 * where it is used. Rows are moved from here (Move to…); nothing is filed for anyone. The chats stay on the right.
 	 */
 	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
-	import { Button, ConfirmDialog, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, MoveToPopover, UploadsTable } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, MoveToPopover, SelectionBar, UploadsTable } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { LibraryParts } from "./screen.svelte.ts";
@@ -54,9 +54,17 @@
 					<button type="button" class={["inline-flex h-9 items-center gap-1.5 rounded-control border px-3 text-small", uploads.notMoved ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line-strong bg-surface text-fg"]} aria-pressed={uploads.notMoved} data-uploads-not-moved onclick={() => (uploads.notMoved = !uploads.notMoved)}>Not moved yet{#if uploads.notMoved}<Icon name="check" size={12} />{/if}</button>
 					<span class="flex-1"></span>
 					{#if selectedCount}
-						<span class="text-small font-medium text-accent-text" data-uploads-selected>{selectedCount} selected</span>
-						<button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" data-uploads-move onclick={(event) => uploads.openMove([...uploads.selected], event.currentTarget as HTMLElement)}><Icon name="folder" size={14} />Move to…</button>
-						{#if !library.readOnly}<button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover hover:text-danger-text" data-uploads-delete onclick={() => uploads.askDelete([...uploads.selected])}><Icon name="trash" size={14} />Delete</button>{/if}
+						<SelectionBar
+							variant="strip"
+							label="Selected uploads"
+							count={selectedCount}
+							countData={{ "data-uploads-selected": "" }}
+							actions={[
+								{ id: "move", label: "Move to…", icon: "folder", data: { "data-uploads-move": "" } },
+								...(library.readOnly ? [] : [{ id: "delete", label: "Delete", icon: "trash" as const, data: { "data-uploads-delete": "" } }]),
+							]}
+							onaction={(id, anchor) => (id === "move" ? uploads.openMove([...uploads.selected], anchor) : uploads.askDelete([...uploads.selected]))}
+						/>
 					{/if}
 				</div>
 				<UploadsTable days={uploads.days} selected={uploads.selected} ontoggle={(id) => uploads.toggle(id)} onmove={library.readOnly ? undefined : (id, anchor) => uploads.openMove([id], anchor)} ondelete={library.readOnly ? undefined : (id) => uploads.askDelete([id])} onopen={(id) => library.openFile(id)} compact={phone} empty={uploads.query || uploads.kind !== "all" || uploads.notMoved ? "Nothing here matches." : "Nothing uploaded yet. Drop files on the side, or attach them in a composer."} />
