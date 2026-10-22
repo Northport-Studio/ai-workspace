@@ -55640,9 +55640,9 @@ export interface components {
             recent?: components["schemas"]["RecentItem"][];
         };
         /** @enum {string} */
-        DefaultWorkspaceContext: "workspace" | "pinned";
+        DefaultWorkspaceContext: "workspace" | "selected";
         /** @enum {string} */
-        DefaultProjectContext: "project" | "pinned";
+        DefaultProjectContext: "project" | "selected";
         NavPin: {
             /** @enum {string} */
             kind: "doc" | "prototype" | "project" | "research" | "block" | "file" | "repo";
@@ -57245,7 +57245,6 @@ export interface components {
             }[];
             attachments?: string[];
             monitorIds?: string[];
-            excludedPins?: string[];
             /** @enum {string} */
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;
@@ -57746,7 +57745,6 @@ export interface components {
             contextDocs?: components["schemas"]["ChatContextDoc"][];
             contextCanvases?: components["schemas"]["ChatContextCanvas"][];
             attachments?: string[];
-            excludedPins?: string[];
             /** @enum {string} */
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;
@@ -59051,7 +59049,6 @@ export interface components {
             contextBlockIds: string[];
             sheetId?: string | null;
             blocks?: components["schemas"]["BlockRef"][];
-            excludedPins?: string[];
             /** @default [] */
             attachments: string[];
             /** @enum {string} */
@@ -59177,7 +59174,6 @@ export interface components {
             blocks?: components["schemas"]["BlockRef"][];
             docId?: string;
             linkedItems?: components["schemas"]["ProjectLink"][];
-            excludedPins?: string[];
             /** @default [] */
             repos: {
                 repoId: string;
@@ -59334,8 +59330,6 @@ export interface components {
             type: string;
             title: string;
             detail: string | null;
-            pinned: boolean;
-            excluded: boolean;
         };
         MergeQueue: {
             items: components["schemas"]["MergeQueueItem"][];

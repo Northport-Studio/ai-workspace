@@ -146,18 +146,18 @@ test(
 		// Its Close collapses it to the one line again.
 		await request.getByRole("button", { name: "Close" }).tap();
 		await p.locator("[data-canvas-selection-bar='docked'][data-board-request='closed']").waitFor(T);
-		// Pin and the rest are in "More", a finger tall.
+		// Pinning to the sidebar and the rest are in "More", a finger tall.
 		expect((await boxOf(bar.locator("[data-selection-more]"))).height).toBeGreaterThanOrEqual(44);
 		await bar.locator("[data-selection-more]").tap();
 		const moreMenu = p.getByRole("menu", { name: "More for the selection" });
 		await moreMenu.waitFor({ timeout: 10_000 });
-		expect((await moreMenu.locator("[data-selection-action]").first().innerText()).trim()).toBe("Pin");
-		// "Pin" from there pins the block, and the menu then offers "Unpin"; that puts it back as it was.
-		await moreMenu.locator("[data-selection-action='pin']").tap();
+		expect((await moreMenu.locator("[data-selection-action]").first().innerText()).trim()).toBe("Pin to the sidebar");
+		// From there it is pinned to the sidebar, and the menu then offers to unpin it; that puts it back as it was.
+		await moreMenu.locator("[data-selection-action='pin-nav']").tap();
 		await moreMenu.waitFor({ state: "detached", timeout: 10_000 });
 		await bar.locator("[data-selection-more]").tap();
-		await until("the menu offers Unpin", () => moreMenu.locator("[data-selection-action='pin']").innerText().catch(() => ""), (t) => t.trim() === "Unpin");
-		await moreMenu.locator("[data-selection-action='pin']").tap();
+		await until("the menu offers Unpin", () => moreMenu.locator("[data-selection-action='pin-nav']").innerText().catch(() => ""), (t) => t.trim() === "Unpin from the sidebar");
+		await moreMenu.locator("[data-selection-action='pin-nav']").tap();
 		await moreMenu.waitFor({ state: "detached", timeout: 10_000 });
 		// A section folds from its heading.
 		const firstSection = list.locator("section[data-list-section]").first();
@@ -324,11 +324,6 @@ test(
 		expect(await drawer.locator("[data-sidebar-section='foot'] [data-sidebar-foot]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-foot")))).toEqual(["repositories", "people", "settings"]);
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
-		// Pinned (from the palette): nothing is pinned yet, and it says what pinning does and where to go.
-		await viaPalette(p, "Go to Pinned");
-		await p.locator("[data-view='pinned'] [data-pinned-state='empty']").waitFor(T);
-		expect(await p.locator("[data-chat-bar-phone] [data-chat-field]").innerText()).toContain("Ask about what is pinned");
-		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 		// Files: on a phone the Files panel is a sheet, over Home.
 		await go("files");
 		const filesSheet = p.locator("[data-files-panel-body='sheet']");

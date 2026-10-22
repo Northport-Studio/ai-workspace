@@ -44,8 +44,8 @@
 	];
 	const outline: ListItem[] = [
 		{ id: "spec", title: "Add bulk select to the asset library", icon: "file-text", state: { label: "Draft", tone: "neutral" } },
-		{ id: "rules", title: "UI rules", icon: "layers", pinned: true, children: [{ id: "tokens", title: "Tokens only", icon: "note" }, { id: "undo", title: "Undo", icon: "note" }] },
-		{ id: "atlas", title: "northport/atlas", icon: "repo", mono: true, pinned: true },
+		{ id: "rules", title: "UI rules", icon: "layers", children: [{ id: "tokens", title: "Tokens only", icon: "note" }, { id: "undo", title: "Undo", icon: "note" }] },
+		{ id: "atlas", title: "northport/atlas", icon: "repo", mono: true },
 		{ id: "webhook", title: "Webhook delivery", icon: "activity" },
 		{ id: "bulk", title: "Bulk select in the asset library", icon: "note" },
 		{ id: "t1", title: "Support thread #4471", icon: "link" },

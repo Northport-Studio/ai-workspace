@@ -250,7 +250,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			const bar = barOf(alex, ids.research);
 			expect(await bar.locator("[data-action-label]").innerText()).toBe("Research · 2 blocks");
 			expect(await bar.locator("button").evaluateAll((els) => els.map((el) => el.getAttribute("data-action")))).toEqual(["fit", "ungroup", "more", "spec"]);
-			expect(await blockActionNames(bar)).toEqual(["Fit to contents", "Ungroup", "Make a spec", "Rename", "Ask the agent", "Comment", "Pin", "Link to project", "Delete…"]);
+			expect(await blockActionNames(bar)).toEqual(["Fit to contents", "Ungroup", "Make a spec", "Rename", "Ask the agent", "Comment", "Link to project", "Delete…"]);
 			// Ungroup: the frame goes, its blocks stay where they are, on the canvas, selected.
 			await alex.keyboard.press("Control+Shift+G");
 			for (const page of both()) {
@@ -669,7 +669,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await byId(alex, ids.research).locator("button[data-block-badge]").click();
 			await projectsMenu(alex).waitFor({ timeout: 5000 });
 			await projectsMenu(alex).locator("[data-block-archive]").click();
-			await until("archived in the document", async () => workspaceDoc.blocks().find((b) => b.id === ids.research) as { archived?: { at: string }; pinned?: boolean } | undefined, (b) => !!b?.archived && !b.pinned, 15_000);
+			await until("archived in the document", async () => workspaceDoc.blocks().find((b) => b.id === ids.research) as { archived?: { at: string } } | undefined, (b) => !!b?.archived, 15_000);
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 			await fitView(hannah);
@@ -867,7 +867,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// And it is one: it has a group's actions, takes a name, and the runner stores it as a group from then on.
 			await alex.keyboard.press("Escape");
 			await pick(alex, old);
-			expect(await blockActionNames(barOf(alex, old))).toEqual(["Fit to contents", "Ungroup", "Make a spec", "Rename", "Ask the agent", "Comment", "Pin", "Link to project", "Delete…"]);
+			expect(await blockActionNames(barOf(alex, old))).toEqual(["Fit to contents", "Ungroup", "Make a spec", "Rename", "Ask the agent", "Comment", "Link to project", "Delete…"]);
 			await blockAction(barOf(alex, old), "Rename");
 			await name.waitFor({ timeout: 5000 });
 			await alex.keyboard.type("From an older canvas");

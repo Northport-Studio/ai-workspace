@@ -1,6 +1,6 @@
 /**
  * What the "Context for this work" selector offers: every doc, prototype, project, piece of research,
- * repository, file and pinned block of the workspace as one flat list of `WorkRef`s, grouped by category and
+ * repository, file and canvas block of the workspace as one flat list of `WorkRef`s, grouped by category and
  * filtered by a search text. Pure: the selector gathers the rows from the session, this sorts and filters them.
  */
 import type { IconName, WorkRef } from "@yard/shared/ui";
@@ -16,7 +16,7 @@ export const CATEGORIES: { id: CatalogCategory; label: string; icon: IconName; e
 	{ id: "projects", label: "Work", icon: "folder", empty: "No work yet." },
 	{ id: "research", label: "Research", icon: "search", empty: "No research yet." },
 	{ id: "repositories", label: "Repositories", icon: "branch", empty: "No repositories on this workspace yet." },
-	{ id: "blocks", label: "Pinned blocks", icon: "pin", empty: "Nothing is pinned." },
+	{ id: "blocks", label: "Blocks", icon: "square-dashed", empty: "No blocks on a canvas yet." },
 	{ id: "files", label: "Files", icon: "file", empty: "No files found." },
 ];
 
@@ -25,7 +25,7 @@ export interface CatalogItem {
 	ref: WorkRef;
 	/** A few words under the title: the board it is on, the repository it is in. */
 	where?: string;
-	/** What it is, when the category holds several kinds (a pinned block's type). */
+	/** What it is, when the category holds several kinds (a block's type). */
 	kind?: string;
 }
 

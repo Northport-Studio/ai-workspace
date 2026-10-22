@@ -5,7 +5,7 @@ description: Start from one sentence, choose how much the agent decides on its o
 section: How-to
 group: Run a project
 order: 12
-updated: 2026-10-21
+updated: 2026-10-22
 covers:
   - packages/shared/src/contract/goal.ts
   - apps/api/src/v1/goals.ts
@@ -36,10 +36,10 @@ any time, and its agent time and cost are always on its page.
 ## Set a goal
 
 Press **Start work**, pick **Goal** among the modes and write the sentence.
-What is pinned is its context, as for any work: pin the repository it should
-build in (with its branch), and the docs or canvases that say what you want.
-With no repository pinned, the goal's agent asks for one once the stack is
-decided, or offers to start a monorepo.
+Its context is the composer's chips, as for any work: add the repository it
+should build in (with its branch), and the docs or canvases that say what
+you want. With no repository given, the goal's agent asks for one once the
+stack is decided, or offers to start a monorepo.
 
 Two settings come with the sentence:
 

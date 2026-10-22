@@ -5,7 +5,7 @@ description: Ask a question about your code and get the answer in a doc of its o
 section: How-to
 group: Plan in docs
 order: 24
-updated: 2026-10-19
+updated: 2026-10-22
 covers:
   - packages/shared/src/contract/investigation.ts
   - apps/api/src/v1/investigations.ts
@@ -39,7 +39,7 @@ Use the [work composer](canvas.md#work-composer), on **Home** or with
 
 1. Write the question, for example "Why is sign-in slow?".
 2. Check the context: the chips (what you added, and what is ticked in a doc
-   or selected on a canvas) and "and N pinned". **+** picks blocks from the
+   or selected on a canvas, and your sidebar's **Pinned** chip). **+** picks blocks from the
    docs' library or a canvas;
    **Attach**, then **A repository**, adds a repository.
 3. Choose **Investigate** and press **Investigate**.
@@ -50,8 +50,7 @@ sign-in slow?"). You need edit access, and the runner has to be online.
 
 The repositories the agent reads are the repositories in the context
 (repository chips and repository blocks), read-only. With none in the
-context, they are the repositories you pinned. The agent reads those (and a
-repository the question names); when the answer needs another one, it asks
+context, it reads none, except a repository the question names; when the answer needs another one, it asks
 before reading it, as an open question or a question card. See
 [which repositories the agent reads](agents.md#which-repositories-the-agent-reads).
 Files you attach go with the question only: they are not put in a doc or on a canvas.

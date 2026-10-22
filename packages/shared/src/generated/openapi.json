@@ -410,14 +410,14 @@
 				"type": "string",
 				"enum": [
 					"workspace",
-					"pinned"
+					"selected"
 				]
 			},
 			"DefaultProjectContext": {
 				"type": "string",
 				"enum": [
 					"project",
-					"pinned"
+					"selected"
 				]
 			},
 			"NavPin": {
@@ -7646,14 +7646,6 @@
 						},
 						"maxItems": 10
 					},
-					"excludedPins": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"maxLength": 200
-						},
-						"maxItems": 200
-					},
 					"provider": {
 						"type": "string",
 						"enum": [
@@ -10025,14 +10017,6 @@
 							"maxLength": 1100
 						},
 						"maxItems": 100
-					},
-					"excludedPins": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"maxLength": 200
-						},
-						"maxItems": 200
 					},
 					"provider": {
 						"type": "string",
@@ -15660,14 +15644,6 @@
 						},
 						"maxItems": 50
 					},
-					"excludedPins": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"maxLength": 200
-						},
-						"maxItems": 200
-					},
 					"attachments": {
 						"type": "array",
 						"items": {
@@ -16260,14 +16236,6 @@
 							"$ref": "#/components/schemas/ProjectLink"
 						},
 						"maxItems": 100
-					},
-					"excludedPins": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"pattern": "^[A-Za-z0-9_-]{1,64}$"
-						},
-						"maxItems": 200
 					},
 					"repos": {
 						"type": "array",
@@ -16920,21 +16888,13 @@
 							"string",
 							"null"
 						]
-					},
-					"pinned": {
-						"type": "boolean"
-					},
-					"excluded": {
-						"type": "boolean"
 					}
 				},
 				"required": [
 					"id",
 					"type",
 					"title",
-					"detail",
-					"pinned",
-					"excluded"
+					"detail"
 				]
 			},
 			"MergeQueue": {

@@ -131,10 +131,10 @@ export default [
 	}),
 	chat({
 		component: "ContextChips",
-		note: "selected blocks, or the empty pill; with pinned blocks (always in the context) counted",
-		argTypes: { count: { control: "range", min: 0, max: 3, step: 1, label: "Selected" }, pinned: { control: "range", min: 0, max: 5, step: 1 }, emptyText: { control: "text", label: "Empty text" } },
-		args: { count: 3, pinned: 0, emptyText: "Nothing selected. Select blocks to give context." },
-		presets: { Selected: {}, Empty: { count: 0, emptyText: "Whole project. Select cards to focus." }, Pinned: { count: 0, pinned: 2, emptyText: "2 pinned. Select blocks to add." }, "Pinned and selected": { count: 1, pinned: 2 } },
+		note: "selected blocks, or the empty pill",
+		argTypes: { count: { control: "range", min: 0, max: 3, step: 1, label: "Selected" }, emptyText: { control: "text", label: "Empty text" } },
+		args: { count: 3, emptyText: "Nothing selected. Select blocks to give context." },
+		presets: { Selected: {}, Empty: { count: 0, emptyText: "Whole project. Select cards to focus." } },
 	}),
 	chat({
 		component: "ComposerSuggest",

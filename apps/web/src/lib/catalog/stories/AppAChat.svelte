@@ -51,7 +51,6 @@
 		heading?: string;
 		label?: string;
 		count?: number;
-		pinned?: number;
 		emptyText?: string;
 		active?: number;
 		placement?: string;
@@ -344,7 +343,7 @@
 	</div>
 {:else if p.kind === "ContextChips"}
 	<div class="flex w-[340px] flex-col gap-[12px] rounded-panel bg-surface p-[12px]">
-		<ContextChips {chips} emptyText={p.emptyText ?? "Nothing selected. Select blocks to give context."} pinned={p.pinned ?? 0} onremove={() => {}} />
+		<ContextChips {chips} emptyText={p.emptyText ?? "Nothing selected. Select blocks to give context."} onremove={() => {}} />
 	</div>
 {:else if p.kind === "ComposerSuggest"}
 	<div class="flex w-[340px] flex-col gap-[12px]">

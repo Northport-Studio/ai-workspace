@@ -1,6 +1,6 @@
 import { untrack } from "svelte";
 import * as Y from "yjs";
-import { getBlock, readSettings, setExcludedPins, settingsMap, SPEC_FRAGMENT, updateBlock, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
+import { getBlock, SPEC_FRAGMENT, updateBlock, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { api, unwrap } from "#lib/api.ts";
 import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
@@ -19,8 +19,6 @@ export class ContainerView {
 	snapshot = $state.raw<CanvasSnapshot | null>(null);
 	/** Ticked and total task items in spec.md as it is right now, or null until the document has been read. */
 	criteria = $state.raw<{ done: number; total: number } | null>(null);
-	/** The pinned blocks this project leaves out of its context (`CanvasSettings.excludedPins`), as its document says now. */
-	excludedPins = $state.raw<readonly string[]>([]);
 	/** Bumped whenever spec.md changes, so `specMarkdown` is read again. */
 	#specRevision = $state(0);
 
@@ -69,18 +67,6 @@ export class ContainerView {
 				count();
 				fragment.observeDeep(count);
 				return () => fragment.unobserveDeep(count);
-			});
-			// Which pinned blocks are left out is a setting of the document: everyone on the page sees a change at once.
-			$effect(() => {
-				const doc = this.canvas.doc;
-				const map = settingsMap(doc);
-				const read = () => {
-					const next = readSettings(doc).excludedPins;
-					if (JSON.stringify(untrack(() => this.excludedPins)) !== JSON.stringify(next)) this.excludedPins = next;
-				};
-				read();
-				map.observe(read);
-				return () => map.unobserve(read);
 			});
 			// A note linked from the workspace that is typed in here differs from its original until it is synced back.
 			$effect(() => {
@@ -137,14 +123,6 @@ export class ContainerView {
 		const text = fragmentToMarkdown(this.canvas.doc.getXmlFragment(SPEC_FRAGMENT));
 		// With the runner away the document is empty: the stored copy is what there is to read.
 		return text.trim() ? text : (this.snapshot?.spec ?? "");
-	}
-
-	/** Leaves a pinned block out of the project's context, or takes it in again. False when the document cannot be changed from here. */
-	setExcluded(blockId: string, excluded: boolean): boolean {
-		if (this.canvas.readOnly || this.canvas.sync !== "synced") return false;
-		const rest = this.excludedPins.filter((id) => id !== blockId);
-		setExcludedPins(this.canvas.doc, excluded ? [...rest, blockId] : rest, "local");
-		return true;
 	}
 
 	/** Cards changed only in this container. */

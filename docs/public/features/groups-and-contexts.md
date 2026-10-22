@@ -5,7 +5,7 @@ description: Gather blocks into named frames on a canvas, nest them, and decide 
 section: How-to
 group: Plan in docs
 order: 10
-updated: 2026-10-19
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/canvas/frames.ts
   - apps/web/src/lib/canvas/blocks/Context.svelte
@@ -99,16 +99,13 @@ Agents work from context: the blocks you point them at.
 - **Your selection.** Select blocks and the chat's context line and
   the [work composer](canvas.md#work-composer) use them: they show as its
   chips. A selected frame brings everything inside it.
-- **Nothing selected.** On the workspace's docs and canvases only the pinned blocks are
-  the chat's context, and work you start goes with them alone: the work
-  composer says **and N pinned** after its chips. In a project, everything linked to it is. For the
-  chat, you can choose the other for your account: the whole workspace on
-  its docs and canvases, or only the pinned blocks in a project
+- **Nothing selected.** On the workspace's docs and canvases the chat gets
+  your message alone, and work you start goes from its instructions alone.
+  In a project, everything linked to it is the context. For the chat, you
+  can choose the other for your account: the whole workspace on its docs and
+  canvases, or only the spec in a project
   ([account preferences](account-preferences.md#default-context)).
-- **Pinned blocks.** **Pin** a block from its **…** menu, and it is always
-  part of the agent's context in this workspace and of every new project.
-  Pinned blocks have a ring and a **Pinned** tag on the canvas.
-  An archived block is never context, even if it was pinned.
+- An archived block is never context, even when it is selected.
 
 See [chat](chat.md) for how context shows in a conversation, and
 [pointing agents](../tutorials/pointing-agents.md) for a walkthrough.

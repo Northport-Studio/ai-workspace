@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-10-21
+updated: 2026-10-22
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -123,7 +123,8 @@ Closing it makes nothing; the draft stays for next time. Removing the
 entries. A prototype is listed under **Prototypes**, and you land on the
 Prototypes page with it.
 
-Your pinned items go along, as with every request.
+Your sidebar **Pinned** items go along as one chip, as with every request;
+open it to leave one out.
 
 After **Start work** you stay in the inbox, to go on with the next entry:
 a message names the project, with **Open project** to go to it. After

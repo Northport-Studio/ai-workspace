@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-21
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -106,11 +106,11 @@ the context is linked to it. **Write spec** in the command palette and
 **From a spec block.** Write the spec on a canvas first
 ([specs on a canvas](canvas.md#specs-on-a-canvas)), then press **Write
 spec** on the block or in its panel. A short confirmation lists the blocks
-linked to the spec, the pinned blocks, the repositories (the ones those
+linked to the spec, the repositories (the ones those
 blocks point at, as worktrees unless they are read-only) and the agent, all
 filled in. Confirm, and the project is made: its `spec.md` starts as the
-block's text, with the pictures it shows, and the linked and pinned blocks
-are its context. The project's agent completes the spec (the plan, the
+block's text, with the pictures it shows, and the linked blocks are its
+context. The project's agent completes the spec (the plan, the
 criteria that are missing) and waits for your review. **Start work** in the
 panel does the same and goes straight to work.
 
@@ -135,15 +135,14 @@ has:
   between a spec first and starting right away, and its button (**Start with
   a spec** or **Start work**, or `⌘/Ctrl+Enter`) creates the project;
 - the blocks it starts from, as chips you can remove or change with **Edit
-  context**, plus any [pinned blocks](chat.md#context), which are always
-  included. When the instructions name a file of the workspace canvas that is
+  context**. With nothing selected, the project starts from its instructions
+  alone. When the instructions name a file of the workspace canvas that is
   not there, a note above the buttons says the project will not get it;
 - a **Repositories** list: for each repository, choose **new worktree** (the
   agent may change it) or **read-only** (it may only read it). Repositories
   that a selected repo or code block points at come first, marked **from
   context**: they are always checked out, as a worktree unless you switch
-  them to read-only. A repository of a pinned block is checked and locked,
-  marked **pinned**: every new project gets it. Under each worktree, its
+  them to read-only. Under each worktree, its
   branch button chooses where the project works: **New branch from**
   the branch the workspace reads (the default), **New branch from…** another
   branch, or **Work on existing branch…**, for a branch someone pushed: its
@@ -232,7 +231,7 @@ work. The page is the spec, with the project's chat at the right.
   spec that are affected; the page shows the change without a reload. In a
   draft the agent does not touch code.
 - Beside **Chat** the column has a second tab, **Context 4**: the blocks the
-  spec is written from, the pinned ones, attached files and the
+  spec is written from, attached files and the
   repositories. **Add blocks**, **Attach** and **Add a repository**
   are there; see [the project's context](#the-project-s-context).
 - The foot says "Nothing is built until you start. The agent then works in
@@ -370,11 +369,6 @@ on the spec page) lists everything the agent works from, one row each:
   the canvas each is on ("In the canvas Dev") and who added it. Click a
   row to open the block (a note in its editor); its **×** unlinks it from
   the project. The block stays where it is;
-- **From Pinned, N items**: the [pinned](canvas.md) blocks the project
-  started with. Unfold the row to see them. **Leave out** takes one out of
-  this project's context without unpinning it for the workspace (the row
-  then reads "N items, 1 left out"); **Include** brings it back. The
-  project's agent is not told about what is left out;
 - the files attached to the project, each with who attached it and when
   ("Attached by Alex, 1 hour ago"). Click a row to open the file; its **×**
   takes it off the project;
@@ -831,8 +825,8 @@ do with monitors the project made that were never merged.
 A finished project stays readable. Open it from **Done** and its page shows
 the same sections, read-only: its [report](#the-report), the spec as it was
 when the project was finished (**Open the spec** shows the whole text), its criteria, the
-repositories with their branches and pull requests, the blocks it linked and
-the pinned ones it started with, and what it made. This is read from the
+repositories with their branches and pull requests, the blocks it linked,
+and what it made. This is read from the
 workspace's archive on the runner, so it needs the runner to be online.
 The report's text is kept with the project itself and reads without the
 runner; its pictures come from the archive.

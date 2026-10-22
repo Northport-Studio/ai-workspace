@@ -4,7 +4,7 @@
 	import type { IconName } from "../icons.ts";
 
 	interface Props {
-		/** What it is, as a picture (a worktree, a lock for a read-only one, a pin) … */
+		/** What it is, as a picture (a worktree, a lock for a read-only one) … */
 		icon?: IconName;
 		/** … or as a word in a small tag ("Note", "Link", "Code"). With both, the picture shows and the word is read out. */
 		kind?: string;
@@ -14,7 +14,7 @@
 		/** A second line under the title: a branch, "Read-only, on main". */
 		sub?: string;
 		subMono?: boolean;
-		/** 0 for a row of the section, 1 for a row inside another (a pinned block under "From Pinned"). */
+		/** 0 for a row of the section, 1 for a row inside another (a block inside a linked group). */
 		depth?: 0 | 1;
 		/** Left out or gone: the title is quieter. */
 		muted?: boolean;
@@ -36,7 +36,7 @@
 	const TITLE = $derived(["block min-w-0 truncate text-body font-medium", mono && "font-mono", muted ? "text-fg-muted" : "text-fg"]);
 </script>
 
-<!-- One row of a section of a project's page: a worktree, a linked block, "From Pinned". Not selectable: a row has at most one thing to press at its right end. -->
+<!-- One row of a section of a project's page: a worktree, a linked block. Not selectable: a row has at most one thing to press at its right end. -->
 <div class={["flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0 py-1.5 pr-3", sub ? "min-h-14" : "min-h-12"]} style="padding-left:{12 + depth * 28}px" data-project-row data-depth={depth} data-muted={muted ? "" : undefined} {...data}>
 	{#snippet lead()}
 		{#if folds}<Icon name={expanded ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-fg-muted" />{/if}

@@ -1511,7 +1511,7 @@ export class CanvasState {
 	}
 
 	/**
-	 * Puts a block away once the projects it was linked into are done: it is no longer drawn, no longer pinned and no
+	 * Puts a block away once the projects it was linked into are done: it is no longer drawn and no
 	 * longer context, and the "Archived" list brings it back. One undo step.
 	 */
 	archive(blockId: string): void {
@@ -1521,7 +1521,7 @@ export class CanvasState {
 		const archived = { at: new Date().toISOString(), by: firstName(this.host.user.name), ...(project ? { project: truncate(project, 200) } : {}) };
 		const title = this.titleOf(block);
 		if (this.projectMenu?.ids.includes(blockId)) this.closeProjectMenu();
-		const ok = this.#edit((doc) => void updateBlock(doc, blockId, { archived, pinned: undefined } as Partial<Block>, this.#origin), "archive");
+		const ok = this.#edit((doc) => void updateBlock(doc, blockId, { archived } as Partial<Block>, this.#origin), "archive");
 		if (!ok) return;
 		if (this.selection.has(blockId)) this.select([...this.selection].filter((id) => id !== blockId));
 		this.host.toast(`Archived "${title}"`, "default", { label: "Undo", run: () => this.restore(blockId, false) });
@@ -1622,7 +1622,7 @@ export class CanvasState {
 		const comment: BlockAction[] = !this.readOnly || comments ? [{ id: "comment", label: comments ? `Comments (${comments})` : "Comment", overflow: true }] : [];
 		// "Show on sheet…": the same block, at its own place on another sheet.
 		const sheets: BlockAction[] = edit && !this.host.container && isGroupable(block) && this.otherSheets.length ? [{ id: "show-on-sheet", label: "Show on sheet…", menu: true, overflow: true, expanded: this.sheetMenu?.ids.includes(block.id) ?? false }] : [];
-		const more: BlockAction[] = [...comment, ...(this.readOnly ? [] : [...this.#pinAction([block]).map((a) => ({ ...a, overflow: true })), ...project, ...sheets, ...unlink])];
+		const more: BlockAction[] = [...comment, ...(this.readOnly ? [] : [...project, ...sheets, ...unlink])];
 		switch (block.type) {
 			case "mirror": {
 				const view = this.mirrors.view(block);
@@ -1637,7 +1637,6 @@ export class CanvasState {
 						...(prototype ? [{ id: "open-prototype", label: "Open prototype", icon: "expand" } satisfies BlockAction] : []),
 						...(file ? [{ id: "open-file", label: "Open in Files", icon: "folder" } satisfies BlockAction] : []),
 						...(source ? [ask, ...comment, ...sheets] : []),
-						...(source && !this.readOnly ? this.#pinAction([block]).map((a) => ({ ...a, overflow: true })) : []),
 						...(this.readOnly ? [] : [{ id: "delete", label: "Remove from this canvas…", tone: "danger", overflow: true } satisfies BlockAction]),
 					];
 				}
@@ -1645,7 +1644,6 @@ export class CanvasState {
 					...(view.status === "ok" ? [{ id: "go-to-original", label: "Go to original", icon: "expand" } satisfies BlockAction, ask] : []),
 					...(edit ? [block.hidden ? ({ id: "show-here", label: "Turn on on this sheet", overflow: true } satisfies BlockAction) : ({ id: "hide-here", label: "Turn off on this sheet", overflow: true } satisfies BlockAction)] : []),
 					...(view.status === "ok" ? sheets : []),
-					...(view.status === "ok" && !this.readOnly ? this.#pinAction([block]).map((a) => ({ ...a, overflow: true })) : []),
 					...(this.readOnly ? [] : [{ id: "delete", label: "Remove from this sheet…", tone: "danger", overflow: true } satisfies BlockAction]),
 				];
 			}
@@ -1909,9 +1907,6 @@ export class CanvasState {
 				});
 			case "delete":
 				return this.askDelete([blockId]);
-			case "pin":
-			case "unpin":
-				return this.setPinned([blockId], action === "pin");
 			case "rename":
 				return this.startRenaming(blockId);
 			case "ungroup":
@@ -3321,35 +3316,6 @@ export class CanvasState {
 		const next = title?.trim().slice(0, 80);
 		if (group?.type !== "context" || !next || next === group.title) return;
 		this.#edit((doc) => void updateBlock(doc, groupId, { title: next } as Partial<Block>, this.#origin), "rename");
-	}
-
-	// ── Pinning ────────────────────────────────────────────────────────────
-
-	/** Pins belong to the workspace: offered on its canvas, to someone who can edit it. */
-	get canPin(): boolean {
-		return !this.readOnly && !this.host.container;
-	}
-
-	/** The pinned blocks: always part of the context of whatever is asked in this workspace, whatever is selected. */
-	readonly pinned = $derived(this.blocks.filter((block) => block.pinned && isContextual(block)));
-
-	/** "Pin" for blocks that are not all pinned yet, "Unpin" for blocks that all are. */
-	#pinAction(blocks: Block[]): BlockAction[] {
-		const pinnable = blocks.filter(isContextual);
-		if (!this.canPin || pinnable.length === 0) return [];
-		return pinnable.every((block) => block.pinned) ? [{ id: "unpin", label: "Unpin" }] : [{ id: "pin", label: "Pin" }];
-	}
-
-	/** Pins or unpins blocks, as one undo step. */
-	setPinned(ids: string[], pinned: boolean): void {
-		const blocks = ids.flatMap((id) => this.byId.get(id) ?? []).filter((block) => isContextual(block) && !!block.pinned !== pinned);
-		if (blocks.length === 0) return;
-		const ok = this.#edit((doc) => {
-			for (const block of blocks) updateBlock(doc, block.id, { pinned: pinned || undefined } as Partial<Block>, this.#origin);
-		}, pinned ? "pin" : "unpin");
-		if (!ok) return;
-		const what = blocks.length === 1 ? `"${this.titleOf(blocks[0]!)}"` : `${blocks.length} blocks`;
-		this.host.toast(pinned ? `Pinned ${what}: always part of the agent's context in this workspace, and of new projects.` : `Unpinned ${what}.`);
 	}
 
 	// ── Organize ───────────────────────────────────────────────────────────
