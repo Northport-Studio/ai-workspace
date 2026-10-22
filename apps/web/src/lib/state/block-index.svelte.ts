@@ -1,4 +1,4 @@
-import { archivedIds, type Block, blockTitle, isContextual, isOnCanvas, noteFragmentName, readBlocks } from "@yard/shared/canvas";
+import { archivedIds, type Block, blockTitle, contextual, isOnCanvas, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState, type HubSocket } from "@yard/shared/realtime";
 import * as Y from "yjs";
@@ -146,7 +146,7 @@ export class BlockIndex {
 		for (const sheet of sheets.items) {
 			const read = this.#blocksOf(sheet);
 			if (!read) continue;
-			for (const block of read.blocks) if (isContextual(block) && !block.parent) out.push({ block, title: read.titleOf(block) || "Untitled", sheet, tab: tabName(sheet), canEdit: sheet.role !== "viewer" });
+			for (const block of read.blocks) if (contextual(block) && !block.parent) out.push({ block, title: read.titleOf(block) || "Untitled", sheet, tab: tabName(sheet), canEdit: sheet.role !== "viewer" });
 		}
 		return out;
 	});

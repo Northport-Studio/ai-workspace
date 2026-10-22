@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { addBlock, noteFragmentName } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
-import { addContext, buildContext, defaultContext } from "./context.ts";
+import { defaultContext } from "./context.ts";
+import { contextOf, one, told } from "./context-testing.ts";
 import { buildPrompt } from "./prompt.ts";
 
 /** A document with a note still flagged by an old canvas pin, another note, and a group with a note inside. */
@@ -20,8 +21,8 @@ function board() {
 	return { doc, pinned, loose, group, inside };
 }
 
-const told = (built: { lines: string[] }) => (id: string) => built.lines.some((line) => line.includes(`[block ${id}]`));
 const prompt = { mode: "chat" as const, workspaceName: "Northport", repos: [], attachments: [], history: [], sender: "Hannah", message: "What is open?" };
+const DEV = "sht_devdevdevdevdevdevdevdevde";
 
 describe("the context of a request with nothing selected", () => {
 	test("an account that never chose reads nothing on a board and everything linked in a project", () => {
@@ -34,62 +35,54 @@ describe("the context of a request with nothing selected", () => {
 		expect(defaultContext({ workspace: "workspace" }, true)).toBe("all");
 		expect(defaultContext({ project: "selected" }, true)).toBe("selected");
 		expect(defaultContext({ project: "selected" }, false)).toBe("selected");
-		// Leaving `all` out is the same as before the setting, for either kind of document.
-		const { doc } = board();
-		expect(buildContext(doc, [], () => null, false, { all: false })).toEqual(buildContext(doc, [], () => null, false));
-		expect(buildContext(doc, [], () => null, true, { all: true })).toEqual(buildContext(doc, [], () => null, true));
 	});
 
-	test("nothing selected on a board: no block is told, an old pin included", () => {
+	test("nothing selected on a board: no block is told, an old pin included", async () => {
 		const { doc } = board();
-		const built = buildContext(doc, [], () => null, false);
-		expect(built.lines).toEqual([]);
-		expect(built.notes).toEqual([]);
-		expect(buildPrompt({ ...prompt, context: built })).toContain("<context>\nNothing was selected, so no block of the canvas is given as context.");
-		expect(buildPrompt({ ...prompt, context: built })).not.toContain("pinned");
+		const { context } = await contextOf(one(doc));
+		expect(context.lines).toEqual([]);
+		expect(buildPrompt({ ...prompt, context })).toContain("<context>\nNothing was selected, so no block of the canvas is given as context.");
+		expect(buildPrompt({ ...prompt, context })).not.toContain("pinned");
 	});
 
-	test("the whole workspace: every block of the canvases is listed, and no note is given in full", () => {
+	test("the whole workspace lists every block, each with its file, nothing inlined", async () => {
 		const { doc, pinned, loose, group, inside } = board();
-		const built = buildContext(doc, [], (slug) => `repos/${slug}`, false, { all: true });
-		expect([pinned, loose, group, inside].map(told(built))).toEqual([true, true, true, true]);
-		expect(built.notes).toEqual([]);
+		const built = (await contextOf(one(doc), { everything: true })).context;
+		expect([pinned, loose, group, inside].map(told(built.lines))).toEqual([true, true, true, true]);
+		// What is inside a group is listed under it.
+		expect(built.lines.find((l) => l.includes(inside))).toStartWith("  - NOTE “Pricing”");
 		// Nothing was selected: the message gets no chips.
 		expect(built.refs).toEqual([]);
 		const text = buildPrompt({ ...prompt, context: built, unselected: "all" });
 		expect(text).toContain("<context>\nNothing was selected, so every block of the workspace's canvases is listed: Hannah's account is set to read the whole workspace.");
+		expect(text).toContain("The context is files.");
+		expect(text).not.toContain("About House rules.");
 	});
 
-	test("the whole workspace reads the other tabs too, each block once and named with its tab", () => {
+	test("the whole workspace reads the other tabs too, each block once and named with its tab", async () => {
 		const { doc } = board();
 		const other = board();
-		const built = buildContext(doc, [], () => null, false, { all: true });
-		const before = built.lines.length;
-		// Without `all` another tab with nothing picked on it gives nothing.
-		expect(buildContext(other.doc, [], () => null, false, { prefix: "sheets/sht_dev/", otherTab: "Dev" }).lines).toEqual([]);
-		const more = buildContext(other.doc, [], () => null, false, { prefix: "sheets/sht_dev/", otherTab: "Dev", all: true });
-		addContext(built, more, "sht_dev");
-		expect(built.lines.length).toBe(before + 4);
-		expect(built.lines).toContain(`- NOTE “Bulk select” — sheets/sht_dev/canvas/${other.loose}.md (on the tab “Dev”) [block ${other.loose}]`);
-		addContext(built, more, "sht_dev");
-		expect(built.lines.length).toBe(before + 4);
+		const sheets = new Map<string | null, Y.Doc>([[null, doc], [DEV, other.doc]]);
+		const { context } = await contextOf(sheets, { everything: true, names: { [DEV]: "Dev" }, extra: [other.loose, other.loose].map((id) => ({ ref: { kind: "block" as const, id, scope: { sheetId: DEV } }, implicit: "default" as const })) });
+		expect(context.lines).toContain(`- NOTE “Bulk select” [block ${other.loose}] — sheets/${DEV}/canvas/${other.loose}.md, sheets/${DEV}/.yard/canvas/${other.loose}.json (on the tab “Dev”)`);
+		expect(context.lines.filter((l) => l.includes(other.loose))).toHaveLength(1);
 	});
 
-	test("only what is selected in a project: nothing linked is listed, only the spec is given", () => {
+	test("only what is selected in a project: nothing linked is listed, only the spec is given", async () => {
 		const { doc, pinned, loose, group, inside } = board();
-		const built = buildContext(doc, [], () => null, true, { all: false });
-		expect([pinned, loose, group, inside].map(told(built))).toEqual([false, false, false, false]);
-		const text = buildPrompt({ ...prompt, container: { slug: "bulk-select", title: "Bulk select", status: "ready", instructions: "", spec: "# Bulk select" }, context: built, unselected: "selected" });
+		const { context } = await contextOf(one(doc), { project: true, everything: false });
+		expect([pinned, loose, group, inside].map(told(context.lines))).toEqual([false, false, false, false]);
+		const text = buildPrompt({ ...prompt, container: { slug: "bulk-select", title: "Bulk select", status: "ready", instructions: "", spec: "# Bulk select" }, context, unselected: "selected" });
 		expect(text).toContain("<context>\nNothing was selected, so only the spec is given as context: Hannah's account is set to read only what is selected.");
 		expect(text).not.toContain("everything linked to this project is listed");
 	});
 
-	test("a selection wins over either setting", () => {
+	test("a selection wins over either setting", async () => {
 		const { doc, pinned, loose, group, inside } = board();
-		for (const all of [true, false]) {
-			const built = buildContext(doc, [loose], () => null, false, { all });
-			expect([pinned, loose, group, inside].map(told(built))).toEqual([false, true, false, false]);
-			expect(built.refs.map((ref) => ref.id)).toEqual([loose]);
+		for (const everything of [true, false]) {
+			const { context } = await contextOf(one(doc), { picked: [loose], everything });
+			expect([pinned, loose, group, inside].map(told(context.lines))).toEqual([false, true, false, false]);
+			expect(context.refs.map((ref) => ref.id)).toEqual([loose]);
 		}
 	});
 });

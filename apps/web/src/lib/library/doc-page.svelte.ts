@@ -261,6 +261,7 @@ export class DocPageState {
 		card: (ref) => this.card(ref),
 		refuse: (item) => (item.type === "doc" && item.id === this.library.docId ? "A doc cannot reference itself." : null),
 		repoSlug: (repoId) => this.repoSlug(repoId),
+		sheetId: () => this.library.host.homeId(),
 		notice: (message) => this.canvas.host.toast?.(message),
 		chatName: (chatId) => this.session.chatTabs.chats.find((chat) => chat.id === chatId)?.title || "this doc's chat",
 		answered: (question, answer) => void this.answered(question, answer),

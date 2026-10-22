@@ -657,7 +657,7 @@ export function blockTitle(block: Block): string {
 		case "spec":
 			return block.title || "Spec";
 		case "prototype":
-			return block.title || "Prototype";
+			return block.title || block.request?.what.split("\n")[0]?.slice(0, 80) || "Prototype";
 		case "stat":
 			return block.title || block.question || "Stat";
 		case "goal":
@@ -689,8 +689,6 @@ export function upgradeBlock(block: Block): Block {
 /** Drawn on a canvas. A project's frame from an older document is not: projects are listed in the sidebar. */
 export const isOnCanvas = (block: Block): boolean => block.type !== "container";
 
-/** Blocks that can be selected as context for a spec or a chat message. A mirror stands for its source; a hidden one for nothing. */
-export const isContextual = (block: Block): boolean => block.type !== "container" && block.type !== "setup" && block.type !== "chatlog" && !(block.type === "mirror" && block.hidden) && !block.archived;
 
 /** The archived blocks and every block inside an archived group (and its groups): none of them is drawn or context, whatever else they say. */
 export function archivedIds(blocks: readonly Block[]): Set<string> {

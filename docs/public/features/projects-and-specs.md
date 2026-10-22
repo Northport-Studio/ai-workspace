@@ -24,8 +24,8 @@ covers:
   - apps/web/src/lib/settings/projects.svelte.ts
   - packages/shared/src/progress.ts
   - packages/shared/src/report.ts
-  - apps/web/src/lib/workspace/project-selection.svelte.ts
-  - apps/web/src/lib/workspace/QueueMergeDialog.svelte
+  - apps/web/src/lib/workspace/selection.svelte.ts
+  - packages/shared/ui/container/QueueMergeDialog.svelte
   - apps/api/src/lib/merge-queue.ts
   - apps/api/src/v1/merge-queue.ts
 ---
@@ -131,9 +131,10 @@ project from this** on a pull request or branch of a repository block. It
 has:
 
 - an instructions field for what the project should do: the work composer,
-  where you can attach files, type `@` to attach a workspace file, use
-  `/attach`, `/model` and `/spec`, dictate with the microphone button and pick
-  the agent and model with its model pill. **Create a spec first** chooses
+  the same box as everywhere else, where you can attach files, type `@` to
+  attach a workspace file, use `/attach`, `/model` and `/spec`, dictate with
+  the microphone button, drag in rows of the sidebar or blocks of the canvas
+  as context chips, and pick the agent and model with its model pill. **Create a spec first** chooses
   between a spec first and starting right away, and its button (**Start with
   a spec** or **Start work**, or `⌘/Ctrl+Enter`) creates the project;
 - the blocks it starts from, as chips you can remove or change with **Edit
@@ -371,6 +372,9 @@ on the spec page) lists everything the agent works from, one row each:
   the canvas each is on ("In the canvas Dev") and who added it. Click a
   row to open the block (a note in its editor); its **×** unlinks it from
   the project. The block stays where it is;
+- the docs and files it was given with what they depend on (a doc's file in
+  `docs/`, an upload a prototype's comment attaches), each with its paths in
+  the project and what pulled it in ("from Login");
 - the files attached to the project, each with who attached it and when
   ("Attached by Alex, 1 hour ago"). Click a row to open the file; its **×**
   takes it off the project;
@@ -382,6 +386,17 @@ reads "Made in this project" and has **Take into workspace**: after you
 confirm, the block is put on the workspace's canvas, with what is inside it
 when it is a group, and its files move into the workspace. Blocks linked from
 the workspace do not have it; they are there already.
+
+Whatever reaches a project, it gets the same: the files of what it was given
+and of everything that depends on, copied into its directory at the same
+paths. A doc brings its file and every block, doc, prototype, file and
+repository it references, all the way down; a prototype brings its manifest,
+its round's pages and pictures and its comments, with what the comments
+attach. This is the same when you make the project, drop something on its row
+in the sidebar, or link it later. A repository the context reads is checked
+out (read-only when it is linked later). The project keeps the list in
+`.yard/context.json`; its agent can add more with `yard context add <path>`
+(a doc's file, a note, a prototype's page) and list it with `yard context`.
 
 Repositories are also listed under **Worktrees**, with their git state, and
 the files uploaded to a project are in its **Files** view, under

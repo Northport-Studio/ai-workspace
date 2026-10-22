@@ -134,7 +134,7 @@ canvas.
 ## Through the API
 
 - `POST /v1/workspaces/{ws}/investigations` asks: `question`, and optionally
-  `blocks`, `repos`, `attachments`, `monitorIds`, `excludedPins`
+  `blocks`, `context`, `contextPaths`, `repos`, `attachments`, `monitorIds`
   and the agent. It answers the investigation: its id, its `docId` and its
   state.
 - `GET /v1/workspaces/{ws}/investigations` lists the investigations you may

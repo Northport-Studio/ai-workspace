@@ -1,17 +1,12 @@
 /**
  * The one drag payload of the workspace. Every drag source (a sidebar row, a Files row, a chat tab, a block) hands
- * over `DragItem`s with `setItemDrag`; every drop target reads them with `readDrop`, which also turns the legacy
- * payloads, files from the OS, addresses and plain text into the same shape. What happens on a drop is decided by
+ * over `DragItem`s with `setItemDrag`; every drop target reads them with `readDrop`, which also turns files from
+ * the OS, addresses and plain text into the same shape. What happens on a drop is decided by
  * the item and the target (see `registry.ts`), never by a MIME type.
  */
 
 /** The one drag type: a JSON list of `DragItem`. Lower case, as browsers fold types. */
 export const ITEM_DRAG_TYPE = "application/x-yard-item";
-
-/** The payloads older builds wrote. Only `readDrop` and `dragCarries` look at them, for one release. */
-const LEGACY_REF = "yard/ref";
-const LEGACY_BLOCK = "application/x-yard-block";
-const LEGACY_FILE = "application/x-yard-file";
 
 /**
  * Open string: `doc`, `prototype`, `project`, `research`, `canvas`, `monitor`, `repo`, `chat`, `file`,
@@ -68,8 +63,8 @@ function parse(raw: string | undefined): unknown {
 	}
 }
 
-/** The shape of a legacy `yard/ref`, a `WorkRef`. */
-interface LegacyRef {
+/** The `WorkRef` fields of an item (`refFieldsOfItem`). */
+interface RefFields {
 	kind?: string;
 	id?: string;
 	label?: string;
@@ -79,19 +74,8 @@ interface LegacyRef {
 	path?: string;
 }
 
-/** A `WorkRef` as an item: a block becomes `block:<blockType>`. */
-export function itemOfRef(ref: LegacyRef): DragItem | null {
-	if (typeof ref.kind !== "string" || typeof ref.id !== "string") return null;
-	const type = ref.kind === "block" && ref.blockType ? `block:${ref.blockType}` : ref.kind;
-	const source: ItemSource = {};
-	if (ref.sheetId !== undefined) source.sheetId = ref.sheetId;
-	if (ref.repoId) source.repoId = ref.repoId;
-	if (ref.path) source.path = ref.path;
-	return { type, id: ref.id, label: String(ref.label ?? "Untitled"), source };
-}
-
 /** An item as the `WorkRef` fields the composer's chips use. */
-export function refFieldsOfItem(item: DragItem): LegacyRef {
+export function refFieldsOfItem(item: DragItem): RefFields {
 	const kind = baseType(item.type);
 	return {
 		kind,
@@ -108,7 +92,7 @@ const URL_LINE = /^https?:\/\/\S+$/i;
 
 /**
  * What a drop (or a paste: `ClipboardEvent.clipboardData` is a `DataTransfer`) carries, as items. The app's own
- * payload comes first; legacy payloads, OS files, web addresses and plain text follow, so a target never reads a
+ * payload comes first; OS files, web addresses and plain text follow, so a target never reads a
  * MIME type itself. Only readable in a `drop`/`paste`: during a drag the browser hides the data (use `dragCarries`).
  */
 export function readDrop(data: DataTransfer | null | undefined): DragItem[] {
@@ -117,24 +101,6 @@ export function readDrop(data: DataTransfer | null | undefined): DragItem[] {
 	if (Array.isArray(own)) {
 		const items = own.filter(isItem).map((item) => ({ ...item, label: String(item.label ?? "Untitled"), source: item.source ?? {} }));
 		if (items.length) return items;
-	}
-	const ref = parse(data.getData(LEGACY_REF));
-	if (ref && typeof ref === "object") {
-		const item = itemOfRef(ref as LegacyRef);
-		if (item) return [item];
-	}
-	const fileRow = data.getData(LEGACY_FILE);
-	if (fileRow) {
-		const value = parse(fileRow) as { path?: unknown; root?: unknown } | undefined;
-		if (value && typeof value.path === "string" && value.path) {
-			const name = value.path.split("/").pop() || value.path;
-			return [{ type: "file", id: value.path, label: name, source: { path: value.path }, data: { root: value.root } }];
-		}
-	}
-	const blocks = data.getData(LEGACY_BLOCK);
-	if (blocks) {
-		const ids = blocks.split(/\s+/).filter(Boolean);
-		if (ids.length) return ids.map((id) => ({ type: "block", id, label: id, source: {} }));
 	}
 	const files = [...(data.files ?? [])];
 	if (files.length) return files.map((file) => ({ type: file.type.startsWith("image/") ? "image" : "file", id: file.name, label: file.name, source: {}, file }));
@@ -154,7 +120,7 @@ export function readDrop(data: DataTransfer | null | undefined): DragItem[] {
 
 /** What a drag in flight can be, from its `types` alone (the data itself is hidden until the drop). */
 export interface DragKinds {
-	/** Carries app items (own or legacy). */
+	/** Carries app items. */
 	items: boolean;
 	/** Carries files from the OS. */
 	files: boolean;
@@ -166,7 +132,7 @@ export interface DragKinds {
 
 export function dragKinds(types: readonly string[] | undefined): DragKinds {
 	const list = types ?? [];
-	const items = list.includes(ITEM_DRAG_TYPE) || list.includes(LEGACY_REF) || list.includes(LEGACY_FILE) || list.includes(LEGACY_BLOCK);
+	const items = list.includes(ITEM_DRAG_TYPE);
 	const files = list.includes("Files");
 	const url = list.includes("text/uri-list");
 	return { items, files, url, text: !items && !files && !url && list.includes("text/plain") };

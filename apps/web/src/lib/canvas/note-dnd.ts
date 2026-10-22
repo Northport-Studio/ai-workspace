@@ -21,7 +21,8 @@
  * all of it back.
  */
 import type { Node as PmNode } from "@tiptap/pm/model";
-import { addBlock, deleteBlocks, getBlock, SPEC_FRAGMENT, type Block, type NewBlock } from "@yard/shared/canvas";
+import { addBlock, deleteBlocks, getBlock, linkable, SPEC_FRAGMENT, type Block, type NewBlock } from "@yard/shared/canvas";
+import { kindOf } from "@yard/shared/entity";
 import { newId } from "@yard/shared";
 import { applyNodeToFragment, blockLabel, docSchema, fragmentToNode, insertBlocks, isBlank, isRepoSlug, isWebUrl, isWorkspacePath, referenceNode, takeBlock, baseName, type Reference } from "@yard/shared/doc";
 import { githubLinksOf } from "#lib/github/links.svelte.ts";
@@ -107,12 +108,12 @@ export function referenceTo(block: Block, title: string): Reference | null {
 			return isWebUrl(block.url) ? { kind: "link", target: block.url, title: title || shortUrl(block.url) } : null;
 		case "repo":
 			return isRepoSlug(block.slug) ? { kind: "repo", target: block.slug, title: block.title || block.slug } : null;
-		case "note":
-		case "context":
-		case "code":
-			return { kind: "block", target: block.id, title };
-		default:
-			return null;
+		default: {
+			// Any other block is what its kind becomes in a doc of its own document: the block itself, by its id.
+			if (!linkable(block)) return null;
+			const node = kindOf({ kind: "block", blockType: block.type })?.becomes?.docNode?.({ kind: "block", blockType: block.type, id: block.id, label: title });
+			return node?.node === "reference" ? (node.attrs as unknown as Reference) : null;
+		}
 	}
 }
 

@@ -181,6 +181,68 @@ other one and the base are kept in `~/.yard/conflicts/<id>/`, and people
 settle it on the Conflicts page. Bases of a project's linked blocks and of
 files copied into it live in `<slug>/.yard/bases/`.
 
+## Kinds and context
+
+Everything a person can drag, pin or give to an agent is a **kind** of thing,
+registered once in `packages/shared/src/entity/` (`kinds.ts`, `builtin.ts`). A
+kind is one descriptor of parts: its label and icon, what it `accepts` when
+something is dropped on it, whether it is `contextual`, its `title`, the `files`
+that are the thing, the `children` it depends on, `generate` for what has no
+file of its own, and what it `becomes` when dropped on a canvas, into a doc or
+a composer. Every canvas block type is a sub-kind of `block` (`block:note`,
+`block:prototype`, …, `parent: "block"`) and inherits every part it leaves out
+(`kindOf` resolves them); the parts of the built-in kinds are in
+`block-parts.ts`. A new block type registers one descriptor and works on every
+surface; `contextual`, `linkable` and `titleOfBlock` (`entity/blocks.ts`) are
+the only answers to "may this be context", "may this be linked into a project"
+and "what is this called".
+
+**Context is files.** A thing given to an agent (an `EntityRef`, or a file by
+its path through `entityOfPath` in `paths.ts`) is resolved by
+`resolveContext` (`entity/resolve.ts`) into a `ContextPlan`: every file of it
+and of everything it depends on, followed recursively, each once, with which
+thing pulled each file in, and what was left out and why (`budget`, `depth`,
+`missing`, `no access`). A doc is its file in `docs/` plus everything its text
+references or places; a prototype is its manifest, its round's pages and
+pictures and its block file with the comments, plus what the comments attach;
+a group or a canvas is its blocks; a stat or monitor is a file Yard writes for
+the turn under `.yard/run/context/` (untracked by any history; a stat only
+through `forAgent`). On the API the host is `DocsHost`
+(`lib/chat/context-host.ts`), which reads each sheet's document once and only
+those the sender may open. A chat turn's context is `turnContext`
+(`lib/chat/context.ts`): the sheet's selection or pins (`givenOfSheet`), the
+pins of other tabs, and everything else the message gives (`entitiesOfBody`
+reads the older request fields as things), resolved and told as a manifest of
+files; nothing is inlined into the prompt.
+
+A **project** gets its context the same way, made or linked later
+(`Containers.create`, `Containers.link`): the plan is resolved as the person
+making the link may open things, turned into a `ProjectPlan`
+(`lib/project-plan.ts`: the blocks to link per sheet, the other files, the
+generated ones and the manifest) and applied by the runner's one `applyPlan`
+(`apps/runner/src/container/lifecycle.ts`, `container.applyPlan`, and `plan`
+on `container.create`): blocks through `copyBlocks` with their files and
+bases, other files to the same paths, and `.yard/context.json`, which the
+project's row keeps as `container.context` for its page. The repositories the
+context reads are checked out (read-only when linked later). `yard context
+add <path>` in a project's box links more through the same path.
+
+**One way in, on every surface.** What a dragged thing becomes is its kind's
+`becomes`, read in one place per surface: a canvas (`addDropped` in
+`canvas.svelte.ts`, through `canvasBlockOf`), a doc (`docNodeOf` in the
+editor; a block of another sheet is a link card), a composer (`chipOf`), and a
+sidebar row (`acceptedBy`, whose refusal says why). The app's one drag payload
+is the item of `packages/shared/ui/dnd`; `refsOfDrop` reads it everywhere. The
+context dialog (`ContextDialog`) lists its categories from the registry. Every
+composer sends what it holds the same way: `sendContext` (web,
+`lib/chat/send-context.ts`) turns its chips and files into `context` (things)
+and `contextPaths` (files), and the API folds the older per-kind fields in
+with `placeFieldsOf` (`lib/chat/entities/of-body.ts`) — chats, investigations,
+goals and project creation alike. Files attached to a message or a comment go
+through the one upload loop (`uploadAttachment`, `ComposerAttachments`,
+`CommentAttachments`); a comment keeps its attachments (files, docs, blocks) as
+references, so the agent reads them as files like anything else.
+
 ## Agents and projects
 
 An agent is a CLI that runs inside a box. The API queues chat messages,
@@ -254,10 +316,10 @@ library, so uploads are in Uploads) and the canvas holds a `mirror` of it
 (`host.gathersInto`, `#gather` in `apps/web/src/lib/canvas/canvas.svelte.ts`);
 "From the workspace" mirrors library items that exist. Removing a mirror or
 deleting the canvas leaves the item. A restricted canvas keeps its blocks
-itself. It reaches a chat whole as `contextCanvases: [{ sheetId }]`, expanded
-by `canvasContext` in `lib/chat/context.ts` (notes as text, images as files,
-mirrors as their sources as far as the sender may open them, archived blocks
-left out); `contextBlocks` into a canvas is refused.
+itself. It reaches a chat whole as a `canvas` thing (`contextCanvases: [{ sheetId }]`
+in older requests): the resolver follows each of its top-level blocks, mirrors
+as their sources as far as the sender may open them, archived blocks left out
+(see Kinds and context); `contextBlocks` into a canvas is refused.
 
 **What a model may read of a stat.** Each column of an insight source has an
 access, `ai` or `people` (`insight_source.table_structure`; columns that
@@ -294,7 +356,7 @@ Where the code is:
 | Concern | API | Runner |
 | --- | --- | --- |
 | Agent accounts, sign-in | `lib/agents.ts`, `v1/agent-accounts.ts` | `agent/login/*`, `agent/creds.ts` |
-| Chat turns | `lib/chat/{engine,prompt,context}.ts`, `v1/chats.ts` | `agent/turn.ts`, `agent/adapters/*` |
+| Chat turns | `lib/chat/{engine,prompt,context,context-host}.ts`, `v1/chats.ts` | `agent/turn.ts`, `agent/adapters/*` |
 | Investigations | `lib/chat/investigations.ts`, `v1/investigations.ts` | none of its own: a chat turn in `sheets/<id>/` |
 | Goals | `lib/goals/*`, `v1/goals.ts` | none of its own: chat turns in the workspace box, `yard goal` through `box.call` |
 | Projects | `lib/containers.ts`, `v1/containers.ts` | `container/lifecycle.ts` |

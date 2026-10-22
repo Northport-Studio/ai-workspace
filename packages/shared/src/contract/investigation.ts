@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CONTEXT_LIMIT, ContextEntity, ContextPath } from "./context.ts";
 import { AgentChoice, BlockRef, Container } from "./agent.ts";
 import { InvestigationState } from "./sheet.ts";
 
@@ -51,6 +52,9 @@ export const CreateInvestigationBody = z
 		attachments: z.array(z.string().max(1100)).max(100).optional(),
 		/** Flows (and other monitors) given as context: each is described to the agent with its steps and its last failing run. */
 		monitorIds: z.array(z.string().max(40)).max(10).optional(),
+		/** Things and files given as context, as a chat message takes them (`SendChatBody.context`). */
+		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
+		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "CreateInvestigationBody" });

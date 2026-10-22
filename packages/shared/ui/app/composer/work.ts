@@ -2,7 +2,9 @@
  * The words of the work composer: what a message starts (its mode), the button that starts it, and the prototype
  * preferences of a run. One vocabulary for every place work is started from: Home, the dock, a doc, a dialog.
  */
+import { chipOf } from "../../dnd/convert.ts";
 import { baseType, blockTypeOf, readDrop, setItemDrag, type DragItem } from "../../dnd/item.ts";
+import type { FlatRef } from "../../../src/entity/adapters.ts";
 import type { IconName } from "../../icons.ts";
 
 /** What sending starts: an answer in a chat, a project, a goal, a prototype, an investigation, or a prototype's next round. */
@@ -75,20 +77,13 @@ export const PREF_ALSO = [
 	["dialogs", "Dialogs"],
 ] as const;
 
-/** Something work starts from, as a chip of the work composer and as a drag item (`itemOfWorkRef`). */
-export interface WorkRef {
+/**
+ * Something work starts from, as a chip of the work composer and as a drag item (`itemOfWorkRef`): the flat form of
+ * an `EntityRef` (`entityOfFlat` / `flatOfEntity`) with the words it is shown with.
+ */
+export interface WorkRef extends FlatRef {
 	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "monitor" | "file" | "repo" | "chat" | "goal";
-	id: string;
 	label: string;
-	/** The document a block or prototype is in; null for the workspace's own. */
-	sheetId?: string | null;
-	/** A block's type: `note`, `repo`, `image`. */
-	blockType?: string;
-	/** The repository a repo or code block, or a repository, stands for. */
-	repoId?: string;
-	/** A workspace file's path, or a file's path in `repoId`. */
-	path?: string;
-	/** A branch, pull request or commit of `repoId`: a moving reference, resolved when it is read. */
 	ref?: WorkRepoRef;
 }
 
@@ -142,5 +137,14 @@ export function workRefOfItem(item: DragItem): WorkRef | null {
 /** Puts `ref` on a drag (a row's `ondragstart`). */
 export const setRefDrag = (data: DataTransfer | null, ref: WorkRef): void => setItemDrag(data, itemOfWorkRef(ref));
 
-/** The refs a drop carries (any payload `readDrop` knows), without uploads, text and addresses. */
-export const refsOfDrop = (data: DataTransfer | null | undefined): WorkRef[] => readDrop(data).flatMap((item) => (item.file || item.type === "text" || item.type === "url" ? [] : (workRefOfItem(item) ?? [])));
+/**
+ * The chips a drop becomes in a composer (any payload `readDrop` knows), without uploads, text and addresses: each
+ * item its kind turns into a chip (`becomes.chip`), called what that chip says.
+ */
+export const refsOfDrop = (data: DataTransfer | null | undefined): WorkRef[] =>
+	readDrop(data).flatMap((item) => {
+		if (item.file || item.type === "text" || item.type === "url") return [];
+		const chip = chipOf(item);
+		const ref = chip ? workRefOfItem(item) : null;
+		return ref ? [{ ...ref, label: chip!.label || ref.label }] : [];
+	});

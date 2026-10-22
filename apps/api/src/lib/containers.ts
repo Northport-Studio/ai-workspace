@@ -1,11 +1,17 @@
-import { containerBranch, criterionKey, isValidContainerSlug, progressFinished, RequestError, slugify, titleFromInstructions } from "@yard/shared";
+import type { ContextEntity } from "@yard/shared/contract";
+import { compareVersions, containerBranch, criterionKey, isValidContainerSlug, progressFinished, RequestError, slugify, titleFromInstructions } from "@yard/shared";
+import type { ProjectPlan } from "@yard/shared/protocol";
 import { listAttachments } from "./container-attachments.ts";
-import { docHome, resolveMirrors, sheetPlace } from "./sheets.ts";
-import { addBlock, Block, keepsDocs, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
+import { docHome, docsPlace, sheetPlace } from "./sheets.ts";
+import { addBlock, Block, keepsDocs, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief, titleOfBlock } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import { type AgentChoice, type AgentTodo, type ChatActivity, type ChatBackgroundProcess, type ChatGitEvent, type Container, type ContainerArchive, type ContainerOutputs, type ContainerReport, type ContainerStatus, type ContainerStatusEvent, type FileConflict, type MergeOutputsResult, type OpenCriterion, type ProjectProgress, waitsOn } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, sameMarkdown, titleFromMarkdown } from "@yard/shared/doc";
-import { byTab, projectLinks } from "./chat/context.ts";
+import { byTab, givenOfSheet } from "./chat/context.ts";
+import { workspaceHost } from "./chat/context-host.ts";
+import { entitiesOfBody, placeFieldsOf } from "./chat/entities/of-body.ts";
+import { mergeManifest, projectContextOf } from "./project-plan.ts";
+import { resolveContext } from "@yard/shared/entity";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type * as Y from "yjs";
@@ -17,7 +23,6 @@ import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
 import { containerStatusInfo, criteriaLeft, criteriaSentence } from "@yard/shared/ui/app/container-status.ts";
-import { titleOf } from "./chat/context.ts";
 import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withBaseResults, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "./naming.ts";
 import { followUpEntries, markMergedFrom, markStartedFrom } from "./feedback-inbox.ts";
@@ -26,6 +31,9 @@ import { BLOCK_FAILURES } from "./test-baselines.ts";
 import { provisionInput } from "./workspaces.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
+
+/** Runners from this version apply a context plan (`container.applyPlan`, `plan` on `container.create`): linking copies a doc and what it depends on, and the manifest. */
+export const MIN_PLAN_VERSION = "0.39.0";
 export type ContainerRow = typeof container.$inferSelect;
 
 /** What a project cut off mid-setup by a restart says. It is set up again by itself once its runner is back. */
@@ -252,6 +260,7 @@ export class Containers {
 			sourceSheetId: row.sourceSheetId,
 			sourceDocId: row.sourceDocId,
 			linkedItems: row.linkedItems ?? [],
+			context: row.context ?? [],
 			closedAt: row.closedAt?.toISOString() ?? null,
 			unstarted: row.unstarted,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
@@ -410,74 +419,44 @@ export class Containers {
 			chosen.push({ repoId: r.repoId, mode, row: found.repo, from: pull?.base ?? r.base ?? found.branch ?? found.repo.defaultBranch, ...(pull ? { pull } : {}), ...(branch ? { branch } : {}) });
 		}
 
-		// Which of the selected blocks can be linked. The project itself is not a block on the canvas: it is listed
-		// in the sidebar, and what it links is kept on its row. The repositories those blocks name (repo and code
-		// blocks, also inside a linked group) must be checked out in the project, or the agent is told about a
-		// directory that is not there.
-		// The project starts from the sheet it was made on: its selected blocks.
+		// What the project is made from, resolved like any context (`resolveContext`): the selected blocks of the sheet it
+		// was made on, blocks picked on other tabs, and what the request gives as things and files. The project itself is
+		// not a block on the canvas: it is listed in the sidebar, and what it links is kept on its row. The repositories
+		// its context reads are checked out in it, or the agent is told about a directory that is not there.
 		const place = await sheetPlace(db, creator.id, ws.id, body.sheetId ?? null);
 		if (!place) throw new RequestError(404, "sheet_not_found");
-		// Blocks named with their tab (`blocks`): those of this tab are linked like `blockIds`, the others from their own tab below.
-		const picked = byTab(place.sheetId, body.blockIds, body.blocks);
-		const { linkable, repoIds, mirrors, named, spec, briefs, prototypeTitle } = await rooms.read(place.docId, runnerId, (doc) => {
-			const blocks = readBlocks(doc);
-			// "Write spec" on a spec block: its text is the project's spec, and the blocks it is connected to are context.
-			const specBlock = body.specBlockId ? blocks.find((b) => b.id === body.specBlockId) : undefined;
-			const markdown = specBlock?.type === "spec" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(specBlock.id))) : "";
-			const spec = body.specBlockId ? (specBlock?.type === "spec" ? { markdown, title: specSummary(markdown).title || specBlock.title, project: specBlock.containerId ?? null } : ("missing" as const)) : null;
-			const about = specBlock?.type === "spec" ? specLinks(readEdges(doc), specBlock.id) : [];
-			const linkable = projectLinks(blocks, [...picked.own, ...about]).filter((id) => id !== body.specBlockId);
-			const linked = new Set(linkable);
-			const inside = blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent)));
-			const repoIds = new Set(inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])));
-			// What the AI name is made from besides the instructions: each linked block's title and the start of a note's text.
-			const named: NameInput["context"] = inside.map((b) => ({ title: titleOf(b), excerpt: b.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))).slice(0, 400) : undefined }));
-			// A prototype among the context brings what is still asked of its screens: the project's first instructions list it.
-			const briefs = inside.flatMap((b) => (b.type === "prototype" ? [prototypeBrief({ title: b.title, dir: b.dir, round: b.round, screens: b.screens, comments: pendingComments(b.comments), changes: b.changes })] : [])).filter(Boolean);
-			return { linkable, repoIds, named, spec, briefs, prototypeTitle: inside.find((b) => b.type === "prototype")?.title ?? "", mirrors: inside.filter((b): b is Extract<typeof b, { type: "mirror" }> => b.type === "mirror" && !b.hidden) };
-		});
+		// Blocks named with their tab (`blocks`, or given as things): those of this tab are given like `blockIds`, the others from their own tab.
+		const asked = placeFieldsOf({ contextBlockIds: body.blockIds, blocks: body.blocks, context: body.context });
+		const picked = byTab(place.sheetId, asked.contextBlockIds ?? [], asked.blocks);
+		for (const tab of picked.others) if (!(await sheetPlace(db, creator.id, ws.id, tab.sheetId))) throw new RequestError(404, "sheet_not_found", "One of the blocks is on a tab that is gone, or that you may not open.");
+		const docsHome = await docsPlace(db, creator.id, ws.id, place.sheetId);
+		const host = workspaceHost(this.deps, { runnerId, userId: creator.id, workspaceId: ws.id }, { home: place.sheetId, docSheets: [...new Set([docsHome?.sheetId ?? null, null])], repos: mounted.map((m) => ({ repoId: m.repo.id, slug: m.repo.slug })) });
+		const homeSnap = await host.sheet(place.sheetId);
+		const blocks = homeSnap ? [...homeSnap.blocks.values()] : [];
+		// "Write spec" on a spec block: its text is the project's spec, and the blocks it is connected to are context.
+		const specBlock = body.specBlockId ? blocks.find((b) => b.id === body.specBlockId) : undefined;
+		const markdown = specBlock?.type === "spec" ? (homeSnap?.notes.get(specBlock.id) ?? "") : "";
+		const spec = body.specBlockId ? (specBlock?.type === "spec" ? { markdown, title: specSummary(markdown).title || specBlock.title, project: specBlock.containerId ?? null } : ("missing" as const)) : null;
 		if (spec === "missing") throw new RequestError(404, "spec_block_not_found", "That spec is not on this tab any more.");
 		// One project per spec block. A block that still names a project that was deleted is a draft again.
 		if (spec?.project && (await this.byId(spec.project))) throw new RequestError(409, "spec_has_project", "This spec already has a project. Open it from the spec block.");
-		// A mirror brings its source's content, from the source's own sheet, when the creator may open that one.
-		const resolved = await resolveMirrors(db, rooms, runnerId, creator.id, ws.id, mirrors);
-		for (const source of resolved.values()) for (const b of [source.block, ...source.members.map((m) => m.block)]) if (b.type === "repo" || b.type === "code") repoIds.add(b.repoId);
-		const sources = [...new Set(mirrors.filter((m) => resolved.has(m.id)).map((m) => m.source.doc))];
+		const about = specBlock?.type === "spec" ? specLinks(homeSnap!.edges, specBlock.id) : [];
 		// The doc it was started from is one of the workspace's, in a document the creator may open.
 		if (body.docId) {
 			const home = await docHome(db, rooms, runnerId, ws.id, body.docId);
 			if (!home || !(await sheetPlace(db, creator.id, ws.id, home.sheetId))) throw new RequestError(404, "doc_not_found", "That doc is not in this workspace.");
 		}
-		const elsewhere: { sheet: string | null; blockIds: string[] }[] = [];
-		// Blocks picked on other tabs: each is read from its own tab's document, which the creator must be able to open,
-		// and linked from there once the project is set up (`provision`). A mirror there is left out: its
-		// source is picked on its own tab.
-		let pickedElsewhere = 0;
-		for (const tab of picked.others) {
-			const other = await sheetPlace(db, creator.id, ws.id, tab.sheetId);
-			if (!other) throw new RequestError(404, "sheet_not_found", "One of the blocks is on a tab that is gone, or that you may not open.");
-			const found = await rooms.read(other.docId, runnerId, (doc) => {
-				const blocks = readBlocks(doc);
-				const wanted = new Set(tab.blockIds);
-				const ids = projectLinks(blocks, tab.blockIds).filter((id) => wanted.has(id) && blocks.find((b) => b.id === id)?.type !== "mirror" && blocks.find((b) => b.id === id)?.type !== "spec");
-				const linked = new Set(ids);
-				const inside = blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent)));
-				return {
-					ids,
-					repoIds: inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])),
-					named: inside.map((b) => ({ title: titleOf(b), excerpt: b.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))).slice(0, 400) : undefined })),
-					briefs: inside.flatMap((b) => (b.type === "prototype" ? [prototypeBrief({ title: b.title, dir: b.dir, round: b.round, screens: b.screens, comments: pendingComments(b.comments), changes: b.changes })] : [])).filter(Boolean),
-				};
-			});
-			for (const repoId of found.repoIds) if (repoId) repoIds.add(repoId);
-			named.push(...found.named);
-			briefs.push(...found.briefs);
-			if (!found.ids.length) continue;
-			pickedElsewhere += found.ids.length;
-			const listed = elsewhere.find((entry) => entry.sheet === other.sheetId);
-			if (listed) listed.blockIds = [...new Set([...listed.blockIds, ...found.ids])];
-			else elsewhere.push({ sheet: other.sheetId, blockIds: found.ids });
-		}
+		// A spec block is never linked as context.
+		const given = givenOfSheet(blocks, place.sheetId, [...picked.own, ...about], { everything: false }).filter((g) => g.ref.id !== body.specBlockId);
+		const lookup = await host.lookup();
+		for (const ref of entitiesOfBody({ others: picked.others, contextDocs: asked.contextDocs, contextCanvases: asked.contextCanvases, monitorIds: asked.monitorIds, context: asked.context, contextPaths: body.contextPaths }, { lookup })) given.push({ ref });
+		const resolved = await projectContextOf(await resolveContext(given, host), host, { leaveOut: new Set(body.specBlockId ? [body.specBlockId] : []) });
+		const linkable = resolved.linked;
+		const named: NameInput["context"] = resolved.named;
+		const briefs = resolved.briefs;
+		const prototypeTitle = resolved.prototypeTitle;
+		const pickedElsewhere = resolved.plan.blocks.filter((g) => g.sheet !== place.sheetId).reduce((n, g) => n + g.ids.length, 0) + resolved.plan.files.length;
+		const repoIds = new Set(resolved.repos.flatMap((slug) => mounted.find((m) => m.repo.slug === slug)?.repo.id ?? []));
 		// Named by the context but not chosen: a worktree, like the dialog's default. One still cloning is cloned by
 		// `provision`'s sync before the project is set up; one whose clone failed is left out.
 		for (const repoId of repoIds) {
@@ -514,15 +493,14 @@ export class Containers {
 		}
 		await chats.ensure(ws.id, row!.id, creator.id);
 
-		const placed = { linkable };
-		const saved = await this.set(row!.id, { links: [...new Set([...linkable, ...elsewhere.flatMap((tab) => tab.blockIds)])] });
+		const saved = await this.set(row!.id, { links: linkable, context: resolved.plan.manifest });
 		// From now on the block mirrors the project: its spec and its status are the project's.
 		if (spec) await rooms.edit(place.docId, runnerId, (doc) => void updateBlock(doc, body.specBlockId!, { containerId: saved.id, slug: saved.slug } as Parameters<typeof updateBlock>[2])).catch((err) => console.error(JSON.stringify({ tag: "spec_block_mark_failed", containerId: saved.id, error: String(err) })));
 		// The chat card it was proposed on says so. A source that is not a spec action of this workspace changes nothing.
 		if (body.fromChat) await chats.specCreated(ws.id, body.fromChat, row!.id).catch((err) => console.error(JSON.stringify({ tag: "spec_created_mark_failed", error: String(err) })));
 		// Messages sent while it is set up wait for its worktrees: the first turn always has them.
 		chats.holdForSetup(saved.id);
-		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources, elsewhere, start, spec: spec?.markdown ?? (opts.instructionsAsSpec ? instructions : undefined), naming: { context: named, keepTitle: !!body.title || !!spec?.title } });
+		void this.provision(saved, ws, creator, { plan: resolved.plan, attachments: body.attachments, choice: body, sheet: place.sheetId, start, spec: spec?.markdown ?? (opts.instructionsAsSpec ? instructions : undefined), naming: { context: named, keepTitle: !!body.title || !!spec?.title } });
 		return saved;
 	}
 
@@ -589,25 +567,31 @@ export class Containers {
 	}
 
 	/** Builds the container on the runner, names it, then asks the agent for the spec (unless it is not to start). Runs in the background. */
-	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { blockIds: string[]; attachments: string[]; choice: AgentChoice; sheet?: string | null; sources?: string[]; /** Blocks picked on other tabs, linked from their own tab once the project exists. */ elsewhere?: { sheet: string | null; blockIds: string[] }[]; start?: boolean; /** The Markdown `spec.md` starts with (a project made from a spec block). */ spec?: string; naming?: { context: NameInput["context"]; keepTitle: boolean } }): Promise<void> {
+	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { /** What it is made from (`projectContextOf`): its blocks, files and manifest. */ plan: ProjectPlan; attachments: string[]; choice: AgentChoice; sheet?: string | null; start?: boolean; /** The Markdown `spec.md` starts with (a project made from a spec block). */ spec?: string; naming?: { context: NameInput["context"]; keepTitle: boolean } }): Promise<void> {
 		const { links, repos, chats } = this.deps;
 		try {
 			const runnerId = this.runnerOf(ws);
 			const rows = await this.repoRows(row.id);
 			// Branch from what is on GitHub now, not from whenever the clone was last fetched.
 			for (const { repo: r } of rows) await repos.sync(ws, r, creator.id);
+			// The plan is applied by the runner as it makes the project. An older runner reads the blocks of the sheet it was made
+			// on (`blockIds`) and is sent the blocks of other sheets one sheet at a time; it copies no other files.
+			const planned = compareVersions(links.version(runnerId) ?? "0.0.0", MIN_PLAN_VERSION) >= 0;
+			const own = input.plan.blocks.find((g) => g.sheet === (input.sheet ?? null))?.ids ?? [];
 			await links.call(
 				runnerId,
 				"container.create",
-				{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })), blockIds: input.blockIds, attachments: input.attachments, ...(input.sheet ? { sheet: input.sheet } : {}), ...(input.sources?.length ? { sources: input.sources } : {}), ...(input.spec?.trim() ? { spec: input.spec } : {}) },
+				{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })), blockIds: own, attachments: input.attachments, ...(input.sheet ? { sheet: input.sheet } : {}), ...(input.spec?.trim() ? { spec: input.spec } : {}), plan: input.plan },
 				{ timeoutMs: 15 * 60_000 },
 			);
-			// What was picked on other tabs comes along, each from its own tab. One that cannot be copied is left out: the project still starts.
-			for (const tab of input.elsewhere ?? []) {
-				await links
-					.call(runnerId, "container.copyBlocks", { workspaceId: ws.id, slug: row.slug, direction: "link", blockIds: tab.blockIds, ...(tab.sheet ? { sheet: tab.sheet } : {}) })
-					.catch((err) => console.error(JSON.stringify({ tag: "elsewhere_link_failed", container: row.id, sheet: tab.sheet, error: String(err) })));
-			}
+			// An older runner: what was picked on other tabs comes along, each from its own tab. One that cannot be copied is left out.
+			if (!planned)
+				for (const group of input.plan.blocks) {
+					if (group.sheet === (input.sheet ?? null)) continue;
+					await links
+						.call(runnerId, "container.copyBlocks", { workspaceId: ws.id, slug: row.slug, direction: "link", blockIds: group.ids, ...(group.sheet ? { sheet: group.sheet } : {}) })
+						.catch((err) => console.error(JSON.stringify({ tag: "elsewhere_link_failed", container: row.id, sheet: group.sheet, error: String(err) })));
+				}
 			await this.set(row.id, { error: null });
 			// Named before the agent's first turn, so its first commit is on the branch's final name already.
 			if (input.naming) await this.autoName(row, ws, creator, { ...input.naming, choice: input.choice });
@@ -678,7 +662,9 @@ export class Containers {
 		const ws = await this.workspaceOf(row);
 		this.runnerOf(ws);
 		const next = await this.set(row.id, { agentState: "idle", error: null });
-		void this.provision(next, ws, actor, { blockIds: (await this.withoutFrame(next)).links, attachments: [], choice: {}, start: !next.unstarted });
+		// Its blocks are linked again from the sheet it was made on, and its manifest kept (what was copied already stays).
+		const links = (await this.withoutFrame(next)).links;
+		void this.provision(next, ws, actor, { plan: { blocks: [{ sheet: next.sourceSheetId, ids: links }], files: [], generated: [], manifest: next.context }, sheet: next.sourceSheetId, attachments: [], choice: {}, start: !next.unstarted });
 		return next;
 	}
 
@@ -1774,12 +1760,31 @@ export class Containers {
 	}
 
 	/** Copies blocks of a sheet (the workspace canvas unless `sheetId`) into the project. The caller has checked the sheet is the person's to read. */
-	async link(row: ContainerRow, blockIds: string[], sheetId: string | null = null): Promise<number> {
+	/**
+	 * Links things into a project after it was made, the way it was made: blocks of a sheet, and things and files
+	 * given as context, each resolved with everything it depends on (a doc and what it references), as `actor` may
+	 * open them. The repositories that context reads are checked out read only when the project has no checkout of
+	 * them yet. Returns how many blocks were linked.
+	 */
+	async link(row: ContainerRow, actor: UserRef, input: { blockIds: string[]; sheetId?: string | null; context?: ContextEntity[]; contextPaths?: string[] }): Promise<number> {
+		const { db, links } = this.deps;
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
-		const { copied } = await this.deps.links.call(runnerId, "container.copyBlocks", { workspaceId: ws.id, slug: row.slug, direction: "link", blockIds, ...(sheetId ? { sheet: sheetId } : {}) });
-		const current = await this.withoutFrame(row);
-		await this.set(row.id, { links: [...new Set([...current.links, ...blockIds])] });
+		const sheetId = input.sheetId ?? null;
+		const mounted = await db.select({ repo, status: workspaceRepo.status, readOnly: workspaceRepo.readOnly }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
+		const docsHome = await docsPlace(db, actor.id, ws.id, sheetId);
+		const host = workspaceHost(this.deps, { runnerId, userId: actor.id, workspaceId: ws.id }, { home: sheetId, docSheets: [...new Set([docsHome?.sheetId ?? null, null])], repos: mounted.map((m) => ({ repoId: m.repo.id, slug: m.repo.slug })) });
+		const given = [...entitiesOfBody({ others: [{ sheetId, blockIds: input.blockIds }], context: input.context, contextPaths: input.contextPaths }, { lookup: await host.lookup() })];
+		const resolved = await projectContextOf(await resolveContext(given, host), host);
+		let copied = 0;
+		if (compareVersions(links.version(runnerId) ?? "0.0.0", MIN_PLAN_VERSION) >= 0) copied = (await links.call(runnerId, "container.applyPlan", { workspaceId: ws.id, slug: row.slug, plan: resolved.plan })).copied;
+		else for (const group of resolved.plan.blocks) copied += (await links.call(runnerId, "container.copyBlocks", { workspaceId: ws.id, slug: row.slug, direction: "link", blockIds: group.ids, ...(group.sheet ? { sheet: group.sheet } : {}) })).copied;
+		// What the linked context reads of a repository is there to read: a read-only checkout when the project has none.
+		const have = new Set((await this.repoRows(row.id)).filter(({ link }) => !link.stats?.removed).map(({ repo: r }) => r.id));
+		const missing = resolved.repos.flatMap((slug) => mounted.find((m) => m.repo.slug === slug && m.status !== "error" && !have.has(m.repo.id))?.repo.id ?? []);
+		if (missing.length) await this.attachRepos(row, actor, missing.map((repoId) => ({ repoId, mode: "readonly" as const }))).catch((err) => console.error(JSON.stringify({ tag: "link_repos_failed", container: row.id, error: String(err) })));
+		const current = await this.withoutFrame(await this.byId(row.id) ?? row);
+		await this.set(row.id, { links: [...new Set([...current.links, ...resolved.linked])], context: mergeManifest(current.context, resolved.plan.manifest) });
 		return copied;
 	}
 
@@ -2257,7 +2262,7 @@ export class Containers {
 			const block = parsed.data;
 			if (block.parent || block.archived || block.type === "setup" || block.type === "container" || block.type === "chatlog" || block.type === "mirror") return [];
 			const text = notes[block.id];
-			const title = hasNoteText(block) && typeof text === "string" ? titleFromMarkdown(text, "") || titleOf(block) : titleOf(block);
+			const title = titleOfBlock(block, typeof text === "string" ? text : null);
 			const detail = block.type === "link" ? block.url : block.type === "file" || block.type === "image" ? block.file : block.type === "code" ? (block.repo ?? null) : null;
 			return [{ id: block.id, type: block.type, title, detail }];
 		});

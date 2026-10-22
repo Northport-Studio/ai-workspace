@@ -5,10 +5,11 @@
  */
 import type { PrototypePrefs } from "@yard/shared/canvas";
 import type { WorkRef } from "@yard/shared/ui";
+import { contextFields } from "#lib/chat/send-context.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { WorkPlace, WorkSend } from "#lib/workspace/work-draft.svelte.ts";
-import { pageText, type LibraryState } from "./library.svelte.ts";
+import type { LibraryState } from "./library.svelte.ts";
 import type { DocChatsState } from "./doc-chats.svelte.ts";
 import { docRepoRefs, docRepos } from "./doc-repos.ts";
 
@@ -20,7 +21,7 @@ export interface RefinePlace {
 }
 
 /** Asks in the library's chat column: the chat shown when it is on the open doc, else a new one; with `fresh`, a chat with nothing in it yet. */
-export async function askInLibrary(session: WorkspaceSession, library: LibraryState, chats: DocChatsState, send: Pick<WorkSend, "text" | "blocks" | "docIds" | "canvasIds" | "attachments" | "choice" | "steer">, fresh = false): Promise<boolean> {
+export async function askInLibrary(session: WorkspaceSession, library: LibraryState, chats: DocChatsState, send: Pick<WorkSend, "text" | "given" | "attachments" | "choice" | "steer">, fresh = false): Promise<boolean> {
 	const chatId = await chats.chatForAsk(fresh && !send.steer);
 	if (!chatId) return false;
 	const chat = session.chats.controller(chatId, null);
@@ -28,9 +29,8 @@ export async function askInLibrary(session: WorkspaceSession, library: LibrarySt
 	chats.markStarting(chatId, true);
 	const options = {
 		...send.choice,
-		contextBlockIds: send.blocks.map((block) => block.blockId),
-		contextDocs: send.docIds.map((docId) => ({ docId, whole: true })),
-		...(send.canvasIds?.length ? { contextCanvases: send.canvasIds.map((sheetId) => ({ sheetId })) } : {}),
+		// Each block with its tab, each doc, each canvas: what the chips give, read with what it depends on.
+		...contextFields(send.given),
 		...(library.docId ? { docId: library.docId, ...(library.host.homeId() ? { sheetId: library.host.homeId()! } : {}) } : {}),
 		attachments: send.attachments,
 	};
@@ -96,7 +96,6 @@ export function libraryPlace(session: WorkspaceSession, library: LibraryState, c
 			for (const heading of library.picked.sections.get(id) ?? []) library.picked.toggleSection(id, heading, false);
 			if (library.picked.blocks.has(id)) library.picked.toggleBlock(id, false);
 		},
-		docText: (docId) => pageText(library.canvas.doc, docId, 12_000),
 		mentions: () => [
 			...library.active.map((meta) => ({ id: `doc:${meta.id}`, label: meta.title || "Untitled", group: "Docs", ref: { kind: "doc" as const, id: meta.id, label: meta.title || "Untitled" } })),
 			...library.groups.flatMap((group) =>
@@ -123,7 +122,7 @@ export function libraryPlace(session: WorkspaceSession, library: LibraryState, c
 				{
 					prefs,
 					choice: send.choice,
-					contextDocs: send.docIds.map((docId) => ({ docId, whole: true })),
+					context: send.given.context.filter((ref) => ref.kind === "doc"),
 					attachments: send.attachments,
 					...(library.docId ? { docId: library.docId } : {}),
 					onchat: (chatId, blockId) => chats.show({ kind: "block", id: blockId, chatId }),

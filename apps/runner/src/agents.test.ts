@@ -1765,11 +1765,13 @@ describe("sheets", () => {
 		expect(onCutroom).not.toContain("Dev rules");
 		expect(prompts.at(-1)).not.toContain("Cutroom rules");
 		const context = prompts.at(-1)!.match(/<context>\n([\s\S]*?)\n<\/context>/)![1]!;
-		expect(context).toContain(`[block ${devNote}]`);
-		expect(context).toContain(`- NOTE “Bulk select” — canvas/${noteId}.md (shown from sheet “Canvas”) [block ${noteId}]`);
+		// The canvas given whole: its own blocks, and a mirror as the block it shows, from its own sheet.
+		expect(context).toContain(`- NOTE “Dev rules” [block ${devNote}] — sheets/${dev.id}/canvas/${devNote}.md, sheets/${dev.id}/.yard/canvas/${devNote}.json`);
+		expect(context).toContain(`- NOTE “Bulk select” [block ${noteId}] — canvas/${noteId}.md, .yard/canvas/${noteId}.json (on the tab “Canvas”)`);
 		expect(context.split("\n").filter((l) => l.includes("Bulk select"))).toHaveLength(1);
 		expect(context).not.toContain("Workspace house rules");
-		expect(prompts.at(-1)).toContain("Select many assets at once");
+		// Its text is the note's file, not copied into the prompt.
+		expect(prompts.at(-1)).not.toContain("Select many assets at once");
 
 		// Create spec from Dev: the project starts from the blocks selected on Dev, the mirrored note as its source's content.
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Ship Dev rules", sheetId: dev.id, blockIds: [devNote, shown] } });

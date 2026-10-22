@@ -1,5 +1,5 @@
 import { newId, RequestError } from "@yard/shared";
-import { addBlock, addDoc, archivedIds, type Block, connectBlocks, DEFAULT_WIDTH, docIds, docSlugs, emptySpot, getDoc, isContextual, pageBlockIds, pageFragment, placeInDoc, prototypeRequestMessage, readBlocks, readDocs } from "@yard/shared/canvas";
+import { addBlock, addDoc, archivedIds, type Block, connectBlocks, DEFAULT_WIDTH, docIds, docSlugs, emptySpot, getDoc, contextual, titleOfBlock, pageBlockIds, pageFragment, placeInDoc, prototypeRequestMessage, readBlocks, readDocs } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { CreateContainerBody, type ContinueInvestigationBody, type CreateInvestigationBody, type Investigation, type SheetInvestigation } from "@yard/shared/contract";
 import { and, desc, eq, inArray } from "drizzle-orm";
@@ -10,10 +10,11 @@ import { monitorRefs } from "../monitors/context.ts";
 import { docHome, sheetPlace, sheetPrefix, sheetRoom, type SheetPlace } from "../sheets.ts";
 import { type SheetRow, visibleSheets, type WorkspaceRow } from "../workspace-scope.ts";
 import type { WorkspaceRole } from "@yard/shared";
-import { byTab, titleOf } from "./context.ts";
+import { byTab } from "./context.ts";
 import { type ChatEngine, type ChatRow, isSheetChat, type TurnEnd } from "./engine.ts";
 import { answerExcerpt, answerOf, canvasIdsOf, investigationPage } from "./investigation-doc.ts";
 import type { PromptInvestigation } from "./prompt.ts";
+import { placeFieldsOf } from "./entities/of-body.ts";
 
 type UserRef = { id: string; name: string; email: string };
 type ContainerRow = Awaited<ReturnType<AppDeps["containers"]["create"]>>;
@@ -46,7 +47,7 @@ export function sheetInvestigation(row: SheetRow): SheetInvestigation | null {
 /** The blocks of a tab that count as posted: everything drawn on it that is not archived. */
 const postedBlocks = (blocks: Block[]): Block[] => {
 	const archived = archivedIds(blocks);
-	return blocks.filter((b) => isContextual(b) && !archived.has(b.id));
+	return blocks.filter((b) => contextual(b) && !archived.has(b.id));
 };
 
 /** What going on from an investigation asks for, in words: the chosen suggestion, what the person added, and where it comes from. */
@@ -293,8 +294,10 @@ export class Investigations {
 	 * one to the doc when the evidence needs it. The caller has checked that the person may edit the workspace and that
 	 * its runner is live (`runnerId`).
 	 */
-	async create(ws: WorkspaceRow, runnerId: string, creator: UserRef, body: z.infer<typeof CreateInvestigationBody>): Promise<Investigation> {
+	async create(ws: WorkspaceRow, runnerId: string, creator: UserRef, given: z.infer<typeof CreateInvestigationBody>): Promise<Investigation> {
 		const { db, rooms, agents } = this.deps;
+		// Blocks and monitors given as things are read as the picked ones; the rest goes with the question as given.
+		const body = placeFieldsOf(given, { own: false });
 		// Told now, rather than as a failed turn on a tab that already exists.
 		await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
 		const position = await sheetRoom(db, ws.id, runnerId);
@@ -332,6 +335,10 @@ export class Investigations {
 				contextBlocks: tabs.flatMap((tab) => tab.blockIds.map((blockId) => ({ sheetId: tab.place.sheetId, blockId }))),
 				attachments: body.attachments ?? [],
 				monitorIds,
+				...(body.contextDocs?.length ? { contextDocs: body.contextDocs } : {}),
+				...(body.contextCanvases?.length ? { contextCanvases: body.contextCanvases } : {}),
+				...(body.context?.length ? { context: body.context } : {}),
+				...(body.contextPaths?.length ? { contextPaths: body.contextPaths } : {}),
 				provider: body.provider,
 				model: body.model,
 				effort: body.effort,
@@ -446,7 +453,7 @@ export class Investigations {
 			addBlock(doc, { type: "prototype", id: blockId, x: spot.x, y: spot.y, title, request: { what }, by: actor.name, byId: actor.id });
 		});
 		const chatRow = await this.chats.ensureBlock(ws.id, null, blockId, actor.id, title);
-		await this.chats.send(chatRow, actor, { text: prototypeRequestMessage({ what, blocks: links.map((b) => titleOf(b) || "Untitled") }), contextBlocks: links.slice(0, 50).map((b) => ({ sheetId: sheet.id, blockId: b.id })), sheetId: null, attachments: [], ...choice });
+		await this.chats.send(chatRow, actor, { text: prototypeRequestMessage({ what, blocks: links.map((b) => titleOfBlock(b) || "Untitled") }), contextBlocks: links.slice(0, 50).map((b) => ({ sheetId: sheet.id, blockId: b.id })), sheetId: null, attachments: [], ...choice });
 		return { kind: "prototype", sheetId: null, blockId, chatId: chatRow.id };
 	}
 }

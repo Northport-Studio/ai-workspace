@@ -18,7 +18,7 @@ import { tabName } from "#lib/state/sheets.svelte.ts";
 import type { ContainerDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { saveFile } from "./download.ts";
-import { readFileDrag, type FileRef } from "./drag.ts";
+import type { FileRef } from "./drag.ts";
 import { planTakeFiles, repointFiles, takeDir } from "./take-blocks.ts";
 import { fileKey } from "#lib/conflicts/conflicts.svelte.ts";
 import { FileTreeState } from "./tree.svelte.ts";
@@ -521,12 +521,6 @@ export class WorkspaceFiles {
 		} catch {
 			return undefined;
 		}
-	}
-
-	/** A file row was dropped on a canvas (the canvas host calls this with what the drag carried). */
-	dropped(canvas: string | null, payload: string, at: { x: number; y: number }): void {
-		const ref = readFileDrag(payload);
-		if (ref) void this.addToCanvas(ref, { canvas, at });
 	}
 
 	/** Goes to the canvas and selects the block there, bringing it into view. */

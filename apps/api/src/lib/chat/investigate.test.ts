@@ -3,12 +3,13 @@ import { addBlock, noteFragmentName } from "@yard/shared/canvas";
 import { parseChatActions } from "@yard/shared/chat";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
-import { addContext, buildContext, byTab } from "./context.ts";
+import { byTab } from "./context.ts";
+import { contextOf, one } from "./context-testing.ts";
 import { continueInstructions, investigationName } from "./investigations.ts";
 import { buildPrompt, type PromptInput } from "./prompt.ts";
 
 const SHEET = "sht_0123456789abcdefghjkmnpqrs";
-const base: Omit<PromptInput, "mode" | "message"> = { workspaceName: "Asset library", repos: [{ slug: "atlas", fullName: "northport/atlas", branch: "main" }], sheet: { name: "Why are webhooks lost", dir: `sheets/${SHEET}/` }, context: { refs: [], lines: [], notes: [], repos: [], empty: false }, attachments: [], history: [], sender: "Alex" };
+const base: Omit<PromptInput, "mode" | "message"> = { workspaceName: "Asset library", repos: [{ slug: "atlas", fullName: "northport/atlas", branch: "main" }], sheet: { name: "Why are webhooks lost", dir: `sheets/${SHEET}/` }, context: { refs: [], lines: [], repos: [], empty: false }, attachments: [], history: [], sender: "Alex" };
 const investigation = { sheetId: SHEET, name: "Why are webhooks lost", question: "Why are webhooks lost after a deploy?", repos: ["atlas"], followUp: false };
 
 describe("what an investigation's agent is told", () => {
@@ -81,24 +82,22 @@ describe("context blocks of several tabs", () => {
 		expect(byTab("sht_1", [], [{ sheetId: null, blockId: "b" }, { sheetId: "sht_1", blockId: "c" }])).toEqual({ own: ["c"], others: [{ sheetId: null, blockIds: ["b"] }] });
 	});
 
-	test("a block of another tab is read from that tab's document: its own path, its tab's name, its text; that tab's pins are not repeated", () => {
+	test("a block of another tab is read from that tab's document: its own path, its tab's name; that tab's pins are not repeated", async () => {
+		const DEV = "sht_devdevdevdevdevdevdevdevde";
 		const here = new Y.Doc();
 		const mine = note(here, "Deploy checklist");
 		const other = new Y.Doc();
 		const theirs = note(other, "Thumbnail worker");
 		const pinnedThere = note(other, "Dev rules", { pinned: true });
-		const context = buildContext(here, [mine], (slug) => `repos/${slug}`);
-		const more = buildContext(other, [theirs], (slug) => `repos/${slug}`, false, { prefix: "sheets/sht_1/", otherTab: "Dev" });
-		expect(more.lines).toEqual([`- NOTE “Thumbnail worker” — sheets/sht_1/canvas/${theirs}.md (on the tab “Dev”) [block ${theirs}]`]);
-		expect(more.lines.join("\n")).not.toContain(pinnedThere);
-		addContext(context, more, "sht_1");
+		const extra = [theirs, theirs].map((id) => ({ kind: "block" as const, id, scope: { sheetId: DEV } }));
+		const { context } = await contextOf(new Map([[null, here], [DEV, other]]), { picked: [mine], extra, names: { [DEV]: "Dev" } });
+		expect(context.lines).toContain(`- NOTE “Thumbnail worker” [block ${theirs}] — sheets/${DEV}/canvas/${theirs}.md, sheets/${DEV}/.yard/canvas/${theirs}.json (on the tab “Dev”)`);
+		expect(context.lines.join("\n")).not.toContain(pinnedThere);
 		expect(context.refs).toEqual([
 			{ id: mine, type: "note", title: "Deploy checklist" },
-			{ id: theirs, type: "note", title: "Thumbnail worker", sheetId: "sht_1" },
+			{ id: theirs, type: "note", title: "Thumbnail worker", sheetId: DEV },
 		]);
-		expect(context.notes.map((n) => n.path)).toEqual([`canvas/${mine}.md`, `sheets/sht_1/canvas/${theirs}.md`]);
-		// Added twice, it is listed once.
-		addContext(context, more, "sht_1");
+		// Given twice, it is listed once.
 		expect(context.lines.filter((line) => line.includes(theirs))).toHaveLength(1);
 	});
 });

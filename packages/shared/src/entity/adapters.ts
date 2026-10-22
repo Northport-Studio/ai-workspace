@@ -13,11 +13,15 @@ export interface FlatRef {
 	kind: string;
 	id: string;
 	label?: string;
+	/** The document a block or prototype is in; null for the workspace's own. */
 	sheetId?: string | null;
+	/** A block's type: `note`, `repo`, `image`. */
 	blockType?: string;
+	/** The repository a repo or code block, or a repository, stands for. */
 	repoId?: string;
+	/** A workspace file's path, or a file's path in `repoId`. */
 	path?: string;
-	/** A branch or pull request of `repoId`. */
+	/** A branch, pull request or commit of `repoId`: a moving reference, resolved when it is read. */
 	ref?: { type: "branch" | "pr" | "commit"; name: string; number?: number };
 }
 

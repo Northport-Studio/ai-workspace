@@ -3,7 +3,7 @@
 	 * A canvas, small and read-only: the quick view of a canvas placed in a doc, and the same view full screen. Fitted to
 	 * its blocks once it has a size; a drag pans it, the buttons zoom. Nothing on it can be selected or edited.
 	 */
-	import { Button, Icon, IconButton, Spinner } from "@yard/shared/ui";
+	import { Button, Icon, IconButton, Spinner, EmptyState } from "@yard/shared/ui";
 	import CanvasBlock from "./CanvasBlock.svelte";
 	import type { CanvasPreviewState } from "./canvas-preview.svelte.ts";
 
@@ -52,11 +52,11 @@
 	onpointercancel={board.up}
 >
 	{#if preview.missing}
-		<div class="grid h-full place-items-center p-4 text-center text-small text-fg-muted">The runner is offline and no copy of this canvas was stored.</div>
+		<div class="grid h-full place-items-center p-4"><EmptyState>The runner is offline and no copy of this canvas was stored.</EmptyState></div>
 	{:else if preview.loading}
 		<div class="grid h-full place-items-center"><Spinner size={18} /></div>
 	{:else if blocks.length === 0}
-		<div class="grid h-full place-items-center p-4 text-center text-small text-fg-muted" data-preview-empty>Nothing on this canvas yet.</div>
+		<div class="grid h-full place-items-center p-4"><EmptyState data={{ "data-preview-empty": "" }}>Nothing on this canvas yet.</EmptyState></div>
 	{:else}
 		<div class="pointer-events-none absolute left-0 top-0 h-px w-px origin-top-left" style="transform:translate({board.viewport.x}px,{board.viewport.y}px) scale({board.viewport.zoom})" aria-hidden="true">
 			{#each blocks as block (block.id)}

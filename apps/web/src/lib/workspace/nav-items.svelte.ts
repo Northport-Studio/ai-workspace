@@ -14,7 +14,8 @@ import { tabHref } from "./places.ts";
 import { tick } from "svelte";
 import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
-import { docReferenceOfItem, itemOfWorkRef, setRefDrag, type NavDoc, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
+import type { Reference } from "@yard/shared/doc";
+import { docNodeOf, itemOfWorkRef, setItemDrag, type NavDoc, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
 import { queueCaption } from "#lib/container/merge-queue.ts";
 import { planStep, projectPlan } from "#lib/container/progress.ts";
 import { holdCanvas, KEEP_MS } from "#lib/library/canvas-hold.ts";
@@ -30,7 +31,9 @@ import { projectStatus } from "./project-groups.ts";
 import { projectState } from "./project-card.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { tabName } from "#lib/state/sheets.svelte.ts";
-import { attachTargetOf, closure, routeDrop, targetLabel, type AttachTarget, type RefGraph } from "./nav-attach.ts";
+import { attachTargetOf, routeDrop, targetLabel, type AttachTarget } from "./nav-attach.ts";
+import { contextEntityOf } from "@yard/shared/contract";
+import { entityOfFlat } from "@yard/shared/entity";
 
 /** A prototype's own page; `home` is the document it is kept in when it is not the workspace's own. */
 export const prototypeHref = (base: string, home: string | null, block: string): string => `${base}/prototypes/${encodeURIComponent(block)}${home ? `?sheet=${encodeURIComponent(home)}` : ""}`;
@@ -287,10 +290,10 @@ export class NavItemActions {
 	}
 
 	/**
-	 * Puts a reference to `item` at the end of the doc `target` on screen: a block kept in the same document as an
-	 * embed (`[[block:<id>]](title)`), a canvas or an investigation's tab as a canvas embed (`[[canvas:<id>]](title)`,
-	 * `[[research:<id>]](title)`), an investigation that answers in a doc kept there as that doc (`[[doc:<id>]](title)`),
-	 * anything else (a doc, a project, a prototype kept elsewhere) as a link card to its page.
+	 * Puts a reference to `item` at the end of the doc `target` on screen, as its kind becomes in a doc (`becomes.docNode`,
+	 * the same as a drop in the doc): a block kept in the same document as an embed, a canvas as a canvas embed, a
+	 * repository by its directory, anything kept elsewhere as a link card to its page. A prototype of the same document
+	 * is placed by the library, and an investigation that answers in a doc kept there is referenced as that doc.
 	 */
 	#reference(home: string | null, item: NavDoc, target: string): void {
 		const screen = this.session.library;
@@ -298,13 +301,18 @@ export class NavItemActions {
 		const { library } = screen;
 		const title = library.docs.find((doc) => doc.id === target)?.title || "Untitled";
 		const sameHome = library.host.homeId() === home;
-		const repo = kindOf(item) === "repo" ? sourcesOf(this.session.workspace!.id).repos.find((mounted) => mounted.repo.id === item.id)?.repo : undefined;
 		const kind = kindOf(item);
-		// An investigation that answers in a doc is referenced as that doc (kept here; kept elsewhere, by a link to it).
 		const answeredIn = kind === "research" ? (this.session.sheets?.byId(item.id)?.investigation?.docId ?? null) : null;
-		// A canvas, or an investigation's tab from before, is embedded by its sheet id: a row in the doc that quick views it.
-		const sheet = answeredIn ? (sameHome ? { kind: "doc", target: answeredIn, title: item.title } : undefined) : kind === "canvas" || kind === "research" ? { kind, target: item.id, title: item.title } : undefined;
-		const placed = repo ? this.#link(screen, item, target, { kind: "repo", target: repo.slug, title: repo.fullName }) : sheet ? this.#link(screen, item, target, sheet) : sameHome && kind === "prototype" ? library.place([item.id], "end", target) : this.#link(screen, item, target);
+		let placed: boolean;
+		if (sameHome && kind === "prototype") placed = library.place([item.id], "end", target);
+		else if (answeredIn && sameHome) placed = this.#link(screen, item, target, { kind: "doc", target: answeredIn, title: item.title });
+		else {
+			const dragged = itemOfWorkRef(this.ref(item));
+			const node = docNodeOf({ ...dragged, data: { ...dragged.data, href: new URL(item.href, window.location.origin).href } }, { sheetId: library.host.homeId(), slugOf: (repoId) => this.#repoOf(repoId)?.slug });
+			const ref = node?.node === "reference" ? (node.attrs as unknown as Reference) : null;
+			placed = ref ? this.#link(screen, item, target, { kind: ref.kind, target: ref.target, title: ref.title || item.title }) : false;
+			if (!ref) this.session.toast(`${item.title} cannot be referenced in a doc.`, "error");
+		}
 		if (placed) this.session.toast(`Referenced "${item.title}" in "${title}"`);
 	}
 
@@ -373,7 +381,8 @@ export class NavItemActions {
 
 	/** A file dropped on a doc's row: a reference to the file itself (an image, a file of the workspace, the file of a repository), as a drop in the doc makes. */
 	#fileToDoc(screen: LibraryScreen, source: WorkRef, docId: string): void {
-		const ref = docReferenceOfItem(itemOfWorkRef(source), (repoId) => this.#repoOf(repoId)?.slug);
+		const node = docNodeOf(itemOfWorkRef(source), { slugOf: (repoId) => this.#repoOf(repoId)?.slug });
+		const ref = node?.node === "reference" ? (node.attrs as unknown as Reference) : null;
 		if (!ref) return void this.session.toast(`${source.label} cannot be referenced in a doc.`, "error");
 		const title = screen.library.docs.find((doc) => doc.id === docId)?.title || "Untitled";
 		const placed = screen.library.canvas.editLibrary((doc, origin) => {
@@ -415,43 +424,13 @@ export class NavItemActions {
 			const added = await session.files.addToCanvas({ root: { scope: "workspace" }, path }, { canvas: project.slug, quiet: true });
 			return void session.toast(added ? `Added ${source.label} to ${target.label}` : `${source.label} could not be added to ${target.label}`, added ? "default" : "error");
 		}
-		const home = source.kind === "doc" ? (session.sheets?.homeOfDoc(source.id) ?? null) : (source.sheetId ?? null);
-		const screen = this.#loaded(home) ?? session.library;
-		const library = screen?.library;
-		const names = new Map<string, string>();
-		let found: { blocks: string[]; repos: string[]; docs: string[]; already: boolean };
-		if (source.kind === "repo" || source.kind === "file") {
-			const repoId = source.repoId ?? source.id;
-			const has = project.repos.some((r) => r.repoId === repoId);
-			found = { blocks: [], docs: [], repos: has ? [] : [repoId], already: has };
-			names.set(repoId, source.label);
-		} else {
-			if (!library) return void session.toast("Open the docs it is in to attach it", "error");
-			const graph: RefGraph = {
-				referenced: (doc) => library.referenced(doc),
-				placedIn: (block) => library.placedIn(block).map((d) => d.id),
-				repoOf: (id) => {
-					const b = library.canvas.byId.get(id);
-					return b && (b.type === "repo" || b.type === "code") ? b.repoId : null;
-				},
-			};
-			found = closure(graph, { kind: source.kind === "doc" ? "doc" : "block", id: source.id }, { blocks: new Set(project.links), repos: new Set(project.repos.map((r) => r.repoId)) });
-			for (const id of found.blocks) {
-				const b = library.canvas.byId.get(id);
-				if (b) {
-					names.set(id, library.titleOf(b));
-					if (b.type === "repo" || b.type === "code") names.set(b.repoId, library.titleOf(b));
-				}
-			}
-		}
-		if (found.already) return void session.toast(`${source.label} is already attached to ${target.label}`);
-		if (found.blocks.length && !(await state.link(project.id, found.blocks, source.sheetId ?? null))) return void session.toast("Could not attach to the project", "error");
-		if (found.repos.length && !(await state.attachRepos(project.id, found.repos.map((repoId) => ({ repoId, mode: "readonly" as const }))))) return void session.toast("Could not add the repository to the project", "error");
-		const repoNames = found.repos.map((id) => names.get(id) ?? id);
-		const parts = [found.blocks.length ? `${found.blocks.length} ${found.blocks.length === 1 ? "block" : "blocks"}` : "", repoNames.length ? `${repoNames.length === 1 ? "repository" : "repositories"} ${repoNames.join(", ")}` : ""].filter(Boolean);
-		const mentions = [...found.blocks.map((id) => names.get(id) ?? ""), ...repoNames].filter(Boolean);
+		// Anything else is linked as context is: the thing with everything it depends on (a doc, the blocks and docs it
+		// references, a prototype's round, the repositories they read), resolved by the API, as the project was made.
+		const entity = entityOfFlat({ ...source, ...(source.kind === "doc" && source.sheetId === undefined ? { sheetId: session.sheets?.homeOfDoc(source.id) ?? null } : {}) });
+		if (!entity) return void session.toast(`${source.label} cannot be attached to a project`, "error");
+		if (!(await state.linkThings(project.id, [contextEntityOf(entity)]))) return void session.toast("Could not attach to the project", "error");
 		const mention = this.#mentionTarget();
-		session.toast(`Added ${parts.join(" and ")} to ${target.label}`, "default", mention && mentions.length ? { label: "Mention in chat", run: () => mention.set(`${mention.draft ? `${mention.draft.replace(/\s*$/, " ")}` : ""}${mentions.map((n) => `@${n}`).join(" ")} `) } : undefined);
+		session.toast(`Added ${source.label} and what it depends on to ${target.label}`, "default", mention ? { label: "Mention in chat", run: () => mention.set(`${mention.draft ? `${mention.draft.replace(/\s*$/, " ")}` : ""}@${source.label} `) } : undefined);
 	}
 
 	/** A copy of a doc on screen, with its page, at the end of its docs. */
@@ -544,9 +523,10 @@ export class NavItemActions {
 		else void this.#open(home, this.#libraryHref(home)).then(apply);
 	}
 
-	/** Puts what a row stands for on a drag: the work composer takes it as a chip. */
+	/** Puts what a row stands for on a drag, with its address: a composer takes it as a chip, a canvas as the block its kind becomes. */
 	drag(item: NavDoc, event: DragEvent): void {
-		setRefDrag(event.dataTransfer, this.ref(item));
+		const dragged = itemOfWorkRef(this.ref(item));
+		setItemDrag(event.dataTransfer, { ...dragged, data: { ...dragged.data, href: new URL(item.href, window.location.origin).href } });
 	}
 
 	/** The menu of one row, with `rename` from the sidebar (it types the name in the row). */

@@ -23,6 +23,8 @@ export const covers = [
 	"ChatTabs",
 	"Composer",
 	"ComposerSuggest",
+	"ModelPill",
+	"PlaceComposer",
 	"QueuedMessages",
 	"DictationButton",
 	"ConnectionCard",

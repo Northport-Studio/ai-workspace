@@ -7,6 +7,7 @@ import { z } from "zod";
 import { defineMethod, RunnerCapabilities } from "./link.ts";
 import { BoxCliOp, BoxCliResult } from "./box-cli.ts";
 import { ProjectProgress } from "../contract/agent.ts";
+import { ContextManifestEntry } from "../contract/context.ts";
 import { FlowRunResult, FlowStep, InsightResult, InsightSslMode, StepResult } from "../contract/monitors.ts";
 import { RUN_FORMATS } from "../tests/types.ts";
 import { BackgroundProcess } from "../contract/agent-events.ts";
@@ -103,6 +104,29 @@ const OkResult = z.object({ ok: z.literal(true) });
 
 /** A sheet id as it travels on the link (see `SheetId` in the canvas model): it becomes a directory name, `~/sheets/<id>/`. */
 const SheetRef = z.string().regex(/^sht_[0-9a-z]{26}$/);
+
+/** A path from the workspace home, as a plan names it; a directory ends in `/`. Checked again by the runner's jail. */
+const PlanPath = z
+	.string()
+	.min(1)
+	.max(500)
+	.refine((p) => !p.startsWith("/") && !p.includes("\0") && !p.includes("\\") && p.replace(/\/$/, "").split("/").every((part) => part !== "" && part !== "." && part !== ".."), "must be a relative path inside the workspace");
+
+export { ContextManifestEntry } from "../contract/context.ts";
+
+/**
+ * What a project gets of a context plan (`ContextPlan`): the blocks to link onto its canvas, from the sheet each is
+ * on (each brings its own files: a note's text, an upload, a prototype's round), the other files to copy to the same
+ * path in the project's directory (a doc's file, an upload a comment attaches), the files Yard writes for things
+ * that have none, and the manifest of it all (`.yard/context.json`).
+ */
+export const ProjectPlan = z.object({
+	blocks: z.array(z.object({ sheet: SheetRef.nullable(), ids: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).max(400) })).max(60),
+	files: z.array(PlanPath).max(400),
+	generated: z.array(z.object({ path: PlanPath, text: z.string().max(400_000) })).max(100),
+	manifest: z.array(ContextManifestEntry).max(600),
+});
+export type ProjectPlan = z.infer<typeof ProjectPlan>;
 
 /**
  * A canvas document: the workspace's (its first sheet), another sheet of the workspace canvas (`sheet`), or one
@@ -559,9 +583,13 @@ export const runnerMethods = {
 			sources: z.array(z.string().max(120)).max(200).optional(),
 			/** What `spec.md` starts with (a project made from a spec block). Pictures it names (`uploads/…`) are copied in from the workspace. */
 			spec: z.string().max(400_000).optional(),
+			/** Since 0.39.0: the context plan, applied in place of `blockIds`, `sheet` and `sources` (which older runners read). */
+			plan: ProjectPlan.optional(),
 		}),
 		z.object({ path: z.string() }),
 	),
+	/** Since 0.39.0: brings what a context plan holds into a project (linking later is the same as at creation), and adds it to `.yard/context.json`. */
+	"container.applyPlan": defineMethod(z.object({ workspaceId: z.string(), slug: z.string(), plan: ProjectPlan }), z.object({ copied: z.number().int(), files: z.number().int() })),
 	/** Stops the box, removes worktrees and moves the container directory to trash. */
 	"container.remove": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), branch: z.string(), deleteBranch: z.boolean() })) }),

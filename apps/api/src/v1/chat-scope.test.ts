@@ -1,9 +1,10 @@
 /**
- * Scoped chats read their own item and nothing else: no pins, blocks or canvases of another tab come along, whatever the
- * message names. The workspace chat is the contrast: the same message there carries them.
+ * Scoped chats read their own item: a doc's or a canvas's chat takes no pins, blocks or canvases of another tab,
+ * whatever the message names. A block's own chat (a prototype's) reads what it is sent, as its input, but not the
+ * pins of the other tabs. The workspace chat is the contrast: the same message there carries them all.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, docIds, noteFragmentName } from "@yard/shared/canvas";
+import { addBlock, addDoc, docIds, noteFragmentName, pageFragment } from "@yard/shared/canvas";
 import { type Chat } from "@yard/shared/contract";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
@@ -144,14 +145,52 @@ describe("scoped chats do not take context from other items", () => {
 		await endTurn(made.id);
 	});
 
-	test("a block's chat takes nothing of another tab", async () => {
+	test("a block's own chat reads what it is sent: a block of another tab, a doc and a canvas", async () => {
+		const home = docOf(docIds.workspace(wsId));
+		const brief = addDoc(home, { title: "Prototype brief" });
+		applyMarkdownToFragment(pageFragment(home, brief.id), "What the login page must show.\n", "test");
 		const made = await json<{ id: string; scope: string }>(await alex.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: blk.dev, sheetId: devSheet }));
 		expect(made.scope).toBe("prototype");
 		const n = prompts.length;
-		await alex.post(`/v1/chats/${made.id}/messages`, { text: "What is on the other tab?", blocks: [{ sheetId: null, blockId: blk.first }], contextCanvases: [{ sheetId: canvasSheetId }] });
+		await alex.post(`/v1/chats/${made.id}/messages`, { text: "Refine it with these.", blocks: [{ sheetId: null, blockId: blk.first }], contextDocs: [{ docId: brief.id, whole: true }], contextCanvases: [{ sheetId: canvasSheetId }] });
 		const prompt = await nextPrompt(n);
-		for (const other of [blk.first, blk.pinned, blk.left, blk.canvas]) expect(prompt).not.toContain(TOLD(other));
+		for (const given of [blk.first, blk.canvas]) expect(prompt).toContain(TOLD(given));
+		expect(prompt).toContain(`DOC “Prototype brief” [doc ${brief.id}] — docs/`);
+		for (const other of [blk.pinned, blk.left]) expect(prompt).not.toContain(TOLD(other));
 		await endTurn(made.id);
+	});
+
+	test("a doc given to a workspace chat, a doc's chat and a prototype's own chat gives the same files: the doc and all it depends on", async () => {
+		const home = docOf(docIds.workspace(wsId));
+		const brand = addDoc(home, { title: "Brand guide" });
+		const proto = addBlock(home, { type: "prototype", x: 0, y: 0, title: "Login", dir: "prototypes/login", round: 1, screens: [{ id: "form", name: "Form", page: "prototypes/login/round-1/form.html", image: "prototypes/login/round-1/shots/form.png" }], comments: [{ id: "c1", screen: "form", text: "Bigger", author: "Alex", at: "2026-10-01T10:00:00.000Z", attachments: [{ kind: "file", path: "uploads/ref.png", name: "ref.png" }, { kind: "doc", id: brand.id, name: "Brand guide" }] }] });
+		const plan = addDoc(home, { title: "Launch brief" });
+		applyMarkdownToFragment(pageFragment(home, plan.id), `The login: [[block:${proto.id}]](Login)\n`, "test");
+		/** The doc's part of the context: its line and everything indented under it. */
+		const docPart = (prompt: string) => {
+			const lines = prompt.slice(prompt.indexOf("<context>"), prompt.indexOf("</context>")).split("\n");
+			const at = lines.findIndex((l) => l.startsWith(`- DOC “Launch brief” [doc ${plan.id}]`));
+			const out = [lines[at]!];
+			for (const line of lines.slice(at + 1)) if (line.startsWith("  ")) out.push(line);
+			else break;
+			return out;
+		};
+		const send = async (chatId: string) => {
+			const n = prompts.length;
+			await alex.post(`/v1/chats/${chatId}/messages`, { text: "Use the brief.", contextDocs: [{ docId: plan.id, whole: true }] });
+			const prompt = await nextPrompt(n);
+			await endTurn(chatId);
+			return docPart(prompt);
+		};
+		const workspaceChat = await json<{ id: string }>(await alex.get(`/v1/workspaces/${wsId}/chat`));
+		const docChat = await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/chats`, { docId: plan.id }));
+		const blockChat = await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: proto.id, sheetId: null }));
+		const fromWorkspace = await send(workspaceChat.id);
+		expect(fromWorkspace.join("\n")).toContain("prototypes/login/round-1/form.html");
+		expect(fromWorkspace.join("\n")).toContain("uploads/ref.png");
+		expect(fromWorkspace.join("\n")).toContain(`DOC “Brand guide” [doc ${brand.id}]`);
+		expect(await send(docChat.id)).toEqual(fromWorkspace);
+		expect(await send(blockChat.id)).toEqual(fromWorkspace);
 	});
 
 	test("a canvas chat reads its own canvas, and no block of another tab", async () => {

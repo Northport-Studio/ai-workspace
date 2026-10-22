@@ -5,6 +5,7 @@
  */
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
+import { CommentAttachments, type CommentAttachmentsOptions } from "./comment-attachments.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { errorText } from "#lib/state/nav.ts";
 
@@ -20,13 +21,23 @@ export class CommentsState {
 	open = $state.raw<{ blockId: string; anchor: HTMLElement } | null>(null);
 	/** What is being typed: a new thread on the open block, or an answer in a thread (by its id). */
 	drafts = $state<Record<string, string>>({});
+	/** What each draft attaches, by the same key; made when a field first shows. */
+	readonly #files = new Map<string, CommentAttachments>();
 	#off: (() => void) | null = null;
 
 	constructor(
 		readonly workspaceId: string,
 		/** A project's slug; null for the workspace canvas. */
 		readonly container: string | null,
+		private readonly attach: Pick<CommentAttachmentsOptions, "toast" | "sheetId"> = { toast: () => {} },
 	) {}
+
+	/** The attachments of the draft kept under `key` (a thread's id, or the key of a thread being started). */
+	filesOf(key: string, self?: string): CommentAttachments {
+		let files = this.#files.get(key);
+		if (!files) this.#files.set(key, (files = new CommentAttachments({ ...this.attach, workspaceId: () => this.workspaceId, self: () => self })));
+		return files;
+	}
 
 	start(): () => void {
 		this.#off ??= hub.subscribe(`ws:${this.workspaceId}`, (event) => {
@@ -97,20 +108,26 @@ export class CommentsState {
 
 	async startThread(anchor: CommentAnchor, key: string): Promise<boolean> {
 		const body = (this.drafts[key] ?? "").trim();
-		if (!body) return false;
+		const files = this.filesOf(key);
+		const attachments = files.ready();
+		if (!attachments || (!body && !attachments.length)) return false;
 		return this.#run(`start:${key}`, async () => {
-			const thread = (await unwrap(api.POST("/v1/workspaces/{ws}/comments", { params: { path: { ws: this.workspaceId } }, body: { anchor, body, ...(this.container ? { container: this.container } : {}) } }))) as CommentThread;
+			const thread = (await unwrap(api.POST("/v1/workspaces/{ws}/comments", { params: { path: { ws: this.workspaceId } }, body: { anchor, body, attachments, ...(this.container ? { container: this.container } : {}) } }))) as CommentThread;
 			this.#put(thread);
 			this.drafts = { ...this.drafts, [key]: "" };
+			files.clear();
 		});
 	}
 
 	async reply(threadId: string): Promise<boolean> {
 		const body = (this.drafts[threadId] ?? "").trim();
-		if (!body) return false;
+		const files = this.filesOf(threadId);
+		const attachments = files.ready();
+		if (!attachments || (!body && !attachments.length)) return false;
 		return this.#run(`reply:${threadId}`, async () => {
-			this.#put((await unwrap(api.POST("/v1/comment-threads/{id}/comments", { params: { path: { id: threadId } }, body: { body } }))) as CommentThread);
+			this.#put((await unwrap(api.POST("/v1/comment-threads/{id}/comments", { params: { path: { id: threadId } }, body: { body, attachments } }))) as CommentThread);
 			this.drafts = { ...this.drafts, [threadId]: "" };
+			files.clear();
 		});
 	}
 

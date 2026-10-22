@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CONTEXT_LIMIT, ContextEntity, ContextPath } from "./context.ts";
 import { AgentChoice, BlockRef, ChatContextCanvas, ChatContextDoc } from "./agent.ts";
 import { AppSpec, ResolvedApp } from "./apps.ts";
 
@@ -278,6 +279,9 @@ export const CreateGoalBody = z
 		contextDocs: z.array(ChatContextDoc).max(20).optional(),
 		contextCanvases: z.array(ChatContextCanvas).max(10).optional(),
 		attachments: z.array(z.string().max(1100)).max(100).optional(),
+		/** Things and files given as context, as a chat message takes them (`SendChatBody.context`). */
+		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
+		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "CreateGoalBody" });

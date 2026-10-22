@@ -4,8 +4,6 @@
 	 * theme chosen in Appearance picks its own version. The images come from `bun run capture -- --marketing`
 	 * (static/marketing/<name>-light.png and -dark.png).
 	 */
-	import { appearance } from "#lib/state/appearance.svelte.ts";
-
 	interface Props {
 		name: string;
 		alt: string;
@@ -13,12 +11,14 @@
 		eager?: boolean;
 		/** Lifted off the page with the overlay shadow instead of a border (the hero, breaking out of the stone band). */
 		raised?: boolean;
+		/** The theme chosen in Appearance: "system" follows the system, "dark" is dark, any other is light. */
+		theme?: string;
 	}
 
-	let { name, alt, eager = false, raised = false }: Props = $props();
+	let { name, alt, eager = false, raised = false, theme = "system" }: Props = $props();
 	const light = $derived(`/marketing/${name}-light.png`);
 	const dark = $derived(`/marketing/${name}-dark.png`);
-	const chosen = $derived(appearance.theme === "system" ? null : appearance.theme === "dark" ? dark : light);
+	const chosen = $derived(theme === "system" ? null : theme === "dark" ? dark : light);
 </script>
 
 <picture class={["block overflow-hidden rounded-panel bg-bg-subtle", raised ? "shadow-overlay" : "border border-line"]}>

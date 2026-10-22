@@ -198,17 +198,20 @@ describe("an investigation", () => {
 		expect(prompt).toContain("Do not write notes into a `canvas/` folder");
 		expect(prompt).not.toContain(`cd sheets/${made.sheetId}`);
 		// Each block is read from its own tab's document.
-		expect(prompt).toContain(`- NOTE “Deploy checklist” — canvas/${blk.first}.md (on the tab “Canvas”) [block ${blk.first}]`);
-		expect(prompt).toContain(`- NOTE “Thumbnail worker” — sheets/${devSheet}/canvas/${blk.dev}.md (on the tab “Dev”) [block ${blk.dev}]`);
-		expect(prompt).toContain("About Thumbnail worker.");
+		expect(prompt).toContain(`- NOTE “Deploy checklist” [block ${blk.first}] — canvas/${blk.first}.md, .yard/canvas/${blk.first}.json (on the tab “Canvas”)`);
+		expect(prompt).toContain(`- NOTE “Thumbnail worker” [block ${blk.dev}] — sheets/${devSheet}/canvas/${blk.dev}.md, sheets/${devSheet}/.yard/canvas/${blk.dev}.json (on the tab “Dev”)`);
+		// Nothing is inlined: the agent reads the files.
+		expect(prompt).not.toContain("About Thumbnail worker.");
 		// Old canvas pins are no context: only what was picked.
 		expect(prompt).not.toContain(`[block ${blk.pinned}]`);
 		expect(prompt).not.toContain(`[block ${blk.left}]`);
 		expect(prompt).not.toContain("Tone of voice");
 		// The flow given as context: its name, steps and last failing run.
-		expect(prompt).toContain(`- FLOW “Thumbnail API” — yard flow show ${flowId}`);
-		expect(prompt).toContain("1. GET https://api.northport.dev/thumbs/health");
-		expect(prompt).toContain("Last failed run");
+		const flowFile = `.yard/run/context/monitor/${flowId}.md`;
+		expect(prompt).toContain(`- MONITOR “Thumbnail API” — ${flowFile}; yard flow show ${flowId}`);
+		const written = calls.findLast((c) => c.method === "fs.write" && c.params.path === flowFile)?.params.content as string;
+		expect(written).toContain("1. GET https://api.northport.dev/thumbs/health");
+		expect(written).toContain("Last failed run");
 		// Attachments go with the request; nothing of them is put in the library.
 		expect(prompt).toContain("<attachments>\n- .yard/attachments/deploy-log.txt\n</attachments>");
 		expect(prompt).toEndWith(`<message>\n${QUESTION}\n</message>`);
@@ -368,9 +371,10 @@ describe("blocks of several tabs", () => {
 		expect((await alex.post(`/v1/chats/${chatId}/messages`, { text: "What do these two say about deploys?", contextBlockIds: [blk.first], blocks: [{ sheetId: devSheet, blockId: blk.dev }, { sheetId: "sht_nobodys", blockId: "blk_x" }] })).status).toBe(200);
 		const prompt = await nextPrompt(n);
 		expect(prompt).toStartWith("<!-- yard:mode=chat -->");
-		expect(prompt).toContain(`- NOTE “Deploy checklist” — canvas/${blk.first}.md [block ${blk.first}]`);
-		expect(prompt).toContain(`- NOTE “Thumbnail worker” — sheets/${devSheet}/canvas/${blk.dev}.md (on the tab “Dev”) [block ${blk.dev}]`);
-		expect(prompt).toContain("### Thumbnail worker");
+		expect(prompt).toContain(`- NOTE “Deploy checklist” [block ${blk.first}] — canvas/${blk.first}.md, .yard/canvas/${blk.first}.json`);
+		expect(prompt).toContain(`- NOTE “Thumbnail worker” [block ${blk.dev}] — sheets/${devSheet}/canvas/${blk.dev}.md, sheets/${devSheet}/.yard/canvas/${blk.dev}.json (on the tab “Dev”)`);
+		// A tab the sender may not open gives nothing of it, and says so.
+		expect(prompt).toContain("- not given: blk_x [block blk_x] — on a tab the person who sent this may not open");
 		expect(prompt).not.toContain(`[block ${blk.pinned}]`);
 		expect(prompt).not.toContain(`[block ${blk.left}]`);
 		const asked = (await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId))).find((m) => m.role === "user")!;

@@ -10,7 +10,8 @@ import type { NavDoc, NavKindSection } from "@yard/shared/ui";
 import type { GoalDto } from "#lib/state/goals.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { NavItemActions } from "./nav-items.svelte.ts";
-import type { SelectionAction } from "./RowSelectionBar.svelte";
+import type { SelectionAction } from "@yard/shared/ui";
+import { bulkRun, bulkToast, countedLabel, type BulkFailure } from "./bulk-run.ts";
 
 /** A section whose rows are selected several at once here: every one but Work. */
 export type BulkSection = Exclude<NavKindSection["id"], "projects">;
@@ -55,7 +56,7 @@ export function navBulkTargets(section: BulkSection, rows: NavDoc[], id: NavBulk
 /** The bar's buttons for this selection: every action that applies to at least one selected row. */
 export function navBulkActions(section: BulkSection, rows: NavDoc[], facts: BulkFacts): SelectionAction[] {
 	const n = (id: NavBulkActionId) => navBulkTargets(section, rows, id, facts).length;
-	const counted = (id: NavBulkActionId, text: string) => (n(id) === rows.length ? text : `${text} (${n(id)})`);
+	const counted = (id: NavBulkActionId, text: string) => countedLabel(text, n(id), rows.length);
 	const actions: SelectionAction[] = [
 		{ id: "work", label: "Start work with them", count: n("work"), wide: true },
 		{ id: "pause", label: counted("pause", "Pause"), count: n("pause") },
@@ -67,7 +68,7 @@ export function navBulkActions(section: BulkSection, rows: NavDoc[], facts: Bulk
 		{ id: "close", label: counted("close", "Close"), count: n("close"), danger: true },
 		{ id: "delete", label: counted("delete", "Delete"), count: n("delete"), danger: true },
 	];
-	return actions.filter((action) => action.count > 0);
+	return actions.filter((action) => (action.count ?? 0) > 0);
 }
 
 const NOUN: Record<BulkSection, [string, string]> = {
@@ -162,17 +163,12 @@ export class NavBulk {
 		const session = this.#session;
 		this.running = id;
 		let done = 0;
-		const failed: string[] = [];
+		const failed: BulkFailure[] = [];
 		const undos: Undo[] = [];
 		const each = async (act: (row: NavDoc) => Promise<unknown> | unknown) => {
-			for (const row of targets) {
-				try {
-					await act(row);
-					done++;
-				} catch (error) {
-					failed.push(`"${row.title}": ${error instanceof Error ? error.message : "it did not go through"}`);
-				}
-			}
+			const result = await bulkRun(targets, async (row) => (await act(row), true), (row) => row.title);
+			done += result.done.length;
+			failed.push(...result.failed);
 		};
 		try {
 			if (id === "work") {
@@ -198,10 +194,7 @@ export class NavBulk {
 		// The composer opening is answer enough.
 		if (id === "work") return;
 		if (!done && !failed.length) return session.toast(`The ${NOUN[section][1]} could not be changed`, "error");
-		const text = done ? `${verb} ${counting(section, done)}` : "";
-		const undo = undos.length ? { label: "Undo", run: () => this.#undo(section, undos) } : undefined;
-		if (!failed.length) return session.toast(text, "default", undo);
-		session.toast(`${text ? `${text}. ` : ""}${failed.length} failed, ${failed[0]}`, "error", undo);
+		bulkToast((text, tone, action) => session.toast(text, tone, action), { done, failed }, verb, (n) => counting(section, n), undos.length ? () => this.#undo(section, undos) : undefined);
 	}
 
 	/** The toast's Undo after a delete: each document that kept them takes its one change back. */

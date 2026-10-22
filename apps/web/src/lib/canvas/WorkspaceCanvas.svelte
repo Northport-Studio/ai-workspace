@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EmptyState } from "@yard/shared/ui";
 	import { tick, untrack, type Snippet } from "svelte";
 	import { fade } from "svelte/transition";
 	import { organizeSummary } from "@yard/shared/canvas";
@@ -7,6 +8,7 @@
 		ArchivedList,
 		Button,
 		Checkbox,
+		SelectionBar,
 		DialogBody,
 		DialogFooter,
 		DialogHeader,
@@ -41,6 +43,8 @@
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
 	import CanvasBlock from "./CanvasBlock.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import { CommentPeople } from "#lib/comments/comment-people.svelte.ts";
+	import { canvasAttachmentHref, newThreadProps, threadProps } from "#lib/comments/thread-items.ts";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import ExpandOverlay from "./ExpandOverlay.svelte";
 	import BoardSpecPanel from "./BoardSpecPanel.svelte";
@@ -83,6 +87,12 @@
 	}
 
 	let { canvas, bar, heading, tabs, end, list, notice, toolsRight = false, request, requestOpen = false, onrequestopen }: Props = $props();
+
+	/** Who `@` offers in a block's comments: the members, read the first time its comments open. */
+	const people = $derived(new CommentPeople(canvas.host.loadMembers ? () => canvas.host.loadMembers!() : undefined));
+	$effect(() => {
+		if (canvas.comments.open) people.ensure();
+	});
 
 	/** The delete dialog's "Delete the monitor too": off each time it opens. */
 	let deleteMonitors = $state(false);
@@ -553,12 +563,18 @@
 		<!-- A narrow board: the request field is a strip across the bottom, right above the chat bar, never a card over the board. -->
 		{#if viewport.phone && !requestOpen && onrequestopen}
 			<!-- A phone: one line, so the board keeps its height; the field opens from it. -->
-			<div class="relative z-20 flex flex-none items-center gap-2 border-t border-line bg-surface px-3 py-1.5" data-canvas-selection-bar="docked" data-board-request="closed">
-				<span class="min-w-0 flex-1 truncate text-small text-fg-muted" data-selection-count>{selected.length} selected</span>
-				{#if moreEntries.length > 0 && !canvas.readOnly}
-					<button type="button" class="inline-flex h-11 flex-none items-center gap-1.5 rounded-control border border-line bg-surface px-3 text-small font-medium text-fg" aria-haspopup="menu" aria-expanded={moreAnchor !== null} data-selection-more onclick={(event) => (moreAnchor = moreAnchor ? null : event.currentTarget)}>More<Icon name="chevron-down" size={16} /></button>
-				{/if}
-				<button type="button" class="inline-flex h-11 flex-none items-center rounded-control border border-line-strong bg-surface px-3 text-body font-medium text-fg" data-request-open onclick={onrequestopen}>Ask for something</button>
+			<div class="relative z-20 flex-none border-t border-line bg-surface px-3 py-1.5" data-canvas-selection-bar="docked" data-board-request="closed">
+				<SelectionBar
+					variant="strip"
+					large
+					label="Selected blocks"
+					count={selected.length}
+					actions={[
+						...(moreEntries.length > 0 && !canvas.readOnly ? [{ id: "more", label: "More", menu: true, expanded: moreAnchor !== null, data: { "data-selection-more": "" } }] : []),
+						{ id: "request", label: "Ask for something", data: { "data-request-open": "" } },
+					]}
+					onaction={(id, anchor) => (id === "more" ? (moreAnchor = moreAnchor ? null : anchor) : onrequestopen?.())}
+				/>
 			</div>
 		{:else}
 			<div class="relative z-20 flex max-h-[70%] flex-none flex-col overflow-y-auto border-t border-line bg-surface p-2" data-canvas-selection-bar="docked">{@render requestBar()}</div>
@@ -592,10 +608,14 @@
 	<!-- Only the field and the two pills take the pointer: the row the pills stand in is as wide as the field, and a block under its empty part must stay clickable. -->
 	<div class="pointer-events-none flex w-full flex-col gap-1" data-board-request>
 		{#if selected.length > 0 && moreEntries.length > 0 && !canvas.readOnly}
-			<div class="flex items-center justify-end gap-2 [&>*]:pointer-events-auto">
-				<span class="rounded-control bg-surface px-2 py-1 text-small text-fg-muted shadow-overlay" data-selection-count>{selected.length} selected</span>
-				<button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 text-small font-medium text-fg shadow-overlay hover:bg-surface-hover max-sm:h-11" aria-haspopup="menu" aria-expanded={moreAnchor !== null} data-selection-more onclick={(event) => (moreAnchor = moreAnchor ? null : event.currentTarget)}>More<Icon name="chevron-down" size={16} /></button>
-			</div>
+			<SelectionBar
+				variant="float"
+				class="[&>*]:pointer-events-auto"
+				label="Selected blocks"
+				count={selected.length}
+				actions={[{ id: "more", label: "More", menu: true, expanded: moreAnchor !== null, data: { "data-selection-more": "" } }]}
+				onaction={(_, anchor) => (moreAnchor = moreAnchor ? null : anchor)}
+			/>
 		{/if}
 		<div class="pointer-events-auto">{@render request?.()}</div>
 	</div>
@@ -633,33 +653,16 @@
 	{@const open = canvas.comments.open}
 	{@const threads = canvas.comments.threadsOfBlock(open.blockId)}
 	{@const mine = canvas.host.user.id}
+	{@const members = people.or(canvas.members)}
 	<Popover anchor={open.anchor} placement="bottom-end" width={340} label="Comments" onclose={() => (canvas.comments.open = null)}>
 		<div class="flex max-h-[60vh] flex-col gap-[16px] overflow-y-auto p-[12px]" data-comments-for={open.blockId}>
 			{#each threads as thread (thread.id)}
-				<CommentThread
-					comments={thread.comments.filter((c) => !c.deleted).map((c) => ({ id: c.id, author: c.author?.name ?? "Someone who left", when: relativeTime(c.createdAt), body: c.body, edited: !!c.editedAt, removable: c.author?.id === mine }))}
-					resolved={thread.resolved}
-					resolvedBy={thread.resolvedBy?.name}
-					canWrite={!canvas.readOnly}
-					draft={canvas.comments.drafts[thread.id] ?? ""}
-					busy={canvas.comments.busy?.endsWith(thread.id) ?? false}
-					ondraft={(text) => (canvas.comments.drafts = { ...canvas.comments.drafts, [thread.id]: text })}
-					onreply={() => void canvas.comments.reply(thread.id)}
-					onresolve={(resolved) => void canvas.comments.setResolved(thread.id, resolved)}
-					ondelete={(id) => void canvas.comments.remove(id)}
-				/>
+				<CommentThread {...threadProps(canvas.comments, thread, { members, me: mine, canWrite: !canvas.readOnly, self: open.blockId, href: canvasAttachmentHref(canvas.host) })} />
 			{/each}
 			{#if !canvas.readOnly}
-				<CommentThread
-					comments={[]}
-					canWrite
-					draft={canvas.comments.drafts[`new:${open.blockId}`] ?? ""}
-					busy={canvas.comments.busy === `start:new:${open.blockId}`}
-					ondraft={(text) => (canvas.comments.drafts = { ...canvas.comments.drafts, [`new:${open.blockId}`]: text })}
-					onreply={() => void canvas.comments.startThread({ kind: "block", blockId: open.blockId }, `new:${open.blockId}`)}
-				/>
+				<CommentThread {...newThreadProps(canvas.comments, `new:${open.blockId}`, () => ({ kind: "block", blockId: open.blockId }), { members, me: mine, self: open.blockId, href: canvasAttachmentHref(canvas.host) })} />
 			{:else if threads.length === 0}
-				<span class="text-small text-fg-muted">No comments on this block.</span>
+				<EmptyState>No comments on this block.</EmptyState>
 			{/if}
 			{#if canvas.comments.error}<span class="text-small text-danger-text" role="alert">{canvas.comments.error}</span>{/if}
 		</div>

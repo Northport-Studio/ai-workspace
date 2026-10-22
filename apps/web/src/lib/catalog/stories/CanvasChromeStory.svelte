@@ -101,8 +101,6 @@
 		{ id: "a1", title: "Bulk select: interview notes", kind: "Note", project: "Bulk select in the asset library", when: "2h ago" },
 		{ id: "a2", title: "figma.com/file/AL3", kind: "Link", project: "Billing banner copy", when: "3 Oct" },
 	];
-	const selectionSummary: Record<number, string> = { 1: "northport/atlas", 2: "Header typo, UI rules", 3: "Header typo, UI rules, hannah-sketch.png", 4: "Bulk select in the asset library, hannah-sketch.png, northport/atlas, Support thread #4471" };
-	const selectionActions = $derived(a.more ? [{ id: "frame", label: "Frame" }, { id: "show-on-sheet", label: "Show on sheet", menu: true }] : undefined);
 </script>
 
 {#if kind === "CanvasOfflinePill"}
@@ -148,21 +146,34 @@
 		<ArchivedList items={a.content === "empty" ? [] : a.content === "one" ? [archived[1]!] : archived} onrestore={a.viewer ? undefined : none} />
 	</div>
 {:else if kind === "SelectionBar"}
-	<div class={a.compact ? "w-[358px] max-w-full" : ""}>
+	<div class={a.variant === "stack" ? "w-[300px]" : a.variant === "strip" ? "w-[480px] max-w-full" : "w-[640px] max-w-full"}>
 		<SelectionBar
+			variant={a.variant}
 			count={a.count}
-			summary={selectionSummary[a.count] ?? ""}
-			docked={a.docked}
-			compact={a.compact}
-			disabled={a.disabled}
-			onprototype={a.prototype ? none : undefined}
-			actions={selectionActions}
+			large={a.large}
+			label="Selected"
+			actions={a.variant === "float"
+				? [{ id: "more", label: "More", menu: true }]
+				: a.variant === "row"
+					? [
+							{ id: "prototype", label: "Prototype", group: "make" },
+							{ id: "work", label: "Start work", group: "make" },
+							{ id: "seen", label: "Mark seen", tone: "ghost", group: "mark" },
+							{ id: "archive", label: "Archive", tone: "ghost", group: "mark" },
+						]
+					: a.variant === "strip"
+						? [
+								{ id: "move", label: "Move to…", icon: "folder" },
+								{ id: "delete", label: "Delete", icon: "trash" },
+							]
+						: [
+								{ id: "queue", label: `Queue ${a.count} for merge`, wide: true },
+								{ id: "push", label: "Push" },
+								{ id: "close", label: "Close", danger: true },
+							]}
+			running={a.running ? (a.variant === "stack" ? "queue" : "move") : null}
 			onaction={none}
-			groupable={a.groupable ? a.count : undefined}
-			groupKeys={a.groupable ? "⌘G" : undefined}
-			ongroup={a.groupable ? none : undefined}
-			oncreate={none}
-			onstart={a.start ? none : undefined}
+			onclear={a.variant === "float" ? undefined : none}
 		/>
 	</div>
 {:else if kind === "ModeSwitch"}

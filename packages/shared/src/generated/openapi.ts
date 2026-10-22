@@ -58084,6 +58084,8 @@ export interface components {
             }[];
             attachments?: string[];
             monitorIds?: string[];
+            context?: components["schemas"]["ContextEntity"][];
+            contextPaths?: components["schemas"]["ContextPath"][];
             /** @enum {string} */
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;
@@ -58093,6 +58095,34 @@ export interface components {
             sheetId: string | null;
             blockId: string;
         };
+        ContextEntity: {
+            /** @enum {string} */
+            kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "repo-branch" | "repo-pr" | "repo-commit" | "chat" | "monitor" | "stat" | "goal" | "url";
+            id: string;
+            label?: string;
+            blockType?: string;
+            scope?: {
+                sheetId?: string | null;
+                containerId?: string | null;
+                repoId?: string;
+            };
+            repo?: {
+                repoId: string;
+                ref?: {
+                    /** @enum {string} */
+                    type: "branch" | "pr" | "commit";
+                    name: string;
+                    number?: number;
+                };
+                path?: string;
+                lines?: {
+                    from: number;
+                    to?: number;
+                };
+            };
+            parts?: string[];
+        };
+        ContextPath: string;
         InvestigationList: {
             investigations: components["schemas"]["Investigation"][];
         };
@@ -58153,6 +58183,8 @@ export interface components {
             sourceDocId: string | null;
             /** @default [] */
             linkedItems: components["schemas"]["ProjectLink"][];
+            /** @default [] */
+            context: components["schemas"]["ContextManifestEntry"][];
             closedAt: string | null;
             unstarted: boolean;
             agent: {
@@ -58319,6 +58351,14 @@ export interface components {
             kind: "doc" | "prototype" | "file" | "project" | "research";
             id: string;
             label?: string;
+        };
+        ContextManifestEntry: {
+            key: string;
+            kind: string;
+            title: string;
+            via?: string;
+            files: string[];
+            about?: string;
         };
         ContainerRepo: {
             repoId: string;
@@ -58584,6 +58624,8 @@ export interface components {
             contextDocs?: components["schemas"]["ChatContextDoc"][];
             contextCanvases?: components["schemas"]["ChatContextCanvas"][];
             attachments?: string[];
+            context?: components["schemas"]["ContextEntity"][];
+            contextPaths?: components["schemas"]["ContextPath"][];
             /** @enum {string} */
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;
@@ -59884,8 +59926,7 @@ export interface components {
         };
         SendChatBody: {
             text: string;
-            /** @default [] */
-            contextBlockIds: string[];
+            contextBlockIds?: string[];
             sheetId?: string | null;
             blocks?: components["schemas"]["BlockRef"][];
             /** @default [] */
@@ -59909,6 +59950,8 @@ export interface components {
             contextDocs?: components["schemas"]["ChatContextDoc"][];
             contextCanvases?: components["schemas"]["ChatContextCanvas"][];
             contextLinks?: components["schemas"]["ChatContextLink"][];
+            context?: components["schemas"]["ContextEntity"][];
+            contextPaths?: components["schemas"]["ContextPath"][];
             prototypePrefs?: components["schemas"]["PrototypePrefs"];
             added?: components["schemas"]["ChatAdded"];
             /** @enum {string} */
@@ -60013,6 +60056,8 @@ export interface components {
             blocks?: components["schemas"]["BlockRef"][];
             docId?: string;
             linkedItems?: components["schemas"]["ProjectLink"][];
+            context?: components["schemas"]["ContextEntity"][];
+            contextPaths?: components["schemas"]["ContextPath"][];
             /** @default [] */
             repos: {
                 repoId: string;
@@ -60132,8 +60177,11 @@ export interface components {
          */
         MergeMethod: "merge" | "squash" | "rebase";
         ContainerBlocksBody: {
+            /** @default [] */
             blockIds: string[];
             sheetId?: string | null;
+            context?: components["schemas"]["ContextEntity"][];
+            contextPaths?: components["schemas"]["ContextPath"][];
         };
         ContainerAttachments: {
             attachments: components["schemas"]["ContainerAttachment"][];
@@ -62109,6 +62157,30 @@ export interface components {
             createdAt: string;
             editedAt: string | null;
             deleted: boolean;
+            /** @default [] */
+            attachments: components["schemas"]["CommentAttachment"][];
+        };
+        CommentAttachment: {
+            /** @enum {string} */
+            kind: "file";
+            path: string;
+            /** @default  */
+            name: string;
+        } | {
+            /** @enum {string} */
+            kind: "doc";
+            id: string;
+            /** @default  */
+            name: string;
+        } | {
+            /** @enum {string} */
+            kind: "block";
+            id: string;
+            /** @default null */
+            sheetId: string | null;
+            blockType?: string;
+            /** @default  */
+            name: string;
         };
         StartThreadBody: {
             container?: string;
@@ -62126,10 +62198,16 @@ export interface components {
                 to?: string;
                 quote: string;
             };
+            /** @default  */
             body: string;
+            /** @default [] */
+            attachments: components["schemas"]["CommentAttachment"][];
         };
         ReplyBody: {
+            /** @default  */
             body: string;
+            /** @default [] */
+            attachments: components["schemas"]["CommentAttachment"][];
         };
         EditCommentBody: {
             body: string;

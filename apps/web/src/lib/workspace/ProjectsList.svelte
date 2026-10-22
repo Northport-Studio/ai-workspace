@@ -5,18 +5,16 @@
 	 * compact rows, a status icon and dot, their state in a card on hover or behind ⓘ on touch, then "All projects").
 	 * ⌘/Ctrl- and Shift-click select several; a bar under them acts on them at once (queue, push, open PRs, start, stop, close).
 	 */
-	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, Sheet, SidebarClosedRow, SidebarContainerRow, Status, worktreePrs, type IconName, type StatusTone } from "@yard/shared/ui";
+	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, SelectionBar, Sheet, SidebarClosedRow, SidebarContainerRow, Status, worktreePrs, type IconName, type StatusTone, EmptyState } from "@yard/shared/ui";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, statusShip, testCaption, testsFailing, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { projectState } from "./project-card.ts";
 	import { GROUP_HEADING, groupProjects, projectStatus, SIDEBAR_HEADING, type ProjectGroup } from "./project-groups.ts";
-	import { ProjectSelection } from "./project-selection.svelte.ts";
+	import { Selection } from "./selection.svelte.ts";
+	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { bulkActions, ProjectBulk, queueable } from "./project-bulk.svelte.ts";
-	import CloseProjectsDialog from "./CloseProjectsDialog.svelte";
-	import RowSelectionBar from "./RowSelectionBar.svelte";
-	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 	import { relativeTime } from "./time.ts";
 
 	interface Props {
@@ -99,7 +97,7 @@
 	}
 
 	// Several at once, and the merge queue.
-	const selection = new ProjectSelection();
+	const selection = new Selection();
 	const bulk = $derived(new ProjectBulk(session, selection));
 	/** The rows as they are shown (by group, newest first), which a Shift-click range follows. */
 	const order = $derived(groups.flatMap((entry) => entry.items.map((container) => container.id)));
@@ -227,13 +225,11 @@
 			{/each}
 		</section>
 	{:else}
-		<p class={["m-0 rounded-panel border border-dashed border-line-strong p-3 text-small text-fg-muted", sidebar && "mt-2"]} data-projects-empty>
-			{containers.length ? "No project matches." : "No open project. Say what you want on Home, or select blocks on a canvas, and a project starts from it."}
-		</p>
+		<EmptyState class={sidebar ? "mt-2" : ""} data={{ "data-projects-empty": "" }}>{containers.length ? "No project matches." : "No open project. Say what you want on Home, or select blocks on a canvas, and a project starts from it."}</EmptyState>
 	{/each}
 
 	{#if picked.length > 0}
-		<RowSelectionBar label="Selected projects" class={sidebar ? "mt-3" : ""} count={picked.length} actions={canEdit ? bulkActions(picked) : []} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} />
+		<SelectionBar label="Selected projects" class={sidebar ? "mt-3" : ""} count={picked.length} actions={canEdit ? bulkActions(picked) : []} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} />
 	{/if}
 
 	{#if sidebar && containers.length}
@@ -334,21 +330,4 @@
 	</Sheet>
 {/if}
 
-{#if bulk.queueing}
-	<QueueMergeDialog
-		titles={bulk.queueing.items.map((container) => container.title)}
-		skipped={bulk.queueing.skipped}
-		waitForChecks={!!workspace.mergeQueueWaitForChecks}
-		busy={!!store?.busy?.startsWith("queue:")}
-		onconfirm={(options) => void bulk.queue(options)}
-		oncancel={() => (bulk.queueing = null)}
-		onsettings={() => {
-			bulk.queueing = null;
-			void openSettings("general");
-		}}
-	/>
-{/if}
-
-{#if bulk.closing}
-	<CloseProjectsDialog titles={bulk.closing.map((container) => container.title)} busy={bulk.running === "close"} onconfirm={() => void bulk.close()} oncancel={() => (bulk.closing = null)} />
-{/if}
+<ProjectBulkDialogs {bulk} waitForChecks={!!workspace.mergeQueueWaitForChecks} queueBusy={!!store?.busy?.startsWith("queue:")} onsettings={() => void openSettings("general")} />

@@ -1522,7 +1522,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// Stats on boards and Quick start (docs/public/features/stats.md): each state of a stat block is in the catalogue; here the form
 	// that adds one, a stat right after "Ask" (working), and the guide a new workspace opens on.
 	{ id: "design-system-stats", path: "/design-system?section=stats", waitFor: "[data-component='StatBlock'] [data-stat-block], #StatBlock [data-stat-block]" },
-	{ id: "design-system-prototypes", path: "/design-system?section=prototypes", waitFor: "[data-component='PrototypeReview'] [data-prototype-review]", steps: [{ waitFor: "[data-component='PrototypeBlock'] [data-demo='gallery'] [data-prototype-screens]" }] },
+	{ id: "design-system-prototypes", path: "/design-system?section=prototypes", waitFor: "[data-component='PrototypeChangeLog'] [data-change-log]", steps: [{ waitFor: "[data-component='PrototypeBlock'] [data-demo='gallery'] [data-prototype-screens]" }] },
 	{ id: "workspace-add-stat", path: "/:org/w/:workspace", waitFor: "[data-add-stat] [data-stat-form]", needsStack: true, as: "alex", mocks: STAT_MOCKS, steps: [{ waitFor: "[data-bid]" }, { click: "[aria-label='Canvas tools'] [data-tool='add']" }, { click: "[data-add-menu] [data-add='stat']" }, { waitFor: "[data-add-stat] [data-stat-form-source]" }, { fill: ["[data-add-stat] textarea", "How much storage does each plan use?"] }] },
 	// The guide's old address: it lands on Home, where the guide is now.
 	{ id: "workspace-quick-start", path: "/:org/w/:workspace/start", waitFor: "[data-view='home'] h1", needsStack: true, as: "alex" },

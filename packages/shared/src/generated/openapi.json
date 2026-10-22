@@ -7687,6 +7687,20 @@
 						},
 						"maxItems": 10
 					},
+					"context": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextEntity"
+						},
+						"maxItems": 100
+					},
+					"contextPaths": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextPath"
+						},
+						"maxItems": 100
+					},
 					"provider": {
 						"type": "string",
 						"enum": [
@@ -7729,6 +7743,144 @@
 					"sheetId",
 					"blockId"
 				]
+			},
+			"ContextEntity": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"doc",
+							"prototype",
+							"project",
+							"research",
+							"canvas",
+							"block",
+							"file",
+							"repo",
+							"repo-branch",
+							"repo-pr",
+							"repo-commit",
+							"chat",
+							"monitor",
+							"stat",
+							"goal",
+							"url"
+						]
+					},
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 600
+					},
+					"label": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"blockType": {
+						"type": "string",
+						"pattern": "^[a-z]{1,40}$"
+					},
+					"scope": {
+						"type": "object",
+						"properties": {
+							"sheetId": {
+								"type": [
+									"string",
+									"null"
+								],
+								"pattern": "^sht_[0-9a-z]{26}$"
+							},
+							"containerId": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 64
+							},
+							"repoId": {
+								"type": "string",
+								"maxLength": 64
+							}
+						}
+					},
+					"repo": {
+						"type": "object",
+						"properties": {
+							"repoId": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 64
+							},
+							"ref": {
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"enum": [
+											"branch",
+											"pr",
+											"commit"
+										]
+									},
+									"name": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 250
+									},
+									"number": {
+										"type": "integer",
+										"exclusiveMinimum": 0
+									}
+								},
+								"required": [
+									"type",
+									"name"
+								]
+							},
+							"path": {
+								"type": "string",
+								"maxLength": 400
+							},
+							"lines": {
+								"type": "object",
+								"properties": {
+									"from": {
+										"type": "integer",
+										"minimum": 1
+									},
+									"to": {
+										"type": "integer",
+										"minimum": 1
+									}
+								},
+								"required": [
+									"from"
+								]
+							}
+						},
+						"required": [
+							"repoId"
+						]
+					},
+					"parts": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200
+						},
+						"maxItems": 50
+					}
+				},
+				"required": [
+					"kind",
+					"id"
+				]
+			},
+			"ContextPath": {
+				"type": "string",
+				"maxLength": 400
 			},
 			"InvestigationList": {
 				"type": "object",
@@ -7988,6 +8140,13 @@
 						"type": "array",
 						"items": {
 							"$ref": "#/components/schemas/ProjectLink"
+						},
+						"default": []
+					},
+					"context": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextManifestEntry"
 						},
 						"default": []
 					},
@@ -8826,6 +8985,45 @@
 				"required": [
 					"kind",
 					"id"
+				]
+			},
+			"ContextManifestEntry": {
+				"type": "object",
+				"properties": {
+					"key": {
+						"type": "string",
+						"maxLength": 700
+					},
+					"kind": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"title": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"via": {
+						"type": "string",
+						"maxLength": 700
+					},
+					"files": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 600
+						},
+						"maxItems": 200
+					},
+					"about": {
+						"type": "string",
+						"maxLength": 1000
+					}
+				},
+				"required": [
+					"key",
+					"kind",
+					"title",
+					"files"
 				]
 			},
 			"ContainerRepo": {
@@ -10057,6 +10255,20 @@
 						"items": {
 							"type": "string",
 							"maxLength": 1100
+						},
+						"maxItems": 100
+					},
+					"context": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextEntity"
+						},
+						"maxItems": 100
+					},
+					"contextPaths": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextPath"
 						},
 						"maxItems": 100
 					},
@@ -15669,8 +15881,7 @@
 						"items": {
 							"type": "string"
 						},
-						"maxItems": 50,
-						"default": []
+						"maxItems": 50
 					},
 					"sheetId": {
 						"type": [
@@ -15803,6 +16014,20 @@
 							"$ref": "#/components/schemas/ChatContextLink"
 						},
 						"maxItems": 20
+					},
+					"context": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextEntity"
+						},
+						"maxItems": 100
+					},
+					"contextPaths": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextPath"
+						},
+						"maxItems": 100
 					},
 					"prototypePrefs": {
 						"$ref": "#/components/schemas/PrototypePrefs"
@@ -16276,6 +16501,20 @@
 						"type": "array",
 						"items": {
 							"$ref": "#/components/schemas/ProjectLink"
+						},
+						"maxItems": 100
+					},
+					"context": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextEntity"
+						},
+						"maxItems": 100
+					},
+					"contextPaths": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextPath"
 						},
 						"maxItems": 100
 					},
@@ -16766,8 +17005,8 @@
 						"items": {
 							"type": "string"
 						},
-						"minItems": 1,
-						"maxItems": 100
+						"maxItems": 100,
+						"default": []
 					},
 					"sheetId": {
 						"type": [
@@ -16775,11 +17014,22 @@
 							"null"
 						],
 						"maxLength": 40
+					},
+					"context": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextEntity"
+						},
+						"maxItems": 100
+					},
+					"contextPaths": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextPath"
+						},
+						"maxItems": 100
 					}
-				},
-				"required": [
-					"blockIds"
-				]
+				}
 			},
 			"ContainerAttachments": {
 				"type": "object",
@@ -25599,6 +25849,13 @@
 					},
 					"deleted": {
 						"type": "boolean"
+					},
+					"attachments": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CommentAttachment"
+						},
+						"default": []
 					}
 				},
 				"required": [
@@ -25608,6 +25865,95 @@
 					"createdAt",
 					"editedAt",
 					"deleted"
+				]
+			},
+			"CommentAttachment": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"file"
+								]
+							},
+							"path": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 400
+							},
+							"name": {
+								"type": "string",
+								"maxLength": 200,
+								"default": ""
+							}
+						},
+						"required": [
+							"kind",
+							"path"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"doc"
+								]
+							},
+							"id": {
+								"type": "string",
+								"pattern": "^doc_[0-9a-z]{6,40}$"
+							},
+							"name": {
+								"type": "string",
+								"maxLength": 200,
+								"default": ""
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"block"
+								]
+							},
+							"id": {
+								"type": "string",
+								"pattern": "^[A-Za-z0-9_-]{1,64}$"
+							},
+							"sheetId": {
+								"type": [
+									"string",
+									"null"
+								],
+								"pattern": "^sht_[0-9a-z]{26}$",
+								"default": null
+							},
+							"blockType": {
+								"type": "string",
+								"maxLength": 40
+							},
+							"name": {
+								"type": "string",
+								"maxLength": 200,
+								"default": ""
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
+					}
 				]
 			},
 			"StartThreadBody": {
@@ -25681,13 +26027,20 @@
 					},
 					"body": {
 						"type": "string",
-						"minLength": 1,
-						"maxLength": 8000
+						"maxLength": 8000,
+						"default": ""
+					},
+					"attachments": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CommentAttachment"
+						},
+						"maxItems": 10,
+						"default": []
 					}
 				},
 				"required": [
-					"anchor",
-					"body"
+					"anchor"
 				]
 			},
 			"ReplyBody": {
@@ -25695,13 +26048,18 @@
 				"properties": {
 					"body": {
 						"type": "string",
-						"minLength": 1,
-						"maxLength": 8000
+						"maxLength": 8000,
+						"default": ""
+					},
+					"attachments": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CommentAttachment"
+						},
+						"maxItems": 10,
+						"default": []
 					}
-				},
-				"required": [
-					"body"
-				]
+				}
 			},
 			"EditCommentBody": {
 				"type": "object",

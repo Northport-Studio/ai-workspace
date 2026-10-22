@@ -223,6 +223,26 @@ export default [
 		args: { state: "open" },
 		presets: by("state", ["open", "resolved", "viewer"]),
 	}),
+	box("CommentComposer", "the one comment field: grows with its text, ⌘↵ sends, Esc cancels, a pasted or dropped file attaches with its progress, @ offers people; the field with buttons under it, and the inline box of a popover", {
+		argTypes: { variant: sel("field", "inline"), attachments: sel("none", "uploading", "failed", "attached"), text: text("Text") },
+		args: { variant: "field", attachments: "none", text: "" },
+		presets: { Field: {}, Inline: { variant: "inline" }, Uploading: { attachments: "uploading", text: "The header in this sketch" }, Failed: { attachments: "failed", variant: "inline" }, Attached: { attachments: "attached", text: "See the plan" } },
+	}),
+	box("CommentList", "comments in order: a thread (Delete on your own), a prototype screen's numbered pins with replies and attachments, a review's rows (sent, used, Edit and Delete)", {
+		argTypes: { variant: sel("thread", "pins", "review") },
+		args: { variant: "thread" },
+		presets: by("variant", ["thread", "pins", "review"]),
+	}),
+	box("ZoomImage", "a picture to look at closely: zoom with the controls or the wheel, drag to move, 1:1; on a canvas, or plain in a frame", {
+		argTypes: { canvas: bool("On a canvas") },
+		args: { canvas: true },
+		presets: { Canvas: {}, Plain: { canvas: false } },
+	}),
+	box("AttachmentChips", "a comment's files, docs and blocks: links once saved; the draft's with progress, an error with Retry, and remove", {
+		argTypes: { state: sel("saved", "draft") },
+		args: { state: "saved" },
+		presets: by("state", ["saved", "draft"]),
+	}),
 
 	// ── Pickers and lists ───────────────────────────────────────────────────
 	picker("BranchPicker", "a repository's branch list: searchable (try “feat”, arrow keys), short, checking one out, loading, could not be read, no match", {
@@ -285,19 +305,10 @@ export default [
 		presets: { Two: {}, Viewer: { content: "one", viewer: true }, Empty: { content: "empty" } },
 		surface,
 	}),
-	chrome("SelectionBar", "a selection on a board: Prototype, Create spec and the one primary, Start work; a More menu; Group; disabled; docked; compact", {
-		argTypes: { count: num(1, 4), prototype: bool("Prototype"), start: bool("Start work"), more: bool("More menu"), groupable: bool("Group"), disabled: bool(), docked: bool(), compact: bool() },
-		args: { count: 2, prototype: true, start: true, more: false, groupable: false, disabled: false, docked: false, compact: false },
-		presets: {
-			Default: {},
-			"With More": { count: 3, more: true, prototype: false },
-			Docked: { docked: true, prototype: false },
-			"Docked, compact": { docked: true, compact: true },
-			"No work to start": { prototype: false, start: false },
-			Group: { count: 4, groupable: true, prototype: false, start: false },
-			Disabled: { disabled: true, prototype: false },
-		},
-		surface,
+	chrome("SelectionBar", "what is selected and what can be done to it at once: a card under sidebar rows (stack), the feedback inbox's row, Uploads' strip (and a board's on a phone, large), and the pills over a board's work composer", {
+		argTypes: { variant: { control: "select", options: ["stack", "row", "strip", "float"] }, count: num(1, 9), large: bool("Large (phone)"), running: bool("An action running") },
+		args: { variant: "stack", count: 2, large: false, running: false },
+		presets: { Stack: {}, Row: { variant: "row" }, Strip: { variant: "strip" }, "Strip, phone": { variant: "strip", large: true }, Float: { variant: "float" }, Running: { running: true } },
 	}),
 	chrome("ModeSwitch", "Select V / Hand H; arrow keys switch", {
 		argTypes: { mode: sel("select", "hand") },

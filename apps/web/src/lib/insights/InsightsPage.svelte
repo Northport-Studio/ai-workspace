@@ -5,7 +5,7 @@
 	 * width (390px to about 1000px), not the window's, so it can stand left of a chat column.
 	 */
 	import { untrack } from "svelte";
-	import { Banner, Button, EmptyState, Icon, IconButton, Modal, StatBlock, StatForm, StatMenu } from "@yard/shared/ui";
+	import { Banner, Button, EmptyState, Icon, IconButton, Modal, StatBlock, StatForm, StatMenu, PageHeader } from "@yard/shared/ui";
 	import DatabasesSection from "#lib/monitors/DatabasesSection.svelte";
 	import MonitorDialogs from "#lib/monitors/MonitorDialogs.svelte";
 	import { monitorsOf } from "#lib/monitors/store.svelte.ts";
@@ -55,16 +55,12 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="insights">
 	<div class="@container min-h-0 flex-1 overflow-y-auto" data-scroll>
 		<div class="mx-auto flex w-full max-w-[1000px] flex-col gap-4 px-6 pb-16 pt-5 @max-[560px]:px-4">
-			<header class="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
-				<div class="flex min-w-0 flex-1 basis-[300px] flex-col gap-1">
-					<h1 class="m-0 text-h1 font-bold">Insights</h1>
-					<p class="m-0 max-w-[60ch] text-body text-fg-muted">Numbers from your own data. Queries run on your runner, so the data stays with you.</p>
-				</div>
-				<div class="flex flex-none items-center gap-2">
+			<PageHeader bold title="Insights" description="Numbers from your own data. Queries run on your runner, so the data stays with you.">
+				{#snippet action()}
 					<Button variant="ghost" title="Settings: what the AI may read, for every table" onclick={() => void openSettings("field-access")}><Icon name="lock" size={16} class="flex-none text-fg-muted" /><span data-insights-action="field-access">Field access</span></Button>
 					<Button variant="secondary" disabled={!canManage} title={canManage ? undefined : "Viewers cannot add a source."} onclick={addSource}><Icon name="plus" size={16} class="flex-none text-fg-muted" /><span data-insights-action="add-source">Add source</span></Button>
-				</div>
-			</header>
+				{/snippet}
+			</PageHeader>
 
 			{#if page.error && !page.stats.length}
 				<Banner tone="red">The stats could not be read: {page.error}</Banner>

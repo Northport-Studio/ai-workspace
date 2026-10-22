@@ -17,11 +17,12 @@ covers:
   - packages/shared/ui/canvas/PrototypeProgress.svelte
   - apps/web/src/lib/canvas/prototype-blocks.svelte.ts
   - apps/web/src/lib/canvas/BoardPrototypes.svelte
-  - apps/web/src/lib/canvas/PrototypeReviewHost.svelte
+  - apps/web/src/lib/prototypes/PrototypeReviewBody.svelte
+  - apps/web/src/lib/prototypes/PrototypeReviewDialog.svelte
   - apps/web/src/lib/canvas/ProjectPrototypes.svelte
   - apps/web/src/lib/canvas/blocks/Prototype.svelte
   - packages/shared/ui/canvas/PrototypeBlock.svelte
-  - packages/shared/ui/canvas/PrototypeReview.svelte
+  - packages/shared/ui/canvas/PrototypeChangeLog.svelte
   - packages/shared/ui/canvas/PrototypeForm.svelte
   - packages/shared/ui/canvas/PrototypeScreenView.svelte
   - packages/shared/src/canvas/prototype.ts
@@ -140,33 +141,37 @@ There is one primary button:
 ## Review and comment
 
 Press the block's open button, or double-click a screen, to open the
-review over the page. It lists the screens with the number of open
-comments on each, and shows the open screen large with the path of its
-page. **Open the page** shows the page's file in Files, in a new tab.
+review. It is the same review as the prototype's own page in the library, in
+a dialog over the board: the round switch, where it is used, the grid of
+screens with the number of open comments on each and **Kept** / **Not
+kept**, and the round's change log. Press a screen to show it large; **Open
+page** opens its page in a new tab. **Refine with N comments**, **Start
+work**, **Write spec** and **Files** are in its head.
 
-Write in **Add a comment on this screen** and press **Comment**. A screen
-can have several comments, from several people; everyone in the workspace sees
-them at once. You can edit or delete your own while it is open: on the
-prototype's own page, **Edit** and **Delete** sit under each of your comments
-and replies (Enter saves an edit, Escape cancels it; deleting a comment takes
-its replies with it). Once **Refine** has sent a comment it is what the agent
-was asked, and it can no longer be changed. There is no approve and no reject:
-a screen is right when nobody has a comment left.
+Press a screen's comment count to write a comment on it, or answer one.
+A screen can have several comments, from several people; everyone in the
+workspace sees them at once. You can edit or delete your own while it is open:
+**Edit** and **Delete** sit under each of your comments and replies (Enter
+saves an edit, Escape cancels it; deleting a comment takes its replies with
+it). Once **Refine** has sent a comment it is what the agent was asked, and it
+can no longer be changed. There is no approve and no reject: a screen is right
+when nobody has a comment left.
 
-On the prototype's own page, a screen shown large says **Click anywhere on
+A screen shown large says **Click anywhere on
 the screen to pin a comment to that spot**, and a **Click to comment** label
 follows the pointer over the picture. Click a spot (without dragging) to pin
 a numbered comment there. To comment on the whole screen instead, write in
 **Comment on this screen** under the picture and press **Comment** (or
-Ctrl/⌘+Enter).
+Ctrl/⌘+Enter). The comment fields grow with what you write.
 
-A comment or a reply in a screen's comments can carry attachments: press the
+A comment, a reply or a comment on the whole screen can carry attachments: press the
 paperclip beside the field for **This device** or a search over the docs and
 blocks, paste or drop a file on it, or drag a doc, a block, a prototype or a
 file from the sidebar or Files onto it. Up to ten per comment; an uploaded file
 is saved with the comment once its upload is in. They show as chips under the
 comment, and **Refine** gives them to the agent with it: files to read, docs
-and blocks as context.
+and blocks as context. Comments on canvas blocks and on a spec take
+attachments the same way (see [comments](comments.md#attachments)).
 
 A screen shown large behaves like a small canvas: it fits whole, the mouse
 wheel zooms at the pointer (a trackpad's two-finger scroll moves it), a pinch,
@@ -174,8 +179,8 @@ the **+**, **−** and **0** keys or the controls under it zoom too, and you
 drag it to move it, far in or out. Drag the frame's corner to resize it. Pins
 stay on their spot at any zoom.
 
-On a phone the review is one column: each screen with its comments under
-it.
+On a phone the screens are one column, and a screen's comments open as a
+sheet along the bottom.
 
 A prototype asked for from the work composer can say what it is for that run
 (**Specify**):
@@ -211,9 +216,9 @@ deliberately changed, each with why, and what it **left untouched** (it stays
 as in the app). The project made from the prototype is given the same list.
 
 When the round is in, the comments it used are history. They are no longer
-counted and are not sent again. In the review they are folded under **Used
-for round N** on their screen. The round switch at the top shows earlier
-rounds, read-only, each with the comments it was made from.
+counted and are not sent again. The round switch at the top shows earlier
+rounds, read-only, each screen with the comments its next round was made
+from.
 
 ## Make a spec or a project from it
 

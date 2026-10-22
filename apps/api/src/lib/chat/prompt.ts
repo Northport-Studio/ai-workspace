@@ -821,13 +821,15 @@ const quote = (text: string) =>
 
 const NO_CONTEXT = "Nothing was selected, so no block of the canvas is given as context. Open canvas/ or run `yard-canvas list` when the message is about something on it.";
 
+/** How the manifest reads: what each line is, and that the files are the context. */
+const MANIFEST = "The context is files. Each thing is listed with its files (paths from your working directory) and, indented under it, what it depends on; nothing is copied into this message, so read the files the message is about.";
+
 function contextSection(context: BuiltContext, attachments: string[], whole: string, noContext = NO_CONTEXT): string {
 	const parts: string[] = [];
 	// Titles, notes and lines come from the canvas, which people and pages fill: no section tag in them may close theirs.
-	if (context.lines.length) parts.push(`<context>\n${context.refs.length ? "" : `${whole}\n`}${escapeSections(context.lines.join("\n"))}\n</context>`);
+	if (context.lines.length) parts.push(`<context>\n${context.refs.length ? "" : `${whole}\n`}${MANIFEST}\n${escapeSections(context.lines.join("\n"))}\n</context>`);
 	// Nothing selected on a canvas that has blocks: said, so the agent does not take the canvas for empty.
 	else if (!context.empty) parts.push(`<context>\n${noContext}\n</context>`);
-	if (context.notes.length) parts.push(`<notes>\n${context.notes.map((n) => escapeSections(`### ${n.title} (${n.path})\n\n${n.text.trim()}`)).join("\n\n")}\n</notes>`);
 	if (attachments.length) parts.push(`<attachments>\n${attachments.map((a) => `- ${a}`).join("\n")}\n</attachments>`);
 	return parts.join("\n\n");
 }
@@ -1025,6 +1027,8 @@ You are the agent for the project “${c.title}” in the Yard workspace “${in
 - spec.md — the specification for this task, empty when the project started without one. People edit it live while you work; re-read it rather than relying on memory.
 - canvas/ — notes and cards linked to this task, one Markdown file each.
 - uploads/ and .yard/attachments/ — files people attached.
+- docs/, prototypes/ — the docs and prototypes this task was given, copied here with what they depend on.
+- .yard/context.json — everything this task was given as context: each thing, its files here, and what pulled it in. \`yard context add <path>\` brings in more (a doc, a note, a prototype of the workspace, with what it depends on).
 - ${SCREENSHOTS_DIR}/ — the pictures you take; the project's page shows them.
 ${lines.length ? lines.join("\n") : "- (no repositories are attached to this task: run `yard worktree add <repo>` if the task needs one)"}
 

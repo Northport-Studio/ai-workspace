@@ -1,13 +1,14 @@
 import { activityText, type ChatQuestion, chatTitle, DECIDE_FOR_ME, formatAnswers } from "@yard/shared/chat";
 import type { components } from "@yard/shared/client";
 import type { ChatDelta, ChatLimitsEvent } from "@yard/shared/contract";
-import type { ChatPlace, PrototypePrefs } from "@yard/shared/contract";
+import type { ChatPlace, ContextEntity, PrototypePrefs } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { errorText } from "#lib/state/nav.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
-import { uploadFile } from "#lib/uploads.ts";
+import { ComposerAttachments, type ComposerFile } from "./composer-attachments.svelte.ts";
 import { mergeLiveText } from "./feed.ts";
+import { contextFields, sendContext } from "./send-context.ts";
 
 export type ChatDto = components["schemas"]["Chat"];
 export type ChatSummaryDto = components["schemas"]["ChatSummary"];
@@ -53,11 +54,9 @@ export interface AgentChoice {
 export type SubmitChoice = AgentChoice & Pick<SendOptions, "docId">;
 
 export interface SendOptions extends AgentChoice {
-	contextBlockIds?: string[];
-	/** Things attached from outside the chat's place, told to the agent as links. */
-	contextLinks?: components["schemas"]["ChatContextLink"][];
-	/** Context blocks from other tabs than the open one, each with its tab. */
-	blocks?: { sheetId: string | null; blockId: string }[];
+	/** What the message is given, as things and workspace files (`sendContext`): resolved, with what they depend on, into the files the agent reads. */
+	context?: ContextEntity[];
+	contextPaths?: string[];
 	/** Paths of uploaded files. */
 	attachments?: string[];
 	/** The document the message is about, when it is not the open one ("Draft monitors" puts its drafts in a chosen one). */
@@ -67,9 +66,6 @@ export interface SendOptions extends AgentChoice {
 	/** "Draft monitors": the API writes the one sentence the chat shows from these, and gives the agent the drafting instructions with the turn. */
 	draftMonitors?: { repos: string[]; kinds: ("flow" | "cron" | "environment")[]; note?: string };
 	docId?: string;
-	/** Docs of the board given as context, whole or by section (the composer's ticks). */
-	contextCanvases?: { sheetId: string }[];
-	contextDocs?: { docId: string; whole: boolean; sections?: string[] }[];
 	/** The composer's prototype mode: the preferences of this run. */
 	prototypePrefs?: PrototypePrefs;
 	/** A project chat: what was linked to the project from the chat since its last message. */
@@ -110,14 +106,8 @@ export interface QueueEntry {
 	editable: boolean;
 }
 
-export interface ChatAttachment {
-	id: string;
-	name: string;
-	/** 0–1 while uploading; undefined once the file is in the workspace. */
-	progress?: number;
-	/** Where the file is in the workspace, once uploaded. */
-	path?: string;
-}
+/** A file of the next message (`ComposerAttachments`): uploading, uploaded, or stopped with why. */
+export type ChatAttachment = ComposerFile;
 
 /** A canvas block used as context for the next message. */
 export interface ChatContextBlock {
@@ -281,7 +271,14 @@ export class ChatController {
 	dropped = $state.raw<ChatDroppedDoc[]>([]);
 	/** A project chat: what was linked to the project from the chat since its last message (`ChatAddedItem`). */
 	added = $state.raw<ChatAddedItem[]>([]);
-	attachments = $state.raw<ChatAttachment[]>([]);
+	/** The files of the next message. */
+	readonly files = new ComposerAttachments(() => this.host.workspaceId());
+	get attachments(): ChatAttachment[] {
+		return this.files.items;
+	}
+	set attachments(items: ChatAttachment[]) {
+		this.files.items = items;
+	}
 	/**
 	 * A queued message being edited in the composer: its text is the draft, and what was typed before waits in `put`
 	 * to come back once the edit is saved or cancelled.
@@ -354,7 +351,7 @@ export class ChatController {
 	}
 
 	get uploading(): boolean {
-		return this.attachments.some((file) => file.path === undefined);
+		return this.files.uploading;
 	}
 
 	/** The newest agent message that asked something nobody has answered yet. */
@@ -614,7 +611,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(this.host.location?.() && !this.containerId ? { location: this.host.location()! } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.contextCanvases?.length ? { contextCanvases: options.contextCanvases } : {}), ...(options.contextLinks?.length ? { contextLinks: options.contextLinks } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), ...(this.containerId && this.host.reviewChanges?.().length ? { reviewChanges: this.host.reviewChanges() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, ...(options.context?.length ? { context: options.context } : {}), ...(options.contextPaths?.length ? { contextPaths: options.contextPaths } : {}), sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(this.host.location?.() && !this.containerId ? { location: this.host.location()! } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), ...(this.containerId && this.host.reviewChanges?.().length ? { reviewChanges: this.host.reviewChanges() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
@@ -719,10 +716,13 @@ export class ChatController {
 		this.monitors = [];
 		this.added = [];
 		this.dropped = [];
-		// What came from outside the chat's place is named to the agent as a link, whatever else reads it.
-		const links = [...this.context.flatMap((block) => (block.from ? [{ kind: "block" as const, id: block.id, label: block.label, from: block.from }] : [])), ...dropped.flatMap((d) => (d.from || !(d.kind === "doc" || d.kind === "canvas") ? [{ kind: d.kind, id: d.id, label: d.label, ...(d.from ? { from: d.from } : {}) }] : []))];
+		// Blocks picked here, blocks of other tabs, and what was dropped on the composer: things, read with what they depend on.
+		const given = sendContext(
+			[...this.context.map((block) => ({ kind: "block", id: block.id, label: block.label, ...(block.sheetId !== undefined ? { sheetId: block.sheetId } : {}) })), ...monitors.map((monitor) => ({ kind: "monitor", id: monitor.id })), ...dropped.map((d) => ({ kind: d.kind, id: d.id, label: d.label, ...(d.kind === "repo" ? { repoId: d.id } : {}) }))],
+			files.flatMap((file) => (file.path ? [file.path] : [])),
+		);
 		const newly = added.length ? { blockIds: added.flatMap((a) => (a.kind === "block" ? [a.id] : [])), repos: added.flatMap((a) => (a.kind === "repository" ? [a.name ?? a.label] : [])) } : undefined;
-		const item = await this.#send(text, { ...choice, ...(newly ? { added: newly } : {}), contextBlockIds: this.context.filter((block) => block.sheetId === undefined).map((block) => block.id), blocks: this.context.flatMap((block) => (block.sheetId === undefined ? [] : [{ sheetId: block.sheetId, blockId: block.id }])), monitorIds: monitors.map((monitor) => monitor.id), ...(dropped.some((d) => d.kind === "doc") ? { contextDocs: dropped.flatMap((d) => (d.kind === "doc" ? [{ docId: d.id, whole: true }] : [])) } : {}), ...(dropped.some((d) => d.kind === "canvas") ? { contextCanvases: dropped.flatMap((d) => (d.kind === "canvas" ? [{ sheetId: d.id }] : [])) } : {}), ...(links.length ? { contextLinks: links } : {}), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
+		const item = await this.#send(text, { ...choice, ...(newly ? { added: newly } : {}), ...given, attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
 		if (!item && this.problem) {
 			if (!this.draft) this.draft = draft;
 			if (!this.monitors.length) this.monitors = monitors;
@@ -1103,31 +1103,20 @@ export class ChatController {
 
 	/** Uploads files into the workspace as attachments of the next message. */
 	attach(files: File[]): void {
-		for (const file of files) {
-			const id = `file-${++counter}`;
-			this.attachments = [...this.attachments, { id, name: file.name || "pasted file", progress: 0 }];
-			const patch = (change: Partial<ChatAttachment>) => (this.attachments = this.attachments.map((entry) => (entry.id === id ? { ...entry, ...change } : entry)));
-			uploadFile(this.host.workspaceId(), file, { purpose: "attachments", onProgress: (fraction) => patch({ progress: Math.min(fraction, 0.99) }) }).then(
-				({ path }) => patch({ path, progress: undefined }),
-				(err) => {
-					// Removed while uploading: nothing to report.
-					if (!this.attachments.some((entry) => entry.id === id)) return;
-					this.attachments = this.attachments.filter((entry) => entry.id !== id);
-					toasts.show(`${file.name || "The file"} was not uploaded: ${errorText(err)}`, "error");
-				},
-			);
-		}
+		this.files.attach(files);
 	}
 
 	/** Files already in the box (picked in the explorer, or named with @): attached as they are, nothing is uploaded. */
 	addPaths(entries: { name: string; path: string }[]): void {
-		const have = new Set(this.attachments.flatMap((entry) => entry.path ?? []));
-		const fresh = entries.filter((entry) => !have.has(entry.path) && have.add(entry.path));
-		this.attachments = [...this.attachments, ...fresh.map((entry) => ({ id: `path-${++counter}`, name: entry.name, path: entry.path }))];
+		this.files.addPaths(entries);
+	}
+
+	retryAttachment(id: string): void {
+		this.files.retry(id);
 	}
 
 	removeAttachment(id: string): void {
-		this.attachments = this.attachments.filter((entry) => entry.id !== id);
+		this.files.remove(id);
 	}
 
 	dismissProblem(): void {
@@ -1226,7 +1215,7 @@ export class ChatController {
 		const { chat } = await unwrap(
 			api.POST("/v1/chats/{id}/fork", {
 				params: { path: { id: this.id! } },
-				body: { text, contextBlockIds: this.context.map((block) => block.id), attachments, provider: choice.provider, model: choice.model || undefined, effort: choice.effort || undefined },
+				body: { text, ...contextFields(sendContext(this.context.map((block) => ({ kind: "block", id: block.id, label: block.label, ...(block.sheetId !== undefined ? { sheetId: block.sheetId } : {}) })))), attachments, provider: choice.provider, model: choice.model || undefined, effort: choice.effort || undefined },
 			}),
 		);
 		return chat;

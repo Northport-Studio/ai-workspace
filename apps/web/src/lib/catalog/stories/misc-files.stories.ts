@@ -1,5 +1,6 @@
 import { defineStory } from "../story.ts";
 import MiscFiles from "./MiscFiles.svelte";
+import FilesMenuStory from "./FilesMenuStory.svelte";
 
 const section = "files";
 
@@ -96,5 +97,31 @@ export default [
 			dirty: { control: "boolean", label: "Unsaved" },
 		},
 		args: { kind: "FileDialog", open: false, dialogMode: "preview", dirty: false },
+	}),
+	defineStory({
+		component: "RepoMenu",
+		title: "RepoMenu",
+		section,
+		note: "the menu of a row of a repository on the Files page: read only, so open it on GitHub or copy its path; a file can go on the canvas, and the repository's own row can leave the workspace, for a person who may edit",
+		render: FilesMenuStory,
+		surface: "paper",
+		argTypes: {
+			open: { control: "action", target: "open", label: "Open" },
+			row: { control: "select", options: ["repo", "folder", "file"], label: "Row" },
+			canEdit: { control: "boolean", label: "May edit" },
+		},
+		args: { kind: "RepoMenu", open: false, row: "repo", canEdit: true },
+		presets: { Repository: {}, Folder: { row: "folder" }, File: { row: "file" }, Viewer: { row: "file", canEdit: false } },
+	}),
+	defineStory({
+		component: "FilesViewMenu",
+		title: "FilesViewMenu",
+		section,
+		note: "the ⋯ of a file tree's header: how the tree is shown (hidden files), a setting remembered on this browser; paper on the Files view, dark in the sidebar",
+		render: FilesMenuStory,
+		surface: "paper",
+		argTypes: { tone: { control: "select", options: ["paper", "dark"] }, showHidden: { control: "boolean", label: "Show hidden" } },
+		args: { kind: "FilesViewMenu", tone: "paper", showHidden: false },
+		presets: { Paper: {}, Dark: { tone: "dark" }, "Hidden shown": { showHidden: true } },
 	}),
 ];

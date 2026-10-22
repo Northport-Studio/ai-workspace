@@ -24,21 +24,21 @@ import { untrack } from "svelte";
 import { goto } from "$app/navigation";
 import { pendingGoalPlacement } from "#lib/canvas/goal-placement.svelte.ts";
 import { refOfPin } from "#lib/state/pins.ts";
-import { refKey, type ComposerAttachment, type ComposerChip, type ComposerPrefs, type ComposerRef, type GoalAlwaysAskItem, type GoalAutonomyValue, type WorkMode, type WorkRef } from "@yard/shared/ui";
+import { refKey, type ComposerChip, type ComposerPrefs, type ComposerRef, type GoalAlwaysAskItem, type GoalAutonomyValue, type WorkMode, type WorkRef } from "@yard/shared/ui";
 import { DEFAULT_ALWAYS_ASK } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 import { AgentChoiceState, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
+import { contextFields, sendContext, type SendContext } from "#lib/chat/send-context.ts";
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
-import { captureScreen } from "#lib/chat/screen-capture.ts";
+import { ComposerAttachments, type ComposerFile } from "#lib/chat/composer-attachments.svelte.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { BranchChoices } from "#lib/container/branch-choice.svelte.ts";
 import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.svelte.ts";
 import type { CreateGoalBody } from "#lib/state/goals.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-import { uploadFile } from "#lib/uploads.ts";
 import { projectRepos } from "./request-repos.ts";
 
 const storage = {
@@ -68,10 +68,19 @@ export function prefsSummary(prefs: ComposerPrefs, from: string): string {
 	return `Left as it is, it would make ${parts.join(", ")}${also}, from ${from}.`;
 }
 
+export interface WorkDraftOptions {
+	/** Kept in the browser across reloads, as the workspace's one draft (the default). */
+	persist?: boolean;
+	/** What it can start; left out, every mode of the place. */
+	modes?: WorkMode[];
+}
+
 /** What the sent message carries besides its words. */
 export interface WorkSend {
 	text: string;
-	/** Blocks, by tab. */
+	/** Everything the chips give, as the request sends it (`sendContext`). */
+	given: SendContext;
+	/** Blocks, by tab: what a prototype is made from. */
 	blocks: { sheetId: string | null; blockId: string }[];
 	/** Docs, whole. */
 	docIds: string[];
@@ -94,8 +103,6 @@ export interface WorkPlace {
 	homeId: string | null;
 	/** The doc on screen: its own "Start work" adds it (`addDoc`). */
 	doc?: { id: string; title: string; repos: () => WorkRef[] } | null;
-	/** What a doc says, sent with a project's instructions (a project cannot open the workspace's doc). */
-	docText?: (docId: string) => string;
 	/** The canvas selection (the canvas's bar): chips that come and go with it. */
 	selection?: () => WorkRef[];
 	deselect?: (id: string) => void;
@@ -111,7 +118,6 @@ export interface WorkPlace {
 	onproject?: (container: ContainerDto) => void;
 }
 
-type Attachment = ComposerAttachment & { path?: string };
 
 interface Saved {
 	text: string;
@@ -136,7 +142,14 @@ export class WorkDraft {
 	specFirst = $state(false);
 	/** The context, in the order it was added. */
 	refs = $state.raw<WorkRef[]>([]);
-	attachments = $state.raw<Attachment[]>([]);
+	/** The files of the request (`ComposerAttachments`). */
+	readonly files = new ComposerAttachments(() => this.session.workspace!.id);
+	get attachments(): ComposerFile[] {
+		return this.files.items;
+	}
+	set attachments(items: ComposerFile[]) {
+		this.files.items = items;
+	}
 	/** The feedback entries it was started from; null when none. */
 	feedback = $state.raw<WorkFeedback | null>(null);
 	/** Counts the projects and prototypes listed on feedback entries from here, so an open inbox loads them again. */
@@ -172,18 +185,25 @@ export class WorkDraft {
 	readonly dictation: Dictation;
 	/** Where a new project starts in each repository it gets a worktree of. */
 	readonly branchChoices: BranchChoices;
-	#seq = 0;
 	#stop: () => void;
 
-	constructor(readonly session: WorkspaceSession) {
+	readonly #options: WorkDraftOptions;
+
+	/**
+	 * The workspace's one draft by default, kept across reloads. With `persist: false` it is a draft of its own (the
+	 * create dialog's), and `modes` limits what it can start.
+	 */
+	constructor(readonly session: WorkspaceSession, options: WorkDraftOptions = {}) {
+		this.#options = options;
 		const workspace = session.workspace!;
 		this.agent = workspaceAgent(session);
 		void this.agent.load();
 		this.dictation = new Dictation(() => session.workspace?.orgId ?? null);
 		this.branchChoices = new BranchChoices(() => workspace.id);
-		this.#restore();
+		if (options.persist !== false) this.#restore();
 		this.#stop = $effect.root(() => {
 			$effect(() => {
+				if (this.#options.persist === false) return;
 				const saved: Saved = { text: this.text, mode: this.mode === "refine" ? "work" : this.mode, specFirst: this.specFirst, refs: this.refs, feedback: this.feedback, queued: this.queued };
 				untrack(() => storage.set(this.#key, saved.text.trim() || saved.refs.length || saved.feedback ? JSON.stringify(saved) : null));
 			});
@@ -456,31 +476,23 @@ export class WorkDraft {
 
 	/** An `@file`: it goes with the message, as an attachment. */
 	mentionFile(path: string): void {
-		if (this.attachments.some((item) => item.path === path)) return;
-		this.attachments = [...this.attachments, { id: `m${++this.#seq}`, name: path.split("/").pop() || path, path }];
+		this.files.mention(path);
 	}
 
 	attach(files: File[]): void {
-		const workspaceId = this.session.workspace!.id;
-		for (const file of files) {
-			const id = `a${++this.#seq}`;
-			this.attachments = [...this.attachments, { id, name: file.name || "file", progress: 0 }];
-			const set = (patch: Partial<Attachment>) => (this.attachments = this.attachments.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-			uploadFile(workspaceId, file, { purpose: "attachments", onProgress: (progress) => set({ progress }) }).then(
-				(result) => set({ path: result.path, progress: undefined }),
-				(err) => set({ error: `Upload stopped${(err as Error)?.message ? `: ${(err as Error).message}` : ""}`, progress: undefined }),
-			);
-		}
+		this.files.attach(files);
+	}
+
+	retryAttachment(id: string): void {
+		this.files.retry(id);
 	}
 
 	removeAttachment(id: string): void {
-		this.attachments = this.attachments.filter((item) => item.id !== id);
+		this.files.remove(id);
 	}
 
 	async screenshot(): Promise<void> {
-		const shot = await captureScreen().catch(() => null);
-		if (shot) this.attach([shot]);
-		else this.session.toast("No screenshot: the screen was not shared.", "error");
+		if (!(await this.files.screenshot())) this.session.toast("No screenshot: the screen was not shared.", "error");
 	}
 
 	dictate(): void {
@@ -498,6 +510,7 @@ export class WorkDraft {
 	}
 
 	get modes(): WorkMode[] {
+		if (this.#options.modes) return this.#options.modes;
 		return this.place?.refine ? ["ask", "work", "goal", "prototype", "investigate", "refine"] : ["ask", "work", "goal", "prototype", "investigate"];
 	}
 
@@ -535,7 +548,7 @@ export class WorkDraft {
 	}
 
 	get #uploading(): boolean {
-		return this.attachments.some((item) => !item.path && !item.error);
+		return this.files.uploading;
 	}
 
 	get canSend(): boolean {
@@ -567,6 +580,7 @@ export class WorkDraft {
 		const context = this.context;
 		return {
 			text: this.text.trim(),
+			given: sendContext(context, this.attachments.flatMap((item) => item.path ?? [])),
 			blocks: context.filter((ref) => ref.kind === "block" || ref.kind === "prototype").map((ref) => ({ sheetId: ref.sheetId ?? null, blockId: ref.id })),
 			docIds: context.filter((ref) => ref.kind === "doc").map((ref) => ref.id),
 			canvasIds: context.filter((ref) => ref.kind === "canvas").map((ref) => ref.id),
@@ -646,13 +660,6 @@ export class WorkDraft {
 	async #project(message: WorkSend): Promise<boolean> {
 		if (!message.text && !this.context.length) return false;
 		const session = this.session;
-		const docs = message.docIds
-			.map((docId) => {
-				const ref = this.context.find((other) => other.kind === "doc" && other.id === docId);
-				const body = this.place?.docText?.(docId) ?? "";
-				return body ? `## From the doc "${ref?.label || "Untitled"}"\n\n${body}` : "";
-			})
-			.filter(Boolean);
 		// Everything in the context is linked to the project. The page on screen only gives the document whose selected
 		// blocks come along, and the doc on screen is kept as its source when it is a chip.
 		const sheetId = this.#sheetId;
@@ -663,14 +670,15 @@ export class WorkDraft {
 			return [{ kind, id: kind === "file" ? (ref.path ?? ref.id) : ref.id, label: ref.label.slice(0, 200) }];
 		});
 		const body: CreateContainerInput = {
-			instructions: [this.#withNames(message.text || "Work from the context."), ...docs].join("\n\n").slice(0, 60_000),
+			instructions: this.#withNames(message.text || "Work from the context.").slice(0, 20_000),
+			// Docs, blocks of any tab and files are given as themselves: the project gets their files and what they depend on.
+			...contextFields(message.given),
 			start: true,
 			flow: this.specFirst ? "spec" : "direct",
 			blockIds: [],
 			...(sheetId ? { sheetId } : {}),
 			...(sourceDoc ? { docId: sourceDoc.id } : {}),
 			...(linkedItems.length ? { linkedItems } : {}),
-			blocks: message.blocks,
 			repos: projectRepos(this.#repos, (repoId) => this.branchChoices.body(repoId)),
 			attachments: message.attachments,
 			...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">),
@@ -714,9 +722,7 @@ export class WorkDraft {
 			...(repos.length ? { repos } : {}),
 			// Set from a canvas's Add menu: its block goes on that canvas, not the workspace's Main canvas.
 			...(pendingGoalPlacement.request ? { placeBlock: false } : {}),
-			...(message.blocks.length ? { blocks: message.blocks } : {}),
-			...(message.docIds.length ? { contextDocs: message.docIds.map((docId) => ({ docId, whole: true })) } : {}),
-			...(message.canvasIds?.length ? { contextCanvases: message.canvasIds.map((sheetId) => ({ sheetId })) } : {}),
+			...contextFields(message.given),
 			...(message.attachments.length ? { attachments: message.attachments } : {}),
 			...(this.agent.body as Pick<CreateGoalBody, "provider" | "model" | "effort">),
 		};
@@ -735,7 +741,7 @@ export class WorkDraft {
 		const made = await unwrap(
 			api.POST("/v1/workspaces/{ws}/investigations", {
 				params: { path: { ws: session.workspace!.id } },
-				body: { question: this.#withNames(message.text), blocks: message.blocks, repos: this.#repos.map((repo) => ({ repoId: repo.repoId, mode: "readonly" as const })), attachments: message.attachments, ...(this.agent.body as object) },
+				body: { question: this.#withNames(message.text), ...contextFields(message.given), repos: this.#repos.map((repo) => ({ repoId: repo.repoId, mode: "readonly" as const })), attachments: message.attachments, ...(this.agent.body as object) },
 			}),
 		);
 		await session.sheets?.load();

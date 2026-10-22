@@ -59,11 +59,18 @@
 		oncompose?: () => void;
 		composeLabel?: string;
 		onspec?: () => void;
+		/** "Refine with N comments": the next round, from the open comments (a review opened over a board or in a project). */
+		onrefine?: () => void;
+		refineLabel?: string;
+		/** A refine is being sent. */
+		refining?: boolean;
+		/** "Files": the round's folder. */
+		onfiles?: () => void;
 		/** "Delete": the page asks first. */
 		ondelete?: () => void;
 	}
 
-	let { title, subtitle, short, round, rounds, making = null, stage = null, usedIn, insertLabel = "Insert into a doc", canEdit = true, phone = false, onround, onused, oninsert, onstart, oncompose, composeLabel = "Start work", onspec, ondelete }: Props = $props();
+	let { title, subtitle, short, round, rounds, making = null, stage = null, usedIn, insertLabel = "Insert into a doc", canEdit = true, phone = false, onround, onused, oninsert, onstart, oncompose, composeLabel = "Start work", onspec, onrefine, refineLabel = "Refine", refining = false, onfiles, ondelete }: Props = $props();
 
 	let menu = $state<HTMLElement | null>(null);
 	const at = $derived(rounds.indexOf(round));
@@ -103,6 +110,8 @@
 		{#if canEdit && oninsert}<IconButton label={insertLabel} size={36} onclick={oninsert}><Icon name="plus" size={16} /></IconButton>{/if}
 		{#if canEdit && oncompose}<IconButton label={composeLabel} size={36} onclick={oncompose}><Icon name="play" size={16} /></IconButton>{/if}
 		{#if canEdit && onstart}<IconButton label="Start work" size={36} onclick={onstart}><Icon name="play" size={16} /></IconButton>{/if}
+		{#if canEdit && onrefine}<IconButton label={refineLabel} size={36} disabled={refining} onclick={onrefine}><Icon name="refresh" size={16} /></IconButton>{/if}
+		{#if onfiles}<IconButton label="Files" size={36} onclick={onfiles}><Icon name="folder" size={16} /></IconButton>{/if}
 		{#if canEdit && ondelete}<IconButton label="Delete prototype" size={36} onclick={ondelete}><Icon name="trash" size={16} /></IconButton>{/if}
 	</div>
 {:else}
@@ -132,7 +141,9 @@
 					Not used in a doc yet
 				{/if}
 			</span>
+			{#if onfiles}<Button size="sm" onclick={onfiles}><Icon name="folder" size={16} class="text-fg-muted" />Files</Button>{/if}
 			{#if canEdit}
+				{#if onrefine}<span class="inline-flex" data-prototype-refine><Button size="sm" variant="primary" loading={refining} onclick={onrefine}><Icon name="refresh" size={16} />{refineLabel}</Button></span>{/if}
 				{#if oninsert}<Button size="sm" title={insertLabel} onclick={oninsert}><Icon name="plus" size={16} class="text-fg-muted" />Insert into a doc</Button>{/if}
 				{#if oncompose}<span class="inline-flex" data-start-work><Button size="sm" variant="primary" onclick={oncompose}><Icon name="play" size={16} />{composeLabel}</Button></span>{/if}
 				{#if onstart}<Button size="sm" onclick={onstart}><Icon name="play" size={16} class="text-fg-muted" />Start work</Button>{/if}

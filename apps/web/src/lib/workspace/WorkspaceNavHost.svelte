@@ -14,7 +14,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { untrack } from "svelte";
-	import { dropTargetOf, ListRow, refFieldsOfItem, type WorkRef, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type NavSelectHow, type StatusTone } from "@yard/shared/ui";
+	import { acceptedBy, dropTargetOf, itemOfWorkRef, ListRow, refFieldsOfItem, workRefOfItem, type WorkRef, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type NavSelectHow, type StatusTone } from "@yard/shared/ui";
 	import { libraryDocsProps } from "#lib/library/nav-props.svelte.ts";
 	import { libraryHref } from "#lib/library/screen.svelte.ts";
 	import { outlineItems } from "#lib/canvas/list-rows.ts";
@@ -29,13 +29,11 @@
 	import type { AttachTarget } from "./nav-attach.ts";
 	import { investigationHref, investigationOf } from "./investigations.ts";
 	import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
-	import { ProjectSelection } from "./project-selection.svelte.ts";
+	import { Selection } from "./selection.svelte.ts";
+	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
 	import { NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
-	import { ConfirmDialog } from "@yard/shared/ui";
-	import CloseProjectsDialog from "./CloseProjectsDialog.svelte";
-	import RowSelectionBar from "./RowSelectionBar.svelte";
-	import QueueMergeDialog from "./QueueMergeDialog.svelte";
+	import { ConfirmDialog, SelectionBar } from "@yard/shared/ui";
 	import type { NavItemId, NavTree } from "./nav-tree.svelte.ts";
 	import { projectGroup, type ProjectGroup } from "./project-groups.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
@@ -344,7 +342,7 @@
 	// ── Several projects at once ────────────────────────────────────
 	// ⌘/Ctrl-click toggles a project, Shift-click selects the rows between; a bar under the list acts on them (project-bulk).
 	const store = $derived(session.containerState);
-	const selection = new ProjectSelection();
+	const selection = new Selection();
 	const bulk = $derived(new ProjectBulk(session, selection));
 	/** In the order of the rows on screen, which a Shift-click range follows. */
 	const projectIds = $derived(shownProjects.map((container) => container.id));
@@ -360,7 +358,7 @@
 
 	// The rows of any other section (goals, docs, prototypes, canvases, pinned, repositories) are selected the same way,
 	// in one section at a time: selecting in another section, or among the projects, starts afresh.
-	const rows = new ProjectSelection();
+	const rows = new Selection();
 	let rowsSection = $state<BulkSection | null>(null);
 	/** The rows of the section the selection is in, in the order on screen. */
 	const rowsOrder = $derived(listed.find((section) => section.id === rowsSection)?.items ?? []);
@@ -397,7 +395,14 @@
 	const items = $derived(new NavItemActions(session, base, navigate));
 	const rowsBulk = $derived(new NavBulk(session, items, () => rows.clear()));
 	// The row is named by its own title in the toasts, not by the dragged item's label.
-	registerNavDropTargets((kind, targetId, item) => items.attach(items.targetRef(kind as AttachTarget, targetId), refFieldsOfItem(item) as WorkRef));
+	registerNavDropTargets((kind, targetId, item) => items.attach(items.targetRef(kind as AttachTarget, targetId), workRefOfItem(item) ?? (refFieldsOfItem(item) as WorkRef)));
+	/** A drop on a row, through the row kind's registered target: what it takes goes to its natural place, a refusal says why. */
+	async function dropOnTarget(target: NavDoc, ref: WorkRef) {
+		const kind = target.kind ?? "doc";
+		const { items: taken, refusal } = acceptedBy(kind, target.id, [itemOfWorkRef(ref)]);
+		if (!taken.length) return session.toast(refusal ?? "That cannot be dropped here.", "error");
+		await dropTargetOf(kind)?.quick(taken, { targetId: target.id });
+	}
 
 	// ── On this tab: a canvas tab's blocks ──────────────────────────────
 	const tab = $derived(place === "sheet" && !screen ? session.openTab : null);
@@ -465,7 +470,7 @@
 	onitemrename={(item, title) => items.rename(item, title)}
 	onitemdrag={(item, event) => (goalIds.has(item.id) ? event.preventDefault() : items.drag(item, event))}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
-	onattachdrop={canEdit ? (target, ref) => void items.attach(items.ref(target), ref) : undefined}
+	onattachdrop={canEdit ? (target, ref) => void dropOnTarget(target, ref) : undefined}
 	attachable={(target) => !!dropTargetOf(target.kind ?? "doc")}
 	onholdopen={(target) => {
 		// Held over a row for a moment: its page opens and the drag goes on there (a doc takes it at the pointer). A row without a kind is a doc, as the nav draws it.
@@ -484,11 +489,11 @@
 />
 
 {#snippet selectionBar()}
-	<RowSelectionBar label="Selected projects" class="mx-1 mt-1" count={picked.length} actions={canEdit ? bulkActions(picked) : []} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} />
+	<SelectionBar label="Selected projects" class="mx-1 mt-1" count={picked.length} actions={canEdit ? bulkActions(picked) : []} running={bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => bulk.ask(id, picked)} onclear={() => selection.clear()} />
 {/snippet}
 
 {#snippet rowsBar()}
-	<RowSelectionBar label={`Selected ${rowsSection === "repos" ? "repositories" : (rowsSection ?? "items")}`} class="mx-1 mt-1" count={rowsPicked.length} actions={rowsSection ? rowsBulk.actions(rowsSection, rowsPicked) : []} running={rowsBulk.running} onaction={(id) => rowsSection && rowsBulk.ask(id, rowsSection, rowsPicked)} onclear={() => rows.clear()} />
+	<SelectionBar label={`Selected ${rowsSection === "repos" ? "repositories" : (rowsSection ?? "items")}`} class="mx-1 mt-1" count={rowsPicked.length} actions={rowsSection ? rowsBulk.actions(rowsSection, rowsPicked) : []} running={rowsBulk.running} onaction={(id) => rowsSection && rowsBulk.ask(id, rowsSection, rowsPicked)} onclear={() => rows.clear()} />
 {/snippet}
 
 {#if rowsBulk.confirming}
@@ -502,24 +507,7 @@
 	</ConfirmDialog>
 {/if}
 
-{#if bulk.queueing}
-	<QueueMergeDialog
-		titles={bulk.queueing.items.map((container) => container.title)}
-		skipped={bulk.queueing.skipped}
-		waitForChecks={!!workspace.mergeQueueWaitForChecks}
-		busy={!!store?.busy?.startsWith("queue:")}
-		onconfirm={(options) => void bulk.queue(options)}
-		oncancel={() => (bulk.queueing = null)}
-		onsettings={() => {
-			bulk.queueing = null;
-			void openSettings("general");
-		}}
-	/>
-{/if}
-
-{#if bulk.closing}
-	<CloseProjectsDialog titles={bulk.closing.map((container) => container.title)} busy={bulk.running === "close"} onconfirm={() => void bulk.close()} oncancel={() => (bulk.closing = null)} />
-{/if}
+<ProjectBulkDialogs {bulk} waitForChecks={!!workspace.mergeQueueWaitForChecks} queueBusy={!!store?.busy?.startsWith("queue:")} onsettings={() => void openSettings("general")} />
 
 {#if customizing}
 	<SidebarCustomizeDialog items={customizable} ontoggle={(id, hidden) => tree.setHidden(id as NavItemId, hidden)} onmove={(ids, id, by) => tree.move(ids, id, by)} onreset={() => (tree.showAll(), tree.resetOrder())} onclose={() => (customizing = false)} />

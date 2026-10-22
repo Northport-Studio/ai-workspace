@@ -16,7 +16,7 @@ covers:
   - apps/web/src/lib/code/workbench.svelte.ts
   - apps/web/src/lib/code/highlight.ts
   - apps/web/src/lib/canvas/blocks/File.svelte
-  - apps/web/src/lib/canvas/blocks/FileExpanded.svelte
+  - packages/shared/ui/canvas/FilePreview.svelte
   - apps/web/src/lib/chat/MarkdownPictures.svelte
   - apps/web/src/routes/**/files/+page.svelte
   - packages/shared/ui/app/FileDialog.svelte

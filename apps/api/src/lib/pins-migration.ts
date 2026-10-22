@@ -7,14 +7,13 @@
  * `workspace.canvas_pins_moved_at` is set. Safe to run again after it stopped half way: a pin already in a list is not
  * added twice, and a document whose flags were cleared has nothing left to move.
  */
-import { archivedIds, type Block, docIds, hasNoteText, noteFragmentName, readBlocks, updateBlock } from "@yard/shared/canvas";
+import { archivedIds, type Block, docIds, hasNoteText, noteFragmentName, readBlocks, titleOfBlock, updateBlock } from "@yard/shared/canvas";
 import type { NavPin, Preferences } from "@yard/shared/contract";
-import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
+import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, eq, isNull } from "drizzle-orm";
 import type * as Y from "yjs";
 import { canvasSheet, orgMember, userPreference, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { titleOf } from "./chat/context.ts";
 import { visibleSheets, workspaceAccess } from "./workspace-scope.ts";
 
 type Deps = Pick<AppDeps, "db" | "rooms" | "links">;
@@ -36,7 +35,7 @@ export function canvasPinsOf(doc: Y.Doc): CanvasPin[] {
 	return all
 		.filter((b) => b.pinned && !archived.has(b.id) && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog")
 		.sort((a, b) => a.y - b.y || a.x - b.x)
-		.map((b) => ({ id: b.id, label: ((hasNoteText(b) ? titleFromMarkdown(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))), "") : "") || titleOf(b)).slice(0, 300), blockType: b.type }));
+		.map((b) => ({ id: b.id, label: titleOfBlock(b, hasNoteText(b) ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))) : null).slice(0, 300), blockType: b.type }));
 }
 
 /** `list` with the pins added at the end; one already in it keeps its place, and the list stops at `MAX_PINS`. */

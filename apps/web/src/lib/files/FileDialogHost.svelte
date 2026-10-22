@@ -7,11 +7,11 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { ConfirmDialog, FileDialog } from "@yard/shared/ui";
-	import { api, unwrap } from "#lib/api.ts";
 	import FileEditor from "#lib/code/FileEditor.svelte";
 	import "#lib/code/highlight.css";
-	import { isImagePath, rawFileUrl, rootQuery } from "#lib/code/roots.ts";
+	import { isImagePath, rawFileUrl } from "#lib/code/roots.ts";
 	import { downloadUrl } from "./download.ts";
+	import { copyToUploads } from "./transfer.ts";
 	import { WorkbenchState } from "#lib/code/workbench.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -51,7 +51,7 @@
 		if (!board?.current) return;
 		try {
 			// A repository's file is copied into the workspace's uploads first: a doc places files of the workspace.
-			const path = root.scope === "workspace" ? subject.path : (await unwrap(api.POST("/v1/workspaces/{ws}/fs/transfer", { params: { path: { ws: workspaceId } }, body: { from: { ...rootQuery(root), path: subject.path }, to: { scope: "workspace" }, dir: "uploads", move: false } }))).path;
+			const path = root.scope === "workspace" ? subject.path : await copyToUploads(workspaceId, root, subject.path);
 			const block = board.canvas.addFileBlock({ path, image: isImagePath(path), size: file?.size });
 			if (block && board.place([block.id])) session.toast(`Placed ${name} in ${board.current.title || "the doc"}.`);
 		} catch (err) {

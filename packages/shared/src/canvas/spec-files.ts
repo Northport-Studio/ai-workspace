@@ -1,4 +1,5 @@
-import { type Block, blockTitle, hasNoteText, isContextual, noteFilePath } from "./model.ts";
+import { contextual } from "../entity/blocks.ts";
+import { type Block, blockTitle, hasNoteText, noteFilePath } from "./model.ts";
 
 /** Most blocks a spec card links as context (the contract's cap on `blocks`). */
 export const SPEC_BLOCK_CAP = 30;
@@ -23,7 +24,7 @@ const base = (path: string) => path.split("/").pop() ?? path;
  * nothing come back as `unresolved`, as does anything past the cap.
  */
 export function resolveSpecFiles(blocks: readonly Block[], instructions: string, actionBlocks: readonly string[], actionFiles: readonly string[]): ResolvedSpecFiles {
-	const linkable = blocks.filter((b) => isContextual(b) && (hasNoteText(b) || b.type === "image" || ("file" in b && !!b.file)));
+	const linkable = blocks.filter((b) => contextual(b) && (hasNoteText(b) || b.type === "image" || ("file" in b && !!b.file)));
 	const byId = new Map(blocks.map((b) => [b.id, b]));
 	const byPath = new Map<string, Block>();
 	const byName = new Map<string, Block[]>();
@@ -55,7 +56,7 @@ export function resolveSpecFiles(blocks: readonly Block[], instructions: string,
 	}
 	for (const id of instructions.match(BLOCK_ID) ?? []) {
 		const hit = byId.get(id);
-		if (hit && isContextual(hit)) add(hit.id);
+		if (hit && contextual(hit)) add(hit.id);
 	}
 	for (const m of instructions.matchAll(QUOTED)) {
 		const hits = byTitle.get(m[1]!.trim().toLowerCase());

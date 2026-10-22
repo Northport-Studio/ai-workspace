@@ -10,6 +10,7 @@ import {
 	Block,
 	blocksMap,
 	blockTitle,
+	titleOfBlock,
 	deleteBlocks,
 	edgesFor,
 	edgesMap,
@@ -24,7 +25,7 @@ import {
 	type Edge,
 	type TreeNode,
 	getBlock,
-	isContextual,
+	contextual,
 	isGroupable,
 	isMonitorBlock,
 	isOnCanvas,
@@ -54,7 +55,7 @@ import {
 } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, applyNodeToFragment, docLines, docText, emptyNoteNode, fragmentToMarkdown, fragmentToNode, isEmptyNote, referencesAsText, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
-import { avatarColor, linkEdgePath, sourceEdgePath, type NotePreviewLine, type BlockAction, type CanvasEdge, type CanvasMode, type ResizeGrip, type WorkRef } from "@yard/shared/ui";
+import { avatarColor, canvasBlockOf, linkEdgePath, sourceEdgePath, type DragItem, type NotePreviewLine, type BlockAction, type CanvasEdge, type CanvasMode, type ResizeGrip, type WorkRef } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
 import { API_URL } from "#lib/env.ts";
 import { CommentsState } from "#lib/comments/comments.svelte.ts";
@@ -465,7 +466,7 @@ export class CanvasState {
 		this.blockChats = new BlockChats(this);
 		this.stats = new StatBlocks(this);
 		this.prototypes = new PrototypeBlocks(this);
-		this.comments = new CommentsState(host.workspaceId, host.container);
+		this.comments = new CommentsState(host.workspaceId, host.container, { toast: (text) => host.toast(text), sheetId: () => this.blockChats.sheetId });
 		this.#stopComments = this.comments.start();
 		this.#detach = host.attach?.(this) ?? null;
 		this.ownersChoice = loadOwnersChoice(host.user.id);
@@ -1162,7 +1163,7 @@ export class CanvasState {
 	readonly archived = $derived(this.#allBlocks.filter((block) => block.archived && !block.parent).sort((a, b) => (b.archived?.at ?? "").localeCompare(a.archived?.at ?? "")));
 	readonly selectedBlocks = $derived(this.blocks.filter((block) => this.selection.has(block.id)));
 	/** The selected blocks that can become context for a spec or a chat message. */
-	readonly contextualSelection = $derived(this.selectedBlocks.filter(isContextual));
+	readonly contextualSelection = $derived(this.selectedBlocks.filter(contextual));
 	readonly singleSelection = $derived(this.selection.size === 1 ? (this.byId.get([...this.selection][0]!) ?? null) : null);
 	readonly expanded = $derived(this.expandedId ? (this.byId.get(this.expandedId) ?? null) : null);
 	/**
@@ -1199,8 +1200,8 @@ export class CanvasState {
 		if (block.type === "spec") return this.specs.titleOf(block);
 		if (block.type === "stat") return this.stats.titleOf(block);
 		if (block.type === "prototype") return this.prototypes.titleOf(block);
-		if (isMonitorBlock(block)) return this.monitors.titleOf(block) ?? blockTitle(block);
-		return blockTitle(block);
+		if (isMonitorBlock(block)) return this.monitors.titleOf(block) ?? titleOfBlock(block);
+		return titleOfBlock(block);
 	}
 
 	/** A block's box in canvas coordinates, including a drag or resize in progress. */
@@ -1456,10 +1457,13 @@ export class CanvasState {
 
 	/** Blocks as a chat or composer takes them (dragged onto a chat, attached to a project's chat). */
 	refsOf(ids: string[]): WorkRef[] {
+		// A tab of the workspace names its blocks with it; a project's own blocks have no tab.
+		const where = parseDocId(this.host.docId);
+		const sheet = where && !where.container ? { sheetId: where.sheet } : {};
 		return ids.flatMap((id): WorkRef[] => {
 			const block = this.byId.get(id);
 			if (!block) return [];
-			return [{ kind: block.type === "prototype" ? "prototype" : "block", id, label: this.titleOf(block) || "Untitled", blockType: block.type, ...(block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {}) }];
+			return [{ kind: block.type === "prototype" ? "prototype" : "block", id, label: this.titleOf(block) || "Untitled", ...sheet, blockType: block.type, ...(block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {}) }];
 		});
 	}
 
@@ -2601,6 +2605,25 @@ export class CanvasState {
 			this.focusTitle = id;
 		}
 		return block;
+	}
+
+	/**
+	 * Things dragged onto the canvas (a sidebar row, a Files row, a chat tab): each becomes the block its kind says
+	 * (`becomes.canvasBlock`), at `at` and side by side. What becomes no block is said once. True when any landed.
+	 */
+	addDropped(items: readonly DragItem[], at?: Point): boolean {
+		if (this.readOnly) return (this.refused(), false);
+		let landed = 0;
+		let skipped = 0;
+		for (const item of items) {
+			const draft = canvasBlockOf(item);
+			const spot = at ? { x: at.x + landed * 24, y: at.y + landed * 24 } : undefined;
+			const ok = !draft ? false : draft.type === "link" ? this.addLink(String(draft.fields.url), typeof draft.fields.title === "string" ? draft.fields.title : undefined, spot) : draft.type === "file" || draft.type === "image" ? !!this.addFileBlock({ path: String(draft.fields.file), image: draft.type === "image" }, spot) : !!this.#add({ type: draft.type, x: 0, y: 0, ...draft.fields } as NewBlock, spot, `add ${draft.type}`);
+			if (ok) landed++;
+			else skipped++;
+		}
+		if (skipped) this.host.toast(landed ? `${skipped} of them cannot be placed on a canvas.` : items.length === 1 ? `${items[0]!.label || "That"} cannot be placed on a canvas.` : "These cannot be placed on a canvas.");
+		return landed > 0;
 	}
 
 	/** Adds a link block. Returns false (after a toast) when `url` is not a web address. */

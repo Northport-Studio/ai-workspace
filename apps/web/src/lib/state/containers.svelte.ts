@@ -1,3 +1,4 @@
+import type { ContextEntity } from "@yard/shared/contract";
 import type { components } from "@yard/shared/client";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { ContainerInfo } from "#lib/canvas/host.ts";
@@ -588,6 +589,11 @@ export class ContainersState {
 	/** Copies workspace blocks (of a sheet other than the first, with `sheetId`) into the container's canvas and records the link. */
 	link(id: string, blockIds: string[], sheetId: string | null = null): Promise<boolean> {
 		return this.#run(`link:${id}`, () => unwrap(api.POST("/v1/containers/{id}/links", { params: { path: { id } }, body: { blockIds, ...(sheetId ? { sheetId } : {}) } })));
+	}
+
+	/** Links things into the project as anything is linked: each with everything it depends on (a doc and what it references), resolved by the API. */
+	linkThings(id: string, context: ContextEntity[]): Promise<boolean> {
+		return this.#run(`link:${id}`, () => unwrap(api.POST("/v1/containers/{id}/links", { params: { path: { id } }, body: { blockIds: [], context } })));
 	}
 
 	unlink(id: string, blockId: string): Promise<boolean> {
