@@ -24,7 +24,6 @@ export function archivedHost(base: CanvasHost): CanvasHost {
 		createRepo: undefined,
 		linkToContainer: undefined,
 		unlinkFromContainer: undefined,
-		dropFile: undefined,
 		openFile: undefined,
 		attach: undefined,
 		chatLog: () => null,

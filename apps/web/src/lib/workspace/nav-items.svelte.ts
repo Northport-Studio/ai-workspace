@@ -14,7 +14,7 @@ import { tabHref } from "./places.ts";
 import { tick } from "svelte";
 import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
-import { docReferenceOfItem, itemOfWorkRef, setRefDrag, type NavDoc, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
+import { docReferenceOfItem, itemOfWorkRef, setItemDrag, type NavDoc, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
 import { queueCaption } from "#lib/container/merge-queue.ts";
 import { holdCanvas, KEEP_MS } from "#lib/library/canvas-hold.ts";
 import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
@@ -507,9 +507,10 @@ export class NavItemActions {
 		else void this.#open(home, this.#libraryHref(home)).then(apply);
 	}
 
-	/** Puts what a row stands for on a drag: the work composer takes it as a chip. */
+	/** Puts what a row stands for on a drag, with its address: a composer takes it as a chip, a canvas as the block its kind becomes. */
 	drag(item: NavDoc, event: DragEvent): void {
-		setRefDrag(event.dataTransfer, this.ref(item));
+		const dragged = itemOfWorkRef(this.ref(item));
+		setItemDrag(event.dataTransfer, { ...dragged, data: { ...dragged.data, href: new URL(item.href, window.location.origin).href } });
 	}
 
 	/** The menu of one row, with `rename` from the sidebar (it types the name in the row). */

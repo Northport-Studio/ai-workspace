@@ -22,7 +22,6 @@ import { BoardRepos } from "#lib/canvas/board-repos.ts";
 import { createRepoHost, type RepoHost } from "#lib/code/repos-host.ts";
 import { projectRequest, type ProjectIntent, type ProjectSource } from "#lib/canvas/repo-refs.ts";
 import { API_URL } from "#lib/env.ts";
-import { FILE_DRAG_TYPE } from "#lib/files/drag.ts";
 import { WorkspaceFiles, type AddedFile, type AddToCanvasOptions, type FileRef } from "#lib/files/files.svelte.ts";
 import { ConnectionHealth } from "#lib/realtime/health.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
@@ -1454,8 +1453,6 @@ export class WorkspaceSession {
 		setRepoReadOnly: container ? undefined : (id, readOnly) => session.#repos().setReadOnly(id, readOnly),
 		selectionChanged: (blocks) => session.setSelection(blocks),
 		attach: (canvas) => session.files.attach(container, canvas),
-		fileDragType: FILE_DRAG_TYPE,
-		dropFile: (payload, at) => session.files.dropped(container, payload, at),
 		openFile: (path) => session.files.showFile(container ? { scope: "container", container } : { scope: "workspace" }, path),
 		get monitorsHref() {
 			return `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/monitors`;

@@ -77,9 +77,13 @@ export const linked: Becomes = {
 /** The path of a workspace file, or of a file in a repository. */
 const filePath = (ref: EntityRef): string | undefined => (ref.repo ? ref.repo.path : ref.id) || undefined;
 
-/** A file becomes a file or image block, a reference that names repo, ref and path, and an entry with its path. */
+/**
+ * A file becomes a file or image block, a reference that names repo, ref and path, and an entry with its path. A
+ * repository's file has no block of its own on a canvas (an excerpt is made from the file's page, with its lines).
+ */
 export const fileBecomes: Becomes = {
 	canvasBlock: (ref) => {
+		if (ref.repo) return null;
 		const path = filePath(ref);
 		if (!path) return null;
 		const title = path.split("/").pop() || path;

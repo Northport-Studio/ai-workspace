@@ -57,14 +57,11 @@ describe("setItemDrag / readDrop", () => {
 		setItemDrag(data, { ...doc, file: new File(["x"], "x.txt") });
 		expect(data.getData(ITEM_DRAG_TYPE)).not.toContain("file\":");
 	});
-	test("legacy yard/ref becomes an item; a block keeps its block type", () => {
-		const data = transfer({ "yard/ref": JSON.stringify({ kind: "block", id: "b9", label: "Img", sheetId: "bx", blockType: "image" }) });
-		expect(readDrop(data)).toEqual([{ type: "block:image", id: "b9", label: "Img", source: { sheetId: "bx" } }]);
-	});
-	test("legacy block ids and file rows", () => {
-		expect(readDrop(transfer({ "application/x-yard-block": "a b" })).map((item) => item.id)).toEqual(["a", "b"]);
-		const row = readDrop(transfer({ "application/x-yard-file": JSON.stringify({ root: { scope: "workspace" }, path: "uploads/a.png" }) }));
-		expect(row[0]).toMatchObject({ type: "file", source: { path: "uploads/a.png" }, label: "a.png" });
+	test("the payloads older builds wrote are not read any more: nothing writes them", () => {
+		expect(readDrop(transfer({ "yard/ref": JSON.stringify({ kind: "block", id: "b9", label: "Img" }) }))).toEqual([]);
+		expect(readDrop(transfer({ "application/x-yard-block": "a b" }))).toEqual([]);
+		expect(readDrop(transfer({ "application/x-yard-file": JSON.stringify({ path: "uploads/a.png" }) }))).toEqual([]);
+		expect(dragKinds(["yard/ref", "application/x-yard-block", "application/x-yard-file"]).items).toBe(false);
 	});
 	test("OS files, addresses and text", () => {
 		const image = new File(["x"], "a.png", { type: "image/png" });
@@ -126,6 +123,8 @@ describe("every registered kind", () => {
 		expect(fileEntryOf(sample("file"))).toEqual({ name: "a.png", path: "uploads/a.png" });
 		expect(canvasBlockOf(sample("url"))).toEqual({ type: "link", fields: { url: "https://example.com", title: "" } });
 		expect(canvasBlockOf({ type: "text", id: "text", label: "hi", source: {} })).toBeNull();
+		// A repository's file is not a workspace file: it has no block of its own on a canvas.
+		expect(canvasBlockOf({ type: "file", id: "r1:src/a.ts", label: "a.ts", source: { repoId: "r1", path: "src/a.ts" } })).toBeNull();
 		expect(chipOf(doc)).toEqual({ label: "Spec", mention: "@Spec" });
 	});
 });

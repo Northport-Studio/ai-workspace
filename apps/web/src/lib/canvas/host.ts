@@ -250,10 +250,6 @@ export interface CanvasHost {
 	 * file on the canvas that is on screen. The returned function is called when the canvas goes away.
 	 */
 	attach?(canvas: CanvasState): () => void;
-	/** The drag type a row of a file tree carries. With `dropFile`, such a drag can be dropped on the canvas. */
-	readonly fileDragType?: string;
-	/** A file row was dropped at this point (canvas coordinates). `payload` is what the tree put on the drag. */
-	dropFile?(payload: string, at: { x: number; y: number }): void;
 	/** "Open in Files" on an image or file block: shows the file (a path under this canvas's directory) in the Files view. */
 	openFile?(path: string): void;
 	/** The workspace's Monitors view (`/<org>/w/<workspace>/monitors`): a monitor block opens what it stands for under it. */

@@ -55,7 +55,7 @@ import {
 } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, applyNodeToFragment, docLines, docText, emptyNoteNode, fragmentToMarkdown, fragmentToNode, isEmptyNote, referencesAsText, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
-import { avatarColor, linkEdgePath, sourceEdgePath, type NotePreviewLine, type BlockAction, type CanvasEdge, type CanvasMode, type ResizeGrip, type WorkRef } from "@yard/shared/ui";
+import { avatarColor, canvasBlockOf, linkEdgePath, sourceEdgePath, type DragItem, type NotePreviewLine, type BlockAction, type CanvasEdge, type CanvasMode, type ResizeGrip, type WorkRef } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
 import { API_URL } from "#lib/env.ts";
 import { CommentsState } from "#lib/comments/comments.svelte.ts";
@@ -2607,6 +2607,25 @@ export class CanvasState {
 			this.focusTitle = id;
 		}
 		return block;
+	}
+
+	/**
+	 * Things dragged onto the canvas (a sidebar row, a Files row, a chat tab): each becomes the block its kind says
+	 * (`becomes.canvasBlock`), at `at` and side by side. What becomes no block is said once. True when any landed.
+	 */
+	addDropped(items: readonly DragItem[], at?: Point): boolean {
+		if (this.readOnly) return (this.refused(), false);
+		let landed = 0;
+		let skipped = 0;
+		for (const item of items) {
+			const draft = canvasBlockOf(item);
+			const spot = at ? { x: at.x + landed * 24, y: at.y + landed * 24 } : undefined;
+			const ok = !draft ? false : draft.type === "link" ? this.addLink(String(draft.fields.url), typeof draft.fields.title === "string" ? draft.fields.title : undefined, spot) : draft.type === "file" || draft.type === "image" ? !!this.addFileBlock({ path: String(draft.fields.file), image: draft.type === "image" }, spot) : !!this.#add({ type: draft.type, x: 0, y: 0, ...draft.fields } as NewBlock, spot, `add ${draft.type}`);
+			if (ok) landed++;
+			else skipped++;
+		}
+		if (skipped) this.host.toast(landed ? `${skipped} of them cannot be placed on a canvas.` : items.length === 1 ? `${items[0]!.label || "That"} cannot be placed on a canvas.` : "These cannot be placed on a canvas.");
+		return landed > 0;
 	}
 
 	/** Adds a link block. Returns false (after a toast) when `url` is not a web address. */
