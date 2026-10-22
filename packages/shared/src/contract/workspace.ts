@@ -12,6 +12,10 @@ import { RunnerKind } from "./runner.ts";
 export const VerificationDepth = z.enum(["quick", "standard", "thorough"]).meta({ id: "VerificationDepth" });
 export type VerificationDepth = z.infer<typeof VerificationDepth>;
 
+/** How many days a closed project is kept before it is deleted for good: 1 to 30. */
+export const CLOSED_PROJECT_RETENTION_MAX_DAYS = 30;
+export const ClosedProjectRetentionDays = z.number().int().min(1).max(CLOSED_PROJECT_RETENTION_MAX_DAYS).meta({ id: "ClosedProjectRetentionDays" });
+
 /** Ceilings for each container of a workspace: CPU cores and memory. Null means no limit. Storage is reported, not capped. */
 export const WorkspaceLimits = z
 	.object({
@@ -105,6 +109,8 @@ export const Workspace = z
 		/** "Docker inside containers": `docker` and `docker compose` work in the boxes, through a sandboxed daemon of this workspace's own. Needs a runner with Sysbox (`sandboxedDocker`). */
 		useDocker: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
+		/** Closed projects are deleted for good this many days after they were closed. Null: kept until someone deletes them. */
+		closedProjectRetentionDays: ClosedProjectRetentionDays.nullable(),
 		/** A project's finished spec is worked on at once, without anyone pressing Work. */
 		autoApproveSpec: z.boolean(),
 		/** When a project's agent finishes a turn, its worktree branches are pushed as the person whose turn it was. */
@@ -178,6 +184,8 @@ export const UpdateWorkspaceBody = z
 		/** "Docker inside containers": `docker` and `docker compose` work in the boxes, through a sandboxed daemon of this workspace's own. Needs a runner with Sysbox (`sandboxedDocker`). */
 		useDocker: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
+		/** Days after closing that a closed project is deleted for good, at most 30; null keeps closed projects. */
+		closedProjectRetentionDays: ClosedProjectRetentionDays.nullable(),
 		autoApproveSpec: z.boolean(),
 		autoPush: z.boolean(),
 		/** Needs `autoPush`: turning this on turns that on, and turning that off turns this off. */

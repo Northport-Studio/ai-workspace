@@ -111,14 +111,9 @@ export function worktreesCount(repos: Pick<ContainerRepoDto, "mode">[]): string 
 	return repos.length === 1 ? "1 writable" : `${writable} of ${repos.length} writable`;
 }
 
-/** "3 linked, 9 pinned" beside the Context heading; only what there is. */
-export function contextCount(linked: number, pinned: number): string {
-	return [linked ? `${linked} linked` : "", pinned ? `${pinned} pinned` : ""].filter(Boolean).join(", ") || "Nothing linked";
-}
-
-/** "9 items, 1 left out" on the "From Pinned" row. */
-export function pinnedLine(total: number, left: number): string {
-	return `${count(total, "item")}${left ? `, ${left} left out` : ""}`;
+/** "3 linked" beside the Context heading. */
+export function contextCount(linked: number): string {
+	return linked ? `${linked} linked` : "Nothing linked";
 }
 
 /** The word a block's type is called in a row's tag. */

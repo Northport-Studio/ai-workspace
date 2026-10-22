@@ -15,6 +15,9 @@ import type { LibraryState } from "#lib/library/library.svelte.ts";
 import type { LibraryParts } from "#lib/library/screen.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
+import type { CanvasProject } from "#lib/canvas/host.ts";
+import { NavItemActions } from "#lib/workspace/nav-items.svelte.ts";
+import { prototypeProjects } from "./projects.ts";
 import { prototypeStage } from "./stage.ts";
 
 type PrototypeBlock = BlockOf<"prototype">;
@@ -67,6 +70,8 @@ export class PrototypePageState {
 	screenDraft = $state("");
 	/** The comment "Reply" was pressed on. */
 	replyTo = $state<string | null>(null);
+	/** The viewer's own comment or reply being edited, with its text as it is being changed. */
+	editing = $state.raw<{ id: string; text: string } | null>(null);
 	/** What the comments field attaches to the comment it saves. */
 	readonly #pinFiles = new CommentAttachments({ workspaceId: () => this.session.workspace?.id, toast: (text) => this.session.toast(text), self: () => this.blockId, sheetId: () => this.#sheet.id });
 	/** What the field under a screen shown large attaches to its comment on the whole screen. */
@@ -232,6 +237,11 @@ export class PrototypePageState {
 		return this.block?.comments.filter((c) => c.replyTo === commentId) ?? [];
 	}
 
+	/** The viewer wrote it and it is still open: Edit and Delete. */
+	#mine(c: PrototypeComment): boolean {
+		return this.canComment && !c.agent && !!c.authorId && c.authorId === this.canvas.host.user.id && commentState(c) === "open";
+	}
+
 	/** A comment as the page lists it, numbered as its pin, with its replies under it. */
 	#item(c: PrototypeComment, n?: number): CommentItem {
 		return {
@@ -242,6 +252,8 @@ export class PrototypePageState {
 			text: c.text,
 			agent: c.agent,
 			state: commentState(c),
+			editable: this.#mine(c),
+			removable: this.#mine(c),
 			attachments: this.#shown(c.attachments),
 			replies: n === undefined ? [] : this.#replies(c.id).map((r) => this.#item(r)),
 		};
@@ -367,15 +379,19 @@ export class PrototypePageState {
 		return `${block.screens.filter(isKept).length} of ${block.screens.length} kept · ${plural(this.refineCount, "comment")}`;
 	}
 
+	/** The projects it is in, open first, then done (`prototypeProjects`): the strip over its header, the breadcrumb, where it stands. */
+	get projects(): CanvasProject[] {
+		return this.block ? prototypeProjects(this.canvas, this.blockId) : [];
+	}
+
 	get usedIn(): PrototypeUsedIn[] {
 		const block = this.block;
 		if (!block) return [];
 		const docs = (this.library?.placedIn(block.id) ?? []).map((doc) => ({ id: `doc:${doc.id}`, kind: "doc" as const, label: doc.title || "Untitled" }));
-		const linked = specLinks(this.canvas.connectors, block.id).flatMap((id) => this.canvas.byId.get(id) ?? []);
-		const specs = linked.filter((b): b is BlockOf<"spec"> => b.type === "spec");
-		const projectIds = new Set([...specs.flatMap((s) => (s.containerId ? [s.containerId] : [])), ...linked.flatMap((b) => (b.type === "container" ? [b.containerId] : []))]);
-		const projects = [...projectIds].flatMap((id) => this.session.containers.find((c) => c.id === id) ?? []);
-		return [...docs, ...specs.map((s) => ({ id: `spec:${s.id}`, kind: "spec" as const, label: this.canvas.titleOf(s as Block) || "Spec" })), ...projects.map((p) => ({ id: `project:${p.slug}`, kind: "project" as const, label: p.title || "Project" }))];
+		const specs = specLinks(this.canvas.connectors, block.id).flatMap((id) => this.canvas.byId.get(id) ?? []).filter((b): b is BlockOf<"spec"> => b.type === "spec");
+		// A project's chip is tinted in its tone (a neutral one, a draft, as info), so it reads apart from a doc.
+		const projects = this.projects.map((p) => ({ id: `project:${p.slug}`, kind: "project" as const, label: p.title || "Project", tone: p.tone && p.tone !== "neutral" ? p.tone : ("info" as const) }));
+		return [...docs, ...specs.map((s) => ({ id: `spec:${s.id}`, kind: "spec" as const, label: this.canvas.titleOf(s as Block) || "Spec" })), ...projects];
 	}
 
 	/**
@@ -385,10 +401,8 @@ export class PrototypePageState {
 	get stage(): PrototypeStage | null {
 		const block = this.block;
 		if (!block) return null;
-		const linked = specLinks(this.canvas.connectors, block.id).flatMap((id) => this.canvas.byId.get(id) ?? []);
-		const specs = linked.filter((b): b is BlockOf<"spec"> => b.type === "spec");
-		const ids = new Set([...specs.flatMap((s) => (s.containerId ? [s.containerId] : [])), ...linked.flatMap((b) => (b.type === "container" ? [b.containerId] : []))]);
-		const projects = this.canvas.projects.filter((p) => ids.has(p.id) || p.links.includes(block.id));
+		const specs = specLinks(this.canvas.connectors, block.id).flatMap((id) => this.canvas.byId.get(id) ?? []).filter((b): b is BlockOf<"spec"> => b.type === "spec");
+		const projects = this.projects;
 		const made = new Set(projects.map((p) => p.id));
 		const progress = this.progress;
 		return prototypeStage({ round: block.round, making: this.making, asking: progress?.kind === "asking" ? progress.questions.length : null, stopped: progress?.kind === "stopped", comments: this.refineCount, specs: specs.filter((s) => !s.containerId || !made.has(s.containerId)).length, projects });
@@ -405,6 +419,19 @@ export class PrototypePageState {
 			else this.canvas.specs.open(target);
 		}
 		else if (kind === "project") void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/c/${target}`);
+	}
+
+	/** The open projects it could be linked to: every one of the workspace it is not in yet. */
+	get linkable(): { id: string; title: string }[] {
+		const ids = new Set(this.projects.map((p) => p.id));
+		return this.session.containers.filter((c) => !ids.has(c.id)).map((c) => ({ id: c.id, title: c.title || c.slug }));
+	}
+
+	/** "Link to a project": the prototype goes into the project, as when it is dropped on the project's row. */
+	async linkTo(project: { id: string; title: string }): Promise<void> {
+		const base = `/${this.session.orgSlug}/w/${this.session.workspace!.slug}`;
+		const items = new NavItemActions(this.session, base, (href) => goto(href));
+		await items.attach({ kind: "project", id: project.id, label: project.title }, { kind: "prototype", id: this.blockId, label: this.title || "Prototype", sheetId: this.#sheet.id });
 	}
 
 	/** The doc "Insert into a doc" places it in: the last open doc. */
@@ -480,6 +507,7 @@ export class PrototypePageState {
 		this.replyTo = null;
 		this.draft = "";
 		this.#pinFiles.clear();
+		this.editing = null;
 	}
 
 	// ── Attachments of the comment being written ──────────────────────────
@@ -583,6 +611,29 @@ export class PrototypePageState {
 			this.#pinFiles.clear();
 			if (!this.pin) this.replyTo = null;
 		}
+	}
+
+	/** "Edit" on one of the viewer's own comments or replies (null: stop editing). */
+	edit(commentId: string | null): void {
+		const comment = commentId ? this.block?.comments.find((c) => c.id === commentId) : undefined;
+		this.editing = comment && this.#mine(comment) ? { id: comment.id, text: comment.text } : null;
+	}
+
+	setEditing(text: string): void {
+		if (this.editing) this.editing = { ...this.editing, text };
+	}
+
+	saveEdit(): void {
+		const editing = this.editing;
+		if (editing && this.canvas.prototypes.editComment(this.blockId, editing.id, editing.text)) this.editing = null;
+	}
+
+	/** "Delete" on one of the viewer's own: it goes with its replies, and a pin it was closes. */
+	deleteComment(commentId: string): void {
+		if (!this.canvas.prototypes.removeComment(this.blockId, commentId)) return;
+		if (this.editing?.id === commentId) this.editing = null;
+		if (this.replyTo === commentId) this.replyTo = null;
+		if (this.pin === commentId) this.closePopovers();
 	}
 
 	/** Saves the field under the screen shown large: a comment on the whole screen, without a pin. */

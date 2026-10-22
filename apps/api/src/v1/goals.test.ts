@@ -335,13 +335,17 @@ describe("a goal", () => {
 		expect(await t.deps.db.select().from(goalStage).where(eq(goalStage.goalId, made.id))).toHaveLength(2);
 	});
 
-	test("Delete takes edit rights and takes away the goal's block, goal.md, chat and stages", async () => {
+	test("Delete takes edit rights and takes away the goal's block, goal.md, files, chat and stages", async () => {
 		expect((await viewer.delete(`/v1/goals/${made.id}`)).status).toBe(403);
 		expect((await outsider.delete(`/v1/goals/${made.id}`)).status).toBe(404);
 		const home = docOf(docIds.workspace(wsId));
 		expect(readBlocks(home).some((b) => b.type === "goal" && b.goalId === made.id)).toBe(true);
-		const res = await alex.delete(`/v1/goals/${made.id}`);
+		const calls: { method: string; params: unknown }[] = [];
+		const call = t.deps.links.call;
+		t.deps.links.call = (async (_runner: string, method: string, params: unknown) => (calls.push({ method, params }), { ok: true })) as never;
+		const res = await alex.delete(`/v1/goals/${made.id}`).finally(() => (t.deps.links.call = call));
 		expect(res.status).toBe(200);
+		expect(calls).toContainEqual({ method: "fs.remove", params: { root: { workspaceId: wsId, scope: "workspace" }, path: `goals/${made.slug}` } });
 		expect(readBlocks(home).some((b) => b.type === "goal" && b.goalId === made.id)).toBe(false);
 		expect(readDocs(home).some((d) => d.id === made.docId)).toBe(false);
 		expect(await t.deps.db.select().from(chat).where(eq(chat.id, made.chatId!))).toHaveLength(0);

@@ -1,5 +1,6 @@
 import { RequestError } from "@yard/shared";
-import type { PullRequest } from "@yard/shared/contract";
+import type { PullRequest, TestRun, TestRunFailure } from "@yard/shared/contract";
+import { failureLine, testRunBaseText, testRunResult } from "@yard/shared/tests";
 import type { z } from "zod";
 import type { Env } from "../../env.ts";
 import { GithubError, githubGraphql, githubRest } from "./rest.ts";
@@ -140,6 +141,40 @@ export function withOpenCriteria(body: string, open: { text: string; reason?: st
 	const section = parts.length ? `<!-- yard:criteria -->\n${parts.join("\n\n")}\n<!-- /yard:criteria -->` : "";
 	const rest = body.replace(CRITERIA, "\n\n").trim();
 	return section ? `${section}\n\n${rest}`.trim() : rest;
+}
+
+const BASE_RESULTS = /\n*<!-- yard:tests -->[\s\S]*?<!-- \/yard:tests -->\n*/;
+/** How many failures of each kind a run lists; the rest are counted. */
+const FAILURES_LISTED = 10;
+
+const failureList = (label: string, failures: TestRunFailure[]): string =>
+	failures.length
+		? `\n  - ${label}: ${failures
+				.slice(0, FAILURES_LISTED)
+				.map((f) => `\`${failureLine(f).replace(/`/g, "'")}\``)
+				.join(", ")}${failures.length > FAILURES_LISTED ? `, and ${failures.length - FAILURES_LISTED} more` : ""}`
+		: "";
+
+/**
+ * A description with its "Failing test runs" section set to `runs`: the agent's runs in the repository that failed, each
+ * with what its check on the base branch said (`TestRun.base`: which failures are new, which fail there too), or that
+ * nobody checked. Taken out when there are none. The section sits between two markers, so it is replaced in place
+ * however the rest of the description was edited, and goes before the related pull requests.
+ */
+export function withBaseResults(body: string, runs: TestRun[], now = Date.now()): string {
+	const lines = runs.map((r) => {
+		const base = testRunBaseText(r);
+		const where = r.dir ? ` in \`${r.dir}\`` : "";
+		const failures = r.base?.state === "checked" ? `${failureList("New", r.base.new)}${failureList(`Also on \`${r.base.branch}\``, r.base.alsoOnBase)}` : failureList("Failing", r.failures);
+		return `- \`${r.command.replace(/`/g, "'").slice(0, 200)}\`${where}: ${testRunResult(r, now)}.${base ? ` ${base}.` : ""}${failures}`;
+	});
+	const section = lines.length
+		? `<!-- yard:tests -->\n## Failing test runs\n\nThe agent's last run of each test command here that failed, and whether its failures fail on the base branch too:\n\n${lines.join("\n")}\n<!-- /yard:tests -->`
+		: "";
+	if (BASE_RESULTS.test(body)) return body.replace(BASE_RESULTS, section ? `\n\n${section}\n\n` : "\n\n").trim();
+	if (!section) return body;
+	const related = body.search(RELATED);
+	return related >= 0 ? `${body.slice(0, related).trim()}\n\n${section}\n\n${body.slice(related).trim()}`.trim() : `${body.trim()}\n\n${section}`.trim();
 }
 
 const RELATED = /\n*<!-- yard:related -->[\s\S]*?<!-- \/yard:related -->\n*/;

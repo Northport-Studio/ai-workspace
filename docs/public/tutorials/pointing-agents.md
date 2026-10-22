@@ -1,10 +1,10 @@
 ---
 title: Pointing an agent at blocks
 slug: tutorials/pointing-agents
-description: Give an agent exactly the context it needs: selected blocks as chips, pinned blocks, frames, the design system, a repository or one file.
+description: Give an agent exactly the context it needs: selected blocks as chips, your account setting, frames, the design system, a repository or one file.
 section: Tutorials
 order: 3
-updated: 2026-10-19
+updated: 2026-10-22
 covers:
   - packages/shared/ui/app/ContextChips.svelte
   - apps/web/src/lib/chat/**
@@ -14,8 +14,9 @@ covers:
 ---
 
 An agent works from what you give it. In Yard that is your docs and
-canvases: what you select goes with your message, what is pinned always goes, and with nothing
-selected only what is pinned goes.
+canvases: what you select goes with your message, and with nothing
+selected nothing else goes (unless your account is set to read the whole
+workspace).
 
 ## Chips are the selection
 
@@ -33,21 +34,23 @@ sidebar, a block from the canvas, a row of the Files panel or a chat tab
 onto it ("Drop to add as context") to add that too. The chat's message box
 takes the same drops: they become chips for the next message.
 
-## Pin what always matters
+## Keep what always matters at hand
 
-Some blocks belong in every conversation: the product brief, the design
-system, the coding conventions. Pin them from the block's "…" menu. A pinned block gets a ring
-and a **Pinned** tag on its corner, and pinned blocks go along with every
-message and every new project, selected or not: the pins of the workspace's
-docs always, a canvas's pins when you send from that canvas. A pin in
-[restricted docs](../features/sharing-and-roles.md#canvases-and-docs) only
-goes along for the people who can open them.
+Some blocks belong in most conversations: the product brief, the design
+system, the coding conventions. Nothing goes along by itself, so put them
+where you reach them fast: select one and choose **Pin to the sidebar**
+under **More**, or drag it onto **Pinned** in the sidebar. The work composer
+offers your sidebar pins as one **Pinned** chip; open it to leave one out
+of a message. Your pins are yours alone. If you would rather the agent always
+see everything, choose **The whole workspace** under **Account settings**,
+**Agent context** ([account
+preferences](../features/account-preferences.md#default-context)).
 
 ## Point at the design system
 
 Keep the design system on a canvas as a frame: the component list, a
-screenshot of the tokens, a link to the live catalogue. Pin the frame, or
-select it when you ask for UI work, and say so in the message:
+screenshot of the tokens, a link to the live catalogue. Select the frame
+when you ask for UI work, and say so in the message:
 
 ```text
 Build the bulk-select bar with the components in the design system frame.

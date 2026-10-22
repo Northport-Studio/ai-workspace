@@ -232,6 +232,9 @@ describe("a workspace's feedback", () => {
 			const view = alex.locator("[data-view='feedback'][data-feedback-loaded='true']");
 			const entry = (title: string) => view.locator("[data-feedback-entry]", { hasText: title });
 			await entry(titles[0]!).waitFor(T);
+			// Every state, so entries marked done stay in the list.
+			await view.getByRole("tablist", { name: "Filter by state" }).getByRole("tab", { name: /^All/ }).click();
+			await view.locator("[data-feedback-states='all']").waitFor(T);
 			const total = await view.locator("[data-feedback-entry]").count();
 
 			await view.locator("[data-feedback-select-all]").getByRole("checkbox").click();
@@ -255,6 +258,12 @@ describe("a workspace's feedback", () => {
 			await toast(alex, "3 entries archived").waitFor(T);
 			for (const title of titles) await entry(title).waitFor({ state: "detached", ...T });
 			expect(await view.locator("[data-feedback-selection-bar]").count()).toBe(0);
+
+			// The toast's Undo puts the three back in the inbox, still done by Alex.
+			await toast(alex, "3 entries archived").getByRole("button", { name: "Undo" }).click();
+			await toast(alex, "Undone").waitFor(T);
+			const { entries } = await e2e.api<{ entries: { title: string; status: string; statusBy: { name: string } | null }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/feedback?archived=false`);
+			for (const title of titles) expect(entries.find((e) => e.title === title)).toMatchObject({ status: "done", statusBy: { name: "Alex Kim" } });
 		}),
 		120_000,
 	);

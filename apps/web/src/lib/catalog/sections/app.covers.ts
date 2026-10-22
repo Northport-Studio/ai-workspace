@@ -71,4 +71,5 @@ export const covers = [
 	"GoalAutonomy",
 	"GoalSteps",
 	"PlanChangeCard",
+	"PortNotice",
 ];

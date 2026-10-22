@@ -459,6 +459,8 @@ export const runnerMethods = {
 				.min(1)
 				.max(10),
 			checkout: z.object({ sha: z.string().regex(/^[0-9a-f]{7,64}$/), mergeBranch: z.string().optional() }).optional(),
+			/** With `checkout`: what its runs report as (`TestRun.origin`); `base` for `yard tests base`, `baseline` without. */
+			origin: z.enum(["baseline", "base"]).optional(),
 		}),
 		TestsRunResult,
 	),
@@ -978,7 +980,7 @@ export const runnerEvents = {
 	/**
 	 * A test run in a box changed: it started, counted another test, failed one, went quiet or ended. `run` is the
 	 * whole run each time. From a command run through `yard run` (`origin: "agent"`), or a suite of `tests.run`
-	 * (`compare` in a project's box, `baseline` in the workspace's). Since 0.25.0.
+	 * (`compare` in a project's box, `baseline` or `base` in the workspace's). Since 0.25.0.
 	 */
 	"tests.progress": z.object({ workspaceId: z.string(), container: z.string().nullable(), run: TestRun }),
 	/** A project's `.yard/progress.md` changed on disk (parsed; null when it was removed or cannot be read). */

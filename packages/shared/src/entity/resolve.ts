@@ -24,8 +24,8 @@ export const RESOLVE_FILES = 400;
 export interface Given {
 	ref: EntityRef;
 	via?: EntityRef;
-	/** Not asked for by name: pinned, or everything there is because nothing was picked. Told, but not offered as a chip. */
-	implicit?: "pin" | "default";
+	/** Not asked for by name: everything there is, because nothing was picked. Told, but not offered as a chip. */
+	implicit?: "default";
 }
 
 /** The key of a thing with what of it is meant: a doc given whole and the same doc's sections are two asks. */

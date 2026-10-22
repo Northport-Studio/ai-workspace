@@ -4,6 +4,8 @@
 	 * one field under them, "Reply, or comment on <screen>". Beside a screen it is a popover; on a phone a bottom sheet.
 	 * The list is `CommentList`'s pins and the field is `CommentComposer`: with `onfiles` it attaches too (the paperclip's
 	 * menu, a file pasted or dropped on it, and a row dragged from the sidebar or Files through `ondropdata`).
+	 * With `onedit` and `ondelete`, the viewer's own open comments and replies have Edit and Delete; Edit swaps the text
+	 * for a field (Enter saves, Escape cancels).
 	 */
 	import type { ComposerAttachFind } from "../app/composer/ComposerAttachMenu.svelte";
 	import CommentComposer from "../comments/CommentComposer.svelte";
@@ -47,14 +49,38 @@
 		onretry?: (id: string) => void;
 		/** People `@` offers. */
 		mentions?: CommentMention[];
+		/** The comment or reply being edited, with its text as it is being changed. */
+		editing?: { id: string; text: string } | null;
+		/** "Edit" on one of the viewer's own, or null to stop editing. */
+		onedit?: (id: string | null) => void;
+		oneditdraft?: (text: string) => void;
+		onsave?: () => void;
+		/** "Delete" on one of the viewer's own: it goes, with the replies under it. */
+		ondelete?: (id: string) => void;
 	}
 
-	let { title, comments, placeholder, draft, replyTo = null, canEdit = true, sheet = false, style = "", autofocus = false, empty = "No comments yet.", ondraft, onsubmit, onreply, onclose, attached = [], attachFind = null, onfiles, ondropdata, onunattach, onretry, mentions = [] }: Props = $props();
+	let { title, comments, placeholder, draft, replyTo = null, canEdit = true, sheet = false, style = "", autofocus = false, empty = "No comments yet.", ondraft, onsubmit, onreply, onclose, attached = [], attachFind = null, onfiles, ondropdata, onunattach, onretry, mentions = [], editing = null, onedit, oneditdraft, onsave, ondelete }: Props = $props();
 
 	let input = $state<HTMLTextAreaElement>();
 	$effect(() => {
 		if (replyTo && input) input.focus();
 	});
+
+	let editField = $state<HTMLTextAreaElement>();
+	const editingId = $derived(editing?.id ?? null);
+	$effect(() => {
+		if (editingId && editField) editField.focus();
+	});
+
+	function editKeys(event: KeyboardEvent) {
+		event.stopPropagation();
+		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+			event.preventDefault();
+			if (editing?.text.trim()) onsave?.();
+		} else if (event.key === "Escape") {
+			onedit?.(null);
+		}
+	}
 </script>
 
 {#if sheet}
@@ -76,7 +102,7 @@
 		<IconButton label="Close" size={sheet ? 36 : 24} onclick={onclose}><Icon name="close" size={12} /></IconButton>
 	</span>
 	{#if comments.length}
-		<CommentList variant="pins" {comments} onreply={canEdit && onreply ? (id) => onreply(id) : undefined} />
+		<CommentList variant="pins" {comments} onreply={canEdit && onreply ? (id) => onreply(id) : undefined} onedit={canEdit && onedit ? (id) => onedit(id) : undefined} ondelete={canEdit ? ondelete : undefined} editing={editingId} {editor} />
 	{:else}
 		<p class="m-0 px-1 text-small text-fg-muted">{empty}</p>
 	{/if}
@@ -110,3 +136,23 @@
 		</div>
 	{/if}
 </div>
+
+{#snippet editor(_comment: CommentItem)}
+	{#if editing}
+		<span class="flex min-w-0 flex-col gap-1.5" data-comment-editing>
+			<textarea
+				bind:this={editField}
+				rows="2"
+				class="min-h-9 w-full min-w-0 resize-y rounded-control border border-line-strong bg-surface px-2 py-1.5 text-small text-fg outline-none focus:border-accent"
+				aria-label="Edit your comment"
+				value={editing.text}
+				oninput={(event) => oneditdraft?.((event.currentTarget as HTMLTextAreaElement).value)}
+				onkeydown={editKeys}
+			></textarea>
+			<span class="flex items-center justify-end gap-3">
+				<button type="button" class="border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg hover:underline" onclick={() => onedit?.(null)}>Cancel</button>
+				<button type="button" class="border-none bg-transparent p-0 text-small font-medium text-accent-text hover:underline disabled:opacity-50 disabled:no-underline" disabled={!editing.text.trim()} data-comment-save onclick={() => onsave?.()}>Save</button>
+			</span>
+		</span>
+	{/if}
+{/snippet}

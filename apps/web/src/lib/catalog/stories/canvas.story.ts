@@ -193,9 +193,9 @@ export default [
 		args: { title: "Bulk select in the asset library", state: "draft", selected: false, linkedBlocks: true, worktrees: 1 },
 		presets: { ...by("state", containerStates), Selected: { state: "working", selected: true }, "Nothing linked": { linkedBlocks: false } },
 	}),
-	box("BlockFrame", "positioned wrapper: idle, selected with toolbar and grips, drop target, dimmed, local edit badge, fixed height, being dragged, pinned, with its maker's dot", {
-		argTypes: { title: text(), width: num(160, 320, 10), selected: bool(), resizable: bool(), dragging: bool(), dimmed: bool(), dropTarget: bool("Drop target"), pinned: bool(), fixedHeight: bool("Fixed height"), badge: text(), badgeTone: sel("neutral", "amber", "green"), owner: text("Made by") },
-		args: { title: "Idle block", width: 230, selected: false, resizable: false, dragging: false, dimmed: false, dropTarget: false, pinned: false, fixedHeight: false, badge: "", badgeTone: "neutral", owner: "" },
+	box("BlockFrame", "positioned wrapper: idle, selected with toolbar and grips, drop target, dimmed, local edit badge, fixed height, being dragged, with its maker's dot", {
+		argTypes: { title: text(), width: num(160, 320, 10), selected: bool(), resizable: bool(), dragging: bool(), dimmed: bool(), dropTarget: bool("Drop target"), fixedHeight: bool("Fixed height"), badge: text(), badgeTone: sel("neutral", "amber", "green"), owner: text("Made by") },
+		args: { title: "Idle block", width: 230, selected: false, resizable: false, dragging: false, dimmed: false, dropTarget: false, fixedHeight: false, badge: "", badgeTone: "neutral", owner: "" },
 		presets: {
 			Idle: {},
 			Selected: { selected: true, resizable: true, badge: "In 2 projects", title: "Selected, with toolbar and grips" },
@@ -205,8 +205,6 @@ export default [
 			Done: { badge: 'Done in "Bulk select in the asset li…"', badgeTone: "green", title: "Done: its project merged" },
 			"Fixed height": { fixedHeight: true, resizable: true, title: "A height of its own: the content fills it" },
 			Dragging: { selected: true, dragging: true, title: "Being dragged" },
-			Pinned: { pinned: true, title: "Pinned: always in the agent's context" },
-			"Pinned and selected": { pinned: true, selected: true, title: "Pinned and selected" },
 			"Made by Noor": { owner: "Noor", title: "Made by Noor" },
 		},
 	}),

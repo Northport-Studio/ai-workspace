@@ -52,7 +52,7 @@
 		{ id: "stacks", name: "E · Stacks", src: shot("dialog"), badge: "New", comments: 0, kept: kept.stacks ?? true },
 	]);
 	const PAGE_COMMENTS: CommentItem[] = [
-		{ id: "k1", pin: 1, author: "Henrik", when: "10 min ago", text: "Docs read better pinned at the top of the side nav.", state: "open", attachments: [], replies: [{ id: "k1r", author: "Agent", when: "9 min ago", text: "moving Docs to a pinned row when you refine.", agent: true, state: "open", attachments: [], replies: [] }] },
+		{ id: "k1", pin: 1, author: "Henrik", when: "10 min ago", text: "Docs read better pinned at the top of the side nav.", state: "open", editable: true, removable: true, attachments: [], replies: [{ id: "k1r", author: "Agent", when: "9 min ago", text: "moving Docs to a pinned row when you refine.", agent: true, state: "open", attachments: [], replies: [] }] },
 		{ id: "k2", pin: 2, author: "Alex", when: "6 min ago", text: "The doc header still has too much in it.", state: "sent", attachments: [], replies: [] },
 	];
 	const PINS: ScreenPin[] = [

@@ -67,6 +67,7 @@ export { default as PrototypeForm } from "./canvas/PrototypeForm.svelte";
 export { default as StatForm, STAT_SHOW_AS, type StatShowAs } from "./canvas/StatForm.svelte";
 export { default as PrototypeChangeLog } from "./canvas/PrototypeChangeLog.svelte";
 export { default as PrototypeHeader, type PrototypeStage, type PrototypeUsedIn } from "./canvas/PrototypeHeader.svelte";
+export { default as PrototypeProjectStrip, type PrototypeStripProject } from "./canvas/PrototypeProjectStrip.svelte";
 export { default as PrototypeProgress, type PrototypeProgressState } from "./canvas/PrototypeProgress.svelte";
 export { default as PrototypeScreenCard, type PrototypeCard } from "./canvas/PrototypeScreenCard.svelte";
 export { default as PrototypeScreenView, type ScreenPin, type ScreenThumb } from "./canvas/PrototypeScreenView.svelte";

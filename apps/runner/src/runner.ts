@@ -410,6 +410,7 @@ export class Runner {
 			this.oom.forget(spec.id);
 			if (!running) void this.headroom.stopped(spec.id);
 			if (!running) this.ports.forget(spec.id);
+			if (!running) this.hosting?.boxStopped(spec.workspaceId, spec.container ?? null);
 			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running, ...info });
 		};
 
@@ -426,6 +427,19 @@ export class Runner {
 			persistListen: (listen) => {
 				const saved = loadPersistedConfig(config.dataDir)?.hosting ?? {};
 				updatePersistedConfig(config.dataDir, { hosting: { ...saved, listen } });
+			},
+			// Published ports (docs/previews.md, Publishing a port) reach the box as a private preview does; never start it.
+			boxes: {
+				open: async (route) => {
+					const spec = this.boxes.spec(this.account(route.workspaceId), route.container);
+					if (!(await this.driver.running(spec.id))) return null;
+					return { address: this.ports.address(spec, route.port), release: this.boxes.hold(spec.id) };
+				},
+				listening: async (route) => {
+					const spec = this.boxes.spec(this.account(route.workspaceId), route.container);
+					if (!(await this.driver.running(spec.id))) return null;
+					return listBoxPorts(this.driver, spec);
+				},
 			},
 			...options.hosting,
 		});
@@ -940,7 +954,7 @@ export class Runner {
 				// A baseline: the workspace's clone at a commit, in the workspace's box.
 				if (p.root.scope !== "repo" || !p.root.repo) throw new RpcError("invalid_root", "A run at a commit names the repository's clone.");
 				const { root, spec } = await this.rooted(p.root);
-				const told = { origin: "baseline" as const, repo: p.root.repo, emit: (run: TestRun) => this.api.emit("tests.progress", { workspaceId: spec.workspaceId, container: spec.container, run }) };
+				const told = { origin: p.origin ?? "baseline", repo: p.root.repo, emit: (run: TestRun) => this.api.emit("tests.progress", { workspaceId: spec.workspaceId, container: spec.container, run }) };
 				return runAtCommit({ driver: this.driver, git: this.git, gitOps: this.gitOps }, spec, root, p.root.repo, p.checkout, p.setup, p.commands, told);
 			}
 			if (p.root.scope !== "worktree") throw new RpcError("invalid_root", "A project's run names its worktree.");

@@ -108,6 +108,49 @@ describe("several entries at once, and who marked them", () => {
 		for (const id of [...ids, foreign]) await t.deps.db.delete(feedbackEntry).where(eq(feedbackEntry.id, id));
 	});
 
+	test("a bulk mark or archive is taken back with the token it answered: who marked each entry comes back, and a later change stays", async () => {
+		const { db } = t.deps;
+		const ids: string[] = [];
+		for (const title of ["Keyboard shortcuts", "Bulk export", "Saved filters"]) ids.push((await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title }))).id);
+		// One was marked seen earlier, by someone else, a while ago.
+		const earlier = new Date("2026-01-02T03:04:05.678Z");
+		await db.update(feedbackEntry).set({ status: "seen", statusById: null, statusByName: "Sam Lee", statusAt: earlier }).where(eq(feedbackEntry.id, ids[0]!));
+
+		const done = await json<{ takeBack: string | null }>(await alex.patch(`/v1/workspaces/${wsId}/feedback`, { ids, status: "done" }));
+		expect(done.takeBack).toBeString();
+		// Meanwhile one of them is marked again: that later change is not undone.
+		await alex.patch(`/v1/feedback-entries/${ids[2]}`, { status: "in_progress" });
+
+		// Only the person who made the change, in its workspace, and only a token the API signed.
+		const evesWs = await outsider.post(`/v1/workspaces/${elsewhereWs}/feedback/take-back`, { token: done.takeBack });
+		expect(await json(evesWs)).toMatchObject({ code: "take_back_invalid" });
+		expect((await outsider.post(`/v1/workspaces/${wsId}/feedback/take-back`, { token: done.takeBack })).status).toBe(404);
+		const forged = `${done.takeBack!.split(".")[0]}.${"A".repeat(43)}`;
+		expect((await alex.post(`/v1/workspaces/${wsId}/feedback/take-back`, { token: forged })).status).toBe(400);
+
+		const back = await json<{ entries: { id: string; status: string; statusBy: { name: string } | null; statusAt: string | null }[] }>(await alex.post(`/v1/workspaces/${wsId}/feedback/take-back`, { token: done.takeBack }));
+		expect(back.entries.map((e) => [e.id, e.status])).toEqual([
+			[ids[0]!, "seen"],
+			[ids[1]!, "new"],
+			[ids[2]!, "in_progress"],
+		]);
+		expect(back.entries[0]).toMatchObject({ statusBy: { name: "Sam Lee" }, statusAt: earlier.toISOString() });
+		expect(back.entries[1]).toMatchObject({ statusBy: null, statusAt: null });
+
+		// Archiving a selection, and taking it back, twice: the second time changes nothing.
+		const archived = await json<{ takeBack: string }>(await alex.patch(`/v1/workspaces/${wsId}/feedback`, { ids: ids.slice(0, 2), archived: true }));
+		expect((await json<{ entries: unknown[] }>(await alex.get(`/v1/workspaces/${wsId}/feedback?archived=true`))).entries).toHaveLength(2);
+		await alex.post(`/v1/workspaces/${wsId}/feedback/take-back`, { token: archived.takeBack });
+		await alex.post(`/v1/workspaces/${wsId}/feedback/take-back`, { token: archived.takeBack });
+		const inbox = await json<{ entries: { id: string; status: string }[]; archived: number }>(await alex.get(`/v1/workspaces/${wsId}/feedback`));
+		expect(inbox.archived).toBe(0);
+		expect(inbox.entries.filter((e) => ids.includes(e.id)).map((e) => e.status)).toEqual(expect.arrayContaining(["seen", "new", "in_progress"]));
+
+		// A change that changed nothing has nothing to take back.
+		expect((await json<{ takeBack: string | null }>(await alex.patch(`/v1/workspaces/${wsId}/feedback`, { ids: [ids[1]], status: "new" }))).takeBack).toBeNull();
+		for (const id of ids) await db.delete(feedbackEntry).where(eq(feedbackEntry.id, id));
+	});
+
 	test("an entry a started project was made from is in progress, by that project; one that waits to start stays seen", async () => {
 		const { db } = t.deps;
 		const { markStartedFrom } = await import("../lib/feedback-inbox.ts");

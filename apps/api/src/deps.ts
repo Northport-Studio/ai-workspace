@@ -4,6 +4,7 @@ import type { z } from "zod";
 import { type container, emailEvent, type orgInvite, type runner } from "./db/schema/index.ts";
 import { Apps } from "./lib/apps/lifecycle.ts";
 import { Previews } from "./lib/previews.ts";
+import { PublishedPorts } from "./lib/published-ports.ts";
 import type { Env } from "./env.ts";
 import { Agents } from "./lib/agents.ts";
 import { ChatEngine } from "./lib/chat/engine.ts";
@@ -23,6 +24,7 @@ import { Hosting } from "./lib/hosting.ts";
 import { Cluster } from "./lib/cluster/cluster.ts";
 import { loadMasterKey } from "./lib/master-key.ts";
 import { unsubscribeKey } from "./lib/email-preferences.ts";
+import { takeBackKey } from "./lib/feedback-take-back.ts";
 import { RateLimiter } from "./lib/rate-limit.ts";
 import { Repos } from "./lib/repos.ts";
 import { Retention } from "./lib/retention.ts";
@@ -54,6 +56,8 @@ export interface AppDeps {
 	mailer: Mailer;
 	/** Signs the unsubscribe links in optional email (`lib/email-preferences.ts`). */
 	emailKey: Buffer;
+	/** Signs what a bulk change of feedback entries answers, to take it back (`lib/feedback-take-back.ts`). */
+	takeBackKey: Buffer;
 	limiter: RateLimiter;
 	secrets: SecretStore;
 	/** Customer secrets sealed to org vaults: stored and forwarded, never opened (decision 22). */
@@ -103,6 +107,8 @@ export interface AppDeps {
 	apps: Apps;
 	/** Private previews of ports in project boxes, served by the API itself (docs/previews.md). */
 	previews: Previews;
+	/** Ports of project boxes published on hosting runners (docs/previews.md, Publishing a port). */
+	publishedPorts: PublishedPorts;
 	/** What fails on each repository's base branch, and projects' runs compared with it. */
 	testBaselines: TestBaselines;
 	/** Review digests of projects' repositories, cached per head, and read ticks. */
@@ -154,6 +160,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		db,
 		mailer: new Mailer(env),
 		emailKey: unsubscribeKey(masterKey),
+		takeBackKey: takeBackKey(masterKey),
 		limiter: new RateLimiter(db),
 		secrets,
 		sealed,
@@ -185,6 +192,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		repoUnmountGuards: [],
 		apps: null as never,
 		previews: null as never,
+		publishedPorts: null as never,
 		testBaselines: null as never,
 		review: null as never,
 		testRuns: null as never,
@@ -254,6 +262,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.hosting.install();
 	deps.apps = new Apps(deps, masterKey);
 	deps.previews = new Previews(deps, masterKey);
+	deps.publishedPorts = new PublishedPorts(deps, masterKey);
 	deps.apps.install();
 	deps.review = new ReviewDigests(deps);
 	new ReviewExplainer(deps).install();

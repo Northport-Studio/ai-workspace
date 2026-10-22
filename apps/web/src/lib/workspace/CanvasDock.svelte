@@ -15,7 +15,7 @@
 	interface Props {
 		session: WorkspaceSession;
 		layout: WorkspaceLayout;
-		/** What a phone's chat field invites: "Ask about what is pinned". */
+		/** What a phone's chat field invites: "Ask the project agent". */
 		prompt?: string;
 	}
 

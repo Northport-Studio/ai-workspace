@@ -12,6 +12,7 @@
 	import LibraryPageFrame, { type LibraryFrame } from "#lib/library/LibraryPageFrame.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { PrototypePageState } from "./prototype-page.svelte.ts";
+	import { primaryProject } from "./projects.ts";
 	import PrototypeReviewBody from "./PrototypeReviewBody.svelte";
 
 	interface Props {
@@ -28,6 +29,9 @@
 	/** "Delete": the layout's confirm dialog asks, then the prototype goes and the page with it. */
 	const ondelete = $derived(proto.canEdit && block ? () => (library.deletingPrototype = { id: block.id, title: proto.title }) : undefined);
 	const index = $derived(screen ? proto.thumbs.findIndex((t) => t.id === screen.id) + 1 : 0);
+	const base = $derived(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`);
+	/** The project the breadcrumb goes through: the first open one, else the first done one. */
+	const project = $derived(primaryProject(proto.projects));
 
 	/** "Start work" in the header opens the work composer with this prototype as a chip: Refine is its mode while a round is open. */
 	const work = $derived(session.work);
@@ -76,7 +80,14 @@
 </LibraryPageFrame>
 
 {#snippet crumbs()}
-	<a class="truncate text-fg-muted no-underline hover:text-fg" href={library.host.href({ doc: library.docId })}>{library.host.homeName()}</a><span aria-hidden="true">/</span><span>Prototypes</span><span aria-hidden="true">/</span>
+	<a class="truncate text-fg-muted no-underline hover:text-fg" href={library.host.href({ doc: library.docId })}>{library.host.homeName()}</a><span aria-hidden="true">/</span>
+	{#if project}
+		<!-- In a project: through Work and the project, both links, so the page is a way into it. -->
+		<a class="flex-none text-fg-muted no-underline hover:text-fg" href="{base}/projects" data-crumb-work>Work</a><span aria-hidden="true">/</span>
+		<a class="inline-flex min-w-0 items-center gap-1 font-medium text-accent-text no-underline hover:underline" href="{base}/c/{encodeURIComponent(project.slug)}" data-crumb-project={project.slug}><Icon name="layers" size={14} class="flex-none" /><span class="truncate">{project.title || "Project"}</span></a><span aria-hidden="true">/</span>
+	{:else}
+		<span>Prototypes</span><span aria-hidden="true">/</span>
+	{/if}
 	{#if screen}
 		<button type="button" class="truncate border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" onclick={() => proto.openScreen(null)}>{proto.title}</button><span aria-hidden="true">›</span><span class="truncate font-medium text-fg" data-screen-crumb>{screen.name}</span>
 	{:else}
@@ -96,7 +107,7 @@
 			<IconButton label="Next screen" size={44} disabled={index >= proto.thumbs.length} onclick={() => step(1)}><Icon name="chevron-right" size={18} /></IconButton>
 		{:else}
 			<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg" aria-label="The prototype's chat" data-phone-chats onclick={frame.openChats}><Icon name="chat" size={18} /></button>
-			<IconButton label="Files" size={44} onclick={() => void goto(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`)}><Icon name="folder" size={18} /></IconButton>
+			<IconButton label="Files" size={44} onclick={() => void goto(`${base}/files`)}><Icon name="folder" size={18} /></IconButton>
 		{/if}
 	</header>
 {/snippet}

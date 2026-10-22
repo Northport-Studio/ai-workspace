@@ -2,7 +2,7 @@
  * The blocks of a board's tab as an outline: sections by what a block is (Specs, Prototypes, Repositories, Groups,
  * Notes and files, Links, Stats, Monitors), each with its rows. A group brings the blocks inside it, indented, with
  * nested groups nested; a prototype brings its screens; an excerpt sits under the repository block it was cut from.
- * The list view of a tab, the sidebar's "On this tab" and the Pinned page are all drawn from it.
+ * The list view of a tab and the sidebar's "On this tab" are both drawn from it.
  * (`outline.ts` beside this file is something else: the outline a tree block is made from.)
  */
 import { type Block, type BlockType, type PrototypeScreen } from "./model.ts";

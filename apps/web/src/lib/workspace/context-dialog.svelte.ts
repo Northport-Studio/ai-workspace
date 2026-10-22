@@ -24,7 +24,7 @@ const CATEGORY_TEXT: Record<CatalogCategory, { label?: string; icon?: IconName; 
 	projects: { label: "Work", empty: "No work yet." },
 	research: { label: "Research", empty: "No research yet." },
 	repositories: { label: "Repositories", empty: "No repositories on this workspace yet." },
-	blocks: { label: "Blocks", icon: "layers", empty: "Nothing is pinned." },
+	blocks: { label: "Blocks", icon: "layers", empty: "No blocks on a canvas yet." },
 	files: { label: "Files", empty: "No files found." },
 };
 
@@ -39,7 +39,7 @@ export interface CatalogItem {
 	ref: WorkRef;
 	/** A few words under the title: the board it is on, the repository it is in. */
 	where?: string;
-	/** What it is, when the category holds several kinds (a pinned block's type). */
+	/** What it is, when the category holds several kinds (a block's type). */
 	kind?: string;
 }
 
@@ -88,10 +88,9 @@ export function withChosen(items: CatalogItem[], chosen: WorkRef[]): CatalogItem
 }
 
 /** A "whole thing" of the workspace: all of one kind of block at once. */
-export type WholeThing = "pinned" | "repositories" | "monitors" | "insights";
+export type WholeThing = "repositories" | "monitors" | "insights";
 
-export const WHOLE_THINGS: { id: WholeThing; label: string; icon: "pin" | "repo" | "activity" | "table"; types: readonly string[] | null; empty: string }[] = [
-	{ id: "pinned", label: "Pinned blocks", icon: "pin", types: null, empty: "Nothing is pinned. Select a block on a canvas and choose Pin." },
+export const WHOLE_THINGS: { id: WholeThing; label: string; icon: "repo" | "activity" | "table"; types: readonly string[]; empty: string }[] = [
 	{ id: "repositories", label: "Repositories", icon: "repo", types: ["repo"], empty: "No repository is on a canvas yet." },
 	{ id: "monitors", label: "Monitors", icon: "activity", types: ["flow", "cron", "environment"], empty: "No monitor is on a canvas yet." },
 	{ id: "insights", label: "Insights", icon: "table", types: ["stat", "insight"], empty: "No stat is on a canvas yet." },
@@ -106,7 +105,7 @@ const DRAG_THRESHOLD = 4;
 /** What is chosen while the dialog is open, in the order it was chosen, and how the "Blocks" view is being used. */
 export class ContextChoice {
 	chosen = $state.raw<WorkRef[]>([]);
-	view = $state.raw<BlocksView>({ kind: "whole", id: "pinned" });
+	view = $state.raw<BlocksView>({ kind: "whole", id: "repositories" });
 	/** The box being dragged, in the board area's own coordinates. */
 	box = $state.raw<Rect | null>(null);
 	/** A drag just ended: the click that follows it picks nothing. */

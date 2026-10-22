@@ -342,7 +342,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const draftMonitors = plain ? (body.draftMonitors ?? null) : null;
 		const text = draftMonitors ? draftMonitorsMessage({ ...draftMonitors, where: await placeLabel(db, scope.auth.user.id, scope.workspace.id, body.sheetId ?? null) }) : body.text;
 		// Blocks named with their tab are read from their own tabs when the turn starts (a tab the sender may not open gives nothing).
-		return c.json(await chats.send(row, scope.auth.user, { ...body, text, draftMonitors, monitorIds, contextBlocks: body.blocks ?? [], excludedPins: body.excludedPins ?? [] }, mode), 200);
+		return c.json(await chats.send(row, scope.auth.user, { ...body, text, draftMonitors, monitorIds, contextBlocks: body.blocks ?? [] }, mode), 200);
 	});
 
 	v1.openapi(fork, async (c) => {
@@ -357,7 +357,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		if (!ctr && !row.blockId) await refuseCanvasBlocks(scope.workspace.id, body);
 		const made = await chats.fork(row, scope.auth.user);
 		if (ctr?.unstarted) await containers.begin(ctr, scope.auth.user);
-		const item = await chats.send(made, scope.auth.user, { ...body, contextBlocks: body.blocks ?? [], excludedPins: body.excludedPins ?? [] }, mode);
+		const item = await chats.send(made, scope.auth.user, { ...body, contextBlocks: body.blocks ?? [] }, mode);
 		return c.json({ chat: await chats.state(made), item }, 200);
 	});
 

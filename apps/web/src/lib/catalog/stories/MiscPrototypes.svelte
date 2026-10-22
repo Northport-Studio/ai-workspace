@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { type CommentItem, PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeChangeLog, PrototypeProgress, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ScreenPin } from "@yard/shared/ui";
+	import { type CommentItem, PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeChangeLog, PrototypeProgress, PrototypeProjectStrip, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ScreenPin } from "@yard/shared/ui";
 
 	let {
 		kind = "PrototypeBlock",
@@ -23,6 +23,7 @@
 		pinOpen = true,
 		screenKept = true,
 		progress = "asking",
+		strip = "one project",
 	}: {
 		kind?: string;
 		blockState?: string;
@@ -45,7 +46,20 @@
 		pinOpen?: boolean;
 		screenKept?: boolean;
 		progress?: string;
+		strip?: string;
 	} = $props();
+
+	/** The projects a strip is shown with, per state. */
+	const STRIP: Record<string, { slug: string; title: string; state: "active" | "done"; statusLabel: string; tone?: "ok" | "info"; step?: string }[]> = {
+		"one project": [{ slug: "fix-invite-emails", title: "Fix invite emails", state: "active", statusLabel: "Working", tone: "info", step: "step 3 of 5" }],
+		"two projects": [
+			{ slug: "fix-invite-emails", title: "Fix invite emails", state: "active", statusLabel: "Working", tone: "info", step: "step 3 of 5" },
+			{ slug: "hosting-domains", title: "Hosting domains", state: "active", statusLabel: "Spec ready", tone: "info" },
+			{ slug: "runner-onboarding", title: "Runner onboarding v1", state: "done", statusLabel: "Merged", tone: "ok" },
+		],
+		"only done": [{ slug: "runner-onboarding", title: "Runner onboarding v1", state: "done", statusLabel: "Merged", tone: "ok" }],
+		none: [],
+	};
 
 	let note = $state("");
 	const say = (text: string) => () => (note = text);
@@ -94,7 +108,7 @@
 	const UNTOUCHED = [{ what: "The search field in the top bar", note: "drawn simplified" }, { what: "Notifications" }];
 
 	const PAGE_COMMENTS: CommentItem[] = [
-		{ id: "k1", pin: 1, author: "Henrik", when: "10 min ago", text: "Docs read better pinned at the top of the side nav.", state: "open", attachments: [], replies: [{ id: "k1r", author: "Agent", when: "9 min ago", text: "moving Docs to a pinned row when you refine.", agent: true, state: "open", attachments: [], replies: [] }] },
+		{ id: "k1", pin: 1, author: "Henrik", when: "10 min ago", text: "Docs read better pinned at the top of the side nav.", state: "open", editable: true, removable: true, attachments: [], replies: [{ id: "k1r", author: "Agent", when: "9 min ago", text: "moving Docs to a pinned row when you refine.", agent: true, state: "open", attachments: [], replies: [] }] },
 		{ id: "k2", pin: 2, author: "Alex", when: "6 min ago", text: "The doc header still has too much in it.", state: "sent", attachments: [{ id: "a1", label: "header-sketch.png", icon: "paperclip", href: "#" }, { id: "a2", label: "Launch plan", icon: "file-text", href: "#" }], replies: [] },
 	];
 	const PINS: ScreenPin[] = [
@@ -189,6 +203,10 @@
 			onspec={say("write spec")}
 		/>
 	</div>
+{:else if kind === "PrototypeProjectStrip"}
+	<div class="w-[760px] max-w-full">
+		<PrototypeProjectStrip projects={STRIP[strip] ?? []} {canEdit} onopen={(slug) => (note = `open project ${slug}`)} onlink={say("link to a project")} onstart={say("start work")} />
+	</div>
 {:else if kind === "PrototypeProgress"}
 	<div class="w-[720px] max-w-full">
 		<PrototypeProgress
@@ -223,6 +241,7 @@
 		<ScreenComments
 			title={commentsMode === "empty" ? "Comment 3" : "A · Page"}
 			comments={pageComments}
+			editing={commentsMode === "editing" ? { id: "k1", text: "Docs read better pinned at the top of the side nav, above Recent." } : null}
 			placeholder={commentsMode === "read-only" ? "" : "Reply, or comment on A · Page"}
 			draft=""
 			canEdit={commentsMode !== "read-only"}
@@ -236,6 +255,10 @@
 			onsubmit={noop}
 			onreply={noop}
 			onclose={noop}
+			onedit={noop}
+			oneditdraft={noop}
+			onsave={noop}
+			ondelete={noop}
 		/>
 	</div>
 {:else}

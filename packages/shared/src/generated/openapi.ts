@@ -31773,6 +31773,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/containers/{id}/test-runs/{runId}/base": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run a failed test run of the agent's (`yard run`) again on the base branch, as `yard tests base` does, to tell which failures were there before this project. Answers once it is checking, with the run (`base.state` `checking`); the result arrives with the project's runs. 404 `no_test_run` for a run that did not fail with its failures named, 409 `no_setup` without a setup to install the base with, 409 `already_checking`. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    runId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TestRun"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/containers/{id}/done": {
         parameters: {
             query?: never;
@@ -39069,6 +39162,178 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/containers/{id}/previews/{port}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Publish a port of a project's box at an address of its own on a hosting runner, or change how it is published */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    port: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PublishPortBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PublishedPort"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Unpublish a port of a project's box; its private address stays */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    port: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Unpublished */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -51924,6 +52189,102 @@ export interface paths {
         };
         trace?: never;
     };
+    "/v1/workspaces/{ws}/feedback/take-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo a change of several entries at once, with the token it answered; entries changed since keep that change */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TakeBackFeedbackBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BulkFeedbackEntriesResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/feedback-entries/{id}/links": {
         parameters: {
             query?: never;
@@ -55638,11 +55999,14 @@ export interface components {
                 [key: string]: components["schemas"]["NavPin"][];
             };
             recent?: components["schemas"]["RecentItem"][];
+            previews?: {
+                quiet?: string[];
+            };
         };
         /** @enum {string} */
-        DefaultWorkspaceContext: "workspace" | "pinned";
+        DefaultWorkspaceContext: "workspace" | "selected";
         /** @enum {string} */
-        DefaultProjectContext: "project" | "pinned";
+        DefaultProjectContext: "project" | "selected";
         NavPin: {
             /** @enum {string} */
             kind: "doc" | "prototype" | "project" | "research" | "block" | "file" | "repo";
@@ -55700,6 +56064,9 @@ export interface components {
                 [key: string]: components["schemas"]["NavPin"][];
             };
             recent?: components["schemas"]["RecentItem"][];
+            previews?: {
+                quiet?: string[];
+            };
         };
         EmailPreferences: {
             security: boolean;
@@ -56835,6 +57202,7 @@ export interface components {
             useGpu: boolean;
             useDocker: boolean;
             deleteWorktreesWhenDone: boolean;
+            closedProjectRetentionDays: components["schemas"]["ClosedProjectRetentionDays"];
             autoApproveSpec: boolean;
             autoPush: boolean;
             autoOpenPr: boolean;
@@ -56876,6 +57244,7 @@ export interface components {
                 othersCanEdit: boolean;
             } | null;
         } | null;
+        ClosedProjectRetentionDays: number | null;
         /** @enum {string} */
         VerificationDepth: "quick" | "standard" | "thorough";
         WorkspaceLimits: {
@@ -56921,6 +57290,7 @@ export interface components {
             useGpu?: boolean;
             useDocker?: boolean;
             deleteWorktreesWhenDone?: boolean;
+            closedProjectRetentionDays?: components["schemas"]["ClosedProjectRetentionDays"];
             autoApproveSpec?: boolean;
             autoPush?: boolean;
             autoOpenPr?: boolean;
@@ -57245,7 +57615,6 @@ export interface components {
             }[];
             attachments?: string[];
             monitorIds?: string[];
-            excludedPins?: string[];
             context?: components["schemas"]["ContextEntity"][];
             contextPaths?: components["schemas"]["ContextPath"][];
             /** @enum {string} */
@@ -57402,7 +57771,7 @@ export interface components {
             repo: string | null;
             dir?: string;
             /** @enum {string} */
-            origin: "agent" | "compare" | "baseline";
+            origin: "agent" | "compare" | "baseline" | "base";
             processId: string | null;
             turnId?: string;
             chatId?: string;
@@ -57786,7 +58155,6 @@ export interface components {
             contextDocs?: components["schemas"]["ChatContextDoc"][];
             contextCanvases?: components["schemas"]["ChatContextCanvas"][];
             attachments?: string[];
-            excludedPins?: string[];
             context?: components["schemas"]["ContextEntity"][];
             contextPaths?: components["schemas"]["ContextPath"][];
             /** @enum {string} */
@@ -59092,7 +59460,6 @@ export interface components {
             contextBlockIds?: string[];
             sheetId?: string | null;
             blocks?: components["schemas"]["BlockRef"][];
-            excludedPins?: string[];
             /** @default [] */
             attachments: string[];
             /** @enum {string} */
@@ -59220,7 +59587,6 @@ export interface components {
             blocks?: components["schemas"]["BlockRef"][];
             docId?: string;
             linkedItems?: components["schemas"]["ProjectLink"][];
-            excludedPins?: string[];
             context?: components["schemas"]["ContextEntity"][];
             contextPaths?: components["schemas"]["ContextPath"][];
             /** @default [] */
@@ -59382,8 +59748,6 @@ export interface components {
             type: string;
             title: string;
             detail: string | null;
-            pinned: boolean;
-            excluded: boolean;
         };
         MergeQueue: {
             items: components["schemas"]["MergeQueueItem"][];
@@ -60020,6 +60384,8 @@ export interface components {
             enabled: boolean;
             running: boolean;
             ports: components["schemas"]["PreviewPort"][];
+            publishing: components["schemas"]["PublishOptions"];
+            published: components["schemas"]["PublishedPort"][];
         };
         PreviewPort: {
             port: number;
@@ -60028,6 +60394,76 @@ export interface components {
             ancestors: number[];
             command: string;
             url: string;
+            published: {
+                port: number;
+                url: string;
+                host: string;
+                label: string;
+                domain: string;
+                edge: boolean;
+                visibility: components["schemas"]["PublishVisibility"];
+                until: components["schemas"]["PublishUntil"];
+                runner: {
+                    id: string;
+                    name: string;
+                };
+                publishedBy: {
+                    id: string;
+                    name: string;
+                } | null;
+                publishedAt: string;
+                command: string | null;
+            } | null;
+            proposals: components["schemas"]["PublishLabel"][];
+        };
+        /** @enum {string} */
+        PublishVisibility: "team" | "public";
+        /** @enum {string} */
+        PublishUntil: "process" | "box" | "manual";
+        PublishLabel: {
+            label: string;
+            domain: string;
+            edge: boolean;
+        };
+        PublishOptions: {
+            possible: boolean;
+            /** @enum {string|null} */
+            reason: "viewer" | "no_hosting_runner" | "hosting_down" | "no_domain" | "runner_update" | null;
+            message: string | null;
+            runner: {
+                id: string;
+                name: string;
+                domains: string[];
+                edgeDomain: string | null;
+                apps: number;
+                maxApps: number;
+            } | null;
+        };
+        PublishedPort: {
+            port: number;
+            url: string;
+            host: string;
+            label: string;
+            domain: string;
+            edge: boolean;
+            visibility: components["schemas"]["PublishVisibility"];
+            until: components["schemas"]["PublishUntil"];
+            runner: {
+                id: string;
+                name: string;
+            };
+            publishedBy: {
+                id: string;
+                name: string;
+            } | null;
+            publishedAt: string;
+            command: string | null;
+        };
+        PublishPortBody: {
+            label: string;
+            domain: string;
+            visibility?: components["schemas"]["PublishVisibility"];
+            until?: components["schemas"]["PublishUntil"];
         };
         PreviewOpen: {
             url: string;
@@ -61455,11 +61891,15 @@ export interface components {
         };
         BulkFeedbackEntriesResult: {
             entries: components["schemas"]["FeedbackEntry"][];
+            takeBack?: string | null;
         };
         BulkFeedbackEntriesBody: {
             ids: string[];
             status?: components["schemas"]["FeedbackStatus"];
             archived?: boolean;
+        };
+        TakeBackFeedbackBody: {
+            token: string;
         };
         AddFeedbackLinkBody: {
             /** @enum {string} */

@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { AttachContainerFileBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, UpdateContainerBody } from "@yard/shared/contract";
+import { AttachContainerFileBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, TestRun, UpdateContainerBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -69,12 +69,21 @@ const archive = createRoute({ method: "get", path: "/containers/{id}/archive", t
 const outputs = createRoute({ method: "get", path: "/containers/{id}/outputs", tags, summary: "Made by this project: the monitors its agent made that are not merged into the workspace yet, with their linked files and what each still needs, and the document a merge would use", request: { params: IdParam }, responses: { 200: jsonRes(ContainerOutputs), ...errorResponses } });
 const mergeOutputs = createRoute({ method: "post", path: "/containers/{id}/merge-outputs", tags, summary: "Merge into the workspace: the project's ready monitors (or the ready ones among `ids`) are turned on and get a block in a document of the workspace; the others stay in the project", request: { params: IdParam, body: jsonBody(MergeOutputsBody) }, responses: { 200: jsonRes(MergeOutputsResult), ...errorResponses } });
 const purgeClosed = createRoute({ method: "post", path: "/workspaces/{ws}/containers/purge-closed", tags, summary: "Delete every closed container of the workspace for good", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ deleted: z.number().int() })), ...errorResponses } });
+const checkOnBase = createRoute({
+	method: "post",
+	path: "/containers/{id}/test-runs/{runId}/base",
+	tags,
+	summary:
+		"Run a failed test run of the agent's (`yard run`) again on the base branch, as `yard tests base` does, to tell which failures were there before this project. Answers once it is checking, with the run (`base.state` `checking`); the result arrives with the project's runs. 404 `no_test_run` for a run that did not fail with its failures named, 409 `no_setup` without a setup to install the base with, 409 `already_checking`.",
+	request: { params: IdParam.extend({ runId: z.string().max(100) }) },
+	responses: { 200: jsonRes(TestRun), ...errorResponses },
+});
 const reopen = one("post", "/containers/{id}/reopen", "Reopen a closed container");
 const chatLogBlock = one("post", "/containers/{id}/chat-log-block", "Put the conversation on the workspace canvas as a chat-log block");
 const remove = createRoute({ method: "delete", path: "/containers/{id}", tags, summary: "Delete a container (its chat log stays). With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without)", request: { params: IdParam, query: z.object({ force: z.enum(["true", "false"]).optional(), outputs: OutputsChoice }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
 export function registerContainerRoutes(v1: App, deps: AppDeps): void {
-	const { containers, links, limiter } = deps;
+	const { containers, links, limiter, testBaselines, testRuns } = deps;
 
 	/** A container is reached through its workspace: no access to the workspace, no container (404). */
 	async function open(c: Context<AppEnv>, id: string, need: Need, live = need !== "view", options: { closed?: boolean } = {}) {
@@ -184,6 +193,20 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(stop, async (c) => {
 		const { row } = await open(c, c.req.valid("param").id, "edit", false);
 		return c.json(await containers.toDto(await containers.stop(row)), 200);
+	});
+
+	v1.openapi(checkOnBase, async (c) => {
+		const { id, runId } = c.req.valid("param");
+		const { row } = await open(c, id, "edit");
+		const run = await testRuns.failedRun(row.id, runId);
+		if (!run?.repo) throw new RequestError(404, "no_test_run", "This run did not fail with its failures named, or the project no longer keeps it, so there is nothing to check on the base.");
+		const started = await testBaselines.startOnBase(row, run.repo, { runId }).catch((err) => {
+			// The box command's advice (`--setup`) means nothing here: the way out is a test config with a setup.
+			if (err instanceof RequestError && err.code === "no_setup") throw new RequestError(409, "no_setup", `Yard does not know how to install ${run.repo}'s dependencies on the base. Give ${run.repo} a test config with a setup, or ask the agent to run yard tests base with --setup.`);
+			throw err;
+		});
+		started.done.catch((err) => console.error(JSON.stringify({ tag: "test_base_check_failed", containerId: row.id, runId, error: String(err instanceof Error ? err.message : err) })));
+		return c.json(started.run, 200);
 	});
 
 	v1.openapi(done, async (c) => {

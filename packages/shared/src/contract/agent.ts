@@ -771,14 +771,12 @@ export type ChatPlace = z.infer<typeof ChatPlace>;
 export const SendChatBody = z
 	.object({
 		text: z.string().trim().min(1).max(20_000),
-		/** Deprecated: give blocks as `context`. Canvas blocks to use as context; empty or absent means only what is pinned on the sheet, or everything linked to the container. */
+		/** Deprecated: give blocks as `context`. Canvas blocks to use as context; empty or absent means what the sender's default context says (`Preferences.context`). */
 		contextBlockIds: z.array(z.string()).max(50).optional(),
-		/** The sheet of the workspace canvas that is open: the blocks above, and the pinned ones, are its. Null or absent: the first sheet. Ignored in a project. */
+		/** The sheet of the workspace canvas that is open: the blocks above are its. Null or absent: the first sheet. Ignored in a project. */
 		sheetId: z.string().max(40).nullable().optional(),
 		/** Context blocks of any tab, beside `contextBlockIds`: each is read from its own tab's document (one the sender may open). Ignored in a project. */
 		blocks: z.array(BlockRef).max(50).optional(),
-		/** Pinned blocks the person took out of this message's context (the chips they removed): left out of this turn, pinned still. */
-		excludedPins: z.array(z.string().max(200)).max(200).optional(),
 		/** Paths under the workspace home (`.yard/attachments/…`, `uploads/…`), or `~/workspace/…` paths picked in the explorer. */
 		attachments: z.array(z.string().max(1100)).max(100).default([]),
 		/** The page the message was written on, when the agent should know: on Quick start it is told the steps and how to do one. */
@@ -1051,10 +1049,6 @@ export const ArchivedBlock = z
 		title: z.string(),
 		/** A link's address, an excerpt's path, a file's path; null when the title says it all. */
 		detail: z.string().nullable(),
-		/** It came from Pinned when the project was made. */
-		pinned: z.boolean(),
-		/** A pinned block the project left out of its context. */
-		excluded: z.boolean(),
 	})
 	.meta({ id: "ArchivedBlock" });
 export type ArchivedBlock = z.infer<typeof ArchivedBlock>;
@@ -1227,7 +1221,7 @@ export const CreateContainerBody = z
 		flow: ContainerFlow.default("spec"),
 		title: z.string().trim().min(1).max(80).optional(),
 		blockIds: z.array(z.string()).max(100).default([]),
-		/** The sheet `blockIds` are on, whose pinned blocks also go in. Null or absent: the first sheet (the workspace canvas). */
+		/** The sheet `blockIds` are on. Null or absent: the first sheet (the workspace canvas). */
 		sheetId: z.string().max(40).nullable().optional(),
 		/** Context blocks of any tab, beside `blockIds`: those on `sheetId` are linked like `blockIds`, the others from their own tab (one the creator may open). */
 		blocks: z.array(BlockRef).max(100).optional(),
@@ -1235,8 +1229,6 @@ export const CreateContainerBody = z
 		docId: z.string().regex(/^doc_[0-9a-z]{6,40}$/).optional(),
 		/** Everything the work was started with in its context: docs, prototypes, files, other projects and research. The project keeps them and shows them, and each shows the project as linked work. */
 		linkedItems: z.array(ProjectLink).max(100).optional(),
-		/** Pinned blocks the person took out of the request (the chips they removed): linked like every pin, and left out of the project's context from its first turn (its page shows them as left out). */
-		excludedPins: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).max(200).optional(),
 		/** Things given as context (a doc, a block of any tab, a prototype, a file): resolved with everything they depend on, linked and copied into the project. */
 		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
 		/** Files given by their paths under the workspace home, read as the things they are. */

@@ -112,7 +112,7 @@
 		}
 		for (const container of session.containers) items.push({ category: "projects", ref: { kind: "project", id: container.id, label: container.title || container.slug }, kind: container.agentState === "running" ? "Running" : undefined });
 		for (const mounted of sources.repos) items.push({ category: "repositories", ref: { kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName }, where: mounted.repo.fullName });
-		for (const entry of session.pinnedIndex.contextual) items.push({ category: "blocks", ref: { kind: "block", id: entry.block.id, label: entry.title, sheetId: entry.sheet.id, blockType: entry.block.type }, where: entry.tab, kind: entry.block.type });
+		for (const entry of session.blockIndex.contextual) items.push({ category: "blocks", ref: { kind: "block", id: entry.block.id, label: entry.title, sheetId: entry.sheet.id, blockType: entry.block.type }, where: entry.tab, kind: entry.block.type });
 		for (const path of files.paths) items.push({ category: "files", ref: { kind: "file", id: path, path, label: path.split("/").pop() ?? path }, where: path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : undefined });
 		return withChosen(items, choice.chosen);
 	});
@@ -128,7 +128,6 @@
 	const iconOf = (id: CatalogCategory) => CATEGORIES.find((item) => item.id === id)!.icon;
 	const labelOf = (id: CatalogCategory) => CATEGORIES.find((item) => item.id === id)!.label;
 	const categoryOfRef = (ref: WorkRef) => catalog.find((item) => choiceKey(item.ref) === choiceKey(ref))?.category ?? "blocks";
-	const pinnedIds = $derived(new Set(session.pinnedIndex.entries.map((entry) => entry.block.id)));
 
 	const count = $derived(choice.chosen.length + canvasIds.length);
 	/** Nothing picked and nothing to clear: the button says what to do instead of "Add 0 blocks". */
@@ -162,7 +161,7 @@
 		}}
 		ondrop={drop}
 	>
-		<DialogHeader {title} description={description ?? (only ? "Select the blocks the agent should read. Your pinned blocks are in by default." : "Pick from the lists, or drag docs, files, prototypes, projects and research anywhere onto this dialog.")} />
+		<DialogHeader {title} description={description ?? (only ? "Select the blocks the agent should read." : "Pick from the lists, or drag docs, files, prototypes, projects and research anywhere onto this dialog.")} />
 		{#if above}<div class="flex-none px-5 pb-3" data-picker-above>{@render above()}</div>{/if}
 		<PickerBar {query} placeholder={only ? undefined : "Search by name, canvas or path"} {onlySelected} count={choice.chosen.length} oninput={(value) => (query = value)} ontoggle={() => (onlySelected = !onlySelected)} />
 		<div class="flex min-h-0 flex-1 border-y border-line max-sm:flex-col">
@@ -219,7 +218,7 @@
 		</div>
 		<DialogFooter justify="between">
 			<PickerChips
-				chips={choice.chosen.map((ref) => ({ id: choiceKey(ref), title: ref.label, ...(ref.kind === "block" || ref.kind === "prototype" ? { kind: BLOCK_KIND[ref.blockType ?? ""] ?? "Block", pinned: pinnedIds.has(ref.id) } : { icon: iconOf(categoryOfRef(ref)) }) }))}
+				chips={choice.chosen.map((ref) => ({ id: choiceKey(ref), title: ref.label, ...(ref.kind === "block" || ref.kind === "prototype" ? { kind: BLOCK_KIND[ref.blockType ?? ""] ?? "Block" } : { icon: iconOf(categoryOfRef(ref)) }) }))}
 				empty={canvasIds.length > 0 ? undefined : only ? "Nothing selected yet. Tick items in a list, or click blocks on a canvas." : "Nothing yet. Drag things in here."}
 				onremove={(key) => choice.remove([key])}
 			/>

@@ -587,15 +587,13 @@ export class DocStore {
 			else changes.push("Edited connectors");
 		}
 		const settings = settingsMap(doc).size ? readSettings(doc) : null;
-		// An empty list of left-out pins is not written: a canvas's file stays as it was before projects could leave pins out.
-		const settingsText = settings ? `${JSON.stringify(settings.excludedPins.length ? settings : { ...settings, excludedPins: undefined }, null, 2)}\n` : null;
+		const settingsText = settings ? `${JSON.stringify(settings, null, 2)}\n` : null;
 		const settingsBefore = entry.metas.get(SETTINGS_FILE);
 		if (settingsText && settingsBefore !== settingsText && this.put(entry, SETTINGS_FILE, settingsText)) {
 			entry.metas.set(SETTINGS_FILE, settingsText);
-			// Which setting it was: the layout, or the pinned blocks a project leaves out of its context.
+			// Which setting it was: the layout, or the filing rules.
 			const was = CanvasSettings.safeParse(safeJson(settingsBefore)).data ?? null;
 			if (!was || was.layout !== settings!.layout) changes.push(`Set the layout to ${settings!.layout}`);
-			else if (JSON.stringify(was.excludedPins) !== JSON.stringify(settings!.excludedPins)) changes.push("Changed which pinned blocks the project uses");
 			else if (was.filingRules !== settings!.filingRules) changes.push("Edited the filing rules");
 		}
 

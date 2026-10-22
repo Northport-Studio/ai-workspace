@@ -6,7 +6,7 @@
  * selection on another row selects it too.
  */
 export class Selection<T extends string = string> {
-	/** In the order they were selected; `ordered` gives them in the sidebar's order. */
+	/** In the order they were selected; `ordered` gives them in the sidebar's order, `inPickOrder` sorts by it. */
 	ids = $state.raw<T[]>([]);
 	#anchor: T | null = null;
 	/** The same, as a set: for a table that marks its selected rows. */
@@ -46,6 +46,15 @@ export class Selection<T extends string = string> {
 	/** The selected ids in the sidebar's order, without those that are gone. */
 	ordered(order: readonly T[]): T[] {
 		return order.filter((id) => this.has(id));
+	}
+
+	/** These items in the order they were selected (a Shift range in the sidebar's order); unselected ones go last. */
+	inPickOrder<I extends { id: T }>(items: I[]): I[] {
+		const rank = (item: I) => {
+			const index = this.ids.indexOf(item.id);
+			return index < 0 ? this.ids.length : index;
+		};
+		return [...items].sort((a, b) => rank(a) - rank(b));
 	}
 
 	/** Drops ids that are no longer listed (closed, deleted). */

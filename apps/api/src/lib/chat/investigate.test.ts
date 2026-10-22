@@ -100,21 +100,4 @@ describe("context blocks of several tabs", () => {
 		// Given twice, it is listed once.
 		expect(context.lines.filter((line) => line.includes(theirs))).toHaveLength(1);
 	});
-
-	test("a pin taken out of the request is left out, here and among the other tabs' pins, unless it was picked by hand", async () => {
-		const DEV = "sht_devdevdevdevdevdevdevdevde";
-		const doc = new Y.Doc();
-		const kept = note(doc, "House rules", { pinned: true });
-		const left = note(doc, "Tone of voice", { pinned: true });
-		const other = new Y.Doc();
-		const elsewherePin = note(other, "Dev rules", { pinned: true });
-		const told = async (excludedPins: string[], picked: string[] = []) => (await contextOf(new Map([[null, doc], [DEV, other]]), { elsewhere: true, excludedPins, picked })).context.lines.join("\n");
-		expect(await told([])).toContain(left);
-		expect(await told([])).toContain(elsewherePin);
-		const without = await told([left, elsewherePin]);
-		expect(without).toContain(kept);
-		expect(without).not.toContain(left);
-		expect(without).not.toContain(elsewherePin);
-		expect(await told([left], [left])).toContain(left);
-	});
 });

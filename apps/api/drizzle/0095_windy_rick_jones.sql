@@ -1,1 +1,0 @@
-ALTER TABLE "container" ADD COLUMN "context" jsonb DEFAULT '[]'::jsonb NOT NULL;

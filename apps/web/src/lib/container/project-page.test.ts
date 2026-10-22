@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { components } from "@yard/shared/client";
-import { contextCount, criteriaCount, criteriaRows, criteriaWindow, gitLadder, linkedItemsOf, linkedLine, moreLine, pinnedLine, projectsLinkedTo, planRows, planSteps, planWindow, projectStage, specOutline, startedLine, startSentence, stepsDone, worktreeLine, worktreesCount } from "./project-page.ts";
+import { contextCount, criteriaCount, criteriaRows, criteriaWindow, gitLadder, linkedItemsOf, linkedLine, moreLine, projectsLinkedTo, planRows, planSteps, planWindow, projectStage, specOutline, startedLine, startSentence, stepsDone, worktreeLine, worktreesCount } from "./project-page.ts";
 
 type Repo = components["schemas"]["ContainerRepo"];
 
@@ -77,12 +77,9 @@ describe("the Worktrees section", () => {
 });
 
 describe("the Context section", () => {
-	test("the heading and the From Pinned row count what there is", () => {
-		expect(contextCount(3, 9)).toBe("3 linked, 9 pinned");
-		expect(contextCount(0, 2)).toBe("2 pinned");
-		expect(contextCount(0, 0)).toBe("Nothing linked");
-		expect(pinnedLine(9, 1)).toBe("9 items, 1 left out");
-		expect(pinnedLine(1, 0)).toBe("1 item");
+	test("the heading counts what is linked", () => {
+		expect(contextCount(3)).toBe("3 linked");
+		expect(contextCount(0)).toBe("Nothing linked");
 	});
 });
 

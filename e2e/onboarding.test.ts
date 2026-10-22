@@ -57,12 +57,12 @@ describe("the first steps of a new account", () => {
 			await until("the text is large", () => page.evaluate(() => document.documentElement.dataset.textSize ?? null), (size) => size === "large");
 			await page.getByRole("button", { name: "Continue" }).click();
 
-			// Step 2 starts from what Yard reads without a choice: the pinned blocks on a board, the whole project in one.
+			// Step 2 starts from what Yard reads without a choice: only what is selected on a board, the whole project in one.
 			await page.waitForSelector(`${STEPS}[data-onboarding-step='2']`, T);
 			expect(await page.locator(`${STEPS} h1`).innerText()).toBe("Choose what the agent reads when nothing is selected");
 			const board = page.locator("[data-default-context='workspace']");
 			const project = page.locator("[data-default-context='project']");
-			expect(await board.getByRole("radio", { name: /^Only pinned blocks/ }).isChecked()).toBe(true);
+			expect(await board.getByRole("radio", { name: /^Only what I select/ }).isChecked()).toBe(true);
 			expect(await project.getByRole("radio", { name: /^The whole project/ }).isChecked()).toBe(true);
 			await board.getByRole("radio", { name: /^The whole workspace/ }).check();
 
@@ -93,9 +93,9 @@ describe("the first steps of a new account", () => {
 			await dialog.waitFor(T);
 			const inSettings = dialog.locator("[data-default-context='workspace']").getByRole("radio", { name: /^The whole workspace/ });
 			await until("the tab shows the account's choice", () => inSettings.isChecked(), (checked) => checked);
-			await dialog.locator("[data-default-context='project']").getByRole("radio", { name: /^Only pinned blocks/ }).check();
-			await until("the change is on the account", () => account(page), (now) => now.context?.project === "pinned");
-			expect((await account(page)).context).toEqual({ workspace: "workspace", project: "pinned" });
+			await dialog.locator("[data-default-context='project']").getByRole("radio", { name: /^Only the spec and what I select/ }).check();
+			await until("the change is on the account", () => account(page), (now) => now.context?.project === "selected");
+			expect((await account(page)).context).toEqual({ workspace: "workspace", project: "selected" });
 		} catch (err) {
 			await snapshotFailure("onboarding-finish", [page]);
 			throw err;

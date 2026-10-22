@@ -1,6 +1,6 @@
 {
-  "id": "d099e5aa-461f-4ef7-ad11-5a3e1877c8b4",
-  "prevId": "e61ae782-8e11-435b-a2f6-78aed3645ddd",
+  "id": "7e644789-1aaa-414d-8c81-addf26e6ec2d",
+  "prevId": "80d456fe-cc18-4c84-90d8-20cdb1dbcb99",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2967,6 +2967,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "canvas_pins_moved_at": {
+          "name": "canvas_pins_moved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "quick_start_hidden_at": {
           "name": "quick_start_hidden_at",
           "type": "timestamp with time zone",
@@ -4465,13 +4471,6 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
-        "excluded_pins": {
-          "name": "excluded_pins",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
         "sheet_id": {
           "name": "sheet_id",
           "type": "text",
@@ -4587,18 +4586,6 @@
         },
         "context_links": {
           "name": "context_links",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "context": {
-          "name": "context",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "context_paths": {
-          "name": "context_paths",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
@@ -4967,13 +4954,6 @@
         },
         "linked_items": {
           "name": "linked_items",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "context": {
-          "name": "context",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
@@ -7358,13 +7338,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "attachments": {
-          "name": "attachments",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
         },
         "edited_at": {
           "name": "edited_at",

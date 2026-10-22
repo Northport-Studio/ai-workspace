@@ -7,10 +7,10 @@ import type { z } from "zod";
 import { canvasSheet, chatMessage, repo, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { monitorRefs } from "../monitors/context.ts";
-import { docHome, pinnedElsewhere, sheetPlace, sheetPrefix, sheetRoom, type SheetPlace } from "../sheets.ts";
+import { docHome, sheetPlace, sheetPrefix, sheetRoom, type SheetPlace } from "../sheets.ts";
 import { type SheetRow, visibleSheets, type WorkspaceRow } from "../workspace-scope.ts";
 import type { WorkspaceRole } from "@yard/shared";
-import { byTab, pinnedOf } from "./context.ts";
+import { byTab } from "./context.ts";
 import { type ChatEngine, type ChatRow, isSheetChat, type TurnEnd } from "./engine.ts";
 import { answerExcerpt, answerOf, canvasIdsOf, investigationPage } from "./investigation-doc.ts";
 import type { PromptInvestigation } from "./prompt.ts";
@@ -271,7 +271,7 @@ export class Investigations {
 
 	/**
 	 * The repositories an investigation reads: the ones asked for; else the repository blocks among its context blocks;
-	 * else the workspace's pinned repositories. Each must be mounted in the workspace.
+	 * else none. Each must be mounted in the workspace.
 	 */
 	private async reposFor(ws: WorkspaceRow, runnerId: string, creator: UserRef, body: z.infer<typeof CreateInvestigationBody>, tabs: { place: SheetPlace; blockIds: string[] }[]) {
 		const { db, rooms } = this.deps;
@@ -284,13 +284,7 @@ export class Investigations {
 		const repoBlocks = (blocks: Block[], picked: Set<string>) => blocks.filter((b) => picked.has(b.id) || (!!b.parent && picked.has(b.parent))).flatMap((b) => (b.type === "repo" ? [b.repoId] : []));
 		const fromContext: string[] = [];
 		for (const tab of tabs) fromContext.push(...(await rooms.read(tab.place.docId, runnerId, (doc) => repoBlocks(readBlocks(doc), new Set(tab.blockIds))).catch(() => [])));
-		if (of(fromContext).length) return of(fromContext);
-		const left = new Set(body.excludedPins ?? []);
-		const pinnedHere = await rooms
-			.read(docIds.workspace(ws.id), runnerId, (doc) => pinnedOf(readBlocks(doc)).flatMap(({ block, members }) => (left.has(block.id) ? [] : [block, ...members])))
-			.catch(() => [] as Block[]);
-		const elsewhere = (await pinnedElsewhere(db, rooms, runnerId, creator.id, ws.id, docIds.workspace(ws.id)).catch(() => [])).flatMap((tab) => tab.pins.flatMap((pin) => (left.has(pin.block.id) ? [] : [pin.block, ...pin.members.map((m) => m.block)])));
-		return of([...pinnedHere, ...elsewhere].flatMap((b) => (b.type === "repo" ? [b.repoId] : [])));
+		return of(fromContext);
 	}
 
 	/**
@@ -339,7 +333,6 @@ export class Investigations {
 			await this.chats.send(chatRow, creator, {
 				text: question,
 				contextBlocks: tabs.flatMap((tab) => tab.blockIds.map((blockId) => ({ sheetId: tab.place.sheetId, blockId }))),
-				excludedPins: body.excludedPins ?? [],
 				attachments: body.attachments ?? [],
 				monitorIds,
 				...(body.contextDocs?.length ? { contextDocs: body.contextDocs } : {}),

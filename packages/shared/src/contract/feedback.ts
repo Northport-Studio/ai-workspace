@@ -86,7 +86,14 @@ export const BulkFeedbackEntriesBody = z
 	.refine((body) => body.status !== undefined || body.archived !== undefined, { message: "Give a status, archived, or both." })
 	.meta({ id: "BulkFeedbackEntriesBody" });
 export type BulkFeedbackEntriesBody = z.infer<typeof BulkFeedbackEntriesBody>;
-export const BulkFeedbackEntriesResult = z.object({ entries: z.array(FeedbackEntry) }).meta({ id: "BulkFeedbackEntriesResult" });
+/**
+ * What it answers: the entries as they are now and, when anything changed, `takeBack`: a token that takes exactly this
+ * change back (`POST /v1/workspaces/{ws}/feedback/take-back`), for the same person, for ten minutes.
+ */
+export const BulkFeedbackEntriesResult = z.object({ entries: z.array(FeedbackEntry), takeBack: z.string().nullable().optional() }).meta({ id: "BulkFeedbackEntriesResult" });
+
+/** What `POST /v1/workspaces/{ws}/feedback/take-back` takes: the token a bulk change answered. */
+export const TakeBackFeedbackBody = z.object({ token: z.string().min(1).max(200_000) }).meta({ id: "TakeBackFeedbackBody" });
 
 /**
  * What `POST /v1/feedback-entries/{id}/links` takes, after something was made from the entry: a project of the

@@ -3,7 +3,8 @@
 	 * Comments in order, each with its author, when, words, attachments and answers. One list for every thread:
 	 *
 	 * - `thread`: a canvas block's or the spec's thread: avatar, name, when ("edited"), Delete for the reader's own.
-	 * - `pins`: a prototype screen's comments, numbered as their pins, in cards with the answers under each, and Reply.
+	 * - `pins`: a prototype screen's comments, numbered as their pins, in cards with the answers under each, Reply, and
+ *   Edit and Delete for the reader's own open comments and answers.
 	 * - `review`: a round's comments in rows: "sent with the refine" or used (a round was made from it), Edit and Delete
 	 *   for the reader's own open ones. `editor` takes the words' place while one is edited (`editing`).
 	 */
@@ -30,6 +31,7 @@
 	let { comments, variant = "thread", onreply, ondelete, onedit, editing = null, editor, class: klass = "" }: Props = $props();
 
 	const who = (c: CommentItem) => (c.agent ? "Agent" : c.author || "Someone");
+	const link = "self-start border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg hover:underline";
 	const icon = "grid size-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg";
 </script>
 
@@ -61,16 +63,25 @@
 					<span class="flex-none text-fg-muted">{comment.when}</span>
 					{#if comment.state === "sent"}<span class="ml-auto flex-none text-fg-muted" title="Sent with the last refine">sent</span>{/if}
 				</span>
-				{#if comment.text}<span class="whitespace-pre-wrap break-words text-small text-fg">{comment.text}</span>{/if}
+				{#if editing === comment.id && editor}
+					{@render editor(comment)}
+				{:else if comment.text}<span class="whitespace-pre-wrap break-words text-small text-fg" data-screen-comment-text>{comment.text}</span>{/if}
 				{#if comment.attachments.length}<AttachmentChips items={comment.attachments} />{/if}
 				{#each comment.replies as reply (reply.id)}
 					<span class="flex items-start gap-1.5 pl-7 text-small text-fg-muted" data-comment-reply={reply.id}>
 						<Icon name="chat" size={12} class="mt-1 flex-none" />
-						<span class="flex min-w-0 flex-col gap-1"><span class="min-w-0 break-words">{who(reply)}: {reply.text}</span>{#if reply.attachments.length}<AttachmentChips items={reply.attachments} />{/if}</span>
+						<span class="flex min-w-0 flex-1 flex-col gap-1">
+							{#if editing === reply.id && editor}{@render editor(reply)}{:else}<span class="min-w-0 break-words">{who(reply)}: {reply.text}</span>{/if}
+							{#if reply.attachments.length}<AttachmentChips items={reply.attachments} />{/if}
+							{#if editing !== reply.id && (reply.editable || reply.removable)}<span class="flex items-center gap-3">{@render own(reply, "reply")}</span>{/if}
+						</span>
 					</span>
 				{/each}
-				{#if onreply}
-					<button type="button" class="self-start border-none bg-transparent p-0 pl-7 text-small text-fg-muted hover:text-fg hover:underline" data-comment-reply-to={comment.id} onclick={() => onreply(comment.id)}>Reply</button>
+				{#if onreply || (editing !== comment.id && (comment.editable || comment.removable))}
+					<span class="flex items-center gap-3 pl-7">
+						{#if onreply}<button type="button" class={link} data-comment-reply-to={comment.id} onclick={() => onreply(comment.id)}>Reply</button>{/if}
+						{#if editing !== comment.id}{@render own(comment, "comment")}{/if}
+					</span>
 				{/if}
 			</li>
 		{/each}
@@ -99,3 +110,8 @@
 		{/each}
 	</ul>
 {/if}
+
+{#snippet own(c: CommentItem, what: string)}
+	{#if c.editable && onedit}<button type="button" class={link} aria-label="Edit this {what}" data-comment-edit={c.id} onclick={() => onedit(c.id)}>Edit</button>{/if}
+	{#if c.removable && ondelete}<button type="button" class={cx(link, "hover:text-danger-text")} aria-label="Delete this {what}" data-comment-delete={c.id} onclick={() => ondelete(c.id)}>Delete</button>{/if}
+{/snippet}

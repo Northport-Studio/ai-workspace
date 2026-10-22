@@ -93,7 +93,7 @@ export interface PromptInput {
 	/** The message came from the "Draft monitors" dialog: the turn carries its fixed instructions; the message is one sentence. */
 	draftMonitors?: DraftMonitorsInput;
 	context: BuiltContext;
-	/** What the sender's account says a request with nothing selected reads, when this turn follows it (`defaultContext`). Left out: everything linked in a project, the pinned blocks on a canvas. */
+	/** What the sender's account says a request with nothing selected reads, when this turn follows it (`defaultContext`). Left out: everything linked in a project, nothing on a canvas. */
 	unselected?: DefaultContext;
 	attachments: string[];
 	/** Earlier messages of this chat, oldest first. */
@@ -819,7 +819,7 @@ const quote = (text: string) =>
 		.map((l) => `> ${l}`)
 		.join("\n");
 
-const NO_CONTEXT = "Nothing was selected and nothing is pinned, so no block of the canvas is given as context. Open canvas/ or run `yard-canvas list` when the message is about something on it.";
+const NO_CONTEXT = "Nothing was selected, so no block of the canvas is given as context. Open canvas/ or run `yard-canvas list` when the message is about something on it.";
 
 /** How the manifest reads: what each line is, and that the files are the context. */
 const MANIFEST = "The context is files. Each thing is listed with its files (paths from your working directory) and, indented under it, what it depends on; nothing is copied into this message, so read the files the message is about.";
@@ -828,7 +828,7 @@ function contextSection(context: BuiltContext, attachments: string[], whole: str
 	const parts: string[] = [];
 	// Titles, notes and lines come from the canvas, which people and pages fill: no section tag in them may close theirs.
 	if (context.lines.length) parts.push(`<context>\n${context.refs.length ? "" : `${whole}\n`}${MANIFEST}\n${escapeSections(context.lines.join("\n"))}\n</context>`);
-	// Nothing selected and nothing pinned on a canvas that has blocks: said, so the agent does not take the canvas for empty.
+	// Nothing selected on a canvas that has blocks: said, so the agent does not take the canvas for empty.
 	else if (!context.empty) parts.push(`<context>\n${noContext}\n</context>`);
 	if (attachments.length) parts.push(`<attachments>\n${attachments.map((a) => `- ${a}`).join("\n")}\n</attachments>`);
 	return parts.join("\n\n");
@@ -1359,20 +1359,16 @@ export function buildPrompt(input: PromptInput): string {
 	const head = `<!-- yard:mode=${input.mode} -->`;
 	const layout = input.container ? containerLayout(input) : workspaceLayout(input);
 	// The sender chose the other of the two for their account: said, so the list is not taken for all there is (or for a selection).
-	const pinnedProject = !!input.container && input.unselected === "pinned";
+	const selectedProject = !!input.container && input.unselected === "selected";
 	const wholeWorkspace = !input.container && input.unselected === "all";
-	const whole = pinnedProject
-		? `Nothing was selected, so only the pinned blocks linked to this project are listed: ${input.sender}'s account is set to read those and the spec. More is linked to the project: open canvas/ or run \`yard-canvas list\` when the message is about something else.`
-		: wholeWorkspace
-			? `Nothing was selected, so every block of the workspace's canvases is listed: ${input.sender}'s account is set to read the whole workspace. Read the files of the blocks the message is about.`
-			: input.container
-		? "Nothing was selected, so everything linked to this project is listed."
-		: input.sheet
-			? `Nothing was selected, so only the pinned blocks of sheet “${input.sheet.name}” are listed. The sheet has more: open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something else on it.`
-			: "Nothing was selected, so only the pinned blocks are listed. The canvas has more: open canvas/ or run `yard-canvas list` when the message is about something else on it.";
-	const noContext = pinnedProject
-		? "Nothing was selected and no pinned block is linked to this project, so only the spec is given as context. Open canvas/ or run `yard-canvas list` when the message is about something linked to it."
-		: !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
+	const whole = wholeWorkspace
+		? `Nothing was selected, so every block of the workspace's canvases is listed: ${input.sender}'s account is set to read the whole workspace. Read the file of any block the message is about.`
+		: input.container
+			? "Nothing was selected, so everything linked to this project is listed."
+			: "Nothing was selected, so only what this chat is about is listed.";
+	const noContext = selectedProject
+		? `Nothing was selected, so only the spec is given as context: ${input.sender}'s account is set to read only what is selected. More is linked to the project: open canvas/ or run \`yard-canvas list\` when the message is about something linked to it.`
+		: !input.container && input.sheet ? `Nothing was selected, so no block of sheet “${input.sheet.name}” is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = [contextSection(input.context, input.attachments, whole, noContext), input.container ? addedSection(input.added) : "", linksSection(input.links)].filter(Boolean).join("\n\n");
 	const history = [madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);

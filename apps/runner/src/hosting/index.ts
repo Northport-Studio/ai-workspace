@@ -67,6 +67,7 @@ import { BEHIND_PROXY_PORT, bindHostBehind, firstFreePort, readChosenListen, sug
 import { preflight } from "./preflight.ts";
 import { readRunnerId } from "./identity.ts";
 import { domainOf, type HostingProxy, ownDomains, Proxy, type ProxySettings } from "./proxy.ts";
+import { type BoxPorts, PublishedPorts } from "./published.ts";
 import { TunnelClient } from "./tunnel.ts";
 
 export const DEFAULT_MAX_APPS = 20;
@@ -133,6 +134,10 @@ export interface HostingOptions {
 	persistListen?: (listen: string) => void;
 	/** Tests: the doctor's route probe and firewall read, and which directories the runner can write. */
 	doctor?: Partial<Pick<DoctorEnv, "probe" | "firewall" | "canWrite">>;
+	/** How published ports reach the runner's boxes (docs/previews.md, Publishing a port); left out: none can be published. */
+	boxes?: BoxPorts;
+	/** Tests: how often published ports are checked for a process that ended. */
+	publishedSweepMs?: number;
 	/** Tests: a stand-in Docker, proxy, health probe and source fetcher, and ports. */
 	docker?: Docker;
 	proxy?: (dir: string, docker: Docker) => HostingProxy;
@@ -164,6 +169,8 @@ export class Hosting {
 	private edge: EdgeServer | null = null;
 	private tunnel: TunnelClient | null = null;
 	private readonly logs: AppLogs;
+	/** Ports of this runner's boxes published at hosts of their own. */
+	readonly published: PublishedPorts;
 	private chain: Promise<unknown> = Promise.resolve();
 	/** Configures (and retries) queued or running on `chain`. */
 	private pending = 0;
@@ -186,6 +193,7 @@ export class Hosting {
 		this.docker = o.docker ?? dockerCli();
 		this.logs = new AppLogs(join(o.dataDir, "logs"), (instanceId, lines) => this.emit("app.log", { instanceId, lines }));
 		this.retryDelay = o.retryMs ?? RETRY_MIN_MS;
+		this.published = new PublishedPorts({ dataDir: o.dataDir, proxy: () => this.proxy, boxes: o.boxes ?? null, emit: (id, reason) => this.emit("preview.unpublished", { id, reason }), sweepMs: o.publishedSweepMs });
 		const chosen = hostingListen(o.local, null);
 		this.listen = chosen.listen;
 		this.current = { enabled: false, docker: false, dockerReason: null, proxy: "off", ports: [], certificate: "none", originCertificate: null, fingerprint: null, tunnel: "off", tunnels: null, maxApps: 0, lastError: null, listen: chosen.listen, listenFrom: chosen.from };
@@ -226,7 +234,7 @@ export class Hosting {
 		return this.tunnel?.lastError ?? null;
 	}
 
-	private emit(name: "app.log" | "app.status" | "hosting.state", payload: unknown): void {
+	private emit(name: "app.log" | "app.status" | "hosting.state" | "preview.unpublished", payload: unknown): void {
 		try {
 			this.o.api().emit(name as never, payload as never);
 		} catch {
@@ -496,6 +504,8 @@ export class Hosting {
 			});
 			await this.checkPorts(s);
 			await proxy.start(settings);
+			// Published ports point at the runner's server, which may have moved with this configure.
+			this.published.attach(isEdge ? null : { daemonUrl: settings.daemonUrl });
 			if (!isEdge) {
 				// Also after a retry: the first configure may have failed before there were apps to reconcile.
 				const first = !this.apps;
@@ -653,7 +663,7 @@ export class Hosting {
 		if (this.server && this.serverHost === hostname) return;
 		this.server?.stop(true);
 		this.serverHost = hostname;
-		this.server = Bun.serve({ hostname, port: this.o.internalPort ?? DEFAULT_INTERNAL_PORT, fetch: (req) => this.serve(req) });
+		this.server = Bun.serve({ hostname, port: this.o.internalPort ?? DEFAULT_INTERNAL_PORT, fetch: (req, server) => this.serve(req, server as never), websocket: this.published.websocket as never });
 	}
 
 	private startEdge(s: HostingSettings, hostname: string, port: number, behindProxy: boolean): void {
@@ -701,6 +711,7 @@ export class Hosting {
 		this.stopHealth();
 		this.stopTunnel();
 		this.stopEdge();
+		this.published.clear("hosting_off");
 		if (this.apps) {
 			for (const id of this.apps.known()) await this.apps.stop(id).catch((err) => log.warn("hosting_stop_failed", { instanceId: id, error: String(err) }));
 		}
@@ -715,6 +726,7 @@ export class Hosting {
 		this.stopTunnel();
 		this.stopEdge();
 		this.apps?.close();
+		this.published.stop();
 		this.logs.stop();
 		this.server?.stop(true);
 		this.server = null;
@@ -736,7 +748,7 @@ export class Hosting {
 		return expected.length === got.length && timingSafeEqual(expected, got);
 	}
 
-	private async serve(req: Request): Promise<Response> {
+	private async serve(req: Request, server: Parameters<PublishedPorts["relay"]>[2]): Promise<Response | undefined> {
 		const url = new URL(req.url);
 		if (url.pathname === this.authPath) return this.auth ? this.auth.handle(req) : new Response(null, { status: 503 });
 		if (url.pathname === this.edgeAuthPath) return (await this.edgeSigned(req)) ? new Response(null, { status: 200 }) : new Response("not from the edge", { status: 403 });
@@ -749,6 +761,9 @@ export class Hosting {
 			return Response.json({ runnerId: this.o.runnerId(), signature: await device.signMessage(directProofMessage(nonce)) });
 		}
 		const name = (req.headers.get("host") ?? "").split(":")[0]!.toLowerCase();
+		// A port of a box published at this host: the proxy checked the sign-in (team) or the edge's signature already.
+		const published = this.settings?.enabled ? this.published.byHost(name) : null;
+		if (published) return this.published.relay(published, req, server);
 		// The runner's own pages answer under each of its verified domains.
 		const domain = this.settings ? (ownDomains({ domain: this.settings.domain, domains: this.settings.domains ?? [] }).find((d) => name === d || name.endsWith(`.${d}`)) ?? this.settings.domain?.toLowerCase() ?? null) : null;
 		const headers = { "content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
@@ -863,8 +878,33 @@ export class Hosting {
 		}
 	}
 
-	/** Registers `hosting.configure`, `edge.labels` and the app methods on the runner's registry. */
+	/** A box of this runner stopped: ports published until it (or their process) stops go. */
+	boxStopped(workspaceId: string, container: string | null): void {
+		this.published.boxStopped(workspaceId, container);
+	}
+
+	/** Published ports need hosting on (not the edge) and a way into the boxes. */
+	private needPublishing(): PublishedPorts {
+		if (this.settings?.edge) throw new RpcError("edge_runs_no_apps", "this runner is the public edge: it serves no ports");
+		if (!this.settings?.enabled) throw new RpcError("hosting_off", "hosting is off on this runner: turn it on in the runner's settings");
+		if (!this.o.boxes) throw new RpcError("no_boxes", "this runner cannot reach its boxes' ports");
+		return this.published;
+	}
+
+	/** Registers `hosting.configure`, `edge.labels`, the app methods and the published ports' on the runner's registry. */
 	register(r: RpcRegistry): void {
+		r.method("preview.publish", (p) => {
+			this.needPublishing().publish(p);
+			return { ok: true as const };
+		});
+		r.method("preview.unpublish", (p) => {
+			this.published.unpublish(p.id);
+			return { ok: true as const };
+		});
+		r.method("preview.published", (p) => {
+			this.needPublishing().replace(p.routes);
+			return { ok: true as const };
+		});
 		r.method("hosting.configure", (p) => this.configure(p));
 		r.method("hosting.doctor", () => this.doctor());
 		r.method("hosting.doctor.apply", (p) => this.doctorApply(p.proposalId));

@@ -21,7 +21,7 @@ export interface RefinePlace {
 }
 
 /** Asks in the library's chat column: the chat shown when it is on the open doc, else a new one; with `fresh`, a chat with nothing in it yet. */
-export async function askInLibrary(session: WorkspaceSession, library: LibraryState, chats: DocChatsState, send: Pick<WorkSend, "text" | "given" | "attachments" | "excludedPins" | "choice" | "steer">, fresh = false): Promise<boolean> {
+export async function askInLibrary(session: WorkspaceSession, library: LibraryState, chats: DocChatsState, send: Pick<WorkSend, "text" | "given" | "attachments" | "choice" | "steer">, fresh = false): Promise<boolean> {
 	const chatId = await chats.chatForAsk(fresh && !send.steer);
 	if (!chatId) return false;
 	const chat = session.chats.controller(chatId, null);
@@ -33,7 +33,6 @@ export async function askInLibrary(session: WorkspaceSession, library: LibrarySt
 		...contextFields(send.given),
 		...(library.docId ? { docId: library.docId, ...(library.host.homeId() ? { sheetId: library.host.homeId()! } : {}) } : {}),
 		attachments: send.attachments,
-		...(send.excludedPins?.length ? { excludedPins: send.excludedPins } : {}),
 	};
 	const ok = send.steer ? await chat.sendAndSteer(body, options) : await chat.send(body, options);
 	if (!ok) {
@@ -125,7 +124,6 @@ export function libraryPlace(session: WorkspaceSession, library: LibraryState, c
 					choice: send.choice,
 					context: send.given.context.filter((ref) => ref.kind === "doc"),
 					attachments: send.attachments,
-					...(send.excludedPins?.length ? { excludedPins: send.excludedPins } : {}),
 					...(library.docId ? { docId: library.docId } : {}),
 					onchat: (chatId, blockId) => chats.show({ kind: "block", id: blockId, chatId }),
 				},

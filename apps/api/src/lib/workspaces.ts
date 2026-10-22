@@ -125,6 +125,7 @@ export class Workspaces {
 			useGpu: row.useGpu,
 			useDocker: row.useDocker,
 			deleteWorktreesWhenDone: row.deleteWorktreesWhenDone,
+			closedProjectRetentionDays: row.closedProjectRetentionDays,
 			autoApproveSpec: row.autoApproveSpec,
 			autoPush: row.autoPush,
 			autoOpenPr: row.autoOpenPr,

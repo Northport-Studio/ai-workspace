@@ -2,8 +2,8 @@ import type { ContextEntity } from "@yard/shared/contract";
 import { compareVersions, containerBranch, criterionKey, isValidContainerSlug, progressFinished, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import type { ProjectPlan } from "@yard/shared/protocol";
 import { listAttachments } from "./container-attachments.ts";
-import { docHome, docsPlace, pinnedElsewhere, sheetPlace } from "./sheets.ts";
-import { addBlock, Block, keepsDocs, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief, titleOfBlock } from "@yard/shared/canvas";
+import { docHome, docsPlace, sheetPlace } from "./sheets.ts";
+import { addBlock, Block, keepsDocs, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief, titleOfBlock } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import { type AgentChoice, type AgentTodo, type ChatActivity, type ChatBackgroundProcess, type ChatGitEvent, type Container, type ContainerArchive, type ContainerOutputs, type ContainerReport, type ContainerStatus, type ContainerStatusEvent, type FileConflict, type MergeOutputsResult, type OpenCriterion, type ProjectProgress, waitsOn } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, sameMarkdown, titleFromMarkdown } from "@yard/shared/doc";
@@ -23,7 +23,7 @@ import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
 import { containerStatusInfo, criteriaLeft, criteriaSentence } from "@yard/shared/ui/app/container-status.ts";
-import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
+import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withBaseResults, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "./naming.ts";
 import { followUpEntries, markMergedFrom, markStartedFrom } from "./feedback-inbox.ts";
 import { notify, settle, subjects } from "./notify.ts";
@@ -179,6 +179,7 @@ export class Containers {
 	/** `<runnerId>:<workspaceId>` pairs already reported as missing on their runner. */
 	private readonly missingOnRunner = new Set<string>();
 	private prSweep: ReturnType<typeof setInterval> | null = null;
+	private retentionSweep: ReturnType<typeof setInterval> | null = null;
 	/** A pull request of a project changed state (opened, merged, closed): the goal driver checkpoints a stage on it. */
 	readonly prChanged: ((row: ContainerRow) => void)[] = [];
 	/** Container documents edited a moment ago, waiting for the edits to pause (`startOnSpecEdit`). */
@@ -197,7 +198,7 @@ export class Containers {
 	private readonly measures = new Map<string, Promise<unknown>>();
 	/** Each project's spec criteria are read by one refresh at a time (`readCriteria`). */
 	private readonly criteriaReads = new Map<string, Promise<unknown>>();
-	/** Each project's pull requests are brought in step with its criteria one run at a time (`syncCriteriaPulls`). */
+	/** Each project's pull request descriptions are rewritten one run at a time (`syncCriteriaPulls`, `syncTestPulls`). */
 	private readonly criteriaPulls = new Map<string, Promise<void>>();
 
 	constructor(private readonly deps: AppDeps) {}
@@ -418,11 +419,10 @@ export class Containers {
 			chosen.push({ repoId: r.repoId, mode, row: found.repo, from: pull?.base ?? r.base ?? found.branch ?? found.repo.defaultBranch, ...(pull ? { pull } : {}), ...(branch ? { branch } : {}) });
 		}
 
-		// What the project is made from, resolved like any context (`resolveContext`): the selected blocks and the pins of
-		// the sheet it was made on, the pins of the other tabs, blocks picked on other tabs, and what the request gives
-		// as things and files. The project itself is not a block on the canvas: it is listed in the sidebar, and what it
-		// links is kept on its row. The repositories its context reads are checked out in it, or the agent is told
-		// about a directory that is not there.
+		// What the project is made from, resolved like any context (`resolveContext`): the selected blocks of the sheet it
+		// was made on, blocks picked on other tabs, and what the request gives as things and files. The project itself is
+		// not a block on the canvas: it is listed in the sidebar, and what it links is kept on its row. The repositories
+		// its context reads are checked out in it, or the agent is told about a directory that is not there.
 		const place = await sheetPlace(db, creator.id, ws.id, body.sheetId ?? null);
 		if (!place) throw new RequestError(404, "sheet_not_found");
 		// Blocks named with their tab (`blocks`, or given as things): those of this tab are given like `blockIds`, the others from their own tab.
@@ -446,10 +446,8 @@ export class Containers {
 			const home = await docHome(db, rooms, runnerId, ws.id, body.docId);
 			if (!home || !(await sheetPlace(db, creator.id, ws.id, home.sheetId))) throw new RequestError(404, "doc_not_found", "That doc is not in this workspace.");
 		}
-		// Pinned blocks go into every new project, whatever was selected; a spec block is never linked as context.
-		const given = givenOfSheet(blocks, place.sheetId, [...picked.own, ...about], { everything: false }).given.filter((g) => g.ref.id !== body.specBlockId);
-		for (const tab of await pinnedElsewhere(db, rooms, runnerId, creator.id, ws.id, place.docId))
-			for (const pin of tab.pins) if (pin.block.type !== "spec") given.push({ ref: { kind: "block", id: pin.block.id, blockType: pin.block.type, scope: { sheetId: tab.sheetId } }, implicit: "pin" });
+		// A spec block is never linked as context.
+		const given = givenOfSheet(blocks, place.sheetId, [...picked.own, ...about], { everything: false }).filter((g) => g.ref.id !== body.specBlockId);
 		const lookup = await host.lookup();
 		for (const ref of entitiesOfBody({ others: picked.others, contextDocs: asked.contextDocs, contextCanvases: asked.contextCanvases, monitorIds: asked.monitorIds, context: asked.context, contextPaths: body.contextPaths }, { lookup })) given.push({ ref });
 		const resolved = await projectContextOf(await resolveContext(given, host), host, { leaveOut: new Set(body.specBlockId ? [body.specBlockId] : []) });
@@ -502,7 +500,7 @@ export class Containers {
 		if (body.fromChat) await chats.specCreated(ws.id, body.fromChat, row!.id).catch((err) => console.error(JSON.stringify({ tag: "spec_created_mark_failed", error: String(err) })));
 		// Messages sent while it is set up wait for its worktrees: the first turn always has them.
 		chats.holdForSetup(saved.id);
-		void this.provision(saved, ws, creator, { plan: resolved.plan, attachments: body.attachments, choice: body, sheet: place.sheetId, excludedPins: body.excludedPins, start, spec: spec?.markdown ?? (opts.instructionsAsSpec ? instructions : undefined), naming: { context: named, keepTitle: !!body.title || !!spec?.title } });
+		void this.provision(saved, ws, creator, { plan: resolved.plan, attachments: body.attachments, choice: body, sheet: place.sheetId, start, spec: spec?.markdown ?? (opts.instructionsAsSpec ? instructions : undefined), naming: { context: named, keepTitle: !!body.title || !!spec?.title } });
 		return saved;
 	}
 
@@ -569,7 +567,7 @@ export class Containers {
 	}
 
 	/** Builds the container on the runner, names it, then asks the agent for the spec (unless it is not to start). Runs in the background. */
-	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { /** What it is made from (`projectContextOf`): its blocks, files and manifest. */ plan: ProjectPlan; attachments: string[]; choice: AgentChoice; sheet?: string | null; /** Pinned blocks the request left out: the project's excluded pins from its first turn. */ excludedPins?: string[]; start?: boolean; /** The Markdown `spec.md` starts with (a project made from a spec block). */ spec?: string; naming?: { context: NameInput["context"]; keepTitle: boolean } }): Promise<void> {
+	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { /** What it is made from (`projectContextOf`): its blocks, files and manifest. */ plan: ProjectPlan; attachments: string[]; choice: AgentChoice; sheet?: string | null; start?: boolean; /** The Markdown `spec.md` starts with (a project made from a spec block). */ spec?: string; naming?: { context: NameInput["context"]; keepTitle: boolean } }): Promise<void> {
 		const { links, repos, chats } = this.deps;
 		try {
 			const runnerId = this.runnerOf(ws);
@@ -586,20 +584,14 @@ export class Containers {
 				{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })), blockIds: own, attachments: input.attachments, ...(input.sheet ? { sheet: input.sheet } : {}), ...(input.spec?.trim() ? { spec: input.spec } : {}), plan: input.plan },
 				{ timeoutMs: 15 * 60_000 },
 			);
+			// An older runner: what was picked on other tabs comes along, each from its own tab. One that cannot be copied is left out.
 			if (!planned)
 				for (const group of input.plan.blocks) {
 					if (group.sheet === (input.sheet ?? null)) continue;
 					await links
 						.call(runnerId, "container.copyBlocks", { workspaceId: ws.id, slug: row.slug, direction: "link", blockIds: group.ids, ...(group.sheet ? { sheet: group.sheet } : {}) })
-						.catch((err) => console.error(JSON.stringify({ tag: "pinned_link_failed", container: row.id, sheet: group.sheet, error: String(err) })));
+						.catch((err) => console.error(JSON.stringify({ tag: "elsewhere_link_failed", container: row.id, sheet: group.sheet, error: String(err) })));
 				}
-			// Pinned blocks taken out of the request stay linked and are left out of the context, as on the project's page
-			// ("Leave out"): set before the agent's first turn reads the document.
-			if (input.excludedPins?.length) {
-				await this.deps.rooms
-					.edit(docIds.container(ws.id, row.slug), runnerId, (doc) => setExcludedPins(doc, [...readSettings(doc).excludedPins, ...input.excludedPins!]))
-					.catch((err) => console.error(JSON.stringify({ tag: "excluded_pins_failed", container: row.id, error: String(err) })));
-			}
 			await this.set(row.id, { error: null });
 			// Named before the agent's first turn, so its first commit is on the branch's final name already.
 			if (input.naming) await this.autoName(row, ws, creator, { ...input.naming, choice: input.choice });
@@ -913,14 +905,19 @@ export class Containers {
 
 	/** `syncCriteriaPulls`, after any run still going for the project; never fails what called it. */
 	private syncCriteriaPullsSoon(row: ContainerRow, actorId?: string): void {
-		const before = this.criteriaPulls.get(row.id) ?? Promise.resolve();
+		this.pullsSoon(row.id, "criteria_pulls_failed", () => this.syncCriteriaPulls(row, actorId));
+	}
+
+	/** `sync`, after any other rewrite of the project's pull request descriptions still going: they read and write the same text. */
+	private pullsSoon(containerId: string, tag: string, sync: () => Promise<void>): void {
+		const before = this.criteriaPulls.get(containerId) ?? Promise.resolve();
 		const run = before
-			.then(() => this.syncCriteriaPulls(row, actorId))
-			.catch((err) => console.error(JSON.stringify({ tag: "criteria_pulls_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })))
+			.then(sync)
+			.catch((err) => console.error(JSON.stringify({ tag, containerId, error: String(err instanceof Error ? err.message : err) })))
 			.finally(() => {
-				if (this.criteriaPulls.get(row.id) === run) this.criteriaPulls.delete(row.id);
+				if (this.criteriaPulls.get(containerId) === run) this.criteriaPulls.delete(containerId);
 			});
-		this.criteriaPulls.set(row.id, run);
+		this.criteriaPulls.set(containerId, run);
 	}
 
 	/**
@@ -930,19 +927,14 @@ export class Containers {
 	 * chat; nothing waits for it.
 	 */
 	async syncCriteriaPulls(row: ContainerRow, actorId?: string): Promise<void> {
-		const { env, githubUsers } = this.deps;
+		const { env } = this.deps;
 		const pulls = (await this.repoRows(row.id)).filter(({ link }) => link.mode === "worktree" && link.prState === "open" && link.prNumber);
 		if (!pulls.length) return;
 		const fresh = (await this.byId(row.id)) ?? row;
 		const accepted = !!fresh.criteriaAcceptedAt;
 		const open = accepted ? [] : fresh.criteriaOpen;
 		const count = accepted ? 0 : criteriaLeft({ done: fresh.criteriaDone, total: fresh.criteriaTotal, skipped: fresh.criteriaSkipped.length });
-		const who = [fresh.startedBy, actorId].filter((id): id is string => !!id);
-		let token: string | null = null;
-		for (const id of who) {
-			token = await githubUsers.token(id).catch(() => null);
-			if (token) break;
-		}
+		const token = await this.pullToken(fresh, actorId);
 		if (!token) {
 			if (count === 0 && pulls.some(({ link }) => link.prDraft)) await this.sayInChats(fresh, "The draft pull requests could not be marked ready for review: nobody who worked on this project has GitHub connected. Mark them ready on GitHub.");
 			return;
@@ -967,6 +959,34 @@ export class Containers {
 		if (readied.length) await this.sayInChats(fresh, `Pull requests marked ready for review: ${accepted ? "the open criteria were accepted as is" : fresh.criteriaSkipped.length ? "every criterion is ticked or skipped" : "all criteria ticked"} (${readied.join(", ")}).`);
 		if (failed.length) await this.sayInChats(fresh, `The pull requests could not be brought in step with the criteria: ${failed.join("; ")}`);
 		if (readied.length) this.announce(fresh);
+	}
+
+	/** The GitHub token Yard edits a project's pull requests with: that of whoever started the work, else `actorId`'s. */
+	private async pullToken(row: ContainerRow, actorId?: string): Promise<string | null> {
+		for (const id of [row.startedBy, actorId]) {
+			const token = id ? await this.deps.githubUsers.token(id).catch(() => null) : null;
+			if (token) return token;
+		}
+		return null;
+	}
+
+	/**
+	 * Keeps the "Failing test runs" section of the project's open pull request in `repo` in step with its test runs
+	 * there (`TestRuns.forPull`): a run that failed, its check on the base branch, a later run that passed. Only
+	 * logged when it fails: the chat already shows the runs.
+	 */
+	async syncTestPulls(row: ContainerRow, repo: string): Promise<void> {
+		const { env } = this.deps;
+		const pulls = (await this.repoRows(row.id)).filter(({ link, repo: r }) => r.slug === repo && link.mode === "worktree" && link.prState === "open" && link.prNumber);
+		if (!pulls.length) return;
+		const token = await this.pullToken(row);
+		if (!token) return;
+		const runs = await this.deps.testRuns.forPull(row.id, repo);
+		for (const { link, repo: r } of pulls) {
+			const body = await pullBody(env, token, r.fullName, link.prNumber!);
+			const next = withBaseResults(body, runs);
+			if (next !== body) await setPullBody(env, token, r.fullName, link.prNumber!, next);
+		}
 	}
 
 	/** The spec's criteria as they are now, read from the live document; the stored counts when it cannot be read. */
@@ -1702,6 +1722,8 @@ export class Containers {
 		this.specEdits.clear();
 		if (this.prSweep) clearInterval(this.prSweep);
 		this.prSweep = null;
+		if (this.retentionSweep) clearInterval(this.retentionSweep);
+		this.retentionSweep = null;
 	}
 
 	// ---- linked blocks -----------------------------------------------------------------
@@ -1874,7 +1896,8 @@ export class Containers {
 					.filter(Boolean)
 					.join("\n\n");
 			}
-			const text = referencesToGithub(body, linked);
+			// The agent's failed test runs here, and what they did on the base branch: from Yard, not from what the agent copied.
+			const text = withBaseResults(referencesToGithub(body, linked), await this.deps.testRuns.forPull(row.id, r.slug));
 			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base, title: input.title ?? row.title, body: draft || row.criteriaSkipped.length ? withOpenCriteria(text, draft ? criteria.open : [], row.criteriaSkipped) : text, draft });
 			await this.setPr(row, r, link, pr, { name: actor.name, onGitHub: false });
 			opened.push({ fullName: r.fullName, number: pr.number, url: pr.url, draft: pr.draft });
@@ -2233,7 +2256,6 @@ export class Containers {
 			return { spec, blocks: [], savedAt: null };
 		}
 		const notes = snapshot.notes && typeof snapshot.notes === "object" ? (snapshot.notes as Record<string, unknown>) : {};
-		const left = new Set(CanvasSettings.safeParse(json(await read(".yard/canvas/settings.json"))).data?.excludedPins ?? []);
 		const blocks = snapshot.blocks.flatMap((value) => {
 			const parsed = Block.safeParse(value);
 			if (!parsed.success) return [];
@@ -2242,7 +2264,7 @@ export class Containers {
 			const text = notes[block.id];
 			const title = titleOfBlock(block, typeof text === "string" ? text : null);
 			const detail = block.type === "link" ? block.url : block.type === "file" || block.type === "image" ? block.file : block.type === "code" ? (block.repo ?? null) : null;
-			return [{ id: block.id, type: block.type, title, detail, pinned: !!block.pinned, excluded: !!block.pinned && left.has(block.id) }];
+			return [{ id: block.id, type: block.type, title, detail }];
 		});
 		return { spec: typeof snapshot.spec === "string" ? snapshot.spec : await read("spec.md"), blocks, savedAt: typeof snapshot.updatedAt === "string" ? snapshot.updatedAt : null };
 	}
@@ -2252,6 +2274,39 @@ export class Containers {
 		const closed = await this.listClosed(workspaceId);
 		for (const row of closed) await this.remove(row, { force: true, outputs: "delete" });
 		return closed.length;
+	}
+
+	/**
+	 * Deletes for good the closed projects whose workspace keeps them for fewer days than they have been closed
+	 * (`closedProjectRetentionDays`; null keeps them). Only where the runner is online, so their files go with them;
+	 * a workspace whose runner is away is caught up on a later sweep. Returns how many were deleted.
+	 */
+	async sweepRetention(now = new Date()): Promise<number> {
+		const { db, links } = this.deps;
+		const due = await db
+			.select({ c: container, days: workspace.closedProjectRetentionDays, runnerId: workspace.runnerId })
+			.from(container)
+			.innerJoin(workspace, eq(workspace.id, container.workspaceId))
+			.where(
+				and(
+					isNotNull(workspace.closedProjectRetentionDays),
+					eq(workspace.status, "ready"),
+					isNull(container.deletedAt),
+					isNotNull(container.closedAt),
+					sql`${container.closedAt} <= ${now.toISOString()}::timestamptz - make_interval(days => ${workspace.closedProjectRetentionDays})`,
+				),
+			);
+		let deleted = 0;
+		for (const { c, runnerId } of due) {
+			if (!runnerId || !links.isOnline(runnerId)) continue;
+			try {
+				await this.remove(c, { force: true, outputs: "delete" });
+				deleted++;
+			} catch (err) {
+				console.error(JSON.stringify({ tag: "closed_retention_delete_failed", containerId: c.id, error: String(err) }));
+			}
+		}
+		return deleted;
 	}
 
 	/** Brings a closed container back: its directory and its worktrees (from their branches). */
@@ -2370,6 +2425,15 @@ export class Containers {
 		// A project's test runs moved on: its status line and its chat's list show how far they are.
 		this.deps.testRuns.changed.push((workspaceId, containerId, testRuns) => {
 			if (containerId) this.deps.broker.publish(`ws:${workspaceId}`, "container.tests", { workspaceId, containerId, testRuns });
+		});
+		// A run of the agent's ended, or its check on the base branch came back: the open pull request says so.
+		this.deps.testRuns.changed.push((_workspaceId, containerId, _runs, run) => {
+			const repo = run.repo;
+			if (!containerId || !repo || run.origin !== "agent" || run.state === "running" || run.base?.state === "checking") return;
+			this.pullsSoon(containerId, "test_pulls_failed", async () => {
+				const row = await this.byId(containerId);
+				if (row) await this.syncTestPulls(row, repo);
+			});
 		});
 		this.deps.containerRemoving.push(async (row) => this.deps.testRuns.forget(row.workspaceId, row.id));
 		// A block linked from the workspace and then deleted on the project's canvas is no longer linked: the
@@ -2531,6 +2595,10 @@ export class Containers {
 		if (this.deps.env.NODE_ENV !== "test") {
 			this.prSweep = setInterval(() => void this.sweepPrs().catch(() => {}), 10 * 60_000);
 			this.prSweep.unref?.();
+			// Closed projects past their workspace's retention are deleted by one process at a time.
+			const retention = () => void this.deps.cluster.leader("closed-retention", async () => void (await this.sweepRetention())).catch((err) => console.error(JSON.stringify({ tag: "closed_retention_failed", error: String(err) })));
+			this.retentionSweep = setInterval(retention, 60 * 60_000);
+			this.retentionSweep.unref?.();
 		}
 
 		workspaces.counters.push(async (workspaceId) => {

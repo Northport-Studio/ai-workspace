@@ -52,13 +52,14 @@ projects that come out of it are listed under **Work**. What you ask is
 answered in the **chats** on the right, each kept with the doc it was started
 on. Everyone in the workspace sees the same docs, live.
 
-The sidebar is the same on every page. At the top are **Home** and **Files**,
-then **Monitors**, **Insights**, **Apps** and **Feedback**. Under them come
-the lists of what the workspace holds, each folding on its own, with a **+**
-that starts the composer in its mode and a name that opens a page of its own:
+The sidebar is the same on every page. At the top are **Home**, the chats,
+**Files** and **Work**, a place with the open projects under it ("needs you"
+in the warning colour, the step while its agent works on a plan, a dot while
+one runs), then **Monitors**, **Insights**, **Apps** and **Feedback**. Under
+them come the lists of what the workspace holds, each folding on its own, with
+a **+** that starts the composer in its mode and a name that opens a page of its own:
 **Pinned**, **Docs** (**+** is **New doc**; archived docs wait under
-**Archived**), **Prototypes**, **Work** (the projects: "needs you" in the
-warning colour, a dot while one runs), **Repositories** and **Canvases**.
+**Archived**), **Prototypes**, **Repositories** and **Canvases**.
 These are the workspace's kinds of things, side by side, held by the
 workspace itself: there are no boards. An [investigation](investigations.md) is a doc named
 "Investigate: …", listed under **Docs**. At the foot are **Repositories**, **People**, **Settings** and
@@ -93,9 +94,10 @@ project, for one) is refused, and a note says why.
 **Pinned** lists what you pinned from a row's menu or by dragging it there
 (docs, prototypes, projects, research, repositories, blocks, files), in your
 order. A repository pinned at another branch is a row of its own with the
-branch. Every row can be unpinned from its menu. Pins are yours; they do not
-change what the agent reads. Blocks pinned on a canvas for the agent's context
-are not listed here: they are on the **Pinned** page, where they are unpinned.
+branch. Every row can be unpinned from its menu. Pins are yours; the work
+composer offers them as one **Pinned** chip you can unselect per message.
+Blocks that were pinned on a canvas for the agent's context before canvas
+pins went were moved here, for everyone who may open their tab.
 
 ## Docs {#docs}
 
@@ -335,11 +337,8 @@ see [below](#context-picker)), `@`, **Attach** (**Blocks** opens the same
 picker; **A repository** lists the workspace's repositories), a drag from the
 sidebar, the Files panel, a canvas or a chat tab, or **Add this doc**.
 On a doc, what is ticked (or, on a canvas, selected) shows as chips too,
-and removing such a chip unticks it. "and 2 pinned" after the chips says how
-many pinned blocks go along (those of the docs' library, and of the canvas
-open), as they do with every chat and project. One repository pinned twice at
-the same branch counts once, and removing its chip leaves both blocks out; at
-two branches it counts twice. For **Work**, each repository chip shows where the project
+and removing such a chip unticks it. Your sidebar **Pinned** items go along
+as one **Pinned** chip; open it to leave one out of this message. For **Work**, each repository chip shows where the project
 starts in it (`new from main` by default); see [the branch a project starts
 from](repositories-and-git.md#the-branch-a-project-starts-from).
 
@@ -648,10 +647,8 @@ the block (always there on a touch screen); **Close**,
 chat and the footer stay usable while it is open. On a narrow screen the block takes
 the whole canvas instead.
 
-**Pin**, in the **…** menu, keeps a block in the agent's context for this
-workspace and for new projects. A pinned block has a ring and a
-**Pinned** tag, selected or not; **Unpin** is in the same menu. **Link to
-project**, also there, puts the block into an existing project.
+**Link to project**, in the **…** menu, puts the block into an existing
+project.
 
 ### The work composer on a canvas {#canvas-composer}
 
@@ -662,9 +659,8 @@ canvas, above the chat button. Press `R` to open it with nothing selected;
 then `Esc` in it puts it away again. Viewers do not get it. While it is there,
 `⌘J` goes to it rather than to the floating one, and it holds the same draft.
 
-- Remove a chip with its **×** and that block is deselected. "and 2 pinned"
-  after the chips says how many pinned blocks go along (a repository pinned
-  twice at the same branch counts once).
+- Remove a chip with its **×** and that block is deselected. Nothing but the
+  chips goes along.
 - **+** (or **Blocks** under **Attach**) opens the picker (below) to add
   blocks from the docs' library and other canvases.
 - A prototype asked for here goes on the open tab, joined to the selected
@@ -674,9 +670,8 @@ then `Esc` in it puts it away again. Viewers do not get it. While it is there,
 Over the composer, at the right, a line says how many blocks are selected,
 with **More** for what else the selection can do:
 
-- **Pin** makes the selection part of every chat message and every new
-  project of the workspace. It reads **Unpin** when everything selected is
-  pinned already.
+- **Pin to the sidebar**, with one block selected, adds it to your
+  sidebar's **Pinned** list (**Unpin from the sidebar** when it is there).
 - **Frame** puts two or more blocks into a frame (as `⌘/Ctrl+G` does, see
   [frames](groups-and-contexts.md)).
 - **Show on sheet** shows the selection on another tab.
@@ -694,7 +689,7 @@ with **More** for what else the selection can do:
 - Left, **Docs**: the **Library** of the workspace's docs (and a restricted
   document of docs you may open), with how many of its blocks you have chosen
   ("2 selected"). Then **Canvases**, one row per canvas of the workspace.
-  Under them, **Whole things**: **Pinned blocks**, **Repositories**,
+  Under them, **Whole things**: **Repositories**,
   **Monitors** and **Insights**. Each lists every block of that kind, with
   where it is, as a row with a checkbox.
 - Right, for a library: its items as a list, each with a checkbox, its icon
@@ -758,7 +753,7 @@ saved version.
 
 When every project that links a block is done, its badge reads
 **Done in "<project>"**. Press the badge and choose **Archive note** to put the
-block away: it leaves the canvas at once, is unpinned, and is no longer part
+block away: it leaves the canvas at once and is no longer part
 of chat context or of new projects. The toast's **Undo** brings it back.
 
 While anything is archived, the toolbar shows **Archived (N)**. It lists each

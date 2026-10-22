@@ -1,9 +1,9 @@
 /**
  * What a chat turn is given, and how the agent is told: the things given on the sheet a message was sent from (the
- * selection, the pins, or everything there is), and the plan the resolver makes of them (`resolveContext`), told as a
- * manifest of files. Nothing is inlined: the agent reads the files.
+ * selection, or everything there is), and the plan the resolver makes of them (`resolveContext`), told as a manifest
+ * of files. Nothing is inlined: the agent reads the files.
  */
-import { archivedIds, type Block, contextual, linkable, readSettings, splitContextIds } from "@yard/shared/canvas";
+import { archivedIds, type Block, contextual, splitContextIds } from "@yard/shared/canvas";
 import type { ChatContextRef, Preferences } from "@yard/shared/contract";
 import { entityKey, kindOf, resolveContext, type ContextFile, type ContextItem, type ContextPlan, type EntityRef, type Given, type KindHost } from "@yard/shared/entity";
 import type * as Y from "yjs";
@@ -27,62 +27,16 @@ export interface ResolvedMirror {
 	members: { block: Block; noteText: string | null }[];
 }
 
-/**
- * The pinned blocks of one tab other than the one a message was sent from (or a project is made on), read from that
- * tab's own document by the caller, and only when the person asking may open it. Pins count workspace-wide: a block
- * pinned in any document is context wherever the person is.
- */
-export interface PinnedElsewhere {
-	/** The tab: null is the workspace canvas. */
-	sheetId: string | null;
-	/** The tab's name, said in the line. */
-	sheet: string;
-	/** Where the tab's files are, from the workspace home: "" for the first one, `sheets/<id>/` otherwise. */
-	prefix: string;
-	pins: { block: Block; noteText: string | null; /** A pinned group's blocks (and theirs). */ members: { block: Block; noteText: string | null }[] }[];
-}
-
-/**
- * The pinned blocks of a document, each group with what is inside it. Archived blocks are never pinned context, nor is
- * what cannot be context at all. A pinned block inside a pinned group is listed once, as a member.
- */
-export function pinnedOf(all: Block[]): { block: Block; members: Block[] }[] {
-	const archived = archivedIds(all);
-	const usable = (b: Block) => !archived.has(b.id) && contextual(b) && linkable(b);
-	const pinned = all.filter((b) => b.pinned && usable(b));
-	const out: { block: Block; members: Block[] }[] = [];
-	const taken = new Set<string>();
-	for (const block of pinned) {
-		if (taken.has(block.id)) continue;
-		const inside = new Set([block.id]);
-		const members: Block[] = [];
-		for (let grew = true; grew; ) {
-			grew = false;
-			for (const b of all) {
-				if (b.parent && inside.has(b.parent) && !inside.has(b.id) && usable(b)) {
-					inside.add(b.id);
-					members.push(b);
-					grew = true;
-				}
-			}
-		}
-		for (const id of inside) taken.add(id);
-		out.push({ block, members });
-	}
-	// A pinned block that turned out to sit in a pinned group listed before or after it.
-	return out.filter((entry) => !out.some((other) => other !== entry && other.members.some((m) => m.id === entry.block.id)));
-}
-
-/** What a request with nothing selected reads: everything there is (`all`), or only the pinned blocks. */
-export type DefaultContext = "all" | "pinned";
+/** What a request with nothing selected reads: everything there is (`all`), or nothing but the message (and a project's spec). */
+export type DefaultContext = "all" | "selected";
 
 /**
  * What the sender's account says a request without a selection reads (`Preferences.context`), in a project or on a
- * workspace. Not set: everything linked in a project and only the pinned blocks in a workspace, as before the setting.
+ * workspace. Not set: everything linked in a project, and nothing in a workspace.
  */
 export function defaultContext(prefs: Preferences["context"] | undefined, project: boolean): DefaultContext {
-	if (project) return prefs?.project === "pinned" ? "pinned" : "all";
-	return prefs?.workspace === "workspace" ? "all" : "pinned";
+	if (project) return prefs?.project === "selected" ? "selected" : "all";
+	return prefs?.workspace === "workspace" ? "all" : "selected";
 }
 
 /** A context block named with its tab (`BlockRef`). */
@@ -149,37 +103,19 @@ export function docSections(markdown: string, headings: readonly string[]): stri
 }
 
 /**
- * The blocks of a document that are the context: the selection (or, `linked`, every top-level block), the pinned ones, and
- * what is inside groups among them. An archived block, and what is inside an archived group, never is: not even when its
- * document still says it is pinned or selected.
+ * The blocks of a document that are the context: the selection (or, `linked`, every top-level block), and what is
+ * inside groups among them. An archived block, and what is inside an archived group, never is: not even when it is
+ * selected.
  */
-export function wantedIds(all: Block[], selected: string[], linked: boolean, excludedPins: readonly string[] = [], pins = true): Set<string> {
+export function wantedIds(all: Block[], selected: string[], linked: boolean): Set<string> {
 	const archived = archivedIds(all);
 	const whole = selected.length === 0;
 	const wanted = new Set(!whole ? selected : linked ? all.filter((b) => !b.parent).map((b) => b.id) : []);
-	// Pinned blocks are part of every request in the workspace, whatever is selected.
-	if (pins) for (const b of all) if (b.pinned) wanted.add(b.id);
-	// A project leaves out the pinned blocks its page says to (`excludedPins`): they stay in its document, unpinned nowhere.
-	// One that was picked for this message by hand is still told.
-	const left = new Set(all.filter((b) => b.pinned && excludedPins.includes(b.id) && !selected.includes(b.id)).map((b) => b.id));
-	for (const id of left) wanted.delete(id);
-	// A context brings the blocks inside it; one that is left out brings none.
-	for (let grew = true; grew; ) {
-		grew = false;
-		for (const b of all) {
-			if (!b.parent || left.has(b.id) || !left.has(b.parent) || selected.includes(b.id)) continue;
-			left.add(b.id);
-			wanted.delete(b.id);
-			grew = true;
-		}
-	}
-	for (const b of all) if (b.parent && wanted.has(b.parent) && !left.has(b.id)) wanted.add(b.id);
+	// A context brings the blocks inside it.
+	for (const b of all) if (b.parent && wanted.has(b.parent)) wanted.add(b.id);
 	for (const id of archived) wanted.delete(id);
 	return wanted;
 }
-
-/** The pinned blocks a project's document leaves out of its context (`CanvasSettings.excludedPins`); none for any other document. */
-export const excludedPinsOf = (doc: Y.Doc, linked: boolean): string[] => (linked ? readSettings(doc).excludedPins : []);
 
 /** What the prompt says of the context: the chips of the message, the manifest's lines and the repositories it gives. */
 export interface BuiltContext {
@@ -195,22 +131,19 @@ export interface BuiltContext {
 export const EMPTY_CONTEXT: BuiltContext = { refs: [], lines: [], repos: [], empty: true };
 
 /** The sheet's blocks as the things a request gives: what it wants (`wantedIds`) that is not already inside something it wants. */
-export function givenOfSheet(all: Block[], sheetId: string | null, picked: string[], options: { everything: boolean; excludedPins?: readonly string[]; pins?: boolean }): { given: Given[]; pinned: Set<string> } {
+export function givenOfSheet(all: Block[], sheetId: string | null, picked: string[], options: { everything: boolean }): Given[] {
 	// Single screens of a prototype travel as `<block>#<screen>`: the block is given, narrowed to those screens.
 	const { ids: selected, screens } = splitContextIds(picked);
-	const wanted = wantedIds(all, selected, options.everything, options.excludedPins, options.pins ?? true);
+	const wanted = wantedIds(all, selected, options.everything);
 	const byId = new Map(all.map((b) => [b.id, b]));
 	const given: Given[] = [];
-	const pinned = new Set<string>();
 	for (const id of wanted) {
 		const block = byId.get(id);
 		if (!block || (block.parent && wanted.has(block.parent))) continue;
 		const ref: EntityRef = { kind: "block", id, blockType: block.type, scope: { sheetId }, ...(screens.get(id)?.size ? { parts: [...screens.get(id)!] } : {}) };
-		const asked = selected.includes(id);
-		given.push({ ref, ...(asked ? {} : { implicit: block.pinned ? ("pin" as const) : ("default" as const) }) });
-		if (block.pinned && !asked) pinned.add(entityKey(ref));
+		given.push({ ref, ...(selected.includes(id) ? {} : { implicit: "default" as const }) });
 	}
-	return { given, pinned };
+	return given;
 }
 
 export interface ManifestOptions {
@@ -220,12 +153,7 @@ export interface ManifestOptions {
 	home: string | null;
 	/** The names of the sheets things are on, to say where. */
 	sheetName?: (sheetId: string | null) => string | undefined;
-	/** The things given because they are pinned (`entityKey`), said to be always relevant. */
-	pinned?: ReadonlySet<string>;
-	/**
-	 * The chips of the message: the things given by name. None when nothing was (the pins, or everything, are then the
-	 * context); with a selection, the pins are chips beside it.
-	 */
+	/** The chips of the message: the things given by name. None when nothing was (everything there is, then, is the context). */
 	chips?: ReadonlySet<string>;
 	empty: boolean;
 }
@@ -260,25 +188,20 @@ export function manifestOf(plan: ContextPlan, options: ManifestOptions): BuiltCo
 	}
 	const lines: string[] = [];
 	const told = new Set<string>();
-	let pinnedVia: Set<string> | undefined;
 	const tell = (item: ContextItem, depth: number) => {
 		const key = entityKey(item.ref);
 		if (told.has(key)) return;
 		told.add(key);
-		// A mirror is what it shows: the source is told in its place, pinned as the mirror is; one that shows nothing is not told.
+		// A mirror is what it shows: the source is told in its place; one that shows nothing is not told.
 		if (kindOf(item.ref)?.proxy) {
-			for (const child of children.get(key) ?? []) {
-				if (options.pinned?.has(key) && !told.has(entityKey(child.ref))) (pinnedVia ??= new Set()).add(entityKey(child.ref));
-				tell({ ...child, ...(item.via ? { via: item.via } : { via: undefined }) }, depth);
-			}
+			for (const child of children.get(key) ?? []) tell({ ...child, ...(item.via ? { via: item.via } : { via: undefined }) }, depth);
 			return;
 		}
 		const files = item.files.map((f) => fileText(f, options.repoPath));
 		const sheetId = item.ref.scope?.sheetId;
 		const where = sheetId !== undefined && sheetId !== options.home ? ` (on the tab “${options.sheetName?.(sheetId) ?? sheetId ?? "Canvas"}”)` : "";
-		const pin = options.pinned?.has(key) || pinnedVia?.has(key) ? " (pinned: always relevant)" : "";
 		const body = [files.join(", "), item.about].filter(Boolean).join("; ");
-		lines.push(`${"  ".repeat(depth)}- ${item.kind.toUpperCase()} “${item.title}”${tagOf(item.ref)}${body ? ` — ${body}` : ""}${where}${pin}`);
+		lines.push(`${"  ".repeat(depth)}- ${item.kind.toUpperCase()} “${item.title}”${tagOf(item.ref)}${body ? ` — ${body}` : ""}${where}`);
 		for (const child of children.get(key) ?? []) tell(child, depth + 1);
 	};
 	for (const root of roots) tell(root, 0);
@@ -295,40 +218,26 @@ export const emptySheet = (all: Block[]): boolean => !all.some(contextual);
 export interface TurnGiven {
 	/** The sheet the message was sent from (null: the workspace's own document, or a project's), and its blocks. */
 	home: { sheetId: string | null; blocks: Block[] };
-	/** Blocks picked there; empty: its pins, or everything there is (`everything`). */
+	/** Blocks picked there; empty: nothing, or everything there is (`everything`). */
 	picked: string[];
 	everything: boolean;
-	/** Pins left out: by the person for this message, or by a project's page. */
-	excludedPins: readonly string[];
-	/** What is pinned on the other tabs the person may open. */
-	elsewhere?: readonly PinnedElsewhere[];
 	/** Everything else the message gives (`entitiesOfBody`), after the sheet's own. */
 	extra?: readonly (EntityRef | Given)[];
 }
 
 /**
- * A turn's context: the things it is given (the sheet's own, the pins elsewhere, the rest), resolved into the plan of
- * files and told as a manifest. `sheet` names the sheets things are on.
+ * A turn's context: the things it is given (the sheet's own, then the rest), resolved into the plan of files and told
+ * as a manifest. `sheet` names the sheets things are on.
  */
 export async function turnContext(host: KindHost & { sheet(id: string | null): Promise<{ name: string } | null> }, given: TurnGiven, repoPath: ManifestOptions["repoPath"]): Promise<{ plan: ContextPlan; context: BuiltContext }> {
-	const own = givenOfSheet(given.home.blocks, given.home.sheetId, given.picked, { everything: given.everything, excludedPins: given.excludedPins });
-	const asks: Given[] = [...own.given];
-	const pinned = new Set(own.pinned);
-	// Pins of the other tabs, after this tab's own.
-	for (const tab of given.elsewhere ?? [])
-		for (const pin of tab.pins) {
-			if (given.excludedPins.includes(pin.block.id)) continue;
-			const ref: EntityRef = { kind: "block", id: pin.block.id, blockType: pin.block.type, scope: { sheetId: tab.sheetId } };
-			asks.push({ ref, implicit: "pin" });
-			pinned.add(entityKey(ref));
-		}
+	const asks: Given[] = givenOfSheet(given.home.blocks, given.home.sheetId, given.picked, { everything: given.everything });
 	for (const extra of given.extra ?? []) asks.push("ref" in extra ? extra : { ref: extra });
-	// A message that names something gets chips for it and for the pins beside it; one that names nothing, none.
+	// A message that names something gets chips for it; one that names nothing, none.
 	const named = asks.some((a) => !a.via && !a.implicit);
-	const chips = new Set(named ? asks.filter((a) => !a.via && a.implicit !== "default").map((a) => entityKey(a.ref)) : []);
+	const chips = new Set(named ? asks.filter((a) => !a.via && !a.implicit).map((a) => entityKey(a.ref)) : []);
 	const plan = await resolveContext(asks, host);
 	const names = new Map<string | null, string>();
 	for (const sheetId of new Set(plan.items.flatMap((i) => (i.ref.scope?.sheetId !== undefined ? [i.ref.scope.sheetId] : [])))) names.set(sheetId, (await host.sheet(sheetId))?.name ?? "");
-	const context = manifestOf(plan, { repoPath, home: given.home.sheetId, sheetName: (id) => names.get(id), pinned, chips, empty: emptySheet(given.home.blocks) });
+	const context = manifestOf(plan, { repoPath, home: given.home.sheetId, sheetName: (id) => names.get(id), chips, empty: emptySheet(given.home.blocks) });
 	return { plan, context };
 }

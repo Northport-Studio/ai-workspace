@@ -20,7 +20,7 @@
 	 * a board or a project opens it in (`PrototypeReviewDialog`) both draw this. On a phone the grid is one column and
 	 * the comments a sheet.
 	 */
-	import { EmptyState, PrototypeChangeLog, PrototypeHeader, PrototypeProgress, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
+	import { EmptyState, Icon, Menu, MenuItem, PrototypeChangeLog, PrototypeHeader, PrototypeProgress, PrototypeProjectStrip, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { PrototypePageState } from "./prototype-page.svelte.ts";
 
@@ -39,6 +39,9 @@
 
 	const block = $derived(proto.block);
 	const screen = $derived(proto.screen);
+
+	/** "Link to a project": a menu of the open projects it is not in, hung from the strip's button. */
+	let linking = $state<HTMLElement | null>(null);
 
 	let gridWidth = $state(0);
 	/** Where a card's comments open: beside it, or to its left when it is in the last column. */
@@ -61,7 +64,8 @@
 		round: proto.shown,
 		rounds: proto.rounds,
 		making: proto.making,
-		stage: proto.stage,
+		// On a computer the strip over the head says which project it is in, so the head leaves that stage out.
+		stage: !phone && proto.projects.length ? null : proto.stage,
 		usedIn: proto.usedIn,
 		insertLabel: proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc",
 		canEdit: proto.canEdit,
@@ -121,6 +125,7 @@
 			{#if phone}
 				<div class="-mx-3 -mt-3 border-b border-line"><PrototypeHeader {...header} short={proto.short} phone /></div>
 			{:else}
+				<PrototypeProjectStrip projects={proto.projects} canEdit={proto.canEdit} onopen={(slug) => proto.openUsed(`project:${slug}`)} onlink={(anchor) => (linking = anchor)} onstart={actions.oncompose} />
 				<PrototypeHeader {...header} onused={(id) => proto.openUsed(id)} onspec={actions.onspec} />
 			{/if}
 			{#if proto.progress}
@@ -147,6 +152,19 @@
 			{/if}
 		{/if}
 	</div>
+{/if}
+
+{#if linking}
+	<Menu anchor={linking} placement="bottom-end" width={280} label="Link to a project" onclose={() => (linking = null)}>
+		{#each proto.linkable as project (project.id)}
+			<MenuItem onselect={() => ((linking = null), void proto.linkTo(project))}>
+				{#snippet leading()}<Icon name="layers" size={14} class="text-fg-muted" />{/snippet}
+				<span class="min-w-0 flex-1 truncate" data-link-project={project.id}>{project.title}</span>
+			</MenuItem>
+		{:else}
+			<span class="px-2.5 py-1.5 text-small text-fg-muted">No open project to link it to</span>
+		{/each}
+	</Menu>
 {/if}
 
 {#if phone && (proto.commentsOf || proto.openPinView)}
@@ -177,5 +195,10 @@
 		onfiles={proto.canComment ? (files) => proto.attachFiles(files) : undefined}
 		ondropdata={(data) => proto.attachDrop(data)}
 		onunattach={(id) => proto.unattach(id)}
+		editing={proto.editing}
+		onedit={(id) => proto.edit(id)}
+		oneditdraft={(text) => proto.setEditing(text)}
+		onsave={() => proto.saveEdit()}
+		ondelete={(id) => proto.deleteComment(id)}
 	/>
 {/snippet}

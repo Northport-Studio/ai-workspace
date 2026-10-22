@@ -1,8 +1,8 @@
 <script lang="ts">
 	/*
 	 * The context dialog's "Blocks": where blocks are picked from, and what is there. Left: the docs' libraries (the
-	 * workspace's own, and a restricted one kept apart), the canvases, and "Whole things" (the pinned blocks, the
-	 * repositories, the monitors, the stats). Right: a library as the list of its items, a canvas as itself (its name,
+	 * workspace's own, and a restricted one kept apart), the canvases, and "Whole things" (the repositories, the
+	 * monitors, the stats). Right: a library as the list of its items, a canvas as itself (its name,
 	 * its items, small and read-only: a click picks a block and a drag draws a box around several; an item it links is
 	 * picked as the workspace's own), or a whole thing as rows. The dialog's search and "Selected only" filter narrow the
 	 * lists and fade what a canvas does not match.
@@ -44,7 +44,7 @@
 	const homes = $derived(sheets?.docHomes ?? []);
 	/** The workspace's canvases, each opened as itself. */
 	const canvasSheets = $derived((sheets?.canvases ?? []).flatMap((sheet) => (sheet.id ? [{ ...sheet, id: sheet.id }] : [])));
-	const index = $derived(session.pinnedIndex);
+	const index = $derived(session.blockIndex);
 
 	const filtering = $derived(query.trim() !== "" || onlySelected);
 	const matches = (title: string, id: string) => (!query.trim() || title.toLowerCase().includes(query.trim().toLowerCase())) && (!onlySelected || choice.has(id));
@@ -152,12 +152,11 @@
 	/** Every block of a whole thing, those already in included (they are listed, not picked). */
 	const wholeRefs = (id: WholeThing): WorkRef[] => {
 		const thing = WHOLE_THINGS.find((item) => item.id === id)!;
-		const entries = thing.types ? index.contextual.filter((entry) => thing.types!.includes(entry.block.type)) : index.entries;
-		return entries.map((entry) => blockRef(entry.block, entry.sheet.id, entry.title));
+		return index.contextual.filter((entry) => thing.types.includes(entry.block.type)).map((entry) => blockRef(entry.block, entry.sheet.id, entry.title));
 	};
 	const wholeRows = (id: WholeThing): WorkRef[] => wholeRefs(id).filter((ref) => !taken.has(ref.id));
 	const whereOf = (id: string): string => {
-		const entry = index.contextual.find((item) => item.block.id === id) ?? index.entries.find((item) => item.block.id === id);
+		const entry = index.contextual.find((item) => item.block.id === id);
 		return entry ? `In ${placeName(entry.sheet)}` : "";
 	};
 	/** The rows shown (those already in too), and those of them that can be picked. */

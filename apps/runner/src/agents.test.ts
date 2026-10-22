@@ -1717,29 +1717,29 @@ describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", 
 });
 
 describe("sheets", () => {
-	test("a message sent from a sheet takes its context from that sheet: its pins, and mirrors as their sources", async () => {
+	test("a message sent from a canvas reads nothing of it until it is given; given whole, mirrors are their sources", async () => {
 		const dev = await alex.json<{ id: string; docId: string }>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Dev" } });
-		// The first sheet has a pin of its own, which is not Dev's business.
+		// The first sheet has a note an old canvas pin still flags: no context anywhere unless it is selected.
 		const firstPin = await rooms().edit(docIds.workspace(wsId), runner.runnerId, (doc) => {
 			const pin = addBlock(doc, { type: "note", x: 400, y: 60, title: "Workspace house rules", pinned: true });
 			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(pin.id)), "# Workspace house rules\n", "test");
 			return pin.id;
 		});
-		const devPin = await rooms().edit(dev.docId, runner.runnerId, (doc) => {
-			const pin = addBlock(doc, { type: "note", x: 0, y: 0, title: "Dev rules", pinned: true });
-			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(pin.id)), "# Dev rules\n\nTests first.\n", "test");
-			// The workspace note "Bulk select", shown on Dev and pinned there.
-			addBlock(doc, { type: "mirror", x: 300, y: 0, source: { doc: docIds.workspace(wsId), block: noteId }, pinned: true });
+		const { devNote, shown } = await rooms().edit(dev.docId, runner.runnerId, (doc) => {
+			const note = addBlock(doc, { type: "note", x: 0, y: 0, title: "Dev rules" });
+			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(note.id)), "# Dev rules\n\nTests first.\n", "test");
+			// The workspace note "Bulk select", shown on Dev.
+			const shown = addBlock(doc, { type: "mirror", x: 300, y: 0, source: { doc: docIds.workspace(wsId), block: noteId } });
 			// Turned off on Dev: not part of its context.
-			addBlock(doc, { type: "mirror", x: 600, y: 0, source: { doc: docIds.workspace(wsId), block: noteId }, pinned: true, hidden: true });
-			return pin.id;
+			const off = addBlock(doc, { type: "mirror", x: 600, y: 0, source: { doc: docIds.workspace(wsId), block: noteId }, hidden: true });
+			return { devNote: note.id, shown: shown.id, off: off.id };
 		});
-		// Another canvas, "Cutroom", with a pin of its own: a canvas's pins are its own context, so Dev's chat and projects never see it.
+		// Another canvas, "Cutroom", with a note of its own: Dev's chat and projects never see it.
 		const cutroom = await alex.json<{ id: string; docId: string }>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Cutroom" } });
-		const cutroomPin = await rooms().edit(cutroom.docId, runner.runnerId, (doc) => {
-			const pin = addBlock(doc, { type: "note", x: 0, y: 0, title: "Cutroom rules", pinned: true });
-			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(pin.id)), "# Cutroom rules\n", "test");
-			return pin.id;
+		const cutroomNote = await rooms().edit(cutroom.docId, runner.runnerId, (doc) => {
+			const note = addBlock(doc, { type: "note", x: 0, y: 0, title: "Cutroom rules" });
+			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(note.id)), "# Cutroom rules\n", "test");
+			return note.id;
 		});
 		const prompts: string[] = [];
 		const links = stack.api.deps.links;
@@ -1752,42 +1752,39 @@ describe("sheets", () => {
 		try {
 			await say(alex, chatId, "@@say on cutroom", { sheetId: cutroom.id });
 			await settled(alex, chatId);
-			await say(alex, chatId, "@@say ok", { sheetId: dev.id });
+			await say(alex, chatId, "@@say ok", { sheetId: dev.id, contextCanvases: [{ sheetId: dev.id }] });
 			await settled(alex, chatId);
 		} finally {
 			links.openStream = open;
 		}
-		// The same chat, moved to another canvas: each turn reads that canvas's pins and the workspace's, never another canvas's.
+		// The same chat, moved to another canvas: nothing selected there, so nothing of it, of another canvas or of an old pin.
 		const onCutroom = prompts.find((prompt) => prompt.includes("<message>\n@@say on cutroom\n</message>"))!;
 		expect(onCutroom).toContain(`sheets/${cutroom.id}/canvas/`);
-		expect(onCutroom).toContain("Cutroom rules");
-		expect(onCutroom).toContain("Workspace house rules");
+		expect(onCutroom).not.toContain("Cutroom rules");
+		expect(onCutroom).not.toContain("Workspace house rules");
 		expect(onCutroom).not.toContain("Dev rules");
 		expect(prompts.at(-1)).not.toContain("Cutroom rules");
 		const context = prompts.at(-1)!.match(/<context>\n([\s\S]*?)\n<\/context>/)![1]!;
-		expect(context).toStartWith("Nothing was selected, so only the pinned blocks of sheet “Dev” are listed.");
-		expect(context).toContain(`- NOTE “Dev rules” [block ${devPin}] — sheets/${dev.id}/canvas/${devPin}.md, sheets/${dev.id}/.yard/canvas/${devPin}.json (pinned: always relevant)`);
-		// A mirror is the block it shows, from its own sheet.
-		expect(context).toContain(`- NOTE “Bulk select” [block ${noteId}] — canvas/${noteId}.md, .yard/canvas/${noteId}.json (on the tab “Canvas”) (pinned: always relevant)`);
+		// The canvas given whole: its own blocks, and a mirror as the block it shows, from its own sheet.
+		expect(context).toContain(`- NOTE “Dev rules” [block ${devNote}] — sheets/${dev.id}/canvas/${devNote}.md, sheets/${dev.id}/.yard/canvas/${devNote}.json`);
+		expect(context).toContain(`- NOTE “Bulk select” [block ${noteId}] — canvas/${noteId}.md, .yard/canvas/${noteId}.json (on the tab “Canvas”)`);
 		expect(context.split("\n").filter((l) => l.includes("Bulk select"))).toHaveLength(1);
-		// What is pinned in the workspace's own document is context too, whatever canvas the message comes from.
-		expect(context).toContain("Workspace house rules");
+		expect(context).not.toContain("Workspace house rules");
 		// Its text is the note's file, not copied into the prompt.
 		expect(prompts.at(-1)).not.toContain("Select many assets at once");
 
-		// Create spec from Dev: the project starts from Dev's blocks, the mirrored note as its source's content.
-		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Ship Dev rules", sheetId: dev.id } });
-		expect([...made.links].sort()).toContain(devPin);
+		// Create spec from Dev: the project starts from the blocks selected on Dev, the mirrored note as its source's content.
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Ship Dev rules", sheetId: dev.id, blockIds: [devNote, shown] } });
+		expect([...made.links].sort()).toContain(devNote);
 		await until(async () => { const c = await container(made.id); if (c.error) throw new Error(c.error); return existsSync(join(runner.test.runner.account(wsId).home, made.slug, "canvas", `${noteId}.md`)); }, 20_000, "seeded from the sheet");
 		const projectDir = join(runner.test.runner.account(wsId).home, made.slug);
-		expect(readFileSync(join(projectDir, "canvas", `${devPin}.md`), "utf8")).toContain("Tests first.");
+		expect(readFileSync(join(projectDir, "canvas", `${devNote}.md`), "utf8")).toContain("Tests first.");
 		expect(readFileSync(join(projectDir, "canvas", `${noteId}.md`), "utf8")).toContain("Select many assets at once");
-		expect(existsSync(join(projectDir, "canvas"))).toBe(true);
 		// A sheet that is not the caller's is refused like one that does not exist.
 		expect((await alex.request(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "x", sheetId: "sht_0000000000000000000000000z" } })).status).toBe(404);
-		// The workspace's pin comes along: a new project gets what is pinned in the workspace's documents of docs, and nothing of another canvas.
-		expect(made.links).toContain(firstPin);
-		expect(made.links).not.toContain(cutroomPin);
+		// Nothing that was not selected comes along: not the old pin, not another canvas's note.
+		expect(made.links).not.toContain(firstPin);
+		expect(made.links).not.toContain(cutroomNote);
 		await settled(alex, (await container(made.id)).chatId!, 30_000);
 	}, 90_000);
 
@@ -1804,10 +1801,10 @@ describe("sheets", () => {
 		const contextOf = (message: string) => prompts.find((prompt) => prompt.includes(`<message>\n${message}\n</message>`))!.match(/<context>\n([\s\S]*?)\n<\/context>/)![1]!;
 		const chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
 		try {
-			// An account that never chose: only the pinned blocks, as before the setting.
+			// An account that never chose: nothing but the message.
 			await say(alex, chatId, "@@say as before");
 			await settled(alex, chatId);
-			expect(contextOf("@@say as before")).toStartWith("Nothing was selected, so only the pinned blocks are listed.");
+			expect(contextOf("@@say as before")).toStartWith("Nothing was selected, so no block of the canvas is given as context.");
 			expect(contextOf("@@say as before")).not.toContain(`[block ${loose}]`);
 
 			await alex.json("/v1/auth/me/preferences", { method: "PATCH", json: { context: { workspace: "workspace" } } });
@@ -1816,11 +1813,11 @@ describe("sheets", () => {
 			const whole = contextOf("@@say the whole workspace");
 			expect(whole).toStartWith("Nothing was selected, so every block of the workspace's canvases is listed:");
 			expect(whole).toContain(`[block ${loose}]`);
-			// The other tab's blocks too, each once: its pin is not listed again with the rest of its tab.
+			// The other tab's blocks too, each once.
 			expect(whole.split("\n").filter((l) => l.includes("“Dev rules”"))).toHaveLength(1);
 			expect(whole).toContain("(on the tab “Dev”)");
 
-			// A selection wins: the selected block and the pins, as for anyone.
+			// A selection wins: the selected block alone, as for anyone.
 			await say(alex, chatId, "@@say a selection", { contextBlockIds: [noteId] });
 			await settled(alex, chatId);
 			const picked = contextOf("@@say a selection");
@@ -1829,7 +1826,7 @@ describe("sheets", () => {
 			expect(picked).not.toContain(`[block ${loose}]`);
 		} finally {
 			links.openStream = open;
-			await alex.json("/v1/auth/me/preferences", { method: "PATCH", json: { context: { workspace: "pinned" } } });
+			await alex.json("/v1/auth/me/preferences", { method: "PATCH", json: { context: { workspace: "selected" } } });
 		}
 	}, 90_000);
 });

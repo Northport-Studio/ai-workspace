@@ -1,6 +1,6 @@
 {
-  "id": "e61ae782-8e11-435b-a2f6-78aed3645ddd",
-  "prevId": "b6acf98f-825f-43e0-bd5d-c6373bb0f1ad",
+  "id": "80d456fe-cc18-4c84-90d8-20cdb1dbcb99",
+  "prevId": "a4930ff0-8764-4ead-9f5e-15f56e6faa61",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2814,6 +2814,12 @@
           "notNull": true,
           "default": true
         },
+        "closed_project_retention_days": {
+          "name": "closed_project_retention_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "auto_approve_spec": {
           "name": "auto_approve_spec",
           "type": "boolean",
@@ -4591,18 +4597,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "context": {
-          "name": "context",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "context_paths": {
-          "name": "context_paths",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "prototype_prefs": {
           "name": "prototype_prefs",
           "type": "jsonb",
@@ -4967,13 +4961,6 @@
         },
         "linked_items": {
           "name": "linked_items",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "context": {
-          "name": "context",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,

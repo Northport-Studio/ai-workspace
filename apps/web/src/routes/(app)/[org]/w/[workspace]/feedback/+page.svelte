@@ -18,7 +18,7 @@
 	$effect(() => untrack(() => session.setView("feedback")));
 
 	// svelte-ignore state_referenced_locally
-	const inbox = new FeedbackInbox({ workspaceId: workspace.id, workspaceName: workspace.name, canEdit: () => session.canEdit, toast: (text, tone) => session.toast(text, tone) });
+	const inbox = new FeedbackInbox({ workspaceId: workspace.id, workspaceName: workspace.name, canEdit: () => session.canEdit, toast: (text, tone, action) => session.toast(text, tone, action) });
 	$effect(() => {
 		void workspace.id;
 		untrack(() => void inbox.start());

@@ -8,6 +8,7 @@ order: 23
 updated: 2026-10-22
 covers:
   - apps/web/src/lib/prototypes/stage.ts
+  - apps/web/src/lib/prototypes/projects.ts
   - apps/web/src/lib/prototypes/PrototypePage.svelte
   - apps/web/src/lib/library/work-place.ts
   - packages/shared/ui/canvas/PrototypeHeader.svelte
@@ -149,8 +150,12 @@ work**, **Write spec** and **Files** are in its head.
 
 Press a screen's comment count to write a comment on it, or answer one.
 A screen can have several comments, from several people; everyone in the
-workspace sees them at once. There is no approve and no reject: a screen is
-right when nobody has a comment left.
+workspace sees them at once. You can edit or delete your own while it is open:
+**Edit** and **Delete** sit under each of your comments and replies (Enter
+saves an edit, Escape cancels it; deleting a comment takes its replies with
+it). Once **Refine** has sent a comment it is what the agent was asked, and it
+can no longer be changed. There is no approve and no reject: a screen is right
+when nobody has a comment left.
 
 A screen shown large says **Click anywhere on
 the screen to pin a comment to that spot**, and a **Click to comment** label
@@ -248,19 +253,35 @@ have to work it out from the round number:
 - **Spec written**: a spec block is joined to it, but no project was made
   from it yet.
 - **In a project**: a project was made from it (or from its spec), or links
-  it. Beside it, the project's name and status; press it to open the
-  project. Several open ones say **In N projects**.
+  it. Several open ones say **In N projects**.
 - **Done**: every project made from it is closed or has its pull requests
   merged or closed.
 
 A project decides over everything else: once there is one, more comments
 or a new round do not change the stage.
 
+On a computer, a strip over the prototype's head says which project it is
+in, and replaces the stage beside its name while there is one: **Project**,
+the project's name, its status and the step its agent is at ("step 3 of 5"),
+with **Open project**. In two or more open projects the button reads
+**2 projects** and opens a list of them with their status, the done ones
+under **Done**. Once every project is done, the strip names the project in
+green with its done status (**Merged**). Without a project the strip stays,
+quiet: **Not in a project yet**, with **Link to a project** (a list of the
+open projects to put it in) and **Start work**.
+
+The breadcrumb then goes through the project, `<workspace> / Work /
+<project> / <prototype>`, Work and the project as links. In the sidebar,
+a prototype in an open project has the project icon on its row, and while
+it is on screen its project's row under **Work** is outlined with a screen
+icon. Under **Used in**, a project is tinted in its status colour, so it
+reads apart from a doc.
+
 ## As chat context
 
 Select a prototype and the agent gets its pictures, the paths of its
 pages, the open comments and what it was made from. Press single screens
-in the gallery to pass only those. Pinning works as for any block.
+in the gallery to pass only those.
 
 ## In a project
 

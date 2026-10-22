@@ -2,22 +2,18 @@
  * Tests' way to a turn's context: documents (one per sheet, `null` the workspace's own or a project's) read by the
  * same host, resolver and manifest the engine uses (`turnContext`).
  */
-import { readBlocks } from "@yard/shared/canvas";
 import { entityOfPath, type EntityRef, type Given } from "@yard/shared/entity";
 import type * as Y from "yjs";
-import { pinnedOf, turnContext, type PinnedElsewhere } from "./context.ts";
+import { turnContext } from "./context.ts";
 import { DocsHost, snapshotOf } from "./context-host.ts";
 
 export interface ContextOfOptions {
 	home?: string | null;
 	picked?: string[];
-	/** Nothing picked reads everything (a project, or an account set to the whole workspace) rather than the pins. */
+	/** Nothing picked reads everything (a project, or an account set to the whole workspace) rather than nothing. */
 	everything?: boolean;
-	excludedPins?: string[];
-	/** A project's document: everything is read, and its page's left-out pins count. */
+	/** A project's document: everything is read unless `everything` says otherwise. */
 	project?: boolean;
-	/** What is pinned on the other sheets is given too. */
-	elsewhere?: boolean;
 	extra?: (EntityRef | Given)[];
 	/** Files given by their paths, read as the things they are. */
 	paths?: string[];
@@ -35,13 +31,9 @@ export async function contextOf(sheets: Map<string | null, Y.Doc>, options: Cont
 	}, { home, docSheets: [home], repos: options.repos ?? [] });
 	const snap = await host.sheet(home);
 	const blocks = snap ? [...snap.blocks.values()] : [];
-	const elsewhere: PinnedElsewhere[] = [];
-	if (options.elsewhere)
-		for (const [id, doc] of sheets) if (id !== home) elsewhere.push({ sheetId: id, sheet: name(id), prefix: id ? `sheets/${id}/` : "", pins: pinnedOf(readBlocks(doc)).map(({ block, members }) => ({ block, noteText: null, members: members.map((m) => ({ block: m, noteText: null })) })) });
-	const excludedPins = [...(options.project ? (snap?.excludedPins ?? []) : []), ...(options.excludedPins ?? [])];
 	const lookup = await host.lookup();
 	const extra = [...(options.extra ?? []), ...(options.paths ?? []).map((path) => entityOfPath(path, lookup))];
-	return turnContext(host, { home: { sheetId: home, blocks }, picked: options.picked ?? [], everything: options.everything ?? !!options.project, excludedPins, elsewhere, extra }, options.repoPath ?? ((slug) => `repos/${slug}`));
+	return turnContext(host, { home: { sheetId: home, blocks }, picked: options.picked ?? [], everything: options.everything ?? !!options.project, extra }, options.repoPath ?? ((slug) => `repos/${slug}`));
 }
 
 /** One document as the workspace's own. */

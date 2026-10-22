@@ -52,7 +52,6 @@
 	import Demo from "../Demo.svelte";
 
 	// The project sections
-	let pinnedRowOpen = $state(true);
 	let sectionsOpen = $state({ spec: true, worktrees: true });
 
 	// Toolbar

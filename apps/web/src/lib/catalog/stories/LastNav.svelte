@@ -12,6 +12,8 @@
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: "#home", current: current === "home" },
 		{ id: "files", label: "Files", icon: "folder", href: "#files", current: filesOpen, onselect: () => ((filesOpen = !filesOpen), (navNote = filesOpen ? "files open" : "files closed")) },
+		// Work is a place, its open projects under it: the one of the prototype on screen outlined.
+		{ id: "work", label: "Work", icon: "layers", href: "#work", current: current === "work", note: { label: "1 working", tone: "neutral" }, section: "projects", items: [{ id: "pr1", title: "Restructure nav", href: "#project-pr1", icon: "layers", kind: "project", running: true, note: { label: "step 3/5", tone: "neutral" }, related: current === "proto-p1", ...(current === "proto-p1" ? { mark: { icon: "monitor" as const, label: "Checkout flow is on screen" } } : {}), menu: true }, { id: "pr2", title: "Billing export", href: "#project-pr2", icon: "layers", kind: "project", note: { label: "needs you", tone: "warn" }, menu: true }] },
 	]);
 	const lower = $derived<NavPlace[]>([
 		{ id: "monitors", label: "Monitors", icon: "activity", href: "#monitors", current: current === "monitors", note: { label: "1 failing", tone: "danger" } },
@@ -19,12 +21,11 @@
 		{ id: "apps", label: "Apps", icon: "globe", href: "#apps", current: current === "apps", note: { label: "2 running", tone: "neutral" } },
 		{ id: "feedback", label: "Feedback", icon: "feedback", href: "#feedback", current: current === "feedback", note: { label: "5 new", tone: "warn" } },
 	]);
-	/** The content sections: every doc, prototype, project and piece of research of the workspace, across boards. */
+	/** The content sections: every doc, prototype and piece of research of the workspace, across boards. */
 	let kindFolded = $state<Record<string, boolean>>({ research: true });
 	const kinds = $derived<NavKindSection[]>([
 		{ id: "docs", label: "Docs", folded: kindFolded.docs, addLabel: "New doc", onadd: () => (navNote = "new doc"), items: [{ id: "d1", title: "Launch plan", href: "#doc-d1", icon: "file-text", current: current === "doc-d1", menu: true }, { id: "d2", title: "Onboarding notes", href: "#doc-d2", icon: "file-text", chats: 2, menu: true }] },
-		{ id: "prototypes", label: "Prototypes", folded: kindFolded.prototypes, addLabel: "New prototype", onadd: () => (navNote = "new prototype"), items: [{ id: "p1", title: "Checkout flow", href: "#proto-p1", icon: "monitor", kind: "prototype", menu: true }] },
-		{ id: "projects", label: "Work", folded: kindFolded.projects, addLabel: "New work", onadd: () => (navNote = "new project"), items: [{ id: "pr1", title: "Restructure nav", href: "#project-pr1", icon: "layers", kind: "project", running: true, menu: true }, { id: "pr2", title: "Billing export", href: "#project-pr2", icon: "layers", kind: "project", note: { label: "needs you", tone: "warn" }, menu: true }] },
+		{ id: "prototypes", label: "Prototypes", folded: kindFolded.prototypes, addLabel: "New prototype", onadd: () => (navNote = "new prototype"), items: [{ id: "p1", title: "Checkout flow", href: "#proto-p1", icon: "monitor", kind: "prototype", current: current === "proto-p1", mark: { icon: "layers", label: "In a project" }, menu: true }] },
 		{ id: "research", label: "Investigate", folded: kindFolded.research, addLabel: "New investigation", onadd: () => (navNote = "new research"), items: [{ id: "r1", title: "How do teams use boards?", href: "#research-r1", icon: "search", kind: "research", menu: true }] },
 	]);
 	const foot: NavFootRow[] = [
@@ -43,8 +44,8 @@
 	];
 	const outline: ListItem[] = [
 		{ id: "spec", title: "Add bulk select to the asset library", icon: "file-text", state: { label: "Draft", tone: "neutral" } },
-		{ id: "rules", title: "UI rules", icon: "layers", pinned: true, children: [{ id: "tokens", title: "Tokens only", icon: "note" }, { id: "undo", title: "Undo", icon: "note" }] },
-		{ id: "atlas", title: "northport/atlas", icon: "repo", mono: true, pinned: true },
+		{ id: "rules", title: "UI rules", icon: "layers", children: [{ id: "tokens", title: "Tokens only", icon: "note" }, { id: "undo", title: "Undo", icon: "note" }] },
+		{ id: "atlas", title: "northport/atlas", icon: "repo", mono: true },
 		{ id: "webhook", title: "Webhook delivery", icon: "activity" },
 		{ id: "bulk", title: "Bulk select in the asset library", icon: "note" },
 		{ id: "t1", title: "Support thread #4471", icon: "link" },

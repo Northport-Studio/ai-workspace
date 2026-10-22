@@ -81,6 +81,8 @@ export class TestBaselines {
 	readonly #jobs = new Map<string, { done: boolean; value?: unknown; error?: unknown; at: number; progress?: () => string[] }>();
 	/** Re-checks running now, by `<block id>:<sha>`. */
 	readonly #rechecks = new Map<string, Promise<void>>();
+	/** Runs whose check on the base branch this process runs now. */
+	readonly #onBase = new Set<string>();
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -258,12 +260,12 @@ export class TestBaselines {
 	}
 
 	/** `tests.run` on the runner, with the config's commands. */
-	async run(runnerId: string, config: RunSpec, where: { root: { workspaceId: string; scope: "repo" | "worktree"; repo: string; container?: string }; checkout?: { sha: string; mergeBranch?: string } }): Promise<TestsRunResult> {
+	async run(runnerId: string, config: RunSpec, where: { root: { workspaceId: string; scope: "repo" | "worktree"; repo: string; container?: string }; checkout?: { sha: string; mergeBranch?: string }; origin?: "base" }): Promise<TestsRunResult> {
 		try {
 			return await this.deps.links.call(
 				runnerId,
 				"tests.run",
-				{ root: where.root, setup: config.setup, commands: config.commands.map((c) => ({ name: c.name, run: c.run, format: c.format, timeoutMin: c.timeoutMin ?? 30, ...(c.dir ? { dir: c.dir } : {}) })), ...(where.checkout ? { checkout: where.checkout } : {}) },
+				{ root: where.root, setup: config.setup, commands: config.commands.map((c) => ({ name: c.name, run: c.run, format: c.format, timeoutMin: c.timeoutMin ?? 30, ...(c.dir ? { dir: c.dir } : {}) })), ...(where.checkout ? { checkout: where.checkout } : {}), ...(where.origin ? { origin: where.origin } : {}) },
 				{ timeoutMs: runBudgetMs(config) },
 			);
 		} catch (err) {
@@ -343,12 +345,22 @@ export class TestBaselines {
 	 * its dependencies is never read as "everything is new".
 	 */
 	async checkOnBase(row: ContainerRow, slug: string, options: { command?: string; setup?: string } = {}): Promise<{ repo: string; run: TestRun }> {
+		return (await this.startOnBase(row, slug, options)).done;
+	}
+
+	/**
+	 * Starts a run's check on the base branch and answers once it is marked `checking`, with the run as it is then;
+	 * `done` is the check's result. Without `runId`, the latest failing run (of `command`). Refused (`already_checking`)
+	 * while this process checks the same run.
+	 */
+	async startOnBase(row: ContainerRow, slug: string, options: { command?: string; setup?: string; runId?: string } = {}): Promise<{ run: TestRun; done: Promise<{ repo: string; run: TestRun }> }> {
 		const { db, testRuns } = this.deps;
 		const [ws] = await db.select({ id: workspace.id, orgId: workspace.orgId, runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [found] = await db.select({ repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(and(eq(containerRepo.containerId, row.id), eq(repo.slug, slug)));
 		if (!ws || !found) throw new RequestError(404, "repo_not_found", `The project ${row.slug} has no checkout of ${slug} (yard worktree list shows them).`);
 		const repoRow = found.repo;
-		const run = await testRuns.lastFailed(row.id, slug, options.command);
+		const run = options.runId ? await testRuns.failedRun(row.id, options.runId) : await testRuns.lastFailed(row.id, slug, options.command);
+		if (!run && options.runId) throw new RequestError(404, "no_test_run", "This run did not fail with its failures named, or the project no longer keeps it, so there is nothing to check on the base.");
 		if (!run) {
 			const which = options.command ? ` of \`${options.command}\`` : "";
 			throw new RequestError(404, "no_test_run", `There is no failing run${which} in ${slug} of ${row.slug} to check: run the tests with yard run -- <command> in the checkout first, then check them on the base.`);
@@ -361,14 +373,25 @@ export class TestBaselines {
 		const version = this.deps.links.version(runnerId);
 		if (version && compareVersions(version, BASE_CHECK_RUNNER_VERSION) < 0) throw new RequestError(409, "runner_outdated", `This workspace's runner is too old to run a command on the base: update the runner (${BASE_CHECK_RUNNER_VERSION} or newer).`);
 
+		if (this.#onBase.has(run.id)) throw new RequestError(409, "already_checking", `This run is being checked on ${branch} already.`);
 		const at = (state: TestRunBase["state"], rest: Partial<TestRunBase> = {}): TestRunBase => ({ branch, sha: head, state, alsoOnBase: [], new: [], why: null, checkedAt: new Date().toISOString(), ...rest });
-		await testRuns.setBase(ws.id, row.id, run.id, at("checking"));
+		this.#onBase.add(run.id);
+		const checking = await testRuns.setBase(ws.id, row.id, run.id, at("checking")).catch((err) => {
+			this.#onBase.delete(run.id);
+			throw err;
+		});
+		const done = this.#checkOnBase(ws.id, runnerId, row, slug, run, setup, head, at).finally(() => this.#onBase.delete(run.id));
+		return { run: checking ?? { ...run, base: at("checking") }, done };
+	}
+
+	async #checkOnBase(workspaceId: string, runnerId: string, row: ContainerRow, slug: string, run: TestRun, setup: string, head: string, at: (state: TestRunBase["state"], rest?: Partial<TestRunBase>) => TestRunBase): Promise<{ repo: string; run: TestRun }> {
+		const { testRuns } = this.deps;
 		// As long again as it took here, twice over, within what one command may take.
 		const tookMin = (Date.parse(run.endedAt ?? run.startedAt) - Date.parse(run.startedAt)) / 60_000;
 		const command = { name: run.label, run: run.command, format: "progress" as const, timeoutMin: Math.min(120, Math.max(10, Math.ceil(tookMin * 2))), ...(run.dir ? { dir: run.dir } : {}) };
 		let base: TestRunBase;
 		try {
-			const result = await this.#enqueue(runnerId, () => this.run(runnerId, { setup, commands: [command] }, { root: { workspaceId: ws.id, scope: "repo", repo: slug }, checkout: { sha: head } }));
+			const result = await this.#enqueue(runnerId, () => this.run(runnerId, { setup, commands: [command] }, { root: { workspaceId, scope: "repo", repo: slug }, checkout: { sha: head }, origin: "base" }));
 			const ran = result.commands[0];
 			if (result.setupFailed) base = at("no_result", { why: `setup: ${result.setupFailed.why}` });
 			else if (!ran?.ok) base = at("no_result", { why: ran?.why ?? "no result" });
@@ -385,7 +408,7 @@ export class TestBaselines {
 		} catch (err) {
 			base = at("no_result", { why: (err instanceof Error ? err.message : String(err)).slice(0, 400) });
 		}
-		return { repo: slug, run: (await testRuns.setBase(ws.id, row.id, run.id, base)) ?? { ...run, base } };
+		return { repo: slug, run: (await testRuns.setBase(workspaceId, row.id, run.id, base)) ?? { ...run, base } };
 	}
 
 	async #markCriterion(row: ContainerRow, repoRow: RepoRow, base: BaselineRow, run: RunRow, cmp: ReturnType<typeof compareFailures>, text: string): Promise<"blocked" | "clear" | "failing"> {

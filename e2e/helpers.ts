@@ -188,8 +188,8 @@ export async function startFrom(composer: Locator, kind: WorkKind, text: string)
 	await composer.locator("[data-composer-submit]").click();
 }
 
-/** An entry of the selection's "More" menu on a board: Pin, Frame, Show on sheet, Draft monitors. */
-export async function selectionAction(page: Page, action: "pin" | "frame" | "show-on-sheet" | "draft-monitors"): Promise<void> {
+/** An entry of the selection's "More" menu on a board: Pin to the sidebar, Frame, Show on sheet, Draft monitors. */
+export async function selectionAction(page: Page, action: "pin-nav" | "frame" | "show-on-sheet" | "draft-monitors"): Promise<void> {
 	await page.locator("[data-selection-more]").first().click();
 	await page.locator(`[data-selection-action='${action}']`).click();
 }
@@ -320,10 +320,17 @@ export async function openProjectsPage(page: Page): Promise<void> {
 	await viaPalette(page, "Go to projects");
 }
 
-/** A section of the sidebar ("docs", "prototypes", "projects", "canvases"), unfolded. Its rows are `[data-nav-doc]`. */
+/**
+ * A section of the sidebar ("docs", "prototypes", "canvases"), unfolded, or the rows under the Work place ("projects":
+ * Work is a place, not a section, and does not fold). Its rows are `[data-nav-doc]`.
+ */
 export async function navSection(page: Page, section: "docs" | "prototypes" | "projects" | "canvases"): Promise<Locator> {
 	await showProjects(page, "sidebar");
 	const sidebar = page.locator("[data-sidebar='left']").first();
+	if (section === "projects") {
+		await sidebar.locator("[data-nav-place='work']").waitFor({ timeout: 20_000 });
+		return sidebar.locator("[data-nav-place-items='work']");
+	}
 	const box = sidebar.locator(`[data-nav-kind-section='${section}']`);
 	await box.waitFor({ timeout: 20_000 });
 	if ((await box.getAttribute("data-folded")) !== null) await box.locator(`[data-nav-section-fold='${section}']`).first().click();
@@ -356,7 +363,7 @@ export async function findInFiles(page: Page, query: string): Promise<Locator> {
 }
 
 /**
- * A command of the palette (the top bar's search), by its title: "Go to Pinned", "Go to Files". The places that are
+ * A command of the palette (the top bar's search), by its title: "Go to files", "Go to monitors". The places that are
  * not rows of the sidebar are reached this way, without leaving the app.
  */
 export async function viaPalette(page: Page, command: string): Promise<void> {
