@@ -3,6 +3,7 @@ import AppAAccount from "./AppAAccount.svelte";
 import AppAChat from "./AppAChat.svelte";
 import AppAComposer from "./AppAComposer.svelte";
 import AppAFooter from "./AppAFooter.svelte";
+import AppAModelPill from "./AppAModelPill.svelte";
 
 const section = "app";
 type Part = Omit<Story, "section" | "title" | "render"> & { render?: Story["render"] };
@@ -372,5 +373,12 @@ export default [
 			"Disabled action": { container: "Billing banner copy", branch: "ctr/billing-banner-copy", additions: 0, deletions: 0, actionLabel: "View diff", actionDisabled: true },
 			"Long names": { repo: "northport/design-system", container: "Asset grid keyboard navigation and focus rings across every view", branch: "ctr/asset-grid-keyboard-navigation-and-focus-rings", additions: 184, deletions: 37, actionLabel: "View diff" },
 		},
+	}),
+	story(AppAModelPill, {
+		component: "ModelPill",
+		note: "the agent and model a request runs with: in the composer's toolbar, and in the new-project dialog when it asks for no text (a spec block's Write spec)",
+		argTypes: { label: { control: "text" }, disabled: { control: "boolean" } },
+		args: { label: "Claude Opus, high", disabled: false },
+		presets: { Default: {}, "Long name": { label: "Codex gpt-5-codex, high effort" }, Disabled: { disabled: true } },
 	}),
 ];

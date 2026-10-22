@@ -25,6 +25,7 @@ export { default as InvestigationBar } from "./app/InvestigationBar.svelte";
 export { default as WorkRow } from "./app/WorkRow.svelte";
 export { default as CommandPalette, type CommandPaletteItem, type CommandPaletteSection } from "./app/CommandPalette.svelte";
 export { default as ComposerSuggest } from "./app/ComposerSuggest.svelte";
+export { default as ModelPill } from "./app/ModelPill.svelte";
 export { default as QueuedMessages } from "./app/QueuedMessages.svelte";
 export { applySuggestion, currentCommand, currentMention, filterFiles, filterRefs, suggestionsFor, type ComposerCommand, type ComposerRef, type ComposerSuggestion } from "./app/composer-assist.ts";
 export { default as ConnectionCard } from "./app/ConnectionCard.svelte";

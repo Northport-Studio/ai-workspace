@@ -7,8 +7,8 @@
 	 */
 	import { canvasDrop } from "#lib/canvas/canvas-drop.ts";
 	import type { Snippet } from "svelte";
-	import { Composer, Icon, Menu, MenuItem, Popover, ProjectBranchChoice, dragKinds, refsOfDrop, type WorkMode, type WorkRef } from "@yard/shared/ui";
-	import { branchTags } from "#lib/canvas/repo-branch-tags.ts";
+	import { Composer, Icon, Menu, MenuItem, dragKinds, refsOfDrop, type WorkMode } from "@yard/shared/ui";
+	import BranchChoicePopover from "#lib/container/BranchChoicePopover.svelte";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { workCommands } from "#lib/chat/composer-commands.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
@@ -30,9 +30,14 @@
 		head?: Snippet;
 		banner?: Snippet;
 		rows?: number;
+		/** Instead of the draft's own sending: the create dialog makes the project itself. */
+		onsubmit?: () => void;
+		sending?: boolean;
+		/** Why sending is held, instead of the draft's reason. */
+		blocked?: string | null;
 	}
 
-	let { draft, placeholder, autofocus = false, inline = false, onfield, onescape, onsent, head, banner, rows }: Props = $props();
+	let { draft, placeholder, autofocus = false, inline = false, onfield, onescape, onsent, head, banner, rows, onsubmit, sending, blocked }: Props = $props();
 
 	const session = $derived(draft.session);
 	const agent = $derived(draft.agent);
@@ -84,7 +89,7 @@
 	{rows}
 	attachments={draft.attachments}
 	oninput={(value) => (draft.text = value)}
-	onsend={() => void send()}
+	onsend={() => (onsubmit ? onsubmit() : void send())}
 	onattach={(list) => draft.attach(list)}
 	onremoveattachment={(id) => draft.removeAttachment(id)}
 	onretryattachment={(id) => draft.retryAttachment(id)}
@@ -122,8 +127,8 @@
 	onalwaysask={(items) => (draft.alwaysAsk = items)}
 	autonomy={draft.autonomy}
 	onautonomy={(value) => (draft.autonomy = value)}
-	sending={draft.busy}
-	blocked={draft.blocked}
+	sending={sending ?? draft.busy}
+	blocked={blocked !== undefined ? blocked : draft.blocked}
 	onfield={(element) => ((field = element), onfield?.(element))}
 	{onescape}
 	{head}
@@ -153,41 +158,4 @@
 	<ContextDialog {session} initial={draft.refs} onconfirm={(refs) => ((draft.picking = false), draft.setRefs(refs))} onclose={() => (draft.picking = false)} />
 {/if}
 
-{#if choices.open}
-	{@const open = choices.open}
-	{@const mounted = sources.repos.find((entry) => entry.repo.id === open.repoId)}
-	{@const choice = choices.of(open.repoId)}
-	{@const list = choices.list(open.repoId)}
-	{@const projectBranches = sources.containers.flatMap((c) => (c.closedAt ? [] : c.repos.filter((r) => r.repoId === open.repoId && r.mode === "worktree" && !r.worktreeRemoved).map((r) => r.branch)))}
-	<Popover anchor={open.anchor} placement="top-start" width={380} padding={0} maxHeight={480} label="Where the project starts" onclose={() => (choices.open = null)}>
-		<div class="flex flex-col" data-request-branch-popover={open.repoId}>
-			<div class="flex flex-col border-b border-line px-3 py-2">
-				<span class="text-body font-semibold text-fg">Where the project starts</span>
-				<span class="truncate font-mono text-small text-fg-muted">{mounted?.repo.fullName ?? ""}</span>
-			</div>
-			<ProjectBranchChoice
-				kinds={["new", "existing"]}
-				defaultBranch={mounted?.branch ?? "main"}
-				kind={choice.kind}
-				branch={choice.kind === "new" ? "" : choice.branch}
-				branches={choices.matching(open.repoId)}
-				details={list.details}
-				tags={branchTags({ names: list.names, defaultBranch: mounted?.repo.defaultBranch, pulls: list.pulls, projects: projectBranches })}
-				loading={list.loading}
-				error={list.error}
-				query={choices.query}
-				onquery={(value) => (choices.query = value)}
-				onkind={(kind) => {
-					choices.setKind(open.repoId, kind);
-					if (kind === "new") choices.open = null;
-				}}
-				onpick={(name) => choices.pick(open.repoId, name)}
-			/>
-			{#if mounted}
-				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-request-branch-into>
-					<Icon name="merge" size={14} class="mt-0.5 flex-none" /><span>Either way, the pull request goes into <span class="font-mono text-fg">{mounted.repo.defaultBranch}</span>, the default branch.</span>
-				</p>
-			{/if}
-		</div>
-	</Popover>
-{/if}
+<BranchChoicePopover {choices} {sources} />

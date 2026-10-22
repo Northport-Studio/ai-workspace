@@ -49,6 +49,7 @@
 	 */
 	import { type Snippet, tick } from "svelte";
 	import Icon from "../Icon.svelte";
+	import ModelPill from "./ModelPill.svelte";
 	import { cx } from "../cx.ts";
 	import Spinner from "../Spinner.svelte";
 	import Status from "../Status.svelte";
@@ -637,17 +638,7 @@
 			{/if}
 			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}
 			{#if modelLabel !== undefined && onpickmodel}
-				<button
-					type="button"
-					{disabled}
-					aria-haspopup="dialog"
-					title="Choose the agent and model"
-					data-composer-model
-					onclick={(e) => onpickmodel(e.currentTarget)}
-					class="inline-flex h-8 min-w-0 max-w-[200px] items-center gap-1 truncate rounded-control border border-line bg-transparent px-2.5 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
-				>
-					<span class="min-w-0 truncate">{modelLabel}</span><Icon name="chevron-down" size={12} class="flex-none" />
-				</button>
+				<ModelPill label={modelLabel} {disabled} onpick={onpickmodel} data-composer-model />
 			{/if}
 			<div class="flex-1"></div>
 			{#if work && (mode === "prototype" || mode === "goal") && specify}

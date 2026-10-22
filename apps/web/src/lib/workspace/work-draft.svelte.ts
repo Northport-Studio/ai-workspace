@@ -69,6 +69,13 @@ export function prefsSummary(prefs: ComposerPrefs, from: string): string {
 	return `Left as it is, it would make ${parts.join(", ")}${also}, from ${from}.`;
 }
 
+export interface WorkDraftOptions {
+	/** Kept in the browser across reloads, as the workspace's one draft (the default). */
+	persist?: boolean;
+	/** What it can start; left out, every mode of the place. */
+	modes?: WorkMode[];
+}
+
 /** What the sent message carries besides its words. */
 export interface WorkSend {
 	text: string;
@@ -185,15 +192,23 @@ export class WorkDraft {
 	readonly branchChoices: BranchChoices;
 	#stop: () => void;
 
-	constructor(readonly session: WorkspaceSession) {
+	readonly #options: WorkDraftOptions;
+
+	/**
+	 * The workspace's one draft by default, kept across reloads. With `persist: false` it is a draft of its own (the
+	 * create dialog's), and `modes` limits what it can start.
+	 */
+	constructor(readonly session: WorkspaceSession, options: WorkDraftOptions = {}) {
+		this.#options = options;
 		const workspace = session.workspace!;
 		this.agent = workspaceAgent(session);
 		void this.agent.load();
 		this.dictation = new Dictation(() => session.workspace?.orgId ?? null);
 		this.branchChoices = new BranchChoices(() => workspace.id);
-		this.#restore();
+		if (options.persist !== false) this.#restore();
 		this.#stop = $effect.root(() => {
 			$effect(() => {
+				if (this.#options.persist === false) return;
 				const saved: Saved = { text: this.text, mode: this.mode === "refine" ? "work" : this.mode, specFirst: this.specFirst, refs: this.refs, feedback: this.feedback, queued: this.queued };
 				untrack(() => storage.set(this.#key, saved.text.trim() || saved.refs.length || saved.feedback ? JSON.stringify(saved) : null));
 			});
@@ -515,6 +530,7 @@ export class WorkDraft {
 	}
 
 	get modes(): WorkMode[] {
+		if (this.#options.modes) return this.#options.modes;
 		return this.place?.refine ? ["ask", "work", "goal", "prototype", "investigate", "refine"] : ["ask", "work", "goal", "prototype", "investigate"];
 	}
 
