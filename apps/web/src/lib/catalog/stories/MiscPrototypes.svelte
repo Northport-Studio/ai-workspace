@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeProgress, PrototypeProjectStrip, PrototypeReview, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ReviewComment, type ReviewHistory, type ReviewScreen, type ScreenCommentItem, type ScreenPin } from "@yard/shared/ui";
+	import { PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypePreview, PrototypeRoundRail, type PreviewFit, type RailRound, PrototypeProgress, PrototypeProjectStrip, PrototypeReview, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ReviewComment, type ReviewHistory, type ReviewScreen, type ScreenCommentItem, type ScreenPin } from "@yard/shared/ui";
 
 	let {
 		kind = "PrototypeBlock",
@@ -24,8 +24,14 @@
 		screenKept = true,
 		progress = "asking",
 		strip = "one project",
+		railSize = "md",
+		fit = "width",
+		tall = true,
 	}: {
 		kind?: string;
+		railSize?: "md" | "sm";
+		fit?: PreviewFit;
+		tall?: boolean;
 		blockState?: string;
 		canEdit?: boolean;
 		reviewState?: string;
@@ -99,6 +105,15 @@
 	];
 	const FIRST: PrototypeTile[] = [{ id: "today", name: "The page today", src: shot("plain"), comments: 0, capture: true }, ...TILES.slice(0, 2)];
 	let picked = $state(new Set<string>(["delete"]));
+	const CHANGES = { selecting: "unchanged", "bulk-bar": "changed", delete: "changed", move: "new", undo: "new", phone: "new" } as const;
+	const MARKED: PrototypeTile[] = [{ id: "today", name: "The page today", src: shot("plain"), comments: 0, capture: true }, ...TILES.map((tile) => ({ ...tile, change: CHANGES[tile.id as keyof typeof CHANGES] }))];
+	const RAIL: RailRound[] = [
+		{ round: 1, detail: "3 screens, from the request" },
+		{ round: 2, detail: "6 screens, from 2 comments" },
+	];
+	const CHANGED = ["The bar says how many assets are selected", "Delete asks before it deletes"];
+	/** A tall phone page: a column of cards, for the preview's strip. */
+	const TALL = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="390" height="1880" viewBox="0 0 390 1880"><rect width="390" height="1880" fill="white"/>${Array.from({ length: 12 }, (_, i) => `<rect x="16" y="${24 + i * 154}" width="358" height="136" rx="8" fill="gray" fill-opacity="${i % 3 === 1 ? 0.35 : 0.14}"/>`).join("")}</svg>`)}`;
 
 	const SCREENS: ReviewScreen[] = TILES.map((tile) => ({ id: tile.id, name: tile.name, src: tile.src, page: `prototypes/bulk-select/round-2/${tile.id}.html`, pageHref: "#", comments: tile.comments, newest: tile.newest }));
 	const OPEN: ReviewComment[] = [{ id: "c1", author: "Alex", when: "today 10:12", text: 'Say how many assets, not "these items". Keep Cancel on the left.', mine: true }];
@@ -108,6 +123,10 @@
 	let draft = $state("");
 	let comments = $state(OPEN);
 	let editing = $state<{ id: string; text: string } | null>(null);
+	let reviewView = $state<"round" | "previous" | "today" | "side">("round");
+	let reviewAgainst = $state<"today" | "previous">("today");
+	let pending = $state<{ x: number; y: number } | null>(null);
+	let roundDraft = $state("");
 	$effect(() => {
 		reviewRound = Number(round);
 	});
@@ -161,7 +180,7 @@
 {#if kind === "PrototypeBlock"}
 	<div class="w-[520px] max-w-full">
 		{#if blockState === "gallery"}
-			<PrototypeBlock title="Bulk select in the asset library" round={2} screens={TILES} folder="prototypes/bulk-select/round-2" comments={3} refine={3} selected={picked} {canEdit} onopen={(id) => (note = id ? `review ${id}` : "open the review")} onselect={(id) => { const next = new Set(picked); if (!next.delete(id)) next.add(id); picked = next; }} onrefine={say("refine")} onspec={say("create spec")} onstart={say("start work")} onlog={say("open its log")} onfolder={say("open the folder")} />
+			<PrototypeBlock title="Bulk select in the asset library" round={2} screens={MARKED} rounds={RAIL} changed={CHANGED} roundComments={1} folder="prototypes/bulk-select/round-2" comments={4} refine={4} selected={picked} onround={say("open round")} onchanges={say("what changed")} oncommentround={say("comment on the whole round")} {canEdit} onopen={(id) => (note = id ? `review ${id}` : "open the review")} onselect={(id) => { const next = new Set(picked); if (!next.delete(id)) next.add(id); picked = next; }} onrefine={say("refine")} onspec={say("create spec")} onstart={say("start work")} onlog={say("open its log")} onfolder={say("open the folder")} />
 		{:else if blockState === "no comments"}
 			<PrototypeBlock title="Bulk select in the asset library" round={1} screens={FIRST} folder="prototypes/bulk-select/round-1" {canEdit} onopen={noop} onselect={noop} onrefine={noop} onspec={say("create spec")} onstart={say("start work")} onlog={noop} onfolder={noop} />
 		{:else if blockState === "working"}
@@ -181,6 +200,12 @@
 		{:else}
 			<PrototypeBlock title="Bulk select in the asset library" round={2} screens={TILES.slice(0, 3)} folder="prototypes/bulk-select/round-2" comments={1} refine={1} onopen={noop} />
 		{/if}
+	</div>
+{:else if kind === "PrototypeRoundRail"}
+	<PrototypeRoundRail rounds={RAIL} round={2} next={{ round: 3, detail: "4 comments waiting" }} size={railSize} onround={say("open round")} />
+{:else if kind === "PrototypePreview"}
+	<div class="flex h-[480px] w-full min-w-0 flex-col bg-bg-subtle p-4">
+		<PrototypePreview src={tall ? TALL : shot("dialog")} alt="A screen" {fit} pins={[{ id: "p1", n: 1, x: 0.5, y: tall ? 0.3 : 0.4 }]} pending={{ x: 0.7, y: tall ? 0.08 : 0.7 }} areas={tall ? [] : [{ n: 1, x: 0.3, y: 0.27, w: 0.42, h: 0.38 }]} onpick={noop} />
 	</div>
 {:else if kind === "PrototypeReview"}
 	{#if reviewState === "narrow"}
@@ -202,9 +227,27 @@
 				rounds={[1, 2]}
 				round={reviewRound}
 				current={2}
-				screens={reviewed}
+				screens={reviewRound === 2 ? [{ id: "today", name: "The page today", src: shot("plain"), page: "", comments: 0, capture: true }, ...reviewed.map((screen) => ({ ...screen, change: CHANGES[screen.id as keyof typeof CHANGES], previousSrc: screen.id === "selecting" || screen.id === "bulk-bar" || screen.id === "delete" ? shot("plain") : undefined }))] : reviewed}
 				{screenId}
-				comments={reviewRound === 2 && screenId === "delete" ? comments : []}
+				rail={RAIL}
+				next={reviewRound === 2 ? { round: 3, detail: "4 waiting" } : null}
+				todaySrc={shot("plain")}
+				view={reviewView}
+				onview={(value) => (reviewView = value)}
+				against={reviewAgainst}
+				onagainst={(value) => (reviewAgainst = value)}
+				notes={{ changed: screenId === "delete" ? [{ n: 2, what: CHANGED[1]!, why: "Deleting many assets at once cannot be undone" }] : [], untouched: ["Folder tree on the left: drawn as a placeholder only"] }}
+				areas={screenId === "delete" ? [{ n: 2, x: 0.3, y: 0.27, w: 0.42, h: 0.38 }] : []}
+				pending={pending}
+				onpick={(x, y) => (pending = { x, y })}
+				onunpin={() => (pending = null)}
+				whole={screenId === "_round"}
+				onwhole={() => (screenId = "_round")}
+				roundComments={[{ id: "r1", author: "Henrik", when: "today 10:31", text: "Say asset, not item, on every screen." }]}
+				{roundDraft}
+				onrounddraft={(text) => (roundDraft = text)}
+				oncommentround={() => (roundDraft = "")}
+				comments={reviewRound === 2 && screenId === "delete" ? comments.map((c, i) => ({ ...c, n: i + 1, ...(i === 0 ? { x: 0.62, y: 0.55 } : {}) })) : []}
 				history={screenId === "delete" && reviewRound === 2 ? HISTORY : []}
 				total={3}
 				refine={3}

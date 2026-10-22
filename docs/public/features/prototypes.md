@@ -5,7 +5,7 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan in docs
 order: 23
-updated: 2026-10-21
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/projects.ts
@@ -22,6 +22,8 @@ covers:
   - apps/web/src/lib/canvas/blocks/Prototype.svelte
   - packages/shared/ui/canvas/PrototypeBlock.svelte
   - packages/shared/ui/canvas/PrototypeReview.svelte
+  - packages/shared/ui/canvas/PrototypePreview.svelte
+  - packages/shared/ui/canvas/PrototypeRoundRail.svelte
   - packages/shared/ui/canvas/PrototypeForm.svelte
   - packages/shared/ui/canvas/PrototypeScreenView.svelte
   - packages/shared/src/canvas/prototype.ts
@@ -124,10 +126,21 @@ prototypes/<name>/
 
 ## The gallery
 
-The block shows each screen as a picture with its name, the number of open
-comments on it and the start of the newest one. Under the screens are the
-folder of the round (press it to open the folder in Files) and the block's
-actions. The block has no floating bar: its actions are in its footer.
+The block reads as a storyboard. Under its title, a row of rounds shows each
+round made (with how many screens it has and what it was made from) and, dashed,
+the next round the open comments would make; press a round to review it. The
+capture of the page as it is today stands apart on the left, locked: it is the
+reference every screen is compared with, not a screen, so it takes no comments.
+Then each screen of the round as a picture with its name, the number of open
+comments on it, the start of the newest one and a tag: **Changed**, **New**, or
+**Unchanged** against the round before.
+
+Under the screens, a line says what the round changed on purpose (from its
+change log), with **What changed** to see it side by side. Then the folder of
+the round (press it to open the folder in Files) and the block's actions. The
+footer counts the open comments on screens and on the whole round, with
+**Comment on the whole round**. The block has no floating bar: its actions are
+in its footer.
 
 There is one primary button:
 
@@ -140,11 +153,31 @@ There is one primary button:
 ## Review and comment
 
 Press the block's open button, or double-click a screen, to open the
-review over the page. It lists the screens with the number of open
-comments on each, and shows the open screen large with the path of its
-page. **Open the page** shows the page's file in Files, in a new tab.
+review over the page. Its header has the row of rounds. On the left, **The
+whole round** comes first, then **Reference** (the page today, locked), then
+the screens of the round, each with its tag and the number of open comments.
+The open screen is shown with the path of its page; **Open the page** shows the
+page's file in Files, in a new tab. Beside it, **What round N changed here**
+lists what the change log says about this screen.
 
-Write in **Add a comment on this screen** and press **Comment**. A screen
+Above the picture, **Fit width** shows it at most at its own width (a tall
+phone page scrolls inside the preview, with a **Whole screen** strip beside it
+that marks the visible part and the pins; press the strip to go there), **Whole
+screen** fits all of it and **100%** shows it at its own size, next to its size
+in pixels. The switch in the header shows, in the same spot, the round, the
+round before (**Round N−1**), **Today** or **Side by side**. Press **T** for
+today and hold **Space** to flash the round before.
+
+**Side by side** puts the screen next to today's page, or next to the round
+before (**Against today**, **Against round N−1**). Dashed numbered outlines
+mark what the round changed, where the change log says where; beside it, the
+full log: **Changed on purpose** with why, and **Drawn simpler, unchanged in
+the app**.
+
+Click the picture to pin the comment you write to that spot; the pins are
+numbered on the picture and in the list, and pressing a comment shows its pin.
+Write in **Add a comment on this screen** (or on this spot) and press
+**Comment**. A screen
 can have several comments, from several people; everyone in the workspace sees
 them at once. You can edit or delete your own while it is open. There is no
 approve and no reject: a screen is right when nobody has a comment left.
@@ -169,6 +202,12 @@ wheel zooms at the pointer (a trackpad's two-finger scroll moves it), a pinch,
 the **+**, **−** and **0** keys or the controls under it zoom too, and you
 drag it to move it, far in or out. Drag the frame's corner to resize it. Pins
 stay on their spot at any zoom.
+
+Comments that are not about one screen go on the whole round: write in the
+field of the bar at the bottom (**Comment on the whole round, not one screen**,
+Ctrl/⌘+Enter) or open **The whole round**, which lists them and what **Refine**
+will send. **Refine** counts them with the screen comments and sends them
+first.
 
 On a phone the review is one column: each screen with its comments under
 it.

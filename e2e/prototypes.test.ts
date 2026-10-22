@@ -178,7 +178,7 @@ describe("prototypes", () => {
 				await alex.locator("[data-prototype-review='wide']").waitFor(T);
 			}
 			// Round 1 is still there, read-only, with its own pages.
-			await review().getByRole("tab", { name: "Round 1" }).click();
+			await review().locator("[data-prototype-rail-round='1']").click();
 			await until("round 1", () => review().getAttribute("data-prototype-review-round"), (n) => n === "1");
 			expect((await review().locator("[data-prototype-page]").innerText()).trim()).toBe(`${DIR}/round-1/bulk-bar.html`);
 			expect(await review().locator("[data-prototype-readonly]").count()).toBe(1);

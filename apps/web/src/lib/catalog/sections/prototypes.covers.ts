@@ -1,1 +1,1 @@
-export const covers = ["PrototypeBlock", "PrototypeForm", "PrototypeReview", "PrototypeHeader", "PrototypeProjectStrip", "PrototypeProgress", "PrototypeScreenCard", "ScreenComments", "PrototypeScreenView"];
+export const covers = ["PrototypeBlock", "PrototypeRoundRail", "PrototypePreview", "PrototypeForm", "PrototypeReview", "PrototypeHeader", "PrototypeProjectStrip", "PrototypeProgress", "PrototypeScreenCard", "ScreenComments", "PrototypeScreenView"];
