@@ -1155,7 +1155,7 @@ export class WorkspaceSession {
 		const chatId = tabs.mineId ?? tabs.selectedId;
 		if (!chatId) return this.toast("The project has no chat of yours yet.", "error");
 		const chat = this.chats.controller(chatId, containerId);
-		dropIntoChat(chat, refs.map((ref) => (ref.sheetId === undefined ? { ...ref, sheetId: this.sheetId ?? null } : ref)), { kind: "project", id: containerId }, { blocks: new Set(project?.links ?? []) });
+		dropIntoChat(chat, refs, { kind: "project", id: containerId }, { blocks: new Set(project?.links ?? []) });
 		const what = refs.length === 1 ? `“${refs[0]!.label}”` : `${refs.length} blocks`;
 		this.toast(`${what} goes with your next message in ${project?.title ?? "the project"}'s chat`, "default", project ? { label: "Open chat", run: () => this.openContainer(project.id, project.slug) } : undefined);
 	}

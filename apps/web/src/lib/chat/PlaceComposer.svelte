@@ -6,6 +6,7 @@
 	 * anything dropped on it from the sidebar or a canvas is attached, and a line under it says what the chat reads.
 	 * Everything else is the shared `Composer` as the caller wires it (queue, steer, stop, usage, busy notes).
 	 */
+	import { canvasDrop } from "#lib/canvas/canvas-drop.ts";
 	import type { ComponentProps } from "svelte";
 	import { CHAT_SCOPE_ICONS, Composer, Icon, dragKinds, refsOfDrop, type ComposerAttachSource, type ComposerChip, type WorkRef } from "@yard/shared/ui";
 	import type { ChatRoom } from "./chat-room.ts";
@@ -37,24 +38,9 @@
 	const roomChip = $derived<ComposerChip>({ id: `room:${room.kind}:${room.id ?? ""}`, label: room.name, icon: CHAT_SCOPE_ICONS[room.kind], accent: true, fixed: true });
 	const dropLabel = $derived(room.kind === "workspace" ? "Drop to attach to this message" : "Drop to attach to this message. It stays where it is; the agent reads a link to it.");
 
-	// Blocks dragged from the canvas (pointer drags, not browser ones) are told to it by the canvas (`data-chat-drop`).
 	let zone = $state<HTMLElement>();
+	// Blocks dragged from the canvas (pointer drags, not browser ones) are told to it by the canvas (`data-chat-drop`).
 	let blocksOver = $state(false);
-	$effect(() => {
-		const el = zone;
-		if (!el) return;
-		const over = (event: Event) => (blocksOver = (event as CustomEvent<boolean>).detail);
-		const drop = (event: Event) => {
-			blocksOver = false;
-			if (droppable) onrefs((event as CustomEvent<WorkRef[]>).detail);
-		};
-		el.addEventListener("workrefover", over);
-		el.addEventListener("workrefdrop", drop);
-		return () => {
-			el.removeEventListener("workrefover", over);
-			el.removeEventListener("workrefdrop", drop);
-		};
-	});
 
 	async function screenshot() {
 		const shot = await captureScreen().catch(() => null);
@@ -69,7 +55,7 @@
 	const find = $derived(attach && droppable ? { place: room.kind === "workspace" ? "In this workspace" : `In this ${room.tag.toLowerCase()}`, items: attach.items, onpick: (id: string) => { const ref = attach.refOf(id); if (ref) onrefs([ref]); } } : null);
 </script>
 
-<div class="flex min-w-0 flex-col gap-1.5" data-chat-drop data-place-composer={room.kind} bind:this={zone}>
+<div class="flex min-w-0 flex-col gap-1.5" data-chat-drop data-place-composer={room.kind} bind:this={zone} use:canvasDrop={{ onover: (on) => (blocksOver = on), ondrop: (refs) => droppable && onrefs(refs) }}>
 	<Composer
 		{...rest}
 		{onattach}

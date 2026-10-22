@@ -210,7 +210,7 @@
 		if (library.readOnly || waiting || refs.length === 0) return;
 		const chat = await ensureChat();
 		if (!chat) return;
-		const refused = dropIntoChat(chat, refs.map((ref) => ((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)), room, {}, (repoId) => sourcesOf(session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
+		const refused = dropIntoChat(chat, refs, room, {}, (repoId) => sourcesOf(session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
 		if (refused.length) session.toast(refusedText(refused));
 	}
 

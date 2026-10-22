@@ -1457,10 +1457,13 @@ export class CanvasState {
 
 	/** Blocks as a chat or composer takes them (dragged onto a chat, attached to a project's chat). */
 	refsOf(ids: string[]): WorkRef[] {
+		// A tab of the workspace names its blocks with it; a project's own blocks have no tab.
+		const where = parseDocId(this.host.docId);
+		const sheet = where && !where.container ? { sheetId: where.sheet } : {};
 		return ids.flatMap((id): WorkRef[] => {
 			const block = this.byId.get(id);
 			if (!block) return [];
-			return [{ kind: block.type === "prototype" ? "prototype" : "block", id, label: this.titleOf(block) || "Untitled", blockType: block.type, ...(block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {}) }];
+			return [{ kind: block.type === "prototype" ? "prototype" : "block", id, label: this.titleOf(block) || "Untitled", ...sheet, blockType: block.type, ...(block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {}) }];
 		});
 	}
 

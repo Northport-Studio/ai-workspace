@@ -567,7 +567,7 @@
 	function dropRefs(refs: WorkRef[]) {
 		const current = chat;
 		if (!current || blocked !== null || refs.length === 0) return;
-		const refused = dropIntoChat(current, refs.map((ref) => ((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)), shownRoom, roomHas, (repoId) => sourcesOf(session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
+		const refused = dropIntoChat(current, refs, shownRoom, roomHas, (repoId) => sourcesOf(session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
 		if (refused.length) session.toast(refusedText(refused));
 	}
 

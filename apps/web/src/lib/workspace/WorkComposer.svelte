@@ -5,6 +5,7 @@
 	 * picker behind "+" and "A board", the repositories behind "A repository", and drops of any dragged item.
 	 * The dock, Home and the board's bar all mount it.
 	 */
+	import { canvasDrop } from "#lib/canvas/canvas-drop.ts";
 	import type { Snippet } from "svelte";
 	import { Composer, Icon, Menu, MenuItem, Popover, ProjectBranchChoice, dragKinds, refsOfDrop, type WorkMode, type WorkRef } from "@yard/shared/ui";
 	import { branchTags } from "#lib/canvas/repo-branch-tags.ts";
@@ -69,26 +70,11 @@
 		if (await draft.send()) onsent?.(mode);
 	}
 
-	// Blocks dragged from the canvas (pointer drags, not browser ones) are told to it by the canvas (`WORK_DROP`).
-	let dropZone = $state<HTMLElement>();
+	// Blocks dragged from the canvas (pointer drags, not browser ones) are told to it by the canvas (`WORK_DROP`), each with its tab.
 	let blocksOver = $state(false);
-	$effect(() => {
-		const zone = dropZone;
-		if (!zone) return;
-		const over = (event: Event) => (blocksOver = (event as CustomEvent<boolean>).detail);
-		const drop = (event: Event) => {
-			for (const ref of (event as CustomEvent<WorkRef[]>).detail) draft.add({ ...ref, sheetId: ref.sheetId ?? session.sheetId });
-		};
-		zone.addEventListener("workrefover", over);
-		zone.addEventListener("workrefdrop", drop);
-		return () => {
-			zone.removeEventListener("workrefover", over);
-			zone.removeEventListener("workrefdrop", drop);
-		};
-	});
 </script>
 
-<div class="contents" data-work-drop bind:this={dropZone}>
+<div class="contents" data-work-drop use:canvasDrop={{ onover: (on) => (blocksOver = on), ondrop: (refs) => refs.forEach((ref) => draft.add(ref)) }}>
 <Composer
 	variant="work"
 	value={draft.text}
