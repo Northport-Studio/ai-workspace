@@ -220,7 +220,6 @@
 	});
 	/**
 	 * The person's pins as rows: each resolved against what the sidebar lists; a pin whose target is gone is left out.
-	 * Blocks pinned on a canvas (the agent's context pins) are not listed: the sidebar shows only pins it can take off.
 	 */
 	const pinnedRows = $derived.by<NavDoc[]>(() => {
 		const { docs, prototypes, projects, research } = sections;
