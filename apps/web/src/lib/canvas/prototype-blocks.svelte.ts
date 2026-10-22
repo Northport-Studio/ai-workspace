@@ -42,7 +42,7 @@ import {
 	type PrototypeScreen,
 	type PrototypePrefs,
 } from "@yard/shared/canvas";
-import type { PrototypeTile, RailRound, ReviewComment, ReviewHistory, ReviewScreen } from "@yard/shared/ui";
+import type { PreviewArea, PrototypeTile, RailRound, ReviewComment, ReviewHistory, ReviewNotes, ReviewScreen } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
@@ -121,6 +121,17 @@ export interface PrototypeReviewView {
 	working: { caption: string | null } | null;
 	asking: { questions: string[] } | null;
 	busy: "refine" | "spec" | "start" | null;
+	rail: RailRound[];
+	/** The round the open comments would make. */
+	next: { round: number; detail: string } | null;
+	/** The capture of today's page in the round looked at. */
+	todaySrc: string | null;
+	/** The whole round is open rather than one screen. */
+	whole: boolean;
+	roundComments: ReviewComment[];
+	/** The change log on the open screen, and where on it the changes are. */
+	notes: ReviewNotes;
+	areas: PreviewArea[];
 }
 
 /** Why the agent could not be asked, in words. */
@@ -432,7 +443,12 @@ export class PrototypeBlocks {
 		const round = this.round !== null && rounds.includes(this.round) ? this.round : block.round;
 		const current = round === block.round;
 		const list = this.#screensOf(block, round);
-		const screenId = list.some((screen) => screen.id === this.screenId) ? this.screenId : (list.find((screen) => !screen.capture)?.id ?? list[0]?.id ?? null);
+		const whole = current && this.screenId === ROUND_COMMENTS;
+		const screenId = whole ? ROUND_COMMENTS : list.some((screen) => screen.id === this.screenId) ? this.screenId : (list.find((screen) => !screen.capture)?.id ?? list[0]?.id ?? null);
+		const before = rounds.filter((n) => n < round).at(-1);
+		const previous = before !== undefined ? this.#screensOf(block, before) : [];
+		const changes = current ? block.changes : (block.rounds.find((entry) => entry.round === round)?.changes ?? { changed: [], untouched: [] });
+		const capture = list.find((screen) => screen.capture);
 		const working = this.working(block);
 		const used = block.comments.filter((comment) => comment.screen === screenId && comment.usedInRound !== undefined);
 		// On the newest round: every round this screen's comments went into, newest first. On an earlier one: what that round was made from.
@@ -453,16 +469,28 @@ export class PrototypeBlocks {
 					comments: current ? pendingComments(block.comments, screen.id).length : 0,
 					newest: newest?.text.replace(/\s+/g, " ").slice(0, 160),
 					capture: screen.capture,
+					change: this.changeOf(block, round, screen.id),
+					previousSrc: ((p) => (p && !screen.capture ? host.fileUrl(p.image) : undefined))(previous.find((other) => other.id === screen.id)),
 				};
 			}),
 			screenId,
-			comments: current && screenId ? pendingComments(block.comments, screenId).map((comment) => this.#comment(comment)) : [],
+			comments: current && screenId && !whole ? pendingComments(block.comments, screenId).map((comment, i) => ({ ...this.#comment(comment), n: i + 1, x: comment.x, y: comment.y })) : [],
 			history: usedRounds.map((n) => ({ round: n, comments: used.filter((comment) => comment.usedInRound === n).map((comment) => this.#comment(comment)) })),
 			total: pendingComments(block.comments).length,
 			refine: working ? 0 : refinable(block.comments).length,
 			working,
 			asking: this.asking(block),
 			busy: this.busy.get(block.id) ?? null,
+			rail: this.rail(block),
+			next: !working && current && pendingComments(block.comments).length ? { round: block.round + 1, detail: `${pendingComments(block.comments).length} waiting` } : null,
+			todaySrc: capture ? host.fileUrl(capture.image) : null,
+			whole,
+			roundComments: current ? pendingComments(block.comments, ROUND_COMMENTS).map((comment) => this.#comment(comment)) : [],
+			notes: {
+				changed: changes.changed.flatMap((c, i) => (screenId && (c.screens?.includes(screenId) || c.areas?.some((a) => a.screen === screenId)) ? [{ n: i + 1, what: c.what, why: c.why }] : [])),
+				untouched: changes.untouched.filter((u) => !u.screens?.length || (!!screenId && u.screens.includes(screenId))).map((u) => (u.note ? `${u.what}: ${u.note}` : u.what)),
+			},
+			areas: changes.changed.flatMap((c, i) => (c.areas ?? []).filter((a) => a.screen === screenId).map((a) => ({ n: i + 1, x: a.x, y: a.y, w: a.w, h: a.h }))),
 		};
 	}
 
@@ -484,8 +512,28 @@ export class PrototypeBlocks {
 		const screen = this.screenId;
 		if (!block || !text || !screen || this.round !== null) return;
 		const user = this.canvas.host.user;
-		const added: PrototypeComment = { id: newId("cmt"), screen, text: text.slice(0, 4000), author: user.name.slice(0, 120), authorId: user.id, at: new Date().toISOString() };
-		if (this.#comments(block.id, (comments) => [...comments, added], "comment")) this.draft = "";
+		const pin = this.pin;
+		const added: PrototypeComment = { id: newId("cmt"), screen, text: text.slice(0, 4000), author: user.name.slice(0, 120), authorId: user.id, at: new Date().toISOString(), ...(pin && screen !== ROUND_COMMENTS ? { x: pin.x, y: pin.y } : {}) };
+		if (this.#comments(block.id, (comments) => [...comments, added], "comment")) {
+			this.draft = "";
+			this.pin = null;
+		}
+	}
+
+	/** The refine bar's field, or the whole round's own: a comment on the whole round rather than one screen. */
+	commentRound(): void {
+		const block = this.opened;
+		const text = this.roundDraft.trim();
+		if (!block || !text || this.round !== null) return;
+		const user = this.canvas.host.user;
+		const added: PrototypeComment = { id: newId("cmt"), screen: ROUND_COMMENTS, text: text.slice(0, 4000), author: user.name.slice(0, 120), authorId: user.id, at: new Date().toISOString() };
+		if (this.#comments(block.id, (comments) => [...comments, added], "comment on the round")) this.roundDraft = "";
+	}
+
+	/** A spot on the open screen was clicked: the comment being written is pinned there. */
+	pinAt(x: number, y: number): void {
+		if (this.round !== null || this.canvas.readOnly) return;
+		this.pin = { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
 	}
 
 	edit(commentId: string): void {
@@ -558,7 +606,7 @@ export class PrototypeBlocks {
 			this.canvas.host.toast("A round is being made already. Comment on, and refine again when it is in.");
 			return false;
 		}
-		const kept = new Set(block.screens.filter(isKept).map((screen) => screen.id));
+		const kept = new Set([...block.screens.filter(isKept).map((screen) => screen.id), ROUND_COMMENTS]);
 		const overall = input.overall.trim();
 		if (!refinable(block.comments).some((c) => kept.has(c.screen) && !c.agent) && !overall && !input.attachments.length) {
 			this.canvas.host.toast("Nothing to refine yet: comment on a kept screen, or write an overall comment.");

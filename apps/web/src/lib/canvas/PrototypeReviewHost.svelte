@@ -3,7 +3,7 @@
 	 * The opened review of one prototype: `PrototypeReview` fed from the canvas's `PrototypeBlocks`. Used over a board
 	 * (`BoardPrototypes`) and in a project ("Made by this project", `ProjectPrototypes`).
 	 */
-	import type { BlockOf } from "@yard/shared/canvas";
+	import { ROUND_COMMENTS, type BlockOf } from "@yard/shared/canvas";
 	import { PrototypeReview } from "@yard/shared/ui";
 	import type { CanvasState } from "./canvas.svelte.ts";
 
@@ -55,4 +55,22 @@
 	onlog={board ? () => prototypes.openLog(block) : undefined}
 	onanswer={board ? () => prototypes.openLog(block) : undefined}
 	onclose={() => prototypes.close()}
+	rail={view.rail}
+	next={view.next}
+	todaySrc={view.todaySrc}
+	view={prototypes.mode}
+	onview={(mode) => (prototypes.mode = mode)}
+	against={prototypes.against}
+	onagainst={(against) => (prototypes.against = against)}
+	notes={view.notes}
+	areas={view.areas}
+	pending={prototypes.pin}
+	onpick={(x, y) => prototypes.pinAt(x, y)}
+	onunpin={() => (prototypes.pin = null)}
+	whole={view.whole}
+	onwhole={() => prototypes.showScreen(ROUND_COMMENTS)}
+	roundComments={view.roundComments}
+	roundDraft={prototypes.roundDraft}
+	onrounddraft={(text) => (prototypes.roundDraft = text)}
+	oncommentround={() => prototypes.commentRound()}
 />

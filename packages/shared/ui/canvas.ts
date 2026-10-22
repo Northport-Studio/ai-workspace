@@ -68,7 +68,7 @@ export { default as PrototypeRoundRail, type RailRound } from "./canvas/Prototyp
 export { default as PrototypePreview, type PreviewArea, type PreviewFit, type PreviewPin } from "./canvas/PrototypePreview.svelte";
 export type { ScreenChangeKind } from "./canvas/screen-change.ts";
 export { default as PrototypeForm } from "./canvas/PrototypeForm.svelte";
-export { default as PrototypeReview, type ReviewComment, type ReviewHistory, type ReviewScreen } from "./canvas/PrototypeReview.svelte";
+export { default as PrototypeReview, type ReviewComment, type ReviewHistory, type ReviewNotes, type ReviewScreen, type ReviewView } from "./canvas/PrototypeReview.svelte";
 export { default as StatForm, STAT_SHOW_AS, type StatShowAs } from "./canvas/StatForm.svelte";
 export { default as PrototypeHeader, type PrototypeStage, type PrototypeUsedIn } from "./canvas/PrototypeHeader.svelte";
 export { default as PrototypeProjectStrip, type PrototypeStripProject } from "./canvas/PrototypeProjectStrip.svelte";
