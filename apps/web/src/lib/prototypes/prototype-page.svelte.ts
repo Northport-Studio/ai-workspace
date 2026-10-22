@@ -5,7 +5,7 @@
  * the prototype is a block of the document that keeps the docs, so everything here is live for everyone there.
  */
 import { goto } from "$app/navigation";
-import { type Block, type BlockOf, type CommentAttachment, commentState, MAX_COMMENT_ATTACHMENTS, isKept, NO_CHANGES, type PrototypeChanges, type PrototypeComment, type PrototypeScreen, refinable, specLinks } from "@yard/shared/canvas";
+import { type Block, type BlockOf, type CommentAttachment, commentState, MAX_COMMENT_ATTACHMENTS, isKept, NO_CHANGES, type PrototypeChanges, type PrototypeComment, type PrototypeScreen, refinable, ROUND_COMMENTS, specLinks } from "@yard/shared/canvas";
 import { refsOfDrop, type ComposerAttachFind, type IconName, type PrototypeCard, type PrototypeProgressState, type PrototypeStage, type PrototypeUsedIn, type ScreenCommentAttachment, type ScreenCommentItem, type ScreenPin, type ScreenThumb, type WorkRef } from "@yard/shared/ui";
 import { attachables } from "#lib/chat/attachables.ts";
 import { uploadFile } from "#lib/uploads.ts";
@@ -308,11 +308,11 @@ export class PrototypePageState {
 		return `Prototype · ${kept} of ${plural(block.screens.length, "screen")} kept${tail}`;
 	}
 
-	/** The comments the next Refine sends: open ones on kept screens. */
+	/** The comments the next Refine sends: open ones on kept screens and on the whole round. */
 	get refineCount(): number {
 		const block = this.block;
 		if (!block) return 0;
-		const kept = new Set(block.screens.filter(isKept).map((s) => s.id));
+		const kept = new Set([...block.screens.filter(isKept).map((s) => s.id), ROUND_COMMENTS]);
 		return refinable(block.comments, !!this.making).filter((c) => kept.has(c.screen) && !c.agent && !c.replyTo).length;
 	}
 
