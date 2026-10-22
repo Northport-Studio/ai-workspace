@@ -191,4 +191,6 @@ for any [test run](test-progress.md). The repository block says `Taking test
 baseline at a1b2c3d, e2e: 42 of 118`, and `yard tests baseline` and
 `yard tests compare` print a line such as `e2e: 42 of 118, 2 failed, 6 min`
 whenever it moved on. A comparison's commands are also listed with the
-project's test runs.
+project's test runs. A check on the base (`yard tests base`) is no baseline:
+the repository block does not show it, and the command prints how far it is
+while it waits.

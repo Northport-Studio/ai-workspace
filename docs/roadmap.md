@@ -151,7 +151,7 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 - Flaky tests: a test that fails on one run and not the next shows as new or fixed. Retrying failures to tell flaky from broken.
 - More output formats (JUnit XML, vitest, jest), and suggesting a test config from `package.json`.
 - A baseline for a project's base when it is not the workspace's branch: `compare` and `yard tests base` use the workspace's branch.
-- `yard tests base`: its result is not written into the project's report or pull request by Yard: the agent writes it there. A check on the base shows on the repository block as "Taking test baseline", since it runs as a baseline's command does.
+- `yard tests base`: its result is not written into the project's report or pull request by Yard: the agent writes it there. While a check on the base runs, the repository block does not show it (its runs report as `base`, not as a baseline's): the run's row in the chat says it is checking, and the `yard` command prints how far it is.
 - "Check on main" in the chat: it names the project's base branch, while the check runs on the workspace's branch (the same unless a project was started from another one); it cannot pass a setup, so a repository without a test config setup gets `no_setup`; and it is only on a run's row while the chat lists it (until the agent's next reply), not on the project page.
 - Setting up a repository's tests in the web app (today: `yard tests config set` and the API).
 

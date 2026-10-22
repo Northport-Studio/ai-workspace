@@ -8,7 +8,7 @@
 	 * A test run as a row shows it: how far it is, what runs now, what failed (`TestRun` of the API). `id` and `origin`
 	 * let a failed run of the agent's be checked on its base branch.
 	 */
-	export type BackgroundTestRun = TestRunLike & { id?: string; origin?: "agent" | "compare" | "baseline" };
+	export type BackgroundTestRun = TestRunLike & { id?: string; origin?: "agent" | "compare" | "baseline" | "base" };
 
 	export interface BackgroundRow {
 		id: string;

@@ -206,7 +206,15 @@ describe("test baselines", () => {
 		expect(noSetup.code).not.toBe(0);
 		expect(noSetup.err).toContain("Yard does not know how to install atlas's dependencies on the base");
 
+		// Its commands report as a base check, so the repository block never reads "Taking test baseline" for them.
+		const told: TestRun["origin"][] = [];
+		stack.api.deps.testRuns.changed.push((_ws, containerId, _runs, run) => {
+			if (containerId === null) told.push(run.origin);
+		});
 		const res = await yard("tests", "base", "atlas", "--setup", "true");
+		stack.api.deps.testRuns.changed.pop();
+		expect(told.length).toBeGreaterThan(0);
+		expect(new Set(told)).toEqual(new Set(["base"]));
 		expect(res.code).toBe(1);
 		expect(res.out).toMatch(/atlas · ran `.+ test \.\/math\.test\.ts \.\/notes\.test\.ts` in tests on main@[0-9a-f]{7} \(here: 2 failed/);
 		expect(res.out).toContain("New failures (1):        notes.test.ts › keeps a title");

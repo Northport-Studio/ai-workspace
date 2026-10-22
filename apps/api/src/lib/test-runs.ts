@@ -152,9 +152,9 @@ export class TestRuns {
 		return this.#list(this.#held.get(`${workspaceId}:${containerId}`) ?? new Map()).filter((r) => r.state === "running");
 	}
 
-	/** The commands of a baseline being taken for a repository, as far as they are. */
-	forBaseline(workspaceId: string, repo: string): TestRun[] {
-		return this.#list(this.#held.get(`${workspaceId}:`) ?? new Map()).filter((r) => r.origin === "baseline" && r.repo === repo && r.state === "running");
+	/** The commands of a baseline being taken for a repository (or, with `origins`, of a base check), as far as they are. */
+	forBaseline(workspaceId: string, repo: string, origins: readonly TestRun["origin"][] = ["baseline"]): TestRun[] {
+		return this.#list(this.#held.get(`${workspaceId}:`) ?? new Map()).filter((r) => origins.includes(r.origin) && r.repo === repo && r.state === "running");
 	}
 
 	/**
