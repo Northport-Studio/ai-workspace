@@ -26,7 +26,7 @@
 	let rules = $state(false);
 	const KIND_LABEL: Record<(typeof UPLOAD_KINDS)[number], string> = { all: "All kinds", images: "Images", files: "Files", notes: "Notes", links: "Links" };
 	const phone = $derived(viewport.phone);
-	const selectedCount = $derived(uploads.selected.size);
+	const selectedCount = $derived(uploads.selection.count);
 	const moving = $derived(uploads.moving);
 	const options = $derived(uploads.moveOptions);
 	const doomed = $derived(uploads.deleteSummary);
@@ -63,11 +63,11 @@
 								{ id: "move", label: "Move to…", icon: "folder", data: { "data-uploads-move": "" } },
 								...(library.readOnly ? [] : [{ id: "delete", label: "Delete", icon: "trash" as const, data: { "data-uploads-delete": "" } }]),
 							]}
-							onaction={(id, anchor) => (id === "move" ? uploads.openMove([...uploads.selected], anchor) : uploads.askDelete([...uploads.selected]))}
+							onaction={(id, anchor) => (id === "move" ? uploads.openMove(uploads.selection.ids, anchor) : uploads.askDelete(uploads.selection.ids))}
 						/>
 					{/if}
 				</div>
-				<UploadsTable days={uploads.days} selected={uploads.selected} ontoggle={(id) => uploads.toggle(id)} onmove={library.readOnly ? undefined : (id, anchor) => uploads.openMove([id], anchor)} ondelete={library.readOnly ? undefined : (id) => uploads.askDelete([id])} onopen={(id) => library.openFile(id)} compact={phone} empty={uploads.query || uploads.kind !== "all" || uploads.notMoved ? "Nothing here matches." : "Nothing uploaded yet. Drop files on the side, or attach them in a composer."} />
+				<UploadsTable days={uploads.days} selected={uploads.selection.set} ontoggle={(id) => uploads.toggle(id)} onmove={library.readOnly ? undefined : (id, anchor) => uploads.openMove([id], anchor)} ondelete={library.readOnly ? undefined : (id) => uploads.askDelete([id])} onopen={(id) => library.openFile(id)} compact={phone} empty={uploads.query || uploads.kind !== "all" || uploads.notMoved ? "Nothing here matches." : "Nothing uploaded yet. Drop files on the side, or attach them in a composer."} />
 			</div>
 		</div>
 	{/snippet}

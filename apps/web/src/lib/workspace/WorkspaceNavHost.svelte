@@ -28,12 +28,11 @@
 	import type { AttachTarget } from "./nav-attach.ts";
 	import { investigationHref, investigationOf } from "./investigations.ts";
 	import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
-	import { ProjectSelection } from "./project-selection.svelte.ts";
+	import { Selection } from "./selection.svelte.ts";
+	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
 	import { NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
 	import { ConfirmDialog, SelectionBar } from "@yard/shared/ui";
-	import CloseProjectsDialog from "./CloseProjectsDialog.svelte";
-	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 	import type { NavItemId, NavTree } from "./nav-tree.svelte.ts";
 	import { projectGroup, type ProjectGroup } from "./project-groups.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
@@ -324,7 +323,7 @@
 	// ── Several projects at once ────────────────────────────────────
 	// ⌘/Ctrl-click toggles a project, Shift-click selects the rows between; a bar under the list acts on them (project-bulk).
 	const store = $derived(session.containerState);
-	const selection = new ProjectSelection();
+	const selection = new Selection();
 	const bulk = $derived(new ProjectBulk(session, selection));
 	/** In the order of the rows on screen, which a Shift-click range follows. */
 	const projectIds = $derived(shownProjects.map((container) => container.id));
@@ -340,7 +339,7 @@
 
 	// The rows of any other section (goals, docs, prototypes, canvases, pinned, repositories) are selected the same way,
 	// in one section at a time: selecting in another section, or among the projects, starts afresh.
-	const rows = new ProjectSelection();
+	const rows = new Selection();
 	let rowsSection = $state<BulkSection | null>(null);
 	/** The rows of the section the selection is in, in the order on screen. */
 	const rowsOrder = $derived(listed.find((section) => section.id === rowsSection)?.items ?? []);
@@ -482,24 +481,7 @@
 	</ConfirmDialog>
 {/if}
 
-{#if bulk.queueing}
-	<QueueMergeDialog
-		titles={bulk.queueing.items.map((container) => container.title)}
-		skipped={bulk.queueing.skipped}
-		waitForChecks={!!workspace.mergeQueueWaitForChecks}
-		busy={!!store?.busy?.startsWith("queue:")}
-		onconfirm={(options) => void bulk.queue(options)}
-		oncancel={() => (bulk.queueing = null)}
-		onsettings={() => {
-			bulk.queueing = null;
-			void openSettings("general");
-		}}
-	/>
-{/if}
-
-{#if bulk.closing}
-	<CloseProjectsDialog titles={bulk.closing.map((container) => container.title)} busy={bulk.running === "close"} onconfirm={() => void bulk.close()} oncancel={() => (bulk.closing = null)} />
-{/if}
+<ProjectBulkDialogs {bulk} waitForChecks={!!workspace.mergeQueueWaitForChecks} queueBusy={!!store?.busy?.startsWith("queue:")} onsettings={() => void openSettings("general")} />
 
 {#if customizing}
 	<SidebarCustomizeDialog items={customizable} ontoggle={(id, hidden) => tree.setHidden(id as NavItemId, hidden)} onmove={(ids, id, by) => tree.move(ids, id, by)} onreset={() => (tree.showAll(), tree.resetOrder())} onclose={() => (customizing = false)} />

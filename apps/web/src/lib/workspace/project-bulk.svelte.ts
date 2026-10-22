@@ -7,7 +7,10 @@
 import { doneBar } from "#lib/container/done-bar.ts";
 import { statusCriteria, type ContainerDto } from "#lib/state/containers.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-import type { ProjectSelection } from "./project-selection.svelte.ts";
+import type { Selection } from "./selection.svelte.ts";
+import { bulkRun, bulkSummary, countedLabel, type BulkResult } from "./bulk-run.ts";
+
+const projects = (n: number) => (n === 1 ? "1 project" : `${n} projects`);
 import type { SelectionAction } from "@yard/shared/ui";
 
 export type BulkActionId = "queue" | "push" | "prs" | "start" | "stop" | "close";
@@ -47,7 +50,7 @@ export function bulkTargets(picked: ContainerDto[], id: BulkActionId): Container
 export function bulkActions(picked: ContainerDto[]): BulkAction[] {
 	const n = (id: BulkActionId) => bulkTargets(picked, id).length;
 	const all = picked.length;
-	const counted = (count: number, text: string) => (count === all ? text : `${text} (${count})`);
+	const counted = (count: number, text: string) => countedLabel(text, count, all);
 	const actions: BulkAction[] = [
 		{ id: "queue", label: `Queue ${n("queue")} for merge`, count: n("queue"), wide: true, data: { "data-queue-selected": "" } },
 		{ id: "push", label: counted(n("push"), "Push"), count: n("push") },
@@ -57,14 +60,6 @@ export function bulkActions(picked: ContainerDto[]): BulkAction[] {
 		{ id: "close", label: counted(all, "Close"), count: all, danger: true },
 	];
 	return actions.filter((action) => (action.count ?? 0) > 0);
-}
-
-/** What the toast says once an action has gone through the projects: how many it did, and the first reason one failed. */
-function summary(done: number, failed: { title: string; reason: string }[], verb: string): string {
-	const did = done === 1 ? `${verb} 1 project` : `${verb} ${done} projects`;
-	if (!failed.length) return did;
-	const first = `"${failed[0]!.title}": ${failed[0]!.reason}`;
-	return done ? `${did}. ${failed.length} failed, ${first}` : `${failed.length === 1 ? "It" : `${failed.length} projects`} failed, ${first}`;
 }
 
 /** The bulk actions of one selection bar: the confirms they wait on, and running them. */
@@ -77,9 +72,9 @@ export class ProjectBulk {
 	running = $state<BulkActionId | null>(null);
 
 	#session: WorkspaceSession;
-	#selection: ProjectSelection;
+	#selection: Selection;
 
-	constructor(session: WorkspaceSession, selection: ProjectSelection) {
+	constructor(session: WorkspaceSession, selection: Selection) {
 		this.#session = session;
 		this.#selection = selection;
 	}
@@ -137,21 +132,25 @@ export class ProjectBulk {
 		const store = this.#session.containerState;
 		if (!store || this.running) return null;
 		this.running = id;
-		const done: string[] = [];
-		const failed: { title: string; reason: string }[] = [];
+		let result: BulkResult<ContainerDto>;
 		try {
-			for (const container of targets) {
-				const ok = await (id === "push" ? store.push(container.id) : id === "prs" ? store.openPrs(container.id) : id === "start" ? store.start(container.id) : id === "stop" ? store.stop(container.id) : store.close(container.id));
-				if (ok) done.push(container.id);
-				// Asked what happens to its unmerged monitors, the person chose neither: that project stays, and that is no failure.
-				else if (store.errorCode !== "outputs_cancelled") failed.push({ title: container.title, reason: store.error ?? "it did not go through" });
-			}
+			result = await bulkRun(
+				targets,
+				async (container) => {
+					const ok = await (id === "push" ? store.push(container.id) : id === "prs" ? store.openPrs(container.id) : id === "start" ? store.start(container.id) : id === "stop" ? store.stop(container.id) : store.close(container.id));
+					if (ok) return true;
+					// Asked what happens to its unmerged monitors, the person chose neither: that project stays, and that is no failure.
+					return store.errorCode === "outputs_cancelled" ? false : (store.error ?? "it did not go through");
+				},
+				(container) => container.title,
+			);
 		} finally {
 			this.running = null;
 		}
+		const { done, failed } = result;
 		if (done.length) this.#selection.clear();
 		if (!done.length && !failed.length) return null;
 		const verb = { push: "Pushed", prs: "Opened pull requests for", start: "Started", stop: "Stopped", close: "Closed" }[id];
-		return { done, text: summary(done.length, failed, verb), error: failed.length > 0 };
+		return { done: done.map((container) => container.id), text: bulkSummary(done.length, failed, verb, projects), error: failed.length > 0 };
 	}
 }

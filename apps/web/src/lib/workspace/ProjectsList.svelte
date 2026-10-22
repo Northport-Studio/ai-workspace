@@ -12,10 +12,9 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { projectState } from "./project-card.ts";
 	import { GROUP_HEADING, groupProjects, projectStatus, SIDEBAR_HEADING, type ProjectGroup } from "./project-groups.ts";
-	import { ProjectSelection } from "./project-selection.svelte.ts";
+	import { Selection } from "./selection.svelte.ts";
+	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { bulkActions, ProjectBulk, queueable } from "./project-bulk.svelte.ts";
-	import CloseProjectsDialog from "./CloseProjectsDialog.svelte";
-	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 	import { relativeTime } from "./time.ts";
 
 	interface Props {
@@ -98,7 +97,7 @@
 	}
 
 	// Several at once, and the merge queue.
-	const selection = new ProjectSelection();
+	const selection = new Selection();
 	const bulk = $derived(new ProjectBulk(session, selection));
 	/** The rows as they are shown (by group, newest first), which a Shift-click range follows. */
 	const order = $derived(groups.flatMap((entry) => entry.items.map((container) => container.id)));
@@ -333,21 +332,4 @@
 	</Sheet>
 {/if}
 
-{#if bulk.queueing}
-	<QueueMergeDialog
-		titles={bulk.queueing.items.map((container) => container.title)}
-		skipped={bulk.queueing.skipped}
-		waitForChecks={!!workspace.mergeQueueWaitForChecks}
-		busy={!!store?.busy?.startsWith("queue:")}
-		onconfirm={(options) => void bulk.queue(options)}
-		oncancel={() => (bulk.queueing = null)}
-		onsettings={() => {
-			bulk.queueing = null;
-			void openSettings("general");
-		}}
-	/>
-{/if}
-
-{#if bulk.closing}
-	<CloseProjectsDialog titles={bulk.closing.map((container) => container.title)} busy={bulk.running === "close"} onconfirm={() => void bulk.close()} oncancel={() => (bulk.closing = null)} />
-{/if}
+<ProjectBulkDialogs {bulk} waitForChecks={!!workspace.mergeQueueWaitForChecks} queueBusy={!!store?.busy?.startsWith("queue:")} onsettings={() => void openSettings("general")} />

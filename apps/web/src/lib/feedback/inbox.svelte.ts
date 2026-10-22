@@ -3,6 +3,7 @@ import { api, unwrap } from "#lib/api.ts";
 import { API_URL } from "#lib/env.ts";
 import { copyText, errorText } from "#lib/state/nav.ts";
 import { countSources, fromSource, type FeedbackSourceFilter } from "./sources.ts";
+import { Selection } from "#lib/workspace/selection.svelte.ts";
 
 export type { FeedbackSourceFilter } from "./sources.ts";
 
@@ -62,7 +63,7 @@ export class FeedbackInbox {
 	readonly shown = $derived(this.#ofSource && this.state !== "all" ? this.#ofSource.filter((e) => e.status === this.state) : this.#ofSource);
 
 	/** The ticked entries, by id: to make one project or prototype from, or to mark or archive together. Only entries the list shows. */
-	selection = $state.raw<ReadonlySet<string>>(new Set());
+	readonly selection = new Selection();
 	/** The ticked entries, in the order the list shows them. */
 	readonly selected = $derived(this.shown?.filter((e) => this.selection.has(e.id)) ?? []);
 	/** Every entry the list shows is ticked. */
@@ -124,7 +125,7 @@ export class FeedbackInbox {
 		this.view = view;
 		this.entries = null;
 		this.error = null;
-		this.selection = new Set();
+		this.selection.clear();
 		void this.load();
 	}
 
@@ -143,26 +144,21 @@ export class FeedbackInbox {
 	}
 
 	toggle(id: string, on: boolean): void {
-		const next = new Set(this.selection);
-		if (on) next.add(id);
-		else next.delete(id);
-		this.selection = next;
+		if (on !== this.selection.has(id)) this.selection.toggle(id);
 	}
 
 	/** "Select all": ticks every entry the list shows, or none once all are. */
 	selectAll(on: boolean): void {
-		this.selection = new Set(on ? this.shown?.map((e) => e.id) : []);
+		this.selection.replace(on ? (this.shown?.map((e) => e.id) ?? []) : []);
 	}
 
 	clearSelection(): void {
-		if (this.selection.size) this.selection = new Set();
+		this.selection.clear();
 	}
 
 	/** An entry that left the list (archived, deleted, gone after a reload, hidden by the state filter) is no longer selected. */
 	#keepSelected(): void {
-		if (this.selection.size === 0) return;
-		const here = new Set(this.shown?.map((e) => e.id));
-		this.selection = new Set([...this.selection].filter((id) => here.has(id)));
+		this.selection.prune(this.shown?.map((e) => e.id) ?? []);
 	}
 
 	async #run(key: string, work: () => Promise<void>): Promise<boolean> {
