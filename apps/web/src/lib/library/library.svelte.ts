@@ -12,11 +12,14 @@ import {
 	archiveDoc,
 	autoNameDoc,
 	type Block,
+	blocksScope,
 	blockTitle,
 	DEFAULT_FILING_RULES,
+	deleteBlocks,
 	deleteDoc,
 	type DocMeta,
 	docsMap,
+	docsScope,
 	fileBlocks,
 	filesByKind,
 	type FileGroup,
@@ -50,7 +53,9 @@ export interface LibraryHost {
 	homeId: () => string | null;
 	homeName: () => string;
 	fileUrl: (path: string) => string;
-	toast: (text: string, tone?: "default" | "error") => void;
+	toast: (text: string, tone?: "default" | "error", action?: { label: string; run: () => void }) => void;
+	/** A deleted prototype came back from the toast's Undo: the lists that forgot it hear of it again. */
+	restoredPrototype?: () => void;
 	/** The address of the doc page with these search params. */
 	href: (params: Record<string, string | null>) => string;
 }
@@ -296,20 +301,38 @@ export class LibraryState {
 		this.canvas.editLibrary((doc, origin) => void renameDoc(doc, docId, title, origin), "rename doc");
 	}
 
-	/** Deletes a doc, the last one too; the overview takes the place of the doc that was open. */
+	/** Deletes a doc, the last one too; the overview takes the place of the doc that was open. The toast's Undo brings it back. */
 	remove(docId: string): void {
 		this.deleting = null;
-		const meta = this.docs.find((d) => d.id === docId);
-		if (!this.canvas.editLibrary((doc, origin) => void deleteDoc(doc, docId, origin), "delete doc")) return;
+		const title = this.docs.find((d) => d.id === docId)?.title || "Untitled";
+		const undo = this.canvas.editLibraryUndoable((doc, origin) => deleteDoc(doc, docId, origin), "delete doc", (doc) => docsScope(doc, [docId]));
+		if (!undo) return;
 		if (this.docId === docId) this.overview();
-		this.host.toast(`Deleted "${meta?.title || "Untitled"}"`);
+		this.host.toast(`Deleted "${title}"`, "default", { label: "Undo", run: () => this.#takeBack(undo, title) });
 	}
 
-	/** Deletes a prototype's block from the library, for everyone. */
+	/** Deletes a prototype's block from the library, for everyone. The toast's Undo brings it back. */
 	removePrototype(blockId: string): void {
 		const title = this.deletingPrototype?.title ?? "Prototype";
 		this.deletingPrototype = null;
-		if (this.canvas.deleteBlocks([blockId])) this.host.toast(`Deleted "${title}"`);
+		const undo = this.canvas.editLibraryUndoable((doc, origin) => deleteBlocks(doc, [blockId], origin).length > 0, "delete", blocksScope);
+		if (!undo) return;
+		this.host.toast(`Deleted "${title}"`, "default", {
+			label: "Undo",
+			run: () => {
+				if (this.#takeBack(undo, title)) this.host.restoredPrototype?.();
+			},
+		});
+	}
+
+	/** A toast's Undo after a delete: whether it came back. */
+	#takeBack(undo: () => boolean, title: string): boolean {
+		if (undo()) {
+			this.host.toast(`Restored "${title}"`);
+			return true;
+		}
+		if (!this.canvas.readOnly) this.host.toast(`"${title}" could not be restored: its canvas is no longer open here. The canvas's history has it.`, "error");
+		return false;
 	}
 
 	/** Puts a doc away under "Archived", or brings it back to the library's docs. */
