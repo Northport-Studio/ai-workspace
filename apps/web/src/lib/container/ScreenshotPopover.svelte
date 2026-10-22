@@ -1,7 +1,6 @@
 <script lang="ts">
 	/* The screenshot form of a project, opened from its menu: a page or the virtual display, captured in its box and put on its canvas. */
 	import { Banner, Button, Checkbox, Popover, Select, TextField } from "@yard/shared/ui";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { ScreenshotState, VIEWPORTS, type ViewportId } from "./screenshot.svelte.ts";
 
 	interface Props {
@@ -11,16 +10,18 @@
 		/** What the popover hangs from; null while it is closed. */
 		anchor: HTMLElement | null;
 		onclose: () => void;
+		/** Says that the screenshot was added. */
+		ontoast: (text: string) => void;
 	}
 
-	let { workspaceId, container, anchor, onclose }: Props = $props();
+	let { workspaceId, container, anchor, onclose, ontoast }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	const shots = new ScreenshotState(workspaceId, container);
 
 	async function capture(mode: "url" | "screen") {
 		if (!(await shots.capture(mode))) return;
-		toasts.show(shots.warnings.length ? "Screenshot added to the project's context, with warnings" : "Screenshot added to the project's context");
+		ontoast(shots.warnings.length ? "Screenshot added to the project's context, with warnings" : "Screenshot added to the project's context");
 		if (!shots.warnings.length) onclose();
 	}
 </script>

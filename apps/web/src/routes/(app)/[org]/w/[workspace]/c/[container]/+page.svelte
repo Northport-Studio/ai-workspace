@@ -15,8 +15,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { Block } from "@yard/shared/canvas";
-	import { Avatar, Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Icon, IconButton, LinkTabs, ListSection, Menu, MenuDivider, MenuItem, Modal, PageCard, PaperPane, ProjectRow, Select, Skeleton, SpecPanel, Spinner, StageTracker, Status, Tag, type SelectOption } from "@yard/shared/ui";
-	import AppCard from "#lib/container/AppCard.svelte";
+	import { AppCard, Avatar, Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Icon, IconButton, LinkTabs, ListSection, Menu, MenuDivider, MenuItem, Modal, PageCard, PaperPane, ProjectRow, Select, Skeleton, SpecPanel, Spinner, StageTracker, Status, Tag, type SelectOption } from "@yard/shared/ui";
 	import ChangesCard from "#lib/container/ChangesCard.svelte";
 	import CriteriaCard from "#lib/container/CriteriaCard.svelte";
 	import ProgressCard from "#lib/container/ProgressCard.svelte";
@@ -71,6 +70,7 @@
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { PROJECT_VIEW_LABEL, PROJECT_VIEWS, projectPageHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectSectionId, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 	import ViewRow from "#lib/workspace/ViewRow.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -1198,7 +1198,7 @@
 			{@render header()}
 			<!-- The header links Home and the views; under it, the view's own tools. A phone has no such links: its row leads back first. -->
 			{#if viewport.phone || (tab === "files" && roots.length > 1)}
-			<ViewRow>
+			<ViewRow phone={viewport.phone}>
 				{#if viewport.phone}
 				<a href={pageHref} class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control px-2 text-small font-medium text-fg no-underline hover:bg-surface-hover max-sm:h-11" data-view-tab="page" data-project-back><Icon name="home" size={16} class="text-fg-muted" />Home</a>
 				<span class="h-6 w-px flex-none bg-line" aria-hidden="true"></span>
@@ -1329,7 +1329,7 @@
 
 {#if container && canEdit}
 	{#key container.slug}
-		<ScreenshotPopover workspaceId={container.workspaceId} container={container.slug} anchor={shotAnchor} onclose={() => (shotAnchor = null)} />
+		<ScreenshotPopover workspaceId={container.workspaceId} container={container.slug} anchor={shotAnchor} onclose={() => (shotAnchor = null)} ontoast={(text) => toasts.show(text)} />
 	{/key}
 {/if}
 

@@ -12,6 +12,7 @@
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { CronDetailState } from "#lib/monitors/cron-detail.svelte.ts";
 	import { barTone, cronStatus, durationText, scheduleLabel } from "#lib/monitors/format.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import MonitorsRow from "#lib/monitors/MonitorsRow.svelte";
 	import { useShell } from "#lib/workspace/shell.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -75,7 +76,7 @@
 <svelte:head><title>{monitor?.name ?? "Cron monitor"} · Monitors · Yard</title></svelte:head>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="cron-monitor">
-	<MonitorsRow {base} section="cron" back>
+	<MonitorsRow {base} phone={viewport.phone} section="cron" back>
 		{#if monitor}
 			<h1 class="m-0 min-w-0 truncate text-body font-semibold">{monitor.name}</h1>
 			{#if draft}<span class="inline-flex h-6 flex-none items-center rounded-control bg-surface-hover px-2 text-small font-medium text-fg-muted" data-draft-word>Draft</span>{/if}
