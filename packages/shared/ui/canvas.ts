@@ -65,6 +65,7 @@ export { default as GoalBlock, type GoalBlockData, type GoalBlockStage } from ".
 export { default as StatBlock, type StatAnswer, type StatProposal } from "./canvas/StatBlock.svelte";
 export { default as PrototypeBlock, type PrototypeTile } from "./canvas/PrototypeBlock.svelte";
 export { default as PrototypeRoundRail, type RailRound } from "./canvas/PrototypeRoundRail.svelte";
+export { default as PrototypePreview, type PreviewArea, type PreviewFit, type PreviewPin } from "./canvas/PrototypePreview.svelte";
 export type { ScreenChangeKind } from "./canvas/screen-change.ts";
 export { default as PrototypeForm } from "./canvas/PrototypeForm.svelte";
 export { default as PrototypeReview, type ReviewComment, type ReviewHistory, type ReviewScreen } from "./canvas/PrototypeReview.svelte";
