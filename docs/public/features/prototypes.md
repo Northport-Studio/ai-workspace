@@ -165,7 +165,8 @@ blocks, paste or drop a file on it, or drag a doc, a block, a prototype or a
 file from the sidebar or Files onto it. Up to ten per comment; an uploaded file
 is saved with the comment once its upload is in. They show as chips under the
 comment, and **Refine** gives them to the agent with it: files to read, docs
-and blocks as context.
+and blocks as context. Comments on canvas blocks and on a spec take
+attachments the same way (see [comments](comments.md#attachments)).
 
 A screen shown large behaves like a small canvas: it fits whole, the mouse
 wheel zooms at the pointer (a trackpad's two-finger scroll moves it), a pinch,

@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-10-21
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -30,15 +30,15 @@ covers:
   - apps/web/src/lib/workspace/WorkComposer.svelte
   - apps/web/src/lib/workspace/WorkDock.svelte
   - apps/web/src/lib/workspace/context-ref.ts
-  - apps/web/src/lib/workspace/ContextPickerDialog.svelte
-  - apps/web/src/lib/workspace/ContextSelectorDialog.svelte
+  - apps/web/src/lib/workspace/ContextDialog.svelte
+  - apps/web/src/lib/workspace/ContextBlocksPane.svelte
   - apps/web/src/lib/workspace/WorkspaceNavHost.svelte
   - apps/web/src/lib/workspace/SectionOverviewPage.svelte
   - apps/web/src/lib/workspace/SheetAccessDialog.svelte
   - packages/shared/ui/app/NavItemMenu.svelte
   - packages/shared/ui/app/WorkspaceNav.svelte
   - packages/shared/ui/app/SidebarCustomizeDialog.svelte
-  - apps/web/src/lib/workspace/context-picker.svelte.ts
+  - apps/web/src/lib/workspace/context-dialog.svelte.ts
 ---
 
 A **doc** is where a piece of work is gathered: what people said, the
@@ -85,8 +85,10 @@ which puts a reference to the item at the end of the doc you pick. Then **Pin
 to the sidebar** (**Unpin**), **Copy link**, **Rename**, **Duplicate** (docs),
 **Tick the whole doc** (docs), **Archive** or **Restore** (docs; **Close
 project** for a project) and **Delete…** (docs and prototypes). A row can
-also be dragged onto the work composer, a chat's reply box, a doc or a
-project to add it as context.
+also be dragged onto the work composer, a chat's reply box, a doc, a canvas
+or a project to add it as context. A project's row in the sidebar takes docs,
+prototypes, blocks, files and repositories; what it does not take (another
+project, for one) is refused, and a note says why.
 
 **Pinned** lists what you pinned from a row's menu or by dragging it there
 (docs, prototypes, projects, research, repositories, blocks, files), in your
@@ -136,7 +138,9 @@ cards of a Cards block. Drag a card to reorder it. A block on its own
 (a picture, a file…) dragged onto a Cards block, by itself or by its handle,
 becomes one of its cards. A file dropped from your computer onto the doc is
 uploaded into **Uploads** and placed where it was dropped; dropped onto a
-Cards block, it becomes a card there.
+Cards block, it becomes a card there. A block dragged in from another tab
+of the canvas is written in as a link card to it, since it cannot show on
+this doc.
 
 Click a card to select it: a picture or file pasted then goes in right after
 that card. With the Cards block selected, or the cursor inside it, pasted files
@@ -506,6 +510,11 @@ You can also skip the toolbar:
   or text (it becomes a [note](notes.md)).
 - **Drop** files from your computer onto the canvas, or use **Add to canvas**
   on a row of the Files view (see [Files](files.md)).
+- **Drag** a row of the sidebar onto the canvas: a doc or a prototype lands
+  as a [link block](link-blocks.md) to it, a picture as an image block and
+  another workspace file as a file block. What a thing becomes is the same on
+  every canvas; a repository's file stays in its repository and is not
+  placed.
 - **Right-click** an empty spot on the canvas for the same kinds as
   **Add**, as a plain menu, adding right where you clicked. Several
   files fan out from that point. The same menu has Organize…, Undo, Redo,

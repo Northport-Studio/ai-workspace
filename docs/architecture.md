@@ -226,6 +226,22 @@ project's row keeps as `container.context` for its page. The repositories the
 context reads are checked out (read-only when linked later). `yard context
 add <path>` in a project's box links more through the same path.
 
+**One way in, on every surface.** What a dragged thing becomes is its kind's
+`becomes`, read in one place per surface: a canvas (`addDropped` in
+`canvas.svelte.ts`, through `canvasBlockOf`), a doc (`docNodeOf` in the
+editor; a block of another sheet is a link card), a composer (`chipOf`), and a
+sidebar row (`acceptedBy`, whose refusal says why). The app's one drag payload
+is the item of `packages/shared/ui/dnd`; `refsOfDrop` reads it everywhere. The
+context dialog (`ContextDialog`) lists its categories from the registry. Every
+composer sends what it holds the same way: `sendContext` (web,
+`lib/chat/send-context.ts`) turns its chips and files into `context` (things)
+and `contextPaths` (files), and the API folds the older per-kind fields in
+with `placeFieldsOf` (`lib/chat/entities/of-body.ts`) — chats, investigations,
+goals and project creation alike. Files attached to a message or a comment go
+through the one upload loop (`uploadAttachment`, `ComposerAttachments`,
+`CommentAttachments`); a comment keeps its attachments (files, docs, blocks) as
+references, so the agent reads them as files like anything else.
+
 ## Agents and projects
 
 An agent is a CLI that runs inside a box. The API queues chat messages,

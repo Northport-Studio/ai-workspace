@@ -22,8 +22,8 @@ covers:
   - apps/api/src/lib/containers.ts
   - packages/shared/src/progress.ts
   - packages/shared/src/report.ts
-  - apps/web/src/lib/workspace/project-selection.svelte.ts
-  - apps/web/src/lib/workspace/QueueMergeDialog.svelte
+  - apps/web/src/lib/workspace/selection.svelte.ts
+  - packages/shared/ui/container/QueueMergeDialog.svelte
   - apps/api/src/lib/merge-queue.ts
   - apps/api/src/v1/merge-queue.ts
 ---
@@ -129,9 +129,10 @@ project from this** on a pull request or branch of a repository block. It
 has:
 
 - an instructions field for what the project should do: the work composer,
-  where you can attach files, type `@` to attach a workspace file, use
-  `/attach`, `/model` and `/spec`, dictate with the microphone button and pick
-  the agent and model with its model pill. **Create a spec first** chooses
+  the same box as everywhere else, where you can attach files, type `@` to
+  attach a workspace file, use `/attach`, `/model` and `/spec`, dictate with
+  the microphone button, drag in rows of the sidebar or blocks of the canvas
+  as context chips, and pick the agent and model with its model pill. **Create a spec first** chooses
   between a spec first and starting right away, and its button (**Start with
   a spec** or **Start work**, or `⌘/Ctrl+Enter`) creates the project;
 - the blocks it starts from, as chips you can remove or change with **Edit

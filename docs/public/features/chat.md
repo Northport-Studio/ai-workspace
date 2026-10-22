@@ -268,7 +268,8 @@ depends on. What each thing is as files:
 | A monitor or stat | A file Yard writes for the turn (a stat's values of "Only people" columns are left out of it) |
 
 The same thing gives the same files wherever you give it: in the workspace
-chat, a doc's chat or a prototype's own chat. A thing on a canvas or doc you
+chat, a doc's chat, a prototype's own chat, an investigation, a goal or a new
+project, and whether it came as a chip, a drop or a pick in **Edit context**. A thing on a canvas or doc you
 may not open is named as left out, with nothing of it given. A message can
 also give files by their path; each is read as the thing it is (a doc's
 file is the doc).
