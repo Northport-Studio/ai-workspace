@@ -14,7 +14,8 @@ import { tabHref } from "./places.ts";
 import { tick } from "svelte";
 import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
-import { docReferenceOfItem, itemOfWorkRef, setItemDrag, type NavDoc, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
+import type { Reference } from "@yard/shared/doc";
+import { docNodeOf, itemOfWorkRef, setItemDrag, type NavDoc, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
 import { queueCaption } from "#lib/container/merge-queue.ts";
 import { holdCanvas, KEEP_MS } from "#lib/library/canvas-hold.ts";
 import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
@@ -280,10 +281,10 @@ export class NavItemActions {
 	}
 
 	/**
-	 * Puts a reference to `item` at the end of the doc `target` on screen: a block kept in the same document as an
-	 * embed (`[[block:<id>]](title)`), a canvas or an investigation's tab as a canvas embed (`[[canvas:<id>]](title)`,
-	 * `[[research:<id>]](title)`), an investigation that answers in a doc kept there as that doc (`[[doc:<id>]](title)`),
-	 * anything else (a doc, a project, a prototype kept elsewhere) as a link card to its page.
+	 * Puts a reference to `item` at the end of the doc `target` on screen, as its kind becomes in a doc (`becomes.docNode`,
+	 * the same as a drop in the doc): a block kept in the same document as an embed, a canvas as a canvas embed, a
+	 * repository by its directory, anything kept elsewhere as a link card to its page. A prototype of the same document
+	 * is placed by the library, and an investigation that answers in a doc kept there is referenced as that doc.
 	 */
 	#reference(home: string | null, item: NavDoc, target: string): void {
 		const screen = this.session.library;
@@ -291,13 +292,18 @@ export class NavItemActions {
 		const { library } = screen;
 		const title = library.docs.find((doc) => doc.id === target)?.title || "Untitled";
 		const sameHome = library.host.homeId() === home;
-		const repo = kindOf(item) === "repo" ? sourcesOf(this.session.workspace!.id).repos.find((mounted) => mounted.repo.id === item.id)?.repo : undefined;
 		const kind = kindOf(item);
-		// An investigation that answers in a doc is referenced as that doc (kept here; kept elsewhere, by a link to it).
 		const answeredIn = kind === "research" ? (this.session.sheets?.byId(item.id)?.investigation?.docId ?? null) : null;
-		// A canvas, or an investigation's tab from before, is embedded by its sheet id: a row in the doc that quick views it.
-		const sheet = answeredIn ? (sameHome ? { kind: "doc", target: answeredIn, title: item.title } : undefined) : kind === "canvas" || kind === "research" ? { kind, target: item.id, title: item.title } : undefined;
-		const placed = repo ? this.#link(screen, item, target, { kind: "repo", target: repo.slug, title: repo.fullName }) : sheet ? this.#link(screen, item, target, sheet) : sameHome && kind === "prototype" ? library.place([item.id], "end", target) : this.#link(screen, item, target);
+		let placed: boolean;
+		if (sameHome && kind === "prototype") placed = library.place([item.id], "end", target);
+		else if (answeredIn && sameHome) placed = this.#link(screen, item, target, { kind: "doc", target: answeredIn, title: item.title });
+		else {
+			const dragged = itemOfWorkRef(this.ref(item));
+			const node = docNodeOf({ ...dragged, data: { ...dragged.data, href: new URL(item.href, window.location.origin).href } }, { sheetId: library.host.homeId(), slugOf: (repoId) => this.#repoOf(repoId)?.slug });
+			const ref = node?.node === "reference" ? (node.attrs as unknown as Reference) : null;
+			placed = ref ? this.#link(screen, item, target, { kind: ref.kind, target: ref.target, title: ref.title || item.title }) : false;
+			if (!ref) this.session.toast(`${item.title} cannot be referenced in a doc.`, "error");
+		}
 		if (placed) this.session.toast(`Referenced "${item.title}" in "${title}"`);
 	}
 
@@ -366,7 +372,8 @@ export class NavItemActions {
 
 	/** A file dropped on a doc's row: a reference to the file itself (an image, a file of the workspace, the file of a repository), as a drop in the doc makes. */
 	#fileToDoc(screen: LibraryScreen, source: WorkRef, docId: string): void {
-		const ref = docReferenceOfItem(itemOfWorkRef(source), (repoId) => this.#repoOf(repoId)?.slug);
+		const node = docNodeOf(itemOfWorkRef(source), { slugOf: (repoId) => this.#repoOf(repoId)?.slug });
+		const ref = node?.node === "reference" ? (node.attrs as unknown as Reference) : null;
 		if (!ref) return void this.session.toast(`${source.label} cannot be referenced in a doc.`, "error");
 		const title = screen.library.docs.find((doc) => doc.id === docId)?.title || "Untitled";
 		const placed = screen.library.canvas.editLibrary((doc, origin) => {
