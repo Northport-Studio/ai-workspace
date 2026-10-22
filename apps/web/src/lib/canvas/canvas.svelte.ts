@@ -10,6 +10,7 @@ import {
 	Block,
 	blocksMap,
 	blockTitle,
+	titleOfBlock,
 	deleteBlocks,
 	edgesFor,
 	edgesMap,
@@ -24,7 +25,7 @@ import {
 	type Edge,
 	type TreeNode,
 	getBlock,
-	isContextual,
+	contextual,
 	isGroupable,
 	isMonitorBlock,
 	isOnCanvas,
@@ -1162,7 +1163,7 @@ export class CanvasState {
 	readonly archived = $derived(this.#allBlocks.filter((block) => block.archived && !block.parent).sort((a, b) => (b.archived?.at ?? "").localeCompare(a.archived?.at ?? "")));
 	readonly selectedBlocks = $derived(this.blocks.filter((block) => this.selection.has(block.id)));
 	/** The selected blocks that can become context for a spec or a chat message. */
-	readonly contextualSelection = $derived(this.selectedBlocks.filter(isContextual));
+	readonly contextualSelection = $derived(this.selectedBlocks.filter(contextual));
 	readonly singleSelection = $derived(this.selection.size === 1 ? (this.byId.get([...this.selection][0]!) ?? null) : null);
 	readonly expanded = $derived(this.expandedId ? (this.byId.get(this.expandedId) ?? null) : null);
 	/**
@@ -1199,8 +1200,8 @@ export class CanvasState {
 		if (block.type === "spec") return this.specs.titleOf(block);
 		if (block.type === "stat") return this.stats.titleOf(block);
 		if (block.type === "prototype") return this.prototypes.titleOf(block);
-		if (isMonitorBlock(block)) return this.monitors.titleOf(block) ?? blockTitle(block);
-		return blockTitle(block);
+		if (isMonitorBlock(block)) return this.monitors.titleOf(block) ?? titleOfBlock(block);
+		return titleOfBlock(block);
 	}
 
 	/** A block's box in canvas coordinates, including a drag or resize in progress. */
@@ -3331,18 +3332,18 @@ export class CanvasState {
 	}
 
 	/** The pinned blocks: always part of the context of whatever is asked in this workspace, whatever is selected. */
-	readonly pinned = $derived(this.blocks.filter((block) => block.pinned && isContextual(block)));
+	readonly pinned = $derived(this.blocks.filter((block) => block.pinned && contextual(block)));
 
 	/** "Pin" for blocks that are not all pinned yet, "Unpin" for blocks that all are. */
 	#pinAction(blocks: Block[]): BlockAction[] {
-		const pinnable = blocks.filter(isContextual);
+		const pinnable = blocks.filter(contextual);
 		if (!this.canPin || pinnable.length === 0) return [];
 		return pinnable.every((block) => block.pinned) ? [{ id: "unpin", label: "Unpin" }] : [{ id: "pin", label: "Pin" }];
 	}
 
 	/** Pins or unpins blocks, as one undo step. */
 	setPinned(ids: string[], pinned: boolean): void {
-		const blocks = ids.flatMap((id) => this.byId.get(id) ?? []).filter((block) => isContextual(block) && !!block.pinned !== pinned);
+		const blocks = ids.flatMap((id) => this.byId.get(id) ?? []).filter((block) => contextual(block) && !!block.pinned !== pinned);
 		if (blocks.length === 0) return;
 		const ok = this.#edit((doc) => {
 			for (const block of blocks) updateBlock(doc, block.id, { pinned: pinned || undefined } as Partial<Block>, this.#origin);

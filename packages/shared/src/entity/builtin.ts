@@ -1,0 +1,85 @@
+/**
+ * The kinds the app has today, registered through the same registry a new kind uses. The top-level kinds are the
+ * things of a workspace (a doc, a prototype, a project, a repository, …); every block type of a canvas is a
+ * sub-kind of `block` that says what it is called and overrides only the parts that differ from a plain block.
+ */
+import { blockTitle, type Block, type BlockType } from "../canvas/model.ts";
+import { fileBecomes, linked, urlBecomes } from "./becomes.ts";
+import { registerEntityKind, type EntityKindDescriptor, type KindKey } from "./kinds.ts";
+import { sheetPrefix } from "./plan.ts";
+import type { EntityKind, EntityRef } from "./ref.ts";
+
+const ALL_OBJECTS: readonly EntityKind[] = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "url"];
+const NOTHING: readonly EntityKind[] = [];
+/** A canvas, and an investigation's sheet, open on the workspace's address: `?sheet=<id>`. */
+const sheetHref = (ref: EntityRef): string => `?sheet=${encodeURIComponent(ref.id)}`;
+
+/** The top-level kinds. */
+export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
+	{ kind: "doc", label: "Doc", icon: "file-text", accepts: ALL_OBJECTS, becomes: linked },
+	{ kind: "prototype", label: "Prototype", icon: "square-dashed", accepts: ["doc", "block", "file", "repo", "repo-branch", "repo-pr", "url", "prototype"], becomes: linked },
+	{ kind: "project", label: "Project", icon: "folder", accepts: ["doc", "prototype", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "url"], becomes: linked },
+	{ kind: "research", label: "Investigation", icon: "search", accepts: ["doc", "prototype", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref, becomes: linked },
+	{ kind: "canvas", label: "Canvas", icon: "grid", accepts: ["doc", "prototype", "project", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref, becomes: linked },
+	{
+		kind: "block",
+		label: "Block",
+		icon: "square",
+		accepts: NOTHING,
+		title: (block) => blockTitle(block as Block),
+		// A block is its metadata file, in the directory of the sheet it is on.
+		files: (ref) => [{ path: `${sheetPrefix(ref.scope?.sheetId)}.yard/canvas/${ref.id}.json`, root: "home", entity: ref, mode: "copy" }],
+		children: () => [],
+		becomes: linked,
+	},
+	{ kind: "file", label: "File", icon: "file", accepts: NOTHING, becomes: fileBecomes },
+	{ kind: "repo", label: "Repository", icon: "repo", accepts: NOTHING, becomes: linked },
+	{ kind: "repo-branch", label: "Branch", icon: "branch", accepts: NOTHING, becomes: linked },
+	{ kind: "repo-pr", label: "Pull request", icon: "pull-request", accepts: NOTHING, becomes: linked },
+	{ kind: "repo-commit", label: "Commit", icon: "commit", accepts: NOTHING, becomes: linked },
+	{ kind: "chat", label: "Chat", icon: "chat", accepts: NOTHING, becomes: linked },
+	{ kind: "monitor", label: "Monitor", icon: "activity", accepts: NOTHING, becomes: linked },
+	{ kind: "url", label: "Link", icon: "link", accepts: NOTHING, becomes: urlBecomes },
+];
+
+/**
+ * One sub-kind per block type (`container` is legacy and never drawn, so it is left to the plain `block`, which
+ * the `contextual` rule refuses for it). Only what differs from a plain block is written here.
+ */
+export const BLOCK_KINDS: Record<Exclude<BlockType, "container">, Omit<EntityKindDescriptor, "kind" | "parent">> = {
+	note: { label: "Note", icon: "note" },
+	image: { label: "Image", icon: "image" },
+	file: { label: "File", icon: "file" },
+	link: { label: "Link", icon: "link" },
+	repo: { label: "Repository", icon: "repo" },
+	code: { label: "Code excerpt", icon: "code" },
+	context: { label: "Group", icon: "sliders" },
+	tree: { label: "Tree", icon: "list" },
+	flow: { label: "Flow", icon: "activity" },
+	cron: { label: "Cron monitor", icon: "clock" },
+	insight: { label: "Insight board", icon: "table" },
+	environment: { label: "Environment", icon: "key" },
+	spec: { label: "Spec", icon: "file-text" },
+	prototype: { label: "Prototype", icon: "monitor" },
+	stat: { label: "Stat", icon: "table" },
+	report: { label: "Report", icon: "file-text" },
+	goal: { label: "Goal", icon: "target" },
+	// A chat log and a setup placeholder are the canvas's furniture: never context of their own.
+	chatlog: { label: "Chat log", icon: "chat", contextual: false },
+	setup: { label: "Setup", icon: "square-dashed", contextual: false },
+	// A mirror is context only through the block it shows (its source): never linked or copied itself.
+	mirror: { label: "Mirror", icon: "square-dashed", proxy: true },
+};
+
+let registered = false;
+/** Registers the built-in kinds once. Idempotent; a kind registered before keeps what it declared. */
+export function registerBuiltinEntityKinds(): void {
+	if (registered) return;
+	registered = true;
+	for (const descriptor of BUILTIN_ENTITY_KINDS) registerEntityKind(descriptor);
+	for (const [type, parts] of Object.entries(BLOCK_KINDS)) registerEntityKind({ kind: `block:${type}` as KindKey, parent: "block", ...parts });
+	// The legacy project frame resolves to itself so `contextual` can refuse it by kind.
+	registerEntityKind({ kind: "block:container", parent: "block", label: "Project", icon: "folder", contextual: false });
+}
+
+registerBuiltinEntityKinds();

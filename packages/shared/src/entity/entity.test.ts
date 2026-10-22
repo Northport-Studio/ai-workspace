@@ -3,7 +3,10 @@ import { readReference, writeReference } from "../doc/markdown.ts";
 import { parseCodeTarget } from "../doc/schema.ts";
 import { entityOfFlat, flatOfEntity, referenceOfEntity } from "./adapters.ts";
 import { bundleFiles, collect, type ContextLeaf } from "./bundle.ts";
-import { entityKindOf, refusalOf, registerBuiltinEntityKinds, registerEntityKind } from "./kinds.ts";
+import { registerBuiltinEntityKinds } from "./builtin.ts";
+import { BlockType, type Block } from "../canvas/model.ts";
+import { contextual, linkable, titleOfBlock } from "./blocks.ts";
+import { entityKindOf, kindOf, refusalOf, registerEntityKind, type KindHost } from "./index.ts";
 import { entityKey, type EntityRef } from "./ref.ts";
 
 beforeAll(registerBuiltinEntityKinds);
@@ -72,6 +75,61 @@ describe("kind registry", () => {
 			expect(d.icon).toBeTruthy();
 			expect(Array.isArray(d.accepts)).toBe(true);
 		}
+	});
+});
+
+describe("block sub-kinds", () => {
+	const host: KindHost = { block: () => null };
+	const ref = (blockType: string) => ({ kind: "block" as const, id: "b1", blockType, scope: { sheetId: "s1" } });
+
+	test("every block type but the legacy project frame has a sub-kind of its own", () => {
+		for (const type of BlockType.options) {
+			const kind = kindOf(ref(type))!;
+			expect(kind.kind, type).toBe(`block:${type}`);
+			expect(kind.parent, type).toBe("block");
+			expect(kind.label, type).not.toBe("Block");
+			expect(kind.icon, type).toBeTruthy();
+			expect(kind.contextual, type).toBe(type !== "container" && type !== "chatlog" && type !== "setup");
+		}
+	});
+
+	test("a sub-kind inherits every part it leaves out: files, children, generate and becomes", async () => {
+		const off = registerEntityKind({ kind: "block:gadget", parent: "block", label: "Gadget" });
+		const gadget = kindOf(ref("gadget"))!;
+		const block = kindOf({ kind: "block" })!;
+		expect(gadget.label).toBe("Gadget");
+		expect(gadget.files).toBe(block.files!);
+		expect(gadget.children).toBe(block.children!);
+		expect(gadget.generate).toBe(block.generate);
+		expect(gadget.becomes).toEqual(block.becomes!);
+		expect(await gadget.files!(ref("gadget"), host)).toEqual([{ path: "sheets/s1/.yard/canvas/b1.json", root: "home", entity: ref("gadget"), mode: "copy" }]);
+		off();
+		// An unknown block type is a plain block.
+		expect(kindOf(ref("gadget"))!.kind).toBe("block");
+	});
+
+	test("an override replaces only its own part", () => {
+		const files = () => [];
+		const off = registerEntityKind({ kind: "block:gadget", parent: "block", label: "Gadget", files, becomes: { chip: () => null } });
+		const gadget = kindOf(ref("gadget"))!;
+		expect(gadget.files).toBe(files);
+		expect(gadget.children).toBe(kindOf({ kind: "block" })!.children!);
+		expect(gadget.becomes!.chip!(ref("gadget"))).toBeNull();
+		expect(gadget.becomes!.docNode).toBe(kindOf({ kind: "block" })!.becomes!.docNode!);
+		off();
+	});
+
+	test("contextual and linkable answer from the kind and the block's own state", () => {
+		const block = (type: string, extra: object = {}) => ({ id: "x", type, title: "T", x: 0, y: 0, w: 1, ...extra }) as unknown as Block;
+		expect(contextual(block("note"))).toBe(true);
+		expect(contextual(block("note", { archived: true }))).toBe(false);
+		expect(contextual(block("chatlog"))).toBe(false);
+		expect(contextual(block("mirror"))).toBe(true);
+		expect(contextual(block("mirror", { hidden: true }))).toBe(false);
+		expect(linkable(block("mirror"))).toBe(false);
+		expect(linkable(block("note"))).toBe(true);
+		expect(titleOfBlock(block("note"), "# Plan\n\nText")).toBe("Plan");
+		expect(titleOfBlock(block("note"))).toBe("T");
 	});
 });
 

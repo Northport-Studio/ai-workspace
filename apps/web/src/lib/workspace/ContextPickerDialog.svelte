@@ -9,7 +9,7 @@
 	 * The foot lists what is in the context.
 	 */
 	import { tick, untrack, type Snippet } from "svelte";
-	import { docIds, isContextual, type Block } from "@yard/shared/canvas";
+	import { docIds, contextual, linkable, type Block } from "@yard/shared/canvas";
 	import { Button, Checkbox, DialogFooter, DialogHeader, Icon, IconButton, Modal, PickerBar, PickerChips, PickerRow, Spinner } from "@yard/shared/ui";
 	import CanvasBlock from "#lib/canvas/CanvasBlock.svelte";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
@@ -142,9 +142,9 @@
 		return source.status === "ok" ? contextRef(source.block, source.sheet.id, state.titleOf(block)) : null;
 	}
 	const idOf = (block: Block): string => (block.type === "mirror" && canvas?.mirrors.view(block).status === "ok" ? block.source.block : block.id);
-	const pickable = (block: Block) => isContextual(block) && !block.parent && !have.has(idOf(block)) && refOf(block) !== null;
+	const pickable = (block: Block) => contextual(block) && !block.parent && !have.has(idOf(block)) && refOf(block) !== null;
 	/** A library's items, as its pages list them: what is on its own document, not a project's or a frame's parts. */
-	const items = $derived(view.kind === "library" ? blocks.filter((block) => isContextual(block) && !block.parent && block.type !== "mirror") : []);
+	const items = $derived(view.kind === "library" ? blocks.filter((block) => contextual(block) && !block.parent && linkable(block)) : []);
 	const titleOf = (block: Block) => canvas?.titleOf(block) || "Untitled";
 	/** What the search and the filter keep: a list shows only these, a canvas fades the rest. */
 	const kept = (block: Block) => matches(titleOf(block), idOf(block));
@@ -155,7 +155,7 @@
 	const screen = (rect: { x: number; y: number; w: number; h: number }) => ({ x: board.viewport.x + rect.x * board.viewport.zoom, y: board.viewport.y + rect.y * board.viewport.zoom, w: rect.w * board.viewport.zoom, h: rect.h * board.viewport.zoom });
 
 	/** How many items a canvas holds, as its head says it. */
-	const itemCount = $derived(blocks.filter((block) => isContextual(block) && !block.parent).length);
+	const itemCount = $derived(blocks.filter((block) => contextual(block) && !block.parent).length);
 
 	function click(block: Block) {
 		if (picker.dragged || !pickable(block)) return;

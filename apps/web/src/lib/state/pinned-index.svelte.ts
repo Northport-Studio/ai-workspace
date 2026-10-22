@@ -1,4 +1,4 @@
-import { addBlock, archivedIds, type Block, blockTitle, DEFAULT_WIDTH, emptySpot, isContextual, isOnCanvas, noteFragmentName, readBlocks, updateBlock } from "@yard/shared/canvas";
+import { addBlock, archivedIds, type Block, blockTitle, DEFAULT_WIDTH, emptySpot, contextual, isOnCanvas, noteFragmentName, readBlocks, updateBlock } from "@yard/shared/canvas";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState, type HubSocket } from "@yard/shared/realtime";
 import * as Y from "yjs";
@@ -151,13 +151,13 @@ export class PinnedIndex {
 			const read = this.#blocksOf(sheet);
 			if (!read) continue;
 			const entry = (block: Block): PinnedEntry => ({ block, title: read.titleOf(block) || "Untitled", sheet, tab: tabName(sheet), canEdit: sheet.role !== "viewer" });
-			const pinned = read.blocks.filter((block) => block.pinned && isContextual(block)).sort((a, b) => a.y - b.y || a.x - b.x);
+			const pinned = read.blocks.filter((block) => block.pinned && contextual(block)).sort((a, b) => a.y - b.y || a.x - b.x);
 			const taken = new Set(pinned.map((block) => block.id));
 			entries.push(...pinned.map(entry));
 			for (let grew = true; grew; ) {
 				grew = false;
 				for (const block of read.blocks) {
-					if (!block.parent || !taken.has(block.parent) || taken.has(block.id) || !isContextual(block)) continue;
+					if (!block.parent || !taken.has(block.parent) || taken.has(block.id) || !contextual(block)) continue;
 					taken.add(block.id);
 					inside.push(entry(block));
 					grew = true;
@@ -179,7 +179,7 @@ export class PinnedIndex {
 		for (const sheet of sheets.items) {
 			const read = this.#blocksOf(sheet);
 			if (!read) continue;
-			for (const block of read.blocks) if (isContextual(block) && !block.parent) out.push({ block, title: read.titleOf(block) || "Untitled", sheet, tab: tabName(sheet), canEdit: sheet.role !== "viewer" });
+			for (const block of read.blocks) if (contextual(block) && !block.parent) out.push({ block, title: read.titleOf(block) || "Untitled", sheet, tab: tabName(sheet), canEdit: sheet.role !== "viewer" });
 		}
 		return out;
 	});

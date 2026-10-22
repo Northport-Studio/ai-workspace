@@ -35,6 +35,8 @@ export function entityOfItem(item: DragItem): EntityRef | null {
 	const entity = entityOfFlat(flat);
 	if (entity && data.lines && entity.repo) entity.repo.lines = data.lines;
 	if (entity && item.version) entity.version = item.version;
+	const href = item.data?.href;
+	if (entity && typeof href === "string") entity.href = href;
 	return entity;
 }
 
@@ -46,6 +48,7 @@ export function itemOfEntity(entity: EntityRef, slug?: string): DragItem {
 	if (entity.repo?.ref) data.ref = entity.repo.ref;
 	if (entity.repo?.lines) data.lines = entity.repo.lines;
 	if (slug) data.slug = slug;
+	if (entity.href) data.href = entity.href;
 	return {
 		type,
 		id: entity.id,

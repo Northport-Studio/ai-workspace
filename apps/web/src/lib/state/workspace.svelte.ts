@@ -1,6 +1,6 @@
 import type { ChatPlace } from "@yard/shared/contract";
 import type { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
-import { blockTitle, docIds, isContextual, noteFilePath, parseDocId, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
+import { blockTitle, docIds, contextual, noteFilePath, parseDocId, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
 import { ReportReader } from "#lib/container/report-reader.svelte.ts";
 import type { AgentAccountsState } from "./agent-accounts.svelte.ts";
 import { buildConflictPrompt } from "@yard/shared/chat";
@@ -340,7 +340,7 @@ export class WorkspaceSession {
 		const source = from ? (this.containerState?.bySlug(from) ?? null) : null;
 		this.specRequest = {
 			sheetId: source ? null : this.sheetId,
-			blocks: blocks.filter(isContextual).map((block) => {
+			blocks: blocks.filter(contextual).map((block) => {
 				const repo = block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {};
 				if (!source) return { id: block.id, label: this.titleOf(block) || "Untitled", ...repo };
 				const children = block.origin ? [] : (childrenOf?.(block) ?? []);
@@ -357,7 +357,7 @@ export class WorkspaceSession {
 	writeSpec(block: Block, links: Block[], flow: ContainerFlow = "spec"): void {
 		this.specRequest = {
 			sheetId: this.sheetId,
-			blocks: links.filter(isContextual).map((link) => ({ id: link.id, label: this.titleOf(link) || "Untitled", ...(link.type === "repo" || link.type === "code" ? { repoId: link.repoId } : {}) })),
+			blocks: links.filter(contextual).map((link) => ({ id: link.id, label: this.titleOf(link) || "Untitled", ...(link.type === "repo" || link.type === "code" ? { repoId: link.repoId } : {}) })),
 			from: null,
 			flow,
 			specBlock: { id: block.id, title: this.titleOf(block) || "Untitled spec" },
@@ -567,7 +567,7 @@ export class WorkspaceSession {
 
 	/** The selected blocks that can be context for a chat message. */
 	get contextBlocks(): Block[] {
-		return this.selection.filter(isContextual);
+		return this.selection.filter(contextual);
 	}
 
 	titleOf(block: Block): string {
@@ -833,7 +833,7 @@ export class WorkspaceSession {
 		const canvas = this.#workspaceCanvas;
 		if (!canvas) return undefined;
 		const block = canvas.block(id);
-		return block && isContextual(block) ? canvas.titleOf(block) || "Untitled" : null;
+		return block && contextual(block) ? canvas.titleOf(block) || "Untitled" : null;
 	}
 
 	/**
@@ -843,7 +843,7 @@ export class WorkspaceSession {
 	 */
 	proposeSpec(proposal: { instructions: string; blocks: string[]; repos: string[]; files: string[]; unresolved?: string[] }, source?: SpecSource): string[] {
 		const canvas = this.#workspaceCanvas;
-		const found = proposal.blocks.map((id) => canvas?.block(id)).filter((block): block is Block => !!block && isContextual(block));
+		const found = proposal.blocks.map((id) => canvas?.block(id)).filter((block): block is Block => !!block && contextual(block));
 		const foundIds = new Set(found.map((block) => block.id));
 		// Named but not linked: blocks that are not on the canvas, canvas files with no note, and what the API could not resolve.
 		const unresolved = [
@@ -1385,7 +1385,7 @@ export class WorkspaceSession {
 		createSpec: (blocks, flow) => {
 			// "Start work" in the workspace (a prototype block's): the work composer, as everywhere else, with the blocks as chips.
 			if (flow === "direct" && !container && session.work) {
-				session.work.start({ mode: "work", specFirst: false, refs: blocks.filter(isContextual).map((block) => workRef(contextRef(block, session.sheetId, session.titleOf(block)))) });
+				session.work.start({ mode: "work", specFirst: false, refs: blocks.filter(contextual).map((block) => workRef(contextRef(block, session.sheetId, session.titleOf(block)))) });
 				return;
 			}
 			session.createSpec(blocks, container, undefined, flow);

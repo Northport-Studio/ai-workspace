@@ -14,7 +14,7 @@
 import { untrack } from "svelte";
 import * as Y from "yjs";
 import { newId } from "@yard/shared";
-import { addBlock, blockTitle, connectBlocks, DEFAULT_WIDTH, disconnect, docIds, isContextual, placeNew, SPEC_FRAGMENT, specCountLine, specCounts, specLinks, specSummary, type Block, type BlockOf } from "@yard/shared/canvas";
+import { addBlock, blockTitle, connectBlocks, DEFAULT_WIDTH, disconnect, docIds, contextual, placeNew, SPEC_FRAGMENT, specCountLine, specCounts, specLinks, specSummary, type Block, type BlockOf } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, applyNodeToFragment, emptyNoteNode, fragmentToMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
 import type { CanvasEdge, SpecLink, StatusTone } from "@yard/shared/ui";
@@ -211,7 +211,7 @@ export class SpecBlocks {
 			return null;
 		}
 		// A block inside a group is linked through its group.
-		const links = [...new Map((options.links ?? []).map((block) => this.#top(block)).filter(isContextual).map((block) => [block.id, block])).values()];
+		const links = [...new Map((options.links ?? []).map((block) => this.#top(block)).filter(contextual).map((block) => [block.id, block])).values()];
 		const w = DEFAULT_WIDTH.spec;
 		const measure = (block: Block) => canvas.rectOf(block).h;
 		// Next to what it is about: to the right of the selection, level with its top.
@@ -294,7 +294,7 @@ export class SpecBlocks {
 
 	/** Whether a block can be what a spec is about. */
 	linkable(specId: string, block: Block | undefined): boolean {
-		return !!block && block.id !== specId && isContextual(block) && !block.parent;
+		return !!block && block.id !== specId && contextual(block) && !block.parent;
 	}
 
 	/** Connects a spec to a block it is about, from the spec, so the line is drawn thin. False when it cannot be. */

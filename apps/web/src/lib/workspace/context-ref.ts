@@ -1,5 +1,5 @@
 /** A block of some tab as a context names it: the context picker's entries, and the blocks a project or a chat reads. */
-import { isContextual, type Block } from "@yard/shared/canvas";
+import { contextual, type Block } from "@yard/shared/canvas";
 import type { WorkRef } from "@yard/shared/ui";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
@@ -20,7 +20,7 @@ export function contextRef(block: Block, sheetId: string | null, title: string):
 
 /** The selected blocks of the board on screen as context entries. */
 export function selectionRefs(session: WorkspaceSession): ContextRef[] {
-	return session.selection.filter(isContextual).map((block) => contextRef(block, session.sheetId, session.titleOf(block)));
+	return session.selection.filter(contextual).map((block) => contextRef(block, session.sheetId, session.titleOf(block)));
 }
 
 /** A context entry as a chip of the work composer: a prototype block is a prototype, any other a block. */

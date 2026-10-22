@@ -1,5 +1,5 @@
 import { newId, RequestError } from "@yard/shared";
-import { addBlock, addDoc, archivedIds, type Block, connectBlocks, DEFAULT_WIDTH, docIds, docSlugs, emptySpot, getDoc, isContextual, pageBlockIds, pageFragment, placeInDoc, prototypeRequestMessage, readBlocks, readDocs } from "@yard/shared/canvas";
+import { addBlock, addDoc, archivedIds, type Block, connectBlocks, DEFAULT_WIDTH, docIds, docSlugs, emptySpot, getDoc, contextual, pageBlockIds, pageFragment, placeInDoc, prototypeRequestMessage, readBlocks, readDocs } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { CreateContainerBody, type ContinueInvestigationBody, type CreateInvestigationBody, type Investigation, type SheetInvestigation } from "@yard/shared/contract";
 import { and, desc, eq, inArray } from "drizzle-orm";
@@ -46,7 +46,7 @@ export function sheetInvestigation(row: SheetRow): SheetInvestigation | null {
 /** The blocks of a tab that count as posted: everything drawn on it that is not archived. */
 const postedBlocks = (blocks: Block[]): Block[] => {
 	const archived = archivedIds(blocks);
-	return blocks.filter((b) => isContextual(b) && !archived.has(b.id));
+	return blocks.filter((b) => contextual(b) && !archived.has(b.id));
 };
 
 /** What going on from an investigation asks for, in words: the chosen suggestion, what the person added, and where it comes from. */

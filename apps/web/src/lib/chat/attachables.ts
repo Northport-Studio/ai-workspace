@@ -3,7 +3,7 @@
  * projects, each marked as part of the chat's place or as from elsewhere (attached as a link: it stays where it is).
  * Picking one does what dropping it on the composer does (`dropIntoChat`).
  */
-import type { Block } from "@yard/shared/canvas";
+import { contextual, linkable, type Block } from "@yard/shared/canvas";
 import type { ComposerAttachItem, IconName, WorkRef } from "@yard/shared/ui";
 import { inRoom, type ChatRoom } from "./chat-room.ts";
 
@@ -20,9 +20,6 @@ export interface Attachables {
 	items: ComposerAttachItem[];
 	refOf: (id: string) => WorkRef | null;
 }
-
-/** Blocks that are no context of their own: the canvas's furniture. */
-const SKIP = new Set(["container", "chatlog", "setup", "mirror"]);
 
 const ICON: Record<string, IconName> = { note: "note", image: "image", file: "file", link: "link", repo: "repo", code: "code", spec: "file-text", stat: "table", report: "file-text", tree: "list", flow: "activity", cron: "clock", insight: "table", environment: "key", goal: "target", context: "sliders" };
 
@@ -43,7 +40,7 @@ export function attachables(room: Pick<ChatRoom, "kind" | "id">, sources: Attach
 	if (sources.blocks) {
 		const { entries, sheetId, sheetName } = sources.blocks;
 		for (const { block, title } of entries) {
-			if (block.archived || SKIP.has(block.type)) continue;
+			if (!contextual(block) || !linkable(block)) continue;
 			if (block.type === "prototype") add({ kind: "prototype", id: block.id, label: title || "Prototype", sheetId }, "monitor", "Prototype");
 			else add({ kind: "block", id: block.id, label: title || "Untitled", sheetId, blockType: block.type }, ICON[block.type] ?? "square-dashed", sheetName);
 		}

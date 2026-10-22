@@ -17,7 +17,8 @@ import {
 	connectBlocks,
 	DEFAULT_WIDTH,
 	getBlock,
-	isContextual,
+	contextual,
+	titleOfBlock,
 	isKept,
 	newestComment,
 	pendingComments,
@@ -190,7 +191,7 @@ export class PrototypeBlocks {
 	}
 
 	titleOf(block: PrototypeBlock): string {
-		return block.title || block.request?.what.split("\n")[0]?.slice(0, 80) || "Untitled prototype";
+		return titleOfBlock(block);
 	}
 
 	#tile(block: PrototypeBlock, screen: PrototypeScreen): PrototypeTile {
@@ -221,7 +222,7 @@ export class PrototypeBlocks {
 	/** "Prototype" on a selection: the form, with those blocks as what it is made from. */
 	start(blockIds: string[]): void {
 		if (this.canvas.readOnly) return this.canvas.refused();
-		const links = blockIds.flatMap((id) => this.canvas.byId.get(id) ?? []).filter((block) => isContextual(block) && block.type !== "prototype");
+		const links = blockIds.flatMap((id) => this.canvas.byId.get(id) ?? []).filter((block) => contextual(block) && block.type !== "prototype");
 		this.form = { at: undefined, links: links.map((block) => block.id), what: "", from: "", phone: false, busy: false, error: null };
 	}
 
@@ -247,7 +248,7 @@ export class PrototypeBlocks {
 	/** The request field's "Build prototype": the same as filling the form and pressing "Make the prototype". */
 	async request(what: string, blockIds: string[], run?: PrototypeRun): Promise<{ id: string; title: string } | null> {
 		if (this.canvas.readOnly) return (this.canvas.refused(), null);
-		const links = blockIds.flatMap((id) => this.canvas.byId.get(id) ?? []).filter((block) => isContextual(block) && block.type !== "prototype");
+		const links = blockIds.flatMap((id) => this.canvas.byId.get(id) ?? []).filter((block) => contextual(block) && block.type !== "prototype");
 		this.form = { at: undefined, links: links.map((block) => block.id), what, from: "", phone: false, busy: false, error: null };
 		return this.submit(run);
 	}

@@ -34,6 +34,8 @@ export interface EntityRef {
 	version?: string;
 	/** A block's own type (`note`, `image`). */
 	blockType?: string;
+	/** Where it opens in the app, as an absolute address: what a drop elsewhere keeps as a link. */
+	href?: string;
 }
 
 /** One key per thing: two refs with the same key are the same reference. */

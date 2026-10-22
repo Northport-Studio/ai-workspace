@@ -8,7 +8,7 @@
 	 */
 	import { untrack } from "svelte";
 	import { progressFinished } from "@yard/shared";
-	import { isContextual } from "@yard/shared/canvas";
+	import { contextual } from "@yard/shared/canvas";
 	import { Banner, Button, Icon, ConfirmDialog, criteriaSentence, ConflictCard, GitOperationDialog, Menu, MenuDivider, MenuItem, OpenCriteriaCard, SpecActionBar, Spinner } from "@yard/shared/ui";
 	import { planCurrent, planLine, projectPlan } from "./progress.ts";
 	import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, projectTestRuns, prStage, statusCriteria, testCaption, testsFailing, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
@@ -244,7 +244,7 @@
 	/** "Start a new project…": the Create spec dialog, from this project, with the blocks it linked from the workspace. */
 	function newProject() {
 		const current = canvas;
-		const linked = current ? current.topLevel.filter((block) => isContextual(block) && !!block.origin) : [];
+		const linked = current ? current.topLevel.filter((block) => contextual(block) && !!block.origin) : [];
 		session.createSpec(linked, container.slug);
 		if (session.specRequest) session.specRequest = { ...session.specRequest, linked: true };
 	}

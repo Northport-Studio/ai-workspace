@@ -1,4 +1,4 @@
-import { archivedIds, type Block, docSlugs, getDoc, hasNoteText, isContextual, noteFilePath, markdownReferenceIds, noteFragmentName, pageFragment, pageReferenceIds, readBlocks, readDocs, readEdges, readSettings, specLinks, treeNodes, pendingComments, changeLogLines, PROTOTYPE_MANIFEST, roundDir, splitContextIds } from "@yard/shared/canvas";
+import { archivedIds, type Block, docSlugs, getDoc, hasNoteText, contextual, linkable, titleOfBlock, noteFilePath, markdownReferenceIds, noteFragmentName, pageFragment, pageReferenceIds, readBlocks, readDocs, readEdges, readSettings, specLinks, treeNodes, pendingComments, changeLogLines, PROTOTYPE_MANIFEST, roundDir, splitContextIds } from "@yard/shared/canvas";
 import type { ChatContextDoc, ChatContextRef, Preferences } from "@yard/shared/contract";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import type * as Y from "yjs";
@@ -22,8 +22,7 @@ export const titleOf = (block: Block): string => {
 
 /** What the agent is told a block is called: a note by its first heading or line, as in the context list. */
 export function blockName(doc: Y.Doc, block: Block): string {
-	const noteText = hasNoteText(block) ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(block.id))) : null;
-	return (noteText !== null ? titleFromMarkdown(noteText, "") : "") || titleOf(block);
+	return titleOfBlock(block, hasNoteText(block) ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(block.id))) : null);
 }
 
 /**
@@ -63,7 +62,7 @@ export interface PinnedElsewhere {
  */
 export function pinnedOf(all: Block[]): { block: Block; members: Block[] }[] {
 	const archived = archivedIds(all);
-	const usable = (b: Block) => !archived.has(b.id) && isContextual(b) && b.type !== "mirror";
+	const usable = (b: Block) => !archived.has(b.id) && contextual(b) && linkable(b);
 	const pinned = all.filter((b) => b.pinned && usable(b));
 	const out: { block: Block; members: Block[] }[] = [];
 	const taken = new Set<string>();
@@ -236,7 +235,7 @@ export interface CanvasContext extends BuiltContext {
 export function canvasContext(doc: Y.Doc, repoPath: (slug: string) => string | null, options: { sheetId: string; name: string; prefix: string; mirrors?: ReadonlyMap<string, ResolvedMirror> }): CanvasContext {
 	const all = readBlocks(doc);
 	const archived = archivedIds(all);
-	const top = all.filter((b) => !b.parent && isContextual(b) && !archived.has(b.id));
+	const top = all.filter((b) => !b.parent && contextual(b) && !archived.has(b.id));
 	// What the canvas links from the workspace (`mirrors`, resolved by the caller) is told as the items themselves.
 	const built = buildContext(doc, top.map((b) => b.id), repoPath, false, { prefix: options.prefix, otherTab: options.name, mirrors: options.mirrors });
 	const lines = built.lines.length > CANVAS_LINES ? [...built.lines.slice(0, CANVAS_LINES), `- … ${built.lines.length - CANVAS_LINES} more blocks (read ${options.prefix} for the rest)`] : built.lines;
@@ -312,7 +311,7 @@ export function projectLinks(all: Block[], selected: string[]): string[] {
 	const wanted = [...new Set([...selected, ...all.filter((b) => b.pinned && !b.parent).map((b) => b.id)])];
 	return wanted.filter((id) => {
 		const b = byId.get(id);
-		return !!b && !archived.has(b.id) && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog" && !(b.type === "mirror" && b.hidden);
+		return !!b && !archived.has(b.id) && contextual(b);
 	});
 }
 
@@ -364,7 +363,7 @@ export function buildContext(doc: Y.Doc, picked: string[], repoPath: (slug: stri
 	const leftOut = (b: Block) => !!b.pinned && left.includes(b.id) && !selected.includes(b.id);
 	for (const b of all) if (b.parent && wanted.has(b.parent) && !archived.has(b.id) && !leftOut(b)) wanted.add(b.id);
 
-	const out: BuiltContext = { refs: [], lines: [], notes: [], repos: [], empty: !all.some(isContextual) };
+	const out: BuiltContext = { refs: [], lines: [], notes: [], repos: [], empty: !all.some(contextual) };
 	const given = (slug: string | undefined) => {
 		if (slug && !out.repos.includes(slug)) out.repos.push(slug);
 	};

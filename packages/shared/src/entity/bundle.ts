@@ -7,7 +7,7 @@ import type { EntityRef } from "./ref.ts";
 import { entityKey } from "./ref.ts";
 import { entityKindOf } from "./kinds.ts";
 
-export interface ContextFile {
+export interface BundleFile {
 	path: string;
 	/** Where the path is read from: the workspace home, or a repository's directory name. */
 	root: string;
@@ -19,7 +19,7 @@ export interface ContextLeaf {
 	title: string;
 	summary: string;
 	text: string;
-	files: ContextFile[];
+	files: BundleFile[];
 	/** The entities this one references or holds, to be followed. */
 	refs: EntityRef[];
 }
@@ -29,7 +29,7 @@ export interface ContextBundle {
 	title: string;
 	summary: string;
 	text: string;
-	files: ContextFile[];
+	files: BundleFile[];
 	children: ContextBundle[];
 	/** Left out for size, a cycle, or because it could not be read. */
 	truncated?: "budget" | "depth" | "missing";
@@ -99,8 +99,8 @@ export async function collect(root: EntityRef, context: EvaluateContext, options
 }
 
 /** Every file of a bundle and its children, once each. */
-export function bundleFiles(bundle: ContextBundle): ContextFile[] {
-	const out = new Map<string, ContextFile>();
+export function bundleFiles(bundle: ContextBundle): BundleFile[] {
+	const out = new Map<string, BundleFile>();
 	const walk = (b: ContextBundle) => {
 		for (const file of b.files) out.set(`${file.root}:${file.ref ?? ""}:${file.path}`, file);
 		for (const child of b.children) walk(child);

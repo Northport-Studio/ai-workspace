@@ -1,7 +1,7 @@
 import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isValidContainerSlug, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE } from "@yard/shared";
-import { Block, type BlockOf, BlockPath, blocksMap, emptySpot, hasNoteText, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, PROTOTYPE_MANIFEST, PrototypeDir, readBlocks, roundDir, specImages } from "@yard/shared/canvas";
+import { Block, type BlockOf, linkable, BlockPath, blocksMap, emptySpot, hasNoteText, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, PROTOTYPE_MANIFEST, PrototypeDir, readBlocks, roundDir, specImages } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { ConflictActor, ConflictRecord, WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
@@ -142,7 +142,7 @@ export async function copyBlocks(
 	for (const id of wanted) {
 		const block = source.get(id);
 		// A mirror is not linked: what it shows belongs to another sheet.
-		if (!block || block.type === "container" || block.type === "setup" || block.type === "chatlog" || block.type === "mirror") continue;
+		if (!block || !linkable(block)) continue;
 		// A prototype a project made stays in the project: it is never taken into the workspace.
 		if (direction === "syncBack" && block.type === "prototype") continue;
 		const markdown = hasNoteText(block) ? fragmentToMarkdown(from.doc.getXmlFragment(noteFragmentName(id))) : null;
@@ -377,7 +377,7 @@ export async function createContainer(
 	});
 	for (const id of wanted) {
 		const block = source.get(id);
-		if (!block || block.type === "container" || block.type === "setup" || block.type === "chatlog" || block.type === "mirror") continue;
+		if (!block || !linkable(block)) continue;
 		const workspace = docOf.get(id)!;
 		const metaFile = `.yard/canvas/${id}.json`;
 		if (safeRead(dir, metaFile, 1) !== null) continue;
