@@ -5,7 +5,7 @@
  * selection on another row selects it too.
  */
 export class ProjectSelection {
-	/** In the order they were selected; `ordered` gives them in the sidebar's order. */
+	/** In the order they were selected; `ordered` gives them in the sidebar's order, `inPickOrder` sorts by it. */
 	ids = $state.raw<string[]>([]);
 	#anchor: string | null = null;
 
@@ -43,6 +43,15 @@ export class ProjectSelection {
 	/** The selected ids in the sidebar's order, without those that are gone. */
 	ordered(order: string[]): string[] {
 		return order.filter((id) => this.has(id));
+	}
+
+	/** These items in the order they were selected (a Shift range in the sidebar's order); unselected ones go last. */
+	inPickOrder<T extends { id: string }>(items: T[]): T[] {
+		const rank = (item: T) => {
+			const index = this.ids.indexOf(item.id);
+			return index < 0 ? this.ids.length : index;
+		};
+		return [...items].sort((a, b) => rank(a) - rank(b));
 	}
 
 	/** Drops ids that are no longer listed (closed, deleted). */

@@ -89,7 +89,8 @@ export class ProjectBulk {
 		const id = action as BulkActionId;
 		const targets = bulkTargets(picked, id);
 		if (targets.length === 0) return;
-		if (id === "queue") this.queueing = { items: targets, skipped: picked.length - targets.length };
+		// The queue merges in the order the projects were picked, so picking says which goes first.
+		if (id === "queue") this.queueing = { items: this.#selection.inPickOrder(targets), skipped: picked.length - targets.length };
 		else if (id === "close") this.closing = targets;
 		else void this.#run(id, targets);
 	}
