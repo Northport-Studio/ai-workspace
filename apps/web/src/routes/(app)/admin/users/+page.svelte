@@ -1,12 +1,27 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Button, EmptyState, Segmented, SettingsHeading, SettingsListRow, Skeleton, Status, Tag, TextField } from "@yard/shared/ui";
+	import { Button, ChartLegend, ColumnChart, DeltaBadge, EmptyState, Segmented, SettingsHeading, SettingsListRow, Skeleton, StatTile, Status, Tag, TextField } from "@yard/shared/ui";
 	import { admin, type AdminUser } from "#lib/admin/admin.svelte.ts";
+	import InsightCard from "#lib/admin/InsightCard.svelte";
+	import PeriodBar from "#lib/admin/PeriodBar.svelte";
+	import { beforeName, n, pct, periodName, rangeText, ratio, weekLabel } from "#lib/admin/insights.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
-	onMount(() => void admin.loadUsers());
+	onMount(() => {
+		void admin.loadPeople();
+		void admin.loadUsers();
+	});
+	const g = $derived(admin.people);
+	const FUNNEL = [
+		{ key: "signedUp", label: "Signed up" },
+		{ key: "inWorkspace", label: "In a workspace" },
+		{ key: "ranAgent", label: "Ran a first agent" },
+		{ key: "cameBack", label: "Came back in week 2" },
+	] as const;
+	/** A cohort cell: the share of the week's joiners who ran an agent that week, shaded by it. */
+	const shade = (share: number) => `background: color-mix(in srgb, var(--accent) ${Math.round(20 + share * 70)}%, var(--surface))`;
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	const search = (value: string) => {
 		admin.query = value;
@@ -24,7 +39,98 @@
 	}
 </script>
 
-<SettingsHeading first title="People" description="Everyone with an account. Only the owner makes and removes admins. Disabling someone signs them out and stops them signing in. Waiting: new accounts that asked for early access, until you let them in." />
+<SettingsHeading first title="People" description="Who joins, who sticks, and everyone with an account." />
+<PeriodBar days={admin.days} compare={admin.compare} range={g ? rangeText(g.range) : undefined} onchange={(d, c) => admin.setPeriod(d, c, admin.loadPeople)} />
+{#if !g}
+	<Skeleton width={240} />
+{:else}
+	{@const w1 = g.ranAgentWeek1}
+	<div class="grid grid-cols-4 gap-2 max-md:grid-cols-2" data-admin-growth>
+		<StatTile label="New accounts" value={n(g.newAccounts.current)}>
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge current={g.newAccounts.current} previous={g.newAccounts.previous} /><span>was {n(g.newAccounts.previous)}</span></span>
+		</StatTile>
+		<StatTile label="Weekly active" value={n(g.weeklyActive.current)}>
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge current={g.weeklyActive.current} previous={g.weeklyActive.previous} /><span>{pct(ratio(g.weeklyActive.current, g.people))} of everyone</span></span>
+		</StatTile>
+		<StatTile label="Ran an agent in week 1" value={w1.current === null ? "None" : pct(w1.current)}>
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted">
+				{#if w1.current !== null && w1.previous !== null}<DeltaBadge kind="points" current={w1.current} previous={w1.previous} />{/if}
+				<span>{w1.current === null ? "Nobody joined in this period" : w1.previous === null ? "nobody joined before" : `was ${pct(w1.previous)}`}</span>
+			</span>
+		</StatTile>
+		<StatTile label="Waiting for access" value={n(g.waiting)}>
+			{#if g.waiting}<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 text-small text-accent-text hover:underline" onclick={() => admin.showUsers("waiting")}>Review</button>{:else}<span class="text-small text-fg-muted">Nobody waiting</span>{/if}
+		</StatTile>
+	</div>
+	<div class="grid grid-cols-2 gap-3 max-md:grid-cols-1">
+		<InsightCard title="New accounts per week">
+			{#snippet aside()}<ChartLegend items={[{ label: "Last 12 weeks", tone: "darkest" }, { label: "12 weeks before", tone: "light" }]} />{/snippet}
+			<ColumnChart
+				mode="grouped"
+				label="New accounts per week, the last 12 weeks against the 12 before"
+				labels={g.signupsPerWeek.weeks.map((w) => `Week of ${weekLabel(w)}`)}
+				axis={g.signupsPerWeek.weeks.map(weekLabel)}
+				height={180}
+				series={[
+					{ name: "12 weeks before", values: g.signupsPerWeek.previous, tone: "light" },
+					{ name: "Last 12 weeks", values: g.signupsPerWeek.current, tone: "darkest" },
+				]}
+			/>
+		</InsightCard>
+		<InsightCard title="Sign-up to second week">
+			{#snippet aside()}<ChartLegend items={[{ label: periodName(admin.days), tone: "darkest" }, { label: beforeName(admin.days, admin.compare), tone: "light" }]} />{/snippet}
+			<ul class="m-0 flex list-none flex-col gap-3 p-0" data-admin-funnel>
+				{#each FUNNEL as step (step.key)}
+					{@const now = ratio(g.funnel.current[step.key], g.funnel.current.signedUp)}
+					{@const was = ratio(g.funnel.previous[step.key], g.funnel.previous.signedUp)}
+					<li class="flex flex-col gap-1">
+						<span class="flex items-center gap-3 text-small">
+							<span class="min-w-0 flex-1 text-fg">{step.label}</span>
+							<span class="font-medium tabular-nums text-fg">{n(g.funnel.current[step.key])}</span>
+							<span class="w-12 text-right tabular-nums text-fg-muted">{pct(now)}</span>
+							<span class="w-20 text-right tabular-nums text-fg-muted">was {pct(was)}</span>
+						</span>
+						<span class="flex h-2 w-full overflow-hidden rounded-control bg-surface-hover" aria-hidden="true"><span class="h-full bg-gray-12" style="width:{now * 100}%"></span></span>
+						<span class="flex h-1.5 w-full overflow-hidden rounded-control" aria-hidden="true"><span class="h-full bg-gray-6" style="width:{was * 100}%"></span></span>
+					</li>
+				{/each}
+			</ul>
+			<p class="m-0 pb-1 text-small text-fg-muted">Of the people who joined in each period. Someone who joined less than two weeks ago can still come back.</p>
+		</InsightCard>
+	</div>
+	<InsightCard title="Who is still active, by the week they joined">
+		{#snippet aside()}<span class="text-small text-fg-muted">Ran an agent in that week</span>{/snippet}
+		<div class="overflow-x-auto">
+			<table class="w-full border-collapse text-small" data-admin-cohorts>
+				<thead class="text-left text-fg-muted">
+					<tr>
+						<th class="h-10 px-3 py-2 font-medium">Joined</th>
+						<th class="h-10 px-3 py-2 text-right font-medium">People</th>
+						{#each Array.from({ length: 7 }, (_, i) => i) as i (i)}<th class="h-10 px-1 py-2 text-center font-medium">{i === 0 ? "Week 1" : i + 1}</th>{/each}
+					</tr>
+				</thead>
+				<tbody>
+					{#each g.cohorts as row, ri (row.week)}
+						<tr class="border-t border-line text-fg">
+							<td class="h-11 whitespace-nowrap px-3 py-1">{ri === 0 ? "Week of " : ""}{weekLabel(row.week)}</td>
+							<td class="h-11 px-3 py-1 text-right tabular-nums">{n(row.people)}</td>
+							{#each Array.from({ length: 7 }, (_, i) => i) as i (i)}
+								{@const active = row.active[i]}
+								<td class="h-11 px-0.5 py-1">
+									{#if active !== undefined && row.people > 0}
+										<span class="flex h-9 items-center justify-center rounded-control tabular-nums text-accent-contrast" style={shade(ratio(active, row.people))} title="{active} of {row.people}">{pct(ratio(active, row.people))}</span>
+									{/if}
+								</td>
+							{/each}
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	</InsightCard>
+{/if}
+
+<SettingsHeading title="Everyone" description="Everyone with an account. Only the owner makes and removes admins. Disabling someone signs them out and stops them signing in. Waiting: new accounts that asked for early access, until you let them in." />
 <div class="flex flex-wrap items-end gap-[10px]">
 	<Segmented
 		items={[
