@@ -425,7 +425,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "several rows of a sidebar section selected at once (goals, docs, prototypes, canvases, pinned, repositories) and the selection bar's actions",
 		paths: ["apps/web/src/lib/workspace/nav-bulk.svelte.ts", "packages/shared/ui/controls/SelectionBar.svelte", "apps/web/src/lib/workspace/selection.svelte.ts", "apps/web/src/lib/workspace/WorkspaceNavHost.svelte", "packages/shared/ui/app/WorkspaceNav.svelte"],
-		run: ["sidebar-select", "merge-queue"],
+		run: ["drops", "sidebar-select", "merge-queue"],
 	},
 	{
 		why: "the merge queue: queuing from the sidebar's selection, and the server merging one project at a time",
@@ -547,7 +547,7 @@ export const RULES: readonly Rule[] = [
 	{ why: "the workspace's uploads page, Move to… and the filing rules", paths: ["apps/web/src/lib/library/{uploads.svelte.ts,UploadsPage.svelte}", "packages/shared/ui/app/{UploadsTable,MoveToPopover,FilingRulesDialog,FiledCard}.svelte", "apps/web/src/routes/(app)/*/w/*/uploads/**"], run: ["uploads"] },
 	{ why: "a prototype as a page of its own", paths: ["apps/web/src/lib/prototypes/**", "packages/shared/ui/canvas/{PrototypeHeader,PrototypeProgress,PrototypeScreenCard,PrototypeScreenView,ScreenComments}.svelte", "apps/web/src/routes/(app)/*/w/*/prototypes/**"], run: ["prototype-page", "prototypes"] },
 	{ why: "an old board address (`/b/<board>/…`), redirected to the workspace's page", paths: ["apps/web/src/routes/(app)/*/w/*/b/**"], run: ["docs", "prototype-page"] },
-	{ why: "what can be referred to, pinned and dragged: entity refs, pins, drag and drop", paths: ["packages/shared/src/entity/**", "packages/shared/ui/dnd/**", "apps/web/src/lib/state/pins.ts"], run: ["home", "chat", "doc-chats", "canvas-tools", "frame", "docs"] },
+	{ why: "what can be referred to, pinned and dragged: entity refs, pins, drag and drop", paths: ["packages/shared/src/entity/**", "packages/shared/ui/dnd/**", "apps/web/src/lib/state/pins.ts"], run: ["drops", "home", "chat", "doc-chats", "canvas-tools", "frame", "docs"] },
 	{ why: "the canvases of a workspace and the monitors proposed onto them", paths: ["apps/api/src/lib/canvases.ts", "apps/api/src/v1/monitor-proposals.ts"], run: ["sheets", "canvas", "monitor-drafts"] },
 	{ why: "the repositories page", paths: ["apps/web/src/routes/(app)/*/w/*/repos/**"], run: ["connections", "groups"] },
 	{ why: "the chats of the docs, per doc: the chat column beside a doc (⌘. hides it), its tabs and history", paths: ["apps/web/src/lib/library/{doc-chats.svelte.ts,DocChats.svelte}"], run: ["doc-chats", "composer", "work-dock", "doc-page"] },
@@ -710,7 +710,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "notes and the block editor",
 		paths: ["apps/web/src/lib/editor/**", "apps/web/src/lib/canvas/blocks/Note.svelte", "apps/web/src/lib/canvas/note-dnd.ts", "packages/shared/ui/canvas/{Note*,Reference*,Highlight*}.svelte", "packages/shared/src/doc/**"],
-		run: ["notes", "canvas-tools", "spec-flow", "canvas", "doc-code-picker"],
+		run: ["drops", "notes", "canvas-tools", "spec-flow", "canvas", "doc-code-picker"],
 	},
 	{
 		why: "sheets of the workspace: the canvases as tabs, who may open one, and blocks shown on another",
@@ -723,11 +723,11 @@ export const RULES: readonly Rule[] = [
 		run: WORKSPACE,
 	},
 	{ why: "where a canvas opens: the view it was left at, or fitted", paths: ["apps/web/src/lib/canvas/viewport-memory.ts"], run: ["canvas-view"] },
-	{ why: "the canvas", paths: ["apps/web/src/lib/canvas/**", "packages/shared/ui/canvas/**", "packages/shared/ui/canvas.ts"], run: CANVAS },
+	{ why: "the canvas", paths: ["apps/web/src/lib/canvas/**", "packages/shared/ui/canvas/**", "packages/shared/ui/canvas.ts"], run: ["drops", ...CANVAS] },
 	{ why: "keyboard shortcuts (the hotkey registry) and the workspace's command palette", paths: ["apps/web/src/lib/hotkey-match.ts", "apps/web/src/lib/hotkeys.svelte.ts", "apps/web/src/lib/palette/**"], run: ["workspace", "canvas", "canvas-tools", "notes"] },
 	{
 		why: "the workspace frame: header, sidebars, footer",
 		paths: ["apps/web/src/routes/(app)/*/w/*/+page.svelte", "apps/web/src/lib/workspace/**", "packages/shared/ui/app/**", "packages/shared/ui/app.ts"],
-		run: WORKSPACE,
+		run: ["drops", ...WORKSPACE],
 	},
 ];
