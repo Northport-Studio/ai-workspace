@@ -232,7 +232,7 @@ describe("archived blocks", () => {
 		const { doc, note, context } = seeded();
 		const inner = addBlock(doc, { type: "note", x: 0, y: 0, title: "Inside" });
 		moveIntoContext(doc, [inner.id], context.id);
-		updateBlock(doc, note.id, { archived: { at: "2026-10-05T10:00:00.000Z", by: "Ana", project: "Billing banner" }, pinned: true });
+		updateBlock(doc, note.id, { archived: { at: "2026-10-05T10:00:00.000Z", by: "Ana", project: "Billing banner" } });
 		updateBlock(doc, context.id, { archived: { at: "2026-10-05T10:00:00.000Z" } });
 		const other = new Y.Doc();
 		Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));

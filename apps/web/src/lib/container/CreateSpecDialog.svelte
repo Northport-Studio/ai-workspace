@@ -41,7 +41,7 @@
 
 	interface Props {
 		session: WorkspaceSession;
-		/** The blocks that were selected when "Create spec" was pressed, or that an agent's spec card named. None when nothing was selected: the pinned blocks still go in. */
+		/** The blocks that were selected when "Create spec" was pressed, or that an agent's spec card named. None when nothing was selected. */
 		blocks: SpecRequest["blocks"];
 		/** The agent's spec card this was opened from: the API records the project on it. */
 		fromChat?: SpecRequest["fromChat"];
@@ -61,7 +61,7 @@
 		source?: ProjectSource;
 		oncreated: (container: ContainerDto) => void;
 		onclose: () => void;
-		/** The sheet the blocks are on (null: the first sheet, the workspace canvas). Its pinned blocks go in too. */
+		/** The sheet the blocks are on (null: the first sheet, the workspace canvas). */
 		sheetId?: string | null;
 		/**
 		 * "Write spec" on a spec block: the project is made from that block. Its text is the spec and `blocks` are the
@@ -103,10 +103,8 @@
 	const sources = $derived(sourcesOf(workspace.id));
 	$effect(() => sources.use());
 
-	/** Repositories of pinned blocks: every new project gets them (the API adds them), so they show checked and locked. */
-	const pinnedRepos = $derived(session.pinned.flatMap((pin) => (pin.repoId ? [pin.repoId] : [])));
 	/** Repositories the context names (repo and code blocks): the project always checks them out, as a worktree unless switched to read-only. */
-	const contextRepos = $derived(new Set([...chips, ...added].flatMap((chip) => (chip.repoId ? [chip.repoId] : [])).concat(pinnedRepos)));
+	const contextRepos = $derived(new Set([...chips, ...added].flatMap((chip) => (chip.repoId ? [chip.repoId] : []))));
 	/** A pull request is worked on in a worktree on its own branch: never read-only. */
 	const pinnedWorktree = (id: string) => !!source?.pull && source.repoId === id;
 	/** Repositories marked read-only in the workspace: the project only ever reads them. */
@@ -133,7 +131,7 @@
 				readOnly: mounted.readOnly,
 				// A pull request's branch is fixed: no choice to make.
 				branch: source?.pull && source.repoId === mounted.repo.id ? undefined : branchChoices.label(mounted.repo.id, mounted.branch),
-				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : source?.repoId === mounted.repo.id && sourceNote ? sourceNote : pinnedRepos.includes(mounted.repo.id) && ![...chips, ...added].some((chip) => chip.repoId === mounted.repo.id) ? "pinned" : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
+				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : source?.repoId === mounted.repo.id && sourceNote ? sourceNote : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
 			}))
 			// The ones the context brings come first.
 			.sort((a, b) => Number(contextRepos.has(b.id)) - Number(contextRepos.has(a.id))),
@@ -221,8 +219,8 @@
 	}
 
 	const uploading = $derived(attachments.some((item) => !item.path));
-	/** Something to work from besides the text: a block, a pinned block or a repository. */
-	const hasContext = $derived(shown.length > 0 || session.pinned.length > 0 || repos.some((repo) => repo.checked));
+	/** Something to work from besides the text: a block or a repository. */
+	const hasContext = $derived(shown.length > 0 || repos.some((repo) => repo.checked));
 	const empty = $derived(instructions.trim().length === 0);
 	/** With no text the person says so: the agent then works out the task from the context alone. */
 	let noInstructions = $state(false);
@@ -233,10 +231,10 @@
 	/** Not started, the project needs no instructions yet: they can come with the first message or in spec.md. Empty, it is an empty project. */
 	const canCreateIdle = $derived(!uploading && !creating && !branchMissing);
 
-	// What the chips are, said above them: the selection, the blocks the agent's proposal named, or (nothing selected) the pinned blocks alone.
+	// What the chips are, said above them: the selection, the blocks the agent's proposal named, or nothing.
 	const total = untrack(() => blocks.length);
-	const pinnedOnly = $derived(!linked && !fromChat && total === 0 && added.length === 0);
-	const chipsLabel = $derived(linked ? "Context linked from the workspace" : fromChat ? "Context from the agent's proposal" : pinnedOnly ? "Context: pinned blocks only" : total === 0 ? "Context" : "Context from the selection");
+	const nothingPicked = $derived(!linked && !fromChat && total === 0 && added.length === 0);
+	const chipsLabel = $derived(linked ? "Context linked from the workspace" : fromChat ? "Context from the agent's proposal" : total === 0 ? "Context" : "Context from the selection");
 	/** Blocks that exist only on the other project's canvas: they are copied to the workspace canvas before the new project links them. */
 	const local = $derived(chips.filter((chip) => chip.local));
 
@@ -332,21 +330,21 @@
 				/>
 			</div>
 			{/if}
-			<div class="flex flex-col gap-[6px]" data-spec-context={fromChat ? "proposal" : pinnedOnly ? "pinned" : "selection"} data-spec-from={from?.slug}>
+			<div class="flex flex-col gap-[6px]" data-spec-context={fromChat ? "proposal" : nothingPicked ? "none" : "selection"} data-spec-from={from?.slug}>
 				<SelectionChips
 					chips={shown}
 					label={specBlock ? "Context: the blocks linked to the spec" : chipsLabel}
 					emptyText={specBlock
-						? "No blocks are linked to the spec. Pinned blocks and the spec itself will be used."
+						? "No blocks are linked to the spec. The spec itself will be used."
 						: linked
 						? "No blocks are linked into it. The instructions alone will be used."
-						: pinnedOnly
+						: nothingPicked
 							? canPick
-								? "Nothing was selected, so only the pinned blocks are used. Add blocks with Edit context."
-								: "Nothing was selected, so only the pinned blocks are used. Select blocks on the canvas to add more."
+								? "Nothing was selected, so the instructions alone are used. Add blocks with Edit context."
+								: "Nothing was selected, so the instructions alone are used. Select blocks on the canvas to add some."
 							: total === 0
-								? "No blocks named. Pinned blocks and the instructions will be used."
-								: "Every block was removed. Pinned blocks and the instructions will be used."}
+								? "No blocks named. The instructions alone will be used."
+								: "Every block was removed. The instructions alone will be used."}
 					onremove={specBlock ? undefined : (id) => ((chips = chips.filter((chip) => chip.id !== id)), (added = added.filter((ref) => ref.id !== id)))}
 				/>
 				{#if canPick}
@@ -359,15 +357,6 @@
 							{local.length === 1 ? "1 block was" : `${local.length} blocks were`} made there and {local.length === 1 ? "is" : "are"} copied to the workspace canvas first, so the new project can link {local.length === 1 ? "it" : "them"}.
 						{/if}
 					</p>
-				{/if}
-				{#if session.pinned.length > 0}
-					<!-- Pinned on the workspace canvas: every new project gets them, whatever was picked above (the API adds them). -->
-					<div class="flex flex-wrap items-center gap-[5px]" data-spec-pinned={session.pinned.length}>
-						<span class="text-small font-medium text-fg-muted">Always included (pinned)</span>
-						{#each session.pinned as pin (pin.id)}
-							<span class="max-w-[200px] truncate rounded-control bg-surface-hover px-[7px] py-[3px] text-small text-fg-muted" title="Pinned on the workspace canvas">{pin.label}</span>
-						{/each}
-					</div>
 				{/if}
 			</div>
 			<WorktreeChecklist
@@ -441,7 +430,7 @@
 	<ContextPickerDialog
 		{session}
 		title="Context for this project"
-		description="Select the blocks the agent should read, from any canvas or doc. Your pinned blocks are in by default."
+		description="Select the blocks the agent should read, from any canvas or doc."
 		initial={added}
 		taken={chips.map((chip) => chip.id)}
 		takenLabel="In context"

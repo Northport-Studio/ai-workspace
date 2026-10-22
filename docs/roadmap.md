@@ -63,7 +63,7 @@ below (the number in brackets is how those checks refer to it).
 
 ### Other ways to look at a workspace
 
-- **(121)** Closed for boards: a board opens on a doc, and its files are listed by kind in its Files panel (docs/public/features/canvas.md → The Files panel). The list view of a tab stays only on a board's old canvas (`?canvas=1`) and the Pinned page.
+- **(121)** Closed for boards: a board opens on a doc, and its files are listed by kind in its Files panel (docs/public/features/canvas.md → The Files panel). The list view of a tab stays only on a board's old canvas (`?canvas=1`).
 - Boards kept apart for the agent: done. A chat keeps its board and the doc it was started on (`chat.board_id`, `chat.doc_id`), and a board's chats are its tabs, listed by doc (docs/public/features/canvas.md → Chats belong to a doc).
 - **(122)** Obsolete for boards: a board has no canvas, and a group became a heading with a Cards block. What follows only stands for a project's canvas. Groups as canvases of their own. A group on the workspace canvas shows its blocks as a small canvas (fit to its content) that can be panned and zoomed inside the frame; blocks can be dragged into and out of it from the main canvas. Opening it shows the group's canvas full size with a big centred header naming it ("Group · UI rules") and a way back; adding blocks happens there, not in the small view. The same for org contexts (step 130)
 - **(123)** Obsolete for boards (no canvas); only a project's canvas could have it. A hub at the centre of the canvas. A fixed card at 0,0 that cannot be selected, moved or deleted: the workspace's name, its projects and their stages, hosted apps, the runner's health and quick actions (Create spec, Add, Invite) and short guides for a new workspace. Lists open as menus, popovers or dialogs, never as blocks on the canvas. Organize leaves room around it
@@ -182,7 +182,7 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 
 ### Redesign, the rest
 
-- `capture --audit` does not reach these targets in at least one viewport or theme, so the "every capture target" criteria of the redesign (one accent per view, both themes, zero axe violations, captures without console errors) are proven only on the others: admin-overview, admin-usage, admin-users, container-chat-fork, container-done, container-git-done, container-local-edit, container-screenshot, container-spec-reference-picker, container-spec-references, project-closed, project-closed-mobile, verify, workspace-canvas-expand, workspace-chat-file-link, workspace-chat-questions, workspace-closed-section, workspace-closed-section-mobile, workspace-confirm-delete, workspace-expand-file, workspace-files-hidden-shown, workspace-files-hidden-shown-mobile, workspace-git-panel, workspace-group-nest-warning, workspace-group-tool, workspace-link-page, workspace-link-page-expanded, workspace-link-page-refused, workspace-merge-queue, workspace-merge-queue-confirm, workspace-merge-queue-paused, workspace-merge-queue-selection, workspace-nav-orgs, workspace-note-block-menu, workspace-note-expand-turn-into, workspace-repo-menu, workspace-repo-menu-create, workspace-settings-closed, workspace-sidebar-row-actions, workspace-terminal, workspace-terminal-menu, workspace-toast. Most click a control that moved (block actions now in "More") or find the demo stack in a state an earlier target left. Fix their steps in `apps/web/src/lib/catalog/targets.ts`, then run `capture --stack --audit`.
+- `capture --audit` does not reach these targets in at least one viewport or theme, so the "every capture target" criteria of the redesign (one accent per view, both themes, zero axe violations, captures without console errors) are proven only on the others: admin-overview, admin-usage, admin-users, container-chat-fork, container-done, container-git-done, container-local-edit, container-screenshot, container-spec-reference-picker, container-spec-references, project-closed, project-closed-mobile, verify, workspace-canvas-expand, workspace-chat-file-link, workspace-chat-questions, workspace-closed-section, workspace-closed-section-mobile, workspace-confirm-delete, workspace-expand-file, workspace-files-hidden-shown, workspace-files-hidden-shown-mobile, workspace-git-panel, workspace-group-nest-warning, workspace-group-tool, workspace-link-page, workspace-link-page-expanded, workspace-link-page-refused, workspace-merge-queue, workspace-merge-queue-confirm, workspace-merge-queue-paused, workspace-merge-queue-selection, workspace-nav-orgs, workspace-note-block-menu, workspace-note-expand-turn-into, workspace-repo-menu, workspace-repo-menu-create, workspace-settings-closed, workspace-sidebar-row-actions, workspace-terminal, workspace-terminal-menu. Most click a control that moved (block actions now in "More") or find the demo stack in a state an earlier target left. Fix their steps in `apps/web/src/lib/catalog/targets.ts`, then run `capture --stack --audit`.
 - A terminal asks for a ticket straight to its runner on every attach (`POST /v1/workspaces/{ws}/direct`) and is told 409 where the runner has no address of its own, which the browser logs as a failed request; `capture` lets that one refusal pass. Tell the browser on the workspace whether its runner has an address, so it does not ask.
 - The bottom panel (terminal, git) is saved with the person, so `capture` closes it before every shot (`apps/web/scripts/capture.ts`); the other state targets leave behind is still shared, see the next item.
 - Capture targets whose steps run in one shared demo stack depend on what the targets before them left (blocks piling up on the board, a chat already busy, a setup step already passed): give each target a fresh workspace, or reset the board between targets, so `capture --audit` reaches every one. The admin targets (`admin-overview`, `admin-users`, `admin-usage`) need an admin in the demo seed, which `admin-claim` must not have: a second seeded instance, or a step that claims admin first.
@@ -342,11 +342,9 @@ and workspace logos and read-only repositories were done in that round.
 - **More custom blocks, on the roadmap first** — the roadmap block (parsed
   from an extracted file, refreshed by an agent) and Jira blocks; see
   "Ideas: the canvas for the whole team".
-- **Pinned blocks look pinned** — a striped primary border, as if always
-  selected.
 - **Canvas controls rearranged** — Select / Hand top left, zoom bottom
   right, "Create spec" and "Work" (renamed from "Start working") always
-  centred at the bottom; pin and "Link to project" leave that bar.
+  centred at the bottom; "Link to project" leaves that bar.
 - **Models per stage** — as Eye of Horus does: one model for writing the
   spec (Claude Opus, say) and another for the work (an OpenAI model),
   per workspace and per project.
@@ -373,9 +371,6 @@ and workspace logos and read-only repositories were done in that round.
 - **A homepage header that stays** — `MarketingNav` is `sticky`; find what
   stops it staying at the top of the homepage (a scrolling parent) and fix
   it.
-- **Send without pinned context** — a toggle in the composer that leaves
-  pinned blocks out of the next message only (for an isolated question),
-  reset after sending.
 - **Context in sent messages** — instead of "context: a.png, owner/repo"
   above the message: the media as a horizontal strip, and a context chip
   with a hover card listing everything that was sent.
@@ -532,9 +527,8 @@ what is still open.
   listed them, with upload and drop); a block an agent made inside a project
   can no longer be taken into the workspace from the page ("Take into
   workspace" was an action on the project's board, which is gone;
-  `CanvasState.takeSelection` and the runner side are still there); a
-  finished project's pinned rows say which were left out, but the place each
-  block was on is not kept in the archive; which sections are folded is not
+  `CanvasState.takeSelection` and the runner side are still there); the
+  place each block of a finished project was on is not kept in the archive; which sections are folded is not
   remembered across visits.
 - **File blocks that follow their file** — a block keeps pointing at a path
   after the file is moved or copied elsewhere; a `source` on file blocks
@@ -587,7 +581,7 @@ board (engineering, design, leads) and not only as a place to start agents.
   writes the structured form the block draws. **Refresh with AI** runs that
   agent again when the file or the work behind it has changed, and shows
   what moved since the last refresh. The file stays the source: the block
-  is a view of it, and it can be pinned or selected into a project like any
+  is a view of it, and it can be selected into a project like any
   other block. *Open:* where the parsed form is kept (beside the file, or
   in the block), whether editing an item in the block writes back to the
   file, and whether a refresh is a normal chat turn (so it shows up in chat
@@ -793,9 +787,9 @@ each with the command to run.
 
 - **The two steps and the Agent context tab.** Not run here: `bun test ./e2e/onboarding.test.ts --timeout 180000`, the journeys that sign up in the browser and now pass the steps with `skipOnboarding` (`auth`, `early-access`), and pictures of `/onboarding` (both steps) and Account settings → Agent context at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/onboarding-appearance.png` and `onboarding-context.png`. `/onboarding` has no capture target yet: every seeded person has the steps behind them, so a target needs an account of its own.
 - **Existing accounts after the migration.** `0059` adds `user.onboarded_at` with the default `now()`, so every row there is gets a date and is never shown the steps. By hand on a copy of a real database: migrate, sign in with an old account (the app opens), then sign up a new one (the steps come up once).
-- **The whole workspace with a real agent.** The list is one line per block of every tab the sender may open, with only pinned notes inlined. Send a message with nothing selected on a workspace with a few hundred blocks and check that the agent opens the files it needs rather than stopping at the list, and how long the prompt gets.
-- **Not built.** The choice applies to chat messages a person sends. "Write spec" and "Start work without a spec" with nothing selected still start from the pinned blocks alone, and the work composer on Home still shows the pinned blocks as its chips, whatever the account says. The Pinned page and the other pages of a workspace (Files, Monitors, Projects, Apps) follow the board's setting, since their chat is the same workspace chat. In a project, "Only pinned blocks" means the pinned blocks linked to the project when it was made: a block pinned on the workspace afterwards is not in the project's folder, so it is not read there until it is linked.
-- **The context line of a project waiting for an answer.** A message in a project whose agent is waiting for an answer continues the work only when the question came from a work turn (`modeFor`); the page is not told which kind of turn asked, so with "Only pinned blocks" chosen the line says "Whole project" for every waiting project. Exact would need the kind of turn a message will become on `Container` or the chat.
+- **The whole workspace with a real agent.** The list is one line per block of every tab the sender may open, with no note inlined. Send a message with nothing selected on a workspace with a few hundred blocks and check that the agent opens the files it needs rather than stopping at the list, and how long the prompt gets.
+- **Not built.** The choice applies to chat messages a person sends. "Write spec" and "Start work without a spec" with nothing selected start from the instructions alone, and the work composer on Home shows the person's sidebar pins as its chips, whatever the account says. The other pages of a workspace (Files, Monitors, Projects, Apps) follow the board's setting, since their chat is the same workspace chat.
+- **The context line of a project waiting for an answer.** A message in a project whose agent is waiting for an answer continues the work only when the question came from a work turn (`modeFor`); the page is not told which kind of turn asked, so with "Only the spec and what I select" chosen the line says "Whole project" for every waiting project. Exact would need the kind of turn a message will become on `Container` or the chat.
 - **The GitHub sign-up path.** `POST /v1/auth/github/signup` makes the account with the steps still to come, like the form does; only the form is walked in a browser journey.
 
 ### Round of 2026-10-13 — feedback in bulk, done when its project starts

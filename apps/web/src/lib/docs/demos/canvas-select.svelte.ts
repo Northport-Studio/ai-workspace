@@ -83,7 +83,7 @@ export class CanvasSelectDemo {
 	}
 
 	createSpec() {
-		this.said = this.selected.length === 0 ? "In Yard this opens Create spec with no blocks selected: only the pinned blocks go in as the agent's context." : `In Yard this opens Create spec with ${this.summary} as the agent's context.`;
+		this.said = this.selected.length === 0 ? "In Yard this opens Create spec with no blocks selected: the instructions alone are the agent's context." : `In Yard this opens Create spec with ${this.summary} as the agent's context.`;
 	}
 
 	grab(event: PointerEvent) {

@@ -403,8 +403,6 @@ export interface ChatMessageMeta {
 	draftMonitors?: DraftMonitorsChoice;
 	/** A user message that named monitors as context (they are in `context` too): a retry names them again. */
 	monitorIds?: string[];
-	/** A user message sent with pinned blocks taken out of its context: a retry leaves them out again. */
-	excludedPins?: string[];
 	/** A user message that gave stats as context (Insights): a retry gives them again. */
 	statIds?: string[];
 	allStats?: boolean;
@@ -515,8 +513,6 @@ export const chatQueue = pgTable(
 		contextBlockIds: jsonb("context_block_ids").$type<string[]>().notNull().default([]),
 		/** Context blocks of other tabs than `sheetId`, each read from its own tab's document (`sheetId` null: the first tab). */
 		contextBlocks: jsonb("context_blocks").$type<{ sheetId: string | null; blockId: string }[]>().notNull().default([]),
-		/** Pinned blocks the person took out of this message's context. */
-		excludedPins: jsonb("excluded_pins").$type<string[]>().notNull().default([]),
 		/** The sheet the message was sent from (its context comes from there); null: the workspace canvas, or a project. */
 		sheetId: text("sheet_id"),
 		attachments: jsonb("attachments").$type<string[]>().notNull().default([]),

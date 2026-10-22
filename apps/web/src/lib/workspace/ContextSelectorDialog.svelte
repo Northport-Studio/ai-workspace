@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * "Context for this work": everything the agent can read, as one list. Left: the categories (docs, prototypes,
-	 * projects, research, repositories, pinned blocks, files) with how many each holds; top: a search and a
+	 * projects, research, repositories, blocks, files) with how many each holds; top: a search and a
 	 * "Selected" filter; right: the rows, each a checkbox that is also a drag source. The bar, the rows and the foot's
 	 * chips are the shared `PickerBar`, `PickerRow` and `PickerChips`, as in the block picker. Any dragged item
 	 * (a sidebar row, a Files row, a row of this list) can be dropped on the dialog to add it, so nothing has to be
@@ -73,7 +73,7 @@
 		}
 		for (const container of session.containers) items.push({ category: "projects", ref: { kind: "project", id: container.id, label: container.title || container.slug }, kind: container.agentState === "running" ? "Running" : undefined });
 		for (const mounted of sources.repos) items.push({ category: "repositories", ref: { kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName }, where: mounted.repo.fullName });
-		for (const entry of session.pinnedIndex.contextual) items.push({ category: "blocks", ref: { kind: "block", id: entry.block.id, label: entry.title, sheetId: entry.sheet.id, blockType: entry.block.type }, where: entry.tab, kind: entry.block.type });
+		for (const entry of session.blockIndex.contextual) items.push({ category: "blocks", ref: { kind: "block", id: entry.block.id, label: entry.title, sheetId: entry.sheet.id, blockType: entry.block.type }, where: entry.tab, kind: entry.block.type });
 		for (const path of files.paths) items.push({ category: "files", ref: { kind: "file", id: path, path, label: path.split("/").pop() ?? path }, where: path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : undefined });
 		return withChosen(items, chosen);
 	});

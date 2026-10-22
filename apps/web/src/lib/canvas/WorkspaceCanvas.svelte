@@ -238,9 +238,6 @@
 	const selected = $derived(canvas.contextualSelection);
 	/** The right-click menu's entries: a project's canvas has no spec blocks. */
 	const menuEntries = $derived(ADD_ENTRIES.filter((entry) => entry.kind !== "spec" || !canvas.host.container));
-	/** "Pin" for a selection that is not all pinned yet, "Unpin" for one that is. */
-	const pinnable = $derived(canvas.canPin ? selected : []);
-	const allPinned = $derived(pinnable.length > 0 && pinnable.every((block) => block.pinned));
 	/** The spec whose panel is open. */
 	const openSpec = $derived.by(() => {
 		const block = canvas.specs.openId ? canvas.byId.get(canvas.specs.openId) : undefined;
@@ -278,20 +275,15 @@
 	const navPins = $derived(canvas.host.sidebarPins);
 	/** One block selected: "Pin to the sidebar" lists it in the nav's Pinned section. */
 	const navPinnable = $derived(navPins && selected.length === 1 ? selected[0]! : null);
-	const moreEntries = $derived([...(navPinnable ? [{ id: "pin-nav", label: navPins!.isPinned(navPinnable) ? "Unpin from the sidebar" : "Pin to the sidebar" }] : []), ...(pinnable.length ? [{ id: "pin", label: allPinned ? "Unpin" : "Pin" }] : []), ...sheetActions.map((action) => ({ id: action.id, label: action.label }))]);
+	const moreEntries = $derived([...(navPinnable ? [{ id: "pin-nav", label: navPins!.isPinned(navPinnable) ? "Unpin from the sidebar" : "Pin to the sidebar" }] : []), ...sheetActions.map((action) => ({ id: action.id, label: action.label }))]);
 	function more(id: string) {
 		const anchor = moreAnchor;
 		moreAnchor = null;
 		if (id === "pin-nav" && navPinnable) navPins?.toggle({ id: navPinnable.id, type: navPinnable.type, title: canvas.titleOf(navPinnable) });
-		else if (id === "pin") canvas.setPinned(pinnable.map((block) => block.id), !allPinned);
 		else if (anchor) selectionAction(id, anchor);
 	}
-	/** With nothing selected a spec, a project and a chat message start from the pinned blocks alone (the API adds them). */
-	const pinnedCount = $derived(canvas.pinned.filter((block) => !block.parent).length);
-	const summary = $derived(
-		(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : pinnedCount ? `Uses the ${pinnedCount === 1 ? "pinned block" : `${pinnedCount} pinned blocks`}` : "Start from instructions alone") +
-			(selected.length && pinnedCount ? `, plus ${pinnedCount} pinned` : ""),
-	);
+	/** With nothing selected a spec, a project and a chat message start from the instructions alone. */
+	const summary = $derived(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : "Start from instructions alone");
 
 	// ── Organize ────────────────────────────────────────────────────────
 	const DISTANCES: OrganizeDistanceChoice[] = [

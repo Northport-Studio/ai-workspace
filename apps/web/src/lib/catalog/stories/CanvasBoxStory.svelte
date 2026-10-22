@@ -128,14 +128,13 @@
 		<BlockFrame
 			id="fr"
 			x={40}
-			y={a.selected || a.pinned ? 56 : 24}
+			y={a.selected ? 56 : 24}
 			width={a.width}
 			height={a.fixedHeight ? 130 : undefined}
 			selected={a.selected}
 			dragging={a.dragging}
 			dimmed={a.dimmed}
 			dropTarget={a.dropTarget}
-			pinned={a.pinned}
 			resizable={a.resizable}
 			badge={a.badge || undefined}
 			badgeTone={a.badge ? a.badgeTone : undefined}

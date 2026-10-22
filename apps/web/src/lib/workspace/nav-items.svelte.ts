@@ -494,8 +494,8 @@ export class NavItemActions {
 		const docId = session.canvasHost.docId;
 		const held = holdCanvas(session.canvasHost, false, () => new CanvasState(session.canvasHost));
 		const state = held.state;
-		// The index of pins hears this document's edits from this copy only: a second copy on the connection would miss them.
-		const unlive = session.pinnedIndex.setLive({ docId, blocks: () => state.blocks, titleOf: (block) => state.titleOf(block), unpin: (ids) => state.setPinned(ids, false), synced: () => state.sync === "synced" });
+		// The index of blocks hears this document's edits from this copy only: a second copy on the connection would miss them.
+		const unlive = session.blockIndex.setLive({ docId, blocks: () => state.blocks, titleOf: (block) => state.titleOf(block), synced: () => state.sync === "synced" });
 		try {
 			const ready = await when(() => (state.sync === "synced" && !state.readOnly && state.byId.has(item.id) ? state : null));
 			if (!ready?.deleteBlocks([item.id])) return void session.toast("The prototype could not be deleted", "error");

@@ -64,7 +64,7 @@
 	const STAGES = ["Explore", "Draft", "Working", "Done"];
 	const CONTEXT = [
 		{ value: "workspace", icon: "board", label: "The whole workspace", description: "Every block on its boards and every repository connected to it." },
-		{ value: "pinned", icon: "pin", label: "Only pinned blocks", description: "The blocks marked Pinned, and nothing else until you select more." },
+		{ value: "selected", icon: "pointer", label: "Only what I select", description: "Nothing but your message until you select blocks, docs or repositories." },
 		{ value: "none", icon: "", label: "Without an icon", description: "A choice without a picture." },
 	];
 	const FONTS = [

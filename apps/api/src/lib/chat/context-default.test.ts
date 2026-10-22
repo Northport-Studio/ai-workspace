@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { addBlock, noteFragmentName, setExcludedPins } from "@yard/shared/canvas";
+import { addBlock, noteFragmentName } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { addContext, buildContext, defaultContext } from "./context.ts";
 import { buildPrompt } from "./prompt.ts";
 
-/** A document with a pinned note, a note that is not pinned, and a group with a note inside. */
+/** A document with a note still flagged by an old canvas pin, another note, and a group with a note inside. */
 function board() {
 	const doc = new Y.Doc();
 	const note = (title: string, extra: Record<string, unknown> = {}) => {
@@ -24,27 +24,36 @@ const told = (built: { lines: string[] }) => (id: string) => built.lines.some((l
 const prompt = { mode: "chat" as const, workspaceName: "Northport", repos: [], attachments: [], history: [], sender: "Hannah", message: "What is open?" };
 
 describe("the context of a request with nothing selected", () => {
-	test("an account that never chose reads what was read before: the pinned blocks on a board, everything linked in a project", () => {
-		expect(defaultContext(undefined, false)).toBe("pinned");
+	test("an account that never chose reads nothing on a board and everything linked in a project", () => {
+		expect(defaultContext(undefined, false)).toBe("selected");
 		expect(defaultContext(undefined, true)).toBe("all");
-		expect(defaultContext({}, false)).toBe("pinned");
+		expect(defaultContext({}, false)).toBe("selected");
 		expect(defaultContext({}, true)).toBe("all");
 		// Each place has its own setting.
 		expect(defaultContext({ workspace: "workspace" }, false)).toBe("all");
 		expect(defaultContext({ workspace: "workspace" }, true)).toBe("all");
-		expect(defaultContext({ project: "pinned" }, true)).toBe("pinned");
-		expect(defaultContext({ project: "pinned" }, false)).toBe("pinned");
+		expect(defaultContext({ project: "selected" }, true)).toBe("selected");
+		expect(defaultContext({ project: "selected" }, false)).toBe("selected");
 		// Leaving `all` out is the same as before the setting, for either kind of document.
 		const { doc } = board();
 		expect(buildContext(doc, [], () => null, false, { all: false })).toEqual(buildContext(doc, [], () => null, false));
 		expect(buildContext(doc, [], () => null, true, { all: true })).toEqual(buildContext(doc, [], () => null, true));
 	});
 
-	test("the whole workspace: every block of the canvases is listed, and only the pinned notes are given in full", () => {
+	test("nothing selected on a board: no block is told, an old pin included", () => {
+		const { doc } = board();
+		const built = buildContext(doc, [], () => null, false);
+		expect(built.lines).toEqual([]);
+		expect(built.notes).toEqual([]);
+		expect(buildPrompt({ ...prompt, context: built })).toContain("<context>\nNothing was selected, so no block of the canvas is given as context.");
+		expect(buildPrompt({ ...prompt, context: built })).not.toContain("pinned");
+	});
+
+	test("the whole workspace: every block of the canvases is listed, and no note is given in full", () => {
 		const { doc, pinned, loose, group, inside } = board();
 		const built = buildContext(doc, [], (slug) => `repos/${slug}`, false, { all: true });
 		expect([pinned, loose, group, inside].map(told(built))).toEqual([true, true, true, true]);
-		expect(built.notes.map((n) => n.title)).toEqual(["House rules"]);
+		expect(built.notes).toEqual([]);
 		// Nothing was selected: the message gets no chips.
 		expect(built.refs).toEqual([]);
 		const text = buildPrompt({ ...prompt, context: built, unselected: "all" });
@@ -66,25 +75,21 @@ describe("the context of a request with nothing selected", () => {
 		expect(built.lines.length).toBe(before + 4);
 	});
 
-	test("only pinned blocks in a project: the pinned ones linked to it, without those its page leaves out", () => {
+	test("only what is selected in a project: nothing linked is listed, only the spec is given", () => {
 		const { doc, pinned, loose, group, inside } = board();
 		const built = buildContext(doc, [], () => null, true, { all: false });
-		expect([pinned, loose, group, inside].map(told(built))).toEqual([true, false, false, false]);
-		const text = buildPrompt({ ...prompt, container: { slug: "bulk-select", title: "Bulk select", status: "ready", instructions: "", spec: "# Bulk select" }, context: built, unselected: "pinned" });
-		expect(text).toContain("<context>\nNothing was selected, so only the pinned blocks linked to this project are listed: Hannah's account is set to read those and the spec.");
+		expect([pinned, loose, group, inside].map(told(built))).toEqual([false, false, false, false]);
+		const text = buildPrompt({ ...prompt, container: { slug: "bulk-select", title: "Bulk select", status: "ready", instructions: "", spec: "# Bulk select" }, context: built, unselected: "selected" });
+		expect(text).toContain("<context>\nNothing was selected, so only the spec is given as context: Hannah's account is set to read only what is selected.");
 		expect(text).not.toContain("everything linked to this project is listed");
-		setExcludedPins(doc, [pinned]);
-		const none = buildContext(doc, [], () => null, true, { all: false });
-		expect(none.lines).toEqual([]);
-		expect(buildPrompt({ ...prompt, container: { slug: "bulk-select", title: "Bulk select", status: "ready", instructions: "", spec: "# Bulk select" }, context: none, unselected: "pinned" })).toContain("no pinned block is linked to this project, so only the spec is given as context");
 	});
 
 	test("a selection wins over either setting", () => {
 		const { doc, pinned, loose, group, inside } = board();
 		for (const all of [true, false]) {
 			const built = buildContext(doc, [loose], () => null, false, { all });
-			expect([pinned, loose, group, inside].map(told(built))).toEqual([true, true, false, false]);
-			expect(built.refs.map((ref) => ref.id)).toEqual([loose, pinned]);
+			expect([pinned, loose, group, inside].map(told(built))).toEqual([false, true, false, false]);
+			expect(built.refs.map((ref) => ref.id)).toEqual([loose]);
 		}
 	});
 });

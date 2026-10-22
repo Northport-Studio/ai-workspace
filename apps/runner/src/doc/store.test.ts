@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, addDoc, docFilePrefix, fileBlocks, pageBlockIds, pageFragment, placeInDoc, readDocs, renameDoc, type Block, blocksMap, boxOf, deleteBlocks, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks, readEdges, readSettings, setExcludedPins, updateBlock as updateBlockIn } from "@yard/shared/canvas";
+import { addBlock, addDoc, docFilePrefix, fileBlocks, pageBlockIds, pageFragment, placeInDoc, readDocs, renameDoc, type Block, blocksMap, boxOf, deleteBlocks, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks, readEdges, readSettings, updateBlock as updateBlockIn } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { createTestRunner, type TestRunner } from "../testing/harness.ts";
@@ -603,14 +603,6 @@ describe("yard-canvas move, connect and layout", () => {
 			expect(at("root").y).toBeLessThanOrEqual(lower!.y);
 			expect(overlapping(c.boxes())).toEqual([]);
 			expect(readSettings(c.entry.doc).layout).toBe("tree");
-			c.t.runner.docs.materialize(c.entry);
-			expect(JSON.parse(read(join(c.home, ".yard", "canvas", "settings.json"), "utf8"))).toEqual({ layout: "tree" });
-			// The pinned blocks a project leaves out are a setting too: written when there are any, and read back from the file.
-			setExcludedPins(c.entry.doc, [id("leaf")]);
-			c.t.runner.docs.materialize(c.entry);
-			expect(JSON.parse(read(join(c.home, ".yard", "canvas", "settings.json"), "utf8"))).toEqual({ layout: "tree", excludedPins: [id("leaf")] });
-			// Including everything again takes the list out of the file.
-			setExcludedPins(c.entry.doc, []);
 			c.t.runner.docs.materialize(c.entry);
 			expect(JSON.parse(read(join(c.home, ".yard", "canvas", "settings.json"), "utf8"))).toEqual({ layout: "tree" });
 			expect((await c.ask({ op: "layout", layout: "tree", root: "canvas/nothing.md" })).ok).toBe(false);

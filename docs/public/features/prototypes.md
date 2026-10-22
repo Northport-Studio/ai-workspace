@@ -276,7 +276,7 @@ reads apart from a doc.
 
 Select a prototype and the agent gets its pictures, the paths of its
 pages, the open comments and what it was made from. Press single screens
-in the gallery to pass only those. Pinning works as for any block.
+in the gallery to pass only those.
 
 ## In a project
 

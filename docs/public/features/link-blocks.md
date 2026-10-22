@@ -5,7 +5,7 @@ description: Put web pages on a canvas as preview cards, or show the live page i
 section: How-to
 group: Plan in docs
 order: 4
-updated: 2026-10-19
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/canvas/LinkDialog.svelte
   - apps/web/src/lib/canvas/blocks/Link.svelte
@@ -87,7 +87,7 @@ Expand shows the title, description and address, with **Open link**.
 
 ## Using links with agents
 
-Like any block, a link can be pinned, linked to a project or selected as the
+Like any block, a link can be pinned to the sidebar, linked to a project or selected as the
 starting point of a spec. **Ask the agent** in its action bar asks the workspace's
 agent about it. See [projects and specs](projects-and-specs.md) and
 [chat](chat.md).

@@ -121,7 +121,7 @@ export interface CanvasHost {
 	toast(text: string, tone?: "default" | "error", action?: { label: string; run: () => void }): void;
 	/**
 	 * "Create spec →" was pressed with these blocks selected; with nothing selected `blocks` is empty, and the new project
-	 * gets only the pinned blocks. `flow` is `direct` for "Work →": a project that skips the spec.
+	 * starts from its instructions alone. `flow` is `direct` for "Work →": a project that skips the spec.
 	 */
 	createSpec(blocks: Block[], flow?: "spec" | "direct"): void;
 	/**
@@ -154,7 +154,7 @@ export interface CanvasHost {
 	 * a flow, a cron monitor or an environment by hand.
 	 */
 	addMonitor?(at?: { x: number; y: number }, repoIds?: string[]): void;
-	/** The sidebar's Pinned list (the person's own; not the blocks' agent-context `pinned` flag). Absent: no "Pin to the sidebar". */
+	/** The sidebar's Pinned list (the person's own). Absent: no "Pin to the sidebar". */
 	sidebarPins?: { isPinned(block: { id: string }): boolean; toggle(block: { id: string; type: string; title: string }): void };
 	/**
 	 * "Open its log" on a block an agent works on (a stat, a prototype): the block's own chat opens in the chat panel,
