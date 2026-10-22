@@ -940,7 +940,7 @@ export class Runner {
 				// A baseline: the workspace's clone at a commit, in the workspace's box.
 				if (p.root.scope !== "repo" || !p.root.repo) throw new RpcError("invalid_root", "A run at a commit names the repository's clone.");
 				const { root, spec } = await this.rooted(p.root);
-				const told = { origin: "baseline" as const, repo: p.root.repo, emit: (run: TestRun) => this.api.emit("tests.progress", { workspaceId: spec.workspaceId, container: spec.container, run }) };
+				const told = { origin: p.origin ?? "baseline", repo: p.root.repo, emit: (run: TestRun) => this.api.emit("tests.progress", { workspaceId: spec.workspaceId, container: spec.container, run }) };
 				return runAtCommit({ driver: this.driver, git: this.git, gitOps: this.gitOps }, spec, root, p.root.repo, p.checkout, p.setup, p.commands, told);
 			}
 			if (p.root.scope !== "worktree") throw new RpcError("invalid_root", "A project's run names its worktree.");

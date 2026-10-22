@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
-import type { Container, TestBaselineView } from "@yard/shared/contract";
+import type { Container, TestBaselineView, TestRun } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { type FakeGithub, startFakeGithub } from "@yard/shared/testing";
 import type { BoxSpec } from "./box/driver.ts";
@@ -206,7 +206,15 @@ describe("test baselines", () => {
 		expect(noSetup.code).not.toBe(0);
 		expect(noSetup.err).toContain("Yard does not know how to install atlas's dependencies on the base");
 
+		// Its commands report as a base check, so the repository block never reads "Taking test baseline" for them.
+		const told: TestRun["origin"][] = [];
+		stack.api.deps.testRuns.changed.push((_ws, containerId, _runs, run) => {
+			if (containerId === null) told.push(run.origin);
+		});
 		const res = await yard("tests", "base", "atlas", "--setup", "true");
+		stack.api.deps.testRuns.changed.pop();
+		expect(told.length).toBeGreaterThan(0);
+		expect(new Set(told)).toEqual(new Set(["base"]));
 		expect(res.code).toBe(1);
 		expect(res.out).toMatch(/atlas · ran `.+ test \.\/math\.test\.ts \.\/notes\.test\.ts` in tests on main@[0-9a-f]{7} \(here: 2 failed/);
 		expect(res.out).toContain("New failures (1):        notes.test.ts › keeps a title");

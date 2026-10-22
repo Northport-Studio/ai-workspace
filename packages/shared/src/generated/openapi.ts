@@ -57370,7 +57370,7 @@ export interface components {
             repo: string | null;
             dir?: string;
             /** @enum {string} */
-            origin: "agent" | "compare" | "baseline";
+            origin: "agent" | "compare" | "baseline" | "base";
             processId: string | null;
             turnId?: string;
             chatId?: string;

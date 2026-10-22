@@ -532,7 +532,8 @@ export class BoxCli {
 				if (request.job) return baselines.job(request.job);
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot run its tests.");
 				const row = await projectOf(request.project);
-				return baselines.start(baselines.checkOnBase(row, request.repo, { command: request.command, setup: request.setup }), ANSWER_WITHIN_MS, () => progressLines(this.deps.testRuns.forBaseline(ws.id, request.repo)));
+				// A runner older than the `base` origin reports the check as a baseline; runs on one runner go one at a time, so it is this one.
+				return baselines.start(baselines.checkOnBase(row, request.repo, { command: request.command, setup: request.setup }), ANSWER_WITHIN_MS, () => progressLines(this.deps.testRuns.forBaseline(ws.id, request.repo, ["base", "baseline"])));
 			}
 			case "box.memory.raise":
 			case "box.memory.lower": {

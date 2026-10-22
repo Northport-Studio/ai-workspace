@@ -258,12 +258,12 @@ export class TestBaselines {
 	}
 
 	/** `tests.run` on the runner, with the config's commands. */
-	async run(runnerId: string, config: RunSpec, where: { root: { workspaceId: string; scope: "repo" | "worktree"; repo: string; container?: string }; checkout?: { sha: string; mergeBranch?: string } }): Promise<TestsRunResult> {
+	async run(runnerId: string, config: RunSpec, where: { root: { workspaceId: string; scope: "repo" | "worktree"; repo: string; container?: string }; checkout?: { sha: string; mergeBranch?: string }; origin?: "base" }): Promise<TestsRunResult> {
 		try {
 			return await this.deps.links.call(
 				runnerId,
 				"tests.run",
-				{ root: where.root, setup: config.setup, commands: config.commands.map((c) => ({ name: c.name, run: c.run, format: c.format, timeoutMin: c.timeoutMin ?? 30, ...(c.dir ? { dir: c.dir } : {}) })), ...(where.checkout ? { checkout: where.checkout } : {}) },
+				{ root: where.root, setup: config.setup, commands: config.commands.map((c) => ({ name: c.name, run: c.run, format: c.format, timeoutMin: c.timeoutMin ?? 30, ...(c.dir ? { dir: c.dir } : {}) })), ...(where.checkout ? { checkout: where.checkout } : {}), ...(where.origin ? { origin: where.origin } : {}) },
 				{ timeoutMs: runBudgetMs(config) },
 			);
 		} catch (err) {
@@ -368,7 +368,7 @@ export class TestBaselines {
 		const command = { name: run.label, run: run.command, format: "progress" as const, timeoutMin: Math.min(120, Math.max(10, Math.ceil(tookMin * 2))), ...(run.dir ? { dir: run.dir } : {}) };
 		let base: TestRunBase;
 		try {
-			const result = await this.#enqueue(runnerId, () => this.run(runnerId, { setup, commands: [command] }, { root: { workspaceId: ws.id, scope: "repo", repo: slug }, checkout: { sha: head } }));
+			const result = await this.#enqueue(runnerId, () => this.run(runnerId, { setup, commands: [command] }, { root: { workspaceId: ws.id, scope: "repo", repo: slug }, checkout: { sha: head }, origin: "base" }));
 			const ran = result.commands[0];
 			if (result.setupFailed) base = at("no_result", { why: `setup: ${result.setupFailed.why}` });
 			else if (!ran?.ok) base = at("no_result", { why: ran?.why ?? "no result" });
