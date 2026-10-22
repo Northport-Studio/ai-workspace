@@ -1,5 +1,15 @@
 import { z } from "zod";
-import { BlockId } from "../canvas/model.ts";
+import { BlockId, BlockPath, DocId, MAX_COMMENT_ATTACHMENTS, SheetId } from "../canvas/model.ts";
+
+/** A file, doc or block a comment attaches: a prototype comment's attachment, as it goes over the wire. */
+export const CommentAttachmentDto = z
+	.discriminatedUnion("kind", [
+		z.object({ kind: z.literal("file"), path: BlockPath.min(1), name: z.string().max(200).default("") }),
+		z.object({ kind: z.literal("doc"), id: DocId, name: z.string().max(200).default("") }),
+		z.object({ kind: z.literal("block"), id: BlockId, sheetId: SheetId.nullable().default(null), blockType: z.string().max(40).optional(), name: z.string().max(200).default("") }),
+	])
+	.meta({ id: "CommentAttachment" });
+export type CommentAttachmentDto = z.infer<typeof CommentAttachmentDto>;
 
 /**
  * Where a comment thread is. On a block of a canvas, or on a passage of a
@@ -29,6 +39,8 @@ export const CommentDto = z
 		createdAt: z.string(),
 		editedAt: z.string().nullable(),
 		deleted: z.boolean(),
+		/** Files, docs and blocks it attaches, as a prototype's comments do. */
+		attachments: z.array(CommentAttachmentDto).default([]),
 	})
 	.meta({ id: "Comment" });
 export type CommentDto = z.infer<typeof CommentDto>;
@@ -49,10 +61,16 @@ export const CommentThread = z
 export type CommentThread = z.infer<typeof CommentThread>;
 
 const Body = z.string().trim().min(1).max(8000);
+/** A comment's words and what it attaches: either may be left out, not both. */
+const Said = { body: z.string().trim().max(8000).default(""), attachments: z.array(CommentAttachmentDto).max(MAX_COMMENT_ATTACHMENTS).default([]) };
+const saysSomething = (value: { body: string; attachments: unknown[] }) => value.body.length > 0 || value.attachments.length > 0;
 
 /** `container`: the project (its slug) whose canvas or spec it is on; none for the workspace canvas. */
-export const StartThreadBody = z.object({ container: z.string().max(80).optional(), anchor: CommentAnchor, body: Body }).meta({ id: "StartThreadBody" });
-export const ReplyBody = z.object({ body: Body }).meta({ id: "ReplyBody" });
+export const StartThreadBody = z
+	.object({ container: z.string().max(80).optional(), anchor: CommentAnchor, ...Said })
+	.refine(saysSomething, "a comment needs words or an attachment")
+	.meta({ id: "StartThreadBody" });
+export const ReplyBody = z.object(Said).refine(saysSomething, "a comment needs words or an attachment").meta({ id: "ReplyBody" });
 export const EditCommentBody = z.object({ body: Body }).meta({ id: "EditCommentBody" });
 
 /** `@Name` and `@name@example.com` in a comment: who to tell. */

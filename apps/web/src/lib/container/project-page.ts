@@ -111,14 +111,9 @@ export function worktreesCount(repos: Pick<ContainerRepoDto, "mode">[]): string 
 	return repos.length === 1 ? "1 writable" : `${writable} of ${repos.length} writable`;
 }
 
-/** "3 linked, 9 pinned" beside the Context heading; only what there is. */
-export function contextCount(linked: number, pinned: number): string {
-	return [linked ? `${linked} linked` : "", pinned ? `${pinned} pinned` : ""].filter(Boolean).join(", ") || "Nothing linked";
-}
-
-/** "9 items, 1 left out" on the "From Pinned" row. */
-export function pinnedLine(total: number, left: number): string {
-	return `${count(total, "item")}${left ? `, ${left} left out` : ""}`;
+/** "3 linked" beside the Context heading. */
+export function contextCount(linked: number): string {
+	return linked ? `${linked} linked` : "Nothing linked";
 }
 
 /** The word a block's type is called in a row's tag. */
@@ -325,6 +320,30 @@ export function linkedItemsOf(container: { sourceDocId?: string | null; linkedIt
 	const items = container.linkedItems ?? [];
 	const source = container.sourceDocId;
 	return source && !items.some((item) => item.kind === "doc" && item.id === source) ? [{ kind: "doc", id: source }, ...items] : items;
+}
+
+/** One row of what a project was given beside its blocks (`container.context`): a doc, a file, what Yard wrote for a stat. */
+export interface GivenRow {
+	key: string;
+	kind: string;
+	title: string;
+	icon: "file-text" | "file" | "activity" | "table" | "square-dashed";
+	files: string[];
+	/** What pulled it in, by title; absent when it was given. */
+	from?: string;
+}
+
+const GIVEN_ICON: Record<string, GivenRow["icon"]> = { Doc: "file-text", File: "file", Monitor: "activity", Stat: "table" };
+
+/**
+ * What a project was given that is not a block on its canvas (those are listed as its blocks): the docs and files
+ * copied into it with what they depend on, from its manifest, in the order they were given.
+ */
+export function givenRows(context: readonly { key: string; kind: string; title: string; via?: string; files: string[] }[]): GivenRow[] {
+	const titles = new Map(context.map((entry) => [entry.key, entry.title]));
+	return context
+		.filter((entry) => !entry.key.startsWith("block:") && entry.files.length > 0)
+		.map((entry) => ({ key: entry.key, kind: entry.kind, title: entry.title, icon: GIVEN_ICON[entry.kind] ?? "square-dashed", files: entry.files, ...(entry.via && titles.has(entry.via) ? { from: titles.get(entry.via)! } : {}) }));
 }
 
 /** The projects (not closed) linked to one item: started from it as their source doc, or with it in their context. */

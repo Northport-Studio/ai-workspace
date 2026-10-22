@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { BlockFrame, ContextBox, ImageBlock, LinkBlock, ModeSwitch, NoteBlock, RepoBlock, SelectionBar, type NotePreviewLine } from "@yard/shared/ui";
+	import { BlockFrame, Composer, ContextBox, ImageBlock, LinkBlock, Menu, MenuItem, ModeSwitch, NoteBlock, RepoBlock, SelectionBar, type NotePreviewLine } from "@yard/shared/ui";
 	import { CanvasSelectDemo } from "./canvas-select.svelte.ts";
 	import DemoFrame from "./DemoFrame.svelte";
 
@@ -20,6 +20,8 @@
 	// Read in the browser only: the prerendered page says "Ctrl G".
 	let isMac = $state(false);
 	onMount(() => (isMac = /Mac|iPhone|iPad/.test(navigator.platform)));
+	/** The "More" menu over the work composer: what the selection can also do. */
+	let more = $state<HTMLElement | null>(null);
 </script>
 
 <DemoFrame title="Selecting and grouping blocks" said={demo.said} onreset={() => demo.reset()}>
@@ -63,20 +65,36 @@
 		</div>
 		<ModeSwitch mode={demo.mode} onchange={(m) => demo.setMode(m)} class="absolute right-[10px] top-[10px]" />
 		{#if demo.selected.length > 0}
-			<SelectionBar
-				count={demo.selected.length}
-				summary={demo.summary}
-				oncreate={() => demo.createSpec()}
-				groupable={demo.group ? 0 : demo.selected.filter((id) => id !== "group").length}
-				ongroup={() => demo.groupSelection()}
-				groupKeys={isMac ? "⌘G" : "Ctrl G"}
-				actions={demo.selected.includes("group") ? [{ id: "ungroup", label: "Ungroup" }] : []}
-				onaction={(id) => id === "ungroup" && demo.ungroup()}
-				class="absolute bottom-[10px] right-[10px] max-w-[calc(100%-20px)]"
-			/>
+			<!-- As on a board: the work composer comes up with the selection as its chips, and "More" has what else it can do. -->
+			<div class="absolute bottom-[10px] left-1/2 flex w-[min(520px,calc(100%-20px))] -translate-x-1/2 flex-col gap-1" data-demo-request>
+				<SelectionBar variant="float" label="Selected blocks" count={demo.selected.length} actions={[{ id: "more", label: "More", menu: true, expanded: more !== null }]} onaction={(_, anchor) => (more = more ? null : anchor)} />
+				<Composer
+					variant="work"
+					value={demo.draft}
+					placeholder="What should happen with these?"
+					rows={1}
+					attachments={[]}
+					chips={demo.chips}
+					onremovechip={(id) => demo.press(id, true)}
+					oninput={(text) => (demo.draft = text)}
+					onsend={() => demo.startWork()}
+					onattach={() => {}}
+					onremoveattachment={() => {}}
+				/>
+			</div>
 		{/if}
 	</div>
 </DemoFrame>
+
+{#if more}
+	<Menu anchor={more} placement="top-end" width={200} label="More for the selection" onclose={() => (more = null)}>
+		{#if demo.selected.includes("group")}
+			<MenuItem onselect={() => ((more = null), demo.ungroup())}>Ungroup</MenuItem>
+		{:else}
+			<MenuItem disabled={!!demo.group || demo.selected.length < 2} onselect={() => ((more = null), demo.groupSelection())}>Frame ({isMac ? "⌘G" : "Ctrl G"})</MenuItem>
+		{/if}
+	</Menu>
+{/if}
 
 <style>
 	.stage {

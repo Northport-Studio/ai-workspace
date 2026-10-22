@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { ChatPin } from "./chat-pin.ts";
-	import { selectionRefs, workRef } from "#lib/workspace/context-ref.ts";
+	import { selectionRefs } from "#lib/workspace/context-ref.ts";
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatRoomSwitch, ChatScopeBand, ChatTabs, ChatTerminalBanner, ConfirmDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatRoomSwitch, ChatScopeBand, ChatTabs, ChatTerminalBanner, ConfirmDialog, Icon, IconButton, Menu, MenuItem, PlaceComposer, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
 	import { workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands, COMPACT_PROMPT, compactedStart } from "#lib/chat/composer-commands.ts";
@@ -15,6 +15,7 @@
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
 	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
 	import { projectPreviews } from "#lib/container/previews.svelte.ts";
+	import { projectViewHref } from "#lib/workspace/view-tabs.ts";
 	import ConnectAgentCard from "#lib/chat/ConnectAgentCard.svelte";
 	import SubagentView from "#lib/chat/SubagentView.svelte";
 	import CompletedAgentsView from "#lib/chat/CompletedAgentsView.svelte";
@@ -24,7 +25,7 @@
 	import { chatRelativePath } from "#lib/chat/file-refs.ts";
 	import { githubLinksOf } from "#lib/github/links.svelte.ts";
 	import { usePeekLayer } from "#lib/github/peek-layer.ts";
-	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
+	import { Dictation } from "#lib/chat/dictation.svelte.ts";
 	import { homePath, type CodeRoot } from "#lib/code/roots.ts";
 	import { withImageComment } from "#lib/chat/image-viewer.svelte.ts";
 	import { fileName } from "#lib/chat/feed.ts";
@@ -37,13 +38,12 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { WorkRef } from "@yard/shared/ui";
 	import { errorText } from "#lib/state/nav.ts";
-	import { dropIntoChat, refusedText } from "#lib/chat/drop-context.ts";
 	import { attachables } from "#lib/chat/attachables.ts";
 	import { DROPPED_ICONS } from "#lib/chat/chat-room.ts";
-	import PlaceComposer from "#lib/chat/PlaceComposer.svelte";
+	import { chatComposerModel } from "#lib/chat/chat-composer.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
-	import ContextPickerDialog from "./ContextPickerDialog.svelte";
-	import type { ContextRef } from "./context-ref.ts";
+	import ContextDialog from "./ContextDialog.svelte";
+	import { blockRefs } from "./context-ref.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	interface Props {
@@ -60,7 +60,7 @@
 		expanded?: boolean;
 		/** Expand / Shrink. */
 		ontogglefull?: () => void;
-		/** Where the person is, as the context line says it after "Context: " ("this project", "pinned, and what you select"). */
+		/** Where the person is, as the context line says it after "Context: " ("this project", "what you select"). */
 		place?: string;
 		/** The page has this chat as part of it: its own title, and (as a column) no way to put it away. */
 		pin?: ChatPin | null;
@@ -338,6 +338,11 @@
 	/** A project's ports, read while the agent has work running in its box: what listens gets an Open button. */
 	const previews = $derived(scope ? projectPreviews(scope.containerId) : null);
 	const backgroundRunning = $derived(!!chat?.background.some((p) => p.state === "running"));
+	/** Where the publish dialog sends someone: the runner's hosting settings, and the project's apps. */
+	const publishHrefs = $derived({
+		runners: `/${session.orgSlug}/runners${workspace.runner ? `?runner=${workspace.runner.id}&runner-tab=hosting` : ""}`,
+		apps: scopeContainer ? projectViewHref(`/${session.orgSlug}/w/${workspace.slug}`, scopeContainer.slug, "apps") : undefined,
+	});
 	$effect(() => {
 		if (previews && backgroundRunning) return previews.watch();
 	});
@@ -460,20 +465,6 @@
 	);
 
 
-	const queued = $derived(
-		(chat?.queue ?? []).map((item) => ({
-			id: item.id,
-			text: `${item.held ? "Waiting for AI usage: " : ""}${item.author.id === me ? item.text : `${item.author.name}: ${item.text}`}`,
-			// People take back their own; owners can clear anyone's.
-			removable: item.author.id === me || session.isOwner,
-			// The same people push one into the running turn, when the turn takes it and it is a plain chat message.
-			steerable: !!chat?.live?.canSteer && item.steerable && !item.pending && (item.author.id === me || session.isOwner),
-			steering: item.steering,
-			// Its author edits it while it waits, or an owner; not what Yard queued itself.
-			editable: item.editable && !item.pending && (item.author.id === me || session.isOwner),
-			editing: chat?.editing?.id === item.id,
-		})),
-	);
 
 	// A project's conversation can be put on the workspace canvas as a chat-log block. Nothing does that by itself.
 	// The text box grows to 40% of the window at most, and never so far that the feed gets less than 96px or Send is hidden.
@@ -517,6 +508,20 @@
 	/** A project chat that can take more context: one this person may write in, of a project past its setting up. */
 	const canAddContext = $derived(!!scopeContainer && canAct && scopeContainer.status !== "creating");
 
+	/** "Check on main" on the agent's failed test runs, for someone who may run work in the project. */
+	const checkBase = $derived.by(() => {
+		const containers = session.containerState;
+		if (!scopeContainer || !containers || blocked !== null) return null;
+		const id = scopeContainer.id;
+		return {
+			branches: Object.fromEntries(scopeContainer.repos.filter((repo) => repo.mode === "worktree").map((repo) => [repo.slug, repo.base.replace(/^origin\//, "")])),
+			checking: scopeContainer.testRuns.filter((run) => containers.isBusy(id, `base:${run.id}`)).map((run) => run.id),
+			oncheck: async (runId: string) => {
+				if (!(await containers.checkOnBase(id, runId))) session.toast(containers.error ?? "The run could not be checked on its base branch.", "error");
+			},
+		};
+	});
+
 	/** "Blocks into this project": the picker is open. */
 	let pickingBlocks = $state(false);
 	const linkingBlocks = $derived(!!scopeContainer && !!session.containerState?.isBusy(scopeContainer.id, "link"));
@@ -527,20 +532,20 @@
 	}
 
 	/** Links the picked blocks to the project, tab by tab, as the project page does; each is a chip until the next message. */
-	async function linkBlocks(refs: ContextRef[]) {
+	async function linkBlocks(refs: WorkRef[]) {
 		const containers = session.containerState;
 		const current = chat;
 		if (!scopeContainer || !containers || !current || refs.length === 0) return;
-		const bySheet = new Map<string | null, ContextRef[]>();
-		for (const ref of refs) bySheet.set(ref.sheetId, [...(bySheet.get(ref.sheetId) ?? []), ref]);
-		const linked: ContextRef[] = [];
+		const bySheet = new Map<string | null, WorkRef[]>();
+		for (const ref of refs) bySheet.set(ref.sheetId ?? null, [...(bySheet.get(ref.sheetId ?? null) ?? []), ref]);
+		const linked: WorkRef[] = [];
 		for (const [sheetId, group] of bySheet) {
 			if (await containers.link(scopeContainer.id, group.map((ref) => ref.id), sheetId)) linked.push(...group);
 			else session.toast(containers.error ?? "The blocks could not be added.", "error");
 		}
 		if (!linked.length) return;
 		pickingBlocks = false;
-		current.addLinked(linked.map((ref) => ({ kind: "block", id: ref.id, label: ref.title.slice(0, 22) || "Untitled" })));
+		current.addLinked(linked.map((ref) => ({ kind: "block", id: ref.id, label: ref.label.slice(0, 22) || "Untitled" })));
 		session.toast(linked.length === 1 ? "Added 1 block to the project" : `Added ${linked.length} blocks to the project`);
 	}
 
@@ -555,21 +560,11 @@
 	}
 
 	/** The room as the composer says it; the workspace's reads what the account's defaults say (`place`), but not on a project's page, whose words are the project's. */
-	const shownRoom = $derived(room.kind === "workspace" && place && !session.chatScope ? { ...room, reads: { what: place, after: place.startsWith("the whole workspace") ? ". Not a project's or a block's chat." : session.pinned.length ? `: ${session.pinned.length} pinned. Select blocks to add more.` : "." } } : room.kind === "project" && place && place !== "this project" ? { ...room, reads: { what: "this project", after: `: ${place}.` } } : room);
+	const shownRoom = $derived(room.kind === "workspace" && place && !session.chatScope ? { ...room, reads: { what: place, after: place.startsWith("the whole workspace") ? ". Not a project's or a block's chat." : "." } } : room.kind === "project" && place && place !== "this project" ? { ...room, reads: { what: "this project", after: `: ${place}.` } } : room);
 
 	/** What the project of this room holds: its own blocks and repositories, which are not attached as links. */
 	const roomHas = $derived(scopeContainer ? { blocks: new Set(scopeContainer.links), repos: new Set(scopeContainer.repos.map((repo) => repo.repoId)) } : {});
 
-	/**
-	 * Things dropped on the composer, from a browser drag or the canvas, or picked from its attach menu: context of the
-	 * next message. Nothing is refused; what is not part of this room is attached as a link and stays where it is.
-	 */
-	function dropRefs(refs: WorkRef[]) {
-		const current = chat;
-		if (!current || blocked !== null || refs.length === 0) return;
-		const refused = dropIntoChat(current, refs.map((ref) => ((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)), shownRoom, roomHas, (repoId) => sourcesOf(session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
-		if (refused.length) session.toast(refusedText(refused));
-	}
 
 	/** The room's things the attach menu's search offers, the place's first. */
 	const attach = $derived(
@@ -582,18 +577,6 @@
 		}),
 	);
 
-	/** The chips of the next message besides the room's own; what came from elsewhere is drawn as a link. */
-	const composerChips = $derived<ComposerChip[]>(
-		chat
-			? [
-					...(pin?.chips ?? []).map((chip) => ({ id: chip.id, label: chip.label })),
-					...chat.monitors.map((m) => ({ id: m.id, label: m.label, icon: "activity" as const })),
-					...chat.context.map((b) => ({ id: b.id, label: b.label, icon: "square-dashed" as const, ...(b.from ? { linked: { from: b.from } } : {}) })),
-					...chat.dropped.map((d) => ({ id: d.id, label: d.label, icon: DROPPED_ICONS[d.kind], ...(d.from ? { linked: { from: d.from } } : {}) })),
-					...chat.added.map((a) => ({ id: a.id, label: a.label, icon: a.kind === "repository" ? ("repo" as const) : ("square-dashed" as const), kind: "Added" })),
-				]
-			: [],
-	);
 
 	function removeChip(id: string) {
 		if (pin?.chips?.some((chip) => chip.id === id)) return pin.onremovechip?.(id);
@@ -604,6 +587,24 @@
 	// ── Composer extras: /commands, @files, dictation ───────────────────
 	const dictation = new Dictation(() => session.workspace?.orgId ?? null);
 	$effect(() => () => dictation.stop());
+	/** The composer's queue, chips, files, drops, `@` files and dictation (`chatComposerModel`). */
+	const composer = chatComposerModel({
+		chat: () => chat,
+		me: () => me,
+		isOwner: () => session.isOwner,
+		workspaceId: () => session.workspace!.id,
+		room: () => shownRoom,
+		roomHas: () => roomHas,
+		root: () => (scopeContainer ? { scope: "container", container: scopeContainer.slug } : { scope: "workspace" }),
+		blocked: () => blocked !== null,
+		dictation: () => dictation,
+		dictate: (append) => {
+			const current = chat;
+			if (current) current.draft = append(current.draft);
+		},
+		extraChips: () => (pin?.chips ?? []).map((chip) => ({ id: chip.id, label: chip.label })),
+		toast: (text) => session.toast(text),
+	});
 	/** The composer's own buttons, for the commands that stand for them. */
 	const composerButton = (name: string) => document.querySelector<HTMLElement>(`[data-sidebar='right'] [data-composer-${name}]`);
 	const commands = $derived.by((): ComposerCommand[] => {
@@ -626,26 +627,18 @@
 	/** `/spec …`: the work composer with a spec first, what follows the command as its text and the selection as context. */
 	function specFromDraft() {
 		if (!chat) return;
-		session.work?.start({ mode: "work", specFirst: true, text: chat.draft.trim() || undefined, refs: selectionRefs(session).map((ref) => workRef(ref)) });
+		session.work?.start({ mode: "work", specFirst: true, text: chat.draft.trim() || undefined, refs: selectionRefs(session) });
 		chat.draft = "";
 	}
 
 	function clearComposer() {
 		if (!chat) return;
 		chat.draft = "";
-		for (const entry of chat.attachments) chat.removeAttachment(entry.id);
+		composer.clearFiles();
 		for (const block of [...chat.monitors, ...chat.context, ...chat.dropped]) removeChip(block.id);
 	}
 
-	function mention(path: string) {
-		const root = scopeContainer ? ({ scope: "container", container: scopeContainer.slug } as const) : ({ scope: "workspace" } as const);
-		chat?.addPaths([{ name: path.split("/").pop() || path, path: homePath(root, path) }]);
-	}
 
-	function dictate() {
-		const current = chat;
-		if (current) dictation.toggle((phrase) => (current.draft = appendDictated(current.draft, phrase)));
-	}
 
 	function answer() {
 		const asking = chat?.openQuestions;
@@ -711,7 +704,7 @@
 	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area>
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent || chat.completedOpen}>
 	{#key chat}
-		<ChatFeed {chat} {me} intro={shownRoom.intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {previews} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
+		<ChatFeed {chat} {me} intro={shownRoom.intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet after(message)}
 				<!-- A goal's agent changed the plan in this turn: the change, with Undo. -->
@@ -776,12 +769,11 @@
 		{:else}
 		<PlaceComposer
 			room={shownRoom}
-			chips={composerChips}
+			{...composer.props}
 			onremovechip={removeChip}
 			{attach}
 			onrepository={canAddContext && blocked === null ? (anchor) => addContext("repository", anchor) : undefined}
 			sources={canAddContext && blocked === null ? [{ id: "blocks", label: "Blocks into this project", icon: "square-dashed", run: () => addContext("blocks", composerButton("attach")!) }] : []}
-			onrefs={dropRefs}
 			droppable={blocked === null}
 			value={chat.draft}
 			sendLabel={pin?.sendLabel}
@@ -791,26 +783,14 @@
 			busy={chat.live?.queuedReason === "load" ? "Runner busy" : settingUp ? "Setting up the project…" : null}
 			busyText={settingUp && chat.live?.queuedReason !== "load" ? "Messages wait until its worktrees are ready, then go to the agent in order." : undefined}
 			modelLabel={agent.label}
-			attachments={chat.attachments}
-			{queued}
 			oninput={(value) => (chat.draft = value)}
 			onsend={() => chat.submit(agent.choice)}
 			onstop={() => chat.stop()}
-			onattach={(files) => chat.attach(files)}
-			onremoveattachment={(id) => chat.removeAttachment(id)}
 			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
-			onremovequeued={blocked ? undefined : (id) => chat.unqueue(id)}
-			onclearqueued={blocked ? undefined : () => chat.clearQueue(session.isOwner)}
-			onsteerqueued={blocked ? undefined : (id) => void chat.steer(id)}
-			oneditqueued={blocked ? undefined : (id) => chat.editQueued(id)}
-			editing={!!chat.editing}
-			oncanceledit={() => chat.cancelEdit()}
 			onsteer={blocked || !chat.mine || chat.inTerminal || !chat.live?.canSteer ? undefined : () => void chat.steerDraft(agent.choice)}
 			{commands}
 			maxHeight={composerMax}
 			files={files?.paths ?? []}
-			onmention={mention}
-			dictation={{ listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: dictate }}
 			usage={chat.usage ? { totals: chat.usage.totals, windows: chat.usage.limits?.windows ?? [], observedAt: chat.usage.limits?.observedAt ?? null, now, open: usageOpen, ontoggle: (open) => ((usageOpen = open), open && (now = Date.now())), account: usageAccount } : undefined}
 		/>
 		{/if}
@@ -833,7 +813,7 @@
 {/if}
 
 {#if pickingBlocks && scopeContainer}
-	<ContextPickerDialog {session} title="Add blocks" description="Pick the blocks this project should work from. Your next message tells the agent they were added." initial={[]} taken={scopeContainer.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linkingBlocks} onconfirm={(refs) => void linkBlocks(refs)} onclose={() => (pickingBlocks = false)} />
+	<ContextDialog {session} only="blocks" title="Add blocks" description="Pick the blocks this project should work from. Your next message tells the agent they were added." initial={[]} taken={scopeContainer.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linkingBlocks} onconfirm={(refs) => void linkBlocks(blockRefs(refs))} onclose={() => (pickingBlocks = false)} />
 {/if}
 
 <AgentConnectDialogs state={actionsState} runnersHref={`/${session.orgSlug}/runners`} />

@@ -193,9 +193,9 @@ export default [
 		args: { title: "Bulk select in the asset library", state: "draft", selected: false, linkedBlocks: true, worktrees: 1 },
 		presets: { ...by("state", containerStates), Selected: { state: "working", selected: true }, "Nothing linked": { linkedBlocks: false } },
 	}),
-	box("BlockFrame", "positioned wrapper: idle, selected with toolbar and grips, drop target, dimmed, local edit badge, fixed height, being dragged, pinned, with its maker's dot", {
-		argTypes: { title: text(), width: num(160, 320, 10), selected: bool(), resizable: bool(), dragging: bool(), dimmed: bool(), dropTarget: bool("Drop target"), pinned: bool(), fixedHeight: bool("Fixed height"), badge: text(), badgeTone: sel("neutral", "amber", "green"), owner: text("Made by") },
-		args: { title: "Idle block", width: 230, selected: false, resizable: false, dragging: false, dimmed: false, dropTarget: false, pinned: false, fixedHeight: false, badge: "", badgeTone: "neutral", owner: "" },
+	box("BlockFrame", "positioned wrapper: idle, selected with toolbar and grips, drop target, dimmed, local edit badge, fixed height, being dragged, with its maker's dot", {
+		argTypes: { title: text(), width: num(160, 320, 10), selected: bool(), resizable: bool(), dragging: bool(), dimmed: bool(), dropTarget: bool("Drop target"), fixedHeight: bool("Fixed height"), badge: text(), badgeTone: sel("neutral", "amber", "green"), owner: text("Made by") },
+		args: { title: "Idle block", width: 230, selected: false, resizable: false, dragging: false, dimmed: false, dropTarget: false, fixedHeight: false, badge: "", badgeTone: "neutral", owner: "" },
 		presets: {
 			Idle: {},
 			Selected: { selected: true, resizable: true, badge: "In 2 projects", title: "Selected, with toolbar and grips" },
@@ -205,8 +205,6 @@ export default [
 			Done: { badge: 'Done in "Bulk select in the asset li…"', badgeTone: "green", title: "Done: its project merged" },
 			"Fixed height": { fixedHeight: true, resizable: true, title: "A height of its own: the content fills it" },
 			Dragging: { selected: true, dragging: true, title: "Being dragged" },
-			Pinned: { pinned: true, title: "Pinned: always in the agent's context" },
-			"Pinned and selected": { pinned: true, selected: true, title: "Pinned and selected" },
 			"Made by Noor": { owner: "Noor", title: "Made by Noor" },
 		},
 	}),
@@ -224,6 +222,26 @@ export default [
 		argTypes: { state: sel("open", "resolved", "viewer") },
 		args: { state: "open" },
 		presets: by("state", ["open", "resolved", "viewer"]),
+	}),
+	box("CommentComposer", "the one comment field: grows with its text, ⌘↵ sends, Esc cancels, a pasted or dropped file attaches with its progress, @ offers people; the field with buttons under it, and the inline box of a popover", {
+		argTypes: { variant: sel("field", "inline"), attachments: sel("none", "uploading", "failed", "attached"), text: text("Text") },
+		args: { variant: "field", attachments: "none", text: "" },
+		presets: { Field: {}, Inline: { variant: "inline" }, Uploading: { attachments: "uploading", text: "The header in this sketch" }, Failed: { attachments: "failed", variant: "inline" }, Attached: { attachments: "attached", text: "See the plan" } },
+	}),
+	box("CommentList", "comments in order: a thread (Delete on your own), a prototype screen's numbered pins with replies and attachments, a review's rows (sent, used, Edit and Delete)", {
+		argTypes: { variant: sel("thread", "pins", "review") },
+		args: { variant: "thread" },
+		presets: by("variant", ["thread", "pins", "review"]),
+	}),
+	box("ZoomImage", "a picture to look at closely: zoom with the controls or the wheel, drag to move, 1:1; on a canvas, or plain in a frame", {
+		argTypes: { canvas: bool("On a canvas") },
+		args: { canvas: true },
+		presets: { Canvas: {}, Plain: { canvas: false } },
+	}),
+	box("AttachmentChips", "a comment's files, docs and blocks: links once saved; the draft's with progress, an error with Retry, and remove", {
+		argTypes: { state: sel("saved", "draft") },
+		args: { state: "saved" },
+		presets: by("state", ["saved", "draft"]),
 	}),
 
 	// ── Pickers and lists ───────────────────────────────────────────────────
@@ -287,20 +305,10 @@ export default [
 		presets: { Two: {}, Viewer: { content: "one", viewer: true }, Empty: { content: "empty" } },
 		surface,
 	}),
-	chrome("SelectionBar", "a selection on a board: Pin, Prototype, Create spec and the one primary, Start work; Unpin; a More menu; Group; disabled; docked; compact", {
-		argTypes: { count: num(1, 4), pin: bool("Pin"), pinned: bool("All pinned (Unpin)"), prototype: bool("Prototype"), start: bool("Start work"), more: bool("More menu"), groupable: bool("Group"), disabled: bool(), docked: bool(), compact: bool() },
-		args: { count: 2, pin: true, pinned: false, prototype: true, start: true, more: false, groupable: false, disabled: false, docked: false, compact: false },
-		presets: {
-			Default: {},
-			Unpin: { count: 1, pinned: true, prototype: false },
-			"With More": { count: 3, more: true, prototype: false },
-			Docked: { docked: true, prototype: false },
-			"Docked, compact": { docked: true, compact: true },
-			"No work to start": { pin: false, prototype: false, start: false },
-			Group: { count: 4, groupable: true, pin: false, prototype: false, start: false },
-			Disabled: { disabled: true, pin: false, prototype: false },
-		},
-		surface,
+	chrome("SelectionBar", "what is selected and what can be done to it at once: a card under sidebar rows (stack), the feedback inbox's row, Uploads' strip (and a board's on a phone, large), and the pills over a board's work composer", {
+		argTypes: { variant: { control: "select", options: ["stack", "row", "strip", "float"] }, count: num(1, 9), large: bool("Large (phone)"), running: bool("An action running") },
+		args: { variant: "stack", count: 2, large: false, running: false },
+		presets: { Stack: {}, Row: { variant: "row" }, Strip: { variant: "strip" }, "Strip, phone": { variant: "strip", large: true }, Float: { variant: "float" }, Running: { running: true } },
 	}),
 	chrome("ModeSwitch", "Select V / Hand H; arrow keys switch", {
 		argTypes: { mode: sel("select", "hand") },

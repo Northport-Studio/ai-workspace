@@ -6,7 +6,8 @@
 	import { goto } from "$app/navigation";
 	import { ConfirmDialog } from "@yard/shared/ui";
 	import { errorText } from "#lib/state/nav.ts";
-	import { SheetAccessState, tabName } from "#lib/state/sheets.svelte.ts";
+	import { tabName } from "#lib/state/sheets.svelte.ts";
+	import { SheetActions } from "./sheet-actions.svelte.ts";
 	import SheetAccessDialog from "#lib/workspace/SheetAccessDialog.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import SheetTabs, { type SheetTab } from "./SheetTabs.svelte";
@@ -29,17 +30,16 @@
 			? [sheets.byId(null)!, ...sheets.canvases].filter(Boolean).map((sheet) => ({ id: sheet.id, name: tabName(sheet), canEdit: sheet.id !== null && sheet.role !== "viewer" && session.canEdit, canManage: sheet.canManage && session.canEdit, investigation: sheet.kind === "investigation" }))
 			: [{ id: null, name: tabName({ id: null, name: "" }), canEdit: false, canManage: false }],
 	);
-	let renaming = $state<string | null>(null);
 	let creating = $state(false);
-	let deleting = $state.raw<{ id: string; name: string } | null>(null);
-	let deleteBusy = $state(false);
-	let access = $state.raw<SheetAccessState | null>(null);
-
-	function openAccess(id: string) {
-		if (!sheets) return;
-		access = new SheetAccessState(sheets, id);
-		void access.load();
-	}
+	const actions = $derived(
+		new SheetActions(session, {
+		// The open canvas goes: the workspace's own document takes over.
+		beforeDelete: (id) => {
+			if (session.sheetId === id) session.openSheet(tabs.find((tab) => tab.id !== id)?.id ?? null);
+		},
+		deleted: (name) => `Deleted "${name}". Its blocks are kept in the workspace history.`,
+		}),
+	);
 
 	function select(id: string | null) {
 		if (onCanvas) session.openSheet(id);
@@ -60,30 +60,6 @@
 			creating = false;
 		}
 	}
-
-	async function rename(id: string, name: string | null) {
-		renaming = null;
-		const sheet = sheets?.byId(id);
-		if (!sheet || !name || name === sheet.name) return;
-		await sheets!.rename(id, name).catch((err) => session.toast(errorText(err), "error"));
-	}
-
-	async function remove() {
-		const doomed = deleting;
-		if (!doomed || !sheets) return;
-		deleteBusy = true;
-		try {
-			// The open canvas goes: the workspace's own document takes over.
-			if (session.sheetId === doomed.id) session.openSheet(tabs.find((tab) => tab.id !== doomed.id)?.id ?? null);
-			await sheets.remove(doomed.id);
-			session.toast(`Deleted "${doomed.name}". Its blocks are kept in the workspace history.`);
-			deleting = null;
-		} catch (err) {
-			session.toast(errorText(err), "error");
-		} finally {
-			deleteBusy = false;
-		}
-	}
 </script>
 
 <SheetTabs
@@ -91,30 +67,30 @@
 	{dock}
 	active={onCanvas ? session.sheetId : undefined}
 	canCreate={session.canEdit && !creating && !!sheets}
-	{renaming}
+	renaming={actions.renaming}
 	onselect={select}
 	oncreate={() => void create()}
-	onrenamestart={(id) => (renaming = id)}
-	onrename={(id, name) => void rename(id, name)}
+	onrenamestart={(id) => actions.startRename(id)}
+	onrename={(id, name) => void actions.rename(id, name)}
 	onmove={(id, by) => void sheets?.move(id, by).catch((err) => session.toast(errorText(err), "error"))}
-	onaccess={openAccess}
-	ondelete={(id) => (deleting = { id, name: sheets?.byId(id)?.name ?? "this canvas" })}
+	onaccess={(id) => actions.openAccess(id)}
+	ondelete={(id) => actions.askDelete(id)}
 	count={onCanvas ? session.tabBlockCount : undefined}
 	onrunstats={onCanvas && session.canEdit && session.openTab?.runStats && session.openTab.blocks().some((block) => block.type === "stat") ? () => session.openTab?.runStats?.() : undefined}
 />
 
-{#if access}
-	<SheetAccessDialog {access} onclose={() => (access = null)} />
+{#if actions.access}
+	<SheetAccessDialog access={actions.access} onclose={() => actions.closeAccess()} />
 {/if}
 
-{#if deleting}
+{#if actions.deleting}
 	<ConfirmDialog
-		title={`Delete "${deleting.name}"?`}
+		title={`Delete "${actions.deleting.name}"?`}
 		body="It goes for everyone, with its blocks. Blocks of it shown on other canvases turn into “Removed” placeholders there. Its files stay in the workspace history."
 		confirmLabel="Delete canvas"
 		tone="danger"
-		busy={deleteBusy}
-		onconfirm={() => void remove()}
-		oncancel={() => (deleting = null)}
+		busy={actions.deleteBusy}
+		onconfirm={() => void actions.confirmDelete()}
+		oncancel={() => actions.cancelDelete()}
 	/>
 {/if}

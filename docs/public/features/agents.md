@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex or Cursor with your own account, pick a 
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-10-21
+updated: 2026-10-22
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -213,10 +213,10 @@ With every message, the agent gets:
 - where it is, which repositories are there and which of them it may
   change;
 - the blocks you selected (with the text of notes) or, with nothing
-  selected, only the pinned blocks (in a project: a list of everything
-  linked to it);
-- [pinned blocks](chat.md#context) and the lines you highlighted in a
-  repository ([repositories and git](repositories-and-git.md));
+  selected, none (in a project: a list of everything linked to it; see
+  [chat](chat.md#context) for the account setting that changes this);
+- the lines you highlighted in a repository ([repositories and
+  git](repositories-and-git.md));
 - files you attached;
 - the recent conversation and your message.
 
@@ -261,8 +261,7 @@ with another person's account, another agent, or on another runner.
 In the workspace, the agent works only with the repositories that are
 part of your request:
 
-- the repository blocks you selected or pinned (the pins of the workspace's docs, and of the canvas you are on), or
-  that sit in a selected or pinned group;
+- the repository blocks you selected, or that sit in a selected group;
 - the repositories of code excerpts in the context;
 - a repository your message names;
 - for an investigation, the repository blocks on its tab, and for **Draft
@@ -298,6 +297,9 @@ each one under the agent's last reply, with a **Stop** button for each.
   not woken when one ends or is stopped. A server stays up across later
   sessions until someone stops it. A database started with `yard pg start`
   or `yard redis start` belongs to the box and is not listed at all.
+  When a port starts listening while you have the chat open, the chat asks
+  under the list whether to [publish it](ports.md#publish-a-port) at an
+  address of its own; a published one says where ("Public at …").
 - When the last of the others ends (or is stopped), the agent carries on **in the
   same chat** by itself: Yard tells it which commands finished and when,
   and which were stopped and by whom. It reads their output where it sent

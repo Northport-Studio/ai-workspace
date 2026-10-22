@@ -5,10 +5,13 @@
  * the prototype is a block of the document that keeps the docs, so everything here is live for everyone there.
  */
 import { goto } from "$app/navigation";
-import { type Block, type BlockOf, type CommentAttachment, commentState, MAX_COMMENT_ATTACHMENTS, isKept, NO_CHANGES, type PrototypeChanges, type PrototypeComment, type PrototypeScreen, refinable, specLinks } from "@yard/shared/canvas";
-import { refsOfDrop, type ComposerAttachFind, type IconName, type PrototypeCard, type PrototypeProgressState, type PrototypeStage, type PrototypeUsedIn, type ScreenCommentAttachment, type ScreenCommentItem, type ScreenPin, type ScreenThumb, type WorkRef } from "@yard/shared/ui";
+import { type Block, type BlockOf, type CommentAttachment, commentState, isKept, NO_CHANGES, type PrototypeChanges, type PrototypeComment, type PrototypeScreen, refinable, specLinks } from "@yard/shared/canvas";
+import { type CommentAttachmentChip, type CommentItem, type ComposerAttachFind, type PrototypeCard, type PrototypeProgressState, type PrototypeStage, type PrototypeUsedIn, type ScreenPin, type ScreenThumb, type WorkRef } from "@yard/shared/ui";
+import { attachmentChips, attachmentName, CommentAttachments, type DraftAttachment } from "#lib/comments/comment-attachments.svelte.ts";
 import { attachables } from "#lib/chat/attachables.ts";
-import { uploadFile } from "#lib/uploads.ts";
+import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
+import type { DocChatsState } from "#lib/library/doc-chats.svelte.ts";
+import type { LibraryState } from "#lib/library/library.svelte.ts";
 import type { LibraryParts } from "#lib/library/screen.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
@@ -18,6 +21,18 @@ import { prototypeProjects } from "./projects.ts";
 import { prototypeStage } from "./stage.ts";
 
 type PrototypeBlock = BlockOf<"prototype">;
+
+/**
+ * Where a prototype's review is open: its own page in the library (the library and its chats column around it), or a
+ * dialog over a board or in a project, where there is only the canvas the prototype is a block of.
+ */
+export interface PrototypeReviewPlace {
+	canvas: CanvasState;
+	/** The library around the prototype's page; null over a board or in a project. */
+	library: LibraryState | null;
+	/** The chats column beside the page; null: the prototype's chat opens as its log. */
+	chats: DocChatsState | null;
+}
 
 export interface PrototypePageNav {
 	/** The screen shown large (`?screen=`), or null for the grid. */
@@ -34,12 +49,8 @@ function listed(parts: string[]): string {
 	return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
 }
 
-/** A file, doc or block in the comments field, before the comment is saved: `value` once a file's upload is in. */
-interface DraftAttachment extends ScreenCommentAttachment {
-	value?: CommentAttachment;
-}
-
-const ATTACHMENT_ICON: Record<CommentAttachment["kind"], IconName> = { file: "paperclip", doc: "file-text", block: "square-dashed" };
+/** Which field an attachment goes to: the popover's (a pin, a reply) or the one under a screen shown large. */
+type AttachTarget = "pin" | "screen";
 
 /** "10 min ago", as a comment says it. */
 const age = (iso: string): string => relativeTime(iso).replace(/^(\d+)m ago$/, "$1 min ago").replace(/^(\d+)h ago$/, "$1 h ago");
@@ -59,23 +70,52 @@ export class PrototypePageState {
 	screenDraft = $state("");
 	/** The comment "Reply" was pressed on. */
 	replyTo = $state<string | null>(null);
+	/** The viewer's own comment or reply being edited, with its text as it is being changed. */
+	editing = $state.raw<{ id: string; text: string } | null>(null);
 	/** What the comments field attaches to the comment it saves. */
-	attached = $state.raw<DraftAttachment[]>([]);
-	#attachSeq = 0;
+	readonly #pinFiles = new CommentAttachments({ workspaceId: () => this.session.workspace?.id, toast: (text) => this.session.toast(text), self: () => this.blockId, sheetId: () => this.#sheet.id });
+	/** What the field under a screen shown large attaches to its comment on the whole screen. */
+	readonly #screenFiles = new CommentAttachments({ workspaceId: () => this.session.workspace?.id, toast: (text) => this.session.toast(text), self: () => this.blockId, sheetId: () => this.#sheet.id });
+
+	get attached(): DraftAttachment[] {
+		return this.#pinFiles.items;
+	}
+
+	get screenAttached(): DraftAttachment[] {
+		return this.#screenFiles.items;
+	}
+
+	readonly place: PrototypeReviewPlace;
 
 	constructor(
-		readonly parts: LibraryParts,
+		parts: LibraryParts | PrototypeReviewPlace,
 		readonly session: WorkspaceSession,
 		readonly blockId: string,
 		readonly nav: PrototypePageNav,
-	) {}
-
-	get library() {
-		return this.parts.library;
+	) {
+		this.place = "page" in parts ? { canvas: parts.library.canvas, library: parts.library, chats: parts.chats } : parts;
 	}
 
-	get canvas() {
-		return this.parts.library.canvas;
+	/** The library around the page; null in a dialog over a board or in a project. */
+	get library(): LibraryState | null {
+		return this.place.library;
+	}
+
+	get canvas(): CanvasState {
+		return this.place.canvas;
+	}
+
+	/** Its own page in the library, rather than a dialog over a board or in a project. */
+	get onPage(): boolean {
+		return !!this.place.library;
+	}
+
+	/** The sheet the prototype's blocks are on, and what it is called. */
+	get #sheet(): { id: string | null; name: string } {
+		const library = this.library;
+		if (library) return { id: library.host.homeId(), name: library.host.homeName() };
+		const id = this.canvas.blockChats.sheetId;
+		return { id, name: (id ? this.session.sheets?.byId(id)?.name : undefined) ?? "This board" };
 	}
 
 	get block(): PrototypeBlock | null {
@@ -140,7 +180,9 @@ export class PrototypePageState {
 	/** "Answer" and "Open its log": the prototype's own chat, beside the page, where the question form is. */
 	showChat(): void {
 		const chatId = this.canvas.blockChats.of(this.blockId)?.chatId ?? null;
-		this.parts.chats.show({ kind: "block", id: this.blockId, chatId });
+		const chats = this.place.chats;
+		if (chats) chats.show({ kind: "block", id: this.blockId, chatId });
+		else if (this.block) this.canvas.prototypes.openLog(this.block);
 	}
 
 	/** The round on screen. */
@@ -195,39 +237,45 @@ export class PrototypePageState {
 		return this.block?.comments.filter((c) => c.replyTo === commentId) ?? [];
 	}
 
-	commentItems(screenId: string, only?: string): ScreenCommentItem[] {
+	/** The viewer wrote it and it is still open: Edit and Delete. */
+	#mine(c: PrototypeComment): boolean {
+		return this.canComment && !c.agent && !!c.authorId && c.authorId === this.canvas.host.user.id && commentState(c) === "open";
+	}
+
+	/** A comment as the page lists it, numbered as its pin, with its replies under it. */
+	#item(c: PrototypeComment, n?: number): CommentItem {
+		return {
+			id: c.id,
+			pin: n,
+			author: c.author,
+			when: age(c.at),
+			text: c.text,
+			agent: c.agent,
+			state: commentState(c),
+			editable: this.#mine(c),
+			removable: this.#mine(c),
+			attachments: this.#shown(c.attachments),
+			replies: n === undefined ? [] : this.#replies(c.id).map((r) => this.#item(r)),
+		};
+	}
+
+	commentItems(screenId: string, only?: string): CommentItem[] {
 		return this.threads(screenId)
 			.map((c, i) => ({ c, n: i + 1 }))
 			.filter(({ c }) => !only || c.id === only)
-			.map(({ c, n }) => ({
-				id: c.id,
-				n,
-				author: c.author,
-				age: age(c.at),
-				text: c.text,
-				agent: c.agent,
-				sent: commentState(c) === "sent",
-				attachments: this.#shown(c.attachments),
-				replies: this.#replies(c.id).map((r) => ({ id: r.id, author: r.author, age: age(r.at), text: r.text, agent: r.agent, attachments: this.#shown(r.attachments) })),
-			}));
+			.map(({ c, n }) => this.#item(c, n));
 	}
 
 	#label(a: CommentAttachment): string {
-		if (a.kind === "file") return a.name || a.path.split("/").pop() || a.path;
-		if (a.kind === "doc") return a.name || this.library.docs.find((d) => d.id === a.id)?.title || "Doc";
+		if (a.kind === "file") return attachmentName(a, a.path);
+		if (a.kind === "doc") return a.name || this.library?.docs.find((d) => d.id === a.id)?.title || "Doc";
 		const block = this.canvas.byId.get(a.id);
-		return a.name || (block ? this.library.titleOf(block) : "") || "Block";
+		return a.name || (block ? this.canvas.titleOf(block) : "") || "Block";
 	}
 
 	/** A comment's attachments as its chips: a file opens from Files, a doc on its page. */
-	#shown(list: readonly CommentAttachment[] | undefined): ScreenCommentAttachment[] | undefined {
-		if (!list?.length) return undefined;
-		return list.map((a, i) => ({
-			id: `${i}:${a.kind}:${a.kind === "file" ? a.path : a.id}`,
-			label: this.#label(a),
-			icon: a.kind === "block" && a.blockType === "prototype" ? "monitor" : ATTACHMENT_ICON[a.kind],
-			href: a.kind === "file" ? this.session.fileUrl(a.path) : a.kind === "doc" ? this.library.host.href({ doc: a.id }) : undefined,
-		}));
+	#shown(list: readonly CommentAttachment[] | undefined): CommentAttachmentChip[] {
+		return attachmentChips(list, (a) => this.#label(a), (a) => (a.kind === "file" ? this.session.fileUrl(a.path) : a.kind === "doc" ? this.library?.host.href({ doc: a.id }) : undefined));
 	}
 
 	pins(screenId: string): ScreenPin[] {
@@ -287,7 +335,7 @@ export class PrototypePageState {
 		const ids = new Set([...block.sources.filter((s) => s.startsWith("block:")).map((s) => s.slice(6)), ...specLinks(this.canvas.connectors, block.id)]);
 		const blocks = [...ids].flatMap((id) => this.canvas.byId.get(id) ?? []).filter((b) => b.type !== "spec" && b.type !== "container" && b.type !== "prototype");
 		const images = blocks.filter((b) => b.type === "image").length + block.sources.filter((s) => /\.(png|jpe?g|webp|gif|svg)$/i.test(s)).length;
-		const named = blocks.filter((b) => b.type !== "image").map((b) => this.library.titleOf(b));
+		const named = blocks.filter((b) => b.type !== "image").map((b) => this.canvas.titleOf(b));
 		const pages = block.sources.filter((s) => /^https?:/i.test(s)).length;
 		const files = block.sources.filter((s) => !s.startsWith("block:") && !/^https?:/i.test(s) && !/\.(png|jpe?g|webp|gif|svg)$/i.test(s)).length;
 		const parts = [...named.slice(0, 2), ...(named.length > 2 ? [plural(named.length - 2, "more block")] : []), ...(images ? [plural(images, "image")] : []), ...(pages ? [plural(pages, "page")] : []), ...(files ? [plural(files, "file")] : [])];
@@ -339,11 +387,11 @@ export class PrototypePageState {
 	get usedIn(): PrototypeUsedIn[] {
 		const block = this.block;
 		if (!block) return [];
-		const docs = this.library.placedIn(block.id).map((doc) => ({ id: `doc:${doc.id}`, kind: "doc" as const, label: doc.title || "Untitled" }));
+		const docs = (this.library?.placedIn(block.id) ?? []).map((doc) => ({ id: `doc:${doc.id}`, kind: "doc" as const, label: doc.title || "Untitled" }));
 		const specs = specLinks(this.canvas.connectors, block.id).flatMap((id) => this.canvas.byId.get(id) ?? []).filter((b): b is BlockOf<"spec"> => b.type === "spec");
 		// A project's chip is tinted in its tone (a neutral one, a draft, as info), so it reads apart from a doc.
 		const projects = this.projects.map((p) => ({ id: `project:${p.slug}`, kind: "project" as const, label: p.title || "Project", tone: p.tone && p.tone !== "neutral" ? p.tone : ("info" as const) }));
-		return [...docs, ...specs.map((s) => ({ id: `spec:${s.id}`, kind: "spec" as const, label: this.library.titleOf(s as Block) || "Spec" })), ...projects];
+		return [...docs, ...specs.map((s) => ({ id: `spec:${s.id}`, kind: "spec" as const, label: this.canvas.titleOf(s as Block) || "Spec" })), ...projects];
 	}
 
 	/**
@@ -364,8 +412,12 @@ export class PrototypePageState {
 		const at = id.indexOf(":");
 		const kind = id.slice(0, at);
 		const target = id.slice(at + 1);
-		if (kind === "doc") void goto(this.library.host.href({ doc: target }));
-		else if (kind === "spec") this.library.openFile(target);
+		const library = this.library;
+		if (kind === "doc" && library) void goto(library.host.href({ doc: target }));
+		else if (kind === "spec") {
+			if (library) library.openFile(target);
+			else this.canvas.specs.open(target);
+		}
 		else if (kind === "project") void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/c/${target}`);
 	}
 
@@ -379,20 +431,40 @@ export class PrototypePageState {
 	async linkTo(project: { id: string; title: string }): Promise<void> {
 		const base = `/${this.session.orgSlug}/w/${this.session.workspace!.slug}`;
 		const items = new NavItemActions(this.session, base, (href) => goto(href));
-		await items.attach({ kind: "project", id: project.id, label: project.title }, { kind: "prototype", id: this.blockId, label: this.title || "Prototype", sheetId: this.library.host.homeId() });
+		await items.attach({ kind: "project", id: project.id, label: project.title }, { kind: "prototype", id: this.blockId, label: this.title || "Prototype", sheetId: this.#sheet.id });
 	}
 
 	/** The doc "Insert into a doc" places it in: the last open doc. */
 	get insertDoc(): { id: string; title: string } | null {
-		const doc = this.library.current ?? this.library.docs[0];
+		const library = this.library;
+		const doc = library ? (library.current ?? library.docs[0]) : undefined;
 		return doc ? { id: doc.id, title: doc.title || "Untitled" } : null;
 	}
 
 	insert(): void {
 		const doc = this.insertDoc;
 		if (!doc) return this.session.toast("This library has no doc to put it in yet.");
-		if (this.library.placedIn(this.blockId).some((d) => d.id === doc.id)) return this.session.toast(`It is in ${doc.title} already.`);
-		if (this.library.place([this.blockId], "end", doc.id)) this.session.toast(`Placed ${this.title} at the end of ${doc.title}.`);
+		const library = this.library;
+		if (!library) return;
+		if (library.placedIn(this.blockId).some((d) => d.id === doc.id)) return this.session.toast(`It is in ${doc.title} already.`);
+		if (library.place([this.blockId], "end", doc.id)) this.session.toast(`Placed ${this.title} at the end of ${doc.title}.`);
+	}
+
+	/** "Files": the folder of the round shown, in Files; null where Files cannot be opened. */
+	get onfiles(): (() => void) | null {
+		const block = this.block;
+		if (!block?.dir || block.round < 1 || !this.canvas.host.fileHref) return null;
+		return () => this.canvas.prototypes.openFolder(block, this.pictureRound);
+	}
+
+	/** A refine is being sent from the review's own button. */
+	get refining(): boolean {
+		return this.canvas.prototypes.busy.get(this.blockId) === "refine";
+	}
+
+	/** "Refine with N comments" in a review over a board or in a project: the next round from the open comments of the kept screens. */
+	refineNow(): void {
+		void this.refine("", []);
 	}
 
 	startWork(): void {
@@ -417,12 +489,12 @@ export class PrototypePageState {
 			this.session.toast("The first round is not in yet. Refine once its screens are here.");
 			return false;
 		}
-		const chats = this.parts.chats;
-		const ok = await this.canvas.prototypes.refineKept(block, { overall, attachments, run: { onchat: (chatId) => chats.show({ kind: "block", id: block.id, chatId }) } });
+		const chats = this.place.chats;
+		const ok = await this.canvas.prototypes.refineKept(block, { overall, attachments, run: chats ? { onchat: (chatId) => chats.show({ kind: "block", id: block.id, chatId }) } : undefined });
 		if (!ok) return false;
 		this.round = null;
 		this.closePopovers();
-		chats.show({ kind: "block", id: block.id, chatId: null });
+		chats?.show({ kind: "block", id: block.id, chatId: null });
 		return true;
 	}
 
@@ -434,79 +506,59 @@ export class PrototypePageState {
 		this.newPin = null;
 		this.replyTo = null;
 		this.draft = "";
-		this.attached = [];
+		this.#pinFiles.clear();
+		this.editing = null;
 	}
 
 	// ── Attachments of the comment being written ──────────────────────────
 
 	/** The paperclip's search: the docs of the library and the blocks of its document. */
 	get attachFind(): ComposerAttachFind {
-		const library = this.library;
-		const home = library.host.homeId();
+		return this.#find("pin");
+	}
+
+	/** The same search for the field under a screen shown large. */
+	get screenAttachFind(): ComposerAttachFind {
+		return this.#find("screen");
+	}
+
+	#find(to: AttachTarget): ComposerAttachFind {
+		const sheet = this.#sheet;
 		const found = attachables({ kind: "workspace", id: null }, {
-			docs: library.docs,
-			blocks: { entries: this.canvas.blocks.filter((b) => b.id !== this.blockId).map((block) => ({ block, title: library.titleOf(block) })), sheetId: home, sheetName: library.host.homeName() },
+			docs: this.library?.docs ?? [],
+			blocks: { entries: this.canvas.blocks.filter((b) => b.id !== this.blockId).map((block) => ({ block, title: this.canvas.titleOf(block) })), sheetId: sheet.id, sheetName: sheet.name },
 			canvases: [],
 			goals: [],
 			projects: [],
 		});
-		return { place: "In this workspace", items: found.items, onpick: (id) => this.attachRefs([found.refOf(id)].filter((ref): ref is WorkRef => !!ref)) };
+		return { place: "In this workspace", items: found.items, onpick: (id) => this.attachRefs([found.refOf(id)].filter((ref): ref is WorkRef => !!ref), to) };
 	}
 
-	#room(more: number): boolean {
-		if (this.attached.length + more <= MAX_COMMENT_ATTACHMENTS) return true;
-		this.session.toast(`A comment takes at most ${MAX_COMMENT_ATTACHMENTS} attachments.`);
-		return false;
-	}
-
-	#add(value: CommentAttachment, label: string): void {
-		const key = (a: CommentAttachment) => `${a.kind}:${a.kind === "file" ? a.path : a.id}`;
-		if (this.attached.some((item) => item.value && key(item.value) === key(value))) return;
-		if (!this.#room(1)) return;
-		this.attached = [...this.attached, { id: `att${++this.#attachSeq}`, label, icon: value.kind === "block" && value.blockType === "prototype" ? "monitor" : ATTACHMENT_ICON[value.kind], value }];
+	#files(to: AttachTarget): CommentAttachments {
+		return to === "screen" ? this.#screenFiles : this.#pinFiles;
 	}
 
 	/** Files picked, pasted or dropped: uploaded into the workspace's attachments, then saved with the comment. */
-	attachFiles(files: File[]): void {
-		const ws = this.session.workspace?.id;
-		if (!ws || !this.canComment || !this.#room(files.length)) return;
-		for (const file of files) {
-			const id = `att${++this.#attachSeq}`;
-			const name = (file.name || "file").slice(0, 200);
-			this.attached = [...this.attached, { id, label: name, icon: "paperclip", progress: 0 }];
-			const set = (patch: Partial<DraftAttachment>) => (this.attached = this.attached.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-			uploadFile(ws, file, { purpose: "attachments", onProgress: (progress) => set({ progress: Math.min(progress, 0.99) }) }).then(
-				(result) => set({ progress: undefined, value: { kind: "file", path: result.path, name } }),
-				(err) => set({ progress: undefined, error: `Upload stopped${(err as Error)?.message ? `: ${(err as Error).message}` : ""}` }),
-			);
-		}
+	attachFiles(files: File[], to: AttachTarget = "pin"): void {
+		if (this.canComment) this.#files(to).addFiles(files);
 	}
 
 	/** Rows dragged from the sidebar or Files, or picked in the paperclip's search: files, docs and blocks attach. */
-	attachRefs(refs: WorkRef[]): void {
-		if (!this.canComment) return;
-		let refused = 0;
-		for (const ref of refs) {
-			if (ref.kind === "doc") this.#add({ kind: "doc", id: ref.id, name: ref.label.slice(0, 200) }, ref.label || "Doc");
-			else if ((ref.kind === "block" || ref.kind === "prototype") && ref.id !== this.blockId) this.#add({ kind: "block", id: ref.id, sheetId: ref.sheetId ?? this.library.host.homeId(), blockType: ref.kind === "prototype" ? "prototype" : ref.blockType, name: ref.label.slice(0, 200) }, ref.label || "Block");
-			else if (ref.kind === "file" && ref.path && !ref.repoId) this.#add({ kind: "file", path: ref.path, name: ref.label.slice(0, 200) }, ref.label || ref.path);
-			else refused += 1;
-		}
-		if (refused) this.session.toast("Only files, docs and blocks can be attached to a comment.");
+	attachRefs(refs: WorkRef[], to: AttachTarget = "pin"): void {
+		if (this.canComment) this.#files(to).addRefs(refs);
 	}
 
-	attachDrop(data: DataTransfer): void {
-		this.attachRefs(refsOfDrop(data));
+	attachDrop(data: DataTransfer, to: AttachTarget = "pin"): void {
+		if (this.canComment) this.#files(to).drop(data);
 	}
 
-	unattach(id: string): void {
-		this.attached = this.attached.filter((item) => item.id !== id);
+	unattach(id: string, to: AttachTarget = "pin"): void {
+		this.#files(to).remove(id);
 	}
 
 	/** The attachments to save, once every upload is in; null while one is still on its way or failed. */
-	#ready(): CommentAttachment[] | null {
-		if (this.attached.some((item) => !item.value)) return null;
-		return this.attached.flatMap((item) => (item.value ? [item.value] : []));
+	#ready(to: AttachTarget = "pin"): CommentAttachment[] | null {
+		return this.#files(to).ready();
 	}
 
 	/** The comment count of a screen was pressed: its comments, or closed again. */
@@ -550,22 +602,49 @@ export class PrototypePageState {
 			this.pin = id;
 			this.replyTo = id;
 			this.draft = "";
-			this.attached = [];
+			this.#pinFiles.clear();
 			return;
 		}
 		const replyTo = this.replyTo ?? undefined;
 		if (prototypes.addComment(this.blockId, { screen: screenId, text, replyTo, attachments })) {
 			this.draft = "";
-			this.attached = [];
+			this.#pinFiles.clear();
 			if (!this.pin) this.replyTo = null;
 		}
+	}
+
+	/** "Edit" on one of the viewer's own comments or replies (null: stop editing). */
+	edit(commentId: string | null): void {
+		const comment = commentId ? this.block?.comments.find((c) => c.id === commentId) : undefined;
+		this.editing = comment && this.#mine(comment) ? { id: comment.id, text: comment.text } : null;
+	}
+
+	setEditing(text: string): void {
+		if (this.editing) this.editing = { ...this.editing, text };
+	}
+
+	saveEdit(): void {
+		const editing = this.editing;
+		if (editing && this.canvas.prototypes.editComment(this.blockId, editing.id, editing.text)) this.editing = null;
+	}
+
+	/** "Delete" on one of the viewer's own: it goes with its replies, and a pin it was closes. */
+	deleteComment(commentId: string): void {
+		if (!this.canvas.prototypes.removeComment(this.blockId, commentId)) return;
+		if (this.editing?.id === commentId) this.editing = null;
+		if (this.replyTo === commentId) this.replyTo = null;
+		if (this.pin === commentId) this.closePopovers();
 	}
 
 	/** Saves the field under the screen shown large: a comment on the whole screen, without a pin. */
 	commentOnScreen(screenId: string): void {
 		const text = this.screenDraft.trim();
-		if (!text || !this.canComment) return;
-		if (this.canvas.prototypes.addComment(this.blockId, { screen: screenId, text })) this.screenDraft = "";
+		const attachments = this.#ready("screen");
+		if (!attachments || (!text && !attachments.length) || !this.canComment) return;
+		if (this.canvas.prototypes.addComment(this.blockId, { screen: screenId, text, attachments })) {
+			this.screenDraft = "";
+			this.#screenFiles.clear();
+		}
 	}
 
 	/** Who the field answers, for "Reply to Henrik". */
@@ -595,6 +674,7 @@ export class PrototypePageState {
 		this.closePopovers();
 		// A comment written for one screen does not follow to the next.
 		this.screenDraft = "";
+		this.#screenFiles.clear();
 		this.nav.show(screenId);
 	}
 

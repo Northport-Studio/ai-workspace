@@ -77,7 +77,7 @@ One column, at most 1080px wide, 18px text, on the canvas's ground
   Enter or Space; arrow keys move; Escape closes and returns focus. One open
   at a time.
 - On a phone the menus fold into one "Menu" button; Search moves into it.
-  In a workspace "Menu" also lists Insights, Apps, Pinned, Files,
+  In a workspace "Menu" also lists Insights, Apps, Files,
   Repositories and Workspace settings.
 
 ## Organisation home (`/{org}`)
@@ -224,8 +224,8 @@ something, in two variants: `chat` and `work`. There are no page-specific
 copies. Both are always rich:
 
 - The text field (grows up to ten lines, then scrolls; paste and drop
-  attach), the context chips (`ComposerChips`: icon, title, a pin on pinned
-  ones, the remove button; an accent chip for the page itself, "This doc";
+  attach), the context chips (`ComposerChips`: icon, title, the remove
+  button; an accent chip for the page itself, "This doc";
   a trailing "+"), then attached files as chips with their upload
   percentage, a failed one in the danger colour with "Retry".
 - The toolbar: "Attach" with its menu (`ComposerAttachMenu`: This device, A
@@ -248,7 +248,8 @@ the Write spec dialog) adds:
 - When the chips are empty, "+" reads "Drag in docs, files, prototypes,
   projects, research". While a row, a block or a file is dragged over it,
   the box gets the accent border and a dashed "Drop to add as context" chip
-  ends the row. "and 2 pinned" after the chips.
+  ends the row. The person's sidebar pins are one chip, "N Pinned", that
+  lists them, each removable for this message.
 - A row under the text: the modes (`WorkModes`, a radio group: Ask, Work,
   Prototype, Investigate, and Refine only on an open prototype round, with
   the round as a chip over the text, "Round 24 · 6 comments"). Work starts
@@ -304,8 +305,8 @@ and `PickerChips` (the foot's chips).
   blocks they leave out are faded and Select all skips them. A list with
   nothing left says so, with "Clear the search".
 - Left (212px): "Docs": the workspace's docs ("Library") and any restricted
-  set of docs kept apart; "Canvases"; "Whole things": Pinned blocks,
-  Repositories, Monitors, Insights, each with its count. What is chosen in a
+  set of docs kept apart; "Canvases"; "Whole things": Repositories,
+  Monitors, Insights, each with its count. What is chosen in a
   place shows as a lichen pill ("2 selected", "Whole").
 - Rows (a library's items, a whole thing's blocks): a checkbox, the icon, the
   name in the body font, then its kind as a tag right after the name (and
@@ -431,8 +432,8 @@ which stays open beside it; on a narrow window and a phone a bottom sheet.
 - The work composer floats at the bottom centre (up to 760px wide, with the
   overlay shadow, one row of text) while blocks are selected, with the
   selection as chips. "R" opens it with nothing selected; Escape then puts it
-  away. Over it, at the right: "3 selected" and "More", a menu with Pin (or
-  Unpin), Frame, Show on sheet and Draft monitors. Under 900px it is a strip
+  away. Over it, at the right: "3 selected" and "More", a menu with Pin to
+  the sidebar (one block selected), Frame, Show on sheet and Draft monitors. Under 900px it is a strip
   across the bottom of the canvas, above the chat button. It is not shown to
   viewers, or while a spec or a prototype is opened.
 - Spec block: title, first paragraph, first picture, a count line, and a
@@ -475,15 +476,6 @@ investigation answers in a doc, "Investigate: …", listed under Docs.
   question. The agent adds to this tab." A reply ends with "Suggested next
   step" cards (`ChatActionCard`): a title, one sentence, and the same three
   buttons, the suggested one first and primary.
-
-## Pinned (`/pinned`)
-
-`BoardList` over the pins of the workspace's docs and every canvas: each
-row with where it is ("In the docs", "In the canvas Plans"), who edited and
-when, and Unpin; "Add a repository" and "New project" in the header. Empty:
-two sentences on what pinning does, and "Open a canvas". Reached from the
-command palette ("Go to Pinned"); the sidebar's Pinned list shows the same
-pins in place.
 
 ## Projects (`/projects`)
 
@@ -627,7 +619,7 @@ A project made with "Write a spec" opens here until work starts.
   written, what the agent is doing right now.
 - The chat column has two tabs, "Chat" and "Context 4". Context lists the
   linked blocks (`ProjectRow`: kind tag, title, where it is from, remove),
-  "From Pinned" with "Choose", attached files ("Attached by Alex, 1 hour
+  attached files ("Attached by Alex, 1 hour
   ago"), with "Add blocks" and "Attach" at its head and "The agent
   reads what you add at its next step." under it; then "Repositories" with
   "Add a repository". The chat's placeholder is "Say what to change in the
@@ -669,7 +661,7 @@ chat at the right. No canvas and no floating action bar.
     it has work under way. No phase is "the current one".
   - App (only with a started app): the address in mono, the state, an open
     link; "Open Apps" when there are several.
-  - Context: the linked blocks, "From Pinned", attached files and the
+  - Context: the linked blocks, attached files and the
     repositories ("main, as a worktree", "main, read-only"); "Add blocks"
     and "Attach" in the heading; "The agent reads what you add at
     its next step." Empty: "Nothing is linked."

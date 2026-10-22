@@ -1,16 +1,17 @@
 /*
  * What can be done to several selected rows of a sidebar section other than Work (that one is project-bulk): start
  * work with them, pin or unpin them, pause, resume, close or delete goals, archive, restore or delete docs, delete
- * prototypes and canvases. A goal row's ⋯ menu closes and deletes one goal through the same confirm. Each action takes
- * only the selected rows it applies to; closing and deleting ask first, the rest run at once, one row after the other.
- * Deleted docs and prototypes can be brought back from the toast's Undo.
+ * prototypes and canvases. A goal row's ⋯ menu, and the goal's own page, close and delete one goal through the same
+ * confirm. Each action takes only the selected rows it applies to; closing and deleting ask first, the rest run at once,
+ * one row after the other. Deleted docs and prototypes can be brought back from the toast's Undo.
  */
 import { archiveDoc, blocksScope, deleteBlocks, deleteDoc, docsScope } from "@yard/shared/canvas";
 import type { NavDoc, NavKindSection } from "@yard/shared/ui";
 import type { GoalDto } from "#lib/state/goals.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { NavItemActions } from "./nav-items.svelte.ts";
-import type { SelectionAction } from "./RowSelectionBar.svelte";
+import type { SelectionAction } from "@yard/shared/ui";
+import { bulkRun, bulkToast, countedLabel, type BulkFailure } from "./bulk-run.ts";
 
 /** A section whose rows are selected several at once here: every one but Work. */
 export type BulkSection = Exclude<NavKindSection["id"], "projects">;
@@ -55,7 +56,7 @@ export function navBulkTargets(section: BulkSection, rows: NavDoc[], id: NavBulk
 /** The bar's buttons for this selection: every action that applies to at least one selected row. */
 export function navBulkActions(section: BulkSection, rows: NavDoc[], facts: BulkFacts): SelectionAction[] {
 	const n = (id: NavBulkActionId) => navBulkTargets(section, rows, id, facts).length;
-	const counted = (id: NavBulkActionId, text: string) => (n(id) === rows.length ? text : `${text} (${n(id)})`);
+	const counted = (id: NavBulkActionId, text: string) => countedLabel(text, n(id), rows.length);
 	const actions: SelectionAction[] = [
 		{ id: "work", label: "Start work with them", count: n("work"), wide: true },
 		{ id: "pause", label: counted("pause", "Pause"), count: n("pause") },
@@ -67,7 +68,7 @@ export function navBulkActions(section: BulkSection, rows: NavDoc[], facts: Bulk
 		{ id: "close", label: counted("close", "Close"), count: n("close"), danger: true },
 		{ id: "delete", label: counted("delete", "Delete"), count: n("delete"), danger: true },
 	];
-	return actions.filter((action) => action.count > 0);
+	return actions.filter((action) => (action.count ?? 0) > 0);
 }
 
 const NOUN: Record<BulkSection, [string, string]> = {
@@ -85,6 +86,21 @@ const counting = (section: BulkSection, count: number) => `${count} ${NOUN[secti
 interface Undo {
 	run: () => boolean;
 	count: number;
+}
+
+/** What the confirm of a close or a delete says. The goal's page asks with it too. */
+export function navBulkConfirm(id: "close" | "delete", section: BulkSection, rows: Pick<NavDoc, "title">[]): Pick<BulkConfirm, "title" | "body" | "confirmLabel"> {
+	const one = rows.length === 1;
+	const what = one ? `“${rows[0]!.title}”` : counting(section, rows.length);
+	const body =
+		id === "close"
+			? `${one ? "It is" : "They are"} paused and leave${one ? "s" : ""} the sidebar. ${one ? "Its" : "Their"} projects and goal.md stay.`
+			: section === "goals"
+				? `${one ? "It is" : "They are"} deleted for everyone, with ${one ? "its" : "their"} goal.md, block on the Main canvas and chat. ${one ? "Its" : "Their"} projects stay.`
+				: section === "canvases"
+					? `${one ? "It is" : "They are"} deleted for everyone, with every block on ${one ? "it" : "them"}.`
+					: `${one ? "It is" : "They are"} deleted for everyone.`;
+	return { title: `${id === "close" ? "Close" : "Delete"} ${what}?`, body, confirmLabel: `${id === "close" ? "Close" : "Delete"} ${one ? NOUN[section][0] : counting(section, rows.length)}` };
 }
 
 /** The confirm a close or a delete waits on. */
@@ -134,17 +150,7 @@ export class NavBulk {
 		const targets = navBulkTargets(section, rows, id, this.facts());
 		if (!targets.length) return;
 		if (id === "close" || id === "delete") {
-			const one = targets.length === 1;
-			const what = one ? `“${targets[0]!.title}”` : counting(section, targets.length);
-			const body =
-				id === "close"
-					? `${one ? "It is" : "They are"} paused and leave${one ? "s" : ""} the sidebar. ${one ? "Its" : "Their"} projects and goal.md stay.`
-					: section === "goals"
-						? `${one ? "It is" : "They are"} deleted for everyone, with ${one ? "its" : "their"} goal.md, block on the Main canvas and chat. ${one ? "Its" : "Their"} projects stay.`
-						: section === "canvases"
-						? `${one ? "It is" : "They are"} deleted for everyone, with every block on ${one ? "it" : "them"}.`
-						: `${one ? "It is" : "They are"} deleted for everyone.`;
-			this.confirming = { id, section, rows: targets, title: `${id === "close" ? "Close" : "Delete"} ${what}?`, body, confirmLabel: `${id === "close" ? "Close" : "Delete"} ${one ? NOUN[section][0] : counting(section, targets.length)}` };
+			this.confirming = { id, section, rows: targets, ...navBulkConfirm(id, section, targets) };
 			return;
 		}
 		void this.#run(id, section, targets);
@@ -162,17 +168,12 @@ export class NavBulk {
 		const session = this.#session;
 		this.running = id;
 		let done = 0;
-		const failed: string[] = [];
+		const failed: BulkFailure[] = [];
 		const undos: Undo[] = [];
 		const each = async (act: (row: NavDoc) => Promise<unknown> | unknown) => {
-			for (const row of targets) {
-				try {
-					await act(row);
-					done++;
-				} catch (error) {
-					failed.push(`"${row.title}": ${error instanceof Error ? error.message : "it did not go through"}`);
-				}
-			}
+			const result = await bulkRun(targets, async (row) => (await act(row), true), (row) => row.title);
+			done += result.done.length;
+			failed.push(...result.failed);
 		};
 		try {
 			if (id === "work") {
@@ -198,10 +199,7 @@ export class NavBulk {
 		// The composer opening is answer enough.
 		if (id === "work") return;
 		if (!done && !failed.length) return session.toast(`The ${NOUN[section][1]} could not be changed`, "error");
-		const text = done ? `${verb} ${counting(section, done)}` : "";
-		const undo = undos.length ? { label: "Undo", run: () => this.#undo(section, undos) } : undefined;
-		if (!failed.length) return session.toast(text, "default", undo);
-		session.toast(`${text ? `${text}. ` : ""}${failed.length} failed, ${failed[0]}`, "error", undo);
+		bulkToast((text, tone, action) => session.toast(text, tone, action), { done, failed }, verb, (n) => counting(section, n), undos.length ? () => this.#undo(section, undos) : undefined);
 	}
 
 	/** The toast's Undo after a delete: each document that kept them takes its one change back. */

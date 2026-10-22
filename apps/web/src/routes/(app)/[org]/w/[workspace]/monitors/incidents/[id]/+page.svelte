@@ -8,6 +8,7 @@
 	import { Banner, Button, Checkbox, ConfirmDialog, DraftReview, EmptyState, Icon, IconButton, IncidentTimeline, Menu, MenuDivider, MenuItem, PostmortemEditor, Select, Spinner, Status, TextArea, TextField, Toggle } from "@yard/shared/ui";
 	import { shortDateTime } from "#lib/monitors/format.ts";
 	import { IncidentState } from "#lib/monitors/incident.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import MonitorsRow from "#lib/monitors/MonitorsRow.svelte";
 	import { useShell } from "#lib/workspace/shell.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -61,7 +62,7 @@
 <svelte:head><title>{incident?.title ?? "Incident"} · Monitors · Yard</title></svelte:head>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="incident">
-	<MonitorsRow {base} section="incidents" back>
+	<MonitorsRow {base} phone={viewport.phone} section="incidents" back>
 		{#if incident && word}
 			<h1 class="m-0 min-w-0 truncate text-body font-semibold">{incident.title}</h1>
 			<span class="flex-none max-sm:hidden" data-incident-status={incident.status}><Status label={word.label} tone={word.tone} /></span>

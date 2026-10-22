@@ -49,8 +49,11 @@ export const TestRun = z
 		repo: z.string().max(100).nullable(),
 		/** Where in the repository it ran (`yard run` in `apps/runner`), relative to its root; absent at the root. */
 		dir: TestRunDir.optional(),
-		/** Who started it: the agent (`yard run`), or Yard for a comparison or a baseline. */
-		origin: z.enum(["agent", "compare", "baseline"]),
+		/**
+		 * Who started it: the agent (`yard run`), or Yard for a comparison, a baseline, or `base`: an agent's own
+		 * command run again on the base branch (`yard tests base`).
+		 */
+		origin: z.enum(["agent", "compare", "baseline", "base"]),
 		/** The background process it is (`BackgroundProcess.id`), when it runs past its turn. */
 		processId: z.string().max(200).nullable(),
 		/** The agent turn that started it (`yard run` in a turn), and the chat that turn is in: a chat lists only its own runs. */

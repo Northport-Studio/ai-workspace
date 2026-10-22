@@ -17,12 +17,14 @@
 		back?: boolean;
 		/** The page's own tools. */
 		children?: Snippet;
+		/** A phone's frame, as `ViewRow` takes it. */
+		phone?: boolean;
 	}
 
-	let { base, section = "flows", back = false, children }: Props = $props();
+	let { base, section = "flows", back = false, children, phone = false }: Props = $props();
 </script>
 
-<ViewRow>
+<ViewRow {phone}>
 	<div class="flex min-w-0 flex-1 items-center gap-2" data-monitors-row>
 		{#if back}
 			<a href={sectionHref(base, section)} class="flex h-9 flex-none items-center gap-1.5 rounded-control px-2 text-small text-fg-muted no-underline hover:bg-surface-hover hover:text-fg" data-monitors-back>

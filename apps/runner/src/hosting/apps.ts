@@ -33,6 +33,7 @@ import { type Docker, type DockerStream, ensureNetwork, envArgs, imageExists, in
 import type { AppLogs } from "./logs.ts";
 import { extractTar, fetchSource, missingPaths, readTar, requiredPaths } from "./preflight.ts";
 import { appRoutes, type HostingProxy } from "./proxy.ts";
+import { PUBLISHED_PREFIX } from "./published.ts";
 
 /** Serves a static app's files. */
 export const STATIC_IMAGE = "busybox:1.36";
@@ -593,6 +594,8 @@ export class Apps {
 	async reconcile(): Promise<void> {
 		if (!this.o.proxy) return;
 		for (const fileId of this.o.proxy.published()) {
+			// A published port's route goes to the runner itself, not to an app container.
+			if (fileId.startsWith(PUBLISHED_PREFIX)) continue;
 			const info = await inspectContainer(this.o.docker, `yard-app-${fileId}`);
 			if (!info?.running) this.o.proxy.unpublish(fileId);
 		}
@@ -621,6 +624,7 @@ export class Apps {
 		const have = new Set(known);
 		const wanted = new Set<string>();
 		for (const fileId of proxy.published()) {
+			if (fileId.startsWith(PUBLISHED_PREFIX)) continue;
 			const info = await inspectContainer(this.o.docker, `yard-app-${fileId}`);
 			if (!info?.running) continue;
 			for (const network of Object.keys(info.ips)) if (network.startsWith("yard-net-")) wanted.add(network);

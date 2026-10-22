@@ -14,6 +14,7 @@ import { GoalDriver } from "./driver.ts";
 import { autopilotApps } from "./goal-apps.ts";
 import { Stages } from "./stages.ts";
 import { countDecisions, goalFingerprint, type GoalSnapshot, goalPage, MAX_STALLS, goalSlug, goalTitle, type NextStep, nextStep, normalizePlan, planDiff, removeSection } from "./model.ts";
+import { placeFieldsOf } from "../chat/entities/of-body.ts";
 
 export type GoalRow = typeof goal.$inferSelect;
 type StageRow = typeof goalStage.$inferSelect;
@@ -416,7 +417,9 @@ export class Goals {
 	 * without its first iteration (the driver opens one). Once the first message is sent the agent works on the goal, so
 	 * it is kept: a failed send marks it `error`, and a failed read-back answers what can still be read (`readBack`).
 	 */
-	async create(ws: WorkspaceRow, runnerId: string, creator: UserRef, body: z.infer<typeof CreateGoalBody>): Promise<Goal> {
+	async create(ws: WorkspaceRow, runnerId: string, creator: UserRef, given: z.infer<typeof CreateGoalBody>): Promise<Goal> {
+		// Blocks, docs and canvases given as things are sent with the goal's first message as it reads them.
+		const body = placeFieldsOf(given, { own: false });
 		const { db, rooms, agents } = this.deps;
 		// Told now, rather than as a failed first turn of a goal that already exists.
 		await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
@@ -473,10 +476,11 @@ export class Goals {
 			await this.chats.send(chatRow!, creator, {
 				text: statement,
 				contextBlocks: body.blocks ?? [],
-				excludedPins: body.excludedPins ?? [],
 				attachments: body.attachments ?? [],
 				...(body.contextDocs?.length ? { contextDocs: body.contextDocs } : {}),
 				...(body.contextCanvases?.length ? { contextCanvases: body.contextCanvases } : {}),
+				...(body.context?.length ? { context: body.context } : {}),
+				...(body.contextPaths?.length ? { contextPaths: body.contextPaths } : {}),
 				provider: body.provider,
 				model: body.model,
 				effort: body.effort,
@@ -550,8 +554,8 @@ export class Goals {
 	}
 
 	/**
-	 * Deletes a goal: it is paused, its turn stopped, and its block on the Main canvas, goal.md, its chat and its row go.
-	 * The projects of its stages stay, as ordinary projects; its files under `goals/<slug>/` stay in the workspace home.
+	 * Deletes a goal: it is paused, its turn stopped, and its block on the Main canvas, goal.md, its files under
+	 * `goals/<slug>/` in the workspace home, its chat and its row go. The projects of its stages stay, as ordinary projects.
 	 */
 	async delete(row: GoalRow, actor: UserRef): Promise<void> {
 		const { db, rooms } = this.deps;
@@ -566,6 +570,10 @@ export class Goals {
 			if (blocks.length) deleteBlocks(ydoc, blocks, "api");
 			if (row.docId && getDoc(ydoc, row.docId)) deleteDoc(ydoc, row.docId, "api");
 		});
+		// Its folder is the agent's own (plan, design); a failed removal leaves files behind, not a half-deleted goal.
+		await this.deps.links
+			.call(runnerId, "fs.remove", { root: { workspaceId: row.workspaceId, scope: "workspace" }, path: `goals/${row.slug}` })
+			.catch((err) => console.error(JSON.stringify({ tag: "goal_files_remove_failed", goalId: row.id, error: String(err) })));
 		// The pause's wait on a running stage ends by itself once the row is gone.
 		await db.update(container).set({ goalId: null, goalStageId: null }).where(eq(container.goalId, row.id));
 		await db.delete(chat).where(and(eq(chat.workspaceId, row.workspaceId), eq(chat.blockId, row.id)));

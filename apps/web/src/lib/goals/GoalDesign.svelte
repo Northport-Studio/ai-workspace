@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* The Design tab of a goal: research, rules, the design system and the preview screens. */
-	import { Button, Icon, Segmented, Spinner, TextArea } from "@yard/shared/ui";
+	import { Button, CommentComposer, Icon, Modal, PrototypeScreenCard, Segmented, Spinner, ZoomImage } from "@yard/shared/ui";
 	import type { GoalDto } from "#lib/state/goals.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { GoalDesignState, safeColor, type DesignTab } from "./goal-design.svelte.ts";
@@ -83,21 +83,19 @@
 		{:else if view.screens.state === "error"}
 			{@render failed(view.screens.error)}
 		{:else}
-			<div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4 p-4">
+			<div class="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4 p-4">
 				{#each screens as screen (screen.id)}
 					{@const list = view.comments[screen.id] ?? []}
-					<div class="flex min-w-0 flex-col gap-1" data-goal-design-screen={screen.id}>
-						<a href={screen.page ? session.fileUrl(screen.page) : view.src(screen.image)} target="_blank" rel="noopener noreferrer" class="block overflow-hidden rounded-control border border-line bg-bg-subtle">
-							<img src={view.src(screen.image)} alt={screen.name} loading="lazy" class="block aspect-[16/10] w-full object-cover object-top" />
-						</a>
-						<span class="text-small font-semibold text-fg">{screen.name}</span>
-						{#if canEdit && !isKept}
-							<button type="button" class="inline-flex items-center gap-1 self-start border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg" onclick={() => (view.commenting = view.commenting === screen.id ? null : screen.id)} data-goal-design-comment={screen.id}>
-								{#if list.length}<Icon name="comment" size={14} />{list.length}{:else}Comment{/if}
-							</button>
-						{:else}
-							<span class="text-small text-fg-muted">{list.length ? plural(list.length, "comment") : "No comments"}</span>
-						{/if}
+					<div class="min-w-0" data-goal-design-screen={screen.id}>
+						<PrototypeScreenCard
+							card={{ id: screen.id, name: screen.name, src: view.src(screen.image), comments: list.length, kept: true }}
+							canEdit={canEdit && !isKept}
+							keepable={false}
+							commentsOpen={view.commenting === screen.id}
+							onopen={() => (view.zoomed = screen.id)}
+							oncomments={() => (view.commenting = view.commenting === screen.id ? null : screen.id)}
+							onkept={() => {}}
+						/>
 					</div>
 				{/each}
 			</div>
@@ -112,7 +110,7 @@
 								<button type="button" class="flex-none border-none bg-transparent p-0 text-fg-muted hover:text-fg" aria-label="Remove comment" onclick={() => view.removeComment(screen.id, i)}><Icon name="close" size={14} /></button>
 							</div>
 						{/each}
-						<TextArea label="Comment" placeholder="What should change on this screen?" rows={2} value={view.drafts[screen.id] ?? ""} oninput={(v) => (view.drafts[screen.id] = v)} />
+						<CommentComposer label="Comment" placeholder="What should change on this screen?" rows={2} value={view.drafts[screen.id] ?? ""} oninput={(v) => (view.drafts[screen.id] = v)} onsend={() => view.comment(screen.id)} oncancel={() => (view.commenting = null)} />
 						<div class="flex justify-end gap-1.5">
 							<Button variant="secondary" size="sm" onclick={() => (view.commenting = null)}>Done</Button>
 							<Button variant="primary" size="sm" disabled={!view.drafts[screen.id]?.trim()} onclick={() => view.comment(screen.id)}>Add comment</Button>
@@ -125,6 +123,22 @@
 			</p>
 		{/if}
 	</section>
+{/snippet}
+
+{#snippet zoom()}
+	{@const screen = screens.find((s) => s.id === view.zoomed)}
+	{#if screen}
+		<Modal width={1120} label={screen.name} sheet onclose={() => (view.zoomed = null)} data-goal-design-zoom={screen.id}>
+			<div class="flex min-h-0 flex-1 flex-col">
+				<div class="flex flex-none items-center gap-2 border-b border-line py-2 pl-4 pr-2">
+					<span class="min-w-0 flex-1 truncate text-body font-semibold text-fg">{screen.name}</span>
+					{#if screen.page}<Button size="sm" variant="ghost" href={session.fileUrl(screen.page)} external><Icon name="external" size={16} />Open page</Button>{/if}
+					<Button size="sm" variant="ghost" onclick={() => (view.zoomed = null)}>Close</Button>
+				</div>
+				<div class="min-h-0 flex-1 overflow-y-auto p-4"><ZoomImage src={view.src(screen.image)} alt={screen.name} canvas frame="w-full" controls="start" /></div>
+			</div>
+		</Modal>
+	{/if}
 {/snippet}
 
 {#snippet systemCard()}
@@ -261,3 +275,5 @@
 		{@render systemCard()}
 	{/if}
 </div>
+
+{@render zoom()}

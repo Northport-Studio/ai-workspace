@@ -14,7 +14,7 @@
 	import { untrack } from "svelte";
 	import { afterNavigate } from "$app/navigation";
 	import { formatKeys, hotkeys } from "#lib/hotkeys.svelte.ts";
-	import { Icon, IconButton, Sheet } from "@yard/shared/ui";
+	import { Icon, IconButton, ResizeHandle, Sheet } from "@yard/shared/ui";
 	import { CHAT_DOCK, CHAT_PANEL, chatDockWidth, chatWidth, type WorkspaceLayout } from "#lib/state/layout.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -96,15 +96,14 @@
 
 	// ── Resizing: the panel stays anchored bottom-right, so dragging left or up makes it larger ──
 	type Handle = "left" | "top" | "corner";
-	const NUDGE = 16;
 	const maxWidth = $derived(docked ? chatDockWidth(bounds.width, { dockWidth: CHAT_DOCK.max }) : Math.max(0, bounds.width - 2 * margin));
 	/** An expanded panel is never narrower than the open one. */
 	const minWidth = $derived(docked ? CHAT_DOCK.min : Math.min(maxWidth, expanded ? chatWidth("open", bounds.width, layout.chatSize) : CHAT_PANEL.min.width));
 	const minHeight = $derived(Math.min(CHAT_PANEL.min.height, maxHeight));
 	const handles = $derived<Handle[]>(expanded ? ["left"] : ["left", "top", "corner"]);
 	let dragging = $state<Handle | null>(null);
-	/** Where the pointer went down, and the size drawn then. */
-	let origin = { x: 0, y: 0, width: 0, height: 0 };
+	/** The size drawn when a drag started. */
+	let origin = { width: 0, height: 0 };
 
 	/** Asks for a size, no larger than the frame allows now; the layout keeps it above the minimum. */
 	function ask(handle: Handle, wantedWidth: number, wantedHeight: number) {
@@ -112,35 +111,19 @@
 		if (handle !== "left" && !expanded && !docked) layout.resizeChat("height", Math.min(wantedHeight, maxHeight));
 	}
 
-	function down(event: PointerEvent, handle: Handle) {
-		if (event.button !== 0) return;
-		event.preventDefault();
-		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-		origin = { x: event.clientX, y: event.clientY, width, height };
+	function start(handle: Handle) {
+		origin = { width, height };
 		dragging = handle;
 	}
 
-	function move(event: PointerEvent) {
-		if (dragging) ask(dragging, origin.width - (event.clientX - origin.x), origin.height - (event.clientY - origin.y));
+	/** The panel is anchored bottom-right: moving an edge left or up makes it larger. */
+	function drag(handle: Handle, dx: number, dy: number) {
+		ask(handle, origin.width - (handle === "top" ? 0 : dx), origin.height - (handle === "left" ? 0 : dy));
 	}
 
-	function up() {
+	function end() {
 		if (!dragging) return;
 		dragging = null;
-		layout.endChatResize();
-	}
-
-	/** Arrows move the edge the way they point: left and up make the panel larger. Home gives the default size back. */
-	function keydown(event: KeyboardEvent, handle: Handle) {
-		if (event.key === "Home") {
-			event.preventDefault();
-			return layout.resetChatSize();
-		}
-		const wider = handle === "top" ? 0 : event.key === "ArrowLeft" ? NUDGE : event.key === "ArrowRight" ? -NUDGE : 0;
-		const taller = handle === "left" ? 0 : event.key === "ArrowUp" ? NUDGE : event.key === "ArrowDown" ? -NUDGE : 0;
-		if (!wider && !taller) return;
-		event.preventDefault();
-		ask(wider && taller ? "corner" : wider ? "left" : "top", width + wider, height + taller);
 		layout.endChatResize();
 	}
 
@@ -165,26 +148,21 @@
 </script>
 
 {#snippet edge()}
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-		<div
-			role="separator"
-			aria-orientation="vertical"
-			aria-label="Resize chat width"
-			aria-valuenow={Math.round(width)}
-			aria-valuemin={Math.round(minWidth)}
-			aria-valuemax={Math.round(maxWidth)}
-			tabindex="0"
-			title="Drag to resize, double-click to reset"
-			class={["absolute inset-y-0 left-0 z-10 w-[5px] cursor-ew-resize touch-none select-none transition-colors duration-150 hover:bg-accent-subtle focus-visible:bg-accent-subtle focus-visible:-outline-offset-2", dragging === "left" && "bg-accent-subtle"]}
-			data-chat-resize="left"
-			onpointerdown={(event) => down(event, "left")}
-			onpointermove={move}
-			onpointerup={up}
-			onpointercancel={up}
-			onlostpointercapture={up}
-			ondblclick={() => layout.resetChatSize()}
-			onkeydown={(event) => keydown(event, "left")}
-		></div>
+	<ResizeHandle
+		direction="horizontal"
+		overlay
+		class="absolute inset-y-0 left-0 w-[5px]"
+		label="Resize chat width"
+		value={width}
+		min={minWidth}
+		max={maxWidth}
+		title="Drag to resize, double-click to reset"
+		data={{ "data-chat-resize": "left" }}
+		ondragstart={() => start("left")}
+		ondrag={(dx) => drag("left", dx, 0)}
+		ondragend={end}
+		onreset={() => layout.resetChatSize()}
+	/>
 {/snippet}
 
 {#snippet pinTabs(closable = false)}
@@ -245,34 +223,29 @@
 		<ChatSidebar {session} {shortcut} {place} {expanded} onminimise={() => layout.setChat("minimised")} ontogglefull={() => layout.toggleChatExpanded()} />
 		<!-- The resize handles lie on the panel's border, a few pixels thick, clear of the head's buttons; last in the tab order. -->
 		{#each handles as handle (handle)}
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-			<div
-				role="separator"
-				aria-orientation={handle === "left" ? "vertical" : handle === "top" ? "horizontal" : undefined}
-				aria-label={handle === "left" ? "Resize chat width" : handle === "top" ? "Resize chat height" : "Resize chat"}
-				aria-valuenow={Math.round(handle === "top" ? height : width)}
-				aria-valuemin={Math.round(handle === "top" ? minHeight : minWidth)}
-				aria-valuemax={Math.round(handle === "top" ? maxHeight : maxWidth)}
-				aria-valuetext={handle === "corner" ? `${Math.round(width)} by ${Math.round(height)} pixels` : undefined}
-				tabindex="0"
-				title="Drag to resize, double-click to reset"
+			<ResizeHandle
+				direction={handle === "left" ? "horizontal" : handle === "top" ? "vertical" : "both"}
+				overlay
 				class={[
-					"absolute z-10 touch-none select-none transition-colors duration-150 hover:bg-accent-subtle focus-visible:bg-accent-subtle focus-visible:-outline-offset-2",
-					handle === "left" && "bottom-0 left-0 top-3 w-[5px] cursor-ew-resize",
-					handle === "top" && "left-3 right-0 top-0 h-[5px] cursor-ns-resize",
-					handle === "corner" && "left-0 top-0 size-4 cursor-nwse-resize",
-					handle === "left" && expanded && "!top-0",
-					dragging === handle && "bg-accent-subtle",
-				]}
-				data-chat-resize={handle}
-				onpointerdown={(event) => down(event, handle)}
-				onpointermove={move}
-				onpointerup={up}
-				onpointercancel={up}
-				onlostpointercapture={up}
-				ondblclick={() => layout.resetChatSize()}
-				onkeydown={(event) => keydown(event, handle)}
-			></div>
+					"absolute",
+					handle === "left" && (expanded ? "bottom-0 left-0 top-0 w-[5px]" : "bottom-0 left-0 top-3 w-[5px]"),
+					handle === "top" && "left-3 right-0 top-0 h-[5px]",
+					handle === "corner" && "left-0 top-0 size-4",
+				]
+					.filter(Boolean)
+					.join(" ")}
+				label={handle === "left" ? "Resize chat width" : handle === "top" ? "Resize chat height" : "Resize chat"}
+				value={handle === "top" ? height : width}
+				min={handle === "top" ? minHeight : minWidth}
+				max={handle === "top" ? maxHeight : maxWidth}
+				valuetext={handle === "corner" ? `${Math.round(width)} by ${Math.round(height)} pixels` : undefined}
+				title="Drag to resize, double-click to reset"
+				data={{ "data-chat-resize": handle }}
+				ondragstart={() => start(handle)}
+				ondrag={(dx, dy) => drag(handle, dx, dy)}
+				ondragend={end}
+				onreset={() => layout.resetChatSize()}
+			/>
 		{/each}
 	</section>
 {/if}

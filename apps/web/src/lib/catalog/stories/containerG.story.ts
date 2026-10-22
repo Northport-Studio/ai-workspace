@@ -4,6 +4,8 @@ import ContainerGGit from "./ContainerGGit.svelte";
 import ContainerGForm from "./ContainerGForm.svelte";
 import ContainerGConflict from "./ContainerGConflict.svelte";
 import ContainerGBoard from "./ContainerGBoard.svelte";
+import ProjectDialogsStory from "./ProjectDialogsStory.svelte";
+import AppCardStory from "./AppCardStory.svelte";
 import { DONE_KINDS } from "./ContainerGData.ts";
 
 const container = "container";
@@ -200,11 +202,11 @@ export default [
 		component: "ProjectRow",
 		title: "ProjectRow",
 		section: container,
-		note: "one row of a section of a project's page: a worktree with its branch, changes and pull request; a read-only one with Make writable; a linked block; From Pinned, unfolded",
+		note: "one row of a section of a project's page: a worktree with its branch, changes and pull request; a read-only one with Make writable; a linked block; a linked group, unfolded",
 		render: ContainerGSpec,
-		argTypes: { row: { control: "select", options: ["worktree", "readonly", "note", "code", "pinned"] } },
+		argTypes: { row: { control: "select", options: ["worktree", "readonly", "note", "code", "group"] } },
 		args: { kind: "ProjectRow", row: "worktree" },
-		presets: presetsOf("row", ["worktree", "readonly", "note", "code", "pinned"]),
+		presets: presetsOf("row", ["worktree", "readonly", "note", "code", "group"]),
 	}),
 	defineStory({
 		component: "ProjectSections",
@@ -670,5 +672,49 @@ export default [
 		argTypes: { panel: { control: "select", options: ["default", "empty", "loading", "error", "project"] }, picking: { control: "boolean", label: "Picking a block" } },
 		args: { kind: "SpecPanel", panel: "default", picking: false },
 		presets: { "With links": {}, "No links": { panel: "empty" }, Picking: { picking: true }, Loading: { panel: "loading" }, "Cannot be read": { panel: "error" }, "Project's spec": { panel: "project" } },
+	}),
+	defineStory({
+		component: "QueueMergeDialog",
+		title: "QueueMergeDialog",
+		section: container,
+		note: "Merge PRs on selected projects: the queue in merge order, the merge method, close once merged, and whether it waits for CI (with the way to the setting); projects that are not done are left out",
+		render: ProjectDialogsStory,
+		argTypes: {
+			open: { control: "action", target: "open", label: "Open" },
+			count: { control: "range", min: 1, max: 5, step: 1, label: "Projects" },
+			skipped: { control: "range", min: 0, max: 3, step: 1, label: "Left out" },
+			waitForChecks: { control: "boolean", label: "Wait for CI" },
+			busy: { control: "boolean" },
+		},
+		args: { kind: "QueueMergeDialog", open: false, count: 3, skipped: 0, waitForChecks: true, busy: false },
+		presets: { Several: {}, One: { count: 1 }, "Some left out": { skipped: 2 }, "No CI wait": { waitForChecks: false } },
+	}),
+	defineStory({
+		component: "CloseProjectsDialog",
+		title: "CloseProjectsDialog",
+		section: container,
+		note: "Close on selected projects: what closing does, and the projects it closes; one whose work is not on GitHub stays open",
+		render: ProjectDialogsStory,
+		argTypes: {
+			open: { control: "action", target: "open", label: "Open" },
+			count: { control: "range", min: 1, max: 5, step: 1, label: "Projects" },
+			busy: { control: "boolean" },
+		},
+		args: { kind: "CloseProjectsDialog", open: false, count: 3, busy: false },
+		presets: { Several: {}, One: { count: 1 }, Busy: { busy: true } },
+	}),
+	defineStory({
+		component: "AppCard",
+		title: "AppCard",
+		section: container,
+		note: "the App card of a project's page: its started apps with their address and state, a team app opened through Yard; one app puts its state in the heading, several link to the Apps view",
+		render: AppCardStory,
+		surface: "paper",
+		argTypes: {
+			apps: { control: "select", options: ["one", "several"], label: "Apps" },
+			appState: { control: "select", options: ["running", "building", "sleeping", "stopped", "error", "none"], label: "State (one app)" },
+		},
+		args: { apps: "one", appState: "running" },
+		presets: { Running: {}, Building: { appState: "building" }, Failed: { appState: "error" }, Several: { apps: "several" } },
 	}),
 ];

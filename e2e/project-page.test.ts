@@ -408,11 +408,10 @@ describe("the project page", () => {
 		"the chat's Attach › Blocks picks with a click and from a whole thing, says how many are picked where, Cancel changes nothing, and Add N blocks links them all",
 		journey("project-chat-picker", () => [alex], async () => {
 			const { brief } = e2e.seeded.blocks!;
-			// Four notes in the workspace's own library: two research notes and two support threads, the threads pinned.
+			// Four notes in the workspace's own library: two research notes and two support threads.
 			const main = await openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId: `ws:${ws()}` });
 			const research = [main.add({ type: "note", x: 80, y: 2400, title: "" }, "# Interview notes\n\nPeople want bulk actions.\n"), main.add({ type: "note", x: 480, y: 2400, title: "" }, "# Competitors\n\nTwo of three have it.\n")];
 			const support = [main.add({ type: "note", x: 2400, y: 80, title: "" }, "# Thread 4502\n\nRead-only folders.\n"), main.add({ type: "note", x: 2400, y: 480, title: "" }, "# Thread 4610\n\nShared folders.\n")];
-			for (const id of support) main.update(id, { pinned: true });
 			// Written to the runner before the socket goes.
 			await new Promise((r) => setTimeout(r, 1500));
 			main.close();
@@ -448,14 +447,9 @@ describe("the project page", () => {
 			// The library says how many of its blocks are picked.
 			expect((await picker.locator("[data-picker-home='workspace'] [data-picker-home-count]").innerText()).trim()).toBe("2 selected");
 
-			// A whole thing: the pinned blocks, as rows with a checkbox each.
-			await picker.locator("[data-picker-whole='pinned']").click();
-			const pinned = picker.locator("[data-picker-whole-list='pinned']");
-			await pinned.locator(`[data-pick-row='${support[1]}']`).waitFor(T);
-			await pinned.locator(`[data-pick-row='${support[0]}']`).getByRole("checkbox").click();
+			await block(support[0]!).click();
 			await until("the thread is picked", chosen, (n) => n === 3);
-			expect(await pinned.locator(`[data-pick-row='${support[0]}']`).getAttribute("data-picked")).not.toBeNull();
-			// The repositories: the one the project works in is in already, and cannot be picked again.
+			// A whole thing, the repositories: the one the project works in is in already, and cannot be picked again.
 			await picker.locator("[data-picker-whole='repositories']").click();
 			await picker.locator("[data-picker-whole-list='repositories'] [data-linked]").first().waitFor(T);
 			expect(await picker.locator("[data-picker-whole-list='repositories'] [data-pick-row]").count()).toBe(0);

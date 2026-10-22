@@ -6,7 +6,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AppRow, Banner, Button, Checkbox, ConfirmDialog, DomainOptionRow, EmptyState, EnvEditor, Icon, IconButton, LogView, Menu, MenuItem, Modal, Select, Spinner } from "@yard/shared/ui";
+	import { AppRow, Banner, Button, Checkbox, ConfirmDialog, DomainOptionRow, EmptyState, EnvEditor, Icon, IconButton, LogView, Menu, MenuItem, Modal, Select, Spinner, PageHeader } from "@yard/shared/ui";
 	import { AppsPage, appRunsFrom, appSummary } from "#lib/apps/apps-page.svelte.ts";
 	import ConfigDialog from "#lib/apps/ConfigDialog.svelte";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
@@ -63,15 +63,8 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="apps" data-apps-loaded={apps.loaded} data-apps-count={apps.apps.length}>
 	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
 		<div class="mx-auto flex w-full max-w-[1000px] flex-col gap-5 px-8 pb-16 pt-6 max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
-			<header class="flex flex-wrap items-start gap-x-4 gap-y-3">
-				<div class="flex min-w-0 flex-1 basis-[320px] flex-col gap-1">
-					<h1 class="m-0 text-h1 font-bold">Apps</h1>
-					<p class="m-0 text-body text-fg-muted">Run what a repository contains on your runner. Every app gets a name under the runner's domain, so there is no DNS to set up per app.</p>
-				</div>
-				{#if apps.canEdit}
-					<span class="flex flex-none" data-add-app><Button variant="primary" disabled={apps.repos.length === 0} title={apps.repos.length === 0 ? "Add a repository to the workspace first." : undefined} onclick={() => apps.add()}>Add app</Button></span>
-				{/if}
-			</header>
+			<PageHeader bold title="Apps" description="Run what a repository contains on your runner. Every app gets a name under the runner's domain, so there is no DNS to set up per app." action={apps.canEdit ? addApp : undefined} />
+			{#snippet addApp()}<span class="flex flex-none" data-add-app><Button variant="primary" disabled={apps.repos.length === 0} title={apps.repos.length === 0 ? "Add a repository to the workspace first." : undefined} onclick={() => apps.add()}>Add app</Button></span>{/snippet}
 
 			{#if apps.error && !apps.data}
 				<Banner tone="red">

@@ -47,7 +47,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 			resolved: !!row.resolvedAt,
 			resolvedBy: resolver ?? null,
 			createdAt: row.createdAt.toISOString(),
-			comments: rows.map(({ c, author }) => ({ id: c.id, author: author?.id ? author : null, body: c.deletedAt ? "" : c.body, createdAt: c.createdAt.toISOString(), editedAt: c.editedAt?.toISOString() ?? null, deleted: !!c.deletedAt })),
+			comments: rows.map(({ c, author }) => ({ id: c.id, author: author?.id ? author : null, body: c.deletedAt ? "" : c.body, attachments: c.deletedAt ? [] : c.attachments, createdAt: c.createdAt.toISOString(), editedAt: c.editedAt?.toISOString() ?? null, deleted: !!c.deletedAt })),
 		};
 	};
 
@@ -118,16 +118,16 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 			containerId = ctr.id;
 		}
 		const [row] = await db.insert(commentThread).values({ workspaceId: scope.workspace.id, containerId, anchor: body.anchor, createdBy: scope.auth.user.id }).returning();
-		await db.insert(comment).values({ threadId: row!.id, userId: scope.auth.user.id, body: body.body });
+		await db.insert(comment).values({ threadId: row!.id, userId: scope.auth.user.id, body: body.body, attachments: body.attachments });
 		await tell(scope, row!, scope.auth.user.id, body.body, false);
 		return c.json(await announce(row!), 200);
 	});
 
 	v1.openapi(reply, async (c) => {
 		const { row, scope } = await threadFor(c, c.req.valid("param").id, "edit");
-		const { body } = c.req.valid("json");
+		const { body, attachments } = c.req.valid("json");
 		await deps.limiter.hit(`comment:${scope.auth.user.id}`, { max: 120, windowMs: 10 * 60_000 });
-		await db.insert(comment).values({ threadId: row.id, userId: scope.auth.user.id, body });
+		await db.insert(comment).values({ threadId: row.id, userId: scope.auth.user.id, body, attachments });
 		// Answering a resolved thread opens it again.
 		const [next] = row.resolvedAt ? await db.update(commentThread).set({ resolvedAt: null, resolvedBy: null }).where(eq(commentThread.id, row.id)).returning() : [row];
 		await tell(scope, next!, scope.auth.user.id, body, true);

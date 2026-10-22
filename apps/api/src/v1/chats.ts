@@ -9,6 +9,7 @@ import { canvasSheet, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { isSheetChat } from "../lib/chat/engine.ts";
+import { placeFieldsOf } from "../lib/chat/entities/of-body.ts";
 import { draftMonitorsMessage, summaryPrompt } from "../lib/chat/prompt.ts";
 import { askOnce } from "../lib/one-shot.ts";
 import { monitorRefs } from "../lib/monitors/context.ts";
@@ -159,7 +160,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 
 	/** Blocks of a canvas cannot be context one by one: the canvas is the unit (`contextCanvases`). */
 	async function refuseCanvasBlocks(workspaceId: string, body: z.infer<typeof SendChatBody>) {
-		const ids = [...new Set([...(body.blocks ?? []).flatMap((b) => (b.sheetId ? [b.sheetId] : [])), ...(body.contextBlockIds.length && body.sheetId ? [body.sheetId] : [])])];
+		const ids = [...new Set([...(body.blocks ?? []).flatMap((b) => (b.sheetId ? [b.sheetId] : [])), ...(body.contextBlockIds?.length && body.sheetId ? [body.sheetId] : [])])];
 		if (!ids.length) return;
 		const found = await db.select({ id: canvasSheet.id }).from(canvasSheet).where(and(eq(canvasSheet.workspaceId, workspaceId), eq(canvasSheet.kind, "canvas"), inArray(canvasSheet.id, ids))).limit(1);
 		if (found.length) throw new RequestError(400, "canvas_blocks_not_context", "A canvas is given as context whole. Its blocks cannot be picked one by one.");
@@ -321,7 +322,8 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		if (row.closedAt) throw new RequestError(409, "chat_closed", "This chat was closed. Write in another one.");
 		requireOwner(row, scope.auth.user.id);
 		requireLive(scope, (id) => links.isOnline(id));
-		const body = c.req.valid("json");
+		// Blocks, docs, canvases and monitors given as things go where the turn decides on them.
+		const body = placeFieldsOf(c.req.valid("json"));
 		const { mode, ctr } = await modeOf(row);
 		// Told now, rather than as a failed turn a moment later.
 		await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
@@ -340,13 +342,14 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const draftMonitors = plain ? (body.draftMonitors ?? null) : null;
 		const text = draftMonitors ? draftMonitorsMessage({ ...draftMonitors, where: await placeLabel(db, scope.auth.user.id, scope.workspace.id, body.sheetId ?? null) }) : body.text;
 		// Blocks named with their tab are read from their own tabs when the turn starts (a tab the sender may not open gives nothing).
-		return c.json(await chats.send(row, scope.auth.user, { ...body, text, draftMonitors, monitorIds, contextBlocks: body.blocks ?? [], excludedPins: body.excludedPins ?? [] }, mode), 200);
+		return c.json(await chats.send(row, scope.auth.user, { ...body, text, draftMonitors, monitorIds, contextBlocks: body.blocks ?? [] }, mode), 200);
 	});
 
 	v1.openapi(fork, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
 		requireLive(scope, (id) => links.isOnline(id));
-		const body = c.req.valid("json");
+		// Blocks, docs, canvases and monitors given as things go where the turn decides on them.
+		const body = placeFieldsOf(c.req.valid("json"));
 		const { mode, ctr } = await modeOf(row);
 		await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
@@ -354,7 +357,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		if (!ctr && !row.blockId) await refuseCanvasBlocks(scope.workspace.id, body);
 		const made = await chats.fork(row, scope.auth.user);
 		if (ctr?.unstarted) await containers.begin(ctr, scope.auth.user);
-		const item = await chats.send(made, scope.auth.user, { ...body, contextBlocks: body.blocks ?? [], excludedPins: body.excludedPins ?? [] }, mode);
+		const item = await chats.send(made, scope.auth.user, { ...body, contextBlocks: body.blocks ?? [] }, mode);
 		return c.json({ chat: await chats.state(made), item }, 200);
 	});
 

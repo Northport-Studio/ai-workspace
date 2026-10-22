@@ -21,6 +21,10 @@
 		inset?: boolean;
 		autofocus?: boolean;
 		class?: string;
+		/** Its accessible name without a visible `label`. */
+		ariaLabel?: string;
+		/** Set on the input, for tests and callers that look it up. */
+		data?: Record<string, string>;
 		oninput?: (value: string) => void;
 		onenter?: () => void;
 		onkeydown?: (event: KeyboardEvent) => void;
@@ -43,6 +47,8 @@
 		inset = true,
 		autofocus = false,
 		class: klass = "",
+		ariaLabel,
+		data = {},
 		oninput,
 		onenter,
 		onkeydown,
@@ -72,6 +78,7 @@
 			inset ? "bg-surface" : "bg-surface",
 		)}
 	>
+		{#if type === "search"}<Icon name="search" size={size === "sm" ? 14 : 16} class={cx("flex-none text-fg-muted", PREFIX_PL[size])} />{/if}
 		{#if prefix}<span class={cx("flex-none select-none whitespace-nowrap text-fg-muted", PREFIX_PL[size], TEXT[size], mono && "font-mono", disabled && "opacity-60")}>{prefix}</span>{/if}
 		<!-- svelte-ignore a11y_autofocus -->
 		<input
@@ -86,11 +93,13 @@
 			onkeydown={keydown}
 			{onblur}
 			aria-invalid={error ? true : undefined}
+			aria-label={label ? undefined : ariaLabel}
+			{...data}
 			class={cx(
 				"min-w-0 flex-1 rounded-control border-none bg-transparent text-fg placeholder:text-fg-muted",
 				HEIGHT[size],
 				TEXT[size],
-				prefix ? `pl-0 ${PREFIX_PR[size]}` : PX[size],
+				prefix ? `pl-0 ${PREFIX_PR[size]}` : type === "search" ? `pl-2 ${PREFIX_PR[size]}` : PX[size],
 				mono && "font-mono",
 				disabled && "opacity-60",
 			)}

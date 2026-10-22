@@ -278,7 +278,7 @@ describe("docs", () => {
 			const id = e2e.seeded.blocks!.brief;
 			await alex.evaluate((blockId) => {
 				const dt = new DataTransfer();
-				dt.setData("application/x-yard-block", blockId);
+				dt.setData("application/x-yard-item", JSON.stringify([{ type: "block", id: blockId, label: "Block", source: {} }]));
 				const target = document.querySelector("[data-doc-body] .paper-doc > :first-child")!;
 				const rect = target.getBoundingClientRect();
 				for (const type of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: rect.left + 10, clientY: rect.top + 4 }));

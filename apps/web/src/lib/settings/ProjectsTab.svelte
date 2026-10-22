@@ -1,12 +1,12 @@
 <script lang="ts">
 	/* Projects: the open ones with what can be done to each, and the closed ones: reopen, delete one, or delete them all. */
 	import { untrack } from "svelte";
-	import { Banner, Button, EmptyState, Modal, SettingsListRow, SettingsSection, Status, TextField, containerStatusInfo, worktreePrs } from "@yard/shared/ui";
+	import { Banner, Button, EmptyState, Modal, Select, SettingsListRow, SettingsSection, Status, TextField, containerStatusInfo, worktreePrs } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { statusCriteria, statusShip } from "#lib/state/containers.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { bytes } from "./format.ts";
-	import type { ProjectsSettings } from "./projects.svelte.ts";
+	import { RETENTION_CHOICES, type ProjectsSettings } from "./projects.svelte.ts";
 	import type { ResourcesState } from "./resources.svelte.ts";
 
 	interface Props {
@@ -51,14 +51,19 @@
 	</div>
 </SettingsSection>
 
-<SettingsSection title={`Closed projects (${projects.closed.length})`} description="Closed projects are archived: their spec, canvas, chat and files are kept and they can be reopened. Deleting one removes it for good.">
+<SettingsSection title={`Closed projects (${projects.closed.length})`} description="Closed projects are archived: their spec, canvas, chat and files are kept and they can be reopened until they are deleted. Deleting one removes it for good.">
 	{#snippet aside()}
 		{#if archived !== null && projects.closed.length > 0}<span class="text-small text-fg-muted" data-closed-size>{bytes(archived)} on disk</span>{/if}
 	{/snippet}
+	<div class="flex flex-col gap-[6px]" data-closed-retention={projects.retentionDays ?? "never"}>
+		<span class="text-body text-fg">Delete closed projects automatically</span>
+		<span class="text-small text-fg-muted">Counted from when each project was closed. Branches that were pushed and pull requests stay on GitHub.</span>
+		<Select label="Delete closed projects automatically" hideLabel full value={projects.retentionDays === null ? "never" : String(projects.retentionDays)} options={RETENTION_CHOICES} disabled={!session.isOwner || projects.savingRetention} onchange={(value) => void projects.setRetention(value)} />
+	</div>
 	<div class="flex min-w-0 flex-col gap-[6px]" data-closed-projects data-count={projects.closed.length}>
 		{#each projects.closed as container (container.id)}
 			<div data-closed-project={container.slug}>
-				<SettingsListRow title={container.title} meta={`Closed ${relativeTime(container.closedAt)}`} value={size(container.slug)} busy={projects.isBusy(container.id)}>
+				<SettingsListRow title={container.title} meta={[`Closed ${relativeTime(container.closedAt)}`, projects.deletesIn(container)].filter(Boolean).join(" · ")} value={size(container.slug)} busy={projects.isBusy(container.id)}>
 					{#snippet actions()}
 						{#if projects.canEdit}
 							<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => projects.reopen(container)}>Reopen</Button>

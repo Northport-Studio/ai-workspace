@@ -19,8 +19,6 @@
 		meta?: string;
 		/** A state word with its tone: "Draft", "Failing", "Working". */
 		state?: { label: string; tone: StatusTone };
-		/** The block is pinned: a small pin shows unless the row has a trailing action. */
-		pinned?: boolean;
 		/** Selecting the row selects this id instead of its own (a prototype's screen selects the prototype). */
 		selects?: string;
 		/** Rows inside it, indented: a group's blocks, a prototype's screens. */
@@ -48,7 +46,7 @@
 		/** A double click: open the block. */
 		onopen?: () => void;
 		ontoggle?: () => void;
-		/** At the right end of the row: one small action ("Unpin"). */
+		/** At the right end of the row: one small action ("Remove"). */
 		trailing?: Snippet<[item: ListItem]>;
 	}
 
@@ -90,7 +88,6 @@
 	<span class={["truncate", compact ? "min-w-0 flex-1 text-small" : "min-w-[8ch] shrink text-body font-medium max-sm:flex-1", item.mono && "font-mono", compact && selected && "font-medium"]} title={item.title} data-list-title>{item.title}</span>
 	{#if compact}
 		{#if item.state}<span class="flex-none text-small text-fg-muted" data-list-state>{item.state.label}</span>{/if}
-		{#if item.pinned}<Icon name="pin" size={14} class="flex-none text-fg-muted" label="Pinned" />{/if}
 	{:else}
 		{#if item.state}<span class="flex-none" data-list-state><Status label={item.state.label} tone={item.state.tone} /></span>{/if}
 		<!-- On a phone the quieter texts drop to a line of their own under the title. -->
@@ -101,8 +98,6 @@
 		{#if trailing}
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<span class="flex flex-none items-center" onclick={(event) => event.stopPropagation()} ondblclick={(event) => event.stopPropagation()} data-list-trailing>{@render trailing(item)}</span>
-		{:else if item.pinned}
-			<Icon name="pin" size={16} class="flex-none text-accent-text" label="Pinned" />
 		{/if}
 	{/if}
 </div>

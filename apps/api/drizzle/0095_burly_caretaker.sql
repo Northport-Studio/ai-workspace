@@ -1,0 +1,1 @@
+ALTER TABLE "workspace" ADD COLUMN "closed_project_retention_days" integer;

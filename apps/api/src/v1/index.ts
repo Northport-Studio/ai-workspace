@@ -1,6 +1,7 @@
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { registerAdminRoutes } from "./admin.ts";
+import { registerAdminInsightRoutes } from "./admin-insights.ts";
 import { registerAppConfigRoutes } from "./app-config.ts";
 import { registerAppProposalRoutes } from "./app-proposals.ts";
 import { registerTestRoutes } from "./tests.ts";
@@ -115,5 +116,6 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerScreenRoutes(v1, deps);
 	registerDirectRoutes(v1, deps);
 	registerAdminRoutes(v1, deps);
+	registerAdminInsightRoutes(v1, deps);
 	registerTestSupportRoutes(v1, deps);
 }

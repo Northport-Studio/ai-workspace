@@ -232,11 +232,6 @@
 		background: var(--bg-subtle);
 	}
 
-	/* A pinned block's frame: a solid 2px line. */
-	.pinned-ring {
-		border: 2px solid var(--line-strong);
-	}
-
 	/* Rich-text documents on paper: notes and spec */
 	/* A column with a gap, as the design's rows are: block margins add up instead of collapsing. */
 	.paper-doc {

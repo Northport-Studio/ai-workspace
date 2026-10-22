@@ -1,6 +1,6 @@
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/state/nav.ts";
-import { uploadFile } from "#lib/uploads.ts";
+import { uploadAttachment } from "#lib/chat/composer-attachments.svelte.ts";
 
 interface Options {
 	toast: (text: string, tone?: "default" | "error") => void;
@@ -26,7 +26,9 @@ export class ProjectAttachments {
 		let added = 0;
 		for (const file of files) {
 			try {
-				const { path } = await uploadFile(project.workspaceId, file, { container: project.slug, purpose: "attachments" });
+				let failed = "";
+				const path = await uploadAttachment(project.workspaceId, file, (patch) => (failed = patch.error ?? failed), { container: project.slug });
+				if (!path) throw new Error(failed || "The upload stopped.");
 				await unwrap(api.POST("/v1/containers/{id}/attachments", { params: { path: { id: project.id } }, body: { path, name: file.name || undefined } }));
 				added++;
 			} catch (err) {

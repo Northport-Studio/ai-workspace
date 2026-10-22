@@ -3,6 +3,8 @@ import AppAAccount from "./AppAAccount.svelte";
 import AppAChat from "./AppAChat.svelte";
 import AppAComposer from "./AppAComposer.svelte";
 import AppAFooter from "./AppAFooter.svelte";
+import AppAModelPill from "./AppAModelPill.svelte";
+import AppAPlaceComposer from "./AppAPlaceComposer.svelte";
 
 const section = "app";
 type Part = Omit<Story, "section" | "title" | "render"> & { render?: Story["render"] };
@@ -103,10 +105,17 @@ export default [
 	}),
 	chat({
 		component: "BackgroundWorkList",
-		note: "what the agent left running in the box: how long each has run, Open on a port, Stop on a running one; test runs show progress and failures",
-		argTypes: { variant: select(["running", "ended", "test runs", "test results", "on the base branch"]), stoppable: { control: "boolean", label: "Can stop" }, withPort: { control: "boolean", label: "Unclaimed port" } },
-		args: { variant: "running", stoppable: true, withPort: true },
-		presets: { Running: {}, Ended: { variant: "ended" }, "Test runs": { variant: "test runs" }, "Test results": { variant: "test results" }, "On the base branch": { variant: "on the base branch" }, "Read only": { stoppable: false } },
+		note: "what the agent left running in the box: how long each has run, Open on a port, Stop on a running one; test runs show progress and failures, and a failed one offers Check on main",
+		argTypes: { variant: select(["running", "ended", "test runs", "test results", "on the base branch"]), stoppable: { control: "boolean", label: "Can stop" }, withPort: { control: "boolean", label: "Unclaimed port" }, published: select(["none", "public", "team"], "Published") },
+		args: { variant: "running", stoppable: true, withPort: true, published: "none" },
+		presets: { Running: {}, Published: { published: "public" }, Ended: { variant: "ended" }, "Test runs": { variant: "test runs" }, "Test results": { variant: "test results" }, "On the base branch": { variant: "on the base branch" }, "Read only": { stoppable: false } },
+	}),
+	chat({
+		component: "PortNotice",
+		note: "the chat asks about a port that started listening in the box: publish it on the hosting runner, or open it privately; under the background work, never over the chat",
+		argTypes: { canPublish: { control: "boolean", label: "Can publish" }, port: { control: "number" } },
+		args: { canPublish: true, port: 5173 },
+		presets: { Default: {}, "Previews only": { canPublish: false } },
 	}),
 	chat({
 		component: "FilePeek",
@@ -131,10 +140,10 @@ export default [
 	}),
 	chat({
 		component: "ContextChips",
-		note: "selected blocks, or the empty pill; with pinned blocks (always in the context) counted",
-		argTypes: { count: { control: "range", min: 0, max: 3, step: 1, label: "Selected" }, pinned: { control: "range", min: 0, max: 5, step: 1 }, emptyText: { control: "text", label: "Empty text" } },
-		args: { count: 3, pinned: 0, emptyText: "Nothing selected. Select blocks to give context." },
-		presets: { Selected: {}, Empty: { count: 0, emptyText: "Whole project. Select cards to focus." }, Pinned: { count: 0, pinned: 2, emptyText: "2 pinned. Select blocks to add." }, "Pinned and selected": { count: 1, pinned: 2 } },
+		note: "selected blocks, or the empty pill",
+		argTypes: { count: { control: "range", min: 0, max: 3, step: 1, label: "Selected" }, emptyText: { control: "text", label: "Empty text" } },
+		args: { count: 3, emptyText: "Nothing selected. Select blocks to give context." },
+		presets: { Selected: {}, Empty: { count: 0, emptyText: "Whole project. Select cards to focus." } },
 	}),
 	chat({
 		component: "ComposerSuggest",
@@ -372,5 +381,19 @@ export default [
 			"Disabled action": { container: "Billing banner copy", branch: "ctr/billing-banner-copy", additions: 0, deletions: 0, actionLabel: "View diff", actionDisabled: true },
 			"Long names": { repo: "northport/design-system", container: "Asset grid keyboard navigation and focus rings across every view", branch: "ctr/asset-grid-keyboard-navigation-and-focus-rings", additions: 184, deletions: 37, actionLabel: "View diff" },
 		},
+	}),
+	story(AppAModelPill, {
+		component: "ModelPill",
+		note: "the agent and model a request runs with: in the composer's toolbar, and in the new-project dialog when it asks for no text (a spec block's Write spec)",
+		argTypes: { label: { control: "text" }, disabled: { control: "boolean" } },
+		args: { label: "Claude Opus, high", disabled: false },
+		presets: { Default: {}, "Long name": { label: "Codex gpt-5-codex, high effort" }, Disabled: { disabled: true } },
+	}),
+	story(AppAPlaceComposer, {
+		component: "PlaceComposer",
+		note: "the one chat composer: the room's chip first, the attach menu (this device, a screenshot, a repository, a search over the workspace), drops from the sidebar and the canvas, and what the chat reads under it",
+		argTypes: { kind: select(["workspace", "project", "doc", "prototype", "canvas", "goal"], "Room"), droppable: { control: "boolean" }, disabled: { control: "boolean" } },
+		args: { kind: "project", droppable: true, disabled: false },
+		presets: { Project: {}, Workspace: { kind: "workspace" }, Doc: { kind: "doc" }, "Read-only": { disabled: true, droppable: false } },
 	}),
 ];

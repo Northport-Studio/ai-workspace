@@ -1,3 +1,4 @@
+import type { ContextEntity } from "@yard/shared/contract";
 import type { components } from "@yard/shared/client";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { ContainerInfo } from "#lib/canvas/host.ts";
@@ -410,6 +411,18 @@ export class ContainersState {
 		return this.#act("stop", id, () => unwrap(api.POST("/v1/containers/{id}/stop", { params: { path: { id } } })));
 	}
 
+	/**
+	 * "Check on main" on a failed test run of the agent's: it runs again on the repository's base branch (`yard tests
+	 * base`), to tell which failures were there before. The run says `checking` at once; its result comes with the
+	 * project's runs. Busy as `base:<runId>`.
+	 */
+	checkOnBase(id: string, runId: string): Promise<boolean> {
+		return this.#run(`base:${runId}:${id}`, () => unwrap(api.POST("/v1/containers/{id}/test-runs/{runId}/base", { params: { path: { id, runId } } })), (run) => {
+			const current = this.byId(id);
+			if (current) this.#patch(id, { testRuns: current.testRuns.map((r) => (r.id === run.id ? run : r)) });
+		});
+	}
+
 	/** "Accept as is": a done project with criteria still open goes on to merge; nothing is ticked. */
 	acceptCriteria(id: string): Promise<boolean> {
 		return this.#act("accept", id, () => unwrap(api.POST("/v1/containers/{id}/accept-criteria", { params: { path: { id } } })));
@@ -576,6 +589,11 @@ export class ContainersState {
 	/** Copies workspace blocks (of a sheet other than the first, with `sheetId`) into the container's canvas and records the link. */
 	link(id: string, blockIds: string[], sheetId: string | null = null): Promise<boolean> {
 		return this.#run(`link:${id}`, () => unwrap(api.POST("/v1/containers/{id}/links", { params: { path: { id } }, body: { blockIds, ...(sheetId ? { sheetId } : {}) } })));
+	}
+
+	/** Links things into the project as anything is linked: each with everything it depends on (a doc and what it references), resolved by the API. */
+	linkThings(id: string, context: ContextEntity[]): Promise<boolean> {
+		return this.#run(`link:${id}`, () => unwrap(api.POST("/v1/containers/{id}/links", { params: { path: { id } }, body: { blockIds: [], context } })));
 	}
 
 	unlink(id: string, blockId: string): Promise<boolean> {

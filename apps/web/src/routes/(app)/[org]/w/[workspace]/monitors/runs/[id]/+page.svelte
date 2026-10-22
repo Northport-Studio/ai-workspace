@@ -6,6 +6,7 @@
 	import { Button, EmptyState, JsonTree, RunTimeline, Spinner, Status } from "@yard/shared/ui";
 	import { api, unwrap } from "#lib/api.ts";
 	import { durationText, runStatus } from "#lib/monitors/format.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import MonitorsRow from "#lib/monitors/MonitorsRow.svelte";
 	import { monitorsOf } from "#lib/monitors/store.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
@@ -52,7 +53,7 @@
 <svelte:head><title>Run · {flow?.name ?? "Flow"} · Yard</title></svelte:head>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="flow-run">
-	<MonitorsRow {base} section="flows" back>
+	<MonitorsRow {base} phone={viewport.phone} section="flows" back>
 		{#if run}
 			<h1 class="m-0 min-w-0 truncate text-body font-semibold">Run of {flow?.name ?? "a flow"}</h1>
 			<span class="ml-auto flex-none"><Button variant="secondary" size="sm" href="{base}/monitors/flows/{run.flowId}">Open flow</Button></span>

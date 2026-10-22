@@ -64,6 +64,8 @@ export interface EditorPage {
 	refuse?(item: DragItem): string | null;
 	/** The directory name references use for a repository. */
 	repoSlug?(repoId: string): string | undefined;
+	/** The document the page is kept in (null: the workspace's own). A block of another document dropped in is a link card, not a placement. */
+	sheetId?(): string | null;
 	/** A message for the person (a drop that was refused). */
 	notice?(message: string): void;
 	/** A question the agent asked in the doc was answered: the pick is written in its place already. */
