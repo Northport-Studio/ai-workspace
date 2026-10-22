@@ -1,8 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
-import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
 import { navSection, boardRequest, byId, journey, openCanvas, openProjectsPage, selectionOf, showProjects, TOP, WIDE, workMode } from "./helpers.ts";
 
@@ -14,8 +11,8 @@ import { navSection, boardRequest, byId, journey, openCanvas, openProjectsPage, 
  * workspace holds, only the first open row primary; a row's button opens its thing, an "Ask for something" row brings
  * the work composer up over the guide with its mode chosen, and "Hide the guide" leaves the composer.
  *
- * The composer: the pinned blocks are one chip ("2 Pinned") that lists them, and every one of them goes with the
- * project that is made; each mode goes straight to its result without a dialog (a working project, a spec to review, a
+ * The composer: the person's sidebar pins are one chip ("2 Pinned") that lists them, and every one of them goes with
+ * the project that is made; each mode goes straight to its result without a dialog (a working project, a spec to review, a
  * prototype block, an investigation's doc). Its "+" opens "Context for this work", where rows are ticked by category,
  * narrowed to "Selected only" and dropped, and what is confirmed becomes the composer's chips. (The block picker is the
  * project chat's Attach › Blocks, in `project-page.test.ts`.) Under the composer: "Needs you"
@@ -54,16 +51,6 @@ const projectOnPage = async (page: Page) => {
 	const slug = /\/c\/([^/?]+)/.exec(page.url())![1]!;
 	return until("the project exists", async () => (await containers()).find((c) => c.slug === slug) ?? null, (c) => !!c, 20_000) as Promise<Ctr>;
 };
-/** The pinned blocks a project leaves out, as its own canvas keeps them on the runner. */
-const excludedPinsOf = (slug: string): string[] => {
-	const file = [...new Glob(`**/${slug}/.yard/canvas/settings.json`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0];
-	if (!file) return [];
-	try {
-		return (JSON.parse(readFileSync(file, "utf8")) as { excludedPins?: string[] }).excludedPins ?? [];
-	} catch {
-		return [];
-	}
-};
 const toHome = async (page: Page) => {
 	await page.goto(homeUrl());
 	await page.locator("[data-view='home']").waitFor(T);
@@ -74,16 +61,11 @@ beforeAll(async () => {
 	ws = e2e.seeded.workspace!.id;
 	brief = e2e.seeded.blocks!.brief;
 	thread = e2e.seeded.blocks!.thread;
-	// Two canvases of the workspace; the brief and the thread are pinned.
+	// Two canvases of the workspace; the brief and the thread are pinned to Alex's sidebar.
 	research = (await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/sheets`, { json: { name: "Research" } })).id;
 	await e2e.api("alex", `/v1/workspaces/${ws}/sheets`, { json: { name: "Support" } });
-	const open = (docId: string) => openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId });
-	const main = await open(`ws:${ws}`);
-	main.update(brief, { pinned: true });
-	main.update(thread, { pinned: true });
-	// Written to the runner before the sockets go.
-	await new Promise((r) => setTimeout(r, 1500));
-	main.close();
+	const pin = (id: string, label: string) => ({ kind: "block", id, label, sheetId: null, blockType: "note" });
+	await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [ws]: [pin(brief, "Brief"), pin(thread, "Thread")] } } });
 }, 120_000);
 afterAll(() => e2e?.stop());
 
@@ -219,7 +201,7 @@ describe("Home", () => {
 	);
 
 	test(
-		"the pinned blocks are one chip, \"2 Pinned\", that lists them, and both go with the project, which is made without a dialog (Start work)",
+		"the sidebar pins are one chip, \"2 Pinned\", that lists them, and both go with the project, which is made without a dialog (Start work)",
 		journey("home-pins", () => [alex], async () => {
 			// The pins are one chip that stands for both; a click lists them, each with its own remove button.
 			const pins = field(alex).locator("[data-composer-chip='pinned']");
@@ -240,10 +222,9 @@ describe("Home", () => {
 			expect(project.flow).toBe("direct");
 			expect(project.instructions).toContain("Tidy the asset list");
 			expect((await containers()).length).toBe(had + 1);
-			// Both pins go with it: it links them and leaves none out.
+			// Both pins go with it: it links them.
 			const linked = await until("the project links both pins", async () => (await containers()).find((c) => c.id === project.id)?.links ?? [], (links) => links.includes(brief) && links.includes(thread), 30_000);
 			expect(linked).toContain(brief);
-			expect(excludedPinsOf(project.slug)).toEqual([]);
 			// Home's composer starts over: empty, and the pins still the one chip.
 			await toHome(alex);
 			await until("the pins are the chip again", pinsText, (text) => text === "2 Pinned", 20_000);

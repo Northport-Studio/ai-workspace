@@ -16,75 +16,64 @@ function canvas() {
 }
 
 describe("chat context", () => {
-	test("a pinned block is part of the context whatever is selected, with its text", () => {
+	test("a block an old canvas pin still flags is context only when it is selected", () => {
 		const { doc, repo } = canvas();
 		const pinned = addBlock(doc, { type: "note", x: 0, y: 0, title: "House rules", pinned: true });
 		applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(pinned.id)), "# House rules\n\nTokens only.\n", "t");
 		const selected = buildContext(doc, [repo.id], (slug) => `repos/${slug}`);
-		expect(selected.refs.map((r) => r.id)).toEqual(expect.arrayContaining([repo.id, pinned.id]));
-		expect(selected.lines.some((l) => l.includes("House rules") && l.includes("pinned"))).toBe(true);
-		// With nothing selected the pinned blocks alone are the context, and not chips of the message.
+		expect(selected.refs.map((r) => r.id)).toEqual([repo.id]);
+		expect(selected.lines.some((l) => l.includes("pinned"))).toBe(false);
 		const none = buildContext(doc, [], (slug) => `repos/${slug}`);
-		expect(none.refs).toEqual([]);
-		expect(none.lines).toEqual([`- NOTE “House rules” — canvas/${pinned.id}.md (pinned: always relevant) [block ${pinned.id}]`]);
-		expect(none.notes.map((n) => n.title)).toEqual(["House rules"]);
-		// A project's canvas lists everything linked to it, inlining only the pinned notes.
+		expect(none.lines).toEqual([]);
+		expect(none.notes).toEqual([]);
+		// A project's canvas lists everything linked to it, inlining no note.
 		const project = buildContext(doc, [], (slug) => slug, true);
 		expect(project.lines.length).toBeGreaterThan(1);
-		expect(project.notes.map((n) => n.title)).toEqual(["House rules"]);
+		expect(project.notes).toEqual([]);
+		const picked = buildContext(doc, [pinned.id], (slug) => `repos/${slug}`);
+		expect(picked.lines).toEqual([`- NOTE “House rules” — canvas/${pinned.id}.md [block ${pinned.id}]`]);
+		expect(picked.notes.map((n) => n.title)).toEqual(["House rules"]);
 	});
-
-	test("an archived block is not context, nor linked into a new project, even while its document still says it is pinned", () => {
+	test("an archived block is not context, nor linked into a new project, even when it is selected", () => {
 		const { doc, note, ctx, inside } = canvas();
-		const pinned = addBlock(doc, { type: "note", x: 0, y: 0, title: "House rules", pinned: true });
 		const archived = addBlock(doc, { type: "note", x: 0, y: 0, title: "Old rules", pinned: true, archived: { at: "2026-10-05T10:00:00.000Z", project: "Billing" } });
-		const group = addBlock(doc, { type: "context", x: 0, y: 0, title: "Old group", pinned: true, archived: { at: "2026-10-05T10:00:00.000Z" } });
+		const group = addBlock(doc, { type: "context", x: 0, y: 0, title: "Old group", archived: { at: "2026-10-05T10:00:00.000Z" } });
 		const member = addBlock(doc, { type: "link", x: 0, y: 0, title: "Old link", url: "https://example.com/old", parent: group.id });
-		const none = buildContext(doc, [], (slug) => `repos/${slug}`);
-		expect(none.lines).toEqual([`- NOTE “House rules” — canvas/${pinned.id}.md (pinned: always relevant) [block ${pinned.id}]`]);
-		// Not even when it is sent as selected.
+		expect(buildContext(doc, [], (slug) => `repos/${slug}`).lines).toEqual([]);
 		const selected = buildContext(doc, [archived.id, member.id, note.id], (slug) => `repos/${slug}`);
-		expect(selected.refs.map((r) => r.id).sort()).toEqual([note.id, pinned.id].sort());
-		expect(projectLinks(readBlocks(doc), [])).toEqual([pinned.id]);
-		expect(projectLinks(readBlocks(doc), [note.id, archived.id, ctx.id]).sort()).toEqual([note.id, ctx.id, pinned.id].sort());
+		expect(selected.refs.map((r) => r.id)).toEqual([note.id]);
+		expect(projectLinks(readBlocks(doc), [])).toEqual([]);
+		expect(projectLinks(readBlocks(doc), [note.id, archived.id, ctx.id]).sort()).toEqual([note.id, ctx.id].sort());
 		expect(projectLinks(readBlocks(doc), [inside.id])).toContain(inside.id);
 	});
-
-	test("a sheet's own pins are its context; a mirror is listed as its source, from its own sheet; one turned off or unresolved is left out", () => {
+	test("a selected mirror is listed as its source, from its own sheet; one turned off or unresolved is left out", () => {
 		const sheet = new Y.Doc();
-		const pin = addBlock(sheet, { type: "note", x: 0, y: 0, title: "Dev rules", pinned: true });
-		applyMarkdownToFragment(sheet.getXmlFragment(noteFragmentName(pin.id)), "# Dev rules\n", "t");
-		const shown = addBlock(sheet, { type: "mirror", x: 0, y: 0, source: { doc: "ws:ws_1", block: "blk_src" }, pinned: true });
-		const off = addBlock(sheet, { type: "mirror", x: 0, y: 0, source: { doc: "ws:ws_1", block: "blk_src" }, pinned: true, hidden: true });
-		const secret = addBlock(sheet, { type: "mirror", x: 0, y: 0, source: { doc: "sheet:ws_1:sht_x", block: "blk_secret" }, pinned: true });
-		// Only the mirrors that count are handed to the caller to resolve.
-		expect(wantedMirrors(sheet, []).map((m) => m.id).sort()).toEqual([shown.id, secret.id].sort());
+		const shown = addBlock(sheet, { type: "mirror", x: 0, y: 0, source: { doc: "ws:ws_1", block: "blk_src" } });
+		const off = addBlock(sheet, { type: "mirror", x: 0, y: 0, source: { doc: "ws:ws_1", block: "blk_src" }, hidden: true });
+		const secret = addBlock(sheet, { type: "mirror", x: 0, y: 0, source: { doc: "sheet:ws_1:sht_x", block: "blk_secret" } });
+		const picked = [shown.id, off.id, secret.id];
+		// Only the mirrors that count are handed to the caller to resolve; with nothing selected, none.
+		expect(wantedMirrors(sheet, [])).toEqual([]);
+		expect(wantedMirrors(sheet, picked).map((m) => m.id).sort()).toEqual([shown.id, secret.id].sort());
 		const source = { id: "blk_src", type: "note" as const, x: 0, y: 0, w: 280, title: "Bulk select" };
 		const mirrors = new Map([
 			[shown.id, { block: source, noteText: "# Bulk select\n\nSelect many.\n", prefix: "", sheet: "Canvas", members: [] }],
 			// Resolved by mistake for a turned-off mirror: still left out.
 			[off.id, { block: source, noteText: "# Bulk select\n", prefix: "", sheet: "Canvas", members: [] }],
 		]);
-		const built = buildContext(sheet, [], (slug) => `repos/${slug}`, false, { prefix: "sheets/sht_dev/", mirrors });
-		expect(built.lines).toEqual([
-			`- NOTE “Dev rules” — sheets/sht_dev/canvas/${pin.id}.md (pinned: always relevant) [block ${pin.id}]`,
-			"- NOTE “Bulk select” — canvas/blk_src.md (shown from sheet “Canvas”) (pinned: always relevant) [block blk_src]",
-		]);
-		expect(built.notes.map((n) => n.text)).toEqual(["# Dev rules\n", "# Bulk select\n\nSelect many.\n"]);
+		const built = buildContext(sheet, picked, (slug) => `repos/${slug}`, false, { prefix: "sheets/sht_dev/", mirrors });
+		expect(built.lines).toEqual(["- NOTE “Bulk select” — canvas/blk_src.md (shown from sheet “Canvas”) [block blk_src]"]);
+		expect(built.notes.map((n) => n.text)).toEqual(["# Bulk select\n\nSelect many.\n"]);
 		// Nothing of the mirror whose sheet the person may not open: not its id, not a placeholder.
 		expect(JSON.stringify(built)).not.toContain("blk_secret");
-		expect(JSON.stringify(built)).not.toContain(secret.id);
 	});
-
 	test("the prompt of a message sent from a sheet names it", () => {
 		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x" };
-		const context = { refs: [], lines: ["- NOTE “Dev rules” — sheets/sht_dev/canvas/a.md (pinned: always relevant) [block a]"], notes: [], repos: [], empty: false };
+		const context = { refs: [], lines: [], notes: [], repos: [], empty: false };
 		const prompt = buildPrompt({ ...base, sheet: { name: "Dev", dir: "sheets/sht_dev/" }, context });
-		expect(prompt).toContain("<context>\nNothing was selected, so only the pinned blocks of sheet “Dev” are listed.");
+		expect(prompt).toContain("<context>\nNothing was selected, so no block of sheet “Dev” is given as context.");
 		expect(prompt).toContain("This message was sent from the sheet “Dev”: its notes are in sheets/sht_dev/canvas/");
-		expect(buildPrompt({ ...base, sheet: { name: "Dev", dir: "sheets/sht_dev/" }, context: { ...context, lines: [] } })).toContain("nothing is pinned on sheet “Dev”");
 	});
-
 	test("agents are told to write data models as a schema block, and the example in the prompt reads as one", () => {
 		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], notes: [], repos: [], empty: true } };
 		const prompt = buildPrompt(base);
@@ -184,23 +173,23 @@ describe("chat context", () => {
 		expect(built.notes[0]!.text).toContain("Select many assets.");
 	});
 
-	test("with nothing selected and nothing pinned the workspace canvas gives no context", () => {
+	test("with nothing selected the workspace canvas gives no context", () => {
 		const { doc } = canvas();
 		const built = buildContext(doc, [], (slug) => `repos/${slug}`);
 		expect(built).toEqual({ refs: [], lines: [], notes: [], repos: [], empty: false });
 		expect(buildContext(new Y.Doc(), [], (slug) => `repos/${slug}`).empty).toBe(true);
 	});
 
-	test("a group pinned on the workspace canvas brings its blocks with nothing selected", () => {
+	test("a selected group brings its blocks", () => {
 		const { doc, ctx, inside } = canvas();
-		const pinned = addBlock(doc, { type: "context", x: 0, y: 0, title: "Brand", pinned: true });
-		const logo = addBlock(doc, { type: "link", x: 0, y: 0, title: "Logo", url: "https://example.com/logo", parent: pinned.id });
-		const built = buildContext(doc, [], (slug) => `repos/${slug}`);
-		expect(built.lines.some((l) => l.includes(`[block ${pinned.id}]`))).toBe(true);
+		const group = addBlock(doc, { type: "context", x: 0, y: 0, title: "Brand", pinned: true });
+		const logo = addBlock(doc, { type: "link", x: 0, y: 0, title: "Logo", url: "https://example.com/logo", parent: group.id });
+		expect(buildContext(doc, [], (slug) => `repos/${slug}`).lines).toEqual([]);
+		const built = buildContext(doc, [group.id], (slug) => `repos/${slug}`);
+		expect(built.lines.some((l) => l.includes(`[block ${group.id}]`))).toBe(true);
 		expect(built.lines.some((l) => l.includes(`[block ${logo.id}]`))).toBe(true);
 		for (const other of [ctx, inside]) expect(built.lines.some((l) => l.includes(`[block ${other.id}]`))).toBe(false);
 	});
-
 	test("with nothing selected in a project everything linked is listed and nothing is inlined", () => {
 		const { doc } = canvas();
 		const built = buildContext(doc, [], (slug) => slug, true);
@@ -367,19 +356,17 @@ describe("prompts", () => {
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "A weather todo app" })).toContain("A new, empty workspace");
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [{ who: "Alex", text: "hi" }], message: "x" })).not.toContain("A new, empty workspace");
 		expect(buildPrompt({ ...base, mode: "chat", context: { ...none, lines: ["- note"], empty: false }, history: [], message: "x" })).not.toContain("A new, empty workspace");
-		// A canvas with blocks, none of them selected or pinned, is not an empty one.
-		const unpinned = buildPrompt({ ...base, mode: "chat", context: { ...none, empty: false }, history: [], message: "x" });
-		expect(unpinned).not.toContain("A new, empty workspace");
-		expect(unpinned).toContain("Nothing was selected and nothing is pinned");
+		// A canvas with blocks, none of them selected, is not an empty one.
+		const unselected = buildPrompt({ ...base, mode: "chat", context: { ...none, empty: false }, history: [], message: "x" });
+		expect(unselected).not.toContain("A new, empty workspace");
+		expect(unselected).toContain("Nothing was selected, so no block of the canvas is given as context.");
 	});
 
-	test("with nothing selected the workspace agent is told only the pinned blocks are listed; a project's agent gets what is linked", () => {
-		const context = { ...none, lines: ["- NOTE “House rules” — canvas/a.md (pinned: always relevant) [block a]"], empty: false };
-		expect(buildPrompt({ ...base, mode: "chat", context, history: [], message: "x" })).toContain("<context>\nNothing was selected, so only the pinned blocks are listed.");
+	test("with nothing selected a project's agent gets what is linked", () => {
+		const context = { ...none, lines: ["- NOTE “House rules” — canvas/a.md [block a]"], empty: false };
 		const container = { slug: "bulk-select", title: "Bulk select", status: "draft" as const, instructions: "Add bulk select.", spec: "" };
 		expect(buildPrompt({ ...base, container, mode: "chat", context, history: [], message: "x" })).toContain("<context>\nNothing was selected, so everything linked to this project is listed.");
 	});
-
 	test("a project created with no instructions is told to infer the task from its context and to name what it used", () => {
 		const context = { ...none, lines: ["- NOTE “Login bug” — canvas/a.md [block a]"], empty: false };
 		const container = { slug: "login-bug", title: "New project", status: "creating" as const, instructions: "", spec: "" };

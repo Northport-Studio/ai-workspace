@@ -2,7 +2,7 @@
 	import { PickerChips, type PickerChip } from "@yard/shared/ui";
 	let { count = 3, empty = "Nothing selected yet. Tick items in a list, or click blocks on a canvas." }: { count?: number; empty?: string } = $props();
 	const ALL: PickerChip[] = [
-		{ id: "a", title: "Open questions", kind: "Note", pinned: true },
+		{ id: "a", title: "Open questions", kind: "Note" },
 		{ id: "b", title: "BulkActionBar.tsx", kind: "Code" },
 		{ id: "c", title: "northport/atlas", kind: "Repository" },
 		{ id: "d", title: "Support thread #4471", kind: "Link" },

@@ -1155,7 +1155,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await byId(alex, ids.brief).locator("h2").click();
 			const bar = byId(alex, ids.brief).getByRole("toolbar", { name: "Block actions" });
 			await bar.waitFor({ timeout: 5000 });
-			expect(await blockActionNames(bar)).toEqual(["Edit", "Ask the agent", "Comment", "Pin", "Link to project", "Delete…"]);
+			expect(await blockActionNames(bar)).toEqual(["Edit", "Ask the agent", "Comment", "Link to project", "Delete…"]);
 			await bar.getByRole("button", { name: "Edit" }).click();
 			const overlay = pane(alex);
 			await overlay.waitFor({ timeout: 5000 });

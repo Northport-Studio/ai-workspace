@@ -8,8 +8,6 @@
 		/** Said before the label in a lighter tone: "Canvas", "Repository". */
 		kind?: string;
 		icon?: IconName;
-		/** A pinned block: it carries a pin. */
-		pinned?: boolean;
 		/** A repository a new project gets a worktree of: where it starts, a button inside the chip; `open` while its popover is. */
 		branch?: { label: string; open: boolean };
 		/** Shown in the accent tone: the page the message is about ("This doc"). */
@@ -36,7 +34,7 @@
 		addLabel?: string;
 		/** A chip's branch button was pressed: its popover hangs from `anchor`. */
 		onbranch?: (id: string, anchor: HTMLElement) => void;
-		/** Said after the chips: "and 2 pinned". */
+		/** Said after the chips: "and 3 more". */
 		note?: string;
 		/** Something is dragged over the composer that it takes as context. */
 		dropping?: boolean;
@@ -87,11 +85,10 @@
 		<span
 			class={["inline-flex h-7 min-w-0 max-w-full flex-none items-center gap-1.5 rounded-control border pl-2 pr-0.5 text-small", chip.accent ? "border-transparent bg-accent-subtle font-bold text-accent-text" : chip.linked ? "border-dashed border-info bg-info-bg text-fg" : "border-line bg-surface text-fg"]}
 			data-composer-chip={chip.id}
-			data-pinned={chip.pinned ? "" : undefined}
 			data-composer-linked={chip.linked ? chip.linked.from : undefined}
 			title={chip.linked ? `${chip.label}: attached as a link from ${chip.linked.from}; it stays where it is` : undefined}
 		>
-			{#if chip.linked}<Icon name="link" size={14} class="flex-none text-info-text" />{:else if chip.pinned}<Icon name="pin" size={14} class="flex-none text-fg-muted" label="Pinned" />{:else if chip.icon}<Icon name={chip.icon} size={14} class="flex-none opacity-70" />{/if}
+			{#if chip.linked}<Icon name="link" size={14} class="flex-none text-info-text" />{:else if chip.icon}<Icon name={chip.icon} size={14} class="flex-none opacity-70" />{/if}
 			<span class="min-w-0 max-w-[220px] truncate" title={chip.label}>{chip.label}</span>
 			{#if chip.linked}<span class="flex-none text-small text-info-text">· from {chip.linked.from}</span>{:else if chip.kind}<span class="flex-none opacity-70">· {chip.kind}</span>{/if}
 			{#if chip.branch}

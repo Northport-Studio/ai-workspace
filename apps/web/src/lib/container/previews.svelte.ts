@@ -1,10 +1,15 @@
 /**
  * Private previews of what runs in a project's box (docs/previews.md): the ports its box listens on, read every few
  * seconds while something shows them (the chat's background list, the Ports view), and opened behind Yard's
- * sign-in in a tab or in the view's frame. One instance per project, shared by everything that shows it.
+ * sign-in in a tab or in the view's frame. A port can also be published at an address of its own on the hosting
+ * runner (Publishing a port): the chat asks about each port that starts listening, unless the person said not to in
+ * this project. One instance per project, shared by everything that shows it.
  */
-import type { PreviewPort } from "@yard/shared/contract";
+import type { PreviewPort, PublishedPort, PublishOptions, PublishPortBody } from "@yard/shared/contract";
+import { channels } from "@yard/shared/protocol";
 import { api, unwrap } from "#lib/api.ts";
+import { hub } from "#lib/realtime/hub.ts";
+import { preferences } from "#lib/state/preferences.svelte.ts";
 
 const POLL_MS = 4_000;
 
@@ -20,29 +25,65 @@ export class ProjectPreviews {
 	opening = $state<number | null>(null);
 	/** The port the Ports view shows in its frame, and what the frame loads (`key` changes on every reload). */
 	shown = $state<{ port: number; src: string; url: string; key: number } | null>(null);
+	/** Whether (and where) the signed-in person can publish this project's ports. */
+	publishing = $state.raw<PublishOptions | null>(null);
+	/** Published ports that do not listen right now (kept until a person unpublishes them, while the box is stopped). */
+	quietPublished = $state.raw<PublishedPort[]>([]);
+	/** Ports that started listening since the page loaded, newest last: the chat asks about the newest. */
+	fresh = $state.raw<number[]>([]);
+	/** Ports the person dismissed the question for, this session. */
+	dismissed = $state.raw<number[]>([]);
+	/** The port being published or unpublished right now, and why the last attempt failed. */
+	publishingPort = $state<number | null>(null);
+	publishError = $state<string | null>(null);
+	/** What this person published here since the page loaded: the chat confirms it under the background list. */
+	confirmed = $state.raw<PublishedPort | null>(null);
+	/** The publish dialog, for a port, opened from the chat or the Ports view (each shows its own). */
+	dialog = $state<{ port: number; from: "chat" | "ports" } | null>(null);
 
 	private watchers = 0;
 	private timer: ReturnType<typeof setTimeout> | null = null;
+	private seen: Set<number> | null = null;
+	private off: (() => void) | null = null;
 
 	constructor(readonly containerId: string) {}
 
 	/** Reads the ports now and every few seconds until the returned function is called (by every watcher). */
 	watch(): () => void {
 		this.watchers += 1;
-		if (this.watchers === 1) void this.poll();
+		if (this.watchers === 1) {
+			void this.poll();
+			// A publish or unpublish (by anyone, or by the runner) is read at once, not on the next tick.
+			this.off = hub.subscribe(channels.container(this.containerId), (event) => {
+				if (event.name === "preview.published") void this.refresh();
+			});
+		}
 		let done = false;
 		return () => {
 			if (done) return;
 			done = true;
 			this.watchers -= 1;
-			if (this.watchers === 0 && this.timer) {
-				clearTimeout(this.timer);
+			if (this.watchers === 0) {
+				if (this.timer) clearTimeout(this.timer);
 				this.timer = null;
+				this.off?.();
+				this.off = null;
 			}
 		};
 	}
 
-	private async poll(): Promise<void> {
+	/**
+	 * Reads the ports once and again whenever one is published or unpublished, without polling: what the tab bar
+	 * counts. Answers the function that stops it.
+	 */
+	follow(): () => void {
+		void this.refresh();
+		return hub.subscribe(channels.container(this.containerId), (event) => {
+			if (event.name === "preview.published" && this.watchers === 0) void this.refresh();
+		});
+	}
+
+		private async poll(): Promise<void> {
 		if (this.watchers === 0) return;
 		// A hidden tab reads nothing; it catches up on the next tick after it is shown again.
 		if (typeof document === "undefined" || !document.hidden) await this.refresh();
@@ -55,11 +96,119 @@ export class ProjectPreviews {
 			this.ports = res.ports;
 			this.enabled = res.enabled;
 			this.running = res.running;
+			this.publishing = res.publishing;
+			this.quietPublished = res.published;
 			this.error = null;
+			this.noteFresh(res.ports);
 		} catch (err) {
 			this.error = (err as { message?: string }).message ?? "The box's ports could not be read.";
 		} finally {
 			this.loaded = true;
+		}
+	}
+
+	/** The first reading is what already listened; a port seen later is new, and asked about once. */
+	private noteFresh(ports: PreviewPort[]): void {
+		const now = ports.map((p) => p.port);
+		if (!this.seen) {
+			this.seen = new Set(now);
+			return;
+		}
+		const added = now.filter((port) => !this.seen!.has(port));
+		for (const port of added) this.seen.add(port);
+		// A port that stopped listening is no longer asked about; it is new again when it comes back.
+		for (const port of [...this.seen]) if (!now.includes(port)) this.seen.delete(port);
+		const kept = this.fresh.filter((port) => now.includes(port));
+		if (added.length || kept.length !== this.fresh.length) this.fresh = [...kept, ...added];
+	}
+
+	/** The project is one where the person said "Don't ask in this project". */
+	get quiet(): boolean {
+		return (preferences.value.previews?.quiet ?? []).includes(this.containerId);
+	}
+
+	/** The port the chat asks about: the newest one that started listening, is not published and was not dismissed. */
+	get asking(): PreviewPort | null {
+		if (this.quiet || !this.publishing || this.publishing.reason === "viewer") return null;
+		for (const port of [...this.fresh].reverse()) {
+			const found = this.ports.find((p) => p.port === port);
+			if (found && !found.published && !this.dismissed.includes(port)) return found;
+		}
+		return null;
+	}
+
+	/** The published address last copied, for a moment (the Copy button says so). */
+	copied = $state<string | null>(null);
+
+	async copy(url: string): Promise<void> {
+		try {
+			await navigator.clipboard.writeText(url);
+			this.copied = url;
+			setTimeout(() => {
+				if (this.copied === url) this.copied = null;
+			}, 1500);
+		} catch {
+			this.error = "The address could not be copied.";
+		}
+	}
+
+		openDialog(port: number, from: "chat" | "ports"): void {
+		this.publishError = null;
+		this.dialog = { port, from };
+	}
+
+	closeDialog(): void {
+		this.dialog = null;
+		this.publishError = null;
+	}
+
+		dismiss(port: number): void {
+		this.dismissed = [...this.dismissed, port];
+	}
+
+	/** "Don't ask in this project": kept on the account, so it holds on every device. */
+	stopAsking(): void {
+		const quiet = preferences.value.previews?.quiet ?? [];
+		if (!quiet.includes(this.containerId)) preferences.update({ previews: { quiet: [...quiet, this.containerId].slice(-200) } });
+	}
+
+	/** Every published port: those that listen now, and those that do not. */
+	get published(): PublishedPort[] {
+		return [...this.ports.flatMap((p) => (p.published ? [p.published] : [])), ...this.quietPublished];
+	}
+
+	publishedOf(port: number): PublishedPort | null {
+		return this.ports.find((p) => p.port === port)?.published ?? this.quietPublished.find((p) => p.port === port) ?? null;
+	}
+
+	/** Publishes a port (or changes how it is published). Answers the published port, or null with `publishError` set. */
+	async publish(port: number, body: PublishPortBody): Promise<PublishedPort | null> {
+		this.publishingPort = port;
+		this.publishError = null;
+		try {
+			const published = await unwrap(api.PUT("/v1/containers/{id}/previews/{port}/publish", { params: { path: { id: this.containerId, port } }, body }));
+			this.confirmed = published;
+			this.dialog = null;
+			await this.refresh();
+			return published;
+		} catch (err) {
+			this.publishError = (err as { message?: string }).message ?? "The port could not be published.";
+			return null;
+		} finally {
+			this.publishingPort = null;
+		}
+	}
+
+	async unpublish(port: number): Promise<void> {
+		this.publishingPort = port;
+		try {
+			await unwrap(api.DELETE("/v1/containers/{id}/previews/{port}/publish", { params: { path: { id: this.containerId, port } } }));
+			if (this.confirmed?.port === port) this.confirmed = null;
+			await this.refresh();
+		} catch (err) {
+			this.error = (err as { message?: string }).message ?? "The port could not be unpublished.";
+		} finally {
+			this.publishingPort = null;
 		}
 	}
 

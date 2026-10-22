@@ -1,11 +1,11 @@
 ---
 title: Tips
 slug: tips
-description: Get better results from Yard's agents and keep a canvas easy to work with: pinning, frames, the design system, short specs and more.
+description: Get better results from Yard's agents and keep a canvas easy to work with: selecting context, frames, the design system, short specs and more.
 section: How-to
 group: Examples and tips
 order: 2
-updated: 2026-10-19
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/container/**
@@ -17,9 +17,9 @@ covers:
 An agent builds UI the way you show it. Keep the design system on a
 canvas as one frame: a note listing the components and when to use them,
 a screenshot of the colour and spacing tokens, and a link to the live
-component catalogue (Yard's own is at `/design-system`). Pin the frame so
-it goes along with every project, and say "use the components in the design
-system frame" in the prompt.
+component catalogue (Yard's own is at `/design-system`). Select the frame
+when you start UI work, and say "use the components in the design system
+frame" in the prompt.
 
 ## Point at the exact thing
 
@@ -37,11 +37,13 @@ The less the agent has to guess, the better the result:
 
 See [pointing an agent at blocks](tutorials/pointing-agents.md).
 
-## Pin what is always true
+## Keep what is always true at hand
 
-Pin the blocks every conversation needs: the product brief, conventions,
-the design system. Pinned blocks go with every message and every new
-project. Keep pins few: a pin that is not always relevant is noise.
+Nothing goes with a message unless you select it. Pin the blocks you reach
+for every time (the product brief, conventions, the design system) to your
+sidebar: the work composer offers them as one **Pinned** chip, and you
+leave out the ones a message does not need. Keep pins few: a pin that is
+not always relevant is noise.
 
 ## Frame by piece of work
 

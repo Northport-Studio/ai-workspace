@@ -19,7 +19,7 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import ReportCard from "./ReportCard.svelte";
-	import { BLOCK_KIND, contextCount, criteriaCount, isMade, moreLine, pinnedLine, planSteps, specOutline, SUMMARY_CRITERIA, worktreeLine } from "./project-page.ts";
+	import { BLOCK_KIND, contextCount, criteriaCount, isMade, moreLine, planSteps, specOutline, SUMMARY_CRITERIA, worktreeLine } from "./project-page.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -69,9 +69,7 @@
 	const total = $derived(outline.criteria.length || container.criteria.total);
 	const blocks = $derived(archive?.blocks ?? []);
 	const made = $derived(blocks.filter((block) => isMade(block.type)));
-	const pinned = $derived(blocks.filter((block) => block.pinned && !isMade(block.type)));
-	const linked = $derived(blocks.filter((block) => !block.pinned && !isMade(block.type) && block.type !== "repo"));
-	let pinnedOpen = $state(false);
+	const linked = $derived(blocks.filter((block) => !isMade(block.type) && block.type !== "repo"));
 
 	let folded = $state.raw<ReadonlySet<string>>(new Set());
 	function fold(id: string) {
@@ -167,7 +165,7 @@
 			</div>
 
 			<div id="context" data-project-section="context">
-				<ListSection label="Context" count={archive ? contextCount(linked.length, pinned.length) : ""} open={!folded.has("context")} ontoggle={() => fold("context")}>
+				<ListSection label="Context" count={archive ? contextCount(linked.length) : ""} open={!folded.has("context")} ontoggle={() => fold("context")}>
 					{#if loading}
 						<p class="m-0 flex items-center gap-2 px-4 py-3 text-body text-fg-muted" role="status" data-context-state="loading"><Spinner size={14} />Reading the archive.</p>
 					{:else if error}
@@ -176,15 +174,7 @@
 						{#each linked as block (block.id)}
 							<ProjectRow kind={BLOCK_KIND[block.type] ?? "Block"} title={block.title || "Untitled"} mono={block.type === "code" || block.type === "file"} meta={block.detail ? [block.detail] : []} data={{ "data-context-block": block.id }} />
 						{/each}
-						{#if pinned.length > 0}
-							<ProjectRow icon="pin" title="From Pinned" expanded={pinnedOpen} ontoggle={() => (pinnedOpen = !pinnedOpen)} meta={[pinnedLine(pinned.length, pinned.filter((block) => block.excluded).length)]} data={{ "data-context-pinned": String(pinned.length) }} />
-							{#if pinnedOpen}
-								{#each pinned as block (block.id)}
-									<ProjectRow depth={1} kind={BLOCK_KIND[block.type] ?? "Block"} title={block.title || "Untitled"} mono={block.type === "code" || block.type === "file" || block.type === "repo"} muted={block.excluded} meta={block.excluded ? ["Left out of this project"] : []} data={{ "data-context-pin": block.id }} />
-								{/each}
-							{/if}
-						{/if}
-						{#if linked.length + pinned.length === 0}
+						{#if linked.length === 0}
 							<p class="m-0 px-4 py-3 text-body text-fg-muted" data-context-state="empty">Nothing was linked to this project.</p>
 						{/if}
 					{/if}
