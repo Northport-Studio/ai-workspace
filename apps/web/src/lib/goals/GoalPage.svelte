@@ -2,7 +2,8 @@
 	/*
 	 * A goal's page, on the frame of a project's page: its head (the Goal tag, its title, Ask me / Autopilot, Pause or
 	 * Resume, its menu, and a line with its state, who set it, its repository and its agent time and cost), the five steps
-	 * of its strip, the next bar (what moves it on now), and its tabs.
+	 * of its strip, the next bar (what moves it on now), and its tabs. Its menu closes and deletes it with the sidebar's
+	 * confirm (`navBulkConfirm`), then goes Home.
 	 */
 	import { goto } from "$app/navigation";
 	import { Button, ConfirmDialog, Icon, IconButton, Menu, MenuDivider, MenuItem, Segmented, StageTracker } from "@yard/shared/ui";
@@ -10,6 +11,7 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { navBulkConfirm } from "#lib/workspace/nav-bulk.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import GoalActivity from "./GoalActivity.svelte";
 	import GoalApps from "./GoalApps.svelte";
@@ -41,7 +43,9 @@
 
 	let busy = $state<string | null>(null);
 	let menuAnchor = $state<HTMLElement | null>(null);
-	let closing = $state(false);
+	/** The close or the delete waiting on its confirm. */
+	let confirming = $state<"close" | "delete" | null>(null);
+	const ask = $derived(confirming ? navBulkConfirm(confirming, "goals", [{ title: goal.title || "Untitled goal" }]) : null);
 
 	async function act(id: string, run: () => Promise<unknown>) {
 		if (busy) return;
@@ -173,24 +177,29 @@
 		<MenuItem onselect={() => goto(goalHref(base, goal.id, "activity"))}>Activity</MenuItem>
 		{#if canEdit}
 			<MenuDivider />
-			<MenuItem tone="danger" onselect={() => (closing = true)}>Close the goal</MenuItem>
+			<MenuItem onselect={() => (confirming = "close")}>Close goal</MenuItem>
+			<MenuItem tone="danger" onselect={() => (confirming = "delete")}>Delete…</MenuItem>
 		{/if}
 	</Menu>
 {/if}
 
-{#if closing}
+{#if confirming && ask}
 	<ConfirmDialog
-		title="Close this goal?"
-		body="The goal is paused and leaves the sidebar. Its stage projects, their branches and goal.md stay as they are."
-		confirmLabel="Close the goal"
+		title={ask.title}
+		body={ask.body}
+		confirmLabel={ask.confirmLabel}
 		tone="danger"
+		busy={busy === confirming}
 		onconfirm={() => {
-			closing = false;
-			void act("close", async () => {
-				await goals.close(goal.id);
+			const id = confirming;
+			if (!id) return;
+			void act(id, async () => {
+				await (id === "close" ? goals.close(goal.id) : goals.delete(goal.id));
+				confirming = null;
+				session.toast(id === "close" ? "Closed 1 goal" : "Deleted 1 goal");
 				await goto(base);
 			});
 		}}
-		oncancel={() => (closing = false)}
+		oncancel={() => (confirming = null)}
 	/>
 {/if}

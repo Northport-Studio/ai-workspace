@@ -12,7 +12,8 @@ import { journey, startFrom, toast, WIDE } from "./helpers.ts";
  * shows Paused on the page and in the sidebar; Resume takes it back. On Autopilot, the goal driver carries a goal from
  * its sentence to its first stage being built, iteration by iteration, with nobody writing in its chat; paused, it
  * starts no iteration. goal.md is on its goal's page only: neither Docs in the sidebar nor the Docs page lists it.
- * A goal's sidebar row shows a card on hover and has a ⋯ menu that pauses it and, after a confirm, deletes it.
+ * A goal's sidebar row shows a card on hover and has a ⋯ menu that pauses it and, after a confirm, deletes it. The goal's
+ * own page closes and deletes it from its ⋯ menu with the same confirm, and goes Home.
  */
 let e2e: E2E;
 let alex: Page;
@@ -185,5 +186,29 @@ describe("goals", () => {
 			expect(goals.some((g) => g.id === goalId)).toBe(false);
 		}),
 		60_000,
+	);
+
+	test(
+		"a goal's page closes and deletes it from its ⋯ menu after the sidebar's confirm, and goes Home",
+		journey("goal-page-menu", () => [alex], async () => {
+			const ws = e2e.seeded.workspace!.id;
+			const open = (id: string) => e2e.api<{ goals: { id: string }[] }>("alex", `/v1/workspaces/${ws}/goals`).then(({ goals }) => goals.some((g) => g.id === id));
+			for (const [verb, title] of [["Close", "Page close goal"], ["Delete", "Page delete goal"]] as const) {
+				const made = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/goals`, { method: "POST", json: { statement: `${title}: a small test goal.`, title } });
+				await alex.goto(`${home.replace(/\/home$/, "")}/g/${made.id}`);
+				await alex.locator(`[data-goal-page='${made.id}']`).waitFor(T);
+				await alex.locator("[data-goal-header]").getByRole("button", { name: "More" }).click();
+				if (verb === "Delete") await alex.screenshot({ path: "test-results/screenshots/goal-page-menu.png" });
+				await alex.getByRole("menuitem", { name: verb === "Close" ? "Close goal" : "Delete…" }).click();
+				const dialog = alex.getByRole("dialog");
+				expect(await dialog.innerText()).toContain(`${verb} “${title}”?`);
+				if (verb === "Delete") await alex.screenshot({ path: "test-results/screenshots/goal-page-delete.png" });
+				await dialog.getByRole("button", { name: `${verb} goal` }).click();
+				await toast(alex, `${verb === "Close" ? "Closed" : "Deleted"} 1 goal`).waitFor(T);
+				await alex.waitForURL((url) => !url.pathname.includes("/g/"), T);
+				await until(`${title} off the open goals`, () => open(made.id), (still) => !still, 15_000);
+			}
+		}),
+		90_000,
 	);
 });

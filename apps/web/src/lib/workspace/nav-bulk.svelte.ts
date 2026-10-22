@@ -1,9 +1,9 @@
 /*
  * What can be done to several selected rows of a sidebar section other than Work (that one is project-bulk): start
  * work with them, pin or unpin them, pause, resume, close or delete goals, archive, restore or delete docs, delete
- * prototypes and canvases. A goal row's ⋯ menu closes and deletes one goal through the same confirm. Each action takes
- * only the selected rows it applies to; closing and deleting ask first, the rest run at once, one row after the other.
- * Deleted docs and prototypes can be brought back from the toast's Undo.
+ * prototypes and canvases. A goal row's ⋯ menu, and the goal's own page, close and delete one goal through the same
+ * confirm. Each action takes only the selected rows it applies to; closing and deleting ask first, the rest run at once,
+ * one row after the other. Deleted docs and prototypes can be brought back from the toast's Undo.
  */
 import { archiveDoc, blocksScope, deleteBlocks, deleteDoc, docsScope } from "@yard/shared/canvas";
 import type { NavDoc, NavKindSection } from "@yard/shared/ui";
@@ -87,6 +87,21 @@ interface Undo {
 	count: number;
 }
 
+/** What the confirm of a close or a delete says. The goal's page asks with it too. */
+export function navBulkConfirm(id: "close" | "delete", section: BulkSection, rows: Pick<NavDoc, "title">[]): Pick<BulkConfirm, "title" | "body" | "confirmLabel"> {
+	const one = rows.length === 1;
+	const what = one ? `“${rows[0]!.title}”` : counting(section, rows.length);
+	const body =
+		id === "close"
+			? `${one ? "It is" : "They are"} paused and leave${one ? "s" : ""} the sidebar. ${one ? "Its" : "Their"} projects and goal.md stay.`
+			: section === "goals"
+				? `${one ? "It is" : "They are"} deleted for everyone, with ${one ? "its" : "their"} goal.md, block on the Main canvas and chat. ${one ? "Its" : "Their"} projects stay.`
+				: section === "canvases"
+					? `${one ? "It is" : "They are"} deleted for everyone, with every block on ${one ? "it" : "them"}.`
+					: `${one ? "It is" : "They are"} deleted for everyone.`;
+	return { title: `${id === "close" ? "Close" : "Delete"} ${what}?`, body, confirmLabel: `${id === "close" ? "Close" : "Delete"} ${one ? NOUN[section][0] : counting(section, rows.length)}` };
+}
+
 /** The confirm a close or a delete waits on. */
 export interface BulkConfirm {
 	id: "close" | "delete";
@@ -134,17 +149,7 @@ export class NavBulk {
 		const targets = navBulkTargets(section, rows, id, this.facts());
 		if (!targets.length) return;
 		if (id === "close" || id === "delete") {
-			const one = targets.length === 1;
-			const what = one ? `“${targets[0]!.title}”` : counting(section, targets.length);
-			const body =
-				id === "close"
-					? `${one ? "It is" : "They are"} paused and leave${one ? "s" : ""} the sidebar. ${one ? "Its" : "Their"} projects and goal.md stay.`
-					: section === "goals"
-						? `${one ? "It is" : "They are"} deleted for everyone, with ${one ? "its" : "their"} goal.md, block on the Main canvas and chat. ${one ? "Its" : "Their"} projects stay.`
-						: section === "canvases"
-						? `${one ? "It is" : "They are"} deleted for everyone, with every block on ${one ? "it" : "them"}.`
-						: `${one ? "It is" : "They are"} deleted for everyone.`;
-			this.confirming = { id, section, rows: targets, title: `${id === "close" ? "Close" : "Delete"} ${what}?`, body, confirmLabel: `${id === "close" ? "Close" : "Delete"} ${one ? NOUN[section][0] : counting(section, targets.length)}` };
+			this.confirming = { id, section, rows: targets, ...navBulkConfirm(id, section, targets) };
 			return;
 		}
 		void this.#run(id, section, targets);
