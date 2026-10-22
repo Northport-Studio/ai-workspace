@@ -27797,6 +27797,823 @@
 				"required": [
 					"requiresApproval"
 				]
+			},
+			"AdminInsightsOverview": {
+				"type": "object",
+				"properties": {
+					"range": {
+						"$ref": "#/components/schemas/AdminInsightRange"
+					},
+					"activePeople": {
+						"$ref": "#/components/schemas/AdminInsightPair"
+					},
+					"people": {
+						"type": "integer"
+					},
+					"turns": {
+						"$ref": "#/components/schemas/AdminInsightPair"
+					},
+					"costUsd": {
+						"$ref": "#/components/schemas/AdminInsightPair"
+					},
+					"failedTurns": {
+						"$ref": "#/components/schemas/AdminInsightPair"
+					},
+					"newOrgs": {
+						"$ref": "#/components/schemas/AdminInsightPair"
+					},
+					"orgs": {
+						"type": "integer"
+					},
+					"series": {
+						"type": "object",
+						"properties": {
+							"turns": {
+								"$ref": "#/components/schemas/AdminInsightSeries"
+							},
+							"people": {
+								"$ref": "#/components/schemas/AdminInsightSeries"
+							},
+							"costUsd": {
+								"$ref": "#/components/schemas/AdminInsightSeries"
+							},
+							"failedTurns": {
+								"$ref": "#/components/schemas/AdminInsightSeries"
+							}
+						},
+						"required": [
+							"turns",
+							"people",
+							"costUsd",
+							"failedTurns"
+						]
+					},
+					"changes": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"turns": {
+									"type": "integer"
+								},
+								"previousTurns": {
+									"type": "integer"
+								}
+							},
+							"required": [
+								"id",
+								"name",
+								"turns",
+								"previousTurns"
+							]
+						}
+					},
+					"needs": {
+						"type": "object",
+						"properties": {
+							"runners": {
+								"type": "object",
+								"properties": {
+									"offline": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												},
+												"lastSeenAt": {
+													"type": [
+														"string",
+														"null"
+													]
+												}
+											},
+											"required": [
+												"id",
+												"name",
+												"lastSeenAt"
+											]
+										}
+									},
+									"total": {
+										"type": "integer"
+									},
+									"pendingDevices": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"offline",
+									"total",
+									"pendingDevices"
+								]
+							},
+							"waiting": {
+								"type": "object",
+								"properties": {
+									"count": {
+										"type": "integer"
+									},
+									"oldestAt": {
+										"type": [
+											"string",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"count",
+									"oldestAt"
+								]
+							},
+							"feedback": {
+								"type": "object",
+								"properties": {
+									"open": {
+										"type": "integer"
+									},
+									"lastDay": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"open",
+									"lastDay"
+								]
+							},
+							"failedEmails": {
+								"type": "object",
+								"properties": {
+									"lastDay": {
+										"type": "integer"
+									},
+									"error": {
+										"type": [
+											"string",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"lastDay",
+									"error"
+								]
+							}
+						},
+						"required": [
+							"runners",
+							"waiting",
+							"feedback",
+							"failedEmails"
+						]
+					}
+				},
+				"required": [
+					"range",
+					"activePeople",
+					"people",
+					"turns",
+					"costUsd",
+					"failedTurns",
+					"newOrgs",
+					"orgs",
+					"series",
+					"changes",
+					"needs"
+				]
+			},
+			"AdminInsightRange": {
+				"type": "object",
+				"properties": {
+					"from": {
+						"type": "string"
+					},
+					"to": {
+						"type": "string"
+					},
+					"previousFrom": {
+						"type": "string"
+					},
+					"previousTo": {
+						"type": "string"
+					},
+					"bucket": {
+						"type": "string",
+						"enum": [
+							"hour",
+							"day"
+						]
+					},
+					"buckets": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"from",
+					"to",
+					"previousFrom",
+					"previousTo",
+					"bucket",
+					"buckets"
+				]
+			},
+			"AdminInsightPair": {
+				"type": "object",
+				"properties": {
+					"current": {
+						"type": "number"
+					},
+					"previous": {
+						"type": "number"
+					}
+				},
+				"required": [
+					"current",
+					"previous"
+				]
+			},
+			"AdminInsightSeries": {
+				"type": "object",
+				"properties": {
+					"current": {
+						"type": "array",
+						"items": {
+							"type": "number"
+						}
+					},
+					"previous": {
+						"type": "array",
+						"items": {
+							"type": "number"
+						}
+					}
+				},
+				"required": [
+					"current",
+					"previous"
+				]
+			},
+			"AdminUsageInsights": {
+				"type": "object",
+				"properties": {
+					"range": {
+						"$ref": "#/components/schemas/AdminInsightRange"
+					},
+					"total": {
+						"type": "object",
+						"properties": {
+							"current": {
+								"$ref": "#/components/schemas/AiUsageTotals"
+							},
+							"previous": {
+								"$ref": "#/components/schemas/AiUsageTotals"
+							}
+						},
+						"required": [
+							"current",
+							"previous"
+						]
+					},
+					"rows": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AiUsageInsightRow"
+						}
+					},
+					"series": {
+						"type": "object",
+						"properties": {
+							"keys": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"key": {
+											"type": "string"
+										},
+										"label": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"key",
+										"label"
+									]
+								}
+							},
+							"costUsd": {
+								"type": "array",
+								"items": {
+									"type": "array",
+									"items": {
+										"type": "number"
+									}
+								}
+							},
+							"turns": {
+								"type": "array",
+								"items": {
+									"type": "array",
+									"items": {
+										"type": "number"
+									}
+								}
+							},
+							"tokens": {
+								"type": "array",
+								"items": {
+									"type": "array",
+									"items": {
+										"type": "number"
+									}
+								}
+							},
+							"all": {
+								"type": "object",
+								"properties": {
+									"costUsd": {
+										"$ref": "#/components/schemas/AdminInsightSeries"
+									},
+									"turns": {
+										"$ref": "#/components/schemas/AdminInsightSeries"
+									},
+									"tokens": {
+										"$ref": "#/components/schemas/AdminInsightSeries"
+									},
+									"cacheHitRate": {
+										"$ref": "#/components/schemas/AdminInsightSeries"
+									}
+								},
+								"required": [
+									"costUsd",
+									"turns",
+									"tokens",
+									"cacheHitRate"
+								]
+							}
+						},
+						"required": [
+							"keys",
+							"costUsd",
+							"turns",
+							"tokens",
+							"all"
+						]
+					},
+					"uncosted": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"provider": {
+									"type": "string"
+								},
+								"label": {
+									"type": "string"
+								},
+								"turns": {
+									"type": "integer"
+								}
+							},
+							"required": [
+								"provider",
+								"label",
+								"turns"
+							]
+						}
+					}
+				},
+				"required": [
+					"range",
+					"total",
+					"rows",
+					"series",
+					"uncosted"
+				]
+			},
+			"AiUsageTotals": {
+				"type": "object",
+				"properties": {
+					"turns": {
+						"type": "integer"
+					},
+					"inputTokens": {
+						"type": "number"
+					},
+					"outputTokens": {
+						"type": "number"
+					},
+					"cacheReadTokens": {
+						"type": "number"
+					},
+					"cacheWriteTokens": {
+						"type": "number"
+					},
+					"costUsd": {
+						"type": "number"
+					},
+					"errors": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"turns",
+					"inputTokens",
+					"outputTokens",
+					"cacheReadTokens",
+					"cacheWriteTokens",
+					"costUsd",
+					"errors"
+				]
+			},
+			"AiUsageInsightRow": {
+				"type": "object",
+				"properties": {
+					"key": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string"
+					},
+					"detail": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"current": {
+						"$ref": "#/components/schemas/AiUsageTotals"
+					},
+					"previous": {
+						"$ref": "#/components/schemas/AiUsageTotals"
+					},
+					"uncostedTurns": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"key",
+					"label",
+					"detail",
+					"current",
+					"previous",
+					"uncostedTurns"
+				]
+			},
+			"AdminUsageCompare": {
+				"type": "object",
+				"properties": {
+					"range": {
+						"$ref": "#/components/schemas/AdminInsightRange"
+					},
+					"a": {
+						"$ref": "#/components/schemas/AiUsageCompareSide"
+					},
+					"b": {
+						"$ref": "#/components/schemas/AiUsageCompareSide"
+					}
+				},
+				"required": [
+					"range",
+					"a",
+					"b"
+				]
+			},
+			"AiUsageCompareSide": {
+				"type": "object",
+				"properties": {
+					"key": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string"
+					},
+					"current": {
+						"$ref": "#/components/schemas/AiUsageTotals"
+					},
+					"previous": {
+						"$ref": "#/components/schemas/AiUsageTotals"
+					},
+					"reach": {
+						"type": "integer"
+					},
+					"topShare": {
+						"type": "number"
+					},
+					"turns": {
+						"$ref": "#/components/schemas/AdminInsightSeries"
+					}
+				},
+				"required": [
+					"key",
+					"label",
+					"current",
+					"previous",
+					"reach",
+					"topShare",
+					"turns"
+				]
+			},
+			"AdminOrgsInsights": {
+				"type": "object",
+				"properties": {
+					"range": {
+						"$ref": "#/components/schemas/AdminInsightRange"
+					},
+					"orgs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AdminOrgActivity"
+						}
+					},
+					"newOrgs": {
+						"$ref": "#/components/schemas/AdminInsightPair"
+					},
+					"activeOrgs": {
+						"$ref": "#/components/schemas/AdminInsightPair"
+					},
+					"plans": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"orgs": {
+									"type": "integer"
+								},
+								"newOrgs": {
+									"type": "integer"
+								}
+							},
+							"required": [
+								"id",
+								"name",
+								"orgs",
+								"newOrgs"
+							]
+						}
+					}
+				},
+				"required": [
+					"range",
+					"orgs",
+					"newOrgs",
+					"activeOrgs",
+					"plans"
+				]
+			},
+			"AdminOrgActivity": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"slug": {
+						"type": "string"
+					},
+					"members": {
+						"type": "integer"
+					},
+					"workspaces": {
+						"type": "integer"
+					},
+					"runners": {
+						"type": "integer"
+					},
+					"plan": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"version": {
+								"type": [
+									"integer",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"version"
+						]
+					},
+					"grandfathered": {
+						"type": "boolean"
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"activePeople": {
+						"type": "integer"
+					},
+					"turns": {
+						"type": "integer"
+					},
+					"previousTurns": {
+						"type": "integer"
+					},
+					"costUsd": {
+						"type": "number"
+					},
+					"daily": {
+						"type": "array",
+						"items": {
+							"type": "integer"
+						}
+					},
+					"lastActiveAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"slug",
+					"members",
+					"workspaces",
+					"runners",
+					"plan",
+					"grandfathered",
+					"createdAt",
+					"activePeople",
+					"turns",
+					"previousTurns",
+					"costUsd",
+					"daily",
+					"lastActiveAt"
+				]
+			},
+			"AdminPeopleInsights": {
+				"type": "object",
+				"properties": {
+					"range": {
+						"$ref": "#/components/schemas/AdminInsightRange"
+					},
+					"people": {
+						"type": "integer"
+					},
+					"newAccounts": {
+						"$ref": "#/components/schemas/AdminInsightPair"
+					},
+					"weeklyActive": {
+						"$ref": "#/components/schemas/AdminInsightPair"
+					},
+					"ranAgentWeek1": {
+						"type": "object",
+						"properties": {
+							"current": {
+								"type": [
+									"number",
+									"null"
+								]
+							},
+							"previous": {
+								"type": [
+									"number",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"current",
+							"previous"
+						]
+					},
+					"waiting": {
+						"type": "integer"
+					},
+					"signupsPerWeek": {
+						"type": "object",
+						"properties": {
+							"weeks": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"current": {
+								"type": "array",
+								"items": {
+									"type": "integer"
+								}
+							},
+							"previous": {
+								"type": "array",
+								"items": {
+									"type": "integer"
+								}
+							}
+						},
+						"required": [
+							"weeks",
+							"current",
+							"previous"
+						]
+					},
+					"funnel": {
+						"type": "object",
+						"properties": {
+							"current": {
+								"$ref": "#/components/schemas/SignupFunnel"
+							},
+							"previous": {
+								"$ref": "#/components/schemas/SignupFunnel"
+							}
+						},
+						"required": [
+							"current",
+							"previous"
+						]
+					},
+					"cohorts": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"week": {
+									"type": "string"
+								},
+								"people": {
+									"type": "integer"
+								},
+								"active": {
+									"type": "array",
+									"items": {
+										"type": "integer"
+									}
+								}
+							},
+							"required": [
+								"week",
+								"people",
+								"active"
+							]
+						}
+					}
+				},
+				"required": [
+					"range",
+					"people",
+					"newAccounts",
+					"weeklyActive",
+					"ranAgentWeek1",
+					"waiting",
+					"signupsPerWeek",
+					"funnel",
+					"cohorts"
+				]
+			},
+			"SignupFunnel": {
+				"type": "object",
+				"properties": {
+					"signedUp": {
+						"type": "integer"
+					},
+					"inWorkspace": {
+						"type": "integer"
+					},
+					"ranAgent": {
+						"type": "integer"
+					},
+					"cameBack": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"signedUp",
+					"inWorkspace",
+					"ranAgent",
+					"cameBack"
+				]
 			}
 		},
 		"parameters": {}
@@ -87879,6 +88696,585 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/UpdateAdminSignupBody"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/insights/overview": {
+			"get": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Activity, cost and what needs a look, against the period before (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 90,
+							"default": 30
+						},
+						"required": false,
+						"name": "days",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"previous",
+								"year"
+							],
+							"default": "previous"
+						},
+						"required": false,
+						"name": "compare",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AdminInsightsOverview"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/insights/usage": {
+			"get": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Agent turns, tokens and cost per group and per day, against the period before (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 90,
+							"default": 30
+						},
+						"required": false,
+						"name": "days",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"previous",
+								"year"
+							],
+							"default": "previous"
+						},
+						"required": false,
+						"name": "compare",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"org",
+								"user",
+								"provider",
+								"model",
+								"day"
+							],
+							"default": "model"
+						},
+						"required": false,
+						"name": "groupBy",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AdminUsageInsights"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/insights/usage/compare": {
+			"get": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Two models, agents, organizations or people side by side (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 90,
+							"default": 30
+						},
+						"required": false,
+						"name": "days",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"previous",
+								"year"
+							],
+							"default": "previous"
+						},
+						"required": false,
+						"name": "compare",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"org",
+								"user",
+								"provider",
+								"model"
+							],
+							"default": "model"
+						},
+						"required": false,
+						"name": "groupBy",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 200
+						},
+						"required": true,
+						"name": "a",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 200
+						},
+						"required": true,
+						"name": "b",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AdminUsageCompare"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/insights/orgs": {
+			"get": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Every organization with its activity, growth and cost (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 90,
+							"default": 30
+						},
+						"required": false,
+						"name": "days",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"previous",
+								"year"
+							],
+							"default": "previous"
+						},
+						"required": false,
+						"name": "compare",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AdminOrgsInsights"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/insights/people": {
+			"get": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Sign-ups, activation and who comes back (instance admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 90,
+							"default": 30
+						},
+						"required": false,
+						"name": "days",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"previous",
+								"year"
+							],
+							"default": "previous"
+						},
+						"required": false,
+						"name": "compare",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AdminPeopleInsights"
 								}
 							}
 						}

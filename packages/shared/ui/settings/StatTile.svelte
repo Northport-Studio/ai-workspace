@@ -15,12 +15,15 @@
 		trend?: Snippet;
 		/** Under everything: a meter. */
 		children?: Snippet;
+		/** The tile picks something (the metric a chart shows): it is a button, filled while `selected`. */
+		onselect?: () => void;
+		selected?: boolean;
 	}
 
-	let { label, value, detail, stale = false, trend, children }: Props = $props();
+	let { label, value, detail, stale = false, trend, children, onselect, selected = false }: Props = $props();
 </script>
 
-<div class="flex min-w-0 flex-col gap-1 rounded-panel border border-line bg-surface px-4 py-3" data-stat={label} data-stale={stale || undefined}>
+{#snippet body()}
 	<span class="text-small text-fg-muted">{label}</span>
 	<div class="flex min-w-0 items-center justify-between gap-2">
 		<span class={cx("flex-none whitespace-nowrap text-h3 font-semibold", stale ? "text-fg-muted" : "text-fg")}>{value}</span>
@@ -28,4 +31,17 @@
 	</div>
 	{#if detail}<span class="text-small text-fg-muted">{detail}</span>{/if}
 	{#if children}{@render children()}{/if}
-</div>
+{/snippet}
+
+{#if onselect}
+	<button
+		type="button"
+		class={cx("flex min-w-0 cursor-pointer flex-col gap-1 rounded-panel border px-4 py-3 text-left transition-colors duration-150", selected ? "border-line-strong bg-surface-active" : "border-line bg-surface hover:bg-surface-hover")}
+		aria-pressed={selected}
+		data-stat={label}
+		data-stale={stale || undefined}
+		onclick={onselect}>{@render body()}</button
+	>
+{:else}
+	<div class="flex min-w-0 flex-col gap-1 rounded-panel border border-line bg-surface px-4 py-3" data-stat={label} data-stale={stale || undefined}>{@render body()}</div>
+{/if}

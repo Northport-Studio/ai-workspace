@@ -1,6 +1,9 @@
 export { default as ApiKeySecret } from "./settings/ApiKeySecret.svelte";
+export { default as ChartLegend, type LegendItem } from "./settings/ChartLegend.svelte";
 export { default as ChipListField } from "./settings/ChipListField.svelte";
+export { default as ColumnChart, type ColumnSeries } from "./settings/ColumnChart.svelte";
 export { default as ContainerUsageTable, type ContainerUsageRow } from "./settings/ContainerUsageTable.svelte";
+export { default as DeltaBadge } from "./settings/DeltaBadge.svelte";
 export { default as LimitField, type LimitPreset } from "./settings/LimitField.svelte";
 export { default as Meter } from "./settings/Meter.svelte";
 export { default as ProcessTable, type ProcessRow } from "./settings/ProcessTable.svelte";
@@ -16,4 +19,6 @@ export { default as Sparkline } from "./settings/Sparkline.svelte";
 export { default as StackedBar, type StackedSegment, type StackedTone } from "./settings/StackedBar.svelte";
 export { default as StatTile } from "./settings/StatTile.svelte";
 export { default as TabRail, type TabRailItem } from "./settings/TabRail.svelte";
+export { default as TrendChart, type TrendSeries } from "./settings/TrendChart.svelte";
+export { type ChartTone } from "./settings/chart-tones.ts";
 export { default as UsageRow } from "./settings/UsageRow.svelte";

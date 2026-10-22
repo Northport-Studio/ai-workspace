@@ -55894,6 +55894,475 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/insights/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Activity, cost and what needs a look, against the period before (instance admins) */
+        get: {
+            parameters: {
+                query?: {
+                    days?: number;
+                    compare?: "previous" | "year";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminInsightsOverview"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/insights/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent turns, tokens and cost per group and per day, against the period before (instance admins) */
+        get: {
+            parameters: {
+                query?: {
+                    days?: number;
+                    compare?: "previous" | "year";
+                    groupBy?: "org" | "user" | "provider" | "model" | "day";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminUsageInsights"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/insights/usage/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Two models, agents, organizations or people side by side (instance admins) */
+        get: {
+            parameters: {
+                query: {
+                    days?: number;
+                    compare?: "previous" | "year";
+                    groupBy?: "org" | "user" | "provider" | "model";
+                    a: string;
+                    b: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminUsageCompare"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/insights/orgs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every organization with its activity, growth and cost (instance admins) */
+        get: {
+            parameters: {
+                query?: {
+                    days?: number;
+                    compare?: "previous" | "year";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminOrgsInsights"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/insights/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sign-ups, activation and who comes back (instance admins) */
+        get: {
+            parameters: {
+                query?: {
+                    days?: number;
+                    compare?: "previous" | "year";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminPeopleInsights"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -62160,6 +62629,191 @@ export interface components {
         };
         UpdateAdminSignupBody: {
             requiresApproval: boolean;
+        };
+        AdminInsightsOverview: {
+            range: components["schemas"]["AdminInsightRange"];
+            activePeople: components["schemas"]["AdminInsightPair"];
+            people: number;
+            turns: components["schemas"]["AdminInsightPair"];
+            costUsd: components["schemas"]["AdminInsightPair"];
+            failedTurns: components["schemas"]["AdminInsightPair"];
+            newOrgs: components["schemas"]["AdminInsightPair"];
+            orgs: number;
+            series: {
+                turns: components["schemas"]["AdminInsightSeries"];
+                people: components["schemas"]["AdminInsightSeries"];
+                costUsd: components["schemas"]["AdminInsightSeries"];
+                failedTurns: components["schemas"]["AdminInsightSeries"];
+            };
+            changes: {
+                id: string;
+                name: string;
+                turns: number;
+                previousTurns: number;
+            }[];
+            needs: {
+                runners: {
+                    offline: {
+                        id: string;
+                        name: string;
+                        lastSeenAt: string | null;
+                    }[];
+                    total: number;
+                    pendingDevices: number;
+                };
+                waiting: {
+                    count: number;
+                    oldestAt: string | null;
+                };
+                feedback: {
+                    open: number;
+                    lastDay: number;
+                };
+                failedEmails: {
+                    lastDay: number;
+                    error: string | null;
+                };
+            };
+        };
+        AdminInsightRange: {
+            from: string;
+            to: string;
+            previousFrom: string;
+            previousTo: string;
+            /** @enum {string} */
+            bucket: "hour" | "day";
+            buckets: string[];
+        };
+        AdminInsightPair: {
+            current: number;
+            previous: number;
+        };
+        AdminInsightSeries: {
+            current: number[];
+            previous: number[];
+        };
+        AdminUsageInsights: {
+            range: components["schemas"]["AdminInsightRange"];
+            total: {
+                current: components["schemas"]["AiUsageTotals"];
+                previous: components["schemas"]["AiUsageTotals"];
+            };
+            rows: components["schemas"]["AiUsageInsightRow"][];
+            series: {
+                keys: {
+                    key: string;
+                    label: string;
+                }[];
+                costUsd: number[][];
+                turns: number[][];
+                tokens: number[][];
+                all: {
+                    costUsd: components["schemas"]["AdminInsightSeries"];
+                    turns: components["schemas"]["AdminInsightSeries"];
+                    tokens: components["schemas"]["AdminInsightSeries"];
+                    cacheHitRate: components["schemas"]["AdminInsightSeries"];
+                };
+            };
+            uncosted: {
+                provider: string;
+                label: string;
+                turns: number;
+            }[];
+        };
+        AiUsageTotals: {
+            turns: number;
+            inputTokens: number;
+            outputTokens: number;
+            cacheReadTokens: number;
+            cacheWriteTokens: number;
+            costUsd: number;
+            errors: number;
+        };
+        AiUsageInsightRow: {
+            key: string;
+            label: string;
+            detail: string | null;
+            current: components["schemas"]["AiUsageTotals"];
+            previous: components["schemas"]["AiUsageTotals"];
+            uncostedTurns: number;
+        };
+        AdminUsageCompare: {
+            range: components["schemas"]["AdminInsightRange"];
+            a: components["schemas"]["AiUsageCompareSide"];
+            b: components["schemas"]["AiUsageCompareSide"];
+        };
+        AiUsageCompareSide: {
+            key: string;
+            label: string;
+            current: components["schemas"]["AiUsageTotals"];
+            previous: components["schemas"]["AiUsageTotals"];
+            reach: number;
+            topShare: number;
+            turns: components["schemas"]["AdminInsightSeries"];
+        };
+        AdminOrgsInsights: {
+            range: components["schemas"]["AdminInsightRange"];
+            orgs: components["schemas"]["AdminOrgActivity"][];
+            newOrgs: components["schemas"]["AdminInsightPair"];
+            activeOrgs: components["schemas"]["AdminInsightPair"];
+            plans: {
+                id: string;
+                name: string;
+                orgs: number;
+                newOrgs: number;
+            }[];
+        };
+        AdminOrgActivity: {
+            id: string;
+            name: string;
+            slug: string;
+            members: number;
+            workspaces: number;
+            runners: number;
+            plan: {
+                id: string;
+                name: string;
+                version: number | null;
+            };
+            grandfathered: boolean;
+            createdAt: string;
+            activePeople: number;
+            turns: number;
+            previousTurns: number;
+            costUsd: number;
+            daily: number[];
+            lastActiveAt: string | null;
+        };
+        AdminPeopleInsights: {
+            range: components["schemas"]["AdminInsightRange"];
+            people: number;
+            newAccounts: components["schemas"]["AdminInsightPair"];
+            weeklyActive: components["schemas"]["AdminInsightPair"];
+            ranAgentWeek1: {
+                current: number | null;
+                previous: number | null;
+            };
+            waiting: number;
+            signupsPerWeek: {
+                weeks: string[];
+                current: number[];
+                previous: number[];
+            };
+            funnel: {
+                current: components["schemas"]["SignupFunnel"];
+                previous: components["schemas"]["SignupFunnel"];
+            };
+            cohorts: {
+                week: string;
+                people: number;
+                active: number[];
+            }[];
+        };
+        SignupFunnel: {
+            signedUp: number;
+            inWorkspace: number;
+            ranAgent: number;
+            cameBack: number;
         };
     };
     responses: never;
