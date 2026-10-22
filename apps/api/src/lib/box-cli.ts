@@ -458,7 +458,7 @@ export class BoxCli {
 			}
 			case "previews.list": {
 				const row = await projectOf(request.project);
-				return { project: row.slug, ...(await this.deps.previews.ports(row)) };
+				return { project: row.slug, ...(await this.deps.previews.ports(row, false)) };
 			}
 			case "apps.ticket": {
 				// Only this project's apps: a box never gets into another project's.

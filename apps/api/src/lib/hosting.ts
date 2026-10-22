@@ -8,8 +8,8 @@
 import { compareVersions, RequestError } from "@yard/shared";
 import { DEFAULT_EDGE_LIMITS, type EdgeLabel, EdgeLimits, EdgeTicketPayload, type HostingSettings, type HostingState, TUNNEL_PATH } from "@yard/shared/protocol";
 import type { EdgeOrgUsage } from "@yard/shared/contract";
-import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
-import { container, edgeUsage, hostedInstance, hostingDomain, org, publicHost, runner, setting, workspace } from "../db/schema/index.ts";
+import { and, count, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { container, edgeUsage, hostedInstance, hostingDomain, org, publicHost, publishedPort, runner, setting, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { HostingDomains, usable } from "./hosting-domains.ts";
 
@@ -215,6 +215,15 @@ export class Hosting {
 			.innerJoin(runner, eq(runner.id, hostedInstance.runnerId))
 			.innerJoin(org, eq(org.id, publicHost.orgId))
 			.where(and(isNull(publicHost.suspendedAt), isNull(org.publicSuspendedAt), inArray(hostedInstance.state, [...LIVE_STATES]), eq(runner.hostingPublicSubdomains, true), onlyRunner ? eq(hostedInstance.runnerId, onlyRunner) : undefined));
+		// Ports published from a box with a name on the edge (docs/previews.md, Publishing a port): live while published.
+		const ports = await db
+			.select({ label: publicHost.label, orgId: publicHost.orgId, runnerId: publishedPort.runnerId, r: runner })
+			.from(publicHost)
+			.innerJoin(publishedPort, eq(publishedPort.id, publicHost.publishedPortId))
+			.innerJoin(runner, eq(runner.id, publishedPort.runnerId))
+			.innerJoin(org, eq(org.id, publicHost.orgId))
+			.where(and(isNull(publicHost.suspendedAt), isNull(org.publicSuspendedAt), isNotNull(publishedPort.publishedAt), eq(publishedPort.edge, true), eq(runner.hostingPublicSubdomains, true), onlyRunner ? eq(publishedPort.runnerId, onlyRunner) : undefined));
+		rows.push(...ports);
 		const limits = await this.limits();
 		const over = new Set(
 			(await db.select({ orgId: edgeUsage.orgId }).from(edgeUsage).where(and(eq(edgeUsage.month, month()), sql`${edgeUsage.bytes} >= ${limits.orgMonthlyBytes}`))).map((u) => u.orgId),

@@ -35,7 +35,7 @@ const CANVAS = ["mobile", "canvas", "canvas-gather", "canvas-view", "canvas-tool
 /** A project (a "container" in code) and its page. */
 const PROJECT = ["review-digest", "spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard", "spec-blocks", "redesign-criteria", "project-page"] as const;
 /** The agent answering, in a chat or a project. */
-const AGENT = ["chat", "chat-rooms", "chat-people", "spec-flow", "frame", "groups", "runner-load", "runner-settings", "background", "test-progress", "agent-terminal"] as const;
+const AGENT = ["chat", "chat-rooms", "chat-people", "spec-flow", "frame", "groups", "runner-load", "runner-settings", "background", "test-progress", "agent-terminal", "publish-port"] as const;
 
 export const RULES: readonly Rule[] = [
 	// --- documentation the web app renders: before the documentation rule, so it is not skipped ------------------
@@ -269,7 +269,12 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "private previews of ports in a project's box (docs/previews.md): the Ports view, the chat's Open buttons and their API; the path itself is covered by apps/runner/src/previews-stack.test.ts",
 		paths: ["apps/web/src/lib/container/previews.svelte.ts", "apps/web/src/lib/container/PortsPanel.svelte", "apps/api/src/v1/previews.ts", "apps/api/src/lib/previews.ts"],
-		run: ["project-page", "background"],
+		run: ["project-page", "background", "publish-port"],
+	},
+	{
+		why: "publishing a port of a box on the hosting runner (docs/previews.md, Publishing a port): the chat's notice, the publish dialog and their API; the routes, relay and sign-in are covered by apps/api/src/lib/published-ports.test.ts and apps/runner/src/hosting/published.test.ts",
+		paths: ["apps/web/src/lib/container/PublishPortDialog.svelte", "packages/shared/ui/app/PortNotice.svelte", "apps/api/src/lib/published-ports.ts", "apps/runner/src/hosting/published.ts"],
+		run: ["publish-port", "background"],
 	},
 	{
 		why: "setting up apps with the agent: the app cards in the chat, their confirm route, and the scripted agent's proposals",

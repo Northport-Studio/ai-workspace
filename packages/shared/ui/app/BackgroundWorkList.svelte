@@ -26,6 +26,8 @@
 		stoppable?: boolean;
 		/** Ports the process (or one below it) listens on in the box: each opens as a private preview. */
 		ports?: number[];
+		/** Those of its ports that are published at an address of their own (docs/previews.md, Publishing a port). */
+		published?: { host: string; visibility: "team" | "public" }[];
 	}
 
 	/** A port something in the box listens on that no row holds (the agent's own shell started it, or a terminal). */
@@ -124,6 +126,13 @@
 						<span class="min-w-0 truncate font-mono text-small text-fg" title={row.command} data-background-command>{row.command}</span>
 						{#if !test}
 							<span class="text-small tabular-nums text-fg-muted" data-background-duration>{halting ? "Stopping…" : backgroundStateText(row, now)}</span>
+							{#if row.state === "running"}
+								{#each row.published ?? [] as address (address.host)}
+									<span class="flex min-w-0 items-center gap-1 text-small text-ok-text" data-background-published={address.host}>
+										<Icon name={address.visibility === "public" ? "globe" : "users"} size={14} class="flex-none" /><span class="min-w-0 break-all">{address.visibility === "public" ? "Public" : "Team"} at <span class="font-mono">{address.host}</span></span>
+									</span>
+								{/each}
+							{/if}
 						{:else}
 							<span class={["min-w-0 break-words text-small tabular-nums", test.failed > 0 || test.state === "failed" || test.state === "oom" ? "text-danger-text" : "text-fg-muted"]} data-background-duration data-test-counts>{halting ? "Stopping…" : testRowText(test, now)}</span>
 							{#if total && test.state === "running"}
