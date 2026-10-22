@@ -31,4 +31,7 @@ export const covers = [
 	"WorktreeChecklist",
 	"ProjectBranchChoice",
 	"ZoomButtons",
+	"QueueMergeDialog",
+	"CloseProjectsDialog",
+	"AppCard",
 ];

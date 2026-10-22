@@ -10,10 +10,9 @@
 	import { untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, ConfirmDialog, FileFinder, FilePreview, FileTree, FileTreeSection, Icon, RepoFileHead, setItemDrag, type FileTreeNode, PageHeader } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, FileFinder, FilePreview, FileTree, FileTreeSection, Icon, RepoFileHead, RepoMenu, setItemDrag, type FileTreeNode, PageHeader } from "@yard/shared/ui";
 	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
-	import RepoMenu from "#lib/files/RepoMenu.svelte";
 	import "#lib/code/highlight.css";
 	import { fileTarget, type CodeRoot } from "#lib/code/roots.ts";
 	import { useFiles } from "#lib/files/context.ts";

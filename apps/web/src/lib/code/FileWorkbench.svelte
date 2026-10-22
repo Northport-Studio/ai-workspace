@@ -11,10 +11,9 @@
 	 * repository file in place of the editor (`pane`).
 	 */
 	import { untrack, type Snippet } from "svelte";
-	import { Button, ConfirmDialog, cx, FilePathBar, FileTree, FileTreeSection, Icon, PaperPane, setItemDrag, Spinner, ViewSwitch, type FileTreeNode, type FileView, type IconName } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, cx, FilePathBar, FilesViewMenu, FileTree, FileTreeSection, Icon, PaperPane, setItemDrag, Spinner, ViewSwitch, type FileTreeNode, type FileView, type IconName } from "@yard/shared/ui";
 	import { useFiles } from "#lib/files/context.ts";
 	import FileMenu from "#lib/files/FileMenu.svelte";
-	import FilesViewMenu from "#lib/files/FilesViewMenu.svelte";
 	import { fileIcon } from "#lib/files/repo-nodes.ts";
 	import { fileView } from "#lib/files/view-options.svelte.ts";
 	import EditorTabs from "./EditorTabs.svelte";

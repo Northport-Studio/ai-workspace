@@ -3,9 +3,8 @@
 	 * The confirms the projects' selection bar waits on, wherever the projects are selected (the sidebar, the Projects
 	 * page): Queue for merge and Close.
 	 */
-	import CloseProjectsDialog from "./CloseProjectsDialog.svelte";
+	import { CloseProjectsDialog, QueueMergeDialog } from "@yard/shared/ui";
 	import type { ProjectBulk } from "./project-bulk.svelte.ts";
-	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 
 	interface Props {
 		bulk: ProjectBulk;

@@ -4,7 +4,10 @@
 	 * here, never changed: open it on GitHub, copy its path, put a file on the canvas. The repository's own row can
 	 * also leave the workspace ("Remove from workspace…", asked first by the page).
 	 */
-	import { Icon, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
+	import Icon from "../Icon.svelte";
+	import Menu from "../controls/Menu.svelte";
+	import MenuDivider from "../controls/MenuDivider.svelte";
+	import MenuItem from "../controls/MenuItem.svelte";
 
 	interface Props {
 		/** The row's name: the repository's, or the file's or folder's. */

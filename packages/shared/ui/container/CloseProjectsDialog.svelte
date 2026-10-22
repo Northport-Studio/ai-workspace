@@ -3,7 +3,7 @@
 	 * "Close" on several selected projects: the confirm, with the projects it closes. A project whose work is not all on
 	 * GitHub is not forced: it stays open and the toast names it.
 	 */
-	import { ConfirmDialog } from "@yard/shared/ui";
+	import ConfirmDialog from "../controls/ConfirmDialog.svelte";
 
 	interface Props {
 		titles: string[];

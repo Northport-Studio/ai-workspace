@@ -3,8 +3,11 @@
 	 * The App card of a project's page: the project's apps that were started, each with its address and state. The
 	 * Apps view has the rest (logs, data, the environment). Drawn only when there is one: a project without apps has no card.
 	 */
-	import { appStateInfo, Icon, PageCard, Status } from "@yard/shared/ui";
-	import type { ResolvedApp } from "@yard/shared/contract";
+	import Icon from "../Icon.svelte";
+	import Status from "../Status.svelte";
+	import { appStateInfo } from "../app/AppRow.svelte";
+	import PageCard from "./PageCard.svelte";
+	import type { ResolvedApp } from "../../src/contract/apps.ts";
 
 	interface Props {
 		apps: ResolvedApp[];

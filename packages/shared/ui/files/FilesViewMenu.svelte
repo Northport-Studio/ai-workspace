@@ -1,6 +1,8 @@
 <script lang="ts">
 	/* The "…" of a file tree's header: how the tree is shown. A setting, remembered on this browser. */
-	import { Icon, Menu, MenuItem } from "@yard/shared/ui";
+	import Icon from "../Icon.svelte";
+	import Menu from "../controls/Menu.svelte";
+	import MenuItem from "../controls/MenuItem.svelte";
 
 	interface Props {
 		showHidden: boolean;

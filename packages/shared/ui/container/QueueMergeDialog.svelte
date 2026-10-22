@@ -1,11 +1,18 @@
+<script lang="ts" module>
+	/** How the queue merges each pull request. */
+	export type QueueMergeMethod = "merge" | "squash" | "rebase";
+</script>
+
 <script lang="ts">
 	/*
 	 * "Queue for merge": the confirm Merge PRs uses, with the projects in the order they will be merged, the merge
 	 * method and whether each project is closed once merged. It says whether the queue waits for CI.
 	 */
-	import { Checkbox, ConfirmDialog, Segmented } from "@yard/shared/ui";
+	import Checkbox from "../Checkbox.svelte";
+	import ConfirmDialog from "../controls/ConfirmDialog.svelte";
+	import Segmented from "../controls/Segmented.svelte";
 
-	type Method = "merge" | "squash" | "rebase";
+	type Method = QueueMergeMethod;
 
 	interface Props {
 		/** The project titles, in queue order. */
