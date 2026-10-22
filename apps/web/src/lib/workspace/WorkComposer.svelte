@@ -42,7 +42,7 @@
 	$effect(() => files.use());
 	const choices = $derived(draft.branchChoices);
 	let field = $state<HTMLTextAreaElement | null>(null);
-	let picker = $state<HTMLInputElement>();
+	let composer = $state<{ openPicker(): void }>();
 
 	$effect(() => {
 		if (!inline || !field) return;
@@ -60,7 +60,7 @@
 			mode: (mode) => (draft.mode = mode),
 			spec: () => ((draft.mode = "work"), (draft.specFirst = true)),
 			model: () => (agent.anchor = field?.closest("[data-composer]")?.querySelector<HTMLElement>("[data-composer-model]") ?? null),
-			attach: () => picker?.click(),
+			attach: () => composer?.openPicker(),
 			discard: () => draft.discard(),
 		}),
 	);
@@ -76,6 +76,7 @@
 
 <div class="contents" data-work-drop use:canvasDrop={{ onover: (on) => (blocksOver = on), ondrop: (refs) => refs.forEach((ref) => draft.add(ref)) }}>
 <Composer
+	bind:this={composer}
 	variant="work"
 	value={draft.text}
 	placeholder={draft.mode === "goal" ? draft.placeholder : (placeholder ?? draft.placeholder)}
@@ -86,6 +87,7 @@
 	onsend={() => void send()}
 	onattach={(list) => draft.attach(list)}
 	onremoveattachment={(id) => draft.removeAttachment(id)}
+	onretryattachment={(id) => draft.retryAttachment(id)}
 	attachFrom={[
 		{ id: "board", label: "From the workspace", icon: "board", run: () => (draft.picking = true) },
 		{ id: "repo", label: "A repository", icon: "branch", run: () => (draft.repoMenu = field?.closest("[data-composer]")?.querySelector<HTMLElement>("[data-composer-attach]") ?? null) },
@@ -129,11 +131,6 @@
 	dropHint={blocksOver}
 />
 </div>
-<input bind:this={picker} type="file" multiple hidden tabindex="-1" aria-label="Attach files" onchange={(event) => {
-	const input = event.currentTarget as HTMLInputElement;
-	draft.attach([...(input.files ?? [])]);
-	input.value = "";
-}} />
 
 {#if agent.anchor}
 	<AgentPickerPopover {agent} anchor={agent.anchor} onclose={() => (agent.anchor = null)} />

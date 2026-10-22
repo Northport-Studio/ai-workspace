@@ -25,7 +25,7 @@ import { goto } from "$app/navigation";
 import { pendingGoalPlacement } from "#lib/canvas/goal-placement.svelte.ts";
 import { refOfPin } from "#lib/state/pins.ts";
 import { pinnedRefs } from "#lib/state/pinned-refs.ts";
-import { refKey, type ComposerAttachment, type ComposerChip, type ComposerPrefs, type ComposerRef, type GoalAlwaysAskItem, type GoalAutonomyValue, type WorkMode, type WorkRef } from "@yard/shared/ui";
+import { refKey, type ComposerChip, type ComposerPrefs, type ComposerRef, type GoalAlwaysAskItem, type GoalAutonomyValue, type WorkMode, type WorkRef } from "@yard/shared/ui";
 import { DEFAULT_ALWAYS_ASK } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { recordFeedbackLinks } from "#lib/feedback/made.ts";
@@ -33,14 +33,13 @@ import { AgentChoiceState, workspaceAgent } from "#lib/chat/agent-choice.svelte.
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
 import { contextFields, sendContext, type SendContext } from "#lib/chat/send-context.ts";
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
-import { captureScreen } from "#lib/chat/screen-capture.ts";
+import { ComposerAttachments, type ComposerFile } from "#lib/chat/composer-attachments.svelte.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { BranchChoices } from "#lib/container/branch-choice.svelte.ts";
 import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.svelte.ts";
 import type { CreateGoalBody } from "#lib/state/goals.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-import { uploadFile } from "#lib/uploads.ts";
 import { projectRepos } from "./request-repos.ts";
 
 const storage = {
@@ -115,7 +114,6 @@ export interface WorkPlace {
 	onproject?: (container: ContainerDto) => void;
 }
 
-type Attachment = ComposerAttachment & { path?: string };
 
 interface Saved {
 	text: string;
@@ -140,7 +138,14 @@ export class WorkDraft {
 	specFirst = $state(false);
 	/** The context, in the order it was added. */
 	refs = $state.raw<WorkRef[]>([]);
-	attachments = $state.raw<Attachment[]>([]);
+	/** The files of the request (`ComposerAttachments`). */
+	readonly files = new ComposerAttachments(() => this.session.workspace!.id);
+	get attachments(): ComposerFile[] {
+		return this.files.items;
+	}
+	set attachments(items: ComposerFile[]) {
+		this.files.items = items;
+	}
 	/** The feedback entries it was started from; null when none. */
 	feedback = $state.raw<WorkFeedback | null>(null);
 	/** Counts the projects and prototypes listed on feedback entries from here, so an open inbox loads them again. */
@@ -178,7 +183,6 @@ export class WorkDraft {
 	readonly dictation: Dictation;
 	/** Where a new project starts in each repository it gets a worktree of. */
 	readonly branchChoices: BranchChoices;
-	#seq = 0;
 	#stop: () => void;
 
 	constructor(readonly session: WorkspaceSession) {
@@ -477,31 +481,23 @@ export class WorkDraft {
 
 	/** An `@file`: it goes with the message, as an attachment. */
 	mentionFile(path: string): void {
-		if (this.attachments.some((item) => item.path === path)) return;
-		this.attachments = [...this.attachments, { id: `m${++this.#seq}`, name: path.split("/").pop() || path, path }];
+		this.files.mention(path);
 	}
 
 	attach(files: File[]): void {
-		const workspaceId = this.session.workspace!.id;
-		for (const file of files) {
-			const id = `a${++this.#seq}`;
-			this.attachments = [...this.attachments, { id, name: file.name || "file", progress: 0 }];
-			const set = (patch: Partial<Attachment>) => (this.attachments = this.attachments.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-			uploadFile(workspaceId, file, { purpose: "attachments", onProgress: (progress) => set({ progress }) }).then(
-				(result) => set({ path: result.path, progress: undefined }),
-				(err) => set({ error: `Upload stopped${(err as Error)?.message ? `: ${(err as Error).message}` : ""}`, progress: undefined }),
-			);
-		}
+		this.files.attach(files);
+	}
+
+	retryAttachment(id: string): void {
+		this.files.retry(id);
 	}
 
 	removeAttachment(id: string): void {
-		this.attachments = this.attachments.filter((item) => item.id !== id);
+		this.files.remove(id);
 	}
 
 	async screenshot(): Promise<void> {
-		const shot = await captureScreen().catch(() => null);
-		if (shot) this.attach([shot]);
-		else this.session.toast("No screenshot: the screen was not shared.", "error");
+		if (!(await this.files.screenshot())) this.session.toast("No screenshot: the screen was not shared.", "error");
 	}
 
 	dictate(): void {
@@ -556,7 +552,7 @@ export class WorkDraft {
 	}
 
 	get #uploading(): boolean {
-		return this.attachments.some((item) => !item.path && !item.error);
+		return this.files.uploading;
 	}
 
 	get canSend(): boolean {

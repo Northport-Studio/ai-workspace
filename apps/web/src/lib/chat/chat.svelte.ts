@@ -6,7 +6,7 @@ import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { errorText } from "#lib/state/nav.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
-import { uploadFile } from "#lib/uploads.ts";
+import { ComposerAttachments, type ComposerFile } from "./composer-attachments.svelte.ts";
 import { mergeLiveText } from "./feed.ts";
 import { contextFields, sendContext } from "./send-context.ts";
 
@@ -108,14 +108,8 @@ export interface QueueEntry {
 	editable: boolean;
 }
 
-export interface ChatAttachment {
-	id: string;
-	name: string;
-	/** 0–1 while uploading; undefined once the file is in the workspace. */
-	progress?: number;
-	/** Where the file is in the workspace, once uploaded. */
-	path?: string;
-}
+/** A file of the next message (`ComposerAttachments`): uploading, uploaded, or stopped with why. */
+export type ChatAttachment = ComposerFile;
 
 /** A canvas block used as context for the next message. */
 export interface ChatContextBlock {
@@ -279,7 +273,14 @@ export class ChatController {
 	dropped = $state.raw<ChatDroppedDoc[]>([]);
 	/** A project chat: what was linked to the project from the chat since its last message (`ChatAddedItem`). */
 	added = $state.raw<ChatAddedItem[]>([]);
-	attachments = $state.raw<ChatAttachment[]>([]);
+	/** The files of the next message. */
+	readonly files = new ComposerAttachments(() => this.host.workspaceId());
+	get attachments(): ChatAttachment[] {
+		return this.files.items;
+	}
+	set attachments(items: ChatAttachment[]) {
+		this.files.items = items;
+	}
 	/**
 	 * A queued message being edited in the composer: its text is the draft, and what was typed before waits in `put`
 	 * to come back once the edit is saved or cancelled.
@@ -352,7 +353,7 @@ export class ChatController {
 	}
 
 	get uploading(): boolean {
-		return this.attachments.some((file) => file.path === undefined);
+		return this.files.uploading;
 	}
 
 	/** The newest agent message that asked something nobody has answered yet. */
@@ -1108,31 +1109,20 @@ export class ChatController {
 
 	/** Uploads files into the workspace as attachments of the next message. */
 	attach(files: File[]): void {
-		for (const file of files) {
-			const id = `file-${++counter}`;
-			this.attachments = [...this.attachments, { id, name: file.name || "pasted file", progress: 0 }];
-			const patch = (change: Partial<ChatAttachment>) => (this.attachments = this.attachments.map((entry) => (entry.id === id ? { ...entry, ...change } : entry)));
-			uploadFile(this.host.workspaceId(), file, { purpose: "attachments", onProgress: (fraction) => patch({ progress: Math.min(fraction, 0.99) }) }).then(
-				({ path }) => patch({ path, progress: undefined }),
-				(err) => {
-					// Removed while uploading: nothing to report.
-					if (!this.attachments.some((entry) => entry.id === id)) return;
-					this.attachments = this.attachments.filter((entry) => entry.id !== id);
-					toasts.show(`${file.name || "The file"} was not uploaded: ${errorText(err)}`, "error");
-				},
-			);
-		}
+		this.files.attach(files);
 	}
 
 	/** Files already in the box (picked in the explorer, or named with @): attached as they are, nothing is uploaded. */
 	addPaths(entries: { name: string; path: string }[]): void {
-		const have = new Set(this.attachments.flatMap((entry) => entry.path ?? []));
-		const fresh = entries.filter((entry) => !have.has(entry.path) && have.add(entry.path));
-		this.attachments = [...this.attachments, ...fresh.map((entry) => ({ id: `path-${++counter}`, name: entry.name, path: entry.path }))];
+		this.files.addPaths(entries);
+	}
+
+	retryAttachment(id: string): void {
+		this.files.retry(id);
 	}
 
 	removeAttachment(id: string): void {
-		this.attachments = this.attachments.filter((entry) => entry.id !== id);
+		this.files.remove(id);
 	}
 
 	dismissProblem(): void {

@@ -798,6 +798,7 @@
 			onstop={() => chat.stop()}
 			onattach={(files) => chat.attach(files)}
 			onremoveattachment={(id) => chat.removeAttachment(id)}
+			onretryattachment={(id) => chat.retryAttachment(id)}
 			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
 			onremovequeued={blocked ? undefined : (id) => chat.unqueue(id)}
 			onclearqueued={blocked ? undefined : () => chat.clearQueue(session.isOwner)}

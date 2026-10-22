@@ -272,6 +272,10 @@
 
 	let field: HTMLTextAreaElement | undefined = $state();
 	let picker: HTMLInputElement | undefined = $state();
+	/** Opens the file picker of this composer (a host's `/attach`), with `bind:this`. */
+	export function openPicker(): void {
+		picker?.click();
+	}
 	let attachButton: HTMLButtonElement | undefined = $state();
 	let attachMenu = $state(false);
 	let dragDepth = $state(0);

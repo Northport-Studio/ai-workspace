@@ -451,6 +451,7 @@
 			onstop={() => void replyChat?.stop()}
 			onattach={(list) => void attach(list)}
 			onremoveattachment={(id) => replyChat?.removeAttachment(id)}
+			onretryattachment={(id) => replyChat?.retryAttachment(id)}
 			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
 			onremovequeued={replyChat ? (id) => void replyChat.unqueue(id) : undefined}
 			onclearqueued={replyChat ? () => void replyChat.clearQueue(session.isOwner) : undefined}

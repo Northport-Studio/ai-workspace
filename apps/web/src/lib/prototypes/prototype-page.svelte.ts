@@ -8,7 +8,7 @@ import { goto } from "$app/navigation";
 import { type Block, type BlockOf, type CommentAttachment, commentState, MAX_COMMENT_ATTACHMENTS, isKept, NO_CHANGES, type PrototypeChanges, type PrototypeComment, type PrototypeScreen, refinable, specLinks } from "@yard/shared/canvas";
 import { refsOfDrop, type CommentAttachmentChip, type CommentItem, type ComposerAttachFind, type IconName, type PrototypeCard, type PrototypeProgressState, type PrototypeStage, type PrototypeUsedIn, type ScreenPin, type ScreenThumb, type WorkRef } from "@yard/shared/ui";
 import { attachables } from "#lib/chat/attachables.ts";
-import { uploadFile } from "#lib/uploads.ts";
+import { uploadAttachment } from "#lib/chat/composer-attachments.svelte.ts";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { DocChatsState } from "#lib/library/doc-chats.svelte.ts";
 import type { LibraryState } from "#lib/library/library.svelte.ts";
@@ -543,10 +543,8 @@ export class PrototypePageState {
 			const name = (file.name || "file").slice(0, 200);
 			this.#set(to, [...this.#list(to), { id, label: name, icon: "paperclip", progress: 0 }]);
 			const set = (patch: Partial<DraftAttachment>) => this.#set(to, this.#list(to).map((item) => (item.id === id ? { ...item, ...patch } : item)));
-			uploadFile(ws, file, { purpose: "attachments", onProgress: (progress) => set({ progress: Math.min(progress, 0.99) }) }).then(
-				(result) => set({ progress: undefined, value: { kind: "file", path: result.path, name } }),
-				(err) => set({ progress: undefined, error: `Upload stopped${(err as Error)?.message ? `: ${(err as Error).message}` : ""}` }),
-			);
+			// The one upload loop of the composers; the comment keeps the file as what it attaches.
+			void uploadAttachment(ws, file, ({ progress, error, path }) => set({ progress, error, ...(path ? { value: { kind: "file", path, name } } : {}) }));
 		}
 	}
 

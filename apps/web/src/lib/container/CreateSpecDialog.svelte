@@ -22,7 +22,6 @@
 		SelectionChips,
 		WorktreeChecklist,
 		ProjectBranchChoice,
-		type ComposerAttachment,
 		type WorktreeMode,
 		type WorktreeRepo,
 	} from "@yard/shared/ui";
@@ -36,7 +35,7 @@
 	import { BranchChoices } from "./branch-choice.svelte.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { ContainerFlow, SpecRequest, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { uploadFile } from "#lib/uploads.ts";
+	import { ComposerAttachments } from "#lib/chat/composer-attachments.svelte.ts";
 	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
 	import { blockRefs } from "#lib/workspace/context-ref.ts";
 	import type { WorkRef } from "@yard/shared/ui";
@@ -96,8 +95,10 @@
 	const shown = $derived([...chips, ...added.map((ref) => ({ id: ref.id, label: ref.label }))]);
 	/** Repositories ticked, with the mode chosen for each. */
 	let picked = $state.raw<Record<string, WorktreeMode>>({});
-	let attachments = $state.raw<(ComposerAttachment & { path?: string })[]>(untrack(() => (initialAttachments ?? []).map((path, i) => ({ id: `p${i}`, name: path.split("/").pop() || path, path }))));
-	let fileInput = $state<HTMLInputElement>();
+	/** The request's files (`ComposerAttachments`): the ones an agent's spec action proposed, then what is attached here. */
+	const files = untrack(() => new ComposerAttachments(() => session.workspace!.id));
+	untrack(() => files.addPaths((initialAttachments ?? []).map((path) => ({ name: path.split("/").pop() || path, path }))));
+	let composer = $state<{ openPicker(): void }>();
 	let creating = $state(false);
 	let error = $state<{ text: string; code: string | null } | null>(null);
 
@@ -185,44 +186,19 @@
 	// The workspace's files: a mentioned one is attached, so the new project gets a copy.
 	const workspaceFiles = $derived(chatFilesOf(workspace.id, null));
 	$effect(() => workspaceFiles.use());
-	function mention(path: string) {
-		if (attachments.some((item) => item.path === path)) return;
-		attachments = [...attachments, { id: `mention-${++attachmentSeq}`, name: path.split("/").pop() || path, path }];
-	}
+	const mention = (path: string) => files.mention(path);
 	const commands = workCommands({
 		modes: ["work"],
 		mode: () => {},
 		spec: () => (chosen = "spec"),
 		model: () => (agent.anchor = document.querySelector<HTMLElement>("[data-dialog='create-spec'] [data-composer-model]")),
-		attach: () => fileInput?.click(),
-		discard: () => ((instructions = ""), (attachments = [])),
+		attach: () => composer?.openPicker(),
+		discard: () => ((instructions = ""), files.clear()),
 	});
 	const dictation = new Dictation(() => workspace.orgId);
 	$effect(() => () => dictation.stop());
 
-	let attachmentSeq = 0;
-	function attach(files: File[]) {
-		for (const file of files) {
-			const id = `a${++attachmentSeq}`;
-			attachments = [...attachments, { id, name: file.name || "file", progress: 0 }];
-			const set = (patch: Partial<(typeof attachments)[number]>) => (attachments = attachments.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-			uploadFile(workspace.id, file, { purpose: "attachments", onProgress: (progress) => set({ progress }) }).then(
-				(result) => set({ path: result.path, progress: undefined }),
-				(err) => {
-					attachments = attachments.filter((item) => item.id !== id);
-					session.toast(`${file.name || "The file"} could not be attached. ${(err as Error)?.message ?? ""}`.trim(), "error");
-				},
-			);
-		}
-	}
-
-	function filesChosen(event: Event & { currentTarget: HTMLInputElement }) {
-		const files = [...(event.currentTarget.files ?? [])];
-		event.currentTarget.value = "";
-		if (files.length) attach(files);
-	}
-
-	const uploading = $derived(attachments.some((item) => !item.path));
+	const uploading = $derived(files.uploading);
 	/** Something to work from besides the text: a block, a pinned block or a repository. */
 	const hasContext = $derived(shown.length > 0 || session.pinned.length > 0 || repos.some((repo) => repo.checked));
 	const empty = $derived(instructions.trim().length === 0);
@@ -272,7 +248,7 @@
 				if (source?.pull && source.repoId === repoId) return [{ repoId, mode, pull: source.pull.number }];
 				return [{ repoId, mode, ...(mode === "worktree" ? branchChoices.body(repoId) : {}) }];
 			}),
-			attachments: attachments.flatMap((item) => item.path ?? []),
+			attachments: files.paths,
 			...(fromChat ? { fromChat } : {}),
 			// Only what was picked is sent; otherwise the workspace's defaults apply.
 			...(agent.body as { provider?: NonNullable<ContainerDto["agent"]["provider"]>; model?: string; effort?: string }),
@@ -316,11 +292,13 @@
 					maxHeight={260}
 					value={instructions}
 					placeholder="What should this project do? e.g. Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo."
-					{attachments}
+					bind:this={composer}
+					attachments={files.items}
 					oninput={(value) => (instructions = value)}
 					onsend={() => void create()}
-					onattach={attach}
-					onremoveattachment={(id) => (attachments = attachments.filter((item) => item.id !== id))}
+					onattach={(list) => files.attach(list)}
+					onremoveattachment={(id) => files.remove(id)}
+					onretryattachment={(id) => files.retry(id)}
 					{commands}
 					files={workspaceFiles.paths}
 					onmention={mention}
@@ -437,7 +415,6 @@
 			</div>
 		</DialogFooter>
 	</div>
-	<input bind:this={fileInput} type="file" multiple hidden tabindex="-1" aria-label="Attach files" onchange={filesChosen} />
 </Modal>
 
 {#if picking}
