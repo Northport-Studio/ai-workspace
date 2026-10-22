@@ -125,7 +125,7 @@ export class GoalsState {
 		return goal;
 	}
 
-	/** Deletes the goal with its block, goal.md and chat; its projects stay. */
+	/** Deletes the goal with its block, goal.md, its files and chat; its projects stay. */
 	async delete(id: string): Promise<void> {
 		await unwrap(api.DELETE("/v1/goals/{id}", { params: { path: { id } } }));
 		this.items = this.items.filter((g) => g.id !== id);
