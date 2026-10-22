@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-20
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -186,8 +186,8 @@ that doc (a doc kept apart for some people keeps its chats with it): the
 doc's chat column lists its chats (see [chats belong to a
 doc](canvas.md#chats)), and a chat started elsewhere takes the doc of its
 first message. A doc (or some of its sections,
-by heading) can be given as context: the agent gets its text and the blocks
-it shows.
+by heading) can be given as context: the agent gets its file and everything
+it references or shows, all the way down (see [context is files](#context-is-files)).
 
 ## Several conversations, and clearing one
 
@@ -247,8 +247,31 @@ after the first show what the agent will also look at:
   out, and each message tells the agent which doc or canvas it was sent
   from, so one chat follows you from page to page.
 
-Note text is passed in full; for repositories, the lines you highlighted
-are marked as worth particular attention.
+For repositories, the lines you highlighted are marked as worth particular
+attention.
+
+### Context is files
+
+Whatever you give a chat (a block, a doc, a canvas, a prototype, a file, a
+repository, a monitor, a stat), the agent is given files, not pasted text: a
+list of each thing with its files and, under it, the files of everything it
+depends on. What each thing is as files:
+
+| Given | The agent gets |
+| --- | --- |
+| A doc | Its file in `docs/`, and everything it references or shows: blocks, other docs, prototypes, files, repositories, followed all the way |
+| A prototype | Its manifest, the pages and pictures of its kept screens (or the ones you picked), and its block file with the comments, replies, pins and change log; plus what the comments attach |
+| A note or spec | Its Markdown file and block file, and what it attaches or references |
+| A group or a canvas | Each block inside it |
+| An image or file | The file |
+| A code excerpt or repository | The repository's checkout, with the excerpt's lines named |
+| A monitor or stat | A file Yard writes for the turn (a stat's values of "Only people" columns are left out of it) |
+
+The same thing gives the same files wherever you give it: in the workspace
+chat, a doc's chat or a prototype's own chat. A thing on a canvas or doc you
+may not open is named as left out, with nothing of it given. A message can
+also give files by their path; each is read as the thing it is (a doc's
+file is the doc).
 
 On Insights the first chip is **Stats: Every canvas**: the agent gets each
 stat's title, its query and its last result. Values of columns set to "Only

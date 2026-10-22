@@ -8,7 +8,6 @@
  * called already has files, children and drop conversions; it overrides the parts that differ.
  */
 import type { Becomes } from "./becomes.ts";
-import type { ContextLeaf, EvaluateContext } from "./bundle.ts";
 import type { ContextFile, KindHost } from "./plan.ts";
 import type { EntityKind, EntityRef } from "./ref.ts";
 
@@ -34,12 +33,12 @@ export interface KindParts {
 	files(ref: EntityRef, host: KindHost): ContextFile[] | Promise<ContextFile[]>;
 	/** The things it depends on: followed by the resolver, each once. */
 	children(ref: EntityRef, host: KindHost): EntityRef[] | Promise<EntityRef[]>;
+	/** One line on what the agent finds in its files, or reads off it (a link's address, an excerpt's lines). */
+	about(ref: EntityRef, host: KindHost): string | null | Promise<string | null>;
 	/** Only for what has no file of its own (a stat, a monitor, a branch): the text of the file the resolver writes. */
 	generate(ref: EntityRef, host: KindHost): { path: string; text: string } | null | Promise<{ path: string; text: string } | null>;
 	/** What a drop of it turns into on each surface. */
 	becomes: Becomes;
-	/** @deprecated The text bundle's reader, until the resolver over `files` replaces `collect`. */
-	evaluate(ref: EntityRef, context: EvaluateContext): ContextLeaf | Promise<ContextLeaf>;
 }
 
 export interface EntityKindDescriptor extends Partial<KindParts> {
@@ -76,9 +75,6 @@ export function setKindParts(kind: KindKey, parts: Partial<KindParts>): void {
 	kinds.set(kind, { ...existing, ...parts });
 	resolved.clear();
 }
-
-/** @deprecated Attaches the text bundle's reader of a kind; goes with `collect`. */
-export const setEntityEvaluator = (kind: KindKey, evaluate: KindParts["evaluate"]): void => setKindParts(kind, { evaluate });
 
 /** The key of a ref's kind: a block with a block type is its sub-kind. */
 export const kindKey = (ref: Pick<EntityRef, "kind" | "blockType">): KindKey => (ref.kind === "block" && ref.blockType ? `block:${ref.blockType}` : ref.kind);

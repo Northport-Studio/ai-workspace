@@ -1,5 +1,5 @@
 import { newId, RequestError } from "@yard/shared";
-import { addBlock, addDoc, archivedIds, type Block, connectBlocks, DEFAULT_WIDTH, docIds, docSlugs, emptySpot, getDoc, contextual, pageBlockIds, pageFragment, placeInDoc, prototypeRequestMessage, readBlocks, readDocs } from "@yard/shared/canvas";
+import { addBlock, addDoc, archivedIds, type Block, connectBlocks, DEFAULT_WIDTH, docIds, docSlugs, emptySpot, getDoc, contextual, titleOfBlock, pageBlockIds, pageFragment, placeInDoc, prototypeRequestMessage, readBlocks, readDocs } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { CreateContainerBody, type ContinueInvestigationBody, type CreateInvestigationBody, type Investigation, type SheetInvestigation } from "@yard/shared/contract";
 import { and, desc, eq, inArray } from "drizzle-orm";
@@ -10,7 +10,7 @@ import { monitorRefs } from "../monitors/context.ts";
 import { docHome, pinnedElsewhere, sheetPlace, sheetPrefix, sheetRoom, type SheetPlace } from "../sheets.ts";
 import { type SheetRow, visibleSheets, type WorkspaceRow } from "../workspace-scope.ts";
 import type { WorkspaceRole } from "@yard/shared";
-import { byTab, pinnedOf, titleOf } from "./context.ts";
+import { byTab, pinnedOf } from "./context.ts";
 import { type ChatEngine, type ChatRow, isSheetChat, type TurnEnd } from "./engine.ts";
 import { answerExcerpt, answerOf, canvasIdsOf, investigationPage } from "./investigation-doc.ts";
 import type { PromptInvestigation } from "./prompt.ts";
@@ -453,7 +453,7 @@ export class Investigations {
 			addBlock(doc, { type: "prototype", id: blockId, x: spot.x, y: spot.y, title, request: { what }, by: actor.name, byId: actor.id });
 		});
 		const chatRow = await this.chats.ensureBlock(ws.id, null, blockId, actor.id, title);
-		await this.chats.send(chatRow, actor, { text: prototypeRequestMessage({ what, blocks: links.map((b) => titleOf(b) || "Untitled") }), contextBlocks: links.slice(0, 50).map((b) => ({ sheetId: sheet.id, blockId: b.id })), sheetId: null, attachments: [], ...choice });
+		await this.chats.send(chatRow, actor, { text: prototypeRequestMessage({ what, blocks: links.map((b) => titleOfBlock(b) || "Untitled") }), contextBlocks: links.slice(0, 50).map((b) => ({ sheetId: sheet.id, blockId: b.id })), sheetId: null, attachments: [], ...choice });
 		return { kind: "prototype", sheetId: null, blockId, chatId: chatRow.id };
 	}
 }

@@ -5,8 +5,8 @@
  */
 import { blockTitle, type Block, type BlockType } from "../canvas/model.ts";
 import { fileBecomes, linked, urlBecomes } from "./becomes.ts";
+import { BLOCK_PARTS, metaFile, TOP_PARTS } from "./block-parts.ts";
 import { registerEntityKind, type EntityKindDescriptor, type KindKey } from "./kinds.ts";
-import { sheetPrefix } from "./plan.ts";
 import type { EntityKind, EntityRef } from "./ref.ts";
 
 const ALL_OBJECTS: readonly EntityKind[] = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "url"];
@@ -28,7 +28,7 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 		accepts: NOTHING,
 		title: (block) => blockTitle(block as Block),
 		// A block is its metadata file, in the directory of the sheet it is on.
-		files: (ref) => [{ path: `${sheetPrefix(ref.scope?.sheetId)}.yard/canvas/${ref.id}.json`, root: "home", entity: ref, mode: "copy" }],
+		files: (ref) => [metaFile(ref)],
 		children: () => [],
 		becomes: linked,
 	},
@@ -39,6 +39,8 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 	{ kind: "repo-commit", label: "Commit", icon: "commit", accepts: NOTHING, becomes: linked },
 	{ kind: "chat", label: "Chat", icon: "chat", accepts: NOTHING, becomes: linked },
 	{ kind: "monitor", label: "Monitor", icon: "activity", accepts: NOTHING, becomes: linked },
+	{ kind: "stat", label: "Stat", icon: "table", accepts: NOTHING, becomes: linked },
+	{ kind: "goal", label: "Goal", icon: "target", accepts: NOTHING, becomes: linked },
 	{ kind: "url", label: "Link", icon: "link", accepts: NOTHING, becomes: urlBecomes },
 ];
 
@@ -76,8 +78,8 @@ let registered = false;
 export function registerBuiltinEntityKinds(): void {
 	if (registered) return;
 	registered = true;
-	for (const descriptor of BUILTIN_ENTITY_KINDS) registerEntityKind(descriptor);
-	for (const [type, parts] of Object.entries(BLOCK_KINDS)) registerEntityKind({ kind: `block:${type}` as KindKey, parent: "block", ...parts });
+	for (const descriptor of BUILTIN_ENTITY_KINDS) registerEntityKind({ ...TOP_PARTS[descriptor.kind as EntityKind], ...descriptor });
+	for (const [type, parts] of Object.entries(BLOCK_KINDS)) registerEntityKind({ kind: `block:${type}` as KindKey, parent: "block", ...BLOCK_PARTS[type as BlockType], ...parts });
 	// The legacy project frame resolves to itself so `contextual` can refuse it by kind.
 	registerEntityKind({ kind: "block:container", parent: "block", label: "Project", icon: "folder", contextual: false });
 }

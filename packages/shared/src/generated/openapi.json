@@ -15786,6 +15786,20 @@
 						},
 						"maxItems": 20
 					},
+					"context": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextEntity"
+						},
+						"maxItems": 100
+					},
+					"contextPaths": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextPath"
+						},
+						"maxItems": 100
+					},
 					"prototypePrefs": {
 						"$ref": "#/components/schemas/PrototypePrefs"
 					},
@@ -15897,6 +15911,144 @@
 					"id",
 					"label"
 				]
+			},
+			"ContextEntity": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"doc",
+							"prototype",
+							"project",
+							"research",
+							"canvas",
+							"block",
+							"file",
+							"repo",
+							"repo-branch",
+							"repo-pr",
+							"repo-commit",
+							"chat",
+							"monitor",
+							"stat",
+							"goal",
+							"url"
+						]
+					},
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 600
+					},
+					"label": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"blockType": {
+						"type": "string",
+						"pattern": "^[a-z]{1,40}$"
+					},
+					"scope": {
+						"type": "object",
+						"properties": {
+							"sheetId": {
+								"type": [
+									"string",
+									"null"
+								],
+								"pattern": "^sht_[0-9a-z]{26}$"
+							},
+							"containerId": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 64
+							},
+							"repoId": {
+								"type": "string",
+								"maxLength": 64
+							}
+						}
+					},
+					"repo": {
+						"type": "object",
+						"properties": {
+							"repoId": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 64
+							},
+							"ref": {
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"enum": [
+											"branch",
+											"pr",
+											"commit"
+										]
+									},
+									"name": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 250
+									},
+									"number": {
+										"type": "integer",
+										"exclusiveMinimum": 0
+									}
+								},
+								"required": [
+									"type",
+									"name"
+								]
+							},
+							"path": {
+								"type": "string",
+								"maxLength": 400
+							},
+							"lines": {
+								"type": "object",
+								"properties": {
+									"from": {
+										"type": "integer",
+										"minimum": 1
+									},
+									"to": {
+										"type": "integer",
+										"minimum": 1
+									}
+								},
+								"required": [
+									"from"
+								]
+							}
+						},
+						"required": [
+							"repoId"
+						]
+					},
+					"parts": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200
+						},
+						"maxItems": 50
+					}
+				},
+				"required": [
+					"kind",
+					"id"
+				]
+			},
+			"ContextPath": {
+				"type": "string",
+				"maxLength": 400
 			},
 			"PrototypePrefs": {
 				"type": "object",

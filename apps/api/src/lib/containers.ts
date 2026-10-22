@@ -1,7 +1,7 @@
 import { containerBranch, criterionKey, isValidContainerSlug, progressFinished, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { listAttachments } from "./container-attachments.ts";
 import { docHome, pinnedElsewhere, resolveMirrors, sheetPlace } from "./sheets.ts";
-import { addBlock, Block, keepsDocs, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
+import { addBlock, Block, keepsDocs, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, readSettings, setExcludedPins, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief, titleOfBlock } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import { type AgentChoice, type AgentTodo, type ChatActivity, type ChatBackgroundProcess, type ChatGitEvent, type Container, type ContainerArchive, type ContainerOutputs, type ContainerReport, type ContainerStatus, type ContainerStatusEvent, type FileConflict, type MergeOutputsResult, type OpenCriterion, type ProjectProgress, waitsOn } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, sameMarkdown, titleFromMarkdown } from "@yard/shared/doc";
@@ -17,7 +17,6 @@ import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
 import { containerStatusInfo, criteriaLeft, criteriaSentence } from "@yard/shared/ui/app/container-status.ts";
-import { titleOf } from "./chat/context.ts";
 import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "./naming.ts";
 import { followUpEntries, markMergedFrom, markStartedFrom } from "./feedback-inbox.ts";
@@ -430,7 +429,7 @@ export class Containers {
 			const inside = blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent)));
 			const repoIds = new Set(inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])));
 			// What the AI name is made from besides the instructions: each linked block's title and the start of a note's text.
-			const named: NameInput["context"] = inside.map((b) => ({ title: titleOf(b), excerpt: b.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))).slice(0, 400) : undefined }));
+			const named: NameInput["context"] = inside.map((b) => ({ title: titleOfBlock(b), excerpt: b.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))).slice(0, 400) : undefined }));
 			// A prototype among the context brings what is still asked of its screens: the project's first instructions list it.
 			const briefs = inside.flatMap((b) => (b.type === "prototype" ? [prototypeBrief({ title: b.title, dir: b.dir, round: b.round, screens: b.screens, comments: pendingComments(b.comments), changes: b.changes })] : [])).filter(Boolean);
 			return { linkable, repoIds, named, spec, briefs, prototypeTitle: inside.find((b) => b.type === "prototype")?.title ?? "", mirrors: inside.filter((b): b is Extract<typeof b, { type: "mirror" }> => b.type === "mirror" && !b.hidden) };
@@ -454,7 +453,7 @@ export class Containers {
 		for (const tab of pinned) {
 			for (const pin of tab.pins) {
 				for (const b of [pin.block, ...pin.members.map((m) => m.block)]) if (b.type === "repo" || b.type === "code") repoIds.add(b.repoId);
-				named.push({ title: titleOf(pin.block), excerpt: pin.noteText?.slice(0, 400) });
+				named.push({ title: titleOfBlock(pin.block), excerpt: pin.noteText?.slice(0, 400) });
 			}
 		}
 		const elsewhere = pinned.map((tab) => ({ sheet: tab.sheet, blockIds: tab.pins.map((pin) => pin.block.id) }));
@@ -474,7 +473,7 @@ export class Containers {
 				return {
 					ids,
 					repoIds: inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])),
-					named: inside.map((b) => ({ title: titleOf(b), excerpt: b.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))).slice(0, 400) : undefined })),
+					named: inside.map((b) => ({ title: titleOfBlock(b), excerpt: b.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))).slice(0, 400) : undefined })),
 					briefs: inside.flatMap((b) => (b.type === "prototype" ? [prototypeBrief({ title: b.title, dir: b.dir, round: b.round, screens: b.screens, comments: pendingComments(b.comments), changes: b.changes })] : [])).filter(Boolean),
 				};
 			});
@@ -2243,7 +2242,7 @@ export class Containers {
 			const block = parsed.data;
 			if (block.parent || block.archived || block.type === "setup" || block.type === "container" || block.type === "chatlog" || block.type === "mirror") return [];
 			const text = notes[block.id];
-			const title = hasNoteText(block) && typeof text === "string" ? titleFromMarkdown(text, "") || titleOf(block) : titleOf(block);
+			const title = titleOfBlock(block, typeof text === "string" ? text : null);
 			const detail = block.type === "link" ? block.url : block.type === "file" || block.type === "image" ? block.file : block.type === "code" ? (block.repo ?? null) : null;
 			return [{ id: block.id, type: block.type, title, detail, pinned: !!block.pinned, excluded: !!block.pinned && left.has(block.id) }];
 		});

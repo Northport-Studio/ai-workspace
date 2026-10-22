@@ -2,7 +2,6 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { readReference, writeReference } from "../doc/markdown.ts";
 import { parseCodeTarget } from "../doc/schema.ts";
 import { entityOfFlat, flatOfEntity, referenceOfEntity } from "./adapters.ts";
-import { bundleFiles, collect, type ContextLeaf } from "./bundle.ts";
 import { registerBuiltinEntityKinds } from "./builtin.ts";
 import { BlockType, type Block } from "../canvas/model.ts";
 import { contextual, linkable, titleOfBlock } from "./blocks.ts";
@@ -130,39 +129,5 @@ describe("block sub-kinds", () => {
 		expect(linkable(block("note"))).toBe(true);
 		expect(titleOfBlock(block("note"), "# Plan\n\nText")).toBe("Plan");
 		expect(titleOfBlock(block("note"))).toBe("T");
-	});
-});
-
-describe("collect", () => {
-	const graph: Record<string, string[]> = { a: ["b", "c"], b: ["a"], c: ["file"] };
-	beforeAll(() => {
-		registerEntityKind({
-			kind: "doc",
-			label: "Doc",
-			icon: "file-text",
-			accepts: [],
-			evaluate: (ref): ContextLeaf => ({
-				title: ref.id,
-				summary: "",
-				text: `text of ${ref.id}`,
-				files: [{ path: `${ref.id}.md`, root: "" }],
-				refs: (graph[ref.id] ?? []).map((id) => (id === "file" ? { kind: "file", id: "uploads/x.png" } : doc(id))),
-			}),
-		});
-	});
-
-	test("a cycle is cut where it closes and each entity appears once", async () => {
-		const bundle = await collect(doc("a"), { host: null });
-		expect(bundle.children.map((c) => c.ref.id)).toEqual(["b", "c"]);
-		expect(bundle.children[0]!.children).toEqual([]);
-		expect(bundleFiles(bundle).map((f) => f.path)).toEqual(["a.md", "b.md", "c.md"]);
-		// A file kind with no evaluator is `missing`, not a crash.
-		expect(bundle.children[1]!.children[0]!.truncated).toBe("missing");
-	});
-
-	test("the budget shortens text and leaves later entities truncated", async () => {
-		const bundle = await collect(doc("a"), { host: null }, { budget: 12 });
-		expect(bundle.text.length).toBeLessThanOrEqual(12);
-		expect(bundle.children.every((c) => c.truncated === "budget")).toBe(true);
 	});
 });

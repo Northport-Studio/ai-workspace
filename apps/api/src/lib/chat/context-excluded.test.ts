@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { addBlock, noteFragmentName, readSettings, setExcludedPins } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
-import { buildContext } from "./context.ts";
+import { contextOf, one, told } from "./context-testing.ts";
 
 /** A project's document: one linked note, two notes that came from Pinned, and a pinned group with a note inside. */
 function project() {
@@ -20,41 +20,34 @@ function project() {
 	return { doc, linked, rules, voice, group, inside };
 }
 
-const told = (doc: Y.Doc, selected: string[] = [], linked = true) => {
-	const built = buildContext(doc, selected, () => null, linked);
-	return (id: string) => built.lines.some((line) => line.includes(`[block ${id}]`));
-};
+const has = async (doc: Y.Doc, picked: string[] = [], linked = true) => told((await contextOf(one(doc), { picked, project: linked })).context.lines);
 
 describe("a project leaves out pinned blocks", () => {
-	test("everything in the project's document is context until something is left out", () => {
+	test("everything in the project's document is context until something is left out", async () => {
 		const { doc, linked, rules, voice, group, inside } = project();
-		const has = told(doc);
-		expect([linked, rules, voice, group, inside].map(has)).toEqual([true, true, true, true, true]);
+		expect([linked, rules, voice, group, inside].map(await has(doc))).toEqual([true, true, true, true, true]);
 	});
 
-	test("a pinned block that is left out is not told to the agent, nor what is inside a group that is left out", () => {
+	test("a pinned block that is left out is not told to the agent, nor what is inside a group that is left out", async () => {
 		const { doc, linked, rules, voice, group, inside } = project();
 		setExcludedPins(doc, [voice, group]);
-		const has = told(doc);
-		expect([linked, rules, voice, group, inside].map(has)).toEqual([true, true, false, false, false]);
-		// Its text is not inlined either.
-		expect(buildContext(doc, [], () => null, true).notes.map((n) => n.title)).not.toContain("Tone of voice");
+		expect([linked, rules, voice, group, inside].map(await has(doc))).toEqual([true, true, false, false, false]);
 		// Including it again brings it back.
 		setExcludedPins(doc, [group]);
-		expect(told(doc)(voice)).toBe(true);
+		expect((await has(doc))(voice)).toBe(true);
 	});
 
-	test("only pinned blocks can be left out, and one picked by hand for a message is still told", () => {
+	test("only pinned blocks can be left out, and one picked by hand for a message is still told", async () => {
 		const { doc, linked, voice } = project();
 		setExcludedPins(doc, [linked, voice]);
-		expect(told(doc)(linked)).toBe(true);
-		expect(told(doc, [voice])(voice)).toBe(true);
+		expect((await has(doc))(linked)).toBe(true);
+		expect((await has(doc, [voice]))(voice)).toBe(true);
 	});
 
-	test("a board ignores the setting: pins there are left out by unpinning", () => {
+	test("a board ignores the setting: pins there are left out by unpinning", async () => {
 		const { doc, voice } = project();
 		setExcludedPins(doc, [voice]);
-		expect(told(doc, [], false)(voice)).toBe(true);
+		expect((await has(doc, [], false))(voice)).toBe(true);
 	});
 
 	test("the setting is one value of the document's settings, empty until it is set", () => {

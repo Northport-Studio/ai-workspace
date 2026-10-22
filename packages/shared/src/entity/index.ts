@@ -4,5 +4,7 @@ export * from "./builtin.ts";
 export * from "./blocks.ts";
 export * from "./becomes.ts";
 export * from "./plan.ts";
-export * from "./bundle.ts";
+export * from "./paths.ts";
+export * from "./resolve.ts";
+export * from "./markdown-refs.ts";
 export * from "./adapters.ts";

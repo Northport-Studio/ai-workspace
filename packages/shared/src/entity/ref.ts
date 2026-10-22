@@ -6,7 +6,7 @@
  */
 
 /** The kinds of the registry (`kinds.ts`). Open for new kinds: a string that is not here is `unknown`. */
-export const ENTITY_KINDS = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "chat", "monitor", "url"] as const;
+export const ENTITY_KINDS = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "chat", "monitor", "stat", "goal", "url"] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 
 export interface EntityScope {
@@ -36,6 +36,8 @@ export interface EntityRef {
 	blockType?: string;
 	/** Where it opens in the app, as an absolute address: what a drop elsewhere keeps as a link. */
 	href?: string;
+	/** What of it is meant, when not all of it: a doc's section headings, a prototype's screen ids. */
+	parts?: string[];
 }
 
 /** One key per thing: two refs with the same key are the same reference. */

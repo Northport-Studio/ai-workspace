@@ -7,6 +7,7 @@ import { TestFailure } from "./tests.ts";
 import { EnvVarName, FlowStep } from "./monitors.ts";
 import { SealedSecretCopy } from "./vault.ts";
 import { VerificationDepth } from "./workspace.ts";
+import { CONTEXT_LIMIT, ContextEntity, ContextPath } from "./context.ts";
 
 /** `VerificationDepth` where it may be null: a named schema would lose its null in the generated client. */
 const ProjectVerificationDepth = z.enum(VerificationDepth.options).nullable();
@@ -815,6 +816,14 @@ export const SendChatBody = z
 		contextCanvases: z.array(ChatContextCanvas).max(10).optional(),
 		/** Things attached from outside the chat's place, as links: told to the agent as references, in any chat. */
 		contextLinks: z.array(ChatContextLink).max(20).optional(),
+		/**
+		 * Things given as context (a doc, a block of any tab, a canvas, a file, a repository, a monitor, a stat): each is
+		 * resolved with everything it depends on into the files the agent reads. The fields above are the older forms of
+		 * the same and are read into this list (`entitiesOfBody`).
+		 */
+		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
+		/** Files given as context by their paths under the workspace home: each is the thing it is (a note, a doc, a prototype), resolved the same way. */
+		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),
 		/** The composer's prototype mode: told to the agent as one line ("For this run: …"). */
 		prototypePrefs: PrototypePrefs.optional(),
 		/**
