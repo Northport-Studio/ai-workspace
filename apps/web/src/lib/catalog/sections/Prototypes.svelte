@@ -60,7 +60,7 @@
 		{ id: "stacks", name: "E · Stacks", src: shot("dialog"), badge: "New", comments: 0, kept: kept.stacks ?? true },
 	]);
 	const PAGE_COMMENTS: ScreenCommentItem[] = [
-		{ id: "k1", n: 1, author: "Henrik", age: "10 min ago", text: "Docs read better pinned at the top of the side nav.", replies: [{ id: "k1r", author: "Agent", age: "9 min ago", text: "moving Docs to a pinned row when you refine.", agent: true }] },
+		{ id: "k1", n: 1, author: "Henrik", age: "10 min ago", text: "Docs read better pinned at the top of the side nav.", mine: true, replies: [{ id: "k1r", author: "Agent", age: "9 min ago", text: "moving Docs to a pinned row when you refine.", agent: true }] },
 		{ id: "k2", n: 2, author: "Alex", age: "6 min ago", text: "The doc header still has too much in it.", sent: true, replies: [] },
 	];
 	const PINS: ScreenPin[] = [

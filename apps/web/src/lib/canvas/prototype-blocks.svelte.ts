@@ -454,17 +454,41 @@ export class PrototypeBlocks {
 		const editing = this.editing;
 		const text = editing?.text.trim();
 		if (!block || !editing || !text) return;
-		const me = this.canvas.host.user.id;
-		// Only the author's own, and only while it is open: a sent comment is what the agent was asked.
-		if (this.#comments(block.id, (comments) => comments.map((c) => (c.id === editing.id && c.authorId === me && commentState(c) === "open" ? { ...c, text: text.slice(0, 4000) } : c)), "edit comment")) this.editing = null;
+		if (this.editComment(block.id, editing.id, text)) this.editing = null;
 	}
 
 	remove(commentId: string): void {
 		const block = this.opened;
 		if (!block) return;
-		const me = this.canvas.host.user.id;
-		this.#comments(block.id, (comments) => comments.filter((c) => !(c.id === commentId && c.authorId === me && commentState(c) === "open")), "delete comment");
+		this.removeComment(block.id, commentId);
 		if (this.editing?.id === commentId) this.editing = null;
+	}
+
+	/** A comment (or reply) may be changed by its author only, and only while it is open: a sent comment is what the agent was asked. */
+	#mine(comment: PrototypeComment): boolean {
+		return !comment.agent && comment.authorId === this.canvas.host.user.id && commentState(comment) === "open";
+	}
+
+	/** Edit: the author's own open comment or reply gets new text. */
+	editComment(blockId: string, commentId: string, text: string): boolean {
+		const trimmed = text.trim();
+		if (!trimmed) return false;
+		if (this.canvas.readOnly) return (this.canvas.refused(), false);
+		return this.#comments(blockId, (comments) => comments.map((c) => (c.id === commentId && this.#mine(c) ? { ...c, text: trimmed.slice(0, 4000) } : c)), "edit comment");
+	}
+
+	/** Delete: the author's own open comment or reply goes, with the replies under it. */
+	removeComment(blockId: string, commentId: string): boolean {
+		if (this.canvas.readOnly) return (this.canvas.refused(), false);
+		return this.#comments(
+			blockId,
+			(comments) => {
+				const target = comments.find((c) => c.id === commentId);
+				if (!target || !this.#mine(target)) return comments;
+				return comments.filter((c) => c.id !== commentId && c.replyTo !== commentId);
+			},
+			"delete comment",
+		);
 	}
 
 	// ── The block's own actions ────────────────────────────────────────────
