@@ -96,13 +96,13 @@
 			{:else}
 				<ul class="m-0 list-none p-0" data-admin-changes>
 					{#each o.changes as c (c.id)}
-						<li class="grid grid-cols-[minmax(0,1fr)_120px_auto] items-center gap-3 border-t border-line py-2 first:border-t-0">
+						<li class="grid grid-cols-[minmax(0,1fr)_120px_auto] items-center gap-3 max-sm:grid-cols-[minmax(0,1fr)_56px_auto] border-t border-line py-2 first:border-t-0">
 							<span class="min-w-0 truncate text-body text-fg" title={c.name}>{c.name}</span>
 							<span class="flex flex-col gap-1" aria-hidden="true">
 								<span class="flex h-2 w-full overflow-hidden rounded-control bg-surface-hover"><span class="h-full bg-gray-12" style="width:{(c.turns / widest) * 100}%"></span></span>
 								<span class="flex h-1.5 w-full overflow-hidden rounded-control"><span class="h-full bg-gray-6" style="width:{(c.previousTurns / widest) * 100}%"></span></span>
 							</span>
-							<span class="flex w-[132px] items-center justify-end gap-2 text-small tabular-nums text-fg-muted">{n(c.turns)} <DeltaBadge current={c.turns} previous={c.previousTurns} /></span>
+							<span class="flex w-[132px] items-center justify-end max-sm:w-auto gap-2 text-small tabular-nums text-fg-muted">{n(c.turns)} <DeltaBadge current={c.turns} previous={c.previousTurns} /></span>
 						</li>
 					{/each}
 				</ul>
