@@ -3,3 +3,4 @@ export { acceptedBy, dropTargetOf, registerDropTarget, registeredTargets, type C
 export { createHoldTracker, HOLD_MS, type HoldTracker } from "./dnd/hold.ts";
 export { canvasBlockOf, chipOf, docNodeOf, fileEntryOf, kindLabelOf } from "./dnd/convert.ts";
 export { docReferenceOfItem, entityOfItem, itemOfEntity, type ItemRepoData } from "./dnd/entity.ts";
+export { canvasDrop, type CanvasDropOptions } from "./dnd/canvas-drop.ts";

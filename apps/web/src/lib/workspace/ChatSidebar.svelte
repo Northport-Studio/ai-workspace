@@ -5,7 +5,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatRoomSwitch, ChatScopeBand, ChatTabs, ChatTerminalBanner, ConfirmDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatRoomSwitch, ChatScopeBand, ChatTabs, ChatTerminalBanner, ConfirmDialog, Icon, IconButton, Menu, MenuItem, PlaceComposer, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
 	import { workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands, COMPACT_PROMPT, compactedStart } from "#lib/chat/composer-commands.ts";
@@ -39,7 +39,6 @@
 	import { errorText } from "#lib/state/nav.ts";
 	import { attachables } from "#lib/chat/attachables.ts";
 	import { DROPPED_ICONS } from "#lib/chat/chat-room.ts";
-	import PlaceComposer from "#lib/chat/PlaceComposer.svelte";
 	import { chatComposerModel } from "#lib/chat/chat-composer.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import ContextDialog from "./ContextDialog.svelte";

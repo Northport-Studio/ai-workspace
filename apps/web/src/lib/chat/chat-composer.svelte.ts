@@ -10,6 +10,7 @@ import type { ChatController } from "./chat.svelte.ts";
 import { DROPPED_ICONS, type ChatRoom } from "./chat-room.ts";
 import { appendDictated, type Dictation } from "./dictation.svelte.ts";
 import { dropIntoChat, refusedText, type RoomHas } from "./drop-context.ts";
+import { canCaptureScreen } from "./screen-capture.ts";
 
 export interface ChatComposerOptions {
 	/** The chat written in, when there is one yet. */
@@ -83,6 +84,15 @@ export function chatComposerModel(options: ChatComposerOptions) {
 			if (!chat) return;
 			const refused = dropIntoChat(chat, refs, options.room(), options.roomHas?.() ?? {}, (repoId) => sourcesOf(options.workspaceId()).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
 			if (refused.length) options.toast(refusedText(refused));
+		},
+		/** "A screenshot", where the screen can be captured: a picture of it, as a file of the next message. */
+		get onscreenshot() {
+			return canCaptureScreen()
+				? async () => {
+						const chat = await ensure();
+						if (chat && !(await chat.files.screenshot())) options.toast("No screenshot: the screen was not shared.");
+					}
+				: undefined;
 		},
 		async onattach(files: File[]): Promise<void> {
 			(await ensure())?.attach(files);

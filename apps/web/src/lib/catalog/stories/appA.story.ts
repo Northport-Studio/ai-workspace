@@ -4,6 +4,7 @@ import AppAChat from "./AppAChat.svelte";
 import AppAComposer from "./AppAComposer.svelte";
 import AppAFooter from "./AppAFooter.svelte";
 import AppAModelPill from "./AppAModelPill.svelte";
+import AppAPlaceComposer from "./AppAPlaceComposer.svelte";
 
 const section = "app";
 type Part = Omit<Story, "section" | "title" | "render"> & { render?: Story["render"] };
@@ -380,5 +381,12 @@ export default [
 		argTypes: { label: { control: "text" }, disabled: { control: "boolean" } },
 		args: { label: "Claude Opus, high", disabled: false },
 		presets: { Default: {}, "Long name": { label: "Codex gpt-5-codex, high effort" }, Disabled: { disabled: true } },
+	}),
+	story(AppAPlaceComposer, {
+		component: "PlaceComposer",
+		note: "the one chat composer: the room's chip first, the attach menu (this device, a screenshot, a repository, a search over the workspace), drops from the sidebar and the canvas, and what the chat reads under it",
+		argTypes: { kind: select(["workspace", "project", "doc", "prototype", "canvas", "goal"], "Room"), droppable: { control: "boolean" }, disabled: { control: "boolean" } },
+		args: { kind: "project", droppable: true, disabled: false },
+		presets: { Project: {}, Workspace: { kind: "workspace" }, Doc: { kind: "doc" }, "Read-only": { disabled: true, droppable: false } },
 	}),
 ];

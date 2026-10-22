@@ -5,9 +5,8 @@
 	 * picker behind "+" and "A board", the repositories behind "A repository", and drops of any dragged item.
 	 * The dock, Home and the board's bar all mount it.
 	 */
-	import { canvasDrop } from "#lib/canvas/canvas-drop.ts";
 	import type { Snippet } from "svelte";
-	import { Composer, Icon, Menu, MenuItem, dragKinds, refsOfDrop, type WorkMode } from "@yard/shared/ui";
+	import { canvasDrop, Composer, Icon, Menu, MenuItem, dragKinds, refsOfDrop, type WorkMode } from "@yard/shared/ui";
 	import BranchChoicePopover from "#lib/container/BranchChoicePopover.svelte";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { workCommands } from "#lib/chat/composer-commands.ts";

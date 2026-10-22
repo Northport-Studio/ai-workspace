@@ -7,14 +7,13 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
-	import { ChatRoomSwitch, ChatScopeBand, ChatTabs, ChatTerminalBanner, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, Spinner, type ChatTab } from "@yard/shared/ui";
+	import { ChatRoomSwitch, ChatScopeBand, ChatTabs, ChatTerminalBanner, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, PlaceComposer, Spinner, type ChatTab } from "@yard/shared/ui";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
 	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
 	import NextStepCards from "#lib/chat/NextStepCards.svelte";
 	import { attachables } from "#lib/chat/attachables.ts";
 	import { roomOf } from "#lib/chat/chat-room.ts";
-	import PlaceComposer from "#lib/chat/PlaceComposer.svelte";
 	import { chatComposerModel } from "#lib/chat/chat-composer.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { findOrgState } from "#lib/state/orgs.svelte.ts";

@@ -24,6 +24,7 @@ export const covers = [
 	"Composer",
 	"ComposerSuggest",
 	"ModelPill",
+	"PlaceComposer",
 	"QueuedMessages",
 	"DictationButton",
 	"ConnectionCard",
