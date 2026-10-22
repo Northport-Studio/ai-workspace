@@ -4,7 +4,7 @@ import { Ok, PublicHostingOverview, PutEdgeLimitsBody, SuspendBody } from "@yard
 import { EdgeLimits } from "@yard/shared/protocol";
 import { and, eq, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { container, hostedInstance, org, publicHost, repo, runner, workspace } from "../db/schema/index.ts";
+import { container, hostedInstance, org, publicHost, publishedPort, repo, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -30,15 +30,17 @@ export function registerPublicHostingRoutes(v1: App, deps: AppDeps): void {
 		const edge = await hosting.edgeRow();
 		const edgeDomain = edge ? await hosting.usableDomain(edge) : null;
 		const rows = await db
-			.select({ h: publicHost, o: org, ctr: container, ws: workspace, repoSlug: repo.slug, inst: hostedInstance, r: runner })
+			.select({ h: publicHost, o: org, ctr: container, ws: workspace, repoSlug: repo.slug, inst: hostedInstance, pp: publishedPort, r: runner })
 			.from(publicHost)
 			.innerJoin(org, eq(org.id, publicHost.orgId))
 			// A workspace's own app has a label with no project.
 			.leftJoin(container, eq(container.id, publicHost.containerId))
 			.leftJoin(workspace, eq(workspace.id, publicHost.workspaceId))
-			.innerJoin(repo, eq(repo.id, publicHost.repoId))
+			// A published port's label has no repository or app (docs/previews.md, Publishing a port).
+			.leftJoin(repo, eq(repo.id, publicHost.repoId))
+			.leftJoin(publishedPort, eq(publishedPort.id, publicHost.publishedPortId))
 			.leftJoin(hostedInstance, and(sql`${hostedInstance.containerId} is not distinct from ${publicHost.containerId}`, sql`${hostedInstance.workspaceId} is not distinct from ${publicHost.workspaceId}`, eq(hostedInstance.repoId, publicHost.repoId), eq(hostedInstance.appName, publicHost.appName)))
-			.leftJoin(runner, eq(runner.id, hostedInstance.runnerId))
+			.leftJoin(runner, sql`${runner.id} = coalesce(${hostedInstance.runnerId}, ${publishedPort.runnerId})`)
 			.orderBy(publicHost.createdAt);
 		const orgIds = [...new Set(rows.map((r) => r.o.id))];
 		// Orgs with names, and suspended ones without.
@@ -53,11 +55,11 @@ export function registerPublicHostingRoutes(v1: App, deps: AppDeps): void {
 					url: `${https ? "https" : "http"}://${x.h.label}.${edgeDomain ?? "edge"}`,
 					org: { id: x.o.id, name: x.o.name, slug: x.o.slug },
 					project: x.ctr ? { id: x.ctr.id, slug: x.ctr.slug, title: x.ctr.title } : { id: x.ws?.id ?? "", slug: x.ws?.slug ?? "", title: `${x.ws?.name ?? "A workspace"} (the workspace's own app)` },
-					repo: x.repoSlug,
-					app: x.h.appName,
-					port: x.h.port,
-					state: x.inst?.state ?? null,
-					visibility: x.inst?.urls.find((u) => u.kind === "edge" && u.port === x.h.port)?.visibility ?? null,
+					repo: x.repoSlug ?? "box",
+					app: x.h.appName ?? `port ${x.pp?.port ?? ""}`,
+					port: x.h.port ?? String(x.pp?.port ?? ""),
+					state: x.inst?.state ?? (x.pp ? (x.pp.publishedAt ? "running" : "stopped") : null),
+					visibility: x.pp ? x.pp.visibility : (x.inst?.urls.find((u) => u.kind === "edge" && u.port === x.h.port)?.visibility ?? null),
 					runner: x.r ? { id: x.r.id, name: x.r.name, mode: x.r.hostingPublicMode } : null,
 					suspendedAt: x.h.suspendedAt?.toISOString() ?? null,
 					suspendedReason: x.h.suspendedReason,

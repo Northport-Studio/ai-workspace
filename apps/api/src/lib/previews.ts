@@ -14,7 +14,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Server, ServerWebSocket } from "bun";
 import { RequestError } from "@yard/shared";
-import type { PreviewOpen, PreviewPorts } from "@yard/shared/contract";
+import type { BoxPort, PreviewOpen, PreviewPorts } from "@yard/shared/contract";
 import { HOP_HEADERS, HOSTED_AUTH_PATH, HOSTED_TICKET_HEADER, TUNNEL_WS_MESSAGE_BYTES, TunnelFrame } from "@yard/shared/protocol";
 import { BodyTooLarge, headerPairs, InBody, OutBody } from "@yard/shared/tunnel-mux";
 import { SESSION_COOKIE } from "../auth/session.ts";
@@ -246,15 +246,36 @@ export class Previews {
 		return { url, redirect, expiresAt };
 	}
 
-	/** What the project's box listens on, each port with its address. */
-	async ports(row: ContainerRow): Promise<PreviewPorts> {
+	/** What the box listens on now, as the runner reads it; not running when the runner is away. */
+	async listening(row: ContainerRow): Promise<{ running: boolean; ports: BoxPort[] }> {
 		const ws = await this.deps.workspaces.where(row.workspaceId);
-		if (!ws?.runnerId || row.closedAt || !this.deps.links.isOnline(ws.runnerId)) return { enabled: this.enabled, running: false, ports: [] };
-		const res = await this.deps.links.call(ws.runnerId, "preview.ports", { workspaceId: row.workspaceId, container: row.slug }, { timeoutMs: 20_000 }).catch((err) => {
+		if (!ws?.runnerId || row.closedAt || !this.deps.links.isOnline(ws.runnerId)) return { running: false, ports: [] };
+		return this.deps.links.call(ws.runnerId, "preview.ports", { workspaceId: row.workspaceId, container: row.slug }, { timeoutMs: 20_000 }).catch((err) => {
 			if ((err as { code?: string }).code === "unknown_method") throw new RequestError(409, "runner_outdated", "This project's runner is too old for previews: update it (yard update on its machine).");
 			throw err;
 		});
-		return { enabled: this.enabled, running: res.running, ports: res.ports.map((p) => ({ ...p, url: this.url(row, p.port) })) };
+	}
+
+	/**
+	 * What the project's box listens on, each port with its private address, its published one and the addresses the
+	 * publish dialog proposes; and whether (and where) the caller can publish (docs/previews.md, Publishing a port).
+	 */
+	async ports(row: ContainerRow, canEdit: boolean): Promise<PreviewPorts> {
+		const published = this.deps.publishedPorts;
+		const ws = await this.deps.workspaces.where(row.workspaceId);
+		const place = ws ? await published.place(ws, canEdit) : null;
+		const publishing = place?.options ?? { possible: false, reason: "no_hosting_runner" as const, message: "This project has no runner.", runner: null };
+		const res = await this.listening(row);
+		const rows = await published.rows(row.id);
+		const live = rows.filter((r) => r.publishedAt);
+		const ports = await Promise.all(
+			res.ports.map(async (p) => {
+				const mine = rows.find((r) => r.port === p.port);
+				return { ...p, url: this.url(row, p.port), published: mine?.publishedAt ? await published.dto(mine) : null, proposals: place && ws && place.options.runner ? await published.proposals(row, p.port, place, ws, mine) : [] };
+			}),
+		);
+		const quiet = await Promise.all(live.filter((r) => !res.ports.some((p) => p.port === r.port)).map((r) => published.dto(r)));
+		return { enabled: this.enabled, running: res.running, ports, publishing, published: quiet };
 	}
 
 	// ---- serving ----

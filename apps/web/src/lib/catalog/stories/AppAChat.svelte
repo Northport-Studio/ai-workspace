@@ -2,6 +2,7 @@
 	import {
 		BackgroundWorkList,
 		Button,
+		PortNotice,
 		ChatActionCard,
 		ChatActivity,
 		ChatForkConfirm,
@@ -33,6 +34,10 @@
 	let p: {
 		kind?: string;
 		variant?: string;
+		/** BackgroundWorkList: the first row's port is published ("public", "team") or not ("none"). PortNotice: its port, and whether Publish… shows. */
+		published?: string;
+		port?: number;
+		canPublish?: boolean;
 		tone?: string;
 		streaming?: boolean;
 		running?: boolean;
@@ -182,8 +187,12 @@
 		{ ...testEnded("base:4", "failed", { command: "bun test ./e2e/merge-queue.test.ts", label: "bun test", passed: 3, failed: 1, exitCode: 1, failures: [{ file: "e2e/merge-queue.test.ts", name: "merge queue > pushes" }], base: onMain("no_result", [], [], "setup: setup exited with code 1") }), command: "bun test ./e2e/merge-queue.test.ts" },
 		{ ...testEnded("base:5", "failed", { passed: 115, failed: 1, exitCode: 1, failures: [{ file: "e2e/cart.spec.ts", name: "cart > empties the cart after an order" }] }) },
 	];
-	const rowsFor = $derived(
+	const rowsBase = $derived(
 		{ running: processes.slice(0, 2), ended: processes.slice(2), "test runs": testRows, "test results": testEndedRows, "on the base branch": testBaseRows }[p.variant ?? "running"] ?? processes.slice(0, 2),
+	);
+	/** "Published": the first row with a port shows its address on the hosting runner. */
+	const rowsFor = $derived(
+		p.published && p.published !== "none" ? rowsBase.map((row) => (row === rowsBase.find((r) => r.ports?.length) ? { ...row, published: [{ host: `landing-${row.ports![0]}.northport.yrd.sh`, visibility: p.published as "public" | "team" }] } : row)) : rowsBase,
 	);
 
 	// Composer suggest.
@@ -310,6 +319,10 @@
 			listening={p.withPort && p.variant === "running" ? [{ port: 4173, command: "python3 -m http.server 4173" }] : []}
 			open={p.variant === "test runs" ? ["evc_2:510"] : p.variant === "on the base branch" ? ["base:2"] : []}
 		/>
+	</div>
+{:else if p.kind === "PortNotice"}
+	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-panel bg-surface p-[14px]">
+		<PortNotice port={Number(p.port ?? 5173)} onpublish={p.canPublish === false ? undefined : () => {}} onopen={() => {}} ondismiss={() => {}} onquiet={() => {}} />
 	</div>
 {:else if p.kind === "FilePeek"}
 	{@const s = (p.status ?? "ready") as "ready"}

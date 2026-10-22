@@ -113,6 +113,72 @@ The rule is the one of a `team` app: anyone who can see the project
   `yard preview <port>` prints one; the project prompt says so, and says
   never to open a public tunnel.
 
+## Publishing a port
+
+A person of the project (not a viewer) can also give a port an address of
+its own on a hosting runner, for the **team** or the **public**, without
+setting it up as an app: `<label>.<domain>`, under one of the runner's
+verified domains or a free name on the edge (`<label>.<edge domain>`).
+Nothing is built: requests go to the port as it runs now.
+
+**Where.** Only on the runner that holds the box, and only with hosting on
+there (`PublishedPorts.place` in `apps/api/src/lib/published-ports.ts`):
+that runner reaches the box itself, so no runner talks to another and the
+API is not in the path. Another runner of the org would need a relay
+between runners (roadmap). A runner older than 0.39.0 is told to update.
+
+**How a request reaches the box.** The API sends `preview.publish` (a
+`PublishedRoute`: box, port, host, `edge`, visibility, until, the listening
+pid). The runner (`apps/runner/src/hosting/published.ts`) writes
+`dynamic/port-<id>.yml`: one router for the host, to the runner's own
+hosting server (`daemonUrl`), with `yard-team-auth` for a team host and
+`yard-strip-headers`; an edge name goes on the `tunnel` entrypoint, or
+behind `yard-edge-auth` in proxy mode, as an app's does (`appRouteConfig`).
+`Hosting.serve` finds the host among the published ports and relays the
+request into the box through the same loopback bridge a preview uses
+(`BoxPortProxy.address`), with the same rewriting (`boxRequestHeaders`,
+`boxResponseHeaders`): browsed at `localhost:<port>`, redirects back to the
+public host. WebSockets are upgraded on the runner's server and piped.
+`__yard_app`, `yard_session`, `__yard_preview`, `x-yard-ticket` and
+`x-yard-edge` never reach the box, and the box cannot set Yard's cookies. A
+stopped box answers 502 "not running"; a request in flight holds the box.
+
+**Who can open it.** Team: forward-auth as for a team app; `checkTicket`
+finds a live published port by its host and accepts only a ticket checked
+by the runner that serves it, for someone who can see the workspace.
+Public: anyone. Any member may publish either way (decided with the
+feature).
+
+**Names.** Under an own domain the default is `<project slug>-<port>`;
+`yard`, `hello`, `www` and `doctor-*` are the runner's own, and a host an
+app or another port has is refused (`409 host_taken`). An edge name is a
+`public_host` row (`published_port_id` set), so the edge's namespace, the
+org's label limit (`409 label_limit`), usage and suspensions apply as for
+apps (`edgeEntries`, `scheduleEdgeSync`); its default is
+`<project slug>-<port>-<8 characters>`, stable for the project and port, or
+`<project slug>-<port>-<org>` with readable names. A typed one must pass
+`validEdgeLabel`. One `published_port` row per project and port is kept
+after unpublishing, so the address comes back.
+
+**How long.** `until`: `process` (the runner reads the box's ports every
+5 s while one is published so, and drops the port once its pid no longer
+listens there), `box` (dropped when the box stops), `manual` (kept, 502
+while the box is stopped). The runner tells the API with
+`preview.unpublished`; closing or deleting the project, or turning hosting
+off, unpublishes too. The runner keeps its list in `published.json`, and the
+API sends the whole list on every reconnect (`preview.published`).
+
+**Where it shows.** The chat asks about a port that starts listening while
+it is open (`PortNotice`, under the background work; "Don't ask in this
+project" is `preferences.previews.quiet`), the dialog is
+`PublishPortDialog`, published rows say "Public at …" / "Team at …", the
+Ports view lists every published port with Change and Unpublish, and the
+Apps tab counts them. Changes go out as `preview.published` on the
+project's channel. `GET …/previews` carries `published`, `proposals` and
+`publishing` per caller; `PUT` and `DELETE …/previews/{port}/publish`
+change it. Every change is audited (`port.published`, `port.changed`,
+`port.unpublished`).
+
 ## Setting it up
 
 The API's `PREVIEW_URL` names where previews live, e.g.

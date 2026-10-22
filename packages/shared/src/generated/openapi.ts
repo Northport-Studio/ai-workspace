@@ -39074,6 +39074,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/containers/{id}/previews/{port}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Publish a port of a project's box at an address of its own on a hosting runner, or change how it is published */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    port: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PublishPortBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PublishedPort"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Unpublish a port of a project's box; its private address stays */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    port: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Unpublished */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/containers/{id}/previews/{port}/open": {
         parameters: {
             query?: never;
@@ -55638,6 +55810,9 @@ export interface components {
                 [key: string]: components["schemas"]["NavPin"][];
             };
             recent?: components["schemas"]["RecentItem"][];
+            previews?: {
+                quiet?: string[];
+            };
         };
         /** @enum {string} */
         DefaultWorkspaceContext: "workspace" | "selected";
@@ -55700,6 +55875,9 @@ export interface components {
                 [key: string]: components["schemas"]["NavPin"][];
             };
             recent?: components["schemas"]["RecentItem"][];
+            previews?: {
+                quiet?: string[];
+            };
         };
         EmailPreferences: {
             security: boolean;
@@ -56835,6 +57013,7 @@ export interface components {
             useGpu: boolean;
             useDocker: boolean;
             deleteWorktreesWhenDone: boolean;
+            closedProjectRetentionDays: components["schemas"]["ClosedProjectRetentionDays"];
             autoApproveSpec: boolean;
             autoPush: boolean;
             autoOpenPr: boolean;
@@ -56876,6 +57055,7 @@ export interface components {
                 othersCanEdit: boolean;
             } | null;
         } | null;
+        ClosedProjectRetentionDays: number | null;
         /** @enum {string} */
         VerificationDepth: "quick" | "standard" | "thorough";
         WorkspaceLimits: {
@@ -56921,6 +57101,7 @@ export interface components {
             useGpu?: boolean;
             useDocker?: boolean;
             deleteWorktreesWhenDone?: boolean;
+            closedProjectRetentionDays?: components["schemas"]["ClosedProjectRetentionDays"];
             autoApproveSpec?: boolean;
             autoPush?: boolean;
             autoOpenPr?: boolean;
@@ -59966,6 +60147,8 @@ export interface components {
             enabled: boolean;
             running: boolean;
             ports: components["schemas"]["PreviewPort"][];
+            publishing: components["schemas"]["PublishOptions"];
+            published: components["schemas"]["PublishedPort"][];
         };
         PreviewPort: {
             port: number;
@@ -59974,6 +60157,76 @@ export interface components {
             ancestors: number[];
             command: string;
             url: string;
+            published: {
+                port: number;
+                url: string;
+                host: string;
+                label: string;
+                domain: string;
+                edge: boolean;
+                visibility: components["schemas"]["PublishVisibility"];
+                until: components["schemas"]["PublishUntil"];
+                runner: {
+                    id: string;
+                    name: string;
+                };
+                publishedBy: {
+                    id: string;
+                    name: string;
+                } | null;
+                publishedAt: string;
+                command: string | null;
+            } | null;
+            proposals: components["schemas"]["PublishLabel"][];
+        };
+        /** @enum {string} */
+        PublishVisibility: "team" | "public";
+        /** @enum {string} */
+        PublishUntil: "process" | "box" | "manual";
+        PublishLabel: {
+            label: string;
+            domain: string;
+            edge: boolean;
+        };
+        PublishOptions: {
+            possible: boolean;
+            /** @enum {string|null} */
+            reason: "viewer" | "no_hosting_runner" | "hosting_down" | "no_domain" | "runner_update" | null;
+            message: string | null;
+            runner: {
+                id: string;
+                name: string;
+                domains: string[];
+                edgeDomain: string | null;
+                apps: number;
+                maxApps: number;
+            } | null;
+        };
+        PublishedPort: {
+            port: number;
+            url: string;
+            host: string;
+            label: string;
+            domain: string;
+            edge: boolean;
+            visibility: components["schemas"]["PublishVisibility"];
+            until: components["schemas"]["PublishUntil"];
+            runner: {
+                id: string;
+                name: string;
+            };
+            publishedBy: {
+                id: string;
+                name: string;
+            } | null;
+            publishedAt: string;
+            command: string | null;
+        };
+        PublishPortBody: {
+            label: string;
+            domain: string;
+            visibility?: components["schemas"]["PublishVisibility"];
+            until?: components["schemas"]["PublishUntil"];
         };
         PreviewOpen: {
             url: string;

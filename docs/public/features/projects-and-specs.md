@@ -20,6 +20,8 @@ covers:
   - packages/shared/ui/container/**
   - apps/api/src/v1/containers.ts
   - apps/api/src/lib/containers.ts
+  - apps/web/src/lib/settings/ProjectsTab.svelte
+  - apps/web/src/lib/settings/projects.svelte.ts
   - packages/shared/src/progress.ts
   - packages/shared/src/report.ts
   - apps/web/src/lib/workspace/project-selection.svelte.ts
@@ -847,6 +849,15 @@ step the agent is on (or its last action), the acceptance criteria ticked, and
 whether the agent is still working or work is not on GitHub yet. A finished project can be removed with
 **Delete forever…**, in the **More** menu of its page or on its row. Files of deleted projects stay in storage for the
 organization's [retention period](storage.md#retention).
+
+Closed projects are also deleted by themselves a set time after they were
+closed: **Delete closed projects automatically** in the workspace's
+**Settings → Projects** picks 1, 3, 7, 14 or 30 days, or **Keep until deleted
+by hand**. A new workspace starts at 3 days; a workspace from before the
+setting keeps its closed projects until someone picks a period. Each closed
+project's row there says when it will go. Projects are deleted only while the
+workspace's runner is online, so one closed longer ago is deleted once the
+runner is back. Only workspace owners change the setting.
 
 ## Chat log in the workspace {#chat-log}
 

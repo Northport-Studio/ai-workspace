@@ -1452,6 +1452,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// The Ports view: the ports the project's box listens on, and one shown in the frame (docs/previews.md). The stack's box runs no server, so the ports are answered here.
 	{ id: "ports-view", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-preview-view] [data-preview-port='5173']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS(demoPreviewPorts()) },
 	{ id: "ports-empty", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-preview-view] [data-preview-empty='none']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS([]) },
+	// Publishing a port (docs/previews.md, Publishing a port): two published (Public and Team) with their address and Unpublish, the dialog, and the dialog without a hosting runner.
+	{ id: "ports-published", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-preview-view] [data-preview-address='bulk-select-5173.preview.northport.dev']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS(demoPreviewPorts(true)) },
+	{ id: "publish-dialog", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-preview-view] [data-preview-publish='5173']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS(demoPreviewPorts()), steps: [{ click: "[data-preview-publish='5173']" }, { waitFor: "[data-publish-dialog='5173'] [data-publish-runner]" }] },
+	{ id: "publish-no-hosting", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-preview-view] [data-preview-publish='5173']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS(demoPreviewPorts(), demoNoHosting()), steps: [{ click: "[data-preview-publish='5173']" }, { waitFor: "[data-publish-dialog='5173'] [data-publish-blocked]" }] },
 	{
 		id: "ports-frame",
 		path: "/:org/w/:workspace/c/:container?tab=apps",
@@ -1793,19 +1797,52 @@ function APPS_PAGE_MOCKS(view: unknown, settings: unknown, running: number): Moc
 }
 
 /** The apps routes, answered from the demo data; `apps` is what the project's list says. */
-/** Ports of a box running a static server, a Vite dev server on 127.0.0.1 and an API. */
-function demoPreviewPorts() {
+/** A port published on the hosting runner (docs/previews.md, Publishing a port). */
+function demoPublished(port: number, visibility: "team" | "public", until: "process" | "box" | "manual", command: string) {
+	return {
+		port,
+		url: `https://bulk-select-${port}.preview.northport.dev`,
+		host: `bulk-select-${port}.preview.northport.dev`,
+		label: `bulk-select-${port}`,
+		domain: "preview.northport.dev",
+		edge: false,
+		visibility,
+		until,
+		runner: { id: "rnr_preview01", name: "preview-01" },
+		publishedBy: { id: "usr_alex", name: "Alex Kim" },
+		publishedAt: new Date(Date.now() - 4 * 60_000).toISOString(),
+		command,
+	};
+}
+/** What the publish dialog proposes for a port: under the runner's domain, and a free name on the edge. */
+function demoProposals(port: number) {
 	return [
-	{ port: 4173, address: "0.0.0.0", pid: 3120, ancestors: [3101], command: "python3 -m http.server 4173", url: "http://4173-bulk-select-0wsg66hvkezmc2nw90m9jjqj6w.preview.localhost:8787/" },
-	{ port: 5173, address: "127.0.0.1", pid: 4310, ancestors: [4302, 4290], command: "node /home/yws/bulk-select/atlas/node_modules/.bin/vite dev --port 5173", url: "http://5173-bulk-select-0wsg66hvkezmc2nw90m9jjqj6w.preview.localhost:8787/" },
-	{ port: 8787, address: "::", pid: 4402, ancestors: [4290], command: "bun --watch apps/api/src/index.ts", url: "http://8787-bulk-select-0wsg66hvkezmc2nw90m9jjqj6w.preview.localhost:8787/" },
+		{ label: `bulk-select-${port}`, domain: "preview.northport.dev", edge: false },
+		{ label: `bulk-select-${port}-k7m2qx9a`, domain: "yrd.sh", edge: true },
+	];
+}
+/** The box's runner hosts: its domain, the edge's, and how many apps it serves. */
+function demoPublishing() {
+	return { possible: true, reason: null, message: null, runner: { id: "rnr_preview01", name: "preview-01", domains: ["preview.northport.dev"], edgeDomain: "yrd.sh", apps: 3, maxApps: 10 } };
+}
+function demoNoHosting() {
+	return { possible: false, reason: "no_hosting_runner", message: "No runner of this workspace hosts apps yet. Publishing serves the port from the runner that holds the project's box, with hosting on. An admin turns hosting on in the runner's settings.", runner: null };
+}
+
+/** Ports of a box running a static server, a Vite dev server on 127.0.0.1 and an API; `published` ones have their own address. */
+function demoPreviewPorts(published = false) {
+	const vite = "node /home/yws/bulk-select/atlas/node_modules/.bin/vite dev --port 5173";
+	return [
+	{ port: 4173, address: "0.0.0.0", pid: 3120, ancestors: [3101], command: "python3 -m http.server 4173", url: "http://4173-bulk-select-0wsg66hvkezmc2nw90m9jjqj6w.preview.localhost:8787/", published: null, proposals: demoProposals(4173) },
+	{ port: 5173, address: "127.0.0.1", pid: 4310, ancestors: [4302, 4290], command: vite, url: "http://5173-bulk-select-0wsg66hvkezmc2nw90m9jjqj6w.preview.localhost:8787/", published: published ? demoPublished(5173, "public", "process", vite) : null, proposals: demoProposals(5173) },
+	{ port: 8787, address: "::", pid: 4402, ancestors: [4290], command: "bun --watch apps/api/src/index.ts", url: "http://8787-bulk-select-0wsg66hvkezmc2nw90m9jjqj6w.preview.localhost:8787/", published: published ? demoPublished(8787, "team", "box", "bun --watch apps/api/src/index.ts") : null, proposals: demoProposals(8787) },
 	];
 }
 
 /** The previews routes, answered as for a box with these ports; "Show here" loads one of Yard's own pages in the frame. */
-function PREVIEW_MOCKS(ports: unknown[]): Mocks {
+function PREVIEW_MOCKS(ports: unknown[], publishing: unknown = demoPublishing()): Mocks {
 	return [
-		{ path: "^/v1/containers/[^/]+/previews$", body: { enabled: true, running: true, ports } },
+		{ path: "^/v1/containers/[^/]+/previews$", body: { enabled: true, running: true, ports, publishing, published: [] } },
 		{ path: "^/v1/containers/[^/]+/previews/[0-9]+/open$", method: "POST", body: { url: "/design-system?section=primitives", redirect: "/design-system?section=primitives", expiresAt: "2026-10-12T12:05:00Z" } },
 	];
 }

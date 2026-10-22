@@ -29,6 +29,11 @@ export const workspace = pgTable(
 		/** "Docker inside containers": the boxes reach a Docker sidecar of this workspace's own (Sysbox, on runners that have it). */
 		useDocker: boolean("use_docker").notNull().default(false),
 		deleteWorktreesWhenDone: boolean("delete_worktrees_when_done").notNull().default(true),
+		/**
+		 * Closed projects are deleted for good this many days after they were closed (`Containers.sweepRetention`). Null:
+		 * kept until someone deletes them. New workspaces start at 3; workspaces from before the setting keep theirs (null).
+		 */
+		closedProjectRetentionDays: integer("closed_project_retention_days").$defaultFn(() => 3),
 		/** Automations (`lib/containers.ts` → `automate`): what Yard does by itself when a project's agent finishes a turn. */
 		autoApproveSpec: boolean("auto_approve_spec").notNull().default(false),
 		autoPush: boolean("auto_push").notNull().default(false),

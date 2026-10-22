@@ -1,5 +1,5 @@
 {
-  "id": "7e644789-1aaa-414d-8c81-addf26e6ec2d",
+  "id": "a4930ff0-8764-4ead-9f5e-15f56e6faa61",
   "prevId": "5ba7f81c-c00a-4103-a0f5-33539da3bd32",
   "version": "7",
   "dialect": "postgresql",
@@ -2967,12 +2967,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "canvas_pins_moved_at": {
-          "name": "canvas_pins_moved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "quick_start_hidden_at": {
           "name": "quick_start_hidden_at",
           "type": "timestamp with time zone",
@@ -4466,6 +4460,13 @@
         },
         "context_blocks": {
           "name": "context_blocks",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "excluded_pins": {
+          "name": "excluded_pins",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
@@ -7125,19 +7126,25 @@
           "name": "repo_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "app_name": {
           "name": "app_name",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "port": {
           "name": "port",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "published_port_id": {
+          "name": "published_port_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "suspended_at": {
           "name": "suspended_at",
@@ -7241,6 +7248,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "public_host_published_port_uniq": {
+          "name": "public_host_published_port_uniq",
+          "columns": [
+            {
+              "expression": "published_port_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -7295,6 +7317,19 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "public_host_published_port_id_published_port_id_fk": {
+          "name": "public_host_published_port_id_published_port_id_fk",
+          "tableFrom": "public_host",
+          "tableTo": "published_port",
+          "columnsFrom": [
+            "published_port_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -7304,6 +7339,241 @@
           "nullsNotDistinct": false,
           "columns": [
             "label"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "public_host_owner": {
+          "name": "public_host_owner",
+          "value": "(\"public_host\".\"published_port_id\" is null) = (\"public_host\".\"repo_id\" is not null and \"public_host\".\"app_name\" is not null and \"public_host\".\"port\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.published_port": {
+      "name": "published_port",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "container_id": {
+          "name": "container_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "port": {
+          "name": "port",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "runner_id": {
+          "name": "runner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "domain": {
+          "name": "domain",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "edge": {
+          "name": "edge",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "host": {
+          "name": "host",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "visibility": {
+          "name": "visibility",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'team'"
+        },
+        "until": {
+          "name": "until",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'process'"
+        },
+        "pid": {
+          "name": "pid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "command": {
+          "name": "command",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "published_by": {
+          "name": "published_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "published_at": {
+          "name": "published_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unpublished_at": {
+          "name": "unpublished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unpublished_reason": {
+          "name": "unpublished_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "published_port_container_port_uniq": {
+          "name": "published_port_container_port_uniq",
+          "columns": [
+            {
+              "expression": "container_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "port",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "published_port_runner_idx": {
+          "name": "published_port_runner_idx",
+          "columns": [
+            {
+              "expression": "runner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "published_port_container_id_container_id_fk": {
+          "name": "published_port_container_id_container_id_fk",
+          "tableFrom": "published_port",
+          "tableTo": "container",
+          "columnsFrom": [
+            "container_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "published_port_workspace_id_workspace_id_fk": {
+          "name": "published_port_workspace_id_workspace_id_fk",
+          "tableFrom": "published_port",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "published_port_runner_id_runner_id_fk": {
+          "name": "published_port_runner_id_runner_id_fk",
+          "tableFrom": "published_port",
+          "tableTo": "runner",
+          "columnsFrom": [
+            "runner_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "published_port_published_by_user_id_fk": {
+          "name": "published_port_published_by_user_id_fk",
+          "tableFrom": "published_port",
+          "tableTo": "user",
+          "columnsFrom": [
+            "published_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "published_port_host_unique": {
+          "name": "published_port_host_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "host"
           ]
         }
       },

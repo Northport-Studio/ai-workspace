@@ -190,6 +190,13 @@ export const Preferences = z
 		pins: z.record(z.string().max(100), z.array(NavPin).max(200)),
 		/** What this person opened last, newest first, across workspaces. Replaced whole by a change. */
 		recent: z.array(RecentItem).max(60),
+		/** Ports of a box (docs/previews.md). */
+		previews: z
+			.object({
+				/** Projects where the chat does not ask to publish a port that starts listening ("Don't ask in this project"). */
+				quiet: z.array(z.string().max(100)).max(200),
+			})
+			.partial(),
 	})
 	.partial()
 	.meta({ id: "Preferences" });

@@ -175,7 +175,8 @@ goes into the plan when you resume. A paused goal starts no iteration.
 **Close goal** (in the row's **⋯** menu, or for several goals from the
 sidebar's selection bar) pauses it and takes it off the sidebar; its projects
 and goal.md stay. **Delete…** asks first, then deletes it for everyone: the
-goal, goal.md, its block on the Main canvas and its chat. The projects of its
+goal, goal.md, its block on the Main canvas, its chat and the goal's own
+files (its plan and design under `goals/` in the workspace). The projects of its
 stages stay, as ordinary projects. Deleting needs the workspace's runner to be
 connected.
 

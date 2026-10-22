@@ -663,8 +663,22 @@
     {
       "idx": 94,
       "version": "7",
+      "when": 1792618027688,
+      "tag": "0094_nervous_speedball",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1792630491142,
+      "tag": "0095_burly_caretaker",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
       "when": 1792631021886,
-      "tag": "0094_remove_canvas_pins",
+      "tag": "0096_remove_canvas_pins",
       "breakpoints": true
     }
   ]

@@ -281,6 +281,11 @@
 		onfiles={proto.canComment ? (files) => proto.attachFiles(files) : undefined}
 		ondropdata={(data) => proto.attachDrop(data)}
 		onunattach={(id) => proto.unattach(id)}
+		editing={proto.editing}
+		onedit={(id) => proto.edit(id)}
+		oneditdraft={(text) => proto.setEditing(text)}
+		onsave={() => proto.saveEdit()}
+		ondelete={(id) => proto.deleteComment(id)}
 	/>
 {/snippet}
 
