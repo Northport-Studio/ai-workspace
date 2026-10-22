@@ -41,6 +41,8 @@
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
 	import CanvasBlock from "./CanvasBlock.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import { CommentPeople } from "#lib/comments/comment-people.svelte.ts";
+	import { newThreadProps, threadProps } from "#lib/comments/thread-items.ts";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import ExpandOverlay from "./ExpandOverlay.svelte";
 	import BoardSpecPanel from "./BoardSpecPanel.svelte";
@@ -83,6 +85,12 @@
 	}
 
 	let { canvas, bar, heading, tabs, end, list, notice, toolsRight = false, request, requestOpen = false, onrequestopen }: Props = $props();
+
+	/** Who `@` offers in a block's comments: the members, read the first time its comments open. */
+	const people = $derived(new CommentPeople(canvas.host.loadMembers ? () => canvas.host.loadMembers!() : undefined));
+	$effect(() => {
+		if (canvas.comments.open) people.ensure();
+	});
 
 	/** The delete dialog's "Delete the monitor too": off each time it opens. */
 	let deleteMonitors = $state(false);
@@ -641,31 +649,14 @@
 	{@const open = canvas.comments.open}
 	{@const threads = canvas.comments.threadsOfBlock(open.blockId)}
 	{@const mine = canvas.host.user.id}
+	{@const members = people.or(canvas.members)}
 	<Popover anchor={open.anchor} placement="bottom-end" width={340} label="Comments" onclose={() => (canvas.comments.open = null)}>
 		<div class="flex max-h-[60vh] flex-col gap-[16px] overflow-y-auto p-[12px]" data-comments-for={open.blockId}>
 			{#each threads as thread (thread.id)}
-				<CommentThread
-					comments={thread.comments.filter((c) => !c.deleted).map((c) => ({ id: c.id, author: c.author?.name ?? "Someone who left", when: relativeTime(c.createdAt), body: c.body, edited: !!c.editedAt, removable: c.author?.id === mine }))}
-					resolved={thread.resolved}
-					resolvedBy={thread.resolvedBy?.name}
-					canWrite={!canvas.readOnly}
-					draft={canvas.comments.drafts[thread.id] ?? ""}
-					busy={canvas.comments.busy?.endsWith(thread.id) ?? false}
-					ondraft={(text) => (canvas.comments.drafts = { ...canvas.comments.drafts, [thread.id]: text })}
-					onreply={() => void canvas.comments.reply(thread.id)}
-					onresolve={(resolved) => void canvas.comments.setResolved(thread.id, resolved)}
-					ondelete={(id) => void canvas.comments.remove(id)}
-				/>
+				<CommentThread {...threadProps(canvas.comments, thread, { members, me: mine, canWrite: !canvas.readOnly })} />
 			{/each}
 			{#if !canvas.readOnly}
-				<CommentThread
-					comments={[]}
-					canWrite
-					draft={canvas.comments.drafts[`new:${open.blockId}`] ?? ""}
-					busy={canvas.comments.busy === `start:new:${open.blockId}`}
-					ondraft={(text) => (canvas.comments.drafts = { ...canvas.comments.drafts, [`new:${open.blockId}`]: text })}
-					onreply={() => void canvas.comments.startThread({ kind: "block", blockId: open.blockId }, `new:${open.blockId}`)}
-				/>
+				<CommentThread {...newThreadProps(canvas.comments, `new:${open.blockId}`, () => ({ kind: "block", blockId: open.blockId }), { members, me: mine })} />
 			{:else if threads.length === 0}
 				<span class="text-small text-fg-muted">No comments on this block.</span>
 			{/if}

@@ -154,6 +154,11 @@
 							draft={proto.screenDraft}
 							ondraft={(text) => (proto.screenDraft = text)}
 							oncomment={() => proto.commentOnScreen(screen.id)}
+							attachments={proto.screenAttached}
+							attachFind={proto.canComment ? proto.screenAttachFind : null}
+							onfiles={proto.canComment ? (files) => proto.attachFiles(files, "screen") : undefined}
+							ondropdata={(data) => proto.attachDrop(data, "screen")}
+							onremoveattachment={(id) => proto.unattach(id, "screen")}
 						/>
 						{#snippet popover(style: string)}{@render comments(screen.id, style)}{/snippet}
 					{:else}

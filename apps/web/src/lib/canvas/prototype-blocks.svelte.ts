@@ -40,7 +40,7 @@ import {
 	type PrototypeScreen,
 	type PrototypePrefs,
 } from "@yard/shared/canvas";
-import type { PrototypeTile, ReviewComment, ReviewHistory, ReviewScreen } from "@yard/shared/ui";
+import type { CommentItem, PrototypeTile, ReviewHistory, ReviewScreen } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
@@ -104,7 +104,7 @@ export interface PrototypeReviewView {
 	current: number;
 	screens: ReviewScreen[];
 	screenId: string | null;
-	comments: ReviewComment[];
+	comments: CommentItem[];
 	history: ReviewHistory[];
 	total: number;
 	refine: number;
@@ -375,8 +375,11 @@ export class PrototypeBlocks {
 		return round === block.round ? block.screens : (block.rounds.find((entry) => entry.round === round)?.screens ?? []);
 	}
 
-	#comment(comment: PrototypeComment): ReviewComment {
-		return { id: comment.id, author: comment.author, when: when(comment.at), text: comment.text, mine: !!comment.authorId && comment.authorId === this.canvas.host.user.id, sent: commentState(comment) === "sent" };
+	/** A comment as the review lists it: the reader's own open one can be edited and deleted; a used one is history. */
+	#comment(comment: PrototypeComment, used = false): CommentItem {
+		const state = used ? "used" : commentState(comment) === "sent" ? "sent" : "open";
+		const mine = state === "open" && !!comment.authorId && comment.authorId === this.canvas.host.user.id;
+		return { id: comment.id, author: comment.author, when: when(comment.at), text: comment.text, replies: [], attachments: [], state, editable: mine, removable: mine, agent: comment.agent };
 	}
 
 	reviewView(block: PrototypeBlock): PrototypeReviewView {
@@ -410,7 +413,7 @@ export class PrototypeBlocks {
 			}),
 			screenId,
 			comments: current && screenId ? pendingComments(block.comments, screenId).map((comment) => this.#comment(comment)) : [],
-			history: usedRounds.map((n) => ({ round: n, comments: used.filter((comment) => comment.usedInRound === n).map((comment) => this.#comment(comment)) })),
+			history: usedRounds.map((n) => ({ round: n, comments: used.filter((comment) => comment.usedInRound === n).map((comment) => this.#comment(comment, true)) })),
 			total: pendingComments(block.comments).length,
 			refine: working ? 0 : refinable(block.comments).length,
 			working,

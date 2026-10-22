@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeReview, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ReviewComment, type ReviewHistory, type ReviewScreen, type ScreenCommentItem, type ScreenPin } from "@yard/shared/ui";
+	import { type CommentItem, PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeReview, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ReviewHistory, type ReviewScreen, type ScreenPin } from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
 	let note = $state("nothing yet");
@@ -41,8 +41,8 @@
 	let picked = $state(new Set<string>(["delete"]));
 
 	const SCREENS: ReviewScreen[] = TILES.map((tile) => ({ id: tile.id, name: tile.name, src: tile.src, page: `prototypes/bulk-select/round-2/${tile.id}.html`, pageHref: "#", comments: tile.comments, newest: tile.newest }));
-	const OPEN: ReviewComment[] = [{ id: "c1", author: "Alex", when: "today 10:12", text: 'Say how many assets, not "these items". Keep Cancel on the left.', mine: true }];
-	const HISTORY: ReviewHistory[] = [{ round: 2, comments: [{ id: "c0", author: "Alex", when: "yesterday 16:40", text: "The button should say Delete, not Remove." }] }];
+	const OPEN: CommentItem[] = [{ id: "c1", author: "Alex", when: "today 10:12", text: 'Say how many assets, not "these items". Keep Cancel on the left.', state: "open", editable: true, removable: true, replies: [], attachments: [] }];
+	const HISTORY: ReviewHistory[] = [{ round: 2, comments: [{ id: "c0", author: "Alex", when: "yesterday 16:40", text: "The button should say Delete, not Remove.", state: "used", replies: [], attachments: [] }] }];
 	let screenId = $state("delete");
 	let round = $state(2);
 	let draft = $state("");
@@ -59,9 +59,9 @@
 		{ id: "compose", name: "B · Compose", src: shot("bar"), badge: "Carried over", comments: 0, kept: kept.compose ?? true },
 		{ id: "stacks", name: "E · Stacks", src: shot("dialog"), badge: "New", comments: 0, kept: kept.stacks ?? true },
 	]);
-	const PAGE_COMMENTS: ScreenCommentItem[] = [
-		{ id: "k1", n: 1, author: "Henrik", age: "10 min ago", text: "Docs read better pinned at the top of the side nav.", replies: [{ id: "k1r", author: "Agent", age: "9 min ago", text: "moving Docs to a pinned row when you refine.", agent: true }] },
-		{ id: "k2", n: 2, author: "Alex", age: "6 min ago", text: "The doc header still has too much in it.", sent: true, replies: [] },
+	const PAGE_COMMENTS: CommentItem[] = [
+		{ id: "k1", pin: 1, author: "Henrik", when: "10 min ago", text: "Docs read better pinned at the top of the side nav.", state: "open", attachments: [], replies: [{ id: "k1r", author: "Agent", when: "9 min ago", text: "moving Docs to a pinned row when you refine.", agent: true, state: "open", attachments: [], replies: [] }] },
+		{ id: "k2", pin: 2, author: "Alex", when: "6 min ago", text: "The doc header still has too much in it.", state: "sent", attachments: [], replies: [] },
 	];
 	const PINS: ScreenPin[] = [
 		{ id: "k1", n: 1, x: 0.16, y: 0.3 },

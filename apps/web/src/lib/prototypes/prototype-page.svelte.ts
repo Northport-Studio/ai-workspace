@@ -6,7 +6,7 @@
  */
 import { goto } from "$app/navigation";
 import { type Block, type BlockOf, type CommentAttachment, commentState, MAX_COMMENT_ATTACHMENTS, isKept, NO_CHANGES, type PrototypeChanges, type PrototypeComment, type PrototypeScreen, refinable, specLinks } from "@yard/shared/canvas";
-import { refsOfDrop, type ComposerAttachFind, type IconName, type PrototypeCard, type PrototypeProgressState, type PrototypeStage, type PrototypeUsedIn, type ScreenCommentAttachment, type ScreenCommentItem, type ScreenPin, type ScreenThumb, type WorkRef } from "@yard/shared/ui";
+import { refsOfDrop, type CommentAttachmentChip, type CommentItem, type ComposerAttachFind, type IconName, type PrototypeCard, type PrototypeProgressState, type PrototypeStage, type PrototypeUsedIn, type ScreenPin, type ScreenThumb, type WorkRef } from "@yard/shared/ui";
 import { attachables } from "#lib/chat/attachables.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import type { LibraryParts } from "#lib/library/screen.svelte.ts";
@@ -32,9 +32,12 @@ function listed(parts: string[]): string {
 }
 
 /** A file, doc or block in the comments field, before the comment is saved: `value` once a file's upload is in. */
-interface DraftAttachment extends ScreenCommentAttachment {
+interface DraftAttachment extends CommentAttachmentChip {
 	value?: CommentAttachment;
 }
+
+/** Which field an attachment goes to: the popover's (a pin, a reply) or the one under a screen shown large. */
+type AttachTarget = "pin" | "screen";
 
 const ATTACHMENT_ICON: Record<CommentAttachment["kind"], IconName> = { file: "paperclip", doc: "file-text", block: "square-dashed" };
 
@@ -58,6 +61,8 @@ export class PrototypePageState {
 	replyTo = $state<string | null>(null);
 	/** What the comments field attaches to the comment it saves. */
 	attached = $state.raw<DraftAttachment[]>([]);
+	/** What the field under a screen shown large attaches to its comment on the whole screen. */
+	screenAttached = $state.raw<DraftAttachment[]>([]);
 	#attachSeq = 0;
 
 	constructor(
@@ -192,21 +197,26 @@ export class PrototypePageState {
 		return this.block?.comments.filter((c) => c.replyTo === commentId) ?? [];
 	}
 
-	commentItems(screenId: string, only?: string): ScreenCommentItem[] {
+	/** A comment as the page lists it, numbered as its pin, with its replies under it. */
+	#item(c: PrototypeComment, n?: number): CommentItem {
+		return {
+			id: c.id,
+			pin: n,
+			author: c.author,
+			when: age(c.at),
+			text: c.text,
+			agent: c.agent,
+			state: commentState(c),
+			attachments: this.#shown(c.attachments),
+			replies: n === undefined ? [] : this.#replies(c.id).map((r) => this.#item(r)),
+		};
+	}
+
+	commentItems(screenId: string, only?: string): CommentItem[] {
 		return this.threads(screenId)
 			.map((c, i) => ({ c, n: i + 1 }))
 			.filter(({ c }) => !only || c.id === only)
-			.map(({ c, n }) => ({
-				id: c.id,
-				n,
-				author: c.author,
-				age: age(c.at),
-				text: c.text,
-				agent: c.agent,
-				sent: commentState(c) === "sent",
-				attachments: this.#shown(c.attachments),
-				replies: this.#replies(c.id).map((r) => ({ id: r.id, author: r.author, age: age(r.at), text: r.text, agent: r.agent, attachments: this.#shown(r.attachments) })),
-			}));
+			.map(({ c, n }) => this.#item(c, n));
 	}
 
 	#label(a: CommentAttachment): string {
@@ -217,8 +227,8 @@ export class PrototypePageState {
 	}
 
 	/** A comment's attachments as its chips: a file opens from Files, a doc on its page. */
-	#shown(list: readonly CommentAttachment[] | undefined): ScreenCommentAttachment[] | undefined {
-		if (!list?.length) return undefined;
+	#shown(list: readonly CommentAttachment[] | undefined): CommentAttachmentChip[] {
+		if (!list?.length) return [];
 		return list.map((a, i) => ({
 			id: `${i}:${a.kind}:${a.kind === "file" ? a.path : a.id}`,
 			label: this.#label(a),
@@ -423,6 +433,15 @@ export class PrototypePageState {
 
 	/** The paperclip's search: the docs of the library and the blocks of its document. */
 	get attachFind(): ComposerAttachFind {
+		return this.#find("pin");
+	}
+
+	/** The same search for the field under a screen shown large. */
+	get screenAttachFind(): ComposerAttachFind {
+		return this.#find("screen");
+	}
+
+	#find(to: AttachTarget): ComposerAttachFind {
 		const library = this.library;
 		const home = library.host.homeId();
 		const found = attachables({ kind: "workspace", id: null }, {
@@ -432,31 +451,40 @@ export class PrototypePageState {
 			goals: [],
 			projects: [],
 		});
-		return { place: "In this workspace", items: found.items, onpick: (id) => this.attachRefs([found.refOf(id)].filter((ref): ref is WorkRef => !!ref)) };
+		return { place: "In this workspace", items: found.items, onpick: (id) => this.attachRefs([found.refOf(id)].filter((ref): ref is WorkRef => !!ref), to) };
 	}
 
-	#room(more: number): boolean {
-		if (this.attached.length + more <= MAX_COMMENT_ATTACHMENTS) return true;
+	#list(to: AttachTarget): DraftAttachment[] {
+		return to === "screen" ? this.screenAttached : this.attached;
+	}
+
+	#set(to: AttachTarget, list: DraftAttachment[]): void {
+		if (to === "screen") this.screenAttached = list;
+		else this.attached = list;
+	}
+
+	#room(more: number, to: AttachTarget): boolean {
+		if (this.#list(to).length + more <= MAX_COMMENT_ATTACHMENTS) return true;
 		this.session.toast(`A comment takes at most ${MAX_COMMENT_ATTACHMENTS} attachments.`);
 		return false;
 	}
 
-	#add(value: CommentAttachment, label: string): void {
+	#add(value: CommentAttachment, label: string, to: AttachTarget): void {
 		const key = (a: CommentAttachment) => `${a.kind}:${a.kind === "file" ? a.path : a.id}`;
-		if (this.attached.some((item) => item.value && key(item.value) === key(value))) return;
-		if (!this.#room(1)) return;
-		this.attached = [...this.attached, { id: `att${++this.#attachSeq}`, label, icon: value.kind === "block" && value.blockType === "prototype" ? "monitor" : ATTACHMENT_ICON[value.kind], value }];
+		if (this.#list(to).some((item) => item.value && key(item.value) === key(value))) return;
+		if (!this.#room(1, to)) return;
+		this.#set(to, [...this.#list(to), { id: `att${++this.#attachSeq}`, label, icon: value.kind === "block" && value.blockType === "prototype" ? "monitor" : ATTACHMENT_ICON[value.kind], value }]);
 	}
 
 	/** Files picked, pasted or dropped: uploaded into the workspace's attachments, then saved with the comment. */
-	attachFiles(files: File[]): void {
+	attachFiles(files: File[], to: AttachTarget = "pin"): void {
 		const ws = this.session.workspace?.id;
-		if (!ws || !this.canComment || !this.#room(files.length)) return;
+		if (!ws || !this.canComment || !this.#room(files.length, to)) return;
 		for (const file of files) {
 			const id = `att${++this.#attachSeq}`;
 			const name = (file.name || "file").slice(0, 200);
-			this.attached = [...this.attached, { id, label: name, icon: "paperclip", progress: 0 }];
-			const set = (patch: Partial<DraftAttachment>) => (this.attached = this.attached.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+			this.#set(to, [...this.#list(to), { id, label: name, icon: "paperclip", progress: 0 }]);
+			const set = (patch: Partial<DraftAttachment>) => this.#set(to, this.#list(to).map((item) => (item.id === id ? { ...item, ...patch } : item)));
 			uploadFile(ws, file, { purpose: "attachments", onProgress: (progress) => set({ progress: Math.min(progress, 0.99) }) }).then(
 				(result) => set({ progress: undefined, value: { kind: "file", path: result.path, name } }),
 				(err) => set({ progress: undefined, error: `Upload stopped${(err as Error)?.message ? `: ${(err as Error).message}` : ""}` }),
@@ -465,30 +493,31 @@ export class PrototypePageState {
 	}
 
 	/** Rows dragged from the sidebar or Files, or picked in the paperclip's search: files, docs and blocks attach. */
-	attachRefs(refs: WorkRef[]): void {
+	attachRefs(refs: WorkRef[], to: AttachTarget = "pin"): void {
 		if (!this.canComment) return;
 		let refused = 0;
 		for (const ref of refs) {
-			if (ref.kind === "doc") this.#add({ kind: "doc", id: ref.id, name: ref.label.slice(0, 200) }, ref.label || "Doc");
-			else if ((ref.kind === "block" || ref.kind === "prototype") && ref.id !== this.blockId) this.#add({ kind: "block", id: ref.id, sheetId: ref.sheetId ?? this.library.host.homeId(), blockType: ref.kind === "prototype" ? "prototype" : ref.blockType, name: ref.label.slice(0, 200) }, ref.label || "Block");
-			else if (ref.kind === "file" && ref.path && !ref.repoId) this.#add({ kind: "file", path: ref.path, name: ref.label.slice(0, 200) }, ref.label || ref.path);
+			if (ref.kind === "doc") this.#add({ kind: "doc", id: ref.id, name: ref.label.slice(0, 200) }, ref.label || "Doc", to);
+			else if ((ref.kind === "block" || ref.kind === "prototype") && ref.id !== this.blockId) this.#add({ kind: "block", id: ref.id, sheetId: ref.sheetId ?? this.library.host.homeId(), blockType: ref.kind === "prototype" ? "prototype" : ref.blockType, name: ref.label.slice(0, 200) }, ref.label || "Block", to);
+			else if (ref.kind === "file" && ref.path && !ref.repoId) this.#add({ kind: "file", path: ref.path, name: ref.label.slice(0, 200) }, ref.label || ref.path, to);
 			else refused += 1;
 		}
 		if (refused) this.session.toast("Only files, docs and blocks can be attached to a comment.");
 	}
 
-	attachDrop(data: DataTransfer): void {
-		this.attachRefs(refsOfDrop(data));
+	attachDrop(data: DataTransfer, to: AttachTarget = "pin"): void {
+		this.attachRefs(refsOfDrop(data), to);
 	}
 
-	unattach(id: string): void {
-		this.attached = this.attached.filter((item) => item.id !== id);
+	unattach(id: string, to: AttachTarget = "pin"): void {
+		this.#set(to, this.#list(to).filter((item) => item.id !== id));
 	}
 
 	/** The attachments to save, once every upload is in; null while one is still on its way or failed. */
-	#ready(): CommentAttachment[] | null {
-		if (this.attached.some((item) => !item.value)) return null;
-		return this.attached.flatMap((item) => (item.value ? [item.value] : []));
+	#ready(to: AttachTarget = "pin"): CommentAttachment[] | null {
+		const list = this.#list(to);
+		if (list.some((item) => !item.value)) return null;
+		return list.flatMap((item) => (item.value ? [item.value] : []));
 	}
 
 	/** The comment count of a screen was pressed: its comments, or closed again. */
@@ -546,8 +575,12 @@ export class PrototypePageState {
 	/** Saves the field under the screen shown large: a comment on the whole screen, without a pin. */
 	commentOnScreen(screenId: string): void {
 		const text = this.screenDraft.trim();
-		if (!text || !this.canComment) return;
-		if (this.canvas.prototypes.addComment(this.blockId, { screen: screenId, text })) this.screenDraft = "";
+		const attachments = this.#ready("screen");
+		if (!attachments || (!text && !attachments.length) || !this.canComment) return;
+		if (this.canvas.prototypes.addComment(this.blockId, { screen: screenId, text, attachments })) {
+			this.screenDraft = "";
+			this.screenAttached = [];
+		}
 	}
 
 	/** Who the field answers, for "Reply to Henrik". */
@@ -577,6 +610,7 @@ export class PrototypePageState {
 		this.closePopovers();
 		// A comment written for one screen does not follow to the next.
 		this.screenDraft = "";
+		this.screenAttached = [];
 		this.nav.show(screenId);
 	}
 

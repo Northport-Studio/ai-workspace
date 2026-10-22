@@ -13,7 +13,7 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { SpecReferences } from "./spec-refs.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";
-	import { relativeTime } from "#lib/workspace/time.ts";
+	import { newThreadProps, threadProps } from "#lib/comments/thread-items.ts";
 
 	let specRoot = $state<HTMLElement | null>(null);
 
@@ -135,33 +135,10 @@
 						{/if}
 					</div>
 					{#each comments.specThreads as thread (thread.id)}
-						<CommentThread
-							quote={thread.anchor.kind === "text" ? thread.anchor.quote : undefined}
-							comments={thread.comments.filter((c) => !c.deleted).map((c) => ({ id: c.id, author: c.author?.name ?? "Someone who left", when: relativeTime(c.createdAt), body: c.body, edited: !!c.editedAt, removable: c.author?.id === canvas.host.user.id }))}
-							resolved={thread.resolved}
-							resolvedBy={thread.resolvedBy?.name}
-							canWrite={!canvas.readOnly}
-							draft={comments.drafts[thread.id] ?? ""}
-							busy={comments.busy?.endsWith(thread.id) ?? false}
-							ondraft={(text) => (comments.drafts = { ...comments.drafts, [thread.id]: text })}
-							onreply={() => void comments.reply(thread.id)}
-							onresolve={(resolved) => void comments.setResolved(thread.id, resolved)}
-							ondelete={(id) => void comments.remove(id)}
-						/>
+						<CommentThread quote={thread.anchor.kind === "text" ? thread.anchor.quote : undefined} {...threadProps(comments, thread, { members: canvas.members ?? [], me: canvas.host.user.id, canWrite: !canvas.readOnly })} />
 					{/each}
 					{#if comments.specQuote !== null && !canvas.readOnly}
-						<CommentThread
-							quote={comments.specQuote || undefined}
-							comments={[]}
-							canWrite
-							draft={comments.drafts["new:spec"] ?? ""}
-							busy={comments.busy === "start:new:spec"}
-							ondraft={(text) => (comments.drafts = { ...comments.drafts, "new:spec": text })}
-							onreply={() =>
-								void comments.startThread({ kind: "text", doc: "spec", quote: comments.specQuote ?? "" }, "new:spec").then((ok) => {
-									if (ok) comments.specQuote = null;
-								})}
-						/>
+						<CommentThread {...newThreadProps(comments, "new:spec", () => ({ kind: "text", doc: "spec", quote: comments.specQuote ?? "" }), { members: canvas.members ?? [], me: canvas.host.user.id, quote: comments.specQuote || undefined, onstarted: () => (comments.specQuote = null) })} />
 					{/if}
 					{#if comments.error}<span class="text-small text-danger-text" role="alert">{comments.error}</span>{/if}
 				</section>

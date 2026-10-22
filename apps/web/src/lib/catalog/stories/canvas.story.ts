@@ -225,6 +225,21 @@ export default [
 		args: { state: "open" },
 		presets: by("state", ["open", "resolved", "viewer"]),
 	}),
+	box("CommentComposer", "the one comment field: grows with its text, ⌘↵ sends, Esc cancels, a pasted or dropped file attaches with its progress, @ offers people; the field with buttons under it, and the inline box of a popover", {
+		argTypes: { variant: sel("field", "inline"), attachments: sel("none", "uploading", "failed", "attached"), text: text("Text") },
+		args: { variant: "field", attachments: "none", text: "" },
+		presets: { Field: {}, Inline: { variant: "inline" }, Uploading: { attachments: "uploading", text: "The header in this sketch" }, Failed: { attachments: "failed", variant: "inline" }, Attached: { attachments: "attached", text: "See the plan" } },
+	}),
+	box("CommentList", "comments in order: a thread (Delete on your own), a prototype screen's numbered pins with replies and attachments, a review's rows (sent, used, Edit and Delete)", {
+		argTypes: { variant: sel("thread", "pins", "review") },
+		args: { variant: "thread" },
+		presets: by("variant", ["thread", "pins", "review"]),
+	}),
+	box("AttachmentChips", "a comment's files, docs and blocks: links once saved; the draft's with progress, an error with Retry, and remove", {
+		argTypes: { state: sel("saved", "draft") },
+		args: { state: "saved" },
+		presets: by("state", ["saved", "draft"]),
+	}),
 
 	// ── Pickers and lists ───────────────────────────────────────────────────
 	picker("BranchPicker", "a repository's branch list: searchable (try “feat”, arrow keys), short, checking one out, loading, could not be read, no match", {

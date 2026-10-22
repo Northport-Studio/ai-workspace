@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import type { CommentItem } from "../comments/comment-item.ts";
+
 	/** One screen of the round being looked at. */
 	export interface ReviewScreen {
 		id: string;
@@ -16,23 +18,10 @@
 		capture?: boolean;
 	}
 
-	/** A comment as it is read. */
-	export interface ReviewComment {
-		id: string;
-		author: string;
-		/** In words: "today 10:12". */
-		when: string;
-		text: string;
-		/** The reader wrote it: they may edit and delete it while it is open. */
-		mine?: boolean;
-		/** Sent with a refine that is being made: it waits for that round and can no longer be changed. */
-		sent?: boolean;
-	}
-
 	/** The comments one round was made from. */
 	export interface ReviewHistory {
 		round: number;
-		comments: ReviewComment[];
+		comments: CommentItem[];
 	}
 </script>
 
@@ -44,6 +33,8 @@
 	import Spinner from "../Spinner.svelte";
 	import Tag from "../Tag.svelte";
 	import TextArea from "../TextArea.svelte";
+	import CommentComposer from "../comments/CommentComposer.svelte";
+	import CommentList from "../comments/CommentList.svelte";
 	import ZoomImage from "./ZoomImage.svelte";
 
 	interface Props {
@@ -58,7 +49,7 @@
 		/** The open screen. */
 		screenId: string | null;
 		/** Its comments that no round has used yet (on the newest round only). */
-		comments: ReviewComment[];
+		comments: CommentItem[];
 		/** Its comments that rounds were made from, newest round first. On an earlier round: the comments that round was made from. */
 		history: ReviewHistory[];
 		/** Comments no round has used yet, on all screens. */
@@ -152,29 +143,14 @@
 	}
 </script>
 
-{#snippet said(comment: ReviewComment, past: boolean)}
-	<li class="flex min-w-0 flex-col gap-1 border-t border-line py-2.5 first:border-t-0" data-prototype-comment={comment.id} data-comment-state={past ? "used" : comment.sent ? "sent" : "open"}>
-		<div class="flex min-h-7 min-w-0 items-center gap-2">
-			{#if past}<Icon name="history" size={14} class="flex-none text-fg-muted" />{/if}
-			<span class="min-w-0 truncate text-small text-fg-muted">{comment.author || "Someone"}, {comment.when}{comment.sent && !past ? ", sent with the refine" : ""}</span>
-			<span class="min-w-0 flex-1"></span>
-			{#if !past && !comment.sent && comment.mine && canEdit && !readOnly && editing?.id !== comment.id}
-				<button type="button" class={icon} aria-label="Edit this comment" title="Edit" data-prototype-comment-edit onclick={() => onedit?.(comment.id)}><Icon name="pencil" size={16} /></button>
-				<button type="button" class={icon} aria-label="Delete this comment" title="Delete" data-prototype-comment-delete onclick={() => ondelete?.(comment.id)}><Icon name="trash" size={16} /></button>
-			{/if}
+{#snippet editor(comment: CommentItem)}
+	<div class="flex min-w-0 flex-col gap-2">
+		<TextArea label="Your comment" value={editing?.text ?? comment.text} rows={3} autosize oninput={(value) => oneditdraft?.(value)} onkeydown={(event) => submit(event, onsave)} />
+		<div class="flex justify-end gap-2">
+			<Button variant="secondary" size="sm" onclick={() => oncanceledit?.()}>Cancel</Button>
+			<Button variant="secondary" size="sm" disabled={!editing?.text.trim()} onclick={() => onsave?.()}>Save</Button>
 		</div>
-		{#if editing?.id === comment.id && !past}
-			<div class="flex min-w-0 flex-col gap-2">
-				<TextArea label="Your comment" value={editing.text} rows={3} oninput={(value) => oneditdraft?.(value)} onkeydown={(event) => submit(event, onsave)} />
-				<div class="flex justify-end gap-2">
-					<Button variant="secondary" size="sm" onclick={() => oncanceledit?.()}>Cancel</Button>
-					<Button variant="secondary" size="sm" disabled={!editing.text.trim()} onclick={() => onsave?.()}>Save</Button>
-				</div>
-			</div>
-		{:else}
-			<p class={cx("m-0 min-w-0 whitespace-pre-wrap break-words text-small", past ? "text-fg-muted" : "text-fg")} data-prototype-comment-text>{comment.text}</p>
-		{/if}
-	</li>
+	</div>
 {/snippet}
 
 {#snippet detail(screen: ReviewScreen)}
@@ -187,24 +163,15 @@
 				<span class="text-small text-fg-muted" data-prototype-open-count={comments.length}>{comments.length ? `${comments.length} open` : "none open"}</span>
 			</div>
 			{#if comments.length}
-				<ul class="m-0 flex min-w-0 list-none flex-col p-0" data-prototype-comments>
-					{#each comments as comment (comment.id)}{@render said(comment, false)}{/each}
-				</ul>
+				<div data-prototype-comments><CommentList variant="review" {comments} editing={editing?.id ?? null} {editor} onedit={canEdit && !readOnly ? onedit : undefined} ondelete={canEdit && !readOnly ? ondelete : undefined} /></div>
 			{/if}
 			{#if canEdit && !screen.capture}
-				<form
-					class={cx("flex min-w-0 gap-2", variant === "narrow" ? "flex-col" : "items-start")}
-					data-prototype-add
-					onsubmit={(event) => {
-						event.preventDefault();
-						oncomment();
-					}}
-				>
+				<div class={cx("flex min-w-0 gap-2", variant === "narrow" ? "flex-col" : "items-start")} data-prototype-add>
 					<div class="min-w-0 flex-1">
-						<TextArea value={draft} rows={variant === "narrow" ? 3 : 1} placeholder="Add a comment on this screen" oninput={(value) => ondraft(value)} onkeydown={(event) => submit(event, oncomment)} />
+						<CommentComposer value={draft} rows={variant === "narrow" ? 3 : 1} placeholder="Add a comment on this screen" oninput={(value) => ondraft(value)} onsend={() => oncomment()} />
 					</div>
-					<Button variant="secondary" size="md" type="submit" disabled={!draft.trim()}>Comment</Button>
-				</form>
+					<Button variant="secondary" size="md" disabled={!draft.trim()} onclick={() => oncomment()}>Comment</Button>
+				</div>
 			{:else if screen.capture}
 				<p class="m-0 text-small text-fg-muted">This is the page as it is today. Comment on the screens that change it.</p>
 			{/if}
@@ -216,9 +183,7 @@
 					<span class="font-semibold">{readOnly ? `Made from ${count(entry.comments.length, "comment", "comments")}` : `Used for round ${entry.round}`}</span>
 					{#if !readOnly}<span class="text-fg-muted">{entry.comments.length}, no longer open</span>{/if}
 				</summary>
-				<ul class="m-0 flex min-w-0 list-none flex-col p-0 pl-1">
-					{#each entry.comments as comment (comment.id)}{@render said(comment, true)}{/each}
-				</ul>
+				<div class="pl-1"><CommentList variant="review" comments={entry.comments} /></div>
 			</details>
 		{/each}
 		{#if readOnly && history.length === 0}
