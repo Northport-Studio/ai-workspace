@@ -171,6 +171,7 @@ export class Containers {
 	/** `<runnerId>:<workspaceId>` pairs already reported as missing on their runner. */
 	private readonly missingOnRunner = new Set<string>();
 	private prSweep: ReturnType<typeof setInterval> | null = null;
+	private retentionSweep: ReturnType<typeof setInterval> | null = null;
 	/** A pull request of a project changed state (opened, merged, closed): the goal driver checkpoints a stage on it. */
 	readonly prChanged: ((row: ContainerRow) => void)[] = [];
 	/** Container documents edited a moment ago, waiting for the edits to pause (`startOnSpecEdit`). */
@@ -1724,6 +1725,8 @@ export class Containers {
 		this.specEdits.clear();
 		if (this.prSweep) clearInterval(this.prSweep);
 		this.prSweep = null;
+		if (this.retentionSweep) clearInterval(this.retentionSweep);
+		this.retentionSweep = null;
 	}
 
 	// ---- linked blocks -----------------------------------------------------------------
@@ -2257,6 +2260,39 @@ export class Containers {
 		return closed.length;
 	}
 
+	/**
+	 * Deletes for good the closed projects whose workspace keeps them for fewer days than they have been closed
+	 * (`closedProjectRetentionDays`; null keeps them). Only where the runner is online, so their files go with them;
+	 * a workspace whose runner is away is caught up on a later sweep. Returns how many were deleted.
+	 */
+	async sweepRetention(now = new Date()): Promise<number> {
+		const { db, links } = this.deps;
+		const due = await db
+			.select({ c: container, days: workspace.closedProjectRetentionDays, runnerId: workspace.runnerId })
+			.from(container)
+			.innerJoin(workspace, eq(workspace.id, container.workspaceId))
+			.where(
+				and(
+					isNotNull(workspace.closedProjectRetentionDays),
+					eq(workspace.status, "ready"),
+					isNull(container.deletedAt),
+					isNotNull(container.closedAt),
+					sql`${container.closedAt} <= ${now.toISOString()}::timestamptz - make_interval(days => ${workspace.closedProjectRetentionDays})`,
+				),
+			);
+		let deleted = 0;
+		for (const { c, runnerId } of due) {
+			if (!runnerId || !links.isOnline(runnerId)) continue;
+			try {
+				await this.remove(c, { force: true, outputs: "delete" });
+				deleted++;
+			} catch (err) {
+				console.error(JSON.stringify({ tag: "closed_retention_delete_failed", containerId: c.id, error: String(err) }));
+			}
+		}
+		return deleted;
+	}
+
 	/** Brings a closed container back: its directory and its worktrees (from their branches). */
 	async reopen(row: ContainerRow, actor: UserRef): Promise<ContainerRow> {
 		const { db, links, rooms } = this.deps;
@@ -2534,6 +2570,10 @@ export class Containers {
 		if (this.deps.env.NODE_ENV !== "test") {
 			this.prSweep = setInterval(() => void this.sweepPrs().catch(() => {}), 10 * 60_000);
 			this.prSweep.unref?.();
+			// Closed projects past their workspace's retention are deleted by one process at a time.
+			const retention = () => void this.deps.cluster.leader("closed-retention", async () => void (await this.sweepRetention())).catch((err) => console.error(JSON.stringify({ tag: "closed_retention_failed", error: String(err) })));
+			this.retentionSweep = setInterval(retention, 60 * 60_000);
+			this.retentionSweep.unref?.();
 		}
 
 		workspaces.counters.push(async (workspaceId) => {

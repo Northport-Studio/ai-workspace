@@ -62,6 +62,7 @@ async function closeDialog(page: Page) {
 interface Ws {
 	name: string;
 	deleteWorktreesWhenDone: boolean;
+	closedProjectRetentionDays: number | null;
 	autoApproveSpec: boolean;
 	autoPush: boolean;
 	autoOpenPr: boolean;
@@ -455,6 +456,16 @@ describe("workspace settings", () => {
 			const row = (ctr: Ctr) => projects.locator(`[data-closed-project='${ctr.slug}']`);
 			expect(await row(first).innerText()).toContain("Launch checklist");
 			expect(await row(first).innerText()).toMatch(/Closed (just now|\dm ago)/);
+
+			// Closed projects go after the workspace's retention, 3 days for a new one; picking another saves at once.
+			const retention = projects.locator("[data-closed-retention]");
+			expect(await retention.getAttribute("data-closed-retention")).toBe("3");
+			expect(await row(first).innerText()).toContain("deleted in 3 days");
+			await retention.getByRole("combobox").click();
+			await alex.getByRole("option", { name: "Delete after 30 days" }).click();
+			await toast(alex, "Closed projects are deleted 30 days after closing").waitFor(T);
+			await until("30 days, as saved", () => workspace(), (ws) => ws.closedProjectRetentionDays === 30);
+			expect(await row(first).innerText()).toContain("deleted in 30 days");
 
 			// Reopen: it is an open project again, for everyone.
 			await row(first).getByRole("button", { name: "Reopen" }).click();
