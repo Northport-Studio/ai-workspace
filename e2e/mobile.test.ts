@@ -256,7 +256,7 @@ test(
 		await p.waitForTimeout(800);
 		await menu.tap();
 		await drawer.waitFor(T);
-		expect(await drawer.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")).filter((id) => id !== "outline"))).toEqual(["nav", "lower", "pinned", "docs", "prototypes", "projects", "repos", "canvases", "foot"]);
+		expect(await drawer.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")).filter((id) => id !== "outline"))).toEqual(["nav", "lower", "pinned", "docs", "prototypes", "repos", "canvases", "foot"]);
 		for (const row of await drawer.locator(":is([data-sidebar-section='nav'] [data-sidebar-nav], [data-sidebar-section='lower'] [data-sidebar-nav])").all()) expect((await boxOf(row)).height).toBeGreaterThanOrEqual(44);
 		expect((await boxOf(drawer)).height).toBeGreaterThan(PHONE.height - 4);
 		for (let i = 0; i < 40; i++) await p.keyboard.press("Tab");
@@ -283,9 +283,7 @@ test(
 		await projects.locator(`[data-container-row='${project.slug}'] button`).first().tap();
 		await p.waitForURL(new RegExp(`/c/${project.slug}`), T);
 		await menu.tap();
-		const work = drawer.locator("[data-nav-kind-section='projects']");
-		await work.waitFor(T);
-		if ((await work.getAttribute("data-folded")) !== null) await work.locator("[data-nav-section-fold='projects']").first().tap();
+		const work = drawer.locator("[data-nav-place-items='work']");
 		await work.locator("[data-nav-doc][data-nav-kind='project'] [aria-current='page']").waitFor(T);
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });

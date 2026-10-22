@@ -4,6 +4,8 @@
 		id: string;
 		kind: "doc" | "spec" | "project";
 		label: string;
+		/** A project's chip is tinted in this tone (its status), so it reads apart from a doc. */
+		tone?: "ok" | "warn" | "danger" | "info" | "neutral";
 	}
 
 	/** Where the prototype stands: "In review", "Making round 4", "Spec written", "In a project", "Done". */
@@ -67,6 +69,8 @@
 	const at = $derived(rounds.indexOf(round));
 	const last = $derived(rounds.at(-1) ?? round);
 	const ICON = { doc: "file-text", spec: "file-text", project: "layers" } as const;
+	/** A project's chip, tinted in its tone so it reads apart from a doc. */
+	const TINT = { ok: "border-ok bg-ok-bg text-ok-text", warn: "border-warn bg-warn-bg text-warn-text", danger: "border-danger bg-danger-bg text-danger-text", info: "border-info bg-info-bg text-info-text", neutral: "border-line bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" } as const;
 </script>
 
 {#snippet switcher()}
@@ -120,7 +124,7 @@
 				{#if usedIn.length}
 					Used in
 					{#each usedIn as used (used.id)}
-						<button type="button" class="inline-flex h-7 min-w-0 max-w-[180px] flex-none items-center gap-1.5 rounded-control border border-line bg-transparent px-2 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" data-used={used.kind} onclick={() => onused?.(used.id)}>
+						<button type="button" class={["inline-flex h-7 min-w-0 max-w-[180px] flex-none items-center gap-1.5 rounded-control border px-2 text-small", used.kind === "project" ? TINT[used.tone ?? "info"] : "border-line bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg"]} data-used={used.kind} data-used-tone={used.kind === "project" ? (used.tone ?? "info") : undefined} onclick={() => onused?.(used.id)}>
 							<Icon name={ICON[used.kind]} size={14} class="flex-none" /><span class="truncate">{used.label}</span>
 						</button>
 					{/each}

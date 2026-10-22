@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeProgress, PrototypeReview, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ReviewComment, type ReviewHistory, type ReviewScreen, type ScreenCommentItem, type ScreenPin } from "@yard/shared/ui";
+	import { PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeProgress, PrototypeProjectStrip, PrototypeReview, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ReviewComment, type ReviewHistory, type ReviewScreen, type ScreenCommentItem, type ScreenPin } from "@yard/shared/ui";
 
 	let {
 		kind = "PrototypeBlock",
@@ -23,6 +23,7 @@
 		pinOpen = true,
 		screenKept = true,
 		progress = "asking",
+		strip = "one project",
 	}: {
 		kind?: string;
 		blockState?: string;
@@ -45,7 +46,20 @@
 		pinOpen?: boolean;
 		screenKept?: boolean;
 		progress?: string;
+		strip?: string;
 	} = $props();
+
+	/** The projects a strip is shown with, per state. */
+	const STRIP: Record<string, { slug: string; title: string; state: "active" | "done"; statusLabel: string; tone?: "ok" | "info"; step?: string }[]> = {
+		"one project": [{ slug: "fix-invite-emails", title: "Fix invite emails", state: "active", statusLabel: "Working", tone: "info", step: "step 3 of 5" }],
+		"two projects": [
+			{ slug: "fix-invite-emails", title: "Fix invite emails", state: "active", statusLabel: "Working", tone: "info", step: "step 3 of 5" },
+			{ slug: "hosting-domains", title: "Hosting domains", state: "active", statusLabel: "Spec ready", tone: "info" },
+			{ slug: "runner-onboarding", title: "Runner onboarding v1", state: "done", statusLabel: "Merged", tone: "ok" },
+		],
+		"only done": [{ slug: "runner-onboarding", title: "Runner onboarding v1", state: "done", statusLabel: "Merged", tone: "ok" }],
+		none: [],
+	};
 
 	let note = $state("");
 	const say = (text: string) => () => (note = text);
@@ -243,6 +257,10 @@
 			onstart={say("start work")}
 			onspec={say("write spec")}
 		/>
+	</div>
+{:else if kind === "PrototypeProjectStrip"}
+	<div class="w-[760px] max-w-full">
+		<PrototypeProjectStrip projects={STRIP[strip] ?? []} {canEdit} onopen={(slug) => (note = `open project ${slug}`)} onlink={say("link to a project")} onstart={say("start work")} />
 	</div>
 {:else if kind === "PrototypeProgress"}
 	<div class="w-[720px] max-w-full">

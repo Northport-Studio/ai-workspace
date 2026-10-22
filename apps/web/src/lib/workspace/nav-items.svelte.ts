@@ -16,6 +16,7 @@ import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
 import { docReferenceOfItem, itemOfWorkRef, setRefDrag, type NavDoc, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
 import { queueCaption } from "#lib/container/merge-queue.ts";
+import { planStep, projectPlan } from "#lib/container/progress.ts";
 import { holdCanvas, KEEP_MS } from "#lib/library/canvas-hold.ts";
 import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
@@ -44,8 +45,9 @@ export function projectRow(session: WorkspaceSession, container: ContainerDto, c
 		kind: "project",
 		current,
 		running: container.agentState === "running",
-		// Where the work stands, so what is left to do reads from the row: "Needs input", "Spec ready", "Push", "Open PR", "Merged", "Done".
-		note: queueNote(container) ?? workNote(container),
+		// Where the work stands, so what is left to do reads from the row: "step 3/5" while its agent works on a plan, else
+		// "Needs input", "Spec ready", "Push", "Open PR", "Merged", "Done".
+		note: queueNote(container) ?? stepNote(container) ?? workNote(container),
 		card: { kind: "Work", title: container.title || container.slug, project: projectState(container) },
 		menu: true,
 	};
@@ -91,6 +93,13 @@ export function goalRow(base: string, goal: GoalDto, current: boolean): NavDoc {
 function workNote(container: ContainerDto): { label: string; tone: StatusTone } {
 	const { label, tone, kind } = projectStatus(container);
 	return kind === "draft" && container.criteria?.total ? { label: "Spec ready", tone: "info" } : { label, tone };
+}
+
+/** The step its agent is at, of how many ("step 3/5"), while the agent works on a plan. */
+function stepNote(container: ContainerDto): NavDoc["note"] {
+	if (container.agentState !== "running") return undefined;
+	const step = planStep(projectPlan(container));
+	return step ? { label: `step ${step.at}/${step.of}`, tone: "neutral" } : undefined;
 }
 
 const QUEUE_TONE = { accent: "neutral", amber: "warn", red: "danger" } as const;

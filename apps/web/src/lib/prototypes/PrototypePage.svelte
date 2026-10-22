@@ -7,7 +7,7 @@
 	 * comments a sheet and the chats full screen.
 	 */
 	import { goto } from "$app/navigation";
-	import { AvatarStack, Icon, IconButton, PrototypeHeader, PrototypeProgress, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
+	import { AvatarStack, Icon, IconButton, Menu, MenuItem, PrototypeHeader, PrototypeProjectStrip, PrototypeProgress, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
 	import { askInLibrary } from "#lib/library/work-place.ts";
 	import type { LibraryParts } from "#lib/library/screen.svelte.ts";
 	import DocChats from "#lib/library/DocChats.svelte";
@@ -15,6 +15,7 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { PrototypePageState } from "./prototype-page.svelte.ts";
+	import { primaryProject } from "./projects.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -66,6 +67,14 @@
 		work.open([{ kind: "prototype", id: proto.blockId, label: proto.title || "Prototype", sheetId: library.host.homeId() }]);
 	}
 
+	const base = $derived(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`);
+	/** The project the breadcrumb goes through: the first open one, else the first done one. */
+	const project = $derived(primaryProject(proto.projects));
+	/** "Link to a project": a menu of the open projects it is not in, hung from the strip's button. */
+	let linking = $state<HTMLElement | null>(null);
+	/** On a computer the strip over the head says which project it is in, so the head leaves that stage out. */
+	const headStage = $derived(!phone && proto.projects.length ? null : proto.stage);
+
 	/** "Answer" and "Open its log": the prototype's chat, beside the page or full screen on a phone. */
 	function openChat() {
 		proto.showChat();
@@ -104,13 +113,20 @@
 					<IconButton label="Next screen" size={44} disabled={index >= proto.thumbs.length} onclick={() => step(1)}><Icon name="chevron-right" size={18} /></IconButton>
 				{:else}
 					<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg" aria-label="The prototype's chat" data-phone-chats onclick={() => (chatsOpen = true)}><Icon name="chat" size={18} /></button>
-					<IconButton label="Files" size={44} onclick={() => void goto(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`)}><Icon name="folder" size={18} /></IconButton>
+					<IconButton label="Files" size={44} onclick={() => void goto(`${base}/files`)}><Icon name="folder" size={18} /></IconButton>
 				{/if}
 			</header>
 		{:else}
 			<div class="flex h-12 flex-none items-center gap-2 border-b border-line bg-bg px-4" data-prototype-bar>
 				<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">
-					<a class="truncate text-fg-muted no-underline hover:text-fg" href={library.host.href({ doc: library.docId })}>{library.host.homeName()}</a><span aria-hidden="true">/</span><span>Prototypes</span><span aria-hidden="true">/</span>
+					<a class="truncate text-fg-muted no-underline hover:text-fg" href={library.host.href({ doc: library.docId })}>{library.host.homeName()}</a><span aria-hidden="true">/</span>
+					{#if project}
+						<!-- In a project: through Work and the project, both links, so the page is a way into it. -->
+						<a class="flex-none text-fg-muted no-underline hover:text-fg" href="{base}/projects" data-crumb-work>Work</a><span aria-hidden="true">/</span>
+						<a class="inline-flex min-w-0 items-center gap-1 font-medium text-accent-text no-underline hover:underline" href="{base}/c/{encodeURIComponent(project.slug)}" data-crumb-project={project.slug}><Icon name="layers" size={14} class="flex-none" /><span class="truncate">{project.title || "Project"}</span></a><span aria-hidden="true">/</span>
+					{:else}
+						<span>Prototypes</span><span aria-hidden="true">/</span>
+					{/if}
 					{#if screen}
 						<button type="button" class="truncate border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" onclick={() => proto.openScreen(null)}>{proto.title}</button><span aria-hidden="true">›</span><span class="truncate font-medium text-fg" data-screen-crumb>{screen.name}</span>
 					{:else}
@@ -160,7 +176,8 @@
 						{#if phone}
 							<div class="-mx-3 -mt-3 border-b border-line"><PrototypeHeader title={proto.title} subtitle={proto.subtitle} short={proto.short} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} phone onround={(n) => proto.showRound(n)} oninsert={() => proto.insert()} oncompose={work ? compose : undefined} composeLabel={proto.roundChip ? "Refine or start work" : "Start work"} {ondelete} /></div>
 						{:else}
-							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={proto.stage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} oncompose={work ? compose : undefined} composeLabel={proto.roundChip ? "Refine or start work" : "Start work"} onspec={() => proto.writeSpec()} {ondelete} />
+							<PrototypeProjectStrip projects={proto.projects} canEdit={proto.canEdit} onopen={(slug) => proto.openUsed(`project:${slug}`)} onlink={(anchor) => (linking = anchor)} onstart={work ? compose : undefined} />
+							<PrototypeHeader title={proto.title} subtitle={proto.subtitle} round={proto.shown} rounds={proto.rounds} making={proto.making} stage={headStage} usedIn={proto.usedIn} insertLabel={proto.insertDoc ? `Insert into ${proto.insertDoc.title}` : "Insert into a doc"} canEdit={proto.canEdit} onround={(n) => proto.showRound(n)} onused={(id) => proto.openUsed(id)} oninsert={() => proto.insert()} oncompose={work ? compose : undefined} composeLabel={proto.roundChip ? "Refine or start work" : "Start work"} onspec={() => proto.writeSpec()} {ondelete} />
 						{/if}
 						{#if proto.progress}
 							<PrototypeProgress progress={proto.progress} canEdit={proto.canEdit} onanswer={openChat} onlog={openChat} />
@@ -222,6 +239,19 @@
 		</div>
 	{/if}
 </div>
+
+{#if linking}
+	<Menu anchor={linking} placement="bottom-end" width={280} label="Link to a project" onclose={() => (linking = null)}>
+		{#each proto.linkable as project (project.id)}
+			<MenuItem onselect={() => ((linking = null), void proto.linkTo(project))}>
+				{#snippet leading()}<Icon name="layers" size={14} class="text-fg-muted" />{/snippet}
+				<span class="min-w-0 flex-1 truncate" data-link-project={project.id}>{project.title}</span>
+			</MenuItem>
+		{:else}
+			<span class="px-2.5 py-1.5 text-small text-fg-muted">No open project to link it to</span>
+		{/each}
+	</Menu>
+{/if}
 
 {#if phone && (proto.commentsOf || proto.openPinView)}
 	{@const id = proto.commentsOf ?? screen?.id}

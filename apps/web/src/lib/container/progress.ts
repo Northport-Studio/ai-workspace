@@ -46,6 +46,12 @@ export function projectPlan(container: Pick<ContainerDto, "progress" | "plan">):
 	return steps.length > 0 ? { ...tallySteps(steps), source: "plan", unit: "tasks", stuck: false, steps } : null;
 }
 
+/** The step the work is at, of how many: the first one not done ("3 of 5"). Null without a plan, or once every step is done. */
+export function planStep(plan: ProjectPlan | null): { at: number; of: number } | null {
+	if (!plan || plan.total === 0 || plan.done >= plan.total) return null;
+	return { at: plan.done + 1, of: plan.total };
+}
+
 /** The work waits on a person: the agent asked a question, or its progress file says it is blocked. The bar is yellow meanwhile. */
 export const planWaits = (container: Pick<ContainerDto, "agentState">, plan: ProjectPlan | null): boolean => container.agentState === "awaiting_input" || !!plan?.stuck;
 

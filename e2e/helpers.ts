@@ -320,10 +320,17 @@ export async function openProjectsPage(page: Page): Promise<void> {
 	await viaPalette(page, "Go to projects");
 }
 
-/** A section of the sidebar ("docs", "prototypes", "projects", "canvases"), unfolded. Its rows are `[data-nav-doc]`. */
+/**
+ * A section of the sidebar ("docs", "prototypes", "canvases"), unfolded, or the rows under the Work place ("projects":
+ * Work is a place, not a section, and does not fold). Its rows are `[data-nav-doc]`.
+ */
 export async function navSection(page: Page, section: "docs" | "prototypes" | "projects" | "canvases"): Promise<Locator> {
 	await showProjects(page, "sidebar");
 	const sidebar = page.locator("[data-sidebar='left']").first();
+	if (section === "projects") {
+		await sidebar.locator("[data-nav-place='work']").waitFor({ timeout: 20_000 });
+		return sidebar.locator("[data-nav-place-items='work']");
+	}
 	const box = sidebar.locator(`[data-nav-kind-section='${section}']`);
 	await box.waitFor({ timeout: 20_000 });
 	if ((await box.getAttribute("data-folded")) !== null) await box.locator(`[data-nav-section-fold='${section}']`).first().click();
