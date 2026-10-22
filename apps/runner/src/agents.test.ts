@@ -1766,12 +1766,14 @@ describe("sheets", () => {
 		expect(prompts.at(-1)).not.toContain("Cutroom rules");
 		const context = prompts.at(-1)!.match(/<context>\n([\s\S]*?)\n<\/context>/)![1]!;
 		expect(context).toStartWith("Nothing was selected, so only the pinned blocks of sheet “Dev” are listed.");
-		expect(context).toContain(`- NOTE “Dev rules” — sheets/${dev.id}/canvas/${devPin}.md (pinned: always relevant) [block ${devPin}]`);
-		expect(context).toContain(`- NOTE “Bulk select” — canvas/${noteId}.md (shown from sheet “Canvas”) (pinned: always relevant) [block ${noteId}]`);
+		expect(context).toContain(`- NOTE “Dev rules” [block ${devPin}] — sheets/${dev.id}/canvas/${devPin}.md, sheets/${dev.id}/.yard/canvas/${devPin}.json (pinned: always relevant)`);
+		// A mirror is the block it shows, from its own sheet.
+		expect(context).toContain(`- NOTE “Bulk select” [block ${noteId}] — canvas/${noteId}.md, .yard/canvas/${noteId}.json (on the tab “Canvas”) (pinned: always relevant)`);
 		expect(context.split("\n").filter((l) => l.includes("Bulk select"))).toHaveLength(1);
 		// What is pinned in the workspace's own document is context too, whatever canvas the message comes from.
 		expect(context).toContain("Workspace house rules");
-		expect(prompts.at(-1)).toContain("Select many assets at once");
+		// Its text is the note's file, not copied into the prompt.
+		expect(prompts.at(-1)).not.toContain("Select many assets at once");
 
 		// Create spec from Dev: the project starts from Dev's blocks, the mirrored note as its source's content.
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Ship Dev rules", sheetId: dev.id } });

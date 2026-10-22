@@ -14,7 +14,8 @@ import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
 
 const apiSrc = join(import.meta.dir, "..", "..", "api", "src");
-const { buildContext } = (await import(join(apiSrc, "lib", "chat", "context.ts"))) as typeof import("../../api/src/lib/chat/context.ts");
+const { turnContext } = (await import(join(apiSrc, "lib", "chat", "context.ts"))) as typeof import("../../api/src/lib/chat/context.ts");
+const { DocsHost, snapshotOf } = (await import(join(apiSrc, "lib", "chat", "context-host.ts"))) as typeof import("../../api/src/lib/chat/context-host.ts");
 const { pinnedElsewhere } = (await import(join(apiSrc, "lib", "sheets.ts"))) as typeof import("../../api/src/lib/sheets.ts");
 
 let stack: TestStack;
@@ -168,11 +169,13 @@ describe("sheets", () => {
 		const first = docIds.workspace(wsId);
 		const elsewhere = await pinnedElsewhere(db, rooms, runner.runnerId, hannah.id, wsId, first);
 		expect(elsewhere.find((tab) => tab.sheetId === engineering.id)?.pins.map((pin) => [pin.block.id, pin.members.map((m) => m.block.id)])).toEqual([[rules.id, []], [group.id, [inside.id]]]);
-		const context = await rooms.read(first, runner.runnerId, (doc) => buildContext(doc, [], (slug) => `repos/${slug}`, false, { elsewhere }));
-		expect(context.lines).toEqual(expect.arrayContaining([`- NOTE “House rules” — sheets/${engineering.id}/canvas/${rules.id}.md (on the tab “Engineering”) (pinned: always relevant) [block ${rules.id}]`]));
-		expect(context.lines.some((line) => line.includes("Style guide") && line.includes("in group “API”"))).toBe(true);
+		const host = new DocsHost((sheetId) => rooms.read(sheetId ? docIds.sheet(wsId, sheetId) : first, runner.runnerId, (doc) => snapshotOf(doc, { sheetId, prefix: sheetId ? `sheets/${sheetId}/` : "", name: sheetId === engineering.id ? "Engineering" : "Canvas" })), { home: null });
+		const blocks = await rooms.read(first, runner.runnerId, (doc) => readBlocks(doc));
+		const { context } = await turnContext(host, { home: { sheetId: null, blocks }, picked: [], everything: false, excludedPins: [], elsewhere }, (slug) => `repos/${slug}`);
+		expect(context.lines).toEqual(expect.arrayContaining([`- NOTE “House rules” [block ${rules.id}] — sheets/${engineering.id}/canvas/${rules.id}.md, sheets/${engineering.id}/.yard/canvas/${rules.id}.json (on the tab “Engineering”) (pinned: always relevant)`]));
+		// What is in a pinned group is listed under it.
+		expect(context.lines.some((line) => line.startsWith("  - LINK “Style guide”"))).toBe(true);
 		expect(context.lines.some((line) => line.includes(loose.id))).toBe(false);
-		expect(context.notes.map((note) => note.title)).toContain("House rules");
 		// Asked from that document itself, its own pins come from it: they are not read twice.
 		expect((await pinnedElsewhere(db, rooms, runner.runnerId, hannah.id, wsId, engineering.docId)).some((tab) => tab.sheetId === engineering.id)).toBe(false);
 		// A canvas's pins are not: a canvas is context whole, when it is given.
