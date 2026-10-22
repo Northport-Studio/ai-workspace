@@ -1,4 +1,4 @@
-import { archivedIds, type Block, docSlugs, getDoc, hasNoteText, isContextual, noteFilePath, markdownReferenceIds, noteFragmentName, pageFragment, pageReferenceIds, readBlocks, readDocs, readEdges, readSettings, specLinks, treeNodes, pendingComments, changeLogLines, PROTOTYPE_MANIFEST, roundDir, splitContextIds } from "@yard/shared/canvas";
+import { archivedIds, type Block, docSlugs, getDoc, hasNoteText, isContextual, noteFilePath, markdownReferenceIds, noteFragmentName, pageFragment, pageReferenceIds, readBlocks, readDocs, readEdges, readSettings, specLinks, treeNodes, pendingComments, changeLogLines, PROTOTYPE_MANIFEST, ROUND_COMMENTS, roundDir, splitContextIds } from "@yard/shared/canvas";
 import type { ChatContextDoc, ChatContextRef, Preferences } from "@yard/shared/contract";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import type * as Y from "yjs";
@@ -495,6 +495,7 @@ export function buildContext(doc: Y.Doc, picked: string[], repoPath: (slug: stri
 					out.lines.push(`  - screen “${screen.name}” [${screen.id}]${screen.capture ? " (a capture of the page as it is today)" : ""}${screen.kept === false ? " (not kept: drop it from the next round)" : ""} — ${screen.page ? `page ${screen.page}, ` : ""}picture ${screen.image}${screen.phone ? `, at phone size ${screen.phone}` : ""}`);
 					for (const comment of pendingComments(block.comments, screen.id)) out.lines.push(`    - open comment${comment.author ? ` (${comment.author})` : ""}: ${comment.text.replace(/\s+/g, " ").slice(0, 600)}`);
 				}
+				for (const comment of pendingComments(block.comments, ROUND_COMMENTS)) out.lines.push(`  - open comment on the whole round${comment.author ? ` (${comment.author})` : ""}: ${comment.text.replace(/\s+/g, " ").slice(0, 600)}`);
 				if (dropped.length) out.lines.push(`  - not kept, left out (and dropped from the next round): ${dropped.map((screen) => `“${screen.name}” [${screen.id}]`).join(", ")}`);
 				if (block.sources.length) out.lines.push(`  - made from: ${block.sources.slice(0, 30).join(", ")}`);
 				for (const line of changeLogLines(block.changes, block.screens)) out.lines.push(`  - ${line}`);

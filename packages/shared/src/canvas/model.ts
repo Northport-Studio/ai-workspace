@@ -324,13 +324,28 @@ export const PrototypeScreen = z.object({
 });
 export type PrototypeScreen = z.infer<typeof PrototypeScreen>;
 
+/** A region of one screen's picture a change is about, 0–1 across and down from its top left corner. */
+export const ChangeArea = z.object({ screen: BlockId, x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0).max(1), h: z.number().min(0).max(1) });
+export type ChangeArea = z.infer<typeof ChangeArea>;
+
 /**
  * A round's change log: what was deliberately changed and why, and what was deliberately left untouched (drawn
  * simplified or left out of the mock-up only as a shortcut). Anything outside it stays as it is in the app.
  */
 export const PrototypeChanges = z.object({
-	changed: z.array(z.object({ what: z.string().trim().min(1).max(400), why: z.string().trim().min(1).max(600), screens: z.array(BlockId).max(60).optional() })).max(60).default([]),
-	untouched: z.array(z.object({ what: z.string().trim().min(1).max(400), note: z.string().trim().max(400).optional() })).max(60).default([]),
+	changed: z
+		.array(
+			z.object({
+				what: z.string().trim().min(1).max(400),
+				why: z.string().trim().min(1).max(600),
+				screens: z.array(BlockId).max(60).optional(),
+				/** Where on a screen's picture the change is (0–1 across and down): the dashed outlines of the comparison. */
+				areas: z.array(ChangeArea).max(30).optional().catch(undefined),
+			}),
+		)
+		.max(60)
+		.default([]),
+	untouched: z.array(z.object({ what: z.string().trim().min(1).max(400), note: z.string().trim().max(400).optional(), /** The screens that draw it simpler, when it is not all of them. */ screens: z.array(BlockId).max(60).optional().catch(undefined) })).max(60).default([]),
 });
 export type PrototypeChanges = z.infer<typeof PrototypeChanges>;
 export const NO_CHANGES: PrototypeChanges = { changed: [], untouched: [] };
@@ -347,10 +362,13 @@ export const CommentAttachment = z.discriminatedUnion("kind", [
 export type CommentAttachment = z.infer<typeof CommentAttachment>;
 export const MAX_COMMENT_ATTACHMENTS = 10;
 
-/** A comment on one screen. Open until a round was made from it (`usedInRound`), history after that. */
+/** The `screen` of a comment on the whole round rather than one screen. No manifest may give a screen this id. */
+export const ROUND_COMMENTS = "_round";
+
+/** A comment on one screen, or on the whole round (`ROUND_COMMENTS`). Open until a round was made from it (`usedInRound`), history after that. */
 export const PrototypeComment = z.object({
 	id: BlockId,
-	/** The screen's id; screens keep their ids from round to round. */
+	/** The screen's id; screens keep their ids from round to round. `ROUND_COMMENTS`: the whole round. */
 	screen: BlockId,
 	text: z.string().max(4000),
 	author: z.string().max(120).default(""),

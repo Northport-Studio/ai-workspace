@@ -5,7 +5,7 @@
  * Pure, shared by the box tool, the runner, the API and the web app.
  */
 import { z } from "zod";
-import { BlockId, BlockPath, NO_CHANGES, PrototypeChanges, type CommentAttachment, type PrototypeComment, type PrototypeScreen } from "./model.ts";
+import { BlockId, BlockPath, NO_CHANGES, PrototypeChanges, ROUND_COMMENTS, type CommentAttachment, type PrototypeComment, type PrototypeScreen } from "./model.ts";
 
 /** The manifest's name inside a prototype's folder. */
 export const PROTOTYPE_MANIFEST = "prototype.json";
@@ -22,7 +22,7 @@ const Picture = Inside.refine((p) => /\.(png|jpe?g|webp)$/i.test(p), "a picture 
 export const ManifestScreen = z
 	.object({
 		/** Kept from round to round: comments follow a screen by it. */
-		id: BlockId,
+		id: BlockId.refine((id) => id !== ROUND_COMMENTS, `${ROUND_COMMENTS} is kept for comments on the whole round`),
 		name: z.string().trim().min(1).max(120),
 		/** The static page. A capture of the page as it is today may have none. */
 		page: Inside.refine((p) => /\.html?$/i.test(p), "a page is an .html file").optional(),
@@ -67,9 +67,18 @@ export const PrototypeManifest = z
 			if (seen.has(entry.round)) ctx.addIssue({ code: "custom", path: ["rounds", i, "round"], message: `round ${entry.round} is listed twice` });
 			seen.add(entry.round);
 			const ids = new Set<string>();
+			const known = (id: string) => entry.screens.some((screen) => screen.id === id);
 			entry.changes?.changed.forEach((change, k) => {
 				change.screens?.forEach((id, m) => {
-					if (!entry.screens.some((screen) => screen.id === id)) ctx.addIssue({ code: "custom", path: ["rounds", i, "changes", "changed", k, "screens", m], message: `screen ${id} is not in round ${entry.round}` });
+					if (!known(id)) ctx.addIssue({ code: "custom", path: ["rounds", i, "changes", "changed", k, "screens", m], message: `screen ${id} is not in round ${entry.round}` });
+				});
+				change.areas?.forEach((area, m) => {
+					if (!known(area.screen)) ctx.addIssue({ code: "custom", path: ["rounds", i, "changes", "changed", k, "areas", m, "screen"], message: `screen ${area.screen} is not in round ${entry.round}` });
+				});
+			});
+			entry.changes?.untouched.forEach((entryUntouched, k) => {
+				entryUntouched.screens?.forEach((id, m) => {
+					if (!known(id)) ctx.addIssue({ code: "custom", path: ["rounds", i, "changes", "untouched", k, "screens", m], message: `screen ${id} is not in round ${entry.round}` });
 				});
 			});
 			entry.screens.forEach((screen, j) => {
@@ -178,6 +187,24 @@ export function roundArrived<C extends PrototypeComment>(comments: readonly C[],
 	});
 }
 
+/** The comments on the whole round rather than one screen. */
+export const isRoundComment = (comment: Pick<PrototypeComment, "screen">): boolean => comment.screen === ROUND_COMMENTS;
+
+/**
+ * What a round did to a screen, against the round before: `new` when that round did not have it, `changed` when the
+ * round's change log names it, `unchanged` otherwise. Round 1 has no round before: its screens are `changed` when the
+ * log names them, else nothing is said. A capture is never any of these.
+ */
+export type ScreenChange = "changed" | "new" | "unchanged";
+export function screenChange(input: { round: number; screens: readonly Pick<PrototypeScreen, "id" | "capture">[]; changes: PrototypeChanges; previous?: readonly Pick<PrototypeScreen, "id">[] | null }, screenId: string): ScreenChange | null {
+	const screen = input.screens.find((s) => s.id === screenId);
+	if (!screen || screen.capture) return null;
+	const named = input.changes.changed.some((c) => c.screens?.includes(screenId) || c.areas?.some((a) => a.screen === screenId));
+	if (!input.previous) return named ? "changed" : null;
+	if (!input.previous.some((s) => s.id === screenId)) return "new";
+	return named ? "changed" : "unchanged";
+}
+
 /** The start of the newest pending comment on a screen, for the gallery. */
 export function newestComment<C extends Pick<PrototypeComment, "usedInRound" | "sentForRound" | "screen" | "at" | "text">>(comments: readonly C[], screen: string): C | null {
 	return pendingComments(comments, screen).reduce<C | null>((newest, c) => (!newest || c.at >= newest.at ? c : newest), null);
@@ -277,7 +304,7 @@ interface TextComment {
 function byScreen<S extends TextScreen, C extends TextComment>(screens: readonly S[], comments: readonly C[]): { screen: S | null; comments: C[] }[] {
 	const out: { screen: S | null; comments: C[] }[] = screens.map((screen) => ({ screen, comments: comments.filter((c) => c.screen === screen.id) })).filter((entry) => entry.comments.length > 0);
 	const known = new Set(screens.map((s) => s.id));
-	const lost = comments.filter((c) => !known.has(c.screen));
+	const lost = comments.filter((c) => !known.has(c.screen) && !isRoundComment(c));
 	if (lost.length) out.push({ screen: null, comments: lost });
 	return out;
 }
@@ -338,6 +365,8 @@ export function prototypeRefineMessage(input: {
 	const from = [comments.length || !overall ? count(comments.length, "comment", "comments") : "", overall ? "an overall comment" : ""].filter(Boolean).join(" and ");
 	const lines = [`Refine the prototype “${input.title}”: make round ${next} in ${roundDir(input.dir, next)}/ from ${from} on round ${input.round}.`, ""];
 	if (overall) lines.push("Overall comment:", ...overall.split("\n").map((line) => `> ${line}`), "");
+	const whole = comments.filter((c) => isRoundComment(c) && !c.replyTo);
+	if (whole.length) lines.push("On the whole round (every screen they concern, not one in particular):", ...whole.map((c) => `- ${said(c)}`), "");
 	if (attachments.length) lines.push(`Attached ${attachments.length === 1 ? "sketch" : "sketches"}, to look at before you start: ${attachments.join(", ")}.`, "");
 	// Replies go under what they answer; one whose comment is not in this message stands on its own.
 	const ids = new Set(comments.flatMap((c) => (c.id ? [c.id] : [])));
@@ -351,7 +380,7 @@ export function prototypeRefineMessage(input: {
 		lines.push("");
 	}
 	const untouched = kept.filter((screen) => !comments.some((c) => c.screen === screen.id));
-	if (untouched.length) lines.push(`Without a comment, to copy unchanged: ${untouched.map((screen) => screen.name).join(", ")}. ${SHARED_CHANGE_RULE}`);
+	if (untouched.length) lines.push(`Without a comment, to copy unchanged: ${untouched.map((screen) => screen.name).join(", ")}. ${SHARED_CHANGE_RULE}${whole.length ? " The comments on the whole round count for these screens too." : ""}`);
 	if (dropped.length) lines.push(`Not kept, so left out of round ${next} (do not copy, rework or render ${dropped.length === 1 ? "it" : "them"}): ${dropped.map((screen) => screen.name).join(", ")}.`);
 	lines.push("", ...changeLogLines(input.changes, input.screens), `Start round ${next}'s \`changes\` from this log: keep every \`untouched\` entry and the \`changed\` entries of screens you copy, and add what these comments change (with why).`);
 	return lines.join("\n").trimEnd();
@@ -392,6 +421,8 @@ export function prototypeSpecMarkdown(input: { title: string; dir: string; round
 		const comments = input.comments.filter((c) => c.screen === screen.id);
 		if (comments.length) lines.push("Still to change:", "", ...comments.map((c) => `- ${said(c)}`), "");
 	}
+	const whole = input.comments.filter(isRoundComment);
+	if (whole.length) lines.push("### The whole round", "", "Still to change, on every screen it concerns:", "", ...whole.map((c) => `- ${said(c)}`), "");
 	lines.push("## Change log", "", ...changeLogLines(input.changes, input.screens), "");
 	lines.push("## Acceptance criteria", "", ...input.screens.map((screen) => `- [ ] ${screen.name} works as its screen shows`), "");
 	return lines.join("\n");
@@ -405,8 +436,10 @@ export function prototypeBrief(input: { title: string; dir: string; round: numbe
 	if (!input.dir || input.round < 1) return "";
 	const lines = [`The prototype “${input.title || "Untitled prototype"}” (round ${input.round}) is in this project's directory at ${roundDir(input.dir, input.round)}/: static pages built with the product's own styles, with their pictures in shots/. Build what they show.`];
 	const groups = byScreen(input.screens, input.comments);
-	if (groups.length) {
+	const whole = input.comments.filter(isRoundComment);
+	if (groups.length || whole.length) {
 		lines.push("", "Changes still to make, from the open comments on its screens:");
+		for (const comment of whole) lines.push(`- The whole round: ${said(comment)}`);
 		for (const { screen, comments } of groups) for (const comment of comments) lines.push(`- ${screen ? `${screen.name}${screen.page ? ` (${screen.page})` : ""}` : "A removed screen"}: ${said(comment)}`);
 	}
 	lines.push("", ...changeLogLines(input.changes, input.screens));

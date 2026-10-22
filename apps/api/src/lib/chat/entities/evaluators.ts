@@ -4,7 +4,7 @@
  * follows those, each once, within the size budget. What the old per-block code in `context.ts` did for notes,
  * docs and prototypes is here per kind, so a new kind adds one function and no branch.
  */
-import { changeLogLines, pendingComments, PROTOTYPE_MANIFEST, roundDir } from "@yard/shared/canvas";
+import { changeLogLines, pendingComments, PROTOTYPE_MANIFEST, ROUND_COMMENTS, roundDir } from "@yard/shared/canvas";
 import { parseCodeTarget, readReference, type Reference } from "@yard/shared/doc";
 import { type ContextLeaf, type EntityKind, type EntityRef, type EvaluateContext, registerBuiltinEntityKinds, setEntityEvaluator } from "@yard/shared/entity";
 import type { EntityHost } from "./host.ts";
@@ -107,6 +107,7 @@ const evaluators: Partial<Record<EntityKind, (ref: EntityRef, host: EntityHost) 
 			if (screen.page) files.push(DOC_FILE(screen.page));
 			files.push(DOC_FILE(screen.image));
 		}
+		for (const comment of pendingComments(block.comments, ROUND_COMMENTS)) lines.push(`- open comment on the whole round${comment.author ? ` (${comment.author})` : ""}: ${comment.text.replace(/\s+/g, " ").slice(0, 600)}`);
 		lines.push(...changeLogLines(block.changes, block.screens));
 		if (block.sources.length) lines.push(`Made from: ${block.sources.slice(0, 30).join(", ")}`);
 		return { title: block.title || "Prototype", summary: `Prototype, round ${block.round}`, text: lines.join("\n"), files, refs: [] };
