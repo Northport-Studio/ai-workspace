@@ -61252,6 +61252,30 @@ export interface components {
             createdAt: string;
             editedAt: string | null;
             deleted: boolean;
+            /** @default [] */
+            attachments: components["schemas"]["CommentAttachment"][];
+        };
+        CommentAttachment: {
+            /** @enum {string} */
+            kind: "file";
+            path: string;
+            /** @default  */
+            name: string;
+        } | {
+            /** @enum {string} */
+            kind: "doc";
+            id: string;
+            /** @default  */
+            name: string;
+        } | {
+            /** @enum {string} */
+            kind: "block";
+            id: string;
+            /** @default null */
+            sheetId: string | null;
+            blockType?: string;
+            /** @default  */
+            name: string;
         };
         StartThreadBody: {
             container?: string;
@@ -61269,10 +61293,16 @@ export interface components {
                 to?: string;
                 quote: string;
             };
+            /** @default  */
             body: string;
+            /** @default [] */
+            attachments: components["schemas"]["CommentAttachment"][];
         };
         ReplyBody: {
+            /** @default  */
             body: string;
+            /** @default [] */
+            attachments: components["schemas"]["CommentAttachment"][];
         };
         EditCommentBody: {
             body: string;

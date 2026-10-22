@@ -44,7 +44,7 @@
 	import CanvasBlock from "./CanvasBlock.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { CommentPeople } from "#lib/comments/comment-people.svelte.ts";
-	import { newThreadProps, threadProps } from "#lib/comments/thread-items.ts";
+	import { canvasAttachmentHref, newThreadProps, threadProps } from "#lib/comments/thread-items.ts";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import ExpandOverlay from "./ExpandOverlay.svelte";
 	import BoardSpecPanel from "./BoardSpecPanel.svelte";
@@ -665,10 +665,10 @@
 	<Popover anchor={open.anchor} placement="bottom-end" width={340} label="Comments" onclose={() => (canvas.comments.open = null)}>
 		<div class="flex max-h-[60vh] flex-col gap-[16px] overflow-y-auto p-[12px]" data-comments-for={open.blockId}>
 			{#each threads as thread (thread.id)}
-				<CommentThread {...threadProps(canvas.comments, thread, { members, me: mine, canWrite: !canvas.readOnly })} />
+				<CommentThread {...threadProps(canvas.comments, thread, { members, me: mine, canWrite: !canvas.readOnly, self: open.blockId, href: canvasAttachmentHref(canvas.host) })} />
 			{/each}
 			{#if !canvas.readOnly}
-				<CommentThread {...newThreadProps(canvas.comments, `new:${open.blockId}`, () => ({ kind: "block", blockId: open.blockId }), { members, me: mine })} />
+				<CommentThread {...newThreadProps(canvas.comments, `new:${open.blockId}`, () => ({ kind: "block", blockId: open.blockId }), { members, me: mine, self: open.blockId, href: canvasAttachmentHref(canvas.host) })} />
 			{:else if threads.length === 0}
 				<EmptyState>No comments on this block.</EmptyState>
 			{/if}

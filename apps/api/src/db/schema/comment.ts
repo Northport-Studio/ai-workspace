@@ -1,5 +1,5 @@
 import { index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
-import type { CommentAnchor } from "@yard/shared/contract";
+import type { CommentAnchor, CommentAttachmentDto } from "@yard/shared/contract";
 import { createdAt, id, ts } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { workspace } from "./workspace.ts";
@@ -35,6 +35,8 @@ export const comment = pgTable(
 			.references(() => commentThread.id, { onDelete: "cascade" }),
 		userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
 		body: text("body").notNull(),
+		/** Files, docs and blocks the comment attaches. */
+		attachments: jsonb("attachments").$type<CommentAttachmentDto[]>().notNull().default([]),
 		editedAt: ts("edited_at"),
 		deletedAt: ts("deleted_at"),
 		createdAt: createdAt(),

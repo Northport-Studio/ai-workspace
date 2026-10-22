@@ -3,8 +3,10 @@
  * block's popover, the spec beside a project's canvas): the comments mapped to `CommentItem`, and the drafts, reply,
  * resolve and delete wired to the state. `threadProps` and `newThreadProps` are spread on a `CommentThread`.
  */
+import type { CommentAttachment } from "@yard/shared/canvas";
 import { mentionHandle, type CommentItem, type CommentMention } from "@yard/shared/ui";
 import { relativeTime } from "#lib/workspace/time.ts";
+import { attachmentChips, attachmentName } from "./comment-attachments.svelte.ts";
 import type { CommentAnchor, CommentsState, CommentThread } from "./comments.svelte.ts";
 
 /** A member of the workspace, as the comments name them. */
@@ -13,6 +15,16 @@ export interface CommentMember {
 	name: string;
 }
 
+/** Where an attachment opens (a file in Files, a doc on its page); none where it cannot be opened from here. */
+export type AttachmentHref = (attachment: CommentAttachment) => string | undefined;
+
+/** Where a canvas opens what a comment attaches: a file in Files, a prototype on its page. */
+export function canvasAttachmentHref(host: { fileUrl(path: string): string; fileHref?(path: string): string; prototypeHref?(blockId: string): string }): AttachmentHref {
+	return (a) => (a.kind === "file" ? (host.fileHref?.(a.path) ?? host.fileUrl(a.path)) : a.kind === "block" && a.blockType === "prototype" ? host.prototypeHref?.(a.id) : undefined);
+}
+
+const FALLBACK: Record<CommentAttachment["kind"], string> = { file: "File", doc: "Doc", block: "Block" };
+
 /** The author of a comment whose account is gone. */
 export const LEFT = "Someone who left";
 
@@ -20,7 +32,7 @@ export const LEFT = "Someone who left";
  * A thread's comments, oldest first, without the deleted ones. A member's name is their current one; the reader
  * (`me`) may delete their own.
  */
-export function threadItems(thread: CommentThread, members: readonly CommentMember[] = [], me?: string): CommentItem[] {
+export function threadItems(thread: CommentThread, members: readonly CommentMember[] = [], me?: string, href: AttachmentHref = () => undefined): CommentItem[] {
 	const names = new Map(members.map((m) => [m.id, m.name]));
 	return thread.comments
 		.filter((c) => !c.deleted)
@@ -33,7 +45,7 @@ export function threadItems(thread: CommentThread, members: readonly CommentMemb
 			removable: !!me && c.author?.id === me,
 			state: thread.resolved ? "resolved" : "open",
 			replies: [],
-			attachments: [],
+			attachments: attachmentChips(c.attachments as CommentAttachment[], (a) => attachmentName(a, FALLBACK[a.kind]), href),
 		}));
 }
 
@@ -42,10 +54,30 @@ export function commentMentions(members: readonly CommentMember[], me?: string):
 	return members.filter((m) => m.id !== me && m.name.trim()).map((m) => ({ id: m.id, label: m.name, handle: mentionHandle(m.name) }));
 }
 
-/** The props of `CommentThread` for an existing thread: its comments, its answer box, Resolve and Delete. */
-export function threadProps(state: CommentsState, thread: CommentThread, opts: { members?: readonly CommentMember[]; me?: string; canWrite: boolean }) {
+/** The answer box's attachments, kept under `key`: what it attaches, and files and drops to attach more. */
+function fieldFiles(state: CommentsState, key: string, self?: string) {
+	const files = state.filesOf(key, self);
 	return {
-		comments: threadItems(thread, opts.members, opts.me),
+		attachments: files.items,
+		onfiles: (list: File[]) => files.addFiles(list),
+		ondropdata: (data: DataTransfer) => files.drop(data),
+		onremoveattachment: (id: string) => files.remove(id),
+	};
+}
+
+interface ThreadOptions {
+	members?: readonly CommentMember[];
+	me?: string;
+	href?: AttachmentHref;
+	/** The block commented on: it does not attach to its own comment. */
+	self?: string;
+}
+
+/** The props of `CommentThread` for an existing thread: its comments, its answer box, Resolve and Delete. */
+export function threadProps(state: CommentsState, thread: CommentThread, opts: ThreadOptions & { canWrite: boolean }) {
+	return {
+		...(opts.canWrite ? fieldFiles(state, thread.id, opts.self) : {}),
+		comments: threadItems(thread, opts.members, opts.me, opts.href),
 		resolved: thread.resolved,
 		resolvedBy: thread.resolvedBy?.name,
 		canWrite: opts.canWrite,
@@ -60,8 +92,9 @@ export function threadProps(state: CommentsState, thread: CommentThread, opts: {
 }
 
 /** The props of `CommentThread` for a thread being started at `anchor`; its draft is kept under `key`. */
-export function newThreadProps(state: CommentsState, key: string, anchor: () => CommentAnchor, opts: { members?: readonly CommentMember[]; me?: string; quote?: string; onstarted?: () => void }) {
+export function newThreadProps(state: CommentsState, key: string, anchor: () => CommentAnchor, opts: ThreadOptions & { quote?: string; onstarted?: () => void }) {
 	return {
+		...fieldFiles(state, key, opts.self),
 		comments: [],
 		quote: opts.quote,
 		canWrite: true,

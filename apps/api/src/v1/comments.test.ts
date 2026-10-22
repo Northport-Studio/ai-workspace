@@ -80,4 +80,17 @@ describe("comments", () => {
 		expect((await alex.post(`/v1/workspaces/${wsId}/comments`, { anchor: { kind: "block", blockId: "../../etc" }, body: "x" })).status).toBe(400);
 		expect((await alex.post(`/v1/workspaces/${wsId}/comments`, { anchor: { kind: "text", doc: "spec", quote: "x".repeat(400) }, body: "x" })).status).toBe(400);
 	});
+
+	test("a comment attaches files, docs and blocks as a prototype's comments do; words or an attachment, not neither", async () => {
+		const attachments = [{ kind: "file", path: "uploads/sketch.png", name: "sketch.png" }, { kind: "block", id: "blk_brief", sheetId: null, blockType: "note", name: "Brief" }];
+		const started = await alex.post(`/v1/workspaces/${wsId}/comments`, { anchor: { kind: "block", blockId: "blk_attach" }, attachments });
+		expect(started.status).toBe(200);
+		const thread = (await started.json()) as Thread & { comments: { attachments: unknown[] }[] };
+		expect(thread.comments[0]!.body).toBe("");
+		expect(thread.comments[0]!.attachments).toEqual(attachments);
+		const replied = (await (await hannah.post(`/v1/comment-threads/${thread.id}/comments`, { body: "See this", attachments: [{ kind: "file", path: "notes/a.md" }] })).json()) as typeof thread;
+		expect(replied.comments[1]!.attachments).toEqual([{ kind: "file", path: "notes/a.md", name: "" }]);
+		expect((await alex.post(`/v1/comment-threads/${thread.id}/comments`, { body: "  " })).status).toBe(400);
+		expect((await alex.post(`/v1/comment-threads/${thread.id}/comments`, { attachments: [{ kind: "file", path: "../etc/passwd" }] })).status).toBe(400);
+	});
 });

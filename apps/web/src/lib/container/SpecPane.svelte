@@ -13,7 +13,7 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { SpecReferences } from "./spec-refs.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";
-	import { newThreadProps, threadProps } from "#lib/comments/thread-items.ts";
+	import { canvasAttachmentHref, newThreadProps, threadProps } from "#lib/comments/thread-items.ts";
 
 	let specRoot = $state<HTMLElement | null>(null);
 
@@ -135,10 +135,10 @@
 						{/if}
 					</div>
 					{#each comments.specThreads as thread (thread.id)}
-						<CommentThread quote={thread.anchor.kind === "text" ? thread.anchor.quote : undefined} {...threadProps(comments, thread, { members: canvas.members ?? [], me: canvas.host.user.id, canWrite: !canvas.readOnly })} />
+						<CommentThread quote={thread.anchor.kind === "text" ? thread.anchor.quote : undefined} {...threadProps(comments, thread, { members: canvas.members ?? [], me: canvas.host.user.id, canWrite: !canvas.readOnly, href: canvasAttachmentHref(canvas.host) })} />
 					{/each}
 					{#if comments.specQuote !== null && !canvas.readOnly}
-						<CommentThread {...newThreadProps(comments, "new:spec", () => ({ kind: "text", doc: "spec", quote: comments.specQuote ?? "" }), { members: canvas.members ?? [], me: canvas.host.user.id, quote: comments.specQuote || undefined, onstarted: () => (comments.specQuote = null) })} />
+						<CommentThread {...newThreadProps(comments, "new:spec", () => ({ kind: "text", doc: "spec", quote: comments.specQuote ?? "" }), { members: canvas.members ?? [], me: canvas.host.user.id, href: canvasAttachmentHref(canvas.host), quote: comments.specQuote || undefined, onstarted: () => (comments.specQuote = null) })} />
 					{/if}
 					{#if comments.error}<span class="text-small text-danger-text" role="alert">{comments.error}</span>{/if}
 				</section>

@@ -673,6 +673,13 @@
       "when": 1792633286898,
       "tag": "0095_windy_rick_jones",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1792639523990,
+      "tag": "0096_bored_hellion",
+      "breakpoints": true
     }
   ]
 }

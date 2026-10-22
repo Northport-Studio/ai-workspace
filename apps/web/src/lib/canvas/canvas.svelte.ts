@@ -466,7 +466,7 @@ export class CanvasState {
 		this.blockChats = new BlockChats(this);
 		this.stats = new StatBlocks(this);
 		this.prototypes = new PrototypeBlocks(this);
-		this.comments = new CommentsState(host.workspaceId, host.container);
+		this.comments = new CommentsState(host.workspaceId, host.container, { toast: (text) => host.toast(text), sheetId: () => this.blockChats.sheetId });
 		this.#stopComments = this.comments.start();
 		this.#detach = host.attach?.(this) ?? null;
 		this.ownersChoice = loadOwnersChoice(host.user.id);

@@ -25521,6 +25521,13 @@
 					},
 					"deleted": {
 						"type": "boolean"
+					},
+					"attachments": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CommentAttachment"
+						},
+						"default": []
 					}
 				},
 				"required": [
@@ -25530,6 +25537,95 @@
 					"createdAt",
 					"editedAt",
 					"deleted"
+				]
+			},
+			"CommentAttachment": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"file"
+								]
+							},
+							"path": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 400
+							},
+							"name": {
+								"type": "string",
+								"maxLength": 200,
+								"default": ""
+							}
+						},
+						"required": [
+							"kind",
+							"path"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"doc"
+								]
+							},
+							"id": {
+								"type": "string",
+								"pattern": "^doc_[0-9a-z]{6,40}$"
+							},
+							"name": {
+								"type": "string",
+								"maxLength": 200,
+								"default": ""
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"block"
+								]
+							},
+							"id": {
+								"type": "string",
+								"pattern": "^[A-Za-z0-9_-]{1,64}$"
+							},
+							"sheetId": {
+								"type": [
+									"string",
+									"null"
+								],
+								"pattern": "^sht_[0-9a-z]{26}$",
+								"default": null
+							},
+							"blockType": {
+								"type": "string",
+								"maxLength": 40
+							},
+							"name": {
+								"type": "string",
+								"maxLength": 200,
+								"default": ""
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
+					}
 				]
 			},
 			"StartThreadBody": {
@@ -25603,13 +25699,20 @@
 					},
 					"body": {
 						"type": "string",
-						"minLength": 1,
-						"maxLength": 8000
+						"maxLength": 8000,
+						"default": ""
+					},
+					"attachments": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CommentAttachment"
+						},
+						"maxItems": 10,
+						"default": []
 					}
 				},
 				"required": [
-					"anchor",
-					"body"
+					"anchor"
 				]
 			},
 			"ReplyBody": {
@@ -25617,13 +25720,18 @@
 				"properties": {
 					"body": {
 						"type": "string",
-						"minLength": 1,
-						"maxLength": 8000
+						"maxLength": 8000,
+						"default": ""
+					},
+					"attachments": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CommentAttachment"
+						},
+						"maxItems": 10,
+						"default": []
 					}
-				},
-				"required": [
-					"body"
-				]
+				}
 			},
 			"EditCommentBody": {
 				"type": "object",
