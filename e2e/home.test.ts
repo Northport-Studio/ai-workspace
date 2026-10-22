@@ -16,8 +16,9 @@ import { navSection, boardRequest, byId, journey, openCanvas, openProjectsPage, 
  *
  * The composer: the pinned blocks are one chip ("2 Pinned") that lists them, and every one of them goes with the
  * project that is made; each mode goes straight to its result without a dialog (a working project, a spec to review, a
- * prototype block, an investigation's doc). (The block picker is the project chat's Attach › Blocks, in
- * `project-page.test.ts`.) Under the composer: "Needs you"
+ * prototype block, an investigation's doc). Its "+" opens "Context for this work", where rows are ticked by category,
+ * narrowed to "Selected only" and dropped, and what is confirmed becomes the composer's chips. (The block picker is the
+ * project chat's Attach › Blocks, in `project-page.test.ts`.) Under the composer: "Needs you"
  * and "In progress", with a running investigation, their actions and their empty states. On a canvas, a file attached
  * in the composer goes with the request and is not put on the canvas. In the sidebar, every project is a row of the Work
  * section that says where it stands, "Needs input" in the warning colour while it asks a question, and Monitors says
@@ -350,6 +351,83 @@ describe("Home", () => {
 			await answer.waitFor();
 		}),
 		300_000,
+	);
+
+	test(
+		"\"+\" in the composer opens Context for this work: rows ticked by category, narrowed to Selected, one dropped, and what is confirmed lands as chips beside the pins",
+		journey("home-context", () => [alex], async () => {
+			await toHome(alex);
+			const chips = () => field(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
+			await until("only the pins", chips, (ids) => ids.length === 1 && ids[0] === "pinned", 20_000);
+			await field(alex).locator("[data-composer-chip-add]").click();
+			const dialog = alex.locator("[data-dialog='context-selector']");
+			await dialog.waitFor(T);
+			const category = (id: string) => dialog.locator(`[data-selector-category='${id}']`);
+			const rows = dialog.locator("[data-selector-list] [data-selector-row]");
+			const row = (id: string) => dialog.locator(`[data-selector-list] [data-selector-row='${id}']`);
+			const listed = () => rows.evaluateAll((els) => els.map((el) => el.getAttribute("data-selector-row")!));
+			const picked = () => rows.evaluateAll((els) => els.filter((el) => el.hasAttribute("data-picked")).map((el) => el.getAttribute("data-selector-row")!));
+			const foot = () => dialog.locator("[data-picker-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-picker-chip")!));
+			const confirm = dialog.locator("[data-selector-confirm] button");
+			const confirmText = async () => (await confirm.innerText()).trim();
+			// It opens on Everything with nothing chosen.
+			expect(await category("all").getAttribute("aria-current")).toBe("true");
+			expect(await confirmText()).toBe("Use 0 items");
+			await dialog.locator("[data-picker-none]").waitFor(T);
+
+			// Work lists the projects: two are ticked, one by its box and one by its row.
+			await category("projects").click();
+			await until("Work is the category", () => category("projects").getAttribute("aria-current"), (value) => value === "true");
+			await until("the projects are listed", listed, (ids) => ids.length >= 2, 20_000);
+			const [one, two] = (await listed()) as [string, string];
+			const title = (await row(one).getByRole("checkbox").getAttribute("aria-label"))!;
+			await row(one).getByRole("checkbox").click();
+			await row(two).locator("span").filter({ hasText: /\S/ }).first().click();
+			await until("both are ticked", picked, (ids) => ids.length === 2 && ids.includes(one) && ids.includes(two));
+			expect(await confirmText()).toBe("Use 2 items");
+
+			// Repositories lists only them: one is ticked, and the projects stay chosen.
+			await category("repositories").click();
+			await until("the projects are not listed", listed, (ids) => ids.length > 0 && !ids.includes(one) && !ids.includes(two), 20_000);
+			const repo = (await listed())[0]!;
+			await row(repo).getByRole("checkbox").click();
+			await until("the repository is ticked", picked, (ids) => ids.length === 1 && ids[0] === repo);
+			expect(await foot()).toEqual([`project:${one}`, `project:${two}`, `repo:${repo}`]);
+			expect(await confirmText()).toBe("Use 3 items");
+
+			// "Selected only" with Everything: the three chosen rows and nothing else.
+			const only = dialog.locator("[data-picker-only-selected]");
+			expect((await only.innerText()).trim()).toBe("Selected only (3)");
+			await only.getByRole("checkbox", { name: "Selected only" }).click();
+			await category("all").click();
+			await until("only what is chosen", async () => (await listed()).sort(), (ids) => ids.join() === [one, two, repo].sort().join());
+			// Dropping a row there takes it out of the list, the foot and the count.
+			await row(two).getByRole("checkbox").click();
+			await row(two).waitFor({ state: "detached", ...T });
+			expect((await listed()).sort()).toEqual([one, repo].sort());
+			expect(await foot()).toEqual([`project:${one}`, `repo:${repo}`]);
+			expect((await only.innerText()).trim()).toBe("Selected only (2)");
+			expect(await confirmText()).toBe("Use 2 items");
+
+			// Confirmed: the dialog goes, and the composer has the two as chips after the pins, in the order they were chosen.
+			await confirm.click();
+			await dialog.waitFor({ state: "detached", ...T });
+			await until("the chips", chips, (ids) => ids.join() === ["pinned", `project:${one}`, `repo:${repo}`].join());
+			expect(await field(alex).locator(`[data-composer-chip='project:${one}']`).innerText()).toContain(title);
+
+			// Opened again, it starts from what the composer has; Cancel changes nothing.
+			await field(alex).locator("[data-composer-chip-add]").click();
+			await dialog.waitFor(T);
+			expect(await foot()).toEqual([`project:${one}`, `repo:${repo}`]);
+			await dialog.getByRole("button", { name: "Cancel" }).click();
+			await dialog.waitFor({ state: "detached", ...T });
+			expect(await chips()).toEqual(["pinned", `project:${one}`, `repo:${repo}`]);
+
+			// Removed again, for the journeys that follow.
+			for (const key of [`project:${one}`, `repo:${repo}`]) await field(alex).locator(`[data-composer-chip='${key}'] button[aria-label^='Remove ']`).click();
+			await until("only the pins again", chips, (ids) => ids.join() === "pinned");
+		}),
+		120_000,
 	);
 });
 
