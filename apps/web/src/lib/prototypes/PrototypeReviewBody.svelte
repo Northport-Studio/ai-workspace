@@ -20,7 +20,7 @@
 	 * a board or a project opens it in (`PrototypeReviewDialog`) both draw this. On a phone the grid is one column and
 	 * the comments a sheet.
 	 */
-	import { PrototypeChangeLog, PrototypeHeader, PrototypeProgress, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
+	import { EmptyState, PrototypeChangeLog, PrototypeHeader, PrototypeProgress, PrototypeScreenCard, PrototypeScreenView, ScreenComments, Spinner } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { PrototypePageState } from "./prototype-page.svelte.ts";
 
@@ -83,7 +83,7 @@
 {#if proto.loading}
 	<div class="grid h-full place-items-center p-6 text-small text-fg-muted"><span class="flex items-center gap-2"><Spinner size={14} />Opening the prototype…</span></div>
 {:else if !block}
-	<div class="grid h-full place-items-center p-6 text-center text-small text-fg-muted" data-prototype-missing>{proto.onPage ? "This prototype is not on the library any more." : "This prototype is not here any more."}</div>
+	<div class="grid h-full place-items-center p-6"><EmptyState size="page" data={{ "data-prototype-missing": "" }}>{proto.onPage ? "This prototype is not on the library any more." : "This prototype is not here any more."}</EmptyState></div>
 {:else}
 	<div class={["flex flex-col gap-4", phone ? "px-3 pt-3" : "px-6 pt-5"]} style="padding-bottom:{padBottom + 40}px">
 		{#if screen}

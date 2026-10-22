@@ -5,7 +5,7 @@
 	 * compact rows, a status icon and dot, their state in a card on hover or behind ⓘ on touch, then "All projects").
 	 * ⌘/Ctrl- and Shift-click select several; a bar under them acts on them at once (queue, push, open PRs, start, stop, close).
 	 */
-	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, SelectionBar, Sheet, SidebarClosedRow, SidebarContainerRow, Status, worktreePrs, type IconName, type StatusTone } from "@yard/shared/ui";
+	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, SelectionBar, Sheet, SidebarClosedRow, SidebarContainerRow, Status, worktreePrs, type IconName, type StatusTone, EmptyState } from "@yard/shared/ui";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, statusShip, testCaption, testsFailing, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
@@ -225,9 +225,7 @@
 			{/each}
 		</section>
 	{:else}
-		<p class={["m-0 rounded-panel border border-dashed border-line-strong p-3 text-small text-fg-muted", sidebar && "mt-2"]} data-projects-empty>
-			{containers.length ? "No project matches." : "No open project. Say what you want on Home, or select blocks on a canvas, and a project starts from it."}
-		</p>
+		<EmptyState class={sidebar ? "mt-2" : ""} data={{ "data-projects-empty": "" }}>{containers.length ? "No project matches." : "No open project. Say what you want on Home, or select blocks on a canvas, and a project starts from it."}</EmptyState>
 	{/each}
 
 	{#if picked.length > 0}

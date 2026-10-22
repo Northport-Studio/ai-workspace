@@ -5,7 +5,7 @@
 	 * you can run, leave feedback on, or roll back to; the stage being built is an ordinary project under Work, with its
 	 * branch and preview. A criterion a note in the chat added is marked New.
 	 */
-	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Icon, Modal, TextArea } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Icon, Modal, TextArea, EmptyState } from "@yard/shared/ui";
 	import type { GoalDto, GoalStageDto } from "#lib/state/goals.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
@@ -149,7 +149,7 @@
 			<p class="m-0 text-small text-fg-muted">Rolled back: {rolledBack.map((s) => `${s.index} · ${s.title}`).join(", ")}. Their projects and branches are kept.</p>
 		{/if}
 	{:else}
-		<p class="m-0 rounded-panel border border-line bg-surface px-4 py-3 text-body text-fg-muted" data-goal-stages-empty>The goal agent plans the stages once enough is decided. Each stage is a project under Work that ends on a checkpoint you can run.</p>
+		<EmptyState size="page" data={{ "data-goal-stages-empty": "" }}>The goal agent plans the stages once enough is decided. Each stage is a project under Work that ends on a checkpoint you can run.</EmptyState>
 	{/if}
 </div>
 

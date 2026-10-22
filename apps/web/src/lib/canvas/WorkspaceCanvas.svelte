@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EmptyState } from "@yard/shared/ui";
 	import { tick, untrack, type Snippet } from "svelte";
 	import { fade } from "svelte/transition";
 	import { organizeSummary } from "@yard/shared/canvas";
@@ -669,7 +670,7 @@
 			{#if !canvas.readOnly}
 				<CommentThread {...newThreadProps(canvas.comments, `new:${open.blockId}`, () => ({ kind: "block", blockId: open.blockId }), { members, me: mine })} />
 			{:else if threads.length === 0}
-				<span class="text-small text-fg-muted">No comments on this block.</span>
+				<EmptyState>No comments on this block.</EmptyState>
 			{/if}
 			{#if canvas.comments.error}<span class="text-small text-danger-text" role="alert">{canvas.comments.error}</span>{/if}
 		</div>
