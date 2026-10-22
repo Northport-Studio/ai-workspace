@@ -28,6 +28,10 @@
 		StackedBar,
 		StatTile,
 		Status,
+		DeltaBadge,
+		TrendChart,
+		ColumnChart,
+		ChartLegend,
 		TabRail,
 		UsageRow,
 		type ContainerUsageRow,
@@ -38,6 +42,10 @@
 	// One wrapper for the settings section: `kind` picks the component, the other args are its props.
 	let { kind = "TabRail", ...a }: { kind?: string; [key: string]: any } = $props();
 	const noop = () => {};
+	/** Two weeks of agent turns, for the chart stories. */
+	const DAYS = Array.from({ length: 14 }, (_, i) => `${i + 9} Oct`);
+	const NOW = [520, 480, 300, 290, 560, 610, 640, 590, 330, 340, 650, 700, 620, 680];
+	const BEFORE = [450, 430, 280, 260, 480, 500, 530, 500, 300, 290, 520, 560, 540, 550];
 
 	// TabRail
 	let tab = $state<string | null>(null);
@@ -184,6 +192,46 @@
 			{#if a.action}<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg">{a.action}</button>{/if}
 		</StatTile>
 	</div>
+{:else if kind === "DeltaBadge"}
+	<DeltaBadge current={a.current} previous={a.previous} kind={a.deltaKind} good={a.good} />
+{:else if kind === "TrendChart"}
+	<div class="w-full">
+		<TrendChart
+			label="Agent turns per day"
+			labels={DAYS}
+			area={a.area}
+			series={a.two
+				? [
+						{ name: "opus, before", values: BEFORE.map((v) => v / 3), tone: "previous", dashed: true },
+						{ name: "sonnet", values: NOW.map((v) => v / 2.4), tone: "accent" },
+						{ name: "opus", values: NOW.map((v) => v / 2.8), tone: "darkest" },
+					]
+				: [
+						{ name: "14 days before", values: BEFORE, tone: "previous", dashed: true },
+						{ name: "Last 14 days", values: NOW, tone: "darkest" },
+					]}
+		/>
+	</div>
+{:else if kind === "ColumnChart"}
+	<div class="w-full">
+		{#if a.mode === "grouped"}
+			<ColumnChart mode="grouped" label="New accounts per week" labels={DAYS} series={[{ name: "Before", values: BEFORE.map((v) => Math.round(v / 50)), tone: "light" }, { name: "Now", values: NOW.map((v) => Math.round(v / 50)), tone: "darkest" }]} />
+		{:else}
+			<ColumnChart
+				label="Cost per day, by model"
+				labels={DAYS}
+				format={(v) => `$${v.toFixed(0)}`}
+				series={[
+					{ name: "opus", values: NOW.map((v) => v / 20), tone: "darkest" },
+					{ name: "sonnet", values: NOW.map((v) => v / 40), tone: "dark" },
+					{ name: "haiku", values: NOW.map((v) => v / 120), tone: "mid" },
+				]}
+				line={a.line ? { name: "14 days before", values: BEFORE.map((v) => v / 12) } : undefined}
+			/>
+		{/if}
+	</div>
+{:else if kind === "ChartLegend"}
+	<ChartLegend items={[{ label: "claude-opus-5-5", tone: "darkest" }, { label: "claude-sonnet-5-5", tone: "dark" }, { label: "Last 30 days", tone: "darkest", mark: "line" }, { label: "30 days before", tone: "previous", mark: "dashed" }]} />
 {:else if kind === "Sparkline"}
 	<Sparkline points={trend} label={a.label} format={(v) => `${v} ${a.unit}`} max={a.max || undefined} width={a.width} height={a.height} stale={a.stale} />
 {:else if kind === "Meter"}
