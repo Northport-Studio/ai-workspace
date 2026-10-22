@@ -4,8 +4,11 @@
 
 	export type BackgroundState = "running" | "exited" | "stopped";
 
-	/** A test run as a row shows it: how far it is, what runs now, what failed (`TestRun` of the API). */
-	export type BackgroundTestRun = TestRunLike;
+	/**
+	 * A test run as a row shows it: how far it is, what runs now, what failed (`TestRun` of the API). `id` and `origin`
+	 * let a failed run of the agent's be checked on its base branch.
+	 */
+	export type BackgroundTestRun = TestRunLike & { id?: string; origin?: "agent" | "compare" | "baseline" };
 
 	export interface BackgroundRow {
 		id: string;
@@ -26,6 +29,8 @@
 		stoppable?: boolean;
 		/** Ports the process (or one below it) listens on in the box: each opens as a private preview. */
 		ports?: number[];
+		/** The branch the run's repository is based on (`main`): a failed run of the agent's offers "Check on main". */
+		baseBranch?: string;
 	}
 
 	/** A port something in the box listens on that no row holds (the agent's own shell started it, or a terminal). */
@@ -63,6 +68,15 @@
 		return `${testRunCount(run)}${run.failed ? `, ${run.failed} failed` : ""}, ${testRunTook(run, now)}`;
 	}
 
+	/**
+	 * The row offers "Check on <base>": a run of the agent's that failed with its failures named, not checked on its
+	 * base yet, or checked there without a result.
+	 */
+	export function canCheckOnBase(row: BackgroundRow): boolean {
+		const run = row.test;
+		return !!row.baseBranch && !!run?.id && run.origin === "agent" && run.state === "failed" && run.failures.length > 0 && (!run.base || run.base.state === "no_result");
+	}
+
 	/** A test run's status colour. The words are in the row: "2 failed", "No output for 4 min", how it ended. */
 	export function testRowTone(run: BackgroundTestRun, now: number): StatusTone {
 		if (run.state === "running") return run.failed > 0 ? "danger" : stalledText(run, now) ? "warn" : "info";
@@ -93,9 +107,13 @@
 		onopen?: (port: number) => void;
 		/** Ports in the box that no row holds, listed under the rows with their own Open. */
 		listening?: ListeningPort[];
+		/** Runs again a failed run (by its id) on its base branch (`yard tests base`). Absent: no "Check on main" buttons. */
+		oncheckbase?: (runId: string) => void;
+		/** Run ids asked to be checked on their base whose run does not say `checking` yet. */
+		checkingBase?: string[];
 	}
 
-	let { processes, now, stopping = [], title, note, onstop, open = [], onopen, listening = [] }: Props = $props();
+	let { processes, now, stopping = [], title, note, onstop, open = [], onopen, listening = [], oncheckbase, checkingBase = [] }: Props = $props();
 
 	/** Rows whose failing tests are listed. */
 	let opened = $state<Record<string, boolean>>(untrack(() => Object.fromEntries(open.map((id) => [id, true]))));
@@ -162,6 +180,20 @@
 							{#if onBase}
 								<!-- The same command on the base branch (`yard tests base`): which failures were there before this change. -->
 								<span class={["min-w-0 break-words text-small", test.base?.state === "checked" && test.base.new.length > 0 ? "text-danger-text" : "text-fg-muted"]} data-test-base={test.base?.state ?? "unchecked"}>{onBase}</span>
+							{/if}
+							{#if oncheckbase && test.id && canCheckOnBase(row)}
+								{@const runId = test.id}
+								{@const asked = checkingBase.includes(runId)}
+								{@const branch = test.base?.branch ?? row.baseBranch}
+								<button
+									type="button"
+									class="my-0.5 flex h-7 w-fit cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-transparent px-2 text-small text-fg transition-colors duration-150 hover:bg-surface-hover disabled:cursor-default disabled:opacity-60"
+									disabled={asked}
+									title="Run this command again on {branch}, to tell which failures were there before this change"
+									aria-label="Check {row.command} on {branch}"
+									data-test-check-base
+									onclick={() => oncheckbase(runId)}><Icon name="branch" size={14} />{asked ? "Starting…" : test.base?.state === "no_result" ? `Try again on ${branch}` : `Check on ${branch}`}</button
+								>
 							{/if}
 							{#if test.failed > 0 && test.failures.length > 0}
 								<button

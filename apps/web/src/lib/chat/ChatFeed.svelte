@@ -58,6 +58,11 @@
 		docs?: boolean;
 		/** The test runs of the project this chat is in: how far each is, in the list of background work. */
 		testRuns?: TestRunDto[];
+		/**
+		 * "Check on main" on the agent's failed test runs: each repository's base branch by its slug, the runs being
+		 * asked for, and what runs one again on its base. Absent: no such button (someone who can only read).
+		 */
+		checkBase?: { branches: Record<string, string>; checking: string[]; oncheck: (runId: string) => void } | null;
 		/** The ports the project's box listens on: background work that listens gets an Open button. */
 		previews?: ProjectPreviews | null;
 		/**
@@ -74,7 +79,7 @@
 		signedIn?: (provider: string | null, accountId: string | null) => boolean;
 	}
 
-	let { chat, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images, onsignin, signedIn }: Props = $props();
+	let { chat, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, images, onsignin, signedIn }: Props = $props();
 
 	/** The pictures of a reply, opened one at a time over the page. */
 	const viewer = new ImageViewer();
@@ -211,10 +216,17 @@
 	const backgroundRunning = $derived(chat.background.filter((p) => p.state === "running").length);
 	/** Of those, the servers (they listen on a port): the agent does not wait for them to end. */
 	const backgroundServing = $derived(chat.background.filter((p) => p.state === "running" && p.ports?.length).length);
+	/** The branch a run's repository is based on, when it can be checked there ("Check on main"). */
+	const baseOf = (run: TestRunDto | undefined) => (checkBase && run?.repo ? checkBase.branches[run.repo] : undefined);
 	/** The project's test runs, with the background processes that are a test command started without `yard run`. */
 	const runs = $derived(projectTestRuns({ testRuns, background: chat.background }));
 	/** Each background process, as a test run when it is one. */
-	const backgroundRows = $derived(chat.background.map((p): BackgroundRow => ({ ...p, test: runs.find((run) => run.processId === p.id), ports: p.state === "running" ? previews?.portsOf(p.pid) : undefined })));
+	const backgroundRows = $derived(
+		chat.background.map((p): BackgroundRow => {
+			const test = runs.find((run) => run.processId === p.id);
+			return { ...p, test, baseBranch: baseOf(test), ports: p.state === "running" ? previews?.portsOf(p.pid) : undefined };
+		}),
+	);
 	/** Ports in the box no running row holds (a shell of the agent's CLI started the server, or someone's terminal). */
 	const listening = $derived.by(() => {
 		if (!previews?.enabled) return [];
@@ -232,7 +244,7 @@
 		runs
 			.filter((run) => run.chatId === chat.id && !chat.background.some((p) => p.id === run.processId))
 			.filter((run) => run.state === "running" || Date.parse(run.endedAt ?? run.startedAt) > lastReplyAt)
-			.map((run): BackgroundRow => ({ id: `test:${run.id}`, command: run.command, state: run.state === "running" ? "running" : run.state === "stopped" ? "stopped" : "exited", startedAt: run.startedAt, ...(run.endedAt ? { endedAt: run.endedAt } : {}), test: run, stoppable: false })),
+			.map((run): BackgroundRow => ({ id: `test:${run.id}`, command: run.command, state: run.state === "running" ? "running" : run.state === "stopped" ? "stopped" : "exited", startedAt: run.startedAt, ...(run.endedAt ? { endedAt: run.endedAt } : {}), test: run, baseBranch: baseOf(run), stoppable: false })),
 	);
 	const testsRunning = $derived(testRows.filter((row) => row.state === "running").length);
 	const ticking = $derived(!!live?.subagents.some((s) => s.status === "running") || backgroundRunning > 0 || testsRunning > 0);
@@ -493,6 +505,8 @@
 						onstop={canStopSubagents ? (id) => void chat.stopBackground(id) : undefined}
 						onopen={previews?.enabled ? (port) => void previews.openInTab(port) : undefined}
 						{listening}
+						checkingBase={checkBase?.checking}
+						oncheckbase={checkBase?.oncheck}
 					/>
 				</div>
 			{/if}
@@ -500,7 +514,7 @@
 			{#if testRows.length > 0}
 				<!-- Test runs of the agent's own turn while they go, and those that ended since its last reply: each keeps its result. -->
 				<div data-chat-tests={testsRunning > 0 ? "running" : "ended"}>
-					<BackgroundWorkList processes={testRows} {now} title={testsRunning > 0 ? `Test runs (${testsRunning} running)` : "Test runs"} />
+					<BackgroundWorkList processes={testRows} {now} title={testsRunning > 0 ? `Test runs (${testsRunning} running)` : "Test runs"} checkingBase={checkBase?.checking} oncheckbase={checkBase?.oncheck} />
 				</div>
 			{/if}
 
