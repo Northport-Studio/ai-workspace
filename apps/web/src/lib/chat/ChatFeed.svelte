@@ -571,12 +571,13 @@
 				</div>
 			{/if}
 
+			<!-- A cancelled turn drops `live` before this block is torn down, and its components still read their props once: hence `live?.`. -->
 			{#if live}
 				<div class="flex flex-col gap-[11px]" data-chat-live>
 					{#if live.queuedPosition !== null}
 						<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-waiting={live.queuedReason ?? "concurrency"}>
 							{#if live.queuedReason === "load"}<Status label="Runner busy" tone="warn" />{/if}
-							<ChatMessage role="log" tone="accent" text="Queued: position {live.queuedPosition} on the runner{live.queuedReason === 'load' && loadText ? `, ${loadText}` : ''}" />
+							<ChatMessage role="log" tone="accent" text="Queued: position {live?.queuedPosition} on the runner{live?.queuedReason === 'load' && loadText ? `, ${loadText}` : ''}" />
 							{#if canStartNow && !(chat.confirmingStart && live.queuedReason === "load")}
 								<button type="button" class="min-h-6 cursor-pointer border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.startingNow} title="Do not wait: run this turn now, on top of what the runner is already running" data-chat-start-now onclick={() => void chat.startNow()}>{chat.startingNow ? "Starting…" : "Start now"}</button>
 							{/if}
@@ -597,7 +598,7 @@
 						{/if}
 					{/if}
 					{#if live.text}
-						<div data-chat-streaming><AgentReply text={live.text} streaming voice={appearance.skin?.voice} {fileHref} {fileSrc} {githubPill} {referencePill} /></div>
+						<div data-chat-streaming><AgentReply text={live?.text ?? ""} streaming voice={appearance.skin?.voice} {fileHref} {fileSrc} {githubPill} {referencePill} /></div>
 					{/if}
 					{#if live.todos.length > 0}
 						<ul class="m-0 flex list-none flex-col gap-[3px] p-0 text-small" aria-label="The agent's plan">
@@ -626,7 +627,7 @@
 						</div>
 					{/if}
 					{#if live.activity.length > 0}
-						<div data-chat-activity="live"><ChatActivity steps={mainSteps(live.activity, live.subagents)} running open={!!expanded.live} ontoggle={() => toggle("live")} onopen={openSubagent} /></div>
+						<div data-chat-activity="live"><ChatActivity steps={live ? mainSteps(live.activity, live.subagents) : []} running open={!!expanded.live} ontoggle={() => toggle("live")} onopen={openSubagent} /></div>
 					{:else if !live.text && live.queuedPosition === null && (!chat.inTerminal || chat.terminalBusy)}
 						<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner size={10} />{chat.stopping ? "Stopping…" : "Working…"}</div>
 					{/if}
