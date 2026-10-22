@@ -55,7 +55,8 @@ export function openLibraryScreen(
 		homeId,
 		homeName: () => (homeId() ? (session.sheets?.byId(homeId())?.name ?? "Docs") : "Docs"),
 		fileUrl: (path) => session.fileUrl(path),
-		toast: (text, tone) => session.toast(text, tone),
+		toast: (text, tone, action) => session.toast(text, tone, action),
+		restoredPrototype: () => void session.sheets?.loadLibrary(),
 		href: opts.href ?? ((params) => libraryHref(opts.base, session.sheetId, params)),
 	});
 	const chats = new DocChatsState(session, library);
