@@ -16,7 +16,10 @@ export function registerNavDropTargets(attach: (kind: string, targetId: string, 
 	for (const kind of ["doc", "project", "prototype", "research", "canvas"] as const) {
 		registerDropTarget({
 			kind,
-			accepts: (item, targetId) => dropOutcome({ kind, id: targetId }, asRef(item)).result !== "refused",
+			accepts: (item, targetId) => {
+				const outcome = dropOutcome({ kind, id: targetId }, asRef(item));
+				return outcome.result === "refused" ? { reason: outcome.reason } : true;
+			},
 			quick: async (items, { targetId }) => {
 				for (const item of items) await attach(kind, targetId, item);
 			},

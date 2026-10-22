@@ -13,7 +13,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { untrack } from "svelte";
-	import { dropTargetOf, ListRow, refFieldsOfItem, type WorkRef, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type NavSelectHow, type StatusTone } from "@yard/shared/ui";
+	import { acceptedBy, dropTargetOf, itemOfWorkRef, ListRow, refFieldsOfItem, workRefOfItem, type WorkRef, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type NavSelectHow, type StatusTone } from "@yard/shared/ui";
 	import { libraryDocsProps } from "#lib/library/nav-props.svelte.ts";
 	import { libraryHref } from "#lib/library/screen.svelte.ts";
 	import { outlineItems } from "#lib/canvas/list-rows.ts";
@@ -376,7 +376,14 @@
 	const items = $derived(new NavItemActions(session, base, navigate));
 	const rowsBulk = $derived(new NavBulk(session, items, () => rows.clear()));
 	// The row is named by its own title in the toasts, not by the dragged item's label.
-	registerNavDropTargets((kind, targetId, item) => items.attach(items.targetRef(kind as AttachTarget, targetId), refFieldsOfItem(item) as WorkRef));
+	registerNavDropTargets((kind, targetId, item) => items.attach(items.targetRef(kind as AttachTarget, targetId), workRefOfItem(item) ?? (refFieldsOfItem(item) as WorkRef)));
+	/** A drop on a row, through the row kind's registered target: what it takes goes to its natural place, a refusal says why. */
+	async function dropOnTarget(target: NavDoc, ref: WorkRef) {
+		const kind = target.kind ?? "doc";
+		const { items: taken, refusal } = acceptedBy(kind, target.id, [itemOfWorkRef(ref)]);
+		if (!taken.length) return session.toast(refusal ?? "That cannot be dropped here.", "error");
+		await dropTargetOf(kind)?.quick(taken, { targetId: target.id });
+	}
 
 	// ── On this tab: a canvas tab's blocks ──────────────────────────────
 	const tab = $derived(place === "sheet" && !screen ? session.openTab : null);
@@ -444,7 +451,7 @@
 	onitemrename={(item, title) => items.rename(item, title)}
 	onitemdrag={(item, event) => (goalIds.has(item.id) ? event.preventDefault() : items.drag(item, event))}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
-	onattachdrop={canEdit ? (target, ref) => void items.attach(items.ref(target), ref) : undefined}
+	onattachdrop={canEdit ? (target, ref) => void dropOnTarget(target, ref) : undefined}
 	attachable={(target) => !!dropTargetOf(target.kind ?? "doc")}
 	onholdopen={(target) => {
 		// Held over a row for a moment: its page opens and the drag goes on there (a doc takes it at the pointer). A row without a kind is a doc, as the nav draws it.
