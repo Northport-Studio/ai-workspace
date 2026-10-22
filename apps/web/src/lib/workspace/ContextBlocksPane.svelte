@@ -19,7 +19,8 @@
 	import { placeName, tabName } from "#lib/state/sheets.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { intersects, WHOLE_THINGS, type ContextChoice, type WholeThing } from "./context-dialog.svelte.ts";
-	import { contextRef, workRef, type ContextRef } from "./context-ref.ts";
+	import type { WorkRef } from "@yard/shared/ui";
+	import { blockRef } from "./context-ref.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -47,8 +48,8 @@
 
 	const filtering = $derived(query.trim() !== "" || onlySelected);
 	const matches = (title: string, id: string) => (!query.trim() || title.toLowerCase().includes(query.trim().toLowerCase())) && (!onlySelected || choice.has(id));
-	const pick = (ref: ContextRef) => choice.toggle(workRef(ref));
-	const pickAll = (refs: ContextRef[]) => choice.add(refs.map(workRef));
+	const pick = (ref: WorkRef) => choice.toggle(ref);
+	const pickAll = (refs: WorkRef[]) => choice.add(refs);
 
 	const view = $derived(choice.view);
 	const shownSheet = $derived(view.kind === "whole" ? null : view.kind === "canvas" ? canvasSheets.find((sheet) => sheet.id === view.sheetId) : homes.find((home) => home.id === view.sheetId));
@@ -109,12 +110,12 @@
 	 * A block as the context names it. An item a canvas links (a mirror) is the item itself, in the library it is kept
 	 * in; one that cannot be read (no access, removed, loading) is not picked.
 	 */
-	function refOf(block: Block): ContextRef | null {
+	function refOf(block: Block): WorkRef | null {
 		const state = canvas;
 		if (!state || view.kind === "whole") return null;
-		if (block.type !== "mirror") return contextRef(block, view.sheetId, state.titleOf(block));
+		if (block.type !== "mirror") return blockRef(block, view.sheetId, state.titleOf(block));
 		const source = state.mirrors.view(block);
-		return source.status === "ok" ? contextRef(source.block, source.sheet.id, state.titleOf(block)) : null;
+		return source.status === "ok" ? blockRef(source.block, source.sheet.id, state.titleOf(block)) : null;
 	}
 	const idOf = (block: Block): string => (block.type === "mirror" && canvas?.mirrors.view(block).status === "ok" ? block.source.block : block.id);
 	const pickable = (block: Block) => contextual(block) && !block.parent && !taken.has(idOf(block)) && refOf(block) !== null;
@@ -149,18 +150,18 @@
 
 	// ── Whole things: every block of one kind, from every tab ──
 	/** Every block of a whole thing, those already in included (they are listed, not picked). */
-	const wholeRefs = (id: WholeThing): ContextRef[] => {
+	const wholeRefs = (id: WholeThing): WorkRef[] => {
 		const thing = WHOLE_THINGS.find((item) => item.id === id)!;
 		const entries = thing.types ? index.contextual.filter((entry) => thing.types!.includes(entry.block.type)) : index.entries;
-		return entries.map((entry) => contextRef(entry.block, entry.sheet.id, entry.title));
+		return entries.map((entry) => blockRef(entry.block, entry.sheet.id, entry.title));
 	};
-	const wholeRows = (id: WholeThing): ContextRef[] => wholeRefs(id).filter((ref) => !taken.has(ref.id));
+	const wholeRows = (id: WholeThing): WorkRef[] => wholeRefs(id).filter((ref) => !taken.has(ref.id));
 	const whereOf = (id: string): string => {
 		const entry = index.contextual.find((item) => item.block.id === id) ?? index.entries.find((item) => item.block.id === id);
 		return entry ? `In ${placeName(entry.sheet)}` : "";
 	};
 	/** The rows shown (those already in too), and those of them that can be picked. */
-	const listed = $derived(view.kind === "whole" ? wholeRefs(view.id).filter((ref) => matches(ref.title, ref.id)) : []);
+	const listed = $derived(view.kind === "whole" ? wholeRefs(view.id).filter((ref) => matches(ref.label, ref.id)) : []);
 	const rows = $derived(listed.filter((ref) => !taken.has(ref.id)));
 	const rowsOn = $derived(rows.length > 0 && rows.every((ref) => choice.has(ref.id)));
 
@@ -345,8 +346,8 @@
 				{@const on = choice.has(ref.id)}
 				<PickerRow
 					mode="checkbox"
-					title={ref.title}
-					kind={kindOf(ref.type)}
+					title={ref.label}
+					kind={kindOf(ref.blockType ?? "")}
 					where={whereOf(ref.id)}
 					picked={on}
 					taken={already ? takenLabel : undefined}

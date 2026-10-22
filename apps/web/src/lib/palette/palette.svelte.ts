@@ -5,7 +5,7 @@
  */
 import { openAccount } from "#lib/account/tabs.ts";
 import { goto } from "$app/navigation";
-import { selectionRefs, workRef } from "#lib/workspace/context-ref.ts";
+import { selectionRefs } from "#lib/workspace/context-ref.ts";
 import type { Block } from "@yard/shared/canvas";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/state/settings-sections.ts";
@@ -170,7 +170,7 @@ export class CommandPalette {
 
 	/** "Write spec": the work composer, with a spec first; what is selected on a board goes along as context. */
 	#createSpec(session: WorkspaceSession): void {
-		session.work?.start({ mode: "work", specFirst: true, refs: selectionRefs(session).map((ref) => workRef(ref)) });
+		session.work?.start({ mode: "work", specFirst: true, refs: selectionRefs(session) });
 	}
 }
 

@@ -45,7 +45,7 @@ import { projectState } from "#lib/container/done-bar.ts";
 import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
-import { contextRef, workRef } from "#lib/workspace/context-ref.ts";
+import { blockRef } from "#lib/workspace/context-ref.ts";
 import { startGoalOnCanvas } from "#lib/canvas/goal-placement.svelte.ts";
 import type { PinnedRef } from "#lib/state/pinned-refs.ts";
 
@@ -1386,7 +1386,7 @@ export class WorkspaceSession {
 		createSpec: (blocks, flow) => {
 			// "Start work" in the workspace (a prototype block's): the work composer, as everywhere else, with the blocks as chips.
 			if (flow === "direct" && !container && session.work) {
-				session.work.start({ mode: "work", specFirst: false, refs: blocks.filter(contextual).map((block) => workRef(contextRef(block, session.sheetId, session.titleOf(block)))) });
+				session.work.start({ mode: "work", specFirst: false, refs: blocks.filter(contextual).map((block) => blockRef(block, session.sheetId, session.titleOf(block))) });
 				return;
 			}
 			session.createSpec(blocks, container, undefined, flow);

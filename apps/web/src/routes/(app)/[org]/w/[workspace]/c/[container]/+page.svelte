@@ -39,7 +39,8 @@
 	import ChangesTab from "#lib/container/ChangesTab.svelte";
 	import { projectPlan } from "#lib/container/progress.ts";
 	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
-	import { contextRefOf, type ContextRef } from "#lib/workspace/context-ref.ts";
+	import { blockRefs } from "#lib/workspace/context-ref.ts";
+	import type { WorkRef } from "@yard/shared/ui";
 	import SpecActions from "#lib/container/SpecActions.svelte";
 	import { BLOCK_KIND, gitLadder, givenRows, isMade, linkedItemsOf, linkedLine, type LinkedItemRef, pinnedLine, PROJECT_STAGES, projectStage, specOutline, startedLine, worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
@@ -171,10 +172,10 @@
 	let picking = $state(false);
 	const linking = $derived(!!container && !!containers.isBusy(container.id, "link"));
 	/** The picker's blocks, linked tab by tab: a project names a block by its id and the tab it is on. */
-	async function linkPicked(refs: ContextRef[]) {
+	async function linkPicked(refs: WorkRef[]) {
 		if (!container || refs.length === 0) return;
 		const tabs = new Map<string | null, string[]>();
-		for (const ref of refs) tabs.set(ref.sheetId, [...(tabs.get(ref.sheetId) ?? []), ref.id]);
+		for (const ref of refs) tabs.set(ref.sheetId ?? null, [...(tabs.get(ref.sheetId ?? null) ?? []), ref.id]);
 		let added = 0;
 		for (const [sheetId, ids] of tabs) {
 			if (await containers.link(container.id, ids, sheetId)) added += ids.length;
@@ -1281,7 +1282,7 @@
 {/if}
 
 {#if picking && container}
-	<ContextDialog {session} only="blocks" title="Add blocks" description="Pick the blocks this project should work from. The agent reads what you add at its next step." initial={[]} taken={container.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linking} onconfirm={(refs) => void linkPicked(refs.flatMap((ref) => contextRefOf(ref) ?? []))} onclose={() => (picking = false)} />
+	<ContextDialog {session} only="blocks" title="Add blocks" description="Pick the blocks this project should work from. The agent reads what you add at its next step." initial={[]} taken={container.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linking} onconfirm={(refs) => void linkPicked(blockRefs(refs))} onclose={() => (picking = false)} />
 {/if}
 
 {#if repoAnchor && container}

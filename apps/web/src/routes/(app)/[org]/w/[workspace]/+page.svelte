@@ -15,7 +15,7 @@
 	import { investigationHref, investigationOf } from "#lib/workspace/investigations.ts";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
 	import { hotkeys } from "#lib/hotkeys.svelte.ts";
-	import { selectionRefs, workRef } from "#lib/workspace/context-ref.ts";
+	import { selectionRefs } from "#lib/workspace/context-ref.ts";
 	import WorkComposer from "#lib/workspace/WorkComposer.svelte";
 	import StatDialogs from "#lib/canvas/StatDialogs.svelte";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
@@ -298,7 +298,7 @@
 				get homeId() {
 					return null;
 				},
-				selection: () => selectionRefs(session).map((ref) => workRef(ref)),
+				selection: () => selectionRefs(session),
 				deselect: (id) => state.select([...state.selection].filter((other) => other !== id)),
 			}),
 		);

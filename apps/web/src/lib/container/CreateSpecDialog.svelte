@@ -38,7 +38,8 @@
 	import type { ContainerFlow, SpecRequest, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { uploadFile } from "#lib/uploads.ts";
 	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
-	import { contextRefOf, workRef, type ContextRef } from "#lib/workspace/context-ref.ts";
+	import { blockRefs } from "#lib/workspace/context-ref.ts";
+	import type { WorkRef } from "@yard/shared/ui";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -88,11 +89,11 @@
 	const what = $derived(direct ? "with its own worktrees, and starts working right away" : "with its own worktrees and spec.md");
 	let chips = $state.raw(untrack(() => blocks));
 	/** Blocks added with "Edit context", from any board and tab. */
-	let added = $state.raw<ContextRef[]>([]);
+	let added = $state.raw<WorkRef[]>([]);
 	let picking = $state(false);
 	/** The picker adds workspace blocks: not offered on a spec block (its links are the context) or from another project's canvas. */
 	const canPick = $derived(!specBlock && !from);
-	const shown = $derived([...chips, ...added.map((ref) => ({ id: ref.id, label: ref.title }))]);
+	const shown = $derived([...chips, ...added.map((ref) => ({ id: ref.id, label: ref.label }))]);
 	/** Repositories ticked, with the mode chosen for each. */
 	let picked = $state.raw<Record<string, WorktreeMode>>({});
 	let attachments = $state.raw<(ComposerAttachment & { path?: string })[]>(untrack(() => (initialAttachments ?? []).map((path, i) => ({ id: `p${i}`, name: path.split("/").pop() || path, path }))));
@@ -445,11 +446,11 @@
 		only="blocks"
 		title="Context for this project"
 		description="Select the blocks the agent should read, from any canvas or doc. Your pinned blocks are in by default."
-		initial={added.map(workRef)}
+		initial={added}
 		taken={chips.map((chip) => chip.id)}
 		takenLabel="In context"
 		confirm={(count) => (count === 1 ? "Use 1 block" : `Use ${count} blocks`)}
-		onconfirm={(refs) => ((picking = false), (added = refs.flatMap((ref) => contextRefOf(ref) ?? [])))}
+		onconfirm={(refs) => ((picking = false), (added = blockRefs(refs)))}
 		onclose={() => (picking = false)}
 	/>
 {/if}

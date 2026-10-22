@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { ChatPin } from "./chat-pin.ts";
-	import { selectionRefs, workRef } from "#lib/workspace/context-ref.ts";
+	import { selectionRefs } from "#lib/workspace/context-ref.ts";
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
@@ -43,7 +43,7 @@
 	import PlaceComposer from "#lib/chat/PlaceComposer.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import ContextDialog from "./ContextDialog.svelte";
-	import { contextRefOf, type ContextRef } from "./context-ref.ts";
+	import { blockRefs } from "./context-ref.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	interface Props {
@@ -527,20 +527,20 @@
 	}
 
 	/** Links the picked blocks to the project, tab by tab, as the project page does; each is a chip until the next message. */
-	async function linkBlocks(refs: ContextRef[]) {
+	async function linkBlocks(refs: WorkRef[]) {
 		const containers = session.containerState;
 		const current = chat;
 		if (!scopeContainer || !containers || !current || refs.length === 0) return;
-		const bySheet = new Map<string | null, ContextRef[]>();
-		for (const ref of refs) bySheet.set(ref.sheetId, [...(bySheet.get(ref.sheetId) ?? []), ref]);
-		const linked: ContextRef[] = [];
+		const bySheet = new Map<string | null, WorkRef[]>();
+		for (const ref of refs) bySheet.set(ref.sheetId ?? null, [...(bySheet.get(ref.sheetId ?? null) ?? []), ref]);
+		const linked: WorkRef[] = [];
 		for (const [sheetId, group] of bySheet) {
 			if (await containers.link(scopeContainer.id, group.map((ref) => ref.id), sheetId)) linked.push(...group);
 			else session.toast(containers.error ?? "The blocks could not be added.", "error");
 		}
 		if (!linked.length) return;
 		pickingBlocks = false;
-		current.addLinked(linked.map((ref) => ({ kind: "block", id: ref.id, label: ref.title.slice(0, 22) || "Untitled" })));
+		current.addLinked(linked.map((ref) => ({ kind: "block", id: ref.id, label: ref.label.slice(0, 22) || "Untitled" })));
 		session.toast(linked.length === 1 ? "Added 1 block to the project" : `Added ${linked.length} blocks to the project`);
 	}
 
@@ -626,7 +626,7 @@
 	/** `/spec …`: the work composer with a spec first, what follows the command as its text and the selection as context. */
 	function specFromDraft() {
 		if (!chat) return;
-		session.work?.start({ mode: "work", specFirst: true, text: chat.draft.trim() || undefined, refs: selectionRefs(session).map((ref) => workRef(ref)) });
+		session.work?.start({ mode: "work", specFirst: true, text: chat.draft.trim() || undefined, refs: selectionRefs(session) });
 		chat.draft = "";
 	}
 
@@ -833,7 +833,7 @@
 {/if}
 
 {#if pickingBlocks && scopeContainer}
-	<ContextDialog {session} only="blocks" title="Add blocks" description="Pick the blocks this project should work from. Your next message tells the agent they were added." initial={[]} taken={scopeContainer.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linkingBlocks} onconfirm={(refs) => void linkBlocks(refs.flatMap((ref) => contextRefOf(ref) ?? []))} onclose={() => (pickingBlocks = false)} />
+	<ContextDialog {session} only="blocks" title="Add blocks" description="Pick the blocks this project should work from. Your next message tells the agent they were added." initial={[]} taken={scopeContainer.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linkingBlocks} onconfirm={(refs) => void linkBlocks(blockRefs(refs))} onclose={() => (pickingBlocks = false)} />
 {/if}
 
 <AgentConnectDialogs state={actionsState} runnersHref={`/${session.orgSlug}/runners`} />
