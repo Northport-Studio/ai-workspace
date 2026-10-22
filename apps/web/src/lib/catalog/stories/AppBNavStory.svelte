@@ -210,9 +210,7 @@
 		{#if variant === "full"}
 			<TopNav homeHref="#TopNav" onsearch={() => (event = "Search")}>
 				{#snippet switchers()}
-					<ContextSwitcher part="org" org={{ id: "o1", name: "Northport Studio" }} workspace="Asset library" open={false} ontoggle={() => (event = "Organisations")} orgs={CONTEXT_ORGS} workspaces={[]} allHref="#TopNav" query="" onquery={() => {}} class="max-w-[220px]" />
-					<span class="flex-none text-fg-muted" aria-hidden="true">/</span>
-					<ContextSwitcher part="workspace" org={{ id: "o1", name: "Northport Studio" }} workspace="Asset library" open={shown} ontoggle={(v) => (shown = v)} orgs={CONTEXT_ORGS} workspaces={contextWorkspaces} allHref="#TopNav" actions={CONTEXT_ACTIONS} {query} onquery={(q) => (query = q)} onaction={(a) => (event = a.label)} class="max-w-[220px]" />
+					<ContextSwitcher org={{ id: "o1", name: "Northport Studio" }} workspace="Asset library" open={shown} ontoggle={(v) => ((preview = null), (shown = v))} orgs={CONTEXT_ORGS} workspaces={contextWorkspaces} {preview} onpreview={(o) => (preview = o.current ? null : o.id)} allHref="#TopNav" actions={CONTEXT_ACTIONS} {query} onquery={(q) => (query = q)} onaction={(a) => (event = a.label)} class="max-w-[440px]" />
 				{/snippet}
 				{#snippet status()}
 					<RunnerChip kind="ok" name="hel-1" open={false} ontoggle={() => (event = "Runner")} />

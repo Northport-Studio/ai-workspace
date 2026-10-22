@@ -946,11 +946,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{
 		id: "org-menu",
 		path: "/:org",
-		waitFor: "[data-nav-org]",
+		waitFor: "[data-nav-panel='context'] [data-nav-org]",
 		needsStack: true,
 		as: "alex",
-		// The breadcrumb's organisation segment; a phone has one switcher for both.
-		steps: [{ waitFor: "[data-page='workspaces'] h1" }, { click: "[data-top-nav] :is([data-org-switcher], [data-context-switcher]) >> nth=0" }],
+		steps: [{ waitFor: "[data-page='workspaces'] h1" }, { click: "[data-context-switcher]" }],
 	},
 	{
 		id: "setup-storage",

@@ -9,9 +9,9 @@
 		homeHref: string;
 		/** Before the logo: the ☰ that opens a narrow window's sidebar as a drawer. */
 		lead?: Snippet;
-		/** Where you are: the organisation / workspace breadcrumb, each segment its own `ContextSwitcher`. */
+		/** Where you are: the organisation / workspace `ContextSwitcher`. */
 		switchers: Snippet;
-		/** After the breadcrumb: the runner pill (`RunnerChip`). */
+		/** After the switcher: the runner pill (`RunnerChip`). */
 		status?: Snippet;
 		/** Search, wide and in the middle of the bar. */
 		search?: Snippet;

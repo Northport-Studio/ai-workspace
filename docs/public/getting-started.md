@@ -73,8 +73,8 @@ second one. [Connect a runner](install/runner.md) has the details.
 
 ## Open a workspace
 
-From the workspace in the breadcrumb at the left of the top bar (your
-organisation / your workspace), whose switcher lists each workspace with how many open projects it has ("3 active
+From the switcher at the left of the top bar (your organisation and workspace),
+which lists each workspace with how many open projects it has ("3 active
 projects") and its repositories, choose **New workspace**, give it a
 name, pick the runner it lives on (and whether it may use the runner's GPU)
 and, when the organization has several, the storage bucket.
@@ -185,12 +185,12 @@ over the page. The keys `1` to `3` go to Home, Work (the projects) and
 Monitors. On a phone and in a narrow window,
 **☰** at the top left opens the same sidebar as a drawer.
 The top bar is the same on organisation, workspace and admin pages. On a
-computer its breadcrumb has one button per level: the organisation opens a
-list of your organisations (with **Organisation settings** and **New
-organisation**), the workspace (or **All workspaces**) a list of this
-organisation's workspaces with **New workspace**. On the instance admin
-pages the breadcrumb says **Instance admin** and lists your organisations to
-go back to. On a phone one switcher holds both, as a sheet.
+computer the switcher lists your organisations at its left and the
+workspaces of this one at its right. Rest the pointer on another
+organisation (or move to it with the arrow keys) to see its workspaces
+without leaving the page; click one of them to go there, or click the
+organisation to open its list of workspaces. On the instance admin pages it
+says **Instance admin** and lists your organisations to go back to.
 
 **Repositories** opens the workspace settings on the list of connected
 repositories, with **Add a repository**. **People** opens the share dialog,
@@ -200,7 +200,7 @@ and **Go to** follows them there. On a phone the faces are one pill that opens
 **Here now**, with **Invite people** at its foot.
 
 The runner is always in the top bar, as a pill with a status dot after the
-breadcrumb: the workspace's runner, or on organisation pages how many runners
+switcher: the workspace's runner, or on organisation pages how many runners
 the organisation has. It turns red with how long it has been away while the
 runner is offline, and yellow while the connection lags (both with a
 **Read-only** badge: nothing can be changed until it recovers) or while it is

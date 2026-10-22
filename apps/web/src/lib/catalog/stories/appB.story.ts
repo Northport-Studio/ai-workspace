@@ -178,7 +178,7 @@ export default [
 		component: "TopNav",
 		title: "TopNav",
 		section,
-		note: "the one top bar on organisation, workspace and admin pages: logo, breadcrumb (each segment its own switcher), runner pill, search, who is here and Invite (workspace), Settings, notifications, account; a bottom border under it",
+		note: "the one top bar on organisation, workspace and admin pages: logo, organisation / workspace switcher (Instance admin on admin pages), runner pill, search, who is here and Invite (workspace), Settings, notifications, account; a bottom border under it",
 		render: AppBNavStory,
 		surface: "deep",
 		frame: { height: 420 },

@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
-	 * The one top bar of the app, the same on organisation, workspace and admin pages: the logo, the breadcrumb
-	 * (organisation / workspace, or Instance admin; each segment opens its own switcher), the runner pill, Search in the
+	 * The one top bar of the app, the same on organisation, workspace and admin pages: the logo, one
+	 * organisation / workspace switcher (on admin pages "Instance admin"), the runner pill, Search in the
 	 * middle, then who is here and Invite (workspace pages), Settings, Notifications and the account. A phone has one
 	 * switcher in two lines, the faces as one pill, Search as an icon, the runner only when it matters, and every panel
 	 * as a sheet.
@@ -35,7 +35,7 @@
 		workspace?: WorkspaceDto | null;
 		/** An admin of the organisation. */
 		admin: boolean;
-		/** The instance admin pages: the breadcrumb says "Instance admin" and lists the organisations to go back to. */
+		/** The instance admin pages: the switcher says "Instance admin" and lists the organisations to go back to. */
 		instanceAdmin?: boolean;
 		/** The organisation's places as plain links, for the "Menu" panel of a narrow window (organisation pages). */
 		links?: { label: string; href: string; count?: number; current?: boolean }[];
@@ -64,7 +64,7 @@
 	let runnerOpen = $state(false);
 	const searchKeys = $derived(formatKeys(KEYS.palette));
 	const phone = $derived(viewport.phone);
-	/** Which level the page is: the breadcrumb, the runner pill and where the Settings menu opens follow it. */
+	/** Which level the page is: the switcher, the runner pill and where the Settings menu opens follow it. */
 	const level = $derived<SettingsPage>(instanceAdmin ? "admin" : workspace ? "workspace" : "org");
 
 	// Read-only for lack of a license: a strip under this bar on every page of the organization, workspaces included.
@@ -76,10 +76,10 @@
 	const roleLabel = (role: string) => ROLE_LABEL[role as keyof typeof ROLE_LABEL] ?? role;
 	const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
-	// ── The breadcrumb: the organisation segment lists the person's organisations, the workspace segment this
-	// organisation's workspaces. A phone has one switcher with both, searched with one field. ──
+	// ── The switcher: the person's organisations at the left, this organisation's workspaces at the right. On the
+	// admin pages it is one "Instance admin" button that lists the organisations. ──
 	const query = $derived(nav.queries.workspace);
-	const orgQuery = $derived(phone ? query : nav.queries.org);
+	const orgQuery = $derived(instanceAdmin ? nav.queries.org : query);
 	const orgs = $derived<ContextOrg[]>(
 		auth.orgs
 			.filter((o) => !orgQuery.trim() || o.name.toLowerCase().includes(orgQuery.trim().toLowerCase()) || o.id === org?.id)
@@ -184,33 +184,13 @@
 		{/if}
 	{/snippet}
 	{#snippet switchers()}
-		{#if phone && !instanceAdmin}
-		<ContextSwitcher
-			org={{ id: org?.id ?? orgSlug, name: orgName }}
-			workspace={workspace ? workspace.name : "All workspaces"}
-			current={home}
-			open={nav.menu === "workspace"}
-			ontoggle={(open) => nav.toggle("workspace", open)}
-			{orgs}
-			{orgActions}
-			{workspaces}
-			allHref="/{nav.preview?.slug ?? orgSlug}"
-			preview={nav.preview?.id ?? null}
-			onpreview={(o) => void nav.previewOrg(auth.orgs.find((a) => a.id === o.id) ?? null)}
-			actions={switcherActions}
-			{query}
-			onquery={(q) => nav.setQuery("workspace", q)}
-			loading={nav.preview ? !nav.previewLoaded : !nav.workspaces.loaded}
-			onaction={(action) => (action.id === "new" ? nav.openNew() : onworkspaceaction?.(action.id))}
-			{phone}
-			class="max-w-[220px]"
-		/>
-		{:else}
+		{#if instanceAdmin}
+			<!-- The admin pages are no organisation's: "Instance admin", and the organisations to go back to. -->
 			<ContextSwitcher
 				part="org"
-				title={instanceAdmin ? { label: "Instance admin", icon: "lock" } : undefined}
+				title={{ label: "Instance admin", icon: "lock" }}
 				org={{ id: org?.id ?? orgSlug, name: orgName }}
-				workspace={workspace ? workspace.name : "All workspaces"}
+				workspace="All workspaces"
 				open={nav.menu === "org"}
 				ontoggle={(open) => nav.toggle("org", open)}
 				{orgs}
@@ -219,33 +199,33 @@
 				allHref="/{orgSlug}"
 				query={orgQuery}
 				onquery={(q) => nav.setQuery("org", q)}
-				class={instanceAdmin ? "" : "max-w-[240px]"}
 			/>
-			{#if !instanceAdmin}
-				<span class="flex-none px-0.5 text-fg-muted" aria-hidden="true">/</span>
-				<ContextSwitcher
-					part="workspace"
-					org={{ id: org?.id ?? orgSlug, name: orgName }}
-					workspace={workspace ? workspace.name : "All workspaces"}
-					current={home}
-					open={nav.menu === "workspace"}
-					ontoggle={(open) => nav.toggle("workspace", open)}
-					{orgs}
-					{workspaces}
-					allHref="/{orgSlug}"
-					actions={switcherActions}
-					{query}
-					onquery={(q) => nav.setQuery("workspace", q)}
-					loading={!nav.workspaces.loaded}
-					onaction={(action) => (action.id === "new" ? nav.openNew() : onworkspaceaction?.(action.id))}
-					class="max-w-[280px]"
-				/>
-			{/if}
+		{:else}
+			<ContextSwitcher
+				org={{ id: org?.id ?? orgSlug, name: orgName }}
+				workspace={workspace ? workspace.name : "All workspaces"}
+				current={home}
+				open={nav.menu === "workspace"}
+				ontoggle={(open) => nav.toggle("workspace", open)}
+				{orgs}
+				{orgActions}
+				{workspaces}
+				allHref="/{nav.preview?.slug ?? orgSlug}"
+				preview={nav.preview?.id ?? null}
+				onpreview={(o) => void nav.previewOrg(auth.orgs.find((a) => a.id === o.id) ?? null)}
+				actions={switcherActions}
+				{query}
+				onquery={(q) => nav.setQuery("workspace", q)}
+				loading={nav.preview ? !nav.previewLoaded : !nav.workspaces.loaded}
+				onaction={(action) => (action.id === "new" ? nav.openNew() : onworkspaceaction?.(action.id))}
+				{phone}
+				class={phone ? "max-w-[220px]" : "max-w-[440px]"}
+			/>
 		{/if}
 	{/snippet}
 	{#snippet status()}
 		{#if pill && !phone}
-			<!-- Where the bar is narrow the runner's name truncates before the breadcrumb does. -->
+			<!-- Where the bar is narrow the runner's name truncates before the switcher does. -->
 			<span class="ml-1 flex min-w-[112px] shrink-[4]"><RunnerChip {...pill} open={runnerOpen} ontoggle={(open) => (runnerOpen = open)} /></span>
 		{/if}
 	{/snippet}
@@ -286,7 +266,7 @@
 			<AccountPanel
 				user={{ id: auth.user.id, name: auth.user.name, email: auth.user.email }}
 				org={accountOrg}
-				onswitch={() => nav.toggle(phone ? "workspace" : "org", true)}
+				onswitch={() => nav.toggle(instanceAdmin ? "org" : "workspace", true)}
 				orgLinks={phone ? orgLinks : []}
 				links={accountLinks}
 				theme={appearance.skin ? null : (appearance.theme as "system" | "light" | "dark")}
