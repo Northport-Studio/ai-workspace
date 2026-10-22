@@ -24,7 +24,7 @@
 	import { chatRelativePath } from "#lib/chat/file-refs.ts";
 	import { githubLinksOf } from "#lib/github/links.svelte.ts";
 	import { usePeekLayer } from "#lib/github/peek-layer.ts";
-	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
+	import { Dictation } from "#lib/chat/dictation.svelte.ts";
 	import { homePath, type CodeRoot } from "#lib/code/roots.ts";
 	import { withImageComment } from "#lib/chat/image-viewer.svelte.ts";
 	import { fileName } from "#lib/chat/feed.ts";
@@ -37,10 +37,10 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { WorkRef } from "@yard/shared/ui";
 	import { errorText } from "#lib/state/nav.ts";
-	import { dropIntoChat, refusedText } from "#lib/chat/drop-context.ts";
 	import { attachables } from "#lib/chat/attachables.ts";
 	import { DROPPED_ICONS } from "#lib/chat/chat-room.ts";
 	import PlaceComposer from "#lib/chat/PlaceComposer.svelte";
+	import { chatComposerModel } from "#lib/chat/chat-composer.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import ContextDialog from "./ContextDialog.svelte";
 	import { blockRefs } from "./context-ref.ts";
@@ -460,20 +460,6 @@
 	);
 
 
-	const queued = $derived(
-		(chat?.queue ?? []).map((item) => ({
-			id: item.id,
-			text: `${item.held ? "Waiting for AI usage: " : ""}${item.author.id === me ? item.text : `${item.author.name}: ${item.text}`}`,
-			// People take back their own; owners can clear anyone's.
-			removable: item.author.id === me || session.isOwner,
-			// The same people push one into the running turn, when the turn takes it and it is a plain chat message.
-			steerable: !!chat?.live?.canSteer && item.steerable && !item.pending && (item.author.id === me || session.isOwner),
-			steering: item.steering,
-			// Its author edits it while it waits, or an owner; not what Yard queued itself.
-			editable: item.editable && !item.pending && (item.author.id === me || session.isOwner),
-			editing: chat?.editing?.id === item.id,
-		})),
-	);
 
 	// A project's conversation can be put on the workspace canvas as a chat-log block. Nothing does that by itself.
 	// The text box grows to 40% of the window at most, and never so far that the feed gets less than 96px or Send is hidden.
@@ -560,16 +546,6 @@
 	/** What the project of this room holds: its own blocks and repositories, which are not attached as links. */
 	const roomHas = $derived(scopeContainer ? { blocks: new Set(scopeContainer.links), repos: new Set(scopeContainer.repos.map((repo) => repo.repoId)) } : {});
 
-	/**
-	 * Things dropped on the composer, from a browser drag or the canvas, or picked from its attach menu: context of the
-	 * next message. Nothing is refused; what is not part of this room is attached as a link and stays where it is.
-	 */
-	function dropRefs(refs: WorkRef[]) {
-		const current = chat;
-		if (!current || blocked !== null || refs.length === 0) return;
-		const refused = dropIntoChat(current, refs, shownRoom, roomHas, (repoId) => sourcesOf(session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
-		if (refused.length) session.toast(refusedText(refused));
-	}
 
 	/** The room's things the attach menu's search offers, the place's first. */
 	const attach = $derived(
@@ -582,18 +558,6 @@
 		}),
 	);
 
-	/** The chips of the next message besides the room's own; what came from elsewhere is drawn as a link. */
-	const composerChips = $derived<ComposerChip[]>(
-		chat
-			? [
-					...(pin?.chips ?? []).map((chip) => ({ id: chip.id, label: chip.label })),
-					...chat.monitors.map((m) => ({ id: m.id, label: m.label, icon: "activity" as const })),
-					...chat.context.map((b) => ({ id: b.id, label: b.label, icon: "square-dashed" as const, ...(b.from ? { linked: { from: b.from } } : {}) })),
-					...chat.dropped.map((d) => ({ id: d.id, label: d.label, icon: DROPPED_ICONS[d.kind], ...(d.from ? { linked: { from: d.from } } : {}) })),
-					...chat.added.map((a) => ({ id: a.id, label: a.label, icon: a.kind === "repository" ? ("repo" as const) : ("square-dashed" as const), kind: "Added" })),
-				]
-			: [],
-	);
 
 	function removeChip(id: string) {
 		if (pin?.chips?.some((chip) => chip.id === id)) return pin.onremovechip?.(id);
@@ -604,6 +568,24 @@
 	// ── Composer extras: /commands, @files, dictation ───────────────────
 	const dictation = new Dictation(() => session.workspace?.orgId ?? null);
 	$effect(() => () => dictation.stop());
+	/** The composer's queue, chips, files, drops, `@` files and dictation (`chatComposerModel`). */
+	const composer = chatComposerModel({
+		chat: () => chat,
+		me: () => me,
+		isOwner: () => session.isOwner,
+		workspaceId: () => session.workspace!.id,
+		room: () => shownRoom,
+		roomHas: () => roomHas,
+		root: () => (scopeContainer ? { scope: "container", container: scopeContainer.slug } : { scope: "workspace" }),
+		blocked: () => blocked !== null,
+		dictation: () => dictation,
+		dictate: (append) => {
+			const current = chat;
+			if (current) current.draft = append(current.draft);
+		},
+		extraChips: () => (pin?.chips ?? []).map((chip) => ({ id: chip.id, label: chip.label })),
+		toast: (text) => session.toast(text),
+	});
 	/** The composer's own buttons, for the commands that stand for them. */
 	const composerButton = (name: string) => document.querySelector<HTMLElement>(`[data-sidebar='right'] [data-composer-${name}]`);
 	const commands = $derived.by((): ComposerCommand[] => {
@@ -633,19 +615,11 @@
 	function clearComposer() {
 		if (!chat) return;
 		chat.draft = "";
-		for (const entry of chat.attachments) chat.removeAttachment(entry.id);
+		composer.clearFiles();
 		for (const block of [...chat.monitors, ...chat.context, ...chat.dropped]) removeChip(block.id);
 	}
 
-	function mention(path: string) {
-		const root = scopeContainer ? ({ scope: "container", container: scopeContainer.slug } as const) : ({ scope: "workspace" } as const);
-		chat?.addPaths([{ name: path.split("/").pop() || path, path: homePath(root, path) }]);
-	}
 
-	function dictate() {
-		const current = chat;
-		if (current) dictation.toggle((phrase) => (current.draft = appendDictated(current.draft, phrase)));
-	}
 
 	function answer() {
 		const asking = chat?.openQuestions;
@@ -776,12 +750,11 @@
 		{:else}
 		<PlaceComposer
 			room={shownRoom}
-			chips={composerChips}
+			{...composer.props}
 			onremovechip={removeChip}
 			{attach}
 			onrepository={canAddContext && blocked === null ? (anchor) => addContext("repository", anchor) : undefined}
 			sources={canAddContext && blocked === null ? [{ id: "blocks", label: "Blocks into this project", icon: "square-dashed", run: () => addContext("blocks", composerButton("attach")!) }] : []}
-			onrefs={dropRefs}
 			droppable={blocked === null}
 			value={chat.draft}
 			sendLabel={pin?.sendLabel}
@@ -791,27 +764,14 @@
 			busy={chat.live?.queuedReason === "load" ? "Runner busy" : settingUp ? "Setting up the project…" : null}
 			busyText={settingUp && chat.live?.queuedReason !== "load" ? "Messages wait until its worktrees are ready, then go to the agent in order." : undefined}
 			modelLabel={agent.label}
-			attachments={chat.attachments}
-			{queued}
 			oninput={(value) => (chat.draft = value)}
 			onsend={() => chat.submit(agent.choice)}
 			onstop={() => chat.stop()}
-			onattach={(files) => chat.attach(files)}
-			onremoveattachment={(id) => chat.removeAttachment(id)}
-			onretryattachment={(id) => chat.retryAttachment(id)}
 			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
-			onremovequeued={blocked ? undefined : (id) => chat.unqueue(id)}
-			onclearqueued={blocked ? undefined : () => chat.clearQueue(session.isOwner)}
-			onsteerqueued={blocked ? undefined : (id) => void chat.steer(id)}
-			oneditqueued={blocked ? undefined : (id) => chat.editQueued(id)}
-			editing={!!chat.editing}
-			oncanceledit={() => chat.cancelEdit()}
 			onsteer={blocked || !chat.mine || chat.inTerminal || !chat.live?.canSteer ? undefined : () => void chat.steerDraft(agent.choice)}
 			{commands}
 			maxHeight={composerMax}
 			files={files?.paths ?? []}
-			onmention={mention}
-			dictation={{ listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: dictate }}
 			usage={chat.usage ? { totals: chat.usage.totals, windows: chat.usage.limits?.windows ?? [], observedAt: chat.usage.limits?.observedAt ?? null, now, open: usageOpen, ontoggle: (open) => ((usageOpen = open), open && (now = Date.now())), account: usageAccount } : undefined}
 		/>
 		{/if}

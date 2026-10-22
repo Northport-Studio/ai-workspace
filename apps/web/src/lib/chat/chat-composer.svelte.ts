@@ -1,0 +1,126 @@
+/**
+ * What a chat's composer shows and does, for every place a chat is written in (the chat sidebar, a doc's chats): the
+ * queued messages as the box lists them, the chips of the next message, its files, what dropping something on it
+ * does, `@` files and dictation. One model per composer, read by `PlaceComposer`; the places pass only what differs.
+ */
+import type { ComposerChip, QueuedMessage, WorkRef } from "@yard/shared/ui";
+import { homePath, type CodeRoot } from "#lib/code/roots.ts";
+import { sourcesOf } from "#lib/code/sources.svelte.ts";
+import type { ChatController } from "./chat.svelte.ts";
+import { DROPPED_ICONS, type ChatRoom } from "./chat-room.ts";
+import { appendDictated, type Dictation } from "./dictation.svelte.ts";
+import { dropIntoChat, refusedText, type RoomHas } from "./drop-context.ts";
+
+export interface ChatComposerOptions {
+	/** The chat written in, when there is one yet. */
+	chat: () => ChatController | null | undefined;
+	/** The chat to write in, made when there is none yet (a doc's first reply). Defaults to `chat`. */
+	ensure?: () => Promise<ChatController | null | undefined>;
+	me: () => string;
+	isOwner: () => boolean;
+	workspaceId: () => string;
+	/** The room the composer writes to, and what it holds already: what is dropped from elsewhere is attached as a link. */
+	room: () => Pick<ChatRoom, "kind" | "id"> | null;
+	roomHas?: () => RoomHas;
+	/** Where `@` files are, from the home: a project's directory, else the workspace's. */
+	root: () => CodeRoot;
+	/** Writing is held (read-only, offline): the queue cannot be changed and nothing is dropped. */
+	blocked?: () => boolean;
+	dictation: () => Dictation;
+	/** Adds dictated words to the draft. */
+	dictate: (append: (draft: string) => string) => void;
+	/** Chips the place adds before the chat's own (a pin's). */
+	extraChips?: () => ComposerChip[];
+	toast: (text: string) => void;
+}
+
+/** The model `chatComposerModel` makes. */
+export type ChatComposerModel = ReturnType<typeof chatComposerModel>;
+
+export function chatComposerModel(options: ChatComposerOptions) {
+	const ensure = options.ensure ?? (async () => options.chat());
+	const blocked = () => options.blocked?.() ?? false;
+	const mine = (author: string) => author === options.me() || options.isOwner();
+	const props = {
+		/** The messages waiting for the agent, as the box lists them: who may take back, steer or edit each. */
+		get queued(): QueuedMessage[] {
+			const chat = options.chat();
+			return (chat?.queue ?? []).map((item) => ({
+				id: item.id,
+				text: `${item.held ? "Waiting for AI usage: " : ""}${item.author.id === options.me() ? item.text : `${item.author.name}: ${item.text}`}`,
+				// People take back their own; owners can clear anyone's.
+				removable: mine(item.author.id),
+				// The same people push one into the running turn, when the turn takes it and it is a plain chat message.
+				steerable: !!chat?.live?.canSteer && item.steerable && !item.pending && mine(item.author.id),
+				steering: item.steering,
+				// Its author edits it while it waits, or an owner; not what Yard queued itself.
+				editable: item.editable && !item.pending && mine(item.author.id),
+				editing: chat?.editing?.id === item.id,
+			}));
+		},
+		/** The chips of the next message besides the room's own; what came from elsewhere is drawn as a link. */
+		get chips(): ComposerChip[] {
+			const chat = options.chat();
+			if (!chat) return options.extraChips?.() ?? [];
+			return [
+				...(options.extraChips?.() ?? []),
+				...chat.monitors.map((m) => ({ id: m.id, label: m.label, icon: "activity" as const })),
+				...chat.context.map((b) => ({ id: b.id, label: b.label, icon: "square-dashed" as const, ...(b.from ? { linked: { from: b.from } } : {}) })),
+				...chat.dropped.map((d) => ({ id: d.id, label: d.label, icon: DROPPED_ICONS[d.kind], ...(d.from ? { linked: { from: d.from } } : {}) })),
+				...chat.added.map((a) => ({ id: a.id, label: a.label, icon: a.kind === "repository" ? ("repo" as const) : ("square-dashed" as const), kind: "Added" })),
+			];
+		},
+		get attachments() {
+			return options.chat()?.attachments ?? [];
+		},
+		get editing(): boolean {
+			return !!options.chat()?.editing;
+		},
+		/** Something dropped on the box or picked from its attach menu: what is not this room's goes as a link. */
+		async onrefs(refs: WorkRef[]): Promise<void> {
+			if (blocked() || refs.length === 0) return;
+			const chat = await ensure();
+			if (!chat) return;
+			const refused = dropIntoChat(chat, refs, options.room(), options.roomHas?.() ?? {}, (repoId) => sourcesOf(options.workspaceId()).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
+			if (refused.length) options.toast(refusedText(refused));
+		},
+		async onattach(files: File[]): Promise<void> {
+			(await ensure())?.attach(files);
+		},
+		onremoveattachment: (id: string) => options.chat()?.removeAttachment(id),
+		onretryattachment: (id: string) => options.chat()?.retryAttachment(id),
+		/** An `@file`: a file of the chat's directory, attached as it is. */
+		async onmention(path: string): Promise<void> {
+			(await ensure())?.addPaths([{ name: path.split("/").pop() || path, path: homePath(options.root(), path) }]);
+		},
+		get onremovequeued() {
+			const chat = options.chat();
+			return chat && !blocked() ? (id: string) => void chat.unqueue(id) : undefined;
+		},
+		get onclearqueued() {
+			const chat = options.chat();
+			return chat && !blocked() ? () => void chat.clearQueue(options.isOwner()) : undefined;
+		},
+		get onsteerqueued() {
+			const chat = options.chat();
+			return chat && !blocked() ? (id: string) => void chat.steer(id) : undefined;
+		},
+		get oneditqueued() {
+			const chat = options.chat();
+			return chat && !blocked() ? (id: string) => chat.editQueued(id) : undefined;
+		},
+		oncanceledit: () => options.chat()?.cancelEdit(),
+		get dictation() {
+			const dictation = options.dictation();
+			return { listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: () => dictation.toggle((phrase) => options.dictate((draft) => appendDictated(draft, phrase))) };
+		},
+	};
+	return {
+		/** What `PlaceComposer` takes from the model: spread onto it, beside what the place sets itself. */
+		props,
+		/** Takes the attachments off the next message (`/discard`). */
+		clearFiles(): void {
+			options.chat()?.files.clear();
+		},
+	};
+}
