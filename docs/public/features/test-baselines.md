@@ -9,6 +9,7 @@ updated: 2026-10-22
 covers:
   - apps/api/src/lib/test-baselines.ts
   - apps/api/src/lib/test-runs.ts
+  - apps/api/src/lib/github/pulls.ts
   - apps/api/src/v1/tests.ts
   - apps/runner/src/tests/*.ts
   - packages/shared/src/tests/*.ts
@@ -137,6 +138,14 @@ before the change; the others are new.
   a failed run nobody checked reads "Not checked on the base branch". The
   agent's next turn reads the same, and agents are told to call a failure
   pre-existing only when `yard tests compare` or `yard tests base` said so.
+- **In the pull request.** The project's pull request in that repository
+  has a **Failing test runs** section: for each command the agent ran
+  there, its last run when it failed, with the base result ("1 new, 1 also
+  fails on main@a1b2c3d") and the failing tests split into new and also on
+  `main`, or "Not checked on the base branch". Yard writes it when it opens
+  the pull request and rewrites it in place when a run ends or a check on
+  the base comes back; a later run of the command that passes takes it out.
+  The reviewer reads what Yard measured, not what the agent copied.
 - **From the chat.** A failed run of the agent's that was not checked
   offers **Check on main** on its row in the chat (**Try again on main**
   after a check gave no result), for anyone who can edit the workspace. It

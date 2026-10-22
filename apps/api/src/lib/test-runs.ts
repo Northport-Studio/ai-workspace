@@ -171,6 +171,26 @@ export class TestRuns {
 		return rows.map((r) => r.run).find((r) => r.origin === "agent" && r.state === "failed" && r.failures.length > 0 && (!command || r.command === command)) ?? null;
 	}
 
+	/**
+	 * What a project's pull request in a repository says about its tests: of each command the agent ran there
+	 * (`yard run`, per directory), the latest run that ended, when it failed with its failures named. A command whose
+	 * latest run passed is left out, whatever failed before. Each carries its check on the base branch, if any.
+	 */
+	async forPull(containerId: string, repo: string): Promise<TestRun[]> {
+		const rows = await this.deps.db
+			.select({ run: testRunResult.run })
+			.from(testRunResult)
+			.where(and(eq(testRunResult.containerId, containerId), eq(testRunResult.repo, repo)))
+			.orderBy(desc(testRunResult.endedAt))
+			.limit(50);
+		const latest = new Map<string, TestRun>();
+		for (const { run } of rows) {
+			const key = `${run.dir ?? ""}\0${run.command}`;
+			if (run.origin === "agent" && !latest.has(key)) latest.set(key, run);
+		}
+		return [...latest.values()].filter((r) => r.state === "failed" && r.failures.length > 0);
+	}
+
 	/** A run of the agent's (`yard run`) in a project that failed with its failures named, by its id. */
 	async failedRun(containerId: string, runId: string): Promise<TestRun | null> {
 		const [row] = await this.deps.db

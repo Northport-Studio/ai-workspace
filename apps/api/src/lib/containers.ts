@@ -18,7 +18,7 @@ import type { TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
 import { containerStatusInfo, criteriaLeft, criteriaSentence } from "@yard/shared/ui/app/container-status.ts";
 import { titleOf } from "./chat/context.ts";
-import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
+import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withBaseResults, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "./naming.ts";
 import { followUpEntries, markMergedFrom, markStartedFrom } from "./feedback-inbox.ts";
 import { notify, settle, subjects } from "./notify.ts";
@@ -190,7 +190,7 @@ export class Containers {
 	private readonly measures = new Map<string, Promise<unknown>>();
 	/** Each project's spec criteria are read by one refresh at a time (`readCriteria`). */
 	private readonly criteriaReads = new Map<string, Promise<unknown>>();
-	/** Each project's pull requests are brought in step with its criteria one run at a time (`syncCriteriaPulls`). */
+	/** Each project's pull request descriptions are rewritten one run at a time (`syncCriteriaPulls`, `syncTestPulls`). */
 	private readonly criteriaPulls = new Map<string, Promise<void>>();
 
 	constructor(private readonly deps: AppDeps) {}
@@ -919,14 +919,19 @@ export class Containers {
 
 	/** `syncCriteriaPulls`, after any run still going for the project; never fails what called it. */
 	private syncCriteriaPullsSoon(row: ContainerRow, actorId?: string): void {
-		const before = this.criteriaPulls.get(row.id) ?? Promise.resolve();
+		this.pullsSoon(row.id, "criteria_pulls_failed", () => this.syncCriteriaPulls(row, actorId));
+	}
+
+	/** `sync`, after any other rewrite of the project's pull request descriptions still going: they read and write the same text. */
+	private pullsSoon(containerId: string, tag: string, sync: () => Promise<void>): void {
+		const before = this.criteriaPulls.get(containerId) ?? Promise.resolve();
 		const run = before
-			.then(() => this.syncCriteriaPulls(row, actorId))
-			.catch((err) => console.error(JSON.stringify({ tag: "criteria_pulls_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })))
+			.then(sync)
+			.catch((err) => console.error(JSON.stringify({ tag, containerId, error: String(err instanceof Error ? err.message : err) })))
 			.finally(() => {
-				if (this.criteriaPulls.get(row.id) === run) this.criteriaPulls.delete(row.id);
+				if (this.criteriaPulls.get(containerId) === run) this.criteriaPulls.delete(containerId);
 			});
-		this.criteriaPulls.set(row.id, run);
+		this.criteriaPulls.set(containerId, run);
 	}
 
 	/**
@@ -936,19 +941,14 @@ export class Containers {
 	 * chat; nothing waits for it.
 	 */
 	async syncCriteriaPulls(row: ContainerRow, actorId?: string): Promise<void> {
-		const { env, githubUsers } = this.deps;
+		const { env } = this.deps;
 		const pulls = (await this.repoRows(row.id)).filter(({ link }) => link.mode === "worktree" && link.prState === "open" && link.prNumber);
 		if (!pulls.length) return;
 		const fresh = (await this.byId(row.id)) ?? row;
 		const accepted = !!fresh.criteriaAcceptedAt;
 		const open = accepted ? [] : fresh.criteriaOpen;
 		const count = accepted ? 0 : criteriaLeft({ done: fresh.criteriaDone, total: fresh.criteriaTotal, skipped: fresh.criteriaSkipped.length });
-		const who = [fresh.startedBy, actorId].filter((id): id is string => !!id);
-		let token: string | null = null;
-		for (const id of who) {
-			token = await githubUsers.token(id).catch(() => null);
-			if (token) break;
-		}
+		const token = await this.pullToken(fresh, actorId);
 		if (!token) {
 			if (count === 0 && pulls.some(({ link }) => link.prDraft)) await this.sayInChats(fresh, "The draft pull requests could not be marked ready for review: nobody who worked on this project has GitHub connected. Mark them ready on GitHub.");
 			return;
@@ -973,6 +973,34 @@ export class Containers {
 		if (readied.length) await this.sayInChats(fresh, `Pull requests marked ready for review: ${accepted ? "the open criteria were accepted as is" : fresh.criteriaSkipped.length ? "every criterion is ticked or skipped" : "all criteria ticked"} (${readied.join(", ")}).`);
 		if (failed.length) await this.sayInChats(fresh, `The pull requests could not be brought in step with the criteria: ${failed.join("; ")}`);
 		if (readied.length) this.announce(fresh);
+	}
+
+	/** The GitHub token Yard edits a project's pull requests with: that of whoever started the work, else `actorId`'s. */
+	private async pullToken(row: ContainerRow, actorId?: string): Promise<string | null> {
+		for (const id of [row.startedBy, actorId]) {
+			const token = id ? await this.deps.githubUsers.token(id).catch(() => null) : null;
+			if (token) return token;
+		}
+		return null;
+	}
+
+	/**
+	 * Keeps the "Failing test runs" section of the project's open pull request in `repo` in step with its test runs
+	 * there (`TestRuns.forPull`): a run that failed, its check on the base branch, a later run that passed. Only
+	 * logged when it fails: the chat already shows the runs.
+	 */
+	async syncTestPulls(row: ContainerRow, repo: string): Promise<void> {
+		const { env } = this.deps;
+		const pulls = (await this.repoRows(row.id)).filter(({ link, repo: r }) => r.slug === repo && link.mode === "worktree" && link.prState === "open" && link.prNumber);
+		if (!pulls.length) return;
+		const token = await this.pullToken(row);
+		if (!token) return;
+		const runs = await this.deps.testRuns.forPull(row.id, repo);
+		for (const { link, repo: r } of pulls) {
+			const body = await pullBody(env, token, r.fullName, link.prNumber!);
+			const next = withBaseResults(body, runs);
+			if (next !== body) await setPullBody(env, token, r.fullName, link.prNumber!, next);
+		}
 	}
 
 	/** The spec's criteria as they are now, read from the live document; the stored counts when it cannot be read. */
@@ -1863,7 +1891,8 @@ export class Containers {
 					.filter(Boolean)
 					.join("\n\n");
 			}
-			const text = referencesToGithub(body, linked);
+			// The agent's failed test runs here, and what they did on the base branch: from Yard, not from what the agent copied.
+			const text = withBaseResults(referencesToGithub(body, linked), await this.deps.testRuns.forPull(row.id, r.slug));
 			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base, title: input.title ?? row.title, body: draft || row.criteriaSkipped.length ? withOpenCriteria(text, draft ? criteria.open : [], row.criteriaSkipped) : text, draft });
 			await this.setPr(row, r, link, pr, { name: actor.name, onGitHub: false });
 			opened.push({ fullName: r.fullName, number: pr.number, url: pr.url, draft: pr.draft });
@@ -2391,6 +2420,15 @@ export class Containers {
 		// A project's test runs moved on: its status line and its chat's list show how far they are.
 		this.deps.testRuns.changed.push((workspaceId, containerId, testRuns) => {
 			if (containerId) this.deps.broker.publish(`ws:${workspaceId}`, "container.tests", { workspaceId, containerId, testRuns });
+		});
+		// A run of the agent's ended, or its check on the base branch came back: the open pull request says so.
+		this.deps.testRuns.changed.push((_workspaceId, containerId, _runs, run) => {
+			const repo = run.repo;
+			if (!containerId || !repo || run.origin !== "agent" || run.state === "running" || run.base?.state === "checking") return;
+			this.pullsSoon(containerId, "test_pulls_failed", async () => {
+				const row = await this.byId(containerId);
+				if (row) await this.syncTestPulls(row, repo);
+			});
 		});
 		this.deps.containerRemoving.push(async (row) => this.deps.testRuns.forget(row.workspaceId, row.id));
 		// A block linked from the workspace and then deleted on the project's canvas is no longer linked: the
