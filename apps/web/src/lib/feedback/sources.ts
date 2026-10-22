@@ -3,10 +3,10 @@ import type { components } from "@yard/shared/client";
 
 type FeedbackEntry = components["schemas"]["FeedbackEntry"];
 
-/** Where the entries the list shows come from: everywhere, what people sent, or the follow-ups closed projects left. */
+/** Where the entries the list shows come from: what people sent, the follow-ups closed projects left, or both. */
 export type FeedbackSourceFilter = "all" | "feedback" | "follow-ups";
 
-/** How many entries come from each source: "Everything 6", "Feedback 4", "Follow-ups 2". */
+/** How many entries come from each source: "Feedback 4", "Follow-ups 2", "All 6". */
 export function countSources(entries: Pick<FeedbackEntry, "source">[]): Record<FeedbackSourceFilter, number> {
 	const counts = { all: 0, feedback: 0, "follow-ups": 0 };
 	for (const e of entries) {

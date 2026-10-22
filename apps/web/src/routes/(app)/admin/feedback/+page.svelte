@@ -10,7 +10,7 @@
 		void admin.loadFeedback();
 		void admin.loadFeedbackTargets();
 	});
-	const KIND = { feature: "Idea", bug: "Problem", other: "Other" } as Record<string, string>;
+	const KIND = { feature: "Idea", bug: "Problem", other: "Feedback" } as Record<string, string>;
 	const STATUS = { new: { label: "New", tone: "info" }, seen: { label: "Seen", tone: "neutral" }, in_progress: { label: "In progress", tone: "info" }, done: { label: "Done", tone: "ok" } } as const;
 	const VIEWS = [
 		{ value: "inbox", label: "Inbox" },

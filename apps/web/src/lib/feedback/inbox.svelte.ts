@@ -45,8 +45,11 @@ export class FeedbackInbox {
 
 	/** The state the list is filtered to; it stays when switching between the inbox and the archive. */
 	state = $state<FeedbackStateFilter>("new");
-	/** Where the entries the list shows come from; it stays when switching between the inbox and the archive too. */
-	source = $state<FeedbackSourceFilter>("all");
+	/**
+	 * Where the entries the list shows come from: what people sent, until another tab is chosen (follow-ups of closed
+	 * projects are not mixed in by default). It stays when switching between the inbox and the archive too.
+	 */
+	source = $state<FeedbackSourceFilter>("feedback");
 	/** How many entries of the list come from each source. */
 	readonly sourceCounts = $derived(countSources(this.entries ?? []));
 	/** The entries of the chosen source, whatever their state. */

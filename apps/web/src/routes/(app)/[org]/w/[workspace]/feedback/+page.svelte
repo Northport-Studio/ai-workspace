@@ -2,12 +2,13 @@
 	/*
 	 * Feedback: what people sent this workspace through its hosted form and the API, and (when an instance admin
 	 * sends it here, under Admin, Feedback) through Yard's own Feedback button, and the follow-ups a project's report
-	 * left open when the project was closed, each naming that project. The inbox first; where feedback comes from below it.
+	 * left open when the project was closed, each naming that project. The page opens on what people sent; where feedback
+	 * comes from (the hosted form, the API) is under Settings.
 	 */
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
 	import { feedbackHeadline, feedbackRequestsText, feedbackRunnerLine } from "@yard/shared";
-	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, SelectionBar, Spinner, Status, Tag, TextArea, TextField, Toggle, type StatusTone, PageHeader } from "@yard/shared/ui";
+	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, PageHeader, Segmented, Select, SelectionBar, Spinner, Status, Tag, TextArea, TextField, Toggle, type StatusTone } from "@yard/shared/ui";
 	import { FeedbackInbox, type FeedbackEntry, type FeedbackSourceFilter, type FeedbackStateFilter } from "#lib/feedback/inbox.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
@@ -24,7 +25,8 @@
 		untrack(() => void inbox.start());
 	});
 
-	const KIND = { feature: "Idea", bug: "Problem", other: "Other" } as const;
+	/** The contract's `other` is general feedback, the first kind the Send feedback dialog offers. */
+	const KIND = { feature: "Idea", bug: "Problem", other: "Feedback" } as const;
 	const STATUS = { new: { label: "New", tone: "info" }, seen: { label: "Seen", tone: "neutral" }, in_progress: { label: "In progress", tone: "info" }, done: { label: "Done", tone: "ok" } } as const;
 	const SOURCE = { form: "Form", api: "API", yard: "Yard app", project: "Follow-up" } as const;
 	const EMAIL = [
@@ -33,17 +35,15 @@
 		{ value: "off", label: "Do not ask" },
 	];
 	const views = $derived([
-		{ value: "inbox", label: inbox.counts.inbox ? `Inbox ${inbox.counts.inbox}` : "Inbox" },
+		{ value: "inbox", label: "Inbox" },
 		{ value: "archived", label: inbox.counts.archived ? `Archived ${inbox.counts.archived}` : "Archived" },
 	]);
 	/** The summary of the list's states, each one a filter: "All 6", "New 3", "Seen 2", "In progress 0", "Done 1". */
 	const states = $derived(
 		(["all", "new", "seen", "in_progress", "done"] as const).map((value) => ({ value, label: `${value === "all" ? "All" : STATUS[value].label} ${inbox.stateCounts[value]}` })),
 	);
-	/** Where the entries come from, each one a filter: "Everything 6", "Feedback 4", "Follow-ups 2". */
-	const sources = $derived(
-		([["all", "Everything"], ["feedback", "Feedback"], ["follow-ups", "Follow-ups"]] as const).map(([value, label]) => ({ value, label: `${label} ${inbox.sourceCounts[value]}` })),
-	);
+	/** Where the entries come from, the page's tabs: "Feedback 4", "Follow-ups 2", "All 6". */
+	const sources = $derived(([["feedback", "Feedback"], ["follow-ups", "Follow-ups"], ["all", "All"]] as const).map(([value, label]) => ({ value, label, count: inbox.sourceCounts[value] })));
 	const shown = $derived(inbox.shown ?? []);
 	/** What the list shows when the filters hide every entry: "No new follow-ups". */
 	const hiddenTitle = $derived(`No ${inbox.state === "all" ? "" : `${STATUS[inbox.state].label.toLowerCase()} `}${inbox.source === "follow-ups" ? "follow-ups" : inbox.source === "feedback" ? "feedback" : "entries"}`);
@@ -67,6 +67,19 @@
 	/** Done: it is dealt with, so nothing more is made from it (Prototype, Write spec and Start work are hidden). */
 	const makes = (entries: FeedbackEntry[]) => entries.some((e) => e.status !== "done");
 	const sender = (e: FeedbackEntry) => (e.name && e.email ? `${e.name} <${e.email}>` : (e.name ?? e.email ?? "no name given"));
+	/**
+	 * The muted line under an entry's title: "Form · Feedback · Maja Lind <maja@…> · 12 min ago · from /exports". A
+	 * follow-up names no kind: its source says Follow-up, and the project it came from follows the line.
+	 */
+	const meta = (e: FeedbackEntry) =>
+		[SOURCE[e.source], e.source === "project" ? "" : KIND[e.kind], sender(e), relativeTime(e.createdAt), e.page ? `from ${e.page}` : "", e.archivedAt ? `archived ${relativeTime(e.archivedAt)}` : ""].filter(Boolean).join(" · ");
+	/** "3 new", "6 entries", "2 of 3 selected": the header of the list, next to Select all. */
+	const listed = $derived(
+		inbox.selected.length ? `${inbox.selected.length} of ${shown.length} selected` : inbox.state === "all" ? `${shown.length} ${shown.length === 1 ? "entry" : "entries"}` : `${shown.length} ${STATUS[inbox.state].label.toLowerCase()}`,
+	);
+	/** An entry's Make menu (Prototype, Write spec, Start work) or its More menu (the other marks, Archive, Delete), with the button it hangs off. */
+	let menu = $state<{ kind: "make" | "more"; entry: FeedbackEntry; anchor: HTMLElement } | null>(null);
+	const openMenu = (kind: "make" | "more", entry: FeedbackEntry, event: MouseEvent) => (menu = menu?.kind === kind && menu.entry.id === entry.id ? null : { kind, entry, anchor: event.currentTarget as HTMLElement });
 
 	// ── Making something from an entry, or from the selected entries together ──
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
@@ -114,6 +127,8 @@
 	});
 
 	let deleting = $state<FeedbackEntry | null>(null);
+	/** Feedback settings: where feedback comes from (the hosted form, the API). The form's and the API's dialogs open over it. */
+	let settingsOpen = $state(false);
 	let apiOpen = $state(false);
 	const example = $derived(`curl -X POST ${inbox.apiUrl} \\
   -H "Authorization: Bearer $YARD_API_KEY" \\
@@ -122,7 +137,7 @@
 	const formExample = $derived(form ? `curl -X POST ${form.submitUrl} \\
   -H "Content-Type: application/json" \\
   -d '{"kind":"feature","title":"Dark mode"}'` : "");
-	const ROW = "flex flex-wrap items-center gap-x-4 gap-y-2 px-[14px] py-[12px]";
+	const ROW = "flex flex-wrap items-center gap-x-4 gap-y-2 py-[12px]";
 </script>
 
 <svelte:head><title>Feedback · {workspace.name} · Yard</title></svelte:head>
@@ -130,15 +145,35 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="feedback" data-feedback-loaded={inbox.entries !== null} data-feedback-count={inbox.entries?.length ?? 0}>
 	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
 		<div class="mx-auto flex w-full max-w-[1000px] flex-col gap-5 px-8 pb-16 pt-6 max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
-			<PageHeader bold title="Feedback" description="What people sent this workspace, from its form and the API, and the follow-ups closed projects left open. Mark an entry seen when you have read it, done when it is dealt with, and archive it to clear the inbox. An entry you start work on follows its project: in progress while it runs, done and archived once it is merged." />
+			<PageHeader bold title="Feedback" description="What people sent from the form and the API, and the follow-ups closed projects left open.">
+				{#snippet action()}
+					{#if form}<span data-feedback-form-state={form.published ? "published" : "draft"}><Status label={form.published ? "Form published" : "Form draft"} tone={form.published ? "ok" : "neutral"} variant="plain" /></span>{/if}
+					<span data-feedback-settings><Button variant="secondary" size="sm" onclick={() => (settingsOpen = true)}><Icon name="gear" size={16} />Settings</Button></span>
+				{/snippet}
+			</PageHeader>
 
 			<section class="flex flex-col gap-3" aria-label="Entries">
+				<!-- Which kind of entry the list shows is the main choice: the page's tabs. -->
+				<div role="tablist" aria-label="Filter by source" class="flex flex-none gap-0.5 overflow-x-auto border-b border-line [scrollbar-width:none]" data-feedback-sources-filter={inbox.source}>
+					{#each sources as tab (tab.value)}
+						{@const active = tab.value === inbox.source}
+						<button
+							type="button"
+							role="tab"
+							aria-selected={active}
+							class={["-mb-px flex min-h-11 flex-none items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-small transition-colors duration-150 focus-visible:-outline-offset-2", active ? "border-accent-text font-bold text-fg" : "border-transparent font-medium text-fg-muted hover:text-fg"]}
+							onclick={() => inbox.filterSource(tab.value)}
+							data-feedback-source-tab={tab.value}
+						>
+							{tab.label}{#if inbox.entries}<span class="font-normal text-fg-muted">{tab.count}</span>{/if}
+						</button>
+					{/each}
+				</div>
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-					<Segmented label="Feedback lists" items={views} value={inbox.view} onchange={(v) => inbox.show(v as "inbox" | "archived")} />
 					{#if inbox.entries?.length}
-						<span data-feedback-sources-filter={inbox.source}><Segmented label="Filter by source" items={sources} value={inbox.source} onchange={(v) => inbox.filterSource(v as FeedbackSourceFilter)} /></span>
 						<span data-feedback-states={inbox.state}><Segmented label="Filter by state" items={states} value={inbox.state} onchange={(v) => inbox.filter(v as FeedbackStateFilter)} /></span>
 					{/if}
+					<span class="ml-auto"><Segmented label="Feedback lists" items={views} value={inbox.view} onchange={(v) => inbox.show(v as "inbox" | "archived")} /></span>
 				</div>
 				{#if inbox.error}
 					<Banner tone="red">
@@ -152,7 +187,7 @@
 						<EmptyState title="Nothing archived">Entries you archive from the inbox show up here.</EmptyState>
 					{:else}
 						<EmptyState title="No feedback yet">
-							{form?.published ? "Share the form's link, or send entries through the API. They show up here." : "Publish the form below and share its link, or send entries through the API. They show up here."}
+							{form?.published ? "Share the form's link, or send entries through the API. They show up here." : "Publish the form under Settings and share its link, or send entries through the API. They show up here."}
 						</EmptyState>
 					{/if}
 				{:else if shown.length === 0}
@@ -161,72 +196,64 @@
 						{#snippet action()}<Button variant="secondary" size="sm" onclick={() => { inbox.filterSource("all"); inbox.filter("all"); }}>Show all</Button>{/snippet}
 					</EmptyState>
 				{:else}
-					{#if inbox.canEdit}
-						<div class="flex items-center gap-[8px] pl-[8px] text-small text-fg-muted" data-feedback-select-all>
-							<Checkbox checked={inbox.allSelected} label={inbox.allSelected ? "Select none" : "Select all"} onchange={(on) => inbox.selectAll(on)} />
-							<span>{inbox.selected.length ? `${inbox.selected.length} of ${shown.length} selected` : "Select all"}</span>
+					<div class="flex flex-col rounded-panel border border-line bg-surface">
+						<div class={["flex min-h-10 items-center gap-[8px] border-b border-line py-[4px] pr-[14px] text-small text-fg-muted", inbox.canEdit ? "pl-[8px]" : "pl-[14px]"]} data-feedback-select-all={inbox.canEdit || undefined}>
+							{#if inbox.canEdit}<Checkbox checked={inbox.allSelected} label={inbox.allSelected ? "Select none" : "Select all"} onchange={(on) => inbox.selectAll(on)} />{/if}
+							<span aria-live="polite">{listed}</span>
 						</div>
-					{/if}
-					<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0" data-feedback-entries={inbox.view}>
-						{#each shown as e (e.id)}
-							<li class={["flex gap-[8px] py-[12px] pr-[14px]", inbox.canEdit ? "pl-[8px]" : "pl-[14px]", landed === e.id && "bg-accent-subtle"]} data-feedback-entry={e.status} data-feedback-source={e.source} data-feedback-entry-id={e.id} data-feedback-landed={landed === e.id || undefined} data-feedback-selected={inbox.selection.has(e.id) || undefined}>
-								{#if inbox.canEdit}<Checkbox checked={inbox.selection.has(e.id)} label={`Select "${feedbackHeadline(e)}"`} onchange={(on) => inbox.toggle(e.id, on)} />{/if}
-								<div class="flex min-w-0 flex-1 flex-col gap-[6px]">
-									<div class="flex flex-wrap items-center gap-[8px]">
-										<Status label={STATUS[e.status].label} tone={STATUS[e.status].tone} />
-										{#if statusBy(e)}<span class="text-small text-fg-muted" data-feedback-status-by={e.statusBy?.project ? "project" : "person"}>{statusBy(e)}</span>{/if}
-										<Tag>{SOURCE[e.source]}</Tag>
-										{#if e.context?.area === "environment"}<Tag>Environment</Tag>{/if}
-										{#if e.context?.by === "agent"}<Tag>Sent by an agent</Tag>{/if}
-										<span class="min-w-0 text-small text-fg-muted [overflow-wrap:anywhere]">{KIND[e.kind]}, {sender(e)}, {relativeTime(e.createdAt)}{e.page ? `, from ${e.page}` : ""}{e.archivedAt ? `, archived ${relativeTime(e.archivedAt)}` : ""}</span>
-									</div>
-									<span class="text-body font-medium text-fg [overflow-wrap:anywhere]">{feedbackHeadline(e)}</span>
-									{#if e.from}
-										<span class="min-w-0 text-small text-fg-muted [overflow-wrap:anywhere]" data-feedback-from={e.from.removed ? "removed" : "project"}>
-											{#if !e.from.removed && e.from.slug}From <a class="text-accent-text no-underline hover:underline" href={session.containerHref(e.from.slug)}>{e.from.title}</a>{:else}From {e.from.title} (removed){/if}
+						<ul class="m-0 flex list-none flex-col divide-y divide-line p-0" data-feedback-entries={inbox.view}>
+							{#each shown as e (e.id)}
+								<li class={["flex items-start gap-[8px] py-[12px] pr-[14px] max-sm:flex-wrap", inbox.canEdit ? "pl-[8px]" : "pl-[14px]", landed === e.id && "bg-accent-subtle"]} data-feedback-entry={e.status} data-feedback-source={e.source} data-feedback-entry-id={e.id} data-feedback-landed={landed === e.id || undefined} data-feedback-selected={inbox.selection.has(e.id) || undefined}>
+									{#if inbox.canEdit}<Checkbox checked={inbox.selection.has(e.id)} label={`Select "${feedbackHeadline(e)}"`} onchange={(on) => inbox.toggle(e.id, on)} />{/if}
+									<div class={["flex min-w-0 flex-1 flex-col gap-[4px]", inbox.canEdit && "pt-[5px]"]}>
+										<!-- The title first, with its state beside it: a dot while it is new, the state's chip after that. -->
+										<div class="flex min-w-0 flex-wrap items-center gap-x-[8px] gap-y-[4px]">
+											{#if e.status === "new"}<span class="inline-block size-2 flex-none rounded-full bg-info" role="img" aria-label="New" data-tip="New"></span>{/if}
+											<span class="min-w-0 text-body font-medium text-fg [overflow-wrap:anywhere]">{feedbackHeadline(e)}</span>
+											{#if e.status !== "new"}<Status label={STATUS[e.status].label} tone={STATUS[e.status].tone} />{/if}
+											{#if e.context?.area === "environment"}<Tag>Environment</Tag>{/if}
+											{#if e.context?.by === "agent"}<Tag>Sent by an agent</Tag>{/if}
+										</div>
+										<span class="min-w-0 text-small text-fg-muted [overflow-wrap:anywhere]" data-feedback-meta>
+											{meta(e)}{#if e.from}{" · "}<span data-feedback-from={e.from.removed ? "removed" : "project"}>{#if !e.from.removed && e.from.slug}from <a class="text-accent-text no-underline hover:underline" href={session.containerHref(e.from.slug)}>{e.from.title}</a>{:else}from {e.from.title} (removed){/if}</span>{/if}
 										</span>
-									{/if}
-									{#if e.body}<p class="m-0 whitespace-pre-wrap text-body text-fg [overflow-wrap:anywhere]">{e.body}</p>{/if}
-									{#if e.context?.appVersion || e.context?.viewport}
-										<span class="text-small text-fg-muted">{[e.context?.appVersion ? `App ${e.context.appVersion}` : "", e.context?.viewport ? `${e.context.viewport.w}×${e.context.viewport.h}` : ""].filter(Boolean).join(", ")}</span>
-									{/if}
-									{#if e.context?.runner}<span class="font-mono text-small text-fg-muted">{feedbackRunnerLine(e.context.runner)}</span>{/if}
-									{#if e.made.length > 0}
-										<ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-small" aria-label="Made from this entry" data-feedback-made={e.made.length}>
-											{#each e.made as m (m.kind + m.id)}
-												<li class="min-w-0 [overflow-wrap:anywhere]" data-feedback-made-kind={m.kind} data-feedback-made-removed={m.removed || undefined}>
-													{#if m.removed}
-														<span class="text-fg-muted">{madeLabel(m)} (removed)</span>
-													{:else if m.kind === "project" && m.slug}
-														{@const state = projectState(m)}
-														<a class="text-accent-text no-underline hover:underline" href={session.containerHref(m.slug)}>{madeLabel(m)}</a>
-														{#if state}<span class="mx-[4px] inline-flex align-middle" data-feedback-made-state={state.label}><Status label={state.label} tone={state.tone} variant="plain" /></span>{/if}
-													{:else}
-														<a class="text-accent-text no-underline hover:underline" href={`${base}/prototypes/${m.id}`} title={m.title}>{madeLabel(m)}</a>
-													{/if}
-													<span class="text-fg-muted">{m.by ? `by ${m.by.name}, ` : ""}{relativeTime(m.at)}</span>
-												</li>
-											{/each}
-										</ul>
-									{/if}
+										{#if statusBy(e)}<span class="text-small text-fg-muted" data-feedback-status-by={e.statusBy?.project ? "project" : "person"}>{statusBy(e)}</span>{/if}
+										{#if e.body}<p class="m-0 line-clamp-2 whitespace-pre-wrap text-body text-fg-muted [overflow-wrap:anywhere]" title={e.body}>{e.body}</p>{/if}
+										{#if e.context?.appVersion || e.context?.viewport}
+											<span class="text-small text-fg-muted">{[e.context?.appVersion ? `App ${e.context.appVersion}` : "", e.context?.viewport ? `${e.context.viewport.w}×${e.context.viewport.h}` : ""].filter(Boolean).join(", ")}</span>
+										{/if}
+										{#if e.context?.runner}<span class="font-mono text-small text-fg-muted">{feedbackRunnerLine(e.context.runner)}</span>{/if}
+										{#if e.made.length > 0}
+											<ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-small" aria-label="Made from this entry" data-feedback-made={e.made.length}>
+												{#each e.made as m (m.kind + m.id)}
+													<li class="min-w-0 [overflow-wrap:anywhere]" data-feedback-made-kind={m.kind} data-feedback-made-removed={m.removed || undefined}>
+														{#if m.removed}
+															<span class="text-fg-muted">{madeLabel(m)} (removed)</span>
+														{:else if m.kind === "project" && m.slug}
+															{@const state = projectState(m)}
+															<a class="text-accent-text no-underline hover:underline" href={session.containerHref(m.slug)}>{madeLabel(m)}</a>
+															{#if state}<span class="mx-[4px] inline-flex align-middle" data-feedback-made-state={state.label}><Status label={state.label} tone={state.tone} variant="plain" /></span>{/if}
+														{:else}
+															<a class="text-accent-text no-underline hover:underline" href={`${base}/prototypes/${m.id}`} title={m.title}>{madeLabel(m)}</a>
+														{/if}
+														<span class="text-fg-muted">{m.by ? `by ${m.by.name}, ` : ""}{relativeTime(m.at)}</span>
+													</li>
+												{/each}
+											</ul>
+										{/if}
+									</div>
 									{#if inbox.canEdit}
-										<div class="flex flex-wrap gap-[6px]" data-feedback-actions>
-											{#if makes([e])}
-												<Button variant="secondary" size="sm" onclick={() => make([e], "prototype")}>Prototype</Button>
-												<Button variant="secondary" size="sm" onclick={() => make([e], "work", true)}>Write spec</Button>
-												<Button variant="secondary" size="sm" onclick={() => make([e], "work")}>Start work</Button>
-											{/if}
-											{#each ["new", "seen", "done"] as const as status (status)}
-												{#if status !== e.status}<Button variant="ghost" size="sm" disabled={inbox.busy !== null} onclick={() => void inbox.setStatus(e.id, status)}>Mark {status}</Button>{/if}
-											{/each}
-											<Button variant="ghost" size="sm" disabled={inbox.busy !== null} onclick={() => void inbox.setArchived(e.id, !e.archivedAt)}>{e.archivedAt ? "Unarchive" : "Archive"}</Button>
-											<Button variant="ghost" size="sm" disabled={inbox.busy !== null} onclick={() => (deleting = e)}>Delete</Button>
+										<!-- Make (hidden once it is done), Mark done, and the rest under More. On a phone they go under the text. -->
+										<div class="flex flex-none items-center gap-[2px] max-sm:w-full max-sm:pl-[40px]" data-feedback-actions>
+											{#if makes([e])}<span data-feedback-make><Button variant="secondary" size="sm" class={menu?.kind === "make" && menu.entry.id === e.id ? "bg-surface-active" : ""} onclick={(event) => openMenu("make", e, event)}>Make<Icon name="chevron-down" size={14} /></Button></span>{/if}
+											{#if e.status !== "done"}<IconButton label="Mark done" disabled={inbox.busy !== null} onclick={() => void inbox.setStatus(e.id, "done")}><Icon name="check" size={16} /></IconButton>{/if}
+											<IconButton label="More" active={menu?.kind === "more" && menu.entry.id === e.id} onclick={(event) => openMenu("more", e, event)}><Icon name="dots" size={16} /></IconButton>
 										</div>
 									{/if}
-								</div>
-							</li>
-						{/each}
-					</ul>
+								</li>
+							{/each}
+						</ul>
+					</div>
 					{#if inbox.canEdit && picked.length > 0}
 						<!-- One project or prototype from all the selected entries, or the same mark for all of them. It stays in view while the list scrolls under it. -->
 						<SelectionBar
@@ -258,41 +285,64 @@
 					{/if}
 				{/if}
 			</section>
-
-			<section class="flex flex-col gap-2" aria-labelledby="feedback-sources" data-feedback-sources>
-				<h2 id="feedback-sources" class="m-0 text-body font-bold">Where feedback comes from</h2>
-				{#if !inbox.settingsLoaded}
-					<div class="flex items-center gap-2 text-body text-fg-muted"><Spinner />Reading the setup</div>
-				{:else}
-					<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
-						<div class={ROW} data-feedback-source-row="form">
-							<div class="flex min-w-0 flex-1 basis-[280px] flex-col gap-0.5">
-								<span class="text-body font-medium text-fg">Hosted form</span>
-								{#if form?.published}
-									<a href={form.publicUrl} target="_blank" rel="noopener noreferrer" class="font-mono text-small text-accent-text no-underline hover:underline [overflow-wrap:anywhere]">{form.publicUrl}</a>
-								{:else if form}
-									<span class="text-small text-fg-muted">A draft: nobody can open it until you publish it.</span>
-								{:else}
-									<span class="text-small text-fg-muted">A page with a link of its own, where anyone can send an idea or a problem without an account.</span>
-								{/if}
-							</div>
-							<Status label={form?.published ? "Published" : form ? "Draft" : "Not set up"} tone={form?.published ? "ok" : "neutral"} variant="plain" />
-							{#if form?.published}<Button variant="secondary" size="sm" onclick={() => void inbox.copy(form.publicUrl, "the form's link")}>Copy link</Button>{/if}
-							{#if inbox.canEdit}<span data-feedback-edit-form><Button variant={form ? "secondary" : "primary"} size="sm" onclick={() => inbox.editForm()}>{form ? "Edit form" : "Set up form"}</Button></span>{/if}
-						</div>
-						<div class={ROW} data-feedback-source-row="api">
-							<div class="flex min-w-0 flex-1 basis-[280px] flex-col gap-0.5">
-								<span class="text-body font-medium text-fg">API</span>
-								<span class="text-small text-fg-muted">Send entries from your own product or support tool, with an API key.</span>
-							</div>
-							<Button variant="secondary" size="sm" onclick={() => (apiOpen = true)}>Show request</Button>
-						</div>
-					</div>
-				{/if}
-			</section>
 		</div>
 	</div>
 </div>
+
+{#if menu?.kind === "make"}
+	{@const entry = menu.entry}
+	<Menu anchor={menu.anchor} placement="bottom-end" width={200} label={`Make from "${feedbackHeadline(entry)}"`} onclose={() => (menu = null)}>
+		<MenuItem onselect={() => make([entry], "prototype")}>{#snippet leading()}<Icon name="square-dashed" size={16} class="flex-none text-fg-muted" />{/snippet}Prototype</MenuItem>
+		<MenuItem onselect={() => make([entry], "work", true)}>{#snippet leading()}<Icon name="file" size={16} class="flex-none text-fg-muted" />{/snippet}Write spec</MenuItem>
+		<MenuItem onselect={() => make([entry], "work")}>{#snippet leading()}<Icon name="play" size={16} class="flex-none text-fg-muted" />{/snippet}Start work</MenuItem>
+	</Menu>
+{:else if menu?.kind === "more"}
+	{@const entry = menu.entry}
+	<Menu anchor={menu.anchor} placement="bottom-end" width={200} label={`More for "${feedbackHeadline(entry)}"`} onclose={() => (menu = null)}>
+		{#if entry.status !== "seen"}<MenuItem disabled={inbox.busy !== null} onselect={() => void inbox.setStatus(entry.id, "seen")}>{#snippet leading()}<Icon name="eye" size={16} class="flex-none text-fg-muted" />{/snippet}Mark seen</MenuItem>{/if}
+		{#if entry.status !== "new"}<MenuItem disabled={inbox.busy !== null} onselect={() => void inbox.setStatus(entry.id, "new")}>{#snippet leading()}<Icon name="circle" size={16} class="flex-none text-fg-muted" />{/snippet}Mark new</MenuItem>{/if}
+		<MenuItem disabled={inbox.busy !== null} onselect={() => void inbox.setArchived(entry.id, !entry.archivedAt)}>{#snippet leading()}<Icon name="archive" size={16} class="flex-none text-fg-muted" />{/snippet}{entry.archivedAt ? "Unarchive" : "Archive"}</MenuItem>
+		<MenuDivider />
+		<MenuItem tone="danger" onselect={() => (deleting = entry)}>{#snippet leading()}<Icon name="trash" size={16} class="flex-none" />{/snippet}Delete…</MenuItem>
+	</Menu>
+{/if}
+
+{#if settingsOpen}
+	<Modal width={560} label="Feedback settings" sheet onclose={() => (settingsOpen = false)} data-feedback-dialog="settings">
+		<DialogHeader title="Feedback settings" description="Where feedback comes from." />
+		<DialogBody>
+			{#if !inbox.settingsLoaded}
+				<div class="flex items-center gap-2 text-body text-fg-muted"><Spinner />Reading the setup</div>
+			{:else}
+				<div class="flex flex-col divide-y divide-line" data-feedback-sources>
+					<div class={ROW} data-feedback-source-row="form">
+						<div class="flex min-w-0 flex-1 basis-[240px] flex-col gap-0.5">
+							<span class="text-body font-medium text-fg">Hosted form</span>
+							{#if form?.published}
+								<a href={form.publicUrl} target="_blank" rel="noopener noreferrer" class="font-mono text-small text-accent-text no-underline hover:underline [overflow-wrap:anywhere]">{form.publicUrl}</a>
+							{:else if form}
+								<span class="text-small text-fg-muted">A draft: nobody can open it until you publish it.</span>
+							{:else}
+								<span class="text-small text-fg-muted">A page with a link of its own, where anyone can send an idea or a problem without an account.</span>
+							{/if}
+						</div>
+						<Status label={form?.published ? "Published" : form ? "Draft" : "Not set up"} tone={form?.published ? "ok" : "neutral"} variant="plain" />
+						{#if form?.published}<IconButton label="Copy link" onclick={() => void inbox.copy(form.publicUrl, "the form's link")}><Icon name="copy" size={16} /></IconButton>{/if}
+						{#if inbox.canEdit}<span data-feedback-edit-form><Button variant={form ? "secondary" : "primary"} size="sm" onclick={() => inbox.editForm()}>{form ? "Edit form" : "Set up form"}</Button></span>{/if}
+					</div>
+					<div class={ROW} data-feedback-source-row="api">
+						<div class="flex min-w-0 flex-1 basis-[240px] flex-col gap-0.5">
+							<span class="text-body font-medium text-fg">API</span>
+							<span class="text-small text-fg-muted">Send entries from your own product or support tool, with an API key.</span>
+						</div>
+						<Button variant="secondary" size="sm" onclick={() => (apiOpen = true)}>Show request</Button>
+					</div>
+				</div>
+			{/if}
+		</DialogBody>
+		<DialogFooter><Button variant="secondary" onclick={() => (settingsOpen = false)}>Close</Button></DialogFooter>
+	</Modal>
+{/if}
 
 {#if draft}
 	<Modal width={520} label="Hosted form" sheet onclose={() => inbox.closeForm()} data-feedback-dialog="form">

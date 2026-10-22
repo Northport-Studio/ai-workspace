@@ -17,7 +17,7 @@ export interface FeedbackWhere {
  */
 class FeedbackState {
 	open = $state(false);
-	kind = $state<FeedbackKind>("feature");
+	kind = $state<FeedbackKind>("other");
 	title = $state("");
 	body = $state("");
 	sending = $state(false);
@@ -31,8 +31,8 @@ class FeedbackState {
 	show(where: FeedbackWhere = {}): void {
 		this.where = where;
 		this.error = null;
-		// An empty draft starts over as an idea; one with something typed in it keeps the kind it was given.
-		if (!this.title.trim() && !this.body.trim()) this.kind = "feature";
+		// An empty draft starts over as general feedback; one with something typed in it keeps the kind it was given.
+		if (!this.title.trim() && !this.body.trim()) this.kind = "other";
 		this.open = true;
 	}
 
@@ -64,7 +64,7 @@ class FeedbackState {
 				}),
 			);
 			this.open = false;
-			this.kind = "feature";
+			this.kind = "other";
 			this.title = "";
 			this.body = "";
 			toasts.show("Feedback sent. Thanks.");

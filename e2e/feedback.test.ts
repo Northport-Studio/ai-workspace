@@ -10,6 +10,8 @@ import { untrustedBlock } from "../packages/shared/src/untrusted.ts";
 /**
  * A workspace's Feedback page: the hosted form is set up and published from the page, its link opens a form anyone
  * can send, and what was sent there and through the API is in the inbox, where an entry is marked and archived.
+ * The page opens on Feedback (what people sent); the form and the API are under Settings; an entry's Make menu holds
+ * Prototype, Write spec and Start work, and its More menu the other marks, Archive and Delete.
  * Then what is made from an entry (a project through the project dialog, a prototype through its own request dialog) and
  * the link the entry keeps to it; several entries selected and made into one project; the follow-ups a closed project
  * left, filtered apart and linked both ways; and Admin, Feedback, where Yard's own in-app feedback is sent to a workspace.
@@ -38,21 +40,28 @@ async function claimAdmin(): Promise<void> {
 
 describe("a workspace's feedback", () => {
 	test(
-		"the form is published from the page, an entry sent through it and one through the API arrive in the inbox, and an entry is marked done and archived",
+		"the form is published from Feedback settings, an entry sent through it and one through the API arrive in the inbox, and an entry is marked done and archived",
 		journey("feedback-inbox", () => [alex], async () => {
 			alex = await e2e.open("alex", "/:org/w/:workspace/feedback");
 			const view = alex.locator("[data-view='feedback'][data-feedback-loaded='true']");
-			await view.locator("[data-feedback-source-row='form']").waitFor(T);
+			await view.locator("[data-feedback-settings]").waitFor(T);
 			expect(await view.locator("[data-feedback-entries]").count()).toBe(0);
+			expect(await view.locator("[data-feedback-form-state]").count()).toBe(0);
 
-			await view.locator("[data-feedback-edit-form] button").click();
+			// Where feedback comes from is under Settings; the form's dialog opens over it.
+			await view.locator("[data-feedback-settings] button").click();
+			const settings = alex.locator("[data-feedback-dialog='settings']");
+			await settings.locator("[data-feedback-source-row='form']").waitFor(T);
+			await settings.locator("[data-feedback-edit-form] button").click();
 			const dialog = alex.locator("[data-feedback-dialog='form']");
 			await dialog.getByLabel("Title").fill("Asset library feedback");
 			await dialog.getByRole("button", { name: "Save form" }).click();
-			const link = view.locator("[data-feedback-source-row='form'] a");
+			const link = settings.locator("[data-feedback-source-row='form'] a");
 			await link.waitFor(T);
 			const formUrl = (await link.getAttribute("href"))!;
 			expect(formUrl.startsWith(`${e2e.apiUrl}/feedback/`)).toBe(true);
+			await settings.getByRole("button", { name: "Close" }).click();
+			await view.locator("[data-feedback-form-state='published']").waitFor(T);
 
 			// The hosted form, as someone without an account.
 			const visitor = await e2e.open(null, "/");
@@ -75,10 +84,18 @@ describe("a workspace's feedback", () => {
 			expect(await sent.innerText()).toContain("priya@example.com");
 			await view.locator("[data-feedback-entry][data-feedback-source='api']").waitFor();
 
+			// The kind people did not pick reads Feedback: the API's default.
+			await e2e.api("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/feedback`, { json: { title: "Love the new canvas" } });
+			await alex.reload();
+			expect(await view.locator("[data-feedback-entry]", { hasText: "Love the new canvas" }).locator("[data-feedback-meta]").innerText()).toMatch(/^API · Feedback · /);
+
 			await sent.getByRole("button", { name: "Mark done" }).click();
+			// Marked done, it leaves the list of new entries; it is still there under All, with Archive in its More menu.
+			await view.locator("[data-feedback-states]").getByRole("tab", { name: /^All/ }).click();
 			await view.locator("[data-feedback-entry='done'][data-feedback-source='form']").waitFor(T);
-			await view.locator("[data-feedback-entry='done']").getByRole("button", { name: "Archive", exact: true }).click();
-			await view.locator("[data-feedback-entries='inbox'] [data-feedback-entry]").nth(1).waitFor({ state: "detached", ...T });
+			await view.locator("[data-feedback-entry='done']").getByRole("button", { name: "More" }).click();
+			await alex.getByRole("menu").getByRole("menuitem", { name: "Archive", exact: true }).click();
+			await view.locator("[data-feedback-entries='inbox'] [data-feedback-entry]").nth(2).waitFor({ state: "detached", ...T });
 			await view.getByRole("tab", { name: /Archived/ }).click();
 			await view.locator("[data-feedback-entries='archived'] [data-feedback-entry='done']").waitFor(T);
 		}),
@@ -92,7 +109,7 @@ describe("a workspace's feedback", () => {
 	const TITLE = "Keep folder structure when exporting";
 
 	test(
-		"an entry has Prototype, Write spec and Start work for an editor only; each opens the work composer with its text and a Feedback chip, closing it makes nothing, and the entry lists what was made and is seen",
+		"an entry's Make menu has Prototype, Write spec and Start work, for an editor only; each opens the work composer with its text and a Feedback chip, closing it makes nothing, and the entry lists what was made and is seen",
 		journey("feedback-actions", () => [alex], async () => {
 			await setRole(e2e, "hannah", "viewer");
 			const hannah = await e2e.open("hannah", "/:org/w/:workspace/feedback");
@@ -106,11 +123,19 @@ describe("a workspace's feedback", () => {
 			const entry = view.locator("[data-feedback-entry]", { hasText: TITLE });
 			await entry.waitFor(T);
 			expect(await entry.getAttribute("data-feedback-entry")).toBe("new");
-			expect((await entry.locator("[data-feedback-actions] button").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).slice(0, 3)).toEqual(["Prototype", "Write spec", "Start work"]);
+			/** Opens the entry's Make menu and picks one of its items. */
+			const makeFrom = async (item: "Prototype" | "Write spec" | "Start work") => {
+				await entry.locator("[data-feedback-make] button").click();
+				await alex.getByRole("menu").getByRole("menuitem", { name: item }).click();
+			};
+			await entry.locator("[data-feedback-make] button").click();
+			expect(await alex.getByRole("menu").getByRole("menuitem").allInnerTexts()).toEqual(["Prototype", "Write spec", "Start work"]);
+			await alex.keyboard.press("Escape");
+			await alex.getByRole("menu").waitFor({ state: "detached", ...T });
 
 			// Write spec: the work composer (the dock), Work with "Create a spec first" on, the entry as its text and as a chip. No dialog.
 			const before = (await containers()).length;
-			await entry.getByRole("button", { name: "Write spec" }).click();
+			await makeFrom("Write spec");
 			const composer = dock(alex);
 			await composer.waitFor(T);
 			expect(await alex.locator("[data-dialog='create-spec']").count()).toBe(0);
@@ -128,7 +153,7 @@ describe("a workspace's feedback", () => {
 			expect((await entriesOf()).find((e) => e.title === TITLE)).toMatchObject({ status: "new", made: [] });
 
 			// Start work: the same composer with "Create a spec first" off. The text is edited and sent from there.
-			await entry.getByRole("button", { name: "Start work" }).click();
+			await makeFrom("Start work");
 			await composer.locator("[data-composer-spec-first='off']").waitFor(T);
 			expect(await text.inputValue()).toContain(TITLE);
 			await text.fill(`${TITLE}\n\nOnly for zip exports.`);
@@ -152,7 +177,7 @@ describe("a workspace's feedback", () => {
 			await showAll();
 			await entry.waitFor(T);
 			expect(["seen", "in_progress"]).toContain((await entry.getAttribute("data-feedback-entry")) ?? "");
-			await entry.getByRole("button", { name: "Prototype" }).click();
+			await makeFrom("Prototype");
 			await composer.waitFor(T);
 			expect(await composer.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now")).toBe("prototype");
 			expect(await text.inputValue()).toContain(TITLE);
@@ -279,8 +304,9 @@ describe("a workspace's feedback", () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
 			const view = alex.locator("[data-view='feedback'][data-feedback-loaded='true']");
 			await view.locator("[data-feedback-entry]", { hasText: "Count by state" }).waitFor(T);
-			const { entries } = await e2e.api<{ entries: { status: string }[] }>("alex", `/v1/workspaces/${ws}/feedback?archived=false`);
-			const count = (status: string) => entries.filter((e) => status === "all" || e.status === status).length;
+			// The page opens on Feedback: the states count what people sent, not follow-ups.
+			const { entries } = await e2e.api<{ entries: { status: string; source: string }[] }>("alex", `/v1/workspaces/${ws}/feedback?archived=false`);
+			const count = (status: string) => entries.filter((e) => e.source !== "project" && (status === "all" || e.status === status)).length;
 			const states = view.getByRole("tablist", { name: "Filter by state" });
 			for (const [status, label] of [["all", "All"], ["new", "New"], ["seen", "Seen"], ["in_progress", "In progress"], ["done", "Done"]] as const) await states.getByRole("tab", { name: `${label} ${count(status)}` }).waitFor(T);
 
@@ -294,7 +320,8 @@ describe("a workspace's feedback", () => {
 
 			// Marked new, it leaves the Done list and the summary follows.
 			const done = view.locator("[data-feedback-entry]", { hasText: "Filter by state" });
-			await done.getByRole("button", { name: "Mark new" }).click();
+			await done.getByRole("button", { name: "More" }).click();
+			await alex.getByRole("menu").getByRole("menuitem", { name: "Mark new" }).click();
 			await done.waitFor({ state: "detached", ...T });
 			await states.getByRole("tab", { name: `Done ${count("done") - 1}` }).waitFor(T);
 			await view.locator(`[data-feedback-selection-bar='${count("done") - 1}']`).waitFor(T);
@@ -337,8 +364,10 @@ describe("a workspace's feedback", () => {
 			await landed.waitFor(T);
 			expect(await landed.getAttribute("data-feedback-entry-id")).toBe(copy.id);
 			expect(await landed.getAttribute("data-feedback-source")).toBe("yard");
-			await admin.locator("[data-feedback-source-row='api']").waitFor(T);
+			await admin.locator("[data-feedback-settings] button").click();
+			await admin.locator("[data-feedback-dialog='settings'] [data-feedback-source-row='api']").waitFor(T);
 			expect(await admin.locator("[data-feedback-source-row='yard']").count()).toBe(0);
+			await admin.locator("[data-feedback-dialog='settings']").getByRole("button", { name: "Close" }).click();
 			expect(await admin.locator("[data-view='feedback']").innerText()).not.toContain("admin inbox only");
 
 			await admin.goBack();
@@ -383,23 +412,27 @@ describe("a workspace's feedback", () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
 			const view = alex.locator("[data-view='feedback'][data-feedback-loaded='true']");
 			const followUps = view.locator("[data-feedback-entry][data-feedback-source='project']");
+			// The page opens on Feedback: what people sent, without the follow-ups.
+			const sources = view.locator("[data-feedback-sources-filter]");
+			await view.locator("[data-feedback-sources-filter='feedback']").waitFor(T);
+			expect(await followUps.count()).toBe(0);
+			await sources.getByRole("tab", { name: /^Follow-ups ?2$/ }).click();
 			await followUps.first().waitFor(T);
 			expect(await followUps.count()).toBe(2);
 			const resume = followUps.filter({ hasText: "Resume a broken upload" });
-			expect(await resume.innerText()).toContain("Follow-up");
+			expect(await resume.locator("[data-feedback-meta]").innerText()).toMatch(/^Follow-up · /);
 			expect(await resume.innerText()).toContain("apps/web/src/lib/upload.ts");
 			const from = resume.locator("[data-feedback-from='project'] a");
 			expect(await from.innerText()).toBe("Export over 10 MB");
 			expect(await from.getAttribute("href")).toContain(`/c/${created.slug}`);
 
-			// The source filter: only follow-ups, then only what people sent.
-			const sources = view.locator("[data-feedback-sources-filter]");
-			await sources.getByRole("tab", { name: /^Follow-ups 2$/ }).click();
+			// The source tabs: only follow-ups, then only what people sent, then both.
 			await until("only follow-ups are listed", () => view.locator("[data-feedback-entry]").evaluateAll((rows) => rows.map((r) => r.getAttribute("data-feedback-source"))), (all) => all.length === 2 && all.every((s) => s === "project"));
 			if (process.env.REPORT_SHOTS) await alex.screenshot({ path: join(process.env.REPORT_SHOTS, "feedback-follow-ups.png") });
-			await sources.getByRole("tab", { name: /^Feedback / }).click();
+			await sources.getByRole("tab", { name: /^Feedback/ }).click();
 			await until("no follow-up is listed", () => followUps.count(), (n) => n === 0);
-			await sources.getByRole("tab", { name: /^Everything / }).click();
+			await sources.getByRole("tab", { name: /^All/ }).click();
+			await followUps.first().waitFor(T);
 
 			// The closed project's report links each follow-up to its entry, which the Feedback page lands on.
 			await from.click();
@@ -414,7 +447,7 @@ describe("a workspace's feedback", () => {
 	);
 
 	test(
-		"the Feedback button sends a problem with details and no title, then opens on Idea again; a draft closed with text in it keeps its kind",
+		"the Feedback button opens on Feedback, sends a problem with details and no title, then opens on Feedback again; a draft closed with text in it keeps its kind",
 		journey("feedback-button", () => [alex], async () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
 			const open = async () => {
@@ -425,7 +458,7 @@ describe("a workspace's feedback", () => {
 			};
 			const kindOf = (dialog: Awaited<ReturnType<typeof open>>) => dialog.getByRole("tab", { selected: true }).innerText();
 			let dialog = await open();
-			expect(await kindOf(dialog)).toBe("Idea");
+			expect(await kindOf(dialog)).toBe("Feedback");
 			await dialog.getByRole("tab", { name: "Problem" }).click();
 			expect(await dialog.getByRole("button", { name: "Send" }).isDisabled()).toBe(true);
 			await dialog.getByLabel("Details").fill("The canvas zoom jumps with each wheel notch.");
@@ -436,7 +469,7 @@ describe("a workspace's feedback", () => {
 			await dialog.getByRole("button", { name: "Send" }).click();
 			await toast(alex, "Feedback sent. Thanks.").waitFor(T);
 			dialog = await open();
-			expect(await kindOf(dialog)).toBe("Idea");
+			expect(await kindOf(dialog)).toBe("Feedback");
 			await dialog.getByRole("button", { name: "Cancel" }).click();
 		}),
 		60_000,

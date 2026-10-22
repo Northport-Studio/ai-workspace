@@ -307,6 +307,11 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - **A form's own look**: logo and accent colour, a custom domain, and the "Powered by Yard" line off on paid plans.
 - **Deleting in the workspace and the admin inbox.** Deleting a "Yard app" entry leaves the item in the admin
   inbox, and after a disconnect the two no longer follow each other.
+- **The hosted form's kinds.** The workspace page and the Send feedback dialog call the `other` kind Feedback and
+  the dialog opens on it; the hosted form (`apps/api/src/lib/feedback-form-page.ts`) still offers Idea, Problem and
+  Other. Decide whether it opens on Feedback too, and whether the admin inbox's own lists should.
+- **The admin journey's made-from text.** `e2e/feedback.test.ts` (`feedback-admin`) expects the admin inbox's
+  prototype link to read "Prototype"; it reads "Prototype: <title> by <name>, just now" (fails on main too).
 
 ### Goals, the rest
 
