@@ -12,7 +12,7 @@
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { activitySummary, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
-	import { ImageViewer, imagesAround } from "./image-viewer.svelte.ts";
+	import { LightboxState, imagesAround } from "./image-viewer.svelte.ts";
 	import { turnImages } from "./turn-images.ts";
 	import { OptionPictures } from "./option-pictures.svelte.ts";
 
@@ -77,7 +77,7 @@
 	let { chat, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images, onsignin, signedIn }: Props = $props();
 
 	/** The pictures of a reply, opened one at a time over the page. */
-	const viewer = new ImageViewer();
+	const viewer = new LightboxState();
 	const lightboxImages = $derived(viewer.images.map((image) => ({ ...image, referenced: images?.referenced(image.path) ?? false })));
 
 	/** How many people wrote in this chat: with more than one, every message says whose it is, yours included. */

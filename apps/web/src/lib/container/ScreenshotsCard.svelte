@@ -6,7 +6,7 @@
 	 */
 	import { ImageLightbox, PageCard } from "@yard/shared/ui";
 	import { fileName } from "#lib/chat/feed.ts";
-	import { ImageViewer, type ViewerImage } from "#lib/chat/image-viewer.svelte.ts";
+	import { LightboxState, type ViewerImage } from "#lib/chat/image-viewer.svelte.ts";
 
 	interface Props {
 		/** The pictures' paths, relative to the project's directory, in the order they show. */
@@ -31,7 +31,7 @@
 	);
 	const shown = $derived(all ? images : images.slice(0, FOLDED));
 
-	const viewer = new ImageViewer();
+	const viewer = new LightboxState();
 	const LINK = "min-h-6 self-start border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 </script>
 
