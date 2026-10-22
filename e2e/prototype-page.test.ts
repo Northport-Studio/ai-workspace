@@ -207,9 +207,15 @@ describe("prototype page", () => {
 			await create.waitFor(T);
 			await create.getByRole("button", { name: "Write spec", exact: true }).click();
 			await alex.waitForURL(/\/c\/[^/?]+$/, { timeout: 30_000 });
-			// Back on the prototype, it says a project was made from it.
+			const slug = new URL(alex.url()).pathname.split("/c/")[1]!;
+			// Back on the prototype, the strip over its head says a project was made from it, and the breadcrumb goes through it.
 			await alex.goto(protoUrl.split("?")[0]!);
-			await until("the prototype says it is in a project", () => alex.locator(`${PAGE} [data-prototype-stage]`).first().getAttribute("data-prototype-stage").catch(() => null), (s) => s === "In a project", 30_000);
+			const strip = alex.locator(`${PAGE} [data-project-strip='in']`);
+			await strip.waitFor({ timeout: 30_000 });
+			expect(await alex.locator(`${PAGE} [data-prototype-stage]`).count()).toBe(0);
+			expect(await alex.locator(`${PAGE} [data-prototype-bar] [data-crumb-project='${slug}']`).count()).toBe(1);
+			await strip.getByRole("button", { name: "Open project" }).click();
+			await alex.waitForURL(new RegExp(`/c/${slug}$`), { timeout: 30_000 });
 		}),
 	);
 });

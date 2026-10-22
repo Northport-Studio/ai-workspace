@@ -439,6 +439,11 @@ export const RULES: readonly Rule[] = [
 	},
 	{ why: "the workspace's sidebar: Home and Files, Monitors and apps, then the Docs, Prototypes, Projects and Research sections, the rows' ⋯ menus, the open tab's outline", paths: ["apps/web/src/lib/workspace/WorkspaceNavHost.svelte", "packages/shared/ui/app/WorkspaceNav.svelte", "packages/shared/ui/app/NavItemMenu.svelte", "apps/web/src/lib/workspace/nav-items.svelte.ts", "apps/web/src/lib/workspace/places.ts", "apps/web/src/lib/workspace/nav-tree.svelte.ts", "packages/shared/ui/app/ProjectStateCard.svelte"], run: [...WORKSPACE, "merge-queue", "redesign-criteria", "home", "docs", "work-dock", "doc-page", "prototypes"] },
 	{
+		why: "the project a prototype is in: the strip over its head, Link to a project, the breadcrumb through Work, the sidebar's marks, and the rows under the Work place",
+		paths: ["apps/web/src/lib/prototypes/{projects.ts,PrototypePage.svelte,prototype-page.svelte.ts}", "packages/shared/ui/canvas/{PrototypeProjectStrip,PrototypeHeader}.svelte", "apps/web/src/lib/workspace/WorkspaceNavHost.svelte", "packages/shared/ui/app/WorkspaceNav.svelte", "apps/web/src/lib/workspace/nav-items.svelte.ts"],
+		run: ["prototype-project"],
+	},
+	{
 		why: "spec blocks on a canvas, their panel, the thin lines and the one Add menu",
 		paths: ["packages/shared/ui/canvas/{SpecBlock,SpecPanel,AddMenu}.svelte", "packages/shared/src/canvas/spec.ts", "apps/web/src/lib/canvas/{spec-blocks.svelte.ts,BoardSpecPanel.svelte}", "apps/web/src/lib/canvas/blocks/Spec.svelte"],
 		run: ["spec-blocks", "canvas-tools", "spec-flow", "redesign-criteria"],

@@ -56,6 +56,17 @@ export default [
 		presets: { "In a project": {}, "In review": { stage: "In review" }, "Round in the making": { making: true }, Phone: { phone: true, stage: "In review" }, Done: { stage: "Done" } },
 	}),
 	defineStory({
+		component: "PrototypeProjectStrip",
+		title: "PrototypeProjectStrip",
+		section,
+		note: "the strip over a prototype's head: the project it is in with its state and step and Open project; in two open projects a menu of them, the done ones under Done; only done; in none, quiet, with Link to a project and Start work",
+		render: MiscPrototypes,
+		surface: "canvas",
+		argTypes: { strip: { control: "select", options: ["one project", "two projects", "only done", "none"], label: "Projects" }, canEdit: { control: "boolean", label: "Can edit" } },
+		args: { kind: "PrototypeProjectStrip", strip: "one project", canEdit: true },
+		presets: { "In a project": {}, "In two projects": { strip: "two projects" }, "Only done": { strip: "only done" }, "Not in a project": { strip: "none" }, Viewer: { strip: "none", canEdit: false } },
+	}),
+	defineStory({
 		component: "PrototypeProgress",
 		title: "PrototypeProgress",
 		section,

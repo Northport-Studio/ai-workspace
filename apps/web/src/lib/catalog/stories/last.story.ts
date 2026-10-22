@@ -27,7 +27,7 @@ export default [
 		component: "WorkspaceNav",
 		title: "WorkspaceNav",
 		section: "navigation",
-		note: "the one sidebar of a workspace: places, content sections, the foot and the runner; resized by its right edge, collapsed it is a rail of icons",
+		note: "the one sidebar of a workspace: places (Work with its open projects under it), content sections, the foot and the runner; resized by its right edge, collapsed it is a rail of icons",
 		render: LastNav,
 		surface: "deep",
 		frame: { height: 780 },

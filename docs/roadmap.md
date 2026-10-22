@@ -718,6 +718,11 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-10-21 — Work as a place, and the project strip on a prototype
+
+- **Covered by `e2e/prototype-project.test.ts`**: the quiet strip, Link to a project, the in-project strip, the breadcrumb through Work, the sidebar's marks, Start work, and the rows under Work (hover card, Pin, a drop that attaches, Ctrl-click with the selection bar). Still by hand: the "2 projects" menu and the done-only strip in the real app (seen in `/design-system` only).
+- **Journeys whose selectors changed but that fail on main before reaching them**: `frame`, `mobile`, `work-dock` and `prototype-page` (the composer has no `[data-work-dock-add-doc]`, and `/:org/w/:workspace` opens Home, so `CANVAS_READY` never comes). Rerun them once those are fixed.
+
 ### Round of 2026-10-19 — actions for several selected projects
 
 - **Push, Open PRs, Start, Stop and Close from the selection bar** (sidebar and Projects page, `project-bulk.svelte.ts`). Push and Close from the sidebar are covered by `e2e/merge-queue.test.ts`. Open PRs against real GitHub, Start/Stop with real agents, and the bar in the phone drawer at 390×844 were not checked. Not offered in bulk yet: **Merge PRs** and **Delete** (only one project at a time, from its row menu).

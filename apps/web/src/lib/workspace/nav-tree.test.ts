@@ -58,7 +58,7 @@ describe("NavTree", () => {
 		tree.fold("docs");
 		tree.peek("docs");
 		expect(tree.folded("docs")).toBe(false);
-		tree.peek("projects");
+		tree.peek("prototypes");
 		expect(tree.folded("docs")).toBe(true);
 	});
 
@@ -77,7 +77,7 @@ describe("NavTree", () => {
 
 	test("starts with every kind section unfolded", () => {
 		const tree = new NavTree("ws1");
-		for (const kind of ["docs", "prototypes", "projects", "research"] as const) expect(tree.folded(kind)).toBe(false);
+		for (const kind of ["docs", "prototypes", "research"] as const) expect(tree.folded(kind)).toBe(false);
 	});
 
 	test("the fold state survives a reload, per workspace", () => {
@@ -108,14 +108,25 @@ describe("NavTree", () => {
 
 	test("going to an item unfolds its section, once", () => {
 		const tree = new NavTree("ws1");
-		tree.fold("projects");
-		tree.reveal("projects", "p1");
+		tree.fold("prototypes");
+		tree.reveal("prototypes", "p1");
+		expect(tree.folded("prototypes")).toBe(false);
+		tree.fold("prototypes");
+		tree.reveal("prototypes", "p1");
+		expect(tree.folded("prototypes")).toBe(true);
+		tree.reveal("prototypes", "p2");
+		expect(tree.folded("prototypes")).toBe(false);
+	});
+
+	test("Work is a place now: an older fold, hide or order of its section is ignored", () => {
+		store.set("yard:nav-tree:ws1", JSON.stringify({ kinds: ["projects", "docs"] }));
+		store.set("yard:nav-hidden:ws1", JSON.stringify(["projects", "apps"]));
+		store.set("yard:nav-order:ws1", JSON.stringify(["projects", "docs"]));
+		const tree = new NavTree("ws1");
 		expect(tree.folded("projects")).toBe(false);
-		tree.fold("projects");
-		tree.reveal("projects", "p1");
-		expect(tree.folded("projects")).toBe(true);
-		tree.reveal("projects", "p2");
-		expect(tree.folded("projects")).toBe(false);
+		expect(tree.folded("docs")).toBe(true);
+		expect([...tree.hidden]).toEqual(["apps"]);
+		expect(tree.order).toEqual(["docs"]);
 	});
 
 	test("a broken stored value is ignored", () => {

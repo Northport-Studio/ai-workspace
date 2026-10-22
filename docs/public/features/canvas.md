@@ -52,13 +52,14 @@ projects that come out of it are listed under **Work**. What you ask is
 answered in the **chats** on the right, each kept with the doc it was started
 on. Everyone in the workspace sees the same docs, live.
 
-The sidebar is the same on every page. At the top are **Home** and **Files**,
-then **Monitors**, **Insights**, **Apps** and **Feedback**. Under them come
-the lists of what the workspace holds, each folding on its own, with a **+**
-that starts the composer in its mode and a name that opens a page of its own:
+The sidebar is the same on every page. At the top are **Home**, the chats,
+**Files** and **Work**, a place with the open projects under it ("needs you"
+in the warning colour, the step while its agent works on a plan, a dot while
+one runs), then **Monitors**, **Insights**, **Apps** and **Feedback**. Under
+them come the lists of what the workspace holds, each folding on its own, with
+a **+** that starts the composer in its mode and a name that opens a page of its own:
 **Pinned**, **Docs** (**+** is **New doc**; archived docs wait under
-**Archived**), **Prototypes**, **Work** (the projects: "needs you" in the
-warning colour, a dot while one runs), **Repositories** and **Canvases**.
+**Archived**), **Prototypes**, **Repositories** and **Canvases**.
 These are the workspace's kinds of things, side by side, held by the
 workspace itself: there are no boards. An [investigation](investigations.md) is a doc named
 "Investigate: …", listed under **Docs**. At the foot are **Repositories**, **People**, **Settings** and
