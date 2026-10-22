@@ -118,4 +118,20 @@ describe("test runs", () => {
 		expect(byId["ctr-1:run-f"]).toMatchObject({ turnId: "evc_turn1", chatId: mine!.id });
 		expect(byId["ctr-1:run-g"]?.chatId).toBeUndefined();
 	});
+
+	test("a pull request lists each command's latest failed run with its base result; a later pass of the command takes it out", async () => {
+		const later = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
+		const failure = { file: "nav.test.ts", name: "nav > opens" };
+		await report(ours, run({ id: "ctr-1:run-h", dir: "apps/web", state: "failed", failed: 1, endedAt: later(1), exitCode: 1, failures: [failure] }));
+		await report(ours, run({ id: "ctr-1:run-i", origin: "compare", state: "failed", failed: 1, endedAt: later(2), exitCode: 1, failures: [failure] }));
+		await t.deps.testRuns.setBase(wsId, ctrId, "ctr-1:run-a", { branch: "main", sha: "abc1234", state: "checked", new: [], alsoOnBase: [{ file: "cart.test.ts", name: "cart > empties" }], why: null, checkedAt: later(3) });
+		const ids = async () => (await t.deps.testRuns.forPull(ctrId, "atlas")).map((r) => [r.id, r.base?.state ?? null]);
+		expect(await ids()).toEqual([
+			["ctr-1:run-h", null],
+			["ctr-1:run-a", "checked"],
+		]);
+		await report(ours, run({ id: "ctr-1:run-j", state: "passed", passed: 118, total: 118, totalKind: "exact", endedAt: later(4), exitCode: 0 }));
+		expect(await ids()).toEqual([["ctr-1:run-h", null]]);
+		expect(await t.deps.testRuns.forPull(ctrId, "other-repo")).toEqual([]);
+	});
 });
