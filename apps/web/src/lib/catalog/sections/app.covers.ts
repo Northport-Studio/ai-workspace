@@ -59,6 +59,7 @@ export const covers = [
 	"TopNav",
 	"ContextSwitcher",
 	"RunnerChip",
+	"SettingsMenu",
 	"PresenceStack",
 	"NotificationsPanel",
 	"AccountPanel",
