@@ -473,7 +473,6 @@ export class Goals {
 			await this.chats.send(chatRow!, creator, {
 				text: statement,
 				contextBlocks: body.blocks ?? [],
-				excludedPins: body.excludedPins ?? [],
 				attachments: body.attachments ?? [],
 				...(body.contextDocs?.length ? { contextDocs: body.contextDocs } : {}),
 				...(body.contextCanvases?.length ? { contextCanvases: body.contextCanvases } : {}),
@@ -550,8 +549,8 @@ export class Goals {
 	}
 
 	/**
-	 * Deletes a goal: it is paused, its turn stopped, and its block on the Main canvas, goal.md, its chat and its row go.
-	 * The projects of its stages stay, as ordinary projects; its files under `goals/<slug>/` stay in the workspace home.
+	 * Deletes a goal: it is paused, its turn stopped, and its block on the Main canvas, goal.md, its files under
+	 * `goals/<slug>/` in the workspace home, its chat and its row go. The projects of its stages stay, as ordinary projects.
 	 */
 	async delete(row: GoalRow, actor: UserRef): Promise<void> {
 		const { db, rooms } = this.deps;
@@ -566,6 +565,10 @@ export class Goals {
 			if (blocks.length) deleteBlocks(ydoc, blocks, "api");
 			if (row.docId && getDoc(ydoc, row.docId)) deleteDoc(ydoc, row.docId, "api");
 		});
+		// Its folder is the agent's own (plan, design); a failed removal leaves files behind, not a half-deleted goal.
+		await this.deps.links
+			.call(runnerId, "fs.remove", { root: { workspaceId: row.workspaceId, scope: "workspace" }, path: `goals/${row.slug}` })
+			.catch((err) => console.error(JSON.stringify({ tag: "goal_files_remove_failed", goalId: row.id, error: String(err) })));
 		// The pause's wait on a running stage ends by itself once the row is gone.
 		await db.update(container).set({ goalId: null, goalStageId: null }).where(eq(container.goalId, row.id));
 		await db.delete(chat).where(and(eq(chat.workspaceId, row.workspaceId), eq(chat.blockId, row.id)));

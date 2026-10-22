@@ -5,7 +5,7 @@ import type { Db } from "../db/client.ts";
 import { compareVersions, RequestError } from "@yard/shared";
 import { canvasSheet, container, runner } from "../db/schema/index.ts";
 import type { DocRooms } from "../ws/doc-rooms.ts";
-import { pinnedOf, type PinnedElsewhere, type ResolvedMirror } from "./chat/context.ts";
+import type { ResolvedMirror } from "./chat/context.ts";
 import { sheetAccess, visibleSheets, workspaceAccess } from "./workspace-scope.ts";
 
 /** What the first sheet (the workspace's own document, its docs and library) is called. */
@@ -134,25 +134,6 @@ export async function docsPlace(db: Db, userId: string, workspaceId: string, she
 		if (access && access.workspace.id === workspaceId && access.sheet.kind === "tab") return { sheetId, docId: docIds.sheet(workspaceId, sheetId), name: access.sheet.name, prefix: sheetPrefix(sheetId) };
 	}
 	return sheetPlace(db, userId, workspaceId, null);
-}
-
-/**
- * What is pinned in the other documents this person may open (see `otherTabs`), except the one named by `exceptDocId`
- * (the one the message was sent from, whose pins its own document gives). A document the person may not open, or that
- * cannot be read right now, contributes nothing.
- */
-export async function pinnedElsewhere(db: Db, rooms: DocRooms, runnerId: string, userId: string, workspaceId: string, exceptDocId: string): Promise<PinnedElsewhere[]> {
-	const out: PinnedElsewhere[] = [];
-	for (const tab of await otherTabs(db, userId, workspaceId, exceptDocId)) {
-		const pins = await rooms
-			.read(tab.docId, runnerId, (doc) => {
-				const text = (b: Block) => (hasNoteText(b) ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))) : null);
-				return pinnedOf(readBlocks(doc)).map(({ block, members }) => ({ block, noteText: text(block), members: members.map((member) => ({ block: member, noteText: text(member) })) }));
-			})
-			.catch(() => []);
-		if (pins.length) out.push({ sheetId: tab.sheetId, sheet: tab.name, prefix: tab.prefix, pins });
-	}
-	return out;
 }
 
 /**

@@ -93,7 +93,7 @@ const NO_REPO_SCRIPT = (title: string) =>
 	["@@write spec.md", `# ${title}`, "", "## Goal", "", "Write down what was found, with the numbers behind it.", "", "## Acceptance criteria", "", "- [x] The findings are written down", "- [x] The numbers are in a table", "@@end", "@@write findings.md", "# Findings", "", "The grid is fine.", "@@end", "@@write data/rows.csv", "a,b", "1,2", "@@end"].join("\n");
 
 /**
- * The board's request field with nothing selected ("R"; the pinned blocks are its context): the kind is chosen, the
+ * The board's request field with nothing selected ("R"; the request alone is its context): the kind is chosen, the
  * request written and sent. No dialog follows: work and a spec open the new project's page.
  */
 const ASK_ON_BOARD = (kind: "work" | "spec" | "prototype" | "investigate", text: string): Steps => [
@@ -106,8 +106,6 @@ const ASK_ON_BOARD = (kind: "work" | "spec" | "prototype" | "investigate", text:
 ];
 /** The Projects page, from anywhere in the workspace: its row (or icon on the rail) in the sidebar; a narrow window and a phone open the sidebar from ☰ first. */
 const TO_PROJECTS: Steps = [{ clickIfVisible: "[data-sidebar-open]" }, { click: "[data-sidebar='left'] [data-sidebar-nav='projects']:visible" }, { waitFor: "[data-view='projects'] [data-projects-list]" }];
-/** The selection's "More" on a board (Pin, Frame, Show on sheet, Draft monitors), then "Pin" in it while the selection is not pinned yet. */
-const PIN_SELECTION: Steps = [{ clickIfVisible: "[data-selection-more]:visible >> nth=0" }, { clickIfVisible: "[role='menu'] [data-selection-action='pin']:text-is('Pin')" }, { press: "Escape" }];
 
 /**
  * From a board: "Work now" in the request field with nothing selected (so no repository is in its context), the scripted
@@ -506,16 +504,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 	},
-	{
-		id: "workspace-canvas-pinned",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-canvas-layer] > [data-bid] [data-pin-marker]",
-		needsStack: true,
-		as: "alex",
-		// Pinned from the selection's "More", where "Pin" is now (a note not pinned yet: the sizes and themes share the stack, so
-		// each shot pins another while there is one): the marker on the block, under the request field a selection opens.
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { clickIfPresent: "[data-canvas-layer] > [data-bid]:has(.paper-doc):not(:has([data-pin-marker]))" }, ...PIN_SELECTION, { gone: "[aria-live='polite'] > [role='status']" }],
-	},
 
 	// A note as blocks: the handle beside the block under the pointer, and its options.
 	{
@@ -838,28 +826,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// Expanded it is wider, from under the toolbar row to the bottom edge; resized, it has the size this browser kept.
 	// On a wide window the chat is a column beside the page; resized, it has the width this browser kept.
 	{ id: "workspace-chat-resized", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-chat-window='open'][data-chat-docked] [data-chat-resize='left']", needsStack: true, as: "alex", steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true, chatSize: { dockWidth: 480 } })], waitFor: "[data-bid]" }] },
-	// One sidebar of places, boards and projects, with the open tab's blocks under them; the same tab as a list; everything pinned.
+	// One sidebar of places, boards and projects, with the open tab's blocks under them; the same tab as a list.
 	{ id: "workspace-nav", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-workspace-nav='open'] [data-tab-outline] [data-list-row]", needsStack: true, as: "alex", steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })], waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }] },
 	{ id: "workspace-list", path: "/:org/w/:workspace", waitFor: "[data-board-list-view] [data-list-row]", needsStack: true, as: "alex", steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })], waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { clickIfVisible: "[data-board-view='list'][aria-checked='false']" }] },
 	{ id: "workspace-list-selected", path: "/:org/w/:workspace", waitFor: "[data-board-list-view] [data-list-row][data-selected]", needsStack: true, as: "alex", steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })], waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { clickIfVisible: "[data-board-view='list'][aria-checked='false']" }, { click: "[data-board-list-view] [data-list-row] >> nth=0" }] },
-	// Empty first (what pinning does, and one way on), then with a note pinned from its board: its row says the board it is on.
-	{ id: "workspace-pinned-empty", path: "/:org/w/:workspace/pinned", waitFor: "[data-view='pinned'] [data-pinned-state='empty'], [data-view='pinned'] [data-list-row]", needsStack: true, as: "alex", steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })], waitFor: "[data-view='pinned'] [data-pinned-state='empty'], [data-view='pinned'] [data-list-row]" }] },
-	{
-		id: "workspace-pinned",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-view='pinned'] [data-list-row]",
-		needsStack: true,
-		as: "alex",
-		steps: [
-			{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })], waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
-			{ click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" },
-			...PIN_SELECTION,
-			// Pinned is not a row of the sidebar: the command palette leads there.
-			{ press: "Control+k" },
-			{ fill: ["[role='dialog'][aria-label='Command palette'] [role='combobox']", "Go to Pinned"] },
-			{ click: "[role='dialog'][aria-label='Command palette'] [role='option']:has-text('Go to Pinned') >> nth=0" },
-		],
-	},
 	// A spec that waits for its review, as its own page: the request, the spec in the editor, its chat at the right (a sheet on a phone) and "Start work" at the foot. Then the chat's "Context N" tab: the linked blocks and the repositories. (`container-progress`: the plan, under the spec.)
 	{ id: "container-context", path: "/:org/w/:workspace/c/:container", waitFor: "[data-project-form='spec'] [data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex", steps: [{ waitFor: "[data-spec-foot] button:text-is('Start work')" }, { waitFor: "[data-spec-request]" }] },
 	{ id: "container-spec-context", path: "/:org/w/:workspace/c/:container", waitFor: "[data-chat-pin-context] [data-project-section='worktrees'] [data-worktree-row]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-project-form='spec'] [data-spec-pane] [data-spec-editor] .paper-doc h1" }, { clickIfVisible: "[data-chat-bar-phone] [data-chat-bar]" }, { click: "[data-chat-pin-tab='context']" }, { waitFor: "[data-chat-pin-context] [data-project-section='context'] :is([data-project-row], [data-context-state='empty'])" }] },
@@ -1031,16 +1001,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "[data-footer-more] button" }, { click: "footer button:has-text('Git'), [role='menuitem']:has-text('Git')" }],
-	},
-	{
-		// A toast, as every page shows one: a note is pinned (or unpinned) from the selection's "More", and the toast says what that does.
-		// ("Link copied" from the share dialog needs the clipboard, which the capture's browser does not grant.)
-		id: "workspace-toast",
-		path: "/:org/w/:workspace",
-		waitFor: "[aria-live='polite'] [role='status']:has-text('inned')",
-		needsStack: true,
-		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { clickIfVisible: "[data-board-view='canvas'][aria-checked='false']" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "[data-selection-more]:visible >> nth=0" }, { click: "[role='menu'] [data-selection-action='pin']" }],
 	},
 	{
 		id: "workspace-chat-error",
@@ -1412,11 +1372,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		],
 	},
 	// A selection on a board: the request field takes it as its context (`workspace-board-request`), and "More" over it holds
-	// Pin, Frame, Show on sheet and Draft monitors.
+	// Pin to the sidebar, Frame, Show on sheet and Draft monitors.
 	{
 		id: "workspace-selection-bar",
 		path: "/:org/w/:workspace",
-		waitFor: "[role='menu'] [data-selection-action='pin']",
+		waitFor: "[role='menu'] [data-selection-action='pin-nav']",
 		needsStack: true,
 		as: "alex",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { clickIfVisible: "[data-board-view='canvas'][aria-checked='false']" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "[data-selection-more]:visible >> nth=0" }],
@@ -1492,6 +1452,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// The Ports view: the ports the project's box listens on, and one shown in the frame (docs/previews.md). The stack's box runs no server, so the ports are answered here.
 	{ id: "ports-view", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-preview-view] [data-preview-port='5173']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS(demoPreviewPorts()) },
 	{ id: "ports-empty", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-preview-view] [data-preview-empty='none']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS([]) },
+	// Publishing a port (docs/previews.md, Publishing a port): two published (Public and Team) with their address and Unpublish, the dialog, and the dialog without a hosting runner.
+	{ id: "ports-published", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-preview-view] [data-preview-address='bulk-select-5173.preview.northport.dev']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS(demoPreviewPorts(true)) },
+	{ id: "publish-dialog", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-preview-view] [data-preview-publish='5173']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS(demoPreviewPorts()), steps: [{ click: "[data-preview-publish='5173']" }, { waitFor: "[data-publish-dialog='5173'] [data-publish-runner]" }] },
+	{ id: "publish-no-hosting", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-preview-view] [data-preview-publish='5173']", needsStack: true, as: "alex", mocks: PREVIEW_MOCKS(demoPreviewPorts(), demoNoHosting()), steps: [{ click: "[data-preview-publish='5173']" }, { waitFor: "[data-publish-dialog='5173'] [data-publish-blocked]" }] },
 	{
 		id: "ports-frame",
 		path: "/:org/w/:workspace/c/:container?tab=apps",
@@ -1576,7 +1540,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "workspace-settings-repositories", path: "/:org/w/:workspace/projects?settings=repositories", waitFor: "[data-settings-panel='repositories'] [data-repositories], [data-settings-panel='repositories'] [data-repositories-empty]", needsStack: true, as: "alex" },
 	// Getting started, one of each: the guide Home shows while it is open, in the catalogue (a member's, then a viewer's with the runner offline).
 	{ id: "design-system-getting-started", path: "/design-system?section=stats#GettingStartedGuide", waitFor: "[data-component='GettingStartedGuide'] [data-quick-start-row='app']", steps: [{ hover: "[data-component='GettingStartedGuide'] [data-quick-start-row='invite']" }] },
-		// The request field: on Home with the pinned blocks as context, on a board with the selection, and "Edit context".
+		// The request field: on Home with the sidebar's pins as context, on a board with the selection, and "Edit context".
 	{ id: "workspace-home-sidebar", path: "/:org/w/:workspace/home", waitFor: "[data-workspace-nav='open'] [data-sidebar-section='foot']", needsStack: true, as: "alex", steps: [SIDEBAR_OPEN], only: "desktop" },
 	// The chevron on the Projects row: the projects unfold under it, grouped, as compact rows.
 	{ id: "workspace-nav-projects-level", path: "/:org/w/:workspace/home", waitFor: "[data-nav-children='projects'] [data-nav-projects] [data-nav-project]", needsStack: true, as: "alex", steps: [SIDEBAR_OPEN, { unless: ["[data-nav-children='projects']", [{ click: "[data-nav-place-expand='projects']" }]] }], only: "desktop" },
@@ -1833,19 +1797,52 @@ function APPS_PAGE_MOCKS(view: unknown, settings: unknown, running: number): Moc
 }
 
 /** The apps routes, answered from the demo data; `apps` is what the project's list says. */
-/** Ports of a box running a static server, a Vite dev server on 127.0.0.1 and an API. */
-function demoPreviewPorts() {
+/** A port published on the hosting runner (docs/previews.md, Publishing a port). */
+function demoPublished(port: number, visibility: "team" | "public", until: "process" | "box" | "manual", command: string) {
+	return {
+		port,
+		url: `https://bulk-select-${port}.preview.northport.dev`,
+		host: `bulk-select-${port}.preview.northport.dev`,
+		label: `bulk-select-${port}`,
+		domain: "preview.northport.dev",
+		edge: false,
+		visibility,
+		until,
+		runner: { id: "rnr_preview01", name: "preview-01" },
+		publishedBy: { id: "usr_alex", name: "Alex Kim" },
+		publishedAt: new Date(Date.now() - 4 * 60_000).toISOString(),
+		command,
+	};
+}
+/** What the publish dialog proposes for a port: under the runner's domain, and a free name on the edge. */
+function demoProposals(port: number) {
 	return [
-	{ port: 4173, address: "0.0.0.0", pid: 3120, ancestors: [3101], command: "python3 -m http.server 4173", url: "http://4173-bulk-select-0wsg66hvkezmc2nw90m9jjqj6w.preview.localhost:8787/" },
-	{ port: 5173, address: "127.0.0.1", pid: 4310, ancestors: [4302, 4290], command: "node /home/yws/bulk-select/atlas/node_modules/.bin/vite dev --port 5173", url: "http://5173-bulk-select-0wsg66hvkezmc2nw90m9jjqj6w.preview.localhost:8787/" },
-	{ port: 8787, address: "::", pid: 4402, ancestors: [4290], command: "bun --watch apps/api/src/index.ts", url: "http://8787-bulk-select-0wsg66hvkezmc2nw90m9jjqj6w.preview.localhost:8787/" },
+		{ label: `bulk-select-${port}`, domain: "preview.northport.dev", edge: false },
+		{ label: `bulk-select-${port}-k7m2qx9a`, domain: "yrd.sh", edge: true },
+	];
+}
+/** The box's runner hosts: its domain, the edge's, and how many apps it serves. */
+function demoPublishing() {
+	return { possible: true, reason: null, message: null, runner: { id: "rnr_preview01", name: "preview-01", domains: ["preview.northport.dev"], edgeDomain: "yrd.sh", apps: 3, maxApps: 10 } };
+}
+function demoNoHosting() {
+	return { possible: false, reason: "no_hosting_runner", message: "No runner of this workspace hosts apps yet. Publishing serves the port from the runner that holds the project's box, with hosting on. An admin turns hosting on in the runner's settings.", runner: null };
+}
+
+/** Ports of a box running a static server, a Vite dev server on 127.0.0.1 and an API; `published` ones have their own address. */
+function demoPreviewPorts(published = false) {
+	const vite = "node /home/yws/bulk-select/atlas/node_modules/.bin/vite dev --port 5173";
+	return [
+	{ port: 4173, address: "0.0.0.0", pid: 3120, ancestors: [3101], command: "python3 -m http.server 4173", url: "http://4173-bulk-select-0wsg66hvkezmc2nw90m9jjqj6w.preview.localhost:8787/", published: null, proposals: demoProposals(4173) },
+	{ port: 5173, address: "127.0.0.1", pid: 4310, ancestors: [4302, 4290], command: vite, url: "http://5173-bulk-select-0wsg66hvkezmc2nw90m9jjqj6w.preview.localhost:8787/", published: published ? demoPublished(5173, "public", "process", vite) : null, proposals: demoProposals(5173) },
+	{ port: 8787, address: "::", pid: 4402, ancestors: [4290], command: "bun --watch apps/api/src/index.ts", url: "http://8787-bulk-select-0wsg66hvkezmc2nw90m9jjqj6w.preview.localhost:8787/", published: published ? demoPublished(8787, "team", "box", "bun --watch apps/api/src/index.ts") : null, proposals: demoProposals(8787) },
 	];
 }
 
 /** The previews routes, answered as for a box with these ports; "Show here" loads one of Yard's own pages in the frame. */
-function PREVIEW_MOCKS(ports: unknown[]): Mocks {
+function PREVIEW_MOCKS(ports: unknown[], publishing: unknown = demoPublishing()): Mocks {
 	return [
-		{ path: "^/v1/containers/[^/]+/previews$", body: { enabled: true, running: true, ports } },
+		{ path: "^/v1/containers/[^/]+/previews$", body: { enabled: true, running: true, ports, publishing, published: [] } },
 		{ path: "^/v1/containers/[^/]+/previews/[0-9]+/open$", method: "POST", body: { url: "/design-system?section=primitives", redirect: "/design-system?section=primitives", expiresAt: "2026-10-12T12:05:00Z" } },
 	];
 }

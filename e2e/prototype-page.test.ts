@@ -88,6 +88,32 @@ describe("prototype page", () => {
 	);
 
 	test(
+		"your own open comment can be edited in place and deleted",
+		journey("prototype-page-comment-edit", () => [alex], async () => {
+			const popover = alex.locator("[data-screen-comments]");
+			if (!(await popover.count())) await alex.locator(`${PAGE} [data-screen-comments-button]`).nth(1).click();
+			await popover.waitFor(T);
+			await popover.locator("[data-screen-comment-field]").fill("Sent by acident.");
+			await alex.keyboard.press("Enter");
+			const comment = popover.locator("[data-screen-comment]", { hasText: "Sent by acident." });
+			await comment.waitFor(T);
+			await comment.locator("[data-comment-edit]").click();
+			await comment.locator("[data-comment-editing] textarea").fill("Sent by accident.");
+			await alex.keyboard.press("Enter");
+			const fixed = popover.locator("[data-screen-comment]", { hasText: "Sent by accident." });
+			await fixed.waitFor(T);
+			await until("the field is gone", () => fixed.locator("[data-comment-editing]").count(), (n) => n === 0);
+			await fixed.locator("[data-comment-delete]").click();
+			await until("the comment is gone", () => popover.locator("[data-screen-comment]", { hasText: "Sent by accident." }).count(), (n) => n === 0);
+			await alex.reload();
+			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor(T);
+			await alex.locator(`${PAGE} [data-screen-comments-button]`).nth(1).click();
+			await alex.locator("[data-screen-comments] [data-screen-comment]", { hasText: "Make the bar sticky." }).waitFor(T);
+			expect(await alex.locator("[data-screen-comments] [data-screen-comment]", { hasText: "Sent by accident." }).count()).toBe(0);
+		}),
+	);
+
+	test(
 		"on one screen shown large, zoomed in, a drag moves the picture and a click adds a numbered pin at that spot that is still there after a reload; the field under it comments on the whole screen",
 		journey("prototype-page-pin", () => [alex], async () => {
 			const screen = await alex.locator(`${PAGE} [data-screen-card]`).nth(1).getAttribute("data-screen-card");

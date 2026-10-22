@@ -308,9 +308,10 @@ Built in `apps/api/src/lib/chat/prompt.ts`:
   joined to the blocks it is about), `yard-canvas prototype` (a prototype
   block from the manifest of a folder under `prototypes/`) and `yard-canvas list`;
 - the selected blocks (with note text inlined) or, with nothing selected,
-  the pinned ones; repository highlights as "pay particular attention to".
+  none (every block, when the sender's account reads the whole workspace);
+  repository highlights as "pay particular attention to".
   A workspace message takes its context from the sheet that was open
-  (`sheetId` on `POST /v1/chats/{id}/messages`): its own pins, its notes'
+  (`sheetId` on `POST /v1/chats/{id}/messages`): its selected blocks, its notes'
   paths under `sheets/<id>/`, and the sheet named in the prompt. A mirror on
   it is listed as its source block, read from the source's sheet, and only
   when the sender may open that sheet; otherwise it is left out;
@@ -367,8 +368,7 @@ agent is doing within a status. The only status changes that exist are
 and `done → ready | draft`; anything else is refused
 (`apps/api/src/lib/containers.ts`).
 
-- **Create spec** copies the selected blocks (and the pinned ones of the
-  sheet it was pressed on; mirrors as their source blocks) into the project's own canvas
+- **Create spec** copies the selected blocks (mirrors as their source blocks) into the project's own canvas
   (each remembers the workspace block it came from), adds worktrees
   (`new worktree` or `read-only` per repository), places a project block
   on the workspace canvas, and starts a `spec-draft` turn. The bar is on a

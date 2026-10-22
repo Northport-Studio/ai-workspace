@@ -21,6 +21,8 @@
 		age: string;
 		text: string;
 		agent?: boolean;
+		/** The viewer wrote it and it is still open: it can be edited and deleted. */
+		mine?: boolean;
 		attachments?: ScreenCommentAttachment[];
 	}
 
@@ -34,6 +36,8 @@
 		agent?: boolean;
 		/** Sent with a refine: the round being made works from it. */
 		sent?: boolean;
+		/** The viewer wrote it and it is still open: it can be edited and deleted. */
+		mine?: boolean;
 		attachments?: ScreenCommentAttachment[];
 		replies: ScreenCommentReply[];
 	}
@@ -45,6 +49,8 @@
 	 * one field under them, "Reply, or comment on <screen>". Beside a screen it is a popover; on a phone a bottom sheet.
 	 * With `onfiles`, the field attaches too: the paperclip's menu (this device, then a search over the workspace's docs
 	 * and blocks), a file pasted or dropped on it, and a row dragged from the sidebar or Files (`ondropdata`).
+	 * With `onedit` and `ondelete`, the viewer's own open comments and replies have Edit and Delete; Edit swaps the text
+	 * for a field (Enter saves, Escape cancels).
 	 */
 	import type { ComposerAttachFind } from "../app/composer/ComposerAttachMenu.svelte";
 	import ComposerAttachMenu from "../app/composer/ComposerAttachMenu.svelte";
@@ -85,9 +91,17 @@
 		/** Something dragged from the sidebar or Files was dropped on it. */
 		ondropdata?: (data: DataTransfer) => void;
 		onunattach?: (id: string) => void;
+		/** The comment or reply being edited, with its text as it is being changed. */
+		editing?: { id: string; text: string } | null;
+		/** "Edit" on one of the viewer's own, or null to stop editing. */
+		onedit?: (id: string | null) => void;
+		oneditdraft?: (text: string) => void;
+		onsave?: () => void;
+		/** "Delete" on one of the viewer's own: it goes, with the replies under it. */
+		ondelete?: (id: string) => void;
 	}
 
-	let { title, comments, placeholder, draft, replyTo = null, canEdit = true, sheet = false, style = "", autofocus = false, empty = "No comments yet.", ondraft, onsubmit, onreply, onclose, attached = [], attachFind = null, onfiles, ondropdata, onunattach }: Props = $props();
+	let { title, comments, placeholder, draft, replyTo = null, canEdit = true, sheet = false, style = "", autofocus = false, empty = "No comments yet.", ondraft, onsubmit, onreply, onclose, attached = [], attachFind = null, onfiles, ondropdata, onunattach, editing = null, onedit, oneditdraft, onsave, ondelete }: Props = $props();
 
 	let picker = $state<HTMLInputElement>();
 	let attachButton = $state<HTMLElement>();
@@ -97,6 +111,8 @@
 	const uploading = $derived(attached.some((a) => a.progress !== undefined && a.progress < 1 && !a.error));
 	const failed = $derived(attached.some((a) => !!a.error));
 	const canSave = $derived((!!draft.trim() || attached.length > 0) && !uploading && !failed);
+	const link = "self-start border-none bg-transparent p-0 text-small hover:underline disabled:opacity-50 disabled:no-underline";
+	const action = `${link} text-fg-muted hover:text-fg`;
 	const sources = $derived([{ id: "device", label: "This device", icon: "upload" as const, hint: "Drop or paste", run: () => picker?.click() }]);
 
 	const typesOf = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])];
@@ -148,6 +164,22 @@
 		if (replyTo && input) input.focus();
 	});
 
+	let editField = $state<HTMLTextAreaElement>();
+	const editingId = $derived(editing?.id ?? null);
+	$effect(() => {
+		if (editingId && editField) editField.focus();
+	});
+
+	function editKeys(event: KeyboardEvent) {
+		event.stopPropagation();
+		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+			event.preventDefault();
+			if (editing?.text.trim()) onsave?.();
+		} else if (event.key === "Escape") {
+			onedit?.(null);
+		}
+	}
+
 	function keys(event: KeyboardEvent) {
 		if (event.key === "Enter" && !event.isComposing) {
 			event.preventDefault();
@@ -193,16 +225,29 @@
 						<span class="flex-none text-fg-muted">{comment.age}</span>
 						{#if comment.sent}<span class="ml-auto flex-none text-fg-muted" title="Sent with the last refine">sent</span>{/if}
 					</span>
-					{#if comment.text}<span class="whitespace-pre-wrap break-words text-small text-fg">{comment.text}</span>{/if}
+					{#if editing?.id === comment.id}
+						{@render editor()}
+					{:else if comment.text}<span class="whitespace-pre-wrap break-words text-small text-fg" data-screen-comment-text>{comment.text}</span>{/if}
 					{#if comment.attachments?.length}{@render chips(comment.attachments)}{/if}
 					{#each comment.replies as reply (reply.id)}
 						<span class="flex items-start gap-1.5 pl-7 text-small text-fg-muted" data-comment-reply={reply.id}>
 							<Icon name="chat" size={12} class="mt-1 flex-none" />
-							<span class="flex min-w-0 flex-col gap-1"><span class="min-w-0 break-words">{reply.agent ? "Agent" : reply.author || "Someone"}: {reply.text}</span>{#if reply.attachments?.length}{@render chips(reply.attachments)}{/if}</span>
+							<span class="flex min-w-0 flex-1 flex-col gap-1">
+								{#if editing?.id === reply.id}
+									{@render editor()}
+								{:else}
+									<span class="min-w-0 break-words">{reply.agent ? "Agent" : reply.author || "Someone"}: {reply.text}</span>
+								{/if}
+								{#if reply.attachments?.length}{@render chips(reply.attachments)}{/if}
+								{#if reply.mine && editing?.id !== reply.id}<span class="flex items-center gap-3">{@render own(reply.id, "reply")}</span>{/if}
+							</span>
 						</span>
 					{/each}
-					{#if canEdit && onreply}
-						<button type="button" class="self-start border-none bg-transparent p-0 pl-7 text-small text-fg-muted hover:text-fg hover:underline" data-comment-reply-to={comment.id} onclick={() => onreply(comment.id)}>Reply</button>
+					{#if canEdit && (onreply || (comment.mine && editing?.id !== comment.id))}
+						<span class="flex items-center gap-3 pl-7">
+							{#if onreply}<button type="button" class={action} data-comment-reply-to={comment.id} onclick={() => onreply(comment.id)}>Reply</button>{/if}
+							{#if comment.mine && editing?.id !== comment.id}{@render own(comment.id, "comment")}{/if}
+						</span>
 					{/if}
 				</li>
 			{/each}
@@ -237,6 +282,31 @@
 		</span>
 	{/if}
 </div>
+
+{#snippet own(id: string, what: string)}
+	{#if canEdit && onedit}<button type="button" class={action} aria-label="Edit this {what}" data-comment-edit={id} onclick={() => onedit(id)}>Edit</button>{/if}
+	{#if canEdit && ondelete}<button type="button" class={`${link} text-fg-muted hover:text-danger-text`} aria-label="Delete this {what}" data-comment-delete={id} onclick={() => ondelete(id)}>Delete</button>{/if}
+{/snippet}
+
+{#snippet editor()}
+	{#if editing}
+		<span class="flex min-w-0 flex-col gap-1.5" data-comment-editing>
+			<textarea
+				bind:this={editField}
+				rows="2"
+				class="min-h-9 w-full min-w-0 resize-y rounded-control border border-line-strong bg-surface px-2 py-1.5 text-small text-fg outline-none focus:border-accent"
+				aria-label="Edit your comment"
+				value={editing.text}
+				oninput={(event) => oneditdraft?.((event.currentTarget as HTMLTextAreaElement).value)}
+				onkeydown={editKeys}
+			></textarea>
+			<span class="flex items-center justify-end gap-3">
+				<button type="button" class={action} onclick={() => onedit?.(null)}>Cancel</button>
+				<button type="button" class={`${link} font-medium text-accent-text`} disabled={!editing.text.trim()} data-comment-save onclick={() => onsave?.()}>Save</button>
+			</span>
+		</span>
+	{/if}
+{/snippet}
 
 {#snippet chips(list: ScreenCommentAttachment[], onremove?: (id: string) => void)}
 	<ul class="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label="Attached" data-comment-attachments>

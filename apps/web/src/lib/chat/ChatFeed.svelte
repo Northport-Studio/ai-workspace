@@ -3,9 +3,10 @@
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
 	import { stripReviewExplanations } from "@yard/shared/review";
-	import { BackgroundWorkList, type BackgroundRow, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, QuestionsCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
+	import { BackgroundWorkList, type BackgroundRow, Banner, PortNotice, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, QuestionsCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
 	import { projectTestRuns, type TestRunDto } from "#lib/container/progress.ts";
 	import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
+	import PublishPortDialog from "#lib/container/PublishPortDialog.svelte";
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
@@ -65,6 +66,8 @@
 		checkBase?: { branches: Record<string, string>; checking: string[]; oncheck: (runId: string) => void } | null;
 		/** The ports the project's box listens on: background work that listens gets an Open button. */
 		previews?: ProjectPreviews | null;
+		/** Where the publish dialog sends someone: the runner's settings, and the project's apps. */
+		publishHrefs?: { runners: string; apps?: string } | null;
 		/**
 		 * What the lightbox of a reply's pictures can put in the next message, by the picture's path as the reply wrote
 		 * it: the picture itself, attached, or a comment on it. Without it the lightbox only shows them.
@@ -79,7 +82,7 @@
 		signedIn?: (provider: string | null, accountId: string | null) => boolean;
 	}
 
-	let { chat, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, images, onsignin, signedIn }: Props = $props();
+	let { chat, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn }: Props = $props();
 
 	/** The pictures of a reply, opened one at a time over the page. */
 	const viewer = new ImageViewer();
@@ -223,10 +226,29 @@
 	/** Each background process, as a test run when it is one. */
 	const backgroundRows = $derived(
 		chat.background.map((p): BackgroundRow => {
+			const ports = p.state === "running" ? previews?.portsOf(p.pid) : undefined;
+			const published = (ports ?? []).flatMap((port) => {
+				const found = previews?.publishedOf(port);
+				return found ? [{ host: found.host, visibility: found.visibility }] : [];
+			});
 			const test = runs.find((run) => run.processId === p.id);
-			return { ...p, test, baseBranch: baseOf(test), ports: p.state === "running" ? previews?.portsOf(p.pid) : undefined };
+			return { ...p, test, baseBranch: baseOf(test), ports, published };
 		}),
 	);
+	/** The port the chat asks about (it started listening while this page was open), and the publish dialog's port. */
+	const portAsked = $derived(previews?.asking ?? null);
+	const dialogPort = $derived(previews?.dialog?.from === "chat" ? (previews.ports.find((p) => p.port === previews.dialog!.port) ?? null) : null);
+	/** The background command that holds a port, for "It stops when bun run dev stops". */
+	const holderOf = (port: number) => backgroundRows.find((row) => row.ports?.includes(port))?.command ?? null;
+	/** What the person just published, said once under the background list while it stays published. */
+	const confirmed = $derived(previews?.confirmed && previews.publishedOf(previews.confirmed.port) ? previews.confirmed : null);
+	const confirmation = $derived.by(() => {
+		if (!confirmed) return null;
+		const who = confirmed.visibility === "public" ? "anyone with the address can open it" : "people of this workspace open it, signed in to Yard";
+		const what = holderOf(confirmed.port) ?? confirmed.command ?? `port ${confirmed.port}`;
+		const end = confirmed.until === "process" ? { before: "It stops when ", code: what, after: " stops." } : confirmed.until === "box" ? { before: "It stops when the box stops.", code: "", after: "" } : { before: "It stays until you unpublish it.", code: "", after: "" };
+		return { who, ...end };
+	});
 	/** Ports in the box no running row holds (a shell of the agent's CLI started the server, or someone's terminal). */
 	const listening = $derived.by(() => {
 		if (!previews?.enabled) return [];
@@ -509,6 +531,37 @@
 						oncheckbase={checkBase?.oncheck}
 					/>
 				</div>
+			{/if}
+			{#if previews && portAsked && chat.background.length > 0}
+				<!-- A port that started listening: publish it, or open it privately. Under the list, never over the chat. -->
+				<PortNotice
+					port={portAsked.port}
+					onpublish={() => previews.openDialog(portAsked.port, "chat")}
+					onopen={previews.enabled ? () => void previews.openInTab(portAsked.port) : undefined}
+					ondismiss={() => previews.dismiss(portAsked.port)}
+					onquiet={() => previews.stopAsking()}
+				/>
+			{/if}
+			{#if confirmation}
+				<div class="flex items-center gap-2 rounded-control bg-ok-bg px-3 py-2 text-small text-ok-text" data-port-published-note={confirmed?.port}>
+					<Icon name="check" size={14} class="flex-none" /><span class="min-w-0 flex-1">Published by you: {confirmation.who}. {confirmation.before}{#if confirmation.code}<span class="font-mono">{confirmation.code}</span>{/if}{confirmation.after}</span>
+				</div>
+			{/if}
+			{#if previews && previews.dialog && previews.dialog.from === "chat" && previews.publishing}
+				<PublishPortDialog
+					port={previews.dialog.port}
+					command={dialogPort?.command ?? null}
+					startedBy={holderOf(previews.dialog.port)}
+					options={previews.publishing}
+					proposals={dialogPort?.proposals ?? []}
+					current={previews.publishedOf(previews.dialog.port)}
+					busy={previews.publishingPort === previews.dialog.port}
+					error={previews.publishError}
+					runnersHref={publishHrefs?.runners ?? "/"}
+					appsHref={publishHrefs?.apps}
+					onpublish={(body) => void previews.publish(previews.dialog!.port, body)}
+					onclose={() => previews.closeDialog()}
+				/>
 			{/if}
 
 			{#if testRows.length > 0}

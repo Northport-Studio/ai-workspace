@@ -25,7 +25,7 @@ const wsDoc = () => docIds.workspace(wsId);
 const container = (id: string) => alex.json<Container>(`/v1/containers/${id}`);
 const home = () => runner.test.runner.account(wsId).home;
 
-/** A spec block with `DRAFT`, connected to a note; another note is pinned and a third is neither. */
+/** A spec block with `DRAFT`, connected to a note; another note an old canvas pin still flags, and a third that is neither. */
 async function seed(): Promise<{ spec: string; linked: string; pinned: string; loose: string }> {
 	return rooms().edit(wsDoc(), runner.runnerId, (doc) => {
 		const note = (title: string, extra: Record<string, unknown> = {}) => {
@@ -66,14 +66,14 @@ describe("spec blocks", () => {
 		await rooms().edit(wsDoc(), runner.runnerId, (doc) => void readBlocks(doc).forEach((b) => void doc.getMap("blocks").delete(b.id)));
 	}, 60_000);
 
-	test("Write spec makes a project from the block: its text is spec.md, linked and pinned blocks are the context, and the block mirrors it", async () => {
+	test("Write spec makes a project from the block: its text is spec.md, the blocks it is connected to are the context, and the block mirrors it", async () => {
 		const ids = await seed();
 		mkdirSync(join(home(), "uploads"), { recursive: true });
 		writeFileSync(join(home(), "uploads/sketch.png"), "png");
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { specBlockId: ids.spec, blockIds: [] } });
 		expect(made).toMatchObject({ title: "Add bulk select", specBlockId: ids.spec, sourceSheetId: null, flow: "spec" });
-		// The linked block and the pin are its context; the spec block itself and the loose note are not.
-		expect([...made.links].sort()).toEqual([ids.linked, ids.pinned].sort());
+		// The connected block is its context; the spec block itself, the old pin and the loose note are not.
+		expect(made.links).toEqual([ids.linked]);
 
 		// The block names its project at once.
 		const block = await rooms().read(wsDoc(), runner.runnerId, (doc) => getBlock(doc, ids.spec));

@@ -6,7 +6,7 @@ const CACHE = "yard:preferences";
 const SEND_AFTER_MS = 600;
 
 type Section = keyof Preferences;
-const SECTIONS: Section[] = ["layout", "files", "canvas", "context", "pins"];
+const SECTIONS: Section[] = ["layout", "files", "canvas", "context", "pins", "previews"];
 /** Lists replace what was there: the change carries the whole list. */
 const LISTS: Section[] = ["recent"];
 

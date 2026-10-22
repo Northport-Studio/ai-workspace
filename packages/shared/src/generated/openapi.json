@@ -403,6 +403,19 @@
 							"$ref": "#/components/schemas/RecentItem"
 						},
 						"maxItems": 60
+					},
+					"previews": {
+						"type": "object",
+						"properties": {
+							"quiet": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"maxLength": 100
+								},
+								"maxItems": 200
+							}
+						}
 					}
 				}
 			},
@@ -410,14 +423,14 @@
 				"type": "string",
 				"enum": [
 					"workspace",
-					"pinned"
+					"selected"
 				]
 			},
 			"DefaultProjectContext": {
 				"type": "string",
 				"enum": [
 					"project",
-					"pinned"
+					"selected"
 				]
 			},
 			"NavPin": {
@@ -653,6 +666,19 @@
 							"$ref": "#/components/schemas/RecentItem"
 						},
 						"maxItems": 60
+					},
+					"previews": {
+						"type": "object",
+						"properties": {
+							"quiet": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"maxLength": 100
+								},
+								"maxItems": 200
+							}
+						}
 					}
 				}
 			},
@@ -5797,6 +5823,9 @@
 					"deleteWorktreesWhenDone": {
 						"type": "boolean"
 					},
+					"closedProjectRetentionDays": {
+						"$ref": "#/components/schemas/ClosedProjectRetentionDays"
+					},
 					"autoApproveSpec": {
 						"type": "boolean"
 					},
@@ -5910,6 +5939,7 @@
 					"useGpu",
 					"useDocker",
 					"deleteWorktreesWhenDone",
+					"closedProjectRetentionDays",
 					"autoApproveSpec",
 					"autoPush",
 					"autoOpenPr",
@@ -6013,6 +6043,14 @@
 					"sandboxedDocker",
 					"personal"
 				]
+			},
+			"ClosedProjectRetentionDays": {
+				"type": [
+					"integer",
+					"null"
+				],
+				"minimum": 1,
+				"maximum": 30
 			},
 			"VerificationDepth": {
 				"type": "string",
@@ -6215,6 +6253,9 @@
 					},
 					"deleteWorktreesWhenDone": {
 						"type": "boolean"
+					},
+					"closedProjectRetentionDays": {
+						"$ref": "#/components/schemas/ClosedProjectRetentionDays"
 					},
 					"autoApproveSpec": {
 						"type": "boolean"
@@ -7645,14 +7686,6 @@
 							"maxLength": 40
 						},
 						"maxItems": 10
-					},
-					"excludedPins": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"maxLength": 200
-						},
-						"maxItems": 200
 					},
 					"provider": {
 						"type": "string",
@@ -10025,14 +10058,6 @@
 							"maxLength": 1100
 						},
 						"maxItems": 100
-					},
-					"excludedPins": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"maxLength": 200
-						},
-						"maxItems": 200
 					},
 					"provider": {
 						"type": "string",
@@ -15660,14 +15685,6 @@
 						},
 						"maxItems": 50
 					},
-					"excludedPins": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"maxLength": 200
-						},
-						"maxItems": 200
-					},
 					"attachments": {
 						"type": "array",
 						"items": {
@@ -16260,14 +16277,6 @@
 							"$ref": "#/components/schemas/ProjectLink"
 						},
 						"maxItems": 100
-					},
-					"excludedPins": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"pattern": "^[A-Za-z0-9_-]{1,64}$"
-						},
-						"maxItems": 200
 					},
 					"repos": {
 						"type": "array",
@@ -16920,21 +16929,13 @@
 							"string",
 							"null"
 						]
-					},
-					"pinned": {
-						"type": "boolean"
-					},
-					"excluded": {
-						"type": "boolean"
 					}
 				},
 				"required": [
 					"id",
 					"type",
 					"title",
-					"detail",
-					"pinned",
-					"excluded"
+					"detail"
 				]
 			},
 			"MergeQueue": {
@@ -19730,12 +19731,23 @@
 						"items": {
 							"$ref": "#/components/schemas/PreviewPort"
 						}
+					},
+					"publishing": {
+						"$ref": "#/components/schemas/PublishOptions"
+					},
+					"published": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PublishedPort"
+						}
 					}
 				},
 				"required": [
 					"enabled",
 					"running",
-					"ports"
+					"ports",
+					"publishing",
+					"published"
 				]
 			},
 			"PreviewPort": {
@@ -19769,6 +19781,100 @@
 					},
 					"url": {
 						"type": "string"
+					},
+					"published": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"port": {
+								"type": "integer"
+							},
+							"url": {
+								"type": "string"
+							},
+							"host": {
+								"type": "string"
+							},
+							"label": {
+								"type": "string"
+							},
+							"domain": {
+								"type": "string"
+							},
+							"edge": {
+								"type": "boolean"
+							},
+							"visibility": {
+								"$ref": "#/components/schemas/PublishVisibility"
+							},
+							"until": {
+								"$ref": "#/components/schemas/PublishUntil"
+							},
+							"runner": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"name"
+								]
+							},
+							"publishedBy": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"name"
+								]
+							},
+							"publishedAt": {
+								"type": "string"
+							},
+							"command": {
+								"type": [
+									"string",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"port",
+							"url",
+							"host",
+							"label",
+							"domain",
+							"edge",
+							"visibility",
+							"until",
+							"runner",
+							"publishedBy",
+							"publishedAt",
+							"command"
+						]
+					},
+					"proposals": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PublishLabel"
+						}
 					}
 				},
 				"required": [
@@ -19777,7 +19883,228 @@
 					"pid",
 					"ancestors",
 					"command",
-					"url"
+					"url",
+					"published",
+					"proposals"
+				]
+			},
+			"PublishVisibility": {
+				"type": "string",
+				"enum": [
+					"team",
+					"public"
+				]
+			},
+			"PublishUntil": {
+				"type": "string",
+				"enum": [
+					"process",
+					"box",
+					"manual"
+				]
+			},
+			"PublishLabel": {
+				"type": "object",
+				"properties": {
+					"label": {
+						"type": "string"
+					},
+					"domain": {
+						"type": "string"
+					},
+					"edge": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"label",
+					"domain",
+					"edge"
+				]
+			},
+			"PublishOptions": {
+				"type": "object",
+				"properties": {
+					"possible": {
+						"type": "boolean"
+					},
+					"reason": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"viewer",
+							"no_hosting_runner",
+							"hosting_down",
+							"no_domain",
+							"runner_update",
+							null
+						]
+					},
+					"message": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"runner": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"domains": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"edgeDomain": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"apps": {
+								"type": "integer"
+							},
+							"maxApps": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"domains",
+							"edgeDomain",
+							"apps",
+							"maxApps"
+						]
+					}
+				},
+				"required": [
+					"possible",
+					"reason",
+					"message",
+					"runner"
+				]
+			},
+			"PublishedPort": {
+				"type": "object",
+				"properties": {
+					"port": {
+						"type": "integer"
+					},
+					"url": {
+						"type": "string"
+					},
+					"host": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string"
+					},
+					"domain": {
+						"type": "string"
+					},
+					"edge": {
+						"type": "boolean"
+					},
+					"visibility": {
+						"$ref": "#/components/schemas/PublishVisibility"
+					},
+					"until": {
+						"$ref": "#/components/schemas/PublishUntil"
+					},
+					"runner": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name"
+						]
+					},
+					"publishedBy": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name"
+						]
+					},
+					"publishedAt": {
+						"type": "string"
+					},
+					"command": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"port",
+					"url",
+					"host",
+					"label",
+					"domain",
+					"edge",
+					"visibility",
+					"until",
+					"runner",
+					"publishedBy",
+					"publishedAt",
+					"command"
+				]
+			},
+			"PublishPortBody": {
+				"type": "object",
+				"properties": {
+					"label": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 63,
+						"pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+					},
+					"domain": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 253
+					},
+					"visibility": {
+						"$ref": "#/components/schemas/PublishVisibility"
+					},
+					"until": {
+						"$ref": "#/components/schemas/PublishUntil"
+					}
+				},
+				"required": [
+					"label",
+					"domain"
 				]
 			},
 			"PreviewOpen": {
@@ -69816,6 +70143,207 @@
 								}
 							}
 						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/previews/{port}/publish": {
+			"put": {
+				"tags": [
+					"previews"
+				],
+				"summary": "Publish a port of a project's box at an address of its own on a hosting runner, or change how it is published",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 65535
+						},
+						"required": true,
+						"name": "port",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PublishPortBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublishedPort"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"previews"
+				],
+				"summary": "Unpublish a port of a project's box; its private address stays",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 65535
+						},
+						"required": true,
+						"name": "port",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Unpublished"
 					},
 					"400": {
 						"description": "Invalid request",

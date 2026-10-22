@@ -155,8 +155,6 @@
 			docked={a.docked}
 			compact={a.compact}
 			disabled={a.disabled}
-			pinLabel={a.pinned ? "Unpin" : undefined}
-			onpin={a.pin ? none : undefined}
 			onprototype={a.prototype ? none : undefined}
 			actions={selectionActions}
 			onaction={none}

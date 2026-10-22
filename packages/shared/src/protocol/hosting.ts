@@ -413,6 +413,29 @@ export const EdgeTicketPayload = z.object({
 });
 export type EdgeTicketPayload = z.infer<typeof EdgeTicketPayload>;
 
+/**
+ * A port of a box on this runner, published at a host of its own (docs/previews.md, Publishing a port). The runner
+ * routes the host to its own hosting server, which relays into the box as a preview does; `team` hosts go through
+ * forward-auth, edge hosts come in through the edge.
+ */
+export const PublishedRoute = z.object({
+	id: z.string(),
+	workspaceId: z.string(),
+	container: z.string(),
+	port: z.number().int().min(1).max(65535),
+	host: z.string().max(253),
+	edge: z.boolean().default(false),
+	visibility: z.enum(["team", "public"]),
+	until: z.enum(["process", "box", "manual"]),
+	/** The listening pid when it was published; with `until: process` the route goes when it stops listening. */
+	pid: z.number().int().nullable(),
+});
+export type PublishedRoute = z.infer<typeof PublishedRoute>;
+
+/** Why a runner dropped a published port by itself. */
+export const UnpublishReason = z.enum(["process_ended", "box_stopped", "hosting_off"]);
+export type UnpublishReason = z.infer<typeof UnpublishReason>;
+
 const DbTarget = z.object({ instanceId: z.string(), engine: DbEngine, db: DbCredentials.nullable(), sealedDb: SealedValue.nullable().default(null) });
 const Ok = z.object({ ok: z.literal(true) });
 
@@ -442,6 +465,11 @@ export const hostingMethods = {
 	"app.db.rows": defineMethod(DbTarget.extend({ table: z.string().max(200), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(500).default(50) }), DbRows),
 	/** Read only: a transaction that cannot write, a row cap and a timeout. */
 	"app.db.query": defineMethod(DbTarget.extend({ sql: z.string().min(1).max(20_000), limit: z.number().int().min(1).max(500).default(500) }), DbRows),
+	/** Adds or replaces the route of a published port (from runner 0.39.0). */
+	"preview.publish": defineMethod(PublishedRoute, Ok),
+	"preview.unpublish": defineMethod(z.object({ id: z.string() }), Ok),
+	/** Every published port this runner should serve, on welcome: the others are dropped. */
+	"preview.published": defineMethod(z.object({ routes: z.array(PublishedRoute).max(10_000) }), Ok),
 } as const;
 export type HostingMethod = keyof typeof hostingMethods;
 
@@ -461,6 +489,8 @@ export const hostingEvents = {
 	"app.status": HostedInstanceStatus,
 	"app.log": z.object({ instanceId: z.string(), lines: z.array(AppLogLine) }),
 	"hosting.state": HostingState,
+	/** The runner dropped a published port by itself: its process ended, its box stopped, or hosting went off. */
+	"preview.unpublished": z.object({ id: z.string(), reason: UnpublishReason }),
 	/** The edge, every minute: what each label moved since the last report. */
 	"edge.usage": z.object({ labels: z.array(z.object({ label: z.string().max(63), bytes: z.number().int().min(0), requests: z.number().int().min(0) })).max(100_000) }),
 } as const;

@@ -11,6 +11,7 @@ import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { docNamesPrompt, FIRST_SHEET_NAME, FIRST_TAB_TITLE, parseDocNames, requireDocsRunner, sheetRoom as roomFor } from "../lib/sheets.ts";
 import { mergeDocTabs } from "../lib/docs-merge.ts";
+import { moveCanvasPins } from "../lib/pins-migration.ts";
 import { askOnce, OneShotError } from "../lib/one-shot.ts";
 import { sheetInvestigation } from "../lib/chat/investigations.ts";
 import { requireLive, requireSheet, requireWorkspace, type SheetRow, sheetAccess, visibleSheets, workspaceAccess } from "../lib/workspace-scope.ts";
@@ -135,6 +136,8 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		await deps.monitors.insights.migrateBoards(scope.workspace).catch((err) => console.error(JSON.stringify({ tag: "insight_board_move_failed", workspaceId: scope.workspace.id, error: String(err) })));
 		// Docs kept apart from before boards went join the workspace's own document, once, the same way (`lib/docs-merge.ts`).
 		await mergeDocTabs(deps, scope.workspace);
+		// Canvas context pins from before they went become each person's sidebar pins, once (`lib/pins-migration.ts`).
+		await moveCanvasPins(deps, scope.workspace);
 		const rows = await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role });
 		const people = await names(rows.map((r) => r.sheet.createdBy));
 		const first: z.infer<typeof Sheet> = { id: null, name: FIRST_SHEET_NAME, docId: docIds.workspace(scope.workspace.id), role: scope.role, canManage: false, createdBy: null, kind: "tab", investigation: null, access: "workspace" };

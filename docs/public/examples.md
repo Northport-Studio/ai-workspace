@@ -5,7 +5,7 @@ description: Ways teams use Yard, each with a prompt you can copy into the work 
 section: How-to
 group: Examples and tips
 order: 1
-updated: 2026-10-19
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/container/CreateSpecDialog.svelte
   - apps/web/src/lib/chat/**
@@ -45,7 +45,7 @@ undone for 8 seconds. Use the existing BulkActionBar component.
 
 ## Build UI with the design system
 
-Keep a pinned design system frame (see [tips](tips.md)) and pick the
+Keep a design system frame (see [tips](tips.md)), select it, and pick the
 screen you want built:
 
 ```text

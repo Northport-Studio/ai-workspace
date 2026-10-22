@@ -5,7 +5,7 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan in docs
 order: 23
-updated: 2026-10-21
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/projects.ts
@@ -146,8 +146,12 @@ page. **Open the page** shows the page's file in Files, in a new tab.
 
 Write in **Add a comment on this screen** and press **Comment**. A screen
 can have several comments, from several people; everyone in the workspace sees
-them at once. You can edit or delete your own while it is open. There is no
-approve and no reject: a screen is right when nobody has a comment left.
+them at once. You can edit or delete your own while it is open: on the
+prototype's own page, **Edit** and **Delete** sit under each of your comments
+and replies (Enter saves an edit, Escape cancels it; deleting a comment takes
+its replies with it). Once **Refine** has sent a comment it is what the agent
+was asked, and it can no longer be changed. There is no approve and no reject:
+a screen is right when nobody has a comment left.
 
 On the prototype's own page, a screen shown large says **Click anywhere on
 the screen to pin a comment to that spot**, and a **Click to comment** label
@@ -272,7 +276,7 @@ reads apart from a doc.
 
 Select a prototype and the agent gets its pictures, the paths of its
 pages, the open comments and what it was made from. Press single screens
-in the gallery to pass only those. Pinning works as for any block.
+in the gallery to pass only those.
 
 ## In a project
 

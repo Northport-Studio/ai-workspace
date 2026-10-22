@@ -49,7 +49,7 @@ describe("spec blocks", () => {
 			await alex.keyboard.up("Shift");
 			await until("two blocks selected", () => selectionOf(alex), (ids) => ids.length === 2);
 			// The work composer takes the selection bar's place: the selected blocks as chips, what to ask for, and one
-			// primary button (Start work, until another mode is picked). Pin is in the selection's "More" menu.
+			// primary button (Start work, until another mode is picked). Frame is in the selection's "More" menu.
 			const field = boardRequest(alex);
 			await field.waitFor(T);
 			expect((await alex.locator("[data-board-request] [data-selection-count]").innerText()).trim()).toBe("2 selected");
@@ -58,9 +58,9 @@ describe("spec blocks", () => {
 			expect(await field.locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("off");
 			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start work/);
 			await alex.locator("[data-selection-more]").click();
-			expect((await alex.locator("[data-selection-action='pin']").innerText()).trim()).toBe("Pin");
+			expect((await alex.locator("[data-selection-action='frame']").innerText()).trim()).toBe("Frame");
 			await alex.keyboard.press("Escape");
-			await alex.locator("[data-selection-action='pin']").waitFor({ state: "detached", ...T });
+			await alex.locator("[data-selection-action='frame']").waitFor({ state: "detached", ...T });
 
 			// "Create spec" is not offered on a selection any more ("Create a spec first" in the composer makes the project at once):
 			// a spec block is added from "Add", and the blocks it is about are linked from its panel, one press each.

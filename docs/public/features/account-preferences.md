@@ -5,7 +5,7 @@ description: The two steps a new account is shown once, and where to change how 
 section: How-to
 group: Connect and configure
 order: 25
-updated: 2026-10-20
+updated: 2026-10-22
 covers:
   - apps/web/src/routes/(app)/onboarding/**
   - apps/web/src/lib/onboarding/**
@@ -69,26 +69,27 @@ from the defaults.
 you send in the chat without selecting blocks first. It is kept on your
 account, for every workspace you are in, and applies to the messages you
 send: someone else in the same chat has their own setting. A selection
-always wins over it, and pinned blocks are part of every request either
-way.
+always wins over it.
 
 On a workspace's docs and canvases, and on its other pages (files,
 monitors and so on):
 
-- **Only pinned blocks** (the default): the blocks marked Pinned, and
-  nothing else until you select more.
+- **Only what I select** (the default): nothing but your message until you
+  select blocks, docs or repositories.
 - **The whole workspace**: every block on its canvases and docs that you
   may open, and every repository connected to it. The agent gets the list of
-  blocks with where each one's file is; the text of pinned notes is passed
-  in full, and it opens the others as it needs them.
+  blocks with where each one's file is, and opens them as it needs them.
 
 In a project:
 
 - **The whole project** (the default): the spec, the linked blocks and the
   project's files.
-- **Only pinned blocks**: the pinned blocks of the workspace and the
-  project's spec. Pinned blocks you left out on the project's page stay
-  left out.
+- **Only the spec and what I select**: the project's spec, and nothing
+  else until you select more.
+
+An account that had chosen **Only pinned blocks** before canvas pins went
+now has **Only what I select** (in a project, **Only the spec and what I
+select**).
 
 The line under the workspace chat's composer says which one applies: for
 example "Reads the whole workspace, until you select blocks" on a canvas. See
