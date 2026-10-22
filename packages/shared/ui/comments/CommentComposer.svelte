@@ -247,6 +247,7 @@
 	{#if label}<span class="text-small font-medium text-fg">{label}</span>{/if}
 	{#if inline && attachments.length}<AttachmentChips items={attachments} onremove={onremoveattachment} onretry={onretryattachment} />{/if}
 	<div
+		data-field="box"
 		class={cx(
 			"flex min-w-0 rounded-control border bg-surface transition-colors duration-150",
 			inline ? "min-h-9 items-end gap-2 px-3 py-[5px] focus-within:border-accent" : "flex-col gap-1.5 px-3 py-2 focus-within:border-focus",

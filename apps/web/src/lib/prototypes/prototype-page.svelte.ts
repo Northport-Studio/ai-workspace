@@ -9,12 +9,27 @@ import { type Block, type BlockOf, type CommentAttachment, commentState, MAX_COM
 import { refsOfDrop, type CommentAttachmentChip, type CommentItem, type ComposerAttachFind, type IconName, type PrototypeCard, type PrototypeProgressState, type PrototypeStage, type PrototypeUsedIn, type ScreenPin, type ScreenThumb, type WorkRef } from "@yard/shared/ui";
 import { attachables } from "#lib/chat/attachables.ts";
 import { uploadFile } from "#lib/uploads.ts";
+import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
+import type { DocChatsState } from "#lib/library/doc-chats.svelte.ts";
+import type { LibraryState } from "#lib/library/library.svelte.ts";
 import type { LibraryParts } from "#lib/library/screen.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import { prototypeStage } from "./stage.ts";
 
 type PrototypeBlock = BlockOf<"prototype">;
+
+/**
+ * Where a prototype's review is open: its own page in the library (the library and its chats column around it), or a
+ * dialog over a board or in a project, where there is only the canvas the prototype is a block of.
+ */
+export interface PrototypeReviewPlace {
+	canvas: CanvasState;
+	/** The library around the prototype's page; null over a board or in a project. */
+	library: LibraryState | null;
+	/** The chats column beside the page; null: the prototype's chat opens as its log. */
+	chats: DocChatsState | null;
+}
 
 export interface PrototypePageNav {
 	/** The screen shown large (`?screen=`), or null for the grid. */
@@ -65,19 +80,37 @@ export class PrototypePageState {
 	screenAttached = $state.raw<DraftAttachment[]>([]);
 	#attachSeq = 0;
 
+	readonly place: PrototypeReviewPlace;
+
 	constructor(
-		readonly parts: LibraryParts,
+		parts: LibraryParts | PrototypeReviewPlace,
 		readonly session: WorkspaceSession,
 		readonly blockId: string,
 		readonly nav: PrototypePageNav,
-	) {}
-
-	get library() {
-		return this.parts.library;
+	) {
+		this.place = "page" in parts ? { canvas: parts.library.canvas, library: parts.library, chats: parts.chats } : parts;
 	}
 
-	get canvas() {
-		return this.parts.library.canvas;
+	/** The library around the page; null in a dialog over a board or in a project. */
+	get library(): LibraryState | null {
+		return this.place.library;
+	}
+
+	get canvas(): CanvasState {
+		return this.place.canvas;
+	}
+
+	/** Its own page in the library, rather than a dialog over a board or in a project. */
+	get onPage(): boolean {
+		return !!this.place.library;
+	}
+
+	/** The sheet the prototype's blocks are on, and what it is called. */
+	get #sheet(): { id: string | null; name: string } {
+		const library = this.library;
+		if (library) return { id: library.host.homeId(), name: library.host.homeName() };
+		const id = this.canvas.blockChats.sheetId;
+		return { id, name: (id ? this.session.sheets?.byId(id)?.name : undefined) ?? "This board" };
 	}
 
 	get block(): PrototypeBlock | null {
@@ -142,7 +175,9 @@ export class PrototypePageState {
 	/** "Answer" and "Open its log": the prototype's own chat, beside the page, where the question form is. */
 	showChat(): void {
 		const chatId = this.canvas.blockChats.of(this.blockId)?.chatId ?? null;
-		this.parts.chats.show({ kind: "block", id: this.blockId, chatId });
+		const chats = this.place.chats;
+		if (chats) chats.show({ kind: "block", id: this.blockId, chatId });
+		else if (this.block) this.canvas.prototypes.openLog(this.block);
 	}
 
 	/** The round on screen. */
@@ -221,9 +256,9 @@ export class PrototypePageState {
 
 	#label(a: CommentAttachment): string {
 		if (a.kind === "file") return a.name || a.path.split("/").pop() || a.path;
-		if (a.kind === "doc") return a.name || this.library.docs.find((d) => d.id === a.id)?.title || "Doc";
+		if (a.kind === "doc") return a.name || this.library?.docs.find((d) => d.id === a.id)?.title || "Doc";
 		const block = this.canvas.byId.get(a.id);
-		return a.name || (block ? this.library.titleOf(block) : "") || "Block";
+		return a.name || (block ? this.canvas.titleOf(block) : "") || "Block";
 	}
 
 	/** A comment's attachments as its chips: a file opens from Files, a doc on its page. */
@@ -233,7 +268,7 @@ export class PrototypePageState {
 			id: `${i}:${a.kind}:${a.kind === "file" ? a.path : a.id}`,
 			label: this.#label(a),
 			icon: a.kind === "block" && a.blockType === "prototype" ? "monitor" : ATTACHMENT_ICON[a.kind],
-			href: a.kind === "file" ? this.session.fileUrl(a.path) : a.kind === "doc" ? this.library.host.href({ doc: a.id }) : undefined,
+			href: a.kind === "file" ? this.session.fileUrl(a.path) : a.kind === "doc" ? this.library?.host.href({ doc: a.id }) : undefined,
 		}));
 	}
 
@@ -294,7 +329,7 @@ export class PrototypePageState {
 		const ids = new Set([...block.sources.filter((s) => s.startsWith("block:")).map((s) => s.slice(6)), ...specLinks(this.canvas.connectors, block.id)]);
 		const blocks = [...ids].flatMap((id) => this.canvas.byId.get(id) ?? []).filter((b) => b.type !== "spec" && b.type !== "container" && b.type !== "prototype");
 		const images = blocks.filter((b) => b.type === "image").length + block.sources.filter((s) => /\.(png|jpe?g|webp|gif|svg)$/i.test(s)).length;
-		const named = blocks.filter((b) => b.type !== "image").map((b) => this.library.titleOf(b));
+		const named = blocks.filter((b) => b.type !== "image").map((b) => this.canvas.titleOf(b));
 		const pages = block.sources.filter((s) => /^https?:/i.test(s)).length;
 		const files = block.sources.filter((s) => !s.startsWith("block:") && !/^https?:/i.test(s) && !/\.(png|jpe?g|webp|gif|svg)$/i.test(s)).length;
 		const parts = [...named.slice(0, 2), ...(named.length > 2 ? [plural(named.length - 2, "more block")] : []), ...(images ? [plural(images, "image")] : []), ...(pages ? [plural(pages, "page")] : []), ...(files ? [plural(files, "file")] : [])];
@@ -341,12 +376,12 @@ export class PrototypePageState {
 	get usedIn(): PrototypeUsedIn[] {
 		const block = this.block;
 		if (!block) return [];
-		const docs = this.library.placedIn(block.id).map((doc) => ({ id: `doc:${doc.id}`, kind: "doc" as const, label: doc.title || "Untitled" }));
+		const docs = (this.library?.placedIn(block.id) ?? []).map((doc) => ({ id: `doc:${doc.id}`, kind: "doc" as const, label: doc.title || "Untitled" }));
 		const linked = specLinks(this.canvas.connectors, block.id).flatMap((id) => this.canvas.byId.get(id) ?? []);
 		const specs = linked.filter((b): b is BlockOf<"spec"> => b.type === "spec");
 		const projectIds = new Set([...specs.flatMap((s) => (s.containerId ? [s.containerId] : [])), ...linked.flatMap((b) => (b.type === "container" ? [b.containerId] : []))]);
 		const projects = [...projectIds].flatMap((id) => this.session.containers.find((c) => c.id === id) ?? []);
-		return [...docs, ...specs.map((s) => ({ id: `spec:${s.id}`, kind: "spec" as const, label: this.library.titleOf(s as Block) || "Spec" })), ...projects.map((p) => ({ id: `project:${p.slug}`, kind: "project" as const, label: p.title || "Project" }))];
+		return [...docs, ...specs.map((s) => ({ id: `spec:${s.id}`, kind: "spec" as const, label: this.canvas.titleOf(s as Block) || "Spec" })), ...projects.map((p) => ({ id: `project:${p.slug}`, kind: "project" as const, label: p.title || "Project" }))];
 	}
 
 	/**
@@ -369,22 +404,46 @@ export class PrototypePageState {
 		const at = id.indexOf(":");
 		const kind = id.slice(0, at);
 		const target = id.slice(at + 1);
-		if (kind === "doc") void goto(this.library.host.href({ doc: target }));
-		else if (kind === "spec") this.library.openFile(target);
+		const library = this.library;
+		if (kind === "doc" && library) void goto(library.host.href({ doc: target }));
+		else if (kind === "spec") {
+			if (library) library.openFile(target);
+			else this.canvas.specs.open(target);
+		}
 		else if (kind === "project") void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/c/${target}`);
 	}
 
 	/** The doc "Insert into a doc" places it in: the last open doc. */
 	get insertDoc(): { id: string; title: string } | null {
-		const doc = this.library.current ?? this.library.docs[0];
+		const library = this.library;
+		const doc = library ? (library.current ?? library.docs[0]) : undefined;
 		return doc ? { id: doc.id, title: doc.title || "Untitled" } : null;
 	}
 
 	insert(): void {
 		const doc = this.insertDoc;
 		if (!doc) return this.session.toast("This library has no doc to put it in yet.");
-		if (this.library.placedIn(this.blockId).some((d) => d.id === doc.id)) return this.session.toast(`It is in ${doc.title} already.`);
-		if (this.library.place([this.blockId], "end", doc.id)) this.session.toast(`Placed ${this.title} at the end of ${doc.title}.`);
+		const library = this.library;
+		if (!library) return;
+		if (library.placedIn(this.blockId).some((d) => d.id === doc.id)) return this.session.toast(`It is in ${doc.title} already.`);
+		if (library.place([this.blockId], "end", doc.id)) this.session.toast(`Placed ${this.title} at the end of ${doc.title}.`);
+	}
+
+	/** "Files": the folder of the round shown, in Files; null where Files cannot be opened. */
+	get onfiles(): (() => void) | null {
+		const block = this.block;
+		if (!block?.dir || block.round < 1 || !this.canvas.host.fileHref) return null;
+		return () => this.canvas.prototypes.openFolder(block, this.pictureRound);
+	}
+
+	/** A refine is being sent from the review's own button. */
+	get refining(): boolean {
+		return this.canvas.prototypes.busy.get(this.blockId) === "refine";
+	}
+
+	/** "Refine with N comments" in a review over a board or in a project: the next round from the open comments of the kept screens. */
+	refineNow(): void {
+		void this.refine("", []);
 	}
 
 	startWork(): void {
@@ -409,12 +468,12 @@ export class PrototypePageState {
 			this.session.toast("The first round is not in yet. Refine once its screens are here.");
 			return false;
 		}
-		const chats = this.parts.chats;
-		const ok = await this.canvas.prototypes.refineKept(block, { overall, attachments, run: { onchat: (chatId) => chats.show({ kind: "block", id: block.id, chatId }) } });
+		const chats = this.place.chats;
+		const ok = await this.canvas.prototypes.refineKept(block, { overall, attachments, run: chats ? { onchat: (chatId) => chats.show({ kind: "block", id: block.id, chatId }) } : undefined });
 		if (!ok) return false;
 		this.round = null;
 		this.closePopovers();
-		chats.show({ kind: "block", id: block.id, chatId: null });
+		chats?.show({ kind: "block", id: block.id, chatId: null });
 		return true;
 	}
 
@@ -442,11 +501,10 @@ export class PrototypePageState {
 	}
 
 	#find(to: AttachTarget): ComposerAttachFind {
-		const library = this.library;
-		const home = library.host.homeId();
+		const sheet = this.#sheet;
 		const found = attachables({ kind: "workspace", id: null }, {
-			docs: library.docs,
-			blocks: { entries: this.canvas.blocks.filter((b) => b.id !== this.blockId).map((block) => ({ block, title: library.titleOf(block) })), sheetId: home, sheetName: library.host.homeName() },
+			docs: this.library?.docs ?? [],
+			blocks: { entries: this.canvas.blocks.filter((b) => b.id !== this.blockId).map((block) => ({ block, title: this.canvas.titleOf(block) })), sheetId: sheet.id, sheetName: sheet.name },
 			canvases: [],
 			goals: [],
 			projects: [],
@@ -498,7 +556,7 @@ export class PrototypePageState {
 		let refused = 0;
 		for (const ref of refs) {
 			if (ref.kind === "doc") this.#add({ kind: "doc", id: ref.id, name: ref.label.slice(0, 200) }, ref.label || "Doc", to);
-			else if ((ref.kind === "block" || ref.kind === "prototype") && ref.id !== this.blockId) this.#add({ kind: "block", id: ref.id, sheetId: ref.sheetId ?? this.library.host.homeId(), blockType: ref.kind === "prototype" ? "prototype" : ref.blockType, name: ref.label.slice(0, 200) }, ref.label || "Block", to);
+			else if ((ref.kind === "block" || ref.kind === "prototype") && ref.id !== this.blockId) this.#add({ kind: "block", id: ref.id, sheetId: ref.sheetId ?? this.#sheet.id, blockType: ref.kind === "prototype" ? "prototype" : ref.blockType, name: ref.label.slice(0, 200) }, ref.label || "Block", to);
 			else if (ref.kind === "file" && ref.path && !ref.repoId) this.#add({ kind: "file", path: ref.path, name: ref.label.slice(0, 200) }, ref.label || ref.path, to);
 			else refused += 1;
 		}

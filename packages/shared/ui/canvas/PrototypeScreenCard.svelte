@@ -34,13 +34,15 @@
 		commentsOpen?: boolean;
 		/** A phone: a taller picture. */
 		phone?: boolean;
+		/** Kept / Not kept is offered; left out where screens are not kept between rounds (a goal's design). */
+		keepable?: boolean;
 		onopen: () => void;
 		oncomments: () => void;
 		onkept: (kept: boolean) => void;
 		popover?: Snippet;
 	}
 
-	let { card, canEdit = true, canKeep = true, commentsOpen = false, phone = false, onopen, oncomments, onkept, popover }: Props = $props();
+	let { card, canEdit = true, canKeep = true, commentsOpen = false, phone = false, keepable = true, onopen, oncomments, onkept, popover }: Props = $props();
 
 	const reworking = $derived(card.reworking !== undefined && card.reworking !== null);
 </script>
@@ -84,6 +86,7 @@
 					<Icon name="chat" size={14} />{card.comments || "+"}
 				</button>
 			{/if}
+			{#if keepable}
 			<button
 				type="button"
 				aria-pressed={card.kept}
@@ -95,6 +98,7 @@
 			>
 				{#if card.kept}<Icon name="check" size={14} class="text-ok-text" />Kept{:else}<Icon name="ban" size={14} />Not kept{/if}
 			</button>
+			{/if}
 		{/if}
 	</div>
 	{@render popover?.()}

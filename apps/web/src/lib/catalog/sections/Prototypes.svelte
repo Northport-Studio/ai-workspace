@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { type CommentItem, PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeReview, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ReviewHistory, type ReviewScreen, type ScreenPin } from "@yard/shared/ui";
+	import { type CommentItem, PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ScreenPin } from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
 	let note = $state("nothing yet");
@@ -40,14 +40,6 @@
 	const FIRST: PrototypeTile[] = [{ id: "today", name: "The page today", src: shot("plain"), comments: 0, capture: true }, ...TILES.slice(0, 2)];
 	let picked = $state(new Set<string>(["delete"]));
 
-	const SCREENS: ReviewScreen[] = TILES.map((tile) => ({ id: tile.id, name: tile.name, src: tile.src, page: `prototypes/bulk-select/round-2/${tile.id}.html`, pageHref: "#", comments: tile.comments, newest: tile.newest }));
-	const OPEN: CommentItem[] = [{ id: "c1", author: "Alex", when: "today 10:12", text: 'Say how many assets, not "these items". Keep Cancel on the left.', state: "open", editable: true, removable: true, replies: [], attachments: [] }];
-	const HISTORY: ReviewHistory[] = [{ round: 2, comments: [{ id: "c0", author: "Alex", when: "yesterday 16:40", text: "The button should say Delete, not Remove.", state: "used", replies: [], attachments: [] }] }];
-	let screenId = $state("delete");
-	let round = $state(2);
-	let draft = $state("");
-	let comments = $state(OPEN);
-	let editing = $state<{ id: string; text: string } | null>(null);
 	// The prototype's page: its head, its cards, its comments and one screen large.
 	let pageRound = $state(24);
 	let kept = $state<Record<string, boolean>>({ page: true, compose: true, stacks: false });
@@ -68,7 +60,6 @@
 		{ id: "k2", n: 2, x: 0.5, y: 0.08 },
 	];
 	let pinOpen = $state<string | null>("k1");
-	const reviewed = $derived(round === 2 ? SCREENS : SCREENS.slice(0, 5).map((screen) => ({ ...screen, page: screen.page.replace("round-2", "round-1"), comments: 0, newest: undefined })));
 </script>
 
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AttachmentChips, BlockActionBar, BlockFrame, BlockTile, CommentBadge, CommentComposer, CommentList, CommentThread, type CommentAttachmentChip, type CommentItem, ContainerBox, ContextBox, LinkBlock, RepoBlock, type BlockTileItem } from "@yard/shared/ui";
+	import { AttachmentChips, BlockActionBar, BlockFrame, BlockTile, CommentBadge, CommentComposer, CommentList, CommentThread, ZoomImage, type CommentAttachmentChip, type CommentItem, ContainerBox, ContextBox, LinkBlock, RepoBlock, type BlockTileItem } from "@yard/shared/ui";
 	import { atlasProjects, blockActions, contextItems, contextKinds, linkActions, linked, projectActions } from "./CanvasData.ts";
 
 	let { kind = "RepoBlock", ...a }: { kind?: string; [key: string]: any } = $props();
@@ -40,6 +40,7 @@
 		"setup failed": { status: "creating", direct: true, agentState: "error", specLine: "no spec" },
 		done: { status: "done", agentState: "idle", additions: 24, deletions: 9, specLine: "spec.md, 3/3 criteria" },
 	};
+	const PICTURE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 360 225"><rect width="360" height="225" fill="gray" fill-opacity="0.08"/><rect width="360" height="24" fill="gray" fill-opacity="0.2"/><rect x="12" y="40" width="60" height="150" rx="3" fill="gray" fill-opacity="0.2"/><rect x="90" y="40" width="250" height="70" rx="3" fill="gray" fill-opacity="0.3"/><rect x="90" y="120" width="120" height="70" rx="3" fill="gray" fill-opacity="0.2"/><rect x="220" y="120" width="120" height="70" rx="3" fill="gray" fill-opacity="0.2"/></svg>')}`;
 	let composerText = $state("");
 	$effect(() => {
 		composerText = a.text ?? "";
@@ -214,5 +215,9 @@
 {:else if kind === "AttachmentChips"}
 	<div class="w-[340px] rounded-panel border border-line bg-surface p-[12px]">
 		<AttachmentChips items={a.state === "draft" ? [...chipsFor("uploading"), ...chipsFor("failed")] : chipsFor("attached")} onremove={a.state === "draft" ? none : undefined} onretry={none} />
+	</div>
+{:else if kind === "ZoomImage"}
+	<div class="w-[560px] max-w-full">
+		<ZoomImage src={PICTURE} alt="A mocked page" canvas={a.canvas} frame="w-full" controls="start" />
 	</div>
 {/if}

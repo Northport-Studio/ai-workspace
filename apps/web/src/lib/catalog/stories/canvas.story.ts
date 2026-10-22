@@ -235,6 +235,11 @@ export default [
 		args: { variant: "thread" },
 		presets: by("variant", ["thread", "pins", "review"]),
 	}),
+	box("ZoomImage", "a picture to look at closely: zoom with the controls or the wheel, drag to move, 1:1; on a canvas, or plain in a frame", {
+		argTypes: { canvas: bool("On a canvas") },
+		args: { canvas: true },
+		presets: { Canvas: {}, Plain: { canvas: false } },
+	}),
 	box("AttachmentChips", "a comment's files, docs and blocks: links once saved; the draft's with progress, an error with Retry, and remove", {
 		argTypes: { state: sel("saved", "draft") },
 		args: { state: "saved" },

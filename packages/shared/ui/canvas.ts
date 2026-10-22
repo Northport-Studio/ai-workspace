@@ -65,10 +65,11 @@ export { default as GoalBlock, type GoalBlockData, type GoalBlockStage } from ".
 export { default as StatBlock, type StatAnswer, type StatProposal } from "./canvas/StatBlock.svelte";
 export { default as PrototypeBlock, type PrototypeTile } from "./canvas/PrototypeBlock.svelte";
 export { default as PrototypeForm } from "./canvas/PrototypeForm.svelte";
-export { default as PrototypeReview, type ReviewHistory, type ReviewScreen } from "./canvas/PrototypeReview.svelte";
 export { default as StatForm, STAT_SHOW_AS, type StatShowAs } from "./canvas/StatForm.svelte";
+export { default as PrototypeChangeLog } from "./canvas/PrototypeChangeLog.svelte";
 export { default as PrototypeHeader, type PrototypeStage, type PrototypeUsedIn } from "./canvas/PrototypeHeader.svelte";
 export { default as PrototypeProgress, type PrototypeProgressState } from "./canvas/PrototypeProgress.svelte";
 export { default as PrototypeScreenCard, type PrototypeCard } from "./canvas/PrototypeScreenCard.svelte";
 export { default as PrototypeScreenView, type ScreenPin, type ScreenThumb } from "./canvas/PrototypeScreenView.svelte";
 export { default as ScreenComments } from "./canvas/ScreenComments.svelte";
+export { default as ZoomImage } from "./canvas/ZoomImage.svelte";

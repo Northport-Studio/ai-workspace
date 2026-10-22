@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { type CommentItem, PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeProgress, PrototypeReview, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ReviewHistory, type ReviewScreen, type ScreenPin } from "@yard/shared/ui";
+	import { type CommentItem, PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeChangeLog, PrototypeProgress, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ScreenPin } from "@yard/shared/ui";
 
 	let {
 		kind = "PrototypeBlock",
 		blockState = "gallery",
 		canEdit = true,
-		reviewState = "review",
+		logState = "both",
 		round = 2,
 		what = "",
 		from = "",
@@ -27,7 +27,7 @@
 		kind?: string;
 		blockState?: string;
 		canEdit?: boolean;
-		reviewState?: string;
+		logState?: string;
 		round?: number;
 		what?: string;
 		from?: string;
@@ -86,18 +86,12 @@
 	const FIRST: PrototypeTile[] = [{ id: "today", name: "The page today", src: shot("plain"), comments: 0, capture: true }, ...TILES.slice(0, 2)];
 	let picked = $state(new Set<string>(["delete"]));
 
-	const SCREENS: ReviewScreen[] = TILES.map((tile) => ({ id: tile.id, name: tile.name, src: tile.src, page: `prototypes/bulk-select/round-2/${tile.id}.html`, pageHref: "#", comments: tile.comments, newest: tile.newest }));
-	const OPEN: CommentItem[] = [{ id: "c1", author: "Alex", when: "today 10:12", text: 'Say how many assets, not "these items". Keep Cancel on the left.', state: "open", editable: true, removable: true, replies: [], attachments: [] }];
-	const HISTORY: ReviewHistory[] = [{ round: 2, comments: [{ id: "c0", author: "Alex", when: "yesterday 16:40", text: "The button should say Delete, not Remove.", state: "used", replies: [], attachments: [] }] }];
-	let screenId = $state("delete");
-	let reviewRound = $state(2);
-	let draft = $state("");
-	let comments = $state(OPEN);
-	let editing = $state<{ id: string; text: string } | null>(null);
-	$effect(() => {
-		reviewRound = Number(round);
-	});
-	const reviewed = $derived(reviewRound === 2 ? SCREENS : SCREENS.slice(0, 5).map((screen) => ({ ...screen, page: screen.page.replace("round-2", "round-1"), comments: 0, newest: undefined })));
+
+	const CHANGED = [
+		{ what: "Docs pinned at the top of the side nav", why: "comment 1 on A · Page: they read better there" },
+		{ what: "The doc header keeps only the title and Share", why: "comment 2: it had too much in it" },
+	];
+	const UNTOUCHED = [{ what: "The search field in the top bar", note: "drawn simplified" }, { what: "Notifications" }];
 
 	const PAGE_COMMENTS: CommentItem[] = [
 		{ id: "k1", pin: 1, author: "Henrik", when: "10 min ago", text: "Docs read better pinned at the top of the side nav.", state: "open", attachments: [], replies: [{ id: "k1r", author: "Agent", when: "9 min ago", text: "moving Docs to a pinned row when you refine.", agent: true, state: "open", attachments: [], replies: [] }] },
@@ -168,59 +162,10 @@
 			<PrototypeBlock title="Bulk select in the asset library" round={2} screens={TILES.slice(0, 3)} folder="prototypes/bulk-select/round-2" comments={1} refine={1} onopen={noop} />
 		{/if}
 	</div>
-{:else if kind === "PrototypeReview"}
-	{#if reviewState === "narrow"}
-		<div class="h-[720px] w-[390px] max-w-full overflow-hidden rounded-panel border border-line">
-			<PrototypeReview variant="narrow" title="Bulk select in the asset library" rounds={[1, 2]} round={2} current={2} screens={SCREENS.slice(2)} screenId="delete" comments={OPEN} history={HISTORY} total={3} refine={3} {canEdit} draft="" onround={noop} onscreen={noop} ondraft={noop} oncomment={noop} onrefine={noop} onspec={noop} onstart={noop} onclose={noop} />
-		</div>
-	{:else if reviewState === "working"}
-		<div class="h-[520px] w-full overflow-hidden rounded-panel border border-line">
-			<PrototypeReview title="Bulk select in the asset library" rounds={[2]} round={2} current={2} screens={SCREENS.slice(0, 3)} screenId="delete" comments={[{ ...OPEN[0]!, state: "sent", editable: false, removable: false }]} history={[]} total={1} working={{ caption: "Editing round-3/delete.html" }} {canEdit} draft="" onround={noop} onscreen={noop} ondraft={noop} oncomment={noop} onlog={noop} onclose={noop} />
-		</div>
-	{:else if reviewState === "asking"}
-		<div class="h-[520px] w-full overflow-hidden rounded-panel border border-line">
-			<PrototypeReview title="Bulk select in the asset library" rounds={[2]} round={2} current={2} screens={SCREENS.slice(0, 3)} screenId="delete" comments={[{ ...OPEN[0]!, state: "sent", editable: false, removable: false }]} history={[]} total={1} asking={{ questions: ["Should Delete ask for confirmation, or offer Undo afterwards?"] }} {canEdit} draft="" onround={noop} onscreen={noop} ondraft={noop} oncomment={noop} onlog={noop} onanswer={say("answer")} onclose={noop} />
-		</div>
-	{:else}
-		<div class="h-[640px] w-full overflow-hidden rounded-panel border border-line">
-			<PrototypeReview
-				title="Bulk select in the asset library"
-				rounds={[1, 2]}
-				round={reviewRound}
-				current={2}
-				screens={reviewed}
-				{screenId}
-				comments={reviewRound === 2 && screenId === "delete" ? comments : []}
-				history={screenId === "delete" && reviewRound === 2 ? HISTORY : []}
-				total={3}
-				refine={3}
-				{canEdit}
-				{draft}
-				{editing}
-				onround={(next) => (reviewRound = next)}
-				onscreen={(id) => (screenId = id)}
-				ondraft={(text) => (draft = text)}
-				oncomment={() => {
-					comments = [...comments, { id: `c${comments.length + 2}`, author: "Alex", when: "just now", text: draft, state: "open", editable: true, removable: true, replies: [], attachments: [] }];
-					draft = "";
-				}}
-				onedit={(id) => (editing = { id, text: comments.find((c) => c.id === id)?.text ?? "" })}
-				oneditdraft={(text) => editing && (editing = { ...editing, text })}
-				onsave={() => {
-					comments = comments.map((c) => (c.id === editing?.id ? { ...c, text: editing?.text ?? c.text } : c));
-					editing = null;
-				}}
-				oncanceledit={() => (editing = null)}
-				ondelete={(id) => (comments = comments.filter((c) => c.id !== id))}
-				onfiles={say("open the folder")}
-				onrefine={say("refine")}
-				onspec={say("create spec")}
-				onstart={say("start work")}
-				onlog={say("open its log")}
-				onclose={say("close")}
-			/>
-		</div>
-	{/if}
+{:else if kind === "PrototypeChangeLog"}
+	<div class="w-[640px] max-w-full">
+		<PrototypeChangeLog round={24} changed={logState === "untouched only" ? [] : CHANGED} untouched={logState === "changed only" ? [] : UNTOUCHED} />
+	</div>
 {:else if kind === "PrototypeForm"}
 	<div class="w-[400px] max-w-full">
 		<PrototypeForm {what} {from} {phone} blocks={withBlocks ? ["Bulk select in the asset library", "Support thread #4471"] : undefined} onwhat={noop} onfrom={noop} onphone={noop} onsubmit={say("make the prototype")} />

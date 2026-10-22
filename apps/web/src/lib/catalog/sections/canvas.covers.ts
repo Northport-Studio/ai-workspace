@@ -50,4 +50,5 @@ export const covers = ["CommentBadge", "CommentThread",
 	"CommentComposer",
 	"CommentList",
 	"AttachmentChips",
+	"ZoomImage",
 ];

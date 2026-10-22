@@ -40,7 +40,7 @@ import {
 	type PrototypeScreen,
 	type PrototypePrefs,
 } from "@yard/shared/canvas";
-import type { CommentItem, PrototypeTile, ReviewHistory, ReviewScreen } from "@yard/shared/ui";
+import type { PrototypeTile } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
@@ -96,23 +96,6 @@ export interface PrototypeView {
 	busy: "refine" | "spec" | "start" | null;
 }
 
-/** What the opened review draws (`PrototypeReview`'s props). */
-export interface PrototypeReviewView {
-	title: string;
-	rounds: number[];
-	round: number;
-	current: number;
-	screens: ReviewScreen[];
-	screenId: string | null;
-	comments: CommentItem[];
-	history: ReviewHistory[];
-	total: number;
-	refine: number;
-	working: { caption: string | null } | null;
-	asking: { questions: string[] } | null;
-	busy: "refine" | "spec" | "start" | null;
-}
-
 /** Why the agent could not be asked, in words. */
 function askError(err: unknown): string {
 	const code = (err as { code?: string }).code;
@@ -121,28 +104,13 @@ function askError(err: unknown): string {
 	return (err as Error).message || "The agent could not be asked.";
 }
 
-const when = (iso: string): string => {
-	const at = new Date(iso);
-	if (Number.isNaN(at.getTime())) return "";
-	const now = new Date();
-	const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-	const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()) / 86_400_000);
-	return days === 0 ? `today ${time}` : days === 1 ? `yesterday ${time}` : at.toLocaleDateString([], { day: "numeric", month: "short" });
-};
-
 export class PrototypeBlocks {
 	/** "New prototype" is open. */
 	form = $state.raw<PrototypeFormState | null>(null);
 	/** The prototype whose review is open. */
 	openId = $state<string | null>(null);
-	/** The round looked at in the review; null: the newest. */
-	round = $state<number | null>(null);
-	/** The screen open in the review. */
+	/** The screen shown large in the review; null: its grid. */
 	screenId = $state<string | null>(null);
-	/** The comment being written in the review. */
-	draft = $state("");
-	/** The comment being edited there. */
-	editing = $state.raw<{ id: string; text: string } | null>(null);
 	/** Screens picked as chat context, by block. */
 	readonly picked = new SvelteMap<string, ReadonlySet<string>>();
 	/** Blocks with an action under way. */
@@ -329,25 +297,23 @@ export class PrototypeBlocks {
 
 	// ── The review ─────────────────────────────────────────────────────────
 
+	/**
+	 * Opens the prototype's review (the same as its page in the library, in a dialog over the canvas): its grid of
+	 * screens, or one screen large.
+	 */
 	open(id: string, screenId?: string): void {
 		const block = this.#of(id);
 		if (!block) return;
 		// One thing open over the board at a time.
 		if (this.canvas.expandedId) this.canvas.collapse();
 		this.canvas.specs.close();
-		if (this.openId !== id) {
-			this.round = null;
-			this.draft = "";
-			this.editing = null;
-		}
 		this.openId = id;
-		this.screenId = screenId ?? (this.openId === id && this.screenId && block.screens.some((screen) => screen.id === this.screenId) ? this.screenId : (block.screens.find((screen) => !screen.capture)?.id ?? block.screens[0]?.id ?? null));
+		this.screenId = screenId && block.screens.some((screen) => screen.id === screenId) ? screenId : null;
 	}
 
 	close(): void {
 		this.openId = null;
-		this.round = null;
-		this.editing = null;
+		this.screenId = null;
 	}
 
 	/** The block whose review is open, while it is still on the canvas. */
@@ -355,71 +321,9 @@ export class PrototypeBlocks {
 		return this.#of(this.openId);
 	}
 
-	showRound(round: number): void {
-		const block = this.opened;
-		if (!block) return;
-		this.round = round === block.round ? null : round;
-		this.editing = null;
-		const screens = this.#screensOf(block, round);
-		if (!screens.some((screen) => screen.id === this.screenId)) this.screenId = screens.find((screen) => !screen.capture)?.id ?? screens[0]?.id ?? null;
-	}
-
-	showScreen(id: string): void {
-		if (this.screenId === id) return;
+	/** One screen large in the open review, or its grid (null). */
+	showScreen(id: string | null): void {
 		this.screenId = id;
-		this.draft = "";
-		this.editing = null;
-	}
-
-	#screensOf(block: PrototypeBlock, round: number): PrototypeScreen[] {
-		return round === block.round ? block.screens : (block.rounds.find((entry) => entry.round === round)?.screens ?? []);
-	}
-
-	/** A comment as the review lists it: the reader's own open one can be edited and deleted; a used one is history. */
-	#comment(comment: PrototypeComment, used = false): CommentItem {
-		const state = used ? "used" : commentState(comment) === "sent" ? "sent" : "open";
-		const mine = state === "open" && !!comment.authorId && comment.authorId === this.canvas.host.user.id;
-		return { id: comment.id, author: comment.author, when: when(comment.at), text: comment.text, replies: [], attachments: [], state, editable: mine, removable: mine, agent: comment.agent };
-	}
-
-	reviewView(block: PrototypeBlock): PrototypeReviewView {
-		const host = this.canvas.host;
-		const rounds = block.round > 0 ? [...new Set([...block.rounds.map((entry) => entry.round), block.round])].sort((a, b) => a - b) : [];
-		const round = this.round !== null && rounds.includes(this.round) ? this.round : block.round;
-		const current = round === block.round;
-		const list = this.#screensOf(block, round);
-		const screenId = list.some((screen) => screen.id === this.screenId) ? this.screenId : (list.find((screen) => !screen.capture)?.id ?? list[0]?.id ?? null);
-		const working = this.working(block);
-		const used = block.comments.filter((comment) => comment.screen === screenId && comment.usedInRound !== undefined);
-		// On the newest round: every round this screen's comments went into, newest first. On an earlier one: what that round was made from.
-		const usedRounds = current ? [...new Set(used.map((comment) => comment.usedInRound!))].sort((a, b) => b - a) : used.some((comment) => comment.usedInRound === round) ? [round] : [];
-		return {
-			title: this.titleOf(block),
-			rounds,
-			round,
-			current: block.round,
-			screens: list.map((screen) => {
-				const newest = current ? newestComment(block.comments, screen.id) : null;
-				return {
-					id: screen.id,
-					name: screen.name,
-					src: host.fileUrl(screen.image),
-					page: screen.page,
-					pageHref: screen.page ? host.fileHref?.(screen.page) : undefined,
-					comments: current ? pendingComments(block.comments, screen.id).length : 0,
-					newest: newest?.text.replace(/\s+/g, " ").slice(0, 160),
-					capture: screen.capture,
-				};
-			}),
-			screenId,
-			comments: current && screenId ? pendingComments(block.comments, screenId).map((comment) => this.#comment(comment)) : [],
-			history: usedRounds.map((n) => ({ round: n, comments: used.filter((comment) => comment.usedInRound === n).map((comment) => this.#comment(comment, true)) })),
-			total: pendingComments(block.comments).length,
-			refine: working ? 0 : refinable(block.comments).length,
-			working,
-			asking: this.asking(block),
-			busy: this.busy.get(block.id) ?? null,
-		};
 	}
 
 	// ── Comments ───────────────────────────────────────────────────────────
@@ -431,44 +335,6 @@ export class PrototypeBlocks {
 			if (block?.type !== "prototype") return;
 			updateBlock(doc, blockId, { comments: change(block.comments).slice(-500) } as Partial<Block>, origin);
 		}, label);
-	}
-
-	/** "Comment": the text in the field becomes an open comment on the open screen. */
-	comment(): void {
-		const block = this.opened;
-		const text = this.draft.trim();
-		const screen = this.screenId;
-		if (!block || !text || !screen || this.round !== null) return;
-		const user = this.canvas.host.user;
-		const added: PrototypeComment = { id: newId("cmt"), screen, text: text.slice(0, 4000), author: user.name.slice(0, 120), authorId: user.id, at: new Date().toISOString() };
-		if (this.#comments(block.id, (comments) => [...comments, added], "comment")) this.draft = "";
-	}
-
-	edit(commentId: string): void {
-		const comment = this.opened?.comments.find((c) => c.id === commentId);
-		if (comment && commentState(comment) === "open" && comment.authorId === this.canvas.host.user.id) this.editing = { id: commentId, text: comment.text };
-	}
-
-	setEditing(text: string): void {
-		if (this.editing) this.editing = { ...this.editing, text };
-	}
-
-	save(): void {
-		const block = this.opened;
-		const editing = this.editing;
-		const text = editing?.text.trim();
-		if (!block || !editing || !text) return;
-		const me = this.canvas.host.user.id;
-		// Only the author's own, and only while it is open: a sent comment is what the agent was asked.
-		if (this.#comments(block.id, (comments) => comments.map((c) => (c.id === editing.id && c.authorId === me && commentState(c) === "open" ? { ...c, text: text.slice(0, 4000) } : c)), "edit comment")) this.editing = null;
-	}
-
-	remove(commentId: string): void {
-		const block = this.opened;
-		if (!block) return;
-		const me = this.canvas.host.user.id;
-		this.#comments(block.id, (comments) => comments.filter((c) => !(c.id === commentId && c.authorId === me && commentState(c) === "open")), "delete comment");
-		if (this.editing?.id === commentId) this.editing = null;
 	}
 
 	// ── The block's own actions ────────────────────────────────────────────
@@ -494,7 +360,6 @@ export class PrototypeBlocks {
 				"refine",
 			);
 			if (!ok || sent.length === 0) return;
-			this.editing = null;
 			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: sent, changes: block.changes });
 			await this.#ask(block, text, [block.id]);
 		} finally {

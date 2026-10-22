@@ -8,10 +8,8 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { LibraryParts } from "./screen.svelte.ts";
-	import DocChats from "./DocChats.svelte";
-	import BlockFileDialog from "./BlockFileDialog.svelte";
+	import LibraryPageFrame from "./LibraryPageFrame.svelte";
 	import { UPLOAD_KINDS, type UploadsState } from "./uploads.svelte.ts";
-	import { askInLibrary } from "./work-place.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -36,17 +34,8 @@
 	$effect(() => library.markUploadsSeen());
 </script>
 
-<div class="relative flex min-h-0 min-w-0 flex-1" data-uploads-page>
-	<section class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" aria-label="Uploads">
-		{#if library.shown}
-			<BlockFileDialog {session} {library} />
-		{/if}
-		<div class="flex h-12 flex-none items-center gap-2 border-b border-line px-4" data-doc-bar>
-			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted"><Icon name="file-text" size={14} class="flex-none" /><span class="truncate">{library.host.homeName()}</span><span aria-hidden="true">/</span><span class="font-medium text-fg">Uploads</span></nav>
-			<span class="flex-1"></span>
-			{#if !library.readOnly}<Button variant="secondary" size="sm" onclick={() => picker?.click()}><Icon name="upload" size={14} />Upload</Button>{/if}
-			<IconButton label="More" onclick={(event) => (more = event.currentTarget as HTMLElement)}><Icon name="dots" size={16} /></IconButton>
-		</div>
+<LibraryPageFrame {session} {library} chats={parts.chats} label="Uploads" showSaved={false} barData={{ "data-doc-bar": "" }} data={{ "data-uploads-page": "" }} {crumbs} {actions}>
+	{#snippet children()}
 		<div class="min-h-0 flex-1 overflow-y-auto">
 			<div class="mx-auto flex max-w-[860px] flex-col gap-3 px-6 pb-16 pt-6 max-sm:px-3">
 				<header class="flex items-start gap-3">
@@ -73,13 +62,17 @@
 				<UploadsTable days={uploads.days} selected={uploads.selected} ontoggle={(id) => uploads.toggle(id)} onmove={library.readOnly ? undefined : (id, anchor) => uploads.openMove([id], anchor)} ondelete={library.readOnly ? undefined : (id) => uploads.askDelete([id])} onopen={(id) => library.openFile(id)} compact={phone} empty={uploads.query || uploads.kind !== "all" || uploads.notMoved ? "Nothing here matches." : "Nothing uploaded yet. Drop files on the side, or attach them in a composer."} />
 			</div>
 		</div>
-	</section>
-	{#if !phone}
-		<div class="flex min-h-0 w-[420px] flex-none" style="max-width:40vw">
-			<DocChats {session} {library} chats={parts.chats} onask={(text) => void askInLibrary(session, library, parts.chats, { text, blocks: [], docIds: [], attachments: [], choice: parts.chats.agent.choice })} />
-		</div>
-	{/if}
-</div>
+	{/snippet}
+</LibraryPageFrame>
+
+{#snippet crumbs()}
+	<Icon name="file-text" size={14} class="flex-none" /><span class="truncate">{library.host.homeName()}</span><span aria-hidden="true">/</span><span class="font-medium text-fg">Uploads</span>
+{/snippet}
+
+{#snippet actions()}
+	{#if !library.readOnly}<Button variant="secondary" size="sm" onclick={() => picker?.click()}><Icon name="upload" size={14} />Upload</Button>{/if}
+	<IconButton label="More" onclick={(event) => (more = event.currentTarget as HTMLElement)}><Icon name="dots" size={16} /></IconButton>
+{/snippet}
 
 <input bind:this={picker} type="file" multiple hidden onchange={(event) => {
 	const input = event.currentTarget as HTMLInputElement;
