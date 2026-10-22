@@ -8,7 +8,7 @@ import type { WorkRef } from "@yard/shared/ui";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { WorkPlace, WorkSend } from "#lib/workspace/work-draft.svelte.ts";
-import { pageText, type LibraryState } from "./library.svelte.ts";
+import type { LibraryState } from "./library.svelte.ts";
 import type { DocChatsState } from "./doc-chats.svelte.ts";
 import { docRepoRefs, docRepos } from "./doc-repos.ts";
 
@@ -97,7 +97,6 @@ export function libraryPlace(session: WorkspaceSession, library: LibraryState, c
 			for (const heading of library.picked.sections.get(id) ?? []) library.picked.toggleSection(id, heading, false);
 			if (library.picked.blocks.has(id)) library.picked.toggleBlock(id, false);
 		},
-		docText: (docId) => pageText(library.canvas.doc, docId, 12_000),
 		mentions: () => [
 			...library.active.map((meta) => ({ id: `doc:${meta.id}`, label: meta.title || "Untitled", group: "Docs", ref: { kind: "doc" as const, id: meta.id, label: meta.title || "Untitled" } })),
 			...library.groups.flatMap((group) =>

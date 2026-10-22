@@ -7958,6 +7958,13 @@
 						},
 						"default": []
 					},
+					"context": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextManifestEntry"
+						},
+						"default": []
+					},
 					"closedAt": {
 						"type": [
 							"string",
@@ -8792,6 +8799,45 @@
 				"required": [
 					"kind",
 					"id"
+				]
+			},
+			"ContextManifestEntry": {
+				"type": "object",
+				"properties": {
+					"key": {
+						"type": "string",
+						"maxLength": 700
+					},
+					"kind": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"title": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"via": {
+						"type": "string",
+						"maxLength": 700
+					},
+					"files": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 600
+						},
+						"maxItems": 200
+					},
+					"about": {
+						"type": "string",
+						"maxLength": 1000
+					}
+				},
+				"required": [
+					"key",
+					"kind",
+					"title",
+					"files"
 				]
 			},
 			"ContainerRepo": {
@@ -16421,6 +16467,20 @@
 						},
 						"maxItems": 200
 					},
+					"context": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextEntity"
+						},
+						"maxItems": 100
+					},
+					"contextPaths": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextPath"
+						},
+						"maxItems": 100
+					},
 					"repos": {
 						"type": "array",
 						"items": {
@@ -16908,8 +16968,8 @@
 						"items": {
 							"type": "string"
 						},
-						"minItems": 1,
-						"maxItems": 100
+						"maxItems": 100,
+						"default": []
 					},
 					"sheetId": {
 						"type": [
@@ -16917,11 +16977,22 @@
 							"null"
 						],
 						"maxLength": 40
+					},
+					"context": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextEntity"
+						},
+						"maxItems": 100
+					},
+					"contextPaths": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextPath"
+						},
+						"maxItems": 100
 					}
-				},
-				"required": [
-					"blockIds"
-				]
+				}
 			},
 			"ContainerAttachments": {
 				"type": "object",

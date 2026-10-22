@@ -42,7 +42,7 @@
 	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
 	import type { ContextRef } from "#lib/workspace/context-ref.ts";
 	import SpecActions from "#lib/container/SpecActions.svelte";
-	import { BLOCK_KIND, gitLadder, isMade, linkedItemsOf, linkedLine, type LinkedItemRef, pinnedLine, PROJECT_STAGES, projectStage, specOutline, startedLine, worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
+	import { BLOCK_KIND, gitLadder, givenRows, isMade, linkedItemsOf, linkedLine, type LinkedItemRef, pinnedLine, PROJECT_STAGES, projectStage, specOutline, startedLine, worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { baseName } from "#lib/container/git-ladder.ts";
 	import ExpandOverlay from "#lib/canvas/ExpandOverlay.svelte";
@@ -806,6 +806,10 @@
 				{/if}
 			{/if}
 		{/if}
+		<!-- The docs and files it was given with what they depend on, copied into its directory (its manifest, .yard/context.json). -->
+		{#each givenRows(container.context ?? []) as row (row.key)}
+			<ProjectRow icon={row.icon} kind={row.kind} title={row.title} mono={row.kind === "File"} sub={[row.files.join(", "), row.from ? `from ${row.from}` : ""].filter(Boolean).join(" · ")} data={{ "data-context-given": row.key }} />
+		{/each}
 		{#each attached as file (file.id)}
 			<ProjectRow icon="file" title={file.name} sub={`Attached${file.attachedBy ? ` by ${file.attachedBy.name}` : ""}, ${relativeTime(file.attachedAt)}`} onopen={() => void goto(`${hrefFor("files")}&path=${encodeURIComponent(file.path)}`)} data={{ "data-context-attachment": file.id }}>
 				{#if canEdit}<span data-context-detach><IconButton label="Remove {file.name} from the context" size={viewport.phone ? 44 : 32} variant="bare" disabled={attachments.removing !== null} onclick={() => void attachments.remove(container.id, file.id)}><Icon name="close" size={16} /></IconButton></span>{/if}

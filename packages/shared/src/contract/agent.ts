@@ -7,7 +7,7 @@ import { TestFailure } from "./tests.ts";
 import { EnvVarName, FlowStep } from "./monitors.ts";
 import { SealedSecretCopy } from "./vault.ts";
 import { VerificationDepth } from "./workspace.ts";
-import { CONTEXT_LIMIT, ContextEntity, ContextPath } from "./context.ts";
+import { CONTEXT_LIMIT, ContextEntity, ContextManifestEntry, ContextPath } from "./context.ts";
 
 /** `VerificationDepth` where it may be null: a named schema would lose its null in the generated client. */
 const ProjectVerificationDepth = z.enum(VerificationDepth.options).nullable();
@@ -1190,6 +1190,8 @@ export const Container = z
 		sourceDocId: z.string().nullable().default(null),
 		/** The docs, prototypes, files, projects and research it was linked to when started, beside `sourceDocId`. */
 		linkedItems: z.array(ProjectLink).default([]),
+		/** Everything it was given as context and why, as `.yard/context.json` in its directory has it. */
+		context: z.array(ContextManifestEntry).default([]),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec.md edit starts it. */
@@ -1235,6 +1237,10 @@ export const CreateContainerBody = z
 		linkedItems: z.array(ProjectLink).max(100).optional(),
 		/** Pinned blocks the person took out of the request (the chips they removed): linked like every pin, and left out of the project's context from its first turn (its page shows them as left out). */
 		excludedPins: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).max(200).optional(),
+		/** Things given as context (a doc, a block of any tab, a prototype, a file): resolved with everything they depend on, linked and copied into the project. */
+		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
+		/** Files given by their paths under the workspace home, read as the things they are. */
+		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),
 		repos: z
 			.array(
 				z.object({
@@ -1292,7 +1298,18 @@ export const UpdateContainerBody = z
 export const AttachContainerReposBody = z
 	.object({ repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).min(1).max(20) })
 	.meta({ id: "AttachContainerReposBody" });
-export const ContainerBlocksBody = z.object({ blockIds: z.array(z.string()).min(1).max(100), /** Linking from a sheet other than the first. */ sheetId: z.string().max(40).nullable().optional() }).meta({ id: "ContainerBlocksBody" });
+export const ContainerBlocksBody = z
+	.object({
+		blockIds: z.array(z.string()).max(100).default([]),
+		/** Linking from a sheet other than the first. */
+		sheetId: z.string().max(40).nullable().optional(),
+		/** Things to link, as anything is given as context: each with everything it depends on (a doc and what it references). */
+		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
+		/** Files to link by their paths under the workspace home, read as the things they are. */
+		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),
+	})
+	.refine((body) => body.blockIds.length + (body.context?.length ?? 0) + (body.contextPaths?.length ?? 0) > 0, "give at least one block, thing or file")
+	.meta({ id: "ContainerBlocksBody" });
 export const StartContainerBody = AgentChoice.extend({
 	/** `open-criteria`: a done project's agent works on the acceptance criteria that are still unticked. */
 	focus: z.enum(["open-criteria"]).optional(),

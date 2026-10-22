@@ -29,7 +29,9 @@ import { projectStatus } from "./project-groups.ts";
 import { projectState } from "./project-card.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { tabName } from "#lib/state/sheets.svelte.ts";
-import { attachTargetOf, closure, routeDrop, targetLabel, type AttachTarget, type RefGraph } from "./nav-attach.ts";
+import { attachTargetOf, routeDrop, targetLabel, type AttachTarget } from "./nav-attach.ts";
+import { contextEntityOf } from "@yard/shared/contract";
+import { entityOfFlat } from "@yard/shared/entity";
 
 /** A prototype's own page; `home` is the document it is kept in when it is not the workspace's own. */
 export const prototypeHref = (base: string, home: string | null, block: string): string => `${base}/prototypes/${encodeURIComponent(block)}${home ? `?sheet=${encodeURIComponent(home)}` : ""}`;
@@ -406,43 +408,13 @@ export class NavItemActions {
 			const added = await session.files.addToCanvas({ root: { scope: "workspace" }, path }, { canvas: project.slug, quiet: true });
 			return void session.toast(added ? `Added ${source.label} to ${target.label}` : `${source.label} could not be added to ${target.label}`, added ? "default" : "error");
 		}
-		const home = source.kind === "doc" ? (session.sheets?.homeOfDoc(source.id) ?? null) : (source.sheetId ?? null);
-		const screen = this.#loaded(home) ?? session.library;
-		const library = screen?.library;
-		const names = new Map<string, string>();
-		let found: { blocks: string[]; repos: string[]; docs: string[]; already: boolean };
-		if (source.kind === "repo" || source.kind === "file") {
-			const repoId = source.repoId ?? source.id;
-			const has = project.repos.some((r) => r.repoId === repoId);
-			found = { blocks: [], docs: [], repos: has ? [] : [repoId], already: has };
-			names.set(repoId, source.label);
-		} else {
-			if (!library) return void session.toast("Open the docs it is in to attach it", "error");
-			const graph: RefGraph = {
-				referenced: (doc) => library.referenced(doc),
-				placedIn: (block) => library.placedIn(block).map((d) => d.id),
-				repoOf: (id) => {
-					const b = library.canvas.byId.get(id);
-					return b && (b.type === "repo" || b.type === "code") ? b.repoId : null;
-				},
-			};
-			found = closure(graph, { kind: source.kind === "doc" ? "doc" : "block", id: source.id }, { blocks: new Set(project.links), repos: new Set(project.repos.map((r) => r.repoId)) });
-			for (const id of found.blocks) {
-				const b = library.canvas.byId.get(id);
-				if (b) {
-					names.set(id, library.titleOf(b));
-					if (b.type === "repo" || b.type === "code") names.set(b.repoId, library.titleOf(b));
-				}
-			}
-		}
-		if (found.already) return void session.toast(`${source.label} is already attached to ${target.label}`);
-		if (found.blocks.length && !(await state.link(project.id, found.blocks, source.sheetId ?? null))) return void session.toast("Could not attach to the project", "error");
-		if (found.repos.length && !(await state.attachRepos(project.id, found.repos.map((repoId) => ({ repoId, mode: "readonly" as const }))))) return void session.toast("Could not add the repository to the project", "error");
-		const repoNames = found.repos.map((id) => names.get(id) ?? id);
-		const parts = [found.blocks.length ? `${found.blocks.length} ${found.blocks.length === 1 ? "block" : "blocks"}` : "", repoNames.length ? `${repoNames.length === 1 ? "repository" : "repositories"} ${repoNames.join(", ")}` : ""].filter(Boolean);
-		const mentions = [...found.blocks.map((id) => names.get(id) ?? ""), ...repoNames].filter(Boolean);
+		// Anything else is linked as context is: the thing with everything it depends on (a doc, the blocks and docs it
+		// references, a prototype's round, the repositories they read), resolved by the API, as the project was made.
+		const entity = entityOfFlat({ ...source, ...(source.kind === "doc" && source.sheetId === undefined ? { sheetId: session.sheets?.homeOfDoc(source.id) ?? null } : {}) });
+		if (!entity) return void session.toast(`${source.label} cannot be attached to a project`, "error");
+		if (!(await state.linkThings(project.id, [contextEntityOf(entity)]))) return void session.toast("Could not attach to the project", "error");
 		const mention = this.#mentionTarget();
-		session.toast(`Added ${parts.join(" and ")} to ${target.label}`, "default", mention && mentions.length ? { label: "Mention in chat", run: () => mention.set(`${mention.draft ? `${mention.draft.replace(/\s*$/, " ")}` : ""}${mentions.map((n) => `@${n}`).join(" ")} `) } : undefined);
+		session.toast(`Added ${source.label} and what it depends on to ${target.label}`, "default", mention ? { label: "Mention in chat", run: () => mention.set(`${mention.draft ? `${mention.draft.replace(/\s*$/, " ")}` : ""}@${source.label} `) } : undefined);
 	}
 
 	/** A copy of a doc on screen, with its page, at the end of its docs. */

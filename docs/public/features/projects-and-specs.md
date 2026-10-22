@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-21
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -375,6 +375,9 @@ on the spec page) lists everything the agent works from, one row each:
   this project's context without unpinning it for the workspace (the row
   then reads "N items, 1 left out"); **Include** brings it back. The
   project's agent is not told about what is left out;
+- the docs and files it was given with what they depend on (a doc's file in
+  `docs/`, an upload a prototype's comment attaches), each with its paths in
+  the project and what pulled it in ("from Login");
 - the files attached to the project, each with who attached it and when
   ("Attached by Alex, 1 hour ago"). Click a row to open the file; its **×**
   takes it off the project;
@@ -386,6 +389,17 @@ reads "Made in this project" and has **Take into workspace**: after you
 confirm, the block is put on the workspace's canvas, with what is inside it
 when it is a group, and its files move into the workspace. Blocks linked from
 the workspace do not have it; they are there already.
+
+Whatever reaches a project, it gets the same: the files of what it was given
+and of everything that depends on, copied into its directory at the same
+paths. A doc brings its file and every block, doc, prototype, file and
+repository it references, all the way down; a prototype brings its manifest,
+its round's pages and pictures and its comments, with what the comments
+attach. This is the same when you make the project, drop something on its row
+in the sidebar, or link it later. A repository the context reads is checked
+out (read-only when it is linked later). The project keeps the list in
+`.yard/context.json`; its agent can add more with `yard context add <path>`
+(a doc's file, a note, a prototype's page) and list it with `yard context`.
 
 Repositories are also listed under **Worktrees**, with their git state, and
 the files uploaded to a project are in its **Files** view, under

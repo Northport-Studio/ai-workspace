@@ -214,6 +214,18 @@ pins of other tabs, and everything else the message gives (`entitiesOfBody`
 reads the older request fields as things), resolved and told as a manifest of
 files; nothing is inlined into the prompt.
 
+A **project** gets its context the same way, made or linked later
+(`Containers.create`, `Containers.link`): the plan is resolved as the person
+making the link may open things, turned into a `ProjectPlan`
+(`lib/project-plan.ts`: the blocks to link per sheet, the other files, the
+generated ones and the manifest) and applied by the runner's one `applyPlan`
+(`apps/runner/src/container/lifecycle.ts`, `container.applyPlan`, and `plan`
+on `container.create`): blocks through `copyBlocks` with their files and
+bases, other files to the same paths, and `.yard/context.json`, which the
+project's row keeps as `container.context` for its page. The repositories the
+context reads are checked out (read-only when linked later). `yard context
+add <path>` in a project's box links more through the same path.
+
 ## Agents and projects
 
 An agent is a CLI that runs inside a box. The API queues chat messages,

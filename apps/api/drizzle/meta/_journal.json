@@ -666,6 +666,13 @@
       "when": 1792631179275,
       "tag": "0094_slow_typhoid_mary",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1792633286898,
+      "tag": "0095_windy_rick_jones",
+      "breakpoints": true
     }
   ]
 }

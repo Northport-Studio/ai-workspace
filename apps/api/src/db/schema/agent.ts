@@ -1,6 +1,7 @@
 import type { ChatAction, ChatContextCanvas, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress, SkippedCriterion } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
+import type { ContextManifestEntry } from "@yard/shared/protocol";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
@@ -138,6 +139,8 @@ export const container = pgTable(
 		sourceDocId: text("source_doc_id"),
 		/** What it was linked to when started: docs, prototypes, files, other projects, research (`ProjectLink`). */
 		linkedItems: jsonb("linked_items").$type<{ kind: "doc" | "prototype" | "file" | "project" | "research"; id: string; label?: string }[]>().notNull().default([]),
+		/** What it was given as context, and why (`ContextManifestEntry[]`), as `.yard/context.json` in its directory has it: merged on every link. */
+		context: jsonb("context").$type<ContextManifestEntry[]>().notNull().default([]),
 		/** The goal this project builds a stage of (`goal.id`, `goal_stage.id`); null for any other project. */
 		goalId: text("goal_id"),
 		goalStageId: text("goal_stage_id"),

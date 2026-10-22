@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { addBlock, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, markdownToNode, schemaOf } from "@yard/shared/doc";
 import * as Y from "yjs";
-import { projectLinks } from "./context.ts";
+import { givenOfSheet } from "./context.ts";
 import { contextOf, one, told } from "./context-testing.ts";
 import { buildPrompt, draftMonitorsInstructions, draftMonitorsMessage, projectMessage, repoScope } from "./prompt.ts";
 
@@ -44,9 +44,11 @@ describe("chat context", () => {
 		// Not even when it is sent as selected.
 		const selected = (await contextOf(one(doc), { picked: [archived.id, member.id, note.id] })).context;
 		expect(selected.refs.map((r) => r.id).sort()).toEqual([note.id, pinned.id].sort());
-		expect(projectLinks(readBlocks(doc), [])).toEqual([pinned.id]);
-		expect(projectLinks(readBlocks(doc), [note.id, archived.id, ctx.id]).sort()).toEqual([note.id, ctx.id, pinned.id].sort());
-		expect(projectLinks(readBlocks(doc), [inside.id])).toContain(inside.id);
+		// What a new project is made from: the selection and the pins, never an archived block.
+		const projectGiven = (picked: string[]) => givenOfSheet(readBlocks(doc), null, picked, { everything: false }).given.map((g) => g.ref.id);
+		expect(projectGiven([])).toEqual([pinned.id]);
+		expect(projectGiven([note.id, archived.id, ctx.id]).sort()).toEqual([note.id, ctx.id, pinned.id].sort());
+		expect(projectGiven([inside.id])).toContain(inside.id);
 	});
 
 	test("a sheet's own pins are its context; a mirror is listed as its source, from its own sheet; one turned off or not the person's is left out", async () => {

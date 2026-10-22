@@ -57315,6 +57315,8 @@ export interface components {
             sourceDocId: string | null;
             /** @default [] */
             linkedItems: components["schemas"]["ProjectLink"][];
+            /** @default [] */
+            context: components["schemas"]["ContextManifestEntry"][];
             closedAt: string | null;
             unstarted: boolean;
             agent: {
@@ -57481,6 +57483,14 @@ export interface components {
             kind: "doc" | "prototype" | "file" | "project" | "research";
             id: string;
             label?: string;
+        };
+        ContextManifestEntry: {
+            key: string;
+            kind: string;
+            title: string;
+            via?: string;
+            files: string[];
+            about?: string;
         };
         ContainerRepo: {
             repoId: string;
@@ -59208,6 +59218,8 @@ export interface components {
             docId?: string;
             linkedItems?: components["schemas"]["ProjectLink"][];
             excludedPins?: string[];
+            context?: components["schemas"]["ContextEntity"][];
+            contextPaths?: components["schemas"]["ContextPath"][];
             /** @default [] */
             repos: {
                 repoId: string;
@@ -59327,8 +59339,11 @@ export interface components {
          */
         MergeMethod: "merge" | "squash" | "rebase";
         ContainerBlocksBody: {
+            /** @default [] */
             blockIds: string[];
             sheetId?: string | null;
+            context?: components["schemas"]["ContextEntity"][];
+            contextPaths?: components["schemas"]["ContextPath"][];
         };
         ContainerAttachments: {
             attachments: components["schemas"]["ContainerAttachment"][];

@@ -327,6 +327,30 @@ export function linkedItemsOf(container: { sourceDocId?: string | null; linkedIt
 	return source && !items.some((item) => item.kind === "doc" && item.id === source) ? [{ kind: "doc", id: source }, ...items] : items;
 }
 
+/** One row of what a project was given beside its blocks (`container.context`): a doc, a file, what Yard wrote for a stat. */
+export interface GivenRow {
+	key: string;
+	kind: string;
+	title: string;
+	icon: "file-text" | "file" | "activity" | "table" | "square-dashed";
+	files: string[];
+	/** What pulled it in, by title; absent when it was given. */
+	from?: string;
+}
+
+const GIVEN_ICON: Record<string, GivenRow["icon"]> = { Doc: "file-text", File: "file", Monitor: "activity", Stat: "table" };
+
+/**
+ * What a project was given that is not a block on its canvas (those are listed as its blocks): the docs and files
+ * copied into it with what they depend on, from its manifest, in the order they were given.
+ */
+export function givenRows(context: readonly { key: string; kind: string; title: string; via?: string; files: string[] }[]): GivenRow[] {
+	const titles = new Map(context.map((entry) => [entry.key, entry.title]));
+	return context
+		.filter((entry) => !entry.key.startsWith("block:") && entry.files.length > 0)
+		.map((entry) => ({ key: entry.key, kind: entry.kind, title: entry.title, icon: GIVEN_ICON[entry.kind] ?? "square-dashed", files: entry.files, ...(entry.via && titles.has(entry.via) ? { from: titles.get(entry.via)! } : {}) }));
+}
+
 /** The projects (not closed) linked to one item: started from it as their source doc, or with it in their context. */
 export function projectsLinkedTo<T extends { id: string; closedAt?: string | null; sourceDocId?: string | null; linkedItems?: LinkedItemRef[] | null }>(containers: readonly T[], kind: LinkedItemRef["kind"], id: string): T[] {
 	return containers.filter((container) => !container.closedAt && container.id !== id && linkedItemsOf(container).some((item) => item.kind === kind && item.id === id));

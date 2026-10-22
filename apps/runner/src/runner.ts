@@ -22,7 +22,7 @@ import { BoxPortProxy, listBoxPorts } from "./box/port-proxy.ts";
 import { type TurnBox, TurnRunner } from "./agent/turn.ts";
 import type { AgentSessionParams } from "./agent/setup.ts";
 import { AgentTerminal } from "./agent/terminal.ts";
-import { attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
+import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
 import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
@@ -1283,6 +1283,12 @@ export class Runner {
 			await this.stopTurns(p.workspaceId, p.slug);
 			await removeContainer(this.containerDeps(), account, p);
 			return { ok: true as const };
+		});
+		r.method("container.applyPlan", async (p) => {
+			const account = this.account(p.workspaceId);
+			const result = await applyPlan(this.containerDeps(), account, p.slug, p.plan);
+			this.sync.schedule(account);
+			return result;
 		});
 		r.method("container.copyBlocks", async (p) => {
 			const result = await copyBlocks(this.containerDeps(), this.account(p.workspaceId), p.slug, p.direction, p.blockIds, p.actor, p.sheet ?? null);

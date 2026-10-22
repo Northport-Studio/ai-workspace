@@ -227,7 +227,7 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		const body = c.req.valid("json");
 		// Blocks of a sheet are only copied for someone who may open it.
 		if (body.sheetId && !(await sheetPlace(deps.db, scope.auth.user.id, row.workspaceId, body.sheetId))) throw new RequestError(404, "sheet_not_found");
-		return c.json({ copied: await containers.link(row, body.blockIds, body.sheetId ?? null) }, 200);
+		return c.json({ copied: await containers.link(row, scope.auth.user, body) }, 200);
 	});
 
 	v1.openapi(unlink, async (c) => {

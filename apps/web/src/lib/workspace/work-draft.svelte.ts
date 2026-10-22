@@ -19,6 +19,7 @@
  *   Prototypes page.
  * - Offline, the draft is kept in this browser and sent when the connection is back.
  */
+import { contextEntityOf } from "@yard/shared/contract";
 import { investigationHref } from "./investigations.ts";
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
@@ -97,8 +98,6 @@ export interface WorkPlace {
 	homeId: string | null;
 	/** The doc on screen: its own "Start work" adds it (`addDoc`). */
 	doc?: { id: string; title: string; repos: () => WorkRef[] } | null;
-	/** What a doc says, sent with a project's instructions (a project cannot open the workspace's doc). */
-	docText?: (docId: string) => string;
 	/** The canvas selection (the canvas's bar): chips that come and go with it. */
 	selection?: () => WorkRef[];
 	deselect?: (id: string) => void;
@@ -667,13 +666,8 @@ export class WorkDraft {
 	async #project(message: WorkSend): Promise<boolean> {
 		if (!message.text && !this.context.length) return false;
 		const session = this.session;
-		const docs = message.docIds
-			.map((docId) => {
-				const ref = this.context.find((other) => other.kind === "doc" && other.id === docId);
-				const body = this.place?.docText?.(docId) ?? "";
-				return body ? `## From the doc "${ref?.label || "Untitled"}"\n\n${body}` : "";
-			})
-			.filter(Boolean);
+		// A doc is given as itself: the project gets its file and everything it references, as any context is linked.
+		const docs = message.docIds.map((docId) => contextEntityOf({ kind: "doc", id: docId, label: this.context.find((other) => other.kind === "doc" && other.id === docId)?.label, scope: { sheetId: session.sheets?.homeOfDoc(docId) ?? null } }));
 		// Everything in the context is linked to the project. The page on screen only gives the document whose pins and
 		// selected blocks come along, and the doc on screen is kept as its source when it is a chip.
 		const sheetId = this.#sheetId;
@@ -684,7 +678,8 @@ export class WorkDraft {
 			return [{ kind, id: kind === "file" ? (ref.path ?? ref.id) : ref.id, label: ref.label.slice(0, 200) }];
 		});
 		const body: CreateContainerInput = {
-			instructions: [this.#withNames(message.text || "Work from the context."), ...docs].join("\n\n").slice(0, 60_000),
+			instructions: this.#withNames(message.text || "Work from the context.").slice(0, 20_000),
+			...(docs.length ? { context: docs } : {}),
 			start: true,
 			flow: this.specFirst ? "spec" : "direct",
 			blockIds: [],

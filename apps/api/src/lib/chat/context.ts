@@ -181,22 +181,6 @@ export function wantedIds(all: Block[], selected: string[], linked: boolean, exc
 /** The pinned blocks a project's document leaves out of its context (`CanvasSettings.excludedPins`); none for any other document. */
 export const excludedPinsOf = (doc: Y.Doc, linked: boolean): string[] => (linked ? readSettings(doc).excludedPins : []);
 
-/**
- * What a new project links from the sheet it is made on: the selected blocks and the pinned top-level ones (pinned
- * blocks go into every new project, whatever was selected), leaving out what cannot be context. An archived block is
- * never linked, not even one its document still says is pinned.
- */
-export function projectLinks(all: Block[], selected: string[]): string[] {
-	const archived = archivedIds(all);
-	const byId = new Map(all.map((b) => [b.id, b]));
-	const wanted = [...new Set([...selected, ...all.filter((b) => b.pinned && !b.parent).map((b) => b.id)])];
-	return wanted.filter((id) => {
-		const b = byId.get(id);
-		return !!b && !archived.has(b.id) && contextual(b);
-	});
-}
-
-
 /** What the prompt says of the context: the chips of the message, the manifest's lines and the repositories it gives. */
 export interface BuiltContext {
 	refs: ChatContextRef[];

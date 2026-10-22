@@ -2054,6 +2054,7 @@ export class ChatEngine {
 					home: homeSheet,
 					// The docs of the place first, then the workspace's own.
 					docSheets: [...new Set([home?.sheetId ?? null, null])],
+					...(ctr ? { copies: ctr.context } : {}),
 					repos: wsRepos,
 					generate: async (ref, block) => {
 						const kind = ref.kind === "block" ? block?.type : ref.kind;
@@ -2094,6 +2095,8 @@ export class ChatEngine {
 			// Everything else the message gives, from whichever field it came in: blocks of other tabs, docs, canvases,
 			// monitors ("Ask the agent to check"), and the things and files given as such.
 			const monitorNames = new Map((ctr ? [] : await monitorRefs(this.deps, ws.id, item.monitorIds)).map((m) => [m.id, m.title]));
+			// A project's own context is what it was given: the docs and files copied into it are named with its blocks.
+			if (ctr) for (const entry of ctr.context) if (!entry.via && /^(doc|file):/.test(entry.key)) given.push({ ref: entry.key.startsWith("doc:") ? { kind: "doc", id: entry.key.slice(4).split("@")[0]!, label: entry.title } : { kind: "file", id: entry.files[0] ?? entry.key.slice(5), label: entry.title }, implicit: "default" });
 			for (const ref of entitiesOfBody({ others: picked.others, contextDocs: item.contextDocs, contextCanvases: asked, monitorIds: [...monitorNames.keys()], context: item.context, contextPaths: item.contextPaths }, { lookup })) {
 				if (ref.kind === "canvas") {
 					const canvas = await canvasPlace(db, sender.id, ws.id, ref.id);

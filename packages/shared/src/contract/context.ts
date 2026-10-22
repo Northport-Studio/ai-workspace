@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { BlockId, BlockPath, SheetId } from "../canvas/model.ts";
-import { ENTITY_KINDS } from "../entity/ref.ts";
+import { ENTITY_KINDS, type EntityRef } from "../entity/ref.ts";
 
 /** A path under the workspace home given as context ("this file"): a note, a doc, an upload, a prototype's page, a repository file under `repos/`. */
 export const ContextPath = BlockPath.refine((p) => p !== "", "a path is required").meta({ id: "ContextPath" });
@@ -36,6 +36,34 @@ export const ContextEntity = z
 	})
 	.meta({ id: "ContextEntity" });
 export type ContextEntity = z.infer<typeof ContextEntity>;
+
+/** One thing a project was given (`.yard/context.json`, and the project's page): what it is, what pulled it in, and its files there. */
+export const ContextManifestEntry = z
+	.object({
+		key: z.string().max(700),
+		kind: z.string().max(60),
+		title: z.string().max(300),
+		/** The thing that depends on it, by key; absent when it was given. */
+		via: z.string().max(700).optional(),
+		/** Its files in the project's directory (a repository's under its checkout). */
+		files: z.array(z.string().max(600)).max(200),
+		about: z.string().max(1000).optional(),
+	})
+	.meta({ id: "ContextManifestEntry" });
+export type ContextManifestEntry = z.infer<typeof ContextManifestEntry>;
+
+/** A thing as a request sends it: what the API resolves, without what only the browser keeps (an address, a version). */
+export function contextEntityOf(ref: EntityRef): ContextEntity {
+	return {
+		kind: ref.kind,
+		id: ref.id,
+		...(ref.label ? { label: ref.label.slice(0, 300) } : {}),
+		...(ref.blockType ? { blockType: ref.blockType } : {}),
+		...(ref.scope ? { scope: ref.scope } : {}),
+		...(ref.repo ? { repo: ref.repo } : {}),
+		...(ref.parts?.length ? { parts: ref.parts } : {}),
+	};
+}
 
 /** What a request may give as context: things, and files by their paths. */
 export const CONTEXT_LIMIT = 100;
