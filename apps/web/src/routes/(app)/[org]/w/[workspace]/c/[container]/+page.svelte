@@ -326,6 +326,17 @@
 	/** The apps that were started (running, sleeping, stopped or failed): what the App card lists. */
 	const startedApps = $derived(apps?.apps.filter((app) => app.instance) ?? []);
 	const runningApps = $derived(startedApps.filter((app) => app.instance?.state === "running").length);
+	/** Ports of the box published on the hosting runner: reachable like apps, so the Apps tab counts them too. */
+	const previewsHere = $derived(started && container ? projectPreviews(container.id) : null);
+	$effect(() => {
+		if (previewsHere) return previewsHere.follow();
+	});
+	const publishedPorts = $derived(previewsHere?.published.length ?? 0);
+	/** Where the publish dialog sends someone: the runner's hosting settings, and this project's apps. */
+	const publishHrefs = $derived({
+		runners: `/${page.params.org}/runners${session.workspace?.runner ? `?runner=${session.workspace.runner.id}&runner-tab=hosting` : ""}`,
+		apps: hrefFor("apps"),
+	});
 
 	// ── Edits made here to blocks linked from a board ────────────────────
 	const localEdits = $derived(view?.localEdits ?? []);
@@ -546,7 +557,7 @@
 		return {
 			plan: { text: [plan ? `${plan.done}/${plan.total}` : "", !open && skipped ? `${skipped} skipped` : ""].filter(Boolean).join(" · "), warn: open ? `${open} open` : undefined },
 			changes: { text: [files ? `${files} ${files === 1 ? "file" : "files"}` : "", prNumbers ?? ""].filter(Boolean).join(" · ") },
-			apps: { text: runningApps ? `${runningApps} running` : (onlyHere ?? "") },
+			apps: { text: [runningApps ? `${runningApps} running` : "", publishedPorts ? `${publishedPorts} published` : ""].filter(Boolean).join(" · ") || (onlyHere ?? "") },
 			context: { text: String(contextTotal) },
 		};
 	});
@@ -1156,7 +1167,7 @@
 		</div>
 		<div id="ports" class={["flex min-w-0 flex-col", fill ? "min-h-[200px] flex-[2]" : ""]} data-project-ports-panel>
 			{#key container.id}
-				<PortsPanel previews={projectPreviews(container.id)} runnerOnline={session.runnerOnline} />
+				<PortsPanel previews={projectPreviews(container.id)} runnerOnline={session.runnerOnline} {publishHrefs} />
 			{/key}
 		</div>
 	{/if}

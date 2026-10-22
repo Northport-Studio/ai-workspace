@@ -576,6 +576,9 @@ const ROUTES: Record<string, Route> = {
 	// Private previews (docs/previews.md). No runner is connected: the list says nothing runs; opening needs the preview domain (a local instance has one).
 	"GET /v1/containers/{id}/previews": { policy: "ws.view" },
 	"POST /v1/containers/{id}/previews/{port}/open": { policy: "ws.view", body: {} },
+	// Publishing a port (docs/previews.md, Publishing a port): any member; with no runner it is refused as having no hosting runner (409).
+	"PUT /v1/containers/{id}/previews/{port}/publish": { policy: "ws.edit", body: { label: "web-5173", domain: "apps.test", visibility: "public", until: "process" } },
+	"DELETE /v1/containers/{id}/previews/{port}/publish": { policy: "ws.edit" },
 
 	// Apps (docs/hosting.md). No runner is connected: a call past the gate ends in 404 (no such app) or 409.
 	"GET /v1/containers/{id}/apps": { policy: "ws.view" },

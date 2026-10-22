@@ -298,6 +298,9 @@ each one under the agent's last reply, with a **Stop** button for each.
   not woken when one ends or is stopped. A server stays up across later
   sessions until someone stops it. A database started with `yard pg start`
   or `yard redis start` belongs to the box and is not listed at all.
+  When a port starts listening while you have the chat open, the chat asks
+  under the list whether to [publish it](ports.md#publish-a-port) at an
+  address of its own; a published one says where ("Public at …").
 - When the last of the others ends (or is stopped), the agent carries on **in the
   same chat** by itself: Yard tells it which commands finished and when,
   and which were stopped and by whom. It reads their output where it sent

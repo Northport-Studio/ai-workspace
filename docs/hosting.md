@@ -222,6 +222,16 @@ bucket is needed. On another runner the source travels through the org's
 bucket as before (signed PUT from the workspace's runner, signed GET from
 the hosting one).
 
+### Published ports
+
+Besides apps, a runner with hosting serves ports of its own boxes that a
+person published ([previews.md](previews.md#publishing-a-port)): one route
+file each (`dynamic/port-<id>.yml`, left alone by the apps' reconcile), to
+the runner's own server, which relays into the box. They count with the
+apps on the runner's line in the publish dialog. An edge name of a
+published port is a `public_host` label like an app's (see [Names on the
+edge](#names-on-the-edge)).
+
 ## Domains
 
 A runner's hosting serves apps under domains of its own, say
@@ -422,6 +432,13 @@ start with free subdomains on:
   `packages/shared/src/protocol/hosting.ts`);
 - unique, and stable for (project, repository, app, port), so a restart
   keeps the URL; removed when the app is reset without keeping its data.
+
+A port published from a box with a free name gets a `public_host` row too,
+with `published_port_id` set and no repository or app: by default
+`<project slug>-<port>-<8 characters>` (stable for the project and port), or
+`<project slug>-<port>-<org>` with readable names, or a name the person typed
+that passes the same checks. It is live on the edge only while the port is
+published, and kept until the project is deleted.
 
 The app gets both URLs when the runner also has a verified domain; the Apps
 tab marks each as own domain or yrd.sh.
