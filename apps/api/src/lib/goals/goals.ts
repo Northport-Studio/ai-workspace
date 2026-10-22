@@ -14,6 +14,7 @@ import { GoalDriver } from "./driver.ts";
 import { autopilotApps } from "./goal-apps.ts";
 import { Stages } from "./stages.ts";
 import { countDecisions, goalFingerprint, type GoalSnapshot, goalPage, MAX_STALLS, goalSlug, goalTitle, type NextStep, nextStep, normalizePlan, planDiff, removeSection } from "./model.ts";
+import { placeFieldsOf } from "../chat/entities/of-body.ts";
 
 export type GoalRow = typeof goal.$inferSelect;
 type StageRow = typeof goalStage.$inferSelect;
@@ -416,7 +417,9 @@ export class Goals {
 	 * without its first iteration (the driver opens one). Once the first message is sent the agent works on the goal, so
 	 * it is kept: a failed send marks it `error`, and a failed read-back answers what can still be read (`readBack`).
 	 */
-	async create(ws: WorkspaceRow, runnerId: string, creator: UserRef, body: z.infer<typeof CreateGoalBody>): Promise<Goal> {
+	async create(ws: WorkspaceRow, runnerId: string, creator: UserRef, given: z.infer<typeof CreateGoalBody>): Promise<Goal> {
+		// Blocks, docs and canvases given as things are sent with the goal's first message as it reads them.
+		const body = placeFieldsOf(given, { own: false });
 		const { db, rooms, agents } = this.deps;
 		// Told now, rather than as a failed first turn of a goal that already exists.
 		await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
@@ -477,6 +480,8 @@ export class Goals {
 				attachments: body.attachments ?? [],
 				...(body.contextDocs?.length ? { contextDocs: body.contextDocs } : {}),
 				...(body.contextCanvases?.length ? { contextCanvases: body.contextCanvases } : {}),
+				...(body.context?.length ? { context: body.context } : {}),
+				...(body.contextPaths?.length ? { contextPaths: body.contextPaths } : {}),
 				provider: body.provider,
 				model: body.model,
 				effort: body.effort,

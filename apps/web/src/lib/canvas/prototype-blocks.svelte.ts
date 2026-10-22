@@ -40,18 +40,19 @@ import {
 	type PrototypeScreen,
 	type PrototypePrefs,
 } from "@yard/shared/canvas";
+import type { ContextEntity } from "@yard/shared/contract";
 import type { PrototypeTile } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
+import { sendContext } from "#lib/chat/send-context.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
 
 /** What a prototype started from a doc's composer brings: the run's preferences, the docs and files it reads, where it was started. */
 export interface PrototypeRun {
 	prefs?: PrototypePrefs;
-	contextDocs?: { docId: string; whole: boolean; sections?: string[] }[];
+	/** Docs and blocks of any tab given as context beside the prototype (the composer's chips, a comment's attachments). */
+	context?: ContextEntity[];
 	attachments?: string[];
-	/** Blocks of any tab given as context beside the prototype (a comment's attached blocks). */
-	blocks?: { sheetId: string | null; blockId: string }[];
 	/** Pinned blocks the person unselected in the composer: left out of the first round's context. */
 	excludedPins?: string[];
 	docId?: string;
@@ -252,7 +253,7 @@ export class PrototypeBlocks {
 		this.form = null;
 		canvas.select([id]);
 		canvas.revealBlock(id);
-		const text = prototypeRequestMessage({ what, from, phone: form.phone, blocks: links.map((block) => canvas.titleOf(block) || "Untitled"), attachments: (run?.attachments?.length ?? 0) + (run?.contextDocs?.length ?? 0) }, run?.prefs);
+		const text = prototypeRequestMessage({ what, from, phone: form.phone, blocks: links.map((block) => canvas.titleOf(block) || "Untitled"), attachments: (run?.attachments?.length ?? 0) + (run?.context?.filter((ref) => ref.kind === "doc").length ?? 0) }, run?.prefs);
 		await this.#ask(made, text, links.map((block) => block.id), run);
 		return { id, title };
 	}
@@ -269,12 +270,12 @@ export class PrototypeBlocks {
 	 * Writes one message to the agent that makes this prototype: on a board the block's own chat (made on first use), in
 	 * a project the project's chat. The block shows Working at once. False when the agent could not be asked.
 	 */
-	async #ask(block: Block, text: string, contextBlockIds: string[], run?: PrototypeRun): Promise<boolean> {
+	async #ask(block: Block, text: string, blockIds: string[], run?: PrototypeRun): Promise<boolean> {
 		const canvas = this.canvas;
 		const host = canvas.host;
 		this.failed.delete(block.id);
 		if (!this.#board) {
-			const sent = host.askAgent ? await host.askAgent(text, contextBlockIds) : false;
+			const sent = host.askAgent ? await host.askAgent(text, blockIds) : false;
 			if (!sent) this.failed.set(block.id, "The project's agent could not be asked. Write to it in the chat.");
 			return sent;
 		}
@@ -284,7 +285,7 @@ export class PrototypeBlocks {
 			const sheetId = chats.sheetId;
 			const title = (block.type === "prototype" ? this.titleOf(block) : canvas.titleOf(block)).slice(0, 200);
 			const chat = await unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: host.workspaceId } }, body: { blockId: block.id, sheetId, title } }));
-			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, contextBlockIds, sheetId, attachments: run?.attachments ?? [], ...(run?.blocks?.length ? { blocks: run.blocks } : {}), ...(run?.excludedPins?.length ? { excludedPins: run.excludedPins } : {}), ...(run?.contextDocs?.length ? { contextDocs: run.contextDocs } : {}), ...(run?.docId ? { docId: run.docId } : {}), ...(run?.choice?.provider ? { provider: run.choice.provider, model: run.choice.model || undefined, effort: run.choice.effort || undefined } : {}) } }));
+			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, context: [...sendContext(blockIds.map((id) => ({ kind: "block", id }))).context, ...(run?.context ?? [])], sheetId, attachments: run?.attachments ?? [], ...(run?.excludedPins?.length ? { excludedPins: run.excludedPins } : {}), ...(run?.docId ? { docId: run.docId } : {}), ...(run?.choice?.provider ? { provider: run.choice.provider, model: run.choice.model || undefined, effort: run.choice.effort || undefined } : {}) } }));
 			run?.onchat?.(chat.id, block.id);
 			return true;
 		} catch (err) {
@@ -406,9 +407,8 @@ export class PrototypeBlocks {
 			// What the comments have attached is read with them: files as attachments, docs and blocks as context.
 			const attached = [...sent, ...replies].flatMap((c) => c.attachments ?? []);
 			const files = [...new Set([...input.attachments, ...attached.flatMap((a) => (a.kind === "file" ? [a.path] : []))])];
-			const docs = [...new Set(attached.flatMap((a) => (a.kind === "doc" ? [a.id] : [])))].map((docId) => ({ docId, whole: true }));
-			const blocks = [...new Map(attached.flatMap((a) => (a.kind === "block" && a.id !== block.id ? [[a.id, { sheetId: a.sheetId, blockId: a.id }] as const] : []))).values()];
-			return await this.#ask(block, text, [block.id], { attachments: files, ...(docs.length ? { contextDocs: docs.slice(0, 20) } : {}), ...(blocks.length ? { blocks: blocks.slice(0, 50) } : {}), ...input.run });
+			const { context } = sendContext(attached.flatMap((a) => (a.kind === "doc" ? [{ kind: "doc", id: a.id }] : a.kind === "block" && a.id !== block.id ? [{ kind: "block", id: a.id, sheetId: a.sheetId }] : [])));
+			return await this.#ask(block, text, [block.id], { attachments: files, ...(context.length ? { context } : {}), ...input.run });
 		} finally {
 			this.busy.delete(block.id);
 		}

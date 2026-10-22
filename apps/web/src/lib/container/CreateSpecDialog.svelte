@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { contextFields, sendContext } from "#lib/chat/send-context.ts";
 	/*
 	 * "Create spec": what the new project should do, the blocks it starts from
 	 * and the repositories it works in. Creating it starts the agent on spec.md
@@ -259,7 +260,8 @@
 			// A group made in the other project arrives on the workspace canvas without its grouping: what was inside it is named too.
 			blockIds: [...new Set(chips.flatMap((chip) => [chip.id, ...(chip.children ?? [])]))],
 			...(sheetId && !from ? { sheetId } : {}),
-			...(added.length ? { blocks: added.map((ref) => ({ sheetId: ref.sheetId, blockId: ref.id })) } : {}),
+			// Blocks picked on any tab, each with its own.
+			...contextFields(sendContext(added.map((ref) => ({ kind: "block", id: ref.id, sheetId: ref.sheetId })))),
 			...(specBlock ? { specBlockId: specBlock.id } : {}),
 			repos: [...ready].flatMap((repoId): NonNullable<Parameters<typeof containers.create>[0]["repos"]> => {
 				const mode = modeOf(repoId);

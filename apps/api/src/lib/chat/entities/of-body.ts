@@ -54,3 +54,50 @@ export function entitiesOfBody(body: BodyContext, options: { lookup?: PathLookup
 	for (const path of body.contextPaths ?? []) out.push(entityOfPath(path, options.lookup));
 	return out;
 }
+
+/** The fields a request's tab logic reads (the place's own picks, blocks of other tabs, docs, canvases, monitors). */
+export interface PlaceFields {
+	contextBlockIds?: string[];
+	blocks?: { sheetId: string | null; blockId: string }[];
+	contextDocs?: ChatContextDoc[];
+	contextCanvases?: ChatContextCanvas[];
+	monitorIds?: string[];
+	context?: ContextEntity[];
+}
+
+/**
+ * A request that gives its context as things (`context`), with the things the turn's own logic decides on moved to
+ * where it reads them: a block without a tab is the place's own pick (the pins step aside for it, a canvas refuses
+ * it), a block with one is read from that tab, a screen of a prototype travels as `<block>#<screen>`. Docs, canvases
+ * and monitors join their lists, so the message keeps showing them. What else is given stays given as a thing.
+ * `own: false` (a request made on no tab yet: an investigation, a goal) puts a block without a tab on the first tab.
+ */
+export function placeFieldsOf<B extends PlaceFields>(body: B, options: { own?: boolean } = {}): B & PlaceFields {
+	if (!body.context?.length) return body;
+	const own = [...(body.contextBlockIds ?? [])];
+	const blocks = [...(body.blocks ?? [])];
+	const docs = [...(body.contextDocs ?? [])];
+	const canvases = [...(body.contextCanvases ?? [])];
+	const monitors = [...(body.monitorIds ?? [])];
+	const rest: ContextEntity[] = [];
+	for (const ref of body.context) {
+		if (ref.kind === "block") {
+			const ids = ref.parts?.length ? ref.parts.map((part) => `${ref.id}#${part}`) : [ref.id];
+			const sheetId = ref.scope?.sheetId;
+			if (sheetId === undefined && options.own !== false) own.push(...ids);
+			else blocks.push(...ids.map((blockId) => ({ sheetId: sheetId ?? null, blockId })));
+		} else if (ref.kind === "doc") docs.push({ docId: ref.id, whole: !ref.parts?.length, ...(ref.parts?.length ? { sections: ref.parts } : {}) });
+		else if (ref.kind === "canvas") canvases.push({ sheetId: ref.id });
+		else if (ref.kind === "monitor") monitors.push(ref.id);
+		else rest.push(ref);
+	}
+	return {
+		...body,
+		...(own.length ? { contextBlockIds: [...new Set(own)] } : {}),
+		...(blocks.length ? { blocks } : {}),
+		...(docs.length ? { contextDocs: docs } : {}),
+		...(canvases.length ? { contextCanvases: canvases } : {}),
+		...(monitors.length ? { monitorIds: [...new Set(monitors)] } : {}),
+		context: rest,
+	};
+}

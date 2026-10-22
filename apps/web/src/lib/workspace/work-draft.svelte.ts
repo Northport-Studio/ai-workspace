@@ -19,7 +19,6 @@
  *   Prototypes page.
  * - Offline, the draft is kept in this browser and sent when the connection is back.
  */
-import { contextEntityOf } from "@yard/shared/contract";
 import { investigationHref } from "./investigations.ts";
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
@@ -32,6 +31,7 @@ import { api, unwrap } from "#lib/api.ts";
 import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 import { AgentChoiceState, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
+import { contextFields, sendContext, type SendContext } from "#lib/chat/send-context.ts";
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
 import { captureScreen } from "#lib/chat/screen-capture.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
@@ -73,7 +73,9 @@ export function prefsSummary(prefs: ComposerPrefs, from: string): string {
 /** What the sent message carries besides its words. */
 export interface WorkSend {
 	text: string;
-	/** Blocks, by tab. */
+	/** Everything the chips give, as the request sends it (`sendContext`). */
+	given: SendContext;
+	/** Blocks, by tab: what a prototype is made from. */
 	blocks: { sheetId: string | null; blockId: string }[];
 	/** Docs, whole. */
 	docIds: string[];
@@ -587,6 +589,7 @@ export class WorkDraft {
 		const context = this.context;
 		return {
 			text: this.text.trim(),
+			given: sendContext(context, this.attachments.flatMap((item) => item.path ?? [])),
 			blocks: context.filter((ref) => ref.kind === "block" || ref.kind === "prototype").map((ref) => ({ sheetId: ref.sheetId ?? null, blockId: ref.id })),
 			docIds: context.filter((ref) => ref.kind === "doc").map((ref) => ref.id),
 			canvasIds: context.filter((ref) => ref.kind === "canvas").map((ref) => ref.id),
@@ -666,8 +669,6 @@ export class WorkDraft {
 	async #project(message: WorkSend): Promise<boolean> {
 		if (!message.text && !this.context.length) return false;
 		const session = this.session;
-		// A doc is given as itself: the project gets its file and everything it references, as any context is linked.
-		const docs = message.docIds.map((docId) => contextEntityOf({ kind: "doc", id: docId, label: this.context.find((other) => other.kind === "doc" && other.id === docId)?.label, scope: { sheetId: session.sheets?.homeOfDoc(docId) ?? null } }));
 		// Everything in the context is linked to the project. The page on screen only gives the document whose pins and
 		// selected blocks come along, and the doc on screen is kept as its source when it is a chip.
 		const sheetId = this.#sheetId;
@@ -679,14 +680,14 @@ export class WorkDraft {
 		});
 		const body: CreateContainerInput = {
 			instructions: this.#withNames(message.text || "Work from the context.").slice(0, 20_000),
-			...(docs.length ? { context: docs } : {}),
+			// Docs, blocks of any tab and files are given as themselves: the project gets their files and what they depend on.
+			...contextFields(message.given),
 			start: true,
 			flow: this.specFirst ? "spec" : "direct",
 			blockIds: [],
 			...(sheetId ? { sheetId } : {}),
 			...(sourceDoc ? { docId: sourceDoc.id } : {}),
 			...(linkedItems.length ? { linkedItems } : {}),
-			blocks: message.blocks,
 			excludedPins: this.excludedPins,
 			repos: projectRepos(this.#repos, (repoId) => this.branchChoices.body(repoId)),
 			attachments: message.attachments,
@@ -731,9 +732,7 @@ export class WorkDraft {
 			...(repos.length ? { repos } : {}),
 			// Set from a canvas's Add menu: its block goes on that canvas, not the workspace's Main canvas.
 			...(pendingGoalPlacement.request ? { placeBlock: false } : {}),
-			...(message.blocks.length ? { blocks: message.blocks } : {}),
-			...(message.docIds.length ? { contextDocs: message.docIds.map((docId) => ({ docId, whole: true })) } : {}),
-			...(message.canvasIds?.length ? { contextCanvases: message.canvasIds.map((sheetId) => ({ sheetId })) } : {}),
+			...contextFields(message.given),
 			...(message.attachments.length ? { attachments: message.attachments } : {}),
 			...(this.excludedPins.length ? { excludedPins: this.excludedPins } : {}),
 			...(this.agent.body as Pick<CreateGoalBody, "provider" | "model" | "effort">),
@@ -753,7 +752,7 @@ export class WorkDraft {
 		const made = await unwrap(
 			api.POST("/v1/workspaces/{ws}/investigations", {
 				params: { path: { ws: session.workspace!.id } },
-				body: { question: this.#withNames(message.text), blocks: message.blocks, excludedPins: this.excludedPins, repos: this.#repos.map((repo) => ({ repoId: repo.repoId, mode: "readonly" as const })), attachments: message.attachments, ...(this.agent.body as object) },
+				body: { question: this.#withNames(message.text), ...contextFields(message.given), excludedPins: this.excludedPins, repos: this.#repos.map((repo) => ({ repoId: repo.repoId, mode: "readonly" as const })), attachments: message.attachments, ...(this.agent.body as object) },
 			}),
 		);
 		await session.sheets?.load();

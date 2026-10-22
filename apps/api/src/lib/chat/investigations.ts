@@ -14,6 +14,7 @@ import { byTab, pinnedOf } from "./context.ts";
 import { type ChatEngine, type ChatRow, isSheetChat, type TurnEnd } from "./engine.ts";
 import { answerExcerpt, answerOf, canvasIdsOf, investigationPage } from "./investigation-doc.ts";
 import type { PromptInvestigation } from "./prompt.ts";
+import { placeFieldsOf } from "./entities/of-body.ts";
 
 type UserRef = { id: string; name: string; email: string };
 type ContainerRow = Awaited<ReturnType<AppDeps["containers"]["create"]>>;
@@ -299,8 +300,10 @@ export class Investigations {
 	 * one to the doc when the evidence needs it. The caller has checked that the person may edit the workspace and that
 	 * its runner is live (`runnerId`).
 	 */
-	async create(ws: WorkspaceRow, runnerId: string, creator: UserRef, body: z.infer<typeof CreateInvestigationBody>): Promise<Investigation> {
+	async create(ws: WorkspaceRow, runnerId: string, creator: UserRef, given: z.infer<typeof CreateInvestigationBody>): Promise<Investigation> {
 		const { db, rooms, agents } = this.deps;
+		// Blocks and monitors given as things are read as the picked ones; the rest goes with the question as given.
+		const body = placeFieldsOf(given, { own: false });
 		// Told now, rather than as a failed turn on a tab that already exists.
 		await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
 		const position = await sheetRoom(db, ws.id, runnerId);
@@ -339,6 +342,10 @@ export class Investigations {
 				excludedPins: body.excludedPins ?? [],
 				attachments: body.attachments ?? [],
 				monitorIds,
+				...(body.contextDocs?.length ? { contextDocs: body.contextDocs } : {}),
+				...(body.contextCanvases?.length ? { contextCanvases: body.contextCanvases } : {}),
+				...(body.context?.length ? { context: body.context } : {}),
+				...(body.contextPaths?.length ? { contextPaths: body.contextPaths } : {}),
 				provider: body.provider,
 				model: body.model,
 				effort: body.effort,

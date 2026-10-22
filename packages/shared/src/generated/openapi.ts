@@ -57246,6 +57246,8 @@ export interface components {
             attachments?: string[];
             monitorIds?: string[];
             excludedPins?: string[];
+            context?: components["schemas"]["ContextEntity"][];
+            contextPaths?: components["schemas"]["ContextPath"][];
             /** @enum {string} */
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;
@@ -57255,6 +57257,34 @@ export interface components {
             sheetId: string | null;
             blockId: string;
         };
+        ContextEntity: {
+            /** @enum {string} */
+            kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "repo-branch" | "repo-pr" | "repo-commit" | "chat" | "monitor" | "stat" | "goal" | "url";
+            id: string;
+            label?: string;
+            blockType?: string;
+            scope?: {
+                sheetId?: string | null;
+                containerId?: string | null;
+                repoId?: string;
+            };
+            repo?: {
+                repoId: string;
+                ref?: {
+                    /** @enum {string} */
+                    type: "branch" | "pr" | "commit";
+                    name: string;
+                    number?: number;
+                };
+                path?: string;
+                lines?: {
+                    from: number;
+                    to?: number;
+                };
+            };
+            parts?: string[];
+        };
+        ContextPath: string;
         InvestigationList: {
             investigations: components["schemas"]["Investigation"][];
         };
@@ -57757,6 +57787,8 @@ export interface components {
             contextCanvases?: components["schemas"]["ChatContextCanvas"][];
             attachments?: string[];
             excludedPins?: string[];
+            context?: components["schemas"]["ContextEntity"][];
+            contextPaths?: components["schemas"]["ContextPath"][];
             /** @enum {string} */
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;
@@ -59107,34 +59139,6 @@ export interface components {
             label: string;
             from?: string;
         };
-        ContextEntity: {
-            /** @enum {string} */
-            kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "repo-branch" | "repo-pr" | "repo-commit" | "chat" | "monitor" | "stat" | "goal" | "url";
-            id: string;
-            label?: string;
-            blockType?: string;
-            scope?: {
-                sheetId?: string | null;
-                containerId?: string | null;
-                repoId?: string;
-            };
-            repo?: {
-                repoId: string;
-                ref?: {
-                    /** @enum {string} */
-                    type: "branch" | "pr" | "commit";
-                    name: string;
-                    number?: number;
-                };
-                path?: string;
-                lines?: {
-                    from: number;
-                    to?: number;
-                };
-            };
-            parts?: string[];
-        };
-        ContextPath: string;
         PrototypePrefs: {
             /** @enum {string} */
             kind?: "web" | "mobile" | "tablet" | "dashboard" | "desktop" | "landing" | "email" | "slides";

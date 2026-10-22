@@ -166,7 +166,7 @@ export interface CanvasHost {
 	 * A project's canvas: writes one message to the project's agent, in this person's chat of the project ("Refine" on
 	 * a prototype the project made). Resolves to whether it was sent. Absent on a board, where a block has its own chat.
 	 */
-	askAgent?(text: string, contextBlockIds?: string[]): Promise<boolean>;
+	askAgent?(text: string, blockIds?: string[]): Promise<boolean>;
 	/** A project's canvas: the project's agent is working right now. Absent means not known. */
 	readonly agentWorking?: boolean;
 	/** Where a file (or, `dir`, a folder) of this canvas's directory opens in the Files view. Absent: files are not linked. */

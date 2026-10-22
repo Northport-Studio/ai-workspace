@@ -1,13 +1,14 @@
 import { activityText, type ChatQuestion, chatTitle, DECIDE_FOR_ME, formatAnswers } from "@yard/shared/chat";
 import type { components } from "@yard/shared/client";
 import type { ChatDelta, ChatLimitsEvent } from "@yard/shared/contract";
-import type { ChatPlace, PrototypePrefs } from "@yard/shared/contract";
+import type { ChatPlace, ContextEntity, PrototypePrefs } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { errorText } from "#lib/state/nav.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { mergeLiveText } from "./feed.ts";
+import { contextFields, sendContext } from "./send-context.ts";
 
 export type ChatDto = components["schemas"]["Chat"];
 export type ChatSummaryDto = components["schemas"]["ChatSummary"];
@@ -53,13 +54,11 @@ export interface AgentChoice {
 export type SubmitChoice = AgentChoice & Pick<SendOptions, "docId">;
 
 export interface SendOptions extends AgentChoice {
-	contextBlockIds?: string[];
-	/** Things attached from outside the chat's place, told to the agent as links. */
-	contextLinks?: components["schemas"]["ChatContextLink"][];
+	/** What the message is given, as things and workspace files (`sendContext`): resolved, with what they depend on, into the files the agent reads. */
+	context?: ContextEntity[];
+	contextPaths?: string[];
 	/** Pinned blocks left out of this message's context (the pin chips the person unselected). */
 	excludedPins?: string[];
-	/** Context blocks from other tabs than the open one, each with its tab. */
-	blocks?: { sheetId: string | null; blockId: string }[];
 	/** Paths of uploaded files. */
 	attachments?: string[];
 	/** The document the message is about, when it is not the open one ("Draft monitors" puts its drafts in a chosen one). */
@@ -69,9 +68,6 @@ export interface SendOptions extends AgentChoice {
 	/** "Draft monitors": the API writes the one sentence the chat shows from these, and gives the agent the drafting instructions with the turn. */
 	draftMonitors?: { repos: string[]; kinds: ("flow" | "cron" | "environment")[]; note?: string };
 	docId?: string;
-	/** Docs of the board given as context, whole or by section (the composer's ticks). */
-	contextCanvases?: { sheetId: string }[];
-	contextDocs?: { docId: string; whole: boolean; sections?: string[] }[];
 	/** The composer's prototype mode: the preferences of this run. */
 	prototypePrefs?: PrototypePrefs;
 	/** A project chat: what was linked to the project from the chat since its last message. */
@@ -616,7 +612,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], ...(options.excludedPins?.length && !this.containerId ? { excludedPins: options.excludedPins } : {}), sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(this.host.location?.() && !this.containerId ? { location: this.host.location()! } : {}), ...(options.blocks?.length ? { blocks: options.blocks } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.contextDocs?.length ? { contextDocs: options.contextDocs } : {}), ...(options.contextCanvases?.length ? { contextCanvases: options.contextCanvases } : {}), ...(options.contextLinks?.length ? { contextLinks: options.contextLinks } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), ...(this.containerId && this.host.reviewChanges?.().length ? { reviewChanges: this.host.reviewChanges() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, ...(options.context?.length ? { context: options.context } : {}), ...(options.contextPaths?.length ? { contextPaths: options.contextPaths } : {}), ...(options.excludedPins?.length && !this.containerId ? { excludedPins: options.excludedPins } : {}), sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), ...(this.host.location?.() && !this.containerId ? { location: this.host.location()! } : {}), ...(options.docId ? { docId: options.docId } : {}), ...(options.prototypePrefs ? { prototypePrefs: options.prototypePrefs } : {}), ...(options.added && this.containerId ? { added: options.added } : {}), ...(!this.containerId ? (this.host.stats?.() ?? {}) : {}), ...(this.containerId && this.host.reviewChanges?.().length ? { reviewChanges: this.host.reviewChanges() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
@@ -723,10 +719,13 @@ export class ChatController {
 		this.dropped = [];
 		const excludedPins = this.excludedPins;
 		this.excludedPins = [];
-		// What came from outside the chat's place is named to the agent as a link, whatever else reads it.
-		const links = [...this.context.flatMap((block) => (block.from ? [{ kind: "block" as const, id: block.id, label: block.label, from: block.from }] : [])), ...dropped.flatMap((d) => (d.from || !(d.kind === "doc" || d.kind === "canvas") ? [{ kind: d.kind, id: d.id, label: d.label, ...(d.from ? { from: d.from } : {}) }] : []))];
+		// Blocks picked here, blocks of other tabs, and what was dropped on the composer: things, read with what they depend on.
+		const given = sendContext(
+			[...this.context.map((block) => ({ kind: "block", id: block.id, label: block.label, ...(block.sheetId !== undefined ? { sheetId: block.sheetId } : {}) })), ...monitors.map((monitor) => ({ kind: "monitor", id: monitor.id })), ...dropped.map((d) => ({ kind: d.kind, id: d.id, label: d.label, ...(d.kind === "repo" ? { repoId: d.id } : {}) }))],
+			files.flatMap((file) => (file.path ? [file.path] : [])),
+		);
 		const newly = added.length ? { blockIds: added.flatMap((a) => (a.kind === "block" ? [a.id] : [])), repos: added.flatMap((a) => (a.kind === "repository" ? [a.name ?? a.label] : [])) } : undefined;
-		const item = await this.#send(text, { ...choice, excludedPins, ...(newly ? { added: newly } : {}), contextBlockIds: this.context.filter((block) => block.sheetId === undefined).map((block) => block.id), blocks: this.context.flatMap((block) => (block.sheetId === undefined ? [] : [{ sheetId: block.sheetId, blockId: block.id }])), monitorIds: monitors.map((monitor) => monitor.id), ...(dropped.some((d) => d.kind === "doc") ? { contextDocs: dropped.flatMap((d) => (d.kind === "doc" ? [{ docId: d.id, whole: true }] : [])) } : {}), ...(dropped.some((d) => d.kind === "canvas") ? { contextCanvases: dropped.flatMap((d) => (d.kind === "canvas" ? [{ sheetId: d.id }] : [])) } : {}), ...(links.length ? { contextLinks: links } : {}), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
+		const item = await this.#send(text, { ...choice, excludedPins, ...(newly ? { added: newly } : {}), ...given, attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
 		if (!item && this.problem) {
 			if (!this.draft) this.draft = draft;
 			if (!this.monitors.length) this.monitors = monitors;
@@ -1232,7 +1231,7 @@ export class ChatController {
 		const { chat } = await unwrap(
 			api.POST("/v1/chats/{id}/fork", {
 				params: { path: { id: this.id! } },
-				body: { text, contextBlockIds: this.context.map((block) => block.id), attachments, provider: choice.provider, model: choice.model || undefined, effort: choice.effort || undefined },
+				body: { text, ...contextFields(sendContext(this.context.map((block) => ({ kind: "block", id: block.id, label: block.label, ...(block.sheetId !== undefined ? { sheetId: block.sheetId } : {}) })))), attachments, provider: choice.provider, model: choice.model || undefined, effort: choice.effort || undefined },
 			}),
 		);
 		return chat;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CONTEXT_LIMIT, ContextEntity, ContextPath } from "./context.ts";
 import { AgentChoice, BlockRef, Container } from "./agent.ts";
 import { InvestigationState } from "./sheet.ts";
 
@@ -53,6 +54,9 @@ export const CreateInvestigationBody = z
 		monitorIds: z.array(z.string().max(40)).max(10).optional(),
 		/** Pinned blocks the person took out of the request: left out of the question's context. */
 		excludedPins: z.array(z.string().max(200)).max(200).optional(),
+		/** Things and files given as context, as a chat message takes them (`SendChatBody.context`). */
+		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
+		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "CreateInvestigationBody" });

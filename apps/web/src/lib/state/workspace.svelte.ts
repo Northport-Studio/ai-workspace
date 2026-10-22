@@ -12,6 +12,7 @@ import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption 
 import { ChatRegistry, type ChatController, type ChatScope, type ChatTabs } from "#lib/chat/chat.svelte.ts";
 import { roomOf, type ChatRoom, type ChatSide } from "#lib/chat/chat-room.ts";
 import { dropIntoChat } from "#lib/chat/drop-context.ts";
+import { sendContext } from "#lib/chat/send-context.ts";
 import type { WorkRef } from "@yard/shared/ui";
 import { SvelteMap } from "svelte/reactivity";
 import { requestAgentTerminal } from "#lib/terminal/list.svelte.ts";
@@ -1046,14 +1047,14 @@ export class WorkspaceSession {
 	 * One message to a project's agent, in this person's chat of that project ("Refine" on a prototype the project
 	 * made). The chat opens so the work can be watched. Resolves to whether it was sent.
 	 */
-	async askProject(slug: string, text: string, contextBlockIds: string[] = []): Promise<boolean> {
+	async askProject(slug: string, text: string, blockIds: string[] = []): Promise<boolean> {
 		const containerId = this.containers.find((c) => c.slug === slug)?.id;
 		if (!containerId) return false;
 		const tabs = this.chats.tabs(containerId);
 		if (!tabs.loaded) await tabs.load();
 		if (!tabs.mineId) return false;
 		tabs.select(tabs.mineId);
-		const sent = await this.chats.controller(tabs.mineId, containerId).send(text, { contextBlockIds });
+		const sent = await this.chats.controller(tabs.mineId, containerId).send(text, sendContext(blockIds.map((id) => ({ kind: "block", id }))));
 		if (sent) this.showAgentWork();
 		return sent;
 	}
@@ -1400,7 +1401,7 @@ export class WorkspaceSession {
 		addGoal: container ? undefined : () => startGoalOnCanvas(session, docIds.sheet(session.#id, session.sheetId)),
 		goalHref: (goalId) => `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/g/${encodeURIComponent(goalId)}`,
 		prototypeHref: container ? undefined : (blockId) => `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/prototypes/${encodeURIComponent(blockId)}`,
-		askAgent: container ? (text, contextBlockIds) => session.askProject(container, text, contextBlockIds) : undefined,
+		askAgent: container ? (text, blockIds) => session.askProject(container, text, blockIds) : undefined,
 		get agentWorking() {
 			return container ? session.containers.find((c) => c.slug === container)?.agentState === "running" : undefined;
 		},

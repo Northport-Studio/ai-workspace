@@ -40,6 +40,7 @@
 	import DocChats from "./DocChats.svelte";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
 	import type { LibraryState } from "./library.svelte.ts";
+	import { sendContext } from "#lib/chat/send-context.ts";
 	import { askInLibrary } from "./work-place.ts";
 
 	interface Props {
@@ -90,7 +91,7 @@
 
 	function ask(text: string) {
 		const extra = context?.() ?? {};
-		void askInLibrary(session, library, chats, { text, blocks: extra.blocks ?? [], docIds: extra.docIds ?? [], attachments: [], choice: chats.agent.choice });
+		void askInLibrary(session, library, chats, { text, given: sendContext([...(extra.blocks ?? []).map((block) => ({ kind: "block", id: block.blockId, sheetId: block.sheetId })), ...(extra.docIds ?? []).map((id) => ({ kind: "doc", id }))]), attachments: [], choice: chats.agent.choice });
 		chatsOpen = phone;
 	}
 

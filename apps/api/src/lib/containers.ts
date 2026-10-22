@@ -9,7 +9,7 @@ import { type AgentChoice, type AgentTodo, type ChatActivity, type ChatBackgroun
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, sameMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import { byTab, givenOfSheet } from "./chat/context.ts";
 import { workspaceHost } from "./chat/context-host.ts";
-import { entitiesOfBody } from "./chat/entities/of-body.ts";
+import { entitiesOfBody, placeFieldsOf } from "./chat/entities/of-body.ts";
 import { mergeManifest, projectContextOf } from "./project-plan.ts";
 import { resolveContext } from "@yard/shared/entity";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
@@ -425,8 +425,9 @@ export class Containers {
 		// about a directory that is not there.
 		const place = await sheetPlace(db, creator.id, ws.id, body.sheetId ?? null);
 		if (!place) throw new RequestError(404, "sheet_not_found");
-		// Blocks named with their tab (`blocks`): those of this tab are given like `blockIds`, the others from their own tab.
-		const picked = byTab(place.sheetId, body.blockIds, body.blocks);
+		// Blocks named with their tab (`blocks`, or given as things): those of this tab are given like `blockIds`, the others from their own tab.
+		const asked = placeFieldsOf({ contextBlockIds: body.blockIds, blocks: body.blocks, context: body.context });
+		const picked = byTab(place.sheetId, asked.contextBlockIds ?? [], asked.blocks);
 		for (const tab of picked.others) if (!(await sheetPlace(db, creator.id, ws.id, tab.sheetId))) throw new RequestError(404, "sheet_not_found", "One of the blocks is on a tab that is gone, or that you may not open.");
 		const docsHome = await docsPlace(db, creator.id, ws.id, place.sheetId);
 		const host = workspaceHost(this.deps, { runnerId, userId: creator.id, workspaceId: ws.id }, { home: place.sheetId, docSheets: [...new Set([docsHome?.sheetId ?? null, null])], repos: mounted.map((m) => ({ repoId: m.repo.id, slug: m.repo.slug })) });
@@ -450,7 +451,7 @@ export class Containers {
 		for (const tab of await pinnedElsewhere(db, rooms, runnerId, creator.id, ws.id, place.docId))
 			for (const pin of tab.pins) if (pin.block.type !== "spec") given.push({ ref: { kind: "block", id: pin.block.id, blockType: pin.block.type, scope: { sheetId: tab.sheetId } }, implicit: "pin" });
 		const lookup = await host.lookup();
-		for (const ref of entitiesOfBody({ others: picked.others, context: body.context, contextPaths: body.contextPaths }, { lookup })) given.push({ ref });
+		for (const ref of entitiesOfBody({ others: picked.others, contextDocs: asked.contextDocs, contextCanvases: asked.contextCanvases, monitorIds: asked.monitorIds, context: asked.context, contextPaths: body.contextPaths }, { lookup })) given.push({ ref });
 		const resolved = await projectContextOf(await resolveContext(given, host), host, { leaveOut: new Set(body.specBlockId ? [body.specBlockId] : []) });
 		const linkable = resolved.linked;
 		const named: NameInput["context"] = resolved.named;
