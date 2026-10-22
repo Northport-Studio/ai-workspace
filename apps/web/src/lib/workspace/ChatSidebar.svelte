@@ -523,6 +523,20 @@
 	/** A project chat that can take more context: one this person may write in, of a project past its setting up. */
 	const canAddContext = $derived(!!scopeContainer && canAct && scopeContainer.status !== "creating");
 
+	/** "Check on main" on the agent's failed test runs, for someone who may run work in the project. */
+	const checkBase = $derived.by(() => {
+		const containers = session.containerState;
+		if (!scopeContainer || !containers || blocked !== null) return null;
+		const id = scopeContainer.id;
+		return {
+			branches: Object.fromEntries(scopeContainer.repos.filter((repo) => repo.mode === "worktree").map((repo) => [repo.slug, repo.base.replace(/^origin\//, "")])),
+			checking: scopeContainer.testRuns.filter((run) => containers.isBusy(id, `base:${run.id}`)).map((run) => run.id),
+			oncheck: async (runId: string) => {
+				if (!(await containers.checkOnBase(id, runId))) session.toast(containers.error ?? "The run could not be checked on its base branch.", "error");
+			},
+		};
+	});
+
 	/** "Blocks into this project": the picker is open. */
 	let pickingBlocks = $state(false);
 	const linkingBlocks = $derived(!!scopeContainer && !!session.containerState?.isBusy(scopeContainer.id, "link"));
@@ -717,7 +731,7 @@
 	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area>
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent || chat.completedOpen}>
 	{#key chat}
-		<ChatFeed {chat} {me} intro={shownRoom.intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {previews} {publishHrefs} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
+		<ChatFeed {chat} {me} intro={shownRoom.intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
 			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
 			{#snippet after(message)}
 				<!-- A goal's agent changed the plan in this turn: the change, with Undo. -->

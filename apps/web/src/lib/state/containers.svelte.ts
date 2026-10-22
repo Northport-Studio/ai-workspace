@@ -410,6 +410,18 @@ export class ContainersState {
 		return this.#act("stop", id, () => unwrap(api.POST("/v1/containers/{id}/stop", { params: { path: { id } } })));
 	}
 
+	/**
+	 * "Check on main" on a failed test run of the agent's: it runs again on the repository's base branch (`yard tests
+	 * base`), to tell which failures were there before. The run says `checking` at once; its result comes with the
+	 * project's runs. Busy as `base:<runId>`.
+	 */
+	checkOnBase(id: string, runId: string): Promise<boolean> {
+		return this.#run(`base:${runId}:${id}`, () => unwrap(api.POST("/v1/containers/{id}/test-runs/{runId}/base", { params: { path: { id, runId } } })), (run) => {
+			const current = this.byId(id);
+			if (current) this.#patch(id, { testRuns: current.testRuns.map((r) => (r.id === run.id ? run : r)) });
+		});
+	}
+
 	/** "Accept as is": a done project with criteria still open goes on to merge; nothing is ticked. */
 	acceptCriteria(id: string): Promise<boolean> {
 		return this.#act("accept", id, () => unwrap(api.POST("/v1/containers/{id}/accept-criteria", { params: { path: { id } } })));
