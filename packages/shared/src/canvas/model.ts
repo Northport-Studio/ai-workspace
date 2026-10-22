@@ -76,7 +76,10 @@ const base = {
 	origin: BlockId.optional(),
 	/** Container canvases: changed here and not yet synced back to the workspace. */
 	localEdit: z.boolean().optional(),
-	/** Always part of the agent's context in this workspace, whatever is selected. */
+	/**
+	 * Legacy: the canvas context pin, read by nothing but the API's one-time move of these pins into the sidebar Pinned
+	 * lists (`apps/api/src/lib/pins-migration.ts`), which then clears it.
+	 */
 	pinned: z.boolean().optional(),
 	/**
 	 * Put away once the projects it was linked into were done: not drawn, not context, listed under "Archived" to
@@ -534,11 +537,6 @@ export const CanvasLayout = z.enum(["free", "grid", "column", "radial", "tree"])
 export type CanvasLayout = z.infer<typeof CanvasLayout>;
 export const CanvasSettings = z.object({
 	layout: CanvasLayout.default("free").catch("free"),
-	/**
-	 * A project's document only: the pinned blocks it leaves out of its context (their ids here). The blocks stay in the
-	 * document and stay pinned in the workspace; the project's agent is simply not told about them.
-	 */
-	excludedPins: z.array(BlockId).max(500).default([]).catch([]),
 	/** A board: 1 once its tabs were migrated into docs (`migrate-docs.ts` on the runner). */
 	docsVersion: z.number().int().optional().catch(undefined),
 	/** A board: how the agent files what it makes, as Markdown. Unset: `DEFAULT_FILING_RULES`. */

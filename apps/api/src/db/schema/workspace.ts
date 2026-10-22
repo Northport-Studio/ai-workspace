@@ -70,6 +70,8 @@ export const workspace = pgTable(
 		head: text("head"),
 		lastSyncedAt: ts("last_synced_at"),
 		archivedAt: ts("archived_at"),
+		/** When its canvas context pins were moved into the sidebar Pinned lists of its people (`lib/pins-migration.ts`); null: not yet. */
+		canvasPinsMovedAt: ts("canvas_pins_moved_at"),
 		/** "Hide this guide" on the Quick start page; null shows it until every step is done. */
 		quickStartHiddenAt: ts("quick_start_hidden_at"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),

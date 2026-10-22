@@ -6,11 +6,11 @@
  * read) and a chat bound to that record that is also the doc's, and sends the question as the chat's first turn, in
  * the prompt mode `investigate`. It is finished when the doc's Answer section has text. Going on from one makes a
  * project (work, spec) with the doc as context, or a prototype placed in the doc. Deleting the record closes the chat.
- * One from before, with no doc, still posts to its tab and is counted by its blocks. A project and a chat message take blocks of two tabs, each read from its own tab, and leave
- * out the pinned blocks the person removed.
+ * One from before, with no doc, still posts to its tab and is counted by its blocks. A project and a chat message take blocks of two tabs, each read from its own tab; a block
+ * an old canvas pin still flags is no context.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, docFilePrefix, docIds, noteFragmentName, pageFragment, readBlocks, readDocs, readSettings, settingsMap } from "@yard/shared/canvas";
+import { addBlock, docFilePrefix, docIds, noteFragmentName, pageFragment, readBlocks, readDocs, settingsMap } from "@yard/shared/canvas";
 import { type Chat, type Container, type ContinueInvestigationResult, DEFAULT_ALERT_SETTINGS, FlowStep, type Investigation, type Sheet } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
@@ -100,7 +100,7 @@ beforeAll(async () => {
 	flowId = flw!.id;
 	await db.insert(flowRun).values({ flowId, workspaceId: wsId, status: "failed", triggeredBy: "schedule", failedStep: 0 });
 
-	// Two documents: the workspace's own with a note and two pinned notes, and "Dev" with one note.
+	// Two documents: the workspace's own with a note and two notes an old canvas pin still flags, and "Dev" with one note.
 	const first = docOf(docIds.workspace(wsId));
 	blk.first = note(first, "Deploy checklist");
 	blk.pinned = note(first, "House rules", { pinned: true });
@@ -162,7 +162,6 @@ describe("an investigation", () => {
 			repos: [{ repoId, mode: "readonly" }],
 			attachments: [".yard/attachments/deploy-log.txt"],
 			monitorIds: [flowId],
-			excludedPins: [blk.left],
 		});
 		expect(res.status).toBe(200);
 		made = await json<Investigation>(res);
@@ -202,8 +201,8 @@ describe("an investigation", () => {
 		expect(prompt).toContain(`- NOTE “Deploy checklist” — canvas/${blk.first}.md (on the tab “Canvas”) [block ${blk.first}]`);
 		expect(prompt).toContain(`- NOTE “Thumbnail worker” — sheets/${devSheet}/canvas/${blk.dev}.md (on the tab “Dev”) [block ${blk.dev}]`);
 		expect(prompt).toContain("About Thumbnail worker.");
-		// Pins are context as always, except the one the person took out.
-		expect(prompt).toContain(`[block ${blk.pinned}]`);
+		// Old canvas pins are no context: only what was picked.
+		expect(prompt).not.toContain(`[block ${blk.pinned}]`);
 		expect(prompt).not.toContain(`[block ${blk.left}]`);
 		expect(prompt).not.toContain("Tone of voice");
 		// The flow given as context: its name, steps and last failing run.
@@ -215,7 +214,6 @@ describe("an investigation", () => {
 		expect(prompt).toEndWith(`<message>\n${QUESTION}\n</message>`);
 		const [asked] = await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, made.chatId!));
 		expect(asked!.meta.context).toEqual(expect.arrayContaining([{ id: blk.first, type: "note", title: "Deploy checklist", sheetId: null }, { id: blk.dev, type: "note", title: "Thumbnail worker", sheetId: devSheet }]));
-		expect(asked!.meta.excludedPins).toEqual([blk.left]);
 	});
 
 	test("the list gives the ones a person may see, newest first, with their state", async () => {
@@ -250,8 +248,8 @@ describe("an investigation", () => {
 		const prompt = await nextPrompt(n);
 		expect(prompt).toStartWith("<!-- yard:mode=investigate -->");
 		expect(prompt).toContain("This message is a follow-up in the same investigation. Work in the same doc");
-		// A follow-up reads the investigation's own doc: the pins of the other tabs were its starting input only.
-		expect(prompt).not.toContain(`[block ${blk.pinned}]`);
+		// A follow-up reads the investigation's own doc.
+		expect(prompt).not.toContain(`[block ${blk.first}]`);
 		expect((await investigation(made.sheetId)).state).toBe("running");
 		await endTurn(made.chatId!, 1);
 		await until(async () => (await investigation(made.sheetId)).state !== "running", "the investigation to fail");
@@ -321,7 +319,7 @@ describe("an investigation", () => {
 	test("one whose agent leaves the Answer empty fails and says so", async () => {
 		const n = prompts.length;
 		const empty = await json<Investigation>(await alex.post(`/v1/workspaces/${wsId}/investigations`, { question: "Is the upload limit enforced on the server?\nI could not find it." }));
-		// Named from the question's first line; with no repository asked for and none pinned, none is read.
+		// Named from the question's first line; with no repository asked for or picked, none is read.
 		expect(empty.name).toBe("Investigate: Is the upload limit enforced on the server?");
 		expect(readDocs(docOf(docIds.workspace(wsId))).map((d) => d.id)).toContain(empty.docId!);
 		const prompt = await nextPrompt(n);
@@ -364,45 +362,44 @@ describe("an investigation", () => {
 });
 
 describe("blocks of several tabs", () => {
-	test("a chat message takes blocks of two tabs, each read from its own tab, and leaves out a pin that was removed", async () => {
+	test("a chat message takes blocks of two tabs, each read from its own tab, and no old pin", async () => {
 		const { id: chatId } = await json<{ id: string }>(await alex.get(`/v1/workspaces/${wsId}/chat`));
 		const n = prompts.length;
-		expect((await alex.post(`/v1/chats/${chatId}/messages`, { text: "What do these two say about deploys?", contextBlockIds: [blk.first], blocks: [{ sheetId: devSheet, blockId: blk.dev }, { sheetId: "sht_nobodys", blockId: "blk_x" }], excludedPins: [blk.left] })).status).toBe(200);
+		expect((await alex.post(`/v1/chats/${chatId}/messages`, { text: "What do these two say about deploys?", contextBlockIds: [blk.first], blocks: [{ sheetId: devSheet, blockId: blk.dev }, { sheetId: "sht_nobodys", blockId: "blk_x" }] })).status).toBe(200);
 		const prompt = await nextPrompt(n);
 		expect(prompt).toStartWith("<!-- yard:mode=chat -->");
 		expect(prompt).toContain(`- NOTE “Deploy checklist” — canvas/${blk.first}.md [block ${blk.first}]`);
 		expect(prompt).toContain(`- NOTE “Thumbnail worker” — sheets/${devSheet}/canvas/${blk.dev}.md (on the tab “Dev”) [block ${blk.dev}]`);
 		expect(prompt).toContain("### Thumbnail worker");
-		expect(prompt).toContain(`[block ${blk.pinned}]`);
+		expect(prompt).not.toContain(`[block ${blk.pinned}]`);
 		expect(prompt).not.toContain(`[block ${blk.left}]`);
 		const asked = (await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId))).find((m) => m.role === "user")!;
 		expect(asked.meta.context).toEqual(expect.arrayContaining([{ id: blk.first, type: "note", title: "Deploy checklist" }, { id: blk.dev, type: "note", title: "Thumbnail worker", sheetId: devSheet }]));
 		await endTurn(chatId);
 
-		// Without `excludedPins` the pin is context again.
+		// Nothing selected: nothing of the canvas is context.
 		const m = prompts.length;
-		await alex.post(`/v1/chats/${chatId}/messages`, { text: "And the tone?", blocks: [{ sheetId: null, blockId: blk.first }] });
+		await alex.post(`/v1/chats/${chatId}/messages`, { text: "And the tone?" });
 		const again = await nextPrompt(m);
-		expect(again).toContain(`[block ${blk.left}]`);
-		expect(again).toContain(`[block ${blk.first}]`);
+		expect(again).not.toContain(`[block ${blk.left}]`);
+		expect(again).not.toContain(`[block ${blk.first}]`);
+		expect(again).toContain("Nothing was selected, so no block of the canvas is given as context.");
 		await endTurn(chatId);
 	});
 
-	test("a project takes blocks of two tabs, links each from its own tab, and starts with the removed pins left out", async () => {
+	test("a project takes blocks of two tabs and links each from its own tab, and no old pin", async () => {
 		// A tab the creator may not open is refused, not skipped.
 		expect((await alex.post(`/v1/workspaces/${wsId}/containers`, { instructions: "Speed up deploys.", start: false, blocks: [{ sheetId: "sht_nobodys", blockId: "blk_x" }] })).status).toBe(404);
 		const before = calls.length;
-		const res = await alex.post(`/v1/workspaces/${wsId}/containers`, { instructions: "Speed up deploys.", start: false, blockIds: [blk.first], blocks: [{ sheetId: devSheet, blockId: blk.dev }], excludedPins: [blk.left] });
+		const res = await alex.post(`/v1/workspaces/${wsId}/containers`, { instructions: "Speed up deploys.", start: false, blockIds: [blk.first], blocks: [{ sheetId: devSheet, blockId: blk.dev }] });
 		expect(res.status).toBe(200);
 		const ctr = await json<Container>(res);
-		// Both picked blocks and the pins are linked; the removed pin is linked too, and left out of the context.
-		expect(ctr.links).toEqual(expect.arrayContaining([blk.first, blk.dev, blk.pinned, blk.left]));
+		// Both picked blocks are linked, and nothing else.
+		expect([...ctr.links!].sort()).toEqual([blk.first, blk.dev].sort());
 		await until(() => calls.slice(before).some((c) => c.method === "container.copyBlocks"), "the other tab's block to be linked");
 		const created = calls.slice(before).find((c) => c.method === "container.create")!;
-		expect(created.params.blockIds).toEqual(expect.arrayContaining([blk.first, blk.pinned, blk.left]));
+		expect(created.params.blockIds).toEqual([blk.first]);
 		expect(created.params.blockIds).not.toContain(blk.dev);
 		expect(calls.slice(before).find((c) => c.method === "container.copyBlocks")!.params).toMatchObject({ slug: ctr.slug, direction: "link", blockIds: [blk.dev], sheet: devSheet });
-		await until(() => readSettings(docOf(docIds.container(wsId, ctr.slug))).excludedPins.length > 0, "the excluded pins to be set");
-		expect(readSettings(docOf(docIds.container(wsId, ctr.slug))).excludedPins).toEqual([blk.left]);
 	});
 });

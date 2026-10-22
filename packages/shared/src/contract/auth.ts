@@ -89,11 +89,11 @@ export const UserResponse = z.object({ user: User }).meta({ id: "UserResponse" }
 
 const Width = z.number().int().min(0).max(4000);
 
-/** In a workspace: every block of its docs and canvases and every repository, or only the pinned blocks. */
-export const DefaultWorkspaceContext = z.enum(["workspace", "pinned"]).meta({ id: "DefaultWorkspaceContext" });
+/** In a workspace: every block of its docs and canvases and every repository, or only what is selected. */
+export const DefaultWorkspaceContext = z.enum(["workspace", "selected"]).meta({ id: "DefaultWorkspaceContext" });
 export type DefaultWorkspaceContext = z.infer<typeof DefaultWorkspaceContext>;
-/** In a project: the spec and everything linked to it, or only the pinned blocks and the spec. */
-export const DefaultProjectContext = z.enum(["project", "pinned"]).meta({ id: "DefaultProjectContext" });
+/** In a project: the spec and everything linked to it, or only the spec and what is selected. */
+export const DefaultProjectContext = z.enum(["project", "selected"]).meta({ id: "DefaultProjectContext" });
 export type DefaultProjectContext = z.infer<typeof DefaultProjectContext>;
 
 /** A thing pinned to the sidebar's Pinned section: what a `WorkRef` of the web app stands for. */
@@ -174,8 +174,8 @@ export const Preferences = z
 			})
 			.partial(),
 		/**
-		 * What the agent reads when a message is sent with nothing selected. Not set: only the pinned blocks on a
-		 * workspace board, and everything linked in a project (what Yard did before this could be chosen).
+		 * What the agent reads when a message is sent with nothing selected. Not set: nothing but the message on a
+		 * workspace board, and everything linked in a project.
 		 */
 		context: z
 			.object({
@@ -185,7 +185,7 @@ export const Preferences = z
 			.partial(),
 		/**
 		 * The sidebar's Pinned section, per workspace (its id is the key), in the order shown. This is the person's own
-		 * list; it is not the canvas blocks' `pinned` flag, which decides what the agent reads.
+		 * list; it changes nothing the agent reads.
 		 */
 		pins: z.record(z.string().max(100), z.array(NavPin).max(200)),
 		/** What this person opened last, newest first, across workspaces. Replaced whole by a change. */

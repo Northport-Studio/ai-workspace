@@ -473,7 +473,6 @@ export class Goals {
 			await this.chats.send(chatRow!, creator, {
 				text: statement,
 				contextBlocks: body.blocks ?? [],
-				excludedPins: body.excludedPins ?? [],
 				attachments: body.attachments ?? [],
 				...(body.contextDocs?.length ? { contextDocs: body.contextDocs } : {}),
 				...(body.contextCanvases?.length ? { contextCanvases: body.contextCanvases } : {}),
