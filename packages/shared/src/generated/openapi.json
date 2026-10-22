@@ -5797,6 +5797,9 @@
 					"deleteWorktreesWhenDone": {
 						"type": "boolean"
 					},
+					"closedProjectRetentionDays": {
+						"$ref": "#/components/schemas/ClosedProjectRetentionDays"
+					},
 					"autoApproveSpec": {
 						"type": "boolean"
 					},
@@ -5910,6 +5913,7 @@
 					"useGpu",
 					"useDocker",
 					"deleteWorktreesWhenDone",
+					"closedProjectRetentionDays",
 					"autoApproveSpec",
 					"autoPush",
 					"autoOpenPr",
@@ -6013,6 +6017,14 @@
 					"sandboxedDocker",
 					"personal"
 				]
+			},
+			"ClosedProjectRetentionDays": {
+				"type": [
+					"integer",
+					"null"
+				],
+				"minimum": 1,
+				"maximum": 30
 			},
 			"VerificationDepth": {
 				"type": "string",
@@ -6215,6 +6227,9 @@
 					},
 					"deleteWorktreesWhenDone": {
 						"type": "boolean"
+					},
+					"closedProjectRetentionDays": {
+						"$ref": "#/components/schemas/ClosedProjectRetentionDays"
 					},
 					"autoApproveSpec": {
 						"type": "boolean"

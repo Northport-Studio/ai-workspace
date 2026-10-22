@@ -56835,6 +56835,7 @@ export interface components {
             useGpu: boolean;
             useDocker: boolean;
             deleteWorktreesWhenDone: boolean;
+            closedProjectRetentionDays: components["schemas"]["ClosedProjectRetentionDays"];
             autoApproveSpec: boolean;
             autoPush: boolean;
             autoOpenPr: boolean;
@@ -56876,6 +56877,7 @@ export interface components {
                 othersCanEdit: boolean;
             } | null;
         } | null;
+        ClosedProjectRetentionDays: number | null;
         /** @enum {string} */
         VerificationDepth: "quick" | "standard" | "thorough";
         WorkspaceLimits: {
@@ -56921,6 +56923,7 @@ export interface components {
             useGpu?: boolean;
             useDocker?: boolean;
             deleteWorktreesWhenDone?: boolean;
+            closedProjectRetentionDays?: components["schemas"]["ClosedProjectRetentionDays"];
             autoApproveSpec?: boolean;
             autoPush?: boolean;
             autoOpenPr?: boolean;
