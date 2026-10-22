@@ -9,16 +9,15 @@
 	import { untrack } from "svelte";
 	import { progressFinished } from "@yard/shared";
 	import { contextual } from "@yard/shared/canvas";
-	import { Banner, Button, Icon, ConfirmDialog, criteriaSentence, ConflictCard, GitOperationDialog, Menu, MenuDivider, MenuItem, OpenCriteriaCard, SpecActionBar, Spinner } from "@yard/shared/ui";
+	import { Banner, Button, Icon, ConfirmDialog, criteriaSentence, ConflictCard, GitOperationDialog, Menu, MenuDivider, MenuItem, OpenCriteriaCard, QueueMergeDialog, SpecActionBar, Spinner } from "@yard/shared/ui";
 	import { planCurrent, planLine, projectPlan } from "./progress.ts";
 	import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, projectTestRuns, prStage, statusCriteria, testCaption, testsFailing, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";
-	import { api, unwrap } from "#lib/api.ts";
 	import { baseName, operationName } from "./git-ladder.ts";
 	import { startSentence } from "./project-page.ts";
+	import { abortOperation, conflictingFiles, fetchBase, type Worktree } from "./worktree-git.ts";
 	import { filesToResolve } from "#lib/code/resolve-files.ts";
-	import QueueMergeDialog from "#lib/workspace/QueueMergeDialog.svelte";
 	import { openSettings } from "#lib/settings/tabs.ts";
 
 	interface Props {
@@ -112,7 +111,7 @@
 
 	// ── Conflicts and half-done merges ──────────────────────────────────
 	type WorktreeRepo = ContainerDto["repos"][number];
-	const gitParams = (repo: WorktreeRepo) => ({ path: { ws: container.workspaceId }, query: { scope: "worktree" as const, container: container.slug, repo: repo.slug } });
+	const worktreeOf = (repo: WorktreeRepo): Worktree => ({ workspaceId: container.workspaceId, container: container.slug, repo: repo.slug });
 	/** The worktrees whose pull request conflicts with its base, with the files (once worked out). */
 	const conflicting = $derived(container.status === "done" ? pr.worktrees.filter((repo) => repo.pr?.state === "open" && repo.pr.mergeable === "conflicting" && !repo.operation) : []);
 	/**
@@ -126,8 +125,8 @@
 			const key = conflictKey(repo);
 			if (untrack(() => key in conflictFiles)) continue;
 			conflictFiles = { ...untrack(() => conflictFiles), [key]: null };
-			void unwrap(api.GET("/v1/workspaces/{ws}/git/conflicts", { params: untrack(() => gitParams(repo)) }))
-				.then((found) => (conflictFiles = { ...conflictFiles, [key]: found.files }))
+			void conflictingFiles(untrack(() => worktreeOf(repo)))
+				.then((files) => (conflictFiles = { ...conflictFiles, [key]: files }))
 				.catch(() => (conflictFiles = { ...conflictFiles, [key]: [] }));
 		}
 	});
@@ -152,7 +151,7 @@
 		try {
 			const fetch = async () => {
 				try {
-					await unwrap(api.POST("/v1/workspaces/{ws}/git/fetch", { params: gitParams(repo) }));
+					await fetchBase(worktreeOf(repo));
 					return true;
 				} catch (err) {
 					const code = (err as { code?: string }).code ?? null;
@@ -164,9 +163,7 @@
 			};
 			// The files are read again after the fetch: it may have moved the base.
 			const conflicts = async () => {
-				const found = await unwrap(api.GET("/v1/workspaces/{ws}/git/conflicts", { params: gitParams(repo) }))
-					.then((result) => result.files)
-					.catch(() => conflictFiles[conflictKey(repo)] ?? []);
+				const found = await conflictingFiles(worktreeOf(repo)).catch(() => conflictFiles[conflictKey(repo)] ?? []);
 				conflictFiles = { ...conflictFiles, [conflictKey(repo)]: found };
 				return found;
 			};
@@ -185,7 +182,7 @@
 		gitBusy = "abort";
 		failure = null;
 		try {
-			const { aborted } = await unwrap(api.POST("/v1/workspaces/{ws}/git/abort", { params: gitParams(repo) }));
+			const { aborted } = await abortOperation(worktreeOf(repo));
 			session.toast(`Aborted the ${operationName(aborted)} in ${repo.slug}`);
 			finishing = null;
 			await containers.refresh(container.id);

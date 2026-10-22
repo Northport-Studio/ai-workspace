@@ -8,8 +8,9 @@
 	import { goto } from "$app/navigation";
 	import type { InsightSource } from "@yard/shared/contract";
 	import { GettingStartedGuide } from "@yard/shared/ui";
-	import { api, unwrap } from "#lib/api.ts";
 	import MonitorDialogs from "#lib/monitors/MonitorDialogs.svelte";
+	import { workspaceRepos } from "#lib/monitors/repos.ts";
+	import { listSources } from "#lib/monitors/sources.ts";
 	import { monitorsOf } from "#lib/monitors/store.svelte.ts";
 	import { MonitorsViewState } from "#lib/monitors/view.svelte.ts";
 	import { hub } from "#lib/realtime/hub.ts";
@@ -63,8 +64,8 @@
 	$effect(() => {
 		if (!guide.steps.repo) return;
 		const id = workspace.id;
-		void unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws: id } } })).then(
-			({ repos }) => (repoName = repos[0]?.repo.fullName ?? null),
+		void workspaceRepos(id).then(
+			(repos) => (repoName = repos[0]?.repo.fullName ?? null),
 			() => {},
 		);
 	});
@@ -75,7 +76,7 @@
 	let connecting = $state(false);
 	async function loadSources(ws: string) {
 		try {
-			sources = (await unwrap(api.GET("/v1/workspaces/{ws}/insights/sources", { params: { path: { ws } } }))).sources as InsightSource[];
+			sources = await listSources(ws);
 		} catch {
 			// Taken as none: the row then offers to connect one.
 			sources = [];

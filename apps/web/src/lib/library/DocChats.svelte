@@ -23,10 +23,9 @@
 	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 	import { chatRelativePath } from "#lib/chat/file-refs.ts";
 	import { isWorkspacePath } from "@yard/shared/doc";
-	import { api, unwrap } from "#lib/api.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { LibraryState } from "./library.svelte.ts";
-	import { NEW_CHAT, tabKey, type DocChatsState, type SideTab } from "./doc-chats.svelte.ts";
+	import { blockChatId, NEW_CHAT, tabKey, type DocChatsState, type SideTab } from "./doc-chats.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -64,8 +63,8 @@
 		if (current?.kind !== "block" || current.chatId || blockChatIds[current.id]) return;
 		untrack(() => {
 			const block = library.canvas.byId.get(current.id);
-			void unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: session.workspace!.id } }, body: { blockId: current.id, sheetId: session.sheetId, title: (block ? library.titleOf(block) : "Prototype").slice(0, 200) } })).then(
-				(chat) => (blockChatIds = { ...blockChatIds, [current.id]: chat.id }),
+			void blockChatId(session.workspace!.id, current.id, session.sheetId, block ? library.titleOf(block) : "Prototype").then(
+				(chatId) => (blockChatIds = { ...blockChatIds, [current.id]: chatId }),
 				() => {},
 			);
 		});

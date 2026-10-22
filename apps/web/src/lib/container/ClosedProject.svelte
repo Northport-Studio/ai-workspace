@@ -10,7 +10,6 @@
 	import { applyMarkdownToFragment } from "@yard/shared/doc";
 	import { Button, CriteriaProgress, Icon, IconButton, ListSection, Menu, MenuItem, ProjectRow, ProjectSpecSummary, SpecPanel, Spinner, Status, Tag } from "@yard/shared/ui";
 	import * as Y from "yjs";
-	import { api, unwrap } from "#lib/api.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { personColor } from "#lib/editor/caret.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
@@ -19,6 +18,7 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import ReportCard from "./ReportCard.svelte";
+	import { readArchive } from "./archive.ts";
 	import { BLOCK_KIND, contextCount, criteriaCount, isMade, moreLine, pinnedLine, planSteps, specOutline, SUMMARY_CRITERIA, worktreeLine } from "./project-page.ts";
 
 	interface Props {
@@ -49,7 +49,7 @@
 		loading = true;
 		error = null;
 		try {
-			archive = await unwrap(api.GET("/v1/containers/{id}/archive", { params: { path: { id: container.id } } }));
+			archive = await readArchive(container.id);
 		} catch (err) {
 			const code = (err as { code?: string }).code;
 			error = code === "runner_offline" ? "The archive is on the runner, which is offline. It can be read again when the runner is back." : code === "archive_not_found" ? "This project's files are no longer in the archive." : errorText(err);
