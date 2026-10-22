@@ -27,14 +27,15 @@
 
 	let { kind, title, body, page, sending = false, error = null, onchange, onsubmit, onclose }: Props = $props();
 
+	/** General feedback first: most messages are neither an idea nor a problem. The contract calls it `other`. */
 	const KINDS = [
+		{ value: "other", label: "Feedback" },
 		{ value: "feature", label: "Idea" },
 		{ value: "bug", label: "Problem" },
-		{ value: "other", label: "Other" },
 	];
 	/** The title is optional: the details stand in for it. One of the two is needed. */
 	const ready = $derived(!!title.trim() || !!body.trim());
-	const PLACEHOLDER: Record<FeedbackKind, string> = { feature: "What would make Yard better for you?", bug: "What went wrong?", other: "What is on your mind?" };
+	const PLACEHOLDER: Record<FeedbackKind, string> = { feature: "What would make Yard better for you?", bug: "What went wrong?", other: "What do you think of Yard?" };
 </script>
 
 <!-- Feedback from anywhere in the app: what kind, a title, details. The page it was sent from goes along. -->

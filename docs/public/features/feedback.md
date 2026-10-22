@@ -5,7 +5,7 @@ description: Send an idea, a problem or anything else to the Yard team, from any
 section: How-to
 group: Work together
 order: 17
-updated: 2026-10-19
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/feedback/**
   - packages/shared/ui/app/FeedbackDialog.svelte
@@ -27,7 +27,7 @@ corner of **Account settings**, on a desktop and on a phone.
 
 ## Send feedback
 
-1. Pick the kind: **Idea**, **Problem** or **Other**.
+1. Pick the kind: **Feedback** (where it opens), **Idea** or **Problem**.
 2. Give it a **Title (optional)**: without one, the start of the details
    names it in lists.
 3. Add **Details**. For a problem, say what you did, what you expected and
@@ -39,7 +39,7 @@ along. A short "Feedback sent. Thanks." confirms it.
 
 If you close the dialog before sending, your draft is kept, kind included:
 open it again and carry on where you left off. Once sent, the dialog opens
-on **Idea** again.
+on **Feedback** again.
 
 ## What is sent with it
 

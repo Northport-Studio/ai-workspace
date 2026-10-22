@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-10-21
+updated: 2026-10-22
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -37,29 +37,38 @@ something from an entry and the setup need edit access.
 
 ## Work through the inbox
 
-Each entry shows its state, where it came from (**Form**, **API** or **Follow-up**), its kind (**Idea**, **Problem** or **Other**), who sent it,
-when, and the page it was sent from when that is known.
+Each entry shows its title with its state beside it (a blue dot while it
+is **New**), then one line with where it came from (**Form**, **API**,
+**Yard app** or **Follow-up**), its kind (**Feedback**, **Idea** or
+**Problem**), who sent it, when, and the page it was sent from when that is
+known: **Form · Feedback · Maja Lind · 12 min ago**. A follow-up names the
+project it came from instead of a kind. The details show their first two
+lines.
 
-- **Mark seen** when you have read it and **Mark done** when it is dealt
-  with. **Mark new** puts it back.
+Next to each entry, **Make** turns it into work ([below](#actions)), the
+check marks it done, and **⋯** holds the rest:
+
+- **Mark done** (the check) when it is dealt with; **Mark seen** (under
+  **⋯**) when you have read it. **Mark new** puts it back.
 - **Archive** takes it out of the inbox. It stays under **Archived**, where
   **Unarchive** brings it back.
-- **Delete** removes it for everyone in the workspace. This cannot be
-  undone.
+- **Delete…** removes it for everyone in the workspace, after you confirm.
+  This cannot be undone.
 
-Above the list, **All**, **New**, **Seen**, **In progress** and **Done** say
+The page's tabs, **Feedback**, **Follow-ups** and **All**, say how many
+entries of the list come from people and how many are follow-ups of closed
+projects: **Feedback 4**, **Follow-ups 2**, **All 6**. The page opens on
+**Feedback**, what people sent; choose **Follow-ups** for the follow-ups
+alone, or **All** for both. The state counts below count only the tab's
+entries. The tab stays when you switch between the inbox and **Archived**.
+
+Under the tabs, **All**, **New**, **Seen**, **In progress** and **Done** say
 how many entries of the list are in each state: **All 6**, **New 3**,
 **Seen 1**, **In progress 1**, **Done 1**. The list opens on **New**.
 Choose another to show only the entries in that state, and **All** to
-show them all. The filter stays when you switch between the inbox
-and **Archived**, and an entry that changes state leaves the filtered list
-at once.
-
-Next to it, **Everything**, **Feedback** and **Follow-ups** say how many
-entries of the list come from people and how many are follow-ups of closed
-projects: **Everything 6**, **Feedback 4**, **Follow-ups 2**. Choose one to
-show only those; the state counts then count only them. This filter stays
-when you switch between the inbox and **Archived** too.
+show them all. **Inbox** and **Archived** are at the right of the same
+row. The state filter stays when you switch between them, and an entry that
+changes state leaves the filtered list at once.
 
 Next to **Seen** and **Done** the entry says who marked it and when:
 **Seen by Alex Kim, 2 hours ago**. An entry done because a project made
@@ -68,8 +77,9 @@ from it was started says so: **Done when Alex Kim started Export over
 
 ## Work through several entries at once {#bulk}
 
-Tick the checkbox in front of each entry, or **Select all** above the
-list (with a state chosen, it ticks only the entries shown). A bar appears under the list with the number selected and:
+Tick the checkbox in front of each entry, or the one in the list's header
+row, next to how many it shows (**3 new**); it ticks only the entries
+shown. A bar appears under the list with the number selected and:
 
 - **Mark new**, **Mark seen** and **Mark done**, for all of them. Each
   entry records you as the one who marked it; an entry that already had
@@ -85,12 +95,12 @@ are left out of the answer.
 
 ## Make something from an entry {#actions}
 
-Each entry has three buttons that turn it into work. Nothing is made on
-the first click: each opens the work composer, the same one **Start work**
+Each entry's **Make** menu has three items that turn it into work. Nothing
+is made on the first click: each opens the work composer, the same one **Start work**
 (`⌘J`) opens anywhere in the workspace, with the request as its text and the
 entry as a **Feedback** chip.
 
-| Button | How the composer opens | What it makes |
+| Item | How the composer opens | What it makes |
 | --- | --- | --- |
 | **Prototype** | **Prototype** | A [prototype](prototypes.md), listed under **Prototypes** |
 | **Write spec** | **Work** with **Create a spec first** on | A [project](projects-and-specs.md) whose agent drafts spec.md and waits for you |
@@ -145,10 +155,9 @@ sidebar reads it: **Working**, **Needs input**, **Ready to push**,
 - Once every pull request of the project is merged, the entry becomes
   **Done** and is archived. Moving it back afterwards sticks.
 
-While an entry is not done, the buttons stay, so it can lead to a
+While an entry is not done, **Make** stays, so it can lead to a
 prototype first and a project after. A **Done** entry no longer shows
-**Prototype**, **Write spec** and **Start work**; mark it new or seen to
-get them back. The selection bar hides them too when every selected entry
+**Make**; mark it new or seen (under **⋯**) to get it back. The selection bar hides them too when every selected entry
 is done.
 
 ## Make one thing from several entries {#several}
@@ -202,7 +211,9 @@ them needs edit access.
 
 ## The hosted form
 
-Under **Where feedback comes from**, choose **Set up form**.
+Where feedback comes from is under **Settings**, at the top right of the
+page, next to the form's state (**Form published** or **Form draft**).
+There, choose **Set up form** next to **Hosted form**.
 
 1. Give it a **Title** and, if you like, a **Description** that says what
    you want to hear about.
@@ -213,7 +224,7 @@ Under **Where feedback comes from**, choose **Set up form**.
    it, or does not ask. A form that does not ask does not keep one.
 4. Turn **Published** on and choose **Save form**.
 
-**Copy link** gives you the link to share or to put behind a button in your
+The copy button next to the form's link gives you the link to share or to put behind a button in your
 product. Anyone with it can send feedback without an account: what it is
 about, a title (optional) and details, and their name and email address if they give
 them. The page works without JavaScript, in light and dark, and on a phone.
@@ -227,7 +238,8 @@ hundred in an hour.
 
 ## The API
 
-Choose **Show request** next to **API** for a request you can copy.
+Under **Settings**, choose **Show request** next to **API** for a request
+you can copy.
 
 With an [API key](api-keys.md) that may write, add an entry to the
 workspace:
