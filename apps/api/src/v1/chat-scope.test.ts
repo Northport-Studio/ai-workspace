@@ -78,7 +78,7 @@ beforeAll(async () => {
 	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Dev", kind: "tab", createdBy: alex.id }).returning();
 	devSheet = sheet!.id;
 
-	// Two tabs: the workspace canvas with a note and two pinned notes, and "Dev" with one note.
+	// Two tabs: the workspace canvas with a note and two notes an old canvas pin still flags, and "Dev" with one note.
 	const first = docOf(docIds.workspace(wsId));
 	blk.first = note(first, "Deploy checklist");
 	blk.pinned = note(first, "House rules", { pinned: true });
@@ -120,26 +120,26 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => t.close());
 
-const PINNED = (id: string) => `[block ${id}]`;
+const TOLD = (id: string) => `[block ${id}]`;
 
 describe("scoped chats do not take context from other items", () => {
-	test("the workspace chat takes the pins of its tab and a block of another tab", async () => {
+	test("the workspace chat takes a block of another tab, and no old pin of its own", async () => {
 		const { id: chatId } = await json<{ id: string }>(await alex.get(`/v1/workspaces/${wsId}/chat`));
 		const n = prompts.length;
-		await alex.post(`/v1/chats/${chatId}/messages`, { text: "What is pinned?", blocks: [{ sheetId: devSheet, blockId: blk.dev }] });
+		await alex.post(`/v1/chats/${chatId}/messages`, { text: "What is there?", blocks: [{ sheetId: devSheet, blockId: blk.dev }] });
 		const prompt = await nextPrompt(n);
-		expect(prompt).toContain(PINNED(blk.pinned));
-		expect(prompt).toContain(PINNED(blk.dev));
+		expect(prompt).not.toContain(TOLD(blk.pinned));
+		expect(prompt).toContain(TOLD(blk.dev));
 		await endTurn(chatId);
 	});
 
-	test("a doc chat takes no pin and no block of another tab", async () => {
+	test("a doc chat takes no block of another tab", async () => {
 		const made = await json<{ id: string; scope: string }>(await alex.post(`/v1/workspaces/${wsId}/chats`, { docId: "doc_0123456789ab" }));
 		expect(made.scope).toBe("doc");
 		const n = prompts.length;
 		await alex.post(`/v1/chats/${made.id}/messages`, { text: "Summarise this doc.", contextBlockIds: [blk.first], blocks: [{ sheetId: devSheet, blockId: blk.dev }], contextCanvases: [{ sheetId: canvasSheetId }] });
 		const prompt = await nextPrompt(n);
-		for (const other of [blk.pinned, blk.left, blk.dev, blk.canvas]) expect(prompt).not.toContain(PINNED(other));
+		for (const other of [blk.pinned, blk.left, blk.dev, blk.canvas]) expect(prompt).not.toContain(TOLD(other));
 		expect(prompt).not.toContain("Launch checklist");
 		await endTurn(made.id);
 	});
@@ -150,18 +150,18 @@ describe("scoped chats do not take context from other items", () => {
 		const n = prompts.length;
 		await alex.post(`/v1/chats/${made.id}/messages`, { text: "What is on the other tab?", blocks: [{ sheetId: null, blockId: blk.first }], contextCanvases: [{ sheetId: canvasSheetId }] });
 		const prompt = await nextPrompt(n);
-		for (const other of [blk.first, blk.pinned, blk.left, blk.canvas]) expect(prompt).not.toContain(PINNED(other));
+		for (const other of [blk.first, blk.pinned, blk.left, blk.canvas]) expect(prompt).not.toContain(TOLD(other));
 		await endTurn(made.id);
 	});
 
-	test("a canvas chat reads its own canvas, and no pin or block of another tab", async () => {
+	test("a canvas chat reads its own canvas, and no block of another tab", async () => {
 		const made = await json<{ id: string; scope: string; sheetId: string | null }>(await alex.post(`/v1/workspaces/${wsId}/chats`, { canvasId: canvasSheetId }));
 		expect(made).toMatchObject({ scope: "canvas", sheetId: canvasSheetId });
 		const n = prompts.length;
 		await alex.post(`/v1/chats/${made.id}/messages`, { text: "Plan the launch.", contextBlockIds: [blk.first], blocks: [{ sheetId: devSheet, blockId: blk.dev }] });
 		const prompt = await nextPrompt(n);
 		expect(prompt).toContain("Launch checklist");
-		for (const other of [blk.first, blk.pinned, blk.left, blk.dev]) expect(prompt).not.toContain(PINNED(other));
+		for (const other of [blk.first, blk.pinned, blk.left, blk.dev]) expect(prompt).not.toContain(TOLD(other));
 		await endTurn(made.id);
 	});
 });

@@ -129,7 +129,7 @@
 	{/each}
 {/snippet}
 
-<!-- The blocks of a tab (or every pinned block) as a list: the same selection as the canvas, by click, ⌘/Ctrl, Shift and the arrow keys. -->
+<!-- The blocks of a tab as a list: the same selection as the canvas, by click, ⌘/Ctrl, Shift and the arrow keys. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div bind:this={root} role="group" tabindex="-1" aria-label={label} class="flex min-w-0 flex-col gap-4" data-board-list onkeydown={keydown}>
 	{#each sections as section (section.id)}

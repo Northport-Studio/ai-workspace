@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to a wor
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-19
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -148,7 +148,7 @@ its menu:
   the baseline is, and how many tests fail on it).
 - **On GitHub**: **Projects merge into** (with the default branch; shown,
   not set) and **Open on GitHub**.
-- Then **Ask the agent**, **Comment**, **Pin**, **Link to project** and
+- Then **Ask the agent**, **Comment**, **Link to project** and
   **Show on sheet**, and last **Remove from canvas…**, which asks first.
 
 ## Choosing the branch

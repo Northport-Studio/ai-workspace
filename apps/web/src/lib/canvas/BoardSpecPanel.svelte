@@ -54,10 +54,10 @@
 		return { ...base, url: (path) => canvas.host.fileUrl(path, slug), upload: (file, onProgress) => uploadFile(canvas.host.workspaceId, file, { container: slug, onProgress }) };
 	});
 
-	/** The repositories the project would get a worktree of: the repository blocks among the linked and the pinned ones that allow edits. */
+	/** The repositories the project would get a worktree of: the repository blocks among the linked ones that allow edits. */
 	const worktrees = $derived.by(() => {
 		const linked = specs.linksOf(block.id);
-		const repos = [...linked, ...canvas.pinned].filter((other): other is BlockOf<"repo"> => other.type === "repo" && !canvas.repoReadOnly(other));
+		const repos = linked.filter((other): other is BlockOf<"repo"> => other.type === "repo" && !canvas.repoReadOnly(other));
 		return [...new Set(repos.map((repo) => repo.title.split("/").pop() || repo.title))];
 	});
 	const names = (list: string[]) => (list.length <= 2 ? list.join(" and ") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);

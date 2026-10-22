@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	/** Something else the selection can do, beside pinning, a spec and starting work: `Frame`, `Show on sheet`, `Take into workspace`. They are in the bar's "More" menu. */
+	/** Something else the selection can do, beside a spec and starting work: `Frame`, `Show on sheet`, `Take into workspace`. They are in the bar's "More" menu. */
 	export interface SelectionAction {
 		id: string;
 		label: string;
@@ -22,8 +22,6 @@
 	interface Props {
 		/** Number of selected blocks. */
 		count: number;
-		/** Pinned blocks: said when nothing is selected, since work then starts from these alone. */
-		pinned?: number;
 		/** The selected titles joined: the tooltip of the count. */
 		summary: string;
 		disabled?: boolean;
@@ -31,10 +29,6 @@
 		oncreate: () => void;
 		/** "Start work": a project with the selection as its context and no spec. The primary button; without it "Create spec" is. */
 		onstart?: () => void;
-		/** "Pin" (or `pinLabel`): the selection is always part of the agent's context. The button shows only when this is set. */
-		onpin?: () => void;
-		/** "Unpin" when everything selected is pinned already. */
-		pinLabel?: string;
 		/** "Prototype": the agent mocks the change from the selection. The button shows only when this is set. */
 		onprototype?: () => void;
 		/** False on a project's canvas: a project is a task already, so there is no "Create spec" and no "Start work" there. */
@@ -54,19 +48,19 @@
 		/** A full-width strip across the bottom of a narrow board instead of a floating card. */
 		docked?: boolean;
 		/**
-		 * A phone: one row, whatever is selected: the count, "More" and the primary button. What the other buttons do (pin,
-		 * prototype, group, and "Create spec" beside "Start work") is at the top of the "More" menu.
+		 * A phone: one row, whatever is selected: the count, "More" and the primary button. What the other buttons do
+		 * (prototype, group, and "Create spec" beside "Start work") is at the top of the "More" menu.
 		 */
 		compact?: boolean;
 	}
 
-	let { count, pinned = 0, summary, disabled = false, oncreate, onstart, onpin, pinLabel = "Pin", onprototype, spec = true, groupable = 0, ongroup, groupKeys = "Ctrl G", actions = [], onaction, class: klass = "", docked = false, compact = false }: Props = $props();
+	let { count, summary, disabled = false, oncreate, onstart, onprototype, spec = true, groupable = 0, ongroup, groupKeys = "Ctrl G", actions = [], onaction, class: klass = "", docked = false, compact = false }: Props = $props();
 
 	/** The "More" menu: what the selection can also do. */
 	let moreAnchor = $state<HTMLElement | null>(null);
 
 	const blocks = (n: number) => `${n} block${n === 1 ? "" : "s"}`;
-	const head = $derived(count > 0 ? `${blocks(count)} selected` : pinned > 0 ? `No selection, ${pinned} pinned block${pinned === 1 ? "" : "s"}` : "No selection");
+	const head = $derived(count > 0 ? `${blocks(count)} selected` : "No selection");
 	/** One primary button: "Start work" where it is offered, else "Create spec". */
 	const primary = $derived(spec && onstart ? "start" : spec ? "create" : null);
 
@@ -77,7 +71,6 @@
 	const folded = $derived(
 		compact && count > 0
 			? [
-					...(onpin ? [{ id: "pin", label: pinLabel, run: () => onpin?.() }] : []),
 					...(onprototype ? [{ id: "prototype", label: "Prototype", run: () => onprototype?.() }] : []),
 					...(ongroup && groupable >= 2 ? [{ id: "group", label: "Group", run: () => ongroup?.() }] : []),
 					...(spec && primary === "start" ? [{ id: "spec", label: "Create spec", run: () => oncreate() }] : []),
@@ -96,11 +89,6 @@
 	data-selection-docked={docked ? "open" : undefined}
 >
 	<span class="mr-auto min-w-0 truncate pr-2 text-body font-semibold text-fg" title={summary} data-selection-head>{head}</span>
-	{#if onpin && count > 0 && !compact}
-		<button type="button" {disabled} class={cx(SECONDARY, height, "bg-surface")} title={pinLabel === "Pin" ? "Always part of the agent's context in this workspace, and of new projects" : "No longer always part of the agent's context"} data-selection-pin onclick={() => onpin()}>
-			<Icon name="pin" size={16} class="flex-none text-fg-muted" />{pinLabel}
-		</button>
-	{/if}
 	{#if onprototype && count > 0 && !compact}
 		<button type="button" {disabled} class={cx(SECONDARY, height, "bg-surface")} title="The agent mocks the change on your own pages, from what is selected" data-selection-prototype onclick={() => onprototype()}>
 			<Icon name="layers" size={16} class="flex-none text-fg-muted" />Prototype
@@ -146,7 +134,7 @@
 				onselect={() => {
 					moreAnchor = null;
 					item.run();
-				}}><span class="block truncate" data-selection-pin={item.id === "pin" ? "" : undefined} data-selection-prototype={item.id === "prototype" ? "" : undefined} data-selection-group={item.id === "group" ? "" : undefined} data-selection-spec={item.id === "spec" ? "" : undefined}>{item.label}</span></MenuItem
+				}}><span class="block truncate" data-selection-prototype={item.id === "prototype" ? "" : undefined} data-selection-group={item.id === "group" ? "" : undefined} data-selection-spec={item.id === "spec" ? "" : undefined}>{item.label}</span></MenuItem
 			>
 		{/each}
 		{#each actions as action (action.id)}

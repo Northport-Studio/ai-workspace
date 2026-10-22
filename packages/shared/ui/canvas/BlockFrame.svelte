@@ -67,8 +67,6 @@
 		onbadge?: (anchor: HTMLElement) => void;
 		/** What the badge button does, for its tooltip and for assistive tech. */
 		badgeLabel?: string;
-		/** Pinned: always part of the agent's context. A ring goes around the frame, selected or not, and a "Pinned" tag sits on the top-left corner. */
-		pinned?: boolean;
 		/**
 		 * Who made the block, in that person's cursor and avatar colour (a CSS colour, see `personColor`): a dot on the
 		 * bottom-left corner, which becomes their name and an outline at the frame's edge when hovered or selected.
@@ -94,7 +92,7 @@
 		onresizestart?: (handle: ResizeGrip, event: PointerEvent) => void;
 		/** A grip or an edge was double-clicked: back to the size the content asks for. */
 		onresizereset?: (handle: ResizeGrip) => void;
-		/** Floats 40px above the block (usually a `BlockActionBar`); 60px above a pinned one, clear of its tag. */
+		/** Floats 40px above the block (usually a `BlockActionBar`). */
 		toolbar?: Snippet;
 		/** A frame around other blocks (a group): no selection shadow, its content draws its own border. */
 		plain?: boolean;
@@ -119,7 +117,6 @@
 		badgeTone = "accent",
 		onbadge,
 		badgeLabel,
-		pinned = false,
 		owner,
 		dropTarget = false,
 		dimmed = false,
@@ -171,7 +168,6 @@
 	data-frame-member={member}
 	data-selected={selected ? "" : undefined}
 	data-dragging={dragging ? "" : undefined}
-	data-pinned={pinned ? "" : undefined}
 	class={cx(
 		"group/frame absolute rounded-panel transition-[opacity,box-shadow] duration-100",
 		dragging ? "cursor-grabbing" : "cursor-grab",
@@ -182,8 +178,7 @@
 	{ondblclick}
 >
 	{#if toolbar}
-		<!-- A pinned block's tag stands 12px over the top edge: the bar opens above it, not over it. -->
-		<div data-nodrag="1" class={cx("absolute left-0 z-[6] cursor-default", pinned ? "-top-[60px]" : "-top-[40px]")} data-block-toolbar>{@render toolbar()}</div>
+		<div data-nodrag="1" class="absolute -top-[40px] left-0 z-[6] cursor-default" data-block-toolbar>{@render toolbar()}</div>
 	{/if}
 	<!-- Inside the top-right corner, clear of its grip; as a button it lies over the top edge's resize strip. A press on it that travels still moves the block. -->
 	{#if badge && onbadge}
@@ -207,19 +202,6 @@
 
 	{#if dimmed}
 		<span data-dimmed-border class="pointer-events-none absolute -inset-[3px] z-[4] rounded-panel border border-dashed border-line-strong" aria-hidden="true"></span>
-	{/if}
-
-	{#if pinned}
-		<!-- Outside the selection ring, so a selected pinned block shows both. -->
-		<span data-pin-border class="pinned-ring pointer-events-none absolute -inset-[6px] z-[4] rounded-panel" aria-hidden="true"></span>
-		<!-- Over the top-left corner, clear of its grip; the action bar opens above it. -->
-		<span
-			data-pin-marker
-			title="Pinned: always part of the agent's context in this workspace"
-			class="pointer-events-auto absolute -top-3 left-3 z-[9] inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-control border border-line-strong bg-surface px-2 text-small font-medium text-fg"
-		>
-			<Icon name="pin" size={14} class="flex-none" />Pinned
-		</span>
 	{/if}
 
 	{#if capped}

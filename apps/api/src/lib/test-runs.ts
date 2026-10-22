@@ -152,9 +152,9 @@ export class TestRuns {
 		return this.#list(this.#held.get(`${workspaceId}:${containerId}`) ?? new Map()).filter((r) => r.state === "running");
 	}
 
-	/** The commands of a baseline being taken for a repository, as far as they are. */
-	forBaseline(workspaceId: string, repo: string): TestRun[] {
-		return this.#list(this.#held.get(`${workspaceId}:`) ?? new Map()).filter((r) => r.origin === "baseline" && r.repo === repo && r.state === "running");
+	/** The commands of a baseline being taken for a repository (or, with `origins`, of a base check), as far as they are. */
+	forBaseline(workspaceId: string, repo: string, origins: readonly TestRun["origin"][] = ["baseline"]): TestRun[] {
+		return this.#list(this.#held.get(`${workspaceId}:`) ?? new Map()).filter((r) => origins.includes(r.origin) && r.repo === repo && r.state === "running");
 	}
 
 	/**
@@ -189,6 +189,18 @@ export class TestRuns {
 			if (run.origin === "agent" && !latest.has(key)) latest.set(key, run);
 		}
 		return [...latest.values()].filter((r) => r.state === "failed" && r.failures.length > 0);
+	}
+
+	/** A run of the agent's (`yard run`) in a project that failed with its failures named, by its id. */
+	async failedRun(containerId: string, runId: string): Promise<TestRun | null> {
+		const [row] = await this.deps.db
+			.select({ run: testRunResult.run })
+			.from(testRunResult)
+			.where(and(eq(testRunResult.containerId, containerId), sql`${testRunResult.run}->>'id' = ${runId}`))
+			.orderBy(desc(testRunResult.endedAt))
+			.limit(1);
+		const run = row?.run;
+		return run && run.origin === "agent" && run.state === "failed" && run.failures.length > 0 && run.repo ? run : null;
 	}
 
 	/** A run's check on the base branch (`TestBaselines.checkOnBase`): kept with the run, and shown wherever its project's runs are. */

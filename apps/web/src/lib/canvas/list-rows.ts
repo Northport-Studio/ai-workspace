@@ -95,7 +95,6 @@ function item(row: OutlineRow, context: ListRowContext): ListItem {
 		...(detail ? { detail } : {}),
 		meta: meta(block, context),
 		state: context.stateOf?.(block),
-		pinned: !!block.pinned,
 		...(row.children.length ? { children: row.children.map((child) => item(child, context)) } : {}),
 	};
 }

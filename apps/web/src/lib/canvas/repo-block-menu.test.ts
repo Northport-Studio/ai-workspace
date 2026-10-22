@@ -7,14 +7,14 @@ import { menuOrder, repoMenuActions, type RepoMenuInput } from "./repo-block-men
 const ask: BlockAction = { id: "ask", label: "Ask the agent", icon: "chat" };
 const more: BlockAction[] = [
 	{ id: "comment", label: "Comment", overflow: true },
-	{ id: "pin", label: "Pin", overflow: true },
+	{ id: "rename", label: "Rename", overflow: true },
 ];
 const input: RepoMenuInput = { branch: "release/2.4", defaultBranch: "main", canSwitch: true, readOnly: false, snapshot: false, canFlag: true, repoReadOnly: false, baseline: { text: "2h old", tone: "plain" }, ask, more };
 
 describe("repo block menu", () => {
 	test("This canvas, then On GitHub, then the generic entries, Remove from canvas last", () => {
 		const menu = menuOrder(repoMenuActions(input));
-		expect(menu.map((a) => a.id)).toEqual(["branch-reads", "read-only", "refresh-baseline", "merge-into", "open-github", "explore", "ask", "comment", "pin", "delete"]);
+		expect(menu.map((a) => a.id)).toEqual(["branch-reads", "read-only", "refresh-baseline", "merge-into", "open-github", "explore", "ask", "comment", "rename", "delete"]);
 		expect(menu.filter((a) => a.section === "This canvas").map((a) => a.label)).toEqual(["Branch it reads", "Mark as read-only", "Refresh test baseline"]);
 		expect(menu.at(-1)).toMatchObject({ label: "Remove from canvas…", tone: "danger" });
 	});
@@ -34,7 +34,7 @@ describe("repo block menu", () => {
 
 	test("read-only: the branch shows but cannot be changed, and nothing that edits is offered", () => {
 		const ids = repoMenuActions({ ...input, readOnly: true }).map((a) => a.id);
-		expect(ids).toEqual(["explore", "ask", "branch-reads", "merge-into", "open-github", "comment", "pin"]);
+		expect(ids).toEqual(["explore", "ask", "branch-reads", "merge-into", "open-github", "comment", "rename"]);
 		expect(repoMenuActions({ ...input, readOnly: true }).find((a) => a.id === "branch-reads")?.disabled).toBe(true);
 	});
 
@@ -46,7 +46,7 @@ describe("repo block menu", () => {
 
 	test("other blocks keep their order: quick actions, then the others, the destructive one last", () => {
 		const actions: BlockAction[] = [{ id: "delete", label: "Delete…", tone: "danger", overflow: true }, { id: "expand", label: "Expand" }, ...more, ask];
-		expect(menuOrder(actions).map((a) => a.id)).toEqual(["expand", "ask", "comment", "pin", "delete"]);
+		expect(menuOrder(actions).map((a) => a.id)).toEqual(["expand", "ask", "comment", "rename", "delete"]);
 	});
 });
 

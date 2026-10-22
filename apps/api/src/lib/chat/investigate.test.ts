@@ -101,20 +101,4 @@ describe("context blocks of several tabs", () => {
 		addContext(context, more, "sht_1");
 		expect(context.lines.filter((line) => line.includes(theirs))).toHaveLength(1);
 	});
-
-	test("a pin taken out of the request is left out, here and among the other tabs' pins, unless it was picked by hand", () => {
-		const doc = new Y.Doc();
-		const kept = note(doc, "House rules", { pinned: true });
-		const left = note(doc, "Tone of voice", { pinned: true });
-		const elsewherePin = addBlock(new Y.Doc(), { type: "note", x: 0, y: 0, title: "Dev rules", pinned: true });
-		const elsewhere = [{ sheetId: "sht_1", sheet: "Dev", prefix: "sheets/sht_1/", pins: [{ block: elsewherePin, noteText: "# Dev rules\n", members: [] }] }];
-		const told = (excludedPins: string[], picked: string[] = []) => buildContext(doc, picked, (slug) => `repos/${slug}`, false, { elsewhere, excludedPins }).lines.join("\n");
-		expect(told([])).toContain(left);
-		expect(told([])).toContain(elsewherePin.id);
-		const without = told([left, elsewherePin.id]);
-		expect(without).toContain(kept);
-		expect(without).not.toContain(left);
-		expect(without).not.toContain(elsewherePin.id);
-		expect(told([left], [left])).toContain(left);
-	});
 });

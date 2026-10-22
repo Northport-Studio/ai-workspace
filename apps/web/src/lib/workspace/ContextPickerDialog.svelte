@@ -2,7 +2,7 @@
 	/*
 	 * The one picker of blocks: "Edit context" on the request field, and "Add blocks" on a project (the chat's Attach
 	 * menu too). Left: the docs' libraries (the workspace's own, and a restricted one kept apart), the canvases, and
-	 * "Whole things" (the pinned blocks, the repositories, the monitors, the stats). Right: a library as the list of its
+	 * "Whole things" (the repositories, the monitors, the stats). Right: a library as the list of its
 	 * items, a canvas as itself (its name, its items, small and read-only: a click picks a block and a drag draws a box
 	 * around several; an item it links is picked as the workspace's own), or a whole thing as rows. Top: a search and a
 	 * "Selected only" filter, as in "Context for this work", that narrow the lists and fade what a canvas does not match.
@@ -43,14 +43,14 @@
 		onclose: () => void;
 	}
 
-	let { session, title, description = "Select the blocks the agent should read. Your pinned blocks are in by default.", initial, taken = [], takenLabel = "In project", confirm, busy = false, above, canvases = [], oncanvases, onconfirm, onclose }: Props = $props();
+	let { session, title, description = "Select the blocks the agent should read.", initial, taken = [], takenLabel = "In project", confirm, busy = false, above, canvases = [], oncanvases, onconfirm, onclose }: Props = $props();
 
 	const sheets = $derived(session.sheets);
 	/** The documents of docs, whose libraries' items are picked one by one: the workspace's own first. */
 	const homes = $derived(sheets?.docHomes ?? []);
 	/** The workspace's canvases, each opened as itself. */
 	const canvasSheets = $derived((sheets?.canvases ?? []).flatMap((sheet) => (sheet.id ? [{ ...sheet, id: sheet.id }] : [])));
-	const index = $derived(session.pinnedIndex);
+	const index = $derived(session.blockIndex);
 	const have = $derived(new Set(taken));
 	const picker = untrack(() => new ContextPicker(initial));
 
@@ -176,19 +176,17 @@
 	/** Every block of a whole thing, those already in included (they are listed, not picked). */
 	const wholeRefs = (id: WholeThing): ContextRef[] => {
 		const thing = WHOLE_THINGS.find((item) => item.id === id)!;
-		const entries = thing.types ? index.contextual.filter((entry) => thing.types!.includes(entry.block.type)) : index.entries;
-		return entries.map((entry) => contextRef(entry.block, entry.sheet.id, entry.title));
+		return index.contextual.filter((entry) => thing.types.includes(entry.block.type)).map((entry) => contextRef(entry.block, entry.sheet.id, entry.title));
 	};
 	const wholeRows = (id: WholeThing): ContextRef[] => wholeRefs(id).filter((ref) => !have.has(ref.id));
 	const whereOf = (id: string): string => {
-		const entry = index.contextual.find((item) => item.block.id === id) ?? index.entries.find((item) => item.block.id === id);
+		const entry = index.contextual.find((item) => item.block.id === id);
 		return entry ? `In ${placeName(entry.sheet)}` : "";
 	};
 	/** The rows shown (those already in too), and those of them that can be picked. */
 	const listed = $derived(view.kind === "whole" ? wholeRefs(view.id).filter((ref) => matches(ref.title, ref.id)) : []);
 	const rows = $derived(listed.filter((ref) => !have.has(ref.id)));
 	const rowsOn = $derived(rows.length > 0 && rows.every((ref) => picker.has(ref.id)));
-	const pinnedIds = $derived(new Set(index.entries.map((entry) => entry.block.id)));
 
 	const kindOf = (type: string) => BLOCK_KIND[type] ?? "Block";
 	const LEFT = "flex min-h-9 w-full min-w-0 items-center gap-2 rounded-control border-none px-2 text-left text-body text-fg max-sm:min-h-11";
@@ -398,7 +396,7 @@
 			</div>
 		</div>
 		<DialogFooter justify="between">
-			<PickerChips chips={picker.chosen.map((ref) => ({ id: ref.id, title: ref.title, kind: kindOf(ref.type), pinned: pinnedIds.has(ref.id) }))} empty={canvasIds.length === 0 ? "Nothing selected yet. Tick items in a list, or click blocks on a canvas." : undefined} onremove={(id) => picker.remove([id])} />
+			<PickerChips chips={picker.chosen.map((ref) => ({ id: ref.id, title: ref.title, kind: kindOf(ref.type) }))} empty={canvasIds.length === 0 ? "Nothing selected yet. Tick items in a list, or click blocks on a canvas." : undefined} onremove={(id) => picker.remove([id])} />
 			<div class="flex flex-none items-center gap-2">
 				<Button variant="ghost" size="sm" disabled={busy} onclick={onclose}>Cancel</Button>
 				<span class="flex" data-picker-confirm><Button variant="primary" size="sm" loading={busy} disabled={nothing} onclick={confirmAll}>{nothing ? "Pick blocks first" : confirm(count + canvasIds.length)}</Button></span>

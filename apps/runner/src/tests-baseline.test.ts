@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
-import type { Container, TestBaselineView } from "@yard/shared/contract";
+import type { Container, TestBaselineView, TestRun } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { type FakeGithub, startFakeGithub } from "@yard/shared/testing";
 import type { BoxSpec } from "./box/driver.ts";
@@ -206,7 +206,15 @@ describe("test baselines", () => {
 		expect(noSetup.code).not.toBe(0);
 		expect(noSetup.err).toContain("Yard does not know how to install atlas's dependencies on the base");
 
+		// Its commands report as a base check, so the repository block never reads "Taking test baseline" for them.
+		const told: TestRun["origin"][] = [];
+		stack.api.deps.testRuns.changed.push((_ws, containerId, _runs, run) => {
+			if (containerId === null) told.push(run.origin);
+		});
 		const res = await yard("tests", "base", "atlas", "--setup", "true");
+		stack.api.deps.testRuns.changed.pop();
+		expect(told.length).toBeGreaterThan(0);
+		expect(new Set(told)).toEqual(new Set(["base"]));
 		expect(res.code).toBe(1);
 		expect(res.out).toMatch(/atlas · ran `.+ test \.\/math\.test\.ts \.\/notes\.test\.ts` in tests on main@[0-9a-f]{7} \(here: 2 failed/);
 		expect(res.out).toContain("New failures (1):        notes.test.ts › keeps a title");
@@ -216,8 +224,26 @@ describe("test baselines", () => {
 		expect(kept!.base).toMatchObject({ branch: "main", state: "checked", new: [{ file: "notes.test.ts", name: "keeps a title" }], alsoOnBase: [{ file: "math.test.ts", name: "broken on main" }], why: null });
 		// Run at the base commit in a scratch checkout, never in the worktree.
 		expect(runs.at(-1)!.checkout?.sha).toBe(kept!.base!.sha);
+
+		// "Check on main" on the run's row in the chat: the same check, started by a person.
+		const checkOnMain = (runId: string) => alex.request(`/v1/containers/${project.id}/test-runs/${runId}/base`, { method: "POST" });
+		expect((await checkOnMain("run_none")).status).toBe(404);
+		const refused = await checkOnMain(kept!.id);
+		expect(refused.status).toBe(409);
+		expect(((await refused.json()) as { code: string }).code).toBe("no_setup");
+		await alex.json(`/v1/workspaces/${wsId}/repos/atlas/tests/config`, { method: "PUT", json: { ...CONFIG, setup: "true" } });
+		const started = await checkOnMain(kept!.id);
+		expect(started.status).toBe(200);
+		expect(((await started.json()) as TestRun).base).toMatchObject({ branch: "main", state: "checking" });
+		const checkedAt = kept!.base!.checkedAt;
+		await until(async () => {
+			const base = (await container()).testRuns.find((r) => r.id === kept!.id)?.base;
+			return base?.state === "checked" && base.checkedAt !== checkedAt;
+		}, 30_000, "the check on main");
+		expect((await container()).testRuns.find((r) => r.id === kept!.id)!.base).toMatchObject({ new: [{ file: "notes.test.ts", name: "keeps a title" }], alsoOnBase: [{ file: "math.test.ts", name: "broken on main" }] });
+		await alex.json(`/v1/workspaces/${wsId}/repos/atlas/tests/config`, { method: "PUT", json: CONFIG });
 		rmSync(join(worktree(), "tests", "notes.test.ts"));
-	}, 60_000);
+	}, 90_000);
 
 	test("compare --for with only the base's failures blocks the criterion, shown with its failures", async () => {
 		await stack.api.deps.rooms.edit(docIds.container(wsId, project.slug), runner.runnerId, (doc) => applyMarkdownToFragment(doc.getXmlFragment(SPEC_FRAGMENT), `# Bulk select\n\n## Acceptance criteria\n\n- [x] Parsers\n- [ ] ${CRITERION}\n  - Open: blocked by base branch\n- [ ] Docs\n  - Open: later\n`, "test"));

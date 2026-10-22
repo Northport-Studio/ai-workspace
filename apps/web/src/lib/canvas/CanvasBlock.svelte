@@ -85,7 +85,6 @@
 	badgeTone={canvas.badgeTone(block)}
 	badgeLabel={canvas.badgeTitle(block)}
 	onbadge={preview ? undefined : conflict && canvas.host.openConflict ? () => canvas.host.openConflict?.(conflict.id) : !block.localEdit && block.type !== "mirror" && canvas.projectsOf(block.id).length > 0 ? (anchor) => canvas.openProjectMenu([block.id], anchor, "badge") : undefined}
-	pinned={!!block.pinned && !canvas.host.container}
 	owner={preview ? undefined : (canvas.ownerOf(block) ?? undefined)}
 	{dragging}
 	dropTarget={canvas.specs.drag?.over === block.id || projectDrop !== null}

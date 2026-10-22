@@ -146,6 +146,13 @@ before the change; the others are new.
   the pull request and rewrites it in place when a run ends or a check on
   the base comes back; a later run of the command that passes takes it out.
   The reviewer reads what Yard measured, not what the agent copied.
+- **From the chat.** A failed run of the agent's that was not checked
+  offers **Check on main** on its row in the chat (**Try again on main**
+  after a check gave no result), for anyone who can edit the workspace. It
+  runs the same check on that run, without waiting for the agent; the row
+  says "Checking on main…" and then the result. It needs a setup from the
+  test config, since there is no `--setup` to pass from a button
+  (`POST /v1/containers/{id}/test-runs/{runId}/base`).
 
 It needs runner 0.38.0 or newer, and `yard run` from a box updated with it
 (older ones do not record the directory, and their command runs at the
@@ -193,4 +200,6 @@ for any [test run](test-progress.md). The repository block says `Taking test
 baseline at a1b2c3d, e2e: 42 of 118`, and `yard tests baseline` and
 `yard tests compare` print a line such as `e2e: 42 of 118, 2 failed, 6 min`
 whenever it moved on. A comparison's commands are also listed with the
-project's test runs.
+project's test runs. A check on the base (`yard tests base`) is no baseline:
+the repository block does not show it, and the command prints how far it is
+while it waits.
