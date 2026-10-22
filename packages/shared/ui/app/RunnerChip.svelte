@@ -171,7 +171,7 @@
 		bind:this={anchor}
 		type="button"
 		class={cx(
-			"inline-flex h-8 min-w-0 flex-none items-center gap-2 rounded-full border px-3 text-small transition-colors duration-150",
+			"inline-flex h-8 min-w-0 max-w-full items-center gap-2 rounded-full border px-3 text-small transition-colors duration-150",
 			tone === "ok" ? (open ? "bg-surface-active" : "hover:bg-surface-hover") : TONE[tone],
 			tone === "ok" && !open ? "border-line" : BORDER[tone],
 		)}

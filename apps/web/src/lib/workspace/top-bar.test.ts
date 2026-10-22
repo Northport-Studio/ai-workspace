@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { notificationRow, presenceWhere, runnerChip, whereOf } from "./top-bar.ts";
+import { notificationRow, orgRunnerPill, presenceWhere, runnerChip, runnerOther, whereOf } from "./top-bar.ts";
 
 const NOW = Date.parse("2026-10-13T10:46:00Z");
 const runner = { name: "debian-runner-hel-1", online: true, lastSeenAt: "2026-10-13T10:42:00Z" };
@@ -16,9 +16,26 @@ describe("presenceWhere", () => {
 describe("runnerChip", () => {
 	const base = { runner, ready: true, online: true, load: null, lastSyncedAt: "2026-10-13T10:40:00Z", storage: true, now: NOW };
 
-	test("a healthy runner says nothing", () => {
-		expect(runnerChip(base)).toBeNull();
-		expect(runnerChip({ ...base, load: { level: "normal", reasons: [] } })).toBeNull();
+	test("a healthy runner is a green pill: connected, how fast it replies, and how busy its machine is", () => {
+		expect(runnerChip(base)).toEqual({ kind: "ok", name: "debian-runner-hel-1", since: "Connected", explanation: "", meters: [], facts: [] });
+		const GB = 2 ** 30;
+		const chip = runnerChip({ ...base, load: { level: "normal", reasons: [] }, rttMs: 12.4, host: { cpuPercent: 34.2, load1: 1, memUsedBytes: 41 * GB, memTotalBytes: 251 * GB, diskUsedBytes: 320 * GB, diskTotalBytes: 1000 * GB } })!;
+		expect(chip.kind).toBe("ok");
+		expect(chip.since).toBe("Connected · replies in 12 ms");
+		expect(chip.meters!.map((m) => [m.label, m.value])).toEqual([
+			["CPU", "34%"],
+			["Memory", "41 of 251 GB"],
+			["Disk", "320 of 1,000 GB"],
+		]);
+		expect(runnerChip({ ...base, ready: false })).toBeNull();
+	});
+
+	test("organisation pages: how many runners, and how many are away", () => {
+		expect(orgRunnerPill([{ online: true }, { online: true }])).toMatchObject({ kind: "ok", name: "2 runners", since: "All online" });
+		expect(orgRunnerPill([{ online: true }, { online: false }])).toMatchObject({ kind: "busy", word: "1 offline", since: "1 of 2 offline" });
+		expect(orgRunnerPill([{ online: false }])).toMatchObject({ kind: "offline", name: "1 runner" });
+		expect(runnerOther({ id: "r", name: "fra-gpu", online: true, workspaceCount: 1, capabilities: { gpu: ["A100"] } })).toMatchObject({ detail: "GPU · 1 workspace" });
+		expect(runnerOther({ id: "r", name: "hel-2", online: true, workspaceCount: 0, capabilities: null })).toMatchObject({ detail: "Idle" });
 	});
 
 	test("offline: how long, read-only, and the stored copy", () => {

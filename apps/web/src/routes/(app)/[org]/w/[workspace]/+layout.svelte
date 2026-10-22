@@ -49,7 +49,7 @@
 	import SettingsDialog from "#lib/workspace/SettingsDialog.svelte";
 	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
 	import { provideShell } from "#lib/workspace/shell.ts";
-	import { presenceWhere, runnerChip } from "#lib/workspace/top-bar.ts";
+	import { presenceWhere, runnerChip, runnerOther } from "#lib/workspace/top-bar.ts";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import WorkspaceFooter from "#lib/workspace/WorkspaceFooter.svelte";
 	import WorkDock from "#lib/workspace/WorkDock.svelte";
@@ -341,7 +341,7 @@
 				]
 			: [],
 	);
-	/** The runner in the top bar, only while it is offline, lagging (read-only) or near a limit. */
+	/** The runner pill in the top bar: always once the workspace is ready, red while it is offline, yellow while it lags (read-only) or is near a limit. */
 	let checkingRunner = $state(false);
 	const runnerState = $derived.by(() => {
 		if (!session || !workspace) return null;
@@ -353,12 +353,25 @@
 			lastSyncedAt: session.lastSyncedAt ?? workspace.lastSyncedAt,
 			storage: workspace.storageConnected,
 			lag: session.health.lagReason ? { reason: session.health.lagReason, sinceReplyMs: session.health.sinceReplyMs } : null,
+			host: session.health.host,
+			rttMs: session.health.runnerRttMs,
 		});
 		if (!chip) return null;
+		// What the organisation's list says about it: hosting, how many workspaces it carries; and the others to move to.
+		const row = nav.runners.runners.find((r) => r.id === workspace.runner?.id);
+		const facts = [
+			...(row ? [{ label: "Hosting", value: row.hosting.enabled ? `On · ${runningApps.count} app${runningApps.count === 1 ? "" : "s"} running` : "Off" }, { label: "Workspaces on it", value: String(row.workspaceCount) }] : []),
+			...chip.facts,
+		];
+		const canMove = workspace.role === "owner" && (chip.kind !== "offline" || workspace.storageConnected);
 		return {
 			...chip,
+			facts,
+			tip: "The runner this workspace runs on",
+			others: nav.runners.runners.filter((r) => r.id !== workspace.runner?.id).map((r) => runnerOther(r, runnerSettingsUrl(page.url.href, r.id))),
+			allHref: `/${orgSlug}/runners`,
 			retrying: checkingRunner,
-			onretry: async () => {
+			onretry: chip.kind === "ok" ? undefined : async () => {
 				checkingRunner = true;
 				try {
 					await session?.refresh();
@@ -366,7 +379,7 @@
 					checkingRunner = false;
 				}
 			},
-			onmove: chip.kind === "offline" && workspace.storageConnected && workspace.role === "owner" ? () => void openSettings("runner") : undefined,
+			onmove: canMove ? () => void openSettings("runner") : undefined,
 			settingsHref: workspace.runner ? runnerSettingsUrl(page.url.href, workspace.runner.id) : undefined,
 		};
 	});
@@ -411,7 +424,10 @@
 	$effect(() => {
 		if (org.org?.id) return nav.workspaces.watch();
 	});
-	// Runner state only matters while the "New workspace" dialog is open.
+	// The organisation's runners, read once for the runner pill's card (hosting, the others); kept live while "New workspace" is open.
+	$effect(() => {
+		if (org.org?.id) untrack(() => void nav.runners.load());
+	});
 	$effect(() => {
 		if (nav.newOpen && org.org?.id) return nav.runners.watch();
 	});

@@ -26,6 +26,8 @@
 		avatar?: { name: string; seed: string; round?: boolean };
 		/** A line above it: instance admin stands apart from the rest. */
 		divider?: boolean;
+		/** The menu's foot while this scope is shown, instead of "Settings open as a dialog over this page": instance admin is pages of its own. */
+		note?: string;
 		entries: SettingsEntry[];
 	}
 </script>
@@ -204,7 +206,7 @@
 			</div>
 		</div>
 		<p class="m-0 flex flex-none items-center gap-2 border-t border-line bg-bg-subtle px-4 py-2.5 text-small text-fg-muted">
-			<Icon name="info" size={14} class="flex-none" />Settings open as a dialog over this page: you stay where you were.
+			<Icon name="info" size={14} class="flex-none" />{(!words && shown?.note) || "Settings open as a dialog over this page: you stay where you were."}
 		</p>
 	</div>
 {/if}

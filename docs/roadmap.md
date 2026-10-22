@@ -190,6 +190,12 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 - `code.test.ts`'s "same keys everywhere" journey failed once in five runs (flaky: a Monaco tab not yet selected).
 - A file attached to a running project (`POST /v1/containers/{id}/attachments`, "Attach" on the Context card) is told to the agent with the prompt of its next turn; a turn that is already running is not interrupted for it. A project holds at most 50 attached files.
 
+### One top bar everywhere, the rest
+
+- The bar's phone and narrow-window layout was not redesigned with it: a phone keeps one organisation / workspace switcher, no runner pill (a strip only while the runner is in trouble) and no Settings menu (the organisation's links stay in its account panel), and a narrow window keeps every control at full width. Design how the breadcrumb, the runner pill and Settings fold there.
+- The prototype's Settings menu shows a "G then S" shortcut; the hotkeys have no key sequences yet (`apps/web/src/lib/hotkey-match.ts`), so the menu has none.
+- The runner card has no "Organisation runner: Default" line: organisations have no default runner yet.
+
 ### A simpler workspace, the rest
 
 The sidebar of places, Home with the work composer, the context picker, investigations, the spec and project pages with their chat, Monitors with the environment editor, Insights with field access, and the Apps page are built (docs/design/screens.md, docs/public/features/). Still open:

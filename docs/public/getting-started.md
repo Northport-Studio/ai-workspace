@@ -4,12 +4,14 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-21
+updated: 2026-10-22
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
   - apps/web/src/lib/state/setup.svelte.ts
   - apps/web/src/lib/workspace/nav.svelte.ts
+  - apps/web/src/lib/workspace/AppTopBar.svelte
+  - apps/web/src/lib/settings/settings-menu.ts
   - apps/web/src/lib/workspace/places.ts
   - apps/web/src/lib/workspace/WorkspaceNavHost.svelte
   - apps/web/src/lib/workspace/nav-bulk.svelte.ts
@@ -71,8 +73,8 @@ second one. [Connect a runner](install/runner.md) has the details.
 
 ## Open a workspace
 
-From the switcher at the left of the top bar (your organisation and workspace),
-which lists each workspace with how many open projects it has ("3 active
+From the workspace in the breadcrumb at the left of the top bar (your
+organisation / your workspace), whose switcher lists each workspace with how many open projects it has ("3 active
 projects") and its repositories, choose **New workspace**, give it a
 name, pick the runner it lives on (and whether it may use the runner's GPU)
 and, when the organization has several, the storage bucket.
@@ -182,11 +184,13 @@ resting the pointer on the rail's expand button floats the sidebar open
 over the page. The keys `1` to `3` go to Home, Work (the projects) and
 Monitors. On a phone and in a narrow window,
 **☰** at the top left opens the same sidebar as a drawer.
-On a computer the switcher lists your organisations at its left and the
-workspaces of this one at its right. Rest the pointer on another
-organisation (or move to it with the arrow keys) to see its workspaces
-without leaving the page; click one of them to go there, or click the
-organisation to open its list of workspaces.
+The top bar is the same on organisation, workspace and admin pages. On a
+computer its breadcrumb has one button per level: the organisation opens a
+list of your organisations (with **Organisation settings** and **New
+organisation**), the workspace (or **All workspaces**) a list of this
+organisation's workspaces with **New workspace**. On the instance admin
+pages the breadcrumb says **Instance admin** and lists your organisations to
+go back to. On a phone one switcher holds both, as a sheet.
 
 **Repositories** opens the workspace settings on the list of connected
 repositories, with **Add a repository**. **People** opens the share dialog,
@@ -195,34 +199,44 @@ who have the workspace open: rest the pointer on one to see where they are,
 and **Go to** follows them there. On a phone the faces are one pill that opens
 **Here now**, with **Invite people** at its foot.
 
-The top bar shows the runner only when it matters: a red **Runner offline**
-chip while it is away, a yellow **Connection lagging** chip while it does
-not answer in time (both with a **Read-only** badge: nothing can be changed
-until it recovers), or a yellow **Runner busy** chip while it is close to a
-limit. The chip opens what
-that means, **Check again**, and the runner's settings. On a phone it is a
-strip under the top bar. A healthy runner is shown in the footer only.
+The runner is always in the top bar, as a pill with a status dot after the
+breadcrumb: the workspace's runner, or on organisation pages how many runners
+the organisation has. It turns red with how long it has been away while the
+runner is offline, and yellow while the connection lags (both with a
+**Read-only** badge: nothing can be changed until it recovers) or while it is
+close to a limit. Its card shows how busy the machine is (CPU, memory,
+disk), hosting and how many workspaces it carries, **Runner settings**,
+**Move workspace…** (for the workspace's owner), **Check again** while it is
+in trouble, and the organisation's other runners with **All runners**. On a
+phone the runner shows only when it is in trouble, as a strip under the top
+bar.
 
 The bell shows how many notifications are unread; its panel filters them by
 **Unread**, **All** and **Needs you**.
 
+**Settings** in the top bar has one entry per scope: this workspace, its
+runner (on organisation pages, each of the organisation's runners), the
+organisation, your account, and for instance admins **Instance admin**. It
+opens on the scope of the page you are on; **Find a setting** searches every
+scope ("billing", "ports", "theme"). Each entry opens that settings dialog
+over the page you are on.
+
 Your avatar at the top right, with your organisation's tile on it, opens the
-account panel: you, your organisation with your role, its plan and seats and
-its **Members**, **Runners**, **Billing** and **Settings** (the last two for
-admins), then **Profile and account**, **Notification settings**,
+account panel: you, your organisation with your role, its plan and seats (on
+a phone also its **Members**, **Runners**, **Billing** and **Settings**, the
+last two for admins), then **Profile and account**, **Notification settings**,
 **API tokens and agents**, the theme, **Docs**, **Keyboard shortcuts**,
 **Send feedback** and **Sign out**.
 Account settings (Profile, Appearance, Agent context, Security, Email,
 Agents, GitHub, Integrations, API keys) open as a dialog over the page you are on; old
 `/account/…` links open it on the dashboard. Organization settings (General,
 Members, Billing, Repositories, Models, Integrations, Storage & git, and for
-admins Usage and API keys) open the same way, from the switcher, the
-account panel, the **Settings** menu or Search; a link to
+admins Usage and API keys) open the same way, from the **Settings** menu,
+the organisation's switcher or Search; a link to
 `/<organization>/settings/<section>` opens that section over the
-organization's list of workspaces.
-On organization pages the top bar has the **Runners** and **Settings**
-menus; a runner in the **Runners** menu opens its settings as
-a dialog, also over the page you are on. **Files** is in the footer, and
+organization's list of workspaces. A runner's settings open as a dialog over
+the page you are on too, from the runner pill or the **Settings** menu.
+**Files** is in the footer, and
 **Send feedback** is at its right end. **Search** (`⌘K`, or `Ctrl+K`)
 searches the workspace's projects, blocks, settings and actions
 ([hotkeys](reference/hotkeys.md)).

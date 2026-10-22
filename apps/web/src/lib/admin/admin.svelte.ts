@@ -13,20 +13,7 @@ export type AiUsageRow = S["AiUsageRow"];
 export type AiUsageGroup = "org" | "user" | "provider" | "model" | "day";
 export type FeedbackItem = S["Feedback"];
 
-export const ADMIN_SECTIONS = [
-	{ id: "", label: "Overview" },
-	{ id: "orgs", label: "Organizations" },
-	{ id: "plans", label: "Plans" },
-	{ id: "users", label: "People" },
-	{ id: "runners", label: "Runners" },
-	{ id: "public-hosting", label: "Public hosting" },
-	{ id: "storage", label: "Storage" },
-	{ id: "usage", label: "AI usage" },
-	{ id: "feedback", label: "Feedback" },
-	{ id: "email", label: "Email" },
-	{ id: "audit", label: "Audit log" },
-	{ id: "system", label: "System" },
-] as const;
+export { ADMIN_SECTIONS } from "./sections.ts";
 
 /**
  * The instance admin panel, one instance per page: whether the caller may see
