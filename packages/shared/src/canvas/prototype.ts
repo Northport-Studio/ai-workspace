@@ -381,22 +381,6 @@ export function changeLogLines(changes: PrototypeChanges | undefined, screens: r
 	return lines;
 }
 
-const encodePath = (path: string): string => path.split("/").map(encodeURIComponent).join("/");
-
-/** What a spec made from a prototype starts with: the screens of the round as pictures, each with its open comments, and the folder. */
-export function prototypeSpecMarkdown(input: { title: string; dir: string; round: number; screens: readonly TextScreen[]; comments: readonly TextComment[]; changes?: PrototypeChanges }): string {
-	const lines = [`# ${input.title || "Untitled prototype"}`, "", `From the prototype in \`${roundDir(input.dir, input.round)}/\` (round ${input.round}, ${count(input.screens.length, "screen", "screens")}). The pages there are static HTML built with the product's own styles: build what they show.`, "", "## Screens", ""];
-	for (const screen of input.screens) {
-		lines.push(`### ${screen.name}`, "", `![${screen.name.replace(/[\[\]]/g, "")}](${encodePath(screen.image)})`, "");
-		if (screen.page) lines.push(`Page: \`${screen.page}\``, "");
-		const comments = input.comments.filter((c) => c.screen === screen.id);
-		if (comments.length) lines.push("Still to change:", "", ...comments.map((c) => `- ${said(c)}`), "");
-	}
-	lines.push("## Change log", "", ...changeLogLines(input.changes, input.screens), "");
-	lines.push("## Acceptance criteria", "", ...input.screens.map((screen) => `- [ ] ${screen.name} works as its screen shows`), "");
-	return lines.join("\n");
-}
-
 /**
  * What a project made from a prototype is told with its first instructions: where the pages are in its directory, and
  * the open comments per screen as changes still to make. Empty when the prototype has no round yet.

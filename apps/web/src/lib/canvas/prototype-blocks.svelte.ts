@@ -258,6 +258,14 @@ export class PrototypeBlocks {
 		return { id, title };
 	}
 
+	/** What comments sent to the agent have attached, read with them: files as attachments, docs and blocks as context. */
+	#attached(block: Block, comments: readonly PrototypeComment[], files: readonly string[] = []): Pick<PrototypeRun, "attachments" | "context"> {
+		const attached = comments.flatMap((c) => c.attachments ?? []);
+		const paths = [...new Set([...files, ...attached.flatMap((a) => (a.kind === "file" ? [a.path] : []))])];
+		const { context } = sendContext(attached.flatMap((a) => (a.kind === "doc" ? [{ kind: "doc", id: a.id }] : a.kind === "block" && a.id !== block.id ? [{ kind: "block", id: a.id, sheetId: a.sheetId }] : [])));
+		return { ...(paths.length ? { attachments: paths } : {}), ...(context.length ? { context } : {}) };
+	}
+
 	/** "Ask again" on a prototype whose first round never arrived: the same request, sent again. */
 	async retry(block: PrototypeBlock): Promise<void> {
 		if (this.canvas.readOnly) return this.canvas.refused();
@@ -362,7 +370,7 @@ export class PrototypeBlocks {
 			);
 			if (!ok || sent.length === 0) return;
 			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: sent, changes: block.changes });
-			await this.#ask(block, text, [block.id]);
+			await this.#ask(block, text, [block.id], this.#attached(block, sent));
 		} finally {
 			this.busy.delete(block.id);
 		}
@@ -404,11 +412,7 @@ export class PrototypeBlocks {
 			const sentIds = new Set(sent.map((c) => c.id));
 			const replies = block.comments.filter((c) => c.agent && c.replyTo && sentIds.has(c.replyTo));
 			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: [...sent, ...replies], changes: block.changes, overall, attachments: input.attachments });
-			// What the comments have attached is read with them: files as attachments, docs and blocks as context.
-			const attached = [...sent, ...replies].flatMap((c) => c.attachments ?? []);
-			const files = [...new Set([...input.attachments, ...attached.flatMap((a) => (a.kind === "file" ? [a.path] : []))])];
-			const { context } = sendContext(attached.flatMap((a) => (a.kind === "doc" ? [{ kind: "doc", id: a.id }] : a.kind === "block" && a.id !== block.id ? [{ kind: "block", id: a.id, sheetId: a.sheetId }] : [])));
-			return await this.#ask(block, text, [block.id], { attachments: files, ...(context.length ? { context } : {}), ...input.run });
+			return await this.#ask(block, text, [block.id], { ...this.#attached(block, [...sent, ...replies], input.attachments), ...input.run });
 		} finally {
 			this.busy.delete(block.id);
 		}
