@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Icon, IconButton, NavRow, OptionCard, OptionRow, RadioCard, SegmentBar, Segmented, StageTracker, Status, StepList, TabBar, Tag } from "@yard/shared/ui";
+	import { Icon, IconButton, LinkTabs, NavRow, OptionCard, OptionRow, RadioCard, SegmentBar, Segmented, StageTracker, Status, StepList, TabBar, Tag } from "@yard/shared/ui";
 	import type { IconName } from "@yard/shared/ui";
 
 	let {
@@ -18,6 +18,8 @@
 		link = false,
 		trailingClose = true,
 		hints = false,
+		tab = "overview",
+		phone = false,
 	}: {
 		kind?: string;
 		picked?: string;
@@ -34,6 +36,8 @@
 		link?: boolean;
 		trailingClose?: boolean;
 		hints?: boolean;
+		tab?: string;
+		phone?: boolean;
 	} = $props();
 
 	let sel = $state("");
@@ -167,6 +171,23 @@
 {:else if kind === "StageTracker"}
 	<div class="w-full max-w-[640px]">
 		<StageTracker variant={variant as "dots"} stages={variant === "bars" ? ["Spec", "Work", "Review", "Merged"] : STAGES} current={cur} />
+	</div>
+{:else if kind === "LinkTabs"}
+	<div class={phone ? "w-[390px] max-w-full" : "w-[720px] max-w-full"}>
+		<LinkTabs
+			label="Project"
+			name="project"
+			current={tab}
+			{phone}
+			tabs={[
+				{ id: "overview", label: "Overview", href: "#overview" },
+				{ id: "plan", label: "Plan", href: "#plan", count: { text: "3 of 5" } },
+				{ id: "changes", label: "Changes", href: "#changes", count: { text: "12 files", warn: "2 open" } },
+				{ id: "files", label: "Files", href: "#files", count: { text: "31" } },
+				{ id: "apps", label: "Apps", href: "#apps" },
+				{ id: "context", label: "Context", href: "#context" },
+			]}
+		/>
 	</div>
 {:else}
 	<div class="flex w-[226px] items-center gap-[10px]">

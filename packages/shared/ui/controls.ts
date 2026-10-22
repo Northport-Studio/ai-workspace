@@ -32,3 +32,4 @@ export { default as StepList } from "./controls/StepList.svelte";
 export { default as TabBar, type TabBarItem } from "./controls/TabBar.svelte";
 export { default as Toaster, type ToastItem } from "./controls/Toaster.svelte";
 export { default as Tooltip } from "./controls/Tooltip.svelte";
+export { default as LinkTabs, type LinkTab } from "./controls/LinkTabs.svelte";

@@ -5,7 +5,7 @@
 	 * While its spec is written or waits for a review (`creating` or `draft`, flow `spec`) the page is the spec: the
 	 * request, the spec in the block editor, "Context N" as a tab of the chat, and "Start work" at its foot.
 	 * Once started it is the project page: a header with its name, where it is (Spec, Work, Review, Merged) and the next
-	 * step (`SpecActions`, the page's one primary button), then its tabs (`?tab=…`, `ProjectTabs`): Overview (the cards
+	 * step (`SpecActions`, the page's one primary button), then its tabs (`?tab=…`, `LinkTabs`): Overview (the cards
 	 * Spec, Progress, Criteria, App, Changes and Git, under the report once the work is done), Plan (the steps and the
 	 * criteria), Changes (Git and the review digest), Files, Apps (with the box's ports) and Context (what it was given,
 	 * its repositories, what it made). The spec opens over any tab (`?open=spec`). A spec page links to Files, Git and
@@ -15,7 +15,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { Block } from "@yard/shared/canvas";
-	import { Avatar, Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Icon, IconButton, ListSection, Menu, MenuDivider, MenuItem, Modal, PageCard, PaperPane, ProjectRow, Select, Skeleton, SpecPanel, Spinner, StageTracker, Status, Tag, type SelectOption } from "@yard/shared/ui";
+	import { Avatar, Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Icon, IconButton, LinkTabs, ListSection, Menu, MenuDivider, MenuItem, Modal, PageCard, PaperPane, ProjectRow, Select, Skeleton, SpecPanel, Spinner, StageTracker, Status, Tag, type SelectOption } from "@yard/shared/ui";
 	import AppCard from "#lib/container/AppCard.svelte";
 	import ChangesCard from "#lib/container/ChangesCard.svelte";
 	import CriteriaCard from "#lib/container/CriteriaCard.svelte";
@@ -35,7 +35,6 @@
 	import { agentAtWork } from "#lib/state/containers.svelte.ts";
 	import ClosedProject from "#lib/container/ClosedProject.svelte";
 	import ProjectProgress from "#lib/container/ProjectProgress.svelte";
-	import ProjectTabs from "#lib/container/ProjectTabs.svelte";
 	import PlanTab from "#lib/container/PlanTab.svelte";
 	import ChangesTab from "#lib/container/ChangesTab.svelte";
 	import { projectPlan } from "#lib/container/progress.ts";
@@ -71,7 +70,7 @@
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import { projectPageHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectSectionId, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
+	import { PROJECT_VIEW_LABEL, PROJECT_VIEWS, projectPageHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectSectionId, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 	import ViewRow from "#lib/workspace/ViewRow.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -532,12 +531,12 @@
 	const twoColumns = $derived(pageWidth >= TWO_COLUMNS && !viewport.narrow);
 	/** The height of the page's scrolling column: Files and Apps fill it under the sticky tabs. */
 	let scrollerHeight = $state(0);
-	/** The tab bar's height (`ProjectTabs`: 44px links and a 1px line). */
+	/** The tab bar's height (`LinkTabs`: 44px links and a 1px line). */
 	const TABS_HEIGHT = 45;
 	const fillTab = $derived(tab === "files" || (tab === "apps" && !viewport.phone));
 	const fillHeight = $derived(Math.max(420, scrollerHeight - TABS_HEIGHT));
 	/** What each tab counts after its name: the plan and the open criteria, the changed files, the running apps, the context. */
-	const tabCounts = $derived.by(() => {
+	const tabCounts = $derived.by((): Partial<Record<ProjectViewId, { text: string; warn?: string }>> => {
 		if (!container) return {};
 		const plan = projectPlan(container);
 		const skipped = container.criteria.skipped.length;
@@ -1024,7 +1023,7 @@
 							<SpecActions {session} {view} {container} ongit={(repo) => void showGit(repo)} />
 						</div>
 					</div>
-					<ProjectTabs current={tab} hrefOf={(id) => hrefFor(id)} counts={tabCounts} phone={viewport.phone} />
+					<LinkTabs label="Project" name="project" current={tab} tabs={PROJECT_VIEWS.map((id) => ({ id, label: PROJECT_VIEW_LABEL[id], href: hrefFor(id), count: tabCounts[id] }))} phone={viewport.phone} />
 					<div class={["mx-auto flex w-full min-w-0 max-w-[1280px] flex-col gap-4 px-6 pt-4 max-sm:px-4", fillTab ? "pb-4" : "pb-16"]} style={fillTab ? `height:${fillHeight}px` : undefined} data-project-panel={tab}>
 						{#if tab === "plan"}
 							{@render planPane()}

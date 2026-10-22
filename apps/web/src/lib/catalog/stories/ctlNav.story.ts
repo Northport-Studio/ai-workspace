@@ -183,6 +183,16 @@ const stories: Story[] = [
 		presets: { Inset: {}, Raised: { variant: "raised" }, "Raised, no hints": { variant: "raised", hints: false } },
 	}),
 	defineStory({
+		component: "LinkTabs",
+		title: "LinkTabs",
+		section: controls,
+		note: "a page's tabs under its head (a project's, a goal's): links with what each counts, a warning count, sticky; on a phone they scroll sideways and keep the current one in view",
+		render: CtlNavChoice,
+		argTypes: { tab: { control: "select", options: ["overview", "plan", "changes", "files", "apps", "context"], label: "Current" }, phone: { control: "boolean", label: "Phone" } },
+		args: { kind: "LinkTabs", tab: "plan", phone: false },
+		presets: { Desktop: {}, Phone: { phone: true, tab: "files" } },
+	}),
+	defineStory({
 		component: "TabBar",
 		title: "TabBar",
 		section: controls,
