@@ -290,7 +290,6 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - **From an entry to work, the rest.** An entry has Prototype, Write spec and Start work. Still open: "Put on the
   board" (the entry as a block), entries as chat context for the workspace agent, and telling the sender what
   became of their feedback.
-- **Undo for a bulk mark or archive.** Marking or archiving a selection has no undo; the toast could offer one.
 - **Who marked an entry before this round.** Entries marked seen or done before `0067` have no "by" and show the
   state alone.
 - **A prototype from an entry joins blocks of one tab.** Blocks picked on other tabs are left out without a word
