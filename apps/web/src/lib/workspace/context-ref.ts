@@ -27,3 +27,9 @@ export function selectionRefs(session: WorkspaceSession): ContextRef[] {
 export function workRef(ref: ContextRef): WorkRef {
 	return { kind: ref.type === "prototype" ? "prototype" : "block", id: ref.id, label: ref.title, sheetId: ref.sheetId, blockType: ref.type, ...(ref.repoId ? { repoId: ref.repoId } : {}) };
 }
+
+/** A chip of a block or prototype as a context entry (what the block pickers answer); null for anything else. */
+export function contextRefOf(ref: WorkRef): ContextRef | null {
+	if (ref.kind !== "block" && ref.kind !== "prototype") return null;
+	return { id: ref.id, sheetId: ref.sheetId ?? null, type: (ref.blockType ?? (ref.kind === "prototype" ? "prototype" : "note")) as Block["type"], title: ref.label, ...(ref.repoId ? { repoId: ref.repoId } : {}) };
+}

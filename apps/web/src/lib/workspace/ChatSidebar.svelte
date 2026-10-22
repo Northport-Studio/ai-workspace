@@ -42,8 +42,8 @@
 	import { DROPPED_ICONS } from "#lib/chat/chat-room.ts";
 	import PlaceComposer from "#lib/chat/PlaceComposer.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
-	import ContextPickerDialog from "./ContextPickerDialog.svelte";
-	import type { ContextRef } from "./context-ref.ts";
+	import ContextDialog from "./ContextDialog.svelte";
+	import { contextRefOf, type ContextRef } from "./context-ref.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	interface Props {
@@ -833,7 +833,7 @@
 {/if}
 
 {#if pickingBlocks && scopeContainer}
-	<ContextPickerDialog {session} title="Add blocks" description="Pick the blocks this project should work from. Your next message tells the agent they were added." initial={[]} taken={scopeContainer.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linkingBlocks} onconfirm={(refs) => void linkBlocks(refs)} onclose={() => (pickingBlocks = false)} />
+	<ContextDialog {session} only="blocks" title="Add blocks" description="Pick the blocks this project should work from. Your next message tells the agent they were added." initial={[]} taken={scopeContainer.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linkingBlocks} onconfirm={(refs) => void linkBlocks(refs.flatMap((ref) => contextRefOf(ref) ?? []))} onclose={() => (pickingBlocks = false)} />
 {/if}
 
 <AgentConnectDialogs state={actionsState} runnersHref={`/${session.orgSlug}/runners`} />

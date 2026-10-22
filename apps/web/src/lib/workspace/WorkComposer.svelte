@@ -12,7 +12,7 @@
 	import { workCommands } from "#lib/chat/composer-commands.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
-	import ContextSelectorDialog from "./ContextSelectorDialog.svelte";
+	import ContextDialog from "./ContextDialog.svelte";
 	import type { WorkDraft } from "./work-draft.svelte.ts";
 
 	interface Props {
@@ -167,7 +167,7 @@
 {/if}
 
 {#if draft.picking}
-	<ContextSelectorDialog {session} initial={draft.refs} onconfirm={(refs) => ((draft.picking = false), draft.setRefs(refs))} onclose={() => (draft.picking = false)} />
+	<ContextDialog {session} initial={draft.refs} onconfirm={(refs) => ((draft.picking = false), draft.setRefs(refs))} onclose={() => (draft.picking = false)} />
 {/if}
 
 {#if choices.open}

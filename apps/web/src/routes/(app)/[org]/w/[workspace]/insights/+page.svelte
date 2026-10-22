@@ -8,9 +8,9 @@
 	import InsightsPage from "#lib/insights/InsightsPage.svelte";
 	import { InsightsState } from "#lib/insights/insights.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
-	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
+	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
-	import type { ContextRef } from "#lib/workspace/context-ref.ts";
+	import { contextRefOf, workRef, type ContextRef } from "#lib/workspace/context-ref.ts";
 
 	const session = useSession();
 	const workspace = $derived(session.workspace!);
@@ -45,5 +45,5 @@
 </PageWithChat>
 
 {#if picking}
-	<ContextPickerDialog {session} title="Context for this question" description="Pick a repository or blocks the agent should read beside the stats." initial={picked} confirm={(count) => `Use ${count} ${count === 1 ? "block" : "blocks"}`} onconfirm={use} onclose={() => (picking = false)} />
+	<ContextDialog {session} only="blocks" title="Context for this question" description="Pick a repository or blocks the agent should read beside the stats." initial={picked.map(workRef)} confirm={(count) => `Use ${count} ${count === 1 ? "block" : "blocks"}`} onconfirm={(refs) => use(refs.flatMap((ref) => contextRefOf(ref) ?? []))} onclose={() => (picking = false)} />
 {/if}

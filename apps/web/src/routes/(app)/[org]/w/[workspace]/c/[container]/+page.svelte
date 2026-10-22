@@ -38,8 +38,8 @@
 	import PlanTab from "#lib/container/PlanTab.svelte";
 	import ChangesTab from "#lib/container/ChangesTab.svelte";
 	import { projectPlan } from "#lib/container/progress.ts";
-	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
-	import type { ContextRef } from "#lib/workspace/context-ref.ts";
+	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
+	import { contextRefOf, type ContextRef } from "#lib/workspace/context-ref.ts";
 	import SpecActions from "#lib/container/SpecActions.svelte";
 	import { BLOCK_KIND, gitLadder, givenRows, isMade, linkedItemsOf, linkedLine, type LinkedItemRef, pinnedLine, PROJECT_STAGES, projectStage, specOutline, startedLine, worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
@@ -1281,7 +1281,7 @@
 {/if}
 
 {#if picking && container}
-	<ContextPickerDialog {session} title="Add blocks" description="Pick the blocks this project should work from. The agent reads what you add at its next step." initial={[]} taken={container.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linking} onconfirm={(refs) => void linkPicked(refs)} onclose={() => (picking = false)} />
+	<ContextDialog {session} only="blocks" title="Add blocks" description="Pick the blocks this project should work from. The agent reads what you add at its next step." initial={[]} taken={container.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linking} onconfirm={(refs) => void linkPicked(refs.flatMap((ref) => contextRefOf(ref) ?? []))} onclose={() => (picking = false)} />
 {/if}
 
 {#if repoAnchor && container}

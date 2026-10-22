@@ -37,8 +37,8 @@
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { ContainerFlow, SpecRequest, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { uploadFile } from "#lib/uploads.ts";
-	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
-	import type { ContextRef } from "#lib/workspace/context-ref.ts";
+	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
+	import { contextRefOf, workRef, type ContextRef } from "#lib/workspace/context-ref.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -440,15 +440,16 @@
 </Modal>
 
 {#if picking}
-	<ContextPickerDialog
+	<ContextDialog
 		{session}
+		only="blocks"
 		title="Context for this project"
 		description="Select the blocks the agent should read, from any canvas or doc. Your pinned blocks are in by default."
-		initial={added}
+		initial={added.map(workRef)}
 		taken={chips.map((chip) => chip.id)}
 		takenLabel="In context"
 		confirm={(count) => (count === 1 ? "Use 1 block" : `Use ${count} blocks`)}
-		onconfirm={(refs) => ((picking = false), (added = refs))}
+		onconfirm={(refs) => ((picking = false), (added = refs.flatMap((ref) => contextRefOf(ref) ?? [])))}
 		onclose={() => (picking = false)}
 	/>
 {/if}
