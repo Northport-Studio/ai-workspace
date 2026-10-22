@@ -5,7 +5,7 @@ description: How far a slow test run is while it goes: tests done of the total, 
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-10-21
+updated: 2026-10-22
 covers:
   - packages/shared/src/tests/progress.ts
   - packages/shared/src/tests/progress-text.ts
@@ -48,7 +48,8 @@ the tool is recognised from what it prints, not from a config.
   again on the base branch ([test baselines](test-baselines.md#base)), the
   row says what it found ("All 14 fail on main@a1b2c3d too", "2 new, 12 also
   fail on main") and marks each failing test that fails on main too. A failed
-  run nobody checked reads "Not checked on the base branch".
+  run nobody checked reads "Not checked on the base branch" and offers
+  **Check on main**, which runs that check from the chat.
 - **A run Yard lost track of**: `yard run` reports that it is alive every
   few seconds. When it stops doing so for a minute without saying how the
   command ended (it was killed itself), the run reads `Stopped` with the line

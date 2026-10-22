@@ -4,7 +4,7 @@
 	 * No runner holds it any more, so there is no terminal, chat or project here; "Recover" sets it up again.
 	 */
 	import { untrack } from "svelte";
-	import { Banner, Button, Icon, Spinner, Status, Tag } from "@yard/shared/ui";
+	import { Banner, Button, Icon, Spinner, Status, Tag, EmptyState } from "@yard/shared/ui";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -70,19 +70,18 @@
 	<div class="relative min-h-0 min-w-0 flex-1" data-view="canvas">
 		{#if nothing}
 			<div class="grid h-full place-items-center p-[24px]">
-				<div class="flex max-w-[420px] flex-col items-center gap-[12px] text-center" data-archived-empty>
-					<h2 class="m-0 text-h3 font-semibold">Nothing to view</h2>
-					<p class="m-0 text-body text-fg-muted">
-						{workspace.storageConnected
-							? "No copy of this workspace's canvas reached the organization's storage before it was archived, so there is nothing to show without a runner."
-							: "This organization has no storage connected, so no copy of the canvas was kept outside its runner. There is nothing to show until it is recovered."}
-						{canRecover ? "Recovering sets it up again on a runner." : "An owner can recover it."}
-					</p>
-					<div class="flex flex-wrap justify-center gap-[8px]">
-						{#if canRecover}<Button variant="primary" size="sm" loading={recovering} onclick={onrecover}>Recover workspace</Button>{/if}
-						<Button variant="secondary" size="sm" href={backHref}>Back to workspaces</Button>
-					</div>
-				</div>
+				<EmptyState size="page" title="Nothing to view" class="max-w-[440px]" data={{ "data-archived-empty": "" }}>
+					{workspace.storageConnected
+						? "No copy of this workspace's canvas reached the organization's storage before it was archived, so there is nothing to show without a runner."
+						: "This organization has no storage connected, so no copy of the canvas was kept outside its runner. There is nothing to show until it is recovered."}
+					{canRecover ? "Recovering sets it up again on a runner." : "An owner can recover it."}
+					{#snippet action()}
+						<div class="flex flex-wrap gap-[8px]">
+							{#if canRecover}<Button variant="primary" size="sm" loading={recovering} onclick={onrecover}>Recover workspace</Button>{/if}
+							<Button variant="secondary" size="sm" href={backHref}>Back to workspaces</Button>
+						</div>
+					{/snippet}
+				</EmptyState>
 			</div>
 		{:else if canvas}
 			{#key canvas}<WorkspaceCanvas {canvas} />{/key}

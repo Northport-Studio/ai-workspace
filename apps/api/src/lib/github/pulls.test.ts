@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { withOpenCriteria, withRelatedPulls } from "./pulls.ts";
+import type { TestRun } from "@yard/shared/contract";
+import { withBaseResults, withOpenCriteria, withRelatedPulls } from "./pulls.ts";
 
 describe("the Open criteria section of a pull request", () => {
 	const body = "From the project Bulk select.\n\n## Summary\n\nAdded bulk select.";
@@ -45,5 +46,67 @@ describe("the Open criteria section of a pull request", () => {
 		const moved = `${body}\n\n${withOpenCriteria("", open)}`;
 		expect(withOpenCriteria(moved, [open[1]!])).toStartWith("<!-- yard:criteria -->");
 		expect(withOpenCriteria(moved, [])).toBe(body);
+	});
+});
+
+describe("the Failing test runs section of a pull request", () => {
+	const body = "From the project Bulk select.\n\n## Summary\n\nAdded bulk select.";
+	const now = Date.parse("2026-10-22T10:20:00Z");
+	const a = { file: "tests/grid.test.ts", name: "selects a range" };
+	const b = { file: "tests/auth.test.ts", name: "signs in" };
+	const run = (over: Partial<TestRun> = {}): TestRun => ({
+		id: "ctr-1:run-a",
+		command: "bun test",
+		label: "test",
+		repo: "atlas",
+		dir: "apps/api",
+		origin: "agent",
+		processId: null,
+		source: "output",
+		tool: "bun-test",
+		unit: "tests",
+		passed: 118,
+		failed: 2,
+		skipped: 0,
+		total: 120,
+		totalKind: "exact",
+		current: null,
+		failures: [a, b],
+		lastLine: null,
+		startedAt: "2026-10-22T10:00:00Z",
+		lastReportAt: "2026-10-22T10:04:00Z",
+		state: "failed",
+		endedAt: "2026-10-22T10:04:00Z",
+		exitCode: 1,
+		...over,
+	});
+	const checked = run({ base: { branch: "main", sha: "abc1234def", state: "checked", new: [a], alsoOnBase: [b], why: null, checkedAt: "2026-10-22T10:10:00Z" } });
+
+	test("names each run's result on the base branch, with the new failures and those the base has too", () => {
+		const next = withBaseResults(body, [checked], now);
+		expect(next).toStartWith(body);
+		expect(next).toContain("<!-- yard:tests -->\n## Failing test runs\n\n");
+		expect(next).toContain("- `bun test` in `apps/api`: 2 of 120 failed in 4 min. 1 new, 1 also fails on main@abc1234.\n  - New: `tests/grid.test.ts › selects a range`\n  - Also on `main`: `tests/auth.test.ts › signs in`\n<!-- /yard:tests -->");
+	});
+
+	test("says when a failed run was not checked on the base, or the check had no result", () => {
+		expect(withBaseResults(body, [run()], now)).toContain("Not checked on the base branch.\n  - Failing: `tests/grid.test.ts › selects a range`, `tests/auth.test.ts › signs in`");
+		const none = run({ base: { branch: "main", sha: "abc1234def", state: "no_result", new: [], alsoOnBase: [], why: "setup failed", checkedAt: "2026-10-22T10:10:00Z" } });
+		expect(withBaseResults(body, [none], now)).toContain("No result on main@abc1234: setup failed.");
+	});
+
+	test("is replaced in place, goes when no run fails, and stays before the related pull requests", () => {
+		const related = withRelatedPulls(body, [{ fullName: "northport/design-system", number: 4, url: "https://github.com/northport/design-system/pull/4" }]);
+		const first = withBaseResults(related, [run()], now);
+		expect(first.indexOf("<!-- yard:tests -->")).toBeLessThan(first.indexOf("<!-- yard:related -->"));
+		const next = withBaseResults(`${first}\n\nReviewer note: check the grid.`, [checked], now);
+		expect(next.match(/yard:tests -->/g)).toHaveLength(2);
+		expect(next).not.toContain("Not checked");
+		expect(next).toContain("Reviewer note: check the grid.");
+		const cleared = withBaseResults(next, [], now);
+		expect(cleared).not.toContain("yard:tests");
+		expect(cleared).toContain("<!-- yard:related -->");
+		expect(withBaseResults(first, [], now)).toBe(related);
+		expect(withBaseResults(body, [], now)).toBe(body);
 	});
 });

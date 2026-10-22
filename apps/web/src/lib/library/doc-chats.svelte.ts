@@ -28,6 +28,11 @@ export const tabKey = (tab: SideTab): string => `${tab.kind}:${tab.id}`;
 /** The new chat a doc shows before anything is sent: no chat exists until the first message. */
 export const NEW_CHAT = "new";
 
+/** The id of a block's own chat (a prototype's): the API answers the same chat every time, made on the first ask. */
+export async function blockChatId(ws: string, blockId: string, sheetId: string | null, title: string): Promise<string> {
+	return (await unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws } }, body: { blockId, sheetId, title: title.slice(0, 200) } }))).id;
+}
+
 const storage = {
 	get(key: string): string | null {
 		try {

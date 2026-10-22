@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until, blockActionNames } from "./harness.ts";
-import { boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestFromBoard, selectionAction, setRole, specTab, startFrom, toast, toWorkspaceCanvas, workMode } from "./helpers.ts";
+import { boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestFromBoard, setRole, specTab, startFrom, toast, toWorkspaceCanvas, workMode } from "./helpers.ts";
 
 /**
  * A project (a "container" in code, routes and the API) from start to
@@ -1359,14 +1359,7 @@ describe("the other ways a project can go", () => {
 	);
 });
 
-describe("a spec from the pinned blocks alone, and the chat that opens when the agent starts", () => {
-	interface Meta {
-		id: string;
-		type: string;
-		parent?: string;
-	}
-	/** The blocks the runner keeps for a canvas: the workspace home's, or a container directory's. */
-	const blocksIn = (dir: string): Meta[] => [...new Glob("*.json").scanSync({ cwd: join(dir, ".yard", "canvas"), absolute: true, dot: true })].map((file) => JSON.parse(readFileSync(file, "utf8")) as Meta);
+describe("a spec from the instructions alone, and the chat that opens when the agent starts", () => {
 	const containerDir = (slug: string) => {
 		const spec = [...new Glob(`**/${slug}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0];
 		if (!spec) throw new Error(`no directory for the container ${slug}`);
@@ -1379,74 +1372,44 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 	let created: Ctr;
 
 	test(
-		"New project with nothing picked starts from the pinned blocks alone: Home's composer says \"and 1 pinned\" (pins are not chips), the project links exactly them, and its chat is beside its page",
-		journey("spec-pinned-only", pages, async () => {
+		"New project with nothing picked starts from the instructions alone: Home's composer has no chips, the project links nothing, and its chat is beside its page",
+		journey("spec-instructions-only", pages, async () => {
 			await backToCanvas(alex);
 			await fit(alex);
 			expect(await alex.locator("[data-board-request]").count()).toBe(0);
-			// One block pinned: with nothing selected it is all a new project starts from.
-			const pinned = note(alex, "Open questions").first();
-			const pinnedId = (await pinned.getAttribute("data-bid"))!;
-			await pinned.click({ position: { x: 30, y: 6 } });
-			await selectionAction(alex, "pin");
-			await byId(alex, pinnedId).locator("[data-pin-marker]").waitFor(T);
-			await alex.keyboard.press("Escape");
-			await until("nothing is selected", () => alex.locator("[data-board-request]").count(), (n) => n === 0);
 
-			// "New project" on the Projects page goes to Home, where the work composer has no chips: the pinned blocks go with
-			// every project, which it says after the chips ("and 1 pinned"). The same composer starts the work right away, or
-			// writes a spec first.
+			// "New project" on the Projects page goes to Home, where the work composer has no chips and says nothing is always
+			// included. The same composer starts the work right away, or writes a spec first.
 			await newProject(alex);
 			const field = home(alex);
-			await until("the pinned block is the note", async () => ((await field.locator("[data-composer-chips-note]").count()) ? (await field.locator("[data-composer-chips-note]").innerText()).trim() : ""), (text) => text === "and 1 pinned");
+			await field.locator("[data-composer-text]").waitFor(T);
 			expect(await field.locator("[data-composer-chip]").count()).toBe(0);
+			expect(await field.locator("[data-composer-chips-note]").count()).toBe(0);
 			await workMode(field, "work");
 			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start work/);
 			await workMode(field, "spec");
 			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start with a spec/);
 			// Nothing to send yet: the button waits for the request.
 			expect(await field.locator("[data-composer-submit]").isDisabled()).toBe(true);
-			await field.locator("[data-composer-text]").fill("Pinned only task. Start from what is pinned.");
+			await field.locator("[data-composer-text]").fill("Instructions only task. Nothing else is given.");
 			await field.locator("[data-composer-submit]").click();
-			await alex.waitForURL(/\/c\/pinned-only-task[^/?]*$/, T);
+			await alex.waitForURL(/\/c\/instructions-only-task[^/?]*$/, T);
 			slugC = new URL(alex.url()).pathname.split("/").pop()!;
 			created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugC}`);
-			// It links the pinned block and nothing else.
-			expect(created.links).toEqual([pinnedId]);
+			// It links nothing.
+			expect(created.links).toEqual([]);
 
 			// The agent is drafting: this project's conversation is the column beside its page.
 			await chatColumn(alex).locator(`[data-sidebar='right'][data-chat-id='${created.chatId}']`).waitFor(T);
 			expect(await alex.locator("[data-sidebar='right'] [data-chat-band]").getAttribute("data-chat-band")).toBe("project");
-			expect(await alex.locator("[data-sidebar='right'] [data-chat-scope]").getAttribute("title")).toBe("Pinned only task");
+			expect(await alex.locator("[data-sidebar='right'] [data-chat-scope]").getAttribute("title")).toBe("Instructions only task");
 			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
 
-			// On the runner and under Context: the pinned block alone.
-			const dir = containerDir(slugC);
-			const linked = await until("the container's blocks", () => blocksIn(dir).map((block) => block.id), (ids) => ids.length >= 1);
-			expect(linked).toEqual([pinnedId]);
-			// The tab counts it; what came from Pinned is one row, "From Pinned"; unfolded, it lists the block, which can be left out.
-			await until("the tab counts the pinned block", async () => (await alex.locator("[data-chat-pin-tab='context']").innerText()).trim(), (label) => label === "Context 1");
+			// Under Context: nothing is linked.
 			await showContext(alex);
-			const pins = section(alex, "context").locator("[data-context-pinned='1'][data-context-left-out='0']");
-			await pins.waitFor(T);
-			expect(await pins.locator("[data-project-row-title]").innerText()).toBe("From Pinned");
-			await pins.locator("[data-project-row-open]").click();
-			await until("a row for the pinned block", () => section(alex, "context").locator("[data-context-pin]").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-context-pin")}:${el.getAttribute("data-excluded")}`)), (rows) => rows.length === 1 && rows[0] === `${pinnedId}:false`);
-			await section(alex, "context").locator(`[data-context-pin='${pinnedId}']`).getByRole("button", { name: "Leave out" }).waitFor(T);
+			await section(alex, "context").locator("[data-context-state='empty']").waitFor(T);
 			expect(await section(alex, "context").locator("[data-context-block]").count()).toBe(0);
 			await specTab(alex, "chat");
-
-			// Unpinned again for what follows, from another window: this one stays on the new project.
-			const canvasPage = await openCanvas(e2e, "alex");
-			try {
-				await canvasPage.waitForSelector(CANVAS_READY, T);
-				await fit(canvasPage);
-				await byId(canvasPage, pinnedId).click({ position: { x: 30, y: 6 } });
-				await selectionAction(canvasPage, "pin");
-				await until("unpinned", () => byId(canvasPage, pinnedId).locator("[data-pin-marker]").count(), (n) => n === 0);
-			} finally {
-				await canvasPage.close();
-			}
 		}),
 		90_000,
 	);

@@ -7,31 +7,25 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
-	import { ChatRoomSwitch, ChatScopeBand, ChatTabs, ChatTerminalBanner, FiledCard, FilingRulesDialog, Icon, IconButton, Spinner, type ChatTab, type ComposerChip } from "@yard/shared/ui";
+	import { ChatRoomSwitch, ChatScopeBand, ChatTabs, ChatTerminalBanner, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, PlaceComposer, Spinner, type ChatTab } from "@yard/shared/ui";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
 	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
 	import NextStepCards from "#lib/chat/NextStepCards.svelte";
-	import type { WorkRef } from "@yard/shared/ui";
-	import { dropIntoChat, refusedText } from "#lib/chat/drop-context.ts";
 	import { attachables } from "#lib/chat/attachables.ts";
-	import { DROPPED_ICONS, roomOf } from "#lib/chat/chat-room.ts";
-	import PlaceComposer from "#lib/chat/PlaceComposer.svelte";
+	import { roomOf } from "#lib/chat/chat-room.ts";
+	import { chatComposerModel } from "#lib/chat/chat-composer.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { findOrgState } from "#lib/state/orgs.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
 	import type { ChatController } from "#lib/chat/chat.svelte.ts";
-	import { appendDictated } from "#lib/chat/dictation.svelte.ts";
 	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 	import { chatRelativePath } from "#lib/chat/file-refs.ts";
-	import { canCaptureScreen, captureScreen } from "#lib/chat/screen-capture.ts";
-	import { homePath } from "#lib/code/roots.ts";
 	import { isWorkspacePath } from "@yard/shared/doc";
-	import { api, unwrap } from "#lib/api.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { LibraryState } from "./library.svelte.ts";
-	import { NEW_CHAT, tabKey, type DocChatsState, type SideTab } from "./doc-chats.svelte.ts";
+	import { blockChatId, NEW_CHAT, tabKey, type DocChatsState, type SideTab } from "./doc-chats.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -69,8 +63,8 @@
 		if (current?.kind !== "block" || current.chatId || blockChatIds[current.id]) return;
 		untrack(() => {
 			const block = library.canvas.byId.get(current.id);
-			void unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: session.workspace!.id } }, body: { blockId: current.id, sheetId: session.sheetId, title: (block ? library.titleOf(block) : "Prototype").slice(0, 200) } })).then(
-				(chat) => (blockChatIds = { ...blockChatIds, [current.id]: chat.id }),
+			void blockChatId(session.workspace!.id, current.id, session.sheetId, block ? library.titleOf(block) : "Prototype").then(
+				(chatId) => (blockChatIds = { ...blockChatIds, [current.id]: chatId }),
 				() => {},
 			);
 		});
@@ -205,21 +199,8 @@
 		else await chat.submit(choice);
 	}
 
-	/** Things dropped on the reply box: context of the next reply. */
-	async function dropRefs(refs: WorkRef[]) {
-		if (library.readOnly || waiting || refs.length === 0) return;
-		const chat = await ensureChat();
-		if (!chat) return;
-		const refused = dropIntoChat(chat, refs.map((ref) => ((ref.kind === "block" || ref.kind === "prototype") && ref.sheetId === undefined ? { ...ref, sheetId: session.sheetId ?? null } : ref)), room, {}, (repoId) => sourcesOf(session.workspace!.id).repos.find((mounted) => mounted.repo.id === repoId)?.repo.slug);
-		if (refused.length) session.toast(refusedText(refused));
-	}
 
-	/** The chips of the next message besides the room's own; what came from elsewhere is drawn as a link. */
-	const composerChips = $derived<ComposerChip[]>([
-		...(replyChat?.monitors ?? []).map((m) => ({ id: m.id, label: m.label, icon: "activity" as const })),
-		...(replyChat?.context ?? []).map((b) => ({ id: b.id, label: b.label, icon: "square-dashed" as const, ...(b.from ? { linked: { from: b.from } } : {}) })),
-		...(replyChat?.dropped ?? []).map((d) => ({ id: d.id, label: d.label, icon: DROPPED_ICONS[d.kind], ...(d.from ? { linked: { from: d.from } } : {}) })),
-	]);
+
 	/** The workspace's things the attach menu's search offers, this doc's first. */
 	const attachItems = $derived(
 		attachables(room, {
@@ -231,11 +212,26 @@
 		}),
 	);
 
-	async function attach(files: File[]) {
-		(await ensureChat())?.attach(files);
-	}
 
 	const project = $derived(!wsSide && tab?.kind === "project" ? chats.projectOf(tab.id) : null);
+	/** The reply box's queue, chips, files, drops, `@` files and dictation (`chatComposerModel`). */
+	const composer = chatComposerModel({
+		chat: () => replyChat,
+		ensure: ensureChat,
+		me: () => me,
+		isOwner: () => session.isOwner,
+		workspaceId: () => session.workspace!.id,
+		room: () => room,
+		root: () => (project ? { scope: "container", container: project.slug } : { scope: "workspace" }),
+		blocked: () => library.readOnly || waiting,
+		dictation: () => chats.dictation,
+		dictate: (append) => setDraft(append(draft)),
+		toast: (text) => session.toast(text),
+	});
+	/** "A repository" in the attach menu: one of the workspace's, as context of the next reply. */
+	let repoAnchor = $state.raw<HTMLElement | null>(null);
+	const repoSources = $derived(sourcesOf(session.workspace!.id));
+	$effect(() => repoSources.use());
 
 	// ── The agent as its own CLI in a terminal session ("Open in terminal"), as in the workspace chat ──
 	/** The chat shown is the person's own (a doc's or a project's, not a block's): its agent's terminal is offered. */
@@ -252,21 +248,8 @@
 		const current = files;
 		if (current) return untrack(() => current.use());
 	});
-	async function mention(path: string) {
-		const chat = await ensureChat();
-		const root = project ? ({ scope: "container", container: project.slug } as const) : ({ scope: "workspace" } as const);
-		chat?.addPaths([{ name: path.split("/").pop() || path, path: homePath(root, path) }]);
-	}
 
-	function dictate() {
-		chats.dictation.toggle((phrase) => setDraft(appendDictated(draft, phrase)));
-	}
 
-	async function screenshot() {
-		const shot = await captureScreen().catch(() => null);
-		if (shot) await attach([shot]);
-		else session.toast("No screenshot: the screen was not shared.", "error");
-	}
 
 	let composerEl = $state<HTMLElement>();
 	/** The height of the band, the room switch and the tabs, for where the history opens. */
@@ -279,27 +262,15 @@
 			stop: () => void chat?.stop(),
 			model: () => (pickerAnchor = composerButton("model")),
 			attach: () => composerButton("picker")?.click(),
-			screenshot: canCaptureScreen() ? () => void screenshot() : undefined,
 			newChat: () => chats.newChat(),
 			newChatSummary: `Start another chat on ${docTitle}`,
 			discard: () => {
 				setDraft("");
-				for (const entry of chat?.attachments ?? []) chat?.removeAttachment(entry.id);
+				composer.clearFiles();
 			},
 		});
 	});
 
-	const queued = $derived(
-		(controller?.chat.queue ?? []).map((item) => ({
-			id: item.id,
-			text: `${item.held ? "Waiting for AI usage: " : ""}${item.author.id === me ? item.text : `${item.author.name}: ${item.text}`}`,
-			removable: item.author.id === me || session.isOwner,
-			steerable: !!controller?.chat.live?.canSteer && item.steerable && !item.pending && (item.author.id === me || session.isOwner),
-			steering: item.steering,
-			editable: item.editable && !item.pending && (item.author.id === me || session.isOwner),
-			editing: controller?.chat.editing?.id === item.id,
-		})),
-	);
 
 	const suggestions = $derived(
 		library.current
@@ -432,9 +403,9 @@
 		{/if}
 		<PlaceComposer
 			{room}
-			chips={composerChips}
+			{...composer.props}
 			attach={attachItems}
-			onrefs={(refs) => void dropRefs(refs)}
+			onrepository={library.readOnly ? undefined : (anchor) => (repoAnchor = anchor)}
 			droppable={!library.readOnly && !waiting}
 			value={draft}
 			placeholder={project ? `Message the ${project.title} project…` : undefined}
@@ -444,29 +415,27 @@
 			disabled={library.readOnly || waiting}
 			busy={replyChat?.live?.queuedReason === "load" ? "Runner busy" : null}
 			modelLabel={agent.label}
-			attachments={replyChat?.attachments ?? []}
-			{queued}
 			oninput={setDraft}
 			onsend={() => void sendReply()}
 			onstop={() => void replyChat?.stop()}
-			onattach={(list) => void attach(list)}
-			onremoveattachment={(id) => replyChat?.removeAttachment(id)}
 			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
-			onremovequeued={replyChat ? (id) => void replyChat.unqueue(id) : undefined}
-			onclearqueued={replyChat ? () => void replyChat.clearQueue(session.isOwner) : undefined}
-			onsteerqueued={replyChat ? (id) => void replyChat.steer(id) : undefined}
-			oneditqueued={replyChat ? (id) => replyChat.editQueued(id) : undefined}
-			editing={!!replyChat?.editing}
-			oncanceledit={() => replyChat?.cancelEdit()}
 			onsteer={replyChat?.mine && replyChat.live?.canSteer ? () => void sendReply(true) : undefined}
 			{commands}
 			files={files?.paths ?? []}
-			onmention={(path) => void mention(path)}
 			onremovechip={(id) => replyChat?.removeContext(id)}
-			dictation={{ listening: chats.dictation.listening, supported: chats.dictation.supported, busy: chats.dictation.transcribing, ontoggle: dictate }}
 		/>
 	</div>
 </aside>
 
 {#if pickerAnchor}<AgentPickerPopover {agent} anchor={pickerAnchor} onclose={() => (pickerAnchor = null)} />{/if}
+
+{#if repoAnchor}
+	<Menu anchor={repoAnchor} placement="top-start" width={320} label="Add a repository" onclose={() => (repoAnchor = null)}>
+		{#each repoSources.repos as mounted (mounted.repo.id)}
+			<MenuItem onselect={() => ((repoAnchor = null), void composer.props.onrefs([{ kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.slug }]))}><span class="font-mono" data-doc-chat-repo={mounted.repo.fullName}>{mounted.repo.fullName}</span></MenuItem>
+		{:else}
+			<p class="m-0 px-3 py-2 text-small text-fg-muted">No repository is in this workspace yet.</p>
+		{/each}
+	</Menu>
+{/if}
 

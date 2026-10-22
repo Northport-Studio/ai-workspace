@@ -1,11 +1,11 @@
 ---
 title: Comments
 slug: features/comments
-description: Discuss blocks and passages of a spec in comment threads, mention people, and resolve threads when done.
+description: Discuss blocks and passages of a spec in comment threads, attach files, docs and blocks, mention people, and resolve threads when done.
 section: How-to
 group: Plan in docs
 order: 13
-updated: 2026-10-15
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/comments/**
   - packages/shared/ui/comments/**
@@ -49,6 +49,23 @@ workspace are notified.
 Mentions and answers are also emailed to people who turned on **Mentions and
 replies** under **Account settings**, **Email** (it is off until they do). Every such email
 has a link to turn it off again, no sign-in needed.
+
+## Attaching files, docs and blocks {#attachments}
+
+A comment or an answer can carry attachments, as a prototype's comments do.
+Press the paperclip beside the box for **This device**, paste or drop a file
+on the box, or drag a doc, a block, a prototype or a workspace file from the
+sidebar, Files or the canvas onto it. Up to ten per comment; an uploaded file
+is saved with the comment once its upload is in, and one that failed says why
+and stays out. A comment may be only attachments, with no words. They show as
+chips under the comment; a file opens in Files and a prototype on its page.
+The block a thread is on is not attached to its own comment, and a
+repository's file is not attached (give it to a chat instead).
+
+Comments on a canvas block or a spec are for people: an agent given the
+block does not read its threads yet, so give it what a comment attaches
+directly. A prototype's screen comments are different: the agent reads them
+and what they attach ([prototypes](prototypes.md#review-and-comment)).
 
 ## Resolving and reopening
 

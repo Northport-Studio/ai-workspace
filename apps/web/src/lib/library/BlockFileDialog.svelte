@@ -60,6 +60,6 @@
 		oncopy={path ? () => void session.files.copyPath({ scope: "workspace" }, path) : undefined}
 		download={path && (block.type === "image" || block.type === "file") ? { href: downloadUrl(session.fileUrl(path)), name } : undefined}
 	>
-		<FilePreviewPane {library} {block} fileUrl={(file) => session.fileUrl(file)} kindLabel={kind} />
+		<FilePreviewPane canvas={library.canvas} {block} fileUrl={(file) => session.fileUrl(file)} kindLabel={kind} readOnly={library.readOnly} title={library.titleOf(block)} />
 	</FileDialog>
 {/if}

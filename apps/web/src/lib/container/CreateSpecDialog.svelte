@@ -5,43 +5,25 @@
 	 * or, with "Start right away", straight on the work with no spec.
 	 * The selection may come from the workspace canvas or from another project's
 	 * own canvas: blocks made there are taken into the workspace first.
+	 * The request is written in the work composer, on a draft of the dialog's own: its context chips, drops from the
+	 * sidebar and the canvas, files, @files, /commands and the model are the composer's.
 	 */
 	import { untrack } from "svelte";
-	import {
-		Banner,
-		Button,
-		Checkbox,
-		Composer,
-		DialogBody,
-		DialogFooter,
-		DialogHeader,
-		Icon,
-		Modal,
-		Popover,
-		SelectionChips,
-		WorktreeChecklist,
-		ProjectBranchChoice,
-		type ComposerAttachment,
-		type WorktreeMode,
-		type WorktreeRepo,
-	} from "@yard/shared/ui";
-	import { workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
+	import { Banner, Button, Checkbox, DialogBody, DialogFooter, DialogHeader, Modal, ModelPill, SelectionChips, WorktreeChecklist, type WorkRef, type WorktreeMode, type WorktreeRepo } from "@yard/shared/ui";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
-	import { workCommands } from "#lib/chat/composer-commands.ts";
-	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
-	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
+	import { contextFields, sendContext } from "#lib/chat/send-context.ts";
 	import type { ProjectSource } from "#lib/canvas/repo-refs.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
-	import { BranchChoices } from "./branch-choice.svelte.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { ContainerFlow, SpecRequest, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { uploadFile } from "#lib/uploads.ts";
-	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
-	import type { ContextRef } from "#lib/workspace/context-ref.ts";
+	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
+	import WorkComposer from "#lib/workspace/WorkComposer.svelte";
+	import { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
+	import BranchChoicePopover from "./BranchChoicePopover.svelte";
 
 	interface Props {
 		session: WorkspaceSession;
-		/** The blocks that were selected when "Create spec" was pressed, or that an agent's spec card named. None when nothing was selected: the pinned blocks still go in. */
+		/** The blocks that were selected when "Create spec" was pressed, or that an agent's spec card named. None when nothing was selected. */
 		blocks: SpecRequest["blocks"];
 		/** The agent's spec card this was opened from: the API records the project on it. */
 		fromChat?: SpecRequest["fromChat"];
@@ -61,7 +43,7 @@
 		source?: ProjectSource;
 		oncreated: (container: ContainerDto) => void;
 		onclose: () => void;
-		/** The sheet the blocks are on (null: the first sheet, the workspace canvas). Its pinned blocks go in too. */
+		/** The sheet the blocks are on (null: the first sheet, the workspace canvas). */
 		sheetId?: string | null;
 		/**
 		 * "Write spec" on a spec block: the project is made from that block. Its text is the spec and `blocks` are the
@@ -77,25 +59,32 @@
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
 
-	let instructions = $state(untrack(() => initialInstructions ?? ""));
+	/** The request, on a draft of the dialog's own: its text, files, context and model, written in the work composer. */
+	const draft = untrack(() => new WorkDraft(session, { persist: false, modes: ["work"] }));
+	untrack(() => {
+		draft.mode = "work";
+		draft.specFirst = flow !== "direct";
+		draft.text = initialInstructions ?? "";
+		draft.setRefs(blocks.map((chip): WorkRef => ({ kind: "block", id: chip.id, label: chip.label, sheetId: sheetId ?? null, ...(chip.repoId ? { repoId: chip.repoId } : {}) })));
+		draft.files.addPaths((initialAttachments ?? []).map((path) => ({ name: path.split("/").pop() || path, path })));
+	});
+	$effect(() => () => draft.dispose());
+	const instructions = $derived(draft.text);
 	/** Spec first, or start right away. The person can change it here whichever button opened the dialog. */
-	let chosen = $state<ContainerFlow>(untrack(() => flow));
+	const chosen = $derived<ContainerFlow>(draft.specFirst ? "spec" : "direct");
 	const direct = $derived(chosen === "direct");
 	const title = $derived(idle ? "Create branch" : direct ? "Start work" : "Write spec");
 	/** The work composer takes the instructions: not on a spec block or for a branch only. */
 	const composerShown = $derived(!specBlock && !idle);
 	const what = $derived(direct ? "with its own worktrees, and starts working right away" : "with its own worktrees and spec.md");
-	let chips = $state.raw(untrack(() => blocks));
-	/** Blocks added with "Edit context", from any board and tab. */
-	let added = $state.raw<ContextRef[]>([]);
-	let picking = $state(false);
+	/** The blocks the dialog was opened with, by id: a group made on another project's canvas names its members, a block made there is copied first. */
+	const initial = untrack(() => new Map(blocks.map((chip) => [chip.id, chip])));
+	/** Of those, the ones still in the context. */
+	const chips = $derived(draft.refs.flatMap((ref) => initial.get(ref.id) ?? []));
 	/** The picker adds workspace blocks: not offered on a spec block (its links are the context) or from another project's canvas. */
 	const canPick = $derived(!specBlock && !from);
-	const shown = $derived([...chips, ...added.map((ref) => ({ id: ref.id, label: ref.title }))]);
 	/** Repositories ticked, with the mode chosen for each. */
 	let picked = $state.raw<Record<string, WorktreeMode>>({});
-	let attachments = $state.raw<(ComposerAttachment & { path?: string })[]>(untrack(() => (initialAttachments ?? []).map((path, i) => ({ id: `p${i}`, name: path.split("/").pop() || path, path }))));
-	let fileInput = $state<HTMLInputElement>();
 	let creating = $state(false);
 	let error = $state<{ text: string; code: string | null } | null>(null);
 
@@ -103,10 +92,8 @@
 	const sources = $derived(sourcesOf(workspace.id));
 	$effect(() => sources.use());
 
-	/** Repositories of pinned blocks: every new project gets them (the API adds them), so they show checked and locked. */
-	const pinnedRepos = $derived(session.pinned.flatMap((pin) => (pin.repoId ? [pin.repoId] : [])));
 	/** Repositories the context names (repo and code blocks): the project always checks them out, as a worktree unless switched to read-only. */
-	const contextRepos = $derived(new Set([...chips, ...added].flatMap((chip) => (chip.repoId ? [chip.repoId] : [])).concat(pinnedRepos)));
+	const contextRepos = $derived(new Set(draft.refs.flatMap((ref) => (ref.repoId ? [ref.repoId] : ref.kind === "repo" ? [ref.id] : []))));
 	/** A pull request is worked on in a worktree on its own branch: never read-only. */
 	const pinnedWorktree = (id: string) => !!source?.pull && source.repoId === id;
 	/** Repositories marked read-only in the workspace: the project only ever reads them. */
@@ -119,7 +106,7 @@
 	/** Where the source repository's worktree starts, said next to it: a pull request's own branch. A branch picked on the repo block is the branch choice below the row. */
 	const sourceNote = $derived(source?.pull ? `PR #${source.pull.number}, on ${source.branch}` : undefined);
 	/** Which branch each worktree works on: a new one from the workspace's (the default), a new one from another, or an existing one. */
-	const branchChoices = untrack(() => new BranchChoices(() => session.workspace!.id));
+	const branchChoices = $derived(draft.branchChoices);
 
 	const repos = $derived<WorktreeRepo[]>(
 		sources.repos
@@ -133,7 +120,7 @@
 				readOnly: mounted.readOnly,
 				// A pull request's branch is fixed: no choice to make.
 				branch: source?.pull && source.repoId === mounted.repo.id ? undefined : branchChoices.label(mounted.repo.id, mounted.branch),
-				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : source?.repoId === mounted.repo.id && sourceNote ? sourceNote : pinnedRepos.includes(mounted.repo.id) && ![...chips, ...added].some((chip) => chip.repoId === mounted.repo.id) ? "pinned" : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
+				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : source?.repoId === mounted.repo.id && sourceNote ? sourceNote : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
 			}))
 			// The ones the context brings come first.
 			.sort((a, b) => Number(contextRepos.has(b.id)) - Number(contextRepos.has(a.id))),
@@ -176,53 +163,11 @@
 
 	// ── Agent and model ─────────────────────────────────────────────────
 	// The workspace's one pick, as every composer has it: until the person picks, the workspace's default is used.
-	const agent = untrack(() => workspaceAgent(session));
-	void agent.load();
+	const agent = $derived(draft.agent);
 
-	// ── @files, /commands and dictation ─────────────────────────────────
-	// The workspace's files: a mentioned one is attached, so the new project gets a copy.
-	const workspaceFiles = $derived(chatFilesOf(workspace.id, null));
-	$effect(() => workspaceFiles.use());
-	function mention(path: string) {
-		if (attachments.some((item) => item.path === path)) return;
-		attachments = [...attachments, { id: `mention-${++attachmentSeq}`, name: path.split("/").pop() || path, path }];
-	}
-	const commands = workCommands({
-		modes: ["work"],
-		mode: () => {},
-		spec: () => (chosen = "spec"),
-		model: () => (agent.anchor = document.querySelector<HTMLElement>("[data-dialog='create-spec'] [data-composer-model]")),
-		attach: () => fileInput?.click(),
-		discard: () => ((instructions = ""), (attachments = [])),
-	});
-	const dictation = new Dictation(() => workspace.orgId);
-	$effect(() => () => dictation.stop());
-
-	let attachmentSeq = 0;
-	function attach(files: File[]) {
-		for (const file of files) {
-			const id = `a${++attachmentSeq}`;
-			attachments = [...attachments, { id, name: file.name || "file", progress: 0 }];
-			const set = (patch: Partial<(typeof attachments)[number]>) => (attachments = attachments.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-			uploadFile(workspace.id, file, { purpose: "attachments", onProgress: (progress) => set({ progress }) }).then(
-				(result) => set({ path: result.path, progress: undefined }),
-				(err) => {
-					attachments = attachments.filter((item) => item.id !== id);
-					session.toast(`${file.name || "The file"} could not be attached. ${(err as Error)?.message ?? ""}`.trim(), "error");
-				},
-			);
-		}
-	}
-
-	function filesChosen(event: Event & { currentTarget: HTMLInputElement }) {
-		const files = [...(event.currentTarget.files ?? [])];
-		event.currentTarget.value = "";
-		if (files.length) attach(files);
-	}
-
-	const uploading = $derived(attachments.some((item) => !item.path));
-	/** Something to work from besides the text: a block, a pinned block or a repository. */
-	const hasContext = $derived(shown.length > 0 || session.pinned.length > 0 || repos.some((repo) => repo.checked));
+	const uploading = $derived(draft.files.uploading);
+	/** Something to work from besides the text: a block or a repository. */
+	const hasContext = $derived(draft.refs.length > 0 || repos.some((repo) => repo.checked));
 	const empty = $derived(instructions.trim().length === 0);
 	/** With no text the person says so: the agent then works out the task from the context alone. */
 	let noInstructions = $state(false);
@@ -233,10 +178,10 @@
 	/** Not started, the project needs no instructions yet: they can come with the first message or in spec.md. Empty, it is an empty project. */
 	const canCreateIdle = $derived(!uploading && !creating && !branchMissing);
 
-	// What the chips are, said above them: the selection, the blocks the agent's proposal named, or (nothing selected) the pinned blocks alone.
+	// What the chips are, said above them: the selection, the blocks the agent's proposal named, or nothing.
 	const total = untrack(() => blocks.length);
-	const pinnedOnly = $derived(!linked && !fromChat && total === 0 && added.length === 0);
-	const chipsLabel = $derived(linked ? "Context linked from the workspace" : fromChat ? "Context from the agent's proposal" : pinnedOnly ? "Context: pinned blocks only" : total === 0 ? "Context" : "Context from the selection");
+	const nothingPicked = $derived(!linked && !fromChat && total === 0 && draft.refs.length === 0);
+	const chipsLabel = $derived(linked ? "Context linked from the workspace" : fromChat ? "Context from the agent's proposal" : total === 0 ? "Context" : "Context from the selection");
 	/** Blocks that exist only on the other project's canvas: they are copied to the workspace canvas before the new project links them. */
 	const local = $derived(chips.filter((chip) => chip.local));
 
@@ -259,7 +204,8 @@
 			// A group made in the other project arrives on the workspace canvas without its grouping: what was inside it is named too.
 			blockIds: [...new Set(chips.flatMap((chip) => [chip.id, ...(chip.children ?? [])]))],
 			...(sheetId && !from ? { sheetId } : {}),
-			...(added.length ? { blocks: added.map((ref) => ({ sheetId: ref.sheetId, blockId: ref.id })) } : {}),
+			// What else is in the context (blocks of any tab, docs, files, repositories), each as itself.
+			...contextFields(sendContext(draft.refs.filter((ref) => !initial.has(ref.id)))),
 			...(specBlock ? { specBlockId: specBlock.id } : {}),
 			repos: [...ready].flatMap((repoId): NonNullable<Parameters<typeof containers.create>[0]["repos"]> => {
 				const mode = modeOf(repoId);
@@ -269,7 +215,7 @@
 				if (source?.pull && source.repoId === repoId) return [{ repoId, mode, pull: source.pull.number }];
 				return [{ repoId, mode, ...(mode === "worktree" ? branchChoices.body(repoId) : {}) }];
 			}),
-			attachments: attachments.flatMap((item) => item.path ?? []),
+			attachments: draft.files.paths,
 			...(fromChat ? { fromChat } : {}),
 			// Only what was picked is sent; otherwise the workspace's defaults apply.
 			...(agent.body as { provider?: NonNullable<ContainerDto["agent"]["provider"]>; model?: string; effort?: string }),
@@ -279,17 +225,10 @@
 		else error = { text: containers.error ?? "The project could not be created.", code: containers.errorCode };
 	}
 
-	function keydown(event: KeyboardEvent) {
-		if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-			event.preventDefault();
-			void create();
-		}
-	}
 </script>
 
 <Modal width={600} label={title} onclose={() => !creating && onclose()}>
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="contents" data-dialog="create-spec" data-flow={chosen} data-spec-mode={specBlock ? "block" : "full"} onkeydown={keydown}>
+	<div class="contents" data-dialog="create-spec" data-flow={chosen} data-spec-mode={specBlock ? "block" : "full"}>
 		<DialogHeader
 			{title}
 			description={idle
@@ -304,53 +243,42 @@
 		/>
 		<DialogBody>
 			{#if composerShown}
-			<!-- The work composer: attach, dictate, @files, /commands and the model; "Create a spec first" is how the project starts, and its button creates it. -->
+			<!-- The work composer on the dialog's draft: context chips, drops from the sidebar and the canvas, files, @files, /commands and the model; "Create a spec first" is how the project starts, and its button creates it. -->
 			<div data-spec-instructions data-spec-flow>
-				<Composer
-					variant="work"
+				<WorkComposer
+					{draft}
 					autofocus
 					rows={4}
-					maxHeight={260}
-					value={instructions}
 					placeholder="What should this project do? e.g. Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo."
-					{attachments}
-					oninput={(value) => (instructions = value)}
-					onsend={() => void create()}
-					onattach={attach}
-					onremoveattachment={(id) => (attachments = attachments.filter((item) => item.id !== id))}
-					{commands}
-					files={workspaceFiles.paths}
-					onmention={mention}
-					modelLabel={agent.label}
-					onpickmodel={(anchor) => agent.toggle(anchor)}
-					dictation={{ listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: () => dictation.toggle((phrase) => (instructions = appendDictated(instructions, phrase))) }}
-					mode="work"
-					specFirst={!direct}
-					onspecfirst={(on) => (chosen = on ? "spec" : "direct")}
+					onsubmit={() => void create()}
 					sending={creating}
 					blocked={canCreate || creating ? null : uploading ? "Waiting for the files to upload." : branchMissing ? "Pick the branch for each repository first." : null}
 				/>
 			</div>
 			{/if}
-			<div class="flex flex-col gap-[6px]" data-spec-context={fromChat ? "proposal" : pinnedOnly ? "pinned" : "selection"} data-spec-from={from?.slug}>
+			<div class="flex flex-col gap-[6px]" data-spec-context={fromChat ? "proposal" : nothingPicked ? "none" : "selection"} data-spec-from={from?.slug}>
+				{#if !composerShown}
 				<SelectionChips
-					chips={shown}
+					chips={draft.refs.map((ref) => ({ id: ref.id, label: ref.label }))}
 					label={specBlock ? "Context: the blocks linked to the spec" : chipsLabel}
 					emptyText={specBlock
-						? "No blocks are linked to the spec. Pinned blocks and the spec itself will be used."
+						? "No blocks are linked to the spec. The spec itself will be used."
 						: linked
 						? "No blocks are linked into it. The instructions alone will be used."
-						: pinnedOnly
+						: nothingPicked
 							? canPick
-								? "Nothing was selected, so only the pinned blocks are used. Add blocks with Edit context."
-								: "Nothing was selected, so only the pinned blocks are used. Select blocks on the canvas to add more."
+								? "Nothing was selected, so the instructions alone are used. Add blocks with Edit context."
+								: "Nothing was selected, so the instructions alone are used. Select blocks on the canvas to add some."
 							: total === 0
-								? "No blocks named. Pinned blocks and the instructions will be used."
-								: "Every block was removed. Pinned blocks and the instructions will be used."}
-					onremove={specBlock ? undefined : (id) => ((chips = chips.filter((chip) => chip.id !== id)), (added = added.filter((ref) => ref.id !== id)))}
+								? "No blocks named. The instructions alone will be used."
+								: "Every block was removed. The instructions alone will be used."}
+					onremove={specBlock ? undefined : (id) => draft.setRefs(draft.refs.filter((ref) => ref.id !== id))}
 				/>
 				{#if canPick}
-					<div data-spec-edit-context><Button variant="secondary" size="sm" disabled={creating} onclick={() => (picking = true)}>Edit context</Button></div>
+					<div data-spec-edit-context><Button variant="secondary" size="sm" disabled={creating} onclick={() => (draft.picking = true)}>Edit context</Button></div>
+				{/if}
+				{:else}
+					<p class="m-0 text-small text-fg-muted" data-spec-context-label>{chipsLabel}</p>
 				{/if}
 				{#if from && total > 0}
 					<p class="m-0 text-small text-fg-muted" data-spec-from-note>
@@ -359,15 +287,6 @@
 							{local.length === 1 ? "1 block was" : `${local.length} blocks were`} made there and {local.length === 1 ? "is" : "are"} copied to the workspace canvas first, so the new project can link {local.length === 1 ? "it" : "them"}.
 						{/if}
 					</p>
-				{/if}
-				{#if session.pinned.length > 0}
-					<!-- Pinned on the workspace canvas: every new project gets them, whatever was picked above (the API adds them). -->
-					<div class="flex flex-wrap items-center gap-[5px]" data-spec-pinned={session.pinned.length}>
-						<span class="text-small font-medium text-fg-muted">Always included (pinned)</span>
-						{#each session.pinned as pin (pin.id)}
-							<span class="max-w-[200px] truncate rounded-control bg-surface-hover px-[7px] py-[3px] text-small text-fg-muted" title="Pinned on the workspace canvas">{pin.label}</span>
-						{/each}
-					</div>
 				{/if}
 			</div>
 			<WorktreeChecklist
@@ -407,17 +326,8 @@
 			{#if composerShown}
 				<span></span>
 			{:else}
-				<!-- Without the composer (a spec block, a branch only), the model is picked here. -->
-				<button
-					type="button"
-					class="flex h-8 min-w-0 items-center gap-[6px] rounded-control border border-line-strong bg-transparent px-[9px] text-small text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg"
-					aria-haspopup="dialog"
-					aria-expanded={agent.anchor !== null}
-					data-agent-pill
-					onclick={(event) => agent.toggle(event.currentTarget)}
-				>
-					<span class="truncate">{agent.label}</span><Icon name="chevron-down" size={16} />
-				</button>
+				<!-- Without the composer (a spec block, a branch only), the model is picked here, with the composer's own pill. -->
+				<ModelPill label={agent.label} open={agent.anchor !== null} onpick={(anchor) => agent.toggle(anchor)} data-agent-pill />
 			{/if}
 			<div class="flex min-w-0 flex-wrap items-center justify-end gap-[8px]">
 				<Button variant="ghost" size="sm" disabled={creating} onclick={() => onclose()}>Cancel</Button>
@@ -434,48 +344,15 @@
 			</div>
 		</DialogFooter>
 	</div>
-	<input bind:this={fileInput} type="file" multiple hidden tabindex="-1" aria-label="Attach files" onchange={filesChosen} />
 </Modal>
 
-{#if picking}
-	<ContextPickerDialog
-		{session}
-		title="Context for this project"
-		description="Select the blocks the agent should read, from any canvas or doc. Your pinned blocks are in by default."
-		initial={added}
-		taken={chips.map((chip) => chip.id)}
-		takenLabel="In context"
-		confirm={(count) => (count === 1 ? "Use 1 block" : `Use ${count} blocks`)}
-		onconfirm={(refs) => ((picking = false), (added = refs))}
-		onclose={() => (picking = false)}
-	/>
-{/if}
-
-{#if branchChoices.open}
-	{@const open = branchChoices.open}
-	{@const mounted = sources.repos.find((entry) => entry.repo.id === open.repoId)}
-	{@const chosenBranch = branchChoices.of(open.repoId)}
-	{@const list = branchChoices.list(open.repoId)}
-	<Popover anchor={open.anchor} placement="bottom-start" width={360} padding={0} maxHeight={480} label="Branch in {mounted?.repo.fullName ?? 'the repository'}" onclose={() => (branchChoices.open = null)}>
-		<ProjectBranchChoice
-			defaultBranch={mounted?.branch ?? "main"}
-			kind={chosenBranch.kind}
-			branch={chosenBranch.kind === "new" ? "" : chosenBranch.branch}
-			branches={branchChoices.matching(open.repoId)}
-			details={list.details}
-			loading={list.loading}
-			error={list.error}
-			query={branchChoices.query}
-			onquery={(value) => (branchChoices.query = value)}
-			onkind={(kind) => {
-				branchChoices.setKind(open.repoId, kind);
-				if (kind === "new") branchChoices.open = null;
-			}}
-			onpick={(name) => branchChoices.pick(open.repoId, name)}
-		/>
-	</Popover>
-{/if}
-
-{#if agent.anchor}
-	<AgentPickerPopover {agent} anchor={agent.anchor} onclose={() => (agent.anchor = null)} />
+<!-- With the composer on screen, it hangs its own pickers (context, branch, model); without it, the dialog does. -->
+{#if !composerShown}
+	{#if draft.picking}
+		<ContextDialog {session} initial={draft.refs} onconfirm={(refs) => ((draft.picking = false), draft.setRefs(refs))} onclose={() => (draft.picking = false)} />
+	{/if}
+	<BranchChoicePopover choices={branchChoices} {sources} placement="bottom-start" />
+	{#if agent.anchor}
+		<AgentPickerPopover {agent} anchor={agent.anchor} onclose={() => (agent.anchor = null)} />
+	{/if}
 {/if}

@@ -1,5 +1,5 @@
 import { canEditWorkspace, compareVersions, memorySize, RequestError } from "@yard/shared";
-import { CreateContainerBody } from "@yard/shared/contract";
+import { ContextPath, CreateContainerBody } from "@yard/shared/contract";
 import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { BoxCliOp } from "@yard/shared/protocol";
@@ -458,7 +458,7 @@ export class BoxCli {
 			}
 			case "previews.list": {
 				const row = await projectOf(request.project);
-				return { project: row.slug, ...(await this.deps.previews.ports(row)) };
+				return { project: row.slug, ...(await this.deps.previews.ports(row, false)) };
 			}
 			case "apps.ticket": {
 				// Only this project's apps: a box never gets into another project's.
@@ -467,6 +467,23 @@ export class BoxCli {
 			}
 			case "criteria.list": {
 				return containers.criteriaList(await projectOf(request.project));
+			}
+			case "context.show": {
+				const row = await projectOf(request.project);
+				return { entries: row.context };
+			}
+			case "context.add": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot add to a project's context.");
+				const row = await projectOf(request.project);
+				const paths = request.paths.map((path) => path.replace(/^(\.\/|~\/workspace\/|~\/)/, ""));
+				const bad = paths.find((path) => !ContextPath.safeParse(path).success);
+				if (bad) throw new RequestError(400, "invalid_path", `${bad} is not a path inside the workspace home (write it as docs/…, canvas/…, prototypes/…, uploads/…).`);
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				const before = new Set(row.context.map((entry) => entry.key));
+				const copied = await containers.link(row, me, { blockIds: [], contextPaths: paths });
+				const after = (await containers.byId(row.id))?.context ?? [];
+				return { copied, added: after.filter((entry) => !before.has(entry.key)) };
 			}
 			case "criteria.tick":
 			case "criteria.untick": {
@@ -532,7 +549,8 @@ export class BoxCli {
 				if (request.job) return baselines.job(request.job);
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot run its tests.");
 				const row = await projectOf(request.project);
-				return baselines.start(baselines.checkOnBase(row, request.repo, { command: request.command, setup: request.setup }), ANSWER_WITHIN_MS, () => progressLines(this.deps.testRuns.forBaseline(ws.id, request.repo)));
+				// A runner older than the `base` origin reports the check as a baseline; runs on one runner go one at a time, so it is this one.
+				return baselines.start(baselines.checkOnBase(row, request.repo, { command: request.command, setup: request.setup }), ANSWER_WITHIN_MS, () => progressLines(this.deps.testRuns.forBaseline(ws.id, request.repo, ["base", "baseline"])));
 			}
 			case "box.memory.raise":
 			case "box.memory.lower": {

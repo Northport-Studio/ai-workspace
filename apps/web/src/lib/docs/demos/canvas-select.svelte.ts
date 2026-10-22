@@ -38,6 +38,10 @@ export class CanvasSelectDemo {
 			return { id: b.id, kind: b.kind, title: b.title, ...(b.kind === "repo" ? { meta: "main" } : b.kind === "link" ? { meta: "docs.example.com" } : {}) };
 		}),
 	);
+	/** What is written in the work composer. */
+	draft = $state("");
+	/** The selection as the work composer's chips. */
+	chips = $derived(this.selected.map((id) => ({ id, label: id === "group" ? "Asset library" : (this.blocks.find((b) => b.id === id)?.title ?? id), kind: id === "group" ? "Group" : "Block" })));
 	summary = $derived(this.selected.length === 0 ? "nothing selected" : this.selected.map((id) => (id === "group" ? "Group" : this.blocks.find((b) => b.id === id)?.title)).join(", "));
 
 	#drag: { x: number; y: number; pan: { x: number; y: number } } | null = null;
@@ -46,7 +50,7 @@ export class CanvasSelectDemo {
 		if (this.mode === "hand") return;
 		if (shift) this.selected = this.selected.includes(id) ? this.selected.filter((s) => s !== id) : [...this.selected, id];
 		else this.selected = [id];
-		this.said = this.selected.length > 1 ? `${this.selected.length} blocks selected. Group them, or create a spec from them.` : "Selected. Shift-click another block to add it.";
+		this.said = this.selected.length > 1 ? `${this.selected.length} blocks selected. Group them, or start work on them from the composer.` : "Selected. Shift-click another block to add it.";
 	}
 
 	clear() {
@@ -82,8 +86,10 @@ export class CanvasSelectDemo {
 		else this.said = "Select mode: click blocks to select them.";
 	}
 
-	createSpec() {
-		this.said = this.selected.length === 0 ? "In Yard this opens Create spec with no blocks selected: only the pinned blocks go in as the agent's context." : `In Yard this opens Create spec with ${this.summary} as the agent's context.`;
+	/** The work composer's Start work: in Yard a project starts with the selection as its context. */
+	startWork() {
+		this.said = `In Yard this starts a project${this.draft.trim() ? ` for “${this.draft.trim()}”` : ""} with ${this.summary} as the agent's context.`;
+		this.draft = "";
 	}
 
 	grab(event: PointerEvent) {

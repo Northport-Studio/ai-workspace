@@ -3,8 +3,8 @@ import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { organize, organizeSummary, type OrganizeItem } from "../packages/shared/src/canvas/index.ts";
 import { servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
-import { type E2E, startE2E, until, addOnCanvas, blockAction } from "./harness.ts";
-import { boardRequest, boxOf, byId, caretToEnd, drag, grip, journey, layout, newProject, openCanvas, posOf, selectionOf, toWorkspaceCanvas, TOP, topCount, viewOf, WIDE, workMode } from "./helpers.ts";
+import { type E2E, startE2E, until, addOnCanvas, blockActionNames } from "./harness.ts";
+import { boardRequest, boxOf, byId, caretToEnd, drag, grip, journey, layout, openCanvas, posOf, selectionOf, TOP, topCount, viewOf, WIDE, workMode } from "./helpers.ts";
 
 /**
  * The canvas's own tools, with two people on it: a note is written in the pane beside the canvas (never on the
@@ -302,12 +302,12 @@ describe("canvas tools", () => {
 			await until("the thread is not selected any more", () => selectionOf(alex), (ids) => ids.join() === brief);
 			await byId(alex, thread).click({ position: { x: 100, y: 12 }, modifiers: ["Shift"] });
 			await until("two blocks selected again", () => selectionOf(alex), (ids) => ids.length === 2);
-			// Pin, and putting several blocks in a frame (as Ctrl+G does), are in the "More" menu over the field.
+			// Putting several blocks in a frame (as Ctrl+G does) is in the "More" menu over the field; a block is no longer pinned as context.
 			await alex.locator("[data-canvas-selection-bar] [data-selection-more]").click();
 			const more = alex.getByRole("menu", { name: "More for the selection" });
 			await more.waitFor({ timeout: 5000 });
 			const entries = await more.locator("[data-selection-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-selection-action")));
-			expect(entries[0]).toBe("pin");
+			expect(entries).not.toContain("pin");
 			expect(entries).toContain("frame");
 			expect(await alex.locator("[data-canvas-selection-bar]").getByRole("button", { name: /^(Pin|Create spec|Prototype)$/ }).count()).toBe(0);
 			await alex.keyboard.press("Escape");
@@ -714,58 +714,21 @@ describe("canvas tools", () => {
 	);
 
 	test(
-		"a pinned block shows its pin for everyone, counts in the chat's context, survives a reload, and Unpin is undoable",
-		journey("tools-pin", both, async () => {
+		"a block is no longer pinned as context: no Pin among its actions, and with nothing selected the chat reads what is selected only",
+		journey("tools-no-pin", both, async () => {
 			await alex.keyboard.press("Escape");
 			await byId(alex, thread).click({ position: { x: 100, y: 12 } });
 			const bar = byId(alex, thread).getByRole("toolbar", { name: "Block actions" });
-			await blockAction(bar, "Pin");
-			for (const page of both()) await until("the pin shows", () => byId(page, thread).locator("[data-pin-marker]").count(), (n) => n === 1);
-			expect(await titleOf(alex, "undo")).toStartWith("Undo pin");
-			// The frame itself says so, selected or not: a striped border around it. The selection's "More" menu now offers to unpin it.
-			for (const page of both()) expect(await byId(page, thread).locator("[data-pin-border]").count()).toBe(1);
-			await alex.locator("[data-canvas-selection-bar] [data-selection-more]").click();
-			expect((await alex.locator("[data-selection-action='pin']").innerText()).trim()).toBe("Unpin");
-			await alex.keyboard.press("Escape");
-			await alex.locator("[data-selection-action='pin']").waitFor({ state: "detached", timeout: 5000 });
+			await bar.waitFor({ timeout: 5000 });
+			expect(await blockActionNames(bar)).not.toContain("Pin");
 			await alex.locator("[data-canvas]").first().focus();
 			await alex.keyboard.press("Escape");
 			// The chat gets out of the way of what has focus under it (an earlier journey's): open again, it shows its context.
 			const chat = alex.locator("[data-chat-window]");
 			if ((await chat.getAttribute("data-chat-window")) === "minimised") await chat.getByRole("button", { name: "Open chat" }).click();
-			await until("the chat's context counts it", () => alex.locator("[data-chat-reads]").innerText().catch(() => ""), (t) => t.includes("1 pinned. Select blocks to add more."));
-
-			await hannah.reload({ waitUntil: "domcontentloaded" });
-			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
-			await until("still pinned after a reload", () => byId(hannah, thread).locator("[data-pin-marker]").count(), (n) => n === 1);
-			await until("and on the runner", async () => {
-				for (const file of new Glob("**/.yard/canvas/*.json").scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })) {
-					const text = await Bun.file(file).text().catch(() => "");
-					try {
-						const block = JSON.parse(text) as { id?: string; pinned?: boolean };
-						if (block.id === thread && block.pinned === true) return true;
-					} catch {
-						// Being written.
-					}
-				}
-				return false;
-			}, Boolean, 15_000);
-
-			// A new project starts on Home, whose work composer says what is always included: the pinned block, after the chips.
-			await newProject(alex);
-			await until("the composer counts the pinned block", () => alex.locator("[data-view='home'] [data-composer='work'] [data-composer-chips-note]").first().innerText().catch(() => ""), (note) => note.trim() === "and 1 pinned", 15_000);
-			await toWorkspaceCanvas(alex);
-
-			await byId(alex, thread).click({ position: { x: 100, y: 12 } });
-			await blockAction(byId(alex, thread).getByRole("toolbar", { name: "Block actions" }), "Unpin");
-			for (const page of both()) await until("unpinned", () => byId(page, thread).locator("[data-pin-marker]").count(), (n) => n === 0);
-			await tool(alex, "undo").click();
-			for (const page of both()) await until("undo pinned it again", () => byId(page, thread).locator("[data-pin-marker]").count(), (n) => n === 1);
-			await tool(alex, "redo").click();
-			for (const page of both()) await until("and redo unpinned it", () => byId(page, thread).locator("[data-pin-marker]").count(), (n) => n === 0);
-			await alex.keyboard.press("Escape");
+			await until("the chat says what it reads", () => alex.locator("[data-chat-reads]").innerText().catch(() => ""), (t) => t.includes("what you select") && !t.includes("pinned"));
 		}),
-		90_000,
+		60_000,
 	);
 
 	test(

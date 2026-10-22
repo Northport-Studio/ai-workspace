@@ -215,23 +215,13 @@
 		untrack(() => rememberPlace(auth.user!.id, workspace.id, viewBase, href));
 	});
 
-	// Every pinned block of every document: they are followed as the list of sheets changes, and the chat's context line is fed from them.
+	// Every block of every document: followed as the list of sheets changes, for the context picker and the project page.
 	$effect(() => {
 		const current = session;
 		if (!current || workspace?.status !== "ready") return;
 		void current.sheets?.items;
 		void current.runnerOnline;
-		untrack(() => current.pinnedIndex.sync());
-	});
-	$effect(() => {
-		const current = session;
-		if (!current) return;
-		// The pins the agent reads from here: those of the documents of docs, and of the canvas on screen.
-		const refs = current.pinnedIndex.refsFor(current.sheetId);
-		untrack(() => {
-			const now = current.pinned;
-			if (now.length !== refs.length || now.some((entry, i) => entry.id !== refs[i]!.id || entry.label !== refs[i]!.label || entry.repoId !== refs[i]!.repoId || entry.ids.join() !== refs[i]!.ids.join())) current.pinned = refs;
-		});
+		untrack(() => current.blockIndex.sync());
 	});
 	let frameEl = $state<HTMLElement>();
 	let frameWidth = $state(0);
@@ -533,7 +523,7 @@
 						{#if !settingUp}
 							{#if viewport.phone && !libraryOn}{@render footer()}{/if}
 							<!-- A page with its chat as a fixed column has no chat button: the chat is always there. -->
-							{#if !(chatDocked && session.chatPin) && !libraryOn}<CanvasDock session={session!} {layout} prompt={place === "pinned" ? "Ask about what is pinned" : place === "project" ? "Ask the project agent" : undefined} />{/if}
+							{#if !(chatDocked && session.chatPin) && !libraryOn}<CanvasDock session={session!} {layout} prompt={place === "project" ? "Ask the project agent" : undefined} />{/if}
 							{#if !chatDocked && !libraryOn}
 								<ChatWindow {session} {layout} bounds={{ width: frameWidth, height: frameHeight }} frame={frameEl} place={chatPlace} pin={session.chatPin} />
 							{/if}

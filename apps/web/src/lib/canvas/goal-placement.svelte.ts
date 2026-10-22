@@ -1,5 +1,5 @@
 /**
- * "Add", then "Goal" on a canvas: the work composer opens in Goal mode with the canvas pinned as context, and the next
+ * "Add", then "Goal" on a canvas: the work composer opens in Goal mode with the canvas as a fixed context chip, and the next
  * goal this person sets from it gets a block on that canvas.
  *
  * `pendingGoalPlacement` remembers the canvas until a goal is made. The composer's side calls

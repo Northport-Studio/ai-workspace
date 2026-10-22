@@ -29,6 +29,8 @@ const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01",
 const QUERY = "SELECT u.name AS name, u.email AS email, u.plan AS plan, lower(u.email) AS lookup, u.created_at AS created_at FROM users u ORDER BY u.created_at DESC LIMIT 2";
 const RESULT: InsightResult = { columns: ["name", "email", "plan", "lookup", "created_at"], rows: [{ name: NAME, email: EMAIL, plan: PLAN, lookup: KEY, created_at: "2026-10-10T09:00:00Z" }, { name: `${NAME}-2`, email: `2-${EMAIL}`, plan: "Free", lookup: `${KEY}-2`, created_at: "2026-10-09T09:00:00Z" }], truncated: false, durationMs: 4 };
 
+/** Files the API wrote through the runner, by path. */
+const written = new Map<string, string>();
 let t: TestApp;
 let alex: TestUser;
 let wsId: string;
@@ -92,6 +94,11 @@ beforeAll(async () => {
 					{ schema: "public", name: "audit", columns: [{ name: "id", type: "uuid", nullable: false }, { name: "note", type: "text", nullable: true }] },
 				],
 			};
+		// What the API writes for the agent to read (a stat's file of the turn's context).
+		if (method === "fs.write") {
+			written.set(params.path as string, params.content as string);
+			return { size: String(params.content).length };
+		}
 		throw new Error(`the stand-in runner has no ${method}`);
 	}) as typeof links.call;
 	rooms.edit = (async (docId: string, _runner: string, change: (doc: Y.Doc) => unknown) => change(docOf(docId))) as never;
@@ -219,14 +226,19 @@ describe("no value of an Only people column reaches a model", () => {
 		expect(last.text).toBe("Here is what I found.");
 	});
 
-	test("the chat context of a message that brings stats, and the line under its answer", async () => {
+	test("the chat context of a message that brings stats: a file of its own, written through forAgent, and the line under its answer", async () => {
 		const { id: chatId } = await json<{ id: string }>(await alex.get(`/v1/workspaces/${wsId}/chat`));
 		const prompt = await turn(chatId, { text: "Why do so many stop?", statIds: [cardId] }, "Most are on the Team plan.");
 		noSentinel(prompt);
-		expect(prompt).toContain("- STAT “Newest customers”");
-		expect(prompt).toContain(QUERY);
-		expect(prompt).toContain(PLAN);
-		expect(prompt).toContain('Not shown to you, set to "Only people": name (text), email (text), lookup (text).');
+		const path = `.yard/run/context/stat/${cardId}.md`;
+		expect(prompt).toContain(`- STAT “Newest customers” — ${path}`);
+		// The stat is a generated file: its query and last result, without the values of "Only people" columns.
+		const file = written.get(path)!;
+		noSentinel(file);
+		expect(file).toContain(QUERY);
+		expect(file).toContain(PLAN);
+		expect(file).toContain('Not shown to you, set to "Only people": name (text), email (text), lookup (text).');
+		expect(prompt).not.toContain(PLAN);
 		const messages = await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId));
 		const asked = messages.find((m) => m.text === "Why do so many stop?")!;
 		expect(asked.meta.statIds).toEqual([cardId]);

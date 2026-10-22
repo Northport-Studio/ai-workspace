@@ -21,6 +21,7 @@ const containers = async () => (await e2e.api<{ containers: Ctr[] }>("alex", `/v
 const T = { timeout: 15_000 };
 const DIR = "prototypes/bulk-select-in-the-asset-library";
 const block = () => byId(alex, proto).locator("[data-prototype-block]");
+/** The prototype's review: the same as its page in the library, in a dialog over the board. */
 const review = () => alex.locator("[data-prototype-review]");
 const state = () => block().getAttribute("data-prototype-state");
 const loaded = (img: ReturnType<Page["locator"]>) => img.evaluate((el) => (el as HTMLImageElement).naturalWidth).catch(() => 0);
@@ -89,33 +90,30 @@ describe("prototypes", () => {
 			await until("the gallery again", state, (s) => s === "ready", 30_000);
 			await block().locator("[data-prototype-open]").click();
 			await review().waitFor(T);
-			// The list of screens, the open one large with its page, and a field to comment. No approve or reject.
-			expect(await review().locator("[data-prototype-review-list] [data-prototype-review-screen]").count()).toBe(3);
-			await review().locator("[data-prototype-review-screen='bulk-bar']").click();
-			await until("the open screen", () => review().locator("[data-prototype-screen-title]").innerText(), (text) => text.trim() === "Bulk bar");
-			expect((await review().locator("[data-prototype-page]").innerText()).trim()).toBe(`${DIR}/round-1/bulk-bar.html`);
-			expect(await review().locator("[data-prototype-page-open]").getAttribute("target")).toBe("_blank");
+			// The same review as the prototype's page in the library: the grid of screens, each opens large with its page. No approve or reject.
+			expect(await review().locator("[data-screen-card]").count()).toBe(3);
+			await review().locator("[data-screen-open='bulk-bar']").click();
+			await review().locator("[data-screen-view='bulk-bar']").waitFor(T);
+			expect(await review().locator("[data-screen-view] a[title='Open page']").getAttribute("target")).toBe("_blank");
 			expect(await review().getByRole("button", { name: /approve|reject/i }).count()).toBe(0);
-			// The open screen can be looked into: zoomed, moved, and fitted again.
+			// The open screen can be looked into: zoomed and fitted again.
 			const zoom = () => review().locator("[data-zoom-image]").getAttribute("data-zoom");
-			expect(await zoom()).toBe("100");
+			const fitted = await zoom();
 			await review().locator("[data-zoom-in]").click();
-			await until("the picture is zoomed", zoom, (percent) => percent === "150");
+			await until("the picture is zoomed", zoom, (percent) => Number(percent) > Number(fitted));
 			await review().locator("[data-zoom-frame]").dblclick();
-			await until("the picture fits again", zoom, (percent) => percent === "100");
-			await review().locator("[data-prototype-add] textarea").fill("Say how many assets are selected.");
-			await review().locator("[data-prototype-add]").getByRole("button", { name: "Comment" }).click();
-			await until("the comment is listed", () => review().locator("[data-prototype-comments] [data-prototype-comment]").count(), (n) => n === 1);
-			expect((await review().locator("[data-prototype-comment] [data-prototype-comment-text]").innerText()).trim()).toBe("Say how many assets are selected.");
-			// The author can edit their own.
-			await review().locator("[data-prototype-comment-edit]").click();
-			await review().locator("[data-prototype-comment] textarea").fill("Say how many assets are selected, e.g. 3 selected.");
-			await review().locator("[data-prototype-comment]").getByRole("button", { name: "Save" }).click();
-			await until("the edit", () => review().locator("[data-prototype-comment-text]").innerText(), (text) => text.includes("3 selected"));
-			expect(await review().locator("[data-prototype-review-screen='bulk-bar'] [data-prototype-review-count]").getAttribute("data-prototype-review-count")).toBe("1");
-			expect(await review().locator("[data-prototype-actions]").getByRole("button", { name: "Refine with 1 comment" }).count()).toBe(1);
+			await until("the picture fits again", zoom, (percent) => percent === fitted);
+			// A comment on the whole screen, from the field under it.
+			await review().locator("[data-screen-comment-box] textarea").fill("Say how many assets are selected, e.g. 3 selected.");
+			await review().locator("[data-screen-comment-box]").getByRole("button", { name: "Comment" }).click();
+			await until("the comment is counted", () => review().locator("[data-screen-comments-button='bulk-bar']").innerText(), (text) => text.trim() === "1");
+			await review().locator("[data-screen-comments-button='bulk-bar']").click();
+			await review().locator("[data-screen-comments] [data-screen-comment]", { hasText: "3 selected" }).waitFor(T);
+			await alex.keyboard.press("Escape");
+			await review().locator("[data-all-screens]").click();
+			expect(await review().locator("[data-prototype-refine]").getByRole("button", { name: "Refine with 1 comment" }).count()).toBe(1);
 			await keepShot(alex, "impl-prototype-review");
-			await review().locator("[data-prototype-review-close]").click();
+			await review().locator("[data-prototype-review-close] button").click();
 			await review().waitFor({ state: "detached", ...T });
 
 			// On the block: the count on the screen, the start of the comment, and Refine as the one primary button.
@@ -159,15 +157,12 @@ describe("prototypes", () => {
 			expect((await file(`${DIR}/round-2/selecting.html`)).content).toBe((await file(`${DIR}/round-1/selecting.html`)).content);
 			expect((await file(`${DIR}/round-2/bulk-bar.html`)).content).toContain("Reworked for round 2");
 
-			// In the review: the comment is history on its screen, folded under "Used for round 2".
+			// In the review: round 2 has no open comment; round 1 can still be looked at, with the comment its round was made from.
 			await block().locator("[data-prototype-open]").click();
 			await review().waitFor(T);
-			await review().locator("[data-prototype-review-screen='bulk-bar']").click();
-			await until("its history", () => review().locator("[data-prototype-used='2']").count(), (n) => n === 1);
-			expect(await review().locator("[data-prototype-open-count]").getAttribute("data-prototype-open-count")).toBe("0");
-			expect((await review().locator("[data-prototype-used='2'] summary").innerText()).replace(/\s+/g, " ")).toContain("Used for round 2");
-			await review().locator("[data-prototype-used='2'] summary").click();
-			expect(await review().locator("[data-prototype-used='2'] [data-comment-state='used']").innerText()).toContain("3 selected");
+			await until("round 2 in the review", () => review().locator("[data-round-switcher] [data-round]").getAttribute("data-round"), (n) => n === "2");
+			expect(await review().locator("[data-screen-card='bulk-bar']").getAttribute("data-badge")).toBe("Reworked");
+			expect((await review().locator("[data-screen-comments-button='bulk-bar']").innerText()).trim()).toBe("+");
 			await keepShot(alex, "impl-prototype-review-round-2");
 			if (process.env.YARD_E2E_SHOTS) {
 				// The same review on a phone: one column.
@@ -177,15 +172,16 @@ describe("prototypes", () => {
 				await alex.setViewportSize(WIDE);
 				await alex.locator("[data-prototype-review='wide']").waitFor(T);
 			}
-			// Round 1 is still there, read-only, with its own pages.
-			await review().locator("[data-prototype-rail-round='1']").click();
-			await until("round 1", () => review().getAttribute("data-prototype-review-round"), (n) => n === "1");
-			expect((await review().locator("[data-prototype-page]").innerText()).trim()).toBe(`${DIR}/round-1/bulk-bar.html`);
-			expect(await review().locator("[data-prototype-readonly]").count()).toBe(1);
-			expect(await review().locator("[data-prototype-add]").count()).toBe(0);
-			await until("round 1's picture", () => loaded(review().locator("[data-prototype-review-body] img").first()), (w) => w > 0, 20_000);
-			await review().getByRole("button", { name: "Back to round 2" }).click();
-			await until("round 2 again", () => review().getAttribute("data-prototype-review-round"), (n) => n === "2");
+			await review().locator("[data-round-switcher] [data-round]").click();
+			await alex.getByRole("menuitem", { name: /^Round 1/ }).click();
+			await until("round 1", () => review().locator("[data-round-switcher] [data-round]").getAttribute("data-round"), (n) => n === "1");
+			await review().locator("[data-screen-comments-button='bulk-bar']").click();
+			expect(await review().locator("[data-screen-comments] [data-screen-comment]").innerText()).toContain("3 selected");
+			expect(await review().locator("[data-screen-comment-field]").count()).toBe(0);
+			await alex.keyboard.press("Escape");
+			await review().locator("[data-round-switcher] [data-round]").click();
+			await alex.getByRole("menuitem", { name: /^Round 2/ }).click();
+			await until("round 2 again", () => review().locator("[data-round-switcher] [data-round]").getAttribute("data-round"), (n) => n === "2");
 		}),
 		180_000,
 	);
@@ -194,13 +190,14 @@ describe("prototypes", () => {
 		"Create spec makes a spec block joined to the prototype that shows the screens of the round and names the folder; Start work gives a project the pages and the open comments",
 		journey("prototype-spec-start", () => [alex], async () => {
 			// A comment that is still open when work starts.
-			await review().locator("[data-prototype-review-screen='selecting']").click();
-			await review().locator("[data-prototype-add] textarea").fill("Show the count here too.");
-			await review().locator("[data-prototype-add]").getByRole("button", { name: "Comment" }).click();
-			await until("the comment", () => review().locator("[data-prototype-comments] [data-prototype-comment]").count(), (n) => n === 1);
+			await review().locator("[data-screen-comments-button='selecting']").click();
+			await review().locator("[data-screen-comment-field]").fill("Show the count here too.");
+			await alex.keyboard.press("Enter");
+			await review().locator("[data-screen-comments] [data-screen-comment]", { hasText: "Show the count here too." }).waitFor(T);
+			await alex.keyboard.press("Escape");
 
 			const specs = await alex.locator("[data-spec-block]").count();
-			await review().locator("[data-prototype-actions]").getByRole("button", { name: "Create spec" }).click();
+			await review().locator("[data-prototype-header]").getByRole("button", { name: "Write spec" }).click();
 			const panel = alex.locator("[data-spec-panel]");
 			await panel.waitFor(T);
 			await until("a spec block", () => alex.locator("[data-spec-block]").count(), (n) => n === specs + 1);

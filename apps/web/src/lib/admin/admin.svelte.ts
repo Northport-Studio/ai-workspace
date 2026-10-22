@@ -9,8 +9,15 @@ type S = components["schemas"];
 export type AdminClaimState = S["AdminClaimState"];
 export type AdminUser = S["AdminUser"];
 export type AdminRunner = S["AdminRunner"];
-export type AiUsageRow = S["AiUsageRow"];
 export type AiUsageGroup = "org" | "user" | "provider" | "model" | "day";
+export type InsightCompare = "previous" | "year";
+export type AdminInsightsOverview = S["AdminInsightsOverview"];
+export type AdminUsageInsights = S["AdminUsageInsights"];
+export type AdminUsageCompare = S["AdminUsageCompare"];
+export type AdminOrgsInsights = S["AdminOrgsInsights"];
+export type AdminOrgActivity = S["AdminOrgActivity"];
+export type AdminPeopleInsights = S["AdminPeopleInsights"];
+export type AiUsageTotals = S["AiUsageTotals"];
 export type FeedbackItem = S["Feedback"];
 
 export const ADMIN_SECTIONS = [
@@ -41,8 +48,18 @@ export class AdminState {
 	codeRequested = $state(false);
 	code = $state("");
 
-	overview = $state.raw<S["AdminOverview"] | null>(null);
-	orgs = $state.raw<S["AdminOrg"][] | null>(null);
+	/** The period every stats page reads (days, ending today) and what it is read against; kept between sections. */
+	days = $state(30);
+	compare = $state<InsightCompare>("previous");
+	overview = $state.raw<AdminInsightsOverview | null>(null);
+	/** What the overview's chart shows per day. */
+	overviewMetric = $state<"turns" | "people" | "costUsd">("turns");
+	orgs = $state.raw<AdminOrgsInsights | null>(null);
+	/** How the organizations are listed, the search over them, and whether past the first 25. */
+	orgSort = $state<"active" | "growing" | "dropping" | "newest">("active");
+	orgQuery = $state("");
+	orgsAll = $state(false);
+	people = $state.raw<AdminPeopleInsights | null>(null);
 	users = $state.raw<AdminUser[] | null>(null);
 	query = $state("");
 	/** Which people are listed: everyone, or only those waiting for early access. */
@@ -50,9 +67,16 @@ export class AdminState {
 	runners = $state.raw<AdminRunner[] | null>(null);
 	/** The newest runner build this instance serves, to tell which runners are behind. */
 	latestRunner = $state<string | null>(null);
-	usage = $state.raw<AiUsageRow[] | null>(null);
-	usageGroup = $state<AiUsageGroup>("org");
-	usageDays = $state(30);
+	usage = $state.raw<AdminUsageInsights | null>(null);
+	usageGroup = $state<AiUsageGroup>("model");
+	/** AI usage shows the totals, or two of a kind side by side. */
+	usageView = $state<"overview" | "compare">("overview");
+	/** The number the usage chart shows: picked with its tile. */
+	usageMetric = $state<"costUsd" | "turns" | "tokens" | "cacheHitRate">("costUsd");
+	/** The two keys of `usageGroup` compared; empty until the totals are read and the biggest two are picked. */
+	compareA = $state("");
+	compareB = $state("");
+	usageCompare = $state.raw<AdminUsageCompare | null>(null);
 	feedback = $state.raw<FeedbackItem[] | null>(null);
 	/** Which feedback is listed: the inbox or what was archived. */
 	feedbackView = $state<"inbox" | "archived">("inbox");
@@ -84,8 +108,38 @@ export class AdminState {
 		});
 	}
 
-	loadOverview = () => this.#try(async () => void (this.overview = await unwrap(api.GET("/v1/admin/overview"))));
-	loadOrgs = () => this.#try(async () => void (this.orgs = (await unwrap(api.GET("/v1/admin/orgs"))).orgs));
+	get #period() {
+		return { days: this.days, compare: this.compare };
+	}
+	/** Only the answer for the period still shown is kept: a slower, older one is dropped. */
+	#fresh = (asked: { days: number; compare: InsightCompare }) => asked.days === this.days && asked.compare === this.compare;
+
+	loadOverview = () =>
+		this.#try(async () => {
+			const q = this.#period;
+			const res = await unwrap(api.GET("/v1/admin/insights/overview", { params: { query: q } }));
+			if (this.#fresh(q)) this.overview = res;
+		});
+	loadOrgs = () =>
+		this.#try(async () => {
+			const q = this.#period;
+			const res = await unwrap(api.GET("/v1/admin/insights/orgs", { params: { query: q } }));
+			if (this.#fresh(q)) this.orgs = res;
+		});
+	loadPeople = () =>
+		this.#try(async () => {
+			const q = this.#period;
+			const res = await unwrap(api.GET("/v1/admin/insights/people", { params: { query: q } }));
+			if (this.#fresh(q)) this.people = res;
+		});
+
+	/** Another period or comparison: the page reads its numbers again (`load`). */
+	setPeriod(days: number, compare: InsightCompare, load: () => Promise<void>): void {
+		if (days === this.days && compare === this.compare) return;
+		this.days = days;
+		this.compare = compare;
+		void load();
+	}
 	loadUsers = () =>
 		this.#try(async () => {
 			const view = this.usersView;
@@ -103,7 +157,26 @@ export class AdminState {
 	}
 	loadRunners = () => this.#try(async () => void (this.runners = (await unwrap(api.GET("/v1/admin/runners"))).runners));
 	loadRunnerRelease = () => this.#try(async () => void (this.latestRunner = (await unwrap(api.GET("/v1/runner/releases"))).latest?.version ?? null));
-	loadUsage = () => this.#try(async () => void (this.usage = (await unwrap(api.GET("/v1/admin/usage/ai", { params: { query: { groupBy: this.usageGroup, days: this.usageDays } } }))).rows));
+	/** The totals per group; on Compare also the two picked (the biggest two when none are, or they left the list). */
+	loadUsage = () =>
+		this.#try(async () => {
+			const q = { ...this.#period, groupBy: this.usageGroup };
+			const res = await unwrap(api.GET("/v1/admin/insights/usage", { params: { query: q } }));
+			if (!this.#fresh(q) || q.groupBy !== this.usageGroup) return;
+			this.usage = res;
+			const keys = res.rows.filter((r) => r.current.turns > 0).map((r) => r.key);
+			if (!keys.includes(this.compareA)) this.compareA = keys[0] ?? "";
+			if (!keys.includes(this.compareB) || this.compareB === this.compareA) this.compareB = keys.find((k) => k !== this.compareA) ?? "";
+			if (this.usageView === "compare") await this.loadCompare();
+		});
+	loadCompare = () =>
+		this.#try(async () => {
+			const group = this.usageGroup;
+			if (group === "day" || !this.compareA || !this.compareB || this.compareA === this.compareB) return void (this.usageCompare = null);
+			const q = { ...this.#period, groupBy: group, a: this.compareA, b: this.compareB };
+			const res = await unwrap(api.GET("/v1/admin/insights/usage/compare", { params: { query: q } }));
+			if (this.#fresh(q) && group === this.usageGroup && q.a === this.compareA && q.b === this.compareB) this.usageCompare = res;
+		});
 	loadFeedback = () =>
 		this.#try(async () => {
 			const view = this.feedbackView;

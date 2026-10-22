@@ -135,6 +135,13 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * the tick with the worktrees' commits on the API; opening one unticks it with its `Open:` reason.
 	 */
 	z.object({ op: z.literal("criteria.list"), project: Slug.optional() }),
+	/**
+	 * `yard context add <path>…`: files of the workspace home (a doc's file, a note, a prototype's page, an upload), each
+	 * read as the thing it is and linked into the project with everything it depends on, as anything is linked
+	 * (`container.applyPlan`). `yard context show`: what the project was given (`.yard/context.json`).
+	 */
+	z.object({ op: z.literal("context.add"), project: Slug.optional(), paths: z.array(z.string().min(1).max(500)).min(1).max(50) }),
+	z.object({ op: z.literal("context.show"), project: Slug.optional() }),
 	z.object({ op: z.literal("criteria.tick"), project: Slug.optional(), index: z.number().int().min(1).max(1000), note: z.string().max(2000).optional(), commits: Commits }),
 	z.object({ op: z.literal("criteria.untick"), project: Slug.optional(), index: z.number().int().min(1).max(1000), reason: z.string().trim().min(1).max(1000) }),
 	/**

@@ -282,7 +282,7 @@
 	import { fileDrop } from "./file-drop.ts";
 	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
 	import { cardsAround, cardsPosOf, pageNodes, pageViews, placedKeys, type EditorPage, type PageNodeInfo } from "./page-views.svelte.ts";
-	import { baseType, docReferenceOfItem, dragKinds, readDrop } from "@yard/shared/ui";
+	import { docNodeOf, dragKinds, readDrop, type DocNodeDraft, type DragItem } from "@yard/shared/ui";
 
 	interface Props {
 		/** The collaborative text this editor shows and edits. */
@@ -1326,9 +1326,11 @@
 		return index;
 	}
 
-	/** Block ids a drop carries (a block, or a prototype, which is placed as one). */
-	const blockIdsOf = (data: DataTransfer | null): string[] =>
-		readDrop(data).flatMap((item) => (["block", "prototype"].includes(baseType(item.type)) && !item.file ? [item.id] : []));
+	/** What a dropped item becomes in this page (`becomes.docNode`): a block of this page's document is placed, one of another is a link card. */
+	const docNodeHere = (item: DragItem) => (item.file ? null : docNodeOf(item, { sheetId: page?.sheetId?.(), slugOf: (repoId) => page?.repoSlug?.(repoId) }));
+	const placed = (node: DocNodeDraft | null): boolean => node?.node === "reference" && node.attrs.kind === "block";
+	/** Block ids a drop carries that are placed as themselves (a block, or a prototype, of this page's document). */
+	const blockIdsOf = (data: DataTransfer | null): string[] => readDrop(data).flatMap((item) => (placed(docNodeHere(item)) ? [item.id] : []));
 	const carriesBlocks = (event: DragEvent): boolean => dragKinds(event.dataTransfer?.types).items;
 	/** Where a card dragged over a Cards block goes: before which card, and the line drawn there (px in the wrapper). */
 	let cardLine = $state.raw<{ left: number; top: number; height: number } | null>(null);
@@ -1676,15 +1678,15 @@
 		const refused: string[] = [];
 		if (!instance) return { nodes, refused };
 		for (const item of readDrop(data)) {
-			if (["block", "prototype"].includes(baseType(item.type)) && !item.file) continue;
 			if (item.file) continue;
+			const draft = docNodeHere(item);
+			if (placed(draft)) continue;
 			const why = page?.refuse?.(item) ?? null;
 			if (why) {
 				refused.push(why);
 				continue;
 			}
-			const ref = docReferenceOfItem(item, (repoId) => page?.repoSlug?.(repoId));
-			const node = ref ? referenceNode(instance.schema, ref) : null;
+			const node = draft?.node === "reference" ? referenceNode(instance.schema, draft.attrs as unknown as Reference) : null;
 			if (node) nodes.push(node);
 			else refused.push(`${item.label || "This"} cannot be referenced in a doc.`);
 		}

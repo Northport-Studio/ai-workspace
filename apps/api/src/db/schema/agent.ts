@@ -1,6 +1,7 @@
-import type { ChatAction, ChatContextCanvas, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
+import type { ChatAction, ChatContextCanvas, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress, SkippedCriterion } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
+import type { ContextManifestEntry } from "@yard/shared/protocol";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
@@ -138,6 +139,8 @@ export const container = pgTable(
 		sourceDocId: text("source_doc_id"),
 		/** What it was linked to when started: docs, prototypes, files, other projects, research (`ProjectLink`). */
 		linkedItems: jsonb("linked_items").$type<{ kind: "doc" | "prototype" | "file" | "project" | "research"; id: string; label?: string }[]>().notNull().default([]),
+		/** What it was given as context, and why (`ContextManifestEntry[]`), as `.yard/context.json` in its directory has it: merged on every link. */
+		context: jsonb("context").$type<ContextManifestEntry[]>().notNull().default([]),
 		/** The goal this project builds a stage of (`goal.id`, `goal_stage.id`); null for any other project. */
 		goalId: text("goal_id"),
 		goalStageId: text("goal_stage_id"),
@@ -403,8 +406,6 @@ export interface ChatMessageMeta {
 	draftMonitors?: DraftMonitorsChoice;
 	/** A user message that named monitors as context (they are in `context` too): a retry names them again. */
 	monitorIds?: string[];
-	/** A user message sent with pinned blocks taken out of its context: a retry leaves them out again. */
-	excludedPins?: string[];
 	/** A user message that gave stats as context (Insights): a retry gives them again. */
 	statIds?: string[];
 	allStats?: boolean;
@@ -475,6 +476,9 @@ export interface ChatMessageMeta {
 	contextCanvases?: ChatContextCanvas[];
 	/** Things attached from outside the chat's place, as links: a retry gives them again. */
 	contextLinks?: ChatContextLink[];
+	/** Things and files given as context (`context`, `contextPaths` of the message): a retry gives them again. */
+	given?: ContextEntity[];
+	givenPaths?: string[];
 	prototypePrefs?: PrototypePrefs;
 	/** Agent messages of a turn in the workspace's docs: what it filed into the library's folders. */
 	filed?: ChatFiledAction;
@@ -515,8 +519,6 @@ export const chatQueue = pgTable(
 		contextBlockIds: jsonb("context_block_ids").$type<string[]>().notNull().default([]),
 		/** Context blocks of other tabs than `sheetId`, each read from its own tab's document (`sheetId` null: the first tab). */
 		contextBlocks: jsonb("context_blocks").$type<{ sheetId: string | null; blockId: string }[]>().notNull().default([]),
-		/** Pinned blocks the person took out of this message's context. */
-		excludedPins: jsonb("excluded_pins").$type<string[]>().notNull().default([]),
 		/** The sheet the message was sent from (its context comes from there); null: the workspace canvas, or a project. */
 		sheetId: text("sheet_id"),
 		attachments: jsonb("attachments").$type<string[]>().notNull().default([]),
@@ -549,6 +551,9 @@ export const chatQueue = pgTable(
 		contextCanvases: jsonb("context_canvases").$type<ChatContextCanvas[]>(),
 		/** Things attached from outside the chat's place, as links: told to the agent as references. */
 		contextLinks: jsonb("context_links").$type<ChatContextLink[]>(),
+		/** Things given as context (`ContextEntity`) and files given by their paths: resolved into the files the agent reads. */
+		context: jsonb("context").$type<ContextEntity[]>(),
+		contextPaths: jsonb("context_paths").$type<string[]>(),
 		/** The composer's prototype mode for this run, told to the agent as one line. */
 		prototypePrefs: jsonb("prototype_prefs").$type<PrototypePrefs>(),
 		/** A project chat: the blocks and repositories linked from the chat since its last message, named to the agent as newly added. */

@@ -23,6 +23,8 @@ export const covers = [
 	"ChatTabs",
 	"Composer",
 	"ComposerSuggest",
+	"ModelPill",
+	"PlaceComposer",
 	"QueuedMessages",
 	"DictationButton",
 	"ConnectionCard",
@@ -69,4 +71,5 @@ export const covers = [
 	"GoalAutonomy",
 	"GoalSteps",
 	"PlanChangeCard",
+	"PortNotice",
 ];

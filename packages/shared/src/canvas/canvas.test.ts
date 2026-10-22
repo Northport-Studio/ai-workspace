@@ -1,7 +1,7 @@
 import { newId } from "../ids.ts";
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
-import { addBlock, ancestorsOf, archivedIds, blocksMap, blockTitle, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, nearestFreeSpot, overlapsAny, groupBlocks, isContextual, isOnCanvas, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, noteSizeFor, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
+import { addBlock, ancestorsOf, archivedIds, blocksMap, blockTitle, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, nearestFreeSpot, overlapsAny, groupBlocks, contextual, isOnCanvas, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, noteSizeFor, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
 
 function seeded() {
 	const doc = new Y.Doc();
@@ -232,17 +232,17 @@ describe("archived blocks", () => {
 		const { doc, note, context } = seeded();
 		const inner = addBlock(doc, { type: "note", x: 0, y: 0, title: "Inside" });
 		moveIntoContext(doc, [inner.id], context.id);
-		updateBlock(doc, note.id, { archived: { at: "2026-10-05T10:00:00.000Z", by: "Ana", project: "Billing banner" }, pinned: true });
+		updateBlock(doc, note.id, { archived: { at: "2026-10-05T10:00:00.000Z", by: "Ana", project: "Billing banner" } });
 		updateBlock(doc, context.id, { archived: { at: "2026-10-05T10:00:00.000Z" } });
 		const other = new Y.Doc();
 		Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
 		const archived = getBlock(other, note.id)!;
 		expect(archived.archived).toEqual({ at: "2026-10-05T10:00:00.000Z", by: "Ana", project: "Billing banner" });
-		expect(isContextual(archived)).toBe(false);
-		expect(isContextual(getBlock(other, inner.id)!)).toBe(true);
+		expect(contextual(archived)).toBe(false);
+		expect(contextual(getBlock(other, inner.id)!)).toBe(true);
 		expect([...archivedIds(readBlocks(other))].sort()).toEqual([note.id, context.id, inner.id].sort());
 		updateBlock(doc, note.id, { archived: undefined });
-		expect(isContextual(getBlock(doc, note.id)!)).toBe(true);
+		expect(contextual(getBlock(doc, note.id)!)).toBe(true);
 	});
 });
 

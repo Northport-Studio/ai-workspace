@@ -6,7 +6,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { CHAT_SCOPE_ICONS, CHAT_SCOPE_TAGS, Icon, Spinner, Status } from "@yard/shared/ui";
+	import { CHAT_SCOPE_ICONS, CHAT_SCOPE_TAGS, Icon, Spinner, Status, PageHeader, TextField } from "@yard/shared/ui";
 	import { AllChats, CHAT_GROUPS, chatRows, type ChatRow } from "#lib/chat/all-chats.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { goalHref } from "#lib/workspace/nav-items.svelte.ts";
@@ -59,16 +59,9 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="chats">
 	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
 		<div class="mx-auto flex w-full max-w-[1200px] flex-col gap-6 px-10 pb-16 pt-8 max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
-			<header class="flex flex-wrap items-start gap-x-6 gap-y-3">
-				<div class="flex min-w-0 flex-1 basis-[320px] flex-col gap-2">
-					<h1 class="m-0 text-h1 font-bold">All chats</h1>
-					<p class="m-0 max-w-[70ch] text-body text-fg-muted">Every chat belongs to one place. The workspace has its own chats; each project, doc, prototype, canvas and goal has its own. A chat only reads its place, plus what you attach to it.</p>
-				</div>
-				<label class="flex h-10 w-full max-w-[260px] flex-none items-center gap-2 rounded-control border border-line-strong bg-bg px-3 max-sm:max-w-none">
-					<Icon name="search" size={16} class="flex-none text-fg-muted" />
-					<input class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none placeholder:text-fg-muted" placeholder="Search chats" aria-label="Search chats" bind:value={query} data-chats-search />
-				</label>
-			</header>
+			<PageHeader bold title="All chats" description="Every chat belongs to one place. The workspace has its own chats; each project, doc, prototype, canvas and goal has its own. A chat only reads its place, plus what you attach to it.">
+				{#snippet action()}<TextField type="search" class="w-[260px] max-sm:w-full" value={query} placeholder="Search chats" ariaLabel="Search chats" data={{ "data-chats-search": "" }} oninput={(value) => (query = value)} />{/snippet}
+			</PageHeader>
 
 			{#if !all.loaded}
 				<div class="grid place-items-center py-16 text-fg-muted"><Spinner size={16} /></div>

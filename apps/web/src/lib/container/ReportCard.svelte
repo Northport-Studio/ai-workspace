@@ -15,7 +15,7 @@
 	import { Button, ChatMessage, ImageLightbox, PageCard, Spinner } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
-	import { ImageViewer, imagesAround } from "#lib/chat/image-viewer.svelte.ts";
+	import { LightboxState, imagesAround } from "#lib/chat/image-viewer.svelte.ts";
 	import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -92,7 +92,7 @@
 	let height = $state(0);
 	const long = $derived(height > FOLDED + 80);
 
-	const viewer = new ImageViewer();
+	const viewer = new LightboxState();
 	function clicked(event: MouseEvent) {
 		const picture = event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-chat-image]") : null;
 		if (!picture || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

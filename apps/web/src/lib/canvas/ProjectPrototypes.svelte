@@ -8,11 +8,9 @@
 	 * `linked` also lists the prototypes that were linked into the project from a board (its context).
 	 */
 	import { untrack } from "svelte";
-	import { Modal } from "@yard/shared/ui";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import PrototypeReviewDialog from "#lib/prototypes/PrototypeReviewDialog.svelte";
 	import Prototype from "./blocks/Prototype.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
-	import PrototypeReviewHost from "./PrototypeReviewHost.svelte";
 
 	interface Props {
 		/** The project's canvas state (`ctr:<workspace>:<slug>`). */
@@ -42,9 +40,5 @@
 {/if}
 
 {#if opened}
-	<Modal width={1080} height={760} label="Prototype review" sheet onclose={() => canvas.prototypes.close()} data-project-prototype-review="">
-		<div class="flex h-full min-h-0 flex-col overflow-hidden">
-			{#key opened.id}<PrototypeReviewHost {canvas} block={opened} variant={viewport.phone ? "narrow" : "wide"} />{/key}
-		</div>
-	</Modal>
+	{#key opened.id}<PrototypeReviewDialog {canvas} block={opened} />{/key}
 {/if}

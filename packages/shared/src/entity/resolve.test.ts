@@ -1,0 +1,137 @@
+import { describe, expect, test } from "bun:test";
+import type { Block } from "../canvas/model.ts";
+import { entityOfPath, filesOf, type PathLookup } from "./paths.ts";
+import type { KindHost } from "./plan.ts";
+import type { EntityRef } from "./ref.ts";
+import { resolveContext } from "./resolve.ts";
+
+const SHEET = "sht_aaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+describe("paths and things", () => {
+	const lookup: PathLookup = {
+		docOfSlug: (sheetId, slug) => (slug === "abc-plan" ? (sheetId ? "doc_sheet01" : "doc_home01") : undefined),
+		slugOfDoc: (_sheetId, id) => (id === "doc_home01" || id === "doc_sheet01" ? "abc-plan" : undefined),
+		prototypeOfDir: (dir) => (dir === "prototypes/login" ? { id: "p1", sheetId: null } : undefined),
+		dirOfPrototype: (id) => (id === "p1" ? "prototypes/login" : undefined),
+		repoIdOfSlug: (slug) => (slug === "atlas" ? "rep_atlas" : undefined),
+		repoSlug: (id) => (id === "rep_atlas" ? "atlas" : undefined),
+	};
+	const cases: [string, EntityRef][] = [
+		["canvas/n1.md", { kind: "block", blockType: "note", id: "n1", scope: { sheetId: null } }],
+		["docs/abc-plan.md", { kind: "doc", id: "doc_home01", scope: { sheetId: null } }],
+		["prototypes/login/prototype.json", { kind: "block", blockType: "prototype", id: "p1", scope: { sheetId: null } }],
+		["uploads/sketch.png", { kind: "file", id: "uploads/sketch.png" }],
+		["repos/atlas/src/a.ts", { kind: "file", id: "rep_atlas:src/a.ts", repo: { repoId: "rep_atlas", path: "src/a.ts" } }],
+		[`sheets/${SHEET}/canvas/n2.md`, { kind: "block", blockType: "note", id: "n2", scope: { sheetId: SHEET } }],
+		[`sheets/${SHEET}/docs/abc-plan.md`, { kind: "doc", id: "doc_sheet01", scope: { sheetId: SHEET } }],
+	];
+	for (const [path, entity] of cases) {
+		test(`${path} is ${entity.kind} and back`, () => {
+			expect(entityOfPath(path, lookup)).toEqual(entity);
+			expect(filesOf(entity, lookup)).toEqual([path]);
+		});
+	}
+	test("a page or a picture of a prototype is the prototype", () => {
+		expect(entityOfPath("prototypes/login/round-2/shots/form.png", lookup)).toMatchObject({ kind: "block", id: "p1" });
+	});
+	test("a file nothing knows is the file", () => {
+		expect(entityOfPath("notes/todo.txt")).toEqual({ kind: "file", id: "notes/todo.txt" });
+	});
+});
+
+/** A host over a map of blocks per sheet, a doc and what its text references. */
+function host(blocks: Block[], extra: Partial<KindHost> = {}): KindHost {
+	const byId = new Map(blocks.map((b) => [b.id, b]));
+	return {
+		block: (ref) => byId.get(ref.id) ?? null,
+		canOpen: (sheetId) => sheetId !== "sht_closed0000000000000000000",
+		repoSlug: (id) => (id === "rep_atlas" ? "atlas" : undefined),
+		members: (ref) => blocks.filter((b) => b.parent === ref.id).map((b) => ({ kind: "block", id: b.id, blockType: b.type, scope: ref.scope })),
+		...extra,
+	};
+}
+
+const base = { x: 0, y: 0, w: 240 };
+const prototype = {
+	...base,
+	id: "p1",
+	type: "prototype",
+	title: "Login",
+	dir: "prototypes/login",
+	round: 2,
+	screens: [
+		{ id: "form", name: "Form", page: "prototypes/login/round-2/form.html", image: "prototypes/login/round-2/shots/form.png" },
+		{ id: "old", name: "Old", page: "prototypes/login/round-2/old.html", image: "prototypes/login/round-2/shots/old.png", kept: false },
+	],
+	rounds: [],
+	changes: { changed: [], untouched: [] },
+	comments: [
+		{ id: "c1", screen: "form", text: "Bigger button", author: "Ana", at: "2026-10-01", x: 0.5, y: 0.5, attachments: [{ kind: "file", path: "uploads/ref.png", name: "ref.png" }, { kind: "doc", id: "doc_brand01", name: "Brand" }] },
+	],
+	sources: [],
+} as unknown as Block;
+
+describe("resolveContext", () => {
+	test("a doc brings its file and everything it references, recursively, each with what pulled it in", async () => {
+		const docs: Record<string, { title: string; path: string; references: EntityRef[] }> = {
+			doc_plan01: { title: "Plan", path: "docs/plan.md", references: [{ kind: "block", id: "p1", blockType: "prototype", scope: { sheetId: null } }] },
+			doc_brand01: { title: "Brand", path: "docs/brand.md", references: [] },
+		};
+		const plan = await resolveContext([{ kind: "doc", id: "doc_plan01", scope: { sheetId: null } }], host([prototype], { doc: (ref) => docs[ref.id] ?? null }));
+		const paths = plan.files.map((f) => f.path);
+		expect(paths).toEqual([
+			"docs/plan.md",
+			"prototypes/login/prototype.json",
+			"prototypes/login/round-2/form.html",
+			"prototypes/login/round-2/shots/form.png",
+			"prototypes/login/round-2/assets/",
+			".yard/canvas/p1.json",
+			"uploads/ref.png",
+			"docs/brand.md",
+		]);
+		const via = (path: string) => plan.files.find((f) => f.path === path)?.via?.id;
+		expect(via("docs/plan.md")).toBeUndefined();
+		expect(via("prototypes/login/round-2/form.html")).toBe("doc_plan01");
+		expect(via("uploads/ref.png")).toBe("p1");
+		expect(via("docs/brand.md")).toBe("p1");
+		// A screen that is not kept is left out of a whole prototype.
+		expect(paths.some((p) => p.includes("old"))).toBe(false);
+		expect(plan.items.find((i) => i.ref.id === "p1")?.about).toContain("1 open comment");
+	});
+
+	test("asked for single screens, a prototype gives only those", async () => {
+		const plan = await resolveContext([{ kind: "block", id: "p1", blockType: "prototype", parts: ["old"] }], host([prototype]));
+		expect(plan.files.map((f) => f.path)).toContain("prototypes/login/round-2/old.html");
+		expect(plan.files.map((f) => f.path)).not.toContain("prototypes/login/round-2/form.html");
+	});
+
+	test("a cycle is cut where it closes; a sheet the person may not open is left out with its reason", async () => {
+		const loop: Record<string, EntityRef[]> = { doc_a00001: [{ kind: "doc", id: "doc_b00001" }], doc_b00001: [{ kind: "doc", id: "doc_a00001" }, { kind: "block", id: "n9", scope: { sheetId: "sht_closed0000000000000000000" } }] };
+		const plan = await resolveContext([{ kind: "doc", id: "doc_a00001" }], host([], { doc: (ref) => ({ title: ref.id, path: `docs/${ref.id}.md`, references: loop[ref.id] ?? [] }) }));
+		expect(plan.items.map((i) => i.ref.id)).toEqual(["doc_a00001", "doc_b00001"]);
+		expect(plan.leftOut).toEqual([{ ref: { kind: "block", id: "n9", scope: { sheetId: "sht_closed0000000000000000000" } }, reason: "no access", via: { kind: "doc", id: "doc_b00001" } }]);
+	});
+
+	test("a group brings its members; a repository is a checkout; furniture is not followed", async () => {
+		const blocks = [
+			{ ...base, id: "g1", type: "context", title: "UI rules" },
+			{ ...base, id: "r1", type: "repo", title: "atlas", repoId: "rep_atlas", slug: "atlas", parent: "g1", highlights: [] },
+			{ ...base, id: "x1", type: "code", repoBlockId: "r1", repoId: "rep_atlas", path: "src/a.ts", from: 3, to: 9, parent: "g1" },
+			{ ...base, id: "l1", type: "chatlog", title: "Log", parent: "g1" },
+		] as unknown as Block[];
+		const plan = await resolveContext([{ kind: "block", id: "g1", blockType: "context" }], host(blocks));
+		expect(plan.items.map((i) => i.ref.id)).toEqual(["g1", "r1", "x1"]);
+		expect(plan.files.find((f) => f.entity.id === "r1" && f.root === "repo")).toMatchObject({ repo: "atlas", mode: "checkout", path: "" });
+		expect(plan.files.find((f) => f.entity.id === "x1" && f.root === "repo")).toMatchObject({ repo: "atlas", path: "src/a.ts", lines: { from: 3, to: 9 } });
+	});
+
+	test("depth and file budgets leave the rest out, named", async () => {
+		const chain = (id: string): EntityRef[] => [{ kind: "doc", id: `${id}x` }];
+		const plan = await resolveContext([{ kind: "doc", id: "d" }], host([], { doc: (ref) => ({ title: ref.id, path: `docs/${ref.id}.md`, references: chain(ref.id) }) }), { depth: 2 });
+		expect(plan.items.map((i) => i.ref.id)).toEqual(["d", "dx", "dxx"]);
+		expect(plan.leftOut).toEqual([{ ref: { kind: "doc", id: "dxxx" }, reason: "depth", via: { kind: "doc", id: "dxx" } }]);
+		const few = await resolveContext([{ kind: "doc", id: "d" }], host([], { doc: (ref) => ({ title: ref.id, path: `docs/${ref.id}.md`, references: chain(ref.id) }) }), { files: 2 });
+		expect(few.files).toHaveLength(2);
+		expect(few.leftOut[0]?.reason).toBe("budget");
+	});
+});

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { addBlock, keepsDocs, fileBlocks, folderCounts, placeInDoc, blockTitle, docsMap, pageFragment, readDocs, renameDoc, hasNoteText, manifestView, parseManifest, PROTOTYPE_MANIFEST, PrototypeScreen, roundArrived, specSummary, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, heightOf, isGroupable, isMonitorBlock, monitorBlockTypeOf, monitorIdOf, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
+import { addBlock, keepsDocs, fileBlocks, folderCounts, placeInDoc, titleOfBlock, docsMap, pageFragment, readDocs, renameDoc, hasNoteText, manifestView, parseManifest, PROTOTYPE_MANIFEST, PrototypeScreen, roundArrived, specSummary, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, heightOf, isGroupable, isMonitorBlock, monitorBlockTypeOf, monitorIdOf, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown, writeReference } from "@yard/shared/doc";
 import { mimeFor, newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress, readReport, REPORT_FILE } from "@yard/shared";
 import { merge3, resolveHunks } from "@yard/shared/merge";
@@ -78,7 +78,7 @@ const DEFAULT_AUTHOR: GitAuthor = { name: "Yard", email: "yard@localhost" };
 /** What each block is called now, for the labels of its embeds in a doc's file (a note: its first line), whatever it was called when placed. */
 function embedTitles(doc: Y.Doc): Map<string, string> {
 	return new Map(
-		readBlocks(doc).map((b) => [b.id, hasNoteText(b) ? (b.type === "spec" ? specSummary(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id)))).title : titleFromMarkdown(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))), "")) || blockTitle(b) : blockTitle(b)]),
+		readBlocks(doc).map((b) => [b.id, titleOfBlock(b, hasNoteText(b) ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))) : null)]),
 	);
 }
 
@@ -587,15 +587,13 @@ export class DocStore {
 			else changes.push("Edited connectors");
 		}
 		const settings = settingsMap(doc).size ? readSettings(doc) : null;
-		// An empty list of left-out pins is not written: a canvas's file stays as it was before projects could leave pins out.
-		const settingsText = settings ? `${JSON.stringify(settings.excludedPins.length ? settings : { ...settings, excludedPins: undefined }, null, 2)}\n` : null;
+		const settingsText = settings ? `${JSON.stringify(settings, null, 2)}\n` : null;
 		const settingsBefore = entry.metas.get(SETTINGS_FILE);
 		if (settingsText && settingsBefore !== settingsText && this.put(entry, SETTINGS_FILE, settingsText)) {
 			entry.metas.set(SETTINGS_FILE, settingsText);
-			// Which setting it was: the layout, or the pinned blocks a project leaves out of its context.
+			// Which setting it was: the layout, or the filing rules.
 			const was = CanvasSettings.safeParse(safeJson(settingsBefore)).data ?? null;
 			if (!was || was.layout !== settings!.layout) changes.push(`Set the layout to ${settings!.layout}`);
-			else if (JSON.stringify(was.excludedPins) !== JSON.stringify(settings!.excludedPins)) changes.push("Changed which pinned blocks the project uses");
 			else if (was.filingRules !== settings!.filingRules) changes.push("Edited the filing rules");
 		}
 

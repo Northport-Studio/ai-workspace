@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CONTEXT_LIMIT, ContextEntity, ContextPath } from "./context.ts";
 import { AgentChoice, BlockRef, ChatContextCanvas, ChatContextDoc } from "./agent.ts";
 import { AppSpec, ResolvedApp } from "./apps.ts";
 
@@ -207,7 +208,7 @@ export const Goal = z
 		pausedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
 		chatId: z.string().nullable(),
 		docId: z.string().nullable(),
-		/** The pinned repositories it builds in. Empty: none yet (the agent asks once the stack is decided). */
+		/** The repositories it builds in. Empty: none yet (the agent asks once the stack is decided). */
 		repos: z.array(z.object({ repoId: z.string(), slug: z.string(), branch: z.string().nullable() })),
 		health: GoalHealth.nullable(),
 		healthText: z.string().nullable(),
@@ -256,7 +257,7 @@ export const CreateGoalBody = z
 		title: z.string().trim().min(1).max(80).optional(),
 		autonomy: GoalAutonomy.default("ask"),
 		alwaysAsk: z.array(GoalAlwaysAsk).max(20).default(DEFAULT_ALWAYS_ASK),
-		/** The pinned repositories the goal builds in, each at a branch (left out: the one the workspace reads it at). */
+		/** The repositories the goal builds in, each at a branch (left out: the one the workspace reads it at). */
 		repos: z
 			.array(
 				z.object({
@@ -278,7 +279,9 @@ export const CreateGoalBody = z
 		contextDocs: z.array(ChatContextDoc).max(20).optional(),
 		contextCanvases: z.array(ChatContextCanvas).max(10).optional(),
 		attachments: z.array(z.string().max(1100)).max(100).optional(),
-		excludedPins: z.array(z.string().max(200)).max(200).optional(),
+		/** Things and files given as context, as a chat message takes them (`SendChatBody.context`). */
+		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
+		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "CreateGoalBody" });

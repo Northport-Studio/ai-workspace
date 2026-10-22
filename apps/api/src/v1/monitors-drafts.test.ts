@@ -22,6 +22,8 @@ import { createTestApp, type TestApp, type TestUser } from "../testing/harness.t
 const SECRET = "sk-live-7f3a9c2e-needs-you";
 const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 
+/** Files the API wrote through the runner, by path. */
+const written = new Map<string, string>();
 let t: TestApp;
 let alex: TestUser;
 let orgId: string;
@@ -98,6 +100,11 @@ beforeAll(async () => {
 			}) };
 		}
 		if (method === "container.close") return { ok: true };
+		// What the API writes for the agent to read (a monitor's file of the turn's context).
+		if (method === "fs.write") {
+			written.set(params.path as string, params.content as string);
+			return { size: String(params.content).length };
+		}
 		throw new Error(`the stand-in runner has no ${method}`);
 	}) as typeof links.call;
 	t.deps.rooms.edit = async (docId, _runnerId, change) => {
@@ -395,10 +402,14 @@ describe("linked files", () => {
 			expect((await alex.post(`/v1/chats/${chatId}/messages`, { text: "check it", monitorIds: ["flw_someoneelses"] })).status).toBe(404);
 
 			const prompt = await turn({ text: "Does this flow still hold?", monitorIds: [ids.draft] });
-			expect(prompt).toContain(`- FLOW “Checkout” — yard flow show ${ids.draft}`);
-			expect(prompt).toContain("Steps:\n1. GET ");
-			expect(prompt).toContain("repos/api/src/checkout.ts: changed since, last in commit 9f8e7d6c5b4a39281706f5e4d3c2b1a098765432 by Hannah Lee");
-			expect(prompt).toContain(`yard flow update ${ids.draft} <file.json>`);
+			const path = `.yard/run/context/monitor/${ids.draft}.md`;
+			expect(prompt).toContain(`- MONITOR “Checkout” — ${path}; yard flow show ${ids.draft}`);
+			// The flow is a file of its own: its steps, and the changed files with commit and author.
+			const file = written.get(path)!;
+			expect(file).toContain("Steps:\n1. GET ");
+			expect(file).toContain("repos/api/src/checkout.ts: changed since, last in commit 9f8e7d6c5b4a39281706f5e4d3c2b1a098765432 by Hannah Lee");
+			expect(file).toContain(`yard flow update ${ids.draft} <file.json>`);
+			expect(file).not.toContain(SECRET);
 			expect(prompt).not.toContain(SECRET);
 			const asked = (await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId))).find((m) => m.text === "Does this flow still hold?")!;
 			expect(asked.meta.context).toEqual([{ id: ids.draft, type: "flow", title: "Checkout" }]);

@@ -4,7 +4,7 @@
 	import RepoExplorer from "#lib/code/RepoExplorer.svelte";
 	import RichEditor, { type AppendKind } from "#lib/editor/RichEditor.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
-	import FileExpanded from "./blocks/FileExpanded.svelte";
+	import FilePreviewPane from "#lib/library/FilePreviewPane.svelte";
 	
 	import { NOTE_PLACEHOLDERS, noteDnd, noteFiles } from "./note-dnd.ts";
 
@@ -109,7 +109,7 @@
 			</div>
 		{:else if block.type === "file"}
 			<!-- Keyed by the block: its object is replaced on every document change, the preview must stay. -->
-			{#key block.id}<FileExpanded {canvas} {block} />{/key}
+			{#key block.id}<FilePreviewPane {canvas} {block} fileUrl={(file) => canvas.host.fileUrl(file)} kindLabel="File" readOnly={canvas.readOnly} ondownload={() => canvas.download(block)} />{/key}
 		{:else if block.type === "repo"}
 			<!-- Keyed by the block: its object is replaced on every document change, the explorer must stay. -->
 			{#key block.id}

@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your runne
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-10-19
+updated: 2026-10-21
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -351,4 +351,7 @@ project's apps.
 
 A server the agent only starts in its box (`bun run dev`) needs no app: it
 opens as a [port preview](ports.md), from the chat or the project's Ports
-view.
+view. To hand it to someone else, [publish the port](ports.md#publish-a-port):
+it gets an address of its own on the runner that holds the box, for the team
+or for anyone, until the process stops, the box stops or it is unpublished.
+The Apps tab counts published ports with the running apps.

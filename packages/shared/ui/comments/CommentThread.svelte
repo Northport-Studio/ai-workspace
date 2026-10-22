@@ -1,21 +1,10 @@
-<script lang="ts" module>
-	export interface CommentItem {
-		id: string;
-		author: string;
-		/** Already in words: "2m ago". */
-		when: string;
-		body: string;
-		edited?: boolean;
-		/** The caller wrote it (or may moderate it): it can be deleted. */
-		removable?: boolean;
-	}
-</script>
-
 <script lang="ts">
-	import Avatar from "../Avatar.svelte";
 	import Button from "../Button.svelte";
 	import Status from "../Status.svelte";
-	import TextArea from "../TextArea.svelte";
+	import type { ComposerAttachFind } from "../app/composer/ComposerAttachMenu.svelte";
+	import CommentComposer from "./CommentComposer.svelte";
+	import CommentList from "./CommentList.svelte";
+	import type { CommentAttachmentChip, CommentItem, CommentMention } from "./comment-item.ts";
 
 	interface Props {
 		comments: CommentItem[];
@@ -32,41 +21,50 @@
 		onreply: () => void;
 		onresolve?: (resolved: boolean) => void;
 		ondelete?: (id: string) => void;
+		/** Esc in the answer box. */
+		oncancel?: () => void;
+		/** People `@` offers. */
+		mentions?: CommentMention[];
+		/** What the answer being written has attached; with `onfiles` it can attach files. */
+		attachments?: CommentAttachmentChip[];
+		onfiles?: (files: File[]) => void;
+		accepts?: (types: readonly string[]) => boolean;
+		ondropdata?: (data: DataTransfer) => void;
+		onremoveattachment?: (id: string) => void;
+		onretryattachment?: (id: string) => void;
+		attachFind?: ComposerAttachFind | null;
 	}
 
-	let { comments, quote, resolved = false, resolvedBy, canWrite = false, draft, busy = false, ondraft, onreply, onresolve, ondelete }: Props = $props();
+	let { comments, quote, resolved = false, resolvedBy, canWrite = false, draft, busy = false, ondraft, onreply, onresolve, ondelete, oncancel, mentions = [], attachments = [], onfiles, accepts, ondropdata, onremoveattachment, onretryattachment, attachFind = null }: Props = $props();
 </script>
 
 <!-- One comment thread: what was said, in order, and an answer box. -->
 <div class="flex min-w-0 flex-col gap-3" data-comment-thread data-resolved={resolved}>
 	{#if quote}<blockquote class="m-0 rounded-control bg-bg-subtle px-3 py-2 text-small text-fg-muted">{quote}</blockquote>{/if}
 	{#if resolved}<span class="flex items-center gap-1.5 text-small text-fg-muted"><Status tone="ok" label="Resolved" />{resolvedBy ? `by ${resolvedBy}` : ""}</span>{/if}
-	{#each comments as c (c.id)}
-		<div class="flex gap-2" data-comment={c.id}>
-			<Avatar name={c.author} seed={c.author} size={24} />
-			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-				<span class="flex items-center gap-1.5 text-small">
-					<span class="font-medium text-fg">{c.author}</span>
-					<span class="text-fg-muted">{c.when}{c.edited ? ", edited" : ""}</span>
-					{#if c.removable && ondelete}<button type="button" class="ml-auto min-h-6 rounded-control border-none bg-transparent px-1.5 text-small text-fg-muted hover:bg-surface-hover hover:text-danger-text" onclick={() => ondelete(c.id)}>Delete</button>{/if}
-				</span>
-				<p class="m-0 whitespace-pre-wrap break-words text-body text-fg">{c.body}</p>
-			</div>
-		</div>
-	{/each}
+	{#if comments.length}<CommentList {comments} {ondelete} />{/if}
 	{#if canWrite}
-		<form
-			class="flex flex-col gap-1.5"
-			onsubmit={(event) => {
-				event.preventDefault();
-				onreply();
-			}}
+		<CommentComposer
+			value={draft}
+			placeholder={comments.length ? "Answer… (@name to tell someone)" : "Comment… (@name to tell someone)"}
+			oninput={ondraft}
+			onsend={onreply}
+			{oncancel}
+			{mentions}
+			{attachments}
+			{onfiles}
+			{accepts}
+			{ondropdata}
+			{onremoveattachment}
+			{onretryattachment}
+			{attachFind}
 		>
-			<TextArea value={draft} rows={2} placeholder={comments.length ? "Answer… (@name to tell someone)" : "Comment… (@name to tell someone)"} oninput={ondraft} onkeydown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && (e.preventDefault(), onreply())} />
-			<div class="flex items-center gap-1.5">
-				<Button variant="primary" type="submit" size="sm" loading={busy} disabled={!draft.trim()}>{comments.length ? "Answer" : "Comment"}</Button>
-				{#if comments.length && onresolve}<Button variant="ghost" size="sm" disabled={busy} onclick={() => onresolve(!resolved)}>{resolved ? "Reopen" : "Resolve"}</Button>{/if}
-			</div>
-		</form>
+			{#snippet actions()}
+				<div class="flex items-center gap-1.5">
+					<Button variant="primary" size="sm" loading={busy} disabled={!draft.trim() && !attachments.length} onclick={onreply}>{comments.length ? "Answer" : "Comment"}</Button>
+					{#if comments.length && onresolve}<Button variant="ghost" size="sm" disabled={busy} onclick={() => onresolve(!resolved)}>{resolved ? "Reopen" : "Resolve"}</Button>{/if}
+				</div>
+			{/snippet}
+		</CommentComposer>
 	{/if}
 </div>

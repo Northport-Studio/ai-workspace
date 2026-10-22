@@ -12,18 +12,25 @@
 		height?: number;
 		/** The numbers are old: the line goes grey. */
 		stale?: boolean;
+		/** The period before, point for point: a dashed grey line behind. */
+		previous?: number[];
 	}
 
-	let { points, label, max, format = (value) => String(Math.round(value)), width = 96, height = 28, stale = false }: Props = $props();
+	let { points, label, max, format = (value) => String(Math.round(value)), width = 96, height = 28, stale = false, previous }: Props = $props();
 
 	const PAD = 4;
-	const top = $derived(Math.max(max ?? 0, ...points, Number.EPSILON));
+	const top = $derived(Math.max(max ?? 0, ...points, ...(previous ?? []), Number.EPSILON));
 	const coords = $derived(
 		points.map((value, i) => ({
 			x: PAD + (points.length > 1 ? (i / (points.length - 1)) * (width - PAD * 2) : 0),
 			y: height - PAD - (Math.min(Math.max(value, 0), top) / top) * (height - PAD * 2),
 			value,
 		})),
+	);
+	const before = $derived(
+		previous && previous.length > 1
+			? previous.map((value, i) => `${i ? "L" : "M"}${(PAD + (i / (previous.length - 1)) * (width - PAD * 2)).toFixed(1)} ${(height - PAD - (Math.min(Math.max(value, 0), top) / top) * (height - PAD * 2)).toFixed(1)}`).join(" ")
+			: "",
 	);
 	const line = $derived(coords.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" "));
 	const area = $derived(coords.length > 1 ? `${line} L${coords[coords.length - 1]!.x.toFixed(1)} ${height - PAD} L${coords[0]!.x.toFixed(1)} ${height - PAD} Z` : "");
@@ -44,6 +51,7 @@
 <span class={["relative inline-flex flex-none", stale ? "text-fg-muted" : "text-fg"]} style="width:{width}px;height:{height}px" data-sparkline={label}>
 	<svg {width} {height} viewBox="0 0 {width} {height}" role="img" aria-label={`${label}${last ? `: ${format(last.value)} now` : ""}`} class="overflow-visible" onpointermove={move} onpointerleave={() => (hover = null)}>
 		<line x1={PAD} y1={height - PAD + 0.5} x2={width - PAD} y2={height - PAD + 0.5} class="stroke-line" stroke-width="1" />
+		{#if before}<path d={before} fill="none" class="stroke-gray-8" stroke-width="1.5" stroke-dasharray="3 3" />{/if}
 		{#if coords.length > 1}
 			<path d={area} fill="currentColor" opacity="0.1" />
 			<path d={line} fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />

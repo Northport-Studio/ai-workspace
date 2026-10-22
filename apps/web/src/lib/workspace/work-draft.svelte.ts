@@ -7,8 +7,8 @@
  *   its spec before any code), Goal sets a goal (its agent interviews, designs and builds in stages), Prototype makes a
  *   prototype, Investigate opens an investigation, and Refine makes an open prototype's next round.
  * - **What it reads** is the chips: docs, prototypes, projects, research, blocks, a canvas, a monitor, files and
- *   repositories, added with `+`, `@`, a drop or a page's "Add this doc". Nothing is added by itself but the pinned
- *   blocks the page on screen reads (chips, all in until unselected). A page's own "Start work" adds that page's item;
+ *   repositories, added with `+`, `@`, a drop or a page's "Add this doc". Nothing is added by itself but the person's
+ *   sidebar pins (one "Pinned" chip, each in until unselected). A page's own "Start work" adds that page's item;
  *   the dock never offers the doc on screen. A canvas's bar also reads the canvas selection, as chips of its own.
  * - **Feedback** a draft was started from (the inbox's "Prototype", "Write spec" and "Start work") is a chip of its own: the project
  *   or prototype it makes is listed on those entries. Removing the chip unties them.
@@ -24,22 +24,21 @@ import { untrack } from "svelte";
 import { goto } from "$app/navigation";
 import { pendingGoalPlacement } from "#lib/canvas/goal-placement.svelte.ts";
 import { refOfPin } from "#lib/state/pins.ts";
-import { pinnedRefs } from "#lib/state/pinned-refs.ts";
-import { refKey, type ComposerAttachment, type ComposerChip, type ComposerPrefs, type ComposerRef, type GoalAlwaysAskItem, type GoalAutonomyValue, type WorkMode, type WorkRef } from "@yard/shared/ui";
+import { refKey, type ComposerChip, type ComposerPrefs, type ComposerRef, type GoalAlwaysAskItem, type GoalAutonomyValue, type WorkMode, type WorkRef } from "@yard/shared/ui";
 import { DEFAULT_ALWAYS_ASK } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 import { AgentChoiceState, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
+import { contextFields, sendContext, type SendContext } from "#lib/chat/send-context.ts";
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
-import { captureScreen } from "#lib/chat/screen-capture.ts";
+import { ComposerAttachments, type ComposerFile } from "#lib/chat/composer-attachments.svelte.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { BranchChoices } from "#lib/container/branch-choice.svelte.ts";
 import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.svelte.ts";
 import type { CreateGoalBody } from "#lib/state/goals.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-import { uploadFile } from "#lib/uploads.ts";
 import { projectRepos } from "./request-repos.ts";
 
 const storage = {
@@ -69,10 +68,19 @@ export function prefsSummary(prefs: ComposerPrefs, from: string): string {
 	return `Left as it is, it would make ${parts.join(", ")}${also}, from ${from}.`;
 }
 
+export interface WorkDraftOptions {
+	/** Kept in the browser across reloads, as the workspace's one draft (the default). */
+	persist?: boolean;
+	/** What it can start; left out, every mode of the place. */
+	modes?: WorkMode[];
+}
+
 /** What the sent message carries besides its words. */
 export interface WorkSend {
 	text: string;
-	/** Blocks, by tab. */
+	/** Everything the chips give, as the request sends it (`sendContext`). */
+	given: SendContext;
+	/** Blocks, by tab: what a prototype is made from. */
 	blocks: { sheetId: string | null; blockId: string }[];
 	/** Docs, whole. */
 	docIds: string[];
@@ -80,8 +88,6 @@ export interface WorkSend {
 	canvasIds?: string[];
 	/** Uploaded files, by workspace path. */
 	attachments: string[];
-	/** Pinned blocks the person unselected. */
-	excludedPins?: string[];
 	choice: AgentChoice;
 	prefs: ComposerPrefs;
 	/** Into the running turn of the chat it goes to. */
@@ -97,8 +103,6 @@ export interface WorkPlace {
 	homeId: string | null;
 	/** The doc on screen: its own "Start work" adds it (`addDoc`). */
 	doc?: { id: string; title: string; repos: () => WorkRef[] } | null;
-	/** What a doc says, sent with a project's instructions (a project cannot open the workspace's doc). */
-	docText?: (docId: string) => string;
 	/** The canvas selection (the canvas's bar): chips that come and go with it. */
 	selection?: () => WorkRef[];
 	deselect?: (id: string) => void;
@@ -114,7 +118,6 @@ export interface WorkPlace {
 	onproject?: (container: ContainerDto) => void;
 }
 
-type Attachment = ComposerAttachment & { path?: string };
 
 interface Saved {
 	text: string;
@@ -139,7 +142,14 @@ export class WorkDraft {
 	specFirst = $state(false);
 	/** The context, in the order it was added. */
 	refs = $state.raw<WorkRef[]>([]);
-	attachments = $state.raw<Attachment[]>([]);
+	/** The files of the request (`ComposerAttachments`). */
+	readonly files = new ComposerAttachments(() => this.session.workspace!.id);
+	get attachments(): ComposerFile[] {
+		return this.files.items;
+	}
+	set attachments(items: ComposerFile[]) {
+		this.files.items = items;
+	}
 	/** The feedback entries it was started from; null when none. */
 	feedback = $state.raw<WorkFeedback | null>(null);
 	/** Counts the projects and prototypes listed on feedback entries from here, so an open inbox loads them again. */
@@ -160,8 +170,6 @@ export class WorkDraft {
 	place = $state.raw<WorkPlace | null>(null);
 	/** The floating dock: open, minimised to its pill, or closed. */
 	dock = $state<"closed" | "open" | "minimised">("closed");
-	/** Pinned blocks the person unselected: not sent with this draft (`excludedPins`). */
-	excludedPins = $state.raw<string[]>([]);
 	/** Sidebar pins (their keys) taken out of this compose session. They stay pinned. */
 	excludedSidebar = $state.raw<string[]>([]);
 	/** Composers on the page itself (Home): ⌘J focuses the first instead of opening the dock. */
@@ -177,18 +185,25 @@ export class WorkDraft {
 	readonly dictation: Dictation;
 	/** Where a new project starts in each repository it gets a worktree of. */
 	readonly branchChoices: BranchChoices;
-	#seq = 0;
 	#stop: () => void;
 
-	constructor(readonly session: WorkspaceSession) {
+	readonly #options: WorkDraftOptions;
+
+	/**
+	 * The workspace's one draft by default, kept across reloads. With `persist: false` it is a draft of its own (the
+	 * create dialog's), and `modes` limits what it can start.
+	 */
+	constructor(readonly session: WorkspaceSession, options: WorkDraftOptions = {}) {
+		this.#options = options;
 		const workspace = session.workspace!;
 		this.agent = workspaceAgent(session);
 		void this.agent.load();
 		this.dictation = new Dictation(() => session.workspace?.orgId ?? null);
 		this.branchChoices = new BranchChoices(() => workspace.id);
-		this.#restore();
+		if (options.persist !== false) this.#restore();
 		this.#stop = $effect.root(() => {
 			$effect(() => {
+				if (this.#options.persist === false) return;
 				const saved: Saved = { text: this.text, mode: this.mode === "refine" ? "work" : this.mode, specFirst: this.specFirst, refs: this.refs, feedback: this.feedback, queued: this.queued };
 				untrack(() => storage.set(this.#key, saved.text.trim() || saved.refs.length || saved.feedback ? JSON.stringify(saved) : null));
 			});
@@ -340,15 +355,6 @@ export class WorkDraft {
 	}
 
 	/**
-	 * The pinned blocks a request from here reads that are still selected: chips of their own, all in unless unselected.
-	 * Two pins of one repository at one branch are one chip, as the chat counts them (`pinnedRefs`).
-	 */
-	get pins(): { id: string; ids: string[]; label: string }[] {
-		const out = new Set(this.excludedPins);
-		return pinnedRefs(this.session.pinnedIndex.entriesFor(this.#sheetId)).filter((pin) => !pin.ids.every((id) => out.has(id)));
-	}
-
-	/**
 	 * The canvas selection, as refs that are not chips already. Only the page's own bar (a composer on the page) reads
 	 * it: the dock opened from the nav or ⌘J attaches nothing the page has.
 	 */
@@ -361,7 +367,7 @@ export class WorkDraft {
 	/** The sidebar's pinned items of this workspace that are not out of this compose session and not a chip already. */
 	get sidebarPins(): WorkRef[] {
 		const out = new Set(this.excludedSidebar);
-		const have = new Set([...this.refs.map(refKey), ...this.pins.flatMap((pin) => pin.ids.map((id) => `block:${id}`))]);
+		const have = new Set(this.refs.map(refKey));
 		return this.session.pins.list.map(refOfPin).filter((ref) => !out.has(refKey(ref)) && !have.has(refKey(ref)));
 	}
 
@@ -373,12 +379,6 @@ export class WorkDraft {
 	remove(key: string): void {
 		if (key === FEEDBACK_CHIP) {
 			this.feedback = null;
-			return;
-		}
-		if (key.startsWith(PIN_PREFIX)) {
-			// A chip that stands for several blocks (one repository pinned twice) leaves them all out.
-			const id = key.slice(PIN_PREFIX.length);
-			this.excludedPins = [...new Set([...this.excludedPins, ...(this.pins.find((pin) => pin.id === id)?.ids ?? [id])])];
 			return;
 		}
 		if (this.sidebarPins.some((ref) => refKey(ref) === key)) {
@@ -432,7 +432,7 @@ export class WorkDraft {
 			return { id: refKey(ref), label: ref.label || "Untitled", icon: REF_ICON[ref.kind], kind: ref.kind === "repo" ? "repo" : undefined, ...branch };
 		};
 		const sidebar = new Set(this.sidebarPins.map(refKey));
-		const members: ComposerChip[] = [...this.pins.map((pin): ComposerChip => ({ id: `${PIN_PREFIX}${pin.id}`, label: pin.label || "Untitled", icon: "note" })), ...this.sidebarPins.map(chipOf)];
+		const members = this.sidebarPins.map(chipOf);
 		const group: ComposerChip[] = members.length ? [{ id: "pinned", label: `${members.length} Pinned`, icon: "pin", group: members }] : [];
 		const feedback: ComposerChip[] = this.feedback ? [{ id: FEEDBACK_CHIP, label: this.feedback.label, kind: "Feedback", icon: "feedback" }] : [];
 		return [...group, ...feedback, ...this.context.filter((ref) => !sidebar.has(refKey(ref))).map(chipOf)];
@@ -476,31 +476,23 @@ export class WorkDraft {
 
 	/** An `@file`: it goes with the message, as an attachment. */
 	mentionFile(path: string): void {
-		if (this.attachments.some((item) => item.path === path)) return;
-		this.attachments = [...this.attachments, { id: `m${++this.#seq}`, name: path.split("/").pop() || path, path }];
+		this.files.mention(path);
 	}
 
 	attach(files: File[]): void {
-		const workspaceId = this.session.workspace!.id;
-		for (const file of files) {
-			const id = `a${++this.#seq}`;
-			this.attachments = [...this.attachments, { id, name: file.name || "file", progress: 0 }];
-			const set = (patch: Partial<Attachment>) => (this.attachments = this.attachments.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-			uploadFile(workspaceId, file, { purpose: "attachments", onProgress: (progress) => set({ progress }) }).then(
-				(result) => set({ path: result.path, progress: undefined }),
-				(err) => set({ error: `Upload stopped${(err as Error)?.message ? `: ${(err as Error).message}` : ""}`, progress: undefined }),
-			);
-		}
+		this.files.attach(files);
+	}
+
+	retryAttachment(id: string): void {
+		this.files.retry(id);
 	}
 
 	removeAttachment(id: string): void {
-		this.attachments = this.attachments.filter((item) => item.id !== id);
+		this.files.remove(id);
 	}
 
 	async screenshot(): Promise<void> {
-		const shot = await captureScreen().catch(() => null);
-		if (shot) this.attach([shot]);
-		else this.session.toast("No screenshot: the screen was not shared.", "error");
+		if (!(await this.files.screenshot())) this.session.toast("No screenshot: the screen was not shared.", "error");
 	}
 
 	dictate(): void {
@@ -510,7 +502,7 @@ export class WorkDraft {
 	// ── Where it goes ────────────────────────────────────────────────────
 
 	/**
-	 * The document a request from here starts from (its pins, its blocks): the one on screen while the draft lends a
+	 * The document a request from here starts from (its blocks): the one on screen while the draft lends a
 	 * page (a canvas, or a restricted document of docs), else the workspace's own (null).
 	 */
 	get #sheetId(): string | null {
@@ -518,6 +510,7 @@ export class WorkDraft {
 	}
 
 	get modes(): WorkMode[] {
+		if (this.#options.modes) return this.#options.modes;
 		return this.place?.refine ? ["ask", "work", "goal", "prototype", "investigate", "refine"] : ["ask", "work", "goal", "prototype", "investigate"];
 	}
 
@@ -555,7 +548,7 @@ export class WorkDraft {
 	}
 
 	get #uploading(): boolean {
-		return this.attachments.some((item) => !item.path && !item.error);
+		return this.files.uploading;
 	}
 
 	get canSend(): boolean {
@@ -574,7 +567,6 @@ export class WorkDraft {
 		this.alwaysAsk = DEFAULT_ALWAYS_ASK.map((item) => ({ ...item }));
 		this.autonomy = "ask";
 		this.queued = false;
-		this.excludedPins = [];
 		this.excludedSidebar = [];
 		this.branchChoices.reset();
 	}
@@ -588,6 +580,7 @@ export class WorkDraft {
 		const context = this.context;
 		return {
 			text: this.text.trim(),
+			given: sendContext(context, this.attachments.flatMap((item) => item.path ?? [])),
 			blocks: context.filter((ref) => ref.kind === "block" || ref.kind === "prototype").map((ref) => ({ sheetId: ref.sheetId ?? null, blockId: ref.id })),
 			docIds: context.filter((ref) => ref.kind === "doc").map((ref) => ref.id),
 			canvasIds: context.filter((ref) => ref.kind === "canvas").map((ref) => ref.id),
@@ -667,15 +660,8 @@ export class WorkDraft {
 	async #project(message: WorkSend): Promise<boolean> {
 		if (!message.text && !this.context.length) return false;
 		const session = this.session;
-		const docs = message.docIds
-			.map((docId) => {
-				const ref = this.context.find((other) => other.kind === "doc" && other.id === docId);
-				const body = this.place?.docText?.(docId) ?? "";
-				return body ? `## From the doc "${ref?.label || "Untitled"}"\n\n${body}` : "";
-			})
-			.filter(Boolean);
-		// Everything in the context is linked to the project. The page on screen only gives the document whose pins and
-		// selected blocks come along, and the doc on screen is kept as its source when it is a chip.
+		// Everything in the context is linked to the project. The page on screen only gives the document whose selected
+		// blocks come along, and the doc on screen is kept as its source when it is a chip.
 		const sheetId = this.#sheetId;
 		const sourceDoc = this.place?.doc ? this.context.find((ref) => ref.kind === "doc" && ref.id === this.place!.doc!.id) : undefined;
 		const linkedItems = this.context.flatMap((ref): NonNullable<CreateContainerInput["linkedItems"]> => {
@@ -684,15 +670,15 @@ export class WorkDraft {
 			return [{ kind, id: kind === "file" ? (ref.path ?? ref.id) : ref.id, label: ref.label.slice(0, 200) }];
 		});
 		const body: CreateContainerInput = {
-			instructions: [this.#withNames(message.text || "Work from the context."), ...docs].join("\n\n").slice(0, 60_000),
+			instructions: this.#withNames(message.text || "Work from the context.").slice(0, 20_000),
+			// Docs, blocks of any tab and files are given as themselves: the project gets their files and what they depend on.
+			...contextFields(message.given),
 			start: true,
 			flow: this.specFirst ? "spec" : "direct",
 			blockIds: [],
 			...(sheetId ? { sheetId } : {}),
 			...(sourceDoc ? { docId: sourceDoc.id } : {}),
 			...(linkedItems.length ? { linkedItems } : {}),
-			blocks: message.blocks,
-			excludedPins: this.excludedPins,
 			repos: projectRepos(this.#repos, (repoId) => this.branchChoices.body(repoId)),
 			attachments: message.attachments,
 			...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">),
@@ -736,11 +722,8 @@ export class WorkDraft {
 			...(repos.length ? { repos } : {}),
 			// Set from a canvas's Add menu: its block goes on that canvas, not the workspace's Main canvas.
 			...(pendingGoalPlacement.request ? { placeBlock: false } : {}),
-			...(message.blocks.length ? { blocks: message.blocks } : {}),
-			...(message.docIds.length ? { contextDocs: message.docIds.map((docId) => ({ docId, whole: true })) } : {}),
-			...(message.canvasIds?.length ? { contextCanvases: message.canvasIds.map((sheetId) => ({ sheetId })) } : {}),
+			...contextFields(message.given),
 			...(message.attachments.length ? { attachments: message.attachments } : {}),
-			...(this.excludedPins.length ? { excludedPins: this.excludedPins } : {}),
 			...(this.agent.body as Pick<CreateGoalBody, "provider" | "model" | "effort">),
 		};
 		const goals = session.goals;
@@ -758,7 +741,7 @@ export class WorkDraft {
 		const made = await unwrap(
 			api.POST("/v1/workspaces/{ws}/investigations", {
 				params: { path: { ws: session.workspace!.id } },
-				body: { question: this.#withNames(message.text), blocks: message.blocks, excludedPins: this.excludedPins, repos: this.#repos.map((repo) => ({ repoId: repo.repoId, mode: "readonly" as const })), attachments: message.attachments, ...(this.agent.body as object) },
+				body: { question: this.#withNames(message.text), ...contextFields(message.given), repos: this.#repos.map((repo) => ({ repoId: repo.repoId, mode: "readonly" as const })), attachments: message.attachments, ...(this.agent.body as object) },
 			}),
 		);
 		await session.sheets?.load();
@@ -768,7 +751,6 @@ export class WorkDraft {
 	}
 }
 
-const PIN_PREFIX = "pin:";
 const FEEDBACK_CHIP = "feedback";
 
 const REF_ICON: Record<WorkRef["kind"], ComposerChip["icon"]> = {

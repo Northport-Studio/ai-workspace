@@ -109,6 +109,8 @@ export class GoalDesignState {
 	drafts = $state<Record<string, string>>({});
 	/** The screen whose comment box is open. */
 	commenting = $state<string | null>(null);
+	/** The screen shown large. */
+	zoomed = $state<string | null>(null);
 	refining = $state(false);
 	#reading = 0;
 

@@ -15,7 +15,6 @@ export function pickerHost(base: CanvasHost, docId?: string): CanvasHost {
 		openContainer: () => {},
 		attach: undefined,
 		linkPreview: undefined,
-		dropFile: undefined,
 		openFile: undefined,
 		linkToContainer: undefined,
 		unlinkFromContainer: undefined,

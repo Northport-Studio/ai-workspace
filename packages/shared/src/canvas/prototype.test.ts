@@ -14,7 +14,6 @@ import {
 	prototypePrefsText,
 	prototypeRequestMessage,
 	prototypeSlug,
-	prototypeSpecMarkdown,
 	refinable,
 	roundArrived,
 	screenChange,
@@ -226,15 +225,6 @@ describe("texts made from a prototype", () => {
 		expect(PrototypeComment.parse({ id: "c3", screen: "delete", text: "Hi", at: "2026-10-21T10:00:00.000Z", attachments }).attachments).toHaveLength(3);
 	});
 
-	test("the spec starts with the screens as pictures, each with its open comments, and names the folder", () => {
-		const text = prototypeSpecMarkdown({ title: "Bulk select", dir: "prototypes/x", round: 2, screens, comments });
-		expect(text.startsWith("# Bulk select\n")).toBe(true);
-		expect(text).toContain("`prototypes/x/round-2/`");
-		expect(text).toContain("![Delete](prototypes/x/round-2/shots/delete.png)");
-		expect(text).toContain("Still to change:\n\n- Say how many assets");
-		expect(text).toContain("- [ ] Undo works as its screen shows");
-	});
-
 	test("a project's first instructions say where the pages are and list the open comments per screen", () => {
 		const text = prototypeBrief({ title: "Bulk select", dir: "prototypes/x", round: 2, screens, comments });
 		expect(text).toContain("prototypes/x/round-2/");
@@ -270,15 +260,15 @@ describe("the change log", () => {
 		expect(view.rounds[0]!.changes).toEqual(log);
 	});
 
-	test("brief, spec and refine message carry the log and the rule; without a log the rule is still there", () => {
+	test("brief and refine message carry the log and the rule; without a log the rule is still there", () => {
 		const screens = [{ id: "bulk-bar", name: "Bulk bar", page: "p/bulk-bar.html", image: "p/shots/bulk-bar.png" }];
 		const input = { title: "T", dir: "prototypes/x", round: 2, screens, comments: [] };
-		for (const text of [prototypeBrief({ ...input, changes: log }), prototypeSpecMarkdown({ ...input, changes: log }), prototypeRefineMessage({ ...input, changes: log })]) {
+		for (const text of [prototypeBrief({ ...input, changes: log }), prototypeRefineMessage({ ...input, changes: log })]) {
 			expect(text).toContain("Bulk bar — why: Act on many assets");
 			expect(text).toContain("Chat list — placeholder only");
 			expect(text).toContain(CHANGE_LOG_RULE);
 		}
-		for (const text of [prototypeBrief(input), prototypeSpecMarkdown(input), prototypeRefineMessage(input)]) expect(text).toContain(NO_LOG_RULE);
+		for (const text of [prototypeBrief(input), prototypeRefineMessage(input)]) expect(text).toContain(NO_LOG_RULE);
 		expect(changeLogLines(undefined)).toEqual([NO_LOG_RULE]);
 	});
 
@@ -312,13 +302,11 @@ describe("comments on the whole round", () => {
 		expect(parsed.ok).toBe(false);
 	});
 
-	test("the refine message, the spec and a project's brief list them apart from the screens, not as a removed screen", () => {
+	test("the refine message and a project's brief list them apart from the screens, not as a removed screen", () => {
 		const refine = prototypeRefineMessage({ title: "T", dir: "prototypes/x", round: 2, screens, comments });
 		expect(refine).toContain("from 2 comments on round 2");
 		expect(refine).toContain("On the whole round (every screen they concern, not one in particular):\n- Say entry, not item, everywhere. (Henrik)");
 		expect(refine).not.toContain("no longer in this round");
-		const spec = prototypeSpecMarkdown({ title: "T", dir: "prototypes/x", round: 2, screens, comments });
-		expect(spec).toContain("### The whole round");
 		const brief = prototypeBrief({ title: "T", dir: "prototypes/x", round: 2, screens, comments });
 		expect(brief).toContain("- The whole round: Say entry, not item, everywhere. (Henrik)");
 		expect(brief).not.toContain("A removed screen");

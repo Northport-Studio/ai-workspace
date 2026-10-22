@@ -3,7 +3,7 @@
  * `canvasGestures` is a Svelte action for the canvas root; the element
  * marked `data-canvas-surface` inside it is the pannable area.
  */
-import type { ResizeGrip, WorkRef } from "@yard/shared/ui";
+import { dragKinds, readDrop, type ResizeGrip, type WorkRef } from "@yard/shared/ui";
 import { normalizeUrl, type CanvasState } from "./canvas.svelte.ts";
 import { framesAround } from "./frames.ts";
 import { formatKeys, hotkeys, isTyping, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
@@ -735,8 +735,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 
 	const carriesFiles = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])].includes("Files");
 
-	/** A row dragged out of one of the page's file trees. */
-	const carriesFileRow = (event: DragEvent) => !!canvas.host.fileDragType && !!canvas.host.dropFile && [...(event.dataTransfer?.types ?? [])].includes(canvas.host.fileDragType);
+	/** Something of the app dragged in: a sidebar row, a Files row, a chat tab (`setItemDrag`). */
+	const carriesItems = (event: DragEvent) => dragKinds([...(event.dataTransfer?.types ?? [])]).items;
 
 	/**
 	 * A web address dragged in from somewhere else (a browser's address bar, a link on another page). A drag that
@@ -749,7 +749,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	const onOwnDragEnd = () => {
 		ownDrag = false;
 	};
-	const carriesUrl = (event: DragEvent) => !ownDrag && !carriesFiles(event) && !carriesFileRow(event) && [...(event.dataTransfer?.types ?? [])].includes("text/uri-list");
+	const carriesUrl = (event: DragEvent) => !ownDrag && !carriesFiles(event) && !carriesItems(event) && [...(event.dataTransfer?.types ?? [])].includes("text/uri-list");
 	/** Text fields and note editors take what is dropped on them themselves. */
 	const overEditable = (event: DragEvent) => event.target instanceof Element && !!event.target.closest("input, textarea, [contenteditable='true']");
 	/** The expanded block's pane: its editors take what they take; nothing dropped there lands on the canvas. */
@@ -771,7 +771,13 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			if (event.dataTransfer) event.dataTransfer.dropEffect = canvas.readOnly ? "none" : "link";
 			return;
 		}
-		if (!carriesFiles(event) && !carriesFileRow(event)) return;
+		if (carriesItems(event)) {
+			if (overEditable(event)) return;
+			event.preventDefault();
+			if (event.dataTransfer) event.dataTransfer.dropEffect = canvas.readOnly ? "none" : "copy";
+			return;
+		}
+		if (!carriesFiles(event)) return;
 		event.preventDefault();
 		if (event.dataTransfer) event.dataTransfer.dropEffect = canvas.readOnly ? "none" : "copy";
 		canvas.filesOver = !canvas.readOnly;
@@ -788,11 +794,13 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			if (!overEditable(event)) event.preventDefault();
 			return;
 		}
-		if (carriesFileRow(event)) {
+		if (carriesItems(event)) {
+			if (event.defaultPrevented || overEditable(event)) return;
 			event.preventDefault();
 			canvas.filesOver = false;
-			const payload = event.dataTransfer?.getData(canvas.host.fileDragType!) ?? "";
-			if (payload && !canvas.readOnly) canvas.host.dropFile?.(payload, canvas.toCanvas(local(event)));
+			// Uploads of the OS travel with the drag too: those are files, added below as any file is.
+			const items = readDrop(event.dataTransfer).filter((item) => !item.file);
+			if (items.length) canvas.addDropped(items, canvas.toCanvas(local(event)));
 			return;
 		}
 		if (carriesUrl(event)) {

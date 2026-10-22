@@ -7,6 +7,7 @@
 	import { COMPONENT_STATE, affectedLabel, overallView } from "@yard/shared/status";
 	import { Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, Select, Spinner, Status, TextArea, TextField, Toggle } from "@yard/shared/ui";
 	import { count, maintenanceStatus, pageStatus, shortDateTime } from "#lib/monitors/format.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import MonitorsRow from "#lib/monitors/MonitorsRow.svelte";
 	import { StatusPageEditorState } from "#lib/monitors/status-page.svelte.ts";
 	import { monitorsOf } from "#lib/monitors/store.svelte.ts";
@@ -71,7 +72,7 @@
 <svelte:head><title>{statusPage?.title ?? "Status page"} · Monitors · Yard</title></svelte:head>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="status-page">
-	<MonitorsRow {base} section="status" back>
+	<MonitorsRow {base} phone={viewport.phone} section="status" back>
 		{#if statusPage && published}
 			<h1 class="m-0 min-w-0 truncate text-body font-semibold">{statusPage.title}</h1>
 			<span class="flex-none max-sm:hidden" data-page-status={published.label}><Status label={published.label} tone={published.tone} /></span>

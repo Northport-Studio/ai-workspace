@@ -2,7 +2,9 @@ import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { API_URL } from "#lib/env.ts";
 import { copyText, errorText } from "#lib/state/nav.ts";
+import type { ToastAction } from "#lib/state/toasts.svelte.ts";
 import { countSources, fromSource, type FeedbackSourceFilter } from "./sources.ts";
+import { Selection } from "#lib/workspace/selection.svelte.ts";
 
 export type { FeedbackSourceFilter } from "./sources.ts";
 
@@ -19,7 +21,7 @@ interface Host {
 	workspaceId: string;
 	workspaceName: string;
 	canEdit: () => boolean;
-	toast: (text: string, tone?: "default" | "error") => void;
+	toast: (text: string, tone?: "default" | "error", action?: ToastAction) => void;
 }
 
 export interface FormDraft {
@@ -43,8 +45,11 @@ export class FeedbackInbox {
 
 	/** The state the list is filtered to; it stays when switching between the inbox and the archive. */
 	state = $state<FeedbackStateFilter>("new");
-	/** Where the entries the list shows come from; it stays when switching between the inbox and the archive too. */
-	source = $state<FeedbackSourceFilter>("all");
+	/**
+	 * Where the entries the list shows come from: what people sent, until another tab is chosen (follow-ups of closed
+	 * projects are not mixed in by default). It stays when switching between the inbox and the archive too.
+	 */
+	source = $state<FeedbackSourceFilter>("feedback");
 	/** How many entries of the list come from each source. */
 	readonly sourceCounts = $derived(countSources(this.entries ?? []));
 	/** The entries of the chosen source, whatever their state. */
@@ -62,7 +67,7 @@ export class FeedbackInbox {
 	readonly shown = $derived(this.#ofSource && this.state !== "all" ? this.#ofSource.filter((e) => e.status === this.state) : this.#ofSource);
 
 	/** The ticked entries, by id: to make one project or prototype from, or to mark or archive together. Only entries the list shows. */
-	selection = $state.raw<ReadonlySet<string>>(new Set());
+	readonly selection = new Selection();
 	/** The ticked entries, in the order the list shows them. */
 	readonly selected = $derived(this.shown?.filter((e) => this.selection.has(e.id)) ?? []);
 	/** Every entry the list shows is ticked. */
@@ -124,7 +129,7 @@ export class FeedbackInbox {
 		this.view = view;
 		this.entries = null;
 		this.error = null;
-		this.selection = new Set();
+		this.selection.clear();
 		void this.load();
 	}
 
@@ -143,26 +148,21 @@ export class FeedbackInbox {
 	}
 
 	toggle(id: string, on: boolean): void {
-		const next = new Set(this.selection);
-		if (on) next.add(id);
-		else next.delete(id);
-		this.selection = next;
+		if (on !== this.selection.has(id)) this.selection.toggle(id);
 	}
 
 	/** "Select all": ticks every entry the list shows, or none once all are. */
 	selectAll(on: boolean): void {
-		this.selection = new Set(on ? this.shown?.map((e) => e.id) : []);
+		this.selection.replace(on ? (this.shown?.map((e) => e.id) ?? []) : []);
 	}
 
 	clearSelection(): void {
-		if (this.selection.size) this.selection = new Set();
+		this.selection.clear();
 	}
 
 	/** An entry that left the list (archived, deleted, gone after a reload, hidden by the state filter) is no longer selected. */
 	#keepSelected(): void {
-		if (this.selection.size === 0) return;
-		const here = new Set(this.shown?.map((e) => e.id));
-		this.selection = new Set([...this.selection].filter((id) => here.has(id)));
+		this.selection.prune(this.shown?.map((e) => e.id) ?? []);
 	}
 
 	async #run(key: string, work: () => Promise<void>): Promise<boolean> {
@@ -202,11 +202,11 @@ export class FeedbackInbox {
 		const ids = this.selected.filter((e) => e.status !== status).map((e) => e.id);
 		if (ids.length === 0) return Promise.resolve(true);
 		return this.#run("selection", async () => {
-			const { entries } = await unwrap(api.PATCH("/v1/workspaces/{ws}/feedback", { params: { path: { ws: this.#host.workspaceId } }, body: { ids, status } }));
+			const { entries, takeBack } = await unwrap(api.PATCH("/v1/workspaces/{ws}/feedback", { params: { path: { ws: this.#host.workspaceId } }, body: { ids, status } }));
 			const next = new Map((entries as FeedbackEntry[]).map((e) => [e.id, e]));
 			this.entries = this.entries?.map((e) => next.get(e.id) ?? e) ?? null;
 			this.#keepSelected();
-			this.#host.toast(`${ids.length === 1 ? "1 entry" : `${ids.length} entries`} marked ${status}`);
+			this.#host.toast(`${ids.length === 1 ? "1 entry" : `${ids.length} entries`} marked ${status}`, "default", this.#undo(takeBack));
 		});
 	}
 
@@ -215,13 +215,30 @@ export class FeedbackInbox {
 		const ids = this.selected.map((e) => e.id);
 		if (ids.length === 0) return Promise.resolve(true);
 		return this.#run("selection", async () => {
-			const { entries } = await unwrap(api.PATCH("/v1/workspaces/{ws}/feedback", { params: { path: { ws: this.#host.workspaceId } }, body: { ids, archived } }));
+			const { entries, takeBack } = await unwrap(api.PATCH("/v1/workspaces/{ws}/feedback", { params: { path: { ws: this.#host.workspaceId } }, body: { ids, archived } }));
 			const moved = new Set(entries.map((e) => e.id));
 			this.entries = this.entries?.filter((e) => !moved.has(e.id)) ?? null;
 			this.#keepSelected();
 			const n = moved.size;
 			this.counts = { inbox: this.counts.inbox + (archived ? -n : n), archived: this.counts.archived + (archived ? n : -n) };
-			this.#host.toast(`${n === 1 ? "1 entry" : `${n} entries`} ${archived ? "archived" : "moved back to the inbox"}`);
+			this.#host.toast(`${n === 1 ? "1 entry" : `${n} entries`} ${archived ? "archived" : "moved back to the inbox"}`, "default", this.#undo(takeBack));
+		});
+	}
+
+	/** The toast's Undo for a bulk change, when it changed anything. */
+	#undo(token: string | null | undefined): ToastAction | undefined {
+		return token ? { label: "Undo", run: () => void this.takeBack(token) } : undefined;
+	}
+
+	/**
+	 * Takes a bulk mark or archive back: the entries it changed get what they had before (who marked them included), unless
+	 * someone changed them since. The list is read again, since entries may come back to it.
+	 */
+	takeBack(token: string): Promise<boolean> {
+		return this.#run("selection", async () => {
+			await unwrap(api.POST("/v1/workspaces/{ws}/feedback/take-back", { params: { path: { ws: this.#host.workspaceId } }, body: { token } }));
+			await this.load();
+			this.#host.toast("Undone");
 		});
 	}
 

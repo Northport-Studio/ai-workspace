@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Button from "../Button.svelte";
 	import Checkbox from "../Checkbox.svelte";
-	import TextArea from "../TextArea.svelte";
+	import CommentComposer from "../comments/CommentComposer.svelte";
 	import TextField from "../TextField.svelte";
 
 	interface Props {
@@ -24,13 +24,6 @@
 	let { what, from, phone, blocks = [], busy = false, error = null, onwhat, onfrom, onphone, onsubmit }: Props = $props();
 
 	const ready = $derived(what.trim().length >= 3);
-
-	function keydown(event: KeyboardEvent) {
-		if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && ready && !busy) {
-			event.preventDefault();
-			onsubmit();
-		}
-	}
 </script>
 
 <!-- The small form a prototype starts from: what to mock, the page it starts from, and whether a phone size is wanted. -->
@@ -45,7 +38,7 @@
 	<h2 class="m-0 text-body font-semibold text-fg">New prototype</h2>
 
 	<div data-prototype-form-what>
-		<TextArea label="What to mock" value={what} rows={3} placeholder="Selecting several assets and deleting them at once" oninput={onwhat} onkeydown={keydown} />
+		<CommentComposer label="What to mock" value={what} rows={3} placeholder="Selecting several assets and deleting them at once" canSend={ready && !busy} oninput={onwhat} onsend={onsubmit} />
 	</div>
 
 	<div data-prototype-form-from>

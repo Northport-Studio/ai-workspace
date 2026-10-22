@@ -4,14 +4,12 @@
 	 * where it is used. Rows are moved from here (Move to…); nothing is filed for anyone. The chats stay on the right.
 	 */
 	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
-	import { Button, ConfirmDialog, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, MoveToPopover, UploadsTable } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, MoveToPopover, PageHeader, SelectionBar, TextField, UploadsTable } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { LibraryParts } from "./screen.svelte.ts";
-	import DocChats from "./DocChats.svelte";
-	import BlockFileDialog from "./BlockFileDialog.svelte";
+	import LibraryPageFrame from "./LibraryPageFrame.svelte";
 	import { UPLOAD_KINDS, type UploadsState } from "./uploads.svelte.ts";
-	import { askInLibrary } from "./work-place.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -28,7 +26,7 @@
 	let rules = $state(false);
 	const KIND_LABEL: Record<(typeof UPLOAD_KINDS)[number], string> = { all: "All kinds", images: "Images", files: "Files", notes: "Notes", links: "Links" };
 	const phone = $derived(viewport.phone);
-	const selectedCount = $derived(uploads.selected.size);
+	const selectedCount = $derived(uploads.selection.count);
 	const moving = $derived(uploads.moving);
 	const options = $derived(uploads.moveOptions);
 	const doomed = $derived(uploads.deleteSummary);
@@ -36,50 +34,44 @@
 	$effect(() => library.markUploadsSeen());
 </script>
 
-<div class="relative flex min-h-0 min-w-0 flex-1" data-uploads-page>
-	<section class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" aria-label="Uploads">
-		{#if library.shown}
-			<BlockFileDialog {session} {library} />
-		{/if}
-		<div class="flex h-12 flex-none items-center gap-2 border-b border-line px-4" data-doc-bar>
-			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted"><Icon name="file-text" size={14} class="flex-none" /><span class="truncate">{library.host.homeName()}</span><span aria-hidden="true">/</span><span class="font-medium text-fg">Uploads</span></nav>
-			<span class="flex-1"></span>
-			{#if !library.readOnly}<Button variant="secondary" size="sm" onclick={() => picker?.click()}><Icon name="upload" size={14} />Upload</Button>{/if}
-			<IconButton label="More" onclick={(event) => (more = event.currentTarget as HTMLElement)}><Icon name="dots" size={16} /></IconButton>
-		</div>
+<LibraryPageFrame {session} {library} chats={parts.chats} label="Uploads" showSaved={false} barData={{ "data-doc-bar": "" }} data={{ "data-uploads-page": "" }} {crumbs} {actions}>
+	{#snippet children()}
 		<div class="min-h-0 flex-1 overflow-y-auto">
 			<div class="mx-auto flex max-w-[860px] flex-col gap-3 px-6 pb-16 pt-6 max-sm:px-3">
-				<header class="flex items-start gap-3">
-					<span class="grid size-9 flex-none place-items-center rounded-control border border-line bg-surface text-fg-muted"><Icon name="download" size={16} /></span>
-					<div class="flex min-w-0 flex-col gap-1">
-						<h1 class="m-0 text-h3 font-bold">Uploads</h1>
-						<p class="m-0 text-body text-fg-muted">Everything you upload, paste or drop lands here first, newest on top. Move things where they belong; nothing is filed for you.</p>
-					</div>
-				</header>
+				<PageHeader bold small icon="download" title="Uploads" description="Everything you upload, paste or drop lands here first, newest on top. Move things where they belong; nothing is filed for you." />
 				<div class="flex flex-wrap items-center gap-2" data-uploads-filters>
-					<label class="flex h-9 min-w-[200px] flex-1 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 sm:max-w-[240px]">
-						<Icon name="search" size={14} class="text-fg-muted" />
-						<input class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none" placeholder="Find in Uploads" aria-label="Find in Uploads" value={uploads.query} oninput={(event) => (uploads.query = (event.currentTarget as HTMLInputElement).value)} />
-					</label>
+					<TextField type="search" size="sm" class="min-w-[200px] flex-1 sm:max-w-[240px]" value={uploads.query} placeholder="Find in Uploads" ariaLabel="Find in Uploads" oninput={(value) => (uploads.query = value)} />
 					<button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" data-uploads-kind onclick={(event) => (kinds = event.currentTarget as HTMLElement)}>{KIND_LABEL[uploads.kind]}<Icon name="chevron-down" size={12} /></button>
 					<button type="button" class={["inline-flex h-9 items-center gap-1.5 rounded-control border px-3 text-small", uploads.notMoved ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line-strong bg-surface text-fg"]} aria-pressed={uploads.notMoved} data-uploads-not-moved onclick={() => (uploads.notMoved = !uploads.notMoved)}>Not moved yet{#if uploads.notMoved}<Icon name="check" size={12} />{/if}</button>
 					<span class="flex-1"></span>
 					{#if selectedCount}
-						<span class="text-small font-medium text-accent-text" data-uploads-selected>{selectedCount} selected</span>
-						<button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" data-uploads-move onclick={(event) => uploads.openMove([...uploads.selected], event.currentTarget as HTMLElement)}><Icon name="folder" size={14} />Move to…</button>
-						{#if !library.readOnly}<button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover hover:text-danger-text" data-uploads-delete onclick={() => uploads.askDelete([...uploads.selected])}><Icon name="trash" size={14} />Delete</button>{/if}
+						<SelectionBar
+							variant="strip"
+							label="Selected uploads"
+							count={selectedCount}
+							countData={{ "data-uploads-selected": "" }}
+							actions={[
+								{ id: "move", label: "Move to…", icon: "folder", data: { "data-uploads-move": "" } },
+								...(library.readOnly ? [] : [{ id: "delete", label: "Delete", icon: "trash" as const, data: { "data-uploads-delete": "" } }]),
+							]}
+							onaction={(id, anchor) => (id === "move" ? uploads.openMove(uploads.selection.ids, anchor) : uploads.askDelete(uploads.selection.ids))}
+						/>
 					{/if}
 				</div>
-				<UploadsTable days={uploads.days} selected={uploads.selected} ontoggle={(id) => uploads.toggle(id)} onmove={library.readOnly ? undefined : (id, anchor) => uploads.openMove([id], anchor)} ondelete={library.readOnly ? undefined : (id) => uploads.askDelete([id])} onopen={(id) => library.openFile(id)} compact={phone} empty={uploads.query || uploads.kind !== "all" || uploads.notMoved ? "Nothing here matches." : "Nothing uploaded yet. Drop files on the side, or attach them in a composer."} />
+				<UploadsTable days={uploads.days} selected={uploads.selection.set} ontoggle={(id) => uploads.toggle(id)} onmove={library.readOnly ? undefined : (id, anchor) => uploads.openMove([id], anchor)} ondelete={library.readOnly ? undefined : (id) => uploads.askDelete([id])} onopen={(id) => library.openFile(id)} compact={phone} empty={uploads.query || uploads.kind !== "all" || uploads.notMoved ? "Nothing here matches." : "Nothing uploaded yet. Drop files on the side, or attach them in a composer."} />
 			</div>
 		</div>
-	</section>
-	{#if !phone}
-		<div class="flex min-h-0 w-[420px] flex-none" style="max-width:40vw">
-			<DocChats {session} {library} chats={parts.chats} onask={(text) => void askInLibrary(session, library, parts.chats, { text, blocks: [], docIds: [], attachments: [], choice: parts.chats.agent.choice })} />
-		</div>
-	{/if}
-</div>
+	{/snippet}
+</LibraryPageFrame>
+
+{#snippet crumbs()}
+	<Icon name="file-text" size={14} class="flex-none" /><span class="truncate">{library.host.homeName()}</span><span aria-hidden="true">/</span><span class="font-medium text-fg">Uploads</span>
+{/snippet}
+
+{#snippet actions()}
+	{#if !library.readOnly}<Button variant="secondary" size="sm" onclick={() => picker?.click()}><Icon name="upload" size={14} />Upload</Button>{/if}
+	<IconButton label="More" onclick={(event) => (more = event.currentTarget as HTMLElement)}><Icon name="dots" size={16} /></IconButton>
+{/snippet}
 
 <input bind:this={picker} type="file" multiple hidden onchange={(event) => {
 	const input = event.currentTarget as HTMLInputElement;

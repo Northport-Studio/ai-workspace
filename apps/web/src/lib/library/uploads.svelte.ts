@@ -7,6 +7,7 @@
 import { type Block, fileGroupOf, FILE_GROUP_LABELS, folderCounts, type FileGroupId } from "@yard/shared/canvas";
 import type { IconName, MoveToOption, UploadRow } from "@yard/shared/ui";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import { Selection } from "#lib/workspace/selection.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import { blockIcon, formatBytes, type LibraryState } from "./library.svelte.ts";
 import type { DocChatsState } from "./doc-chats.svelte.ts";
@@ -35,7 +36,8 @@ export class UploadsState {
 	kind = $state<UploadKind>("all");
 	/** "Not moved yet": the moved ones are hidden. */
 	notMoved = $state(false);
-	selected = $state.raw<ReadonlySet<string>>(new Set());
+	/** The rows ticked, to move or delete together. */
+	readonly selection = new Selection();
 	/** Move to… is open: for these rows, hanging from this element. */
 	moving = $state.raw<{ ids: string[]; anchor: HTMLElement } | null>(null);
 	moveQuery = $state("");
@@ -138,9 +140,7 @@ export class UploadsState {
 	}
 
 	toggle(id: string): void {
-		const next = new Set(this.selected);
-		if (!next.delete(id)) next.add(id);
-		this.selected = next;
+		this.selection.toggle(id);
 	}
 
 	// ── Delete ─────────────────────────────────────────────────────────────
@@ -167,7 +167,7 @@ export class UploadsState {
 		if (!ids || this.library.readOnly) return;
 		const canvas = this.library.canvas;
 		canvas.deleteBlocks(ids);
-		this.selected = new Set([...this.selected].filter((id) => !ids.includes(id)));
+		this.selection.drop(ids);
 		this.session.toast(`Deleted ${ids.length === 1 ? "1 file" : `${ids.length} files`}.`, "default", { label: "Undo", run: () => canvas.undo() });
 	}
 
@@ -238,7 +238,7 @@ export class UploadsState {
 		const where = kind === "folder" ? target.split("/").join(" › ") : kind === "group" ? (FILE_GROUP_LABELS[target as FileGroupId] ?? target) : (this.library.docs.find((d) => d.id === target)?.title ?? "the doc");
 		this.session.toast(`Moved ${ids.length === 1 ? "1 file" : `${ids.length} files`} to ${where}. Every doc and chat that uses ${ids.length === 1 ? "it" : "them"} keeps working.`);
 		this.moving = null;
-		this.selected = new Set([...this.selected].filter((id) => !ids.includes(id)));
+		this.selection.drop(ids);
 	}
 
 	/**

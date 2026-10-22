@@ -1,15 +1,11 @@
 /**
- * The two registries that make drag, drop and paste one system.
- *
- * - An **item type** says what a thing is: its label and icon, how it is read from a drag, and how it becomes a
- *   canvas block, a doc node, a file entry or a chat reference.
- * - A **drop target** says what a surface accepts and does with it: `quick` (the natural place), `place` (an exact
- *   point, after the hold) and `preview` (where it will land).
- *
- * A new object type registers one descriptor and works on every target that accepts what its descriptor can
- * become; a surface registers once and takes every type that fits. Neither edits the other.
+ * The drop targets: what a surface accepts and does with it, `quick` (the natural place), `place` (an exact point,
+ * after the hold) and `preview` (where it will land). What a dropped thing *is*, and what it becomes on a canvas,
+ * in a doc or among files, is its kind's (`src/entity`, read through `convert.ts`): a new kind works on every
+ * target that takes what it becomes, and a surface registers once and takes every kind that fits.
  */
-import { baseType, type DragItem, type ItemType } from "./item.ts";
+import { kindLabelOf } from "./convert.ts";
+import type { DragItem } from "./item.ts";
 
 /** A point in the target's own coordinates (canvas units, or px in a doc's wrapper). */
 export interface DropPoint {
@@ -17,57 +13,7 @@ export interface DropPoint {
 	y: number;
 }
 
-/** What an item becomes on a canvas: a block of `type` with these fields (the canvas adds geometry). */
-export interface CanvasBlockDraft {
-	type: string;
-	fields: Record<string, unknown>;
-}
-
-/** What an item becomes in a doc: a node of `node` with attributes. */
-export interface DocNodeDraft {
-	node: string;
-	attrs: Record<string, unknown>;
-}
-
-/** What an item becomes among a project's, prototype's or investigation's files. */
-export interface FileEntryDraft {
-	name: string;
-	/** A path under the workspace, when the item is a file already. */
-	path?: string;
-	/** The address to keep as a link, when it is not a file. */
-	href?: string;
-}
-
-export interface ItemTypeDescriptor {
-	/** The `ItemType` (`doc`, `block:note`, …). A base type (`block`) stands for all of its `block:*` types. */
-	type: ItemType;
-	label: string;
-	icon: string;
-	asCanvasBlock?(item: DragItem): CanvasBlockDraft | null;
-	/** `context.sheetId` is the document the doc is kept in (null: the workspace's own): a block of it is placed, anything else is a link card. */
-	asDocNode?(item: DragItem, context?: { sheetId?: string | null; slugOf?: (repoId: string) => string | undefined }): DocNodeDraft | null;
-	asFile?(item: DragItem): FileEntryDraft | null;
-	/** The reference the chat takes: `@label`, or a chip. */
-	asRef?(item: DragItem): { label: string; mention: string } | null;
-	/** One line under the pointer while dragging (defaults to the label). */
-	preview?(item: DragItem): string;
-}
-
-const types = new Map<ItemType, ItemTypeDescriptor>();
-
-/** Registers a type; a later registration of the same type replaces the earlier one. Returns an unregister. */
-export function registerItemType(descriptor: ItemTypeDescriptor): () => void {
-	types.set(descriptor.type, descriptor);
-	return () => {
-		if (types.get(descriptor.type) === descriptor) types.delete(descriptor.type);
-	};
-}
-
-/** The descriptor of an item: its exact type, else its base type (`block:note` → `block`). */
-export const itemTypeOf = (item: Pick<DragItem, "type"> | ItemType): ItemTypeDescriptor | undefined => {
-	const type = typeof item === "string" ? item : item.type;
-	return types.get(type) ?? types.get(baseType(type));
-};
+export type { CanvasBlockDraft, DocNodeDraft, FileEntryDraft } from "../../src/entity/becomes.ts";
 
 /** Why a target refuses an item. */
 export interface Refusal {
@@ -125,11 +71,10 @@ export function acceptedBy(kind: string, targetId: string, items: readonly DragI
 		const verdict = target.accepts(item, targetId);
 		if (verdict === true) taken.push(item);
 		else if (verdict !== false && typeof verdict === "object") refusal ??= verdict.reason;
-		else refusal ??= `${itemTypeOf(item)?.label ?? item.label} cannot be dropped here`;
+		else refusal ??= `${kindLabelOf(item) ?? item.label} cannot be dropped here`;
 	}
 	return { items: taken, refusal: taken.length ? undefined : refusal };
 }
 
 /** Every registered kind of target, for tests and the catalog. */
 export const registeredTargets = (): string[] => [...targets.keys()];
-export const registeredTypes = (): ItemType[] => [...types.keys()];

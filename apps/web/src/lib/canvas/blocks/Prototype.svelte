@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ROUND_COMMENTS, type BlockOf } from "@yard/shared/canvas";
+	import type { BlockOf } from "@yard/shared/canvas";
 	import { PrototypeBlock } from "@yard/shared/ui";
 	import type { CanvasState } from "../canvas.svelte.ts";
 
@@ -45,7 +45,6 @@
 	onstop={board ? () => void canvas.blockChats.stop(block.id) : undefined}
 	onfolder={preview || !canvas.host.fileHref ? undefined : () => prototypes.openFolder(block)}
 	onretry={board ? () => void prototypes.retry(block) : undefined}
-	onround={preview ? undefined : (round) => prototypes.open(block.id, undefined, { round })}
-	onchanges={preview ? undefined : () => prototypes.open(block.id, undefined, { mode: "side" })}
-	oncommentround={preview ? undefined : () => prototypes.open(block.id, ROUND_COMMENTS)}
+	onround={preview ? undefined : () => prototypes.open(block.id)}
+	onchanges={preview ? undefined : () => prototypes.open(block.id)}
 />

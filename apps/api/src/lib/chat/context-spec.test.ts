@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { addBlock, connectBlocks, noteFragmentName } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
-import { buildContext } from "./context.ts";
+import { contextOf, one, told } from "./context-testing.ts";
 
 /** A board with a spec about a note and a group, a note that is not linked, and one inside the group. */
 function board() {
@@ -25,34 +25,31 @@ function board() {
 }
 
 describe("a spec block as chat context", () => {
-	test("a selected spec gives its text and the blocks it is about, with what is inside a linked group", () => {
+	test("a selected spec gives its file and the blocks it is about, with what is inside a linked group", async () => {
 		const { doc, linked, loose, group, inside, spec } = board();
-		const built = buildContext(doc, [spec], (slug) => `repos/${slug}`);
-		const line = built.lines.find((l) => l.includes(`[block ${spec}]`))!;
-		expect(line).toStartWith("- SPEC “Add bulk select”");
-		expect(line).toContain(`canvas/${spec}.md (a draft: no project yet)`);
-		expect(line).toContain(`[block ${linked}]`);
-		expect(line).toContain(`[block ${group}]`);
-		// Its text is inlined like a note's.
-		expect(built.notes.find((n) => n.path === `canvas/${spec}.md`)?.text).toContain("- [ ] Shift-click selects a range");
-		// The linked blocks are part of the context too; what is not linked is not.
-		const listed = (id: string) => built.lines.some((l) => l.includes(`[block ${id}]`) && !l.includes("SPEC"));
-		expect([listed(linked), listed(group), listed(inside), listed(loose)]).toEqual([true, true, true, false]);
-		// The message names the spec and what it brought along.
-		expect(built.refs.map((ref) => ref.id).sort()).toEqual([spec, linked, group].sort());
-		expect(built.refs.find((ref) => ref.id === spec)).toEqual({ id: spec, type: "spec", title: "Add bulk select" });
+		const { context, plan } = await contextOf(one(doc), { picked: [spec] });
+		const line = context.lines.find((l) => l.includes(`[block ${spec}]`))!;
+		expect(line).toStartWith(`- SPEC “Add bulk select” [block ${spec}] — canvas/${spec}.md, .yard/canvas/${spec}.json; a spec draft (no project yet)`);
+		expect(plan.files.map((f) => f.path)).toContain(`canvas/${spec}.md`);
+		// What it is about is listed under it; what is not linked is not.
+		expect([linked, group, inside, loose].map(told(context.lines))).toEqual([true, true, true, false]);
+		expect(context.lines.find((l) => l.includes(`[block ${linked}]`))).toStartWith("  - NOTE");
+		// The message names the spec.
+		expect(context.refs).toEqual([{ id: spec, type: "spec", title: "Add bulk select" }]);
 	});
 
-	test("a spec with a project points at the project's spec.md", () => {
+	test("a spec with a project points at the project's spec.md", async () => {
 		const { doc, spec } = board();
 		doc.getMap("blocks").set(spec, { ...(doc.getMap("blocks").get(spec) as object), containerId: "ctr_1", slug: "add-bulk-select" });
-		const line = buildContext(doc, [spec], () => null).lines.find((l) => l.includes(`[block ${spec}]`))!;
-		expect(line).toContain("its project is ~/add-bulk-select/ (the spec is spec.md there");
+		const { context } = await contextOf(one(doc), { picked: [spec] });
+		const line = context.lines.find((l) => l.includes(`[block ${spec}]`))!;
+		expect(line).toContain("add-bulk-select/spec.md");
+		expect(line).toContain("spec.md in its directory is the current one");
 	});
 
-	test("a spec that is not selected or pinned brings nothing", () => {
+	test("a spec that is not selected or pinned brings nothing", async () => {
 		const { doc, loose, spec, linked } = board();
-		const built = buildContext(doc, [loose], () => null);
-		expect(built.lines.some((l) => l.includes(spec) || l.includes(linked))).toBe(false);
+		const { context } = await contextOf(one(doc), { picked: [loose] });
+		expect(context.lines.some((l) => l.includes(spec) || l.includes(linked))).toBe(false);
 	});
 });

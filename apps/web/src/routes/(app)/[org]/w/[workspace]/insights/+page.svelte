@@ -8,9 +8,10 @@
 	import InsightsPage from "#lib/insights/InsightsPage.svelte";
 	import { InsightsState } from "#lib/insights/insights.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
-	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
+	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
-	import type { ContextRef } from "#lib/workspace/context-ref.ts";
+	import { blockRefs } from "#lib/workspace/context-ref.ts";
+	import type { WorkRef } from "@yard/shared/ui";
 
 	const session = useSession();
 	const workspace = $derived(session.workspace!);
@@ -30,11 +31,11 @@
 
 	// "Edit context": blocks and repositories from any board join the question.
 	let picking = $state(false);
-	let picked = $state.raw<ContextRef[]>([]);
-	function use(refs: ContextRef[]) {
+	let picked = $state.raw<WorkRef[]>([]);
+	function use(refs: WorkRef[]) {
 		picking = false;
 		picked = refs;
-		session.chat?.setContext(refs.map((ref) => ({ id: ref.id, label: ref.title, sheetId: ref.sheetId })));
+		session.chat?.setContext(refs.map((ref) => ({ id: ref.id, label: ref.label, sheetId: ref.sheetId ?? null })));
 	}
 </script>
 
@@ -45,5 +46,5 @@
 </PageWithChat>
 
 {#if picking}
-	<ContextPickerDialog {session} title="Context for this question" description="Pick a repository or blocks the agent should read beside the stats." initial={picked} confirm={(count) => `Use ${count} ${count === 1 ? "block" : "blocks"}`} onconfirm={use} onclose={() => (picking = false)} />
+	<ContextDialog {session} only="blocks" title="Context for this question" description="Pick a repository or blocks the agent should read beside the stats." initial={picked} confirm={(count) => `Use ${count} ${count === 1 ? "block" : "blocks"}`} onconfirm={(refs) => use(blockRefs(refs))} onclose={() => (picking = false)} />
 {/if}

@@ -13,6 +13,7 @@
 	import { stepSummary } from "#lib/monitors/flow-editor.svelte.ts";
 	import { barTone, durationText, flowStatus, runStatus, scheduleLabel, stepStatus, stepTarget } from "#lib/monitors/format.ts";
 	import LinkedFilesPanel from "#lib/monitors/LinkedFilesPanel.svelte";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import MonitorsRow from "#lib/monitors/MonitorsRow.svelte";
 	import { monitorsOf } from "#lib/monitors/store.svelte.ts";
 	import { monitorUi } from "#lib/monitors/ui.svelte.ts";
@@ -104,7 +105,7 @@
 <svelte:head><title>{flow?.name ?? "Flow"} · Monitors · Yard</title></svelte:head>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="flow" data-flow-id={id} data-flow-draft={draft ? "" : undefined}>
-	<MonitorsRow {base} section="flows" back>
+	<MonitorsRow {base} phone={viewport.phone} section="flows" back>
 		{#if flow}
 			<h1 class="m-0 min-w-0 flex-1 truncate text-body font-semibold sm:flex-none sm:max-w-[40%]" title={flow.name} data-flow-title>{flow.name}</h1>
 			<span class="flex min-w-0 flex-none items-center gap-2 max-sm:hidden">

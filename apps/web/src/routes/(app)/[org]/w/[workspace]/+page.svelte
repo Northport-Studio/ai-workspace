@@ -15,7 +15,7 @@
 	import { investigationHref, investigationOf } from "#lib/workspace/investigations.ts";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
 	import { hotkeys } from "#lib/hotkeys.svelte.ts";
-	import { selectionRefs, workRef } from "#lib/workspace/context-ref.ts";
+	import { selectionRefs } from "#lib/workspace/context-ref.ts";
 	import WorkComposer from "#lib/workspace/WorkComposer.svelte";
 	import StatDialogs from "#lib/canvas/StatDialogs.svelte";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
@@ -172,12 +172,12 @@
 		if (docId) boardViews.set(session.user.id, docId, next);
 	}
 
-	// The pins of this tab reach the workspace's index of pins from the canvas itself: its document is open here already.
+	// The blocks of this tab reach the workspace's index of blocks from the canvas itself: its document is open here already.
 	$effect(() => {
 		const state = canvas;
 		const id = docId;
 		if (!state || !id) return;
-		return untrack(() => session.pinnedIndex.setLive({ docId: id, blocks: () => state.blocks, titleOf: (block) => state.titleOf(block), unpin: (ids) => state.setPinned(ids, false), synced: () => state.sync === "synced" }));
+		return untrack(() => session.blockIndex.setLive({ docId: id, blocks: () => state.blocks, titleOf: (block) => state.titleOf(block), synced: () => state.sync === "synced" }));
 	});
 
 	// A repository whose last block leaves the boards is given back; one that returns (undo) is fetched again.
@@ -298,7 +298,7 @@
 				get homeId() {
 					return null;
 				},
-				selection: () => selectionRefs(session).map((ref) => workRef(ref)),
+				selection: () => selectionRefs(session),
 				deselect: (id) => state.select([...state.selection].filter((other) => other !== id)),
 			}),
 		);

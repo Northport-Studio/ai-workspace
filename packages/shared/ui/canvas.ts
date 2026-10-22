@@ -44,7 +44,6 @@ export { default as RepoRefList, type RepoRefIntent, type RepoRefRow } from "./c
 export { default as RepoPicker, REPO_PICKER_CONNECT, REPO_PICKER_CREATE, type RepoPickerItem } from "./canvas/RepoPicker.svelte";
 export { default as RepoTree, type RepoTreeNode } from "./canvas/RepoTree.svelte";
 export { default as TreeBlock, type TreeBlockNode } from "./canvas/TreeBlock.svelte";
-export { default as SelectionBar, type SelectionAction } from "./canvas/SelectionBar.svelte";
 export { default as SetupBlock, type SetupOption } from "./canvas/SetupBlock.svelte";
 export { default as UploadDropzone } from "./canvas/UploadDropzone.svelte";
 export { default as ZoomControl } from "./canvas/ZoomControl.svelte";
@@ -68,11 +67,12 @@ export { default as PrototypeRoundRail, type RailRound } from "./canvas/Prototyp
 export { default as PrototypePreview, type PreviewArea, type PreviewFit, type PreviewPin } from "./canvas/PrototypePreview.svelte";
 export type { ScreenChangeKind } from "./canvas/screen-change.ts";
 export { default as PrototypeForm } from "./canvas/PrototypeForm.svelte";
-export { default as PrototypeReview, type ReviewComment, type ReviewHistory, type ReviewNotes, type ReviewScreen, type ReviewView } from "./canvas/PrototypeReview.svelte";
 export { default as StatForm, STAT_SHOW_AS, type StatShowAs } from "./canvas/StatForm.svelte";
+export { default as PrototypeChangeLog } from "./canvas/PrototypeChangeLog.svelte";
 export { default as PrototypeHeader, type PrototypeStage, type PrototypeUsedIn } from "./canvas/PrototypeHeader.svelte";
 export { default as PrototypeProjectStrip, type PrototypeStripProject } from "./canvas/PrototypeProjectStrip.svelte";
 export { default as PrototypeProgress, type PrototypeProgressState } from "./canvas/PrototypeProgress.svelte";
 export { default as PrototypeScreenCard, type PrototypeCard } from "./canvas/PrototypeScreenCard.svelte";
 export { default as PrototypeScreenView, type ScreenPin, type ScreenThumb } from "./canvas/PrototypeScreenView.svelte";
-export { default as ScreenComments, type ScreenCommentAttachment, type ScreenCommentItem, type ScreenCommentReply } from "./canvas/ScreenComments.svelte";
+export { default as ScreenComments } from "./canvas/ScreenComments.svelte";
+export { default as ZoomImage } from "./canvas/ZoomImage.svelte";

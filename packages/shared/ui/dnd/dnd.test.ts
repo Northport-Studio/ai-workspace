@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { baseType, dragKinds, ITEM_DRAG_TYPE, readDrop, setItemDrag, type DragItem } from "./item.ts";
-import { acceptedBy, itemTypeOf, registerDropTarget, registerItemType } from "./registry.ts";
+import { registeredEntityKinds, registerEntityKind } from "../../src/entity/index.ts";
+import { acceptedBy, registerDropTarget } from "./registry.ts";
+import { canvasBlockOf, chipOf, docNodeOf, fileEntryOf, kindLabelOf } from "./convert.ts";
 import { docReferenceOfItem, entityOfItem, itemOfEntity } from "./entity.ts";
-import { BUILTIN_TYPES, registerBuiltinItemTypes } from "./types.ts";
 
 /** The part of DataTransfer the helpers use. */
 function transfer(init: Record<string, string> = {}, files: File[] = []): DataTransfer {
@@ -56,14 +57,11 @@ describe("setItemDrag / readDrop", () => {
 		setItemDrag(data, { ...doc, file: new File(["x"], "x.txt") });
 		expect(data.getData(ITEM_DRAG_TYPE)).not.toContain("file\":");
 	});
-	test("legacy yard/ref becomes an item; a block keeps its block type", () => {
-		const data = transfer({ "yard/ref": JSON.stringify({ kind: "block", id: "b9", label: "Img", sheetId: "bx", blockType: "image" }) });
-		expect(readDrop(data)).toEqual([{ type: "block:image", id: "b9", label: "Img", source: { sheetId: "bx" } }]);
-	});
-	test("legacy block ids and file rows", () => {
-		expect(readDrop(transfer({ "application/x-yard-block": "a b" })).map((item) => item.id)).toEqual(["a", "b"]);
-		const row = readDrop(transfer({ "application/x-yard-file": JSON.stringify({ root: { scope: "workspace" }, path: "uploads/a.png" }) }));
-		expect(row[0]).toMatchObject({ type: "file", source: { path: "uploads/a.png" }, label: "a.png" });
+	test("the payloads older builds wrote are not read any more: nothing writes them", () => {
+		expect(readDrop(transfer({ "yard/ref": JSON.stringify({ kind: "block", id: "b9", label: "Img" }) }))).toEqual([]);
+		expect(readDrop(transfer({ "application/x-yard-block": "a b" }))).toEqual([]);
+		expect(readDrop(transfer({ "application/x-yard-file": JSON.stringify({ path: "uploads/a.png" }) }))).toEqual([]);
+		expect(dragKinds(["yard/ref", "application/x-yard-block", "application/x-yard-file"]).items).toBe(false);
 	});
 	test("OS files, addresses and text", () => {
 		const image = new File(["x"], "a.png", { type: "image/png" });
@@ -79,10 +77,9 @@ describe("setItemDrag / readDrop", () => {
 	});
 });
 
-describe("every registered type", () => {
+describe("every registered kind", () => {
 	test("round-trips setItemDrag → readDrop and becomes the same entity", () => {
-		registerBuiltinItemTypes();
-		for (const { type } of BUILTIN_TYPES.filter((t) => t.type !== "text" && t.type !== "image")) {
+		for (const type of registeredEntityKinds()) {
 			const item = sample(type);
 			const data = transfer();
 			setItemDrag(data, item);
@@ -96,57 +93,56 @@ describe("every registered type", () => {
 		const entity = entityOfItem(branch)!;
 		expect(entity).toMatchObject({ kind: "repo-branch", repo: { repoId: "r1", ref: { type: "branch", name: "feature/x" } } });
 		expect(itemOfEntity(entity, "api")).toMatchObject({ type: "repo-branch", source: { repoId: "r1" }, data: { ref: { name: "feature/x" }, slug: "api" } });
+		expect(itemOfEntity(entityOfItem(doc)!)).toMatchObject({ data: { href: "https://app.test/doc" } });
 	});
 	test("a doc can hold a reference to a kind it takes: project, canvas, branch, pull request, repo file", () => {
-		registerBuiltinItemTypes();
 		const ids = { project: "proj_abc", canvas: "cnv_abc", research: "res_abc", prototype: "blk_abc" };
 		for (const [type, id] of Object.entries(ids)) {
-			const node = itemTypeOf(type)!.asDocNode!({ type, id, label: "X", source: {} }, { sheetId: "b1" });
+			const node = docNodeOf({ type, id, label: "X", source: {} }, { sheetId: "b1" });
 			expect(node, type).not.toBeNull();
 		}
-		expect(itemTypeOf("repo-branch")!.asDocNode!(sample("repo-branch"))).toEqual({ node: "reference", attrs: { kind: "branch", target: "api::feature/x", title: "api@feature/x" } });
-		expect(itemTypeOf("repo-pr")!.asDocNode!(sample("repo-pr"))).toEqual({ node: "reference", attrs: { kind: "pr", target: "api::7", title: "api#7" } });
+		expect(docNodeOf(sample("repo-branch"))).toEqual({ node: "reference", attrs: { kind: "branch", target: "api::feature/x", title: "api@feature/x" } });
+		expect(docNodeOf(sample("repo-pr"))).toEqual({ node: "reference", attrs: { kind: "pr", target: "api::7", title: "api#7" } });
 		const repoFile: DragItem = { type: "file", id: "r1:src/a.ts", label: "a.ts", source: { repoId: "r1", path: "src/a.ts" }, data: { slug: "api", ref: { type: "branch", name: "feature/x" } } };
 		expect(docReferenceOfItem(repoFile)).toEqual({ kind: "code", target: "api/src/a.ts::feature/x", title: "a.ts" });
-		expect(itemTypeOf("file")!.asDocNode!(repoFile)).toEqual({ node: "reference", attrs: { kind: "code", target: "api/src/a.ts::feature/x", title: "a.ts" } });
+		expect(docNodeOf(repoFile)).toEqual({ node: "reference", attrs: { kind: "code", target: "api/src/a.ts::feature/x", title: "a.ts" } });
 	});
 	test("a repository row of the sidebar carries only its id: the doc names its directory, or refuses it", () => {
 		const row: DragItem = { type: "repo", id: "r1", label: "lambda-binder", source: {} };
 		expect(docReferenceOfItem(row)).toBeNull();
 		expect(docReferenceOfItem(row, (repoId) => (repoId === "r1" ? "lambda-binder" : undefined))).toEqual({ kind: "repo", target: "lambda-binder", title: "lambda-binder" });
 	});
+	test("a block keeps its place in its own document and is a link from another", () => {
+		const note: DragItem = { type: "block:note", id: "n1", label: "Note", source: { sheetId: "s1" }, data: { href: "https://app.test/n1" } };
+		expect(docNodeOf(note, { sheetId: "s1" })).toEqual({ node: "reference", attrs: { kind: "block", target: "n1", title: "Note" } });
+		expect(docNodeOf(note, { sheetId: "s2" })).toEqual({ node: "reference", attrs: { kind: "link", target: "https://app.test/n1", title: "Note" } });
+		expect(kindLabelOf(note)).toBe("Note");
+	});
+	test("files and addresses become blocks and entries; text and uploads are the surface's own", () => {
+		expect(canvasBlockOf(sample("file"))).toEqual({ type: "image", fields: { title: "a.png", file: "uploads/a.png" } });
+		expect(fileEntryOf(sample("file"))).toEqual({ name: "a.png", path: "uploads/a.png" });
+		expect(canvasBlockOf(sample("url"))).toEqual({ type: "link", fields: { url: "https://example.com", title: "" } });
+		expect(canvasBlockOf({ type: "text", id: "text", label: "hi", source: {} })).toBeNull();
+		// A repository's file is not a workspace file: it has no block of its own on a canvas.
+		expect(canvasBlockOf({ type: "file", id: "r1:src/a.ts", label: "a.ts", source: { repoId: "r1", path: "src/a.ts" } })).toBeNull();
+		expect(chipOf(doc)).toEqual({ label: "Spec", mention: "@Spec" });
+	});
 });
 
 describe("registries", () => {
-	test("a throwaway type works on every target without touching them", () => {
-		registerBuiltinItemTypes();
-		const unregisterType = registerItemType({
-			type: "gadget",
-			label: "Gadget",
-			icon: "square",
-			asCanvasBlock: (item) => ({ type: "note", fields: { text: item.label } }),
-			asDocNode: (item) => ({ node: "reference", attrs: { kind: "link", target: item.id } }),
-			asFile: (item) => ({ name: item.label }),
-			asRef: (item) => ({ label: item.label, mention: `@${item.label}` }),
-		});
-		const log: string[] = [];
+	test("a throwaway block type works on every target without touching them, and inherits what it leaves out", () => {
+		const unregisterKind = registerEntityKind({ kind: "block:gadget", parent: "block", label: "Gadget", becomes: { canvasBlock: (ref) => ({ type: "note", fields: { text: ref.label } }) } });
 		const unregister = ["doc", "canvas", "prototype", "project", "research", "chat"].map((kind) =>
-			registerDropTarget({
-				kind: `test-${kind}`,
-				accepts: (item) => !!itemTypeOf(item),
-				quick: (items) => void log.push(`${kind}:${items.map((i) => i.id).join(",")}`),
-			}),
+			registerDropTarget({ kind: `test-${kind}`, accepts: (item) => !!kindLabelOf(item), quick: () => {} }),
 		);
-		const gadget: DragItem = { type: "gadget", id: "g1", label: "G", source: {} };
-		for (const kind of ["doc", "canvas", "prototype", "project", "research", "chat"]) {
-			const taken = acceptedBy(`test-${kind}`, "t", [gadget]);
-			expect(taken.items).toEqual([gadget]);
-		}
-		expect(itemTypeOf(gadget)?.asCanvasBlock?.(gadget)).toEqual({ type: "note", fields: { text: "G" } });
-		expect(itemTypeOf({ type: "block:note" })?.label).toBe("Block");
+		const gadget: DragItem = { type: "block:gadget", id: "g1", label: "G", source: { sheetId: "s1" } };
+		for (const kind of ["doc", "canvas", "prototype", "project", "research", "chat"]) expect(acceptedBy(`test-${kind}`, "t", [gadget]).items).toEqual([gadget]);
+		expect(canvasBlockOf(gadget)).toEqual({ type: "note", fields: { text: "G" } });
+		// What it did not override is a plain block's: placed by id in its own document.
+		expect(docNodeOf(gadget, { sheetId: "s1" })).toEqual({ node: "reference", attrs: { kind: "block", target: "g1", title: "G" } });
 		for (const off of unregister) off();
-		unregisterType();
-		expect(itemTypeOf(gadget)).toBeUndefined();
+		unregisterKind();
+		expect(kindLabelOf(gadget)).toBe("Block");
 	});
 	test("a refusal carries its reason; an unknown target takes nothing", () => {
 		const off = registerDropTarget({ kind: "ro", accepts: () => ({ reason: "Read-only" }), quick: () => {} });
@@ -154,13 +150,11 @@ describe("registries", () => {
 		expect(acceptedBy("missing", "x", [doc]).items).toEqual([]);
 		off();
 	});
-	test("built-in types turn an addressed item into a link block and a link card", () => {
-		registerBuiltinItemTypes();
-		const type = itemTypeOf(doc)!;
-		expect(type.asCanvasBlock!(doc)).toEqual({ type: "link", fields: { url: "https://app.test/doc", title: "Spec" } });
+	test("built-in kinds turn an addressed item into a link block and a link card", () => {
+		expect(canvasBlockOf(doc)).toEqual({ type: "link", fields: { url: "https://app.test/doc", title: "Spec" } });
 		const real = { ...doc, id: "doc_abc123" };
-		expect(type.asDocNode!(real, { sheetId: "b1" })).toEqual({ node: "reference", attrs: { kind: "doc", target: "doc_abc123", title: "Spec" } });
-		expect(type.asDocNode!(real, { sheetId: "other" })).toEqual({ node: "reference", attrs: { kind: "link", target: "https://app.test/doc", title: "Spec" } });
+		expect(docNodeOf(real, { sheetId: "b1" })).toEqual({ node: "reference", attrs: { kind: "doc", target: "doc_abc123", title: "Spec" } });
+		expect(docNodeOf(real, { sheetId: "other" })).toEqual({ node: "reference", attrs: { kind: "link", target: "https://app.test/doc", title: "Spec" } });
 	});
 });
 

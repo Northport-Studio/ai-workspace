@@ -9,16 +9,10 @@
  * - The page on screen (a doc, a prototype) is never ticked by itself, and the work composer does not read it unless
  *   it is added ("Add this doc"). What is ticked here goes with what is added.
  */
+import type { ContextEntity } from "@yard/shared/contract";
 
 /** The part of a doc before its first heading. */
 export const INTRO = "";
-
-export interface ContextDoc {
-	docId: string;
-	whole: boolean;
-	/** Heading texts of the picked sections, when not the whole doc. */
-	sections?: string[];
-}
 
 export class Picked {
 	/** Docs picked whole. */
@@ -97,10 +91,10 @@ export class Picked {
 		this.sections = new Map();
 	}
 
-	/** The docs as the composer sends them (`contextDocs`). */
-	get contextDocs(): ContextDoc[] {
-		const out: ContextDoc[] = [...this.docs].map((docId) => ({ docId, whole: true }));
-		for (const [docId, set] of this.sections) if (!this.docs.has(docId) && set.size) out.push({ docId, whole: false, sections: [...set] });
+	/** The docs as a request gives them: whole, or narrowed to the picked sections (`parts`). */
+	get context(): ContextEntity[] {
+		const out: ContextEntity[] = [...this.docs].map((id) => ({ kind: "doc", id }));
+		for (const [id, set] of this.sections) if (!this.docs.has(id) && set.size) out.push({ kind: "doc", id, parts: [...set] });
 		return out;
 	}
 }

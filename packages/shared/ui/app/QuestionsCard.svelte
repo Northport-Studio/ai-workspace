@@ -40,7 +40,7 @@
 	import Modal from "../Modal.svelte";
 	import QuestionOption from "./QuestionOption.svelte";
 	import Spinner from "../Spinner.svelte";
-	import TextArea from "../TextArea.svelte";
+	import CommentComposer from "../comments/CommentComposer.svelte";
 	import TextField from "../TextField.svelte";
 
 	interface Props {
@@ -116,12 +116,6 @@
 
 	const anyAnswered = $derived(questions.some((q) => text(q.id).trim().length > 0) || note.trim().length > 0);
 
-	/** ⌘/Ctrl+Enter sends; a plain Enter is a new line. */
-	function noteKeydown(event: KeyboardEvent) {
-		if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.isComposing) return;
-		event.preventDefault();
-		if (anyAnswered && !busy) onsubmit();
-	}
 </script>
 
 {#if answered}
@@ -231,7 +225,7 @@
 			</div>
 		{/each}
 		<div data-questions-note>
-			<TextArea value={note} rows={2} placeholder="Anything else the agent should know? (optional)" disabled={busy} oninput={(v) => onnote?.(v)} onkeydown={noteKeydown} />
+			<CommentComposer value={note} rows={2} placeholder="Anything else the agent should know? (optional)" disabled={busy} canSend={anyAnswered && !busy} oninput={(v) => onnote?.(v)} onsend={onsubmit} />
 		</div>
 		<div class="flex justify-end gap-2">
 			{#if recommends && ondecide}
