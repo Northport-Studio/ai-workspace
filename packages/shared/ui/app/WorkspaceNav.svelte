@@ -200,7 +200,7 @@
 		resize?: { min: number; max: number; onresize: (width: number) => void; onend: () => void; onreset: () => void };
 		/** The keys that collapse and show it, for the button's tooltip. */
 		toggleKeys?: string;
-		/** "Start work", the primary button above the places: starts the work composer with only the pinned items. Left out for viewers. */
+		/** "Start work", the primary button above the places: starts the work composer with nothing in its context yet. Left out for viewers. */
 		onstartwork?: () => void;
 		/** The keys that open the work composer, shown on the button. */
 		startWorkKeys?: string;

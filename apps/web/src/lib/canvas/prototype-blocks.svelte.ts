@@ -17,7 +17,8 @@ import {
 	connectBlocks,
 	DEFAULT_WIDTH,
 	getBlock,
-	isContextual,
+	contextual,
+	titleOfBlock,
 	isKept,
 	newestComment,
 	pendingComments,
@@ -39,20 +40,19 @@ import {
 	type PrototypeScreen,
 	type PrototypePrefs,
 } from "@yard/shared/canvas";
-import type { PrototypeTile, ReviewComment, ReviewHistory, ReviewScreen } from "@yard/shared/ui";
+import type { ContextEntity } from "@yard/shared/contract";
+import type { PrototypeTile } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
+import { sendContext } from "#lib/chat/send-context.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
 
 /** What a prototype started from a doc's composer brings: the run's preferences, the docs and files it reads, where it was started. */
 export interface PrototypeRun {
 	prefs?: PrototypePrefs;
-	contextDocs?: { docId: string; whole: boolean; sections?: string[] }[];
+	/** Docs and blocks of any tab given as context beside the prototype (the composer's chips, a comment's attachments). */
+	context?: ContextEntity[];
 	attachments?: string[];
-	/** Blocks of any tab given as context beside the prototype (a comment's attached blocks). */
-	blocks?: { sheetId: string | null; blockId: string }[];
-	/** Pinned blocks the person unselected in the composer: left out of the first round's context. */
-	excludedPins?: string[];
 	docId?: string;
 	/** The agent, model and effort its first round runs with; left out, the workspace's default. */
 	choice?: AgentChoice;
@@ -95,23 +95,6 @@ export interface PrototypeView {
 	busy: "refine" | "spec" | "start" | null;
 }
 
-/** What the opened review draws (`PrototypeReview`'s props). */
-export interface PrototypeReviewView {
-	title: string;
-	rounds: number[];
-	round: number;
-	current: number;
-	screens: ReviewScreen[];
-	screenId: string | null;
-	comments: ReviewComment[];
-	history: ReviewHistory[];
-	total: number;
-	refine: number;
-	working: { caption: string | null } | null;
-	asking: { questions: string[] } | null;
-	busy: "refine" | "spec" | "start" | null;
-}
-
 /** Why the agent could not be asked, in words. */
 function askError(err: unknown): string {
 	const code = (err as { code?: string }).code;
@@ -120,28 +103,13 @@ function askError(err: unknown): string {
 	return (err as Error).message || "The agent could not be asked.";
 }
 
-const when = (iso: string): string => {
-	const at = new Date(iso);
-	if (Number.isNaN(at.getTime())) return "";
-	const now = new Date();
-	const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-	const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()) / 86_400_000);
-	return days === 0 ? `today ${time}` : days === 1 ? `yesterday ${time}` : at.toLocaleDateString([], { day: "numeric", month: "short" });
-};
-
 export class PrototypeBlocks {
 	/** "New prototype" is open. */
 	form = $state.raw<PrototypeFormState | null>(null);
 	/** The prototype whose review is open. */
 	openId = $state<string | null>(null);
-	/** The round looked at in the review; null: the newest. */
-	round = $state<number | null>(null);
-	/** The screen open in the review. */
+	/** The screen shown large in the review; null: its grid. */
 	screenId = $state<string | null>(null);
-	/** The comment being written in the review. */
-	draft = $state("");
-	/** The comment being edited there. */
-	editing = $state.raw<{ id: string; text: string } | null>(null);
 	/** Screens picked as chat context, by block. */
 	readonly picked = new SvelteMap<string, ReadonlySet<string>>();
 	/** Blocks with an action under way. */
@@ -190,7 +158,7 @@ export class PrototypeBlocks {
 	}
 
 	titleOf(block: PrototypeBlock): string {
-		return block.title || block.request?.what.split("\n")[0]?.slice(0, 80) || "Untitled prototype";
+		return titleOfBlock(block);
 	}
 
 	#tile(block: PrototypeBlock, screen: PrototypeScreen): PrototypeTile {
@@ -221,7 +189,7 @@ export class PrototypeBlocks {
 	/** "Prototype" on a selection: the form, with those blocks as what it is made from. */
 	start(blockIds: string[]): void {
 		if (this.canvas.readOnly) return this.canvas.refused();
-		const links = blockIds.flatMap((id) => this.canvas.byId.get(id) ?? []).filter((block) => isContextual(block) && block.type !== "prototype");
+		const links = blockIds.flatMap((id) => this.canvas.byId.get(id) ?? []).filter((block) => contextual(block) && block.type !== "prototype");
 		this.form = { at: undefined, links: links.map((block) => block.id), what: "", from: "", phone: false, busy: false, error: null };
 	}
 
@@ -247,7 +215,7 @@ export class PrototypeBlocks {
 	/** The request field's "Build prototype": the same as filling the form and pressing "Make the prototype". */
 	async request(what: string, blockIds: string[], run?: PrototypeRun): Promise<{ id: string; title: string } | null> {
 		if (this.canvas.readOnly) return (this.canvas.refused(), null);
-		const links = blockIds.flatMap((id) => this.canvas.byId.get(id) ?? []).filter((block) => isContextual(block) && block.type !== "prototype");
+		const links = blockIds.flatMap((id) => this.canvas.byId.get(id) ?? []).filter((block) => contextual(block) && block.type !== "prototype");
 		this.form = { at: undefined, links: links.map((block) => block.id), what, from: "", phone: false, busy: false, error: null };
 		return this.submit(run);
 	}
@@ -283,9 +251,17 @@ export class PrototypeBlocks {
 		this.form = null;
 		canvas.select([id]);
 		canvas.revealBlock(id);
-		const text = prototypeRequestMessage({ what, from, phone: form.phone, blocks: links.map((block) => canvas.titleOf(block) || "Untitled"), attachments: (run?.attachments?.length ?? 0) + (run?.contextDocs?.length ?? 0) }, run?.prefs);
+		const text = prototypeRequestMessage({ what, from, phone: form.phone, blocks: links.map((block) => canvas.titleOf(block) || "Untitled"), attachments: (run?.attachments?.length ?? 0) + (run?.context?.filter((ref) => ref.kind === "doc").length ?? 0) }, run?.prefs);
 		await this.#ask(made, text, links.map((block) => block.id), run);
 		return { id, title };
+	}
+
+	/** What comments sent to the agent have attached, read with them: files as attachments, docs and blocks as context. */
+	#attached(block: Block, comments: readonly PrototypeComment[], files: readonly string[] = []): Pick<PrototypeRun, "attachments" | "context"> {
+		const attached = comments.flatMap((c) => c.attachments ?? []);
+		const paths = [...new Set([...files, ...attached.flatMap((a) => (a.kind === "file" ? [a.path] : []))])];
+		const { context } = sendContext(attached.flatMap((a) => (a.kind === "doc" ? [{ kind: "doc", id: a.id }] : a.kind === "block" && a.id !== block.id ? [{ kind: "block", id: a.id, sheetId: a.sheetId }] : [])));
+		return { ...(paths.length ? { attachments: paths } : {}), ...(context.length ? { context } : {}) };
 	}
 
 	/** "Ask again" on a prototype whose first round never arrived: the same request, sent again. */
@@ -300,12 +276,12 @@ export class PrototypeBlocks {
 	 * Writes one message to the agent that makes this prototype: on a board the block's own chat (made on first use), in
 	 * a project the project's chat. The block shows Working at once. False when the agent could not be asked.
 	 */
-	async #ask(block: Block, text: string, contextBlockIds: string[], run?: PrototypeRun): Promise<boolean> {
+	async #ask(block: Block, text: string, blockIds: string[], run?: PrototypeRun): Promise<boolean> {
 		const canvas = this.canvas;
 		const host = canvas.host;
 		this.failed.delete(block.id);
 		if (!this.#board) {
-			const sent = host.askAgent ? await host.askAgent(text, contextBlockIds) : false;
+			const sent = host.askAgent ? await host.askAgent(text, blockIds) : false;
 			if (!sent) this.failed.set(block.id, "The project's agent could not be asked. Write to it in the chat.");
 			return sent;
 		}
@@ -315,7 +291,7 @@ export class PrototypeBlocks {
 			const sheetId = chats.sheetId;
 			const title = (block.type === "prototype" ? this.titleOf(block) : canvas.titleOf(block)).slice(0, 200);
 			const chat = await unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: host.workspaceId } }, body: { blockId: block.id, sheetId, title } }));
-			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, contextBlockIds, sheetId, attachments: run?.attachments ?? [], ...(run?.blocks?.length ? { blocks: run.blocks } : {}), ...(run?.excludedPins?.length ? { excludedPins: run.excludedPins } : {}), ...(run?.contextDocs?.length ? { contextDocs: run.contextDocs } : {}), ...(run?.docId ? { docId: run.docId } : {}), ...(run?.choice?.provider ? { provider: run.choice.provider, model: run.choice.model || undefined, effort: run.choice.effort || undefined } : {}) } }));
+			await unwrap(api.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, context: [...sendContext(blockIds.map((id) => ({ kind: "block", id }))).context, ...(run?.context ?? [])], sheetId, attachments: run?.attachments ?? [], ...(run?.docId ? { docId: run.docId } : {}), ...(run?.choice?.provider ? { provider: run.choice.provider, model: run.choice.model || undefined, effort: run.choice.effort || undefined } : {}) } }));
 			run?.onchat?.(chat.id, block.id);
 			return true;
 		} catch (err) {
@@ -328,25 +304,23 @@ export class PrototypeBlocks {
 
 	// ── The review ─────────────────────────────────────────────────────────
 
+	/**
+	 * Opens the prototype's review (the same as its page in the library, in a dialog over the canvas): its grid of
+	 * screens, or one screen large.
+	 */
 	open(id: string, screenId?: string): void {
 		const block = this.#of(id);
 		if (!block) return;
 		// One thing open over the board at a time.
 		if (this.canvas.expandedId) this.canvas.collapse();
 		this.canvas.specs.close();
-		if (this.openId !== id) {
-			this.round = null;
-			this.draft = "";
-			this.editing = null;
-		}
 		this.openId = id;
-		this.screenId = screenId ?? (this.openId === id && this.screenId && block.screens.some((screen) => screen.id === this.screenId) ? this.screenId : (block.screens.find((screen) => !screen.capture)?.id ?? block.screens[0]?.id ?? null));
+		this.screenId = screenId && block.screens.some((screen) => screen.id === screenId) ? screenId : null;
 	}
 
 	close(): void {
 		this.openId = null;
-		this.round = null;
-		this.editing = null;
+		this.screenId = null;
 	}
 
 	/** The block whose review is open, while it is still on the canvas. */
@@ -354,68 +328,9 @@ export class PrototypeBlocks {
 		return this.#of(this.openId);
 	}
 
-	showRound(round: number): void {
-		const block = this.opened;
-		if (!block) return;
-		this.round = round === block.round ? null : round;
-		this.editing = null;
-		const screens = this.#screensOf(block, round);
-		if (!screens.some((screen) => screen.id === this.screenId)) this.screenId = screens.find((screen) => !screen.capture)?.id ?? screens[0]?.id ?? null;
-	}
-
-	showScreen(id: string): void {
-		if (this.screenId === id) return;
+	/** One screen large in the open review, or its grid (null). */
+	showScreen(id: string | null): void {
 		this.screenId = id;
-		this.draft = "";
-		this.editing = null;
-	}
-
-	#screensOf(block: PrototypeBlock, round: number): PrototypeScreen[] {
-		return round === block.round ? block.screens : (block.rounds.find((entry) => entry.round === round)?.screens ?? []);
-	}
-
-	#comment(comment: PrototypeComment): ReviewComment {
-		return { id: comment.id, author: comment.author, when: when(comment.at), text: comment.text, mine: !!comment.authorId && comment.authorId === this.canvas.host.user.id, sent: commentState(comment) === "sent" };
-	}
-
-	reviewView(block: PrototypeBlock): PrototypeReviewView {
-		const host = this.canvas.host;
-		const rounds = block.round > 0 ? [...new Set([...block.rounds.map((entry) => entry.round), block.round])].sort((a, b) => a - b) : [];
-		const round = this.round !== null && rounds.includes(this.round) ? this.round : block.round;
-		const current = round === block.round;
-		const list = this.#screensOf(block, round);
-		const screenId = list.some((screen) => screen.id === this.screenId) ? this.screenId : (list.find((screen) => !screen.capture)?.id ?? list[0]?.id ?? null);
-		const working = this.working(block);
-		const used = block.comments.filter((comment) => comment.screen === screenId && comment.usedInRound !== undefined);
-		// On the newest round: every round this screen's comments went into, newest first. On an earlier one: what that round was made from.
-		const usedRounds = current ? [...new Set(used.map((comment) => comment.usedInRound!))].sort((a, b) => b - a) : used.some((comment) => comment.usedInRound === round) ? [round] : [];
-		return {
-			title: this.titleOf(block),
-			rounds,
-			round,
-			current: block.round,
-			screens: list.map((screen) => {
-				const newest = current ? newestComment(block.comments, screen.id) : null;
-				return {
-					id: screen.id,
-					name: screen.name,
-					src: host.fileUrl(screen.image),
-					page: screen.page,
-					pageHref: screen.page ? host.fileHref?.(screen.page) : undefined,
-					comments: current ? pendingComments(block.comments, screen.id).length : 0,
-					newest: newest?.text.replace(/\s+/g, " ").slice(0, 160),
-					capture: screen.capture,
-				};
-			}),
-			screenId,
-			comments: current && screenId ? pendingComments(block.comments, screenId).map((comment) => this.#comment(comment)) : [],
-			history: usedRounds.map((n) => ({ round: n, comments: used.filter((comment) => comment.usedInRound === n).map((comment) => this.#comment(comment)) })),
-			total: pendingComments(block.comments).length,
-			refine: working ? 0 : refinable(block.comments).length,
-			working,
-			asking: this.asking(block),
-			busy: this.busy.get(block.id) ?? null,
-		};
 	}
 
 	// ── Comments ───────────────────────────────────────────────────────────
@@ -429,42 +344,31 @@ export class PrototypeBlocks {
 		}, label);
 	}
 
-	/** "Comment": the text in the field becomes an open comment on the open screen. */
-	comment(): void {
-		const block = this.opened;
-		const text = this.draft.trim();
-		const screen = this.screenId;
-		if (!block || !text || !screen || this.round !== null) return;
-		const user = this.canvas.host.user;
-		const added: PrototypeComment = { id: newId("cmt"), screen, text: text.slice(0, 4000), author: user.name.slice(0, 120), authorId: user.id, at: new Date().toISOString() };
-		if (this.#comments(block.id, (comments) => [...comments, added], "comment")) this.draft = "";
+	/** A comment (or reply) may be changed by its author only, and only while it is open: a sent comment is what the agent was asked. */
+	#mine(comment: PrototypeComment): boolean {
+		return !comment.agent && comment.authorId === this.canvas.host.user.id && commentState(comment) === "open";
 	}
 
-	edit(commentId: string): void {
-		const comment = this.opened?.comments.find((c) => c.id === commentId);
-		if (comment && commentState(comment) === "open" && comment.authorId === this.canvas.host.user.id) this.editing = { id: commentId, text: comment.text };
+	/** Edit: the author's own open comment or reply gets new text. */
+	editComment(blockId: string, commentId: string, text: string): boolean {
+		const trimmed = text.trim();
+		if (!trimmed) return false;
+		if (this.canvas.readOnly) return (this.canvas.refused(), false);
+		return this.#comments(blockId, (comments) => comments.map((c) => (c.id === commentId && this.#mine(c) ? { ...c, text: trimmed.slice(0, 4000) } : c)), "edit comment");
 	}
 
-	setEditing(text: string): void {
-		if (this.editing) this.editing = { ...this.editing, text };
-	}
-
-	save(): void {
-		const block = this.opened;
-		const editing = this.editing;
-		const text = editing?.text.trim();
-		if (!block || !editing || !text) return;
-		const me = this.canvas.host.user.id;
-		// Only the author's own, and only while it is open: a sent comment is what the agent was asked.
-		if (this.#comments(block.id, (comments) => comments.map((c) => (c.id === editing.id && c.authorId === me && commentState(c) === "open" ? { ...c, text: text.slice(0, 4000) } : c)), "edit comment")) this.editing = null;
-	}
-
-	remove(commentId: string): void {
-		const block = this.opened;
-		if (!block) return;
-		const me = this.canvas.host.user.id;
-		this.#comments(block.id, (comments) => comments.filter((c) => !(c.id === commentId && c.authorId === me && commentState(c) === "open")), "delete comment");
-		if (this.editing?.id === commentId) this.editing = null;
+	/** Delete: the author's own open comment or reply goes, with the replies under it. */
+	removeComment(blockId: string, commentId: string): boolean {
+		if (this.canvas.readOnly) return (this.canvas.refused(), false);
+		return this.#comments(
+			blockId,
+			(comments) => {
+				const target = comments.find((c) => c.id === commentId);
+				if (!target || !this.#mine(target)) return comments;
+				return comments.filter((c) => c.id !== commentId && c.replyTo !== commentId);
+			},
+			"delete comment",
+		);
 	}
 
 	// ── The block's own actions ────────────────────────────────────────────
@@ -490,9 +394,8 @@ export class PrototypeBlocks {
 				"refine",
 			);
 			if (!ok || sent.length === 0) return;
-			this.editing = null;
 			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: sent, changes: block.changes });
-			await this.#ask(block, text, [block.id]);
+			await this.#ask(block, text, [block.id], this.#attached(block, sent));
 		} finally {
 			this.busy.delete(block.id);
 		}
@@ -534,12 +437,7 @@ export class PrototypeBlocks {
 			const sentIds = new Set(sent.map((c) => c.id));
 			const replies = block.comments.filter((c) => c.agent && c.replyTo && sentIds.has(c.replyTo));
 			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: [...sent, ...replies], changes: block.changes, overall, attachments: input.attachments });
-			// What the comments have attached is read with them: files as attachments, docs and blocks as context.
-			const attached = [...sent, ...replies].flatMap((c) => c.attachments ?? []);
-			const files = [...new Set([...input.attachments, ...attached.flatMap((a) => (a.kind === "file" ? [a.path] : []))])];
-			const docs = [...new Set(attached.flatMap((a) => (a.kind === "doc" ? [a.id] : [])))].map((docId) => ({ docId, whole: true }));
-			const blocks = [...new Map(attached.flatMap((a) => (a.kind === "block" && a.id !== block.id ? [[a.id, { sheetId: a.sheetId, blockId: a.id }] as const] : []))).values()];
-			return await this.#ask(block, text, [block.id], { attachments: files, ...(docs.length ? { contextDocs: docs.slice(0, 20) } : {}), ...(blocks.length ? { blocks: blocks.slice(0, 50) } : {}), ...input.run });
+			return await this.#ask(block, text, [block.id], { ...this.#attached(block, [...sent, ...replies], input.attachments), ...input.run });
 		} finally {
 			this.busy.delete(block.id);
 		}

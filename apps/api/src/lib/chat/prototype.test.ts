@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { addBlock, connectBlocks, noteFragmentName, screenContextId, updateBlock } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
-import { buildContext } from "./context.ts";
+import { contextOf, one } from "./context-testing.ts";
 import { buildPrompt, prototypeInstructions, type PromptInput } from "./prompt.ts";
 
-const none = { refs: [], lines: [], notes: [], repos: [], empty: false };
+const none = { refs: [], lines: [], repos: [], empty: false };
 const base: Omit<PromptInput, "mode" | "message"> = { workspaceName: "Asset library", repos: [{ slug: "atlas", fullName: "northport/atlas", branch: "main" }], context: none, attachments: [], history: [], sender: "Alex" };
 
 describe("what a prototype's agent is told", () => {
@@ -101,48 +101,44 @@ function board() {
 }
 
 describe("a prototype as chat context", () => {
-	test("the selected block gives the folder, each screen's page and picture, the open comments and what it was made from", () => {
+	test("the selected block gives its manifest, each kept screen's page and pictures, its metadata with the comments, and what it was made from", async () => {
 		const { doc, proto } = board();
-		const built = buildContext(doc, [proto], (slug) => `repos/${slug}`);
-		expect(built.refs).toEqual([{ id: proto, type: "prototype", title: "Bulk select" }]);
-		const text = built.lines.join("\n");
-		expect(text).toContain(`- PROTOTYPE “Bulk select” — prototypes/bulk-select/round-2/ (round 2, 2 screens`);
-		expect(text).toContain("manifest prototypes/bulk-select/prototype.json");
-		expect(text).toContain("screen “Delete” [delete] — page prototypes/bulk-select/round-2/delete.html, picture prototypes/bulk-select/round-2/shots/delete.png, at phone size prototypes/bulk-select/round-2/shots/delete-phone.png");
-		expect(text).toContain("open comment (Alex): Say how many assets.");
-		// A comment a round was made from is history: not sent again.
-		expect(text).not.toContain("Delete, not Remove.");
-		expect(text).toContain("screen “Undo” [undo]");
-		expect(text).toContain("made from: repos/atlas/src/routes/assets/+page.svelte, https://app.northport.dev/assets");
+		const { context, plan } = await contextOf(one(doc), { picked: [proto] });
+		expect(context.refs).toEqual([{ id: proto, type: "prototype", title: "Bulk select" }]);
+		const line = context.lines[0]!;
+		expect(line).toStartWith(`- PROTOTYPE “Bulk select” [block ${proto}] — prototypes/bulk-select/prototype.json, prototypes/bulk-select/round-2/delete.html, prototypes/bulk-select/round-2/shots/delete.png, prototypes/bulk-select/round-2/shots/delete-phone.png, prototypes/bulk-select/round-2/undo.html`);
+		expect(line).toContain(`.yard/canvas/${proto}.json`);
+		expect(line).toContain("round 2 in prototypes/bulk-select/round-2/, 2 kept screens");
+		expect(line).toContain("1 open comment");
+		expect(line).toContain("the comments with their replies, pins and attachments, and the change log, are in its metadata file");
+		expect(plan.files.map((f) => f.path)).toContain("prototypes/bulk-select/round-2/assets/");
 	});
 
-	test("single screens picked in the gallery narrow it to those screens", () => {
+	test("single screens picked in the gallery narrow it to those screens", async () => {
 		const { doc, proto } = board();
-		const built = buildContext(doc, [screenContextId(proto, "undo")], (slug) => `repos/${slug}`);
-		expect(built.refs.map((r) => r.id)).toEqual([proto]);
-		const text = built.lines.join("\n");
-		expect(text).toContain("only this screen was selected");
-		expect(text).toContain("screen “Undo” [undo]");
-		expect(text).not.toContain("screen “Delete”");
+		const { context } = await contextOf(one(doc), { picked: [screenContextId(proto, "undo")] });
+		expect(context.refs.map((r) => r.id)).toEqual([proto]);
+		expect(context.lines[0]).toContain("1 selected screen");
+		expect(context.lines[0]).toContain("round-2/undo.html");
+		expect(context.lines[0]).not.toContain("round-2/delete.html");
 	});
 
-	test("used whole it is its kept screens and their comments; a screen not kept is only named as left out", () => {
+	test("used whole it is its kept screens; a screen not kept is left out", async () => {
 		const { doc, proto } = board();
 		updateBlock(doc, proto, { screens: [{ id: "delete", name: "Delete", page: "prototypes/bulk-select/round-2/delete.html", image: "prototypes/bulk-select/round-2/shots/delete.png", kept: false }, { id: "undo", name: "Undo", page: "prototypes/bulk-select/round-2/undo.html", image: "prototypes/bulk-select/round-2/shots/undo.png" }] });
-		const text = buildContext(doc, [proto], (slug) => `repos/${slug}`).lines.join("\n");
-		expect(text).toContain("used whole: its 1 kept screen");
-		expect(text).toContain("screen “Undo” [undo] — page");
-		expect(text).not.toContain("screen “Delete”");
-		expect(text).not.toContain("Say how many assets.");
-		expect(text).toContain("not kept, left out (and dropped from the next round): “Delete” [delete]");
+		const { context } = await contextOf(one(doc), { picked: [proto] });
+		expect(context.lines[0]).toContain("1 kept screen");
+		expect(context.lines[0]).not.toContain("delete.html");
+		// The open comment is on the screen that is not kept: none is open on what is given.
+		expect(context.lines[0]).not.toContain("open comment");
 	});
 
-	test("one that is still being made says what was asked for; a project lists a linked one with the same paths", () => {
+	test("one that is still being made says what was asked for; a project lists a linked one with the same paths", async () => {
 		const doc = new Y.Doc();
 		const pending = addBlock(doc, { type: "prototype", x: 0, y: 0, title: "Share dialog", request: { what: "A share dialog for folders" } });
-		expect(buildContext(doc, [pending.id], (slug) => `repos/${slug}`).lines[0]).toContain("not made yet (asked for: A share dialog for folders)");
+		expect((await contextOf(one(doc), { picked: [pending.id] })).context.lines[0]).toContain("not made yet; asked for: A share dialog for folders");
 		const { doc: project } = board();
-		expect(buildContext(project, [], () => null, true).lines.join("\n")).toContain("page prototypes/bulk-select/round-2/undo.html");
+		expect((await contextOf(one(project), { project: true, repoPath: () => null })).context.lines.join("\n")).toContain("prototypes/bulk-select/round-2/undo.html");
 	});
 });
 

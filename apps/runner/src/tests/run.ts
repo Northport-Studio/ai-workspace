@@ -45,9 +45,9 @@ export const oomWhy = (spec: BoxSpec) => {
 	return `killed: out of memory (limit ${mb ? `${mb} MB` : "the machine's memory"})`;
 };
 
-/** Where a suite's commands are told about while they run: which repository, for a comparison or a baseline. */
+/** Where a suite's commands are told about while they run: which repository, for a comparison, a baseline or a base check. */
 export interface SuiteReport {
-	origin: "compare" | "baseline";
+	origin: "compare" | "baseline" | "base";
 	repo: string;
 	emit(run: TestRun): void;
 }

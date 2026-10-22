@@ -5,8 +5,8 @@
 	 */
 	import type { InsightSource } from "@yard/shared/contract";
 	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, MonitorRow, TextField } from "@yard/shared/ui";
-	import { api, unwrap } from "#lib/api.ts";
 	import { count } from "./format.ts";
+	import { readSourceTables, removeSource, renameSource } from "./sources.ts";
 
 	interface Props {
 		sources: InsightSource[];
@@ -47,11 +47,11 @@
 		if (!source || !next) return;
 		renaming = null;
 		if (next === source.name) return;
-		void attempt(source.id, () => unwrap(api.PATCH("/v1/insights/sources/{id}", { params: { path: { id: source.id } }, body: { name: next } })), `Renamed to "${next}".`, `"${source.name}" was not renamed`);
+		void attempt(source.id, () => renameSource(source.id, next), `Renamed to "${next}".`, `"${source.name}" was not renamed`);
 	}
 
-	const read = (source: InsightSource) => attempt(source.id, () => unwrap(api.POST("/v1/insights/sources/{id}/introspect", { params: { path: { id: source.id } } })), `Read the tables of "${source.name}" again.`, `The tables of "${source.name}" could not be read`);
-	const remove = (source: InsightSource) => attempt(source.id, () => unwrap(api.DELETE("/v1/insights/sources/{id}", { params: { path: { id: source.id } } })), `Removed "${source.name}".`, `"${source.name}" was not removed`);
+	const read = (source: InsightSource) => attempt(source.id, () => readSourceTables(source.id), `Read the tables of "${source.name}" again.`, `The tables of "${source.name}" could not be read`);
+	const remove = (source: InsightSource) => attempt(source.id, () => removeSource(source.id), `Removed "${source.name}".`, `"${source.name}" was not removed`);
 </script>
 
 {#if !loaded}

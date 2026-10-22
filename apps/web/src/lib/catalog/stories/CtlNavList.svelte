@@ -9,7 +9,6 @@
 		selected = false,
 		depth = 0,
 		expanded = false,
-		pinned = false,
 		mono = false,
 		stateLabel = "Draft",
 		detail = "",
@@ -41,7 +40,6 @@
 		selected?: boolean;
 		depth?: number;
 		expanded?: boolean;
-		pinned?: boolean;
 		mono?: boolean;
 		stateLabel?: string;
 		detail?: string;
@@ -107,7 +105,7 @@
 {:else if kind === "ListRow"}
 	<div role="tree" aria-label="Rows of a list" class="flex w-full {compact ? 'w-[260px]' : 'max-w-[640px]'} flex-col rounded-panel border border-line bg-surface">
 		<ListRow
-			item={{ id: "row", title: rowTitle, kind: rowKind || undefined, mono, pinned, detail: detail || undefined, meta: compact ? undefined : meta || undefined, state: stateLabel ? { label: stateLabel, tone: "neutral" } : undefined, icon: compact ? "file-text" : undefined }}
+			item={{ id: "row", title: rowTitle, kind: rowKind || undefined, mono, detail: detail || undefined, meta: compact ? undefined : meta || undefined, state: stateLabel ? { label: stateLabel, tone: "neutral" } : undefined, icon: compact ? "file-text" : undefined }}
 			{selected}
 			{depth}
 			{compact}

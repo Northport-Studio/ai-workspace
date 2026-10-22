@@ -5,7 +5,7 @@
 	 * While its spec is written or waits for a review (`creating` or `draft`, flow `spec`) the page is the spec: the
 	 * request, the spec in the block editor, "Context N" as a tab of the chat, and "Start work" at its foot.
 	 * Once started it is the project page: a header with its name, where it is (Spec, Work, Review, Merged) and the next
-	 * step (`SpecActions`, the page's one primary button), then its tabs (`?tab=…`, `ProjectTabs`): Overview (the cards
+	 * step (`SpecActions`, the page's one primary button), then its tabs (`?tab=…`, `LinkTabs`): Overview (the cards
 	 * Spec, Progress, Criteria, App, Changes and Git, under the report once the work is done), Plan (the steps and the
 	 * criteria), Changes (Git and the review digest), Files, Apps (with the box's ports) and Context (what it was given,
 	 * its repositories, what it made). The spec opens over any tab (`?open=spec`). A spec page links to Files, Git and
@@ -15,8 +15,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { Block } from "@yard/shared/canvas";
-	import { Avatar, Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Icon, IconButton, ListSection, Menu, MenuDivider, MenuItem, Modal, PageCard, PaperPane, ProjectRow, Select, Skeleton, SpecPanel, Spinner, StageTracker, Status, Tag, type SelectOption } from "@yard/shared/ui";
-	import AppCard from "#lib/container/AppCard.svelte";
+	import { AppCard, Avatar, Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Icon, IconButton, LinkTabs, ListSection, Menu, MenuDivider, MenuItem, Modal, PageCard, PaperPane, ProjectRow, Select, Skeleton, SpecPanel, Spinner, StageTracker, Status, Tag, type SelectOption } from "@yard/shared/ui";
 	import ChangesCard from "#lib/container/ChangesCard.svelte";
 	import CriteriaCard from "#lib/container/CriteriaCard.svelte";
 	import ProgressCard from "#lib/container/ProgressCard.svelte";
@@ -35,14 +34,14 @@
 	import { agentAtWork } from "#lib/state/containers.svelte.ts";
 	import ClosedProject from "#lib/container/ClosedProject.svelte";
 	import ProjectProgress from "#lib/container/ProjectProgress.svelte";
-	import ProjectTabs from "#lib/container/ProjectTabs.svelte";
 	import PlanTab from "#lib/container/PlanTab.svelte";
 	import ChangesTab from "#lib/container/ChangesTab.svelte";
 	import { projectPlan } from "#lib/container/progress.ts";
-	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
-	import type { ContextRef } from "#lib/workspace/context-ref.ts";
+	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
+	import { blockRefs } from "#lib/workspace/context-ref.ts";
+	import type { WorkRef } from "@yard/shared/ui";
 	import SpecActions from "#lib/container/SpecActions.svelte";
-	import { BLOCK_KIND, gitLadder, isMade, linkedItemsOf, linkedLine, type LinkedItemRef, pinnedLine, PROJECT_STAGES, projectStage, specOutline, startedLine, worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
+	import { BLOCK_KIND, gitLadder, givenRows, isMade, linkedItemsOf, linkedLine, type LinkedItemRef, PROJECT_STAGES, projectStage, specOutline, startedLine, worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { baseName } from "#lib/container/git-ladder.ts";
 	import ExpandOverlay from "#lib/canvas/ExpandOverlay.svelte";
@@ -71,7 +70,8 @@
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import { projectPageHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectSectionId, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
+	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { PROJECT_VIEW_LABEL, PROJECT_VIEWS, projectPageHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectSectionId, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 	import ViewRow from "#lib/workspace/ViewRow.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -172,10 +172,10 @@
 	let picking = $state(false);
 	const linking = $derived(!!container && !!containers.isBusy(container.id, "link"));
 	/** The picker's blocks, linked tab by tab: a project names a block by its id and the tab it is on. */
-	async function linkPicked(refs: ContextRef[]) {
+	async function linkPicked(refs: WorkRef[]) {
 		if (!container || refs.length === 0) return;
 		const tabs = new Map<string | null, string[]>();
-		for (const ref of refs) tabs.set(ref.sheetId, [...(tabs.get(ref.sheetId) ?? []), ref.id]);
+		for (const ref of refs) tabs.set(ref.sheetId ?? null, [...(tabs.get(ref.sheetId ?? null) ?? []), ref.id]);
 		let added = 0;
 		for (const [sheetId, ids] of tabs) {
 			if (await containers.link(container.id, ids, sheetId)) added += ids.length;
@@ -326,6 +326,17 @@
 	/** The apps that were started (running, sleeping, stopped or failed): what the App card lists. */
 	const startedApps = $derived(apps?.apps.filter((app) => app.instance) ?? []);
 	const runningApps = $derived(startedApps.filter((app) => app.instance?.state === "running").length);
+	/** Ports of the box published on the hosting runner: reachable like apps, so the Apps tab counts them too. */
+	const previewsHere = $derived(started && container ? projectPreviews(container.id) : null);
+	$effect(() => {
+		if (previewsHere) return previewsHere.follow();
+	});
+	const publishedPorts = $derived(previewsHere?.published.length ?? 0);
+	/** Where the publish dialog sends someone: the runner's hosting settings, and this project's apps. */
+	const publishHrefs = $derived({
+		runners: `/${page.params.org}/runners${session.workspace?.runner ? `?runner=${session.workspace.runner.id}&runner-tab=hosting` : ""}`,
+		apps: hrefFor("apps"),
+	});
 
 	// ── Edits made here to blocks linked from a board ────────────────────
 	const localEdits = $derived(view?.localEdits ?? []);
@@ -445,7 +456,7 @@
 		const sheets = session.sheets;
 		if (!container || !sheets) return null;
 		// Made from a spec block or from a canvas: that one. Else the document of the first block it links (the workspace's own has no id to remember).
-		const place = container.specBlockId || container.sourceSheetId ? undefined : container.links.length ? session.pinnedIndex.placeOf(container.links[0]!) : undefined;
+		const place = container.specBlockId || container.sourceSheetId ? undefined : container.links.length ? session.blockIndex.placeOf(container.links[0]!) : undefined;
 		if (!container.specBlockId && !container.sourceSheetId && !place) return null;
 		const sheet = place ? place.sheet : sheets.byId(container.sourceSheetId);
 		if (!sheet) return null;
@@ -464,18 +475,13 @@
 	// ── The Context section ─────────────────────────────────────────────
 	/** The blocks of the project's document that are its context: what it was given, not what it made. */
 	const contextBlocks = $derived((view?.canvas.topLevel ?? []).filter((block) => block.type !== "setup" && block.type !== "container" && block.type !== "chatlog" && block.type !== "mirror" && !(isMade(block.type) && !block.origin)));
-	/** The ones that came from Pinned when the project was made: listed under one row, each of them can be left out. */
-	const pinnedBlocks = $derived(contextBlocks.filter((block) => block.pinned));
-	/** The others. A repository is listed under Worktrees. */
-	const linkedBlocks = $derived(contextBlocks.filter((block) => !block.pinned && block.type !== "repo"));
-	const excluded = $derived(new Set(view?.excludedPins ?? []));
-	const leftOut = $derived(pinnedBlocks.filter((block) => excluded.has(block.id)).length);
+	/** A repository is listed under Worktrees. */
+	const linkedBlocks = $derived(contextBlocks.filter((block) => block.type !== "repo"));
 	const linkedIds = $derived(new Set(container?.links ?? []));
-	let pinnedOpen = $state(false);
 	const titleOf = (block: Block) => view?.canvas.titleOf(block) || "Untitled";
 	/** "In the canvas Context": where the block a row stands for is in the workspace. */
 	function placeOf(block: Block): string {
-		const place = session.pinnedIndex.placeOf(block.origin ?? block.id);
+		const place = session.blockIndex.placeOf(block.origin ?? block.id);
 		if (!place) return block.origin ? "" : "Made in this project";
 		return `In ${placeName(place.sheet)}`;
 	}
@@ -490,9 +496,6 @@
 	const rowSub = (block: Block) => [placeOf(block), detailOf(block)].filter(Boolean).join(", ");
 	/** A row was opened (or a reference to the block was pressed in the spec): the block's own window, a note's editor, over the page. */
 	const openBlock = (block: Block) => view?.canvas.expand(block.id);
-	function setExcluded(block: Block, on: boolean) {
-		if (!view?.setExcluded(block.id, on)) session.toast("That cannot be changed right now: the project's document is not available.", "error");
-	}
 
 	// ── Made by this project ────────────────────────────────────────────
 	/** Monitors the project's agent made that are not merged into the workspace yet. */
@@ -532,12 +535,12 @@
 	const twoColumns = $derived(pageWidth >= TWO_COLUMNS && !viewport.narrow);
 	/** The height of the page's scrolling column: Files and Apps fill it under the sticky tabs. */
 	let scrollerHeight = $state(0);
-	/** The tab bar's height (`ProjectTabs`: 44px links and a 1px line). */
+	/** The tab bar's height (`LinkTabs`: 44px links and a 1px line). */
 	const TABS_HEIGHT = 45;
 	const fillTab = $derived(tab === "files" || (tab === "apps" && !viewport.phone));
 	const fillHeight = $derived(Math.max(420, scrollerHeight - TABS_HEIGHT));
 	/** What each tab counts after its name: the plan and the open criteria, the changed files, the running apps, the context. */
-	const tabCounts = $derived.by(() => {
+	const tabCounts = $derived.by((): Partial<Record<ProjectViewId, { text: string; warn?: string }>> => {
 		if (!container) return {};
 		const plan = projectPlan(container);
 		const skipped = container.criteria.skipped.length;
@@ -546,7 +549,7 @@
 		return {
 			plan: { text: [plan ? `${plan.done}/${plan.total}` : "", !open && skipped ? `${skipped} skipped` : ""].filter(Boolean).join(" · "), warn: open ? `${open} open` : undefined },
 			changes: { text: [files ? `${files} ${files === 1 ? "file" : "files"}` : "", prNumbers ?? ""].filter(Boolean).join(" · ") },
-			apps: { text: runningApps ? `${runningApps} running` : (onlyHere ?? "") },
+			apps: { text: [runningApps ? `${runningApps} running` : "", publishedPorts ? `${publishedPorts} published` : ""].filter(Boolean).join(" · ") || (onlyHere ?? "") },
 			context: { text: String(contextTotal) },
 		};
 	});
@@ -630,8 +633,8 @@
 	const projectFiles = $derived(started && session.workspace ? chatFilesOf(session.workspace.id, slug) : null);
 	$effect(() => projectFiles?.use());
 	const screenshots = $derived(projectFiles ? projectScreenshots(projectFiles.paths) : []);
-	/** How many things the agent is given: the blocks that are not left out, and the attached files. Before the document is read, the links the project knows of. */
-	const contextTotal = $derived((view ? linkedBlocks.length + pinnedBlocks.length - leftOut : (container?.links.length ?? 0)) + attached.length);
+	/** How many things the agent is given: the blocks, and the attached files. Before the document is read, the links the project knows of. */
+	const contextTotal = $derived((view ? linkedBlocks.length : (container?.links.length ?? 0)) + attached.length);
 </script>
 
 <svelte:head><title>{container ? `${container.title}, ` : closed ? `${closed.title}, ` : ""}{session.workspace?.name ?? "Workspace"}, Yard</title></svelte:head>
@@ -792,20 +795,11 @@
 					{#if canEdit && linkedIds.has(block.id)}<span data-context-unlink><IconButton label="Remove {titleOf(block)} from the context" size={viewport.phone ? 44 : 32} variant="bare" onclick={() => void unlinkBlock(block.id)}><Icon name="close" size={16} /></IconButton></span>{/if}
 				</ProjectRow>
 			{/each}
-			{#if pinnedBlocks.length > 0}
-				<ProjectRow icon="pin" title="From Pinned" sub={pinnedLine(pinnedBlocks.length, leftOut)} expanded={pinnedOpen} ontoggle={() => (pinnedOpen = !pinnedOpen)} data={{ "data-context-pinned": String(pinnedBlocks.length), "data-context-left-out": String(leftOut) }}>
-					{#if canEdit && !pinnedOpen}<button type="button" class={LINK} onclick={() => (pinnedOpen = true)}>Choose</button>{/if}
-				</ProjectRow>
-				{#if pinnedOpen}
-					{#each pinnedBlocks as block (block.id)}
-						{@const out = excluded.has(block.id)}
-						<ProjectRow depth={1} icon={blockIcon(block.type)} kind={BLOCK_KIND[block.type] ?? "Block"} title={titleOf(block)} mono={block.type === "code" || block.type === "file" || block.type === "repo"} muted={out} sub={out ? "Left out of this project" : placeOf(block) || undefined} data={{ "data-context-pin": block.id, "data-excluded": out ? "true" : "false" }}>
-							{#if canEdit}<Button variant="ghost" size="sm" onclick={() => setExcluded(block, !out)}>{out ? "Include" : "Leave out"}</Button>{/if}
-						</ProjectRow>
-					{/each}
-				{/if}
-			{/if}
 		{/if}
+		<!-- The docs and files it was given with what they depend on, copied into its directory (its manifest, .yard/context.json). -->
+		{#each givenRows(container.context ?? []) as row (row.key)}
+			<ProjectRow icon={row.icon} kind={row.kind} title={row.title} mono={row.kind === "File"} sub={[row.files.join(", "), row.from ? `from ${row.from}` : ""].filter(Boolean).join(" · ")} data={{ "data-context-given": row.key }} />
+		{/each}
 		{#each attached as file (file.id)}
 			<ProjectRow icon="file" title={file.name} sub={`Attached${file.attachedBy ? ` by ${file.attachedBy.name}` : ""}, ${relativeTime(file.attachedAt)}`} onopen={() => void goto(`${hrefFor("files")}&path=${encodeURIComponent(file.path)}`)} data={{ "data-context-attachment": file.id }}>
 				{#if canEdit}<span data-context-detach><IconButton label="Remove {file.name} from the context" size={viewport.phone ? 44 : 32} variant="bare" disabled={attachments.removing !== null} onclick={() => void attachments.remove(container.id, file.id)}><Icon name="close" size={16} /></IconButton></span>{/if}
@@ -814,7 +808,7 @@
 		{#if attachments.uploading > 0}
 			<p class="m-0 flex items-center gap-2 px-4 py-2 text-small text-fg-muted" role="status" data-context-state="attaching"><Spinner size={14} />Attaching {plural(attachments.uploading, "file")}.</p>
 		{/if}
-		{#if view && (view.canvas.sync === "synced" || contextBlocks.length > 0) && contextBlocks.filter((block) => block.pinned || block.type !== "repo").length === 0 && attached.length === 0}
+		{#if view && (view.canvas.sync === "synced" || contextBlocks.length > 0) && linkedBlocks.length === 0 && attached.length === 0}
 			<p class="m-0 px-4 py-3 text-body text-fg-muted" data-context-state="empty">Nothing is linked. {canEdit ? "Add blocks, or attach a file." : "The agent works from the spec alone."}</p>
 		{/if}
 	{/if}
@@ -1020,7 +1014,7 @@
 							<SpecActions {session} {view} {container} ongit={(repo) => void showGit(repo)} />
 						</div>
 					</div>
-					<ProjectTabs current={tab} hrefOf={(id) => hrefFor(id)} counts={tabCounts} phone={viewport.phone} />
+					<LinkTabs label="Project" name="project" current={tab} tabs={PROJECT_VIEWS.map((id) => ({ id, label: PROJECT_VIEW_LABEL[id], href: hrefFor(id), count: tabCounts[id] }))} phone={viewport.phone} />
 					<div class={["mx-auto flex w-full min-w-0 max-w-[1280px] flex-col gap-4 px-6 pt-4 max-sm:px-4", fillTab ? "pb-4" : "pb-16"]} style={fillTab ? `height:${fillHeight}px` : undefined} data-project-panel={tab}>
 						{#if tab === "plan"}
 							{@render planPane()}
@@ -1156,7 +1150,7 @@
 		</div>
 		<div id="ports" class={["flex min-w-0 flex-col", fill ? "min-h-[200px] flex-[2]" : ""]} data-project-ports-panel>
 			{#key container.id}
-				<PortsPanel previews={projectPreviews(container.id)} runnerOnline={session.runnerOnline} />
+				<PortsPanel previews={projectPreviews(container.id)} runnerOnline={session.runnerOnline} {publishHrefs} />
 			{/key}
 		</div>
 	{/if}
@@ -1194,7 +1188,7 @@
 			{@render header()}
 			<!-- The header links Home and the views; under it, the view's own tools. A phone has no such links: its row leads back first. -->
 			{#if viewport.phone || (tab === "files" && roots.length > 1)}
-			<ViewRow>
+			<ViewRow phone={viewport.phone}>
 				{#if viewport.phone}
 				<a href={pageHref} class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control px-2 text-small font-medium text-fg no-underline hover:bg-surface-hover max-sm:h-11" data-view-tab="page" data-project-back><Icon name="home" size={16} class="text-fg-muted" />Home</a>
 				<span class="h-6 w-px flex-none bg-line" aria-hidden="true"></span>
@@ -1278,7 +1272,7 @@
 {/if}
 
 {#if picking && container}
-	<ContextPickerDialog {session} title="Add blocks" description="Pick the blocks this project should work from. The agent reads what you add at its next step." initial={[]} taken={container.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linking} onconfirm={(refs) => void linkPicked(refs)} onclose={() => (picking = false)} />
+	<ContextDialog {session} only="blocks" title="Add blocks" description="Pick the blocks this project should work from. The agent reads what you add at its next step." initial={[]} taken={container.links} confirm={(count) => (count === 1 ? "Add 1 block" : `Add ${count} blocks`)} busy={linking} onconfirm={(refs) => void linkPicked(blockRefs(refs))} onclose={() => (picking = false)} />
 {/if}
 
 {#if repoAnchor && container}
@@ -1325,7 +1319,7 @@
 
 {#if container && canEdit}
 	{#key container.slug}
-		<ScreenshotPopover workspaceId={container.workspaceId} container={container.slug} anchor={shotAnchor} onclose={() => (shotAnchor = null)} />
+		<ScreenshotPopover workspaceId={container.workspaceId} container={container.slug} anchor={shotAnchor} onclose={() => (shotAnchor = null)} ontoast={(text) => toasts.show(text)} />
 	{/key}
 {/if}
 

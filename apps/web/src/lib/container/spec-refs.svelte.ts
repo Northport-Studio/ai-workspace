@@ -7,7 +7,7 @@
 import { goto } from "$app/navigation";
 import { SvelteMap } from "svelte/reactivity";
 import * as Y from "yjs";
-import { docIds, isContextual, noteFragmentName, readBlocks, type Block } from "@yard/shared/canvas";
+import { docIds, contextual, noteFragmentName, readBlocks, type Block } from "@yard/shared/canvas";
 import { fragmentToMarkdown, parseCodeTarget, referenceLabel, titleFromMarkdown, type Reference } from "@yard/shared/doc";
 import { DocProvider } from "@yard/shared/realtime";
 import type { ReferenceCardKind } from "@yard/shared/ui";
@@ -206,7 +206,7 @@ export class SpecReferences implements EditorReferences {
 		const out: ReferenceOption[] = [];
 		if (scope !== "repo") {
 			for (const block of canvas.blocks) {
-				if (block.type === "repo" || !isContextual(block)) continue;
+				if (block.type === "repo" || !contextual(block)) continue;
 				const ref = referenceTo(block, canvas.titleOf(block));
 				if (ref) out.push({ id: `c:${block.id}`, kind: KIND[block.type] ?? "block", title: ref.title || "Untitled", meta: LABEL[block.type], group: ON_CANVAS, ref });
 			}
@@ -259,7 +259,7 @@ export class SpecReferences implements EditorReferences {
 		const read = () => {
 			if (this.#reading !== reading) return;
 			this.#workspace = readBlocks(doc)
-				.filter((block) => isContextual(block) && !block.parent)
+				.filter((block) => contextual(block) && !block.parent)
 				.map((block) => {
 					let title = block.type === "note" ? block.title : "";
 					if (block.type === "note") {

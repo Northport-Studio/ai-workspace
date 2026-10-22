@@ -1,9 +1,10 @@
 import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isValidContainerSlug, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE } from "@yard/shared";
-import { Block, type BlockOf, BlockPath, blocksMap, emptySpot, hasNoteText, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, PROTOTYPE_MANIFEST, PrototypeDir, readBlocks, roundDir, specImages } from "@yard/shared/canvas";
+import { Block, type BlockOf, linkable, BlockPath, blocksMap, emptySpot, hasNoteText, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, PROTOTYPE_MANIFEST, PrototypeDir, readBlocks, roundDir, specImages } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
-import type { ConflictActor, ConflictRecord, WorkspaceAccount } from "@yard/shared/protocol";
+import { ContextManifestEntry, type ConflictActor, type ConflictRecord, type ProjectPlan, type WorkspaceAccount } from "@yard/shared/protocol";
+import { z } from "zod";
 import type { BoxSpec } from "../box/driver.ts";
 import type { BoxManager } from "../box/manager.ts";
 import { readBlockBase, writeBlockBase } from "../conflicts/bases.ts";
@@ -142,7 +143,7 @@ export async function copyBlocks(
 	for (const id of wanted) {
 		const block = source.get(id);
 		// A mirror is not linked: what it shows belongs to another sheet.
-		if (!block || block.type === "container" || block.type === "setup" || block.type === "chatlog" || block.type === "mirror") continue;
+		if (!block || !linkable(block)) continue;
 		// A prototype a project made stays in the project: it is never taken into the workspace.
 		if (direction === "syncBack" && block.type === "prototype") continue;
 		const markdown = hasNoteText(block) ? fragmentToMarkdown(from.doc.getXmlFragment(noteFragmentName(id))) : null;
@@ -300,118 +301,73 @@ async function outcomeConflict(deps: Pick<ContainerDeps, "conflicts">, account: 
 	});
 }
 
-/**
- * The blocks a new project may be seeded from: those of the sheet it was made from (the workspace canvas when
- * `sheet` is null), with each mirror there replaced by its source block (and, for a group, the source's members),
- * read from the source's own sheet. Only sources in `sources` (the documents the creator may open, decided by the
- * API) are read; any other mirror is left out. `alias` maps a mirror's id to its source block's id.
- */
-async function seedSource(deps: Pick<ContainerDeps, "docs">, account: WorkspaceAccount, sheet: string | null, ids: string[], sources: string[]) {
-	const home = await deps.docs.open({ workspaceId: account.workspaceId, container: null, sheet });
-	const source = new Map<string, Block>();
-	const docOf = Object.assign(new Map<string, CanvasDocLike>(), { alias: new Map<string, string>() });
-	for (const block of readBlocks(home.doc)) {
-		source.set(block.id, block);
-		docOf.set(block.id, home);
-	}
-	const mirrors = [...source.values()].filter((b): b is Extract<Block, { type: "mirror" }> => b.type === "mirror" && !b.hidden);
-	for (const mirror of mirrors) {
-		const ref = parseDocId(mirror.source.doc);
-		if (!ref || ref.container || ref.workspaceId !== account.workspaceId || !sources.includes(mirror.source.doc)) continue;
-		// Only mirrors that are asked for, or sit in a group that is, are read.
-		if (!ids.includes(mirror.id) && !(mirror.parent && ids.includes(mirror.parent))) continue;
-		const other = await deps.docs.open({ workspaceId: account.workspaceId, container: null, sheet: ref.sheet });
-		const blocks = readBlocks(other.doc);
-		const original = blocks.find((b) => b.id === mirror.source.block);
-		if (!original || source.has(original.id)) continue;
-		// The source as this sheet shows it: in the mirror's place, in the mirror's group.
-		const { parent: _parent, ...rest } = original;
-		source.set(original.id, Block.parse({ ...rest, x: mirror.x, y: mirror.y, ...(mirror.parent ? { parent: mirror.parent } : {}) }));
-		docOf.set(original.id, other);
-		docOf.alias.set(mirror.id, original.id);
-		if (mirror.parent && ids.includes(mirror.parent)) ids.push(original.id);
-		// A mirrored group brings its own members along.
-		const inside = new Set([original.id]);
-		for (let grew = true; grew; ) {
-			grew = false;
-			for (const b of blocks) {
-				if (b.parent && inside.has(b.parent) && !inside.has(b.id) && !source.has(b.id)) {
-					inside.add(b.id);
-					source.set(b.id, b);
-					docOf.set(b.id, other);
-					grew = true;
-				}
-			}
+/** Where a project keeps the manifest of what it was given (`ContextManifestEntry[]`), from its directory. */
+export const CONTEXT_MANIFEST = ".yard/context.json";
+
+/** A file or directory of the home, copied to the same path in the project; what is there already is kept. Bounded like a prototype's round. */
+function copyContextPath(fromDir: string, toDir: string, path: string): number {
+	let copied = 0;
+	const copy = (rel: string) => {
+		if (copied < 2000 && safeRead(toDir, rel, 1) === null && safeCopy(fromDir, rel, toDir, rel, MAX_FILE)) copied++;
+	};
+	const walk = (rel: string, depth: number) => {
+		for (const name of safeList(fromDir, rel)) {
+			if (name === "." || name === ".." || name.startsWith(".")) continue;
+			const child = `${rel}/${name}`;
+			if (depth < 6 && safeRead(fromDir, child, 1) === null) walk(child, depth + 1);
+			else copy(child);
 		}
-	}
-	return { source, docOf };
+	};
+	if (path.endsWith("/")) walk(path.slice(0, -1), 0);
+	else copy(path);
+	return copied;
 }
 
-type CanvasDocLike = Awaited<ReturnType<DocStore["open"]>>;
+/**
+ * Brings a context plan into a project: the blocks onto its canvas (`copyBlocks`, from the sheet each is on, with
+ * their own files and bases), the other files to the same paths in its directory, the files Yard wrote for things
+ * that have none, and the manifest of what it now has (`.yard/context.json`, merged with what it had). The one way
+ * anything is linked into a project, when it is made and every time after.
+ */
+export async function applyPlan(deps: Pick<ContainerDeps, "docs" | "owner" | "chown" | "conflicts">, account: WorkspaceAccount, slug: string, plan: ProjectPlan): Promise<{ copied: number; files: number }> {
+	assertSlug(slug);
+	const dir = containerDir(account, slug);
+	let copied = 0;
+	for (const group of plan.blocks) if (group.ids.length) copied += (await copyBlocks(deps, account, slug, "link", group.ids, undefined, group.sheet)).copied;
+	let files = 0;
+	for (const path of plan.files) {
+		try {
+			files += copyContextPath(account.home, dir, path);
+		} catch (err) {
+			log.warn("context_file_copy_failed", { path, error: String(err) });
+		}
+	}
+	// Written fresh: a stat's last result or a monitor's last failure is as of now (under `.yard/run/`, which no history keeps).
+	for (const file of plan.generated) {
+		safeWrite(dir, file.path, file.text);
+		files++;
+	}
+	const before = ContextManifest.safeParse(JSON.parse(safeReadText(dir, CONTEXT_MANIFEST) ?? "[]"));
+	const entries = new Map((before.success ? before.data : []).map((entry) => [entry.key, entry]));
+	for (const entry of plan.manifest) entries.set(entry.key, entry);
+	safeWrite(dir, CONTEXT_MANIFEST, `${JSON.stringify([...entries.values()], null, 2)}\n`);
+	deps.chown(dir, account);
+	return { copied, files };
+}
+
+const ContextManifest = z.array(ContextManifestEntry);
 
 /** Creates a container: directory, history repo, linked blocks, worktrees and box. Safe to call again after a partial failure. */
 export async function createContainer(
 	deps: ContainerDeps,
 	account: WorkspaceAccount,
-	input: { slug: string; repos: ContainerRepo[]; blockIds: string[]; attachments: string[]; gpu?: boolean; sheet?: string | null; sources?: string[]; spec?: string },
+	input: { slug: string; repos: ContainerRepo[]; blockIds: string[]; attachments: string[]; gpu?: boolean; sheet?: string | null; sources?: string[]; spec?: string; plan?: ProjectPlan },
 ): Promise<{ path: string; spec: BoxSpec }> {
 	assertSlug(input.slug);
 	const owner = deps.owner(account);
 	const dir = containerDir(account, input.slug);
 	for (const sub of ["", "canvas", ".yard", ".yard/canvas", ".yard/docs", ".yard/attachments"]) ensureDir(account.home, join(input.slug, sub), owner);
 
-	// Seed the container's canvas files from the blocks of the sheet it was made from before the document is first opened.
-	const { source, docOf } = await seedSource(deps, account, input.sheet ?? null, input.blockIds, input.sources ?? []);
-	// A mirror asked for stands for its source.
-	const wanted = new Set(input.blockIds.map((id) => docOf.alias.get(id) ?? id));
-	for (let grew = true; grew; ) {
-		grew = false;
-		for (const block of source.values()) if (block.parent && wanted.has(block.parent) && !wanted.has(block.id)) grew = !!wanted.add(block.id);
-	}
-	let slot = 0;
-	/** Cards this call placed, so the next one is not put on top of them. */
-	const placed: Block[] = [];
-	const measure = measureNotes((b) => {
-		const workspace = docOf.get(b.id);
-		return workspace ? fragmentToMarkdown(workspace.doc.getXmlFragment(noteFragmentName(b.id))) : undefined;
-	});
-	for (const id of wanted) {
-		const block = source.get(id);
-		if (!block || block.type === "container" || block.type === "setup" || block.type === "chatlog" || block.type === "mirror") continue;
-		const workspace = docOf.get(id)!;
-		const metaFile = `.yard/canvas/${id}.json`;
-		if (safeRead(dir, metaFile, 1) !== null) continue;
-		// A block inside a group keeps its place in the group's own space (`groupLayout`).
-		const spot = block.parent ? { x: block.x, y: block.y } : cardSpot(placed, slot++, block.w, block.h ?? measure(block) ?? 160, measure);
-		const { file: noteFile, ...rest } = block as Block & { file?: string };
-		const copy = Block.parse({ ...(hasNoteText(block) ? rest : linkedPrototype(block)), x: spot.x, y: spot.y, origin: id });
-		placed.push(copy);
-		safeWrite(dir, metaFile, `${JSON.stringify(copy, null, 2)}\n`);
-		// What the project starts from is kept as its base, so "Take into workspace" can merge instead of overwrite.
-		const chown = (abs: string) => deps.chown(abs, account);
-		if (hasNoteText(block)) {
-			const markdown = fragmentToMarkdown(workspace.doc.getXmlFragment(noteFragmentName(id)));
-			safeWrite(dir, noteFilePath(copy), markdown);
-			writeBlockBase(dir, id, markdown, chown);
-		} else if ((block.type === "image" || block.type === "file") && block.file) {
-			try {
-				if (safeCopy(account.home, block.file, dir, block.file)) {
-					const data = safeRead(dir, block.file, MAX_FILE);
-					if (data) writeBlockBase(dir, id, data, chown);
-				}
-			} catch (err) {
-				log.warn("block_file_copy_failed", { block: id, error: String(err) });
-			}
-		} else if (block.type === "prototype") {
-			// The pages travel with it: the project's agent builds from them, not only from the pictures.
-			try {
-				copyPrototypeRound(account.home, dir, block);
-			} catch (err) {
-				log.warn("prototype_copy_failed", { block: id, error: String(err) });
-			}
-		}
-		void noteFile;
-	}
 	for (const path of input.attachments) {
 		try {
 			const name = path.split("/").pop() ?? "";
@@ -449,6 +405,8 @@ export async function createContainer(
 		await withDependencies(deps, spec, account, primary, repo.slug, target);
 	}
 	deps.chown(join(dir, ".git", "info"), account);
+	// What it was made from, linked the way anything is linked later. An API from before plans names the blocks of one sheet.
+	await applyPlan(deps, account, input.slug, input.plan ?? { blocks: [{ sheet: input.sheet ?? null, ids: input.blockIds }], files: [], generated: [], manifest: [] });
 	return { path: dir, spec };
 }
 

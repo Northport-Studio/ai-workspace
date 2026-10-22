@@ -12,7 +12,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { FlowListItem } from "@yard/shared/contract";
-	import { Banner, Button, CheckRow, EmptyState, Icon, ListSection, Menu, MenuItem, MonitorRow, Segmented, Select, StepRow } from "@yard/shared/ui";
+	import { Banner, Button, CheckRow, EmptyState, Icon, ListSection, Menu, MenuItem, MonitorRow, Segmented, Select, StepRow, PageHeader } from "@yard/shared/ui";
 	import { api, unwrap } from "#lib/api.ts";
 	import AlertsSection from "#lib/monitors/AlertsSection.svelte";
 	import { askAgentToCheck } from "#lib/monitors/changed.ts";
@@ -192,18 +192,11 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto @min-[900px]:flex-row @min-[900px]:overflow-hidden" data-scroll>
 	<div class="min-w-0 flex-none @min-[900px]:min-h-0 @min-[900px]:flex-1 @min-[900px]:overflow-y-auto" data-scroll>
 		<div bind:this={listEl} class="flex w-full flex-col gap-4 px-6 pb-10 pt-6 max-sm:px-4 max-sm:pt-5" data-monitors-list>
-			<header class="flex flex-wrap items-start gap-x-4 gap-y-3">
-				<div class="flex min-w-0 flex-1 basis-[280px] flex-col gap-1">
-					<h1 class="m-0 text-h1 font-bold">Monitors</h1>
-					<p class="m-0 text-body text-fg-muted" data-monitors-lead>{lead}</p>
-				</div>
-				{#if canEdit}
-					<span class="flex flex-none flex-wrap items-center gap-2">
-						<span class="flex flex-none" data-add-check><Button variant="secondary" size="lg" onclick={(event) => (newAnchor = newAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="plus" size={16} />New monitor</Button></span>
-						<span class="flex flex-none" data-setup-monitors><Button variant="primary" size="lg" onclick={() => monitorUi.draftMonitors()}>Set up monitors</Button></span>
-					</span>
-				{/if}
-			</header>
+			<PageHeader bold title="Monitors" description={lead} leadData={{ "data-monitors-lead": "" }} action={canEdit ? monitorActions : undefined} />
+			{#snippet monitorActions()}
+				<span class="flex flex-none" data-add-check><Button variant="secondary" size="lg" onclick={(event) => (newAnchor = newAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="plus" size={16} />New monitor</Button></span>
+				<span class="flex flex-none" data-setup-monitors><Button variant="primary" size="lg" onclick={() => monitorUi.draftMonitors()}>Set up monitors</Button></span>
+			{/snippet}
 			{#if canEdit}
 				<div class="flex flex-wrap items-center gap-2" data-check-ways>
 					<span class="text-small text-fg-muted">A check can be</span>

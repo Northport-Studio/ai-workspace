@@ -9,9 +9,9 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { Button, DialogBody, DialogFooter, DialogHeader, DraftMonitorsForm, Modal, type DraftKind } from "@yard/shared/ui";
-	import { api, unwrap } from "#lib/api.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { kindCounts } from "./draft-text.ts";
+	import { workspaceRepos } from "./repos.ts";
 	import { monitorsOf } from "./store.svelte.ts";
 	import type { DraftMonitorsRequest } from "./ui.svelte.ts";
 
@@ -60,9 +60,9 @@
 		const ws = session.workspace?.id;
 		if (!ws) return;
 		untrack(() => {
-			void unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws } } }))
-				.then((result) => {
-					repos = result.repos.map((item) => ({ id: item.repo.id, slug: item.repo.slug, label: item.repo.fullName }));
+			void workspaceRepos(ws)
+				.then((mounted) => {
+					repos = mounted.map((item) => ({ id: item.repo.id, slug: item.repo.slug, label: item.repo.fullName }));
 					const asked = request.repoIds?.filter((id) => repos.some((repo) => repo.id === id));
 					picked = new Set(asked?.length ? asked : repos.map((repo) => repo.id));
 				})

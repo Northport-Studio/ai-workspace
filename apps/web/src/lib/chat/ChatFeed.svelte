@@ -3,16 +3,17 @@
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
 	import { stripReviewExplanations } from "@yard/shared/review";
-	import { BackgroundWorkList, type BackgroundRow, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, QuestionsCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
+	import { BackgroundWorkList, type BackgroundRow, Banner, PortNotice, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, QuestionsCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
 	import { projectTestRuns, type TestRunDto } from "#lib/container/progress.ts";
 	import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
+	import PublishPortDialog from "#lib/container/PublishPortDialog.svelte";
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { activitySummary, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
-	import { ImageViewer, imagesAround } from "./image-viewer.svelte.ts";
+	import { LightboxState, imagesAround } from "./image-viewer.svelte.ts";
 	import { turnImages } from "./turn-images.ts";
 	import { OptionPictures } from "./option-pictures.svelte.ts";
 
@@ -58,8 +59,15 @@
 		docs?: boolean;
 		/** The test runs of the project this chat is in: how far each is, in the list of background work. */
 		testRuns?: TestRunDto[];
+		/**
+		 * "Check on main" on the agent's failed test runs: each repository's base branch by its slug, the runs being
+		 * asked for, and what runs one again on its base. Absent: no such button (someone who can only read).
+		 */
+		checkBase?: { branches: Record<string, string>; checking: string[]; oncheck: (runId: string) => void } | null;
 		/** The ports the project's box listens on: background work that listens gets an Open button. */
 		previews?: ProjectPreviews | null;
+		/** Where the publish dialog sends someone: the runner's settings, and the project's apps. */
+		publishHrefs?: { runners: string; apps?: string } | null;
 		/**
 		 * What the lightbox of a reply's pictures can put in the next message, by the picture's path as the reply wrote
 		 * it: the picture itself, attached, or a comment on it. Without it the lightbox only shows them.
@@ -74,10 +82,10 @@
 		signedIn?: (provider: string | null, accountId: string | null) => boolean;
 	}
 
-	let { chat, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], previews = null, images, onsignin, signedIn }: Props = $props();
+	let { chat, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn }: Props = $props();
 
 	/** The pictures of a reply, opened one at a time over the page. */
-	const viewer = new ImageViewer();
+	const viewer = new LightboxState();
 	const lightboxImages = $derived(viewer.images.map((image) => ({ ...image, referenced: images?.referenced(image.path) ?? false })));
 
 	/** How many people wrote in this chat: with more than one, every message says whose it is, yours included. */
@@ -211,10 +219,36 @@
 	const backgroundRunning = $derived(chat.background.filter((p) => p.state === "running").length);
 	/** Of those, the servers (they listen on a port): the agent does not wait for them to end. */
 	const backgroundServing = $derived(chat.background.filter((p) => p.state === "running" && p.ports?.length).length);
+	/** The branch a run's repository is based on, when it can be checked there ("Check on main"). */
+	const baseOf = (run: TestRunDto | undefined) => (checkBase && run?.repo ? checkBase.branches[run.repo] : undefined);
 	/** The project's test runs, with the background processes that are a test command started without `yard run`. */
 	const runs = $derived(projectTestRuns({ testRuns, background: chat.background }));
 	/** Each background process, as a test run when it is one. */
-	const backgroundRows = $derived(chat.background.map((p): BackgroundRow => ({ ...p, test: runs.find((run) => run.processId === p.id), ports: p.state === "running" ? previews?.portsOf(p.pid) : undefined })));
+	const backgroundRows = $derived(
+		chat.background.map((p): BackgroundRow => {
+			const ports = p.state === "running" ? previews?.portsOf(p.pid) : undefined;
+			const published = (ports ?? []).flatMap((port) => {
+				const found = previews?.publishedOf(port);
+				return found ? [{ host: found.host, visibility: found.visibility }] : [];
+			});
+			const test = runs.find((run) => run.processId === p.id);
+			return { ...p, test, baseBranch: baseOf(test), ports, published };
+		}),
+	);
+	/** The port the chat asks about (it started listening while this page was open), and the publish dialog's port. */
+	const portAsked = $derived(previews?.asking ?? null);
+	const dialogPort = $derived(previews?.dialog?.from === "chat" ? (previews.ports.find((p) => p.port === previews.dialog!.port) ?? null) : null);
+	/** The background command that holds a port, for "It stops when bun run dev stops". */
+	const holderOf = (port: number) => backgroundRows.find((row) => row.ports?.includes(port))?.command ?? null;
+	/** What the person just published, said once under the background list while it stays published. */
+	const confirmed = $derived(previews?.confirmed && previews.publishedOf(previews.confirmed.port) ? previews.confirmed : null);
+	const confirmation = $derived.by(() => {
+		if (!confirmed) return null;
+		const who = confirmed.visibility === "public" ? "anyone with the address can open it" : "people of this workspace open it, signed in to Yard";
+		const what = holderOf(confirmed.port) ?? confirmed.command ?? `port ${confirmed.port}`;
+		const end = confirmed.until === "process" ? { before: "It stops when ", code: what, after: " stops." } : confirmed.until === "box" ? { before: "It stops when the box stops.", code: "", after: "" } : { before: "It stays until you unpublish it.", code: "", after: "" };
+		return { who, ...end };
+	});
 	/** Ports in the box no running row holds (a shell of the agent's CLI started the server, or someone's terminal). */
 	const listening = $derived.by(() => {
 		if (!previews?.enabled) return [];
@@ -232,7 +266,7 @@
 		runs
 			.filter((run) => run.chatId === chat.id && !chat.background.some((p) => p.id === run.processId))
 			.filter((run) => run.state === "running" || Date.parse(run.endedAt ?? run.startedAt) > lastReplyAt)
-			.map((run): BackgroundRow => ({ id: `test:${run.id}`, command: run.command, state: run.state === "running" ? "running" : run.state === "stopped" ? "stopped" : "exited", startedAt: run.startedAt, ...(run.endedAt ? { endedAt: run.endedAt } : {}), test: run, stoppable: false })),
+			.map((run): BackgroundRow => ({ id: `test:${run.id}`, command: run.command, state: run.state === "running" ? "running" : run.state === "stopped" ? "stopped" : "exited", startedAt: run.startedAt, ...(run.endedAt ? { endedAt: run.endedAt } : {}), test: run, baseBranch: baseOf(run), stoppable: false })),
 	);
 	const testsRunning = $derived(testRows.filter((row) => row.state === "running").length);
 	const ticking = $derived(!!live?.subagents.some((s) => s.status === "running") || backgroundRunning > 0 || testsRunning > 0);
@@ -493,14 +527,47 @@
 						onstop={canStopSubagents ? (id) => void chat.stopBackground(id) : undefined}
 						onopen={previews?.enabled ? (port) => void previews.openInTab(port) : undefined}
 						{listening}
+						checkingBase={checkBase?.checking}
+						oncheckbase={checkBase?.oncheck}
 					/>
 				</div>
+			{/if}
+			{#if previews && portAsked && chat.background.length > 0}
+				<!-- A port that started listening: publish it, or open it privately. Under the list, never over the chat. -->
+				<PortNotice
+					port={portAsked.port}
+					onpublish={() => previews.openDialog(portAsked.port, "chat")}
+					onopen={previews.enabled ? () => void previews.openInTab(portAsked.port) : undefined}
+					ondismiss={() => previews.dismiss(portAsked.port)}
+					onquiet={() => previews.stopAsking()}
+				/>
+			{/if}
+			{#if confirmation}
+				<div class="flex items-center gap-2 rounded-control bg-ok-bg px-3 py-2 text-small text-ok-text" data-port-published-note={confirmed?.port}>
+					<Icon name="check" size={14} class="flex-none" /><span class="min-w-0 flex-1">Published by you: {confirmation.who}. {confirmation.before}{#if confirmation.code}<span class="font-mono">{confirmation.code}</span>{/if}{confirmation.after}</span>
+				</div>
+			{/if}
+			{#if previews && previews.dialog && previews.dialog.from === "chat" && previews.publishing}
+				<PublishPortDialog
+					port={previews.dialog.port}
+					command={dialogPort?.command ?? null}
+					startedBy={holderOf(previews.dialog.port)}
+					options={previews.publishing}
+					proposals={dialogPort?.proposals ?? []}
+					current={previews.publishedOf(previews.dialog.port)}
+					busy={previews.publishingPort === previews.dialog.port}
+					error={previews.publishError}
+					runnersHref={publishHrefs?.runners ?? "/"}
+					appsHref={publishHrefs?.apps}
+					onpublish={(body) => void previews.publish(previews.dialog!.port, body)}
+					onclose={() => previews.closeDialog()}
+				/>
 			{/if}
 
 			{#if testRows.length > 0}
 				<!-- Test runs of the agent's own turn while they go, and those that ended since its last reply: each keeps its result. -->
 				<div data-chat-tests={testsRunning > 0 ? "running" : "ended"}>
-					<BackgroundWorkList processes={testRows} {now} title={testsRunning > 0 ? `Test runs (${testsRunning} running)` : "Test runs"} />
+					<BackgroundWorkList processes={testRows} {now} title={testsRunning > 0 ? `Test runs (${testsRunning} running)` : "Test runs"} checkingBase={checkBase?.checking} oncheckbase={checkBase?.oncheck} />
 				</div>
 			{/if}
 

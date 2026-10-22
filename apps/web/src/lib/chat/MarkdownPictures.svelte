@@ -6,11 +6,11 @@
 	 */
 	import type { Snippet } from "svelte";
 	import { ImageLightbox } from "@yard/shared/ui";
-	import { ImageViewer, imagesAround } from "./image-viewer.svelte.ts";
+	import { LightboxState, imagesAround } from "./image-viewer.svelte.ts";
 
 	let { children }: { children: Snippet } = $props();
 
-	const viewer = new ImageViewer();
+	const viewer = new LightboxState();
 	function clicked(event: MouseEvent) {
 		const picture = event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-chat-image]") : null;
 		if (!picture || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

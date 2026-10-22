@@ -3,6 +3,7 @@
 	import { Button, Icon } from "@yard/shared/ui";
 	import { ACCESS_CTA, CLOSING, FAQ, FAQ_HEADING, HERO, HOW, SITE, TRUST } from "#lib/marketing/content.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
+	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import Shot from "#lib/marketing/Shot.svelte";
 	import SiteHeader from "#lib/marketing/SiteHeader.svelte";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
@@ -55,7 +56,7 @@
 	<div class="mx-auto box-content max-w-[1080px] px-4 md:px-8">
 		<main class="text-reading">
 			<figure class="m-0 -mt-20 md:-mt-[220px]" data-bid="scene-container">
-				<Shot name={HERO.shot.name} alt={HERO.shot.alt} eager raised />
+				<Shot name={HERO.shot.name} alt={HERO.shot.alt} theme={appearance.theme} eager raised />
 			</figure>
 
 			<section id="how" class="flex scroll-mt-6 flex-col gap-6 pt-20 md:pt-[104px]" aria-labelledby="how-heading">
@@ -67,7 +68,7 @@
 							<h3 class="m-0 text-reading font-bold">{step.title}</h3>
 							<p class="m-0 text-reading text-fg-muted">{step.body}</p>
 							<!-- A picture of the product at this step, across the row. -->
-							{#if step.shot}<figure class="m-0 pt-3 md:col-span-2" data-how-shot={step.shot.name}><Shot name={step.shot.name} alt={step.shot.alt} /></figure>{/if}
+							{#if step.shot}<figure class="m-0 pt-3 md:col-span-2" data-how-shot={step.shot.name}><Shot name={step.shot.name} alt={step.shot.alt} theme={appearance.theme} /></figure>{/if}
 						</div>
 					{/each}
 				</div>

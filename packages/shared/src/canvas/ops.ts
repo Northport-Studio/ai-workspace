@@ -57,12 +57,6 @@ export function setLayout(doc: Y.Doc, layout: CanvasLayout, origin?: unknown): v
 	if (readSettings(doc).layout !== layout) doc.transact(() => settingsMap(doc).set("layout", layout), origin);
 }
 
-/** A project's document: which of its pinned blocks are left out of its context (`CanvasSettings.excludedPins`). */
-export function setExcludedPins(doc: Y.Doc, ids: readonly string[], origin?: unknown): void {
-	const next = [...new Set(ids)].sort();
-	if (JSON.stringify([...readSettings(doc).excludedPins].sort()) !== JSON.stringify(next)) doc.transact(() => settingsMap(doc).set("excludedPins", next), origin);
-}
-
 /**
  * Blocks in the document that pass validation; anything malformed is skipped rather than crashing a canvas.
  * A block of a shape that is no longer made is read as what it is today (`upgradeBlock`).

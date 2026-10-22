@@ -5,9 +5,9 @@
 	 */
 	import type { MonitorSource } from "@yard/shared/contract";
 	import { LinkedFiles, ReferencePicker, type ReferencePickerItem } from "@yard/shared/ui";
-	import { api, unwrap } from "#lib/api.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { sourcesCount } from "./draft-text.ts";
+	import { allRepoFiles, type RepoFile } from "./repos.ts";
 	import type { DraftKind, WorkspaceMonitors } from "./store.svelte.ts";
 
 	interface Props {
@@ -29,7 +29,7 @@
 	let unlinking = $state<string | null>(null);
 	let note = $state<string | null>(null);
 	/** Every file of every repository of the workspace, read when the picker first opens. */
-	let files = $state.raw<{ id: string; repoId: string; repo: string; path: string }[] | null>(null);
+	let files = $state.raw<RepoFile[] | null>(null);
 
 	const linked = $derived(new Set(sources.map((source) => `${source.repoId}:${source.path}`)));
 	const items = $derived.by((): ReferencePickerItem[] => {
@@ -45,19 +45,7 @@
 		if (!picking || files) return;
 		loading = true;
 		try {
-			const ws = store.workspaceId;
-			const { repos } = await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws } } }));
-			const lists = await Promise.all(
-				repos.map(async (item) => {
-					try {
-						const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws }, query: { scope: "repo", repo: item.repo.slug } } }));
-						return list.files.map((path: string) => ({ id: `${item.repo.id}:${path}`, repoId: item.repo.id, repo: item.repo.fullName, path }));
-					} catch {
-						return [];
-					}
-				}),
-			);
-			files = lists.flat();
+			files = await allRepoFiles(store.workspaceId);
 		} catch (err) {
 			toast(`The repositories could not be read: ${(err as Error).message}`, "error");
 			picking = false;

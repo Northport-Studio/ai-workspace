@@ -7,6 +7,7 @@ import { TestFailure } from "./tests.ts";
 import { EnvVarName, FlowStep } from "./monitors.ts";
 import { SealedSecretCopy } from "./vault.ts";
 import { VerificationDepth } from "./workspace.ts";
+import { CONTEXT_LIMIT, ContextEntity, ContextManifestEntry, ContextPath } from "./context.ts";
 
 /** `VerificationDepth` where it may be null: a named schema would lose its null in the generated client. */
 const ProjectVerificationDepth = z.enum(VerificationDepth.options).nullable();
@@ -770,14 +771,12 @@ export type ChatPlace = z.infer<typeof ChatPlace>;
 export const SendChatBody = z
 	.object({
 		text: z.string().trim().min(1).max(20_000),
-		/** Canvas blocks to use as context. Empty means only what is pinned on the sheet, or everything linked to the container. */
-		contextBlockIds: z.array(z.string()).max(50).default([]),
-		/** The sheet of the workspace canvas that is open: the blocks above, and the pinned ones, are its. Null or absent: the first sheet. Ignored in a project. */
+		/** Deprecated: give blocks as `context`. Canvas blocks to use as context; empty or absent means what the sender's default context says (`Preferences.context`). */
+		contextBlockIds: z.array(z.string()).max(50).optional(),
+		/** The sheet of the workspace canvas that is open: the blocks above are its. Null or absent: the first sheet. Ignored in a project. */
 		sheetId: z.string().max(40).nullable().optional(),
 		/** Context blocks of any tab, beside `contextBlockIds`: each is read from its own tab's document (one the sender may open). Ignored in a project. */
 		blocks: z.array(BlockRef).max(50).optional(),
-		/** Pinned blocks the person took out of this message's context (the chips they removed): left out of this turn, pinned still. */
-		excludedPins: z.array(z.string().max(200)).max(200).optional(),
 		/** Paths under the workspace home (`.yard/attachments/…`, `uploads/…`), or `~/workspace/…` paths picked in the explorer. */
 		attachments: z.array(z.string().max(1100)).max(100).default([]),
 		/** The page the message was written on, when the agent should know: on Quick start it is told the steps and how to do one. */
@@ -815,6 +814,14 @@ export const SendChatBody = z
 		contextCanvases: z.array(ChatContextCanvas).max(10).optional(),
 		/** Things attached from outside the chat's place, as links: told to the agent as references, in any chat. */
 		contextLinks: z.array(ChatContextLink).max(20).optional(),
+		/**
+		 * Things given as context (a doc, a block of any tab, a canvas, a file, a repository, a monitor, a stat): each is
+		 * resolved with everything it depends on into the files the agent reads. The fields above are the older forms of
+		 * the same and are read into this list (`entitiesOfBody`).
+		 */
+		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
+		/** Files given as context by their paths under the workspace home: each is the thing it is (a note, a doc, a prototype), resolved the same way. */
+		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),
 		/** The composer's prototype mode: told to the agent as one line ("For this run: …"). */
 		prototypePrefs: PrototypePrefs.optional(),
 		/**
@@ -1042,10 +1049,6 @@ export const ArchivedBlock = z
 		title: z.string(),
 		/** A link's address, an excerpt's path, a file's path; null when the title says it all. */
 		detail: z.string().nullable(),
-		/** It came from Pinned when the project was made. */
-		pinned: z.boolean(),
-		/** A pinned block the project left out of its context. */
-		excluded: z.boolean(),
 	})
 	.meta({ id: "ArchivedBlock" });
 export type ArchivedBlock = z.infer<typeof ArchivedBlock>;
@@ -1181,6 +1184,8 @@ export const Container = z
 		sourceDocId: z.string().nullable().default(null),
 		/** The docs, prototypes, files, projects and research it was linked to when started, beside `sourceDocId`. */
 		linkedItems: z.array(ProjectLink).default([]),
+		/** Everything it was given as context and why, as `.yard/context.json` in its directory has it. */
+		context: z.array(ContextManifestEntry).default([]),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec.md edit starts it. */
@@ -1216,7 +1221,7 @@ export const CreateContainerBody = z
 		flow: ContainerFlow.default("spec"),
 		title: z.string().trim().min(1).max(80).optional(),
 		blockIds: z.array(z.string()).max(100).default([]),
-		/** The sheet `blockIds` are on, whose pinned blocks also go in. Null or absent: the first sheet (the workspace canvas). */
+		/** The sheet `blockIds` are on. Null or absent: the first sheet (the workspace canvas). */
 		sheetId: z.string().max(40).nullable().optional(),
 		/** Context blocks of any tab, beside `blockIds`: those on `sheetId` are linked like `blockIds`, the others from their own tab (one the creator may open). */
 		blocks: z.array(BlockRef).max(100).optional(),
@@ -1224,8 +1229,10 @@ export const CreateContainerBody = z
 		docId: z.string().regex(/^doc_[0-9a-z]{6,40}$/).optional(),
 		/** Everything the work was started with in its context: docs, prototypes, files, other projects and research. The project keeps them and shows them, and each shows the project as linked work. */
 		linkedItems: z.array(ProjectLink).max(100).optional(),
-		/** Pinned blocks the person took out of the request (the chips they removed): linked like every pin, and left out of the project's context from its first turn (its page shows them as left out). */
-		excludedPins: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).max(200).optional(),
+		/** Things given as context (a doc, a block of any tab, a prototype, a file): resolved with everything they depend on, linked and copied into the project. */
+		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
+		/** Files given by their paths under the workspace home, read as the things they are. */
+		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),
 		repos: z
 			.array(
 				z.object({
@@ -1283,7 +1290,18 @@ export const UpdateContainerBody = z
 export const AttachContainerReposBody = z
 	.object({ repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).min(1).max(20) })
 	.meta({ id: "AttachContainerReposBody" });
-export const ContainerBlocksBody = z.object({ blockIds: z.array(z.string()).min(1).max(100), /** Linking from a sheet other than the first. */ sheetId: z.string().max(40).nullable().optional() }).meta({ id: "ContainerBlocksBody" });
+export const ContainerBlocksBody = z
+	.object({
+		blockIds: z.array(z.string()).max(100).default([]),
+		/** Linking from a sheet other than the first. */
+		sheetId: z.string().max(40).nullable().optional(),
+		/** Things to link, as anything is given as context: each with everything it depends on (a doc and what it references). */
+		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
+		/** Files to link by their paths under the workspace home, read as the things they are. */
+		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),
+	})
+	.refine((body) => body.blockIds.length + (body.context?.length ?? 0) + (body.contextPaths?.length ?? 0) > 0, "give at least one block, thing or file")
+	.meta({ id: "ContainerBlocksBody" });
 export const StartContainerBody = AgentChoice.extend({
 	/** `open-criteria`: a done project's agent works on the acceptance criteria that are still unticked. */
 	focus: z.enum(["open-criteria"]).optional(),

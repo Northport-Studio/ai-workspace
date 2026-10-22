@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* The Apps tab of a goal: the apps of its repositories, and the changes its agents propose. */
-	import { AppConfigDiff, AppRow, Banner, Button, Icon, Spinner, Status } from "@yard/shared/ui";
+	import { AppConfigDiff, AppRow, Banner, Button, Icon, Spinner, Status, EmptyState, PageCard } from "@yard/shared/ui";
 	import type { GoalDto } from "#lib/state/goals.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { appDetail, appUrls, applyAllLabel, diffItems, GoalAppsState, proposedBy } from "./goal-apps.svelte.ts";
@@ -46,24 +46,21 @@
 	{/if}
 
 	{#if proposals.length}
-		<section class="flex min-w-0 flex-col rounded-panel border border-line bg-surface" data-goal-app-proposals={proposals.length}>
-			<header class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2 pl-4 pr-2">
-				<h2 class="m-0 min-w-0 flex-1 text-body font-semibold text-fg">{proposedBy(proposals)}</h2>
-				<span class="text-small text-fg-muted">{proposals.length} {proposals.length === 1 ? "change" : "changes"}</span>
+		<PageCard title={proposedBy(proposals)} data={{ "data-goal-app-proposals": String(proposals.length) }}>
+			{#snippet aside()}
+				<span>{proposals.length} {proposals.length === 1 ? "change" : "changes"}</span>
 				{#if canEdit}
 					<Button variant="secondary" size="sm" disabled={!!view.busy} loading={view.busy === "reject-all"} onclick={() => void view.rejectAll(fail)}>Reject</Button>
 					<Button variant="primary" size="sm" disabled={!!view.busy} loading={view.busy === "all"} onclick={() => void view.applyAll(fail)}>{applyAllLabel(proposals.length)}</Button>
 				{/if}
-			</header>
-			<div class="p-4">
-				<AppConfigDiff
-					items={diffItems(proposals)}
-					busy={view.busy}
-					onapply={canEdit ? (id) => void view.apply(id, fail) : undefined}
-					onreject={canEdit ? (id) => void view.reject(id, fail) : undefined}
-				/>
-			</div>
-		</section>
+			{/snippet}
+			<AppConfigDiff
+				items={diffItems(proposals)}
+				busy={view.busy}
+				onapply={canEdit ? (id) => void view.apply(id, fail) : undefined}
+				onreject={canEdit ? (id) => void view.reject(id, fail) : undefined}
+			/>
+		</PageCard>
 	{/if}
 
 	{#if data}
@@ -102,7 +99,7 @@
 						readOnly
 					/>
 				{:else}
-					<p class="m-0 text-body text-fg-muted">No apps yet. The goal agent proposes them here once the stack needs one.</p>
+					<EmptyState size="page">No apps yet. The goal agent proposes them here once the stack needs one.</EmptyState>
 				{/each}
 			</div>
 		</section>

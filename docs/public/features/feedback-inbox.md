@@ -5,10 +5,11 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-10-21
+updated: 2026-10-22
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
+  - apps/api/src/lib/feedback-take-back.ts
   - apps/api/src/lib/feedback-form-page.ts
   - apps/api/src/db/schema/feedback.ts
   - apps/api/src/lib/containers.ts
@@ -79,9 +80,17 @@ list (with a state chosen, it ticks only the entries shown). A bar appears under
 - **Prototype**, **Write spec** and **Start work**, which make one thing
   from all of them ([below](#several)).
 
+After a mark or an archive, the toast has **Undo** for a few seconds. It
+takes back that change only: each entry gets the state it had, with who
+marked it and when, and archived entries return to the list. An entry
+someone changed again in the meantime keeps that later change.
+
 The same is `PATCH /v1/workspaces/<id>/feedback` with `ids` (up to 500)
 and a `status`, `archived` or both. Ids of entries in another workspace
-are left out of the answer.
+are left out of the answer. The answer's `takeBack` (null when nothing
+changed) is the undo: `POST /v1/workspaces/<id>/feedback/take-back` with
+`{ "token": "<takeBack>" }`. Only you can use it, in that workspace,
+for ten minutes.
 
 ## Make something from an entry {#actions}
 
@@ -123,7 +132,8 @@ Closing it makes nothing; the draft stays for next time. Removing the
 entries. A prototype is listed under **Prototypes**, and you land on the
 Prototypes page with it.
 
-Your pinned items go along, as with every request.
+Your sidebar **Pinned** items go along as one chip, as with every request;
+open it to leave one out.
 
 After **Start work** you stay in the inbox, to go on with the next entry:
 a message names the project, with **Open project** to go to it. After

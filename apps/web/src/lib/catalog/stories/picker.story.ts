@@ -5,7 +5,7 @@ import PickerRowStory from "./PickerRowStory.svelte";
 
 const section = "controls";
 
-/** The pieces the block picker (`ContextPickerDialog`) and "Context for this work" (`ContextSelectorDialog`) share. */
+/** The pieces of the context dialog (`ContextDialog`): its bar, its rows and the chips of its foot. */
 export default [
 	defineStory({
 		component: "PickerBar",

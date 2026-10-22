@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* Repositories: the ones this workspace has, and "Add a repository" for another of the organization's. */
 	import { untrack } from "svelte";
-	import { Banner, Button, Select, SettingsSection, Spinner, Status, Tag } from "@yard/shared/ui";
+	import { Banner, Button, Select, SettingsSection, Spinner, Status, Tag, EmptyState } from "@yard/shared/ui";
 	import { openConnectRepos } from "#lib/repos/connect.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { WorkspaceRepositories } from "./repositories.svelte.ts";
@@ -31,7 +31,7 @@
 	{#if list.loading}
 		<div class="flex justify-center py-[18px]"><Spinner size={14} /></div>
 	{:else if list.repos.length === 0}
-		<p class="m-0 text-body text-fg-muted" data-repositories-empty>No repository yet. Add one below, and the runner clones it.</p>
+		<EmptyState size="page" data={{ "data-repositories-empty": "" }}>No repository yet. Add one below, and the runner clones it.</EmptyState>
 	{:else}
 		<ul class="m-0 flex list-none flex-col p-0" data-repositories>
 			{#each list.repos as entry (entry.repo.id)}

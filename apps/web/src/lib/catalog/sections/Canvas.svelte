@@ -532,11 +532,7 @@
 		<ModeSwitch class="absolute left-[14px] top-[14px] z-20" mode={miniMode} onchange={(m) => (miniMode = m)} />
 		<div class="pointer-events-none absolute inset-x-[14px] bottom-[14px] z-20 flex flex-wrap items-end justify-between gap-[12px]">
 			<CanvasToolbar {tools} ontool={(id) => (miniNote = `Tool: ${id}`)} />
-			<SelectionBar
-				count={selectedBlocks.length}
-				summary={selectedBlocks.length ? selectedBlocks.map((id) => titles[id]).join(", ") : "Start from instructions alone"}
-				oncreate={() => (miniNote = `Create spec from ${selectedBlocks.length} block(s)`)}
-			/>
+			{#if selectedBlocks.length}<SelectionBar variant="float" label="Selected blocks" count={selectedBlocks.length} actions={[{ id: "more", label: "More", menu: true }]} onaction={() => (miniNote = `More for ${selectedBlocks.length} block(s)`)} />{/if}
 		</div>
 	</div>
 </section>

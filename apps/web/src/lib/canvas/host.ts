@@ -121,7 +121,7 @@ export interface CanvasHost {
 	toast(text: string, tone?: "default" | "error", action?: { label: string; run: () => void }): void;
 	/**
 	 * "Create spec →" was pressed with these blocks selected; with nothing selected `blocks` is empty, and the new project
-	 * gets only the pinned blocks. `flow` is `direct` for "Work →": a project that skips the spec.
+	 * starts from its instructions alone. `flow` is `direct` for "Work →": a project that skips the spec.
 	 */
 	createSpec(blocks: Block[], flow?: "spec" | "direct"): void;
 	/**
@@ -154,7 +154,7 @@ export interface CanvasHost {
 	 * a flow, a cron monitor or an environment by hand.
 	 */
 	addMonitor?(at?: { x: number; y: number }, repoIds?: string[]): void;
-	/** The sidebar's Pinned list (the person's own; not the blocks' agent-context `pinned` flag). Absent: no "Pin to the sidebar". */
+	/** The sidebar's Pinned list (the person's own). Absent: no "Pin to the sidebar". */
 	sidebarPins?: { isPinned(block: { id: string }): boolean; toggle(block: { id: string; type: string; title: string }): void };
 	/**
 	 * "Open its log" on a block an agent works on (a stat, a prototype): the block's own chat opens in the chat panel,
@@ -166,7 +166,7 @@ export interface CanvasHost {
 	 * A project's canvas: writes one message to the project's agent, in this person's chat of the project ("Refine" on
 	 * a prototype the project made). Resolves to whether it was sent. Absent on a board, where a block has its own chat.
 	 */
-	askAgent?(text: string, contextBlockIds?: string[]): Promise<boolean>;
+	askAgent?(text: string, blockIds?: string[]): Promise<boolean>;
 	/** A project's canvas: the project's agent is working right now. Absent means not known. */
 	readonly agentWorking?: boolean;
 	/** Where a file (or, `dir`, a folder) of this canvas's directory opens in the Files view. Absent: files are not linked. */
@@ -250,10 +250,6 @@ export interface CanvasHost {
 	 * file on the canvas that is on screen. The returned function is called when the canvas goes away.
 	 */
 	attach?(canvas: CanvasState): () => void;
-	/** The drag type a row of a file tree carries. With `dropFile`, such a drag can be dropped on the canvas. */
-	readonly fileDragType?: string;
-	/** A file row was dropped at this point (canvas coordinates). `payload` is what the tree put on the drag. */
-	dropFile?(payload: string, at: { x: number; y: number }): void;
 	/** "Open in Files" on an image or file block: shows the file (a path under this canvas's directory) in the Files view. */
 	openFile?(path: string): void;
 	/** The workspace's Monitors view (`/<org>/w/<workspace>/monitors`): a monitor block opens what it stands for under it. */

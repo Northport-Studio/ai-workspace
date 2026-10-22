@@ -188,8 +188,8 @@ export async function startFrom(composer: Locator, kind: WorkKind, text: string)
 	await composer.locator("[data-composer-submit]").click();
 }
 
-/** An entry of the selection's "More" menu on a board: Pin, Frame, Show on sheet, Draft monitors. */
-export async function selectionAction(page: Page, action: "pin" | "frame" | "show-on-sheet" | "draft-monitors"): Promise<void> {
+/** An entry of the selection's "More" menu on a board: Pin to the sidebar, Frame, Show on sheet, Draft monitors. */
+export async function selectionAction(page: Page, action: "pin-nav" | "frame" | "show-on-sheet" | "draft-monitors"): Promise<void> {
 	await page.locator("[data-selection-more]").first().click();
 	await page.locator(`[data-selection-action='${action}']`).click();
 }
@@ -363,7 +363,7 @@ export async function findInFiles(page: Page, query: string): Promise<Locator> {
 }
 
 /**
- * A command of the palette (the top bar's search), by its title: "Go to Pinned", "Go to Files". The places that are
+ * A command of the palette (the top bar's search), by its title: "Go to files", "Go to monitors". The places that are
  * not rows of the sidebar are reached this way, without leaving the app.
  */
 export async function viaPalette(page: Page, command: string): Promise<void> {

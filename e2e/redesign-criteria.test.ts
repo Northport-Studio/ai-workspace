@@ -661,19 +661,11 @@ describe("redesign criteria: prototypes", () => {
 			expect(await block(alex).locator("[data-prototype-screen]").filter({ hasText: "As it is today" }).count()).toBe(1);
 			await until("the capture's picture loads", () => screens.first().locator("img").evaluate((el) => (el as HTMLImageElement).naturalWidth).catch(() => 0), (w) => w > 0, 20_000);
 
-			// In the review it is first too, named as the page as it is today, with no page of its own and no comment field.
+			// In the review (the same as the prototype's page in the library) it is the first screen too.
 			await block(alex).locator("[data-prototype-open]").click();
 			await review(alex).waitFor(T);
-			const list = review(alex).locator("[data-prototype-review-list] [data-prototype-review-screen]");
-			expect(await list.first().getAttribute("data-prototype-review-screen")).toBe("today");
-			await list.first().click();
-			await until("the capture is the open screen", () => review(alex).locator("[data-prototype-detail]").getAttribute("data-prototype-detail"), (id) => id === "today");
-			const body = (await review(alex).locator("[data-prototype-review-body]").innerText()).replace(/\s+/g, " ");
-			expect(body).toContain("A capture of the page as it is today");
-			expect(body).toContain("This is the page as it is today. Comment on the screens that change it.");
-			expect(await review(alex).locator("[data-prototype-page]").count()).toBe(0);
-			expect(await review(alex).locator("[data-prototype-add]").count()).toBe(0);
-			await review(alex).locator("[data-prototype-review-close]").click();
+			expect(await review(alex).locator("[data-screen-card]").first().getAttribute("data-screen-card")).toBe("today");
+			await review(alex).locator("[data-prototype-review-close] button").click();
 			await review(alex).waitFor({ state: "detached", ...T });
 		}),
 		240_000,
@@ -687,17 +679,17 @@ describe("redesign criteria: prototypes", () => {
 			await until("Hannah sees the gallery", () => block(hannah).getAttribute("data-prototype-state"), (state) => state === "ready", 30_000);
 			expect(await block(hannah).locator("[data-prototype-screen-comments]").count()).toBe(0);
 
-			// Alex writes two comments on one screen.
+			// Alex writes two comments on one screen, from the field under it shown large.
+			const count = (page: Page) => review(page).locator("[data-screen-comments-button='bulk-bar']").innerText().then((text) => text.trim());
 			await block(alex).locator("[data-prototype-open]").click();
 			await review(alex).waitFor(T);
-			await review(alex).locator("[data-prototype-review-screen='bulk-bar']").click();
-			await until("the open screen", () => review(alex).locator("[data-prototype-screen-title]").innerText(), (text) => text.trim() === "Bulk bar");
+			await review(alex).locator("[data-screen-open='bulk-bar']").click();
+			await review(alex).locator("[data-screen-view='bulk-bar']").waitFor(T);
 			for (const [n, text] of [[1, "Say how many assets are selected."], [2, "Move the bar above the grid."]] as const) {
-				await review(alex).locator("[data-prototype-add] textarea").fill(text);
-				await review(alex).locator("[data-prototype-add]").getByRole("button", { name: "Comment" }).click();
-				await until(`comment ${n} is listed`, () => review(alex).locator("[data-prototype-comments] [data-prototype-comment]").count(), (count) => count === n);
+				await review(alex).locator("[data-screen-comment-box] textarea").fill(text);
+				await review(alex).locator("[data-screen-comment-box]").getByRole("button", { name: "Comment" }).click();
+				await until(`comment ${n} is counted`, () => count(alex), (shown) => shown === String(n));
 			}
-			expect(await review(alex).locator("[data-prototype-review-screen='bulk-bar'] [data-prototype-review-count]").getAttribute("data-prototype-review-count")).toBe("2");
 			// No verdict anywhere: not in the review, not on the block.
 			expect(await review(alex).getByRole("button", { name: /approve|reject/i }).count()).toBe(0);
 			expect(await review(alex).getByText(/\b(approve|reject)/i).count()).toBe(0);
@@ -707,16 +699,18 @@ describe("redesign criteria: prototypes", () => {
 			await until("Hannah's block counts both", () => block(hannah).locator("[data-prototype-screen='bulk-bar'] [data-prototype-screen-comments]").getAttribute("data-prototype-screen-comments").catch(() => null), (n) => n === "2", 20_000);
 			await block(hannah).locator("[data-prototype-open]").click();
 			await review(hannah).waitFor(T);
-			await review(hannah).locator("[data-prototype-review-screen='bulk-bar']").click();
-			await until("Hannah reads both", () => review(hannah).locator("[data-prototype-comments] [data-prototype-comment-text]").allInnerTexts(), (texts) => texts.map((t) => t.trim()).sort().join("|") === "Move the bar above the grid.|Say how many assets are selected.");
-			expect((await review(hannah).locator("[data-prototype-comments]").innerText()).replace(/\s+/g, " ")).toContain("Alex");
+			await review(hannah).locator("[data-screen-comments-button='bulk-bar']").click();
+			const listed = review(hannah).locator("[data-screen-comments] [data-screen-comment]");
+			await until("Hannah reads both", () => listed.allInnerTexts(), (texts) => texts.length === 2 && texts.some((t) => t.includes("Move the bar above the grid.")) && texts.some((t) => t.includes("Say how many assets are selected.")));
+			expect((await review(hannah).locator("[data-screen-comments]").innerText()).replace(/\s+/g, " ")).toContain("Alex");
 			expect(await review(hannah).getByRole("button", { name: /approve|reject/i }).count()).toBe(0);
 			// She adds one of her own on the same screen, which Alex sees arrive in the open review.
-			await review(hannah).locator("[data-prototype-add] textarea").fill("Keep Undo after a delete.");
-			await review(hannah).locator("[data-prototype-add]").getByRole("button", { name: "Comment" }).click();
-			await until("Alex sees the third", () => review(alex).locator("[data-prototype-comments] [data-prototype-comment]").count(), (count) => count === 3, 20_000);
-			await review(hannah).locator("[data-prototype-review-close]").click();
-			await review(alex).locator("[data-prototype-review-close]").click();
+			await review(hannah).locator("[data-screen-comment-field]").fill("Keep Undo after a delete.");
+			await hannah.keyboard.press("Enter");
+			await until("Alex sees the third", () => count(alex), (shown) => shown === "3", 20_000);
+			await hannah.keyboard.press("Escape");
+			await review(hannah).locator("[data-prototype-review-close] button").click();
+			await review(alex).locator("[data-prototype-review-close] button").click();
 			await review(alex).waitFor({ state: "detached", ...T });
 
 			// A reload: the three are still on the screen, counted on the block and listed in the review.
@@ -725,9 +719,8 @@ describe("redesign criteria: prototypes", () => {
 			await until("the count after a reload", () => block(alex).locator("[data-prototype-screen='bulk-bar'] [data-prototype-screen-comments]").getAttribute("data-prototype-screen-comments").catch(() => null), (n) => n === "3", 30_000);
 			await block(alex).locator("[data-prototype-open]").click();
 			await review(alex).waitFor(T);
-			await review(alex).locator("[data-prototype-review-screen='bulk-bar']").click();
-			await until("the comments after a reload", () => review(alex).locator("[data-prototype-comments] [data-prototype-comment]").count(), (count) => count === 3, 20_000);
-			await review(alex).locator("[data-prototype-review-close]").click();
+			await until("the comments after a reload", () => count(alex), (shown) => shown === "3", 20_000);
+			await review(alex).locator("[data-prototype-review-close] button").click();
 			await review(alex).waitFor({ state: "detached", ...T });
 			await hannah.context().close();
 		}),
@@ -1034,18 +1027,18 @@ describe("redesign criteria: keyboard", () => {
 			const spec = byId(page, specId);
 			await tabTo(page, spec.locator("[data-spec-footer] button").first(), "spec block: its footer button");
 
-			// The prototype review: a screen in its list, the comment field, and Comment once there is text.
+			// The prototype review: a screen of its grid, the field under it shown large, and Comment once there is text.
 			await showBlock(page, protoId);
 			const proto = byId(page, protoId);
 			await tabTo(page, proto.locator("[data-prototype-open]"), "prototype block: Open the review");
 			await page.keyboard.press("Enter");
 			await review(page).waitFor(T);
-			await review(page).locator("[data-prototype-review-screen='selecting']").click();
-			await tabTo(page, review(page).locator("[data-prototype-review-screen='bulk-bar']"), "review: a screen");
-			await tabTo(page, review(page).locator("[data-prototype-add] textarea"), "review: the comment field");
+			await tabTo(page, review(page).locator("[data-screen-open='bulk-bar']"), "review: a screen");
+			await page.keyboard.press("Enter");
+			await tabTo(page, review(page).locator("[data-screen-comment-box] textarea"), "review: the comment field");
 			await page.keyboard.type("Typed from the keyboard.");
-			await tabTo(page, review(page).locator("[data-prototype-add]").getByRole("button", { name: "Comment" }), "review: Comment");
-			await tabTo(page, review(page).locator("[data-prototype-review-close]"), "review: Close");
+			await tabTo(page, review(page).locator("[data-screen-comment-box]").getByRole("button", { name: "Comment" }), "review: Comment");
+			await tabTo(page, review(page).locator("[data-prototype-review-close] button"), "review: Close");
 			await page.keyboard.press("Enter");
 			await review(page).waitFor({ state: "detached", ...T });
 

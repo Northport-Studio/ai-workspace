@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CONTEXT_LIMIT, ContextEntity, ContextPath } from "./context.ts";
 import { AgentChoice, BlockRef, Container } from "./agent.ts";
 import { InvestigationState } from "./sheet.ts";
 
@@ -43,7 +44,7 @@ export const CreateInvestigationBody = z
 		blocks: z.array(BlockRef).max(50).optional(),
 		/**
 		 * The repositories to read, each put on the tab as a repository block. With none given: the repository blocks
-		 * among `blocks`, else the workspace's pinned repositories. The agent only ever reads them (`mode` is taken for
+		 * among `blocks`, else none. The agent only ever reads them (`mode` is taken for
 		 * compatibility with `CreateContainerBody.repos` and does not make one writable here).
 		 */
 		repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("readonly") })).max(20).optional(),
@@ -51,8 +52,9 @@ export const CreateInvestigationBody = z
 		attachments: z.array(z.string().max(1100)).max(100).optional(),
 		/** Flows (and other monitors) given as context: each is described to the agent with its steps and its last failing run. */
 		monitorIds: z.array(z.string().max(40)).max(10).optional(),
-		/** Pinned blocks the person took out of the request: left out of the question's context. */
-		excludedPins: z.array(z.string().max(200)).max(200).optional(),
+		/** Things and files given as context, as a chat message takes them (`SendChatBody.context`). */
+		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
+		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "CreateInvestigationBody" });

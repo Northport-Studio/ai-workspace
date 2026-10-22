@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-20
+updated: 2026-10-22
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -148,8 +148,8 @@ What the chat talks to depends on the page you are on:
 - On **Home**, a doc, a canvas, Projects, Monitors and Apps, it is the
   **workspace agent**. Use it to research the repositories, write notes
   onto a canvas, or arrange material before you start a project. The
-  line under the composer names what it reads ("Reads pinned, and what you
-  select" on a canvas). A canvas of its own has its own room as well, which
+  line under the composer names what it reads ("Reads what you select" on a
+  canvas). A canvas of its own has its own room as well, which
   reads that canvas and its blocks.
 - On a **project's page** (and on its spec), it is that **project's
   agent**. Use it to refine the spec, ask about the work, steer it or
@@ -186,8 +186,8 @@ that doc (a doc kept apart for some people keeps its chats with it): the
 doc's chat column lists its chats (see [chats belong to a
 doc](canvas.md#chats)), and a chat started elsewhere takes the doc of its
 first message. A doc (or some of its sections,
-by heading) can be given as context: the agent gets its text and the blocks
-it shows.
+by heading) can be given as context: the agent gets its file and everything
+it references or shows, all the way down (see [context is files](#context-is-files)).
 
 ## Several conversations, and clearing one
 
@@ -221,34 +221,53 @@ after the first show what the agent will also look at:
 
 - With blocks selected on a canvas, each one is a chip. Remove a chip
   with its × to leave it out.
-- With nothing selected in the workspace, only the pinned blocks are the
-  context: the line reads "2 pinned", or "Nothing selected" when nothing is
-  pinned. The agent is not given the rest of the canvas. (If you chose **The
+- With nothing selected in the workspace, the agent gets your message and
+  nothing else: no block of the canvas goes along. (If you chose **The
   whole workspace** for your account, it reads "Whole workspace" and the
   agent gets a list of every block on the canvases you may open; see
-  [account preferences](account-preferences.md#default-context).) The pins
-  of every [canvas](canvas.md#canvas-page) you may open go along, and the
+  [account preferences](account-preferences.md#default-context).) The
   agent is told which doc or canvas the message was sent from.
 - With nothing selected in a project, it reads "whole project" and the
   agent gets a list of everything linked to the project. (If you chose
-  **Only pinned blocks** for projects, it reads "Pinned blocks and the
-  spec" and the agent gets only those.)
+  **Only the spec and what I select** for projects, it reads "the spec, and
+  what you select" and the agent gets only the spec.)
 - Something from **outside the room** (a doc in a project's chat, a goal,
   another project) is attached as a link: its chip is dashed, with a link
   icon and where it came from ("Pricing notes · from Docs"). It stays where
   it is and is not added to the place; the agent is told what it is, its
   state and where to find it.
-- **Pinned blocks** are always part of the context, in every chat and every
-  new project: those of the workspace's docs, and those of the canvas the
-  message is sent from (a canvas's pins stay on that canvas). Pin a block
-  from its menu; it shows a ring and a **Pinned** tag. What is pinned in
-  [restricted docs or on a restricted
-  canvas](sharing-and-roles.md#canvases-and-docs) you may not open stays
-  out, and each message tells the agent which doc or canvas it was sent
-  from, so one chat follows you from page to page.
+- Blocks are context only when you select them (or pick them with **+**):
+  nothing goes along by itself. Each message tells the agent which doc or
+  canvas it was sent from, so one chat follows you from page to page. Your
+  sidebar **Pinned** items are yours to open quickly; the work composer
+  offers them as a **Pinned** chip you can unselect per message.
 
-Note text is passed in full; for repositories, the lines you highlighted
-are marked as worth particular attention.
+For repositories, the lines you highlighted are marked as worth particular
+attention.
+
+### Context is files
+
+Whatever you give a chat (a block, a doc, a canvas, a prototype, a file, a
+repository, a monitor, a stat), the agent is given files, not pasted text: a
+list of each thing with its files and, under it, the files of everything it
+depends on. What each thing is as files:
+
+| Given | The agent gets |
+| --- | --- |
+| A doc | Its file in `docs/`, and everything it references or shows: blocks, other docs, prototypes, files, repositories, followed all the way |
+| A prototype | Its manifest, the pages and pictures of its kept screens (or the ones you picked), and its block file with the comments, replies, pins and change log; plus what the comments attach |
+| A note or spec | Its Markdown file and block file, and what it attaches or references |
+| A group or a canvas | Each block inside it |
+| An image or file | The file |
+| A code excerpt or repository | The repository's checkout, with the excerpt's lines named |
+| A monitor or stat | A file Yard writes for the turn (a stat's values of "Only people" columns are left out of it) |
+
+The same thing gives the same files wherever you give it: in the workspace
+chat, a doc's chat, a prototype's own chat, an investigation, a goal or a new
+project, and whether it came as a chip, a drop or a pick in **Edit context**. A thing on a canvas or doc you
+may not open is named as left out, with nothing of it given. A message can
+also give files by their path; each is read as the thing it is (a doc's
+file is the doc).
 
 On Insights the first chip is **Stats: Every canvas**: the agent gets each
 stat's title, its query and its last result. Values of columns set to "Only

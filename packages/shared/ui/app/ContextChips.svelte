@@ -13,14 +13,12 @@
 		chips: ContextChip[];
 		/** Shown when nothing is selected, e.g. `Nothing selected. Select blocks to give context.`. */
 		emptyText: string;
-		/** Pinned blocks, always in the context besides the selection: said after the chips. (With no chips, `emptyText` says it.) */
-		pinned?: number;
-		/** Where the person is, said on a line of its own above the chips: "this project", "pinned, and what you select". */
+		/** Where the person is, said on a line of its own above the chips: "this project", "what you select". */
 		place?: string;
 		onremove: (id: string) => void;
 	}
 
-	let { chips, emptyText, pinned = 0, place, onremove }: Props = $props();
+	let { chips, emptyText, place, onremove }: Props = $props();
 </script>
 
 {#if place}<p class="m-0 text-small text-fg-muted" data-context-place>Context: {place}</p>{/if}
@@ -34,7 +32,4 @@
 	{:else}
 		<span class="text-small text-fg-muted" data-context-empty>{emptyText}</span>
 	{/each}
-	{#if chips.length > 0 && pinned > 0}
-		<span class="text-small text-fg-muted" data-context-pinned title="Pinned blocks are always part of the context">and {pinned} pinned</span>
-	{/if}
 </div>

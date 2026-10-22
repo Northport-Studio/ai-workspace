@@ -29,7 +29,9 @@
 	import type { Snippet } from "svelte";
 	import Icon from "../Icon.svelte";
 	import Button from "../Button.svelte";
-	import TextArea from "../TextArea.svelte";
+	import type { ComposerAttachFind } from "../app/composer/ComposerAttachMenu.svelte";
+	import CommentComposer from "../comments/CommentComposer.svelte";
+	import type { CommentAttachmentChip, CommentMention } from "../comments/comment-item.ts";
 	import ScreenStrip from "./ScreenStrip.svelte";
 	import ZoomImage from "./ZoomImage.svelte";
 	import type { ZoomPlace } from "./zoom-view.ts";
@@ -63,9 +65,18 @@
 		ondraft?: (text: string) => void;
 		/** Saves the field under the picture. Absent: no field. */
 		oncomment?: () => void;
+		/** What the field under the picture has attached; with `onfiles` it attaches files, pasted, dropped or picked. */
+		attachments?: CommentAttachmentChip[];
+		onfiles?: (files: File[]) => void;
+		ondropdata?: (data: DataTransfer) => void;
+		onremoveattachment?: (id: string) => void;
+		onretryattachment?: (id: string) => void;
+		attachFind?: ComposerAttachFind | null;
+		/** People `@` offers. */
+		mentions?: CommentMention[];
 	}
 
-	let { name, src, thumbs, currentId, pins, openPin = null, comments, commentsOpen = false, kept, canEdit = true, pageHref, phone = false, onall, onscreen, onpick, onpin, oncomments, onkept, popover, draft = "", ondraft, oncomment }: Props = $props();
+	let { name, src, thumbs, currentId, pins, openPin = null, comments, commentsOpen = false, kept, canEdit = true, pageHref, phone = false, onall, onscreen, onpick, onpin, oncomments, onkept, popover, draft = "", ondraft, oncomment, attachments = [], onfiles, ondropdata, onremoveattachment, onretryattachment, attachFind = null, mentions = [] }: Props = $props();
 
 	/** Where the pointer is over the picture's frame, in px, for the "Click to comment" label; null: not over it, or dragging. */
 	let hover = $state<{ x: number; y: number } | null>(null);
@@ -77,15 +88,6 @@
 		const x = box ? event.clientX - box.left : -1;
 		const y = box ? event.clientY - box.top : -1;
 		hover = box && !event.buttons && x >= 0 && y >= 0 && x <= box.width && y <= box.height ? { x, y } : null;
-	}
-
-	function fieldKeys(event: KeyboardEvent) {
-		// The board's shortcuts and the arrows between screens are not for text being written here.
-		event.stopPropagation();
-		if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-			event.preventDefault();
-			if (draft.trim()) oncomment?.();
-		}
 	}
 
 	const prev = $derived(thumbs[thumbs.findIndex((t) => t.id === currentId) - 1]);
@@ -145,24 +147,35 @@
 		<div class="flex items-center gap-2">{@render actions()}</div>
 	{/if}
 	{#if canEdit && oncomment}
-		<form
-			class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3"
-			aria-label="Comment on {name}"
-			data-screen-comment-box={currentId}
-			onsubmit={(event) => {
-				event.preventDefault();
-				if (draft.trim()) oncomment();
-			}}
-		>
-			<TextArea label="Comment on this screen" value={draft} rows={phone ? 3 : 2} placeholder="What should change on {name}?" oninput={(value) => ondraft?.(value)} onkeydown={fieldKeys} />
-			<div class={["flex min-w-0 gap-2", phone ? "flex-col" : "flex-wrap items-center"]}>
-				<span class="min-w-0 flex-[1_1_16rem] text-small text-fg-muted">For the whole screen. To point at one spot, click it on the screen above.</span>
-				<div class="ml-auto flex flex-none items-center gap-2">
-					{#if comments}<Button variant="secondary" size={phone ? "lg" : "md"} onclick={oncomments}>{comments === 1 ? "Show 1 comment" : `Show ${comments} comments`}</Button>{/if}
-					<Button variant="primary" size={phone ? "lg" : "md"} type="submit" disabled={!draft.trim()}>Comment</Button>
-				</div>
-			</div>
-		</form>
+		{@const ready = (!!draft.trim() || attachments.length > 0) && !attachments.some((a) => !!a.error || (a.progress !== undefined && a.progress < 1))}
+		<div class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3" role="form" aria-label="Comment on {name}" data-screen-comment-box={currentId}>
+			<CommentComposer
+				label="Comment on this screen"
+				value={draft}
+				rows={phone ? 3 : 2}
+				placeholder="What should change on {name}?"
+				canSend={ready}
+				oninput={(value) => ondraft?.(value)}
+				onsend={() => ready && oncomment()}
+				{attachments}
+				{onfiles}
+				{ondropdata}
+				{onremoveattachment}
+				{onretryattachment}
+				{attachFind}
+				{mentions}
+			>
+				{#snippet actions()}
+					<div class={["flex min-w-0 gap-2", phone ? "flex-col" : "flex-wrap items-center"]}>
+						<span class="min-w-0 flex-[1_1_16rem] text-small text-fg-muted">For the whole screen. To point at one spot, click it on the screen above.</span>
+						<div class="ml-auto flex flex-none items-center gap-2">
+							{#if comments}<Button variant="secondary" size={phone ? "lg" : "md"} onclick={oncomments}>{comments === 1 ? "Show 1 comment" : `Show ${comments} comments`}</Button>{/if}
+							<Button variant="primary" size={phone ? "lg" : "md"} disabled={!ready} onclick={() => oncomment()}>Comment</Button>
+						</div>
+					</div>
+				{/snippet}
+			</CommentComposer>
+		</div>
 	{/if}
 </div>
 

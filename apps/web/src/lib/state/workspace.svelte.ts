@@ -1,6 +1,6 @@
 import type { ChatPlace } from "@yard/shared/contract";
 import type { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
-import { blockTitle, docIds, isContextual, noteFilePath, parseDocId, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
+import { blockTitle, docIds, contextual, noteFilePath, parseDocId, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
 import { ReportReader } from "#lib/container/report-reader.svelte.ts";
 import type { AgentAccountsState } from "./agent-accounts.svelte.ts";
 import { buildConflictPrompt } from "@yard/shared/chat";
@@ -12,6 +12,7 @@ import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption 
 import { ChatRegistry, type ChatController, type ChatScope, type ChatTabs } from "#lib/chat/chat.svelte.ts";
 import { roomOf, type ChatRoom, type ChatSide } from "#lib/chat/chat-room.ts";
 import { dropIntoChat } from "#lib/chat/drop-context.ts";
+import { sendContext } from "#lib/chat/send-context.ts";
 import type { WorkRef } from "@yard/shared/ui";
 import { SvelteMap } from "svelte/reactivity";
 import { requestAgentTerminal } from "#lib/terminal/list.svelte.ts";
@@ -21,7 +22,6 @@ import { BoardRepos } from "#lib/canvas/board-repos.ts";
 import { createRepoHost, type RepoHost } from "#lib/code/repos-host.ts";
 import { projectRequest, type ProjectIntent, type ProjectSource } from "#lib/canvas/repo-refs.ts";
 import { API_URL } from "#lib/env.ts";
-import { FILE_DRAG_TYPE } from "#lib/files/drag.ts";
 import { WorkspaceFiles, type AddedFile, type AddToCanvasOptions, type FileRef } from "#lib/files/files.svelte.ts";
 import { ConnectionHealth } from "#lib/realtime/health.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
@@ -32,7 +32,7 @@ import { uploadFile } from "#lib/uploads.ts";
 import { ContainersState } from "./containers.svelte.ts";
 import { GoalsState } from "./goals.svelte.ts";
 import { SheetsState, tabName } from "./sheets.svelte.ts";
-import { PinnedIndex } from "./pinned-index.svelte.ts";
+import { BlockIndex } from "./block-index.svelte.ts";
 import { HistoryState } from "./history.svelte.ts";
 import { announceOfflineApplied } from "./offline-edits.ts";
 import { WorkspaceLayout } from "./layout.svelte.ts";
@@ -45,9 +45,8 @@ import { planStep, projectPlan } from "#lib/container/progress.ts";
 import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
-import { contextRef, workRef } from "#lib/workspace/context-ref.ts";
+import { blockRef } from "#lib/workspace/context-ref.ts";
 import { startGoalOnCanvas } from "#lib/canvas/goal-placement.svelte.ts";
-import type { PinnedRef } from "#lib/state/pinned-refs.ts";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
 export type WorkspacePatch = components["schemas"]["UpdateWorkspaceBody"];
@@ -190,14 +189,9 @@ export class WorkspaceSession {
 	snapshotMissing = $state(false);
 	/** The canvas selection, for the chat's context chips. */
 	selection = $state.raw<Block[]>([]);
-	/**
-	 * The pinned blocks of the open board's tabs (fed from `pinnedIndex`): always part of the agent's context and of
-	 * new projects made on that board (the API adds them), so the chat's context line and "Write spec" name them.
-	 */
-	pinned = $state.raw<PinnedRef[]>([]);
 	/** Blocks on the workspace canvas, as the runner last counted them. */
 	blockCount = $state(0);
-	/** The person's sidebar pins in this workspace (not the canvas blocks' agent-context `pinned` flag). */
+	/** The person's sidebar pins in this workspace. */
 	#pins: PinsState | null = null;
 	get pins(): PinsState {
 		const id = this.workspace?.id ?? "";
@@ -235,7 +229,7 @@ export class WorkspaceSession {
 	/** The sheet the workspace canvas shows (`?sheet=<id>`); null is the first sheet, the workspace canvas itself. */
 	sheetId = $state<string | null>(null);
 	/** Every pinned block of the workspace, on whatever board and tab: what `pinned` is fed from, and what the Pinned page lists. */
-	readonly pinnedIndex = new PinnedIndex(hub, () => this.sheets);
+	readonly blockIndex = new BlockIndex(hub, () => this.sheets);
 	/**
 	 * What the chat is about besides the place it is on, when the page says so (an opened stat, a prototype): its
 	 * `kind` picks the words of the chat's context line (`chatPlaceLabel` in `#lib/workspace/chat-place.ts`).
@@ -341,7 +335,7 @@ export class WorkspaceSession {
 		const source = from ? (this.containerState?.bySlug(from) ?? null) : null;
 		this.specRequest = {
 			sheetId: source ? null : this.sheetId,
-			blocks: blocks.filter(isContextual).map((block) => {
+			blocks: blocks.filter(contextual).map((block) => {
 				const repo = block.type === "repo" || block.type === "code" ? { repoId: block.repoId } : {};
 				if (!source) return { id: block.id, label: this.titleOf(block) || "Untitled", ...repo };
 				const children = block.origin ? [] : (childrenOf?.(block) ?? []);
@@ -358,7 +352,7 @@ export class WorkspaceSession {
 	writeSpec(block: Block, links: Block[], flow: ContainerFlow = "spec"): void {
 		this.specRequest = {
 			sheetId: this.sheetId,
-			blocks: links.filter(isContextual).map((link) => ({ id: link.id, label: this.titleOf(link) || "Untitled", ...(link.type === "repo" || link.type === "code" ? { repoId: link.repoId } : {}) })),
+			blocks: links.filter(contextual).map((link) => ({ id: link.id, label: this.titleOf(link) || "Untitled", ...(link.type === "repo" || link.type === "code" ? { repoId: link.repoId } : {}) })),
 			from: null,
 			flow,
 			specBlock: { id: block.id, title: this.titleOf(block) || "Untitled spec" },
@@ -568,12 +562,12 @@ export class WorkspaceSession {
 
 	/** The selected blocks that can be context for a chat message. */
 	get contextBlocks(): Block[] {
-		return this.selection.filter(isContextual);
+		return this.selection.filter(contextual);
 	}
 
 	titleOf(block: Block): string {
-		// Away from a canvas (the Pinned page) a pinned block is still called what its own tab calls it.
-		return this.#canvas?.titleOf(block) ?? this.pinnedIndex.titleOf(block.id) ?? blockTitle(block);
+		// Away from a canvas a block is still called what its own tab calls it.
+		return this.#canvas?.titleOf(block) ?? this.blockIndex.titleOf(block.id) ?? blockTitle(block);
 	}
 
 	// ── Lifecycle ───────────────────────────────────────────────────────
@@ -609,7 +603,7 @@ export class WorkspaceSession {
 		if (this.#greeting) clearTimeout(this.#greeting);
 		this.#greeting = null;
 		this.#canvas = null;
-		this.pinnedIndex.destroy();
+		this.blockIndex.destroy();
 		this.boardRepos.destroy();
 		this.containerState?.dispose();
 		this.chats.dispose();
@@ -834,7 +828,7 @@ export class WorkspaceSession {
 		const canvas = this.#workspaceCanvas;
 		if (!canvas) return undefined;
 		const block = canvas.block(id);
-		return block && isContextual(block) ? canvas.titleOf(block) || "Untitled" : null;
+		return block && contextual(block) ? canvas.titleOf(block) || "Untitled" : null;
 	}
 
 	/**
@@ -844,7 +838,7 @@ export class WorkspaceSession {
 	 */
 	proposeSpec(proposal: { instructions: string; blocks: string[]; repos: string[]; files: string[]; unresolved?: string[] }, source?: SpecSource): string[] {
 		const canvas = this.#workspaceCanvas;
-		const found = proposal.blocks.map((id) => canvas?.block(id)).filter((block): block is Block => !!block && isContextual(block));
+		const found = proposal.blocks.map((id) => canvas?.block(id)).filter((block): block is Block => !!block && contextual(block));
 		const foundIds = new Set(found.map((block) => block.id));
 		// Named but not linked: blocks that are not on the canvas, canvas files with no note, and what the API could not resolve.
 		const unresolved = [
@@ -1047,14 +1041,14 @@ export class WorkspaceSession {
 	 * One message to a project's agent, in this person's chat of that project ("Refine" on a prototype the project
 	 * made). The chat opens so the work can be watched. Resolves to whether it was sent.
 	 */
-	async askProject(slug: string, text: string, contextBlockIds: string[] = []): Promise<boolean> {
+	async askProject(slug: string, text: string, blockIds: string[] = []): Promise<boolean> {
 		const containerId = this.containers.find((c) => c.slug === slug)?.id;
 		if (!containerId) return false;
 		const tabs = this.chats.tabs(containerId);
 		if (!tabs.loaded) await tabs.load();
 		if (!tabs.mineId) return false;
 		tabs.select(tabs.mineId);
-		const sent = await this.chats.controller(tabs.mineId, containerId).send(text, { contextBlockIds });
+		const sent = await this.chats.controller(tabs.mineId, containerId).send(text, sendContext(blockIds.map((id) => ({ kind: "block", id }))));
 		if (sent) this.showAgentWork();
 		return sent;
 	}
@@ -1078,7 +1072,7 @@ export class WorkspaceSession {
 	 * blocks as its context, so the question does not land in the middle of the conversation on screen. Typed text is
 	 * sent at once (with the files); without any, the composer takes the focus. Resolves to whether the chat took it.
 	 */
-	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = [], excludedPins: string[] = []): Promise<boolean> {
+	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = []): Promise<boolean> {
 		this.layout.setRightOpen(true);
 		if (this.layout.chat === "minimised") this.layout.setChat("open");
 		// On a project's page the sidebar chat is the project agent's: a question about the workspace goes to a
@@ -1093,7 +1087,6 @@ export class WorkspaceSession {
 		const chat = this.chats.controller(chatId, tabs.containerId);
 		// Blocks of the tab on screen go by id; one from another tab names its tab.
 		chat.setContext(refs.map((ref) => ({ id: ref.id, label: ref.title.slice(0, 22) || "Untitled", ...(ref.sheetId !== this.sheetId ? { sheetId: ref.sheetId } : {}) })));
-		chat.excludedPins = excludedPins;
 		if (!text) {
 			if (attachments.length) chat.attachments = attachments.map((file, i) => ({ id: `ask-${i}-${file.path}`, name: file.name, path: file.path }));
 			requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']")?.focus());
@@ -1156,7 +1149,7 @@ export class WorkspaceSession {
 		const chatId = tabs.mineId ?? tabs.selectedId;
 		if (!chatId) return this.toast("The project has no chat of yours yet.", "error");
 		const chat = this.chats.controller(chatId, containerId);
-		dropIntoChat(chat, refs.map((ref) => (ref.sheetId === undefined ? { ...ref, sheetId: this.sheetId ?? null } : ref)), { kind: "project", id: containerId }, { blocks: new Set(project?.links ?? []) });
+		dropIntoChat(chat, refs, { kind: "project", id: containerId }, { blocks: new Set(project?.links ?? []) });
 		const what = refs.length === 1 ? `“${refs[0]!.label}”` : `${refs.length} blocks`;
 		this.toast(`${what} goes with your next message in ${project?.title ?? "the project"}'s chat`, "default", project ? { label: "Open chat", run: () => this.openContainer(project.id, project.slug) } : undefined);
 	}
@@ -1386,7 +1379,7 @@ export class WorkspaceSession {
 		createSpec: (blocks, flow) => {
 			// "Start work" in the workspace (a prototype block's): the work composer, as everywhere else, with the blocks as chips.
 			if (flow === "direct" && !container && session.work) {
-				session.work.start({ mode: "work", specFirst: false, refs: blocks.filter(isContextual).map((block) => workRef(contextRef(block, session.sheetId, session.titleOf(block)))) });
+				session.work.start({ mode: "work", specFirst: false, refs: blocks.filter(contextual).map((block) => blockRef(block, session.sheetId, session.titleOf(block))) });
 				return;
 			}
 			session.createSpec(blocks, container, undefined, flow);
@@ -1401,7 +1394,7 @@ export class WorkspaceSession {
 		addGoal: container ? undefined : () => startGoalOnCanvas(session, docIds.sheet(session.#id, session.sheetId)),
 		goalHref: (goalId) => `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/g/${encodeURIComponent(goalId)}`,
 		prototypeHref: container ? undefined : (blockId) => `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/prototypes/${encodeURIComponent(blockId)}`,
-		askAgent: container ? (text, contextBlockIds) => session.askProject(container, text, contextBlockIds) : undefined,
+		askAgent: container ? (text, blockIds) => session.askProject(container, text, blockIds) : undefined,
 		get agentWorking() {
 			return container ? session.containers.find((c) => c.slug === container)?.agentState === "running" : undefined;
 		},
@@ -1456,8 +1449,6 @@ export class WorkspaceSession {
 		setRepoReadOnly: container ? undefined : (id, readOnly) => session.#repos().setReadOnly(id, readOnly),
 		selectionChanged: (blocks) => session.setSelection(blocks),
 		attach: (canvas) => session.files.attach(container, canvas),
-		fileDragType: FILE_DRAG_TYPE,
-		dropFile: (payload, at) => session.files.dropped(container, payload, at),
 		openFile: (path) => session.files.showFile(container ? { scope: "container", container } : { scope: "workspace" }, path),
 		get monitorsHref() {
 			return `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/monitors`;

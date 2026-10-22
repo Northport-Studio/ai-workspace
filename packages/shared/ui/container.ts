@@ -30,3 +30,6 @@ export { default as ProjectRow } from "./container/ProjectRow.svelte";
 export { default as ProjectSpecSummary, type SpecSummaryCriterion } from "./container/ProjectSpecSummary.svelte";
 export { default as PageCard } from "./container/PageCard.svelte";
 export { default as ProjectBranchChoice, type ProjectBranchKind } from "./container/ProjectBranchChoice.svelte";
+export { default as QueueMergeDialog, type QueueMergeMethod } from "./container/QueueMergeDialog.svelte";
+export { default as CloseProjectsDialog } from "./container/CloseProjectsDialog.svelte";
+export { default as AppCard } from "./container/AppCard.svelte";

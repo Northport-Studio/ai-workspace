@@ -18,6 +18,7 @@
  *   yard worktree fetch [<repo>] [--project <name>]
  *   yard app list | start | stop | restart | reset | logs | db | config | ticket
  *   yard preview [<port>]
+ *   yard context [show | add <path>…]
  *   yard criteria [tick <n> [--note "…"] | open <n> "<reason>"]
  *   yard spec status [done]
  *   yard goal show | iteration | phase <phase> | plan <plan.json> | section "<heading>" | update --health <h> --text "<text>"|- | design <round> | repo <repo> [--branch <b>] | stage start|done <n> [--tag <tag>] [--goal <slug>]
@@ -98,6 +99,9 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  to Yard (a dev server on 127.0.0.1 works too; hot reload included)
   yard preview <port>                            the private address of one port, to give to people in the chat
 
+  yard context                                   what this project was given as context: each thing, its files here, what pulled it in
+  yard context add <path>…                       link a file of the workspace home into this project, as the thing it is (a doc,
+                                                 a note, a prototype), with everything it depends on
   yard criteria                                  the spec's acceptance criteria, numbered, with what is ticked
   yard criteria tick <n> [--note "<how>"]        tick criterion n once it is verified; Yard keeps it with the worktrees' commits
   yard criteria open <n> "<reason>"              untick criterion n, with the reason it is open
@@ -970,6 +974,36 @@ if (group === "preview" || group === "previews") {
 		if (!d.ports.length) return console.log("Nothing listens in this box yet. Start a server (bun run dev, python3 -m http.server 4173) and ask again.");
 		table([["PORT", "ADDRESS", "PROCESS", "URL"], ...d.ports.map((p) => [String(p.port), p.address, p.command.length > 60 ? `${p.command.slice(0, 59)}…` : p.command || "-", p.url || "-"])]);
 	});
+}
+
+if (group === "context") {
+	const scoped = project ? { project } : {};
+	type Entry = { key: string; kind: string; title: string; via?: string; files: string[]; about?: string };
+	/** Each thing with its files, what it depends on indented under what pulled it in. */
+	const print = (entries: Entry[]) => {
+		const keys = new Set(entries.map((e) => e.key));
+		const tell = (entry: Entry, depth: number) => {
+			console.log(`${"  ".repeat(depth)}- ${entry.kind} “${entry.title}”${entry.files.length ? ` — ${entry.files.join(", ")}` : ""}${entry.about ? `; ${entry.about}` : ""}`);
+			for (const child of entries.filter((e) => e.via === entry.key)) tell(child, depth + 1);
+		};
+		for (const entry of entries.filter((e) => !e.via || !keys.has(e.via))) tell(entry, 0);
+	};
+	if ((command ?? "show") === "show" || command === "list") {
+		done(await ask({ op: "context.show", ...scoped }), (d: { entries: Entry[] }) => {
+			if (!d.entries.length) return console.log("This project was given no context yet (yard context add <path> brings in a doc, a note or a prototype).");
+			print(d.entries);
+		});
+	}
+	if (command === "add") {
+		const paths = positional.slice(2);
+		if (!paths.length) fail("usage: yard context add <path>…  (a file of the workspace home: docs/<slug>.md, canvas/<note>.md, prototypes/<slug>/…, uploads/…)");
+		done(await ask({ op: "context.add", ...scoped, paths }), (d: { copied: number; added: Entry[] }) => {
+			if (!d.added.length) return console.log("Nothing new: that is in this project's context already (yard context show).");
+			console.log(`Added to this project, with what it depends on${d.copied ? ` (${d.copied} ${d.copied === 1 ? "block" : "blocks"} on its canvas)` : ""}:`);
+			print(d.added);
+		});
+	}
+	fail("usage: yard context [show] | add <path>…");
 }
 
 if (group === "criteria" || group === "criterion") {

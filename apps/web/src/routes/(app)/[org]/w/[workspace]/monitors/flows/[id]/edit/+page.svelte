@@ -80,7 +80,7 @@
 <svelte:head><title>{flow?.name ?? "Flow"} · Monitors · Yard</title></svelte:head>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="flow-editor" data-flow-id={page.params.id}>
-	<MonitorsRow {base} section="flows" back>
+	<MonitorsRow {base} phone={viewport.phone} section="flows" back>
 		{#if flow && editor}
 			<div class="flex min-w-0 flex-1 items-center gap-2">
 				<a href="{base}/monitors/flows/{page.params.id}" class="flex h-9 flex-none items-center rounded-control px-2 text-small text-fg-muted no-underline hover:bg-surface-hover hover:text-fg max-sm:hidden" data-flow-back>Flow</a>

@@ -6,7 +6,7 @@
 	 * confirm (`navBulkConfirm`), then goes Home.
 	 */
 	import { goto } from "$app/navigation";
-	import { Button, ConfirmDialog, Icon, IconButton, Menu, MenuDivider, MenuItem, Segmented, StageTracker } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, Icon, IconButton, LinkTabs, Menu, MenuDivider, MenuItem, Segmented, StageTracker } from "@yard/shared/ui";
 	import { agentTime, goalCost, type GoalDto } from "#lib/state/goals.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
@@ -19,8 +19,7 @@
 	import GoalDesign from "./GoalDesign.svelte";
 	import GoalOverview from "./GoalOverview.svelte";
 	import GoalStages from "./GoalStages.svelte";
-	import GoalTabs from "./GoalTabs.svelte";
-	import { GOAL_STEPS, goalHref, goalState, goalStep, iterationLabel, nextBar, setByLine, tabCounts, type GoalTab, type NextAction } from "./goal-page.ts";
+	import { GOAL_STEPS, GOAL_TAB_LABEL, GOAL_TABS, goalHref, goalState, goalStep, iterationLabel, nextBar, setByLine, tabCounts, type GoalTab, type NextAction } from "./goal-page.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -152,7 +151,7 @@
 				</div>
 			{/if}
 		</div>
-		<GoalTabs current={tab} hrefOf={(id) => goalHref(base, goal.id, id)} {counts} phone={viewport.phone} />
+		<LinkTabs label="Goal" name="goal" current={tab} tabs={GOAL_TABS.map((id) => ({ id, label: GOAL_TAB_LABEL[id], href: goalHref(base, goal.id, id), count: counts[id] }))} phone={viewport.phone} />
 		<div class={["mx-auto flex w-full min-w-0 max-w-[1280px] flex-col gap-4 px-6 pt-4 max-sm:px-4", tab === "decisions" ? "pb-8" : "pb-16"]} data-goal-panel={tab}>
 			{#if tab === "decisions"}
 				<GoalDecisions {session} {goal} {canEdit} />

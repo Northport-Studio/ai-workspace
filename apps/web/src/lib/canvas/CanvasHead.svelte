@@ -7,8 +7,8 @@
 	import { tick } from "svelte";
 	import { goto } from "$app/navigation";
 	import { ConfirmDialog, Icon, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
-	import { errorText } from "#lib/state/nav.ts";
-	import { SheetAccessState, tabName } from "#lib/state/sheets.svelte.ts";
+	import { tabName } from "#lib/state/sheets.svelte.ts";
+	import { SheetActions } from "./sheet-actions.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import SheetAccessDialog from "#lib/workspace/SheetAccessDialog.svelte";
 
@@ -30,26 +30,27 @@
 	const stats = $derived(session.canEdit && !!session.openTab?.runStats && !!session.openTab.blocks().some((block) => block.type === "stat"));
 
 	let menu = $state<HTMLElement | null>(null);
-	let renaming = $state(false);
 	let input = $state<HTMLInputElement | null>(null);
-	let deleting = $state(false);
-	let deleteBusy = $state(false);
-	let access = $state.raw<SheetAccessState | null>(null);
+	const actions = $derived(
+		new SheetActions(session, {
+		// Off the canvas before it goes: to every canvas.
+		beforeDelete: () => goto(`${base}/canvases`),
+		deleted: (gone) => `Deleted "${gone}". What it linked stays in the workspace.`,
+		}),
+	);
+	const renaming = $derived(!!sheet?.id && actions.renaming === sheet.id);
 
 	async function startRename() {
 		menu = null;
-		if (!canEdit) return;
-		renaming = true;
+		if (!canEdit || !sheet?.id) return;
+		actions.startRename(sheet.id);
 		await tick();
 		input?.focus();
 		input?.select();
 	}
 
-	async function rename(value: string | null) {
-		renaming = false;
-		const id = sheet?.id;
-		if (!id || !value || value === sheet?.name) return;
-		await session.sheets?.rename(id, value).catch((err) => session.toast(errorText(err), "error"));
+	function rename(value: string | null) {
+		if (sheet?.id) void actions.rename(sheet.id, value);
 	}
 
 	function renameKey(event: KeyboardEvent) {
@@ -57,34 +58,10 @@
 		event.stopPropagation();
 		if (event.key === "Enter") {
 			event.preventDefault();
-			void rename((event.currentTarget as HTMLInputElement).value.trim() || null);
+			rename((event.currentTarget as HTMLInputElement).value.trim() || null);
 		} else if (event.key === "Escape") {
 			event.preventDefault();
-			renaming = false;
-		}
-	}
-
-	function openAccess() {
-		menu = null;
-		if (!session.sheets || !sheet?.id) return;
-		access = new SheetAccessState(session.sheets, sheet.id);
-		void access.load();
-	}
-
-	async function remove() {
-		const id = sheet?.id;
-		if (!id || !session.sheets) return;
-		deleteBusy = true;
-		try {
-			const gone = name;
-			await goto(`${base}/canvases`);
-			await session.sheets.remove(id);
-			session.toast(`Deleted "${gone}". What it linked stays in the workspace.`);
-			deleting = false;
-		} catch (err) {
-			session.toast(errorText(err), "error");
-		} finally {
-			deleteBusy = false;
+			actions.cancelRename();
 		}
 	}
 </script>
@@ -105,7 +82,7 @@
 			maxlength={60}
 			aria-label="Canvas name"
 			onkeydown={renameKey}
-			onblur={(event) => void rename((event.currentTarget as HTMLInputElement).value.trim() || null)}
+			onblur={(event) => renaming && rename((event.currentTarget as HTMLInputElement).value.trim() || null)}
 			data-canvas-rename
 		/>
 	{:else}
@@ -137,25 +114,25 @@
 		{/if}
 		{#if canEdit}<MenuItem onselect={() => void startRename()}><span data-canvas-command="rename">Rename</span></MenuItem>{/if}
 		{#if canManage}
-			<MenuItem onselect={openAccess}><span data-canvas-command="access">Access…</span></MenuItem>
+			<MenuItem onselect={() => ((menu = null), sheet?.id && actions.openAccess(sheet.id))}><span data-canvas-command="access">Access…</span></MenuItem>
 			<MenuDivider />
-			<MenuItem tone="danger" onselect={() => ((menu = null), (deleting = true))}><span data-canvas-command="delete">Delete…</span></MenuItem>
+			<MenuItem tone="danger" onselect={() => ((menu = null), sheet?.id && actions.askDelete(sheet.id, name))}><span data-canvas-command="delete">Delete…</span></MenuItem>
 		{/if}
 	</Menu>
 {/if}
 
-{#if access}
-	<SheetAccessDialog {access} onclose={() => (access = null)} />
+{#if actions.access}
+	<SheetAccessDialog access={actions.access} onclose={() => actions.closeAccess()} />
 {/if}
 
-{#if deleting}
+{#if actions.deleting}
 	<ConfirmDialog
-		title={`Delete "${name}"?`}
+		title={`Delete "${actions.deleting.name}"?`}
 		body="It goes for everyone. What it linked from the workspace (notes, uploads, links, prototypes) stays there, in Uploads and in the docs and canvases that have it. Its own blocks are kept in the workspace history."
 		confirmLabel="Delete canvas"
 		tone="danger"
-		busy={deleteBusy}
-		onconfirm={() => void remove()}
-		oncancel={() => (deleting = false)}
+		busy={actions.deleteBusy}
+		onconfirm={() => void actions.confirmDelete()}
+		oncancel={() => actions.cancelDelete()}
 	/>
 {/if}

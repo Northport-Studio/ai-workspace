@@ -29,6 +29,11 @@ export const workspace = pgTable(
 		/** "Docker inside containers": the boxes reach a Docker sidecar of this workspace's own (Sysbox, on runners that have it). */
 		useDocker: boolean("use_docker").notNull().default(false),
 		deleteWorktreesWhenDone: boolean("delete_worktrees_when_done").notNull().default(true),
+		/**
+		 * Closed projects are deleted for good this many days after they were closed (`Containers.sweepRetention`). Null:
+		 * kept until someone deletes them. New workspaces start at 3; workspaces from before the setting keep theirs (null).
+		 */
+		closedProjectRetentionDays: integer("closed_project_retention_days").$defaultFn(() => 3),
 		/** Automations (`lib/containers.ts` → `automate`): what Yard does by itself when a project's agent finishes a turn. */
 		autoApproveSpec: boolean("auto_approve_spec").notNull().default(false),
 		autoPush: boolean("auto_push").notNull().default(false),
@@ -70,6 +75,8 @@ export const workspace = pgTable(
 		head: text("head"),
 		lastSyncedAt: ts("last_synced_at"),
 		archivedAt: ts("archived_at"),
+		/** When its canvas context pins were moved into the sidebar Pinned lists of its people (`lib/pins-migration.ts`); null: not yet. */
+		canvasPinsMovedAt: ts("canvas_pins_moved_at"),
 		/** "Hide this guide" on the Quick start page; null shows it until every step is done. */
 		quickStartHiddenAt: ts("quick_start_hidden_at"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),

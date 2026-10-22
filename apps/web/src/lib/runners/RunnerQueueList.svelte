@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Banner, Button, Spinner, Status } from "@yard/shared/ui";
+	import { Banner, Button, Spinner, Status, EmptyState } from "@yard/shared/ui";
 	import type { RunnerQueue, RunnerQueueEntry } from "./load.svelte.ts";
 
 	interface Props {
@@ -53,7 +53,7 @@
 	{#if !queue && loading}
 		<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner size={10} />Loading the queue…</div>
 	{:else if queue && queue.entries.length === 0}
-		<p class="m-0 text-small text-fg-muted" data-runner-queue-empty>{own ? "Nothing of yours runs or waits here." : "Nothing runs, waits or failed."}</p>
+		<EmptyState data={{ "data-runner-queue-empty": "" }}>{own ? "Nothing of yours runs or waits here." : "Nothing runs, waits or failed."}</EmptyState>
 	{:else if queue}
 		<ul class="m-0 flex max-h-[280px] list-none flex-col gap-[4px] overflow-auto p-0">
 			{#each queue.entries as e, i (`${e.chatId ?? e.container?.id}:${i}`)}

@@ -1,52 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { registeredEntityKinds } from "@yard/shared/entity";
-import { attachTargetOf, closure, dropOutcome, dropRefusal, routeDrop, targetLabel, type RefGraph, type TargetNames } from "./nav-attach.ts";
-
-/** docs: id → blocks it references. */
-function graph(docs: Record<string, string[]>, repos: Record<string, string> = {}): RefGraph {
-	return {
-		referenced: (doc) => docs[doc] ?? [],
-		placedIn: (block) => Object.keys(docs).filter((doc) => docs[doc]!.includes(block)),
-		repoOf: (block) => repos[block] ?? null,
-	};
-}
-const none = { blocks: new Set<string>(), repos: new Set<string>() };
-
-describe("closure", () => {
-	test("a block drags the blocks of the docs it is placed in, once, through a cycle", () => {
-		// A and B reference each other's blocks; b1 is in both docs.
-		const g = graph({ A: ["b1", "b2"], B: ["b1", "b3"] });
-		const result = closure(g, { kind: "block", id: "b1" }, none);
-		expect(result.blocks.sort()).toEqual(["b1", "b2", "b3"]);
-		expect(result.docs.sort()).toEqual(["A", "B"]);
-	});
-
-	test("a doc is walked from its references and terminates on cycles", () => {
-		const g = graph({ A: ["x"], B: ["x", "y"], C: ["y"] });
-		const result = closure(g, { kind: "doc", id: "A" }, none);
-		expect(result.blocks.sort()).toEqual(["x", "y"]);
-		expect(result.docs.sort()).toEqual(["B", "C"]);
-	});
-
-	test("a referenced repository is collected once", () => {
-		const g = graph({ A: ["r1", "r2"] }, { r1: "repo-1", r2: "repo-1" });
-		expect(closure(g, { kind: "doc", id: "A" }, none).repos).toEqual(["repo-1"]);
-	});
-
-	test("what the project has is skipped, and a drop of only that is already attached", () => {
-		const g = graph({ A: ["x", "r"] }, { r: "repo-1" });
-		const has = { blocks: new Set(["x", "r"]), repos: new Set(["repo-1"]) };
-		const result = closure(g, { kind: "doc", id: "A" }, has);
-		expect(result).toMatchObject({ blocks: [], repos: [], already: true });
-	});
-
-	test("a project that has some of it still takes the rest", () => {
-		const g = graph({ A: ["x", "y"] });
-		const result = closure(g, { kind: "doc", id: "A" }, { blocks: new Set(["x"]), repos: new Set() });
-		expect(result).toMatchObject({ blocks: ["y"], already: false });
-	});
-});
+import { attachTargetOf, dropOutcome, dropRefusal, routeDrop, targetLabel, type TargetNames } from "./nav-attach.ts";
 
 describe("routeDrop", () => {
 	test("targets", () => {

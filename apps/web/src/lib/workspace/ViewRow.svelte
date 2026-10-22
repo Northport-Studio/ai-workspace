@@ -5,19 +5,20 @@
 	 * and place, so switching between a board and these views moves nothing around it.
 	 */
 	import type { Snippet } from "svelte";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
 
 	interface Props {
 		/** The view tabs of a project. A workspace's places are in its sidebar, so its views have none. */
 		tabs?: Snippet;
 		/** The view's tools, after the tabs. */
 		children?: Snippet;
+		/** A phone's frame: the row is taller, for fingers. */
+		phone?: boolean;
 	}
 
-	let { tabs, children }: Props = $props();
+	let { tabs, children, phone = false }: Props = $props();
 </script>
 
-<div class={["flex flex-none items-center gap-1 overflow-hidden border-b border-line bg-bg px-2", viewport.phone ? "h-14" : "h-12"]} data-view-row>
+<div class={["flex flex-none items-center gap-1 overflow-hidden border-b border-line bg-bg px-2", phone ? "h-14" : "h-12"]} data-view-row>
 	{#if tabs}<div class="flex min-w-0 flex-none" data-view-row-tabs>{@render tabs()}</div>{/if}
 	{#if children}
 		{#if tabs}<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>{/if}

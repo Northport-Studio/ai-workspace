@@ -29,7 +29,7 @@ export function imagesAround(link: HTMLElement): { images: ViewerImage[]; index:
 	return { images, index };
 }
 
-export class ImageViewer {
+export class LightboxState {
 	images = $state.raw<ViewerImage[]>([]);
 	/** The picture in front, or -1 while closed. */
 	index = $state(-1);
