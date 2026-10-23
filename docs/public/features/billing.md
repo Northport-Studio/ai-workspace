@@ -5,7 +5,7 @@ description: Join any organization and read for free, edit what you own, and edi
 section: How-to
 group: Work together
 order: 21
-updated: 2026-10-15
+updated: 2026-10-23
 covers:
   - packages/shared/src/plans.ts
   - packages/shared/src/contract/plans.ts
@@ -20,6 +20,7 @@ covers:
   - apps/web/src/lib/state/billing.svelte.ts
   - apps/web/src/lib/org-settings/BillingSection.svelte
   - apps/web/src/routes/pricing/**
+  - apps/web/src/routes/(app)/admin/users/**
 ---
 
 Yard runs on your own servers. Anyone can join any organization and read
@@ -84,6 +85,20 @@ from ("Your own", "Paid by Acme"), with the date it renews or ends.
 
 A license an organization pays for works in your other organizations too.
 Only that organization's owners can stop paying for it.
+
+A license an instance admin gave you shows as "Given by an admin". It is
+free and counts like any other; there is nothing to cancel, and it ends
+when an admin takes it back or on the date it shows.
+
+## Free licenses
+
+Instance admins can give anyone a license for free, without Stripe: under
+**Admin → People**, **Give license** next to the person, then how long it
+holds (no end, 1 month, 3 months or 1 year). The row then shows "Free
+license" (with its end date). **Change license** sets another end date or
+**Take back license** ends it at once; a license the person or an
+organization pays for stays. Someone who already pays for a lasting
+license does not need one. Giving and taking back are in the audit log.
 
 ## Settings → Billing
 
