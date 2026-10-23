@@ -299,6 +299,7 @@ export class Billing {
 		this.#requireOn();
 		const row = await this.#licenseFor(id, who);
 		if (row.status === "ended") throw new RequestError(409, "license_ended", "This license has already ended.");
+		if (row.free) throw new RequestError(409, "license_free", "An admin gave you this license: nothing is billed, so there is nothing to cancel.");
 		if (!row.stripeSubscriptionId) {
 			if (resume) throw new RequestError(409, "license_expires", "This license was carried over from an earlier plan and ends on its own; buy a license to keep editing.");
 			await this.deps.db.update(license).set({ status: "ended", updatedAt: new Date() }).where(eq(license.id, row.id));
@@ -398,6 +399,7 @@ export class Billing {
 			renewsAt: l.renewsAt?.toISOString() ?? null,
 			cancelAtPeriodEnd: l.cancelAtPeriodEnd,
 			expiresAt: l.expiresAt?.toISOString() ?? null,
+			free: l.free,
 		};
 	}
 

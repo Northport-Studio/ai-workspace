@@ -50,6 +50,7 @@ const paidLicense = {
 	renewsAt: RENEWS,
 	cancelAtPeriodEnd: false,
 	expiresAt: null,
+	free: false,
 };
 
 /** Northport on the free plan: Alex owns it, Northport pays for Hannah's license, Sam has none. */

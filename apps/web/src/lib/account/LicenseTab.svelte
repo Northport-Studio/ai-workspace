@@ -48,8 +48,8 @@
 					<ul class="m-0 flex list-none flex-col gap-2 p-0">
 						{#each live as x (x.id)}
 							<li class="flex flex-wrap items-center gap-x-3 gap-y-1 text-body" data-license={x.id}>
-								<span class="min-w-0 flex-1">{x.paidBy === "org" ? `Paid by ${x.orgName ?? "an organization"}` : "Your own"}<span class="text-small text-fg-muted">{" · "}{licenseLine(x)}</span></span>
-								{#if x.paidBy === "self"}
+								<span class="min-w-0 flex-1">{x.free ? "Given by an admin" : x.paidBy === "org" ? `Paid by ${x.orgName ?? "an organization"}` : "Your own"}<span class="text-small text-fg-muted">{" · "}{licenseLine(x)}</span></span>
+								{#if x.paidBy === "self" && !x.free}
 									{#if x.cancelAtPeriodEnd}
 										<Button variant="secondary" size="sm" loading={mine.busy === `license:${x.id}`} disabled={mine.busy !== null} onclick={() => mine.setEnding(x.id, false)}>Keep license</Button>
 									{:else}

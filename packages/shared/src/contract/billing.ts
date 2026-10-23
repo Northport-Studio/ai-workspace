@@ -25,8 +25,10 @@ export const License = z
 		renewsAt: z.string().nullable(),
 		/** Ends at the end of the paid period. */
 		cancelAtPeriodEnd: z.boolean(),
-		/** Carried over from an organization's old seat plan: holds only until then. */
+		/** Holds only until then: carried over from an organization's old seat plan, or a free license with an end date. */
 		expiresAt: z.string().nullable(),
+		/** Given for free by an instance admin: not billed, and only an admin takes it back. */
+		free: z.boolean(),
 	})
 	.meta({ id: "License" });
 export type License = z.infer<typeof License>;
