@@ -73,3 +73,31 @@ export async function assertHostedDomains(db: Db, row: OrgRow, userId: string): 
 	if ((await licenseVia(db, row, userId)) !== null) return;
 	throw licenseRequired(`Apps on a hosted domain are for people with a license. Get one in Settings → Billing, or ask an owner of ${row.name} to pay for yours.`);
 }
+
+/**
+ * Admin → People: an instance admin gives someone a license for free, or changes until when it holds. Someone who
+ * already has a lasting license (paid by them or an organization) needs none; one that only lasts a while (from an old
+ * seat plan) does not stop it. Returns the free license as it is now.
+ */
+export async function grantFreeLicense(db: Db, userId: string, actorId: string, expiresAt: Date | null): Promise<LicenseRow> {
+	if (expiresAt && expiresAt.getTime() <= Date.now()) throw new RequestError(400, "invalid_expiry", "Pick a date in the future, or no end date.");
+	const held = await licensesOf(db, userId);
+	if (held.some((l) => !l.free && !l.expiresAt)) throw new RequestError(409, "already_licensed", `This person has a license already, paid for by ${held.some((l) => !l.free && l.paidByOrgId) ? "an organization" : "them"}.`);
+	const given = held.find((l) => l.free);
+	if (given) {
+		const [row] = await db.update(license).set({ expiresAt, updatedAt: new Date() }).where(eq(license.id, given.id)).returning();
+		return row!;
+	}
+	const [row] = await db.insert(license).values({ userId, free: true, expiresAt, createdBy: actorId }).returning();
+	return row!;
+}
+
+/** Takes back the free licenses an admin gave someone; a paid license stays. False: there was none to take back. */
+export async function endFreeLicenses(db: Db, userId: string): Promise<boolean> {
+	const rows = await db
+		.update(license)
+		.set({ status: "ended", updatedAt: new Date() })
+		.where(and(eq(license.userId, userId), eq(license.free, true), ne(license.status, "ended")))
+		.returning({ id: license.id });
+	return rows.length > 0;
+}

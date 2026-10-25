@@ -9,6 +9,8 @@ import { org } from "./org.ts";
  * it, and use hosted domains. The holder pays for it, or an organization does (`paidByOrgId`), and it stays the
  * holder's whichever organization that is. One Stripe subscription each, so cancelling one never touches another;
  * `expiresAt` is set on a license that came from an organization's old seat plan and is honoured until it renews.
+ * A `free` license was given by an instance admin (`createdBy`): no Stripe, nobody pays, it holds until an admin takes
+ * it back or its `expiresAt`.
  */
 export const license = pgTable(
 	"license",
@@ -31,6 +33,8 @@ export const license = pgTable(
 		cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
 		/** Holds only until then: a license carried over from an organization's old seat plan. */
 		expiresAt: ts("expires_at"),
+		/** Given for free by an instance admin (Admin → People): not billed, only an admin ends it. */
+		free: boolean("free").notNull().default(false),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 		updatedAt: ts("updated_at").notNull().defaultNow(),

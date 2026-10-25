@@ -224,7 +224,12 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "early access: approval gate, waiting screen, approving under People",
 		paths: ["apps/web/src/routes/(auth)/early-access/**", "apps/web/src/routes/(app)/+layout.ts", "apps/web/src/routes/(app)/admin/users/**", "apps/web/src/routes/(app)/admin/system/**", "apps/web/src/lib/admin/**", "apps/api/src/lib/early-access.ts", "apps/api/src/middleware/auth.ts", "apps/api/src/v1/admin.ts"],
-		run: ["early-access", "smoke"],
+		run: ["early-access", "admin-license", "smoke"],
+	},
+	{
+		why: "free licenses: an admin gives and takes back one under People",
+		paths: ["apps/api/src/lib/licenses.ts", "apps/api/src/db/schema/license.ts", "apps/web/src/lib/account/LicenseTab.svelte"],
+		run: ["admin-license", "smoke"],
 	},
 
 	// --- account, organization, runners ----------------------------------------------------------------------------

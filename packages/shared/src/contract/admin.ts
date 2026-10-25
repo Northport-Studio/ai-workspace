@@ -55,9 +55,17 @@ export const AdminUser = z
 		approved: z.boolean(),
 		sessions: z.number().int(),
 		orgs: z.number().int(),
+		/**
+		 * The license the person holds now, if any: `free` when an admin gave it (and may take it back), else one the
+		 * person or an organization pays for. `expiresAt`: it holds until then.
+		 */
+		license: z.object({ free: z.boolean(), expiresAt: z.string().nullable() }).nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "AdminUser" });
+
+/** Give someone a license for free, or change until when it holds. `expiresAt` null: until an admin takes it back. */
+export const GrantLicenseBody = z.object({ expiresAt: z.iso.datetime({ offset: true }).nullable().default(null) }).meta({ id: "GrantLicenseBody" });
 
 export const UpdateAdminUserBody = z
 	.object({

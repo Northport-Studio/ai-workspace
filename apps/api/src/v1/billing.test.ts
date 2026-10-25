@@ -220,6 +220,35 @@ describe("who can edit", () => {
 		expect(summary.people.find((p: { userId: string }) => p.userId === sam.id)).toMatchObject({ licensed: true, via: "enterprise" });
 	}, 60_000);
 
+	test("an instance admin gives a license for free: it counts everywhere, the holder cannot cancel it, and taking it back ends it", async () => {
+		const a = await newOrg(t);
+		const b = await newOrg(t);
+		const sam = await join(t, a.owner, a.orgId, "member");
+		await join(t, b.owner, b.orgId, "member", sam);
+		const wb = await workspaceOf(t, b.orgId, b.owner.id);
+		const staff = await t.signUp(`staff-${++n}@northport.dev`);
+		await t.deps.db.update(user).set({ isAdmin: true }).where(eq(user.id, staff.id));
+		expect((await sam.put(`/v1/admin/users/${sam.id}/license`, { expiresAt: null })).status).toBe(403);
+		expect((await staff.put(`/v1/admin/users/${sam.id}/license`, { expiresAt: new Date(Date.now() - 1000).toISOString() })).status).toBe(400);
+		const given = await body(await staff.put(`/v1/admin/users/${sam.id}/license`, { expiresAt: null }));
+		expect(given.license).toEqual({ free: true, expiresAt: null });
+		expect(allowed(await tryWrites(sam, wb))).toBe(true);
+		// Given again with an end date: the same license, now ending then.
+		const until = new Date(Date.now() + 30 * 86_400_000).toISOString();
+		expect((await body(await staff.put(`/v1/admin/users/${sam.id}/license`, { expiresAt: until }))).license).toEqual({ free: true, expiresAt: until });
+		const mine = await body(await sam.get("/v1/me/license"));
+		expect(mine.licensed).toBe(true);
+		expect(mine.licenses).toHaveLength(1);
+		expect(mine.licenses[0]).toMatchObject({ free: true, paidBy: "self", expiresAt: until });
+		expect(await body(await sam.post(`/v1/me/licenses/${mine.licenses[0].id}/cancel`, {}))).toMatchObject({ code: "license_free" });
+		expect((await staff.delete(`/v1/admin/users/${sam.id}/license`)).status).toBe(200);
+		expect((await tryWrites(sam, wb)).write).toBe(402);
+		expect(await body(await staff.delete(`/v1/admin/users/${sam.id}/license`))).toMatchObject({ code: "no_free_license" });
+		// Someone with a lasting license they pay for needs no free one.
+		await grant(t, sam.id);
+		expect(await body(await staff.put(`/v1/admin/users/${sam.id}/license`, { expiresAt: null }))).toMatchObject({ code: "already_licensed" });
+	}, 60_000);
+
 	test("a viewer gets 403 on writes whatever their license", async () => {
 		const { owner, orgId } = await newOrg(t);
 		const viewer = await join(t, owner, orgId, "viewer");

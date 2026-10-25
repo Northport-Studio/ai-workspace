@@ -141,6 +141,8 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/admin/users": { policy: "instance.admin" },
 	"PATCH /v1/admin/users/{id}": { policy: "instance.admin", body: { isAdmin: false } },
 	"DELETE /v1/admin/users/{id}/sessions": { policy: "instance.admin" },
+	"PUT /v1/admin/users/{id}/license": { policy: "instance.admin", body: { expiresAt: null } },
+	"DELETE /v1/admin/users/{id}/license": { policy: "instance.admin", skipAllowed: true },
 	"GET /v1/admin/runners": { policy: "instance.admin" },
 	"GET /v1/admin/usage/ai": { policy: "instance.admin" },
 	"GET /v1/admin/insights/overview": { policy: "instance.admin" },

@@ -1,12 +1,13 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
-import { AdminClaimState, AdminOrg, AdminOverview, AdminRunner, AdminSystem, AdminUser, AiUsageGroup, AiUsageRow, AuditEventDto, EmailEventDto, Feedback, Ok, UpdateAdminSignupBody, UpdateAdminUserBody } from "@yard/shared/contract";
+import { AdminClaimState, AdminOrg, AdminOverview, AdminRunner, AdminSystem, AdminUser, AiUsageGroup, AiUsageRow, AuditEventDto, EmailEventDto, Feedback, GrantLicenseBody, Ok, UpdateAdminSignupBody, UpdateAdminUserBody } from "@yard/shared/contract";
 import { and, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { accessChanged } from "../lib/access-changed.ts";
 import { agentUsage, apiKey, auditEvent, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, session, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { AdminClaims, audit, claimMethod, hasAdmin } from "../lib/admin.ts";
+import { endFreeLicenses, grantFreeLicense, licensesOf } from "../lib/licenses.ts";
 import { followFeedback } from "../lib/feedback-inbox.ts";
 import { adminTestEmail, approvedEmail } from "../lib/emails.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -31,6 +32,8 @@ const users = createRoute({
 	request: { query: z.object({ q: z.string().max(100).optional(), status: z.enum(["waiting"]).optional() }) }, responses: { 200: jsonRes(z.object({ users: z.array(AdminUser) })), ...errorResponses } });
 const updateUser = createRoute({ method: "patch", path: "/admin/users/{id}", tags, summary: "Make someone an admin or not (the owner), disable or enable them, let them in to early access (instance admins)", request: { params: IdParam, body: jsonBody(UpdateAdminUserBody) }, responses: { 200: jsonRes(AdminUser), ...errorResponses } });
 const endSessions = createRoute({ method: "delete", path: "/admin/users/{id}/sessions", tags, summary: "Sign someone out everywhere and revoke their API keys (instance admins)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const grantLicense = createRoute({ method: "put", path: "/admin/users/{id}/license", tags, summary: "Give someone a license for free, or change until when it holds (instance admins)", request: { params: IdParam, body: jsonBody(GrantLicenseBody) }, responses: { 200: jsonRes(AdminUser), ...errorResponses } });
+const endLicense = createRoute({ method: "delete", path: "/admin/users/{id}/license", tags, summary: "Take back the license an admin gave someone; one they pay for stays (instance admins)", request: { params: IdParam }, responses: { 200: jsonRes(AdminUser), ...errorResponses } });
 const runners = createRoute({ method: "get", path: "/admin/runners", tags, summary: "Every runner, official and organizations' (instance admins)", responses: { 200: jsonRes(z.object({ runners: z.array(AdminRunner) })), ...errorResponses } });
 const usage = createRoute({ method: "get", path: "/admin/usage/ai", tags, summary: "Agent turns, tokens and cost (instance admins)", request: { query: z.object({ groupBy: AiUsageGroup.default("org"), days: z.coerce.number().int().min(1).max(365).default(30) }) }, responses: { 200: jsonRes(z.object({ rows: z.array(AiUsageRow) })), ...errorResponses } });
 const UpdateFeedbackBody = z
@@ -56,7 +59,10 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 	const toAdminUser = async (row: typeof user.$inferSelect): Promise<z.infer<typeof AdminUser>> => {
 		const [s] = await db.select({ n: count() }).from(session).where(and(eq(session.userId, row.id), gt(session.expiresAt, new Date())));
 		const [o] = await db.select({ n: count() }).from(orgMember).where(eq(orgMember.userId, row.id));
-		return { id: row.id, name: row.name, email: row.email, isAdmin: row.isAdmin, isOwner: row.isOwner, disabled: !!row.disabledAt, approved: !isPendingApproval(row), sessions: s?.n ?? 0, orgs: o?.n ?? 0, createdAt: row.createdAt.toISOString() };
+		// The free one first: it is the one an admin can change or take back here.
+		const held = (await licensesOf(db, row.id)).sort((a, b) => Number(b.free) - Number(a.free));
+		const license = held[0] ? { free: held[0].free, expiresAt: held[0].expiresAt?.toISOString() ?? null } : null;
+		return { id: row.id, name: row.name, email: row.email, isAdmin: row.isAdmin, isOwner: row.isOwner, disabled: !!row.disabledAt, approved: !isPendingApproval(row), sessions: s?.n ?? 0, orgs: o?.n ?? 0, license, createdAt: row.createdAt.toISOString() };
 	};
 
 	// The first person on a fresh instance claims it before anyone could let them in, so the claim is open to accounts waiting for early access.
@@ -178,6 +184,29 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 		accessChanged(deps.broker, { userId: id, sessions: true });
 		await audit(deps, c, { actorId: auth.user.id, action: "user.signed_out", targetKind: "user", targetId: id });
 		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(grantLicense, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		const { id } = c.req.valid("param");
+		const { expiresAt } = c.req.valid("json");
+		const [row] = await db.select().from(user).where(eq(user.id, id));
+		if (!row) throw notFound("not_found");
+		const given = await grantFreeLicense(db, id, auth.user.id, expiresAt ? new Date(expiresAt) : null);
+		await audit(deps, c, { actorId: auth.user.id, action: "license.granted", targetKind: "user", targetId: id, payload: { licenseId: given.id, expiresAt } });
+		return c.json(await toAdminUser(row), 200);
+	});
+
+	v1.openapi(endLicense, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		const { id } = c.req.valid("param");
+		const [row] = await db.select().from(user).where(eq(user.id, id));
+		if (!row) throw notFound("not_found");
+		if (!(await endFreeLicenses(db, id))) throw new RequestError(409, "no_free_license", "An admin has not given this person a license.");
+		// Their edits may stop where nothing else licenses them: open sockets are checked again.
+		accessChanged(deps.broker, { userId: id });
+		await audit(deps, c, { actorId: auth.user.id, action: "license.taken_back", targetKind: "user", targetId: id });
+		return c.json(await toAdminUser(row), 200);
 	});
 
 	v1.openapi(runners, async (c) => {
