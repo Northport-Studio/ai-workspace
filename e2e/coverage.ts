@@ -33,7 +33,7 @@ const WORKSPACE = ["mobile", "canvas", "canvas-tools", "chat", "chat-people", "c
 /** Everything that draws or edits blocks on a canvas. */
 const CANVAS = ["mobile", "canvas", "canvas-gather", "canvas-view", "canvas-tools", "canvas-connectors", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview", "spec-blocks"] as const;
 /** A project (a "container" in code) and its page. */
-const PROJECT = ["review-digest", "spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard", "spec-blocks", "redesign-criteria", "project-page"] as const;
+const PROJECT = ["review-digest", "spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "criteria-priorities", "keyboard", "spec-blocks", "redesign-criteria", "project-page"] as const;
 /** The agent answering, in a chat or a project. */
 const AGENT = ["chat", "chat-rooms", "chat-people", "spec-flow", "frame", "groups", "runner-load", "runner-settings", "background", "test-progress", "agent-terminal", "publish-port"] as const;
 
@@ -601,6 +601,19 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/lib/container-attachments.ts",
 		],
 		run: ["project-page", "spec-flow", "merge-queue", "investigations"],
+	},
+	{
+		why: "acceptance criteria with areas, priorities and tags: how they are read, counted, shown and what holds the merge",
+		paths: [
+			"packages/shared/src/criteria.ts",
+			"apps/api/src/lib/criteria.ts",
+			"apps/api/src/lib/github/pulls.ts",
+			"packages/shared/ui/app/container-status.ts",
+			"apps/web/src/lib/container/{CriteriaCard,CriteriaTiles,CriterionMarks,PlanTab}.svelte",
+			"apps/web/src/lib/container/{project-page,done-bar}.ts",
+			"docker/box/fake-agent.ts",
+		],
+		run: ["criteria-priorities", "criteria-ticks", "merge-queue"],
 	},
 	{
 		why: "projects",

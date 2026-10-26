@@ -423,6 +423,75 @@ export function openToList(rows: CriterionRow[]): { label: "Open must-haves" | "
 	return musts.length ? { label: "Open must-haves", rows: musts } : { label: "Still open", rows: open };
 }
 
+/** What the Plan tab narrows the criteria to. `state` is the tab's one filter for steps and criteria. */
+export interface CriteriaFilter {
+	state: "all" | "open" | "needs" | "done";
+	priority: CriterionPriority | "all";
+	/** Selected tag chips: a criterion with any of them. */
+	tags: string[];
+	/** The search: words in the text, or `#tag` (a tag starting with it). */
+	query: string;
+}
+
+/** The rows a filter keeps, in the spec's order. A criterion never waits on a person: "Needs you" keeps none. */
+export function filterCriteria(rows: CriterionRow[], filter: CriteriaFilter): CriterionRow[] {
+	const wanted = filter.query.trim().toLowerCase();
+	const tag = wanted.startsWith("#") ? wanted.slice(1) : null;
+	return rows.filter((row) => {
+		if (filter.state === "open" && !isOpenRow(row)) return false;
+		if (filter.state === "done" && row.state !== "met") return false;
+		if (filter.state === "needs") return false;
+		if (filter.priority !== "all" && row.priority !== filter.priority) return false;
+		if (filter.tags.length && !row.tags.some((t) => filter.tags.includes(t))) return false;
+		if (tag !== null) return tag === "" || row.tags.some((t) => t.startsWith(tag));
+		return !wanted || row.text.toLowerCase().includes(wanted) || row.tags.some((t) => `#${t}` === wanted || t === wanted);
+	});
+}
+
+/** A group of the Plan tab's criteria: an area, a priority, or (grouped by nothing) Open / Met / Skipped. */
+export interface CriteriaGroup {
+	id: string;
+	label: string;
+	rows: CriterionRow[];
+	/** Of the whole group, not only the rows shown: met, total and open must-haves. */
+	done: number;
+	total: number;
+	mustOpen: number;
+}
+
+const PRIORITY_NAMES = { must: "Must", should: "Should", nice: "Nice to have" } as const;
+
+/**
+ * The shown rows in groups: by area in the spec's order (criteria outside any area last, as "Other", or "All
+ * criteria" when the spec has no areas), by priority, or by state as the tab always grouped them. The counts are the
+ * group's in `all`, so a filter does not change "3 of 5 met". Empty groups are left out.
+ */
+export function groupCriteria(shown: CriterionRow[], all: CriterionRow[], by: "area" | "priority" | "none"): CriteriaGroup[] {
+	const counted = (id: string, label: string, rows: CriterionRow[], of: CriterionRow[]): CriteriaGroup => ({
+		id,
+		label,
+		rows,
+		done: of.filter((row) => row.state === "met").length,
+		total: of.length,
+		mustOpen: of.filter((row) => row.priority === "must" && isOpenRow(row)).length,
+	});
+	if (by === "priority") return CRITERION_ORDER.map((p) => counted(p, PRIORITY_NAMES[p], shown.filter((row) => row.priority === p), all.filter((row) => row.priority === p))).filter((g) => g.rows.length);
+	if (by === "none") {
+		return [
+			counted("open", "Open", shown.filter(isOpenRow), all.filter(isOpenRow)),
+			counted("met", "Met", shown.filter((row) => row.state === "met"), all.filter((row) => row.state === "met")),
+			counted("skipped", "Skipped", shown.filter((row) => row.state === "skipped"), all.filter((row) => row.state === "skipped")),
+		].filter((g) => g.rows.length);
+	}
+	const names = [...new Set(all.map((row) => row.area))].sort((a, b) => (a === null ? 1 : 0) - (b === null ? 1 : 0));
+	const named = names.some((name) => name !== null);
+	return names
+		.map((name) => counted(`area:${name ?? ""}`, name ?? (named ? "Other" : "All criteria"), shown.filter((row) => row.area === name), all.filter((row) => row.area === name)))
+		.filter((g) => g.rows.length);
+}
+
+const CRITERION_ORDER: CriterionPriority[] = ["must", "should", "nice"];
+
 /** How many criteria the Criteria card lists before "Show N more criteria". */
 export const CRITERIA_SHOWN = 6;
 

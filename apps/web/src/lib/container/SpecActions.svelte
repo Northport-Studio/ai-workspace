@@ -9,7 +9,7 @@
 	import { untrack } from "svelte";
 	import { progressFinished } from "@yard/shared";
 	import { contextual } from "@yard/shared/canvas";
-	import { Banner, Button, Icon, ConfirmDialog, criteriaSentence, ConflictCard, GitOperationDialog, Menu, MenuDivider, MenuItem, OpenCriteriaCard, QueueMergeDialog, SpecActionBar, Spinner } from "@yard/shared/ui";
+	import { Banner, Button, Icon, ConfirmDialog, criteriaRanked, criteriaSentence, ConflictCard, GitOperationDialog, Menu, MenuDivider, MenuItem, OpenCriteriaCard, QueueMergeDialog, SpecActionBar, Spinner } from "@yard/shared/ui";
 	import { planCurrent, planLine, projectPlan } from "./progress.ts";
 	import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, projectTestRuns, prStage, statusCriteria, testCaption, testsFailing, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -97,6 +97,8 @@
 	const prs = $derived(pr.worktrees.flatMap((repo) => (repo.pr ? [{ slug: repo.slug, ...repo.pr }] : [])));
 	/** Spec criteria the done project still has open that nobody accepted: until they are worked on or accepted, merging waits. */
 	const openCount = $derived(openCriteria(container));
+	/** The spec ranks its criteria: only its open must-haves hold the merge, and only they are listed here. */
+	const ranked = $derived(criteriaRanked(container.criteria));
 	/** What the bar says and offers once the work is done: the next step, whatever state git is in. */
 	/** Plan steps not done: finishing them is the primary action before merging. */
 	const unfinishedSteps = $derived.by(() => {
@@ -355,8 +357,9 @@
 					{#if openCount > 0}
 						<OpenCriteriaCard
 							open={openCount}
-							total={container.criteria.total}
-							items={container.criteria.open}
+							total={ranked ? container.criteria.breakdown!.priorities.must.total : container.criteria.total}
+							unit={ranked ? "must-haves" : "criteria"}
+							items={ranked ? container.criteria.open.filter((item) => (item.priority ?? "must") === "must") : container.criteria.open}
 							drafts={prs.filter((item) => item.state === "open" && item.draft).length}
 							{busy}
 							continuing={containers.isBusy(container.id, "start")}

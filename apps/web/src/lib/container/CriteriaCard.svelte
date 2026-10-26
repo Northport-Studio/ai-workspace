@@ -8,11 +8,11 @@
 	 * page), else from what the project reports.
 	 */
 	import { Icon, PageCard, PlanBar } from "@yard/shared/ui";
-	import { CRITERION_PRIORITIES } from "@yard/shared";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import CriterionMarks, { BADGE, PRIORITY_LABEL, PRIORITY_TONE } from "./CriterionMarks.svelte";
-	import { countLeft, criteriaRows, criteriaSummary, criteriaVerdict, criteriaWindow, openToList, type CriterionRow, type SpecOutline } from "./project-page.ts";
+	import CriteriaTiles from "./CriteriaTiles.svelte";
+	import CriterionMarks from "./CriterionMarks.svelte";
+	import { criteriaRows, criteriaSummary, criteriaVerdict, criteriaWindow, openToList, type CriterionRow, type SpecOutline } from "./project-page.ts";
 
 	interface Props {
 		container: ContainerDto;
@@ -60,17 +60,7 @@
 <PageCard title="Criteria" data={{ "data-project-card": "criteria" }}>
 	{#snippet aside()}{criteria.done} of {criteria.total} met{skipped ? ` · ${skipped} skipped` : ""}{/snippet}
 	{#if summary.ranked}
-		<div class="grid grid-cols-3 gap-2" data-criteria={`${criteria.done}/${criteria.total}`} data-criteria-priorities>
-			{#each CRITERION_PRIORITIES as priority (priority)}
-				{@const count = summary.priorities[priority]}
-				{@const full = count.total > 0 && countLeft(count) === 0}
-				<div class={["flex min-w-0 flex-col gap-1.5 rounded-control border px-2.5 py-2", full ? "border-ok bg-ok-bg" : "border-line"]} data-criteria-tile={priority} data-full={full || undefined}>
-					<span class="flex"><span class="{BADGE} {PRIORITY_TONE[priority]}">{PRIORITY_LABEL[priority]}</span></span>
-					<span class="text-reading font-bold tabular-nums">{count.done} <span class="text-small font-normal text-fg-muted">of {count.total}</span></span>
-					<PlanBar done={count.done} total={Math.max(0, count.total - count.skipped)} unit="{PRIORITY_LABEL[priority].toLowerCase()} criteria" size="sm" />
-				</div>
-			{/each}
-		</div>
+		<div class="flex flex-col" data-criteria={`${criteria.done}/${criteria.total}`}><CriteriaTiles priorities={summary.priorities} /></div>
 		{#if verdict}
 			<p class={["m-0 flex items-start gap-2 rounded-control px-2.5 py-2 text-small", verdict.tone === "warn" ? "bg-warn-bg text-warn-text" : "bg-ok-bg text-ok-text"]} data-criteria-verdict={verdict.tone}>
 				<Icon name={verdict.tone === "warn" ? "alert" : "check-circle"} size={16} class="mt-0.5 flex-none" />

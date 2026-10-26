@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { components } from "@yard/shared/client";
-import { contextCount, criteriaCount, criteriaRows, criteriaSummary, criteriaVerdict, criteriaWindow, openToList, gitLadder, linkedItemsOf, linkedLine, moreLine, projectsLinkedTo, planRows, planSteps, planWindow, projectStage, specOutline, startedLine, startSentence, stepsDone, worktreeLine, worktreesCount } from "./project-page.ts";
+import { contextCount, criteriaCount, criteriaRows, criteriaSummary, criteriaVerdict, criteriaWindow, filterCriteria, groupCriteria, openToList, gitLadder, linkedItemsOf, linkedLine, moreLine, projectsLinkedTo, planRows, planSteps, planWindow, projectStage, specOutline, startedLine, startSentence, stepsDone, worktreeLine, worktreesCount } from "./project-page.ts";
 
 type Repo = components["schemas"]["ContainerRepo"];
 
@@ -273,6 +273,27 @@ describe("criteria by priority, area and tag", () => {
 		expect(summary.ranked).toBe(false);
 		expect(summary.areas).toEqual([{ name: null, done: 1, total: 3, skipped: 0, mustOpen: 2 }]);
 		expect(criteriaVerdict(summary)).toBeNull();
+	});
+
+	test("the Plan tab narrows by state, priority, tag chips and #tag search", () => {
+		const f = (patch: Partial<Parameters<typeof filterCriteria>[1]>) => filterCriteria(rows, { state: "all", priority: "all", tags: [], query: "", ...patch }).map((row) => row.text);
+		expect(f({ state: "open", priority: "must" })).toEqual(["Select all covers every match"]);
+		expect(f({ tags: ["phone"] })).toEqual(["The layout holds at 320 px wide", "The bulk bar wraps"]);
+		expect(f({ query: "#key" })).toEqual(["Shift-click selects a range"]);
+		expect(f({ query: "undo" })).toEqual(["Delete offers undo"]);
+		expect(f({ state: "needs" })).toEqual([]);
+	});
+
+	test("groups by area in the spec's order, by priority, or by state; counts are the whole group's", () => {
+		const open = filterCriteria(rows, { state: "open", priority: "all", tags: [], query: "" });
+		expect(groupCriteria(open, rows, "area").map((g) => [g.label, g.rows.length, `${g.done}/${g.total}`, g.mustOpen])).toEqual([
+			["Behaviour", 2, "1/3", 1],
+			["Small screens", 1, "1/2", 0],
+		]);
+		expect(groupCriteria(rows, rows, "priority").map((g) => g.label)).toEqual(["Must", "Should", "Nice to have"]);
+		expect(groupCriteria(rows, rows, "none").map((g) => g.label)).toEqual(["Open", "Met"]);
+		const plainRows = criteriaRows(specOutline(SPEC).criteria, { open: [], ticks: [] } as unknown as Parameters<typeof criteriaRows>[1]);
+		expect(groupCriteria(plainRows, plainRows, "area").map((g) => [g.label, g.total])).toEqual([["All criteria", 3]]);
 	});
 
 	test("before the spec is read, the breakdown the project reports", () => {

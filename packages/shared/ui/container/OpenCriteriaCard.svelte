@@ -6,6 +6,8 @@
 		/** Criteria not ticked, and all of them. */
 		open: number;
 		total: number;
+		/** What is counted: the spec's criteria, or (a spec that ranks them) only its must-haves, which alone hold the merge. */
+		unit?: "criteria" | "must-haves";
 		/** The open ones (the API keeps the first 20), each with the agent's `Open:` reason when it wrote one. */
 		items: { text: string; reason: string | null; blocked?: { count: number; branch: string } | null }[];
 		/** "Continue working" is starting the agent. */
@@ -26,7 +28,7 @@
 		onaccept: () => void;
 	}
 
-	let { open, total, items, continuing = false, accepting = false, busy = false, readonly = false, drafts = 0, expanded = true, ontoggle, oncontinue, onaccept }: Props = $props();
+	let { open, total, unit = "criteria", items, continuing = false, accepting = false, busy = false, readonly = false, drafts = 0, expanded = true, ontoggle, oncontinue, onaccept }: Props = $props();
 
 	/** What happens to pull requests meanwhile: they are drafts, and Yard marks them ready once nothing is open. */
 	const prLine = $derived(drafts > 0 ? `${drafts === 1 ? "Its pull request is a draft" : `Its ${drafts} pull requests are drafts`} until then; Yard marks ${drafts === 1 ? "it" : "them"} ready for review.` : "Pull requests open as drafts until then.");
@@ -38,7 +40,7 @@
 
 <!-- A finished project with spec criteria still unticked: which ones, why, and the two ways on. Merging waits for one of them. -->
 <div class="flex flex-col gap-2 rounded-panel border border-line bg-surface px-4 py-3 text-fg" data-open-criteria={open} data-expanded={expanded}>
-	<span class="flex items-start gap-2 text-body text-fg"><Icon name="alert" size={16} class="mt-1 flex-none text-warn-text" /><span><b class="font-semibold text-warn-text">{open} of {total} criteria {open === 1 ? "is" : "are"} not ticked.</b> The agent finished, but did not meet or verify {open === 1 ? "this one" : "these"}.</span></span>
+	<span class="flex items-start gap-2 text-body text-fg"><Icon name="alert" size={16} class="mt-1 flex-none text-warn-text" /><span><b class="font-semibold text-warn-text">{open} of {total} {unit} {open === 1 ? "is" : "are"} not ticked.</b> The agent finished, but did not meet or verify {open === 1 ? "this one" : "these"}.</span></span>
 	{#if expanded && items.length > 0}
 		<ul class="m-0 flex list-none flex-col gap-1.5 p-0 text-small" data-open-criteria-items>
 			{#each items.slice(0, SHOWN) as item, i (i)}
