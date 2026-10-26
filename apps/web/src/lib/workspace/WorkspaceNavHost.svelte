@@ -336,7 +336,8 @@
 		const found: NavDoc[] = [];
 		for (const visit of listFor(preferences.value.recent ?? [], workspace.id)) {
 			const row = lists[visit.kind]?.find((entry) => entry.id === visit.id);
-			if (row && !row.archived) found.push({ ...row, selected: false });
+			// The same item visited as two kinds (an investigation's doc) is one row.
+			if (row && !row.archived && !found.some((entry) => entry.id === row.id)) found.push({ ...row, selected: false });
 			if (found.length >= RECENT_ROWS) break;
 		}
 		return [...found, workspaceChatRow];
@@ -513,12 +514,14 @@
 			],
 		};
 	});
+	/** One row per id in a section: the same item reached two ways (a pin and its kind, a visit as two kinds) is listed once. */
+	const once = (items: NavDoc[]) => items.filter((item, index) => items.findIndex((other) => other.id === item.id) === index);
 	/** The list with the rows selected marked, and the selection bar under the section they are in. */
 	const shownList = $derived<NavList>({
 		...list,
-		sections: list.sections.map((section) => {
+		sections: list.sections.map((listed) => ({ ...listed, items: once(listed.items) })).map((section, _, all) => {
 			if (picked.length && section.items.some((item) => item.kind === "project" && selection.has(item.id))) {
-				const last = [...list.sections].reverse().find((other) => other.items.some((item) => item.kind === "project" && selection.has(item.id)));
+				const last = [...all].reverse().find((other) => other.items.some((item) => item.kind === "project" && selection.has(item.id)));
 				return { ...section, items: section.items.map((item) => (item.kind === "project" && selection.has(item.id) ? { ...item, selected: true } : item)), footer: last?.id === section.id ? selectionBar : undefined };
 			}
 			if (section.id === rowsSection && rowsPicked.length) return { ...section, items: section.items.map((item) => (rows.has(item.id) ? { ...item, selected: true } : item)), footer: rowsBar };

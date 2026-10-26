@@ -331,9 +331,21 @@ export async function navSection(page: Page, section: "docs" | "prototypes" | "p
 	const sidebar = page.locator("[data-sidebar='left']").first();
 	const place = section === "projects" ? "work" : "library";
 	const list = sidebar.locator(`[data-place-list='${place}']`);
-	if (!(await list.count())) await sidebar.locator(`[data-rail-place='${place}']`).first().click();
-	await list.waitFor({ timeout: 20_000 });
-	if (section === "projects") return list;
+	if (!(await list.count())) {
+		await sidebar.locator(`[data-rail-place='${place}']`).first().click();
+		// In a drawer, going to a place closes it: it is opened again on that place's list.
+		if ((page.viewportSize()?.width ?? 1440) < 900) {
+			await page.locator("[data-projects-drawer]").waitFor({ state: "detached", timeout: 20_000 });
+			await showProjects(page, "sidebar");
+		}
+	}
+	const shown = page.locator("[data-sidebar='left']").first().locator(`[data-place-list='${place}']`);
+	await shown.waitFor({ timeout: 20_000 });
+	if (section === "projects") {
+		// Drafts start folded: every group of Work's list is unfolded, so each open project has a row.
+		for (const fold of await list.locator("[data-nav-kind-section][data-folded] [data-nav-section-fold]").all()) await fold.click();
+		return list;
+	}
 	const chip = list.locator(`[data-place-list-chip='${section}']`);
 	if ((await chip.getAttribute("aria-pressed")) !== "true") await chip.click();
 	const box = sidebar.locator(`[data-nav-kind-section='${section}']`);
