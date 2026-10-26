@@ -6,7 +6,9 @@
 		label: string;
 		icon: IconName;
 		hidden: boolean;
-		/** "Places" (Monitors, Insights, Apps, Feedback) or "Content" (Docs, Prototypes, Projects, Research). */
+		/** Always shown (Home, Work, Library): it can be moved, not hidden. */
+		fixed?: boolean;
+		/** "Places" (the rail: Home, Work, Library, Chats, Files, Live, Feedback) or "Content" (Pinned and the Library's kinds). */
 		group: "places" | "content";
 	}
 </script>
@@ -39,9 +41,9 @@
 	const anyHidden = $derived(items.some((item) => item.hidden));
 </script>
 
-<!-- Which work items the sidebar lists. Hiding one only removes its row: its page still opens and nothing is deleted. -->
+<!-- Which places the rail shows and which kinds the lists hold. Hiding one only removes its row: its page still opens and nothing is deleted. -->
 <Modal width={420} label="Customize sidebar" {onclose}>
-	<DialogHeader title="Customize sidebar" description="Choose what the sidebar lists and in which order. Hidden pages still open by their address." />
+	<DialogHeader title="Customize sidebar" description="Choose the places of the rail and what their lists hold, and in which order. Hidden pages still open by their address." />
 	<div class="flex flex-col gap-4 px-5 pb-4">
 		{#each groups as group (group.id)}
 			<section class="flex flex-col gap-1" aria-label={group.label}>
@@ -52,7 +54,7 @@
 						<span class="min-w-0 flex-1 truncate text-body text-fg">{row.label}</span>
 						<button type="button" class="grid size-6 place-items-center rounded text-fg-muted hover:bg-bg-hover disabled:opacity-30" aria-label={`Move ${row.label} up`} disabled={index === 0} onclick={() => onmove(group.rows.map((r) => r.id), row.id, -1)}><Icon name="chevron-up" size={14} /></button>
 						<button type="button" class="grid size-6 place-items-center rounded text-fg-muted hover:bg-bg-hover disabled:opacity-30" aria-label={`Move ${row.label} down`} disabled={index === group.rows.length - 1} onclick={() => onmove(group.rows.map((r) => r.id), row.id, 1)}><Icon name="chevron-down" size={14} /></button>
-						<Toggle label={`Show ${row.label}`} checked={!row.hidden} onchange={(shown) => ontoggle(row.id, !shown)} />
+						{#if row.fixed}<span class="w-9 flex-none"></span>{:else}<Toggle label={`Show ${row.label}`} checked={!row.hidden} onchange={(shown) => ontoggle(row.id, !shown)} />{/if}
 					</div>
 				{/each}
 			</section>
