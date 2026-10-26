@@ -227,12 +227,12 @@ describe("the projects panel", () => {
 			const open = (await e2e.api<{ containers: unknown[] }>("alex", `/v1/workspaces/${workspaceId}/containers`)).containers.length;
 			expect(open).toBe(2);
 
-			// On the board the sidebar starts as a rail: the places, no icon per project.
-			if (await alex.locator("[data-projects-panel='open']").count()) await alex.locator("[data-projects-panel='open']").getByRole("button", { name: "Collapse" }).click();
-			const rail = alex.locator("[data-projects-panel='rail']");
+			// With the list hidden the sidebar is the rail of places: no icon per project.
+			if (await alex.locator("[data-projects-panel='open']").count()) await alex.locator("[data-projects-panel='open']").getByRole("button", { name: "Hide the list" }).click();
+			const rail = alex.locator("[data-workspace-nav='rail']");
 			await rail.waitFor(T);
 			expect(await rail.locator("[data-rail-project], [data-container-row]").count()).toBe(0);
-			// The rail has Home, Files and Work on top and the lower places; no project has an icon of its own.
+			// The rail has Home, Work and the other places; no project has an icon of its own.
 			await rail.locator("[data-sidebar-nav='home']").waitFor(T);
 			await rail.locator("[data-sidebar-nav='work']").waitFor(T);
 			expect(await rail.locator("[data-sidebar-nav='projects']").count()).toBe(0);
@@ -560,10 +560,10 @@ describe("a steady frame", () => {
 				expect({ x: onProject.x, width: onProject.width }).toEqual(board.sidebar);
 				expect(await page.locator("[data-sheet-tabs]").count()).toBe(0);
 				expect(await page.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").count()).toBe(0);
-				await page.locator(`[data-sidebar='left'] [data-nav-place-items='work'] [data-nav-doc='${e2e.seeded.container!.id}'][data-nav-kind='project'] [aria-current='page']`).waitFor(T);
+				await page.locator(`[data-sidebar='left'] [data-place-list='work'] [data-nav-doc='${e2e.seeded.container!.id}'][data-nav-kind='project'] [aria-current='page']`).waitFor(T);
 
-				// The monitors from the rail and the files from the command palette; then the board again.
-				await page.locator("[data-sidebar='left'] [data-sidebar-nav='monitors']").click();
+				// The monitors from the rail (Live) and the files from the command palette; then the board again.
+				await page.locator("[data-sidebar='left'] [data-rail-place='live']").click();
 				await page.locator("[data-view='monitors']").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
 				// The files: the bare address is Home with the Files panel beside the sidebar; the sidebar's Files puts it away.
@@ -671,22 +671,19 @@ describe("a steady frame", () => {
 				await page.waitForSelector(CANVAS_READY, T);
 				await showProjects(page, "sidebar");
 				const sidebar = page.locator("[data-sidebar='left']");
-				expect(await sidebar.locator("[data-sidebar-section='nav'] [data-nav-place] > [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home", "workspace-chat", "chats", "files", "work"]);
-				const SECTIONS = ["nav", "lower", "pinned", "docs", "prototypes", "repos", "canvases", "outline", "foot"];
-				expect(await sidebar.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")))).toEqual(SECTIONS);
-				// Under Home and Files: Monitors, Insights, Apps and Feedback. Pinned is not a place; Work is one, under Files.
-				expect(await sidebar.locator("[data-sidebar-section='lower'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["monitors", "insights", "apps", "feedback"]);
+				expect(await sidebar.locator("[data-rail-place]").evaluateAll((els) => els.map((el) => el.getAttribute("data-rail-place")))).toEqual(["home", "work", "library", "chats", "files", "live", "feedback"]);
+				// On a canvas the list is that canvas: its outline, nothing else; the rail's foot under it.
+				expect(await sidebar.locator("[data-place-list]").getAttribute("data-place-list")).toBe("canvas");
+				expect(await sidebar.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")))).toEqual(["foot", "outline"]);
 				expect(await sidebar.locator("[data-sidebar-section='foot'] [data-sidebar-foot]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-foot")))).toEqual(["repositories", "people", "settings"]);
 				expect(await sidebar.locator("[data-sidebar-section='foot'] [data-nav-runner]").getAttribute("data-nav-runner")).toBe("ok");
 				expect(await sidebar.getByText("Dashboards").count()).toBe(0);
-				// Work is a place: the seeded project is a row under it, without leaving the canvas.
+				// Work is a place: the rail opens its page, and its list has the seeded project.
 				expect(await sidebar.locator("[data-container-row]").count()).toBe(0);
+				expect(await sidebar.locator("[data-rail-place='work']").getAttribute("href")).toMatch(/\/projects$/);
 				const tree = await navSection(page, "projects");
-				expect(await page.locator("[data-view='canvas']").count()).toBe(1);
+				await page.locator("[data-view='projects']").waitFor(T);
 				await tree.locator(`[data-nav-doc='${e2e.seeded.container!.id}'][data-nav-kind='project']`).waitFor(T);
-				expect(await sidebar.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")))).toEqual(SECTIONS);
-				// Work is a place under Files, not a section: it goes to the Work page and does not fold.
-				expect(await sidebar.locator("[data-nav-place='work'] a[data-sidebar-nav='work']").getAttribute("href")).toMatch(/\/projects$/);
 				expect(await sidebar.locator("[data-nav-section-fold='projects']").count()).toBe(0);
 				// Its right edge resizes it: dragged wider, kept for the next visit, and Home gives the default back.
 				const widthOf = async () => Math.round((await box(page, "[data-sidebar='left']")).width);
@@ -700,7 +697,9 @@ describe("a steady frame", () => {
 				expect(JSON.parse((await page.evaluate(() => localStorage.getItem("yard:workspace-frame")))!).sidebarWidth).toBe(startWidth + 80);
 				await page.locator("[data-sidebar-resize]").press("Home");
 				await until("the default width is back", widthOf, (width) => width === startWidth);
-				// "On this tab": the open tab's blocks; a click selects one on the canvas.
+				// Back on the canvas, "On this tab": the open tab's blocks; a click selects one on the canvas.
+				await page.goBack();
+				await page.waitForSelector(CANVAS_READY, T);
 				const row = sidebar.locator("[data-tab-outline] [data-list-row]").first();
 				const target = (await row.getAttribute("data-list-row"))!;
 				await row.click();

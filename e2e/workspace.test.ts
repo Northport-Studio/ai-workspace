@@ -150,23 +150,25 @@ describe("the workspace frame", () => {
 		journey("workspace-sidebars", pages, async () => {
 			const board = () => boxOf(alex.locator("[data-canvas]").first());
 			const chatBox = () => boxOf(alex.locator("[data-chat-window='open'], [data-chat-window='expanded']").first());
-			// On the board the panel starts as a rail, beside the board; open, it is a column beside it and the board gets narrower.
-			const rail = alex.locator("[data-projects-panel='rail']");
-			await rail.waitFor(T);
-			const before = await board();
-			expect((await boxOf(rail)).x + (await boxOf(rail)).width).toBeLessThanOrEqual(before.x + 1);
-			await rail.getByRole("button", { name: "Show the sidebar" }).click();
+			// On the board the list starts shown beside the rail of places, a column beside the board; hidden, the rail stays and the board gets wider.
+			const rail = alex.locator("[data-workspace-nav='rail']");
 			const panel = alex.locator("[data-projects-panel='open']");
 			await panel.waitFor(T);
 			const opened = await board();
 			const column = await boxOf(panel);
 			expect(column.x + column.width).toBeLessThanOrEqual(opened.x + 1);
-			expect(opened.width).toBeLessThan(before.width);
 			expect(await alex.locator("[data-floating]").count()).toBe(0);
-			// Collapse in its head row, and the keyboard (Ctrl+B), switch it.
-			await panel.getByRole("button", { name: "Collapse" }).click();
+			// "Hide the list" in its header, and the keyboard (Ctrl+\, and Ctrl+B), switch it.
+			await panel.getByRole("button", { name: "Hide the list" }).click();
 			await rail.waitFor(T);
+			const before = await board();
+			expect(opened.width).toBeLessThan(before.width);
+			expect((await boxOf(rail.locator("[data-place-rail]"))).x + (await boxOf(rail.locator("[data-place-rail]"))).width).toBeLessThanOrEqual(before.x + 1);
 			await alex.locator("[data-canvas]").first().click({ position: { x: 600, y: 300 } });
+			await alex.keyboard.press("Control+Backslash");
+			await panel.waitFor(T);
+			await alex.keyboard.press("Control+b");
+			await rail.waitFor(T);
 			await alex.keyboard.press("Control+b");
 			await panel.waitFor(T);
 
@@ -477,62 +479,41 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"the sidebar sits beside the board, the files and a project alike; collapsing it holds on every page and across a reload; its rail has Home, Files, the boards and the lower places, no projects",
+		"the sidebar sits beside the board, the files and a project alike; hiding its list holds on every page and across a reload; its rail has the places, no projects",
 		journey("workspace-sidebar-pins", pages, async () => {
 			const wide = { width: 1440, height: 900 };
 			const page = await openCanvas(e2e, "alex", wide);
 			try {
 				await page.waitForSelector(CANVAS_READY, T);
-				// A new browser: a rail beside the board.
-				const rail = page.locator("[data-projects-panel='rail']");
-				await rail.waitFor(T);
-				const [railBox, railCanvas] = [await boxOf(rail), await boxOf(page.locator("[data-canvas]").first())];
-				expect(railBox.x + railBox.width).toBeLessThanOrEqual(railCanvas.x + 1);
-				await showProjects(page, "sidebar");
+				// A new browser: the rail and the list beside the board.
 				const open = await boxOf(page.locator("[data-projects-panel='open']"));
 				const canvas = await boxOf(page.locator("[data-canvas]").first());
 				expect(open.x + open.width).toBeLessThanOrEqual(canvas.x + 1);
-
-				// Opened on the board, it is open beside a project's page too, at the same place and width.
+				const sidebar = page.locator("[data-sidebar='left']");
+				expect(await sidebar.locator("[data-rail-place]").evaluateAll((els) => els.map((el) => el.getAttribute("data-rail-place")))).toEqual(["home", "work", "library", "chats", "files", "live", "feedback"]);
+				expect(await sidebar.locator("[data-sidebar-foot]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-foot")))).toEqual(["repositories", "people", "settings"]);
+				expect(await sidebar.locator("[data-place-rail] :is([data-rail-project], [data-container-row], [data-nav-doc])").count()).toBe(0);
+				// A project's page: the list is Work's, at the same place and width.
 				const project = e2e.seeded.container!;
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${project.slug}`, { waitUntil: "domcontentloaded" });
-				const beside = page.locator("[data-projects-panel='open']");
+				await page.locator("[data-view='container']").waitFor(T);
+				const beside = page.locator("[data-projects-panel='open'][data-place-list='work']");
 				await beside.waitFor(T);
-				const [list, content] = [await boxOf(beside), await boxOf(page.locator("[data-content]"))];
+				const list = await boxOf(beside);
 				expect({ x: list.x, width: list.width }).toEqual({ x: open.x, width: open.width });
-				expect(list.x + list.width).toBeLessThanOrEqual(content.x + 1);
-				// Collapsed there, it is collapsed on the board and the files too, also after a reload.
-				await beside.getByRole("button", { name: "Collapse" }).click();
+				expect(await sidebar.locator("[data-rail-place='work']").getAttribute("aria-current")).toBe("page");
+				// Hidden there, it is hidden on the board too, also after a reload; a place of the rail shows it again.
+				await beside.getByRole("button", { name: "Hide the list" }).click();
+				const rail = page.locator("[data-workspace-nav='rail']");
 				await rail.waitFor(T);
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
 				await page.waitForSelector(CANVAS_READY, T);
 				await rail.waitFor(T);
-				// The bare /files is the Files panel beside the sidebar, on Home.
-				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/files`, { waitUntil: "domcontentloaded" });
-				await page.locator("[data-files-panel-body]").waitFor(T);
-				await rail.waitFor(T);
 				await page.reload({ waitUntil: "domcontentloaded" });
 				await rail.waitFor(T);
-				// The rail has Home and Files, a board, and Monitors, Insights, Apps and Feedback, each an icon, and the foot's rows; no project is in it.
-				expect(await rail.locator("[data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home", "files", "board", "monitors", "insights", "apps", "feedback"]);
-				expect(await rail.locator("[data-sidebar-foot]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-foot")))).toEqual(["repositories", "people", "settings"]);
-				expect(await rail.locator("[data-rail-project], [data-container-row]").count()).toBe(0);
-				// Files is a toggle for its panel: pressed while the panel is open; Monitors is marked once it is open.
-				await page.locator("[data-files-panel-body]").waitFor(T);
-				expect(await rail.locator("[data-sidebar-nav='files']").getAttribute("aria-pressed")).toBe("true");
-				await rail.locator("[data-sidebar-nav='monitors']").click();
-				await page.locator("[data-view='monitors']").waitFor(T);
-				expect(await rail.locator("[aria-current='page']").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["monitors"]);
-				await rail.locator("[data-sidebar-nav='files']").click();
-				await page.locator("[data-files-panel-body]").waitFor({ state: "detached", ...T });
-				expect(await rail.locator("[data-sidebar-nav='files']").getAttribute("aria-pressed")).toBe("false");
-				// A project marks the board it belongs to (filled; the page is the project's, not the board's).
-				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${project.slug}`, { waitUntil: "domcontentloaded" });
-				await page.locator("[data-view='container']").waitFor(T);
-				await until("its board is marked", () => rail.locator("[data-sidebar-nav='board']").first().evaluate((el) => el.classList.contains("bg-accent")), Boolean);
-				expect(await rail.locator("[aria-current='page']").count()).toBe(0);
-				await rail.locator("[data-sidebar-nav='board']").click();
-				await page.waitForSelector(CANVAS_READY, T);
+				await rail.locator("[data-rail-place='home']").click();
+				await page.locator("[data-view='home']").waitFor(T);
+				await page.locator("[data-projects-panel='open'][data-place-list='home']").waitFor(T);
 			} finally {
 				await page.context().close();
 			}
@@ -567,8 +548,8 @@ describe("the workspace frame", () => {
 					for (const [path, ready] of views) {
 						if (path) await page.goto(`${e2e.baseUrl}/${org}/w/${slug}${path}`, { waitUntil: "domcontentloaded" });
 						await page.waitForSelector(ready, { timeout: 20_000 });
-						// Collapsed where it was open (beside a project's page on a wide window).
-						if (await page.locator("[data-projects-panel='open']").count()) await page.locator("[data-projects-panel='open']").getByRole("button", { name: "Collapse" }).click();
+						// The list hidden where it was shown (beside a project's page on a wide window).
+						if (await page.locator("[data-projects-panel='open']").count()) await page.locator("[data-projects-panel='open']").getByRole("button", { name: "Hide the list" }).click();
 						// A phone has no rail: the tree is behind ☰ in the top bar.
 						if (viewport.width >= 900) await page.locator("[data-projects-panel='rail']").waitFor(T);
 						else expect(await page.locator("[data-projects-panel]").count()).toBe(0);
@@ -579,7 +560,7 @@ describe("the workspace frame", () => {
 					// On a phone each opens over the view, and closes again: the tree behind ☰, then the chat.
 					if (viewport.width < 900) {
 						await page.locator("[data-sidebar-open]").click();
-						await page.locator("[data-projects-panel='drawer'] [data-sidebar-toggle] button").click();
+						await page.locator("[data-projects-drawer] [data-sidebar-toggle] button").first().click();
 						await page.locator("[data-projects-panel='drawer']").waitFor({ state: "detached", ...T });
 						await page.locator("[data-chat-bar-phone] [data-chat-bar] button").click();
 						await page.locator("[data-chat-sheet] [data-chat-header]").getByRole("button", { name: "Close chat" }).click();

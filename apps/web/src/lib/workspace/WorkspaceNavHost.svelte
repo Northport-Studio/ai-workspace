@@ -489,7 +489,8 @@
 					onchip: (id) => {
 						libraryKind = libraryKind === id && id !== "all" ? "all" : (id as typeof libraryKind);
 					},
-					sections: librarySections,
+					// A prototype on screen: the projects it is in first, outlined as the old Work rows were.
+					sections: shownIn.size ? [{ id: "projects", label: "Its projects", items: workRows.filter((row) => shownIn.has(row.id)), folded: false }, ...librarySections] : librarySections,
 					empty: "Nothing in the library yet",
 				};
 			case "live":
@@ -691,6 +692,7 @@
 	{variant}
 	{rail}
 	onplace={goPlace}
+	onholdplace={canEdit ? (entry) => void goto(entry.href) : undefined}
 	list={shownList}
 	oncustomize={() => (customizing = true)}
 	onkindfold={(kind) => tree.fold(kind)}

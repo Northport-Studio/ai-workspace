@@ -108,7 +108,7 @@ describe("docs", () => {
 	test(
 		"a doc's card on the Docs page opens it; the sidebar's Docs heading goes back to the page",
 		journey("docs-page-cards", () => [alex], async () => {
-			await alex.locator("[data-sidebar='left'] [data-nav-section-link='docs']").first().click();
+			await alex.locator("[data-sidebar='left'] [data-rail-place='library']").first().click();
 			await alex.locator(DOCS_PAGE).waitFor(T);
 			expect(await alex.locator("[data-doc-page]").count()).toBe(0);
 			const card = alex.locator(`${DOCS_PAGE} [data-overview-card]`, { hasText: "Main" }).first();

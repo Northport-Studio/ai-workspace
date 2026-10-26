@@ -184,10 +184,10 @@ describe("the Apps page", () => {
 			expect(await text(alex.locator("[data-view='apps'] h1"))).toBe("Apps");
 			expect(await text(alex.locator("[data-view='apps'] header p"))).toBe("Run what a repository contains on your runner. Every app gets a name under the runner's domain, so there is no DNS to set up per app.");
 			expect(await text(alex.locator("[data-add-app]"))).toBe("Add app");
-			// The sidebar's Apps row is the open place, with no count while nothing runs.
-			const nav = alex.locator("[data-sidebar='left'] [data-sidebar-nav='apps']").first();
+			// Live is the open place of the rail, and its list's Apps section says nothing is set up.
+			const nav = alex.locator("[data-sidebar='left'] [data-rail-place='live']").first();
 			expect(await nav.getAttribute("aria-current")).toBe("page");
-			expect(await nav.locator("[data-nav-count]").count()).toBe(0);
+			await alex.locator("[data-place-list='live'] [data-nav-empty='apps']").waitFor(T);
 			// Nothing yet: no apps, no runner that hosts, so no domain and no previews. Each part says so.
 			expect(await alex.locator("[data-view='apps']").getAttribute("data-apps-count")).toBe("0");
 			expect(await text(alex.locator("[data-apps-empty]"))).toContain("No apps yet");
@@ -322,9 +322,9 @@ describe("the Apps page", () => {
 			expect(await address.locator("a").getAttribute("href")).toBe(`/open-app?url=${encodeURIComponent(`https://${host}`)}`);
 			expect(await text(row(alex, "atlas/web"))).toContain("Running");
 			expect((await appOf("web"))!.instance).toMatchObject({ state: "running", urls: [{ url: `https://${host}`, visibility: "team", kind: "domain" }] });
-			// The sidebar counts what runs.
-			const count = alex.locator("[data-sidebar='left'] [data-sidebar-nav='apps'] [data-nav-count]").first();
-			await until("the sidebar's count", async () => ((await count.count()) ? (await count.innerText()).trim() : ""), (n) => n === "1", 15_000);
+			// Live's list says what runs.
+			const state = alex.locator("[data-place-list='live'] [data-nav-kind-section='apps'] [data-nav-doc='atlas/web'] [data-nav-note]").first();
+			await until("the sidebar's app state", async () => ((await state.count()) ? (await state.innerText()).trim() : ""), (n) => n === "running", 15_000);
 
 			// Its logs, from the row's menu.
 			await row(alex, "atlas/web").locator("[data-app-more] button").click();

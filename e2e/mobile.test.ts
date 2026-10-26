@@ -85,11 +85,11 @@ test(
 		const menu = p.locator("[data-top-nav] [data-sidebar-open]");
 		expect((await boxOf(menu)).height).toBeGreaterThanOrEqual(44);
 		const drawer = p.locator("[data-projects-drawer]");
-		// ☰, then a row of the tree: the drawer closes on the way.
+		// ☰, then a place of the rail: the drawer closes on the way.
 		const go = async (id: string) => {
 			if (!(await drawer.count())) await menu.tap();
-			await drawer.locator("[data-sidebar-section='nav']").waitFor(T);
-			await drawer.locator(`[data-sidebar-nav='${id}']`).first().tap();
+			await drawer.locator("[data-place-rail]").waitFor(T);
+			await drawer.locator(`[data-rail-place='${id}']`).first().tap();
 			await drawer.waitFor({ state: "detached", ...T });
 		};
 		const field = await boxOf(p.locator("[data-chat-bar-phone]"));
@@ -251,20 +251,20 @@ test(
 		await finger(cdp, line({ x: text.x + text.width / 2, y: text.y + text.height - 6 }, { x: text.x + text.width / 2, y: text.y + 4 }));
 		await p.waitForFunction((id) => (document.querySelector(`[data-canvas-layer] > [data-bid='${id}'] [data-scroll]`)?.scrollTop ?? 0) > 0, brief, T);
 
-		// ☰: the whole tree as a full-height drawer (Home and Files, Monitors and the rest, the sections, the foot), the focus kept inside, closed by Escape.
+		// ☰: the rail and the list of the place on screen (this canvas's outline) as a full-height drawer, the focus kept inside, closed by Escape.
 		// A tap right after a swipe only stops the fling the swipe left behind (no click): a moment later, as a person would.
 		await p.waitForTimeout(800);
 		await menu.tap();
 		await drawer.waitFor(T);
-		expect(await drawer.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")).filter((id) => id !== "outline"))).toEqual(["nav", "lower", "pinned", "docs", "prototypes", "repos", "canvases", "foot"]);
-		for (const row of await drawer.locator(":is([data-sidebar-section='nav'] [data-sidebar-nav], [data-sidebar-section='lower'] [data-sidebar-nav])").all()) expect((await boxOf(row)).height).toBeGreaterThanOrEqual(44);
+		expect(await drawer.locator("[data-place-list]").getAttribute("data-place-list")).toBe("canvas");
+		for (const row of await drawer.locator("[data-place-rail] :is([data-rail-place], [data-sidebar-foot], [data-sidebar-start-work])").all()) expect((await boxOf(row)).height).toBeGreaterThanOrEqual(44);
 		expect((await boxOf(drawer)).height).toBeGreaterThan(PHONE.height - 4);
 		for (let i = 0; i < 40; i++) await p.keyboard.press("Tab");
 		expect(await drawer.evaluate((el) => el.contains(document.activeElement))).toBe(true);
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
 		await menu.tap();
-		await drawer.locator("[data-sidebar-toggle] button").tap();
+		await drawer.locator("[data-sidebar-header] [data-sidebar-toggle] button").tap();
 		await drawer.waitFor({ state: "detached", ...T });
 
 		// Projects is a page: the palette goes there (the tree has no row for it), with the projects by name.
@@ -279,11 +279,11 @@ test(
 		expect((await boxOf(projects.locator("[data-new-project] button"))).height).toBeGreaterThanOrEqual(44);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 
-		// Picking a project goes to its page; in the tree, it is under Work, marked.
+		// Picking a project goes to its page; in the drawer, Work's list has it, marked.
 		await projects.locator(`[data-container-row='${project.slug}'] button`).first().tap();
 		await p.waitForURL(new RegExp(`/c/${project.slug}`), T);
 		await menu.tap();
-		const work = drawer.locator("[data-nav-place-items='work']");
+		const work = drawer.locator("[data-place-list='work']");
 		await work.locator("[data-nav-doc][data-nav-kind='project'] [aria-current='page']").waitFor(T);
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
@@ -312,15 +312,14 @@ test(
 		await go("home");
 		await p.locator("[data-view='home'] [data-composer='work']").waitFor(T);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
-		// Monitors too.
-		await go("monitors");
+		// Live (the monitors) too.
+		await go("live");
 		await p.locator("[data-view='monitors']").waitFor(T);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 
-		// Home and Files are at the top of the tree; Monitors, Insights, Apps and Feedback below the boards; Repositories and the settings are in its foot.
+		// The rail's places, and Repositories and the settings in its foot.
 		await menu.tap();
-		expect(await drawer.locator("[data-sidebar-section='nav'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home", "files"]);
-		expect(await drawer.locator("[data-sidebar-section='lower'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["monitors", "insights", "apps", "feedback"]);
+		expect(await drawer.locator("[data-rail-place]").evaluateAll((els) => els.map((el) => el.getAttribute("data-rail-place")))).toEqual(["home", "work", "library", "chats", "files", "live", "feedback"]);
 		expect(await drawer.locator("[data-sidebar-section='foot'] [data-sidebar-foot]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-foot")))).toEqual(["repositories", "people", "settings"]);
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
@@ -368,9 +367,9 @@ test(
 		page = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 });
 		const p = page;
 		await p.waitForSelector(BOARD_READY, { timeout: 20_000 });
-		// Wide: the projects panel open over the board, the chat open.
+		// Wide: the list open beside the rail, the chat open.
 		const rail = p.locator("[data-projects-panel='rail']");
-		if (await rail.count()) await rail.getByRole("button", { name: "Show the sidebar" }).click();
+		if (await rail.count()) await rail.getByRole("button", { name: "Show the list" }).dispatchEvent("click");
 		await p.locator("[data-projects-panel='open']").waitFor(T);
 		await p.locator("[data-chat-window='open']").waitFor(T);
 
@@ -393,7 +392,7 @@ test(
 		expect(await p.locator("[data-place-bar]").count()).toBe(0);
 		await p.locator("[data-sidebar-open]").click();
 		await p.locator("[data-projects-drawer] [data-sidebar-nav='home']").waitFor(T);
-		expect(await p.locator("[data-projects-drawer] [data-sidebar-section='lower'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["monitors", "insights", "apps", "feedback"]);
+		expect(await p.locator("[data-projects-drawer] [data-rail-place]").evaluateAll((els) => els.map((el) => el.getAttribute("data-rail-place")))).toEqual(["home", "work", "library", "chats", "files", "live", "feedback"]);
 
 		// Wide again: the drawer goes, the panel and the chat are back as they were.
 		await p.setViewportSize({ width: 1440, height: 900 });

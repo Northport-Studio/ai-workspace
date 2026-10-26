@@ -55,11 +55,11 @@ describe("the board's frame", () => {
 			// Double-click: the default again.
 			await alex.locator("[data-doc-panel-resize]").dblclick();
 			expect(await width()).toBe(420);
-			// On a board the sidebar is the same tree, with its collapse button on the Home row.
+			// On a board the sidebar is the same rail and list; the list's header hides it, leaving the rail.
 			await alex.locator("[data-sidebar='left'] [data-sidebar-toggle] button").click();
 			await alex.locator("[data-workspace-nav='rail']").waitFor(T);
 			if (shots) await alex.screenshot({ path: `${shots}/board-sidebar-collapsed.png` });
-			await alex.locator("[data-workspace-nav='rail'] button[aria-label='Show the sidebar']").click();
+			await alex.locator("[data-workspace-nav='rail'] [data-rail-place][data-current]").first().click();
 			await alex.locator("[data-sidebar='left'] [data-sidebar-toggle]").waitFor(T);
 		}),
 	);

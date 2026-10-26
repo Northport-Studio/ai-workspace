@@ -172,6 +172,8 @@
 		rail: RailPlace[];
 		/** A rail place was clicked: the host goes there (and shows the list when it was hidden). */
 		onplace: (place: RailPlace) => void;
+		/** An item dragged from the list was held over a rail place: the host opens that place, the drag going on there. */
+		onholdplace?: (place: RailPlace) => void;
 		/** The list of the current place. */
 		list: NavList;
 		/** A section's header was pressed: fold it or unfold it. */
@@ -232,6 +234,7 @@
 		variant = "beside",
 		rail,
 		onplace,
+		onholdplace,
 		list,
 		oncustomize,
 		onkindfold,
@@ -726,9 +729,7 @@
 	aria-label={list.title}
 	class={["frame-stone box-border flex min-h-0 flex-col overflow-hidden bg-surface", variant === "beside" ? "relative max-w-[calc(100vw-24px)] flex-none border-r border-line" : "h-full min-w-0 flex-1"]}
 	style:width={variant === "beside" ? `${width}px` : undefined}
-	data-sidebar="left"
 	data-projects-panel={variant === "beside" ? "open" : "drawer"}
-	data-workspace-nav="open"
 	data-place-list={list.id}
 >
 	<div class={["flex flex-none items-center gap-1 pl-3 pr-1.5", roomy ? "h-14" : "h-12"]} data-place-list-header>
@@ -751,7 +752,7 @@
 		<div class="flex flex-none flex-col gap-2 px-2 pb-2">
 			{#if list.filter}
 				{@const filter = list.filter}
-				<label class="flex h-8 items-center gap-2 rounded-control border border-line bg-bg px-2 text-small text-fg-muted focus-within:border-focus">
+				<label class={["flex items-center gap-2 rounded-control border border-line bg-bg px-2 text-small text-fg-muted focus-within:border-focus", roomy ? "h-11" : "h-8"]}>
 					<Icon name="search" size={14} class="flex-none" />
 					<input
 						class="min-w-0 flex-1 border-none bg-transparent p-0 text-small text-fg outline-none placeholder:text-fg-muted"
@@ -763,7 +764,7 @@
 						oninput={(event) => filter.oninput((event.currentTarget as HTMLInputElement).value)}
 						onkeydown={(event) => event.key === "Escape" && filter.value && (event.preventDefault(), filter.oninput(""))}
 					/>
-					<kbd class="flex-none rounded-[4px] border border-line px-1 font-sans text-small leading-4">/</kbd>
+					<kbd class="flex-none rounded-control border border-line px-1 font-sans text-small leading-4">/</kbd>
 				</label>
 			{/if}
 			{#if list.chips?.length}
@@ -771,7 +772,7 @@
 					{#each list.chips as chip (chip.id)}
 						<button
 							type="button"
-							class={["h-7 rounded-full border px-2.5 text-small", chip.active ? "border-accent bg-accent-subtle font-semibold text-fg" : "border-line bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg"]}
+							class={["rounded-full border px-2.5 text-small", roomy ? "h-11" : "h-7", chip.active ? "border-accent bg-accent-subtle font-semibold text-fg" : "border-line bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg"]}
 							aria-pressed={!!chip.active}
 							data-place-list-chip={chip.id}
 							onclick={() => list.onchip?.(chip.id)}
@@ -837,7 +838,7 @@
 </aside>
 {/snippet}
 
-<div class={["flex min-h-0", variant === "beside" ? "flex-none" : "h-full w-full flex-col"]} data-workspace-sidebar={open ? "open" : "rail"}>
+<div class={["flex min-h-0", variant === "beside" ? "flex-none" : "h-full w-full flex-col"]} data-sidebar="left" data-workspace-nav={open || variant !== "beside" ? "open" : "rail"} data-workspace-sidebar={open || variant !== "beside" ? "open" : "rail"}>
 	{#if header}
 		<div class="flex flex-none items-center gap-1 border-b border-line py-2 pl-2 pr-1" data-sidebar-header>
 			<div class="min-w-0 flex-1">{@render header()}</div>
@@ -845,12 +846,12 @@
 		</div>
 	{/if}
 	<div class="flex min-h-0 flex-1">
-		<PlaceRail places={rail} {foot} {runner} {onstartwork} {startWorkKeys} {onplace} {onfoot} {roomy} />
+		<PlaceRail places={rail} {foot} {runner} {onstartwork} {startWorkKeys} {onplace} {onfoot} {roomy} {onholdplace} />
 		{#if open || variant !== "beside"}
 			{@render panel()}
 		{:else}
-			<!-- The list is hidden: a narrow handle shows it again, for those who do not use the keys. -->
-			<span class="sr-only" data-projects-panel="rail"><button type="button" onclick={() => ontoggle(true)}>Show the list</button></span>
+			<!-- The list is hidden: any place of the rail shows it again; this button does too, for the keyboard and screen readers. -->
+			<span class="sr-only focus-within:not-sr-only focus-within:absolute focus-within:left-[76px] focus-within:top-2 focus-within:z-20" data-projects-panel="rail"><button type="button" class="rounded-control border border-line bg-surface px-2 py-1 text-small text-fg" aria-keyshortcuts={toggleKeys} onclick={() => ontoggle(true)}>Show the list</button></span>
 		{/if}
 	</div>
 </div>

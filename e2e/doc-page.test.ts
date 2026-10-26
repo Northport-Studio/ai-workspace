@@ -242,7 +242,7 @@ describe("the doc page", () => {
 	test(
 		"⌘J opens the Start work composer away from a doc too, on the Monitors page",
 		journey("doc-page-anywhere", () => [alex], async () => {
-			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='monitors']").first().click();
+			await alex.locator("[data-sidebar='left'] [data-rail-place='live']").first().click();
 			await alex.locator("[data-view='monitors']").waitFor(T);
 			await openDock(alex);
 			await keepShot(alex, "doc-page-anywhere");

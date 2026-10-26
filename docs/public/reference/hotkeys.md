@@ -4,7 +4,7 @@ slug: reference/hotkeys
 description: Every keyboard shortcut in Yard, in a workspace, on a canvas, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-10-22
+updated: 2026-10-26
 covers:
   - apps/web/src/lib/hotkeys.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
@@ -38,9 +38,10 @@ and on the Files view. Inside a terminal or the code editor,
 | `⌘J` (Mac) or `Ctrl+J` | **Start work**: open the floating work composer over the page. On a canvas it adds the canvas as context, on a monitor's page the monitor; a doc is offered with **Add this doc** instead. It works while you type too. On Home, or on a canvas with its composer open, it puts the cursor in that composer instead. See [start work from anywhere](../features/canvas.md#start-work). |
 | `Esc` | In the floating work composer: minimise it to its **Start work** pill. Your draft stays. |
 | `⇧⌘J` (Mac) or `Ctrl+Shift+J` | Minimise the chat to its button in the bottom bar, or open it again (a column beside the page on a window 1150px and wider, a panel over it below that). |
-| `⌘B` (Mac) or `Ctrl+B` | Collapse the left sidebar (the places and the lists of docs, prototypes, work and canvases) to a rail, or expand it. The choice holds on every page and is kept across reloads (below 900px wide and on a phone: open or close it as a drawer). |
+| `⌘\` (Mac) or `Ctrl+\`; `⌘B` or `Ctrl+B` too | Hide the list beside the rail of places (what is in Home, Work, the Library…), leaving the rail, or show it again. The choice holds on every page and is kept across reloads (below 900px wide and on a phone: open or close the sidebar as a drawer). |
+| `/` | In the sidebar's Library list (or on a canvas): go to its filter field. |
 | `⌘.` (Mac) or `Ctrl+.` | On a doc: hide the chats column beside it, or show it again. The choice is kept in this browser. Not on a phone. |
-| `←` `→`, `Home` | On the edge of the left sidebar or of a doc's chats column: resize it by 16 pixels; `Home` goes back to the default width. |
+| `←` `→`, `Home` | On the edge of the sidebar's list or of a doc's chats column: resize it by 16 pixels; `Home` goes back to the default width. |
 
 The account menu (your avatar, top right) leads to **Account settings**,
 **Appearance**, **Organisation settings** (for admins) and **Sign out**.

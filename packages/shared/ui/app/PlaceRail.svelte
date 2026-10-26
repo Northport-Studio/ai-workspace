@@ -39,6 +39,8 @@
 	 */
 	import type { StatusTone } from "../Status.svelte";
 	import Icon from "../Icon.svelte";
+	import { dragKinds } from "../dnd/item.ts";
+	import { HOLD_MS } from "../dnd/hold.ts";
 
 	interface Props {
 		places: RailPlace[];
@@ -54,9 +56,35 @@
 		onfoot?: (id: string) => void;
 		/** A drawer's roomier rail. */
 		roomy?: boolean;
+		/** An item dragged from a list was held over a place: open it, so the item can be dropped on a row of its list. */
+		onholdplace?: (place: RailPlace) => void;
 	}
 
-	let { places, foot = [], runner = null, onstartwork, startWorkKeys, onplace, onfoot, roomy = false }: Props = $props();
+	let { places, foot = [], runner = null, onstartwork, startWorkKeys, onplace, onfoot, roomy = false, onholdplace }: Props = $props();
+
+	/** The place an item is held over, until it opens. */
+	let holding = $state<string | null>(null);
+	let holdTimer: ReturnType<typeof setTimeout> | undefined;
+	function holdEnd() {
+		clearTimeout(holdTimer);
+		holding = null;
+	}
+	function holdOver(event: DragEvent, place: RailPlace) {
+		if (!onholdplace || !dragKinds(event.dataTransfer?.types).items) return;
+		event.preventDefault();
+		if (holding === place.id) return;
+		holdEnd();
+		holding = place.id;
+		holdTimer = setTimeout(() => {
+			holding = null;
+			if (!place.current) onholdplace(place);
+		}, HOLD_MS);
+	}
+	function holdLeave(event: DragEvent) {
+		if ((event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) return;
+		holdEnd();
+	}
+	$effect(() => () => clearTimeout(holdTimer));
 
 	function go(event: MouseEvent, place: RailPlace) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
@@ -69,11 +97,11 @@
 </script>
 
 <nav aria-label="Places" class="frame-stone flex w-[72px] flex-none flex-col items-center overflow-y-auto overflow-x-hidden border-r border-line bg-bg-subtle" data-place-rail>
-	<div class="flex h-12 flex-none items-center">
+	<div class={["flex flex-none items-center", roomy ? "h-14" : "h-12"]}>
 		{#if onstartwork}
 			<button
 				type="button"
-				class="grid size-8 flex-none place-items-center rounded-[10px] border border-accent bg-accent p-0 text-accent-contrast hover:bg-accent-hover"
+				class={["grid flex-none place-items-center rounded-control border border-accent bg-accent p-0 text-accent-contrast hover:bg-accent-hover", roomy ? "size-11" : "size-8"]}
 				aria-label="Start work"
 				aria-keyshortcuts={startWorkKeys ? startWorkKeys.replace("⌘", "Meta+") : undefined}
 				data-tip={startWorkKeys ? `Start work (${startWorkKeys})` : "Start work"}
@@ -96,8 +124,12 @@
 				data-sidebar-nav={place.id}
 				data-current={place.current ? "" : undefined}
 				onclick={(event) => go(event, place)}
+				ondragover={(event) => holdOver(event, place)}
+				ondragleave={holdLeave}
+				ondrop={(event) => (event.preventDefault(), holdEnd())}
+				data-drop={holding === place.id ? "hold" : undefined}
 			>
-				<span class={["relative grid size-8 flex-none place-items-center rounded-[10px]", place.current ? "bg-accent text-accent-contrast" : "group-hover:bg-surface-hover"]}>
+				<span class={["relative grid size-8 flex-none place-items-center rounded-control", place.current ? "bg-accent text-accent-contrast" : "group-hover:bg-surface-hover", holding === place.id && "outline outline-2 -outline-offset-2 outline-focus"]}>
 					<Icon name={place.icon} size={roomy ? 20 : 18} />
 					{#if badge}
 						<span class={["absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full border-2 border-bg-subtle px-1 text-center text-small font-semibold leading-[14px]", BADGE[badge.kind]]} aria-hidden="true" data-rail-badge={badge.kind}>{badge.kind === "mark" ? "!" : badge.value}</span>
@@ -114,7 +146,7 @@
 				<span class="relative flex">
 					<button
 						type="button"
-						class={["grid size-9 flex-none place-items-center rounded-control border-none", item.current ? "bg-accent text-accent-contrast" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg"]}
+						class={["grid flex-none place-items-center rounded-control border-none", roomy ? "size-11" : "size-9", item.current ? "bg-accent text-accent-contrast" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg"]}
 						aria-label={item.label}
 						aria-current={item.current ? "page" : undefined}
 						data-tip={item.label}
