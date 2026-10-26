@@ -1,11 +1,11 @@
 import type { ContextEntity } from "@yard/shared/contract";
-import { compareVersions, containerBranch, criterionKey, isValidContainerSlug, progressFinished, RequestError, slugify, titleFromInstructions } from "@yard/shared";
+import { compareVersions, containerBranch, criteriaAreas, criterionKey, isValidContainerSlug, progressFinished, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import type { ProjectPlan } from "@yard/shared/protocol";
 import { listAttachments } from "./container-attachments.ts";
 import { docHome, docsPlace, sheetPlace } from "./sheets.ts";
 import { addBlock, Block, keepsDocs, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief, titleOfBlock } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
-import { type AgentChoice, type AgentTodo, type ChatActivity, type ChatBackgroundProcess, type ChatGitEvent, type Container, type ContainerArchive, type ContainerOutputs, type ContainerReport, type ContainerStatus, type ContainerStatusEvent, type FileConflict, type MergeOutputsResult, type OpenCriterion, type ProjectProgress, waitsOn } from "@yard/shared/contract";
+import { type AgentChoice, type AgentTodo, type ChatActivity, type ChatBackgroundProcess, type ChatGitEvent, type Container, type ContainerArchive, type ContainerOutputs, type ContainerReport, type ContainerStatus, type ContainerStatusEvent, type FileConflict, type MergeOutputsResult, type CriteriaBreakdown, type OpenCriterion, type ProjectProgress, waitsOn } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, sameMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import { byTab, givenOfSheet } from "./chat/context.ts";
 import { workspaceHost } from "./chat/context-host.ts";
@@ -17,7 +17,7 @@ import type { z } from "zod";
 import type * as Y from "yjs";
 import type { CreateContainerBody } from "@yard/shared/contract";
 import { appConfig, chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas } from "../db/schema/index.ts";
-import { criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
+import { type CriterionLine, criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 import { readOnlyError } from "./repos.ts";
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
@@ -72,14 +72,30 @@ const OPEN_ITEMS = 20;
 const OPEN_CHARS = 200;
 const clip = (text: string) => (text.length > OPEN_CHARS ? `${text.slice(0, OPEN_CHARS - 1).trimEnd()}…` : text);
 
+/** The order open criteria are kept and named in: must-haves first, so they are never the ones cut off. */
+const RANK = { must: 0, should: 1, nice: 2 } as const;
+
+/** What `countCriteria` returns. */
+export interface CountedCriteria {
+	done: number;
+	total: number;
+	skipped: number;
+	open: OpenCriterion[];
+	openKeys: Set<string>;
+	skippedKeys: Set<string>;
+	breakdown: CriteriaBreakdown;
+}
+
 /**
  * Ticked and total acceptance criteria: the task-list items in a spec, not those in a fenced code block (an example
- * of a file the spec describes). `open` is the text of each unticked one, with
- * the reason the agent gave in an `Open: …` sub-bullet under it (see the implement prompt), when there is one.
+ * of a file the spec describes). `open` is the text of each unticked one (without its priority mark and trailing tags),
+ * with the reason the agent gave in an `Open: …` sub-bullet under it (see the implement prompt), when there is one, its
+ * priority, area and tags: must-haves first, then shoulds, then nice-to-haves, each in the spec's order.
  * `skipped` holds the keys (`criterionKey`) of the criteria someone skipped: an unticked one among them is counted in
- * `skipped` and `skippedKeys`, not in `open` or `openKeys`; a ticked one is met.
+ * `skipped` and `skippedKeys`, not in `open` or `openKeys`; a ticked one is met. `breakdown` counts them by priority,
+ * area and tag (`criteriaAreas`).
  */
-export function countCriteria(spec: string, skipped: Iterable<string> = []): { done: number; total: number; skipped: number; open: OpenCriterion[]; openKeys: Set<string>; skippedKeys: Set<string> } {
+export function countCriteria(spec: string, skipped: Iterable<string> = []): CountedCriteria {
 	let done = 0;
 	let total = 0;
 	const open: OpenCriterion[] = [];
@@ -87,6 +103,8 @@ export function countCriteria(spec: string, skipped: Iterable<string> = []): { d
 	const openKeys = new Set<string>();
 	const skips = new Set(skipped);
 	const skippedKeys = new Set<string>();
+	const metas = criteriaAreas(spec);
+	const states: ("met" | "open" | "skipped")[] = [];
 	/** The unticked item whose sub-bullets are being read, and how deep it is indented. */
 	let last: { item: OpenCriterion; indent: number } | null = null;
 	/** The fence of the code block being skipped (```` ``` ```` or `~~~`, maybe longer), null outside one. */
@@ -104,18 +122,24 @@ export function countCriteria(spec: string, skipped: Iterable<string> = []): { d
 		}
 		const item = /^(\s*)[-*+] \[( |x|X)\]\s*(.*)$/.exec(line);
 		if (item) {
+			const meta = metas[total];
 			total++;
 			last = null;
-			if (item[2] !== " ") done++;
-			else if (skips.has(criterionKey(item[3]!))) {
-				skippedKeys.add(criterionKey(item[3]!));
+			if (item[2] !== " ") {
+				done++;
+				states.push("met");
 				continue;
-			} else openKeys.add(criterionKey(item[3]!));
-			if (item[2] === " " && open.length < OPEN_ITEMS) {
-				const entry: OpenCriterion = { text: clip(item[3]!.trim()), reason: null, blocked: null };
-				open.push(entry);
-				last = { item: entry, indent: item[1]!.length };
 			}
+			if (skips.has(criterionKey(item[3]!))) {
+				skippedKeys.add(criterionKey(item[3]!));
+				states.push("skipped");
+				continue;
+			}
+			states.push("open");
+			openKeys.add(criterionKey(item[3]!));
+			const entry: OpenCriterion = { text: clip(meta?.text ?? item[3]!.trim()), reason: null, blocked: null, priority: meta?.priority ?? "must", area: meta?.area ?? null, tags: meta?.tags ?? [] };
+			open.push(entry);
+			last = { item: entry, indent: item[1]!.length };
 			continue;
 		}
 		if (!last || !line.trim()) continue;
@@ -124,8 +148,44 @@ export function countCriteria(spec: string, skipped: Iterable<string> = []): { d
 			if (!last.item.reason) last.item.reason = clip(sub[2]!.replace(/^(\*\*|__)\s*/, "").trim()) || null;
 		} else if ((/^\s*/.exec(line)?.[0].length ?? 0) <= last.indent) last = null;
 	}
-	return { done, total, skipped: skippedKeys.size, open, openKeys, skippedKeys };
+	const kept = open
+		.map((item, i) => ({ item, i }))
+		.sort((a, b) => RANK[a.item.priority ?? "must"] - RANK[b.item.priority ?? "must"] || a.i - b.i)
+		.slice(0, OPEN_ITEMS)
+		.map(({ item }) => item);
+	return { done, total, skipped: skippedKeys.size, open: kept, openKeys, skippedKeys, breakdown: criteriaBreakdown(metas, states) };
 }
+
+/** A spec's criteria counted by priority, area and tag, from `criteriaAreas` and each one's state. */
+export function criteriaBreakdown(metas: { area: string | null; priority: "must" | "should" | "nice"; tags: string[] }[], states: ("met" | "open" | "skipped")[]): CriteriaBreakdown {
+	const count = () => ({ done: 0, total: 0, skipped: 0 });
+	const priorities = { must: count(), should: count(), nice: count() };
+	const areas = new Map<string | null, CriteriaBreakdown["areas"][number]>();
+	const tags = new Map<string, { tag: string; open: number; total: number }>();
+	metas.forEach((meta, i) => {
+		const state = states[i] ?? "open";
+		const p = priorities[meta.priority];
+		p.total++;
+		if (state === "met") p.done++;
+		if (state === "skipped") p.skipped++;
+		const area = areas.get(meta.area) ?? { name: meta.area, done: 0, total: 0, skipped: 0, mustOpen: 0 };
+		area.total++;
+		if (state === "met") area.done++;
+		if (state === "skipped") area.skipped++;
+		if (state === "open" && meta.priority === "must") area.mustOpen++;
+		areas.set(meta.area, area);
+		for (const name of meta.tags) {
+			const tag = tags.get(name) ?? { tag: name, open: 0, total: 0 };
+			tag.total++;
+			if (state === "open") tag.open++;
+			tags.set(name, tag);
+		}
+	});
+	return { marked: metas.some((meta) => meta.priority !== "must"), priorities, areas: [...areas.values()], tags: [...tags.values()].sort((a, b) => a.tag.localeCompare(b.tag)) };
+}
+
+/** An open criterion stored before priorities came in: a must-have, outside any area, without tags. */
+const withCriterionDefaults = (item: OpenCriterion) => ({ ...item, blocked: item.blocked ?? null, priority: item.priority ?? "must", area: item.area ?? null, tags: item.tags ?? [] });
 
 /** The keys (`criterionKey`) of a project's skipped criteria, for `countCriteria`. */
 const skippedKeysOf = (row: Pick<ContainerRow, "criteriaSkipped">) => (row.criteriaSkipped ?? []).map((item) => criterionKey(item.text));
@@ -251,7 +311,7 @@ export class Containers {
 			testRuns: await this.deps.testRuns.forContainer(row.workspaceId, row.id),
 			progress: row.progress ?? null,
 			reportAt: row.report ? (row.reportAt?.toISOString() ?? null) : null,
-			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen, skipped: row.criteriaSkipped ?? [], acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null, ...(await this.storedCriteria(row.id)) },
+			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen.map(withCriterionDefaults), skipped: row.criteriaSkipped ?? [], breakdown: row.criteriaBreakdown ?? null, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null, ...(await this.storedCriteria(row.id)) },
 			chatId: (await chats.primary(row.workspaceId, row.id, row.createdBy)).id,
 			blockId: row.blockId,
 			links: row.links,
@@ -865,7 +925,9 @@ export class Containers {
 		const found = now.openKeys ? now.openKeys.has(key) : row.criteriaOpen.some((item) => criterionKey(item.text) === key);
 		if (!found) throw new RequestError(404, "criterion_not_found", "spec.md has no open criterion with that text.");
 		const skipped = [...row.criteriaSkipped, { text: text.trim(), reason: reason?.trim() || null, by: { id: actor.id, name: actor.name }, at: new Date().toISOString() }];
-		const next = await this.set(row.id, { criteriaSkipped: skipped, criteriaOpen: row.criteriaOpen.filter((item) => criterionKey(item.text) !== key) });
+		// Counted again with the skip, so a skipped must-have stops holding up the merge at once.
+		const after = now.openKeys ? await this.criteriaNow({ ...row, criteriaSkipped: skipped }) : null;
+		const next = await this.set(row.id, { criteriaSkipped: skipped, criteriaOpen: row.criteriaOpen.filter((item) => criterionKey(item.text) !== key), ...(after?.breakdown ? { criteriaBreakdown: after.breakdown } : {}) });
 		// Its pull requests list it as skipped, and are marked ready for review once nothing is left open.
 		this.syncCriteriaPullsSoon(next, actor.id);
 		return next;
@@ -879,7 +941,7 @@ export class Containers {
 		const rest = row.criteriaSkipped.filter((item) => item !== skip);
 		const now = await this.criteriaNow({ ...row, criteriaSkipped: rest });
 		const open = now.openKeys ? now.open : [...row.criteriaOpen, { text: skip.text, reason: null, blocked: null }];
-		const next = await this.set(row.id, { criteriaSkipped: rest, criteriaOpen: open });
+		const next = await this.set(row.id, { criteriaSkipped: rest, criteriaOpen: open, ...(now.openKeys && now.breakdown ? { criteriaBreakdown: now.breakdown } : {}) });
 		this.syncCriteriaPullsSoon(next, actorId);
 		return next;
 	}
@@ -990,8 +1052,8 @@ export class Containers {
 	}
 
 	/** The spec's criteria as they are now, read from the live document; the stored counts when it cannot be read. */
-	private async criteriaNow(row: ContainerRow): Promise<{ done: number; total: number; skipped: number; open: OpenCriterion[]; openKeys?: Set<string> }> {
-		const stored = { done: row.criteriaDone, total: row.criteriaTotal, skipped: row.criteriaSkipped.length, open: row.criteriaOpen };
+	private async criteriaNow(row: ContainerRow): Promise<{ done: number; total: number; skipped: number; open: OpenCriterion[]; openKeys?: Set<string>; breakdown: CriteriaBreakdown | null }> {
+		const stored = { done: row.criteriaDone, total: row.criteriaTotal, skipped: row.criteriaSkipped.length, open: row.criteriaOpen, breakdown: row.criteriaBreakdown ?? null };
 		try {
 			const ws = await this.workspaceOf(row);
 			if (!ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) return stored;
@@ -1022,7 +1084,7 @@ export class Containers {
 	}
 
 	/** `yard criteria`: the spec's criteria, numbered, each with its stored tick (and commits) when it has one. */
-	async criteriaList(row: ContainerRow): Promise<{ done: number; total: number; items: { index: number; text: string; ticked: boolean; reason: string | null; commits: CommitShas | null; note: string | null }[]; lastCheck: Container["criteria"]["lastCheck"] }> {
+	async criteriaList(row: ContainerRow): Promise<{ done: number; total: number; marked: boolean; items: { index: number; text: string; ticked: boolean; reason: string | null; priority: CriterionLine["priority"]; area: string | null; tags: string[]; commits: CommitShas | null; note: string | null }[]; lastCheck: Container["criteria"]["lastCheck"] }> {
 		const ws = await this.workspaceOf(row);
 		const items = criteriaLines(await this.specOf(row, ws, this.runnerOf(ws)));
 		const stored = await this.deps.db.select().from(containerCriterion).where(and(eq(containerCriterion.containerId, row.id), isNull(containerCriterion.revokedAt)));
@@ -1030,9 +1092,10 @@ export class Containers {
 		return {
 			done: items.filter((item) => item.checked).length,
 			total: items.length,
+			marked: items.some((item) => item.priority !== "must"),
 			items: items.map((item) => {
 				const tick = item.checked ? stored.find((t) => t.text === item.text) : undefined;
-				return { index: item.index, text: item.text, ticked: item.checked, reason: item.reason, commits: tick?.commits ?? null, note: tick?.note ?? null };
+				return { index: item.index, text: item.text, ticked: item.checked, reason: item.reason, priority: item.priority, area: item.area, tags: item.tags, commits: tick?.commits ?? null, note: tick?.note ?? null };
 			}),
 			lastCheck,
 		};
@@ -1593,8 +1656,9 @@ export class Containers {
 		const progress = status.progress === undefined || sameProgress(status.progress, row.progress) ? undefined : status.progress;
 		// The report file, made up for the same way. A closed project's files are gone, not its report.
 		const report = status.report === undefined || row.closedAt || status.report === (row.report ?? null) ? undefined : status.report;
-		const changed = additions !== row.additions || deletions !== row.deletions || criteriaChanged || skipsChanged || progress !== undefined || report !== undefined || gitState(rows) !== gitState(await this.repoRows(row.id));
-		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, ...(skipsChanged ? { criteriaSkipped: skippedKept } : {}), ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}), ...(report !== undefined ? { report, reportAt: report === null ? null : new Date() } : {}) }, { quiet: true });
+		const breakdownChanged = JSON.stringify(criteria.breakdown) !== JSON.stringify(row.criteriaBreakdown ?? null);
+		const changed = additions !== row.additions || deletions !== row.deletions || criteriaChanged || breakdownChanged || skipsChanged || progress !== undefined || report !== undefined || gitState(rows) !== gitState(await this.repoRows(row.id));
+		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, criteriaBreakdown: criteria.breakdown, ...(skipsChanged ? { criteriaSkipped: skippedKept } : {}), ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}), ...(report !== undefined ? { report, reportAt: report === null ? null : new Date() } : {}) }, { quiet: true });
 		if (progress !== undefined) this.publishProgress(next);
 		if (report !== undefined) this.reportChanged(row, next);
 		if (changed || adopted) this.announce(next);
