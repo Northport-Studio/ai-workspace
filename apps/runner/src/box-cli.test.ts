@@ -193,6 +193,18 @@ describe("the yard command in a box", () => {
 		expect((await yard("check", "--", "true")).code).toBe(0);
 		await until(async () => (await container(project.id)).criteria.lastCheck?.ok === true, 10_000, "the passing check");
 
+		// A spec that ranks its criteria: each one's priority, area and tags, numbered as before, and the open must-haves.
+		const specPath = join(dir, "spec.md");
+		const plain = readFileSync(specPath, "utf8");
+		writeFileSync(specPath, plain.replace("## Acceptance criteria\n\n", "## Acceptance criteria\n\n### Behaviour\n").replace(`- [ ] ${first}`, `- [ ] ${first} (must) #e2e`));
+		await until(async () => (await yard("criteria")).out.includes(`  1. [ ] ${first}  (must · Behaviour · #e2e)`), 15_000, "the ranked listing");
+		const ranked = JSON.parse((await yard("criteria", "--json")).out);
+		expect(ranked.data.items).toHaveLength(total);
+		expect(ranked.data.items[0]).toMatchObject({ index: 1, text: first, priority: "must", area: "Behaviour", tags: ["e2e"] });
+		expect(ranked.data.items[1]).toMatchObject({ priority: "should", area: "Behaviour", tags: [] });
+		expect((await yard("criteria")).out).toContain("1 must-have open (only these hold up the merge)");
+		writeFileSync(specPath, plain);
+
 		// A viewer can list, not tick.
 		const viewer = session(hannah.id, wsA, other.slug);
 		expect(await ask(boxOf(wsA, other.slug), { session: viewer, request: { op: "criteria.tick", index: 1, commits: {} } })).toMatchObject({ ok: false, code: "forbidden" });
