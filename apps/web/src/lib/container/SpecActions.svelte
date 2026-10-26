@@ -103,7 +103,7 @@
 		const plan = projectPlan(container);
 		return plan ? Math.max(0, plan.total - plan.done) : 0;
 	});
-	const done = $derived(doneBar(container, openCount > 0 ? statusCriteria(container) : null, unfinishedSteps));
+	const done = $derived(doneBar(container, statusCriteria(container), unfinishedSteps));
 	/** "Continue working": on the open criteria, when there are any. */
 	const continueWork = () => act(() => containers.start(container.id, openCount > 0 ? { focus: "open-criteria" } : {}));
 	/** The button the "More" menu of the done bar hangs from, while it is open. */

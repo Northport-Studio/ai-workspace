@@ -52,13 +52,40 @@ export const SHIP_STATUS: Record<ContainerShip, { label: string; tone: Container
 	merged: { label: "Merged", tone: "ok" },
 };
 
-/** A project's spec criteria: ticked of total, and whether someone accepted it with some still open ("Accept as is"). */
+/** Met, total and skipped criteria of one priority. */
+export interface PriorityCount {
+	done: number;
+	total: number;
+	skipped: number;
+}
+
+/** A spec's criteria by priority (`CriteriaBreakdown.priorities`): only open must-haves hold a project up. */
+export interface CriteriaPriorities {
+	must: PriorityCount;
+	should: PriorityCount;
+	nice: PriorityCount;
+}
+
+/** Criteria counts, maybe with their priorities, directly or in a breakdown as the API stores it. */
+interface Counted {
+	done: number;
+	total: number;
+	skipped?: SkippedCount;
+	priorities?: CriteriaPriorities | null;
+	breakdown?: { priorities: CriteriaPriorities } | null;
+}
+
+/**
+ * A project's spec criteria: ticked of total, and whether someone accepted it with some still open ("Accept as is").
+ * `priorities`: counted by priority; without them (a project not counted since priorities came in) every criterion is a must-have.
+ */
 export interface ContainerStatusCriteria {
 	done: number;
 	total: number;
 	/** Unticked criteria someone skipped one by one: they are neither met nor open. */
 	skipped?: number;
 	accepted?: boolean;
+	priorities?: CriteriaPriorities | null;
 }
 
 /** Skipped criteria, as a count or as the list a project's criteria carry. */
@@ -83,16 +110,40 @@ export function worktreePrs(repos: readonly { mode?: string; pr?: ContainerStatu
 	return (repos ?? []).flatMap((repo) => (repo.mode === "worktree" && repo.pr ? [repo.pr] : []));
 }
 
-/** How many criteria a done project still has open that nobody accepted: 0 when it is fully ticked, has none, or was accepted. */
+const prioritiesOf = (criteria: Counted): CriteriaPriorities | null => criteria.priorities ?? criteria.breakdown?.priorities ?? null;
+
+/** Whether the spec ranks its criteria: some are shoulds or nice-to-haves, so "must-haves" is the word for what holds it up. */
+export const criteriaRanked = (criteria: Counted): boolean => {
+	const p = prioritiesOf(criteria);
+	return !!p && p.should.total + p.nice.total > 0;
+};
+
+/** Criteria of one priority neither ticked nor skipped. */
+export const priorityLeft = (count: PriorityCount): number => Math.max(0, count.total - count.done - count.skipped);
+
+/**
+ * Open must-haves: what holds a done project up (merging, queueing, marking it done, draft pull requests). Shoulds
+ * and nice-to-haves never do. Without priorities, every open criterion.
+ */
+export const criteriaHolding = (criteria: Counted): number => {
+	const p = prioritiesOf(criteria);
+	return p ? priorityLeft(p.must) : criteriaLeft(criteria);
+};
+
+/** "1 must-have" / "2 criteria": what holds a project up, in the words of its spec. */
+export const holdingWords = (count: number, criteria: Counted): string => (criteriaRanked(criteria) ? `${count} ${count === 1 ? "must-have" : "must-haves"}` : `${count} ${count === 1 ? "criterion" : "criteria"}`);
+
+/** How many open must-haves a done project still has that nobody accepted: 0 when none are open, it has none, or was accepted. */
 export function openCriteriaCount(criteria: ContainerStatusCriteria | null | undefined): number {
 	if (!criteria || criteria.accepted) return 0;
-	return criteriaLeft(criteria);
+	return criteriaHolding(criteria);
 }
 
 /** An open criterion as the messages name it: its text, and the reason it was left open (`Open: …`) when there is one. */
 export interface CriterionRef {
 	text: string;
 	reason?: string | null;
+	priority?: "must" | "should" | "nice";
 }
 
 /** Ticked of total and how many are open, in the words every surface uses: `10 of 11 met, 1 open` (`, 1 skipped` after it when some are). */
@@ -106,11 +157,15 @@ export function criteriaLabel(criteria: { done: number; total: number; skipped?:
  * The open criteria in a sentence, for chat messages and pull requests: `1 of 11 criteria still open: “X” (why)`.
  * Names the first `max` of `open`, then "and N more". Empty when nothing is open.
  */
-export function criteriaSentence(criteria: { done: number; total: number; skipped?: SkippedCount }, open: CriterionRef[], max = 3): string {
-	const count = criteriaLeft(criteria);
+export function criteriaSentence(criteria: Counted, open: CriterionRef[], max = 3): string {
+	const count = criteriaHolding(criteria);
 	if (count === 0) return "";
-	const listed = open.slice(0, max).map((item) => `“${item.text}”${item.reason ? ` (${item.reason})` : ""}`);
-	const head = `${count} of ${criteria.total} ${criteria.total === 1 ? "criterion" : "criteria"} still open`;
+	// A ranked spec names only its open must-haves: the others hold nothing up.
+	const ranked = criteriaRanked(criteria);
+	const named = ranked ? open.filter((item) => (item.priority ?? "must") === "must") : open;
+	const listed = named.slice(0, max).map((item) => `“${item.text}”${item.reason ? ` (${item.reason})` : ""}`);
+	const of = ranked ? prioritiesOf(criteria)!.must.total : criteria.total;
+	const head = ranked ? `${count} of ${of} ${of === 1 ? "must-have" : "must-haves"} still open` : `${count} of ${criteria.total} ${criteria.total === 1 ? "criterion" : "criteria"} still open`;
 	if (!listed.length) return head;
 	return `${head}: ${listed.join("; ")}${count > listed.length ? `, and ${count - listed.length} more` : ""}`;
 }
@@ -124,7 +179,8 @@ const STAGE: Record<ContainerStatus, number> = { creating: 0, draft: 1, ready: 2
  * "Failed", one that stopped short reads "Stopped". `direct`: the project skips the spec, so while it is created it is being set up.
  * A done project whose agent is at work again reads "Working" (it stays at the Done stage, which it falls back to).
  * A done project with spec criteria still unticked never reads plain "Done": it reads "K criteria open" (yellow) until
- * they are ticked or someone accepts it as it is. Without criteria (no spec), or once they are all ticked or accepted,
+ * they are ticked or someone accepts it as it is. A spec that ranks its criteria reads "K must-haves open" instead, and
+ * only its must-haves count: open shoulds and nice-to-haves let it read where its branches stand. Without criteria (no spec), or once they are all ticked or accepted,
  * it reads where its branches stand (`ship`, from `shipState`): "Ready to push", "Ready for PR", "PR conflicts", "PR open",
  * "Ready to merge" or "Merged"; "Done" when it changed nothing or the caller has no repositories to give. A project whose agent left work running in the box (a test run, a dev server) reads "Working in
  * background" at the Draft, Working and Done stages until the agent picks it up.
@@ -141,7 +197,7 @@ export function containerStatusInfo(status: ContainerStatus, options: { direct?:
 		if (agentState === "running") return { kind: "working", label: "Working", tone: "info", stageIndex };
 		if (allPrsMerged(prs)) return { kind: "merged", label: "Merged", tone: "ok", stageIndex };
 		const open = openCriteriaCount(criteria);
-		if (open > 0) return { kind: "done_open", label: `${open} ${open === 1 ? "criterion" : "criteria"} open`, tone: "warn", stageIndex, ...(ship && { ship }) };
+		if (open > 0) return { kind: "done_open", label: `${holdingWords(open, criteria!)} open`, tone: "warn", stageIndex, ...(ship && { ship }) };
 		return ship ? { kind: "done", ...SHIP_STATUS[ship], stageIndex, ship } : { kind: "done", label: "Done", tone: "ok", stageIndex };
 	}
 	if (agentState === "awaiting_input") return { kind: "needs_input", label: "Needs input", tone: "warn", stageIndex };

@@ -22,7 +22,7 @@ import { readOnlyError } from "./repos.ts";
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
-import { containerStatusInfo, criteriaLeft, criteriaSentence } from "@yard/shared/ui/app/container-status.ts";
+import { containerStatusInfo, criteriaHolding, criteriaRanked, criteriaSentence } from "@yard/shared/ui/app/container-status.ts";
 import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withBaseResults, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "./naming.ts";
 import { followUpEntries, markMergedFrom, markStartedFrom } from "./feedback-inbox.ts";
@@ -207,12 +207,13 @@ export function openCriteriaText(open: OpenCriterion[], count: number): string {
 }
 
 /**
- * The title of the notification sent when the agent finishes: "is done" only when every criterion is ticked (or there
- * are none); with some open, `“X” finished · 10/11 · 1 criterion open`.
+ * The title of the notification sent when the agent finishes: "is done" only when no criterion that holds the merge
+ * is open (every one, or every must-have of a spec that ranks them); with some open, `“X” finished · 10/11 · 1 criterion open`.
  */
-export function finishedTitle(title: string, criteria: { done: number; total: number; skipped?: number }): string {
-	const open = criteriaLeft(criteria);
+export function finishedTitle(title: string, criteria: { done: number; total: number; skipped?: number; breakdown?: CriteriaBreakdown | null }): string {
+	const open = criteriaHolding(criteria);
 	if (open === 0) return `“${title}” is done`;
+	if (criteriaRanked(criteria)) return `“${title}” finished · ${criteria.done}/${criteria.total} · ${open} ${open === 1 ? "must-have" : "must-haves"} open`;
 	return `“${title}” finished · ${criteria.done}/${criteria.total} · ${open} ${open === 1 ? "criterion" : "criteria"} open`;
 }
 
@@ -907,7 +908,7 @@ export class Containers {
 	 */
 	async acceptCriteria(row: ContainerRow, actorId?: string): Promise<ContainerRow> {
 		if (row.status !== "done") throw new RequestError(409, "invalid_transition", "Only a done project's open criteria can be accepted.");
-		if (criteriaLeft({ done: row.criteriaDone, total: row.criteriaTotal, skipped: row.criteriaSkipped.length }) === 0) return row;
+		if (criteriaHolding({ done: row.criteriaDone, total: row.criteriaTotal, skipped: row.criteriaSkipped.length, breakdown: row.criteriaBreakdown }) === 0) return row;
 		const next = await this.set(row.id, { criteriaAcceptedAt: new Date() });
 		// Its draft pull requests lose their "Open criteria" section and are marked ready for review.
 		this.syncCriteriaPullsSoon(next, actorId);
@@ -950,11 +951,12 @@ export class Containers {
 	 * The criteria still open that nobody accepted, as they are now: what push and pull request messages name, and
 	 * whether pull requests open as drafts. `sentence` is empty when none are open.
 	 */
-	private async openNow(row: ContainerRow): Promise<{ done: number; total: number; skipped: number; open: OpenCriterion[]; count: number; sentence: string }> {
+	private async openNow(row: ContainerRow): Promise<{ done: number; total: number; skipped: number; open: OpenCriterion[]; count: number; sentence: string; accepted: boolean; ranked: boolean }> {
 		const fresh = (await this.byId(row.id)) ?? row;
 		const now = await this.criteriaNow(fresh);
-		const count = fresh.criteriaAcceptedAt ? 0 : criteriaLeft(now);
-		return { ...now, count, sentence: count ? criteriaSentence(now, now.open) : "" };
+		const accepted = !!fresh.criteriaAcceptedAt;
+		const count = accepted ? 0 : criteriaHolding(now);
+		return { ...now, count, accepted, ranked: criteriaRanked(now), sentence: count ? criteriaSentence(now, now.open) : "" };
 	}
 
 	/** A system line in each of the project's open chats that has messages; in its first chat when none has. */
@@ -995,7 +997,8 @@ export class Containers {
 		const fresh = (await this.byId(row.id)) ?? row;
 		const accepted = !!fresh.criteriaAcceptedAt;
 		const open = accepted ? [] : fresh.criteriaOpen;
-		const count = accepted ? 0 : criteriaLeft({ done: fresh.criteriaDone, total: fresh.criteriaTotal, skipped: fresh.criteriaSkipped.length });
+		const ranked = criteriaRanked({ done: fresh.criteriaDone, total: fresh.criteriaTotal, breakdown: fresh.criteriaBreakdown });
+		const count = accepted ? 0 : criteriaHolding({ done: fresh.criteriaDone, total: fresh.criteriaTotal, skipped: fresh.criteriaSkipped.length, breakdown: fresh.criteriaBreakdown });
 		const token = await this.pullToken(fresh, actorId);
 		if (!token) {
 			if (count === 0 && pulls.some(({ link }) => link.prDraft)) await this.sayInChats(fresh, "The draft pull requests could not be marked ready for review: nobody who worked on this project has GitHub connected. Mark them ready on GitHub.");
@@ -1006,7 +1009,8 @@ export class Containers {
 		for (const { link, repo: r } of pulls) {
 			try {
 				const body = await pullBody(env, token, r.fullName, link.prNumber!);
-				const next = withOpenCriteria(body, count ? open : [], fresh.criteriaSkipped);
+				// A ranked spec lists its open shoulds and nice-to-haves too; they never make it a draft.
+				const next = withOpenCriteria(body, count || ranked ? open : [], fresh.criteriaSkipped, ranked);
 				if (next !== body) await setPullBody(env, token, r.fullName, link.prNumber!, next);
 				if (count === 0 && link.prDraft) {
 					await markPullReady(env, token, r.fullName, link.prNumber!);
@@ -1018,7 +1022,7 @@ export class Containers {
 				failed.push(`${r.fullName}#${link.prNumber}: ${(err instanceof Error ? err.message : String(err)).slice(0, 200)}`);
 			}
 		}
-		if (readied.length) await this.sayInChats(fresh, `Pull requests marked ready for review: ${accepted ? "the open criteria were accepted as is" : fresh.criteriaSkipped.length ? "every criterion is ticked or skipped" : "all criteria ticked"} (${readied.join(", ")}).`);
+		if (readied.length) await this.sayInChats(fresh, `Pull requests marked ready for review: ${accepted ? "the open criteria were accepted as is" : ranked && open.length ? "every must-have is met" : fresh.criteriaSkipped.length ? "every criterion is ticked or skipped" : "all criteria ticked"} (${readied.join(", ")}).`);
 		if (failed.length) await this.sayInChats(fresh, `The pull requests could not be brought in step with the criteria: ${failed.join("; ")}`);
 		if (readied.length) this.announce(fresh);
 	}
@@ -1232,8 +1236,8 @@ export class Containers {
 	async specStatus(row: ContainerRow): Promise<{ status: ContainerStatus; label: string; criteria: { done: number; total: number; open: number; accepted: boolean }; pending: "done" | null }> {
 		const criteria = await this.criteriaNow(row);
 		const accepted = !!row.criteriaAcceptedAt;
-		const info = containerStatusInfo(row.status, { direct: row.flow === "direct", agentState: row.agentState, criteria: { done: criteria.done, total: criteria.total, skipped: criteria.skipped, accepted } });
-		return { status: row.status, label: info.label, criteria: { done: criteria.done, total: criteria.total, open: criteriaLeft(criteria), accepted }, pending: row.statusRequest ?? null };
+		const info = containerStatusInfo(row.status, { direct: row.flow === "direct", agentState: row.agentState, criteria: { done: criteria.done, total: criteria.total, skipped: criteria.skipped, accepted, priorities: criteria.breakdown?.priorities ?? null } });
+		return { status: row.status, label: info.label, criteria: { done: criteria.done, total: criteria.total, open: criteriaHolding(criteria), accepted }, pending: row.statusRequest ?? null };
 	}
 
 	/**
@@ -1245,7 +1249,7 @@ export class Containers {
 		if (row.closedAt || row.deletedAt) throw new RequestError(409, "invalid_transition", "The project is closed.");
 		if (row.status === "creating") throw new RequestError(409, "spec_not_ready", "The project is still being set up; it can be marked done once its spec is written and worked on.");
 		const criteria = await this.criteriaNow(row);
-		if (criteriaLeft(criteria) > 0 && !row.criteriaAcceptedAt) {
+		if (criteriaHolding(criteria) > 0 && !row.criteriaAcceptedAt) {
 			throw new RequestError(409, "criteria_open", `${criteriaSentence(criteria, criteria.open)}. Tick them with \`yard criteria tick\`, or leave them open with a reason (\`yard criteria open\`) and let a person accept as is.`);
 		}
 		if (row.status === "done") return { status: "done", pending: null, already: true };
@@ -1267,7 +1271,7 @@ export class Containers {
 		if (!end.ok || end.cancelled || end.questions.length || inBackground || !TRANSITIONS[row.status].includes("done")) return { change: cleared, say: null };
 		if (this.deps.chats.busy(row.id)) return { change: cleared, say: "The project was not marked done: another chat of the project is still working." };
 		const criteria = await this.criteriaNow(row);
-		if (criteriaLeft(criteria) > 0 && !row.criteriaAcceptedAt) return { change: cleared, say: `The project was not marked done: ${criteriaSentence(criteria, criteria.open)}.` };
+		if (criteriaHolding(criteria) > 0 && !row.criteriaAcceptedAt) return { change: cleared, say: `The project was not marked done: ${criteriaSentence(criteria, criteria.open)}.` };
 		return { change: { ...cleared, status: "done" }, say: "The agent marked the project done." };
 	}
 
@@ -1423,9 +1427,9 @@ export class Containers {
 				// unticked change what is said, not the stage.
 				next = { ...next, status: "done" };
 				const criteria = await this.criteriaNow(row);
-				const open = criteriaLeft(criteria);
+				const open = criteriaHolding(criteria);
 				if (open > 0) {
-					await tell("done", finishedTitle(row.title, criteria), openCriteriaText(criteria.open, open));
+					await tell("done", finishedTitle(row.title, criteria), openCriteriaText(criteriaRanked(criteria) ? criteria.open.filter((item) => (item.priority ?? "must") === "must") : criteria.open, open));
 					// Said in the chat too, whether or not anything is pushed: the project is not finished as the spec asks.
 					if (!row.criteriaAcceptedAt) await this.deps.chats.post(end.chat, { role: "system", text: `The agent finished with ${criteriaSentence(criteria, criteria.open)}. Continue working, or accept as is.` }).catch(() => {});
 				} else await tell("done", finishedTitle(row.title, criteria), "The agent finished the spec. Review the changes and open pull requests.");
@@ -1938,6 +1942,8 @@ export class Containers {
 		// Criteria still open (and not accepted): the pull requests are drafts, and say which ones first.
 		const criteria = await this.openNow(row);
 		const draft = criteria.count > 0;
+		// A ranked spec lists its open shoulds and nice-to-haves as well, without making the pull request a draft.
+		const listed = draft || (criteria.ranked && !criteria.accepted) ? criteria.open : [];
 		const opened: { fullName: string; number: number; url: string; draft: boolean }[] = [];
 		// References written as `[[code:…]]` mean nothing on GitHub: they become links to the files at the base branch.
 		const linked = (await this.repoRows(row.id)).map(({ link, repo: r }) => ({ slug: r.slug, fullName: r.fullName, branch: link.base.replace(/^origin\//, "") || r.defaultBranch }));
@@ -1962,7 +1968,7 @@ export class Containers {
 			}
 			// The agent's failed test runs here, and what they did on the base branch: from Yard, not from what the agent copied.
 			const text = withBaseResults(referencesToGithub(body, linked), await this.deps.testRuns.forPull(row.id, r.slug));
-			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base, title: input.title ?? row.title, body: draft || row.criteriaSkipped.length ? withOpenCriteria(text, draft ? criteria.open : [], row.criteriaSkipped) : text, draft });
+			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base, title: input.title ?? row.title, body: listed.length || row.criteriaSkipped.length ? withOpenCriteria(text, listed, row.criteriaSkipped, criteria.ranked) : text, draft });
 			await this.setPr(row, r, link, pr, { name: actor.name, onGitHub: false });
 			opened.push({ fullName: r.fullName, number: pr.number, url: pr.url, draft: pr.draft });
 		}
