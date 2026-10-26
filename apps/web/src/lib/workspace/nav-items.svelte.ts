@@ -239,7 +239,8 @@ export class NavItemActions {
 	ref(item: NavDoc): WorkRef {
 		if (item.ref) return item.ref;
 		// A prototype is a block of the document it is kept in.
-		return { kind: kindOf(item), id: item.id, label: item.title, ...(kindOf(item) === "prototype" ? { sheetId: item.sheetId ?? null } : {}) };
+		// Rows of no item (a chat, a monitor, a view) are never dragged: the sidebar refuses them before this.
+		return { kind: kindOf(item) as WorkRef["kind"], id: item.id, label: item.title, ...(kindOf(item) === "prototype" ? { sheetId: item.sheetId ?? null } : {}) };
 	}
 
 	/** The row a registered drop target stands for, named by its own title: the drop hands over only its kind and id. */

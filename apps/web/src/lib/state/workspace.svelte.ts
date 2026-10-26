@@ -267,6 +267,8 @@ export class WorkspaceSession {
 	monitorsNav = $state.raw<{ count?: number; note?: { label: string; tone?: "ok" | "warn" | "danger" | "info" | "neutral" } } | null>(null);
 	/** How many entries of the Feedback inbox are new, for the sidebar's Feedback row; undefined until read. */
 	feedbackNew = $state<number | undefined>(undefined);
+	/** The Feedback page's source and state, with how many entries each holds, while it is open: the sidebar's Feedback list. */
+	feedbackViews = $state.raw<{ source: string; state: string; sources: Record<string, number>; states: Record<string, number> } | null>(null);
 	/** The tab the board page shows, while it does: what the sidebar's "On this tab" is drawn from. */
 	openTab = $state.raw<OpenTab | null>(null);
 	/** A board on screen as docs (its page or its Uploads): the sidebar shows its docs and files by kind. */

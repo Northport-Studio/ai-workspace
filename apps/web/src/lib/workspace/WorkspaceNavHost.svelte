@@ -1,20 +1,27 @@
 <script lang="ts">
 	/*
-	 * The one sidebar of a workspace, the same tree on every page: Home, the chats, Files (a page of its own) and Work, a
-	 * place with its open projects under it, then Monitors, Insights, Apps and Feedback, then Docs, Prototypes,
-	 * Investigate and Canvases as sections of their own, each listing every item of the workspace (every row
-	 * with a ⋯ menu and draggable into the work composer, each section with a "+" that starts the composer in its mode),
-	 * and at the foot Repositories, People, Settings and the runner's state. On a canvas its blocks follow as a tree
-	 * ("On this tab").
-	 * Collapsed it is a rail of icons. It sits beside the page on every page, so going somewhere never moves it; a
-	 * narrow window and a phone have it as a drawer.
+	 * The sidebar of a workspace: a rail of places (Home, Work, Library, Chats, Files, Live, Feedback; Repositories,
+	 * People, Settings and the runner's state at its foot) and one list beside it with the rows of the place on screen:
+	 * Home what needs you, the pins and what was opened lately; Work the open projects by what they wait for; the Library
+	 * goals, docs, prototypes, canvases and research, a few of each with a filter; on a canvas its blocks ("On this
+	 * tab"); Live the monitors, apps and insights; Chats, Files and Feedback a short list each. Every row keeps its ⋯ menu,
+	 * selection, drag into the composer and drop targets. The list can be hidden, leaving the rail; a narrow window and a
+	 * phone have both in a drawer.
 	 */
 
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { untrack } from "svelte";
-	import { acceptedBy, dropTargetOf, itemOfWorkRef, ListRow, refFieldsOfItem, workRefOfItem, type WorkRef, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type SidebarCustomizeItem, type ListItem, type NavDoc, type NavFootRow, type NavKindSection, type WorkMode, type NavItemMenuArgs, type NavPlace, type NavSelectHow, type StatusTone } from "@yard/shared/ui";
+	import { acceptedBy, dropTargetOf, itemOfWorkRef, ListRow, refFieldsOfItem, workRefOfItem, type WorkRef, NavItemMenu, SidebarCustomizeDialog, WorkspaceNav, type IconName, type SidebarCustomizeItem, type ListItem, type NavDoc, type NavKindSection, type NavList, type RailBadge, type RailFootItem, type RailPlace, type WorkMode, type NavItemMenuArgs, type NavSelectHow, type StatusTone } from "@yard/shared/ui";
+	import { appsApi } from "#lib/apps/client.ts";
+	import type { WorkspaceApps } from "@yard/shared/contract";
+	import { monitorsOf } from "#lib/monitors/store.svelte.ts";
+	import { auth } from "#lib/state/auth.svelte.ts";
+	import { preferences } from "#lib/state/preferences.svelte.ts";
+	import { listFor } from "./recent.ts";
+	import { HIDEABLE_PLACES, RAIL_PLACES, railHref, railPlaceOf, type RailPlaceId } from "./rail.ts";
+	import { cutSection, LIBRARY_ROWS, monitorRows, needsYouRows, workSections } from "./place-lists.ts";
 	import { libraryDocsProps } from "#lib/library/nav-props.svelte.ts";
 	import { libraryHref } from "#lib/library/screen.svelte.ts";
 	import { outlineItems } from "#lib/canvas/list-rows.ts";
@@ -35,7 +42,7 @@
 	import { NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
 	import { ConfirmDialog, SelectionBar } from "@yard/shared/ui";
 	import type { NavItemId, NavTree } from "./nav-tree.svelte.ts";
-	import { projectGroup, type ProjectGroup } from "./project-groups.ts";
+	import { nextStep, projectGroup, type ProjectGroup } from "./project-groups.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
 	import { prototypeProjects } from "#lib/prototypes/projects.ts";
 	import { recordVisit } from "./recent.svelte.ts";
@@ -72,7 +79,11 @@
 
 	let { session, open, variant, base, place, ontoggle, width, resize, tree, monitors = null, apps, people, onpeople, header }: Props = $props();
 
-	const toggleKeys = formatKeys("Mod+B");
+	const toggleKeys = formatKeys("Mod+\\");
+	/** Rows that stand for no item of the workspace (a chat, a monitor, a view of the inbox): not dragged, nothing dropped on them. */
+	const UNDRAGGABLE: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight", "view"]);
+	/** How many rows Home's Recent lists before the workspace chat. */
+	const RECENT_ROWS = 5;
 	const workspace = $derived(session.workspace!);
 	const canEdit = $derived(session.canEdit);
 	const sheets = $derived(session.sheets);
@@ -96,34 +107,30 @@
 		if (variant !== "beside") ontoggle(false);
 	}
 
-	// ── Places ──────────────────────────────────────────────────────────
-	/** The workspace's own chats: messages there not yet read, for "Workspace chat · 2 new". */
-	const workspaceUnread = $derived(session.chats.tabs(null).roomUnread);
-
-	const places = $derived.by<NavPlace[]>(() => [
-		{ id: "home", label: "Home", icon: "home", href: `${base}/home`, current: place === "home" || place === "start" },
-		{ id: "workspace-chat", label: "Workspace chat", icon: "chat", href: `${base}/home`, onselect: () => (session.openWorkspaceChat(), variant !== "beside" && ontoggle(false)), ...(workspaceUnread ? { note: { label: `${workspaceUnread} new`, tone: "neutral" as const } } : {}) },
-		{ id: "chats", label: "All chats", icon: "list", href: `${base}/chats`, current: place === "chats" },
-		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, current: place === "files" },
-		// Work is a place: its page lists every project, and its open projects are the rows under it.
-		{ id: "work", label: "Work", icon: "layers", href: `${base}/projects`, current: place === "projects", ...(working ? { note: { label: `${working} working`, tone: "neutral" as const } } : {}), items: workRows, section: "projects", footer: picked.length ? selectionBar : undefined },
-	]);
-	const lowerAll = $derived<NavPlace[]>([
-		{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, current: place === "monitors", count: monitors?.count, note: monitors?.note },
-		{ id: "insights", label: "Insights", icon: "table", href: `${base}/insights`, current: place === "insights" },
-		{ id: "apps", label: "Apps", icon: "globe", href: `${base}/apps`, current: place === "apps", note: apps ? { label: `${apps} running`, tone: "neutral" } : undefined },
-		{ id: "feedback", label: "Feedback", icon: "feedback", href: `${base}/feedback`, current: place === "feedback", count: session.feedbackNew || undefined },
-	]);
-	/** What the person hid is not listed; the pages still open by address. */
-	const lower = $derived(tree.sorted(lowerAll.filter((place) => !tree.isHidden(place.id as NavItemId))));
+	// ── The rail ────────────────────────────────────────────────────────
+	/** The workspace's own chats: messages there not yet read, on Workspace chat and the Chats badge. */
+	const workspaceTabs = $derived(session.chats.tabs(null));
+	const workspaceUnread = $derived(workspaceTabs.roomUnread);
+	/** The place the list shows: from the page on screen (a goal's page is the Library). */
+	const onGoal = $derived(page.url.pathname.startsWith(`${base}/g/`));
+	const railPlace = $derived(railPlaceOf(place, onGoal));
+	const RAIL: Record<RailPlaceId, { label: string; icon: IconName }> = {
+		home: { label: "Home", icon: "home" },
+		work: { label: "Work", icon: "layers" },
+		library: { label: "Library", icon: "hash" },
+		chats: { label: "Chats", icon: "chat" },
+		files: { label: "Files", icon: "folder" },
+		live: { label: "Live", icon: "activity" },
+		feedback: { label: "Feedback", icon: "feedback" },
+	};
 	let customizing = $state(false);
-	const customizable = $derived<SidebarCustomizeItem[]>(tree.sorted([
-		...lowerAll.map((place) => ({ id: place.id, label: place.label, icon: place.icon, group: "places" as const, hidden: tree.isHidden(place.id as NavItemId) })),
-		...(["pinned", "goals", "docs", "prototypes", "repos", "canvases"] as const).map((id) => ({ id, label: { pinned: "Pinned", goals: "Goals", docs: "Docs", prototypes: "Prototypes", repos: "Repositories", canvases: "Canvases" }[id], icon: { pinned: "pin", goals: "target", docs: "file-text", prototypes: "square-dashed", repos: "repo", canvases: "layout-grid" }[id] as SidebarCustomizeItem["icon"], group: "content" as const, hidden: tree.isHidden(id) })),
-	]));
-	const foot = $derived<NavFootRow[]>([
-		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },
-		{ id: "people", label: "People", icon: "users", count: people || undefined },
+	const customizable = $derived<SidebarCustomizeItem[]>([
+		...tree.sorted(RAIL_PLACES.map((id) => ({ id, ...RAIL[id] }))).map((entry) => ({ id: entry.id, label: entry.label, icon: entry.icon, group: "places" as const, hidden: tree.isHidden(entry.id as NavItemId), fixed: !(HIDEABLE_PLACES as readonly string[]).includes(entry.id) })),
+		...tree.sorted((["pinned", "goals", "docs", "prototypes", "canvases", "research"] as const).map((id) => ({ id, label: { pinned: "Pinned", goals: "Goals", docs: "Docs", prototypes: "Prototypes", canvases: "Canvases", research: "Research" }[id], icon: { pinned: "pin", goals: "target", docs: "file-text", prototypes: "square-dashed", canvases: "grid", research: "search" }[id] as IconName }))).map((entry) => ({ ...entry, group: "content" as const, hidden: tree.isHidden(entry.id) })),
+	]);
+	const foot = $derived<RailFootItem[]>([
+		{ id: "repositories", label: workspace.repoCount ? `Repositories, ${workspace.repoCount}` : "Repositories", icon: "repo", current: place === "repos" },
+		{ id: "people", label: people ? `People, ${people}` : "People", icon: "users" },
 		{ id: "settings", label: "Settings", icon: "gear" },
 	]);
 	function footRow(id: string) {
@@ -131,6 +138,11 @@
 		if (id === "people") onpeople();
 		else if (id === "repositories") void navigate(`${base}/repos`);
 		else void openSettings("general");
+	}
+	/** A rail place: its page, and the list shown again when it was hidden. */
+	function goPlace(entry: RailPlace) {
+		if (variant === "beside" && !open) ontoggle(true);
+		void navigate(entry.href);
 	}
 	const runner = $derived(!session.ready ? null : session.runnerOnline ? { label: "Runner connected", tone: "ok" as const, title: workspace.runner?.name } : { label: "Runner offline", tone: "danger" as const, title: workspace.runner?.name });
 
@@ -171,9 +183,9 @@
 
 	/** The open project, on its own page. */
 	const openProject = $derived(place === "project" ? session.openContainerDto : null);
-	/** The projects in the order the Work section shows them: needs you first, then done, then drafts, then what is still running; each keeps its order within. */
+	/** The projects in the order Work lists them: needs you, working, ready to merge, drafts; each keeps its order within. */
 	const shownProjects = $derived.by(() => {
-		const rank: Record<ProjectGroup, number> = { needs_you: 0, review: 1, drafts: 2, running: 3 };
+		const rank: Record<ProjectGroup, number> = { needs_you: 0, running: 1, review: 2, drafts: 3 };
 		return session.containers.map((container) => ({ container, rank: rank[projectGroup(container)] })).sort((a, b) => a.rank - b.rank).map((entry) => entry.container);
 	});
 	/** Every doc, prototype, project, investigation and canvas of the workspace. Docs not on screen are listed from the server. */
@@ -281,27 +293,14 @@
 	const goalIds = $derived(new Set(goalRows.map((row) => row.id)));
 	/** Each goal's goal.md: listed under Goals as the goal itself, not again under Docs. */
 	const goalDocs = $derived(goalDocIds(session.goals?.items));
-	const listed = $derived.by<NavKindSection[]>(() => {
-		const { docs, prototypes, canvases } = sections;
-		/** "+" starts the composer in the mode of the kind. */
-		const start = (mode: WorkMode) => () => {
-			session.work?.start({ mode });
-			if (variant !== "beside") ontoggle(false);
-		};
-		const add = canEdit && !!session.work;
-		const addDoc = openDocs?.onadddoc ?? (canEdit && sheets?.loaded ? () => void newDoc(session, base) : undefined);
-		const fold = (id: NavKindSection["id"]) => tree.folded(id);
-		return tree.sorted<NavKindSection>([
-			{ id: "pinned", label: "Pinned", items: pinnedRows, folded: fold("pinned") },
-			{ id: "goals", label: "Goals", items: goalRows, folded: fold("goals"), addLabel: "Set a goal", onadd: add ? start("goal") : undefined },
-			{ id: "docs", label: "Docs", href: `${base}/docs`, current: place === "docs", items: mark(docs.filter((doc) => !goalDocs.has(doc.id)), "doc"), folded: fold("docs"), addLabel: "New doc", onadd: addDoc ? () => (addDoc(), variant !== "beside" && ontoggle(false)) : undefined },
-			{ id: "prototypes", label: "Prototypes", href: `${base}/prototypes`, current: place === "prototypes", items: mark(prototypes, "prototype"), folded: fold("prototypes"), addLabel: "New prototype", onadd: add ? start("prototype") : undefined },
-			{ id: "repos", label: "Repositories", href: `${base}/repos`, current: place === "repos", items: pinnedRepos, folded: fold("repos") },
-			{ id: "canvases", label: "Canvases", href: `${base}/canvases`, current: place === "canvases", items: canvases, folded: fold("canvases"), addLabel: "New canvas", onadd: canEdit && sheets ? newCanvas : undefined },
-		]).filter((section) => !tree.isHidden(section.id));
-	});
-	/** The sections with the rows selected in them marked, and the selection bar under the one they are in. */
-	const kinds = $derived(listed.map((section) => (section.id !== "projects" && section.id === rowsSection && rowsPicked.length ? { ...section, items: section.items.map((item) => (rows.has(item.id) ? { ...item, selected: true } : item)), footer: rowsBar } : section)));
+	/** "+" starts the composer in the mode of the kind. */
+	const start = (mode: WorkMode) => () => {
+		session.work?.start({ mode });
+		if (variant !== "beside") ontoggle(false);
+	};
+	const canStart = $derived(canEdit && !!session.work);
+	const addDoc = $derived(openDocs?.onadddoc ?? (canEdit && sheets?.loaded ? () => void newDoc(session, base) : undefined));
+	const folded = (id: NavKindSection["id"]) => tree.folded(id);
 	/** "+" on Canvases: a new canvas, opened at once. */
 	async function newCanvas() {
 		if (!sheets) return;
@@ -313,10 +312,217 @@
 			session.toast(error instanceof Error ? error.message : "The canvas could not be created", "error");
 		}
 	}
-	/** A folded section whose own page is open shows its rows meanwhile, and folds again when the page changes. */
+
+	// ── Home: needs you, pinned, recent ────────────────────────────────
+	/** What waits for an answer: projects, goals, and docs, prototypes, research and canvases whose chat asks something. */
+	const needsYou = $derived.by<NavDoc[]>(() => {
+		const { docs, prototypes, research, canvases } = sections;
+		const waiting: { row: NavDoc; kind: string; why: string }[] = [];
+		for (const { row, container } of projectEntries) if (projectGroup(container) === "needs_you") waiting.push({ row, kind: "Project", why: nextStep(container) });
+		for (const goal of session.goals?.items ?? []) {
+			const row = goalRows.find((entry) => entry.id === goal.id);
+			if (row && goal.needsYou) waiting.push({ row, kind: "Goal", why: goal.openQuestion ?? "waits for you" });
+		}
+		const asked = (rows: NavDoc[], kind: string) => rows.filter((row) => row.note === NEEDS_INPUT && !row.archived).map((row) => ({ row, kind, why: "waits for an answer" }));
+		waiting.push(...asked(prototypes, "Prototype"), ...asked(docs, "Doc"), ...asked(research, "Investigation"), ...asked(canvases, "Canvas"));
+		return needsYouRows(waiting);
+	});
+	/** The workspace's own chat, as a row: it opens beside the page. */
+	const workspaceChatRow = $derived<NavDoc>({ id: "workspace-chat", title: "Workspace chat", href: `${base}/chats`, icon: "chat", kind: "chat", count: workspaceUnread || undefined, onselect: () => (session.openWorkspaceChat(), variant !== "beside" && ontoggle(false)) });
+	/** What this person opened lately in this workspace, as the rows the sidebar has for them; the workspace chat last. */
+	const recentRows = $derived.by<NavDoc[]>(() => {
+		const { docs, prototypes, projects, research } = sections;
+		const lists: Record<string, NavDoc[]> = { doc: docs, prototype: prototypes, project: projects, research };
+		const found: NavDoc[] = [];
+		for (const visit of listFor(preferences.value.recent ?? [], workspace.id)) {
+			const row = lists[visit.kind]?.find((entry) => entry.id === visit.id);
+			if (row && !row.archived) found.push({ ...row, selected: false });
+			if (found.length >= RECENT_ROWS) break;
+		}
+		return [...found, workspaceChatRow];
+	});
+
+	// ── Work: projects by what they wait for ───────────────────────────
+	let workMine = $state(false);
+	const me = $derived(auth.user?.id ?? null);
+	/** The open projects with their rows, in the order Work lists them. */
+	const projectEntries = $derived(shownProjects.map((container) => ({ container, row: workRows.find((row) => row.id === container.id)! })).filter((entry) => !!entry.row));
+	const mineCount = $derived(projectEntries.filter((entry) => entry.container.createdBy?.id === me).length);
+
+	// ── Library: goals, docs, prototypes, canvases, research ───────────
+	let libraryQuery = $state("");
+	let libraryKind = $state<"all" | "goals" | "docs" | "prototypes" | "canvases" | "research">("all");
+	const LIBRARY_KINDS = [
+		["goals", "Goals"],
+		["docs", "Docs"],
+		["prototypes", "Prototypes"],
+		["canvases", "Canvases"],
+		["research", "Research"],
+	] as const;
+	const librarySections = $derived.by<NavKindSection[]>(() => {
+		const { docs, prototypes, canvases, research } = sections;
+		const all: NavKindSection[] = tree.sorted<NavKindSection>([
+			{ id: "goals", label: "Goals", items: goalRows, folded: folded("goals") },
+			{ id: "docs", label: "Docs", items: mark(docs.filter((doc) => !goalDocs.has(doc.id)), "doc"), folded: folded("docs") },
+			{ id: "prototypes", label: "Prototypes", items: mark(prototypes, "prototype"), folded: folded("prototypes") },
+			{ id: "canvases", label: "Canvases", items: canvases, folded: folded("canvases") },
+			{ id: "research", label: "Research", items: mark(research, "research"), folded: folded("research") },
+		]).filter((section) => !tree.isHidden(section.id) && (libraryKind === "all" || section.id === libraryKind));
+		const overview: Partial<Record<NavKindSection["id"], string>> = { docs: `${base}/docs`, prototypes: `${base}/prototypes`, canvases: `${base}/canvases` };
+		return all.map((section) => {
+			const href = overview[section.id];
+			const total = section.items.filter((item) => !item.archived).length;
+			// A kind chosen shows all of it; "All" cuts each kind to its first rows, with a link to its page.
+			const more = href && libraryKind === "all" ? { label: `All ${total} ${section.label.toLowerCase()}`, href } : undefined;
+			return cutSection(section, libraryQuery, more);
+		});
+	});
+
+	// ── Live: monitors, apps, insights ─────────────────────────────────
+	const monitorStore = $derived(railPlace === "live" ? monitorsOf(workspace.id) : null);
+	$effect(() => monitorStore?.use(["flows", "cron", "environments", "boards"]));
+	const liveMonitors = $derived.by<NavDoc[]>(() => {
+		if (!monitorStore) return [];
+		const env = new Map(monitorStore.environments.map((entry) => [entry.id, entry.name]));
+		const flows = monitorStore.flows.filter((flow) => !!flow.liveAt).map((flow) => ({ id: flow.id, name: flow.name, failing: flow.active && flow.health === "failing", href: `${base}/monitors/flows/${flow.id}`, at: flow.failingSince ?? flow.updatedAt, environment: flow.environmentId ? (env.get(flow.environmentId) ?? null) : null }));
+		const cron = monitorStore.cron.filter((monitor) => !!monitor.liveAt).map((monitor) => ({ id: monitor.id, name: monitor.name, failing: monitor.status === "failed" || monitor.status === "late" || monitor.status === "stuck", href: `${base}/monitors/cron/${monitor.id}`, at: monitor.lastPingAt, environment: null }));
+		return monitorRows([...flows, ...cron]);
+	});
+	/** The workspace's own apps and their state, read while Live is open and again when one starts or stops. */
+	let liveApps = $state.raw<{ repo: string; name: string; state: string | null }[]>([]);
 	$effect(() => {
-		const current = kinds.find((section) => section.current)?.id ?? null;
-		untrack(() => tree.peek(current));
+		if (railPlace !== "live") return;
+		void apps;
+		const ws = workspace.id;
+		let stale = false;
+		void appsApi
+			.workspaceView(ws)
+			.then((found) => {
+				if (!stale) liveApps = (found as WorkspaceApps).apps.map((app) => ({ repo: app.repo, name: app.name, state: app.instance?.state ?? null }));
+			})
+			.catch(() => {});
+		return () => (stale = true);
+	});
+	const liveSections = $derived.by<NavKindSection[]>(() => {
+		const monitorsAll = liveMonitors;
+		const failing = monitorsAll.filter((row) => row.note).length;
+		const shown = monitorsAll.slice(0, Math.max(LIBRARY_ROWS, failing));
+		const appRows = liveApps.map((app): NavDoc => ({ id: `${app.repo}/${app.name}`, title: app.name, href: `${base}/apps`, icon: "globe", kind: "app", note: app.state === "running" ? { label: "running", tone: "ok" } : app.state === "error" ? { label: "failed", tone: "danger" } : app.state ? { label: app.state, tone: "neutral" } : undefined, current: place === "apps" && false }));
+		const boards = (monitorStore?.boards ?? []).map((board): NavDoc => ({ id: board.id, title: board.name, href: `${base}/monitors/insights/${board.id}`, icon: "table", kind: "insight", current: page.url.pathname.endsWith(`/insights/${board.id}`) }));
+		return [
+			{ id: "monitors", label: "Monitors", items: shown, total: monitorsAll.length, folded: folded("monitors"), more: monitorsAll.length > shown.length || monitorsAll.length === 0 ? { label: `All ${monitorsAll.length} monitors`, href: `${base}/monitors` } : undefined, empty: "No monitors yet" },
+			{ id: "apps", label: "Apps", items: appRows, folded: folded("apps"), more: { label: "All apps", href: `${base}/apps` }, empty: "No apps set up" },
+			{ id: "insights", label: "Insights", items: boards, folded: folded("insights"), more: { label: "All insights", href: `${base}/insights` }, empty: "No insights yet" },
+		];
+	});
+
+	// ── Chats, Files, Feedback ─────────────────────────────────────────
+	/** The workspace's other chats (of its docs) with messages not read here. */
+	const unreadChats = $derived.by<NavDoc[]>(() =>
+		workspaceTabs.chats
+			.filter((chat) => chat.scope !== "workspace" && workspaceTabs.unread(chat.id) > 0)
+			.map((chat) => ({ id: chat.id, title: chat.title || chat.blockTitle || "Chat", href: chat.docId ? `${base}?doc=${encodeURIComponent(chat.docId)}` : `${base}/chats`, icon: "chat", kind: "chat", count: workspaceTabs.unread(chat.id), detail: chat.blockTitle && chat.title ? chat.blockTitle : chat.docId ? "A doc's chat" : undefined })),
+	);
+	const pinnedFiles = $derived(pinnedRows.filter((row) => row.kind === "file").map((row) => ({ ...row, href: `${base}/files?path=${encodeURIComponent(row.ref?.kind === "file" ? (row.ref as { path?: string }).path ?? "" : row.id.replace(/^file:/, ""))}` })));
+	const feedbackSections = $derived.by<NavKindSection[]>(() => {
+		const views = session.feedbackViews;
+		const on = place === "feedback";
+		const source = views?.source ?? "feedback";
+		const state = views?.state ?? "new";
+		const view = (section: "sources" | "states", value: string, label: string, icon: IconName, number: number | undefined): NavDoc => {
+			const params = section === "sources" ? { source: value, state } : { source, state: value };
+			return { id: `${section}:${value}`, title: label, href: `${base}/feedback?source=${params.source}&state=${params.state}`, icon, kind: "view", count: number || undefined, current: on && (section === "sources" ? source === value : state === value) };
+		};
+		const sourceRows = ([["feedback", "Feedback", "feedback"], ["follow-ups", "Follow-ups", "layers"], ["all", "All", "list"]] as const).map(([value, label, icon]) => view("sources", value, label, icon, views?.sources[value]));
+		const stateRows = ([["new", "New"], ["seen", "Seen"], ["in_progress", "In progress"], ["done", "Done"], ["all", "All states"]] as const).map(([value, label]) => view("states", value, label, value === "done" ? "check-circle" : "circle", value === "new" && !views ? session.feedbackNew : views?.states[value]));
+		return [
+			{ id: "sources", label: "Sources", items: sourceRows, folded: folded("sources") },
+			{ id: "states", label: "State", items: stateRows, folded: folded("states") },
+		];
+	});
+
+	// ── The list of the place on screen ────────────────────────────────
+	/** An open canvas tab: the list is that canvas. */
+	let outlineQuery = $state("");
+	const list = $derived.by<NavList>(() => {
+		if (tab) {
+			const name = sheets?.byId(session.sheetId ?? null)?.name || "Canvas";
+			return { id: "canvas", title: name, back: { label: "Back to Library", href: `${base}/canvases` }, onadd: canEdit && sheets ? newCanvas : undefined, addLabel: "New canvas", filter: { placeholder: "Find on this canvas", value: outlineQuery, oninput: (value) => {
+					outlineQuery = value;
+				} }, sections: [] };
+		}
+		switch (railPlace) {
+			case "work": {
+				const entries = workMine ? projectEntries.filter((entry) => entry.container.createdBy?.id === me) : projectEntries;
+				return {
+					id: "work",
+					title: "Work",
+					onadd: canStart ? start("work") : undefined,
+					addLabel: "New work",
+					chips: [
+						{ id: "all", label: "All", count: projectEntries.length, active: !workMine },
+						{ id: "mine", label: "Mine", count: mineCount, active: workMine },
+					],
+					onchip: (id) => {
+						workMine = id === "mine";
+					},
+					sections: workSections(entries, folded),
+					links: [{ id: "closed", label: "Closed projects", href: `${base}/projects?closed=1` }],
+					empty: workMine ? "None of your projects is open" : "No open projects",
+				};
+			}
+			case "library":
+				return {
+					id: "library",
+					title: "Library",
+					addLabel: "New in the library",
+					addMenu: [
+						...(addDoc ? [{ id: "doc", label: "New doc", icon: "file-text" as const, onselect: () => (addDoc(), variant !== "beside" && ontoggle(false)) }] : []),
+						...(canStart ? [{ id: "prototype", label: "New prototype", icon: "square-dashed" as const, onselect: start("prototype") }] : []),
+						...(canEdit && sheets ? [{ id: "canvas", label: "New canvas", icon: "grid" as const, onselect: () => void newCanvas() }] : []),
+						...(canStart ? [{ id: "goal", label: "Set a goal", icon: "target" as const, onselect: start("goal") }] : []),
+					],
+					filter: { placeholder: "Filter the library", value: libraryQuery, oninput: (value) => {
+						libraryQuery = value;
+					} },
+					chips: [{ id: "all", label: "All", active: libraryKind === "all" }, ...LIBRARY_KINDS.filter(([id]) => !tree.isHidden(id)).map(([id, label]) => ({ id, label, active: libraryKind === id }))],
+					onchip: (id) => {
+						libraryKind = libraryKind === id && id !== "all" ? "all" : (id as typeof libraryKind);
+					},
+					sections: librarySections,
+					empty: "Nothing in the library yet",
+				};
+			case "live":
+				return { id: "live", title: "Live", sections: liveSections };
+			case "chats":
+				return { id: "chats", title: "Chats", sections: [{ id: "chats", label: "Workspace", items: [workspaceChatRow], folded: false }, { id: "unread", label: "Unread", items: unreadChats, folded: folded("unread"), empty: "No unread chats" }], links: [{ id: "all-chats", label: "All chats", href: `${base}/chats` }] };
+			case "files":
+				return { id: "files", title: "Files", sections: [{ id: "files", label: "Pinned files", items: pinnedFiles, folded: folded("files"), pins: true, empty: "Pin a file from its ⋯ menu to keep it here" }], links: [{ id: "all-files", label: "All files", href: `${base}/files` }] };
+			case "feedback":
+				return { id: "feedback", title: "Feedback", sections: feedbackSections };
+		}
+		if (place === "repos") return { id: "repos", title: "Repositories", sections: [{ id: "repos", label: "Connected", items: pinnedRepos, folded: folded("repos"), empty: "No repositories yet" }] };
+		return {
+			id: "home",
+			title: "Home",
+			sections: [
+				{ id: "needs_you", label: "Needs you", items: needsYou, folded: folded("needs_you"), empty: "Nothing waits for you" },
+				...(tree.isHidden("pinned") ? [] : [{ id: "pinned" as const, label: "Pinned", items: pinnedRows, folded: folded("pinned") }]),
+				{ id: "recent", label: "Recent", items: recentRows, folded: folded("recent") },
+			],
+		};
+	});
+	/** The list with the rows selected marked, and the selection bar under the section they are in. */
+	const shownList = $derived<NavList>({
+		...list,
+		sections: list.sections.map((section) => {
+			if (picked.length && section.items.some((item) => item.kind === "project" && selection.has(item.id))) {
+				const last = [...list.sections].reverse().find((other) => other.items.some((item) => item.kind === "project" && selection.has(item.id)));
+				return { ...section, items: section.items.map((item) => (item.kind === "project" && selection.has(item.id) ? { ...item, selected: true } : item)), footer: last?.id === section.id ? selectionBar : undefined };
+			}
+			if (section.id === rowsSection && rowsPicked.length) return { ...section, items: section.items.map((item) => (rows.has(item.id) ? { ...item, selected: true } : item)), footer: rowsBar };
+			return section;
+		}),
 	});
 	/** The open doc, prototype, project or investigation: its section unfolds, once. */
 	$effect(() => {
@@ -339,6 +545,23 @@
 			if (row) untrack(() => recordVisit({ kind, id: row.id, workspace: workspace.id, title: row.title }));
 		}
 	});
+	// ── The rail's badges: what needs attention, whatever the list shows ──
+	const count = (value: number | undefined, label: string): RailBadge | null => (value ? { kind: "count", value, label: `${value} ${label}` } : null);
+	const badges = $derived<Record<RailPlaceId, RailBadge | null>>({
+		home: needsYou.length ? { kind: "warn", value: needsYou.length, label: `${needsYou.length} need you` } : null,
+		work: count(working, "working"),
+		library: null,
+		chats: count(workspaceUnread + unreadChats.reduce((sum, chat) => sum + (chat.count ?? 0), 0), "unread"),
+		live: monitors?.note?.tone === "danger" ? { kind: "mark", label: monitors.note.label } : null,
+		feedback: count(session.feedbackNew, "new"),
+		files: null,
+	});
+	const rail = $derived<RailPlace[]>(
+		tree
+			.sorted(RAIL_PLACES.map((id) => ({ id, ...RAIL[id], href: railHref(base, id), current: railPlace === id, badge: badges[id] })))
+			.filter((entry) => !tree.isHidden(entry.id as NavItemId)),
+	);
+
 	// ── Several projects at once ────────────────────────────────────
 	// ⌘/Ctrl-click toggles a project, Shift-click selects the rows between; a bar under the list acts on them (project-bulk).
 	const store = $derived(session.containerState);
@@ -361,7 +584,7 @@
 	const rows = new Selection();
 	let rowsSection = $state<BulkSection | null>(null);
 	/** The rows of the section the selection is in, in the order on screen. */
-	const rowsOrder = $derived(listed.find((section) => section.id === rowsSection)?.items ?? []);
+	const rowsOrder = $derived(list.sections.find((section) => section.id === rowsSection)?.items ?? []);
 	const rowsPicked = $derived(rows.ordered(rowsOrder.map((item) => item.id)).map((id) => rowsOrder.find((item) => item.id === id)!));
 	$effect(() => rows.prune(rowsOrder.map((item) => item.id)));
 
@@ -377,7 +600,7 @@
 
 	function selectRow(item: NavDoc, how: NavSelectHow, section: NavKindSection["id"] | null) {
 		if (how === "pick") picking = true;
-		if (!section || section === "projects") {
+		if (!section || section === "projects" || item.kind === "project") {
 			rows.clear();
 			return selectProject(item, how);
 		}
@@ -406,7 +629,18 @@
 
 	// ── On this tab: a canvas tab's blocks ──────────────────────────────
 	const tab = $derived(place === "sheet" && !screen ? session.openTab : null);
-	const outline = $derived<ListItem[]>(tab ? outlineItems(tab.blocks(), { titleOf: (block) => tab.titleOf(block), stateOf: (block) => tab.stateOf?.(block) }) : []);
+	const outlineAll = $derived<ListItem[]>(tab ? outlineItems(tab.blocks(), { titleOf: (block) => tab.titleOf(block), stateOf: (block) => tab.stateOf?.(block) }) : []);
+	/** "Find on this canvas": the blocks whose title holds what is typed, with the groups they are in. */
+	const outline = $derived.by<ListItem[]>(() => {
+		const needle = outlineQuery.trim().toLowerCase();
+		if (!needle) return outlineAll;
+		const keep = (items: ListItem[]): ListItem[] =>
+			items.flatMap((item) => {
+				const children = keep(item.children ?? []);
+				return item.title.toLowerCase().includes(needle) || children.length ? [{ ...item, children }] : [];
+			});
+		return keep(outlineAll);
+	});
 	const outlineCount = $derived.by(() => {
 		const count = (items: ListItem[]): number => items.reduce((sum, item) => sum + (item.selects ? 0 : 1 + count(item.children ?? [])), 0);
 		return count(outline);
@@ -455,9 +689,9 @@
 <WorkspaceNav
 	{open}
 	{variant}
-	{places}
-	{lower}
-	{kinds}
+	{rail}
+	onplace={goPlace}
+	list={shownList}
 	oncustomize={() => (customizing = true)}
 	onkindfold={(kind) => tree.fold(kind)}
 	{foot}
@@ -468,13 +702,13 @@
 	onitemselect={selectRow}
 	{selecting}
 	onitemrename={(item, title) => items.rename(item, title)}
-	onitemdrag={(item, event) => (goalIds.has(item.id) ? event.preventDefault() : items.drag(item, event))}
+	onitemdrag={(item, event) => (goalIds.has(item.id) || UNDRAGGABLE.has(item.kind ?? "doc") ? event.preventDefault() : items.drag(item, event))}
 	onpindrop={canEdit ? (ref, at) => session.pins.pin(ref, at) : undefined}
 	onattachdrop={canEdit ? (target, ref) => void dropOnTarget(target, ref) : undefined}
-	attachable={(target) => !!dropTargetOf(target.kind ?? "doc")}
+	attachable={(target) => !UNDRAGGABLE.has(target.kind ?? "doc") && !!dropTargetOf(target.kind ?? "doc")}
 	onholdopen={(target) => {
 		// Held over a row for a moment: its page opens and the drag goes on there (a doc takes it at the pointer). A row without a kind is a doc, as the nav draws it.
-		if (dropTargetOf(target.kind ?? "doc") && target.href) void navigate(target.href);
+		if (!UNDRAGGABLE.has(target.kind ?? "doc") && dropTargetOf(target.kind ?? "doc") && target.href) void navigate(target.href);
 	}}
 	onnavigate={(href) => void navigate(href)}
 	{ontoggle}
@@ -486,6 +720,7 @@
 	{header}
 	outline={tab ? outlineSection : undefined}
 	{outlineCount}
+	outlineFolded={tab ? tree.folded("outline") : false}
 />
 
 {#snippet selectionBar()}
@@ -527,6 +762,6 @@
 			{@render outlineRows(outline, 0)}
 		</div>
 	{:else}
-		<p class="m-0 px-2 py-1 text-small text-fg-muted" data-tab-outline="empty">Nothing on this tab yet.</p>
+		<p class="m-0 px-2 py-1 text-small text-fg-muted" data-tab-outline="empty">{outlineQuery.trim() ? "No block matches" : "Nothing on this tab yet."}</p>
 	{/if}
 {/snippet}

@@ -317,7 +317,7 @@
 	}
 	$effect(() =>
 		hotkeys.register([
-			{ keys: "Mod+B", label: "Show or collapse the sidebar", group: "Workspace", run: () => void (layout && viewport.narrow ? (layout.drawer = !layout.drawer) : layout?.toggleSidebar()) },
+			{ keys: ["Mod+\\", "Mod+B"], label: "Show or hide the list beside the rail", group: "Workspace", run: () => void (layout && viewport.narrow ? (layout.drawer = !layout.drawer) : layout?.toggleSidebar()) },
 			{ keys: KEYS.compose, label: "Start work", group: "Workspace", whileTyping: true, when: () => !!session?.work, run: () => session!.work!.open(session!.work!.dock === "closed" ? seed() : []) },
 		]),
 	);

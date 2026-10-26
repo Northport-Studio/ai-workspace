@@ -26,7 +26,7 @@
 		<div class="mx-auto flex w-full max-w-[820px] flex-col gap-6 px-10 pb-16 pt-8 max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
 			<PageHeader bold title="Work" leadData={{ "data-projects-lead": "" }} description={open === 0 ? "Each piece of work is a project: an agent in its own branch, with its spec and its chat." : `${open} open${needsYou ? `, ${needsYou} ${needsYou === 1 ? "needs" : "need"} you` : ""}. Each one is an agent in its own branch, with its spec and its chat.`} action={session.canEdit ? newWork : undefined} />
 			{#snippet newWork()}<span class="flex flex-none" data-new-project><Button variant="primary" onclick={() => void goto(`${base}/home`)}>New work</Button></span>{/snippet}
-			<ProjectsList {session} />
+			<ProjectsList {session} showClosed={page.url.searchParams.has("closed")} />
 		</div>
 	</div>
 </div>
