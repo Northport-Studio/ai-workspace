@@ -326,6 +326,16 @@ export async function openProjectsPage(page: Page): Promise<void> {
  * Work's list of open projects ("projects", grouped by what they wait for). Going there opens the place's page when
  * its list is not the one shown. Its rows are `[data-nav-doc]`.
  */
+/** A new doc from the sidebar: the Library's "+" menu, New doc (the Library list is shown first when another place's is). */
+export async function newDocFromSidebar(page: Page): Promise<void> {
+	await showProjects(page, "sidebar");
+	const sidebar = page.locator("[data-sidebar='left']").first();
+	const library = sidebar.locator("[data-place-list='library']");
+	if (!(await library.count())) await sidebar.locator("[data-rail-place='library']").first().click();
+	await library.locator("[data-place-list-add] button").first().click();
+	await page.getByRole("menuitem", { name: "New doc" }).click();
+}
+
 export async function navSection(page: Page, section: "docs" | "prototypes" | "projects" | "canvases"): Promise<Locator> {
 	await showProjects(page, "sidebar");
 	const sidebar = page.locator("[data-sidebar='left']").first();

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { findInFiles, journey, keepShot, openDoc, openDock, openFilesPage } from "./helpers.ts";
+import { findInFiles, journey, keepShot, openDoc, openDock, openFilesPage, newDocFromSidebar } from "./helpers.ts";
 
 /**
  * Chats belong to the doc they were started on: a question from a doc's composer makes a chat stored with that doc,
@@ -94,7 +94,7 @@ describe("chats per doc", () => {
 	test(
 		"on another doc, the tab of the first doc's chat says which doc, and its banner leads to the open doc's chats",
 		journey("doc-chats-elsewhere", () => [alex], async () => {
-			await alex.locator("[data-sidebar='left'] [data-nav-kind-add='docs'] button").click();
+			await newDocFromSidebar(alex);
 			await until("the new doc is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
 			// The new doc has no chats: a new one is offered.
 			await alex.locator("[data-chat-empty]").waitFor(T);

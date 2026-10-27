@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { navSection, boxOf, dock, drag, grip, journey, keepShot, openCanvas, openDoc, openDock, openFilesPage, TOP } from "./helpers.ts";
+import { navSection, boxOf, dock, drag, grip, journey, keepShot, openCanvas, openDoc, openDock, openFilesPage, TOP, newDocFromSidebar } from "./helpers.ts";
 
 /**
  * The doc page and what hangs off it: the header (the repository selector, whose choices stay on the doc, "Add
@@ -187,7 +187,7 @@ describe("the doc page", () => {
 			const docs = await navSection(alex, "docs");
 			// A second doc, for "Reference in…" to offer: Main is not offered for itself.
 			if ((await docs.locator("[data-nav-doc][data-nav-kind='doc']").count()) < 2) {
-				await alex.locator("[data-sidebar='left'] [data-nav-kind-add='docs'] button").click();
+				await newDocFromSidebar(alex);
 				await until("an untitled doc opens", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
 			}
 			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();

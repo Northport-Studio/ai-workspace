@@ -139,9 +139,12 @@
 		else if (id === "repositories") void navigate(`${base}/repos`);
 		else void openSettings("general");
 	}
-	/** A rail place: its page, and the list shown again when it was hidden. */
+	/** A rail place: its page, and the list shown again when it was hidden. The current place only shows its list, so a doc stays open. */
 	function goPlace(entry: RailPlace) {
-		if (variant === "beside" && !open) ontoggle(true);
+		if (variant === "beside" && !open) {
+			ontoggle(true);
+			if (entry.current) return;
+		}
 		void navigate(entry.href);
 	}
 	const runner = $derived(!session.ready ? null : session.runnerOnline ? { label: "Runner connected", tone: "ok" as const, title: workspace.runner?.name } : { label: "Runner offline", tone: "danger" as const, title: workspace.runner?.name });

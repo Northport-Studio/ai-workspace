@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { dock, journey, keepShot, openDock, openDoc, openFilesPage } from "./helpers.ts";
+import { dock, journey, keepShot, openDock, openDoc, openFilesPage, newDocFromSidebar } from "./helpers.ts";
 
 /**
  * The workspace's docs: opened once, the workspace's own canvas becomes a doc (a group becomes a heading and a Cards
@@ -152,7 +152,7 @@ describe("docs", () => {
 	test(
 		"a new doc is Untitled, suggests names once something is written in it, and takes one when picked",
 		journey("docs-untitled", () => [alex], async () => {
-			await alex.locator("[data-sidebar='left'] [data-nav-kind-add='docs'] button").click();
+			await newDocFromSidebar(alex);
 			await until("an untitled doc opens", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
 			await alex.locator("[data-sidebar='left'] [data-nav-doc][data-current] [data-doc-naming]").waitFor(T);
 			await alex.locator(DOC_READY).click();
