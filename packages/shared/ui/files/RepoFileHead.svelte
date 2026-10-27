@@ -5,6 +5,7 @@
 	 * changed here, and what can be done with it instead.
 	 */
 	import Button from "../Button.svelte";
+	import ExportMenu from "../controls/ExportMenu.svelte";
 	import Icon from "../Icon.svelte";
 	import Status from "../Status.svelte";
 	import Tag from "../Tag.svelte";
@@ -20,9 +21,11 @@
 		adding?: boolean;
 		/** Where the tree is a drawer (a narrow window): the button that opens it. */
 		onfiles?: () => void;
+		/** A Markdown file: "Export" as `.md` or PDF. Left out, there is no Export. */
+		onexport?: (as: "markdown" | "pdf") => void;
 	}
 
-	let { crumbs, branch, href, onadd, adding = false, onfiles }: Props = $props();
+	let { crumbs, branch, href, onadd, adding = false, onfiles, onexport }: Props = $props();
 </script>
 
 <div class="flex min-h-12 flex-none flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-4 py-1.5" data-repo-file-head>
@@ -34,6 +37,7 @@
 		<Status variant="plain" tone="neutral" icon="lock" label="Read-only" title="Repository files are read here. Changes are made in a project, on its branch." />
 	</div>
 	<div class="flex flex-none items-center gap-2">
+		{#if onexport}<ExportMenu onmarkdown={() => onexport("markdown")} onpdf={() => onexport("pdf")} />{/if}
 		{#if href}
 			<Button variant="ghost" size="sm" {href} external><Icon name="external" size={16} class="flex-none text-fg-muted" />Open on GitHub</Button>
 		{/if}

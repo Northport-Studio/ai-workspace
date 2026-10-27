@@ -142,7 +142,7 @@
 						{@const open = state.current}
 						{@const preview = state.preview}
 						<section class="flex min-h-0 min-w-0 flex-col" aria-label={open.path} data-repo-file={repoKey(slug, open.path)}>
-							<RepoFileHead crumbs={open.crumbs} branch={open.branch} href={open.githubUrl} adding={false} />
+							<RepoFileHead crumbs={open.crumbs} branch={open.branch} href={open.githubUrl} adding={false} onexport={preview.kind === "markdown" && preview.text?.status === "ready" ? (as) => state.exportMarkdown(as) : undefined} />
 							{#if preview.kind === "other"}
 								<p class="m-0 px-4 py-3 text-small text-fg-muted">There is no preview for this kind of file. It can be opened on GitHub.</p>
 							{:else}

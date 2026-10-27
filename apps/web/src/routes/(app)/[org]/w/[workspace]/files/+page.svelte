@@ -188,7 +188,7 @@
 	{@const preview = repoFiles.preview}
 	{#if open && preview}
 		<section class="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={open.path} data-repo-file={repoKey(open.repo.repo.slug, open.path)}>
-			<RepoFileHead crumbs={open.crumbs} branch={open.branch} href={open.githubUrl} adding={repoFiles.adding} onadd={shell.canEdit ? () => void repoFiles.addToCanvas() : undefined} {onfiles} />
+			<RepoFileHead crumbs={open.crumbs} branch={open.branch} href={open.githubUrl} adding={repoFiles.adding} onexport={preview.kind === "markdown" && preview.text?.status === "ready" ? (as) => repoFiles.exportMarkdown(as) : undefined} onadd={shell.canEdit ? () => void repoFiles.addToCanvas() : undefined} {onfiles} />
 			{#if preview.kind === "other"}
 				<p class="m-0 px-4 py-3 text-small text-fg-muted" data-repo-file-notice>There is no preview for this kind of file. It can be opened on GitHub.</p>
 			{:else}

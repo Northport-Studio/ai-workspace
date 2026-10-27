@@ -1,0 +1,10 @@
+<script lang="ts">
+	import { ExportMenu } from "@yard/shared/ui";
+	let { variant = "ghost", compact = false }: { variant?: "ghost" | "secondary"; compact?: boolean } = $props();
+	let last = $state("");
+</script>
+
+<div class="flex items-center gap-3">
+	<ExportMenu {variant} {compact} onmarkdown={() => (last = "Markdown")} onpdf={() => (last = "PDF")} />
+	{#if last}<span class="text-small text-fg-muted">Exported as {last}</span>{/if}
+</div>

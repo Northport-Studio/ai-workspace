@@ -995,6 +995,15 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
   with Playwright's mouse in headless Chromium, and that the PDF block's
   viewer frame gets a `blob:` URL (headless Chromium has no PDF viewer).
 
+- **Export as PDF in real browsers.** Export a doc, a note, a Markdown file
+  and a report as PDF in Chrome, Firefox and Safari: the print dialog opens on
+  the page alone, its pictures are there, the suggested file name is the
+  doc's or file's name, and the hidden frame is gone after the dialog closes.
+  Verified instead: the print page rendered to a PDF with headless Chromium
+  (`page.pdf`), and the Export menu on `/design-system`. A Markdown file larger
+  than the preview reads (64 KB on the canvas, 2 MB for repository files)
+  prints only its head; the `.md` export saves the whole file.
+
 - **Passkeys and authenticator apps on real devices (105).** Add a passkey
   with Touch ID / Windows Hello / a phone, and set up the authenticator app
   by scanning the QR code with a real app (1Password, Google Authenticator).

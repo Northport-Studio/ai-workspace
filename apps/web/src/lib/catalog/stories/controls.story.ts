@@ -2,6 +2,7 @@ import { ProgressBar, Skeleton } from "@yard/shared/ui";
 import { defineStory } from "../story.ts";
 import BannerStory from "./BannerStory.svelte";
 import ConfirmStory from "./ConfirmStory.svelte";
+import ExportMenuStory from "./ExportMenuStory.svelte";
 import KbdStory from "./KbdStory.svelte";
 import MenuStory from "./MenuStory.svelte";
 import PopoverStory from "./PopoverStory.svelte";
@@ -72,6 +73,16 @@ export default [
 		argTypes: { open: { control: "action", target: "open", label: "Open" }, width: { control: "range", min: 160, max: 360, step: 20 }, checked: { control: "boolean", label: "First item checked" } },
 		args: { open: false, width: 220, checked: false },
 		presets: { Plain: {}, Checked: { checked: true } },
+	}),
+	defineStory({
+		component: "ExportMenu",
+		title: "ExportMenu",
+		section,
+		note: "over a doc, a note, a Markdown file or a report: its text as .md, or the page as a PDF",
+		render: ExportMenuStory,
+		argTypes: { variant: { control: "select", options: ["ghost", "secondary"] }, compact: { control: "boolean", label: "Icon only" } },
+		args: { variant: "ghost", compact: false },
+		presets: { Toolbar: {}, Bordered: { variant: "secondary" }, Compact: { compact: true } },
 	}),
 	defineStory({
 		component: "Popover",
