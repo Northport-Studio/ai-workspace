@@ -70,7 +70,8 @@ export { default as SubagentList, subagentDuration, subagentStatus, type Subagen
 export { default as SubagentThread } from "./app/SubagentThread.svelte";
 export { default as TopNav } from "./app/TopNav.svelte";
 export { default as ContextSwitcher, type ContextOrg } from "./app/ContextSwitcher.svelte";
-export { default as RunnerChip, type RunnerChipKind } from "./app/RunnerChip.svelte";
+export { default as RunnerChip, type RunnerChipKind, type RunnerChipOther } from "./app/RunnerChip.svelte";
+export { default as SettingsMenu, type SettingsEntry, type SettingsScope } from "./app/SettingsMenu.svelte";
 export { default as PresenceStack, type PresencePerson } from "./app/PresenceStack.svelte";
 export { default as NotificationsPanel, type NotificationFilter, type NotificationRow } from "./app/NotificationsPanel.svelte";
 export { default as AccountPanel, type AccountPanelLink, type AccountTheme, type AccountFunTheme } from "./app/AccountPanel.svelte";

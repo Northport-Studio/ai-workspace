@@ -3,7 +3,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
-	import { Banner, Button, Logo, NavMenu, Spinner } from "@yard/shared/ui";
+	import { Banner, Button, Logo, Spinner } from "@yard/shared/ui";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
@@ -15,7 +15,7 @@
 	import AccountSettingsDialog from "#lib/account/AccountSettingsDialog.svelte";
 	import RunnerSettingsDialog from "#lib/runners/RunnerSettingsDialog.svelte";
 	import { parseRunnerTab, RUNNER_PARAM, RUNNER_TAB_PARAM, runnerSettingsUrl } from "#lib/runners/settings-param.ts";
-	import { ACCOUNT_PARAM, accountUrl, closeAccount, openAccount, parseAccountTab } from "#lib/account/tabs.ts";
+	import { ACCOUNT_PARAM, closeAccount, openAccount, parseAccountTab } from "#lib/account/tabs.ts";
 	import OrgSettingsDialog from "#lib/org-settings/OrgSettingsDialog.svelte";
 	import { closeOrgSettings, openOrgSettings, ORG_SETTINGS_PARAM, orgSettingsUrl, parseOrgSection } from "#lib/org-settings/tabs.ts";
 	import { provideOrgNav, WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
@@ -45,7 +45,7 @@
 	const inWorkspace = $derived(path.startsWith(`${base}/w/`));
 	const admin = $derived(isOrgAdmin(org.org?.role));
 
-	// The top bar: switchers, the organisation's menus and their counts, the projects that need you.
+	// The top bar: the breadcrumb's switchers, the runner pill and the Settings menu, the projects that need you.
 	const nav = provideOrgNav(
 		new WorkspaceNav(
 			() => org.org?.id,
@@ -76,7 +76,7 @@
 	const onSettings = $derived(!!orgSection);
 	// Account settings: a dialog over any page of the organization, workspaces included (`?account=security`).
 	const accountTab = $derived(parseAccountTab(page.url.searchParams.get(ACCOUNT_PARAM)));
-	// A runner's settings: a dialog over any page of the organization (`?runner=<id>`), from the Runners menu and page.
+	// A runner's settings: a dialog over any page of the organization (`?runner=<id>`), from the runner pill, the Settings menu and the Runners page.
 	const runnerId = $derived(page.url.searchParams.get(RUNNER_PARAM));
 	const settingsRunner = $derived(runnerId ? (nav.runners.runners.find((r) => r.id === runnerId) ?? null) : null);
 	$effect(() => {
@@ -124,46 +124,7 @@
 {:else}
 	<div class="flex min-h-dvh flex-col bg-bg text-fg pad-safe">
 		{#if !inWorkspace}
-			<AppTopBar {nav} orgSlug={slug} org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null} {admin} {links} home={path === base} onsearch={() => palette.show()} onfeedback={() => feedback.show({ orgId: org.org?.id })}>
-				{#snippet menus()}
-					<NavMenu
-						id="runners"
-						label="Runners"
-						count={nav.runners.loaded ? nav.runners.runners.length : undefined}
-						countLabel="runners"
-						current={onRunners}
-						open={nav.menu === "runners"}
-						ontoggle={(open) => nav.toggle("runners", open)}
-						groups={nav.runnerGroups((id) => runnerSettingsUrl(page.url.href, id))}
-						actions={[
-							{ id: "all", label: "All runners", href: `${base}/runners`, icon: "server" },
-							...(admin ? [{ id: "connect", label: "Connect a runner", href: `${base}/runners?register=1`, icon: "plus" as const }] : []),
-						]}
-						description="Runners are the machines your workspaces and agents run on: yours, or a server of the organisation. With Hosting on, they run your projects' apps too."
-						searchLabel="Find a runner"
-						query={nav.queries.runners}
-						onquery={(q) => nav.setQuery("runners", q)}
-						loading={!nav.runners.loaded}
-						empty="No runners yet."
-					/>
-					<NavMenu
-						id="settings"
-						label="Settings"
-						current={onSettings}
-						open={nav.menu === "settings"}
-						ontoggle={(open) => nav.toggle("settings", open)}
-						groups={nav.settingsGroups(admin, orgSection, (section) => orgSettingsUrl(page.url.href, section), (tab) => accountUrl(page.url.href, tab))}
-						actions={[
-							{ id: "account", label: "Account settings", href: accountUrl(page.url.href, "profile"), icon: "user" },
-							{ id: "appearance", label: "Appearance", href: accountUrl(page.url.href, "appearance"), icon: "sun" },
-						]}
-						description="Settings of the organisation (members, repositories, storage) and of your own account."
-						searchLabel="Find a setting"
-						query={nav.queries.settings}
-						onquery={(q) => nav.setQuery("settings", q)}
-					/>
-				{/snippet}
-			</AppTopBar>
+			<AppTopBar {nav} orgSlug={slug} org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null} {admin} {links} home={path === base} onsearch={() => palette.show()} onfeedback={() => feedback.show({ orgId: org.org?.id })} />
 		{/if}
 
 		<main class="min-w-0 flex-1">

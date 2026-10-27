@@ -1,14 +1,48 @@
 <script lang="ts">
 	import { onMount } from "svelte";
+	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AuthShell, Banner, Button, Icon, PageHeader, SettingsLayout, Skeleton, TextField } from "@yard/shared/ui";
-	import FeedbackButton from "#lib/feedback/FeedbackButton.svelte";
+	import { AuthShell, Banner, Button, PageHeader, SettingsLayout, Skeleton, TextField } from "@yard/shared/ui";
+	import AccountSettingsDialog from "#lib/account/AccountSettingsDialog.svelte";
+	import { ACCOUNT_PARAM, closeAccount, openAccount, parseAccountTab } from "#lib/account/tabs.ts";
 	import { admin, ADMIN_SECTIONS } from "#lib/admin/admin.svelte.ts";
+	import { feedback } from "#lib/feedback/feedback.svelte.ts";
+	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
+	import PaletteHost from "#lib/palette/PaletteHost.svelte";
+	import { auth } from "#lib/state/auth.svelte.ts";
+	import { LAST_ORG_KEY } from "#lib/state/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
+	import { WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 
 	let { children } = $props();
 
-	onMount(() => void admin.loadClaim());
+	/** The organisation the person was last in: where the breadcrumb's list, search and "Create workspace" lead back to. */
+	let orgSlug = $state("");
+	onMount(() => {
+		void admin.loadClaim();
+		const last = localStorage.getItem(LAST_ORG_KEY);
+		orgSlug = auth.orgs.find((o) => o.slug === last)?.slug ?? auth.orgs[0]?.slug ?? "";
+	});
+
+	// The same top bar as every other page: "Instance admin" in the breadcrumb, Settings, notifications and the account.
+	const nav = new WorkspaceNav(
+		() => undefined,
+		() => orgSlug,
+	);
+	const palette = new CommandPalette({
+		session: () => null,
+		orgSlug: () => orgSlug,
+		orgAdmin: () => false,
+		canTerminal: () => false,
+		newWorkspace: () => void goto(orgSlug ? `/${orgSlug}` : "/app"),
+		share: () => {},
+		signOut: async () => {
+			if (await auth.signOut()) await goto("/signin");
+		},
+	});
+	// Account settings: a dialog over the admin page, as on every page of an organisation (`?account=security`).
+	const accountTab = $derived(parseAccountTab(page.url.searchParams.get(ACCOUNT_PARAM)));
 
 	const path = $derived(page.url.pathname.replace(/\/$/, ""));
 	const items = $derived(ADMIN_SECTIONS.map((s) => ({ id: s.id || "overview", label: s.label, href: s.id ? `/admin/${s.id}` : "/admin", active: path === (s.id ? `/admin/${s.id}` : "/admin") })));
@@ -24,12 +58,9 @@
 {#if !admin.claim}
 	<div class="mx-auto flex max-w-[1100px] flex-col gap-[10px] px-[16px] pt-[36px] md:px-[32px]" aria-busy="true" aria-label="Loading"><Skeleton width={180} /><Skeleton width={320} /></div>
 {:else if admin.claim.isAdmin}
-	<div class="min-h-dvh bg-bg text-fg pad-safe">
-		<div class="mx-auto box-content flex max-w-[1100px] flex-col gap-[22px] px-[16px] pb-[60px] pt-[24px] md:px-[32px] md:pt-[36px]" data-page="admin">
-			<div class="-mb-[8px] flex items-center justify-between gap-2">
-				<a href="/app" class="inline-flex min-h-6 items-center gap-1 self-start text-small text-fg-muted no-underline hover:text-fg"><Icon name="chevron-left" size={16} />Back to app</a>
-				<FeedbackButton where={{}} />
-			</div>
+	<div class="flex min-h-dvh flex-col bg-bg text-fg pad-safe">
+		<AppTopBar {nav} {orgSlug} org={null} admin={false} instanceAdmin onsearch={() => palette.show()} onfeedback={() => feedback.show({})} />
+		<div class="mx-auto box-content flex w-full max-w-[1100px] flex-col gap-[22px] px-[16px] pb-[60px] pt-[24px] md:px-[32px] md:pt-[36px]" data-page="admin">
 			<PageHeader title="Admin" description="This instance as a whole: counts and settings, never the contents of anyone's workspaces." />
 			{#if admin.error}<Banner tone="red">{admin.error}</Banner>{/if}
 			<SettingsLayout {items} label="Admin">
@@ -37,6 +68,10 @@
 			</SettingsLayout>
 		</div>
 	</div>
+	<PaletteHost {palette} placeholder="Search workspaces, settings and actions" />
+	{#if accountTab}
+		<AccountSettingsDialog tab={accountTab} ontab={(tab) => openAccount(tab)} onclose={() => closeAccount()} />
+	{/if}
 {:else}
 	<AuthShell>
 		<div class="flex flex-col gap-[8px]" data-page="admin-claim">
