@@ -34,4 +34,5 @@ export const covers = [
 	"Toaster",
 	"Tooltip",
 	"LinkTabs",
+	"ExportMenu",
 ];

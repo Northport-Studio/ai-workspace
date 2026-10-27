@@ -11,8 +11,11 @@
 	 * repository file in place of the editor (`pane`).
 	 */
 	import { untrack, type Snippet } from "svelte";
-	import { Button, ConfirmDialog, cx, FilePathBar, FilesViewMenu, FileTree, FileTreeSection, Icon, PaperPane, setItemDrag, Spinner, ViewSwitch, type FileTreeNode, type FileView, type IconName } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, cx, ExportMenu, FilePathBar, FilesViewMenu, FileTree, FileTreeSection, Icon, PaperPane, setItemDrag, Spinner, ViewSwitch, type FileTreeNode, type FileView, type IconName } from "@yard/shared/ui";
+	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import { useFiles } from "#lib/files/context.ts";
+	import { printMarkdown, saveMarkdown } from "#lib/files/export-markdown.ts";
+	import { workspaceUrlFor } from "#lib/files/preview-kind.ts";
 	import FileMenu from "#lib/files/FileMenu.svelte";
 	import { fileIcon } from "#lib/files/repo-nodes.ts";
 	import { fileView } from "#lib/files/view-options.svelte.ts";
@@ -20,7 +23,7 @@
 	import FileEditor from "./FileEditor.svelte";
 	import QuickOpen from "./QuickOpen.svelte";
 	import SearchPanel from "./SearchPanel.svelte";
-	import { rootKey, rootLabel, type CodeRoot } from "./roots.ts";
+	import { rawFileUrl, rootKey, rootLabel, type CodeRoot } from "./roots.ts";
 	import { isMarkdownPath, markdownViews, WorkbenchState } from "./workbench.svelte.ts";
 
 	interface Props {
@@ -154,6 +157,14 @@
 	function showMarkdown(path: string, view: FileView) {
 		if (bench.reveal?.path === path) bench.reveal = null;
 		markdownViews.set(root, path, view);
+	}
+
+	/** A Markdown file as it stands in the editor, unsaved edits included: its text, or the rendered page as a PDF. */
+	function exportMarkdown(path: string, as: "markdown" | "pdf") {
+		const name = path.split("/").pop() ?? path;
+		if (as === "markdown") return saveMarkdown(bench.draft, name);
+		const listed = new Set(bench.files);
+		void printMarkdown(renderMarkdown(bench.draft, { workspaceUrl: workspaceUrlFor(rawFileUrl(workspaceId, root, path), (file) => listed.has(file)) }), name);
 	}
 
 	// What a row can do besides being opened: onto a canvas, or between a project and the workspace.
@@ -291,6 +302,7 @@
 							{#if bench.loading}<Spinner size={10} />{/if}
 							{#if markdown}
 								<span class="flex flex-none font-sans" data-workbench-md-view={mdView}><ViewSwitch view={mdView} labels={{ preview: "Preview", raw: "Source" }} onchange={(view) => showMarkdown(markdown, view)} /></span>
+								<ExportMenu compact={narrow} onmarkdown={() => exportMarkdown(markdown, "markdown")} onpdf={() => exportMarkdown(markdown, "pdf")} />
 							{/if}
 							<FilesViewMenu tone="paper" showHidden={fileView.showHidden} onshowhiddenchange={(value) => fileView.setShowHidden(value)} />
 							{#if !locked && file?.kind === "text"}

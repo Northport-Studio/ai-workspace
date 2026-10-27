@@ -6,9 +6,11 @@
 	 * then says so with its size and Download.
 	 */
 	import type { Block } from "@yard/shared/canvas";
-	import { Button, FilePreview, ZoomImage } from "@yard/shared/ui";
+	import { fragmentToMarkdown } from "@yard/shared/doc";
+	import { Button, ExportMenu, FilePreview, ZoomImage } from "@yard/shared/ui";
 	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
+	import { exportNote, printMarkdown } from "#lib/files/export-markdown.ts";
 	import { useFilePreview } from "#lib/files/use-preview.svelte.ts";
 	import { formatBytes, type CanvasState } from "#lib/canvas/canvas.svelte.ts";
 
@@ -32,6 +34,16 @@
 	const uploading = $derived("uploading" in block && !!block.uploading);
 	const preview = useFilePreview(() => ({ canvas, file: path && !uploading ? path : null, name: "title" in block ? String(block.title) : path, mime: block.type === "file" ? block.mime : undefined, eager: true }));
 	const shownKind = $derived(preview.kind === "other" && preview.text?.status === "ready" ? "text" : preview.kind);
+	/** A Markdown file or a note can be exported as `.md` or PDF. */
+	const blockTitle = $derived("title" in block && block.title ? String(block.title) : path || kindLabel);
+	const markdownText = $derived(shownKind === "markdown" && preview.text?.status === "ready" ? preview.text : null);
+	const note = $derived(block.type === "note" || block.type === "spec");
+	function exportAs(as: "markdown" | "pdf") {
+		if (note) return exportNote(fragmentToMarkdown(canvas.noteFragment(block.id)), blockTitle, as);
+		// The file itself is the Markdown: Download saves all of it, the preview may hold only its head.
+		if (as === "markdown") ondownload?.();
+		else if (markdownText) void printMarkdown(markdownText.html ?? "", blockTitle);
+	}
 	const size = $derived(block.type === "file" || block.type === "image" ? (block as { size?: number }).size : undefined);
 </script>
 
@@ -76,7 +88,12 @@
 		{#if ondownload && path}
 			<div class="flex flex-none items-center gap-2.5 border-t border-line bg-surface px-[14px] py-2 text-small text-fg-muted" data-file-download>
 				<span class="min-w-0 flex-1 truncate"><span class="font-mono">{path}</span>{size !== undefined ? `, ${formatBytes(size)}` : ""}</span>
+				{#if markdownText}<ExportMenu onmarkdown={() => exportAs("markdown")} onpdf={() => exportAs("pdf")} />{/if}
 				<Button variant="ghost" size="sm" disabled={uploading} onclick={ondownload}>Download</Button>
+			</div>
+		{:else if note}
+			<div class="flex flex-none items-center justify-end gap-2.5 border-t border-line bg-surface px-[14px] py-2" data-note-export>
+				<ExportMenu onmarkdown={() => exportAs("markdown")} onpdf={() => exportAs("pdf")} />
 			</div>
 		{/if}
 	{/if}

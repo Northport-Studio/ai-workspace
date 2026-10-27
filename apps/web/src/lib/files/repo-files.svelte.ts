@@ -15,6 +15,8 @@ import { fileCache, type CachedFile } from "#lib/code/file-cache.svelte.ts";
 import { ancestors, rawFileUrl, type CodeRoot } from "#lib/code/roots.ts";
 import { rankFiles } from "#lib/code/search.ts";
 import { hub } from "#lib/realtime/hub.ts";
+import { saveFile } from "./download.ts";
+import { printMarkdown } from "./export-markdown.ts";
 import type { WorkspaceFiles } from "./files.svelte.ts";
 import { isTextual, mayBeText, previewKind, workspaceUrlFor, type PreviewKind } from "./preview-kind.ts";
 import { githubFileUrl, repoKey, repoName, repoNodes, splitRepoKey, type RepoListing, type RepoRoot } from "./repo-nodes.ts";
@@ -238,6 +240,16 @@ export class RepoFilesState {
 
 	/** The Markdown on screen, for `highlight`. */
 	readonly markdown = $derived(this.current?.kind === "markdown" && this.file?.status === "ready" && !this.file.binary ? this.file.text : null);
+
+	/** The Markdown file on screen, exported: the file itself as `.md`, or its page as a PDF. */
+	exportMarkdown(as: "markdown" | "pdf"): void {
+		const current = this.current;
+		const html = this.preview?.kind === "markdown" ? this.preview.text?.html : undefined;
+		if (!current || html === undefined) return;
+		const name = current.path.split("/").pop() ?? current.path;
+		if (as === "markdown") saveFile(rawFileUrl(this.workspaceId, current.root, current.path), name);
+		else void printMarkdown(html, name);
+	}
 
 	/** Highlights the fenced code of the Markdown on screen; the page calls it when that text changes. */
 	async highlight(): Promise<void> {

@@ -10,6 +10,8 @@
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { pageFragment } from "@yard/shared/canvas";
+	import { fragmentToMarkdown } from "@yard/shared/doc";
+	import { exportNote } from "#lib/files/export-markdown.ts";
 	import type { LibraryState } from "./library.svelte.ts";
 	import type { DocPageState } from "./doc-page.svelte.ts";
 
@@ -86,6 +88,13 @@
 		// Text selected by dragging down past the end stays selected.
 		if (window.getSelection()?.isCollapsed === false) return;
 		pageEditor?.writeBelow();
+	}
+
+	/** The doc's text under its title, as a `.md` file or a PDF. */
+	function exportDoc(as: "markdown" | "pdf") {
+		if (!meta) return;
+		const title = meta.title || "Untitled";
+		exportNote(`# ${title}\n\n${fragmentToMarkdown(pageFragment(canvas.doc, meta.id))}`, title, as);
 	}
 
 	function commitTitle() {
@@ -226,6 +235,9 @@
 		<MenuItem onselect={() => ((menu = null), titleInput?.focus())}>Rename</MenuItem>
 		<MenuItem onselect={() => ((menu = null), library.picked.toggleDoc(meta.id))}>{library.picked.isDoc(meta.id) ? "Untick the whole doc" : "Tick the whole doc"}</MenuItem>
 		{#if onaccess}<MenuItem onselect={() => ((menu = null), onaccess())}>Access…</MenuItem>{/if}
+		<MenuDivider />
+		<MenuItem onselect={() => ((menu = null), exportDoc("markdown"))}>Export as Markdown</MenuItem>
+		<MenuItem onselect={() => ((menu = null), exportDoc("pdf"))}>Export as PDF</MenuItem>
 		{#if !library.readOnly}
 			<MenuItem onselect={() => ((menu = null), pageEditor?.collapseEmbeds(true))}>Collapse prototypes</MenuItem>
 			<MenuItem onselect={() => ((menu = null), pageEditor?.collapseEmbeds(false))}>Expand prototypes</MenuItem>
