@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-22
+updated: 2026-10-26
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -281,7 +281,12 @@ it holds:
     progress in blue, and the steps around the current ones. **Show N more
     steps** and **Plan and progress** open the Plan tab.
   - **Criteria**: how many acceptance criteria are met (and skipped), with
-    each one. Not shown while the spec has none.
+    each one. Not shown while the spec has none. When the spec gives its
+    criteria a priority (see [areas, priorities and tags](#criteria-marks)),
+    a tile for each priority with how many are met, a line saying whether
+    must-haves still hold the merge, **By area** with each area's count and
+    its open must-haves, then the open must-haves (or, once none is open,
+    what is **Still open**).
   - **App**: the project's apps that were started, each with its address and
     state. Not shown while none is started.
   - **Changes**: the files the project changed, the most changed first.
@@ -291,7 +296,12 @@ it holds:
 - **Plan** (`9/24 · 7 open`): the phases of the plan beside the acceptance
   criteria, under one filter (**Everything**, **Open**, **Needs you**,
   **Done**) and one search for both. A step that waits for you has
-  **Answer**. An open criterion can be skipped from its `⋯` menu, see
+  **Answer**. The criteria narrow further by priority (**Must**,
+  **Should**, **Nice to have**), by tag (a chip, or `#tag` in the search),
+  and are grouped by **Area**, **Priority** or **None** (open, met,
+  skipped); an area folds with its chevron. **Open** with **Must** shows
+  what holds up the merge, with each tag's open count. **Clear filters**
+  undoes them all. An open criterion can be skipped from its `⋯` menu, see
   [skip a criterion](#skip-a-criterion).
 - **Changes** (`31 files`): where the branches are on the way to merged, the
   pull requests of the worktrees, then **Git** (each worktree's commits,
@@ -323,6 +333,34 @@ above the diff, and the Files tab opens its tree from **Files**.
 Addresses from before still work: `?tab=git` opens Changes, `?tab=ports`
 Apps, `?tab=progress` Plan, `?tab=spec` the spec, and `?tab=context`,
 `#context`, `#worktrees` and `#made` the Context tab.
+
+### Areas, priorities and tags {#criteria-marks}
+
+Acceptance criteria can say what they are about and how much they matter,
+in spec.md itself:
+
+```markdown
+## Acceptance criteria
+
+### Behaviour
+- [x] Shift-click selects a range of tiles (must) #keyboard
+- [ ] Delete offers undo for 10 s (should)
+
+### Small screens
+- [ ] The layout holds at 320 px wide (nice) #phone
+```
+
+- A `###` heading under **Acceptance criteria** is the **area** of the
+  criteria under it.
+- `(must)`, `(should)` or `(nice)` is the **priority**. Only open
+  must-haves hold up the merge. A criterion without one is a should; a
+  spec without any priority reads every criterion as a must-have, as before.
+- Each `#word` is a **tag** (`#e2e`, `#a11y`, `#phone`…), to filter by on
+  the Plan tab. `#123` and link anchors are not tags.
+
+The marks are left out of the text the page shows, and changing them keeps
+a criterion's tick and its skip. The agent writes criteria this way when it
+drafts a spec, and works on the open must-haves first.
 
 ### Skip a criterion {#skip-a-criterion}
 
@@ -487,7 +525,8 @@ request on GitHub and offers **Archive note**, which puts the block away. See
 
 When every criterion is ticked and the work is committed, the agent marks the
 project done itself with `yard spec status done`, from a Draft too (a project
-worked on through chat only). The stage changes when its turn ends without an
+worked on through chat only). In a spec that ranks its criteria, every
+must-have being met is enough. The stage changes when its turn ends without an
 error, a stop or a question, the chat says "The agent marked the project
 done", and no worktree is removed. With criteria still open it cannot: it
 ticks them, or leaves them open with a reason for a person to accept as is.
@@ -652,6 +691,13 @@ with an **Open criteria** checklist. **Open PRs** asks you to confirm first.
 Push and pull request lines in the chat end by naming the open criteria. Once
 the last criterion is ticked, or the project is accepted as is, Yard takes
 the section out and marks the drafts ready for review.
+
+In a spec that ranks its criteria, only open must-haves do all this: the
+project reads **K must-haves open**, the card lists the open must-haves, and
+a pull request is a draft only while one is open, under **Open must-haves**.
+Open shoulds and nice-to-haves never hold it up: the pull request lists them
+under **Still open**, and with every must and should met the bar reads
+**Ready for review**.
 
 Criteria left open only because the base branch fails too (**blocked by base
 branch**) do not hold the merge queue back. Through the API, queueing a

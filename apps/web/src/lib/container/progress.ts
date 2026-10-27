@@ -5,7 +5,7 @@
 import { tallySteps, type ProgressStepStatus, type StepTally } from "@yard/shared";
 import { isTestCommand, testRunLabel, testRunsCaption, testRunsFailing, unwrapCommand } from "@yard/shared/tests";
 import type { components } from "@yard/shared/client";
-import { openCriteriaCount, shipState, type ContainerShip } from "@yard/shared/ui/app/container-status.ts";
+import { openCriteriaCount, shipState, type ContainerShip, type ContainerStatusCriteria } from "@yard/shared/ui/app/container-status.ts";
 import { progressText } from "@yard/shared/ui/container/plan-bar.ts";
 import { stepText, workingLine } from "./working-steps.ts";
 
@@ -194,9 +194,12 @@ export function agentLine(container: ContainerDto): string | null {
 	return plan ? `Agent running, ${planLine(plan)}` : "Agent running";
 }
 
-/** What the status label needs of a project's criteria (`containerStatusInfo`): N/M · K OPEN until they are ticked or accepted. */
-export function statusCriteria(container: ContainerDto): { done: number; total: number; skipped: number; accepted: boolean } {
-	return { done: container.criteria.done, total: container.criteria.total, skipped: container.criteria.skipped.length, accepted: !!container.criteria.acceptedAt };
+/**
+ * What the status label needs of a project's criteria (`containerStatusInfo`): N/M · K OPEN until they are ticked or
+ * accepted, with their priorities so only open must-haves count.
+ */
+export function statusCriteria(container: ContainerDto): ContainerStatusCriteria & { skipped: number; accepted: boolean } {
+	return { done: container.criteria.done, total: container.criteria.total, skipped: container.criteria.skipped.length, accepted: !!container.criteria.acceptedAt, priorities: container.criteria.breakdown?.priorities ?? null };
 }
 
 /** Where a done project's branches stand (Ready to push, Ready for PR, Ready to merge, Merged…) for its status label; null before done. */

@@ -23,6 +23,7 @@ covers:
   - apps/web/src/lib/canvas/blocks/Prototype.svelte
   - packages/shared/ui/canvas/PrototypeBlock.svelte
   - packages/shared/ui/canvas/PrototypeChangeLog.svelte
+  - packages/shared/ui/canvas/PrototypeRoundRail.svelte
   - packages/shared/ui/canvas/PrototypeForm.svelte
   - packages/shared/ui/canvas/PrototypeScreenView.svelte
   - packages/shared/src/canvas/prototype.ts
@@ -125,10 +126,20 @@ prototypes/<name>/
 
 ## The gallery
 
-The block shows each screen as a picture with its name, the number of open
-comments on it and the start of the newest one. Under the screens are the
-folder of the round (press it to open the folder in Files) and the block's
-actions. The block has no floating bar: its actions are in its footer.
+The block reads as a storyboard. Under its title, a row of rounds shows each
+round made (with how many screens it has and what it was made from) and, dashed,
+the next round the open comments would make; press a round to review it. The
+capture of the page as it is today stands apart on the left, locked: it is the
+reference every screen is compared with, not a screen, so it takes no comments.
+Then each screen of the round as a picture with its name, the number of open
+comments on it, the start of the newest one and a tag: **Changed**, **New**, or
+**Unchanged** against the round before.
+
+Under the screens, a line says what the round changed on purpose (from its
+change log), with **What changed** to open the review and its change log. Then the folder of
+the round (press it to open the folder in Files) and the block's actions. The
+footer counts the open comments on screens and on the whole round. The block has no floating bar: its actions are
+in its footer.
 
 There is one primary button:
 

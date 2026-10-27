@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { components } from "@yard/shared/client";
-import { contextCount, criteriaCount, criteriaRows, criteriaWindow, gitLadder, linkedItemsOf, linkedLine, moreLine, projectsLinkedTo, planRows, planSteps, planWindow, projectStage, specOutline, startedLine, startSentence, stepsDone, worktreeLine, worktreesCount } from "./project-page.ts";
+import { contextCount, criteriaCount, criteriaRows, criteriaSummary, criteriaVerdict, criteriaWindow, filterCriteria, groupCriteria, openToList, gitLadder, linkedItemsOf, linkedLine, moreLine, projectsLinkedTo, planRows, planSteps, planWindow, projectStage, specOutline, startedLine, startSentence, stepsDone, worktreeLine, worktreesCount } from "./project-page.ts";
 
 type Repo = components["schemas"]["ContainerRepo"];
 
@@ -29,9 +29,9 @@ describe("the Spec section's summary", () => {
 		expect(outline.title).toBe("Add bulk select to the asset library");
 		expect(outline.goal).toBe("People select a batch of assets, then delete them or move them to a folder. Reuse the bulk bar.");
 		expect(outline.criteria).toEqual([
-			{ text: "Shift-click selects a range of assets", done: true },
-			{ text: "Delete asks once and offers Undo", done: false },
-			{ text: "Works with Design rules", done: false },
+			{ text: "Shift-click selects a range of assets", done: true, priority: "must", area: null, tags: [] },
+			{ text: "Delete asks once and offers Undo", done: false, priority: "must", area: null, tags: [] },
+			{ text: "Works with Design rules", done: false, priority: "must", area: null, tags: [] },
 		]);
 		expect(specOutline("")).toEqual({ title: "", goal: "", criteria: [] });
 	});
@@ -219,6 +219,88 @@ describe("the Criteria card", () => {
 		const folded = criteriaWindow(rows, 3);
 		expect(folded.rows.map((row) => row.text)).toEqual(["c0", "c2", "c4"]);
 		expect(folded.more).toBe(3);
+	});
+});
+
+describe("criteria by priority, area and tag", () => {
+	const RANKED = `# Bulk
+
+## Acceptance criteria
+
+### Behaviour
+- [x] Shift-click selects a range (must) #e2e #keyboard
+- [ ] Select all covers every match (must) #e2e
+  - Open: in progress
+- [ ] Delete offers undo
+### Small screens
+- [ ] The layout holds at 320 px wide (nice) #phone
+- [x] The bulk bar wraps (should) #phone
+`;
+	const rows = criteriaRows(specOutline(RANKED).criteria, { open: [{ text: "Select all covers every match", reason: "in progress", blocked: null }], ticks: [] } as unknown as Parameters<typeof criteriaRows>[1]);
+
+	test("the outline reads each criterion's area, priority and tags, without the marks", () => {
+		expect(specOutline(RANKED).criteria[1]).toEqual({ text: "Select all covers every match", done: false, priority: "must", area: "Behaviour", tags: ["e2e"] });
+		expect(rows[1]).toMatchObject({ state: "open", reason: "in progress", priority: "must", area: "Behaviour" });
+		expect(rows[2]!.priority).toBe("should");
+	});
+
+	test("counts each priority, area and tag", () => {
+		const summary = criteriaSummary(rows, true);
+		expect(summary.ranked).toBe(true);
+		expect(summary.priorities).toEqual({ must: { done: 1, total: 2, skipped: 0 }, should: { done: 1, total: 2, skipped: 0 }, nice: { done: 0, total: 1, skipped: 0 } });
+		expect(summary.areas).toEqual([
+			{ name: "Behaviour", done: 1, total: 3, skipped: 0, mustOpen: 1 },
+			{ name: "Small screens", done: 1, total: 2, skipped: 0, mustOpen: 0 },
+		]);
+		expect(summary.tags).toEqual([
+			{ tag: "e2e", open: 1, total: 2 },
+			{ tag: "keyboard", open: 0, total: 1 },
+			{ tag: "phone", open: 1, total: 2 },
+		]);
+	});
+
+	test("the verdict: open must-haves hold the merge; then the shoulds; then the nice-to-haves are only listed", () => {
+		expect(criteriaVerdict(criteriaSummary(rows, true))).toEqual({ tone: "warn", head: "1 must-have is open.", text: "Merging waits for them; shoulds and nice-to-haves don't." });
+		expect(openToList(rows)).toMatchObject({ label: "Open must-haves", rows: [{ text: "Select all covers every match" }] });
+		const nice = rows.map((row) => (row.priority === "nice" ? row : { ...row, state: "met" as const }));
+		const verdict = criteriaVerdict(criteriaSummary(nice, true), nice);
+		expect(verdict).toEqual({ tone: "ok", head: "Every must-have and should is met.", text: "1 nice-to-have is open: The layout holds at 320 px wide. They don't hold up the pull request; it lists them." });
+		expect(openToList(nice)).toMatchObject({ label: "Still open", rows: [{ priority: "nice" }] });
+	});
+
+	test("a spec without marks or areas: one area, every criterion a must-have, no verdict", () => {
+		const summary = criteriaSummary(criteriaRows(specOutline(SPEC).criteria, { open: [], ticks: [] } as unknown as Parameters<typeof criteriaRows>[1]), true);
+		expect(summary.ranked).toBe(false);
+		expect(summary.areas).toEqual([{ name: null, done: 1, total: 3, skipped: 0, mustOpen: 2 }]);
+		expect(criteriaVerdict(summary)).toBeNull();
+	});
+
+	test("the Plan tab narrows by state, priority, tag chips and #tag search", () => {
+		const f = (patch: Partial<Parameters<typeof filterCriteria>[1]>) => filterCriteria(rows, { state: "all", priority: "all", tags: [], query: "", ...patch }).map((row) => row.text);
+		expect(f({ state: "open", priority: "must" })).toEqual(["Select all covers every match"]);
+		expect(f({ tags: ["phone"] })).toEqual(["The layout holds at 320 px wide", "The bulk bar wraps"]);
+		expect(f({ query: "#key" })).toEqual(["Shift-click selects a range"]);
+		expect(f({ query: "undo" })).toEqual(["Delete offers undo"]);
+		expect(f({ state: "needs" })).toEqual([]);
+	});
+
+	test("groups by area in the spec's order, by priority, or by state; counts are the whole group's", () => {
+		const open = filterCriteria(rows, { state: "open", priority: "all", tags: [], query: "" });
+		expect(groupCriteria(open, rows, "area").map((g) => [g.label, g.rows.length, `${g.done}/${g.total}`, g.mustOpen])).toEqual([
+			["Behaviour", 2, "1/3", 1],
+			["Small screens", 1, "1/2", 0],
+		]);
+		expect(groupCriteria(rows, rows, "priority").map((g) => g.label)).toEqual(["Must", "Should", "Nice to have"]);
+		expect(groupCriteria(rows, rows, "none").map((g) => g.label)).toEqual(["Open", "Met"]);
+		const plainRows = criteriaRows(specOutline(SPEC).criteria, { open: [], ticks: [] } as unknown as Parameters<typeof criteriaRows>[1]);
+		expect(groupCriteria(plainRows, plainRows, "area").map((g) => [g.label, g.total])).toEqual([["All criteria", 3]]);
+	});
+
+	test("before the spec is read, the breakdown the project reports", () => {
+		const breakdown = { marked: true, priorities: { must: { done: 7, total: 9, skipped: 0 }, should: { done: 4, total: 7, skipped: 0 }, nice: { done: 0, total: 2, skipped: 0 } }, areas: [{ name: "API", done: 2, total: 3, skipped: 0, mustOpen: 1 }], tags: [] };
+		const summary = criteriaSummary([], false, { done: 11, total: 18, breakdown });
+		expect(summary).toMatchObject({ ranked: true, priorities: breakdown.priorities, areas: breakdown.areas });
+		expect(criteriaSummary([], false, { done: 2, total: 3 })).toMatchObject({ ranked: false, priorities: { must: { done: 2, total: 3, skipped: 0 } } });
 	});
 });
 

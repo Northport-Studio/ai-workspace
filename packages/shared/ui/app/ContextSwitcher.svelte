@@ -17,6 +17,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { tick } from "svelte";
+	import type { IconName } from "../icons.ts";
 	import { portal } from "../anchor.ts";
 	import Avatar from "../Avatar.svelte";
 	import { floating } from "../controls/floating.ts";
@@ -27,6 +28,13 @@
 	import Sheet from "./Sheet.svelte";
 
 	interface Props {
+		/**
+		 * Which level the button switches. A breadcrumb segment of the top bar switches one level: `"org"` lists the
+		 * organisations, `"workspace"` this organisation's workspaces. `"both"` (a phone) is one button and one sheet for the two.
+		 */
+		part?: "both" | "org" | "workspace";
+		/** An `"org"` segment that names a place instead of the organisation: "Instance admin", with its icon. */
+		title?: { label: string; icon: IconName };
 		/** The organisation you are in; its tile leads the button. */
 		org: { id: string; name: string };
 		/** The open workspace's name; "All workspaces" on the organisation's own pages. */
@@ -58,9 +66,14 @@
 		class?: string;
 	}
 
-	let { org, workspace, current = false, open, ontoggle, orgs, orgActions = [], workspaces, allHref, preview = null, onpreview, actions = [], query, onquery, onaction, loading = false, phone = false, more, class: klass = "" }: Props = $props();
+	let { part = "both", title, org, workspace, current = false, open, ontoggle, orgs, orgActions = [], workspaces, allHref, preview = null, onpreview, actions = [], query, onquery, onaction, loading = false, phone = false, more, class: klass = "" }: Props = $props();
 
 	const uid = $props.id();
+	const showOrgs = $derived(part !== "workspace");
+	const showWorkspaces = $derived(part !== "org");
+	/** What the button's name and the search field say, by the level it switches. */
+	const buttonLabel = $derived(part === "org" ? `${title?.label ?? org.name}, switch organisation` : part === "workspace" ? `${workspace}, switch workspace` : `${org.name} / ${workspace}, switch organisation or workspace`);
+	const searchLabel = $derived(part === "org" ? "Find an organisation" : part === "workspace" ? "Find a workspace" : "Find a workspace or organisation");
 	let trigger = $state<HTMLButtonElement | null>(null);
 	let panel = $state<HTMLDivElement | null>(null);
 	let search = $state<HTMLInputElement | null>(null);
@@ -142,12 +155,25 @@
 	aria-expanded={open}
 	aria-controls={open && !phone ? `${uid}-panel` : undefined}
 	aria-current={current ? "page" : undefined}
-	aria-label="{org.name} / {workspace}, switch organisation or workspace"
-	data-context-switcher
+	aria-label={buttonLabel}
+	data-context-switcher={part === "org" ? undefined : ""}
+	data-org-switcher={part === "org" ? (title ? "admin" : "") : undefined}
 	onclick={() => ontoggle(!open)}
 >
+	{#if part === "org" && title}
+		<Icon name={title.icon} size={16} class="flex-none text-fg-muted" />
+		<span class="min-w-0 truncate font-semibold text-fg">{title.label}</span>
+	{:else if part === "org"}
+		<Avatar name={org.name} seed={org.id} size={24} square letters={1} />
+		<span class="min-w-0 truncate text-fg-muted">{org.name}</span>
+	{:else if part === "workspace"}
+		<span class="min-w-0 truncate font-semibold text-fg">{workspace}</span>
+	{:else}
 	<Avatar name={org.name} seed={org.id} size={phone ? 28 : 24} square letters={1} />
-	{#if phone}
+	{/if}
+	{#if part !== "both"}
+		<!-- A breadcrumb segment: its name is above. -->
+	{:else if phone}
 		<span class="flex min-w-0 flex-col items-start text-left leading-tight">
 			<span class="max-w-full truncate text-small text-fg-muted">{org.name}</span>
 			<span class="max-w-full truncate font-semibold text-fg">{workspace}</span>
@@ -163,12 +189,12 @@
 {#snippet searchField()}
 	<label data-field="box" class="flex h-10 items-center gap-2 rounded-control border border-gray-9 bg-surface px-3">
 		<Icon name="search" size={16} class="flex-none text-fg-muted" />
-		<span class="sr-only">Find a workspace or organisation</span>
+		<span class="sr-only">{searchLabel}</span>
 		<input
 			bind:this={search}
 			type="search"
 			class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none! placeholder:text-fg-muted"
-			placeholder="Find a workspace or organisation"
+			placeholder={searchLabel}
 			value={query}
 			oninput={(e) => onquery(e.currentTarget.value)}
 			data-nav-stop
@@ -233,15 +259,19 @@
 		use:floating={{ anchor: trigger, placement: "bottom-start", gap: 8, onoutside: () => close(false), onescape: () => close() }}
 		id="{uid}-panel"
 		role="dialog"
-		aria-label="Switch organisation or workspace"
+		aria-label={part === "org" ? "Switch organisation" : part === "workspace" ? "Switch workspace" : "Switch organisation or workspace"}
 		tabindex="-1"
-		class="z-[70] flex max-h-[min(600px,calc(100dvh-80px))] w-[min(760px,calc(100vw-16px))] flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg shadow-overlay"
-		data-nav-panel="context"
+		class={cx(
+			"z-[70] flex max-h-[min(600px,calc(100dvh-80px))] flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg shadow-overlay",
+			part === "org" ? "w-[min(340px,calc(100vw-16px))]" : part === "workspace" ? "w-[min(580px,calc(100vw-16px))]" : "w-[min(760px,calc(100vw-16px))]",
+		)}
+		data-nav-panel={part === "org" ? "orgs" : "context"}
 		onkeydown={keydown}
 	>
 		<div class="flex-none p-3 pb-2">{@render searchField()}</div>
 		<div class="flex min-h-0 flex-1 border-t border-line max-[560px]:flex-col">
-			<div class="flex w-[240px] flex-none flex-col gap-1 overflow-y-auto bg-bg-subtle p-3 max-[560px]:w-full" data-context-orgs>
+			{#if showOrgs}
+			<div class={cx("flex flex-none flex-col gap-1 overflow-y-auto p-3", part === "org" ? "w-full" : "w-[240px] bg-bg-subtle max-[560px]:w-full")} data-context-orgs>
 				<h3 class="m-0 px-2 pb-1 text-small font-medium text-fg-muted">Organisations</h3>
 				{#each orgs as item (item.id)}
 					<a
@@ -253,9 +283,9 @@
 						data-nav-stop
 						data-nav-org={item.id}
 						data-nav-preview={previewing && item.id === shownOrg?.id ? "" : undefined}
-						onpointerenter={(e) => e.pointerType === "mouse" && hoverOrg(item)}
+						onpointerenter={(e) => showWorkspaces && e.pointerType === "mouse" && hoverOrg(item)}
 						onpointerleave={leaveOrg}
-						onfocus={() => onpreview?.(item)}
+						onfocus={() => showWorkspaces && onpreview?.(item)}
 						onclick={() => close(false)}
 					>
 						<Avatar name={item.name} seed={item.id} size={28} square letters={1} />
@@ -263,7 +293,7 @@
 							<span class="truncate font-medium">{item.name}</span>
 							{#if item.detail}<span class="truncate text-small text-fg-muted">{item.detail}</span>{/if}
 						</span>
-						{#if item.id === shownOrg?.id}<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />{/if}
+						{#if !showWorkspaces}{#if item.current}<Icon name="check" size={16} class="flex-none text-fg" />{/if}{:else if item.id === shownOrg?.id}<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />{/if}
 					</a>
 				{/each}
 				{#if orgActions.length}
@@ -273,6 +303,8 @@
 					{/each}
 				{/if}
 			</div>
+			{/if}
+			{#if showWorkspaces}
 			<div id="{uid}-ws-list" class="flex min-h-0 min-w-0 flex-1 flex-col p-3" data-context-workspaces={shownOrg?.id ?? org.id}>
 				<div class="flex flex-none items-center gap-2 px-2 pb-2">
 					<h3 id="{uid}-ws" class="m-0 min-w-0 flex-1 truncate text-small font-medium text-fg-muted">Workspaces in {shownOrg?.name ?? org.name}</h3>
@@ -287,6 +319,7 @@
 					</div>
 				{/if}
 			</div>
+			{/if}
 		</div>
 	</div>
 {/if}

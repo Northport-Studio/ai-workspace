@@ -747,7 +747,7 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"the account panel at the top right: who is signed in, the organisation with its links, your settings and the theme, and Sign out; each goes where it says",
+		"the account panel at the top right: who is signed in, the organisation, your settings and the theme, and Sign out; the Settings menu beside it opens every scope's settings over the page; each goes where it says",
 		journey("workspace-account-menu", pages, async () => {
 			const menuOf = (page: Page) => page.getByRole("dialog", { name: "Account" });
 			const open = async (page: Page) => {
@@ -765,7 +765,8 @@ describe("the workspace frame", () => {
 			expect(text).toContain("Alex Kim");
 			expect(text).toContain("alex@northport.dev");
 			expect(text).toContain("Northport");
-			expect(await items(menu)).toEqual(["members", "runners", "billing", "org-settings", "profile", "email", "agents", "docs", "shortcuts", "feedback", "signout"]);
+			// The organisation's links are in the Settings menu now, not here.
+			expect(await items(menu)).toEqual(["profile", "email", "agents", "docs", "shortcuts", "feedback", "signout"]);
 
 			// One top bar panel at a time.
 			await alex.locator("[data-top-nav] [data-context-switcher]").click();
@@ -789,9 +790,21 @@ describe("the workspace frame", () => {
 				await alex.getByRole("button", { name: "Close account settings" }).click();
 				await alex.locator("[data-dialog='account-settings']").waitFor({ state: "detached", ...T });
 			}
-			menu = await open(alex);
-			await menu.locator("[data-account-item='org-settings']").click();
-			// The organization's settings are a dialog over the workspace too, on General.
+			// Settings opens on this workspace's scope; its Organisation scope opens the organization's settings, a dialog over the workspace too, on General.
+			const settingsMenu = (page: Page) => page.locator("[data-nav-panel='settings']");
+			await alex.locator("[data-top-nav] [data-settings-menu]").click();
+			await settingsMenu(alex).locator("[data-settings-entries='workspace']").waitFor(T);
+			// Instance admin comes last, for its admins only.
+			expect((await settingsMenu(alex).locator("[data-settings-scope]").evaluateAll((els) => els.map((el) => el.getAttribute("data-settings-scope")))).slice(0, 4)).toEqual(["workspace", "runner", "org", "account"]);
+			expect(await settingsMenu(alex).locator("[data-settings-entry='workspace:general']").getAttribute("href")).toBe(`/${org}/w/${slug}?settings=general`);
+			// "Find a setting" searches every scope.
+			await alex.keyboard.type("theme");
+			await settingsMenu(alex).locator("[data-settings-entry='account:appearance']").waitFor(T);
+			await alex.keyboard.press("Escape");
+			await settingsMenu(alex).waitFor({ state: "detached", ...T });
+			await alex.locator("[data-top-nav] [data-settings-menu]").click();
+			await settingsMenu(alex).locator("[data-settings-scope='org']").click();
+			await settingsMenu(alex).locator("[data-settings-entry='org:general']").click();
 			await alex.waitForURL((url) => url.pathname === `/${org}/w/${slug}` && url.searchParams.get("org-settings") === "general", T);
 			await alex.locator("[data-dialog='org-settings'][data-org-settings-section='general'] [data-page='settings-general']").waitFor(T);
 			await alex.getByRole("button", { name: "Close organization settings" }).click();
@@ -806,12 +819,14 @@ describe("the workspace frame", () => {
 			await alex.keyboard.press("Escape");
 			await menuOf(alex).waitFor({ state: "detached", ...T });
 
-			// A member who is not an admin of the organization has no Billing and no organisation Settings.
-			menu = await open(hannah);
-			expect(await items(menu)).not.toContain("org-settings");
-			expect(await items(menu)).not.toContain("billing");
+			// A member who is not an admin of the organization has none of its admin sections, and no instance admin.
+			await hannah.locator("[data-top-nav] [data-settings-menu]").click();
+			await settingsMenu(hannah).locator("[data-settings-scope='org']").click();
+			await settingsMenu(hannah).locator("[data-settings-entry='org:general']").waitFor(T);
+			expect(await settingsMenu(hannah).locator("[data-settings-entry='org:usage']").count()).toBe(0);
+			expect(await settingsMenu(hannah).locator("[data-settings-scope='admin']").count()).toBe(0);
 			await hannah.keyboard.press("Escape");
-			await menuOf(hannah).waitFor({ state: "detached", ...T });
+			await settingsMenu(hannah).waitFor({ state: "detached", ...T });
 
 			// Sign out, as someone the later tests do not need.
 			const sam = await openCanvas(e2e, "sam");

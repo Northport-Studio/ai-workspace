@@ -1,6 +1,6 @@
 /**
  * What the context dialog holds and offers: every doc, prototype, project, piece of research, repository, file and
- * block of the workspace as one flat list of `WorkRef`s, grouped by category and filtered by a search text; what is
+ * block of the workspace, and every canvas given whole, as one flat list of `WorkRef`s, grouped by category and filtered by a search text; what is
  * chosen so far; and, in the "Blocks" category, the library or canvas looked at and the box a drag draws around
  * several blocks. The lists are gathered from the session by the dialog; this sorts, filters and holds the choice.
  */
@@ -14,12 +14,13 @@ const refKey = (ref: Pick<WorkRef, "kind" | "id" | "ref">): string => `${ref.kin
 /** One key per chosen thing: a block is its id whether it was picked as a block or as a prototype. */
 export const choiceKey = (ref: Pick<WorkRef, "kind" | "id" | "ref">): string => (ref.kind === "block" || ref.kind === "prototype" ? ref.id : refKey(ref));
 
-export type CatalogCategory = "docs" | "prototypes" | "projects" | "research" | "repositories" | "blocks" | "files";
+export type CatalogCategory = "docs" | "canvases" | "prototypes" | "projects" | "research" | "repositories" | "blocks" | "files";
 
 /** The kind each category lists: its label and icon are the kind's own, from the registry. */
-const CATEGORY_KIND: Record<CatalogCategory, Parameters<typeof kindOf>[0]> = { docs: "doc", prototypes: "prototype", projects: "project", research: "research", repositories: "repo", blocks: "block", files: "file" };
+const CATEGORY_KIND: Record<CatalogCategory, Parameters<typeof kindOf>[0]> = { docs: "doc", canvases: "canvas", prototypes: "prototype", projects: "project", research: "research", repositories: "repo", blocks: "block", files: "file" };
 const CATEGORY_TEXT: Record<CatalogCategory, { label?: string; icon?: IconName; empty: string }> = {
 	docs: { label: "Docs", empty: "No docs yet." },
+	canvases: { label: "Canvases", empty: "No canvases yet." },
 	prototypes: { label: "Prototypes", empty: "No prototypes yet." },
 	projects: { label: "Work", empty: "No work yet." },
 	research: { label: "Research", empty: "No research yet." },
@@ -48,6 +49,8 @@ export function categoryOf(ref: WorkRef): CatalogCategory {
 	switch (ref.kind) {
 		case "doc":
 			return "docs";
+		case "canvas":
+			return "canvases";
 		case "prototype":
 			return "prototypes";
 		case "project":

@@ -3,6 +3,7 @@
  * Markdown of its spec. Plain logic, so it can be tested on its own.
  */
 import type { components } from "@yard/shared/client";
+import { criteriaAreas, type CriterionPriority } from "@yard/shared";
 import { specSummary } from "@yard/shared/canvas";
 import type { StatusTone } from "@yard/shared/ui";
 import { projectPlan } from "./progress.ts";
@@ -18,12 +19,22 @@ export interface SpecOutline {
 	title: string;
 	/** The first paragraph under it. */
 	goal: string;
-	/** Every checklist item, in order. */
-	criteria: { text: string; done: boolean }[];
+	/** Every checklist item, in order, with its priority, its area (the `###` it sits under) and its tags. */
+	criteria: OutlineCriterion[];
+}
+
+/** A checklist item of a spec as the page shows it: its text without marks, and what the marks say. */
+export interface OutlineCriterion {
+	text: string;
+	done: boolean;
+	priority: CriterionPriority;
+	area: string | null;
+	tags: string[];
 }
 
 const FENCE = /^\s*(```|~~~)/;
 const TODO = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(\S.*)$/;
+const BULLET = /^\s*[-*+] \[[ xX]\]/;
 
 /** A line of Markdown as it reads: references by their label, links by their text, no emphasis marks. */
 const plain = (line: string): string =>
@@ -38,15 +49,24 @@ const plain = (line: string): string =>
 export function specOutline(markdown: string): SpecOutline {
 	const summary = specSummary(markdown);
 	const criteria: SpecOutline["criteria"] = [];
+	// The bulleted items as the API counts them, with their area, priority and tags, in order.
+	const metas = criteriaAreas(markdown);
+	const ranked = metas.some((meta) => meta.priority !== "must");
+	let next = 0;
 	let fenced = false;
 	for (const line of markdown.split("\n")) {
 		if (FENCE.test(line)) {
 			fenced = !fenced;
 			continue;
 		}
-		const todo = fenced ? null : TODO.exec(line);
+		if (fenced) continue;
+		// A numbered checklist item is not one the API counts: no marks of its own beyond the spec's default.
+		const meta = BULLET.test(line) ? metas[next++] : undefined;
+		const todo = TODO.exec(line);
+		if (!todo) continue;
 		// An agent's "Open: why" after a criterion is its reason, not part of what is asked.
-		if (todo) criteria.push({ text: plain(todo[2]!.replace(/\s+[-–—(]?\s*Open:.*$/, "")), done: todo[1] !== " " });
+		const text = plain((meta?.text ?? todo[2]!).replace(/\s+[-–—(]?\s*Open:.*$/, ""));
+		criteria.push({ text, done: todo[1] !== " ", priority: meta?.priority ?? (ranked ? "should" : "must"), area: meta?.area ?? null, tags: meta?.tags ?? [] });
 	}
 	return { title: summary.title, goal: summary.paragraph, criteria };
 }
@@ -259,6 +279,10 @@ export function planWindow(rows: PlanRow[], shown = PLAN_SHOWN): { rows: PlanRow
 
 export interface CriterionRow {
 	text: string;
+	priority: CriterionPriority;
+	/** The `###` heading it sits under in the spec's Acceptance criteria; null outside one. */
+	area: string | null;
+	tags: string[];
 	/** `met` ticked; `open` not yet; `blocked` failing on the base branch too, so not this project's to fix; `skipped` someone skipped it. */
 	state: "met" | "open" | "blocked" | "skipped";
 	/** The agent's "Open: why", or for a blocked one the base branch it fails on. */
@@ -276,26 +300,197 @@ const sameText = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim(
  * open one and the commits a ticked one was verified on. Before the spec has been read, what the project reports: its
  * stored ticks, then its open criteria.
  */
-export function criteriaRows(outline: SpecOutline["criteria"], criteria: Pick<ContainerDto["criteria"], "open" | "ticks"> & { skipped?: ContainerDto["criteria"]["skipped"] }): CriterionRow[] {
+export function criteriaRows(outline: SpecOutline["criteria"], criteria: Pick<ContainerDto["criteria"], "open" | "ticks"> & { skipped?: ContainerDto["criteria"]["skipped"]; breakdown?: ContainerDto["criteria"]["breakdown"] }): CriterionRow[] {
 	const open = new Map(criteria.open.map((item) => [sameText(item.text), item]));
 	const ticks = new Map(criteria.ticks.map((tick) => [sameText(tick.text), tick]));
 	const skips = new Map((criteria.skipped ?? []).map((item) => [sameText(item.text), item]));
-	const row = (text: string, done: boolean): CriterionRow => {
+	/** Before the spec is read, a met or skipped criterion's priority is not known: the spec's default. */
+	const unknown: Marks = { priority: criteria.breakdown?.marked ? "should" : "must", area: null, tags: [] };
+	const row = (text: string, done: boolean, marks: Marks): CriterionRow => {
 		const skip = done ? undefined : skips.get(sameText(text));
-		if (skip) return { text, state: "skipped", reason: null, tick: null, skip: { by: skip.by?.name ?? null, at: skip.at, reason: skip.reason } };
+		if (skip) return { text, ...marks, state: "skipped", reason: null, tick: null, skip: { by: skip.by?.name ?? null, at: skip.at, reason: skip.reason } };
 		const item = done ? undefined : open.get(sameText(text));
 		const tick = done ? ticks.get(sameText(text)) : undefined;
 		const blocked = item?.blocked;
 		return {
 			text,
+			...marks,
 			state: done ? "met" : blocked ? "blocked" : "open",
 			reason: item?.reason ?? (blocked ? `Also fails on ${baseName(blocked.branch)}` : null),
 			tick: tick ? { at: tick.tickedAt, commits: tick.commits } : null,
 		};
 	};
-	if (outline.length > 0) return outline.map((item) => row(item.text, item.done));
-	return [...criteria.ticks.map((tick) => row(tick.text, true)), ...criteria.open.map((item) => row(item.text, false)), ...(criteria.skipped ?? []).map((item) => row(item.text, false))];
+	if (outline.length > 0) return outline.map((item) => row(item.text, item.done, { priority: item.priority, area: item.area, tags: item.tags }));
+	return [
+		...criteria.ticks.map((tick) => row(tick.text, true, unknown)),
+		...criteria.open.map((item) => row(item.text, false, { priority: item.priority ?? "must", area: item.area ?? null, tags: item.tags ?? [] })),
+		...(criteria.skipped ?? []).map((item) => row(item.text, false, unknown)),
+	];
 }
+
+type Marks = Pick<CriterionRow, "priority" | "area" | "tags">;
+
+/** Met, total and skipped criteria of one priority, one area or one tag. */
+export interface CriteriaCount {
+	done: number;
+	total: number;
+	skipped: number;
+}
+
+/** The Criteria card's and the Plan tab's summary: by priority, by area (in the spec's order) and by tag. */
+export interface CriteriaSummary {
+	/** Some criterion is a should or a nice-to-have: the spec ranks them, and only must-haves hold up the merge. */
+	ranked: boolean;
+	priorities: Record<CriterionPriority, CriteriaCount>;
+	/** `name` null: criteria outside any `###` area. `mustOpen`: open must-haves, blocked ones included. */
+	areas: (CriteriaCount & { name: string | null; mustOpen: number })[];
+	tags: { tag: string; open: number; total: number }[];
+}
+
+const isOpenRow = (row: CriterionRow) => row.state === "open" || row.state === "blocked";
+
+/**
+ * The rows counted by priority, area and tag. Before the spec has been read (no outline), the breakdown the project
+ * reports; without one either, every criterion a must-have, as the counts say.
+ */
+export function criteriaSummary(rows: CriterionRow[], read: boolean, stored?: { done: number; total: number; skipped?: unknown[]; breakdown?: ContainerDto["criteria"]["breakdown"] }): CriteriaSummary {
+	const count = (): CriteriaCount => ({ done: 0, total: 0, skipped: 0 });
+	if (!read && stored) {
+		const b = stored.breakdown;
+		if (b) return { ranked: b.priorities.should.total + b.priorities.nice.total > 0, priorities: b.priorities, areas: b.areas, tags: b.tags };
+		const skipped = stored.skipped?.length ?? 0;
+		return { ranked: false, priorities: { must: { done: stored.done, total: stored.total, skipped }, should: count(), nice: count() }, areas: [{ name: null, done: stored.done, total: stored.total, skipped, mustOpen: Math.max(0, stored.total - stored.done - skipped) }], tags: [] };
+	}
+	const priorities = { must: count(), should: count(), nice: count() };
+	const areas = new Map<string | null, CriteriaSummary["areas"][number]>();
+	const tags = new Map<string, { tag: string; open: number; total: number }>();
+	for (const row of rows) {
+		const add = (c: CriteriaCount) => {
+			c.total++;
+			if (row.state === "met") c.done++;
+			if (row.state === "skipped") c.skipped++;
+		};
+		add(priorities[row.priority]);
+		const area = areas.get(row.area) ?? { name: row.area, ...count(), mustOpen: 0 };
+		add(area);
+		if (row.priority === "must" && isOpenRow(row)) area.mustOpen++;
+		areas.set(row.area, area);
+		for (const name of row.tags) {
+			const tag = tags.get(name) ?? { tag: name, open: 0, total: 0 };
+			tag.total++;
+			if (isOpenRow(row)) tag.open++;
+			tags.set(name, tag);
+		}
+	}
+	return { ranked: priorities.should.total + priorities.nice.total > 0, priorities, areas: [...areas.values()], tags: [...tags.values()].sort((a, b) => a.tag.localeCompare(b.tag)) };
+}
+
+/** Criteria of a count neither met nor skipped. */
+export const countLeft = (c: CriteriaCount) => Math.max(0, c.total - c.done - c.skipped);
+
+/** What the Criteria card says about where the project stands, in one line: `head` in bold, then `text`. */
+export interface CriteriaVerdict {
+	tone: "ok" | "warn";
+	head: string;
+	text: string;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Whether the important criteria are met: open must-haves hold up the merge (warn); with every must met, open shoulds
+ * and nice-to-haves are only listed in the pull request. `open`: the open rows, to name the nice-to-haves. Null for a
+ * spec that does not rank its criteria.
+ */
+export function criteriaVerdict(summary: CriteriaSummary, open: CriterionRow[] = []): CriteriaVerdict | null {
+	if (!summary.ranked) return null;
+	const must = countLeft(summary.priorities.must);
+	const should = countLeft(summary.priorities.should);
+	const nice = countLeft(summary.priorities.nice);
+	if (must > 0) return { tone: "warn", head: `${plural(must, "must-have is", "must-haves are")} open.`, text: "Merging waits for them; shoulds and nice-to-haves don't." };
+	if (should > 0) return { tone: "ok", head: "Every must-have is met.", text: `${plural(should, "should", "shoulds")}${nice ? ` and ${plural(nice, "nice-to-have", "nice-to-haves")}` : ""} ${should + nice === 1 ? "is" : "are"} open: they don't hold up the merge, and the pull request lists them.` };
+	if (nice > 0) {
+		const names = open.filter((row) => row.priority === "nice").map((row) => row.text.replace(/[.\s]+$/, ""));
+		return { tone: "ok", head: "Every must-have and should is met.", text: `${plural(nice, "nice-to-have is", "nice-to-haves are")} open${names.length ? `: ${names.join(", ")}` : ""}. They don't hold up the pull request; it lists them.` };
+	}
+	return { tone: "ok", head: "Every criterion is met.", text: "" };
+}
+
+/** The open criteria the card lists: the open must-haves, or once none is open, every open one ("Still open"). */
+export function openToList(rows: CriterionRow[]): { label: "Open must-haves" | "Still open"; rows: CriterionRow[] } {
+	const open = rows.filter(isOpenRow);
+	const musts = open.filter((row) => row.priority === "must");
+	return musts.length ? { label: "Open must-haves", rows: musts } : { label: "Still open", rows: open };
+}
+
+/** What the Plan tab narrows the criteria to. `state` is the tab's one filter for steps and criteria. */
+export interface CriteriaFilter {
+	state: "all" | "open" | "needs" | "done";
+	priority: CriterionPriority | "all";
+	/** Selected tag chips: a criterion with any of them. */
+	tags: string[];
+	/** The search: words in the text, or `#tag` (a tag starting with it). */
+	query: string;
+}
+
+/** The rows a filter keeps, in the spec's order. A criterion never waits on a person: "Needs you" keeps none. */
+export function filterCriteria(rows: CriterionRow[], filter: CriteriaFilter): CriterionRow[] {
+	const wanted = filter.query.trim().toLowerCase();
+	const tag = wanted.startsWith("#") ? wanted.slice(1) : null;
+	return rows.filter((row) => {
+		if (filter.state === "open" && !isOpenRow(row)) return false;
+		if (filter.state === "done" && row.state !== "met") return false;
+		if (filter.state === "needs") return false;
+		if (filter.priority !== "all" && row.priority !== filter.priority) return false;
+		if (filter.tags.length && !row.tags.some((t) => filter.tags.includes(t))) return false;
+		if (tag !== null) return tag === "" || row.tags.some((t) => t.startsWith(tag));
+		return !wanted || row.text.toLowerCase().includes(wanted) || row.tags.some((t) => `#${t}` === wanted || t === wanted);
+	});
+}
+
+/** A group of the Plan tab's criteria: an area, a priority, or (grouped by nothing) Open / Met / Skipped. */
+export interface CriteriaGroup {
+	id: string;
+	label: string;
+	rows: CriterionRow[];
+	/** Of the whole group, not only the rows shown: met, total and open must-haves. */
+	done: number;
+	total: number;
+	mustOpen: number;
+}
+
+const PRIORITY_NAMES = { must: "Must", should: "Should", nice: "Nice to have" } as const;
+
+/**
+ * The shown rows in groups: by area in the spec's order (criteria outside any area last, as "Other", or "All
+ * criteria" when the spec has no areas), by priority, or by state as the tab always grouped them. The counts are the
+ * group's in `all`, so a filter does not change "3 of 5 met". Empty groups are left out.
+ */
+export function groupCriteria(shown: CriterionRow[], all: CriterionRow[], by: "area" | "priority" | "none"): CriteriaGroup[] {
+	const counted = (id: string, label: string, rows: CriterionRow[], of: CriterionRow[]): CriteriaGroup => ({
+		id,
+		label,
+		rows,
+		done: of.filter((row) => row.state === "met").length,
+		total: of.length,
+		mustOpen: of.filter((row) => row.priority === "must" && isOpenRow(row)).length,
+	});
+	if (by === "priority") return CRITERION_ORDER.map((p) => counted(p, PRIORITY_NAMES[p], shown.filter((row) => row.priority === p), all.filter((row) => row.priority === p))).filter((g) => g.rows.length);
+	if (by === "none") {
+		return [
+			counted("open", "Open", shown.filter(isOpenRow), all.filter(isOpenRow)),
+			counted("met", "Met", shown.filter((row) => row.state === "met"), all.filter((row) => row.state === "met")),
+			counted("skipped", "Skipped", shown.filter((row) => row.state === "skipped"), all.filter((row) => row.state === "skipped")),
+		].filter((g) => g.rows.length);
+	}
+	const names = [...new Set(all.map((row) => row.area))].sort((a, b) => (a === null ? 1 : 0) - (b === null ? 1 : 0));
+	const named = names.some((name) => name !== null);
+	return names
+		.map((name) => counted(`area:${name ?? ""}`, name ?? (named ? "Other" : "All criteria"), shown.filter((row) => row.area === name), all.filter((row) => row.area === name)))
+		.filter((g) => g.rows.length);
+}
+
+const CRITERION_ORDER: CriterionPriority[] = ["must", "should", "nice"];
 
 /** How many criteria the Criteria card lists before "Show N more criteria". */
 export const CRITERIA_SHOWN = 6;

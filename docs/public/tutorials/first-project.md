@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-10-22
+updated: 2026-10-26
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/SpecActionBar.svelte
@@ -81,7 +81,9 @@ and a button that cannot be pressed yet says why:
    criteria open, the project reads **K criteria open** instead of **Done**,
    Yard asks before opening, and the pull requests open as drafts that list
    the open criteria first; they are marked ready once the criteria are
-   ticked or you accept the project as it is.
+   ticked or you accept the project as it is. In a spec that marks its
+   criteria `(must)`, `(should)` or `(nice)`, only open must-haves do this:
+   the others are listed in the pull request without holding it up.
 3. **Merge PRs and finish** once they are approved: it merges, then
    closes the project. **Merge PRs only**, in the menu beside it, merges
    and leaves the project open. If a pull request conflicts with its base,

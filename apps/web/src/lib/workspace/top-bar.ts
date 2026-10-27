@@ -1,5 +1,6 @@
-import type { NotificationRow, RunnerChipKind } from "@yard/shared/ui";
+import type { NotificationRow, RunnerChipKind, RunnerChipOther } from "@yard/shared/ui";
 import type { LoadReason, RunnerLoad } from "@yard/shared";
+import type { HostStats } from "@yard/shared/protocol";
 import { relativeTime } from "./time.ts";
 
 /**
@@ -29,9 +30,40 @@ export interface RunnerChipState {
 	kind: RunnerChipKind;
 	name: string;
 	detail?: string;
+	/** Replaces the pill's word ("1 offline" on organisation pages). */
+	word?: string;
 	since?: string;
 	explanation: string;
+	meters?: { label: string; value: string; percent: number }[];
 	facts: { label: string; value: string }[];
+}
+
+const GB = 2 ** 30;
+const gb = (bytes: number) => Math.round(bytes / GB).toLocaleString("en-US");
+
+/** CPU, Memory and Disk of the runner's machine for the card, each only when the runner reports it. */
+export function runnerMeters(host: HostStats | null | undefined): NonNullable<RunnerChipState["meters"]> {
+	if (!host) return [];
+	const meters: NonNullable<RunnerChipState["meters"]> = [];
+	if (host.cpuPercent !== null) meters.push({ label: "CPU", value: `${Math.round(host.cpuPercent)}%`, percent: host.cpuPercent });
+	if (host.memUsedBytes !== null && host.memTotalBytes) meters.push({ label: "Memory", value: `${gb(host.memUsedBytes)} of ${gb(host.memTotalBytes)} GB`, percent: (host.memUsedBytes / host.memTotalBytes) * 100 });
+	if (host.diskUsedBytes !== null && host.diskTotalBytes) meters.push({ label: "Disk", value: `${gb(host.diskUsedBytes)} of ${gb(host.diskTotalBytes)} GB`, percent: (host.diskUsedBytes / host.diskTotalBytes) * 100 });
+	return meters;
+}
+
+/** A runner of the organisation in a runner card's list: whether it is up, and what it carries. */
+export function runnerOther(runner: { id: string; name: string; online: boolean; workspaceCount: number; capabilities: { gpu: string[] } | null }, href?: string): RunnerChipOther {
+	const load = runner.workspaceCount ? `${runner.workspaceCount} workspace${runner.workspaceCount === 1 ? "" : "s"}` : "Idle";
+	return { id: runner.id, name: runner.name, online: runner.online, detail: runner.online ? (runner.capabilities?.gpu.length ? `GPU · ${load}` : load) : "Offline", href };
+}
+
+/** Organisation pages: how many runners there are, and how many of them are away. */
+export function orgRunnerPill(runners: { online: boolean }[]): RunnerChipState {
+	const away = runners.filter((r) => !r.online).length;
+	const name = `${runners.length} runner${runners.length === 1 ? "" : "s"}`;
+	if (!runners.length) return { kind: "ok", name, since: "No runners connected yet", explanation: "Runners are the machines your workspaces and agents run on.", facts: [] };
+	if (!away) return { kind: "ok", name, since: runners.length === 1 ? "Online" : "All online", explanation: "", facts: [] };
+	return { kind: away === runners.length ? "offline" : "busy", name, word: `${away} offline`, since: `${away} of ${runners.length} offline`, explanation: "Workspaces on a runner that is offline are read-only until it is back.", facts: [] };
 }
 
 const REASON: Record<LoadReason, string> = { cpu: "CPU", memory: "memory", disk: "disk", "cpu-limit": "CPU limit", "memory-limit": "memory limit" };
@@ -62,8 +94,9 @@ function quietFor(ms: number): string {
 }
 
 /**
- * The runner in the top bar, only when it matters: offline (red), the connection lagging (yellow, read-only), or
- * close to a limit (yellow). A healthy runner gives null: the bar says nothing about it and the footer keeps its status.
+ * The runner in the top bar, always once the workspace is ready: offline (red), the connection lagging (yellow,
+ * read-only), close to a limit (yellow), or fine (a green dot, with how busy its machine is). Null while there is no
+ * runner or the workspace is still being set up.
  */
 export function runnerChip(input: {
 	runner: { name: string; online: boolean; lastSeenAt: string | null } | null;
@@ -74,6 +107,10 @@ export function runnerChip(input: {
 	storage: boolean;
 	/** The connection is lagging, and for how long nothing has answered; the canvases are read-only meanwhile. */
 	lag?: { reason: LagReason; sinceReplyMs: number } | null;
+	/** How busy the runner's machine is, for the card's meters. */
+	host?: HostStats | null;
+	/** API ↔ runner round trip: "replies in 12 ms". */
+	rttMs?: number | null;
 	now?: number;
 }): RunnerChipState | null {
 	const { runner, ready, online, load, lastSyncedAt, storage } = input;
@@ -115,10 +152,11 @@ export function runnerChip(input: {
 			detail: what.length ? `${what[0]!.replace(/^./, (c) => c.toUpperCase())}${what.length > 1 ? ` +${what.length - 1}` : ""}` : undefined,
 			since: load.level === "critical" ? "Near its limit" : "Under load",
 			explanation: `${named.replace(/^./, (c) => c.toUpperCase())} over ${load.level === "critical" ? "97" : "90"}%. Everything keeps working, but agents and apps may be slow.`,
+			meters: runnerMeters(input.host),
 			facts: [],
 		};
 	}
-	return null;
+	return { kind: "ok", name: runner.name, since: input.rttMs != null ? `Connected · replies in ${Math.round(input.rttMs)} ms` : "Connected", explanation: "", meters: runnerMeters(input.host), facts: [] };
 }
 
 /** A notification as a row of the list: its title, where it happened (from its link), one line of what happened. */

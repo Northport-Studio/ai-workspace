@@ -6,12 +6,11 @@ import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { errorText, ROLE_LABEL } from "#lib/state/nav.ts";
 import { RunnersState } from "#lib/state/runners.svelte.ts";
 import { BucketsState } from "#lib/state/buckets.svelte.ts";
-import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS, type AccountSection } from "#lib/state/settings-sections.ts";
 import { handOver, type WorkspaceDto, type WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
 import { GROUP_HEADING, GroupOrder, groupProjects, nextStep, projectGroup, projectStatus } from "./project-groups.ts";
 
-/** The top bar's menus: the two switchers, then the level's own (Runners, Settings; Projects, Files). */
+/** The top bar's menus: the breadcrumb's two switchers, Settings, and the menus of a level (Runners; Projects, Files). */
 export type MenuName = "org" | "workspace" | "runners" | "settings" | "projects" | "files";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -218,42 +217,6 @@ export class WorkspaceNav {
 	get needsYouCount(): number {
 		return this.needsYou.filter((row) => projectGroup(row.project) === "needs_you").length;
 	}
-
-	// ── Organisation menus ─────────────────────────────────────────────────
-
-	/** The organisation's runners; each opens its settings dialog over the page on screen (`settingsHref`). */
-	runnerGroups(settingsHref: (runnerId: string) => string): NavMenuGroup[] {
-		const query = this.queries.runners;
-		const items: NavMenuItem[] = this.runners.runners
-			.filter((r) => matches(query, r.name))
-			.map((r) => ({
-				id: r.id,
-				name: r.name,
-				href: settingsHref(r.id),
-				status: r.online ? { label: "Online", tone: "ok" as const } : { label: "Offline", tone: "danger" as const },
-				detail: plural(r.workspaceCount, "workspace"),
-				meta: r.capabilities ? `${r.capabilities.cpus} CPU, ${Math.round(r.capabilities.memBytes / 2 ** 30)} GB${r.capabilities.gpu.length ? `, ${r.capabilities.gpu.length} GPU` : ""}` : "Waiting for its first connection",
-			}));
-		return [{ items }];
-	}
-
-	/** Each organisation section is a section of its settings dialog, opened over the page on screen (`orgHref`); `openSection` is the one that is open. */
-	settingsGroups(admin: boolean, openSection: string | null, orgHref: (section: string) => string, accountHref: (tab: AccountSection) => string): NavMenuGroup[] {
-		const query = this.queries.settings;
-		const org: NavMenuItem[] = SETTINGS_SECTIONS.filter((s) => (!s.admin || admin) && matches(query, s.label)).map((s) => ({ id: `org:${s.id}`, name: s.label, href: orgHref(s.id), icon: "gear" as const, current: s.id === openSection }));
-		// Each account section is a tab of the account dialog, opened over the page on screen.
-		const account: NavMenuItem[] = ACCOUNT_SECTIONS.filter((s) => matches(query, s.label, ...(s.id === "appearance" ? ["theme", "text size"] : []))).map((s) => ({
-			id: `account:${s.id}`,
-			name: s.label,
-			href: accountHref(s.id),
-			icon: s.id === "appearance" ? ("sun" as const) : ("user" as const),
-		}));
-		return [
-			{ heading: "Organisation", items: org },
-			{ heading: "Your account", items: account },
-		];
-	}
-
 
 	openNew(): void {
 		this.menu = null;

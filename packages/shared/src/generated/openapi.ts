@@ -58340,6 +58340,7 @@ export interface components {
                 open: components["schemas"]["OpenCriterion"][];
                 /** @default [] */
                 skipped: components["schemas"]["SkippedCriterion"][];
+                breakdown?: components["schemas"]["CriteriaBreakdown"];
                 acceptedAt: string | null;
                 ticks: components["schemas"]["CriterionTick"][];
                 lastCheck: components["schemas"]["CheckResult"];
@@ -58477,6 +58478,11 @@ export interface components {
             text: string;
             reason: string | null;
             blocked?: components["schemas"]["CriterionBlock"];
+            priority?: components["schemas"]["CriterionPriority"];
+            /** @default null */
+            area: string | null;
+            /** @default [] */
+            tags: string[];
         };
         /** @default null */
         CriterionBlock: {
@@ -58495,6 +58501,11 @@ export interface components {
             name: string;
             command?: string;
         };
+        /**
+         * @default must
+         * @enum {string}
+         */
+        CriterionPriority: "must" | "should" | "nice";
         SkippedCriterion: {
             text: string;
             reason: string | null;
@@ -58504,6 +58515,39 @@ export interface components {
             } | null;
             at: string;
         };
+        /** @default null */
+        CriteriaBreakdown: {
+            marked: boolean;
+            priorities: {
+                must: {
+                    done: number;
+                    total: number;
+                    skipped: number;
+                };
+                should: {
+                    done: number;
+                    total: number;
+                    skipped: number;
+                };
+                nice: {
+                    done: number;
+                    total: number;
+                    skipped: number;
+                };
+            };
+            areas: {
+                name: string | null;
+                done: number;
+                total: number;
+                skipped: number;
+                mustOpen: number;
+            }[];
+            tags: {
+                tag: string;
+                open: number;
+                total: number;
+            }[];
+        } | null;
         CriterionTick: {
             text: string;
             tickedAt: string;

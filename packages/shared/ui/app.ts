@@ -62,7 +62,7 @@ export { default as RunnerRow, type RunnerKind } from "./app/RunnerRow.svelte";
 export { default as RunnerVaultApproval } from "./app/RunnerVaultApproval.svelte";
 export { default as SavePanel } from "./app/SavePanel.svelte";
 export { default as SidebarClosedRow } from "./app/SidebarClosedRow.svelte";
-export { default as SidebarContainerRow, allPrsMerged, worktreePrs, containerStatusInfo, criteriaLabel, criteriaLeft, criteriaSentence, openCriteriaCount, type ContainerAgentState, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo, type ContainerStatusPr } from "./app/SidebarContainerRow.svelte";
+export { default as SidebarContainerRow, allPrsMerged, worktreePrs, containerStatusInfo, criteriaHolding, criteriaLabel, criteriaLeft, criteriaRanked, criteriaSentence, openCriteriaCount, type ContainerAgentState, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo, type ContainerStatusPr } from "./app/SidebarContainerRow.svelte";
 export { default as SidebarSectionLabel } from "./app/SidebarSectionLabel.svelte";
 export { default as BackgroundWorkList, backgroundDuration, backgroundStateText, testRowText, testRowTone, type BackgroundRow, type BackgroundState, type BackgroundTestRun, type ListeningPort } from "./app/BackgroundWorkList.svelte";
 export { default as PortNotice } from "./app/PortNotice.svelte";
@@ -70,7 +70,8 @@ export { default as SubagentList, subagentDuration, subagentStatus, type Subagen
 export { default as SubagentThread } from "./app/SubagentThread.svelte";
 export { default as TopNav } from "./app/TopNav.svelte";
 export { default as ContextSwitcher, type ContextOrg } from "./app/ContextSwitcher.svelte";
-export { default as RunnerChip, type RunnerChipKind } from "./app/RunnerChip.svelte";
+export { default as RunnerChip, type RunnerChipKind, type RunnerChipOther } from "./app/RunnerChip.svelte";
+export { default as SettingsMenu, type SettingsEntry, type SettingsScope } from "./app/SettingsMenu.svelte";
 export { default as PresenceStack, type PresencePerson } from "./app/PresenceStack.svelte";
 export { default as NotificationsPanel, type NotificationFilter, type NotificationRow } from "./app/NotificationsPanel.svelte";
 export { default as AccountPanel, type AccountPanelLink, type AccountTheme, type AccountFunTheme } from "./app/AccountPanel.svelte";

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { containerStatusInfo, criteriaLabel, criteriaSentence, shipState, type ContainerAgentState, type ContainerShipRepo, type ContainerStatus } from "./container-status.ts";
+import { containerStatusInfo, criteriaHolding, criteriaLabel, criteriaSentence, openCriteriaCount, shipState, type ContainerAgentState, type ContainerShipRepo, type ContainerStatus } from "./container-status.ts";
 
 const AGENT: ContainerAgentState[] = ["idle", "running", "awaiting_input", "error"];
 const of = (status: ContainerStatus, agentState: ContainerAgentState, direct = false) => {
@@ -121,5 +121,45 @@ describe("shipState", () => {
 	test("a project that changed nothing has no ship state and reads “Done”", () => {
 		expect(shipState([repo({ commits: 0 }), repo({ mode: "readonly" })])).toBeNull();
 		expect(containerStatusInfo("done", { agentState: "idle", ship: shipState([]) }).label).toBe("Done");
+	});
+});
+
+describe("criteria that rank their priorities", () => {
+	const priorities = (must: [number, number], should: [number, number], nice: [number, number]) => ({
+		must: { done: must[0], total: must[1], skipped: 0 },
+		should: { done: should[0], total: should[1], skipped: 0 },
+		nice: { done: nice[0], total: nice[1], skipped: 0 },
+	});
+
+	test("only open must-haves hold a done project up, and the label names them", () => {
+		const held = { done: 11, total: 18, priorities: priorities([7, 9], [4, 7], [0, 2]) };
+		expect(criteriaHolding(held)).toBe(2);
+		expect(openCriteriaCount(held)).toBe(2);
+		expect(containerStatusInfo("done", { agentState: "idle", criteria: held }).label).toBe("2 must-haves open");
+		const musts = { done: 16, total: 18, priorities: priorities([9, 9], [7, 7], [0, 2]) };
+		expect(openCriteriaCount(musts)).toBe(0);
+		expect(containerStatusInfo("done", { agentState: "idle", criteria: musts, ship: "needs_pr" })).toMatchObject({ kind: "done", label: "Ready for PR" });
+	});
+
+	test("a skipped must-have no longer holds; accepting as is lets everything through", () => {
+		expect(criteriaHolding({ done: 1, total: 3, priorities: { ...priorities([1, 2], [0, 1], [0, 0]), must: { done: 1, total: 2, skipped: 1 } } })).toBe(0);
+		expect(openCriteriaCount({ done: 11, total: 18, accepted: true, priorities: priorities([7, 9], [4, 7], [0, 2]) })).toBe(0);
+	});
+
+	test("without priorities, or with every criterion a must-have, it reads as before", () => {
+		expect(openCriteriaCount({ done: 9, total: 10 })).toBe(1);
+		const unranked = { done: 9, total: 10, priorities: priorities([9, 10], [0, 0], [0, 0]) };
+		expect(containerStatusInfo("done", { agentState: "idle", criteria: unranked }).label).toBe("1 criterion open");
+		expect(criteriaSentence(unranked, [{ text: "X" }])).toBe("1 of 10 criteria still open: “X”");
+	});
+
+	test("the sentence names only the open must-haves", () => {
+		const criteria = { done: 11, total: 18, breakdown: { priorities: priorities([7, 9], [4, 7], [0, 2]) } };
+		const open = [
+			{ text: "Select all", priority: "must" as const },
+			{ text: "Partial failures", reason: "waits for the API", priority: "must" as const },
+			{ text: "Undo", priority: "should" as const },
+		];
+		expect(criteriaSentence(criteria, open)).toBe("2 of 9 must-haves still open: “Select all”; “Partial failures” (waits for the API)");
 	});
 });

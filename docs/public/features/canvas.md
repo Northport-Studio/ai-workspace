@@ -682,7 +682,12 @@ with **More** for what else the selection can do:
 ### Edit context: the picker {#context-picker}
 
 **+** in the work composer (or **Blocks** under its **Attach**) opens
-**Context for this work**, a dialog with two sides.
+**Context for this work**. Its categories on the left (**Docs**, **Canvases**,
+**Prototypes**, **Work**, **Research**, **Repositories**, **Blocks**, **Files**)
+each list their things with a checkbox. A canvas ticked under **Canvases** is
+given whole, the way a doc is: the agent reads every block on it and whatever
+those blocks link or attach, so you need not pick its blocks one by one.
+**Blocks** shows a dialog with two sides.
 
 - Top: **Search by name** and **Selected only**. They narrow every list; on a
   canvas, the blocks they leave out are faded.
@@ -699,8 +704,9 @@ with **More** for what else the selection can do:
 - Right, for a canvas: the canvas as it opens on its own page, with its name
   and how many items it holds, small and read-only. Click a block to choose
   it, or drag a box around several; an item the canvas links is chosen as the
-  workspace's own item. **Whole canvas**, where it is offered, gives the
-  canvas whole. Scroll to pan, and use the zoom buttons or **Fit** at the
+  workspace's own item. **Whole canvas** in its header gives the canvas
+  whole, as ticking it under **Canvases** does, and its row then reads
+  **Whole** (not in **Add blocks** on a project, which links blocks only). Scroll to pan, and use the zoom buttons or **Fit** at the
   bottom right. A frame is chosen whole.
 - The foot lists what is **In context** as chips, each with an **×**, then
   **Cancel** and **Use N blocks**.

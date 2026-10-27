@@ -1,15 +1,16 @@
 <script lang="ts">
 	/*
-	 * The one top bar of the app (organisation and workspace pages): the logo, one organisation / workspace switcher,
-	 * the runner only when it matters, the menus of the level you are on, Search in the middle, then who is here and
-	 * Invite (workspace pages), Notifications and the account. A phone has the switcher as two lines, the faces as one
-	 * pill, Search as an icon, and every panel as a sheet.
+	 * The one top bar of the app, the same on organisation, workspace and admin pages: the logo, one
+	 * organisation / workspace switcher (on admin pages "Instance admin"), the runner pill, Search in the
+	 * middle, then who is here and Invite (workspace pages), Settings, Notifications and the account. A phone has one
+	 * switcher in two lines, the faces as one pill, Search as an icon, the runner only when it matters, and every panel
+	 * as a sheet.
 	 */
 	import { accountUrl, openAccount } from "#lib/account/tabs.ts";
-	import type { Snippet } from "svelte";
+	import type { ComponentProps } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AccountPanel, Button, ContextSwitcher, Icon, OverSeatsStrip, PresenceStack, RunnerChip, TopNav, type AccountPanelLink, type ContextOrg, type NavMenuAction, type PresencePerson } from "@yard/shared/ui";
+	import { AccountPanel, Button, ContextSwitcher, Icon, OverSeatsStrip, PresenceStack, RunnerChip, SettingsMenu, TopNav, type AccountPanelLink, type ContextOrg, type NavMenuAction, type PresencePerson } from "@yard/shared/ui";
 	import { readOnlyText } from "#lib/state/billing.svelte.ts";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { findOrgState } from "#lib/state/orgs.svelte.ts";
@@ -18,11 +19,13 @@
 	import { HOTKEYS_DOCS } from "#lib/palette/palette.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { ROLE_LABEL } from "#lib/state/nav.ts";
+	import { pageScope, settingsScopes, type SettingsPage } from "#lib/settings/settings-menu.ts";
+	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import NotificationsMenu from "./NotificationsMenu.svelte";
 	import type { WorkspaceNav } from "./nav.svelte.ts";
-	import type { RunnerChipState } from "./top-bar.ts";
+	import { orgRunnerPill, runnerOther } from "./top-bar.ts";
 
 	interface Props {
 		nav: WorkspaceNav;
@@ -30,10 +33,11 @@
 		org: { id: string; name: string; role: string } | null;
 		/** The open workspace; none on organisation pages ("All workspaces"). */
 		workspace?: WorkspaceDto | null;
+		/** An admin of the organisation. */
 		admin: boolean;
-		/** The level's menus (organisation pages: Runners, Settings); a workspace has none. */
-		menus?: Snippet;
-		/** The same as plain links, for the "Menu" panel of a narrow window (organisation pages). */
+		/** The instance admin pages: the switcher says "Instance admin" and lists the organisations to go back to. */
+		instanceAdmin?: boolean;
+		/** The organisation's places as plain links, for the "Menu" panel of a narrow window (organisation pages). */
 		links?: { label: string; href: string; count?: number; current?: boolean }[];
 		onsearch: () => void;
 		/** Invite, beside the faces (workspace pages). */
@@ -49,17 +53,19 @@
 		sidebar?: { needsYou: number; open: boolean; onopen: () => void };
 		/** Who has the workspace open, this person included. */
 		people?: PresencePerson[];
-		/** The runner, when it is offline, lagging or near a limit (`runnerChip`); null when it is fine. */
-		runner?: (RunnerChipState & { onretry?: () => void; retrying?: boolean; onmove?: () => void; settingsHref?: string }) | null;
+		/** The workspace's runner pill (`runnerChip`), on workspace pages; organisation pages show the organisation's runners themselves. */
+		runner?: Omit<ComponentProps<typeof RunnerChip>, "open" | "ontoggle" | "phone"> | null;
 	}
 
-	let { nav, orgSlug, org, workspace = null, admin, menus, links = [], onsearch, onshare, onfeedback, home = false, sidebar, people, runner = null, workspaceActions = [], onworkspaceaction }: Props = $props();
+	let { nav, orgSlug, org, workspace = null, admin, instanceAdmin = false, links = [], onsearch, onshare, onfeedback, home = false, sidebar, people, runner = null, workspaceActions = [], onworkspaceaction }: Props = $props();
 
 	let accountOpen = $state(false);
 	let presenceOpen = $state(false);
 	let runnerOpen = $state(false);
 	const searchKeys = $derived(formatKeys(KEYS.palette));
 	const phone = $derived(viewport.phone);
+	/** Which level the page is: the switcher, the runner pill and where the Settings menu opens follow it. */
+	const level = $derived<SettingsPage>(instanceAdmin ? "admin" : workspace ? "workspace" : "org");
 
 	// Read-only for lack of a license: a strip under this bar on every page of the organization, workspaces included.
 	const orgState = findOrgState();
@@ -70,11 +76,13 @@
 	const roleLabel = (role: string) => ROLE_LABEL[role as keyof typeof ROLE_LABEL] ?? role;
 	const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
-	// ── The switcher: the person's organisations at the left, this organisation's workspaces at the right ──
+	// ── The switcher: the person's organisations at the left, this organisation's workspaces at the right. On the
+	// admin pages it is one "Instance admin" button that lists the organisations. ──
 	const query = $derived(nav.queries.workspace);
+	const orgQuery = $derived(instanceAdmin ? nav.queries.org : query);
 	const orgs = $derived<ContextOrg[]>(
 		auth.orgs
-			.filter((o) => !query.trim() || o.name.toLowerCase().includes(query.trim().toLowerCase()) || o.id === org?.id)
+			.filter((o) => !orgQuery.trim() || o.name.toLowerCase().includes(orgQuery.trim().toLowerCase()) || o.id === org?.id)
 			.map((o) => ({
 				id: o.id,
 				name: o.id === org?.id ? orgName : o.name,
@@ -85,7 +93,38 @@
 	);
 	const workspaces = $derived(nav.workspaceGroups(workspace?.id ?? null, workspace ?? undefined)[0]?.items ?? []);
 	const switcherActions = $derived<NavMenuAction[]>([...nav.workspaceMenuActions(true).filter((a) => a.id !== "all"), ...workspaceActions]);
-	const orgActions = $derived(nav.orgActions(admin, orgSettingsUrl(page.url.href, "general")));
+	const orgActions = $derived(instanceAdmin ? nav.orgActions(false, "") : nav.orgActions(admin, orgSettingsUrl(page.url.href, "general")));
+
+	// ── The runner pill: the workspace's runner, or how many runners the organisation has ──
+	const runnersHref = $derived(`/${orgSlug}/runners`);
+	const orgRunner = $derived.by(() => {
+		if (level !== "org" || !nav.runners.loaded) return null;
+		return {
+			...orgRunnerPill(nav.runners.runners),
+			tip: "The organisation's runners",
+			others: nav.runners.runners.map((r) => runnerOther(r, runnerSettingsUrl(page.url.href, r.id))),
+			othersLabel: "Runners",
+			allHref: runnersHref,
+			connectHref: admin ? `${runnersHref}?register=1` : undefined,
+		};
+	});
+	const pill = $derived(level === "workspace" ? runner : orgRunner);
+
+	// ── Settings: one scope per level, opening on the page's own ──
+	const settingsMenu = $derived(
+		settingsScopes({
+			url: page.url.href,
+			page: level,
+			workspace: workspace ? { name: workspace.name, repoCount: workspace.repoCount } : null,
+			runner: level === "workspace" && workspace?.runner ? { id: workspace.runner.id, name: workspace.runner.name } : null,
+			runners: level === "org" && nav.runners.loaded ? nav.runners.runners : null,
+			runnersHref: level === "admin" ? undefined : runnersHref,
+			org: org ? { id: org.id, name: orgName } : null,
+			orgAdmin: admin,
+			user: auth.user ? { id: auth.user.id, name: auth.user.name } : null,
+			instanceAdmin: !!auth.user?.isAdmin,
+		}),
+	);
 
 	// ── The account: you, your organisation and whether you can edit there, and your own settings ──
 	const standing = $derived(!billing?.enabled ? null : billing.enterprise ? "Enterprise" : billing.caller.licensed ? "Licensed" : billing.caller.free ? "Owner" : "Read-only");
@@ -118,8 +157,8 @@
 	]);
 
 	$effect(() => {
-		// "Runners · 2": read when the account panel opens.
-		if (accountOpen && org?.id) void nav.runners.load();
+		// "Runners · 2" in a phone's account panel, and the runners of the Settings menu: read when either opens.
+		if ((accountOpen || nav.menu === "settings") && org?.id) void nav.runners.load();
 	});
 
 	async function signOut() {
@@ -127,7 +166,7 @@
 	}
 </script>
 
-<TopNav homeHref="/{orgSlug}" {links} menuOpen={nav.mobileOpen} onmenu={(open) => (nav.mobileOpen = open)} {menus} {onsearch}>
+<TopNav homeHref={instanceAdmin ? "/app" : `/${orgSlug}`} {links} menuOpen={nav.mobileOpen} onmenu={(open) => (nav.mobileOpen = open)} {onsearch}>
 	{#snippet lead()}
 		{#if sidebar}
 			<button
@@ -145,30 +184,49 @@
 		{/if}
 	{/snippet}
 	{#snippet switchers()}
-		<ContextSwitcher
-			org={{ id: org?.id ?? orgSlug, name: orgName }}
-			workspace={workspace ? workspace.name : "All workspaces"}
-			current={home}
-			open={nav.menu === "workspace"}
-			ontoggle={(open) => nav.toggle("workspace", open)}
-			{orgs}
-			{orgActions}
-			{workspaces}
-			allHref="/{nav.preview?.slug ?? orgSlug}"
-			preview={nav.preview?.id ?? null}
-			onpreview={(o) => void nav.previewOrg(auth.orgs.find((a) => a.id === o.id) ?? null)}
-			actions={switcherActions}
-			{query}
-			onquery={(q) => nav.setQuery("workspace", q)}
-			loading={nav.preview ? !nav.previewLoaded : !nav.workspaces.loaded}
-			onaction={(action) => (action.id === "new" ? nav.openNew() : onworkspaceaction?.(action.id))}
-			{phone}
-			class={phone ? "max-w-[220px]" : "max-w-[440px]"}
-		/>
+		{#if instanceAdmin}
+			<!-- The admin pages are no organisation's: "Instance admin", and the organisations to go back to. -->
+			<ContextSwitcher
+				part="org"
+				title={{ label: "Instance admin", icon: "lock" }}
+				org={{ id: org?.id ?? orgSlug, name: orgName }}
+				workspace="All workspaces"
+				open={nav.menu === "org"}
+				ontoggle={(open) => nav.toggle("org", open)}
+				{orgs}
+				{orgActions}
+				workspaces={[]}
+				allHref="/{orgSlug}"
+				query={orgQuery}
+				onquery={(q) => nav.setQuery("org", q)}
+			/>
+		{:else}
+			<ContextSwitcher
+				org={{ id: org?.id ?? orgSlug, name: orgName }}
+				workspace={workspace ? workspace.name : "All workspaces"}
+				current={home}
+				open={nav.menu === "workspace"}
+				ontoggle={(open) => nav.toggle("workspace", open)}
+				{orgs}
+				{orgActions}
+				{workspaces}
+				allHref="/{nav.preview?.slug ?? orgSlug}"
+				preview={nav.preview?.id ?? null}
+				onpreview={(o) => void nav.previewOrg(auth.orgs.find((a) => a.id === o.id) ?? null)}
+				actions={switcherActions}
+				{query}
+				onquery={(q) => nav.setQuery("workspace", q)}
+				loading={nav.preview ? !nav.previewLoaded : !nav.workspaces.loaded}
+				onaction={(action) => (action.id === "new" ? nav.openNew() : onworkspaceaction?.(action.id))}
+				{phone}
+				class={phone ? "max-w-[220px]" : "max-w-[440px]"}
+			/>
+		{/if}
 	{/snippet}
 	{#snippet status()}
-		{#if runner && !phone}
-			<RunnerChip {...runner} open={runnerOpen} ontoggle={(open) => (runnerOpen = open)} />
+		{#if pill && !phone}
+			<!-- Where the bar is narrow the runner's name truncates before the switcher does. -->
+			<span class="ml-1 flex min-w-[112px] shrink-[4]"><RunnerChip {...pill} open={runnerOpen} ontoggle={(open) => (runnerOpen = open)} /></span>
 		{/if}
 	{/snippet}
 	{#snippet search()}
@@ -200,13 +258,16 @@
 		{:else if people?.length || onshare}
 			<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
 		{/if}
+		{#if !phone}
+			<SettingsMenu scopes={settingsMenu} scope={pageScope(level)} open={nav.menu === "settings"} ontoggle={(open) => nav.toggle("settings", open)} query={nav.queries.settings} onquery={(q) => nav.setQuery("settings", q)} />
+		{/if}
 		<NotificationsMenu />
 		{#if auth.user}
 			<AccountPanel
 				user={{ id: auth.user.id, name: auth.user.name, email: auth.user.email }}
 				org={accountOrg}
-				onswitch={() => nav.toggle("workspace", true)}
-				{orgLinks}
+				onswitch={() => nav.toggle(instanceAdmin ? "org" : "workspace", true)}
+				orgLinks={phone ? orgLinks : []}
 				links={accountLinks}
 				theme={appearance.skin ? null : (appearance.theme as "system" | "light" | "dark")}
 				ontheme={(theme) => appearance.setTheme(theme)}
@@ -219,7 +280,8 @@
 		{/if}
 	{/snippet}
 </TopNav>
-{#if runner && phone}
+{#if runner && phone && level === "workspace" && runner.kind !== "ok"}
+	<!-- A phone has no room for the pill: the strip shows only when the runner is in trouble. -->
 	<RunnerChip {...runner} phone open={runnerOpen} ontoggle={(open) => (runnerOpen = open)} />
 {/if}
 {#if readOnly}
