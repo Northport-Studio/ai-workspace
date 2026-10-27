@@ -10,6 +10,8 @@ import type { Git, GitOptions } from "./run.ts";
 
 export const YARD_AUTHOR: GitAuthor = { name: "Yard", email: "yard@localhost" };
 
+/** The tree with nothing in it: the same id in every SHA-1 repository. */
+export const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const FIELD = "\x1f";
 const RECORD = "\x1e";
 /** Git processes run at once for one listing: each is a process in the box, so one after another adds up. */
@@ -146,6 +148,9 @@ export class GitOps {
 			if (m) {
 				behindBase = Number(m[1]);
 				aheadBase = Number(m[2]);
+			} else if (!(await this.resolves(spec, dir, base))) {
+				// The repository had no commit when the branch started: everything on it is ahead.
+				aheadBase = Number((await this.git.run(spec, dir, ["rev-list", "--count", "HEAD"], { allowFail: true })).stdout.trim() || 0);
 			}
 		}
 		return { branch, head, dirty, ahead, behind, upstream, additions, deletions, aheadBase, behindBase, operation: await this.operation(spec, dir), conflicted };
@@ -514,15 +519,41 @@ export class GitOps {
 			const exists = await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`], { allowFail: true });
 			// The local branch may have been deleted with a finished container while its work lives on the remote: pick it up from there.
 			const remote = exists.code === 0 ? null : await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`], { allowFail: true });
-			const args =
-				exists.code === 0
-					? ["worktree", "add", "-q", target, branch]
-					: remote?.code === 0
-						? ["worktree", "add", "-q", "--track", "-b", branch, target, `origin/${branch}`]
-						: ["worktree", "add", "-q", "--no-track", "-b", branch, target, base];
-			await this.git.run(spec, primary, args);
+			if (exists.code !== 0 && remote?.code !== 0 && !(await this.resolves(spec, primary, base))) {
+				// A repository without a commit yet: the branch starts unborn, and its first commit is the repository's first.
+				await this.git.run(spec, primary, ["worktree", "add", "-q", "--detach", target, await this.emptyCommit(spec, primary)]);
+				await this.git.run(spec, target, ["switch", "-q", "--orphan", branch]);
+			} else {
+				const args =
+					exists.code === 0
+						? ["worktree", "add", "-q", target, branch]
+						: remote?.code === 0
+							? ["worktree", "add", "-q", "--track", "-b", branch, target, `origin/${branch}`]
+							: ["worktree", "add", "-q", "--no-track", "-b", branch, target, base];
+				await this.git.run(spec, primary, args);
+			}
 			await this.git.run(spec, target, ["config", "core.hooksPath", "/dev/null"], { allowFail: true });
 		});
+	}
+
+	private async resolves(spec: BoxSpec, dir: string, rev: string): Promise<boolean> {
+		return (await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `${rev}^{commit}`], { allowFail: true })).code === 0;
+	}
+
+	/**
+	 * A commit of the empty tree, on no branch: what `git worktree add` (before git 2.42's `--orphan`) needs to make a
+	 * checkout of a repository that has no commit yet. Nothing points at it, so it never reaches a branch or a push.
+	 */
+	private async emptyCommit(spec: BoxSpec, dir: string): Promise<string> {
+		const tree = (await this.git.run(spec, dir, ["hash-object", "-w", "-t", "tree", "/dev/null"])).stdout.trim();
+		const res = await this.git.run(spec, dir, ["commit-tree", tree, "-m", "Empty repository"], { author: YARD_AUTHOR });
+		return res.stdout.trim();
+	}
+
+	/** True when HEAD is the commit `emptyCommit` makes: a checkout of a repository that had no commit. */
+	private async onEmptyCommit(spec: BoxSpec, dir: string): Promise<boolean> {
+		const res = await this.git.run(spec, dir, ["log", "-1", "--format=%P %T", "HEAD"], { allowFail: true });
+		return res.code === 0 && res.stdout.trim() === EMPTY_TREE;
 	}
 
 	/**
@@ -550,7 +581,8 @@ export class GitOps {
 		return withLock(primary, async () => {
 			await this.git.run(spec, primary, ["worktree", "prune"]);
 			if (existsSync(join(target, ".git"))) return;
-			await this.git.run(spec, primary, ["worktree", "add", "-q", "--detach", target, base]);
+			const at = (await this.resolves(spec, primary, base)) ? base : await this.emptyCommit(spec, primary);
+			await this.git.run(spec, primary, ["worktree", "add", "-q", "--detach", target, at]);
 		});
 	}
 
@@ -560,7 +592,9 @@ export class GitOps {
 			assertBranch(branch);
 			if ((await this.status(spec, target)).branch) return;
 			const exists = await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`], { allowFail: true });
-			await this.git.run(spec, target, exists.code === 0 ? ["switch", "-q", branch] : ["switch", "-q", "--no-track", "-c", branch]);
+			// A checkout of a repository that had no commit gets an unborn branch: the placeholder commit stays out of it.
+			const args = exists.code === 0 ? ["switch", "-q", branch] : (await this.onEmptyCommit(spec, target)) ? ["switch", "-q", "--orphan", branch] : ["switch", "-q", "--no-track", "-c", branch];
+			await this.git.run(spec, target, args);
 			await this.git.run(spec, target, ["config", "core.hooksPath", "/dev/null"], { allowFail: true });
 		});
 	}

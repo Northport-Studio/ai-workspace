@@ -14,7 +14,7 @@ import type { DocStore } from "../doc/store.ts";
 import { safeCopy, safeList, safeRead, safeReadText, safeWrite } from "../fs/safe.ts";
 import { ARCHIVED_DIR, archivedDir, containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
-import { assertBranch, type GitOps } from "../git/ops.ts";
+import { assertBranch, EMPTY_TREE, type GitOps } from "../git/ops.ts";
 import type { Git } from "../git/run.ts";
 import { log } from "../log.ts";
 import { parkNodeModules, restoreNodeModules } from "./deps-cache.ts";
@@ -435,9 +435,11 @@ export async function containerStatus(deps: Pick<ContainerDeps, "boxes" | "git" 
 		const dir = worktreeDir(account, slug, repo.slug);
 		if (!existsSync(join(dir, ".git"))) continue;
 		const status = await deps.gitOps.status(spec, dir, repo.base);
-		const mergeBase = (await deps.git.run(spec, dir, ["merge-base", repo.base, "HEAD"], { allowFail: true })).stdout.trim() || repo.base;
+		// A base that does not resolve is a repository that had no commit when the branch started: all of it is new.
+		const hasBase = (await deps.git.run(spec, dir, ["rev-parse", "--verify", "-q", `${repo.base}^{commit}`], { allowFail: true })).code === 0;
+		const mergeBase = hasBase ? (await deps.git.run(spec, dir, ["merge-base", repo.base, "HEAD"], { allowFail: true })).stdout.trim() || repo.base : EMPTY_TREE;
 		const stat = (await deps.git.run(spec, dir, ["diff", "--shortstat", mergeBase], { allowFail: true })).stdout;
-		const commits = Number((await deps.git.run(spec, dir, ["rev-list", "--count", `${mergeBase}..HEAD`], { allowFail: true })).stdout.trim() || 0);
+		const commits = Number((await deps.git.run(spec, dir, ["rev-list", "--count", hasBase ? `${mergeBase}..HEAD` : "HEAD"], { allowFail: true })).stdout.trim() || 0);
 		const pushed = !!status.branch && status.upstream === `origin/${status.branch}`;
 		out.push({
 			slug: repo.slug,
