@@ -374,6 +374,10 @@ describe("prompts", () => {
 		const instructions = "Export the selection as CSV too.\n\n* [ ] CSV download";
 		const container = { slug: "export", title: "Export", status: "draft" as const, instructions, spec: "Export the selection as CSV too.\n\n- [ ] CSV download\n" };
 		const seeded = buildPrompt({ ...base, container, mode: "spec-draft", context: none, history: [], message: "" });
+		// Criteria are written with their area, priority and tags.
+		expect(seeded).toContain("a `### ` heading under Acceptance criteria is an area");
+		expect(seeded).toContain("`(must)` for what the change cannot ship without, `(should)` for what is expected, `(nice)` for what is worth doing but may stay open. Only open must-haves hold up the merge");
+		expect(seeded).toContain("`- [ ] Shift-click selects a range (must) #e2e #keyboard`");
 		expect(seeded).not.toContain("<instructions>");
 		expect(seeded).toContain("spec.md holds the instructions this project was created with");
 		const edited = buildPrompt({ ...base, container: { ...container, spec: `${container.spec}- [ ] Excel too\n` }, mode: "spec-draft", context: none, history: [], message: "" });
@@ -444,6 +448,8 @@ describe("prompts", () => {
 		expect(work).toContain("When every criterion is ticked and the work is committed, run `yard spec status done`.");
 		expect(work).toContain("Run the checks that verify it with `yard check -- <command>` so the result is kept with its commit.");
 		expect(work).toContain("Ticking `- [x]` in spec.md by hand still counts.");
+		// Must-haves first: only they hold up the merge.
+		expect(work).toContain("Work on the open must-haves first (`(must)` in spec.md, or every criterion of a spec that marks no priority): only they hold up the merge.");
 		expect(work).not.toContain("only once it is met and verified");
 		// A criterion the agent could not meet or check stays open, says why, and is named in the summary.
 		expect(work).toContain("leave it `- [ ]` with the reason under it: `yard criteria open <n> \"<reason>\"`, or a sub-bullet that starts `Open:`");

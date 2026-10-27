@@ -1,0 +1,1 @@
+ALTER TABLE "container" ADD COLUMN "criteria_breakdown" jsonb;

@@ -48,6 +48,30 @@ describe("the Open criteria section of a pull request", () => {
 		expect(withOpenCriteria(moved, [])).toBe(body);
 	});
 });
+describe("the criteria section of a pull request for a spec that ranks its criteria", () => {
+	const body = "Added bulk select.";
+	const open = [
+		{ text: "Partial failures list which assets failed", reason: "waits for the API step", priority: "must" as const },
+		{ text: "The bulk flow passes in WebKit", reason: null, priority: "nice" as const },
+		{ text: "Delete offers undo", priority: "should" as const },
+	];
+
+	test("open must-haves keep it a draft; shoulds and nice-to-haves are listed under Still open", () => {
+		const next = withOpenCriteria(body, open, [], true);
+		expect(next).toStartWith("<!-- yard:criteria -->\n## Open must-haves\n\nThis pull request is a draft until these must-haves");
+		expect(next).toContain("- [ ] Partial failures list which assets failed\n  - Open: waits for the API step\n\n## Still open");
+		expect(next).toContain("- [ ] The bulk flow passes in WebKit (nice to have)\n- [ ] Delete offers undo (should)\n<!-- /yard:criteria -->");
+	});
+
+	test("with only nice-to-haves open, it lists them without the draft section", () => {
+		const next = withOpenCriteria(body, [open[1]!], [], true);
+		expect(next).not.toContain("Open must-haves");
+		expect(next).not.toContain("draft");
+		expect(next).toContain("## Still open");
+		expect(withOpenCriteria(next, [], [], true)).toBe(body);
+	});
+});
+
 
 describe("the Failing test runs section of a pull request", () => {
 	const body = "From the project Bulk select.\n\n## Summary\n\nAdded bulk select.";

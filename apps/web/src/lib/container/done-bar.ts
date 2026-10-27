@@ -6,7 +6,7 @@ import type { components } from "@yard/shared/client";
 import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import { baseName, fileCount, firstStep, gitStep, hasUnpushed, operationName } from "./git-ladder.ts";
 import { queueStatus } from "./merge-queue.ts";
-import { criteriaLabel, openCriteriaCount, type ContainerStatusCriteria } from "@yard/shared/ui/app/container-status.ts";
+import { criteriaLabel, criteriaRanked, holdingWords, openCriteriaCount, priorityLeft, type ContainerStatusCriteria } from "@yard/shared/ui/app/container-status.ts";
 
 type ContainerDto = components["schemas"]["Container"];
 type ContainerRepoDto = components["schemas"]["ContainerRepo"];
@@ -33,7 +33,8 @@ export interface DoneBar {
 	 * `no-repo`: no repository is attached. `no-commits`: its worktrees have nothing committed.
 	 * Then the ladder of `git-ladder.ts`, the first step that applies to any worktree:
 	 * `operation` → `uncommitted` → `push` → `conflict` → `checking` → `open-prs` → `review` → `merged`.
-	 * `criteria-open`: the pull requests could be merged, but spec criteria are still open and nobody accepted them.
+	 * `criteria-open`: the pull requests could be merged, but spec criteria (must-haves, in a ranked spec) are still open and nobody accepted them.
+	 * With every must-have met and shoulds or nice-to-haves open, the step's own kind, saying so ("Ready for review").
 	 * In the merge queue: `queued` (any step it is at), or `queue-failed`.
 	 */
 	kind: "no-repo" | "no-commits" | "operation" | "uncommitted" | "push" | "conflict" | "checking" | "open-prs" | "review" | "criteria-open" | "merged" | "queued" | "queue-failed";
@@ -88,8 +89,8 @@ const ON_GITHUB = "Push branch: everything committed is already on GitHub.";
  * then commits to push, then a pull request that conflicts, and only then opening and merging pull
  * requests. Work that is not committed is never hidden behind "Merge PRs".
  *
- * `criteria`: the spec's criteria (`statusCriteria()` of `progress.ts`), or null. While some are still unticked and nobody
- * accepted them, the bar never says "Done": a head that would reads `10/11 · 1 open` instead. And merging is held back: the merge buttons wait with the reason, and the next step is the banner above the bar
+ * `criteria`: the spec's criteria (`statusCriteria()` of `progress.ts`), or null. While some that hold the merge (every
+ * open one, or the open must-haves of a spec that ranks them) are still unticked and nobody accepted them, the bar never says "Done": a head that would reads `10/11 · 1 open` instead. And merging is held back: the merge buttons wait with the reason, and the next step is the banner above the bar
  * (continue working, or accept as is), so the bar has no primary button of its own. Push and Open PRs stay.
  * "Queue for merge" is held back too, since the queue would merge.
  */
@@ -105,12 +106,29 @@ export function doneBar(container: ContainerDto, criteria: ContainerStatusCriter
 		return { kind: "queued", head: queued.head, text: queued.text, actions: [{ id: "queue-resume", label: queued.button, primary: true }, { id: "dequeue", label: "Remove from queue" }, close] };
 	}
 	if (queued) return { kind: "queued", head: queued.head, text: queued.text, actions: [{ id: "queued", label: queued.button, primary: true, pending: true }, { id: "queue-pause", label: "Pause queue" }, { id: "dequeue", label: "Remove from queue" }, close] };
-	const bar = ladder(container, openCriteria);
-	if (openCriteria === 0) return unfinished > 0 ? finishFirst(bar, unfinished) : bar;
+	const bar = ladder(container, openCriteria, criteria);
+	if (openCriteria === 0) return unfinished > 0 ? finishFirst(bar, unfinished) : readyForReview(bar, criteria);
 	return { ...bar, head: bar.head === "Done" ? criteriaLabel(criteria!) : bar.head, actions: bar.actions.map(({ more, ...action }) => {
 		const kept = more?.filter((option) => option.id !== "queue");
 		return kept?.length ? { ...action, more: kept } : action;
 	}) };
+}
+
+/**
+ * A spec that ranks its criteria, with every must-have met: open shoulds and nice-to-haves do not hold it up, and the
+ * pull request lists them. With every should met too, it is ready for review.
+ */
+function readyForReview(bar: DoneBar, criteria: ContainerStatusCriteria | null): DoneBar {
+	const p = criteria?.priorities;
+	if (!criteria || criteria.accepted || !p || !criteriaRanked(criteria)) return bar;
+	if (bar.kind !== "open-prs" && bar.kind !== "review" && !(bar.kind === "push" && bar.head === "Done")) return bar;
+	const should = priorityLeft(p.should);
+	const nice = priorityLeft(p.nice);
+	if (should + nice === 0) return bar;
+	const niceWords = `${nice} ${nice === 1 ? "nice-to-have is" : "nice-to-haves are"} open`;
+	if (should === 0) return { ...bar, head: bar.kind === "review" ? bar.head : "Ready for review", text: `Every must-have and should is met; ${niceWords}. ${bar.text}` };
+	const shouldWords = nice ? `${should} ${should === 1 ? "should" : "shoulds"} and ${nice} ${nice === 1 ? "nice-to-have" : "nice-to-haves"} are open` : `${should} ${should === 1 ? "should is" : "shoulds are"} open`;
+	return { ...bar, text: `Every must-have is met; ${shouldWords}. They do not hold up merging; the pull request lists them. ${bar.text}` };
 }
 
 /**
@@ -132,7 +150,7 @@ function finishFirst(bar: DoneBar, unfinished: number): DoneBar {
 /** "Queue for merge": offered beside the step that comes next, whenever the queue could take the project from there. */
 const QUEUE = { id: "queue" as const, label: "Queue for merge" };
 
-function ladder(container: ContainerDto, openCriteria: number): DoneBar {
+function ladder(container: ContainerDto, openCriteria: number, criteria: ContainerStatusCriteria | null = null): DoneBar {
 	const pr = prStage(container);
 	const worktrees = pr.worktrees;
 	const close: DoneAction = { id: "close", label: "Close project" };
@@ -222,10 +240,11 @@ function ladder(container: ContainerDto, openCriteria: number): DoneBar {
 		};
 	}
 	if (step === "merge" && openCriteria > 0) {
-		const count = `${openCriteria} ${openCriteria === 1 ? "criterion is" : "criteria are"} still open`;
+		const ranked = !!criteria && criteriaRanked(criteria);
+		const count = ranked ? `${holdingWords(openCriteria, criteria!)} ${openCriteria === 1 ? "is" : "are"} still open` : `${openCriteria} ${openCriteria === 1 ? "criterion is" : "criteria are"} still open`;
 		return {
 			kind: "criteria-open",
-			head: "Criteria open",
+			head: ranked ? "Must-haves open" : "Criteria open",
 			text: `${prNames(open)} can be merged, but ${count} in the spec. Continue working on ${openCriteria === 1 ? "it" : "them"}, or accept the project as it is, before merging.`,
 			actions: [
 				{ id: "push", label: "Push branch", reason: ON_GITHUB },

@@ -5,7 +5,12 @@
  * only what differs.
  */
 
-/** One task-list item of a spec: where it is, how deep, whether it is ticked, and its text. */
+import { criteriaAreas, type CriterionPriority, stripCriterionMarks } from "@yard/shared";
+
+/**
+ * One task-list item of a spec: where it is, how deep, whether it is ticked, its text (without its priority mark and
+ * trailing tags, so a tick stored by text survives changing them), and its priority, area and tags.
+ */
 export interface CriterionLine {
 	/** 1-based, as `yard criteria` numbers them. */
 	index: number;
@@ -15,6 +20,9 @@ export interface CriterionLine {
 	text: string;
 	/** The `Open: …` sub-bullet under an unticked item, when there is one. */
 	reason: string | null;
+	priority: CriterionPriority;
+	area: string | null;
+	tags: string[];
 }
 
 const ITEM = /^(\s*)([-*+]) \[( |x|X)\]\s*(.*)$/;
@@ -35,7 +43,12 @@ export function criteriaLines(spec: string): CriterionLine[] {
 			return;
 		}
 		const item = ITEM.exec(line);
-		if (item) items.push({ index: items.length + 1, line: at, indent: item[1]!.length, checked: item[3] !== " ", text: item[4]!.trim(), reason: null });
+		if (item) items.push({ index: items.length + 1, line: at, indent: item[1]!.length, checked: item[3] !== " ", text: stripCriterionMarks(item[4]!.trim()), reason: null, priority: "must", area: null, tags: [] });
+	});
+	// The same items in the same order: what each one's area and priority are.
+	criteriaAreas(spec).forEach((meta, i) => {
+		const item = items[i];
+		if (item) Object.assign(item, { priority: meta.priority, area: meta.area, tags: meta.tags });
 	});
 	const lines = spec.split("\n");
 	for (const item of items) {

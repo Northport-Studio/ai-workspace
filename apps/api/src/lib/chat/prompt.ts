@@ -1068,7 +1068,7 @@ function testingRules(verification: PromptInput["verification"]): string {
 const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` with the reason under it: `yard criteria open <n> \"<reason>\"`, or a sub-bullet that starts `Open:`, e.g. `  - Open: the browser tests cannot run in this container`. When the reason is something the environment lacks, say in the `Open:` note which card you offered for it (the setting to change, or the feedback to the Yard team). A criterion that fails only because of failures the base branch has too (no new failures in `yard tests compare <repo>`): run `yard tests compare <repo> --for \"<criterion text>\"`, leave it `- [ ]` with `  - Open: blocked by base branch`, and do not chase those failures; Yard re-checks it when the base branch moves.";
 /** How criteria are ticked: as each is verified, through the CLI so Yard keeps the tick with its commit. */
 const TICK_CRITERIA =
-	"Tick each acceptance criterion **as soon as** it is met and verified, with `yard criteria tick <n> --note \"<how>\"`, not all at the end (`yard criteria` lists them, numbered). Run the checks that verify it with `yard check -- <command>` so the result is kept with its commit. Ticking `- [x]` in spec.md by hand still counts. When every criterion is ticked and the work is committed, run `yard spec status done`.";
+	"Tick each acceptance criterion **as soon as** it is met and verified, with `yard criteria tick <n> --note \"<how>\"`, not all at the end (`yard criteria` lists them, numbered). Run the checks that verify it with `yard check -- <command>` so the result is kept with its commit. Ticking `- [x]` in spec.md by hand still counts. When every criterion is ticked and the work is committed, run `yard spec status done`. Work on the open must-haves first (`(must)` in spec.md, or every criterion of a spec that marks no priority): only they hold up the merge. Once every must-have is met and the work is committed, `yard spec status done` works with shoulds and nice-to-haves still open; name those in your summary.";
 
 /** Said in a block's own chat: which block and tab the turn works for, so commands can target it. */
 function blockSection(block: PromptBlock): string {
@@ -1410,10 +1410,13 @@ Use this structure:
 ## Plan             (the changes, per repository, as numbered steps; bigger work grouped
                     into "### Phase N: <title>" sections, each one a commit of its own;
                     tables or fields it adds or changes as a schema block)
-## Acceptance criteria   (a checklist: "- [ ] …", each one verifiable)
+## Acceptance criteria   (a checklist: "- [ ] …", each one verifiable, grouped under
+                    "### <Area>" headings, each ending with its priority and #tags)
 ## Out of scope
 ## Context          (what exists today, with file paths)
 \`\`\`
+
+How acceptance criteria are written: a \`### \` heading under Acceptance criteria is an area (Behaviour, API, Accessibility, End-to-end tests, Small screens…). Each criterion ends with its priority: \`(must)\` for what the change cannot ship without, \`(should)\` for what is expected, \`(nice)\` for what is worth doing but may stay open. Only open must-haves hold up the merge; the pull request lists the others. Then \`#tags\` for the kind of work (\`#e2e\`, \`#a11y\`, \`#phone\`, \`#api\`…), e.g. \`- [ ] Shift-click selects a range (must) #e2e #keyboard\`. A criterion without a priority is a should; a spec without any priority reads every criterion as a must-have.
 
 Do not change any code yet. When spec.md is written, say so in one or two sentences.
 

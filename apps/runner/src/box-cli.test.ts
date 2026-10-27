@@ -180,7 +180,7 @@ describe("the yard command in a box", () => {
 		const reopened = await container(project.id);
 		expect(reopened.criteria.done).toBe(0);
 		expect(reopened.criteria.ticks).toEqual([]);
-		expect(reopened.criteria.open[0]).toEqual({ text: first, reason: "the e2e cannot run here", blocked: null });
+		expect(reopened.criteria.open[0]).toMatchObject({ text: first, reason: "the e2e cannot run here", blocked: null });
 		expect((await yard("criteria", "tick", String(total + 1))).err).toContain(`spec.md has no criterion ${total + 1}`);
 
 		// yard check: its exit code is the command's, and the result is kept with the commits.
@@ -192,6 +192,18 @@ describe("the yard command in a box", () => {
 		expect((await container(project.id)).criteria.lastCheck).toEqual({ command: "sh -c echo checking; echo oops >&2; exit 3", ok: false, exitCode: 3, at: expect.any(String), commits: { atlas: head } });
 		expect((await yard("check", "--", "true")).code).toBe(0);
 		await until(async () => (await container(project.id)).criteria.lastCheck?.ok === true, 10_000, "the passing check");
+
+		// A spec that ranks its criteria: each one's priority, area and tags, numbered as before, and the open must-haves.
+		const specPath = join(dir, "spec.md");
+		const plain = readFileSync(specPath, "utf8");
+		writeFileSync(specPath, plain.replace("## Acceptance criteria\n\n", "## Acceptance criteria\n\n### Behaviour\n").replace(`- [ ] ${first}`, `- [ ] ${first} (must) #e2e`));
+		await until(async () => (await yard("criteria")).out.includes(`  1. [ ] ${first}  (must · Behaviour · #e2e)`), 15_000, "the ranked listing");
+		const ranked = JSON.parse((await yard("criteria", "--json")).out);
+		expect(ranked.data.items).toHaveLength(total);
+		expect(ranked.data.items[0]).toMatchObject({ index: 1, text: first, priority: "must", area: "Behaviour", tags: ["e2e"] });
+		expect(ranked.data.items[1]).toMatchObject({ priority: "should", area: "Behaviour", tags: [] });
+		expect((await yard("criteria")).out).toContain("1 must-have open (only these hold up the merge)");
+		writeFileSync(specPath, plain);
 
 		// A viewer can list, not tick.
 		const viewer = session(hannah.id, wsA, other.slug);

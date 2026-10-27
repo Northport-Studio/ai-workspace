@@ -5,7 +5,7 @@ description: Get better results from Yard's agents and keep a canvas easy to wor
 section: How-to
 group: Examples and tips
 order: 2
-updated: 2026-10-22
+updated: 2026-10-26
 covers:
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/container/**
@@ -57,7 +57,10 @@ all of it, it moves as one, and the canvas stays readable as it grows.
 A good spec is a goal in a sentence or two and acceptance criteria that can
 each be checked: "Delete can be undone for 8 seconds", not "Deleting
 should feel safe". The agent ticks the criteria off as it meets them, so you
-see progress against what you asked for. Its own steps go in
+see progress against what you asked for. Mark what matters: `(must)` for what
+cannot ship without, `(nice)` for what may stay open, and group them under
+`###` areas with `#tags` (see [areas, priorities and tags](features/projects-and-specs.md#criteria-marks)):
+only open must-haves hold up the merge. Its own steps go in
 `.yard/progress.md`, not in the spec: write the **Plan** as numbered steps,
 grouped into `### Phase N: <title>` sections for bigger work, and the
 agent's progress file (and its commits, one per phase) follows them. To
