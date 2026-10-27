@@ -834,7 +834,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "container-context", path: "/:org/w/:workspace/c/:container", waitFor: "[data-project-form='spec'] [data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex", steps: [{ waitFor: "[data-spec-foot] button:text-is('Start work')" }, { waitFor: "[data-spec-request]" }] },
 	{ id: "container-spec-context", path: "/:org/w/:workspace/c/:container", waitFor: "[data-chat-pin-context] [data-project-section='worktrees'] [data-worktree-row]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-project-form='spec'] [data-spec-pane] [data-spec-editor] .paper-doc h1" }, { clickIfVisible: "[data-chat-bar-phone] [data-chat-bar]" }, { click: "[data-chat-pin-tab='context']" }, { waitFor: "[data-chat-pin-context] [data-project-section='context'] :is([data-project-row], [data-context-state='empty'])" }] },
 	{ id: "container-progress", path: "/:org/w/:workspace/c/:container?tab=plan", waitFor: "[data-project-progress]", needsStack: true, as: "alex" },
-	{ id: "org-menu-runners", only: "desktop", path: "/:org", waitFor: "[data-nav-panel='runners'] [data-nav-item]", needsStack: true, as: "alex", steps: [{ click: "[data-nav-menu='runners']" }] },
+	{ id: "org-menu-runners", only: "desktop", path: "/:org", waitFor: "[data-runner-card] [data-runner-other]", needsStack: true, as: "alex", steps: [{ click: "[data-top-nav] [data-runner-chip]" }] },
 	{ id: "account-appearance", path: "/account/appearance", waitFor: "[data-account-section='appearance'] input[type='radio']", needsStack: true, as: "alex" },
 	// the view's top row keeps free. A small window starts with both hidden (the plain shots show that): there the first two
 	// open one as an overlay, and the others have nothing to hide.
@@ -1790,6 +1790,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ click: "[data-goal-tab='overview']" },
 		],
 	},
+	// The one top bar's Settings menu, opening on the page's own scope; the runner pill's card with its load and the other runners.
+	{ id: "workspace-settings-menu", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-nav-panel='settings'] [data-settings-entry]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-page='workspace'] [data-view]" }, { click: "[data-top-nav] [data-settings-menu]" }] },
+	{ id: "org-settings-menu", only: "desktop", path: "/:org", waitFor: "[data-nav-panel='settings'] [data-settings-entries='org']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-page='workspaces'] h1" }, { click: "[data-top-nav] [data-settings-menu]" }] },
+	{ id: "workspace-runner-card", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-runner-card]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-page='workspace'] [data-view]" }, { click: "[data-top-nav] [data-runner-chip]" }] },
 ];
 
 /** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */

@@ -128,19 +128,33 @@ export async function markPullReady(env: Env, token: string, fullName: string, n
 
 const CRITERIA = /\n*<!-- yard:criteria -->[\s\S]*?<!-- \/yard:criteria -->\n*/;
 
+/** An open criterion as a pull request lists it. */
+type ListedCriterion = { text: string; reason?: string | null; priority?: "must" | "should" | "nice" };
+const PRIORITY_WORD = { must: "must", should: "should", nice: "nice to have" } as const;
+const checklist = (items: ListedCriterion[], withPriority = false) => items.map((c) => `- [ ] ${c.text}${withPriority && c.priority ? ` (${PRIORITY_WORD[c.priority]})` : ""}${c.reason ? `\n  - Open: ${c.reason}` : ""}`).join("\n");
+
 /**
  * A description that starts with an "Open criteria" checklist of `open` (with each one's reason), then the criteria
  * someone skipped (with theirs), or without the section when there are neither. The section sits between two markers
  * at the top, so it is replaced in place however people edited the rest.
+ * `ranked`: the spec ranks its criteria. Then only open must-haves keep it a draft ("Open must-haves"); open shoulds
+ * and nice-to-haves are listed under "Still open", with their priority, and hold nothing up.
  */
-export function withOpenCriteria(body: string, open: { text: string; reason?: string | null }[], skipped: { text: string; reason?: string | null }[] = []): string {
+export function withOpenCriteria(body: string, open: ListedCriterion[], skipped: { text: string; reason?: string | null }[] = [], ranked = false): string {
+	const musts = ranked ? open.filter((c) => (c.priority ?? "must") === "must") : open;
+	const rest = ranked ? open.filter((c) => (c.priority ?? "must") !== "must") : [];
 	const parts = [
-		open.length ? `## Open criteria\n\nThis pull request is a draft until these acceptance criteria of the spec are ticked, or accepted as they are:\n\n${open.map((c) => `- [ ] ${c.text}${c.reason ? `\n  - Open: ${c.reason}` : ""}`).join("\n")}` : "",
+		musts.length
+			? ranked
+				? `## Open must-haves\n\nThis pull request is a draft until these must-haves of the spec are ticked, or accepted as they are:\n\n${checklist(musts)}`
+				: `## Open criteria\n\nThis pull request is a draft until these acceptance criteria of the spec are ticked, or accepted as they are:\n\n${checklist(musts)}`
+			: "",
+		rest.length ? `## Still open\n\nThese acceptance criteria of the spec are not met yet. They are shoulds and nice-to-haves: they do not hold up merging.\n\n${checklist(rest, true)}` : "",
 		skipped.length ? `## Skipped criteria\n\nThese acceptance criteria of the spec were skipped: they are not met, and do not hold up merging.\n\n${skipped.map((c) => `- ${c.text}${c.reason ? `\n  - Skipped: ${c.reason}` : ""}`).join("\n")}` : "",
 	].filter(Boolean);
 	const section = parts.length ? `<!-- yard:criteria -->\n${parts.join("\n\n")}\n<!-- /yard:criteria -->` : "";
-	const rest = body.replace(CRITERIA, "\n\n").trim();
-	return section ? `${section}\n\n${rest}`.trim() : rest;
+	const kept = body.replace(CRITERIA, "\n\n").trim();
+	return section ? `${section}\n\n${kept}`.trim() : kept;
 }
 
 const BASE_RESULTS = /\n*<!-- yard:tests -->[\s\S]*?<!-- \/yard:tests -->\n*/;

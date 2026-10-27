@@ -908,8 +908,8 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			const branch = (page: Page) => byId(page, ids.repo).locator("[data-repo-branch]");
 			const repoFiles = async () => (await e2e.api<{ files: string[] }>("alex", `/v1/workspaces/${workspaceId}/fs/files?scope=repo&repo=${atlas.slug}`)).files;
 			const mounted = async () => (await e2e.api<{ repos: { repo: { id: string }; branch: string; status: string }[] }>("alex", `/v1/workspaces/${workspaceId}/repos`)).repos.find((entry) => entry.repo.id === atlas.id);
-			const list = alex.getByRole("dialog", { name: "Branch this board reads" });
-			// "Branch it reads" in the block's ⋯ menu: the menu gives way to the branch panel.
+			const list = alex.getByRole("dialog", { name: "Main branch" });
+			// "Main branch" in the block's ⋯ menu: the menu gives way to the branch panel.
 			const openPanel = async () => {
 				await byId(alex, ids.repo).locator("[data-repo-menu]").click();
 				await alex.locator("[data-block-menu='branch-reads']").click();
@@ -962,7 +962,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// Until the runner is done nobody's block names the new branch.
 			expect(await branch(hannah).getAttribute("data-repo-branch")).toBe("main");
 			letThrough();
-			await toast(alex, "northport/atlas is on release/2.0 now. New projects start from it.").waitFor({ timeout: 30_000 });
+			await toast(alex, "northport/atlas is on release/2.0 now. New projects start from it and merge into it.").waitFor({ timeout: 30_000 });
 			await alex.unroute("**/v1/workspaces/*/repos/*/branch");
 			for (const page of both()) {
 				await until("the block names the branch", () => branch(page).getAttribute("data-repo-branch").catch(() => null), (v) => v === "release/2.0", 15_000);
@@ -982,15 +982,15 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await hannah.keyboard.press("Escape");
 			await until("the explorer closed", () => explorer.count(), (n) => n === 0);
 
-			// The board reads another branch: the block says projects still merge into main. The list marks that branch; and back to main again.
-			expect(await byId(alex, ids.repo).locator("[data-repo-off-default]").innerText()).toBe("Not the default. Projects merge into main.");
+			// Another main branch: the block says it is not GitHub's default. The list marks that branch; and back to main again.
+			expect(await byId(alex, ids.repo).locator("[data-repo-off-default]").innerText()).toBe("Main branch here. GitHub's default is main.");
 			await alex.keyboard.press("Escape");
 			await openPanel();
 			await until("the branches are listed again", listed, (names) => names.length === 2, 20_000);
 			expect(await listed()).toEqual(["main", "release/2.0"]);
 			expect(await list.locator("[data-branch='release/2.0']").getAttribute("aria-selected")).toBe("true");
 			await list.locator("[data-branch='main']").click();
-			await toast(alex, "northport/atlas is on main now. New projects start from it.").waitFor({ timeout: 30_000 });
+			await toast(alex, "northport/atlas is on main now. New projects start from it and merge into it.").waitFor({ timeout: 30_000 });
 			for (const page of both()) await until("the block is on main again", () => branch(page).getAttribute("data-repo-branch").catch(() => null), (v) => v === "main", 15_000);
 			expect(await byId(alex, ids.repo).locator("[data-repo-off-default]").count()).toBe(0);
 			await until("the runner reads main again", repoFiles, (files) => !files.includes("RELEASE.md"), 15_000);

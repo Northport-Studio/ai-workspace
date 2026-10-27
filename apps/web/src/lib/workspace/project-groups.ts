@@ -22,7 +22,7 @@ export function projectStatus(container: ProjectLike): { label: string; tone: St
 	const info = containerStatusInfo(container.status, {
 		direct: container.flow === "direct",
 		agentState: container.agentState,
-		criteria: container.criteria ? { done: container.criteria.done, total: container.criteria.total, skipped: container.criteria.skipped?.length ?? 0, accepted: !!container.criteria.acceptedAt } : null,
+		criteria: container.criteria ? { done: container.criteria.done, total: container.criteria.total, skipped: container.criteria.skipped?.length ?? 0, accepted: !!container.criteria.acceptedAt, priorities: container.criteria.breakdown?.priorities ?? null } : null,
 		ship: container.repos ? statusShip({ status: container.status, repos: container.repos }) : null,
 		prs: worktreePrs(container.repos),
 	});

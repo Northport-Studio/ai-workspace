@@ -50,7 +50,7 @@
 			/>
 			{#if mounted}
 				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-request-branch-into>
-					<Icon name="merge" size={14} class="mt-0.5 flex-none" /><span>Either way, the pull request goes into <span class="font-mono text-fg">{mounted.repo.defaultBranch}</span>, the default branch.</span>
+					<Icon name="merge" size={14} class="mt-0.5 flex-none" /><span>Either way, the pull request goes into <span class="font-mono text-fg">{mounted.branch || mounted.repo.defaultBranch}</span>, the main branch.</span>
 				</p>
 			{/if}
 		</div>

@@ -13,7 +13,7 @@ const SEARCH_FROM = 9;
 const message = (err: unknown): string => (err instanceof Error ? err.message : "").trim();
 
 /**
- * "Branch it reads" of one repo block: the repository's branches with their
+ * "Main branch" of one repo block: the repository's branches with their
  * last commit and tags (read when the block is ready, and again when the panel
  * opens from the block's menu), the search, and the switch itself. Choosing a branch has
  * the runner check it out in the workspace's copy; the block shows that
@@ -152,7 +152,7 @@ export class RepoBranchState {
 			this.#current = result.branch;
 			this.canvas.setRepoBranch(block.id, result.branch);
 			this.reread();
-			this.canvas.host.toast(`${block.title} is on ${result.branch} now. New projects start from it.`);
+			this.canvas.host.toast(`${block.title} is on ${result.branch} now. New projects start from it and merge into it.`);
 		} catch (err) {
 			this.canvas.host.toast(`${block.title} could not be switched to ${branch}. ${message(err)}`.trim(), "error");
 		} finally {

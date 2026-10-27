@@ -32,11 +32,13 @@
 		name: string;
 		/** The branch the board reads. */
 		branch: string;
-		/**
-		 * The repository's default branch on GitHub, where every project's pull request goes. Given, the projects header
-		 * names it, and a board reading another branch says so in a warning line.
-		 */
+		/** The repository's default branch on GitHub. Given, a main branch other than it says so in a line. */
 		defaultBranch?: string | null;
+		/**
+		 * The workspace's main branch of the repository: where projects start and where their pull requests go. The
+		 * projects header names it. Default: `branch`, which it is on the workspace's canvas.
+		 */
+		mainBranch?: string | null;
 		/** Short id of the commit the workspace has checked out. */
 		head?: string | null;
 		/** How fresh the copy is: "fetched 2m ago". */
@@ -85,6 +87,7 @@
 		name,
 		branch,
 		defaultBranch = null,
+		mainBranch = null,
 		head = null,
 		synced = null,
 		pulls = null,
@@ -109,8 +112,9 @@
 	}: Props = $props();
 
 	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-	/** The board reads a branch other than the one pull requests go into. */
-	const offDefault = $derived(!!defaultBranch && branch !== defaultBranch);
+	const main = $derived(mainBranch ?? branch);
+	/** The workspace keeps a main branch other than GitHub's default. */
+	const offDefault = $derived(!!defaultBranch && main !== defaultBranch);
 	const prTitle = (pr: NonNullable<RepoBlockProject["pr"]>) => `Pull request #${pr.number}: ${pr.state === "open" ? (pr.draft ? "draft" : "open") : pr.state}`;
 
 	/** The quick actions, in the order of the 2×2 grid. */
@@ -163,8 +167,8 @@
 				{#if synced}<span class="min-w-0 flex-1 truncate text-right" data-repo-synced>{synced}</span>{/if}
 			</span>
 			{#if offDefault}
-				<span class="flex min-w-0 items-center gap-1.5 text-warn-text" data-repo-off-default={defaultBranch}>
-					<Icon name="merge" size={14} class="flex-none" /><span class="min-w-0 truncate">Not the default. Projects merge into <span class="font-mono">{defaultBranch}</span>.</span>
+				<span class="flex min-w-0 items-center gap-1.5" data-repo-off-default={defaultBranch}>
+					<Icon name="merge" size={14} class="flex-none" /><span class="min-w-0 truncate">Main branch here. GitHub's default is <span class="font-mono">{defaultBranch}</span>.</span>
 				</span>
 			{/if}
 			{#if note}<span data-repo-note>{note}</span>{/if}
@@ -175,7 +179,7 @@
 		<div class="flex max-h-[40%] min-h-[64px] shrink flex-col border-t border-line px-1.5 py-1.5" data-repo-projects={projects.length}>
 			<span class="flex items-center gap-2 px-1.5 pb-0.5 text-small font-medium text-fg-muted">
 				<span class="flex-1">{plural(projects.length, "project")}</span>
-				{#if defaultBranch}<span class="min-w-0 truncate font-normal" title="Every project opens its pull request into {defaultBranch}, the default branch on GitHub" data-repo-merge-into={defaultBranch}>merge into <span class="font-mono">{defaultBranch}</span></span>{/if}
+				<span class="min-w-0 truncate font-normal" title="Every project opens its pull request into {main}, this workspace's main branch" data-repo-merge-into={main}>merge into <span class="font-mono">{main}</span></span>
 			</span>
 			<ul class="m-0 flex min-h-0 list-none flex-col overflow-y-auto overscroll-contain p-0">
 				{#each projects as project (project.id)}

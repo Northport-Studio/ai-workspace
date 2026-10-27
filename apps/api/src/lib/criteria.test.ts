@@ -3,7 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { countCriteria, finishedTitle, openCriteriaMessage, openCriteriaText, sameProgress } from "./containers.ts";
 import { criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 
-const withoutKeys = ({ openKeys: _, skippedKeys: __, skipped: ___, ...rest }: ReturnType<typeof countCriteria>) => rest;
+/** Open criteria as they were before priorities: text, reason, blocked. */
+const plain = (open: ReturnType<typeof countCriteria>["open"]) => open.map(({ text, reason, blocked }) => ({ text, reason, blocked }));
+const withoutKeys = ({ openKeys: _, skippedKeys: __, skipped: ___, breakdown: ____, open, ...rest }: ReturnType<typeof countCriteria>) => ({ ...rest, open: plain(open) });
 
 describe("countCriteria", () => {
 	test("a skipped criterion is neither met nor open; a ticked one is met though it was skipped", () => {
@@ -12,7 +14,7 @@ describe("countCriteria", () => {
 		expect(counted.done).toBe(2);
 		expect(counted.total).toBe(4);
 		expect(counted.skipped).toBe(1);
-		expect(counted.open).toEqual([{ text: "Three", reason: null, blocked: null }]);
+		expect(plain(counted.open)).toEqual([{ text: "Three", reason: null, blocked: null }]);
 		expect([...counted.skippedKeys]).toEqual([criterionKey("Two")]);
 		expect(counted.openKeys.has(criterionKey("Two"))).toBe(false);
 		expect(finishedTitle("Bulk", counted)).toBe("“Bulk” finished · 2/4 · 1 criterion open");
@@ -31,7 +33,7 @@ describe("countCriteria", () => {
 
 	test("an unticked item carries the agent's `Open:` reason from the sub-bullet under it", () => {
 		const spec = ["- [x] Unit tests pass", "- [ ] The e2e covers it", "  - Open: the browser tests cannot run in this container", "- [ ] Works on a phone", "  - a note that is not a reason", "  * **Open:** a person has to check it", "- [ ] Nothing said"].join("\n");
-		expect(countCriteria(spec).open).toEqual([
+		expect(plain(countCriteria(spec).open)).toEqual([
 			{ text: "The e2e covers it", reason: "the browser tests cannot run in this container", blocked: null },
 			{ text: "Works on a phone", reason: "a person has to check it", blocked: null },
 			{ text: "Nothing said", reason: null, blocked: null },
@@ -40,7 +42,7 @@ describe("countCriteria", () => {
 
 	test("an `Open:` line that is not under an unticked item is no reason", () => {
 		const spec = ["- [x] Done", "  - Open: stale note", "- [ ] Next", "- Open: not nested", "Open: a paragraph"].join("\n");
-		expect(countCriteria(spec).open).toEqual([{ text: "Next", reason: null, blocked: null }]);
+		expect(plain(countCriteria(spec).open)).toEqual([{ text: "Next", reason: null, blocked: null }]);
 	});
 
 	test("keeps at most 20 open items, each cut to 200 characters", () => {
@@ -50,6 +52,51 @@ describe("countCriteria", () => {
 		expect(open).toHaveLength(20);
 		expect(open[0]!.text.length).toBe(200);
 		expect(open[0]!.text.endsWith("…")).toBe(true);
+	});
+});
+
+describe("countCriteria by priority, area and tag", () => {
+	const spec = [
+		"## Acceptance criteria",
+		"### Behaviour",
+		"- [x] Shift-click selects a range (must) #e2e",
+		"- [ ] Delete offers undo",
+		"  - Open: the toast is in",
+		"- [ ] Select all covers every match (must) #e2e",
+		"### Small screens",
+		"- [ ] Holds at 320 px (nice) #phone",
+		"- [ ] Skipped one (must)",
+	].join("\n");
+
+	test("open ones carry priority, area and tags, must-haves first", () => {
+		const counted = countCriteria(spec, [criterionKey("Skipped one")]);
+		expect(counted.open).toEqual([
+			{ text: "Select all covers every match", reason: null, blocked: null, priority: "must", area: "Behaviour", tags: ["e2e"] },
+			{ text: "Delete offers undo", reason: "the toast is in", blocked: null, priority: "should", area: "Behaviour", tags: [] },
+			{ text: "Holds at 320 px", reason: null, blocked: null, priority: "nice", area: "Small screens", tags: ["phone"] },
+		]);
+	});
+
+	test("the breakdown counts each priority, area and tag", () => {
+		expect(countCriteria(spec, [criterionKey("Skipped one")]).breakdown).toEqual({
+			marked: true,
+			priorities: { must: { done: 1, total: 3, skipped: 1 }, should: { done: 0, total: 1, skipped: 0 }, nice: { done: 0, total: 1, skipped: 0 } },
+			areas: [
+				{ name: "Behaviour", done: 1, total: 3, skipped: 0, mustOpen: 1 },
+				{ name: "Small screens", done: 0, total: 2, skipped: 1, mustOpen: 0 },
+			],
+			tags: [
+				{ tag: "e2e", open: 1, total: 2 },
+				{ tag: "phone", open: 1, total: 1 },
+			],
+		});
+	});
+
+	test("a spec without marks or areas: one area, every criterion a must-have", () => {
+		const { breakdown } = countCriteria("## Acceptance criteria\n- [x] One\n- [ ] Two");
+		expect(breakdown.marked).toBe(false);
+		expect(breakdown.priorities.must).toEqual({ done: 1, total: 2, skipped: 0 });
+		expect(breakdown.areas).toEqual([{ name: null, done: 1, total: 2, skipped: 0, mustOpen: 1 }]);
 	});
 });
 
@@ -104,7 +151,7 @@ describe("ticking and unticking in the spec", () => {
 	test("unticking sets the Open: reason, replacing one that is there", () => {
 		const open = setCriterion(spec, 1, { checked: false, reason: "the e2e fails" })!;
 		expect(open.markdown).toContain("- [ ] One\n  - Open: the e2e fails\n- [ ] Two");
-		expect(countCriteria(open.markdown).open[0]).toEqual({ text: "One", reason: "the e2e fails", blocked: null });
+		expect(plain(countCriteria(open.markdown).open)[0]).toEqual({ text: "One", reason: "the e2e fails", blocked: null });
 		const again = setCriterion(spec, 2, { checked: false, reason: "a person has to check it" })!;
 		expect(again.markdown).toContain("- [ ] Two\n  - Open: a person has to check it\n  - a note kept");
 		expect(again.markdown).not.toContain("no browser here");
@@ -146,5 +193,12 @@ describe("the stored progress file", () => {
 		expect(sameProgress(parsed, stored)).toBe(true);
 		expect(sameProgress(parsed, { ...stored, lastAction: "y" })).toBe(false);
 		expect(sameProgress(null, undefined)).toBe(true);
+	});
+
+	test("a stored tick survives a priority or tags added to its criterion", () => {
+		const marked = "- [x] One\n- [ ] Two (must) #e2e\n- [ ] Three (nice)";
+		expect(ticksToReapply([{ text: "Two", revokedAt: null }], marked)).toEqual(["Two"]);
+		expect(tickByText(marked, ["Two"]).markdown).toContain("- [x] Two (must) #e2e");
+		expect(criteriaLines(marked).map((c) => [c.text, c.priority, c.tags])).toEqual([["One", "should", []], ["Two", "must", ["e2e"]], ["Three", "nice", []]]);
 	});
 });

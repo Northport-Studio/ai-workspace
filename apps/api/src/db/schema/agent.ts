@@ -1,5 +1,5 @@
 import type { ChatAction, ChatContextCanvas, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
-import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress, SkippedCriterion } from "@yard/shared/contract";
+import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, CriteriaBreakdown, OpenCriterion, ProjectProgress, SkippedCriterion } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import type { ContextManifestEntry } from "@yard/shared/protocol";
 import { sql } from "drizzle-orm";
@@ -100,6 +100,8 @@ export const container = pgTable(
 		 * when its criterion is ticked or no longer in the spec.
 		 */
 		criteriaSkipped: jsonb("criteria_skipped").$type<SkippedCriterion[]>().notNull().default([]),
+		/** The criteria counted by priority, area and tag (`countCriteria`); null until counted since priorities came in. */
+		criteriaBreakdown: jsonb("criteria_breakdown").$type<CriteriaBreakdown>(),
 		/** Someone pressed "Accept as is" on a done project with open criteria. Cleared when the criteria change. */
 		criteriaAcceptedAt: ts("criteria_accepted_at"),
 		/**

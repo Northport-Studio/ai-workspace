@@ -9,8 +9,10 @@
 		comments: number;
 		/** The start of the newest of them. */
 		newest?: string;
-		/** The capture of the page as it is today, not a mock. */
+		/** The capture of the page as it is today, not a mock: drawn as the locked reference, not as a screen. */
 		capture?: boolean;
+		/** What the round did to it, against the round before. */
+		change?: ScreenChangeKind | null;
 	}
 </script>
 
@@ -21,6 +23,9 @@
 	import Spinner from "../Spinner.svelte";
 	import Status from "../Status.svelte";
 	import Tag from "../Tag.svelte";
+	import { cx } from "../cx.ts";
+	import PrototypeRoundRail, { type RailRound } from "./PrototypeRoundRail.svelte";
+	import { CHANGE_LABEL, CHANGE_TAG, TAG, type ScreenChangeKind } from "./screen-change.ts";
 
 	interface Props {
 		title: string;
@@ -45,6 +50,12 @@
 		loading?: boolean;
 		/** Why the last round did not arrive ("The agent stopped with an error."). */
 		error?: string | null;
+		/** Every made round, oldest first, for the rail. */
+		rounds?: RailRound[];
+		/** The round's change log: what it changed on purpose, one line each. */
+		changed?: string[];
+		/** Of `comments`, the ones on the whole round rather than one screen. */
+		roundComments?: number;
 		/** Screens picked as chat context. */
 		selected?: ReadonlySet<string>;
 		/** The person may comment, refine and make a spec or a project. Without it the footer only says the state. */
@@ -68,9 +79,15 @@
 		onfolder?: () => void;
 		/** "Ask again", when the first round never arrived. */
 		onretry?: () => void;
+		/** A round on the rail was pressed: the review opens on it. */
+		onround?: (round: number) => void;
+		/** "What changed": the review opens on the comparison and the change log. */
+		onchanges?: () => void;
+		/** "Comment on the whole round": the review opens on the whole round. */
+		oncommentround?: () => void;
 	}
 
-	let { title, round, screens, folder = "", pages, comments = 0, refine = 0, working = null, asking = null, request = "", loading = false, error = null, selected, canEdit = false, busy = null, onopen, onselect, onrefine, onspec, onstart, onlog, onanswer, onstop, onfolder, onretry }: Props = $props();
+	let { title, round, screens, folder = "", pages, comments = 0, refine = 0, working = null, asking = null, request = "", loading = false, error = null, rounds = [], changed = [], roundComments = 0, selected, canEdit = false, busy = null, onopen, onselect, onrefine, onspec, onstart, onlog, onanswer, onstop, onfolder, onretry, onround, onchanges, oncommentround }: Props = $props();
 
 	const phase = $derived(loading ? "loading" : working ? "working" : asking ? "asking" : error ? "error" : screens.length === 0 ? "empty" : "ready");
 	const has = $derived(!loading && screens.length > 0);
@@ -79,6 +96,27 @@
 	const link = "inline-flex min-h-6 flex-none items-center rounded-control border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg";
 	/** Pictures that did not load (the file is gone, or still being written). */
 	let broken = $state<Record<string, boolean>>({});
+	/** The capture of today's page: a reference beside the screens, not one of them. */
+	const reference = $derived(screens.find((screen) => screen.capture) ?? null);
+	const mocks = $derived(screens.filter((screen) => !screen.capture));
+	const tally = $derived.by(() => {
+		const parts = [count(mocks.length, "screen", "screens")];
+		const of = (kind: ScreenChangeKind) => mocks.filter((screen) => screen.change === kind).length;
+		if (of("changed")) parts.push(`${of("changed")} changed`);
+		if (of("new") && round > 1) parts.push(`${of("new")} new`);
+		if (of("unchanged")) parts.push(`${of("unchanged")} as in round ${round - 1}`);
+		return parts.join(" · ");
+	});
+	const commented = $derived(mocks.filter((screen) => screen.comments > 0).length);
+	const onScreens = $derived(comments - roundComments);
+	/** The footer's count: "4 comments on 3 screens, 1 on the whole round." */
+	const said = $derived.by(() => {
+		if (!comments) return "No open comments";
+		const parts = onScreens > 0 ? [`${count(onScreens, "comment", "comments")} on ${count(commented, "screen", "screens")}`] : [];
+		if (roundComments) parts.push(onScreens > 0 ? `${roundComments} on the whole round` : `${count(roundComments, "comment", "comments")} on the whole round`);
+		return `${parts.join(", ")}.`;
+	});
+	const next = $derived(has && comments > 0 && !working ? { round: round + 1, detail: `${count(comments, "comment", "comments")} waiting` } : working && has ? { round: round + 1, detail: "being made" } : null);
 </script>
 
 <!-- A gallery of mocked screens. Its own actions are in its footer: one primary button, never a floating bar. -->
@@ -87,17 +125,15 @@
 		<div class="flex min-w-0 flex-none flex-wrap items-center gap-2">
 			<Icon name="layers" size={16} class="flex-none text-fg-muted" />
 			<Tag>Prototype</Tag>
-			{#if round > 0}<span class="inline-flex h-6 flex-none items-center whitespace-nowrap rounded-control bg-surface-active px-2 text-small font-semibold text-fg" data-prototype-round-label>Round {round}</span>{/if}
-			{#if working}<Status label="Working" tone="info" />{:else if asking}<Status label={has ? "Needs you" : "Needs your answers"} tone="warn" />{:else if error}<Status label="Error" tone="danger" />{/if}
-			{#if has}<span class="min-w-0 truncate text-small text-fg-muted" data-prototype-count>{count(screens.length, "screen", "screens")}</span>{/if}
-			<span class="min-w-0 flex-1"></span>
+			<span class="min-w-0 flex-1 break-words text-body font-semibold text-fg" data-prototype-title>{title || "Untitled prototype"}</span>
+			{#if working}<Status label="Working" tone="info" />{:else if asking}<Status label={has ? "Needs you" : "Needs your answers"} tone="warn" />{:else if error}<Status label="Error" tone="danger" />{:else if has}<Status label="Ready to review" tone="ok" variant="plain" />{/if}
 			{#if onopen && has}
 				<button type="button" class="grid size-7 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Open the review" title="Open the review" data-nodrag data-prototype-open onclick={() => onopen()}>
 					<Icon name="expand" size={16} />
 				</button>
 			{/if}
 		</div>
-		<span class="min-w-0 flex-none break-words text-body font-semibold text-fg" data-prototype-title>{title || "Untitled prototype"}</span>
+		{#if has && rounds.length}<PrototypeRoundRail {rounds} {round} {next} onround={onround} />{/if}
 
 		{#if loading}
 			<div class="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2.5" aria-busy="true" data-prototype-loading>
@@ -129,48 +165,75 @@
 			{/if}
 
 			{#if has}
-				<ul class="m-0 grid min-w-0 flex-none list-none grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-x-2.5 gap-y-3 p-0" aria-label="Screens" data-prototype-screens={screens.length}>
-					{#each screens as screen (screen.id)}
-						{@const picked = !!selected?.has(screen.id)}
-						<li class="min-w-0">
-							<button
-								type="button"
-								class="flex w-full min-w-0 flex-col gap-1.5 rounded-control border-none bg-transparent p-0 text-left text-fg"
-								aria-pressed={onselect ? picked : undefined}
-								title={onselect ? "Press to use this screen as chat context. Double-click to review it." : undefined}
-								data-nodrag
-								data-prototype-screen={screen.id}
-								data-selected={picked ? "true" : undefined}
-								onclick={() => onselect?.(screen.id)}
-								ondblclick={(event) => {
-									event.stopPropagation();
-									onopen?.(screen.id);
-								}}
-							>
-								<span class={["block aspect-[16/10] w-full overflow-hidden rounded-control border bg-bg-subtle", picked ? "border-focus outline outline-2 outline-focus" : "border-line"]}>
-									{#if broken[screen.id]}
-										<span class="grid size-full place-items-center text-fg-muted"><Icon name="image" size={18} /></span>
-									{:else}
-										<img src={screen.src} alt="" draggable="false" loading="lazy" class="size-full object-cover object-top" onerror={() => (broken[screen.id] = true)} />
-									{/if}
-								</span>
-								<span class="flex min-w-0 items-center gap-1.5">
-									<span class="min-w-0 flex-1 truncate text-small font-semibold" data-prototype-screen-name>{screen.name}</span>
-									{#if screen.comments > 0}
-										<span class="inline-flex flex-none items-center gap-1 text-small text-fg" aria-label={count(screen.comments, "open comment", "open comments")} data-prototype-screen-comments={screen.comments}>
-											<Icon name="comment" size={14} class="text-fg-muted" />{screen.comments}
-										</span>
-									{/if}
-								</span>
-								{#if screen.capture}
-									<span class="min-w-0 truncate text-small text-fg-muted">As it is today</span>
-								{:else if screen.newest}
-									<span class="line-clamp-2 min-w-0 break-words text-small text-fg-muted" data-prototype-screen-newest>{screen.newest}</span>
+				<div class="flex min-w-0 flex-none flex-wrap items-start gap-4 pt-1">
+					{#if reference}
+						<!-- The reference: today's page. Not a screen: nothing to comment on, nothing to refine. -->
+						<button
+							type="button"
+							class="flex w-[188px] min-w-0 flex-none flex-col gap-1.5 rounded-control border-none bg-transparent p-0 text-left text-fg"
+							title="The page as it is today. Double-click to look at it."
+							data-nodrag
+							data-prototype-screen={reference.id}
+							data-prototype-reference
+							ondblclick={(event) => {
+								event.stopPropagation();
+								onopen?.(reference.id);
+							}}
+						>
+							<span class="relative block aspect-[16/10] w-full overflow-hidden rounded-control border border-line bg-bg-subtle">
+								{#if broken[reference.id]}
+									<span class="grid size-full place-items-center text-fg-muted"><Icon name="image" size={18} /></span>
+								{:else}
+									<img src={reference.src} alt="" draggable="false" loading="lazy" class="size-full object-cover object-top" onerror={() => (broken[reference.id] = true)} />
 								{/if}
-							</button>
-						</li>
-					{/each}
-				</ul>
+								<span class="absolute left-1.5 top-1.5 inline-flex h-6 items-center gap-1 rounded-control bg-surface px-1.5 text-small font-semibold text-fg shadow-sm"><Icon name="lock" size={12} />Today</span>
+							</span>
+							<span class="truncate text-small font-semibold">{reference.name}</span>
+							<span class="line-clamp-2 text-small text-fg-muted">As it is today: the reference every screen is compared with</span>
+						</button>
+					{/if}
+					<div class="flex min-w-0 flex-1 basis-[260px] flex-col gap-2">
+						<div class="flex min-w-0 items-baseline gap-2"><span class="flex-none text-small font-semibold">Round {round}</span><span class="min-w-0 truncate text-small text-fg-muted" data-prototype-count>{tally}</span></div>
+						<ul class="m-0 grid min-w-0 list-none grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-x-3 gap-y-3 p-0" aria-label="Screens" data-prototype-screens={mocks.length}>
+							{#each mocks as screen (screen.id)}
+								{@const picked = !!selected?.has(screen.id)}
+								<li class="min-w-0">
+									<button
+										type="button"
+										class="flex w-full min-w-0 flex-col gap-1.5 rounded-control border-none bg-transparent p-0 text-left text-fg"
+										aria-pressed={onselect ? picked : undefined}
+										title={onselect ? "Press to use this screen as chat context. Double-click to review it." : undefined}
+										data-nodrag
+										data-prototype-screen={screen.id}
+										data-prototype-change={screen.change ?? undefined}
+										data-selected={picked ? "true" : undefined}
+										onclick={() => onselect?.(screen.id)}
+										ondblclick={(event) => {
+											event.stopPropagation();
+											onopen?.(screen.id);
+										}}
+									>
+										<span class={cx("relative block aspect-[16/10] w-full overflow-hidden rounded-control border bg-bg-subtle", picked ? "border-focus outline outline-2 outline-focus" : "border-line")}>
+											{#if broken[screen.id]}
+												<span class="grid size-full place-items-center text-fg-muted"><Icon name="image" size={18} /></span>
+											{:else}
+												<img src={screen.src} alt="" draggable="false" loading="lazy" class={cx("size-full object-cover object-top", screen.change === "unchanged" && "opacity-70")} onerror={() => (broken[screen.id] = true)} />
+											{/if}
+											{#if screen.comments > 0}
+												<span class="absolute right-1.5 top-1.5 inline-flex h-6 items-center gap-1 rounded-full bg-info px-2 text-small font-semibold text-accent-contrast shadow-sm" aria-label={count(screen.comments, "open comment", "open comments")} data-prototype-screen-comments={screen.comments}>
+													<Icon name="comment" size={12} />{screen.comments}
+												</span>
+											{/if}
+										</span>
+										<span class="min-w-0 truncate text-small font-semibold" data-prototype-screen-name>{screen.name}</span>
+										{#if screen.change}<span><span class={cx(TAG, CHANGE_TAG[screen.change])}>{CHANGE_LABEL[screen.change]}</span></span>{/if}
+										{#if screen.newest}<span class="line-clamp-2 min-w-0 break-words text-small text-fg-muted" data-prototype-screen-newest>{screen.newest}</span>{/if}
+									</button>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				</div>
 			{:else if working}
 				{#if request}<p class="m-0 line-clamp-4 min-w-0 break-words text-small text-fg" data-prototype-request>{request}</p>{/if}
 			{:else if !error && !asking}
@@ -183,6 +246,14 @@
 			{/if}
 		{/if}
 	</div>
+
+	{#if has && changed.length}
+		<div class="flex min-w-0 flex-none items-center gap-3 border-t border-line px-[14px] py-2" data-prototype-changes>
+			<Icon name="history" size={16} class="flex-none text-fg-muted" />
+			<span class="line-clamp-2 min-w-0 flex-1 break-words text-small text-fg"><span class="font-semibold">Round {round} changed</span> <span class="text-fg-muted">{changed.join("; ")}. Everything else stays as it is in the app.</span></span>
+			{#if onchanges}<button type="button" class={link} data-nodrag data-prototype-what-changed onclick={() => onchanges()}>What changed</button>{/if}
+		</div>
+	{/if}
 
 	{#if has && folder}
 		<div class="flex min-w-0 flex-none items-center gap-2 border-t border-line px-[14px] py-2" data-prototype-folder>
@@ -199,7 +270,8 @@
 
 	<div class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 gap-y-2 border-t border-line bg-bg-subtle px-[14px] py-2" data-prototype-footer>
 		<span class="flex min-w-0 flex-1 basis-[150px] items-center gap-3">
-			{#if has}<span class="min-w-0 truncate text-small text-fg-muted" data-prototype-comments={comments}>{comments ? count(comments, "comment", "comments") : "No open comments"}</span>{/if}
+			{#if has}<span class="min-w-0 text-small text-fg-muted" data-prototype-comments={comments}><span class={comments ? "font-semibold text-fg" : ""}>{said}</span>{refine > 0 ? ` Refining makes round ${round + 1} from them.` : ""}</span>{/if}
+			{#if has && canEdit && !working && oncommentround}<button type="button" class={link} data-nodrag data-prototype-comment-round onclick={() => oncommentround()}>Comment on the whole round</button>{/if}
 			{#if onlog && !(has && folder)}<button type="button" class={link} data-nodrag data-prototype-log onclick={() => onlog()}>Open its log</button>{/if}
 			{#if working && onstop && canEdit}<button type="button" class={link} data-nodrag data-prototype-stop onclick={() => onstop()}>Stop</button>{/if}
 		</span>

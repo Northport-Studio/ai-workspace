@@ -1,12 +1,13 @@
 <script lang="ts">
 	/*
 	 * The one context dialog: "Context for this work" on the request field, "Add blocks" on a project and in the chat's
-	 * Attach menu, the context of a project or a question. Left: the categories (docs, prototypes, projects, research,
-	 * repositories, blocks, files), named and drawn as the kind registry names them, with how many each holds; top: a
-	 * search and a "Selected" filter; right: the rows, each a checkbox that is also a drag source, or for "Blocks" the
-	 * places blocks are picked from, a canvas shown as itself (`ContextBlocksPane`). With `only="blocks"` it is that
-	 * view alone. Any dragged item (a sidebar row, a Files row, a row of this list) can be dropped on the dialog to add
-	 * it. The foot lists what is in the context.
+	 * Attach menu, the context of a project or a question. Left: the categories (docs, canvases, prototypes, projects,
+	 * research, repositories, blocks, files), named and drawn as the kind registry names them, with how many each holds;
+	 * top: a search and a "Selected" filter; right: the rows, each a checkbox that is also a drag source, or for "Blocks"
+	 * the places blocks are picked from, a canvas shown as itself (`ContextBlocksPane`). A canvas is picked whole like a
+	 * doc, from its category or from its view: the agent reads every block on it and what they link. With
+	 * `only="blocks"` it is that view alone. Any dragged item (a sidebar row, a Files row, a row of this list) can be
+	 * dropped on the dialog to add it. The foot lists what is in the context.
 	 */
 	import { untrack, type Snippet } from "svelte";
 	import { Button, DialogFooter, DialogHeader, Icon, Modal, PickerBar, PickerChips, PickerRow, dragKinds, refsOfDrop, setRefDrag, type WorkRef } from "@yard/shared/ui";
@@ -37,9 +38,6 @@
 		busy?: boolean;
 		/** Shown between the heading and the lists: what the context is picked for (the request a prototype is asked with). */
 		above?: Snippet;
-		/** Canvases (sheets of kind `canvas`) in the context when it opens, given whole. Offered only with `oncanvases`. */
-		canvases?: string[];
-		oncanvases?: (ids: string[]) => void;
 		onconfirm: (refs: WorkRef[]) => void;
 		onclose: () => void;
 	}
@@ -55,8 +53,6 @@
 		confirm = (count) => `Use ${count} ${count === 1 ? "item" : "items"}`,
 		busy = false,
 		above,
-		canvases = [],
-		oncanvases,
 		onconfirm,
 		onclose,
 	}: Props = $props();
@@ -81,9 +77,10 @@
 	let onlySelected = $state(false);
 	let over = $state(false);
 
-	// ── A canvas given whole: what it links is read with it ──
-	let canvasIds = $state<string[]>(untrack(() => [...canvases]));
-	const toggleCanvas = (id: string) => (canvasIds = canvasIds.includes(id) ? canvasIds.filter((item) => item !== id) : [...canvasIds, id]);
+	// ── A canvas given whole: every block on it is read, with what they link ──
+	const canvasRefOf = (id: string): WorkRef => ({ kind: "canvas", id, label: sheets?.byId(id)?.name || "Canvas" });
+	const canvasIds = $derived(choice.chosen.flatMap((ref) => (ref.kind === "canvas" ? [ref.id] : [])));
+	const toggleCanvas = (id: string) => choice.toggle(canvasRefOf(id));
 
 	const catalog = $derived.by<CatalogItem[]>(() => {
 		const items: CatalogItem[] = [];
@@ -100,6 +97,7 @@
 			seen.add(doc.id);
 			items.push({ category: "docs", ref: { kind: "doc", id: doc.id, label: doc.title || "Untitled", sheetId: doc.sheetId ?? null }, where: where(doc.sheetId) });
 		}
+		for (const sheet of sheets?.canvases ?? []) if (sheet.id) items.push({ category: "canvases", ref: canvasRefOf(sheet.id), where: "Every block on it" });
 		const prototypes = [...(open ? prototypeRows(open, "").map((row) => ({ id: row.id, title: row.title, sheetId: openHome ?? null })) : []), ...(sheets?.library.prototypes ?? [])];
 		for (const row of prototypes) {
 			if (seen.has(row.id)) continue;
@@ -129,9 +127,9 @@
 	const labelOf = (id: CatalogCategory) => CATEGORIES.find((item) => item.id === id)!.label;
 	const categoryOfRef = (ref: WorkRef) => catalog.find((item) => choiceKey(item.ref) === choiceKey(ref))?.category ?? "blocks";
 
-	const count = $derived(choice.chosen.length + canvasIds.length);
+	const count = $derived(choice.chosen.length);
 	/** Nothing picked and nothing to clear: the button says what to do instead of "Add 0 blocks". */
-	const nothing = $derived(!!only && count === 0 && initial.length === 0 && canvases.length === 0);
+	const nothing = $derived(!!only && count === 0 && initial.length === 0);
 
 	function drop(event: DragEvent) {
 		event.preventDefault();
@@ -140,7 +138,6 @@
 		if (refs.length) choice.add(refs);
 	}
 	function confirmAll() {
-		oncanvases?.(canvasIds);
 		onconfirm(choice.chosen);
 	}
 	const LEFT = "flex min-h-9 w-full min-w-0 items-center gap-2 rounded-control border-none px-2 text-left text-body text-fg max-sm:min-h-11";
@@ -161,7 +158,7 @@
 		}}
 		ondrop={drop}
 	>
-		<DialogHeader {title} description={description ?? (only ? "Select the blocks the agent should read." : "Pick from the lists, or drag docs, files, prototypes, projects and research anywhere onto this dialog.")} />
+		<DialogHeader {title} description={description ?? (only ? "Select the blocks the agent should read." : "Pick from the lists, or drag docs, canvases, files, prototypes, projects and research anywhere onto this dialog.")} />
 		{#if above}<div class="flex-none px-5 pb-3" data-picker-above>{@render above()}</div>{/if}
 		<PickerBar {query} placeholder={only ? undefined : "Search by name, canvas or path"} {onlySelected} count={choice.chosen.length} oninput={(value) => (query = value)} ontoggle={() => (onlySelected = !onlySelected)} />
 		<div class="flex min-h-0 flex-1 border-y border-line max-sm:flex-col">
@@ -182,7 +179,7 @@
 				</nav>
 			{/if}
 			{#if category === "blocks"}
-				<ContextBlocksPane {session} {choice} {query} {onlySelected} taken={have} {takenLabel} {canvasIds} wholeCanvas={!!oncanvases} ontogglecanvas={toggleCanvas} onclearsearch={() => ((query = ""), (onlySelected = false))} />
+				<ContextBlocksPane {session} {choice} {query} {onlySelected} taken={have} {takenLabel} {canvasIds} wholeCanvas={!only} ontogglecanvas={toggleCanvas} onclearsearch={() => ((query = ""), (onlySelected = false))} />
 			{:else}
 				<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 					<div class="flex h-10 flex-none items-center gap-2 border-b border-line px-4">
@@ -219,7 +216,7 @@
 		<DialogFooter justify="between">
 			<PickerChips
 				chips={choice.chosen.map((ref) => ({ id: choiceKey(ref), title: ref.label, ...(ref.kind === "block" || ref.kind === "prototype" ? { kind: BLOCK_KIND[ref.blockType ?? ""] ?? "Block" } : { icon: iconOf(categoryOfRef(ref)) }) }))}
-				empty={canvasIds.length > 0 ? undefined : only ? "Nothing selected yet. Tick items in a list, or click blocks on a canvas." : "Nothing yet. Drag things in here."}
+				empty={only ? "Nothing selected yet. Tick items in a list, or click blocks on a canvas." : "Nothing yet. Drag things in here."}
 				onremove={(key) => choice.remove([key])}
 			/>
 			<div class="flex flex-none items-center gap-2">

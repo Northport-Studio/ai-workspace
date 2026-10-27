@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { PrototypeComment } from "./model.ts";
+import { PrototypeComment, ROUND_COMMENTS } from "./model.ts";
 import {
 	changeLogLines,
 	CHANGE_LOG_RULE,
@@ -16,6 +16,7 @@ import {
 	prototypeSlug,
 	refinable,
 	roundArrived,
+	screenChange,
 	sendForRefine,
 	splitContextIds,
 	usedFor,
@@ -269,5 +270,45 @@ describe("the change log", () => {
 		}
 		for (const text of [prototypeBrief(input), prototypeRefineMessage(input)]) expect(text).toContain(NO_LOG_RULE);
 		expect(changeLogLines(undefined)).toEqual([NO_LOG_RULE]);
+	});
+
+	test("a change may say where it is on a screen, and an untouched entry which screens draw it simpler; both name screens of the round", () => {
+		const parsed = parseManifest(withLog({ changed: [{ what: "Bulk bar", why: "Act on many", screens: ["bulk-bar"], areas: [{ screen: "bulk-bar", x: 0.2, y: 0.8, w: 0.6, h: 0.1 }] }], untouched: [{ what: "Sidebar", screens: ["bulk-bar"] }] }));
+		if (!parsed.ok) throw new Error(parsed.error);
+		expect(manifestView(parsed.manifest, "prototypes/x").changes.changed[0]!.areas).toEqual([{ screen: "bulk-bar", x: 0.2, y: 0.8, w: 0.6, h: 0.1 }]);
+		const wrong = parseManifest(withLog({ changed: [{ what: "x", why: "y", areas: [{ screen: "nope", x: 0, y: 0, w: 1, h: 1 }] }], untouched: [{ what: "z", screens: ["gone"] }] }));
+		expect(wrong.ok).toBe(false);
+		if (!wrong.ok) expect(wrong.error).toContain("rounds.0.changes.changed.0.areas.0.screen");
+	});
+
+	test("a screen is new, changed or unchanged against the round before; round 1 only says changed; a capture says nothing", () => {
+		const screens = [{ id: "today", capture: true }, { id: "a" }, { id: "b" }, { id: "c" }];
+		const changes = { changed: [{ what: "x", why: "y", screens: ["a"] }], untouched: [] };
+		const round = { round: 2, screens, changes, previous: [{ id: "a" }, { id: "b" }] };
+		expect(["today", "a", "b", "c", "gone"].map((id) => screenChange(round, id))).toEqual([null, "changed", "unchanged", "new", null]);
+		expect(["a", "b"].map((id) => screenChange({ ...round, round: 1, previous: null }, id))).toEqual(["changed", null]);
+	});
+});
+
+describe("comments on the whole round", () => {
+	const screens = [{ id: "delete", name: "Delete", page: "prototypes/x/round-2/delete.html", image: "prototypes/x/round-2/shots/delete.png" }];
+	const comments = [
+		{ screen: ROUND_COMMENTS, text: "Say entry, not item, everywhere.", author: "Henrik" },
+		{ screen: "delete", text: "Keep Cancel left.", author: "Alex" },
+	];
+
+	test("no manifest may give a screen the id they use", () => {
+		const parsed = parseManifest(manifest((m) => ((m.rounds as { screens: { id: string }[] }[])[0]!.screens[1]!.id = ROUND_COMMENTS)));
+		expect(parsed.ok).toBe(false);
+	});
+
+	test("the refine message and a project's brief list them apart from the screens, not as a removed screen", () => {
+		const refine = prototypeRefineMessage({ title: "T", dir: "prototypes/x", round: 2, screens, comments });
+		expect(refine).toContain("from 2 comments on round 2");
+		expect(refine).toContain("On the whole round (every screen they concern, not one in particular):\n- Say entry, not item, everywhere. (Henrik)");
+		expect(refine).not.toContain("no longer in this round");
+		const brief = prototypeBrief({ title: "T", dir: "prototypes/x", round: 2, screens, comments });
+		expect(brief).toContain("- The whole round: Say entry, not item, everywhere. (Henrik)");
+		expect(brief).not.toContain("A removed screen");
 	});
 });

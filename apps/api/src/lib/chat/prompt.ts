@@ -668,7 +668,7 @@ const PROTOTYPE_STEPS = (phone: boolean): string => `1. Capture the page as it i
 4. Apply the change that was asked for. One page per screen: each state worth reviewing (the default, a selection, a dialog open, an empty state, an error) is a screen of its own, with a short lowercase id (\`bulk-bar\`) that is also its file name.
 5. Render every screen: \`yard-shot file <dir>/round-1/<screen>.html -o <dir>/round-1/shots/<screen>.png --viewport 1440x900\`${phone ? ", and again at phone size: `-o <dir>/round-1/shots/<screen>-phone.png --viewport 390x844`" : " (at phone size too, `--viewport 390x844` into `shots/<screen>-phone.png`, only when asked)"}. Look at each picture and fix what yard-shot warns about before you go on.
 6. Before the manifest, write the round's change log. \`changed\`: what you deliberately changed and why. \`untouched\`: every neighbouring element of the page (a list, a side panel, existing requirements, other features) that you redrew simplified or left out ONLY as a mock-up shortcut. A simplified or dropped element is never a change unless it appears under \`changed\`: whoever builds this prototype keeps everything outside the log as it is in the app.
-7. Write \`<dir>/prototype.json\`, the manifest. Paths in it are relative to \`<dir>\` (\`changes.changed[].screens\` are ids of screens in that round):
+7. Write \`<dir>/prototype.json\`, the manifest. Paths in it are relative to \`<dir>\` (\`changes.changed[].screens\` are ids of screens in that round). Give each change its \`areas\` too: where it is on each screen's picture, 0–1 across and down from the top left (\`x\`, \`y\`, \`w\`, \`h\`); the review outlines them when it compares a screen with today. An \`untouched\` entry drawn simpler on some screens only names them in its \`screens\`:
 
 \`\`\`json
 {
@@ -679,7 +679,7 @@ const PROTOTYPE_STEPS = (phone: boolean): string => `1. Capture the page as it i
       { "id": "bulk-bar", "name": "Bulk bar", "page": "round-1/bulk-bar.html", "image": "round-1/shots/bulk-bar.png"${phone ? ', "phone": "round-1/shots/bulk-bar-phone.png"' : ""} }
     ],
       "changes": {
-        "changed": [{ "what": "Bulk bar above the asset grid", "why": "Select and act on many assets at once", "screens": ["bulk-bar"] }],
+        "changed": [{ "what": "Bulk bar above the asset grid", "why": "Select and act on many assets at once", "screens": ["bulk-bar"], "areas": [{ "screen": "bulk-bar", "x": 0.2, "y": 0.84, "w": 0.6, "h": 0.08 }] }],
         "untouched": [{ "what": "Chat list on the right", "note": "drawn as a placeholder only; unchanged in the app" }]
       } }
   ],
@@ -687,7 +687,7 @@ const PROTOTYPE_STEPS = (phone: boolean): string => `1. Capture the page as it i
 }
 \`\`\``;
 
-const PROTOTYPE_REFINE = `To refine (a message lists comments per screen): make the next round in \`<dir>/round-<n+1>/\`. A screen with a comment is reworked there; a screen without one is copied unchanged (its page, and its picture into \`shots/\`), except that a comment about something other screens show too (the brand name, the navigation, a shared header or component, a term used across pages) is applied on every kept screen that shows it, which is then rendered again and named in that change's \`screens\`; \`assets/\` is copied too; a new screen may be added when a comment asks for one. Keep every screen's id from round to round: comments follow a screen by its id. Render the reworked screens again, add the round to \`rounds\` in the manifest (the earlier rounds stay listed, their folders untouched), and run the same \`yard-canvas prototype\` command. Start the new round's \`changes\` from the previous round's log: keep every \`untouched\` entry and the \`changed\` entries of copied screens, and add what the comments change (with why); anything a comment does not change stays under \`untouched\` or outside the log, never a silent change. Comments not in the message are not yours to act on. A screen marked not kept (\`"kept": false\` on the block, "(not kept)" in the context) is dropped from the next round: do not copy it, rework it or render it again.`;
+const PROTOTYPE_REFINE = `To refine (a message lists comments per screen): make the next round in \`<dir>/round-<n+1>/\`. A screen with a comment is reworked there; a screen without one is copied unchanged (its page, and its picture into \`shots/\`), except that a comment about something other screens show too (the brand name, the navigation, a shared header or component, a term used across pages) is applied on every kept screen that shows it, which is then rendered again and named in that change's \`screens\`; \`assets/\` is copied too; a new screen may be added when a comment asks for one. Keep every screen's id from round to round: comments follow a screen by its id. Render the reworked screens again, add the round to \`rounds\` in the manifest (the earlier rounds stay listed, their folders untouched), and run the same \`yard-canvas prototype\` command. Start the new round's \`changes\` from the previous round's log: keep every \`untouched\` entry and the \`changed\` entries of copied screens, and add what the comments change (with why); anything a comment does not change stays under \`untouched\` or outside the log, never a silent change. Comments on the whole round count for every screen they concern. Comments not in the message are not yours to act on. A screen marked not kept (\`"kept": false\` on the block, "(not kept)" in the context) is dropped from the next round: do not copy it, rework it or render it again.`;
 
 const PROTOTYPES = `# Prototypes
 
@@ -719,7 +719,7 @@ yard project create --title "<short title>" --instructions <file> [--repo <repo>
 \`\`\`
 
 - Write the instructions to a file first (e.g. \`.yard/sources/follow-up.md\`) or pass \`--instructions -\` and pipe them in. They become the new project's spec draft, so make them complete and concrete: what is left to do (the open criteria, the review comments, what the person listed), with target paths, names and constraints. The new project does not see this chat.
-- Each repository gets a fresh \`ctr/…\` branch from its default branch, fetched first, so the merged work is in it. \`--repo\` defaults to this project's repositories and \`--base\` to the default branch; \`--repo <repo>@<branch>\` works on that existing branch as it is instead. This project's linked blocks go with it, \`--attach <path>\` adds a file (a path relative to ~/workspace, such as \`<this project's directory>/uploads/chart.png\`).
+- Each repository gets a fresh \`ctr/…\` branch from the workspace's main branch of it (where pull requests go), fetched first, so the merged work is in it. \`--repo\` defaults to this project's repositories and \`--base\` to that main branch; \`--repo <repo>@<branch>\` works on that existing branch as it is instead. This project's linked blocks go with it, \`--attach <path>\` adds a file (a path relative to ~/workspace, such as \`<this project's directory>/uploads/chart.png\`).
 - It is set up but not started: its agent writes the spec once a person opens it and sends a message or edits spec.md. Do not try to start it, and do not do its work here.
 - Then say in your reply what you created: its title and the URL the command printed.
 
@@ -1068,7 +1068,7 @@ function testingRules(verification: PromptInput["verification"]): string {
 const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` with the reason under it: `yard criteria open <n> \"<reason>\"`, or a sub-bullet that starts `Open:`, e.g. `  - Open: the browser tests cannot run in this container`. When the reason is something the environment lacks, say in the `Open:` note which card you offered for it (the setting to change, or the feedback to the Yard team). A criterion that fails only because of failures the base branch has too (no new failures in `yard tests compare <repo>`): run `yard tests compare <repo> --for \"<criterion text>\"`, leave it `- [ ]` with `  - Open: blocked by base branch`, and do not chase those failures; Yard re-checks it when the base branch moves.";
 /** How criteria are ticked: as each is verified, through the CLI so Yard keeps the tick with its commit. */
 const TICK_CRITERIA =
-	"Tick each acceptance criterion **as soon as** it is met and verified, with `yard criteria tick <n> --note \"<how>\"`, not all at the end (`yard criteria` lists them, numbered). Run the checks that verify it with `yard check -- <command>` so the result is kept with its commit. Ticking `- [x]` in spec.md by hand still counts. When every criterion is ticked and the work is committed, run `yard spec status done`.";
+	"Tick each acceptance criterion **as soon as** it is met and verified, with `yard criteria tick <n> --note \"<how>\"`, not all at the end (`yard criteria` lists them, numbered). Run the checks that verify it with `yard check -- <command>` so the result is kept with its commit. Ticking `- [x]` in spec.md by hand still counts. When every criterion is ticked and the work is committed, run `yard spec status done`. Work on the open must-haves first (`(must)` in spec.md, or every criterion of a spec that marks no priority): only they hold up the merge. Once every must-have is met and the work is committed, `yard spec status done` works with shoulds and nice-to-haves still open; name those in your summary.";
 
 /** Said in a block's own chat: which block and tab the turn works for, so commands can target it. */
 function blockSection(block: PromptBlock): string {
@@ -1410,10 +1410,13 @@ Use this structure:
 ## Plan             (the changes, per repository, as numbered steps; bigger work grouped
                     into "### Phase N: <title>" sections, each one a commit of its own;
                     tables or fields it adds or changes as a schema block)
-## Acceptance criteria   (a checklist: "- [ ] …", each one verifiable)
+## Acceptance criteria   (a checklist: "- [ ] …", each one verifiable, grouped under
+                    "### <Area>" headings, each ending with its priority and #tags)
 ## Out of scope
 ## Context          (what exists today, with file paths)
 \`\`\`
+
+How acceptance criteria are written: a \`### \` heading under Acceptance criteria is an area (Behaviour, API, Accessibility, End-to-end tests, Small screens…). Each criterion ends with its priority: \`(must)\` for what the change cannot ship without, \`(should)\` for what is expected, \`(nice)\` for what is worth doing but may stay open. Only open must-haves hold up the merge; the pull request lists the others. Then \`#tags\` for the kind of work (\`#e2e\`, \`#a11y\`, \`#phone\`, \`#api\`…), e.g. \`- [ ] Shift-click selects a range (must) #e2e #keyboard\`. A criterion without a priority is a should; a spec without any priority reads every criterion as a must-have.
 
 Do not change any code yet. When spec.md is written, say so in one or two sentences.
 

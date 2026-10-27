@@ -54,7 +54,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…
                                                  a follow-up project, set up but not started: its spec draft is the
                                                  instructions (a file, or - for stdin); each repository gets a new
-                                                 ctr/… branch from <base> (default: its default branch, fetched first).
+                                                 ctr/… branch from <base> (default: its main branch here, fetched first).
                                                  --repo defaults to this project's repositories; its linked blocks go
                                                  with it. Prints the new project's name and URL
   yard project message <project> (--file <path> | -) [--no-wake]
@@ -1016,11 +1016,17 @@ if (group === "criteria" || group === "criterion") {
 	if ((command ?? "list") === "list") {
 		done(await ask({ op: "criteria.list", ...scoped }), (d) => {
 			if (!d.items.length) return console.log("spec.md has no acceptance criteria (- [ ] items).");
+			// Priority, area and tags once the spec uses them: `(must · Behaviour · #e2e)`.
+			const meta = (item: (typeof d.items)[number]) => {
+				const parts = [...(d.marked ? [item.priority] : []), ...(item.area ? [item.area] : []), ...(item.tags ?? []).map((tag: string) => `#${tag}`)];
+				return parts.length ? `  (${parts.join(" · ")})` : "";
+			};
 			for (const item of d.items) {
-				console.log(`${String(item.index).padStart(3)}. [${item.ticked ? "x" : " "}] ${item.text}${item.ticked && item.commits ? `  (${short(item.commits)})` : ""}`);
+				console.log(`${String(item.index).padStart(3)}. [${item.ticked ? "x" : " "}] ${item.text}${item.ticked && item.commits ? `  (${short(item.commits)})` : ""}${meta(item)}`);
 				if (!item.ticked && item.reason) console.log(`       Open: ${item.reason}`);
 			}
-			console.log(`\n${d.done}/${d.total} ticked${d.total > d.done ? ` · ${d.total - d.done} open` : ""}`);
+			const mustOpen = d.marked ? d.items.filter((item: (typeof d.items)[number]) => !item.ticked && item.priority === "must").length : 0;
+			console.log(`\n${d.done}/${d.total} ticked${d.total > d.done ? ` · ${d.total - d.done} open` : ""}${mustOpen ? ` · ${mustOpen} ${mustOpen === 1 ? "must-have" : "must-haves"} open (only these hold up the merge)` : ""}`);
 			if (d.lastCheck) console.log(`Last check: ${d.lastCheck.command} · ${d.lastCheck.ok ? "passed" : `failed (exit ${d.lastCheck.exitCode})`} · ${ago(d.lastCheck.at)}${Object.keys(d.lastCheck.commits).length ? ` · ${short(d.lastCheck.commits)}` : ""}`);
 		});
 	}

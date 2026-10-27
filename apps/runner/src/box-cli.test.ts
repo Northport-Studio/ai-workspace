@@ -180,7 +180,7 @@ describe("the yard command in a box", () => {
 		const reopened = await container(project.id);
 		expect(reopened.criteria.done).toBe(0);
 		expect(reopened.criteria.ticks).toEqual([]);
-		expect(reopened.criteria.open[0]).toEqual({ text: first, reason: "the e2e cannot run here", blocked: null });
+		expect(reopened.criteria.open[0]).toMatchObject({ text: first, reason: "the e2e cannot run here", blocked: null });
 		expect((await yard("criteria", "tick", String(total + 1))).err).toContain(`spec.md has no criterion ${total + 1}`);
 
 		// yard check: its exit code is the command's, and the result is kept with the commits.
@@ -192,6 +192,18 @@ describe("the yard command in a box", () => {
 		expect((await container(project.id)).criteria.lastCheck).toEqual({ command: "sh -c echo checking; echo oops >&2; exit 3", ok: false, exitCode: 3, at: expect.any(String), commits: { atlas: head } });
 		expect((await yard("check", "--", "true")).code).toBe(0);
 		await until(async () => (await container(project.id)).criteria.lastCheck?.ok === true, 10_000, "the passing check");
+
+		// A spec that ranks its criteria: each one's priority, area and tags, numbered as before, and the open must-haves.
+		const specPath = join(dir, "spec.md");
+		const plain = readFileSync(specPath, "utf8");
+		writeFileSync(specPath, plain.replace("## Acceptance criteria\n\n", "## Acceptance criteria\n\n### Behaviour\n").replace(`- [ ] ${first}`, `- [ ] ${first} (must) #e2e`));
+		await until(async () => (await yard("criteria")).out.includes(`  1. [ ] ${first}  (must · Behaviour · #e2e)`), 15_000, "the ranked listing");
+		const ranked = JSON.parse((await yard("criteria", "--json")).out);
+		expect(ranked.data.items).toHaveLength(total);
+		expect(ranked.data.items[0]).toMatchObject({ index: 1, text: first, priority: "must", area: "Behaviour", tags: ["e2e"] });
+		expect(ranked.data.items[1]).toMatchObject({ priority: "should", area: "Behaviour", tags: [] });
+		expect((await yard("criteria")).out).toContain("1 must-have open (only these hold up the merge)");
+		writeFileSync(specPath, plain);
 
 		// A viewer can list, not tick.
 		const viewer = session(hannah.id, wsA, other.slug);
@@ -309,6 +321,18 @@ describe("the yard command in a box", () => {
 		// A viewer cannot; an unknown repository is named.
 		expect(await ask(box, { session: session(hannah.id, wsA, done.slug), request: { op: "projects.create", title: "No", instructions: "No" } })).toMatchObject({ ok: false, code: "forbidden" });
 		expect(await ask(box, { session: session(alex.id, wsA, done.slug), request: { op: "projects.create", title: "No", instructions: "No", repos: ["nope"] } })).toMatchObject({ ok: false, code: "repo_not_found" });
+
+		// A workspace whose main branch of the repository is another one: the follow-up starts there, not at GitHub's default.
+		await git(join(seed, "atlas"), "push", "-q", "origin", "HEAD:release");
+		const { workspaceRepo } = await import("../../api/src/db/schema/index.ts");
+		const { and } = await import("../../api/node_modules/drizzle-orm/index.js");
+		const mount = and(eq(workspaceRepo.workspaceId, wsA), eq(workspaceRepo.repoId, atlasId));
+		await stack.api.deps.db.update(workspaceRepo).set({ branch: "release" }).where(mount);
+		const onRelease = await ask(box, { session: session(alex.id, wsA, done.slug), request: { op: "projects.create", title: "On release", instructions: "Release work", repos: ["atlas"] } });
+		await stack.api.deps.db.update(workspaceRepo).set({ branch: null }).where(mount);
+		expect(onRelease).toMatchObject({ ok: true });
+		const released = (await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsA}/containers`)).containers.find((c) => c.title === "On release")!;
+		expect((await container(released.id)).repos).toEqual([expect.objectContaining({ slug: "atlas", base: "origin/release" })]);
 	}, 120_000);
 
 	test("a project on an existing branch someone pushed: its worktree tracks that branch with its commits, and a push updates it; yard project create makes one empty with --repo atlas@<branch>", async () => {

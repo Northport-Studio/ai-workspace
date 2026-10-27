@@ -75,7 +75,7 @@
 	// svelte-ignore state_referenced_locally
 	const branches = new RepoBranchState(canvas, () => block);
 
-	// "Branch it reads" in the block menu: the menu gives way to the panel, hanging where it was.
+	// "Main branch" in the block menu: the menu gives way to the panel, hanging where it was.
 	const panelAsked = $derived(canvas.repoBranchPanel?.blockId === block.id ? canvas.repoBranchPanel : null);
 	$effect(() => {
 		const asked = panelAsked;
@@ -173,8 +173,10 @@
 		untrack(() => branches.count === null && !branches.loading && void branches.load());
 	});
 
-	/** The repository's default branch on GitHub: where every project's pull request goes, whatever the board reads. */
+	/** The repository's default branch on GitHub. */
 	const defaultBranch = $derived(mounted?.repo.defaultBranch ?? null);
+	/** The workspace's main branch of it ("Main branch" in the menu): where projects start and their pull requests go. */
+	const mainBranch = $derived(mounted ? mounted.branch || mounted.repo.defaultBranch : null);
 	const menuOpen = $derived(canvas.blockMenu?.blockId === block.id && !!canvas.blockMenu.anchor);
 	/** Projects are made on a board someone can change, from a workspace canvas or a project's. */
 	const canStart = $derived(!canvas.readOnly && !canvas.host.snapshot);
@@ -184,6 +186,7 @@
 	name={block.title}
 	branch={block.branch}
 	{defaultBranch}
+	{mainBranch}
 	{head}
 	{synced}
 	{pulls}
@@ -208,13 +211,13 @@
 />
 
 {#if branches.open}
-	<Popover anchor={branches.anchor} placement={canvas.repoBranchPanel?.point ? "bottom-start" : "bottom-end"} width={340} padding={0} gap={6} label="Branch this board reads" onclose={closePanel}>
+	<Popover anchor={branches.anchor} placement={canvas.repoBranchPanel?.point ? "bottom-start" : "bottom-end"} width={340} padding={0} gap={6} label="Main branch" onclose={closePanel}>
 		<div class="flex flex-col" data-repo-branch-panel>
 			<div class="flex items-start gap-1 border-b border-line px-2 py-2">
 				<IconButton label="Back to the menu" variant="bare" size={28} onclick={backToMenu}><Icon name="chevron-left" size={16} /></IconButton>
 				<div class="flex min-w-0 flex-col pt-0.5">
-					<span class="text-body font-semibold text-fg">Branch this board reads</span>
-					<span class="text-small text-fg-muted">Files, excerpts and the explorer follow it</span>
+					<span class="text-body font-semibold text-fg">Main branch</span>
+					<span class="text-small text-fg-muted">The board reads it; projects start from it and merge into it</span>
 				</div>
 			</div>
 			<BranchPicker
@@ -236,7 +239,7 @@
 			/>
 			{#if defaultBranch}
 				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-repo-merge-note>
-					<Icon name="merge" size={14} class="mt-0.5 flex-none" /><span>Whatever the board reads, projects open their pull requests into <span class="font-mono text-fg">{defaultBranch}</span>, the default branch on GitHub.</span>
+					<Icon name="merge" size={14} class="mt-0.5 flex-none" /><span>Pick another branch and new projects start from it and open their pull requests into it. GitHub's default is <span class="font-mono text-fg">{defaultBranch}</span>.</span>
 				</p>
 			{/if}
 		</div>

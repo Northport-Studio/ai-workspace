@@ -274,3 +274,41 @@ describe("projectState", () => {
 		expect(projectState(at({ closedAt: "2026-10-05T10:00:00.000Z" }, [repo({ pr: numbered(4, "open") })]))).toMatchObject({ state: "done", label: "Closed", closed: true, prs: [{ number: 4, state: "open" }] });
 	});
 });
+
+describe("a spec that ranks its criteria", () => {
+	const count = (done: number, total: number) => ({ done, total, skipped: 0 });
+	const ranked = (must: [number, number], should: [number, number], nice: [number, number]) => ({
+		done: must[0] + should[0] + nice[0],
+		total: must[1] + should[1] + nice[1],
+		priorities: { must: count(...must), should: count(...should), nice: count(...nice) },
+	});
+	const merge = project([repo({ commits: 2, pushed: true, pr: pr("open") })]);
+	const label = (bar: ReturnType<typeof doneBar>) => bar.actions.map((action) => (action.reason ? `(${action.label})` : action.primary ? `${action.label}*` : action.label)).join(" | ");
+
+	test("open must-haves hold the merge, and the bar names them", () => {
+		const bar = doneBar(merge, ranked([7, 9], [4, 7], [0, 2]));
+		expect(bar.kind).toBe("criteria-open");
+		expect(bar.head).toBe("Must-haves open");
+		expect(bar.text).toContain("but 2 must-haves are still open in the spec");
+		expect(label(bar)).toBe("(Push branch) | (Merge PRs and finish) | Close project");
+	});
+
+	test("with every must-have met, open shoulds do not hold the merge", () => {
+		const bar = doneBar(merge, ranked([9, 9], [5, 7], [0, 2]));
+		expect(bar.kind).toBe("review");
+		expect(bar.text).toStartWith("Every must-have is met; 2 shoulds and 2 nice-to-haves are open. They do not hold up merging");
+		expect(label(bar)).toBe("(Push branch) | Merge PRs and finish* | Close project");
+	});
+
+	test("with every must and should met, it is ready for review", () => {
+		const bar = doneBar(project([repo({ commits: 2, pushed: true })]), ranked([9, 9], [7, 7], [0, 2]));
+		expect(bar).toMatchObject({ kind: "open-prs", head: "Ready for review" });
+		expect(bar.text).toStartWith("Every must-have and should is met; 2 nice-to-haves are open.");
+	});
+
+	test("a spec without priorities holds the merge on every open criterion, as before", () => {
+		const bar = doneBar(merge, { done: 9, total: 10, priorities: { must: count(9, 10), should: count(0, 0), nice: count(0, 0) } });
+		expect(bar).toMatchObject({ kind: "criteria-open", head: "Criteria open" });
+		expect(bar.text).toContain("1 criterion is still open");
+	});
+});
