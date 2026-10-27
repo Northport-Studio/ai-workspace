@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, openCanvas, showProjects } from "./helpers.ts";
+import { journey, navSection, openCanvas, showProjects } from "./helpers.ts";
 
 /**
  * The merge queue from the Projects page: two Done projects picked with Ctrl-click, queued from the selection bar, and
@@ -173,7 +173,7 @@ describe("the merge queue", () => {
 			const first = await doneProject("Bulk first", "bulk-first.md");
 			const second = await doneProject("Bulk second", "bulk-second.md");
 			await alex.goto(e2e.baseUrl + e2e.path("/:org/w/:workspace"), { waitUntil: "domcontentloaded" });
-			await showProjects(alex, "sidebar");
+			await navSection(alex, "projects");
 			const sidebar = alex.locator("[data-sidebar='left']");
 			const navRow = (title: string) => sidebar.locator("a[data-sidebar-nav='project']").filter({ hasText: title });
 			await navRow("Bulk first").waitFor(T);

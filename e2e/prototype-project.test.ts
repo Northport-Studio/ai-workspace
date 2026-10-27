@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, showProjects } from "./helpers.ts";
+import { journey, keepShot, navSection, showProjects } from "./helpers.ts";
 
 /**
  * The project a prototype is in, and Work as a place. A prototype in no project has the quiet strip over its head: Link
@@ -59,8 +59,8 @@ afterAll(() => e2e?.stop());
 describe("the project a prototype is in", () => {
 	const page = () => alex.locator(`[data-prototype-page='${prototypeId}']`);
 	const sidebar = () => alex.locator("[data-sidebar='left']").first();
-	const work = () => sidebar().locator("[data-nav-place-items='work']");
-	const projectRow = (id: string) => work().locator(`[data-nav-doc='${id}'][data-nav-kind='project']`);
+	// A project's row: in Work's list, or in the Library's "Its projects" while its prototype is on screen.
+	const projectRow = (id: string) => sidebar().locator(`[data-nav-doc='${id}'][data-nav-kind='project']`).first();
 
 	test(
 		"in no project the strip is quiet; Link to a project puts it in one, and the strip, the breadcrumb and the sidebar then lead to it",
@@ -104,7 +104,7 @@ describe("the project a prototype is in", () => {
 			expect(await crumbs.locator("[data-crumb-work]").getAttribute("href")).toMatch(/\/projects$/);
 			expect(await crumbs.locator("[data-crumb-project]").getAttribute("href")).toMatch(new RegExp(`/c/${project.slug}$`));
 
-			// The sidebar: the prototype's row has the project mark; the project's row under Work is outlined with a screen mark.
+			// The sidebar: the prototype's row has the project mark; the project's row, listed first as one of its projects, is outlined with a screen mark.
 			await protoRow.locator("[data-nav-mark='layers']").waitFor(T);
 			const row = projectRow(project.id);
 			await row.locator("[data-nav-mark='monitor']").waitFor(T);
@@ -143,12 +143,12 @@ describe("the project a prototype is in", () => {
 	);
 
 	test(
-		"the rows under Work keep their hover card, ⋯ menu with Pin, a drop that attaches, and Ctrl-click selecting with the bar under them",
+		"Work's rows keep their hover card, ⋯ menu with Pin, and Ctrl-click selecting with the bar under them",
 		journey("prototype-project-work-rows", () => [alex], async () => {
 			const project = e2e.seeded.container!;
 			const second = (await containers()).find((c) => c.title === "Strip second")!;
 			await alex.goto(`${base}/projects`, { waitUntil: "domcontentloaded" });
-			await showProjects(alex, "sidebar");
+			await navSection(alex, "projects");
 			const row = projectRow(project.id);
 			await row.waitFor(T);
 			await projectRow(second.id).waitFor(T);
@@ -164,20 +164,10 @@ describe("the project a prototype is in", () => {
 			await alex.getByRole("menuitem", { name: "Pin to the sidebar" }).click();
 			await until("the row is pinned", () => row.getAttribute("data-pinned"), (v) => v === "", 15_000);
 
-			// A row dropped on it is attached: from a prototype's page (its docs on screen, as attaching needs), the quiet
-			// prototype's row onto the second project.
-			await alex.goto(`${base}/prototypes/${quietId}`, { waitUntil: "domcontentloaded" });
-			await alex.locator(`[data-prototype-page='${quietId}'] [data-project-strip]`).waitFor(T);
-			await showProjects(alex, "sidebar");
-			const quietRow = sidebar().locator(`[data-nav-doc='${quietId}'][data-nav-kind='prototype'] a`).first();
-			await quietRow.dragTo(projectRow(second.id));
-			await until("the second project links the prototype", () => containers(), (all) => !!all.find((c) => c.id === second.id)?.links?.includes(quietId), 30_000);
-			await alex.locator(`[data-prototype-page='${quietId}'] [data-project-strip='in']`).waitFor(T);
-
 			// Ctrl-click selects both, and the selection bar is under them.
 			await row.locator("a").click({ modifiers: ["Control"] });
 			await projectRow(second.id).locator("a").click({ modifiers: ["Control"] });
-			await sidebar().locator("[data-sidebar-section='nav'] [data-selection-bar='2']").waitFor(T);
+			await sidebar().locator("[data-place-list='work'] [data-selection-bar='2']").waitFor(T);
 			expect(await row.getAttribute("data-selected")).toBe("");
 			expect(alex.url()).not.toContain("/c/");
 			await keepShot(alex, "work-rows-selected");

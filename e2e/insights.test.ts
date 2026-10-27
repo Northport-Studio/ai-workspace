@@ -66,7 +66,7 @@ describe("insights without a database", () => {
 			expect(await view.locator("[data-insights-stats]").count()).toBe(0);
 			expect(await view.locator("[data-insights-sources]").count()).toBe(0);
 			await view.locator("[data-insights-action='field-access']").waitFor();
-			expect(await alex.locator("[data-sidebar='left'] [data-sidebar-nav='insights']").first().getAttribute("aria-current")).toBe("page");
+			expect(await alex.locator("[data-sidebar='left'] [data-rail-place='live']").first().getAttribute("aria-current")).toBe("page");
 
 			// The chat is part of the page: a column at the right that cannot be put away.
 			const chat = chatColumn(alex);

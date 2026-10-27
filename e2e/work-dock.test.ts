@@ -77,7 +77,7 @@ describe("the work dock", () => {
 			const composer = dock(alex);
 			await composer.locator("[data-composer-text]").fill("Add a CSV export to the pricing table");
 			// The sidebar is usable beside it.
-			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='monitors']").first().click();
+			await alex.locator("[data-sidebar='left'] [data-rail-place='live']").first().click();
 			await alex.locator("[data-view='monitors']").waitFor(T);
 			await dock(alex).waitFor(T);
 			expect(await dock(alex).locator("[data-composer-text]").inputValue()).toBe("Add a CSV export to the pricing table");

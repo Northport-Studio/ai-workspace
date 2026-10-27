@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-22
+updated: 2026-10-26
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -130,25 +130,38 @@ the work composer: see [Docs, prototypes and canvases](features/canvas.md).
 
 ## Finding your way
 
-The left sidebar lists every place of the workspace, in the same spot on
-every page:
+The left sidebar is in the same spot on every page, in two parts: a narrow
+**rail of places**, and beside it **one list** with what is in the place you
+are in.
 
-- **Home** and **Files**. **Files** opens the
-  [Files page](features/files.md#files-page).
-- **Monitors** ("1 failing", else "3 waiting"), **Insights**, **Apps**
-  (the number of apps running) and **Feedback**.
-- The lists of what the workspace holds, each folding on its own:
-  **Pinned**, **Docs** (with its [investigations](features/investigations.md);
-  **+** is **New doc**), **Prototypes**, **Work** (the projects; one that
-  needs you says so), **Repositories** and **Canvases** (**+** is **New
-  canvas**). Each name opens a page of its own. There are no boards: see
-  [where boards went](features/canvas.md#boards).
-- At the foot: **Repositories**, **People**, **Settings**, and the
-  runner's state.
+- The rail: **+** (**Start work**, `⌘J`) at the top, then **Home**,
+  **Work**, **Library**, **Chats**, **Files**, **Live** and **Feedback**.
+  At its foot: **Repositories**, **People** and **Settings** (a dot on it
+  says whether the runner is connected). A badge on a place keeps what needs
+  you in sight whatever the list shows: how many things wait for you on
+  Home, how many projects are at work on Work, unread messages on Chats, new
+  entries on Feedback, and a red mark on Live while a monitor fails.
+- **Home**'s list: **Needs you** (projects, prototypes, docs and goals that
+  wait for an answer, each saying what it waits for), **Pinned** and
+  **Recent**, with the **Workspace chat** last.
+- **Work**'s list: the open projects by what they wait for (**Needs you**,
+  **Working**, **Ready to merge**, **Drafts**), each with a second line,
+  **All** or only **Mine**, and a link to the closed projects.
+- **Library**: goals, docs (with their
+  [investigations](features/investigations.md) under **Research**),
+  prototypes and canvases. Each kind shows a few rows and an **All n** link
+  to its page; type in **Filter the library** (or press `/`) or pick a kind
+  to see all of it. **+** makes a new doc, prototype, canvas or goal. There
+  are no boards: see [where boards went](features/canvas.md#boards).
+- On a canvas the list is that canvas: **Find on this canvas** and its
+  blocks (**On this tab**), with a link back to the Library.
+- **Live**: the monitors (failing ones first), the apps and the insights.
+- **Chats**: the workspace chat and the chats with unread messages.
+  **Files**: your pinned files. **Feedback**: the inbox by source and state.
 
 **Pinned** lists what you have pinned to the sidebar, docs, blocks and repositories alike.
-Each list folds from its header, like a section of a code editor, and
-stays folded across reloads. Every doc, prototype, project, research and goal row has a
+Each section of a list folds from its header, like a section of a code
+editor, and stays folded across reloads. Every doc, prototype, project, research and goal row has a
 **⋯** menu: **Start work**, **New chat**, **Open beside**, **Add to the
 open composer**, **Copy link**, **Rename**, **Archive** (**Close project** for a project, **Pause**, **Close goal** and **Delete…** for a goal) and more. Drag a
 row onto the work composer to add it as context. The Projects page also
@@ -176,15 +189,15 @@ the message that says so brings them back, pages and all, while the canvas
 that kept them is still open. The selection stays in one list: selecting in
 another list starts a new one, and **Clear** ends it.
 
-Drag the sidebar's right edge to make it wider or narrower; a double click
+Drag the list's right edge to make it wider or narrower; a double click
 on the edge gives the default width back.
 
-`⌘B` (or `Ctrl+B`) collapses the sidebar to a rail of icons or opens it
-again, and the choice is kept across reloads. While it is collapsed,
-resting the pointer on the rail's expand button floats the sidebar open
-over the page. The keys `1` to `3` go to Home, Work (the projects) and
-Monitors. On a phone and in a narrow window,
-**☰** at the top left opens the same sidebar as a drawer.
+`⌘\` (or `Ctrl+\`; `⌘B` and `Ctrl+B` too) hides the list, leaving the rail
+with its badges, or shows it again; the choice is kept across reloads. A
+place of the rail shows the list again too. Hold a dragged row over a place
+of the rail to open it and drop the row on its list. The keys `1` to `3` go
+to Home, Work (the projects) and Monitors. On a phone and in a narrow window,
+**☰** at the top left opens the rail and the list as a drawer.
 The top bar is the same on organisation, workspace and admin pages. On a
 computer the switcher lists your organisations at its left and the
 workspaces of this one at its right. Rest the pointer on another

@@ -64,7 +64,7 @@ export function chatCover(mode: ChatMode, viewWidth: number, size: ChatSize = {}
 }
 
 /** The left sidebar beside the page: what a new browser starts with, and how far its right edge is dragged. */
-export const NAV_SIDEBAR = { width: 232, min: 200, max: 480 } as const;
+export const NAV_SIDEBAR = { width: 280, min: 200, max: 480 } as const;
 
 /** How wide the left sidebar is drawn: the chosen width or the default, never more than a third of the row it shares with the page (a row not measured yet limits nothing). */
 export function navSidebarWidth(rowWidth: number, wanted: number | null = null): number {
@@ -163,10 +163,10 @@ export class WorkspaceLayout {
 
 	// ── Kept per browser, not on the account (the preferences schema is closed) ──
 	/**
-	 * The left sidebar (Workspace and the projects), the same on the board, the files and a project: open, or its rail.
-	 * A new browser starts with the rail, so the board keeps its room.
+	 * The list beside the rail of places, the same on every page: shown, or hidden so only the rail stays. A new browser
+	 * starts with it shown: the rail alone says where things are, the list what is there.
 	 */
-	sidebarOpen = $state(false);
+	sidebarOpen = $state(true);
 	/** The width the left sidebar was dragged to, as asked for: what is drawn is fitted to the window (`navSidebarWidth`). Null: the default. */
 	sidebarWidth = $state<number | null>(null);
 	/** The width the board's right panel was dragged to, as asked for: what is drawn is fitted to the board (`docPanelWidth`). Null: the default. */

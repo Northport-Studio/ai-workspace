@@ -992,10 +992,8 @@ describe("redesign criteria: keyboard", () => {
 			await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { state: "attached", timeout: 30_000 });
 			await showProjects(page, "sidebar");
 
-			// The sidebar: Home and Files, Monitors and the rest, the foot's rows, and the first row of "On this tab".
-			await tabTo(page, nav(page).locator("[data-sidebar-nav='home']"), "sidebar: Home");
-			await tabTo(page, nav(page).locator("[data-sidebar-nav='files']"), "sidebar: Files");
-			for (const place of ["monitors", "insights", "apps", "feedback"]) await tabTo(page, nav(page).locator(`[data-sidebar-nav='${place}']`), `sidebar: ${place}`);
+			// The sidebar: the rail's places, its foot, and the first row of "On this tab" in the list beside it.
+			for (const place of ["home", "work", "library", "chats", "files", "live", "feedback"]) await tabTo(page, nav(page).locator(`[data-rail-place='${place}']`), `sidebar: ${place}`);
 			for (const row of ["repositories", "people", "settings"]) await tabTo(page, nav(page).locator(`[data-sidebar-foot='${row}']`), `sidebar: ${row}`);
 			await tabTo(page, nav(page).locator("[data-tab-outline] [data-list-row][tabindex='0']").first(), "sidebar: On this tab");
 			// The arrow keys move along the outline's rows, and the row moved to shows it.

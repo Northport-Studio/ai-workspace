@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { findInFiles, journey, keepShot, openDoc, openDock, openFilesPage } from "./helpers.ts";
+import { findInFiles, journey, keepShot, openDoc, openDock, openFilesPage, newDocFromSidebar } from "./helpers.ts";
 
 /**
  * Chats belong to the doc they were started on: a question from a doc's composer makes a chat stored with that doc,
@@ -55,11 +55,11 @@ describe("the board's frame", () => {
 			// Double-click: the default again.
 			await alex.locator("[data-doc-panel-resize]").dblclick();
 			expect(await width()).toBe(420);
-			// On a board the sidebar is the same tree, with its collapse button on the Home row.
+			// On a board the sidebar is the same rail and list; the list's header hides it, leaving the rail.
 			await alex.locator("[data-sidebar='left'] [data-sidebar-toggle] button").click();
 			await alex.locator("[data-workspace-nav='rail']").waitFor(T);
 			if (shots) await alex.screenshot({ path: `${shots}/board-sidebar-collapsed.png` });
-			await alex.locator("[data-workspace-nav='rail'] button[aria-label='Show the sidebar']").click();
+			await alex.locator("[data-workspace-nav='rail'] [data-rail-place][data-current]").first().click();
 			await alex.locator("[data-sidebar='left'] [data-sidebar-toggle]").waitFor(T);
 		}),
 	);
@@ -94,7 +94,7 @@ describe("chats per doc", () => {
 	test(
 		"on another doc, the tab of the first doc's chat says which doc, and its banner leads to the open doc's chats",
 		journey("doc-chats-elsewhere", () => [alex], async () => {
-			await alex.locator("[data-sidebar='left'] [data-nav-kind-add='docs'] button").click();
+			await newDocFromSidebar(alex);
 			await until("the new doc is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
 			// The new doc has no chats: a new one is offered.
 			await alex.locator("[data-chat-empty]").waitFor(T);

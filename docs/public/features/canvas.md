@@ -1,7 +1,7 @@
 ---
 title: "Docs, prototypes and canvases"
 slug: features/canvas
-description: The workspace holds its docs, prototypes, work and canvases directly; docs gather what a piece of work needs, listed with prototypes, projects and research in the sidebar, one composer to start work from anywhere (⌘J), chats per doc, Uploads, and the canvases the workspace and its projects keep.
+description: The workspace holds its docs, prototypes, work and canvases directly; docs gather what a piece of work needs, listed with prototypes, canvases and research in the sidebar's Library, one composer to start work from anywhere (⌘J), chats per doc, Uploads, and the canvases the workspace and its projects keep.
 section: How-to
 group: Plan in docs
 order: 1
@@ -52,22 +52,24 @@ projects that come out of it are listed under **Work**. What you ask is
 answered in the **chats** on the right, each kept with the doc it was started
 on. Everyone in the workspace sees the same docs, live.
 
-The sidebar is the same on every page. At the top are **Home**, the chats,
-**Files** and **Work**, a place with the open projects under it ("needs you"
-in the warning colour, the step while its agent works on a plan, a dot while
-one runs), then **Monitors**, **Insights**, **Apps** and **Feedback**. Under
-them come the lists of what the workspace holds, each folding on its own, with
-a **+** that starts the composer in its mode and a name that opens a page of its own:
-**Pinned**, **Docs** (**+** is **New doc**; archived docs wait under
-**Archived**), **Prototypes**, **Repositories** and **Canvases**.
+The sidebar is the same on every page: a rail of places (**Home**, **Work**,
+**Library**, **Chats**, **Files**, **Live**, **Feedback**; **Repositories**,
+**People** and **Settings** at its foot) and one list beside it with what is in
+the place you are in. A doc, a prototype, a canvas, an investigation and a
+goal are in the **Library**: its list has **Goals**, **Docs** (archived docs
+wait under **Archived**), **Prototypes**, **Canvases** and **Research** (an
+[investigation](investigations.md) is a doc named "Investigate: …"), a few rows
+of each with **All n** to its page, a **Filter the library** field and a chip
+per kind. **+** in its header makes a new doc, prototype, canvas or goal.
 These are the workspace's kinds of things, side by side, held by the
-workspace itself: there are no boards. An [investigation](investigations.md) is a doc named
-"Investigate: …", listed under **Docs**. At the foot are **Repositories**, **People**, **Settings** and
-the runner's state. **Customize sidebar** at the head of the lower places
-hides a list or a place and puts them in your order; hidden pages still open
-by their address. The button on the Home row (or `⌘B`/`Ctrl+B`) collapses the
-sidebar to its rail, and its right edge is dragged to make it wider. The keys
-`1` to `3` go to Home, Work and Monitors.
+workspace itself: there are no boards. On a canvas the list is that canvas:
+**Find on this canvas** and **On this tab**, its blocks as a tree, with a link
+back to the Library. Under them, **From the Library** (folded at first) keeps
+the docs and prototypes at hand, to drag onto the canvas. **Customize sidebar** under the list hides a place of the
+rail or a kind of the Library and puts them in your order; hidden pages still
+open by their address. The button in the list's header (or `⌘\`/`Ctrl+\`, and
+`⌘B`/`Ctrl+B`) hides the list, leaving the rail, and its right edge is dragged
+to make it wider. The keys `1` to `3` go to Home, Work and Monitors.
 
 The **Docs**, **Prototypes** and **Canvases** pages show
 every item as a card with a search field and a **New …** button; a card has
@@ -809,7 +811,7 @@ Canvases page. The open canvas is in the page's address, so a link opens it.
   **Show hidden** in the toolbar draws hidden blocks, faded, so you can turn
   one back on.
 
-Under the places, the sidebar lists what is **On this tab** as a tree. A
+On a canvas, the sidebar's list is what is **On this tab**, as a tree. A
 click selects that block and brings it into view.
 
 The workspace's docs from before docs can still be shown as their old canvas

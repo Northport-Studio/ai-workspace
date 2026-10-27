@@ -22,25 +22,36 @@ describe("NavTree hidden rows", () => {
 
 	test("toggles a row, and showAll resets", () => {
 		const tree = new NavTree("ws1");
-		tree.setHidden("insights", true);
-		expect(tree.isHidden("insights")).toBe(true);
-		tree.setHidden("insights", false);
-		expect(tree.isHidden("insights")).toBe(false);
-		tree.setHidden("apps", true);
+		tree.setHidden("live", true);
+		expect(tree.isHidden("live")).toBe(true);
+		tree.setHidden("live", false);
+		expect(tree.isHidden("live")).toBe(false);
+		tree.setHidden("chats", true);
 		tree.setHidden("docs", true);
 		tree.showAll();
 		expect(tree.hidden.size).toBe(0);
 	});
 
 	test("survives a reload, per workspace", () => {
-		new NavTree("ws1").setHidden("apps", true);
-		expect(new NavTree("ws1").isHidden("apps")).toBe(true);
-		expect(new NavTree("ws2").isHidden("apps")).toBe(false);
+		new NavTree("ws1").setHidden("feedback", true);
+		expect(new NavTree("ws1").isHidden("feedback")).toBe(true);
+		expect(new NavTree("ws2").isHidden("feedback")).toBe(false);
 	});
 
 	test("unknown ids are dropped", () => {
-		store.set("yard:nav-hidden:ws1", JSON.stringify(["apps", "home", "files", 3]));
-		expect([...new NavTree("ws1").hidden]).toEqual(["apps"]);
+		store.set("yard:nav-hidden:ws1", JSON.stringify(["live", "home", "repos", 3]));
+		expect([...new NavTree("ws1").hidden]).toEqual(["live"]);
+	});
+
+	test("an older sidebar's Monitors, Insights and Apps all hidden is Live hidden", () => {
+		store.set("yard:nav-hidden:ws1", JSON.stringify(["monitors", "insights", "apps", "docs"]));
+		expect([...new NavTree("ws1").hidden].sort()).toEqual(["docs", "live"]);
+		store.set("yard:nav-hidden:ws2", JSON.stringify(["monitors", "apps"]));
+		expect(new NavTree("ws2").isHidden("live")).toBe(false);
+	});
+
+	test("Work's drafts start folded", () => {
+		expect(new NavTree("ws1").folded("drafts")).toBe(true);
 	});
 
 	test("a hidden section is not revealed", () => {
@@ -120,12 +131,12 @@ describe("NavTree", () => {
 
 	test("Work is a place now: an older fold, hide or order of its section is ignored", () => {
 		store.set("yard:nav-tree:ws1", JSON.stringify({ kinds: ["projects", "docs"] }));
-		store.set("yard:nav-hidden:ws1", JSON.stringify(["projects", "apps"]));
+		store.set("yard:nav-hidden:ws1", JSON.stringify(["projects", "feedback"]));
 		store.set("yard:nav-order:ws1", JSON.stringify(["projects", "docs"]));
 		const tree = new NavTree("ws1");
 		expect(tree.folded("projects")).toBe(false);
 		expect(tree.folded("docs")).toBe(true);
-		expect([...tree.hidden]).toEqual(["apps"]);
+		expect([...tree.hidden]).toEqual(["feedback"]);
 		expect(tree.order).toEqual(["docs"]);
 	});
 

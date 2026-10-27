@@ -271,7 +271,7 @@ describe("draft monitors", () => {
 				await ask.waitFor({ state: "detached", timeout: 10_000 });
 				expect((await e2e.api<{ closedAt: string | null }>("alex", `/v1/containers/${project.id}`)).closedAt).toBeNull();
 				// Back on Monitors: not under Running yet.
-				await page.locator("[data-sidebar='left'] [data-sidebar-nav='monitors']").first().click();
+				await page.locator("[data-sidebar='left'] [data-rail-place='live']").first().click();
 				await page.locator("[data-view='monitors'] [data-monitors-list]").waitFor({ timeout: 20_000 });
 				await page.locator("[data-view='monitors'] [data-drafts-banner]").waitFor({ timeout: 20_000 });
 				expect(await page.locator(`[data-monitors-group='running'] [data-flow-row='${made!.id}']`).count()).toBe(0);

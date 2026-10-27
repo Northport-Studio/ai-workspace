@@ -1534,6 +1534,12 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// "Change icon" in a board's menu: the picker open under the row, the board's own icon marked.
 	// The simpler workspace: one sidebar of places, and a page for each. The tabs of a board are along its top.
 	{ id: "workspace-home", path: "/:org/w/:workspace", waitFor: "[data-view='home'] h1", needsStack: true, as: "alex", home: true },
+	// The sidebar's rail of places and the list of the place on screen: Work, the Library, Live, the list hidden, and a phone's drawer.
+	{ id: "workspace-sidebar-work", only: "desktop", path: "/:org/w/:workspace/projects", waitFor: "[data-place-list='work'] [data-nav-kind-section]", needsStack: true, as: "alex" },
+	{ id: "workspace-sidebar-library", only: "desktop", path: "/:org/w/:workspace/docs", waitFor: "[data-place-list='library'] [data-nav-kind-section='docs']", needsStack: true, as: "alex" },
+	{ id: "workspace-sidebar-live", only: "desktop", path: "/:org/w/:workspace/monitors", waitFor: "[data-place-list='live'] [data-nav-kind-section='monitors']", needsStack: true, as: "alex" },
+	{ id: "workspace-sidebar-hidden", only: "desktop", path: "/:org/w/:workspace/home", waitFor: "[data-workspace-sidebar='rail'] [data-place-rail]", needsStack: true, as: "alex", steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: false })], waitFor: "[data-workspace-sidebar='rail']" }] },
+	{ id: "workspace-sidebar-drawer-phone", only: "mobile", path: "/:org/w/:workspace/home", waitFor: "[data-projects-drawer] [data-place-rail]", needsStack: true, as: "alex", steps: [{ click: "[data-sidebar-open]" }] },
 	{ id: "workspace-projects", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-projects-list]", needsStack: true, as: "alex" },
 	{ id: "workspace-insights", path: "/:org/w/:workspace/insights", waitFor: "[data-view='insights'] h1", needsStack: true, as: "alex" },
 	{ id: "workspace-apps", path: "/:org/w/:workspace/apps", waitFor: "[data-view='apps'] h1", needsStack: true, as: "alex" },

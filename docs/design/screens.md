@@ -119,26 +119,39 @@ organization's home.
 Every workspace page has the same frame: the top bar, the sidebar at the
 left, the page, the chat, and the footer.
 
-- The sidebar (`WorkspaceNav`) is the one list of places, in this order:
-  Home and Files (Files is a toggle: it opens the Files panel beside the
-  sidebar, below); below a line, Monitors ("1 failing" in the danger
-  colour, else "3 waiting" in the warning colour, else nothing), Insights,
-  Apps (the number of running apps) and Feedback. Then the lists of what the
-  workspace holds, each a small muted heading with a chevron that folds on
-  its own (the folded state is kept), a "+" that starts the composer in its
-  mode, and a name that opens its page: Pinned; Docs (the doc rows, an
-  investigation among them as "Investigate: …", "Archived N" folded under
-  them, "+" is "New doc"); Prototypes; Work (the projects, "needs you" in
-  the warning colour, a dot while one runs); Repositories; and Canvases
-  (free-form canvases, a grid icon, "+" is "New canvas"; the whole canvas is
-  one chip of context, never its single blocks). "Customize sidebar" hides
-  and orders the lists and the lower places. At the foot: Repositories and
-  People with their counts,
-  Settings, and one line for the runner, "Runner connected" or "Runner
-  offline". The sidebar is stone (`.frame-stone`), as are the top bar and
-  the footer bar; the open place is a lichen fill with dark text and
-  `aria-current`. Collapsed it is a rail of icons (⌘B; the toggle sits on
-  the Home row); under 900px it is a drawer.
+- The sidebar (`WorkspaceNav`) is a rail of places (`PlaceRail`) and one
+  list beside it. The rail is 72px, stone (`.frame-stone`, `bg-bg-subtle`),
+  with a rule at its right: a 48px row with "+" (Start work, a 32px accent
+  square aligned with the list's header), then Home, Work, Library, Chats,
+  Files, Live and Feedback as an even ladder on a 64px step, each a 32px
+  icon square with its name right under it. Only the current place's square
+  is lit (the lichen fill); its name turns semibold. Badges sit on the
+  square's corner: a warning count on Home (what needs you), counts on Work
+  (projects at work), Chats (unread) and Feedback (new), a red "!" on Live
+  while a monitor fails. Under one rule at the foot: Repositories, People
+  and Settings, 36px icon buttons, the runner's dot on Settings (ok or
+  danger). A page belongs to one place: Home; Work (the Work page and a
+  project); Library (Docs, Prototypes, Canvases, a doc, a prototype, a
+  canvas, an investigation, a goal); Chats; Files; Live (Monitors, Insights,
+  Apps); Feedback. A place goes to its page (Library to Docs, Live to
+  Monitors) and shows the list when it was hidden; a dragged row held over a
+  place opens it.
+- The list (280px) has a 48px header with the place's name, "+" (a menu in
+  the Library), and "Hide the list" (⌘\, ⌘B). Then, by place: Home: Needs
+  you (each row a second line, "Project · Answer the agent", and a warning
+  dot), Pinned, Recent (Workspace chat last); Work: All / Mine chips, then
+  Needs you, Working (a blue dot), Ready to merge, Drafts (folded), and
+  "Closed projects"; Library: "Filter the library" (`/`) and a chip per
+  kind, then Goals, Docs, Prototypes, Canvases and Research, three rows each
+  (and the open one) with "All n …" in the accent text; a canvas: a back
+  link to the Library, "Find on this canvas" and "On this tab"; Live:
+  Monitors (failing first, "failing" in the danger colour, else a green
+  dot), Apps ("running") and Insights; Chats: Workspace chat and Unread;
+  Files: Pinned files; Feedback: Sources and State with their counts.
+  Section headings are small, semibold and muted with a chevron that folds
+  them (kept). "Customize sidebar" at the bottom of the list hides and orders
+  the rail's places and the Library's kinds. Hidden, only the rail stays;
+  under 900px the rail and the list are a drawer.
 - Every doc, prototype, project and research row is draggable (a `yard/ref`
   payload, into the work composer) and has a ⋯ menu (`NavItemMenu`, 300px):
   a head with the icon, the title and "Doc · Launch · 3 references"; three
@@ -148,13 +161,15 @@ left, the page, the chat, and the footer.
   now" and "Docs" (or the name of a restricted set of docs); then Copy
   link, Rename, Duplicate (docs), Tick the whole doc (docs), Archive or
   "Close project", and "Delete…" (docs) in the danger colour.
-- The open sidebar is 232px wide and resized by its right edge, from 200px
+- The list is 280px wide and resized by its right edge, from 200px
   to 480px and never more than a third of the row: drag it, or focus it and
   use the arrow keys; a double click or Home gives the default back. The
   width is kept per browser, like the chat's. Nothing in it scrolls
   sideways.
-- On a canvas, "On this tab" follows the places: the open canvas's outline
-  as a tree; a click selects the block and brings it into view.
+- On a canvas, "On this tab" is the list: the open canvas's outline as a
+  tree; a click selects the block and brings it into view. "From the
+  Library" under it (folded at first) holds the docs and prototypes, to drag
+  onto the canvas.
 - Repositories and Settings open the workspace settings dialog on their tab
   (General, Repositories, Runner, Resources, Processes, Projects, Access,
   Field access); People opens the share dialog.

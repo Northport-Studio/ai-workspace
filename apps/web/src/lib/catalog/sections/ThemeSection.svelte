@@ -36,9 +36,10 @@
 		type ChatTab,
 		type ComposerChip,
 		type DocEmbedData,
-		type NavFootRow,
 		type NavKindSection,
-		type NavPlace,
+		type NavList,
+		type RailFootItem,
+		type RailPlace,
 		type PresencePerson,
 		type WorkMode,
 	} from "@yard/shared/ui";
@@ -151,15 +152,14 @@
 	let query = $state("");
 
 	// ── Sidebar: the places, sections and rows WorkspaceNavHost builds ──
-	const places: NavPlace[] = [
-		{ id: "home", label: "Home", icon: "home", href: "#home" },
-		{ id: "files", label: "Files", icon: "folder", href: "#files", count: 8 },
-	];
-	const lower: NavPlace[] = [
-		{ id: "monitors", label: "Monitors", icon: "activity", href: "#monitors", note: { label: "1 failing", tone: "danger" } },
-		{ id: "insights", label: "Insights", icon: "table", href: "#insights", count: 3 },
-		{ id: "apps", label: "Apps", icon: "globe", href: "#apps", note: { label: "2 running", tone: "neutral" } },
-		{ id: "feedback", label: "Feedback", icon: "feedback", href: "#feedback", note: { label: "5 new", tone: "warn" } },
+	const rail: RailPlace[] = [
+		{ id: "home", label: "Home", icon: "home", href: "#home", badge: { kind: "warn", value: 2, label: "2 need you" } },
+		{ id: "work", label: "Work", icon: "layers", href: "#work", badge: { kind: "count", value: 1, label: "1 working" } },
+		{ id: "library", label: "Library", icon: "hash", href: "#library", current: true },
+		{ id: "chats", label: "Chats", icon: "chat", href: "#chats" },
+		{ id: "files", label: "Files", icon: "folder", href: "#files" },
+		{ id: "live", label: "Live", icon: "activity", href: "#live", badge: { kind: "mark", label: "1 failing" } },
+		{ id: "feedback", label: "Feedback", icon: "feedback", href: "#feedback", badge: { kind: "count", value: 5, label: "5 new" } },
 	];
 	const kinds: NavKindSection[] = [
 		{
@@ -187,9 +187,10 @@
 		},
 		{ id: "research", label: "Investigate", addLabel: "New investigation", onadd: noop, folded: true, items: [{ id: "r1", title: "How do teams undo?", href: "#r1", icon: "search", kind: "research" }] },
 	];
-	const foot: NavFootRow[] = [
-		{ id: "repositories", label: "Repositories", icon: "repo", count: 1 },
-		{ id: "people", label: "People", icon: "users", count: 3 },
+	const list: NavList = { id: "library", title: "Library", sections: kinds };
+	const foot: RailFootItem[] = [
+		{ id: "repositories", label: "Repositories", icon: "repo" },
+		{ id: "people", label: "People", icon: "users" },
 		{ id: "settings", label: "Settings", icon: "gear" },
 	];
 
@@ -279,7 +280,7 @@
 						</TopNav>
 
 						<div class="relative flex min-h-0 flex-1" data-workspace-row>
-							<WorkspaceNav open {places} {lower} {kinds} {foot} oncustomize={noop} onkindfold={noop} runner={{ label: "Runner connected", tone: "ok", title: "northport-gpu-01" }} onnavigate={noop} ontoggle={noop} toggleKeys="Ctrl B" onstartwork={noop} startWorkKeys="Ctrl J" />
+							<WorkspaceNav open {rail} onplace={noop} {list} {foot} oncustomize={noop} onkindfold={noop} runner={{ label: "Runner connected", tone: "ok", title: "northport-gpu-01" }} onnavigate={noop} ontoggle={noop} toggleKeys={"Ctrl \\"} onstartwork={noop} startWorkKeys="Ctrl J" />
 
 							<!-- The column of the page and the chat. The theme's decoration is its first child, as in the real layout. -->
 							<div class="relative flex min-w-0 flex-1 flex-col">

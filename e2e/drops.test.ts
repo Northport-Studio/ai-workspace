@@ -53,8 +53,10 @@ describe("drops through each kind's becomes", () => {
 	test(
 		"a doc dragged from the sidebar onto a canvas lands as a block, and so do a prototype and a file",
 		journey("drops-canvas", () => [board], async () => {
-			const docs = await navSection(board, "docs");
-			const row = docs.locator("[data-nav-doc] a").first();
+			// On a canvas the list keeps the Library's docs and prototypes, folded under the outline, to drag onto it.
+			const fold = board.locator("[data-place-list='canvas'] [data-nav-section-fold='library']");
+			if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+			const row = board.locator("[data-place-list='canvas'] [data-nav-kind-section='library'] [data-nav-kind='doc'] a").first();
 			const title = (await row.innerText()).trim();
 			const before = await kinds();
 			// The row itself, dragged with the pointer: what the sidebar puts on the drag is what the canvas reads.
@@ -79,15 +81,16 @@ describe("drops through each kind's becomes", () => {
 			const make = (instructions: string) => e2e.api<{ id: string; slug: string; title: string }>("alex", `/v1/workspaces/${ws}/containers`, { json: { instructions, start: false } });
 			const target = await make("Take a doc dropped on my row");
 			const other = await make("Another project to drop");
-			const projects = await navSection(alex, "projects");
-			const row = projects.locator(`[data-nav-doc='${target.id}'][data-nav-kind='project']`);
-			await row.waitFor(T);
-
-			// A doc of the sidebar, dropped on the row: the project gets it as context.
+			// A doc of the Library, dropped on the project's row in Work's list (two places now, so the doc is carried as
+			// a drag does): the project gets it as context.
 			const docs = await navSection(alex, "docs");
 			const doc = docs.locator("[data-nav-doc]").first();
 			const docId = (await doc.getAttribute("data-nav-doc"))!;
-			await doc.locator("a").dragTo(row);
+			const docTitle = (await doc.innerText()).trim();
+			const projects = await navSection(alex, "projects");
+			const row = projects.locator(`[data-nav-doc='${target.id}'][data-nav-kind='project']`);
+			await row.waitFor(T);
+			await dropItems(row, [{ type: "doc", id: docId, label: docTitle, source: {} }]);
 			await until("the project has the doc", () => e2e.api<{ context?: { key: string }[] }>("alex", `/v1/containers/${target.id}`), (c) => !!c.context?.some((entry) => entry.key.startsWith(`doc:${docId}`)), 30_000);
 
 			// Another project is not something a project takes: nothing is added, and the reason is said.

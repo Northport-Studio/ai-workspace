@@ -6,6 +6,7 @@
 	 * comes from (the hosted form, the API) is under Settings.
 	 */
 	import { untrack } from "svelte";
+	import { replaceState } from "$app/navigation";
 	import { page } from "$app/state";
 	import { feedbackHeadline, feedbackRequestsText, feedbackRunnerLine } from "@yard/shared";
 	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, PageHeader, Segmented, Select, SelectionBar, Spinner, Status, Tag, TextArea, TextField, Toggle, type StatusTone } from "@yard/shared/ui";
@@ -24,6 +25,39 @@
 		void workspace.id;
 		untrack(() => void inbox.start());
 	});
+
+	// The source and state shown are in the address (`?source=follow-ups&state=done`): the sidebar's Feedback list links
+	// to them, and a reload keeps them.
+	const SOURCES: readonly FeedbackSourceFilter[] = ["feedback", "follow-ups", "all"];
+	const STATES: readonly FeedbackStateFilter[] = ["all", "new", "seen", "in_progress", "done"];
+	$effect(() => {
+		const source = page.url.searchParams.get("source");
+		const state = page.url.searchParams.get("state");
+		untrack(() => {
+			if (source && SOURCES.includes(source as FeedbackSourceFilter) && source !== inbox.source) inbox.filterSource(source as FeedbackSourceFilter);
+			if (state && STATES.includes(state as FeedbackStateFilter) && state !== inbox.state) inbox.filter(state as FeedbackStateFilter);
+		});
+	});
+	$effect(() => {
+		const source = inbox.source;
+		const state = inbox.state;
+		untrack(() => {
+			const url = new URL(page.url.href);
+			if (url.searchParams.get("source") === source && url.searchParams.get("state") === state) return;
+			url.searchParams.set("source", source);
+			url.searchParams.set("state", state);
+			try {
+				replaceState(url, page.state);
+			} catch {
+				// Before the router is ready: the address catches up on the next change.
+			}
+		});
+	});
+	// What the sidebar's Feedback list counts, while this page is open.
+	$effect(() => {
+		session.feedbackViews = { source: inbox.source, state: inbox.state, sources: { ...inbox.sourceCounts }, states: { ...inbox.stateCounts } };
+	});
+	$effect(() => () => (session.feedbackViews = null));
 
 	/** The contract's `other` is general feedback, the first kind the Send feedback dialog offers. */
 	const KIND = { feature: "Idea", bug: "Problem", other: "Feedback" } as const;

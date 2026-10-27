@@ -5,16 +5,29 @@
  * ignored). The layout owns one, for the sidebar and a narrow window's drawer.
  */
 import type { NavKindSection } from "@yard/shared/ui";
+import { RAIL_PLACES } from "./rail.ts";
 
 export type NavGroup = NavKindSection["id"];
 
 const KEY = "yard:nav-tree";
-const KINDS: readonly NavGroup[] = ["pinned", "goals", "docs", "prototypes", "research", "canvases", "repos"];
+const KINDS: readonly NavGroup[] = ["pinned", "goals", "docs", "prototypes", "research", "canvases", "repos", "needs_you", "recent", "working", "ready", "drafts", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library"];
+/** Folded until the person unfolds them: Work's drafts, and the Library's rows under a canvas's outline. */
+const FOLDED_FIRST: readonly NavGroup[] = ["drafts", "library"];
 const HIDDEN_KEY = "yard:nav-hidden";
 const ORDER_KEY = "yard:nav-order";
 
-/** The sidebar rows a person can hide: the lower places and the kind sections. */
-export const HIDEABLE = ["monitors", "insights", "apps", "feedback", "pinned", "goals", "docs", "prototypes", "research", "canvases", "repos"] as const;
+/** What a person can hide: the rail's places other than Home, Work and Library, Home's Pinned and the Library's kinds. */
+export const HIDEABLE = ["chats", "files", "live", "feedback", "pinned", "goals", "docs", "prototypes", "research", "canvases"] as const;
+
+/** What a person can put in another order: the rail's places and the Library's kinds. */
+const ORDERABLE: readonly string[] = [...RAIL_PLACES, ...HIDEABLE];
+
+/** What an older sidebar stored as hidden, in today's ids: Monitors, Insights and Apps all hidden is Live hidden. */
+export function migrateHidden(stored: readonly unknown[]): NavItemId[] {
+	const ids = stored.filter((id): id is string => typeof id === "string");
+	const live = ["monitors", "insights", "apps"].every((id) => ids.includes(id));
+	return [...new Set([...ids, ...(live ? ["live"] : [])])].filter((id): id is NavItemId => HIDEABLE.includes(id as NavItemId));
+}
 export type NavItemId = (typeof HIDEABLE)[number];
 
 interface Stored {
@@ -56,12 +69,12 @@ export class NavTree {
 		this.#hiddenKey = `${HIDDEN_KEY}:${workspace}`;
 		this.#orderKey = `${ORDER_KEY}:${workspace}`;
 		const order = read(this.#orderKey);
-		if (Array.isArray(order)) this.order = order.filter((id): id is NavItemId => HIDEABLE.includes(id as NavItemId));
+		if (Array.isArray(order)) this.order = order.filter((id): id is string => ORDERABLE.includes(id as string));
 		const hidden = read(this.#hiddenKey);
-		if (Array.isArray(hidden)) this.hidden = new Set(hidden.filter((id): id is NavItemId => HIDEABLE.includes(id as NavItemId)));
+		if (Array.isArray(hidden)) this.hidden = new Set(migrateHidden(hidden));
 		const stored = read(this.#key);
 		const kinds = stored && typeof stored === "object" ? (stored as Stored).kinds : undefined;
-		this.kinds = new Set((Array.isArray(kinds) ? kinds : []).filter((kind): kind is NavGroup => KINDS.includes(kind as NavGroup)));
+		this.kinds = new Set((Array.isArray(kinds) ? kinds : FOLDED_FIRST).filter((kind): kind is NavGroup => KINDS.includes(kind as NavGroup)));
 	}
 
 	#save(): void {

@@ -292,8 +292,8 @@ export async function toWorkspaceCanvas(page: Page): Promise<void> {
 /**
  * `"projects"` (the default): the Projects page (`<base>/projects`), where the open projects, the merge queue and the
  * done ones are listed (rows `[data-container-row]`). It is a page of its own now, so this leaves the page it was called on.
- * `"sidebar"`: the sidebar's tree, opened where it is a rail (a new browser starts with it collapsed; the choice is kept
- * per browser), or the drawer behind ☰ in the top bar on a narrow window and a phone.
+ * `"sidebar"`: the sidebar's list beside the rail of places, shown again when it was hidden (the choice is kept per
+ * browser), or the drawer behind ☰ in the top bar on a narrow window and a phone.
  */
 export async function showProjects(page: Page, section: "projects" | "sidebar" = "projects"): Promise<void> {
 	const width = page.viewportSize()?.width ?? 1440;
@@ -311,7 +311,8 @@ export async function showProjects(page: Page, section: "projects" | "sidebar" =
 	}
 	const panel = page.locator("[data-projects-panel]").first();
 	await panel.waitFor({ timeout: 20_000 });
-	if ((await panel.getAttribute("data-projects-panel")) === "rail") await panel.getByRole("button", { name: "Show the sidebar" }).click();
+	// The list is hidden: its "Show the list" button is for the keyboard and screen readers, so it is pressed by its event.
+	if ((await panel.getAttribute("data-projects-panel")) === "rail") await panel.getByRole("button", { name: "Show the list" }).dispatchEvent("click");
 	await page.locator("[data-projects-panel='open']").waitFor({ timeout: 20_000 });
 }
 
@@ -321,16 +322,49 @@ export async function openProjectsPage(page: Page): Promise<void> {
 }
 
 /**
- * A section of the sidebar ("docs", "prototypes", "canvases"), unfolded, or the rows under the Work place ("projects":
- * Work is a place, not a section, and does not fold). Its rows are `[data-nav-doc]`.
+ * A kind of the Library's list ("docs", "prototypes", "canvases"), unfolded and showing every row (its chip picked), or
+ * Work's list of open projects ("projects", grouped by what they wait for). Going there opens the place's page when
+ * its list is not the one shown. Its rows are `[data-nav-doc]`.
  */
+/** A new doc from the sidebar: the Library's "+" menu, New doc (the Library list is shown first when another place's is). */
+export async function newDocFromSidebar(page: Page): Promise<void> {
+	await showProjects(page, "sidebar");
+	const sidebar = page.locator("[data-sidebar='left']").first();
+	const library = sidebar.locator("[data-place-list='library']");
+	if (!(await library.count())) await sidebar.locator("[data-rail-place='library']").first().click();
+	await library.locator("[data-place-list-add] button").first().click();
+	await page.getByRole("menuitem", { name: "New doc" }).click();
+}
+
 export async function navSection(page: Page, section: "docs" | "prototypes" | "projects" | "canvases"): Promise<Locator> {
 	await showProjects(page, "sidebar");
 	const sidebar = page.locator("[data-sidebar='left']").first();
-	if (section === "projects") {
-		await sidebar.locator("[data-nav-place='work']").waitFor({ timeout: 20_000 });
-		return sidebar.locator("[data-nav-place-items='work']");
+	const place = section === "projects" ? "work" : "library";
+	// On the Files view the list keeps the Library's rows under "From the Library", so a file is dropped on one without leaving.
+	const files = sidebar.locator("[data-place-list='files'] [data-nav-kind-section='library']");
+	if (place === "library" && (await files.count())) {
+		if ((await files.getAttribute("data-folded")) !== null) await files.locator("[data-nav-section-fold='library']").first().click();
+		await sidebar.locator("[data-place-list='files'] [data-nav-kind-section='library']:not([data-folded])").waitFor({ timeout: 10_000 });
+		return files;
 	}
+	const list = sidebar.locator(`[data-place-list='${place}']`);
+	if (!(await list.count())) {
+		await sidebar.locator(`[data-rail-place='${place}']`).first().click();
+		// In a drawer, going to a place closes it: it is opened again on that place's list.
+		if ((page.viewportSize()?.width ?? 1440) < 900) {
+			await page.locator("[data-projects-drawer]").waitFor({ state: "detached", timeout: 20_000 });
+			await showProjects(page, "sidebar");
+		}
+	}
+	const shown = page.locator("[data-sidebar='left']").first().locator(`[data-place-list='${place}']`);
+	await shown.waitFor({ timeout: 20_000 });
+	if (section === "projects") {
+		// Drafts start folded: every group of Work's list is unfolded, so each open project has a row.
+		for (const fold of await list.locator("[data-nav-kind-section][data-folded] [data-nav-section-fold]").all()) await fold.click();
+		return list;
+	}
+	const chip = list.locator(`[data-place-list-chip='${section}']`);
+	if ((await chip.getAttribute("aria-pressed")) !== "true") await chip.click();
 	const box = sidebar.locator(`[data-nav-kind-section='${section}']`);
 	await box.waitFor({ timeout: 20_000 });
 	if ((await box.getAttribute("data-folded")) !== null) await box.locator(`[data-nav-section-fold='${section}']`).first().click();

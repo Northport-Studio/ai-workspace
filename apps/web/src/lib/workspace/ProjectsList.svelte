@@ -5,6 +5,7 @@
 	 * compact rows, a status icon and dot, their state in a card on hover or behind ⓘ on touch, then "All projects").
 	 * ⌘/Ctrl- and Shift-click select several; a bar under them acts on them at once (queue, push, open PRs, start, stop, close).
 	 */
+	import { untrack } from "svelte";
 	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, SelectionBar, Sheet, SidebarClosedRow, SidebarContainerRow, Status, worktreePrs, type IconName, type StatusTone, EmptyState } from "@yard/shared/ui";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
@@ -25,9 +26,11 @@
 		roomy?: boolean;
 		/** A project was opened from the list (a drawer closes). */
 		onopen?: () => void;
+		/** The closed projects are shown unfolded (the sidebar's "Closed projects" link). */
+		showClosed?: boolean;
 	}
 
-	let { session, in: where = "page", roomy = false, onopen }: Props = $props();
+	let { session, in: where = "page", roomy = false, onopen, showClosed = false }: Props = $props();
 	const sidebar = $derived(where === "sidebar");
 	/** The sidebar lists projects as compact rows, their state in a card on hover; the page keeps the full rows. */
 	const compact = $derived(sidebar);
@@ -76,6 +79,9 @@
 		// Read again on opening: a project closed while this tab was not listening is still listed.
 		if (closedOpen) void store?.loadClosed();
 	}
+	$effect(() => {
+		if (showClosed && !untrack(() => closedOpen)) untrack(toggleClosed);
+	});
 
 	/** Quick action: the agent stops, and the project is a draft again. */
 	async function stop(container: ContainerDto) {

@@ -501,41 +501,34 @@ describe("the work composer on a board", () => {
 });
 
 describe("the sidebar", () => {
-	const nav = (page: Page, id: string) => page.locator(`[data-sidebar='left'] [data-sidebar-nav='${id}']`).first();
-	const note = (page: Page, id: string) => nav(page, id).locator("[data-nav-note]");
-	const noteText = (page: Page, id: string) => until(`the note of ${id}`, async () => ((await note(page, id).count()) ? (await note(page, id).innerText()).trim() : ""), () => true);
+	const place = (page: Page, id: string) => page.locator(`[data-sidebar='left'] [data-rail-place='${id}']`).first();
+	const badge = (page: Page, id: string, kind: string) => place(page, id).locator(`[data-rail-badge='${kind}']`);
 
 	test(
-		"every row opens its place and is marked there; a project that asks is \"Needs input\" in the warning colour under Work, Monitors says how many fail, and unconfigured otherwise",
+		"every place of the rail opens its page and is marked there; a project that asks is under Needs you in Work's list and counted on Home's badge, and Live is marked while a monitor fails",
 		journey("home-sidebar", () => [alex], async () => {
 			await toHome(alex);
 			await showProjects(alex, "sidebar");
-			// Projects and Pinned have no row any more: the sidebar's places are Home and Files at the top, then Monitors,
-			// Insights, Apps and Feedback below them.
-			expect(await alex.locator("[data-sidebar='left'] [data-sidebar-nav='projects'], [data-sidebar='left'] [data-sidebar-nav='pinned']").count()).toBe(0);
-			await nav(alex, "files").waitFor(T);
-			// Each row opens its place, and is the one marked as the page there.
+			// The rail: Home, Work, Library, Chats, Files, Live, Feedback; Monitors, Insights and Apps are one place, Live.
+			expect(await alex.locator("[data-sidebar='left'] [data-rail-place]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-rail-place")))).toEqual(["home", "work", "library", "chats", "files", "live", "feedback"]);
+			// Each place opens its page, and is the one marked as the page there; its list is the one beside the rail.
 			const places: [string, string][] = [
-				["monitors", "[data-view='monitors']"],
-				["insights", "[data-view='insights']"],
-				["apps", "[data-view='apps']"],
+				["live", "[data-view='monitors']"],
+				["work", "[data-view='projects']"],
+				["files", "[data-view='files']"],
 				["home", "[data-view='home']"],
 			];
 			for (const [id, view] of places) {
-				await nav(alex, id).click();
+				await place(alex, id).click();
 				await alex.locator(view).first().waitFor(T);
-				await until(`${id} is marked as the open place`, () => alex.locator("[data-sidebar='left'] [data-sidebar-nav][aria-current='page']").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-sidebar-nav"))), (marked) => marked.length === 1 && marked[0] === id, 15_000);
+				await until(`${id} is marked as the open place`, () => alex.locator("[data-sidebar='left'] [data-rail-place][aria-current='page']").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-rail-place"))), (marked) => marked.length === 1 && marked[0] === id, 15_000);
+				await alex.locator(`[data-place-list='${id}']`).waitFor(T);
 			}
-			// The Projects page is still there, from the palette.
-			await openProjectsPage(alex);
-			await alex.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
-			await toHome(alex);
 
-			// A project is a row of the Work section, with where it stands as its note: "Needs input" while it waits for an answer.
+			// A project is a row of Work's list, under the group of what it waits for.
 			const tree = await navSection(alex, "projects");
 			const projectRow = (id: string) => tree.locator(`[data-nav-doc='${id}'][data-nav-kind='project']`);
-			const needsYou = tree.locator("[data-nav-kind='project'] [data-nav-note]").filter({ hasText: /^Needs input$/ });
-			// Nothing waits for an answer: no project row asks for input.
+			const needsYou = tree.locator("[data-nav-kind-section='needs_you'] [data-nav-kind='project']");
 			const answer = async (id: string) => {
 				const { chatId } = await e2e.api<{ chatId: string }>("alex", `/v1/containers/${id}`);
 				await e2e.api("alex", `/v1/chats/${chatId}/messages`, { json: { text: "The first one.", provider: "fake" } });
@@ -543,21 +536,19 @@ describe("the sidebar", () => {
 			};
 			for (const waiting of (await containers()).filter((c) => c.agentState === "awaiting_input")) await answer(waiting.id);
 			await until("no project needs you", () => needsYou.count(), (n) => n === 0, 20_000);
-			// One project asks a question.
+			// One project asks a question: it is under Needs you, its second line says what to do, and Home's badge counts it.
 			const asks = await e2e.api<Ctr>("alex", `/v1/workspaces/${ws}/containers`, { json: { instructions: "Rename the import\n@@ask Which name? | load | read", start: true, flow: "direct", blockIds: [], repos: [] } });
 			await projectRow(asks.id).waitFor(T);
 			await until("the agent asked", async () => (await containers()).find((c) => c.id === asks.id)?.agentState ?? null, (state) => state === "awaiting_input", 90_000);
-			const asking = projectRow(asks.id).locator("[data-nav-note]");
-			await until("the row's note", async () => ((await asking.count()) ? (await asking.innerText()).trim() : ""), (text) => text === "Needs input", 20_000);
-			// In the warning colour, and the only project that says so.
-			expect(await asking.getAttribute("class")).toContain("text-warn-text");
-			expect(await needsYou.count()).toBe(1);
+			await tree.locator(`[data-nav-kind-section='needs_you'] [data-nav-doc='${asks.id}']`).waitFor(T);
+			expect(await projectRow(asks.id).locator("[data-nav-detail]").innerText()).toContain("Answer the agent");
+			await until("Home's badge", async () => ((await badge(alex, "home", "warn").count()) ? (await badge(alex, "home", "warn").innerText()).trim() : ""), (text) => text === "1", 20_000);
 			// Answered, nothing waits any more.
 			await answer(asks.id);
 			await until("the row no longer asks", () => needsYou.count(), (n) => n === 0, 20_000);
 
-			// No check is live yet: the Monitors row says so.
-			await until("the Monitors note", () => noteText(alex, "monitors"), (text) => text === "unconfigured", 20_000);
+			// No check is live yet: Live has no mark.
+			await until("Live's mark", () => badge(alex, "live", "mark").count(), (n) => n === 0, 20_000);
 			// A live flow whose last run failed.
 			const flow = await e2e.api<{ id: string; liveAt: string | null }>("alex", `/v1/workspaces/${ws}/monitors/flows`, {
 				json: { name: "API is up", active: true, steps: [{ id: "s1", name: "Health", method: "GET", url: "http://127.0.0.1:9/health", timeoutMs: 2000 }] },
@@ -565,10 +556,14 @@ describe("the sidebar", () => {
 			if (!flow.liveAt) await e2e.api("alex", `/v1/monitors/flows/${flow.id}/turn-on`, { json: {} });
 			await e2e.api("alex", `/v1/monitors/flows/${flow.id}/run`, { json: {} }).catch(() => {});
 			await until("the flow's run failed", async () => (await e2e.api<{ flows: { id: string; lastRun: { status: string } | null }[] }>("alex", `/v1/workspaces/${ws}/monitors/flows`)).flows.find((f) => f.id === flow.id)?.lastRun?.status ?? null, (state) => state === "failed", 30_000);
-			await until("the Monitors note", () => noteText(alex, "monitors"), (text) => text === "1 failing", 20_000);
-			// Paused, it is not a check that fails any more: no live check has passed, so it is unconfigured again.
+			await until("Live's mark", () => badge(alex, "live", "mark").count(), (n) => n === 1, 20_000);
+			expect(await place(alex, "live").getAttribute("aria-label")).toBe("Live, 1 failing");
+			// Live's list puts it first, failing.
+			await place(alex, "live").click();
+			await alex.locator(`[data-place-list='live'] [data-nav-kind-section='monitors'] [data-nav-doc='${flow.id}'] [data-nav-note]`).filter({ hasText: "failing" }).waitFor(T);
+			// Paused, it is not a check that fails any more.
 			await e2e.api("alex", `/v1/monitors/flows/${flow.id}`, { method: "PATCH", json: { active: false } });
-			await until("the Monitors note", () => noteText(alex, "monitors"), (text) => text === "unconfigured", 20_000);
+			await until("Live's mark", () => badge(alex, "live", "mark").count(), (n) => n === 0, 20_000);
 		}),
 		240_000,
 	);
