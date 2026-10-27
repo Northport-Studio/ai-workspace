@@ -1602,7 +1602,7 @@ export class CanvasState {
 	blockMenu = $state.raw<{ blockId: string; anchor: HTMLElement | null } | null>(null);
 	/** Where the last right-click on a block was (px in the board): its menu, and a menu one of its entries opens, hang from there. */
 	blockMenuPoint = $state.raw<Point | null>(null);
-	/** A repo block's "Branch it reads" panel, opened from its menu: it hangs where the menu did (`point`: a right-click). */
+	/** A repo block's "Main branch" panel, opened from its menu: it hangs where the menu did (`point`: a right-click). */
 	repoBranchPanel = $state.raw<{ blockId: string; anchor: HTMLElement | null; point: boolean } | null>(null);
 	/** A repo block's "Pull requests" or "Branches" window: one at a time, for one block. */
 	repoWindow = $state.raw<{ blockId: string; kind: "pulls" | "branches" } | null>(null);
@@ -1672,10 +1672,11 @@ export class CanvasState {
 				];
 			case "setup":
 				return [];
-			case "repo":
+			case "repo": {
+				const mounted = sourcesOf(this.host.workspaceId).repo(block.repoId);
 				return repoMenuActions({
 					branch: block.branch,
-					defaultBranch: sourcesOf(this.host.workspaceId).repo(block.repoId)?.repo.defaultBranch ?? null,
+					mainBranch: mounted ? mounted.branch || mounted.repo.defaultBranch : null,
 					canSwitch: !!this.host.loadBranches && !!this.host.setBranch,
 					readOnly: this.readOnly,
 					snapshot: !!this.host.snapshot,
@@ -1685,6 +1686,7 @@ export class CanvasState {
 					ask,
 					more,
 				});
+			}
 			case "context":
 				// A frame: its name and count head the bar (`CanvasBlock`), then Fit to contents, Ungroup, "…" and Make a spec.
 				return [

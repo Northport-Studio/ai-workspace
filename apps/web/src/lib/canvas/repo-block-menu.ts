@@ -4,8 +4,8 @@ import type { BlockAction } from "@yard/shared/ui";
 export interface RepoMenuInput {
 	/** The branch the board reads. */
 	branch: string;
-	/** The repository's default branch on GitHub; null while unknown. */
-	defaultBranch: string | null;
+	/** The workspace's main branch of the repository, where projects start and merge into; null while unknown. */
+	mainBranch: string | null;
 	/** The page can list and switch branches (the workspace canvas). */
 	canSwitch: boolean;
 	/** The canvas is read-only (a viewer, the runner offline): nothing that changes anything. */
@@ -23,7 +23,7 @@ export interface RepoMenuInput {
 }
 
 /**
- * A repo block's actions: Explore files and Ask the agent in its bar; in its menu, **This canvas** (the branch it reads,
+ * A repo block's actions: Explore files and Ask the agent in its bar; in its menu, **This canvas** (its main branch,
  * read-only, the test baseline), **On GitHub** (where projects merge, the repository), the generic entries, and
  * Remove from canvas last. Pull requests, Branches and New project are the block's own buttons.
  */
@@ -34,11 +34,11 @@ export function repoMenuActions(input: RepoMenuInput): BlockAction[] {
 	return [
 		{ id: "explore", label: "Explore files", icon: "folder" },
 		input.ask,
-		...(input.canSwitch && !input.snapshot ? [{ id: "branch-reads", label: "Branch it reads", icon: "branch", section: board, hint: input.branch, hintMono: true, submenu: true, overflow: true, disabled: input.readOnly } satisfies BlockAction] : []),
+		...(input.canSwitch && !input.snapshot ? [{ id: "branch-reads", label: "Main branch", icon: "branch", section: board, hint: input.branch, hintMono: true, submenu: true, overflow: true, disabled: input.readOnly } satisfies BlockAction] : []),
 		...(edit && input.canFlag ? [input.repoReadOnly ? ({ id: "allow-edits", label: "Allow edits", icon: "unlock", section: board, overflow: true } satisfies BlockAction) : ({ id: "read-only", label: "Mark as read-only", icon: "lock", section: board, overflow: true } satisfies BlockAction)] : []),
 		...(edit && !input.snapshot ? [{ id: "refresh-baseline", label: "Refresh test baseline", icon: "refresh", section: board, overflow: true, ...(input.baseline ? { hint: input.baseline.text, hintTone: input.baseline.tone } : {}) } satisfies BlockAction] : []),
-		// Shown, not set: pull requests always go into the default branch on GitHub.
-		...(input.defaultBranch ? [{ id: "merge-into", label: "Projects merge into", icon: "merge", section: github, hint: input.defaultBranch, hintMono: true, disabled: true, overflow: true } satisfies BlockAction] : []),
+		// Shown, not set here: projects merge into the main branch, which "Main branch" sets.
+		...(input.mainBranch ? [{ id: "merge-into", label: "Projects merge into", icon: "merge", section: github, hint: input.mainBranch, hintMono: true, disabled: true, overflow: true } satisfies BlockAction] : []),
 		{ id: "open-github", label: "Open on GitHub", icon: "external", section: github, overflow: true },
 		...input.more,
 		...(edit ? [{ id: "delete", label: "Remove from canvas…", icon: "trash", tone: "danger", overflow: true } satisfies BlockAction] : []),
