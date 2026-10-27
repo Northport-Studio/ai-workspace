@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-22
+updated: 2026-10-27
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -509,7 +509,8 @@ turn ends it reads **Draft** again.
 
 When the work is done the agent writes a report, `.yard/report.md` in the
 project. It is for whoever reviews the work, so they can see what changed
-without reading the diff or the chat:
+without reading the diff or the chat. **Export** on the Report card saves it
+as `.md` or as a PDF (see [Files](files.md#export)). It holds:
 
 - a **summary**: what changed for the people who use it, and why;
 - **what changed** in each repository, by area, with the files that matter;

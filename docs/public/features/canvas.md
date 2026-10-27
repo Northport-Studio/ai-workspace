@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-10-22
+updated: 2026-10-27
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -194,8 +194,9 @@ The doc's header has the doc's title, with its **Saved** pill; then, at the
 right, **N picked · Clear** while something is ticked, **Start work**,
 **Add repo**, **Add reference**, **Chat N** while the chat column is
 hidden, who else has the doc open, and the **⋯** menu (Rename, Tick the whole
-doc, **Access…** for whoever manages it, Collapse or Expand prototypes,
-Archive or Restore, Delete…). **Access…** sets who can open the doc: see
+doc, **Access…** for whoever manages it, **Export as Markdown** and
+**Export as PDF** (see [Files](files.md#export)), Collapse or Expand
+prototypes, Archive or Restore, Delete…). **Access…** sets who can open the doc: see
 [sharing and roles](sharing-and-roles.md#canvases-and-docs). Only docs kept in a restricted document of
 their own have it (see [where boards went](#boards)). On a phone the header keeps
 the title, **Start work**, the chats button with how many chats the doc has,
@@ -642,7 +643,8 @@ clicked.
 write in, a file's full preview, a link's page, a group's contents or a
 repository's explorer. Double-click or `Enter` does the same, and so does
 the expand button in a block's bottom-right corner, shown while you point at
-the block (always there on a touch screen); **Close**,
+the block (always there on a touch screen). A note or a Markdown file has
+**Export** in its footer there, as `.md` or PDF (see [Files](files.md#export)). **Close**,
 `Esc` or a click outside the panel puts it away. The left sidebar, the
 chat and the footer stay usable while it is open. On a narrow screen the block takes
 the whole canvas instead.

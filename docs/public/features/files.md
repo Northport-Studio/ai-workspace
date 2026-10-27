@@ -5,7 +5,7 @@ description: Upload files, preview them on a canvas, browse the workspace's file
 section: How-to
 group: Plan in docs
 order: 3
-updated: 2026-10-20
+updated: 2026-10-27
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -217,3 +217,22 @@ in a reply or in a Markdown file such as a report, a **Download** button
 follows the link; see [the chat](chat.md#files-to-download). While the runner is offline, images and files are served
 from the workspace's stored copy when your organization has
 [storage](storage.md) set up.
+
+## Exporting Markdown as .md or PDF {#export}
+
+Anything that reads as Markdown has **Export**, with **Markdown (.md)** and
+**PDF**:
+
+| Where | Where Export is |
+| --- | --- |
+| A doc | the doc's **…** menu |
+| A Markdown file of the workspace or a project | the bar over the file, next to Preview and Source |
+| A Markdown file of a repository | the line over the file, on the Files page and the repository's page |
+| A Markdown file or a note opened from a canvas or the library | the footer of the expanded view |
+| A project's report | the Report card's heading |
+
+**Markdown (.md)** saves the text: a file as it is on disk (in the editor,
+with your unsaved edits), a doc or a note with its references written as their
+names. **PDF** opens your browser's print dialog on the rendered page alone,
+black on white with its pictures; choose **Save as PDF** there. The PDF is
+made in your browser: nothing is sent anywhere.
