@@ -174,6 +174,38 @@ describe("the rail and the list", () => {
 	);
 
 	test(
+		"what a Library row puts on a drag, dropped on Home's Pinned, is pinned there",
+		journey("sidebar-rail-pin-drop", () => [alex], async () => {
+			// A browser with docs: the Docs page, whose Library list has Main.
+			const page = await e2e.open("alex", "/:org/w/:workspace/docs", WIDE, { docs: true });
+			try {
+				const docRow = list(page, "library").locator("[data-nav-kind-section='docs'] [data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();
+				await docRow.waitFor(T);
+				const id = (await docRow.getAttribute("data-nav-doc"))!;
+				// The two lists are never side by side: the row's drag payload is carried over to Home's Pinned.
+				const payload = await docRow.locator("a").first().evaluate((node) => {
+					const dt = new DataTransfer();
+					node.dispatchEvent(new DragEvent("dragstart", { dataTransfer: dt, bubbles: true, cancelable: true }));
+					return Object.fromEntries([...dt.types].map((type) => [type, dt.getData(type)]));
+				});
+				await place(page, "home").click();
+				const pinned = list(page, "home").locator("[data-nav-kind-section='pinned']");
+				await pinned.waitFor(T);
+				expect(await pinned.locator(`[data-nav-doc='${id}']`).count()).toBe(0);
+				await pinned.locator("[data-nav-section-fold='pinned']").first().evaluate((node, data) => {
+					const dt = new DataTransfer();
+					for (const [type, value] of Object.entries(data)) dt.setData(type, value);
+					for (const type of ["dragenter", "dragover", "drop"]) node.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+				}, payload);
+				await pinned.locator(`[data-nav-doc='${id}']`).waitFor(T);
+			} finally {
+				await page.context().close();
+			}
+		}),
+		60_000,
+	);
+
+	test(
 		"Chats lists the workspace chat with its unread count and the chats with unread messages; Files lists the pinned files, each a link to it on the Files page",
 		journey("sidebar-rail-chats-files", () => [alex], async () => {
 			await place(alex, "chats").click();
