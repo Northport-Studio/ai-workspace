@@ -309,6 +309,18 @@ describe("the yard command in a box", () => {
 		// A viewer cannot; an unknown repository is named.
 		expect(await ask(box, { session: session(hannah.id, wsA, done.slug), request: { op: "projects.create", title: "No", instructions: "No" } })).toMatchObject({ ok: false, code: "forbidden" });
 		expect(await ask(box, { session: session(alex.id, wsA, done.slug), request: { op: "projects.create", title: "No", instructions: "No", repos: ["nope"] } })).toMatchObject({ ok: false, code: "repo_not_found" });
+
+		// A workspace whose main branch of the repository is another one: the follow-up starts there, not at GitHub's default.
+		await git(join(seed, "atlas"), "push", "-q", "origin", "HEAD:release");
+		const { workspaceRepo } = await import("../../api/src/db/schema/index.ts");
+		const { and } = await import("../../api/node_modules/drizzle-orm/index.js");
+		const mount = and(eq(workspaceRepo.workspaceId, wsA), eq(workspaceRepo.repoId, atlasId));
+		await stack.api.deps.db.update(workspaceRepo).set({ branch: "release" }).where(mount);
+		const onRelease = await ask(box, { session: session(alex.id, wsA, done.slug), request: { op: "projects.create", title: "On release", instructions: "Release work", repos: ["atlas"] } });
+		await stack.api.deps.db.update(workspaceRepo).set({ branch: null }).where(mount);
+		expect(onRelease).toMatchObject({ ok: true });
+		const released = (await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsA}/containers`)).containers.find((c) => c.title === "On release")!;
+		expect((await container(released.id)).repos).toEqual([expect.objectContaining({ slug: "atlas", base: "origin/release" })]);
 	}, 120_000);
 
 	test("a project on an existing branch someone pushed: its worktree tracks that branch with its commits, and a push updates it; yard project create makes one empty with --repo atlas@<branch>", async () => {

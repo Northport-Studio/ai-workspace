@@ -719,7 +719,7 @@ yard project create --title "<short title>" --instructions <file> [--repo <repo>
 \`\`\`
 
 - Write the instructions to a file first (e.g. \`.yard/sources/follow-up.md\`) or pass \`--instructions -\` and pipe them in. They become the new project's spec draft, so make them complete and concrete: what is left to do (the open criteria, the review comments, what the person listed), with target paths, names and constraints. The new project does not see this chat.
-- Each repository gets a fresh \`ctr/…\` branch from its default branch, fetched first, so the merged work is in it. \`--repo\` defaults to this project's repositories and \`--base\` to the default branch; \`--repo <repo>@<branch>\` works on that existing branch as it is instead. This project's linked blocks go with it, \`--attach <path>\` adds a file (a path relative to ~/workspace, such as \`<this project's directory>/uploads/chart.png\`).
+- Each repository gets a fresh \`ctr/…\` branch from the workspace's main branch of it (where pull requests go), fetched first, so the merged work is in it. \`--repo\` defaults to this project's repositories and \`--base\` to that main branch; \`--repo <repo>@<branch>\` works on that existing branch as it is instead. This project's linked blocks go with it, \`--attach <path>\` adds a file (a path relative to ~/workspace, such as \`<this project's directory>/uploads/chart.png\`).
 - It is set up but not started: its agent writes the spec once a person opens it and sends a message or edits spec.md. Do not try to start it, and do not do its work here.
 - Then say in your reply what you created: its title and the URL the command printed.
 

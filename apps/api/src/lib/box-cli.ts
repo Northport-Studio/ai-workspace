@@ -71,6 +71,12 @@ export class BoxCli {
 		return found.repo;
 	}
 
+	/** The branch the workspace keeps as a repository's main branch: the one it reads and projects start from and merge into. */
+	private async mainBranch(workspaceId: string, row: { id: string; defaultBranch: string }): Promise<string> {
+		const [found] = await this.deps.db.select({ branch: workspaceRepo.branch }).from(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, workspaceId), eq(workspaceRepo.repoId, row.id)));
+		return found?.branch ?? row.defaultBranch;
+	}
+
 	private async run(runnerId: string, params: { workspaceId: string; container: string | null; session: string; request: BoxCliOp }): Promise<unknown> {
 		const { db, boxSessions, containers } = this.deps;
 		const notHere = () => new RequestError(404, "not_found", "Yard does not know this box's session. Run the command in a Yard terminal or agent turn.");
@@ -176,12 +182,13 @@ export class BoxCli {
 				const repos = [];
 				for (const slug of slugs) {
 					const found = await this.mounted(ws.id, slug);
-					// A fresh branch from the repository's default branch (fetched before the branch is made), not from the
-					// calling project's branch or the one the workspace reads it at: a follow-up starts after the merge.
-					// `--repo <repo>@<branch>`: that existing branch, worked on as it is; its pull request goes to the default branch.
+					const main = await this.mainBranch(ws.id, found);
+					// A fresh branch from the workspace's main branch of the repository (fetched before the branch is made), not
+					// from the calling project's branch: a follow-up starts after the merge, which went into that main branch.
+					// `--repo <repo>@<branch>`: that existing branch, worked on as it is; its pull request goes to the main branch.
 					const existing = request.onBranch?.[slug];
-					if (existing) repos.push({ repoId: found.id, mode: "worktree" as const, branch: existing, base: found.defaultBranch });
-					else repos.push({ repoId: found.id, mode: callerRepos.find((r) => r.slug === slug)?.mode ?? ("worktree" as const), base: request.base ?? found.defaultBranch });
+					if (existing) repos.push({ repoId: found.id, mode: "worktree" as const, branch: existing, base: main });
+					else repos.push({ repoId: found.id, mode: callerRepos.find((r) => r.slug === slug)?.mode ?? ("worktree" as const), base: request.base ?? main });
 				}
 				const choice = caller ? { ...(caller.provider ? { provider: caller.provider } : {}), ...(caller.model ? { model: caller.model } : {}), ...(caller.effort ? { effort: caller.effort } : {}) } : {};
 				const body = CreateContainerBody.parse({ title: request.title, instructions: request.instructions, start: false, flow: "spec", repos, blockIds: request.blockIds ?? caller?.links ?? [], attachments: request.attachments ?? [], ...choice });

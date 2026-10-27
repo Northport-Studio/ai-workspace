@@ -207,6 +207,11 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		return row?.base ?? null;
 	}
 
+	/** Where a worktree's pull request goes: the branch it was made from (the workspace's main branch then), else GitHub's default. */
+	async function intoOf(workspaceId: string, query: z.infer<typeof FsQuery>, repoRow: { defaultBranch: string }): Promise<string> {
+		return (await baseOf(workspaceId, query))?.replace(/^origin\//, "") || repoRow.defaultBranch;
+	}
+
 	/** A worktree, the repo it belongs to, and the caller's GitHub identity: what push and PR actions need. */
 	async function worktree(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need, readOnlyOk = false) {
 		if (query.scope !== "worktree") throw new RequestError(400, "invalid_request", "This action applies to a project worktree.");
@@ -214,6 +219,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const repoRow = await repos.mounted(opened.scope.workspace.id, query.repo!);
 		return { ...opened, repoRow };
 	}
+
 
 	v1.openapi(push, async (c) => {
 		const { scope, runnerId, root, repoRow } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
@@ -290,7 +296,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const st = await links.call(runnerId, "git.status", { root });
 		if (!st.branch) throw new RequestError(409, "detached_head", "This worktree is not on a branch.");
 		const body = c.req.valid("json");
-		const pr = await openPull(env, actor.token, { fullName: repoRow.fullName, branch: st.branch, base: repoRow.defaultBranch, title: body.title, body: body.body });
+		const pr = await openPull(env, actor.token, { fullName: repoRow.fullName, branch: st.branch, base: await intoOf(scope.workspace.id, c.req.valid("query"), repoRow), title: body.title, body: body.body });
 		await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, pr, { name: scope.auth.user.name, onGitHub: false });
 		return c.json(pr, 200);
 	});
@@ -305,7 +311,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const { mergeable, baseSha } = await pullMergeability(env, actor.token, repoRow.fullName, found.number);
 		if (mergeable !== "mergeable") {
 			await deps.containers.recordPr(scope.workspace.id, root.container!, repoRow.id, { ...found, mergeable, baseSha }).catch(() => {});
-			if (mergeable === "conflicting") throw new RequestError(409, "pr_conflicts", `${repoRow.slug} #${found.number} conflicts with ${repoRow.defaultBranch}. Nothing was merged. Resolve the conflicts and push, then merge.`);
+			if (mergeable === "conflicting") throw new RequestError(409, "pr_conflicts", `${repoRow.slug} #${found.number} conflicts with ${await intoOf(scope.workspace.id, c.req.valid("query"), repoRow)}. Nothing was merged. Resolve the conflicts and push, then merge.`);
 			throw new RequestError(409, "pr_checking", `GitHub is still checking whether ${repoRow.slug} #${found.number} can be merged. Try again in a moment.`);
 		}
 		await mergePull(env, actor.token, repoRow.fullName, found.number, c.req.valid("json").method);
