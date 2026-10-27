@@ -29,6 +29,9 @@
 	asking={view.asking}
 	request={view.request}
 	error={view.error}
+	rounds={view.rounds}
+	changed={view.changed}
+	roundComments={view.roundComments}
 	selected={view.selected}
 	busy={view.busy}
 	{canEdit}
@@ -42,4 +45,6 @@
 	onstop={board ? () => void canvas.blockChats.stop(block.id) : undefined}
 	onfolder={preview || !canvas.host.fileHref ? undefined : () => prototypes.openFolder(block)}
 	onretry={board ? () => void prototypes.retry(block) : undefined}
+	onround={preview ? undefined : () => prototypes.open(block.id)}
+	onchanges={preview ? undefined : () => prototypes.open(block.id)}
 />

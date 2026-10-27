@@ -27,11 +27,14 @@ import {
 	prototypeRequestMessage,
 	refinable,
 	roundDir,
+	ROUND_COMMENTS,
+	screenChange,
 	screenContextId,
 	sendForRefine,
 	specLinks,
 	splitContextIds,
 	updateBlock,
+	usedFor,
 	type Block,
 	type BlockOf,
 	type CommentAttachment,
@@ -41,7 +44,7 @@ import {
 	type PrototypePrefs,
 } from "@yard/shared/canvas";
 import type { ContextEntity } from "@yard/shared/contract";
-import type { PrototypeTile } from "@yard/shared/ui";
+import type { PrototypeTile, RailRound } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
 import { sendContext } from "#lib/chat/send-context.ts";
@@ -93,6 +96,11 @@ export interface PrototypeView {
 	error: string | null;
 	selected: ReadonlySet<string>;
 	busy: "refine" | "spec" | "start" | null;
+	rounds: RailRound[];
+	/** The current round's change log, what it changed on purpose. */
+	changed: string[];
+	/** Open comments on the whole round. */
+	roundComments: number;
 }
 
 /** Why the agent could not be asked, in words. */
@@ -163,7 +171,27 @@ export class PrototypeBlocks {
 
 	#tile(block: PrototypeBlock, screen: PrototypeScreen): PrototypeTile {
 		const newest = newestComment(block.comments, screen.id);
-		return { id: screen.id, name: screen.name, src: this.canvas.host.fileUrl(screen.image), comments: pendingComments(block.comments, screen.id).length, newest: newest?.text.replace(/\s+/g, " ").slice(0, 120), capture: screen.capture };
+		return { id: screen.id, name: screen.name, src: this.canvas.host.fileUrl(screen.image), comments: pendingComments(block.comments, screen.id).length, newest: newest?.text.replace(/\s+/g, " ").slice(0, 120), capture: screen.capture, change: this.changeOf(block, block.round, screen.id) };
+	}
+
+	/** What round `round` did to a screen, against the round before it. */
+	changeOf(block: PrototypeBlock, round: number, screenId: string) {
+		const entry = round === block.round ? { screens: block.screens, changes: block.changes } : block.rounds.find((r) => r.round === round);
+		if (!entry) return null;
+		const previous = round > 1 ? (block.rounds.find((r) => r.round === round - 1)?.screens ?? null) : null;
+		return screenChange({ round, screens: entry.screens, changes: entry.changes, previous }, screenId);
+	}
+
+	/** Every made round, oldest first, with what it holds and what it was made from. */
+	rail(block: PrototypeBlock): RailRound[] {
+		if (block.round < 1) return [];
+		const entries = [...block.rounds.filter((r) => r.round < block.round), { round: block.round, screens: block.screens }].sort((a, b) => a.round - b.round);
+		return entries.map((entry) => {
+			const n = entry.screens.filter((screen) => !screen.capture).length;
+			const used = usedFor(block.comments, entry.round).filter((c) => !c.replyTo && !c.agent).length;
+			const from = entry.round === entries[0]!.round ? ", from the request" : used ? `, from ${used} ${used === 1 ? "comment" : "comments"}` : "";
+			return { round: entry.round, detail: `${n} ${n === 1 ? "screen" : "screens"}${from}` };
+		});
 	}
 
 	view(block: PrototypeBlock): PrototypeView {
@@ -181,6 +209,9 @@ export class PrototypeBlocks {
 			error: this.stopped(block),
 			selected: this.picked.get(block.id) ?? new Set<string>(),
 			busy: this.busy.get(block.id) ?? null,
+			rounds: this.rail(block),
+			changed: block.changes.changed.map((c) => c.what.replace(/[.\s]+$/, "")),
+			roundComments: pendingComments(block.comments, ROUND_COMMENTS).length,
 		};
 	}
 
@@ -413,7 +444,7 @@ export class PrototypeBlocks {
 			this.canvas.host.toast("A round is being made already. Comment on, and refine again when it is in.");
 			return false;
 		}
-		const kept = new Set(block.screens.filter(isKept).map((screen) => screen.id));
+		const kept = new Set([...block.screens.filter(isKept).map((screen) => screen.id), ROUND_COMMENTS]);
 		const overall = input.overall.trim();
 		if (!refinable(block.comments).some((c) => kept.has(c.screen) && !c.agent) && !overall && !input.attachments.length) {
 			this.canvas.host.toast("Nothing to refine yet: comment on a kept screen, or write an overall comment.");
