@@ -167,7 +167,9 @@ left, the page, the chat, and the footer.
   width is kept per browser, like the chat's. Nothing in it scrolls
   sideways.
 - On a canvas, "On this tab" is the list: the open canvas's outline as a
-  tree; a click selects the block and brings it into view.
+  tree; a click selects the block and brings it into view. "From the
+  Library" under it (folded at first) holds the docs and prototypes, to drag
+  onto the canvas.
 - Repositories and Settings open the workspace settings dialog on their tab
   (General, Repositories, Runner, Resources, Processes, Projects, Access,
   Field access); People opens the share dialog.

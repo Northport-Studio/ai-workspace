@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-10-26
+updated: 2026-10-27
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -64,7 +64,8 @@ per kind. **+** in its header makes a new doc, prototype, canvas or goal.
 These are the workspace's kinds of things, side by side, held by the
 workspace itself: there are no boards. On a canvas the list is that canvas:
 **Find on this canvas** and **On this tab**, its blocks as a tree, with a link
-back to the Library. **Customize sidebar** under the list hides a place of the
+back to the Library. Under them, **From the Library** (folded at first) keeps
+the docs and prototypes at hand, to drag onto the canvas. **Customize sidebar** under the list hides a place of the
 rail or a kind of the Library and puts them in your order; hidden pages still
 open by their address. The button in the list's header (or `⌘\`/`Ctrl+\`, and
 `⌘B`/`Ctrl+B`) hides the list, leaving the rail, and its right edge is dragged
@@ -808,7 +809,7 @@ Canvases page. The open canvas is in the page's address, so a link opens it.
   **Show hidden** in the toolbar draws hidden blocks, faded, so you can turn
   one back on.
 
-Under the places, the sidebar lists what is **On this tab** as a tree. A
+On a canvas, the sidebar's list is what is **On this tab**, as a tree. A
 click selects that block and brings it into view.
 
 The workspace's docs from before docs can still be shown as their old canvas
