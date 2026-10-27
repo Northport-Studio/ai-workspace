@@ -174,7 +174,7 @@ describe("the rail and the list", () => {
 	);
 
 	test(
-		"Chats lists the workspace chat with its unread count and the chats with unread messages; Files lists the pinned files and opens one on the Files page",
+		"Chats lists the workspace chat with its unread count and the chats with unread messages; Files lists the pinned files, each a link to it on the Files page",
 		journey("sidebar-rail-chats-files", () => [alex], async () => {
 			await place(alex, "chats").click();
 			await alex.waitForURL(/\/chats$/, T);
@@ -199,9 +199,8 @@ describe("the rail and the list", () => {
 			await alex.waitForURL(/\/files$/, T);
 			const file = list(alex, "files").locator("[data-nav-kind-section='files'] [data-nav-kind='file']").first();
 			await file.waitFor(T);
+			// It opens the Files page on that path (the file itself is not in the seeded workspace, so it is not opened here).
 			expect(await file.locator("a").getAttribute("href")).toMatch(/\/files\?path=README\.md$/);
-			await file.locator("a").click();
-			await alex.waitForURL(/\/files\?path=README\.md$/, T);
 		}),
 		90_000,
 	);

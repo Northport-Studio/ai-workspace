@@ -229,12 +229,18 @@
 		return { docs, prototypes: idle(prototypes), projects, research: idle(research), canvases };
 	});
 	/**
+	 * This workspace's pins, read from the account's preferences rather than `session.pins`: that object is made anew for
+	 * each workspace without telling a derived that read the first one, so a pin added from a row's menu would show only
+	 * after a reload.
+	 */
+	const pinList = $derived(preferences.value.pins?.[workspace.id] ?? []);
+	/**
 	 * The person's pins as rows: each resolved against what the sidebar lists; a pin whose target is gone is left out.
 	 */
 	const pinnedRows = $derived.by<NavDoc[]>(() => {
 		const { docs, prototypes, projects, research } = sections;
 		const rows: NavDoc[] = [];
-		for (const pin of session.pins.list) {
+		for (const pin of pinList) {
 			if (pin.kind === "repo") {
 				const row = repoRows.find((item) => item.id === pin.id);
 				if (row) {
@@ -263,9 +269,7 @@
 			return { id: repo.id, title: name, href: `${base}/repos/${encodeURIComponent(repo.slug)}`, icon: "repo" as const, kind: "repo" as const, menu: true, ref: { kind: "repo" as const, id: repo.id, repoId: repo.id, label: name }, card: { kind: "Repository", title: repo.fullName, facts: [{ label: "Default branch", value: repo.defaultBranch ?? "main" }], links: [{ label: "Browse files", href: `${base}/repos/${encodeURIComponent(repo.slug)}` }] } };
 		});
 	});
-	// Read from the account's preferences, not `session.pins`: that object is made anew for each workspace without telling
-	// a derived that read the first one, so a pin added from a row's menu would not mark the row until a reload.
-	const pinnedKeys = $derived(new Set((preferences.value.pins?.[workspace.id] ?? []).filter((pin) => !pin.ref).map(pinKey)));
+	const pinnedKeys = $derived(new Set(pinList.filter((pin) => !pin.ref).map(pinKey)));
 	const pinnedRepos = $derived(repoRows.map((row) => (pinnedKeys.has(`repo:${row.id}`) ? { ...row, pinned: true } : row)));
 	/** The open projects a prototype is in: from its canvas when its docs are on screen, else from what each project links. */
 	function projectsOf(prototypeId: string, onScreen: boolean): Set<string> {
