@@ -10,9 +10,9 @@ import { RAIL_PLACES } from "./rail.ts";
 export type NavGroup = NavKindSection["id"];
 
 const KEY = "yard:nav-tree";
-const KINDS: readonly NavGroup[] = ["pinned", "goals", "docs", "prototypes", "research", "canvases", "repos", "needs_you", "recent", "working", "ready", "drafts", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats"];
-/** Folded until the person unfolds them: Work's drafts. */
-const FOLDED_FIRST: readonly NavGroup[] = ["drafts"];
+const KINDS: readonly NavGroup[] = ["pinned", "goals", "docs", "prototypes", "research", "canvases", "repos", "needs_you", "recent", "working", "ready", "drafts", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library"];
+/** Folded until the person unfolds them: Work's drafts, and the Library's rows under a canvas's outline. */
+const FOLDED_FIRST: readonly NavGroup[] = ["drafts", "library"];
 const HIDDEN_KEY = "yard:nav-hidden";
 const ORDER_KEY = "yard:nav-order";
 

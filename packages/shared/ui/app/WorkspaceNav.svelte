@@ -77,7 +77,7 @@
 
 	/** A section of the list: the rows of one kind or one state, under a heading that folds them. */
 	export interface NavKindSection {
-		id: "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos" | "goals" | "needs_you" | "recent" | "working" | "ready" | "drafts" | "monitors" | "apps" | "insights" | "outline" | "unread" | "files" | "sources" | "states" | "chats";
+		id: "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos" | "goals" | "needs_you" | "recent" | "working" | "ready" | "drafts" | "monitors" | "apps" | "insights" | "outline" | "unread" | "files" | "sources" | "states" | "chats" | "library";
 		label: string;
 		/** Its rows. */
 		items: NavDoc[];
@@ -123,6 +123,8 @@
 		chips?: { id: string; label: string; count?: number; active?: boolean }[];
 		onchip?: (id: string) => void;
 		sections: NavKindSection[];
+		/** Sections drawn after the open canvas's outline: the Library's rows, to drag onto the canvas. */
+		after?: NavKindSection[];
 		/** Links under the sections: "Closed projects". */
 		links?: { id: string; label: string; href: string }[];
 		/** Said when it has no sections at all. */
@@ -797,6 +799,7 @@
 				{#if !outlineFolded}{@render outline()}{/if}
 			</section>
 		{/if}
+		{#each list.after ?? [] as section (section.id)}{@render kindSection(section)}{/each}
 		{#if !list.sections.length && !outline && list.empty}
 			<p class="m-0 px-2 py-2 text-small text-fg-muted" data-place-list-empty>{list.empty}</p>
 		{/if}

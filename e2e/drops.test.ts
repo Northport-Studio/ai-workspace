@@ -53,29 +53,14 @@ describe("drops through each kind's becomes", () => {
 	test(
 		"a doc dragged from the sidebar onto a canvas lands as a block, and so do a prototype and a file",
 		journey("drops-canvas", () => [board], async () => {
-			const before = await kinds();
-			// The Library's row puts its payload on a drag; on a canvas the list is the canvas's outline, so the payload is
-			// taken from the row in the Library and dropped on the canvas: what the sidebar puts on the drag is what the canvas reads.
-			const docs = await navSection(board, "docs");
-			const row = docs.locator("[data-nav-doc] a").first();
+			// On a canvas the list keeps the Library's docs and prototypes, folded under the outline, to drag onto it.
+			const fold = board.locator("[data-place-list='canvas'] [data-nav-section-fold='library']");
+			if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+			const row = board.locator("[data-place-list='canvas'] [data-nav-kind-section='library'] [data-nav-kind='doc'] a").first();
 			const title = (await row.innerText()).trim();
-			const payload = await row.evaluate((node) => {
-				const dt = new DataTransfer();
-				node.dispatchEvent(new DragEvent("dragstart", { dataTransfer: dt, bubbles: true, cancelable: true }));
-				return Object.fromEntries([...dt.types].map((type) => [type, dt.getData(type)]));
-			});
-			expect(Object.keys(payload).length).toBeGreaterThan(0);
-			await board.goBack();
-			await board.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
-			await board.locator(CANVAS).evaluate((node, data) => {
-				const dt = new DataTransfer();
-				for (const [type, value] of Object.entries(data)) dt.setData(type, value);
-				const rect = node.getBoundingClientRect();
-				// Where the pointer drag put it before: a clear spot of the canvas, not a block.
-				const at = { clientX: rect.left + 700, clientY: rect.top + 420 };
-				const under = document.elementFromPoint(at.clientX, at.clientY) ?? node;
-				for (const type of ["dragenter", "dragover", "drop"]) under.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, ...at }));
-			}, payload);
+			const before = await kinds();
+			// The row itself, dragged with the pointer: what the sidebar puts on the drag is what the canvas reads.
+			await row.dragTo(board.locator(CANVAS), { targetPosition: { x: 700, y: 420 } });
 			await until("the doc is a block on the canvas", kinds, (list) => count(list, "link") === count(before, "link") + 1);
 			expect(await board.locator(`${TOP}[data-kind='link']`, { hasText: title }).count()).toBeGreaterThan(0);
 

@@ -456,7 +456,9 @@
 			const name = sheets?.byId(session.sheetId ?? null)?.name || "Canvas";
 			return { id: "canvas", title: name, back: { label: "Back to Library", href: `${base}/canvases` }, onadd: canEdit && sheets ? newCanvas : undefined, addLabel: "New canvas", filter: { placeholder: "Find on this canvas", value: outlineQuery, oninput: (value) => {
 					outlineQuery = value;
-				} }, sections: [] };
+				} }, sections: [],
+				// The docs and prototypes stay at hand on a canvas, folded under its outline, to drag onto it as before.
+				after: [{ id: "library", label: "From the Library", items: [...mark(sections.docs.filter((doc) => !goalDocs.has(doc.id)), "doc"), ...mark(sections.prototypes, "prototype")].filter((row) => !row.archived), folded: folded("library"), empty: "No docs or prototypes yet" }] };
 		}
 		switch (railPlace) {
 			case "work": {
