@@ -1997,7 +1997,7 @@ export class ChatEngine {
 				// Files are linked on GitHub at the base branch: the project's own branch may not be pushed yet.
 				repos = rows.map(({ base, readOnly, ...r }) => ({ ...r, readOnly: !!readOnly, linkBranch: base.replace(/^origin\//, "") }));
 			} else {
-				const rows = await db.select({ slug: repo.slug, fullName: repo.fullName, branch: repo.defaultBranch, readOnly: workspaceRepo.readOnly }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.status, "ready")));
+				const rows = await db.select({ slug: repo.slug, fullName: repo.fullName, branch: sql<string>`coalesce(${workspaceRepo.branch}, ${repo.defaultBranch})`, readOnly: workspaceRepo.readOnly }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.status, "ready")));
 				repos = rows;
 			}
 			// A workspace message takes its context from the sheet it was sent from (the first sheet when that one is gone or no longer theirs).

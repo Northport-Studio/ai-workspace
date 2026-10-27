@@ -34,7 +34,7 @@
 		onpick: (branch: string) => void;
 	}
 
-	let { branches, current, loading = false, searchable = false, query = "", busy = null, error = null, details, tags, marker = "branch", currentLabel = "Current", hint = "The workspace reads this branch from now on. New projects start from it.", onquery, onpick }: Props = $props();
+	let { branches, current, loading = false, searchable = false, query = "", busy = null, error = null, details, tags, marker = "branch", currentLabel = "Current", hint = "The workspace reads this branch from now on. New projects start from it and merge into it.", onquery, onpick }: Props = $props();
 
 	let list = $state<HTMLDivElement>();
 

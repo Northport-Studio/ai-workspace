@@ -9,21 +9,21 @@ const more: BlockAction[] = [
 	{ id: "comment", label: "Comment", overflow: true },
 	{ id: "rename", label: "Rename", overflow: true },
 ];
-const input: RepoMenuInput = { branch: "release/2.4", defaultBranch: "main", canSwitch: true, readOnly: false, snapshot: false, canFlag: true, repoReadOnly: false, baseline: { text: "2h old", tone: "plain" }, ask, more };
+const input: RepoMenuInput = { branch: "release/2.4", mainBranch: "release/2.4", canSwitch: true, readOnly: false, snapshot: false, canFlag: true, repoReadOnly: false, baseline: { text: "2h old", tone: "plain" }, ask, more };
 
 describe("repo block menu", () => {
 	test("This canvas, then On GitHub, then the generic entries, Remove from canvas last", () => {
 		const menu = menuOrder(repoMenuActions(input));
 		expect(menu.map((a) => a.id)).toEqual(["branch-reads", "read-only", "refresh-baseline", "merge-into", "open-github", "explore", "ask", "comment", "rename", "delete"]);
-		expect(menu.filter((a) => a.section === "This canvas").map((a) => a.label)).toEqual(["Branch it reads", "Mark as read-only", "Refresh test baseline"]);
+		expect(menu.filter((a) => a.section === "This canvas").map((a) => a.label)).toEqual(["Main branch", "Mark as read-only", "Refresh test baseline"]);
 		expect(menu.at(-1)).toMatchObject({ label: "Remove from canvas…", tone: "danger" });
 	});
 
-	test("the hints: the branch it reads, the baseline's age, the default branch (information only)", () => {
+	test("the hints: the main branch, the baseline's age, where projects merge (information only)", () => {
 		const byId = Object.fromEntries(repoMenuActions(input).map((a) => [a.id, a]));
 		expect(byId["branch-reads"]).toMatchObject({ hint: "release/2.4", submenu: true, disabled: false });
 		expect(byId["refresh-baseline"]).toMatchObject({ hint: "2h old" });
-		expect(byId["merge-into"]).toMatchObject({ hint: "main", disabled: true });
+		expect(byId["merge-into"]).toMatchObject({ hint: "release/2.4", disabled: true });
 	});
 
 	test("pull requests and branches are the block's buttons, not menu entries", () => {
@@ -38,7 +38,7 @@ describe("repo block menu", () => {
 		expect(repoMenuActions({ ...input, readOnly: true }).find((a) => a.id === "branch-reads")?.disabled).toBe(true);
 	});
 
-	test("a reference repository offers Allow edits; a project's canvas has no Branch it reads", () => {
+	test("a reference repository offers Allow edits; a project's canvas has no Main branch", () => {
 		const ids = repoMenuActions({ ...input, repoReadOnly: true, canSwitch: false }).map((a) => a.id);
 		expect(ids).toContain("allow-edits");
 		expect(ids).not.toContain("branch-reads");

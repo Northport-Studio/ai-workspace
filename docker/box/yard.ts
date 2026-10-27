@@ -54,7 +54,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…
                                                  a follow-up project, set up but not started: its spec draft is the
                                                  instructions (a file, or - for stdin); each repository gets a new
-                                                 ctr/… branch from <base> (default: its default branch, fetched first).
+                                                 ctr/… branch from <base> (default: its main branch here, fetched first).
                                                  --repo defaults to this project's repositories; its linked blocks go
                                                  with it. Prints the new project's name and URL
   yard project message <project> (--file <path> | -) [--no-wake]

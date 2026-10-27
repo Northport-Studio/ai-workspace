@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to a wor
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-22
+updated: 2026-10-27
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -108,11 +108,12 @@ repository.
 
 The repository block says three things at a glance:
 
-- **The branch the workspace reads**, with the commit it is at and when it was
-  last fetched. When that is not the repository's default branch on GitHub, a
-  line under it says so: "Not the default. Projects merge into `main`."
+- **The workspace's main branch of it**, with the commit it is at and when it
+  was last fetched. When that is not the repository's default branch on
+  GitHub, a line under it says so: "Main branch here. GitHub's default is
+  `main`."
 - **The projects working in a worktree of it**, under "N projects" and
-  "merge into `main`": each with its pull request number and its changes.
+  "merge into" the main branch: each with its pull request number and its changes.
   Click one to open that project.
 - **Four buttons**: **New project** (the Write spec dialog with the
   repository as context), **Pull requests** and **Branches** (each with its
@@ -143,27 +144,32 @@ explorer change with it.
 The `⋯` button in the block's header, or a right-click on the block, opens
 its menu:
 
-- **This canvas** (the workspace's copy of the repository): **Branch it reads** (with the branch), **Mark as
+- **This canvas** (the workspace's copy of the repository): **Main branch** (with the branch), **Mark as
   read-only** or **Allow edits**, and **Refresh test baseline** (with how old
   the baseline is, and how many tests fail on it).
-- **On GitHub**: **Projects merge into** (with the default branch; shown,
-  not set) and **Open on GitHub**.
+- **On GitHub**: **Projects merge into** (with the main branch; shown here,
+  set with **Main branch**) and **Open on GitHub**.
 - Then **Ask the agent**, **Comment**, **Link to project** and
   **Show on sheet**, and last **Remove from canvas…**, which asks first.
 
-## Choosing the branch
+## Choosing the main branch
 
-**Branch it reads** in the block's menu lists the repository's branches,
+Each workspace keeps a main branch for every repository it has. It starts as
+the repository's default branch on GitHub, and can be any other branch, for
+example `develop` or `release/2.4` when that is where work is based.
+
+**Main branch** in the block's menu lists the repository's branches,
 newest first with the default branch on top, each with its last commit and
 tags: `default`, `PR #n` for a branch with an open pull request, and `in a
-project` for a branch a project works on. Pick another branch and the
-workspace reads that one from now on: the block's files, its code excerpts and the
-explorer all follow, and new projects start from it. Someone who can only
-view the canvas cannot change it.
+project` for a branch a project works on. Pick another branch and it is the
+main branch from now on: the block's files, its code excerpts and the
+explorer all follow, new projects start from it, and their pull requests go
+into it (also those opened with **Open PR** in the Git view). Follow-up
+projects an agent creates with `yard project create` start from it too.
+Someone who can only view the canvas cannot change it.
 
-Whatever branch the workspace reads, projects open their pull requests into the
-repository's default branch on GitHub. "Branch it reads" is where projects
-start; "Projects merge into" is where their work goes.
+Projects that already exist keep the branch they started from: their pull
+requests still go there.
 
 ## Pull requests and branches
 
@@ -200,7 +206,7 @@ organization's GitHub App.
 ## The branch a project starts from
 
 In the **Write spec** dialog every repository that gets a new worktree has a
-branch button: a new branch from the workspace's branch (the default), a new
+branch button: a new branch from the workspace's main branch (the default), a new
 branch from another one, or an existing branch as it is (see
 [Projects and specs](projects-and-specs.md)). With no instructions written,
 **Create empty project** makes the project with its branches and starts no
@@ -212,7 +218,7 @@ repository block among the chips) shows where the project starts, `new from
 main` by default. Click it for **Where the project starts**: **A new branch
 from main** or **An existing branch, as it is**, from a searchable list with
 each branch's last commit, and "Either way, the pull request goes into
-`main`, the default branch." An existing branch still to be picked holds the
+`main`, the main branch." An existing branch still to be picked holds the
 project until it is: the line under the composer says "Pick the branch for
 …, or go back to a new branch."
 

@@ -1,4 +1,4 @@
-/** How a repository's branch list is ordered and tagged, for the repo block's "Branch it reads" and the composer's start branch. Plain logic, so it can be tested on its own. */
+/** How a repository's branch list is ordered and tagged, for the repo block's "Main branch" and the composer's start branch. Plain logic, so it can be tested on its own. */
 
 /** The default branch on top, then the rest in the order given (newest first, as the runner lists them). */
 export function orderBranches(names: readonly string[], defaultBranch: string | null | undefined): string[] {
