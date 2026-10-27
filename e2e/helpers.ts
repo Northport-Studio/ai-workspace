@@ -330,6 +330,13 @@ export async function navSection(page: Page, section: "docs" | "prototypes" | "p
 	await showProjects(page, "sidebar");
 	const sidebar = page.locator("[data-sidebar='left']").first();
 	const place = section === "projects" ? "work" : "library";
+	// On the Files view the list keeps the Library's rows under "From the Library", so a file is dropped on one without leaving.
+	const files = sidebar.locator("[data-place-list='files'] [data-nav-kind-section='library']");
+	if (place === "library" && (await files.count())) {
+		if ((await files.getAttribute("data-folded")) !== null) await files.locator("[data-nav-section-fold='library']").first().click();
+		await sidebar.locator("[data-place-list='files'] [data-nav-kind-section='library']:not([data-folded])").waitFor({ timeout: 10_000 });
+		return files;
+	}
 	const list = sidebar.locator(`[data-place-list='${place}']`);
 	if (!(await list.count())) {
 		await sidebar.locator(`[data-rail-place='${place}']`).first().click();

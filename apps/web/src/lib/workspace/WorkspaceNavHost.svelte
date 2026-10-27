@@ -356,6 +356,12 @@
 	const projectEntries = $derived(shownProjects.map((container) => ({ container, row: workRows.find((row) => row.id === container.id)! })).filter((entry) => !!entry.row));
 	const mineCount = $derived(projectEntries.filter((entry) => entry.container.createdBy?.id === me).length);
 
+	/** The Library's docs and prototypes (and canvases) under another place's list, folded at first, to drag or drop onto. */
+	function fromLibrary(withCanvases: boolean): NavKindSection {
+		const items = [...mark(sections.docs.filter((doc) => !goalDocs.has(doc.id)), "doc"), ...mark(sections.prototypes, "prototype"), ...(withCanvases ? sections.canvases : [])].filter((row) => !row.archived);
+		return { id: "library", label: "From the Library", items, folded: folded("library"), empty: "No docs or prototypes yet" };
+	}
+
 	// ── Library: goals, docs, prototypes, canvases, research ───────────
 	let libraryQuery = $state("");
 	let libraryKind = $state<"all" | "goals" | "docs" | "prototypes" | "canvases" | "research">("all");
@@ -458,7 +464,7 @@
 					outlineQuery = value;
 				} }, sections: [],
 				// The docs and prototypes stay at hand on a canvas, folded under its outline, to drag onto it as before.
-				after: [{ id: "library", label: "From the Library", items: [...mark(sections.docs.filter((doc) => !goalDocs.has(doc.id)), "doc"), ...mark(sections.prototypes, "prototype")].filter((row) => !row.archived), folded: folded("library"), empty: "No docs or prototypes yet" }] };
+				after: [fromLibrary(false)] };
 		}
 		switch (railPlace) {
 			case "work": {
@@ -507,7 +513,8 @@
 			case "chats":
 				return { id: "chats", title: "Chats", sections: [{ id: "chats", label: "Workspace", items: [workspaceChatRow], folded: false }, { id: "unread", label: "Unread", items: unreadChats, folded: folded("unread"), empty: "No unread chats" }], links: [{ id: "all-chats", label: "All chats", href: `${base}/chats` }] };
 			case "files":
-				return { id: "files", title: "Files", sections: [{ id: "files", label: "Pinned files", items: pinnedFiles, folded: folded("files"), pins: true, empty: "Pin a file from its ⋯ menu to keep it here" }], links: [{ id: "all-files", label: "All files", href: `${base}/files` }] };
+				// A file dragged out of the Files view is dropped on a doc, prototype or canvas row, as before the split.
+				return { id: "files", title: "Files", sections: [{ id: "files", label: "Pinned files", items: pinnedFiles, folded: folded("files"), pins: true, empty: "Pin a file from its ⋯ menu to keep it here" }], after: [fromLibrary(true)], links: [{ id: "all-files", label: "All files", href: `${base}/files` }] };
 			case "feedback":
 				return { id: "feedback", title: "Feedback", sections: feedbackSections };
 		}
