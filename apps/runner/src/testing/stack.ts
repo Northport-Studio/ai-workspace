@@ -25,7 +25,7 @@ export interface TestStack {
 	api: Awaited<ReturnType<typeof bootApi>>;
 	url: string;
 	signUp(email: string, name?: string): Promise<Person>;
-	/** Registers an org runner through the API and connects a real runner process-driver instance to it. */
+	/** Registers an org runner through the API and connects a real runner process-driver instance to it. `token` is the runner token it was given for the setup token. */
 	/** `env`: the runner's own settings (`RUNNER_*`). */
 	startRunner(owner: Person, orgId: string, name?: string, env?: Record<string, string>, options?: Pick<RunnerOptions, "hosting">): Promise<{ runnerId: string; token: string; test: TestRunner }>;
 	/** Connects a real runner with a token registered some other way (an official runner, say). */
@@ -90,7 +90,11 @@ export async function bootStack(extraEnv: Record<string, string> = {}): Promise<
 		},
 		async startRunner(owner, orgId, name = `runner-${runners.length + 1}`, env = {}, options = {}) {
 			const created = await owner.json<{ runner: { id: string }; token: string }>(`/v1/orgs/${orgId}/runners`, { json: { name } });
-			return { runnerId: created.runner.id, token: created.token, test: await stack.connectRunner(created.token, env, options) };
+			const test = await stack.connectRunner(created.token, env, options);
+			// The API answers with a setup token, which the first connection trades for the runner token (saved in the data
+			// directory) and which stops working then. What is handed back is the token a second connection would use.
+			await until(() => test.runner.link?.token !== created.token, 10_000, "the runner token for the setup token");
+			return { runnerId: created.runner.id, token: test.runner.link!.token, test };
 		},
 		async connectRunner(token, env = {}, options = {}) {
 			const test = createTestRunner(env, options);
