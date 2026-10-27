@@ -999,8 +999,40 @@ export const CriterionBlock = z
 export type CriterionBlock = z.infer<typeof CriterionBlock>;
 
 /** An acceptance criterion of the spec that is not ticked, with the reason the agent gave (`Open: …` under it). */
-export const OpenCriterion = z.object({ text: z.string(), reason: z.string().nullable(), blocked: CriterionBlock.nullable().default(null) }).meta({ id: "OpenCriterion" });
-export type OpenCriterion = z.infer<typeof OpenCriterion>;
+/** How much a criterion matters (`(must)`, `(should)`, `(nice)` in spec.md): only open must-haves hold up the merge. */
+export const CriterionPriority = z.enum(["must", "should", "nice"]).meta({ id: "CriterionPriority" });
+
+/**
+ * An acceptance criterion of the spec that is not ticked, with the reason the agent gave (`Open: …` under it), its
+ * priority, its area (the `###` heading it sits under) and its `#tags`.
+ */
+export const OpenCriterion = z
+	.object({
+		text: z.string(),
+		reason: z.string().nullable(),
+		blocked: CriterionBlock.nullable().default(null),
+		priority: CriterionPriority.default("must"),
+		area: z.string().nullable().default(null),
+		tags: z.array(z.string()).default([]),
+	})
+	.meta({ id: "OpenCriterion" });
+export type OpenCriterion = z.input<typeof OpenCriterion>;
+
+const PriorityCount = z.object({ done: z.number().int(), total: z.number().int(), skipped: z.number().int() });
+
+/**
+ * A spec's criteria counted by priority, by area (in the spec's order; `name` null for those outside any `###` area)
+ * and by tag. `marked`: some criterion has a priority mark; without one, every criterion is a must-have.
+ */
+export const CriteriaBreakdown = z
+	.object({
+		marked: z.boolean(),
+		priorities: z.object({ must: PriorityCount, should: PriorityCount, nice: PriorityCount }),
+		areas: z.array(z.object({ name: z.string().nullable(), done: z.number().int(), total: z.number().int(), skipped: z.number().int(), mustOpen: z.number().int() })),
+		tags: z.array(z.object({ tag: z.string(), open: z.number().int(), total: z.number().int() })),
+	})
+	.meta({ id: "CriteriaBreakdown" });
+export type CriteriaBreakdown = z.infer<typeof CriteriaBreakdown>;
 
 /** The HEAD of each of a project's worktrees when something was verified: `{ "<repo slug>": "<sha>" }`. */
 export const CommitShas = z.record(z.string(), z.string()).meta({ id: "CommitShas" });
@@ -1165,6 +1197,8 @@ export const Container = z
 			total: z.number().int(),
 			open: z.array(OpenCriterion),
 			skipped: z.array(SkippedCriterion).default([]),
+			/** Counted by priority, area and tag; null for a project not counted since priorities came in. */
+			breakdown: CriteriaBreakdown.nullable().default(null),
 			acceptedAt: z.string().nullable(),
 			ticks: z.array(CriterionTick),
 			lastCheck: CheckResult.nullable(),

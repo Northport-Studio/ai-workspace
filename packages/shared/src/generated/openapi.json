@@ -8073,6 +8073,9 @@
 								},
 								"default": []
 							},
+							"breakdown": {
+								"$ref": "#/components/schemas/CriteriaBreakdown"
+							},
 							"acceptedAt": {
 								"type": [
 									"string",
@@ -8792,6 +8795,23 @@
 					},
 					"blocked": {
 						"$ref": "#/components/schemas/CriterionBlock"
+					},
+					"priority": {
+						"$ref": "#/components/schemas/CriterionPriority"
+					},
+					"area": {
+						"type": [
+							"string",
+							"null"
+						],
+						"default": null
+					},
+					"tags": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"default": []
 					}
 				},
 				"required": [
@@ -8867,6 +8887,15 @@
 					"name"
 				]
 			},
+			"CriterionPriority": {
+				"type": "string",
+				"enum": [
+					"must",
+					"should",
+					"nice"
+				],
+				"default": "must"
+			},
 			"SkippedCriterion": {
 				"type": "object",
 				"properties": {
@@ -8906,6 +8935,146 @@
 					"reason",
 					"by",
 					"at"
+				]
+			},
+			"CriteriaBreakdown": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"marked": {
+						"type": "boolean"
+					},
+					"priorities": {
+						"type": "object",
+						"properties": {
+							"must": {
+								"type": "object",
+								"properties": {
+									"done": {
+										"type": "integer"
+									},
+									"total": {
+										"type": "integer"
+									},
+									"skipped": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"done",
+									"total",
+									"skipped"
+								]
+							},
+							"should": {
+								"type": "object",
+								"properties": {
+									"done": {
+										"type": "integer"
+									},
+									"total": {
+										"type": "integer"
+									},
+									"skipped": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"done",
+									"total",
+									"skipped"
+								]
+							},
+							"nice": {
+								"type": "object",
+								"properties": {
+									"done": {
+										"type": "integer"
+									},
+									"total": {
+										"type": "integer"
+									},
+									"skipped": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"done",
+									"total",
+									"skipped"
+								]
+							}
+						},
+						"required": [
+							"must",
+							"should",
+							"nice"
+						]
+					},
+					"areas": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"type": [
+										"string",
+										"null"
+									]
+								},
+								"done": {
+									"type": "integer"
+								},
+								"total": {
+									"type": "integer"
+								},
+								"skipped": {
+									"type": "integer"
+								},
+								"mustOpen": {
+									"type": "integer"
+								}
+							},
+							"required": [
+								"name",
+								"done",
+								"total",
+								"skipped",
+								"mustOpen"
+							]
+						}
+					},
+					"tags": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"tag": {
+									"type": "string"
+								},
+								"open": {
+									"type": "integer"
+								},
+								"total": {
+									"type": "integer"
+								}
+							},
+							"required": [
+								"tag",
+								"open",
+								"total"
+							]
+						}
+					}
+				},
+				"default": null,
+				"required": [
+					"marked",
+					"priorities",
+					"areas",
+					"tags"
 				]
 			},
 			"CriterionTick": {

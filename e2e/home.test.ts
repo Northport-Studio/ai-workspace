@@ -410,6 +410,48 @@ describe("Home", () => {
 		}),
 		120_000,
 	);
+
+	test(
+		"a canvas is picked whole in Context for this work, from Canvases or from its own view, and lands as one chip",
+		journey("home-context-canvas", () => [alex], async () => {
+			const canvas = { id: (await e2e.api<Sheet>("alex", `/v1/workspaces/${ws}/sheets`, { method: "POST", json: { name: "Salon moodboard", kind: "canvas" } })).id! };
+			await toHome(alex);
+			const chips = () => field(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
+			await until("only the pins", chips, (ids) => ids.join() === "pinned", 20_000);
+			await field(alex).locator("[data-composer-chip-add]").click();
+			const dialog = alex.locator("[data-dialog='context-selector']");
+			await dialog.waitFor(T);
+			const row = dialog.locator(`[data-selector-list] [data-selector-row='${canvas.id}']`);
+			const foot = () => dialog.locator("[data-picker-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-picker-chip")!));
+
+			// Canvases lists it beside the docs; ticked, it is one item in the foot.
+			await dialog.locator("[data-selector-category='canvases']").click();
+			await row.waitFor(T);
+			expect(await row.innerText()).toContain("Salon moodboard");
+			await row.getByRole("checkbox").click();
+			await until("the canvas is chosen", foot, (keys) => keys.join() === `canvas:${canvas.id}`);
+			expect((await dialog.locator("[data-selector-confirm] button").innerText()).trim()).toBe("Use 1 item");
+
+			// Its own view under Blocks says it is given whole, and unticking it there takes it out.
+			await dialog.locator("[data-selector-category='blocks']").click();
+			await dialog.locator(`[data-picker-canvas='${canvas.id}']`).click();
+			const whole = dialog.locator(`[data-pick-canvas='${canvas.id}']`);
+			await whole.waitFor(T);
+			expect(await whole.getAttribute("data-picked")).toBe("true");
+			await whole.getByRole("checkbox").click();
+			await until("the canvas is out", foot, (keys) => keys.length === 0);
+			await whole.getByRole("checkbox").click();
+			await until("the canvas is back", foot, (keys) => keys.join() === `canvas:${canvas.id}`);
+
+			// Confirmed: the composer has it as a chip, sent as a canvas thing that the API reads block by block.
+			await dialog.locator("[data-selector-confirm] button").click();
+			await dialog.waitFor({ state: "detached", ...T });
+			await until("the canvas chip", chips, (ids) => ids.join() === ["pinned", `canvas:${canvas.id}`].join());
+			await field(alex).locator(`[data-composer-chip='canvas:${canvas.id}'] button[aria-label^='Remove ']`).click();
+			await until("only the pins again", chips, (ids) => ids.join() === "pinned");
+		}),
+		120_000,
+	);
 });
 
 describe("the work composer on a board", () => {

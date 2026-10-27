@@ -1,14 +1,21 @@
 /**
  * Which items of a workspace have a chat that waits for an answer, or one whose agent is at work: a doc, a prototype,
  * a canvas, an investigation. The sidebar marks their rows "Needs input", or with its spinner while they work, on every
- * page (the docs on screen also say it from their own page). It reads every chat of the workspace once (block chats included, which
- * the chat tabs leave out) and follows `chat.status` on the workspace channel after that.
+ * page (the docs on screen also say it from their own page). It reads every chat of the workspace once and follows
+ * `chat.status` on the workspace channel after that. A prototype's agent works in a chat of the block's own, which the
+ * chat list leaves out: those are read from the block chats and followed by `block-chat.changed`, the same source the
+ * prototype's own page reads, so its row says the same on every page.
  */
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 
 type Summary = components["schemas"]["ChatSummary"];
+type BlockChat = components["schemas"]["BlockChatState"];
+
+/** How a block's own agent stands, as its row shows it: at work, or waiting for an answer. */
+type BlockMark = { working: boolean; asking: boolean };
+const blockMark = (chat: Pick<BlockChat, "status" | "working">): BlockMark => ({ working: chat.working, asking: !chat.working && chat.status === "awaiting_input" });
 
 /** The item kinds a chat can be about, as a row of the sidebar names them. */
 export type AttentionKind = "doc" | "prototype" | "research" | "canvas";
@@ -34,6 +41,8 @@ export class ChatAttention {
 	#waiting = $state.raw<ReadonlyMap<string, string>>(new Map());
 	/** Chats whose turn runs, by chat id, with the item each is about. */
 	#running = $state.raw<ReadonlyMap<string, string>>(new Map());
+	/** Blocks with a chat of their own (a prototype, a stat), by block id. */
+	#blocks = $state.raw<ReadonlyMap<string, BlockMark>>(new Map());
 	#known = new Map<string, Summary>();
 	#off: (() => void) | null = null;
 	#loading = false;
@@ -44,18 +53,20 @@ export class ChatAttention {
 	/** The chat of this item waits for an answer. */
 	needsInput(kind: AttentionKind, id: string): boolean {
 		for (const key of this.#waiting.values()) if (key === `${kind}:${id}`) return true;
-		return false;
+		return kind === "prototype" && !!this.#blocks.get(id)?.asking;
 	}
 
 	/** The chat of this item runs a turn: its agent is at work. */
 	working(kind: AttentionKind, id: string): boolean {
 		for (const key of this.#running.values()) if (key === `${kind}:${id}`) return true;
-		return false;
+		return kind === "prototype" && !!this.#blocks.get(id)?.working;
 	}
 
 	/** How many items wait, for a section's header. */
 	get count(): number {
-		return new Set(this.#waiting.values()).size;
+		const keys = new Set(this.#waiting.values());
+		for (const [id, mark] of this.#blocks) if (mark.asking) keys.add(`prototype:${id}`);
+		return keys.size;
 	}
 
 	/** Reads the chats and follows their status; safe to call again. */
@@ -67,8 +78,11 @@ export class ChatAttention {
 		this.#off = hub.subscribe(
 			`ws:${ws}`,
 			(event) => {
+				if (event.name === "block-chat.changed") return this.#setBlock(event.payload as BlockChat & { closed?: boolean });
 				if (!event.name.startsWith("chat.")) return;
-				const p = event.payload as { chatId?: string; status?: Summary["status"] };
+				const p = event.payload as { chatId?: string; blockId?: string; status?: Summary["status"] };
+				// A block's chat is not in the list: its `block-chat.changed` says how it stands.
+				if (p.blockId) return;
 				if (event.name === "chat.closed" && p.chatId) return this.#set(p.chatId, null, null);
 				if (event.name === "chat.created") return void this.#load();
 				if (event.name !== "chat.status" || !p.chatId || !p.status) return;
@@ -86,8 +100,10 @@ export class ChatAttention {
 		if (!ws || this.#loading || this.#disposed) return;
 		this.#loading = true;
 		try {
-			const { chats } = await unwrap(api.GET("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query: {} } }));
+			const [listed, blocks] = await Promise.all([unwrap(api.GET("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query: {} } })), this.#loadBlocks(ws)]);
 			if (this.#disposed) return;
+			if (blocks) this.#blocks = new Map(blocks.map((chat) => [chat.blockId, blockMark(chat)]));
+			const { chats } = listed;
 			this.#known = new Map(chats.map((chat) => [chat.id, chat]));
 			const waiting = new Map<string, string>();
 			const running = new Map<string, string>();
@@ -103,6 +119,25 @@ export class ChatAttention {
 		} finally {
 			this.#loading = false;
 		}
+	}
+
+	/** Every block chat of the tabs this person may open; null when it could not be read (the marks then stay as they were). */
+	async #loadBlocks(ws: string): Promise<BlockChat[] | null> {
+		try {
+			return (await unwrap(api.GET("/v1/workspaces/{ws}/block-chats", { params: { path: { ws }, query: {} } }))).chats;
+		} catch {
+			return null;
+		}
+	}
+
+	#setBlock(event: Pick<BlockChat, "blockId" | "status" | "working"> & { closed?: boolean }): void {
+		const before = this.#blocks.get(event.blockId);
+		const mark = event.closed ? null : blockMark(event);
+		if (mark ? before?.working === mark.working && before.asking === mark.asking : !before) return;
+		const next = new Map(this.#blocks);
+		if (mark) next.set(event.blockId, mark);
+		else next.delete(event.blockId);
+		this.#blocks = next;
 	}
 
 	#set(chatId: string, status: Summary["status"] | null, key: string | null): void {

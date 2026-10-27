@@ -15,6 +15,7 @@ import { autopilotApps } from "./goal-apps.ts";
 import { Stages } from "./stages.ts";
 import { countDecisions, goalFingerprint, type GoalSnapshot, goalPage, MAX_STALLS, goalSlug, goalTitle, type NextStep, nextStep, normalizePlan, planDiff, removeSection } from "./model.ts";
 import { placeFieldsOf } from "../chat/entities/of-body.ts";
+import { criteriaHolding } from "@yard/shared/ui/app/container-status.ts";
 
 export type GoalRow = typeof goal.$inferSelect;
 type StageRow = typeof goalStage.$inferSelect;
@@ -355,7 +356,7 @@ export class Goals {
 					? {
 							agentState: ctr.agentState,
 							done: ctr.status === "done",
-							criteriaLeft: ctr.criteriaAcceptedAt ? 0 : Math.max(0, ctr.criteriaTotal - ctr.criteriaDone - ctr.criteriaSkipped.length),
+							criteriaLeft: ctr.criteriaAcceptedAt ? 0 : criteriaHolding({ done: ctr.criteriaDone, total: ctr.criteriaTotal, skipped: ctr.criteriaSkipped.length, breakdown: ctr.criteriaBreakdown }),
 							criteriaTotal: ctr.criteriaTotal,
 							prs: links.filter((l) => l.containerId === ctr.id && l.mode === "worktree").map((l) => l.prState ?? null),
 							queued: queued.some((q) => q.containerId === ctr.id),

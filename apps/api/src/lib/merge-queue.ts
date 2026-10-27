@@ -6,6 +6,7 @@ import { chatMessage, container, containerRepo, mergeQueueItem, repo, user, work
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import { type ContainerRow, isBlockedCriterion } from "./containers.ts";
+import { criteriaHolding, criteriaRanked, holdingWords } from "@yard/shared/ui/app/container-status.ts";
 import { type Mergeable, pullChecks, pullState, type PullState } from "./github/pulls.ts";
 import { budgetOf, GithubRateLimitError } from "./github/rate-limit.ts";
 import { notify } from "./notify.ts";
@@ -174,8 +175,8 @@ export class MergeQueue {
 		if (!options.force) {
 			const unfinished = rows.filter((row) => !row.closedAt && row.status === "done" && openUnblocked(row) > 0);
 			if (unfinished.length) {
-				const named = unfinished.map((row) => `“${row.title}” (${openUnblocked(row)} of ${row.criteriaTotal} open)`).join(", ");
-				throw new RequestError(409, "criteria_open", `${named} still ${unfinished.length === 1 ? "has" : "have"} open acceptance criteria. Continue working, accept ${unfinished.length === 1 ? "it" : "them"} as ${unfinished.length === 1 ? "it is" : "they are"}, or queue with force.`);
+				const named = unfinished.map((row) => `“${row.title}” (${criteriaRanked({ done: row.criteriaDone, total: row.criteriaTotal, breakdown: row.criteriaBreakdown }) ? holdingWords(openUnblocked(row), { done: row.criteriaDone, total: row.criteriaTotal, breakdown: row.criteriaBreakdown }) : `${openUnblocked(row)} of ${row.criteriaTotal}`} open)`).join(", ");
+				throw new RequestError(409, "criteria_open", `${named} still ${unfinished.length === 1 ? "has" : "have"} open acceptance criteria that hold up the merge. Continue working, accept ${unfinished.length === 1 ? "it" : "them"} as ${unfinished.length === 1 ? "it is" : "they are"}, or queue with force.`);
 			}
 		}
 		const skipped: { containerId: string; reason: string }[] = [];
@@ -907,11 +908,14 @@ export class MergeQueue {
 	}
 }
 
-/** Criteria a project's spec still has open that are not blocked by the base branch: 0 once someone accepted it as it is. */
-function openUnblocked(row: ContainerRow): number {
+/**
+ * Must-haves a project's spec still has open that are not blocked by the base branch: 0 once someone accepted it as it
+ * is. Open shoulds and nice-to-haves never hold the queue; without priorities every open criterion is a must-have.
+ */
+export function openUnblocked(row: Pick<ContainerRow, "criteriaAcceptedAt" | "criteriaTotal" | "criteriaDone" | "criteriaSkipped" | "criteriaOpen" | "criteriaBreakdown">): number {
 	if (row.criteriaAcceptedAt) return 0;
-	const open = Math.max(0, row.criteriaTotal - row.criteriaDone - row.criteriaSkipped.length);
-	return Math.max(0, open - row.criteriaOpen.filter(isBlockedCriterion).length);
+	const open = criteriaHolding({ done: row.criteriaDone, total: row.criteriaTotal, skipped: row.criteriaSkipped.length, breakdown: row.criteriaBreakdown });
+	return Math.max(0, open - row.criteriaOpen.filter((item) => (item.priority ?? "must") === "must" && isBlockedCriterion(item)).length);
 }
 
 interface PullRef {

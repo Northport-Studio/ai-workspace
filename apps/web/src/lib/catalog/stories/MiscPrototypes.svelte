@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { type CommentItem, PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeChangeLog, PrototypeProgress, PrototypeProjectStrip, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ScreenPin } from "@yard/shared/ui";
+	import { type CommentItem, PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeChangeLog, PrototypePreview, PrototypeRoundRail, type PreviewFit, type RailRound, PrototypeProgress, PrototypeProjectStrip, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ScreenPin } from "@yard/shared/ui";
 
 	let {
 		kind = "PrototypeBlock",
@@ -24,8 +24,14 @@
 		screenKept = true,
 		progress = "asking",
 		strip = "one project",
+		railSize = "md",
+		fit = "width",
+		tall = true,
 	}: {
 		kind?: string;
+		railSize?: "md" | "sm";
+		fit?: PreviewFit;
+		tall?: boolean;
 		blockState?: string;
 		canEdit?: boolean;
 		logState?: string;
@@ -99,6 +105,15 @@
 	];
 	const FIRST: PrototypeTile[] = [{ id: "today", name: "The page today", src: shot("plain"), comments: 0, capture: true }, ...TILES.slice(0, 2)];
 	let picked = $state(new Set<string>(["delete"]));
+	const CHANGES = { selecting: "unchanged", "bulk-bar": "changed", delete: "changed", move: "new", undo: "new", phone: "new" } as const;
+	const MARKED: PrototypeTile[] = [{ id: "today", name: "The page today", src: shot("plain"), comments: 0, capture: true }, ...TILES.map((tile) => ({ ...tile, change: CHANGES[tile.id as keyof typeof CHANGES] }))];
+	const RAIL: RailRound[] = [
+		{ round: 1, detail: "3 screens, from the request" },
+		{ round: 2, detail: "6 screens, from 2 comments" },
+	];
+	const ROUND_CHANGED = ["The bar says how many assets are selected", "Delete asks before it deletes"];
+	/** A tall phone page: a column of cards, for the preview's strip. */
+	const TALL = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="390" height="1880" viewBox="0 0 390 1880"><rect width="390" height="1880" fill="white"/>${Array.from({ length: 12 }, (_, i) => `<rect x="16" y="${24 + i * 154}" width="358" height="136" rx="8" fill="gray" fill-opacity="${i % 3 === 1 ? 0.35 : 0.14}"/>`).join("")}</svg>`)}`;
 
 
 	const CHANGED = [
@@ -155,7 +170,7 @@
 {#if kind === "PrototypeBlock"}
 	<div class="w-[520px] max-w-full">
 		{#if blockState === "gallery"}
-			<PrototypeBlock title="Bulk select in the asset library" round={2} screens={TILES} folder="prototypes/bulk-select/round-2" comments={3} refine={3} selected={picked} {canEdit} onopen={(id) => (note = id ? `review ${id}` : "open the review")} onselect={(id) => { const next = new Set(picked); if (!next.delete(id)) next.add(id); picked = next; }} onrefine={say("refine")} onspec={say("create spec")} onstart={say("start work")} onlog={say("open its log")} onfolder={say("open the folder")} />
+			<PrototypeBlock title="Bulk select in the asset library" round={2} screens={MARKED} rounds={RAIL} changed={ROUND_CHANGED} roundComments={1} folder="prototypes/bulk-select/round-2" comments={4} refine={4} selected={picked} onround={say("open round")} onchanges={say("what changed")} oncommentround={say("comment on the whole round")} {canEdit} onopen={(id) => (note = id ? `review ${id}` : "open the review")} onselect={(id) => { const next = new Set(picked); if (!next.delete(id)) next.add(id); picked = next; }} onrefine={say("refine")} onspec={say("create spec")} onstart={say("start work")} onlog={say("open its log")} onfolder={say("open the folder")} />
 		{:else if blockState === "no comments"}
 			<PrototypeBlock title="Bulk select in the asset library" round={1} screens={FIRST} folder="prototypes/bulk-select/round-1" {canEdit} onopen={noop} onselect={noop} onrefine={noop} onspec={say("create spec")} onstart={say("start work")} onlog={noop} onfolder={noop} />
 		{:else if blockState === "working"}
@@ -175,6 +190,12 @@
 		{:else}
 			<PrototypeBlock title="Bulk select in the asset library" round={2} screens={TILES.slice(0, 3)} folder="prototypes/bulk-select/round-2" comments={1} refine={1} onopen={noop} />
 		{/if}
+	</div>
+{:else if kind === "PrototypeRoundRail"}
+	<PrototypeRoundRail rounds={RAIL} round={2} next={{ round: 3, detail: "4 comments waiting" }} size={railSize} onround={say("open round")} />
+{:else if kind === "PrototypePreview"}
+	<div class="flex h-[480px] w-full min-w-0 flex-col bg-bg-subtle p-4">
+		<PrototypePreview src={tall ? TALL : shot("dialog")} alt="A screen" {fit} pins={[{ id: "p1", n: 1, x: 0.5, y: tall ? 0.3 : 0.4 }]} pending={{ x: 0.7, y: tall ? 0.08 : 0.7 }} areas={tall ? [] : [{ n: 1, x: 0.3, y: 0.27, w: 0.42, h: 0.38 }]} onpick={noop} />
 	</div>
 {:else if kind === "PrototypeChangeLog"}
 	<div class="w-[640px] max-w-full">

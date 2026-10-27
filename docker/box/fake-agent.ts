@@ -374,7 +374,9 @@ async function viaCli(text: string, action: string[]): Promise<boolean> {
 	const list = await yard("criteria", "--json").catch(() => null);
 	let index: number | undefined;
 	try {
-		index = JSON.parse(list?.out ?? "").data?.items?.find((item: { text: string }) => item.text === text)?.index;
+		// `yard criteria` lists a criterion without its priority mark and trailing #tags.
+		const bare = text.replace(/(?:\s+(?:#[a-z][a-z0-9-]*|\((?:must|should|nice(?: to have)?)\)))+[\s.]*$/i, "").replace(/\s+\((?:must|should|nice(?: to have)?)\)(?=\s|$)/gi, "").trim();
+		index = JSON.parse(list?.out ?? "").data?.items?.find((item: { text: string }) => item.text === text || item.text === bare)?.index;
 	} catch {
 		return false;
 	}

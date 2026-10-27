@@ -20,7 +20,7 @@ describe("containerProgress", () => {
 	});
 
 	test("a done project counts its criteria, whatever a later chat turn's to-do list says", () => {
-		const criteria = { done: 9, total: 10, open: [{ text: "The e2e covers it", reason: null }], acceptedAt: null, ticks: [], skipped: [], lastCheck: null };
+		const criteria = { done: 9, total: 10, open: [{ text: "The e2e covers it", reason: null, area: null, tags: [] }], acceptedAt: null, ticks: [], skipped: [], lastCheck: null };
 		const later = [todo("Look into it", "completed"), todo("Answer", "pending")];
 		const done = project({ status: "done", agentState: "idle", criteria, plan: later });
 		expect(containerProgress(done)).toEqual({ done: 9, active: 0, total: 10, percent: 90, source: "criteria", current: null, blocked: false });

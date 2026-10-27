@@ -694,6 +694,13 @@
       "when": 1792783921133,
       "tag": "0098_abandoned_master_chief",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1793055202435,
+      "tag": "0099_stale_sauron",
+      "breakpoints": true
     }
   ]
 }
