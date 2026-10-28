@@ -64,5 +64,5 @@
 			</div>
 		{/if}
 	</div>
-	<span class="text-small text-fg-muted">Your pick is written into this section.</span>
+	<span class="text-small text-fg-muted">Your pick is written into this section; “Send answers” under the doc tells the chat.</span>
 </section>

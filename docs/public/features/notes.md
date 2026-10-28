@@ -5,7 +5,7 @@ description: Write notes made of blocks, attach images, files and links, and mov
 section: How-to
 group: Plan in docs
 order: 2
-updated: 2026-10-20
+updated: 2026-10-28
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
@@ -185,8 +185,11 @@ The doc shows it as a card: "The agent asks · from chat “…”", the
 question, its options with their hints, and **Something else…** for an
 answer of your own. Your pick takes the card's place in the section, with
 "Your pick, from the agent’s question" and **Change** under it to ask the
-question again. The chat that asked gets "You answered in the doc: “…”"
-and carries on. A fence that is not exactly this shape stays a code block.
+question again. Your picks wait in a bar under the doc ("2 answers not
+sent yet · 1 question still open") until you choose **Send answers**: the
+chat that asked then gets them in one message, "You answered in the doc:
+…", and carries on. Picks not sent yet are sent when you open another doc
+or leave the library. A fence that is not exactly this shape stays a code block.
 Where the doc is read-only, the options show but cannot be picked.
 
 ## Editing together

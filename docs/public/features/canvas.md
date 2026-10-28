@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-10-27
+updated: 2026-10-28
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -245,8 +245,11 @@ to write an answer of your own. In the chat the step reads **Asked in the doc
 
 Pick an option and your pick is written in the question's place, with "Your
 pick, from the agent's question · just now · Change" under it; **Change**
-puts the question back. The chat that asked gets "You answered in the doc:
-“…”", so the agent carries on from it. A question fence the doc cannot read
+puts the question back. Answer as many as you like: the bar under the doc
+counts the answers not sent yet, and **Send answers** posts them to the
+chat that asked as one message, "You answered in the doc: …", so the agent
+carries on from all of them at once. Picks not sent yet are sent when you
+open another doc or leave the library. A question fence the doc cannot read
 stays a code block. Viewers see the questions without being able to answer.
 The agent asks in the doc on runners from version 0.31.0; on older ones it
 asks in the chat.

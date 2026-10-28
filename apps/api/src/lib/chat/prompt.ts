@@ -645,7 +645,7 @@ Where should research live?
 - Then the question on one line, then each option on a line of its own, \`- option\`, with \` | \` and a short hint when one helps (where it comes from, what it costs). Two to four options; the person can always write something else.
 - The doc shows it as a card with the options. A fence that is not exactly this shape stays a code block.
 - Say in your reply in one line where you asked and how many; then stop and wait.
-- When the person picks, the fence gets an \`answer:\` line (and \`at:\`) and this chat gets the message \`You answered in the doc: “…”\`. Take the answer as decided and carry on. Leave an answered fence where it is: the doc shows it as the answer, with a way to change it.
+- When the person picks, the fence gets an \`answer:\` line (and \`at:\`). The person sends their picks together: this chat then gets \`You answered in the doc: “…”\` for one, or \`You answered in the doc:\` followed by one line per question (\`- <question> “<answer>”\`) for several. Take the answers as decided and carry on; a question with no answer in it is still open. Leave an answered fence where it is: the doc shows it as the answer, with a way to change it.
 - Questions about something other than a doc (which repository to read, what to build) are still asked with a \`chat-questions\` block.`;
 }
 
