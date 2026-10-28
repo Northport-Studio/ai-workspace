@@ -1,18 +1,21 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { canEditWorkspace, notFound, RequestError } from "@yard/shared";
-import { DocId } from "@yard/shared/canvas";
+import { canEditWorkspace, mimeFor, notFound, RequestError } from "@yard/shared";
+import { DocId, getDoc, pageFragment, readBlocks } from "@yard/shared/canvas";
+import { fragmentToMarkdown } from "@yard/shared/doc";
 import { DocShareState, OrgDocShares, SharedDocs } from "@yard/shared/contract";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
-import { user } from "../db/schema/index.ts";
+import { docShare, org, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
-import { type DocShareRow, liveShare, liveSharesOf, mintShare, revokeShares, shareToken, shareUrl } from "../lib/doc-share/shares.ts";
+import { renderBody, renderShareMessage, renderSharedDocPage, type SharedDoc, shareCsp } from "../lib/doc-share/page.ts";
+import { type DocShareRow, hashShareToken, liveShare, liveSharesOf, mintShare, revokeShares, SHARE_TOKEN, shareToken, shareUrl } from "../lib/doc-share/shares.ts";
 import { errorResponses, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin } from "../lib/scope.ts";
 import { docHome } from "../lib/sheets.ts";
 import { requireLive, requireWorkspace, sheetAccess, type WorkspaceScope } from "../lib/workspace-scope.ts";
+import { clientIp } from "../middleware/auth.ts";
 
 const tags = ["docs"];
 const DocParam = z.object({ ws: z.string(), doc: DocId });
@@ -140,4 +143,121 @@ export async function revokeOrgShares(deps: Pick<AppDeps, "db" | "secrets">, org
 	const rows = await liveSharesOf(deps.db, { orgId });
 	await revokeShares(deps.db, deps.secrets, rows);
 	return rows.length;
+}
+
+// ---------------------------------------------------------------------------
+// The page a link opens, outside /v1: `/d/<token>` and its pictures
+// ---------------------------------------------------------------------------
+
+/** Per address: plenty for people reading and reloading, not for walking through tokens. */
+const READ_LIMIT = { max: 120, windowMs: 60_000 };
+const PICTURE_LIMIT = { max: 600, windowMs: 60_000 };
+
+/** What every answer under `/d/` carries: never indexed, never framed, never cached, no referrer. */
+const PAGE_HEADERS = { "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
+
+const NOT_VALID = { heading: "This link isn't valid any more", text: "Ask whoever shared it with you for a new link." };
+const UNAVAILABLE = { heading: "This doc can't be shown right now", text: "Try again later." };
+const TOO_MANY = { heading: "Too many requests", text: "Try again in a minute." };
+
+class Gone extends Error {}
+class Unavailable extends Error {}
+
+/**
+ * The page of a doc shared with a view-only link (docs/public/features/sharing-and-roles.md → Share a doc outside
+ * the organization). Unknown, stopped and turned-off links all answer the same 404 page, so a token tells nothing about
+ * whether a doc exists. The doc is read from the live document each time, so the page is always the current text.
+ */
+export function registerDocShareHtmlRoutes(app: App, deps: AppDeps): void {
+	const { db, links, rooms, secrets } = deps;
+
+	const page = (c: Context<AppEnv>, status: 200 | 404 | 429 | 503, body: string) => c.body(body, status, { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": shareCsp() });
+
+	/** The live link a token names, with its workspace, and the doc as it reads now. */
+	const open = async (token: string) => {
+		if (!SHARE_TOKEN.test(token)) throw new Gone();
+		const [found] = await db
+			.select({ share: docShare, ws: workspace, allowed: org.allowPublicDocLinks })
+			.from(docShare)
+			.innerJoin(workspace, eq(workspace.id, docShare.workspaceId))
+			.innerJoin(org, eq(org.id, docShare.orgId))
+			.where(and(eq(docShare.tokenHash, await hashShareToken(token)), isNull(docShare.revokedAt)));
+		if (!found || !found.allowed || found.ws.status === "archived" || found.ws.orgId !== found.share.orgId) throw new Gone();
+		const { share, ws } = found;
+		const runnerId = ws.runnerId;
+		if (ws.status !== "ready" || !runnerId || !links.isOnline(runnerId)) throw new Unavailable();
+		const home = await docHome(db, rooms, runnerId, ws.id, share.docId).catch(() => {
+			throw new Unavailable();
+		});
+		if (!home) {
+			// The doc was deleted: its link ends with it.
+			await revokeShares(db, secrets, [share]);
+			throw new Gone();
+		}
+		const doc = await rooms
+			.read(home.docId, runnerId, (ydoc): SharedDoc | null => {
+				const meta = getDoc(ydoc, share.docId);
+				if (!meta) return null;
+				return { title: meta.title, markdown: fragmentToMarkdown(pageFragment(ydoc, meta.id)), blocks: new Map(readBlocks(ydoc).map((b) => [b.id, b])), prefix: home.prefix };
+			})
+			.catch(() => {
+				throw new Unavailable();
+			});
+		if (!doc) throw new Gone();
+		return { share, ws, runnerId, doc };
+	};
+
+	/** Answers a failure with its page, never an error dump. */
+	const answer = async (c: Context<AppEnv>, render: () => Promise<Response>): Promise<Response> => {
+		try {
+			return await render();
+		} catch (err) {
+			if (err instanceof Gone) return page(c, 404, renderShareMessage(NOT_VALID));
+			if (err instanceof RequestError && err.status === 429) return page(c, 429, renderShareMessage(TOO_MANY));
+			if (!(err instanceof Unavailable)) console.error(JSON.stringify({ tag: "doc_share_page_failed", error: String(err).slice(0, 400) }));
+			return page(c, 503, renderShareMessage(UNAVAILABLE));
+		}
+	};
+
+	app.get("/d/:token", (c) =>
+		answer(c, async () => {
+			await deps.limiter.hit(`doc-share-read-ip:${clientIp(c)}`, READ_LIMIT);
+			const token = c.req.param("token");
+			const { share, ws, doc } = await open(token);
+			await db
+				.update(docShare)
+				.set({ viewCount: sql`${docShare.viewCount} + 1`, lastViewedAt: new Date() })
+				.where(eq(docShare.id, share.id));
+			return page(c, 200, renderSharedDocPage({ doc, token, workspaceName: ws.name, readAt: new Date() }));
+		}),
+	);
+
+	// A picture the shared doc shows, and nothing else of the workspace.
+	app.get("/d/:token/files/*", (c) =>
+		answer(c, async () => {
+			await deps.limiter.hit(`doc-share-picture-ip:${clientIp(c)}`, PICTURE_LIMIT);
+			const token = c.req.param("token");
+			const prefix = `/d/${token}/files/`;
+			const at = c.req.path.indexOf(prefix);
+			let path: string;
+			try {
+				path = at === -1 ? "" : decodeURIComponent(c.req.path.slice(at + prefix.length));
+			} catch {
+				throw new Gone();
+			}
+			const { ws, runnerId, doc } = await open(token);
+			if (!renderBody(doc, token).images.has(path)) throw new Gone();
+			const file = await links.call(runnerId, "fs.read", { root: { workspaceId: ws.id, scope: "workspace" }, path, encoding: "base64", maxBytes: 25 * 1024 * 1024 }, { timeoutMs: 60_000 }).catch((err) => {
+				throw (err as { code?: string }).code === "not_found" ? new Gone() : new Unavailable();
+			});
+			const type = mimeFor(path);
+			return c.body(Buffer.from(file.content, "base64"), 200, {
+				...PAGE_HEADERS,
+				"Content-Type": type,
+				"Content-Disposition": "inline",
+				// Uploaded files are untrusted: an SVG opened on its own must not run script from this origin.
+				"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+			});
+		}),
+	);
 }
