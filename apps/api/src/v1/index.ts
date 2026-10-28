@@ -38,6 +38,7 @@ import { registerRunnerRoutes } from "./runners.ts";
 import { registerVaultRoutes } from "./vault.ts";
 import { registerScreenRoutes } from "./screens.ts";
 import { registerSheetRoutes } from "./sheets.ts";
+import { registerDocShareRoutes } from "./doc-shares.ts";
 import { registerInvestigationRoutes } from "./investigations.ts";
 import { registerGoalRoutes } from "./goals.ts";
 import { registerStorageRoutes } from "./storage.ts";
@@ -79,6 +80,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerWorkspaceRoutes(v1, deps);
 	registerWorkspaceContentRoutes(v1, deps);
 	registerSheetRoutes(v1, deps);
+	registerDocShareRoutes(v1, deps);
 	registerInvestigationRoutes(v1, deps);
 	registerGoalRoutes(v1, deps);
 	registerGithubRoutes(v1, deps);

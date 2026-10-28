@@ -571,6 +571,12 @@ const ROUTES: Record<string, Route> = {
 	"PATCH /v1/sheets/{id}": { policy: "ws.edit", body: { name: "Dev" } },
 	"DELETE /v1/sheets/{id}": { policy: "ws.own" },
 	"GET /v1/workspaces/{ws}/library": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/docs/{doc}/share": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/docs/{doc}/share": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/docs/{doc}/share/reset": { policy: "ws.edit" },
+	"DELETE /v1/workspaces/{ws}/docs/{doc}/share": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/doc-shares": { policy: "ws.view" },
+	"GET /v1/orgs/{org}/doc-shares": { policy: "org.admin" },
 	"GET /v1/sheets/{id}/members": { policy: "ws.view" },
 	"PUT /v1/sheets/{id}/access": { policy: "ws.own", body: { access: "workspace" } },
 	"PUT /v1/sheets/{id}/members/{user}": { policy: "ws.own", body: { role: "viewer" } },
@@ -899,6 +905,7 @@ beforeAll(async () => {
 	});
 	const [gl] = await t.deps.db.insert(goal).values({ workspaceId: ids.ws!, slug: "build-my-own-discord", title: "Build my own Discord", statement: "Build my own Discord" }).returning();
 	ids["id@goals"] = gl!.id;
+	ids.doc = "doc_shared01";
 	ids["stage@stages"] = "1";
 	ids["change@changes"] = (await t.deps.db.insert(goalChange).values({ goalId: gl!.id, kind: "plan", summary: "First plan", undo: { plan: { stages: [] } } }).returning())[0]!.id;
 	ids["id@investigations"] = (await t.deps.db.insert(canvasSheet).values({ workspaceId: ids.ws!, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" }).returning())[0]!.id;

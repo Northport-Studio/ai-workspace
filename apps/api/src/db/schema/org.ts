@@ -47,6 +47,8 @@ export const org = pgTable("org", {
 	agentFeedback: boolean("agent_feedback").notNull().default(false),
 	/** Free names on the public edge read `<app>-<repo>-<org>` instead of `<app>-<random id>` (docs/hosting.md). */
 	publicReadableNames: boolean("public_readable_names").notNull().default(false),
+	/** Docs may be shared with a view-only link anyone can open without signing in (`doc_share`). */
+	allowPublicDocLinks: boolean("allow_public_doc_links").notNull().default(true),
 	/** An instance admin suspended every public name of this org on the edge. */
 	publicSuspendedAt: ts("public_suspended_at"),
 	publicSuspendedReason: text("public_suspended_reason"),
