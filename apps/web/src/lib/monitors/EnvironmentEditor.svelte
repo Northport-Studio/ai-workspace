@@ -115,7 +115,7 @@
 		<MenuItem onselect={() => ((menuAnchor = null), (renaming = current.name))}><span data-environment-action="rename">Rename</span></MenuItem>
 		<MenuItem disabled={current.isDefault} onselect={() => ((menuAnchor = null), void attempt(store.makeDefault(current.id)))}><span data-environment-action="default">{current.isDefault ? "Is the default" : "Make default"}</span></MenuItem>
 		<MenuDivider />
-		<MenuItem tone="danger" onselect={() => ((menuAnchor = null), (doomed = current))}><span data-environment-action="delete">Delete</span></MenuItem>
+		<MenuItem tone="danger" onselect={() => ((menuAnchor = null), (doomed = current))}><span data-environment-action="delete">Delete…</span></MenuItem>
 	</Menu>
 {/if}
 

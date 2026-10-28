@@ -71,11 +71,11 @@
 	imageSrc={(path) => session.fileUrl(path)}
 	onopen={(href) => void goto(href)}
 >
-	{#snippet itemMenu({ item, anchor, onclose })}
+	{#snippet itemMenu({ item, anchor, point, onclose })}
 		{@const row = byId.get(item.id)}
 		{#if row}
 			{@const model = items.menu(row.nav)}
-			<NavItemMenu {anchor} title={row.nav.title} icon={row.nav.icon} {onclose} {...model} />
+			<NavItemMenu {anchor} {point} href={row.nav.href} title={row.nav.title} icon={row.nav.icon} {onclose} {...model} />
 		{/if}
 	{/snippet}
 </SectionOverview>

@@ -42,6 +42,7 @@
 	import Button from "../Button.svelte";
 	import Menu from "../controls/Menu.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
+	import { contextMenuAt, type MenuPoint } from "../controls/context-menu.ts";
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 	import Status from "../Status.svelte";
@@ -125,6 +126,15 @@
 	const hasMenu = $derived(!!(onrestart || onlogs || onterminal || onbrowse || onreset || onedit || onremove));
 	let more = $state<HTMLElement | null>(null);
 	let menuOpen = $state(false);
+	/** Where a right-click on the row opened its menu. */
+	let point = $state<MenuPoint | undefined>();
+	function menuAt(event: MouseEvent) {
+		if (!hasMenu || !more) return;
+		const at = contextMenuAt(event);
+		if (!at) return;
+		point = at.point;
+		menuOpen = true;
+	}
 	const choose = (run?: () => void) => {
 		menuOpen = false;
 		run?.();
@@ -155,7 +165,8 @@
 
 {#if layout === "line"}
 	<!-- One app as a row of a list: what it is, where it runs from, its address, its state. -->
-	<div class="flex flex-col gap-1 px-4 py-2 text-fg" data-app-row="{repo}/{name}" data-app-state={phase ?? "none"} data-app-source={source} data-app-layout="line">
+	<!-- svelte-ignore a11y_no_static_element_interactions -- a right-click opens the menu its More button opens -->
+	<div class="flex flex-col gap-1 px-4 py-2 text-fg" data-app-row="{repo}/{name}" oncontextmenu={menuAt} data-app-state={phase ?? "none"} data-app-source={source} data-app-layout="line">
 		<div class="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
 			<span class={detail ? "min-w-0 max-sm:order-1 max-sm:flex-1 sm:flex-[0_1_170px]" : "min-w-0 flex-1 max-sm:order-1"}>
 				{#if href}
@@ -194,7 +205,7 @@
 					{/if}
 					{#if hasMenu}
 						<span bind:this={more} class="inline-flex" data-app-more>
-							<IconButton label="More for {name}" active={menuOpen} onclick={() => (menuOpen = !menuOpen)}><Icon name="dots" size={16} /></IconButton>
+							<IconButton label="More for {name}" active={menuOpen} onclick={() => ((point = undefined), (menuOpen = !menuOpen))}><Icon name="dots" size={16} /></IconButton>
 						</span>
 					{/if}
 				</span>
@@ -206,20 +217,21 @@
 		{@render renameNote()}
 	</div>
 	{#if menuOpen}
-		<Menu anchor={more} placement="bottom-end" width={200} label="More for {name}" onclose={() => (menuOpen = false)}>
+		<Menu anchor={more} {point} placement="bottom-end" width={200} label="More for {name}" onclose={() => (menuOpen = false)}>
 			{#if onrestart}<MenuItem disabled={!!busy || cannotStart || !(phase === "running" || phase === "error" || phase === "sleeping")} onselect={() => choose(onrestart)}><span data-app-command="restart">Restart</span></MenuItem>{/if}
 			{#if onlogs}<MenuItem disabled={!phase} onselect={() => choose(onlogs)}><span data-app-command="logs">Logs</span></MenuItem>{/if}
 			{#if onterminal}<MenuItem disabled={phase !== "running"} onselect={() => choose(onterminal)}><span data-app-command="terminal">Terminal</span></MenuItem>{/if}
 			{#if database && onbrowse}<MenuItem disabled={phase !== "running"} onselect={() => choose(onbrowse)}><span data-app-command="data">Browse data</span></MenuItem>{/if}
 			{#if onedit}<MenuItem onselect={() => choose(onedit)}><span data-app-command="edit">Edit</span></MenuItem>{/if}
 			{#if onreset && phase}<MenuItem disabled={!!busy} onselect={() => choose(onreset)}><span data-app-command="reset">Reset</span></MenuItem>{/if}
-			{#if onremove}<MenuItem tone="danger" disabled={!!busy} onselect={() => choose(onremove)}><span data-app-command="remove">Remove</span></MenuItem>{/if}
+			{#if onremove}<MenuItem tone="danger" disabled={!!busy} onselect={() => choose(onremove)}><span data-app-command="remove">Remove…</span></MenuItem>{/if}
 		</Menu>
 	{/if}
 {:else}
 
 <!-- One app of a project: its state, its hosted URLs and what can be done with it. -->
-<div class="flex flex-col gap-2 rounded-panel border border-line bg-surface px-3 py-2.5 text-fg" data-app-row="{repo}/{name}" data-app-state={phase ?? "none"} data-app-source={source}>
+<!-- svelte-ignore a11y_no_static_element_interactions -- a right-click opens the menu its More button opens -->
+<div class="flex flex-col gap-2 rounded-panel border border-line bg-surface px-3 py-2.5 text-fg" data-app-row="{repo}/{name}" oncontextmenu={menuAt} data-app-state={phase ?? "none"} data-app-source={source}>
 	<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
 		<span class="flex min-w-0 flex-[1_1_160px] items-center gap-2">
 			<span class="min-w-0 truncate text-body font-semibold">{name}</span>

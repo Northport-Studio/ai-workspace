@@ -185,7 +185,7 @@
 		{#if manageable && menuTab?.canManage}
 			{#if onaccess}<MenuItem onselect={() => choose(onaccess)}><span data-sheet-command="access">Access…</span></MenuItem>{/if}
 			{#if menuTab.canEdit || onaccess}<MenuDivider />{/if}
-			<MenuItem tone="danger" onselect={() => choose(ondelete)}><span data-sheet-command="delete">Delete</span></MenuItem>
+			<MenuItem tone="danger" onselect={() => choose(ondelete)}><span data-sheet-command="delete">Delete…</span></MenuItem>
 		{/if}
 	</Menu>
 {/if}

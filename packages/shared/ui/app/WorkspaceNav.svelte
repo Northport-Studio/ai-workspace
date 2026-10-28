@@ -2,6 +2,7 @@
 	import type { IconName } from "../icons.ts";
 	import type { StatusTone } from "../Status.svelte";
 	import type { NavItemKind } from "./NavItemMenu.svelte";
+	import type { MenuPoint } from "../controls/context-menu.ts";
 	import { refsOfDrop, type WorkRef } from "./composer/work.ts";
 	import { dragKinds } from "../dnd/item.ts";
 	import { createHoldTracker } from "../dnd/hold.ts";
@@ -135,6 +136,8 @@
 	export interface NavItemMenuArgs {
 		item: NavDoc;
 		anchor: HTMLElement;
+		/** Where a right-click on the row was: the menu opens there instead of under ⋯. */
+		point?: MenuPoint;
 		onclose: () => void;
 		/** Types a new name in the row; absent without `onitemrename`. */
 		rename?: () => void;
@@ -163,6 +166,7 @@
 	import IconButton from "../IconButton.svelte";
 	import Menu from "../controls/Menu.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
+	import { contextMenuAt } from "../controls/context-menu.ts";
 	import PlaceRail from "./PlaceRail.svelte";
 
 	interface Props {
@@ -272,7 +276,7 @@
 
 	const row = $derived(roomy ? "min-h-11" : "min-h-8");
 	/** The row whose ⋯ menu is open, and the button it hangs from. */
-	type ItemOpen = { item: NavDoc; anchor: HTMLElement; section: NavKindSection["id"] | null };
+	type ItemOpen = { item: NavDoc; anchor: HTMLElement; point?: MenuPoint; section: NavKindSection["id"] | null };
 	let itemOpen = $state.raw<ItemOpen | null>(null);
 	/**
 	 * The row whose menu was open last. A command closes the menu and then acts; what it changes can redraw the menu once
@@ -354,6 +358,16 @@
 	function pressEnd() {
 		if (press) clearTimeout(press.timer);
 		press = null;
+	}
+
+	/** A right-click on a row opens its ⋯ menu at the pointer; a finger's long press selects instead, and Shift keeps the browser's menu. */
+	function openAt(event: MouseEvent, doc: NavDoc, section: NavKindSection["id"] | null) {
+		if (!doc.menu || !itemMenu || renamingDoc === doc.id) return;
+		const at = contextMenuAt(event);
+		if (!at) return;
+		hideCard();
+		const row = event.currentTarget as HTMLElement;
+		itemOpen = { item: doc, anchor: row.querySelector<HTMLElement>("[data-doc-menu]") ?? row, point: at.point, section };
 	}
 
 	/** Held, or about to be: the browser's own long-press (a drag, a context menu, the link's callout) stays out. */
@@ -575,6 +589,7 @@
 		onmouseleave={hideCard}
 		onfocusin={(event) => doc.card && showCard(doc, event.currentTarget)}
 		onfocusout={hideCard}
+		oncontextmenu={(event) => openAt(event, doc, section)}
 		data-drop={armed ? "attach" : undefined}
 		data-nav-doc={doc.id} data-nav-kind={kind} data-current={doc.current ? "" : undefined} data-archived={doc.archived ? "" : undefined} data-untitled={doc.untitled ? "" : undefined} data-tick={kind === "doc" && doc.menu ? (doc.ticked ? "on" : "off") : undefined}
 		data-selected={doc.selected ? "" : undefined}
@@ -871,6 +886,6 @@
 {/if}
 
 {#if itemOpen && itemMenu}
-	{@const { item, anchor, section } = itemOpen ?? itemLast.open!}
-	{@render itemMenu({ item, anchor, onclose: () => (itemOpen = null), rename: onitemrename ? () => (renamingDoc = item.id) : undefined, select: canSelect(item, section) ? () => onitemselect?.(item, "pick", section) : undefined })}
+	{@const { item, anchor, point, section } = itemOpen ?? itemLast.open!}
+	{@render itemMenu({ item, anchor, point, onclose: () => (itemOpen = null), rename: onitemrename ? () => (renamingDoc = item.id) : undefined, select: canSelect(item, section) ? () => onitemselect?.(item, "pick", section) : undefined })}
 {/if}

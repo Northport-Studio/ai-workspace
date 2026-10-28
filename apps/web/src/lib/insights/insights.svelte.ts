@@ -9,7 +9,7 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { components } from "@yard/shared/client";
 import type { InsightCard, InsightSource } from "@yard/shared/contract";
-import type { AccessColumn, ColumnAccess, StatAnswer, StatProposal, StatShowAs } from "@yard/shared/ui";
+import type { AccessColumn, ColumnAccess, MenuPoint, StatAnswer, StatProposal, StatShowAs } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { statError } from "#lib/canvas/stat-blocks.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
@@ -77,7 +77,7 @@ export class InsightsState {
 	sources = $state.raw<InsightSource[]>([]);
 	sourcesLoaded = $state(false);
 	/** The "more" menu of a stat is open, hanging from `anchor`. */
-	menu = $state.raw<{ cardId: string; anchor: HTMLElement | null } | null>(null);
+	menu = $state.raw<{ cardId: string; anchor: HTMLElement | null; point?: MenuPoint } | null>(null);
 	/** "Add a stat" is open. */
 	form = $state.raw<AddStatForm | null>(null);
 	/** Queries being edited, by card. */

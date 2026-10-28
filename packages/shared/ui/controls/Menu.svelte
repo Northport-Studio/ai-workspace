@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { onMount, type Snippet } from "svelte";
 	import { portal, type Placement } from "../anchor.ts";
+	import type { MenuPoint } from "./context-menu.ts";
 	import { floating } from "./floating.ts";
 
 	interface Props {
 		/** Element the menu hangs off; usually the button that opened it. */
 		anchor: HTMLElement | null;
+		/** A right-click's pointer: the menu opens there (`contextMenuAt`). */
+		point?: MenuPoint | null;
 		placement?: Placement;
 		/** Fixed width in pixels; omit to size to the content. */
 		width?: number;
@@ -15,7 +18,7 @@
 		children: Snippet;
 	}
 
-	let { anchor, placement = "bottom-start", width, label = "Menu", onclose, children }: Props = $props();
+	let { anchor, point, placement = "bottom-start", width, label = "Menu", onclose, children }: Props = $props();
 
 	let panel = $state<HTMLDivElement>();
 
@@ -67,7 +70,7 @@
 <div
 	bind:this={panel}
 	use:portal
-	use:floating={{ anchor, placement, onoutside: outside, onescape: dismiss }}
+	use:floating={{ anchor, point, placement, onoutside: outside, onescape: dismiss }}
 	role="menu"
 	aria-label={label}
 	tabindex="-1"

@@ -621,8 +621,10 @@ export class NavItemActions {
 							? () => session.closeContainer(project.id, project.slug)
 							: undefined,
 			ondelete:
-				kind === "canvas" && session.canEdit
-					? () => void session.sheets?.remove(item.id)
+				project && session.canEdit
+					? () => session.deleteContainer(project.id, project.slug)
+					: kind === "canvas" && session.canEdit
+					? () => (session.canvasDelete = { id: item.id, title: item.title })
 					: kind === "prototype" && canEdit
 						? () => {
 								loaded!.library.deletingPrototype = { id: item.id, title: item.title };
