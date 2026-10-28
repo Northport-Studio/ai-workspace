@@ -213,6 +213,12 @@ export interface PromptEnvironment {
 	dockerOnRunner?: boolean;
 	/** Without Sysbox on this runner: the names of other runners the workspace could move to that have it. */
 	dockerElsewhere?: string[];
+	/** The box has the machine's `/dev/kvm`: an Android emulator runs in it (`yard android`). */
+	kvm?: boolean;
+	/** The runner's machine has `/dev/kvm` (handed to boxes only when the workspace turns it on). Unset: not known (an older runner). */
+	kvmOnRunner?: boolean;
+	/** Without KVM on this runner: the names of other runners the workspace could move to that have it. */
+	kvmElsewhere?: string[];
 }
 
 const STANDARD_BOX: PromptEnvironment = { runnerKind: "official", driver: "docker", gpu: false, gpuOnRunner: false, canManageWorkspace: false };
@@ -244,6 +250,18 @@ function dockerLine(env: PromptEnvironment): string {
 	return env.dockerOnRunner
 		? ` There is no Docker in this box. The runner supports it: it can be turned on in the workspace's Runner settings ("Docker inside containers"), which restarts the boxes; offer a "configure" card for "workspace-runner" instead of trying to install or start Docker.${who}`
 		: ` There is no Docker in this box, and this runner cannot provide it: its Docker has no Sysbox runtime, so the Runner settings have no Docker switch for it. Do not try to install or start Docker; for a database use \`yard pg\`. If Docker is needed, offer a "configure" card for "workspace-runner" whose text says exactly that: Docker inside containers needs Sysbox installed on the runner's machine (then the runner restarted), ${moveTo(env.dockerElsewhere)} Never say there is a setting to turn on.`;
+}
+
+/** What the box says about an Android emulator: it runs here (`/dev/kvm`), the setting that gives it, or why it cannot. */
+function kvmLine(env: PromptEnvironment): string {
+	if (env.driver !== "docker" || (!env.kvm && env.kvmOnRunner === undefined)) return "";
+	if (env.kvm)
+		return " `/dev/kvm` is attached, so an Android emulator runs here: `yard android setup` (once per workspace), then `yard android start`; `yard android shot -o <file.png>` takes a picture of its screen. For an Expo app, `yard android install-expo-go` in the app's folder, then `npx expo start --android`.";
+	const who = env.canManageWorkspace ? "" : " A workspace owner can turn it on.";
+	if (env.kvmOnRunner)
+		return ` No Android emulator can run in this box yet: it has no \`/dev/kvm\`. The runner's machine has it: it can be turned on in the workspace's Runner settings ("Android emulator (KVM)"), which restarts the boxes; offer a "configure" card for "workspace-runner".${who}`;
+	const elsewhere = env.kvmElsewhere?.length ? `, such as ${env.kvmElsewhere.join(", ")}` : "";
+	return ` No Android emulator can run here: this runner's machine has no \`/dev/kvm\` (hardware virtualisation). Do not try one without it (\`-accel off\`, an ARM image, software emulation). When an Android app's screens must be checked, say that the workspace has to move to a runner whose machine has KVM${elsewhere}, offer a "configure" card for "workspace-runner" saying so, and verify what you can without the screens.`;
 }
 
 /** Where the workspace could move for Docker: the runners that have Sysbox, or that none of them does. */
@@ -371,7 +389,7 @@ function environmentSection(env: PromptEnvironment = STANDARD_BOX): string {
 				: " No runner hosts apps for this workspace: a server you start in the box opens only at its private preview address (`yard preview`). When the person should open the app, give that address, propose `app` actions so it can be hosted, and say that hosting is not set up yet (a runner's Hosting settings); stop servers you started only for your own checks before you finish.";
 	return `# When the environment cannot do something
 
-${box}${sizeLine(env)} ${gpu}${dockerLine(env)}${hosting}
+${box}${sizeLine(env)} ${gpu}${dockerLine(env)}${kvmLine(env)}${hosting}
 
 When a command fails because something is missing here (a system package, a library, a GPU, a device, root), do not give up silently and do not invent a workaround that hides it. Go down this list and stop at the first step that works:
 

@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-21
+updated: 2026-10-28
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -15,6 +15,7 @@ covers:
   - apps/runner/src/device.ts
   - apps/runner/src/vault/keys.ts
   - apps/runner/src/data-dir-mount.ts
+  - apps/runner/src/capabilities.ts
   - apps/api/src/v1/runners.ts
   - apps/api/src/lib/install-scripts.ts
   - apps/web/src/routes/(app)/[org]/runners/+page.svelte
@@ -69,6 +70,7 @@ choice is remembered in your browser.
 | Disk | Room for your repositories and their checkouts, plus about 4 GB for the workspace image |
 | GPU (optional) | An NVIDIA GPU with its driver and `nvidia-container-toolkit` (Linux) |
 | Sysbox (optional) | The [Sysbox](https://github.com/nestybox/sysbox) runtime (Linux), for **Docker inside containers** |
+| KVM (optional) | `/dev/kvm` (Linux on bare metal, or a VM with nested virtualisation), for an **Android emulator** in the containers |
 
 Every workspace runs in its own Docker container, so agents, terminals and
 code from repositories never run directly on the machine.
@@ -620,6 +622,26 @@ guide in the repository (the "Docker inside containers" section of
 what the sandbox can touch.
 
 Both print JSON.
+
+## Android emulator (KVM) {#kvm}
+
+On a Linux machine with hardware virtualisation (`/dev/kvm`), the runner
+reports it (`yard runner doctor` shows `"kvm": { "gid": … }` under
+`capabilities`), and each workspace on it can turn on **Android emulator
+(KVM)** in its settings, under **Runner** (workspace owners). Its containers
+then get the device, and nothing else: no capability or privilege is added.
+Agents can run `yard android setup` and `yard android start` to open an
+Android emulator, and look at a React Native or Expo app's screens.
+
+Which machines have it: a Linux server or PC on bare metal (with
+virtualisation on in its firmware), and cloud VMs only with nested
+virtualisation (for example Google Cloud with
+`--enable-nested-virtualization`, or AWS `.metal` instances). Docker Desktop
+on macOS and Windows does not pass it to containers. Without it there is no
+switch: the **Android emulator** section says the machine has none and names
+the runners the workspace could move to that have it. A
+[Docker Compose](#docker-compose) runner finds the host's `/dev/kvm` through
+Docker, so it needs no change to its compose file.
 
 ## Updating
 

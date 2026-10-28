@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-10-27
+updated: 2026-10-28
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -319,6 +319,7 @@ everything it can do needs edit access to the workspace anyway.
 | `yard incident postmortem <inc_…> [--brief]` | Draft a postmortem (or a brief) from the incident's evidence with your own agent account. Claims that cite no evidence are dropped; a person reviews and applies the draft in the app, and it is never published by this. Needs edit access. |
 | `yard pg start\|url\|reset\|stop` | A PostgreSQL server of this box's own, as your user, on 127.0.0.1 only: `start` prints its `DATABASE_URL` (`postgres://yard@127.0.0.1:<port>/yard`), `url` prints it again, `reset` empties the database, `stop` stops it. Its data is kept in `~/.cache/yard/pg/<box>`; it belongs to the box, not to the agent turn that started it (the turn does not wait on it, and the next turn does not stop it), and it stops with the box. |
 | `yard redis start\|url\|reset\|stop` | A Redis server of this box's own, as your user, on 127.0.0.1 only: `start` prints its `REDIS_URL` (`redis://127.0.0.1:<port>/0`), `url` prints it again, `reset` empties it (`FLUSHALL`), `stop` stops it. Its data is kept in `~/.cache/yard/redis/<box>`; like `yard pg`, it belongs to the box, not to the turn, and it stops with the box. |
+| `yard android setup\|start\|shot -o <file.png>\|install-expo-go [--sdk <n>]\|stop` | An Android emulator in this box, to look at a React Native or Expo app's screens. `setup` downloads a JDK, the Android command-line tools, the emulator and an Android 14 system image into `~/.cache/yard/android` (a few GB, once per workspace; run again, it downloads nothing). `start` boots an emulator on the virtual display and waits for it; it needs `/dev/kvm`, which a box has only when **Android emulator (KVM)** is on in the workspace's Runner settings, on a runner whose machine has KVM, and otherwise it refuses at once. `shot` saves a picture of its screen, `install-expo-go` installs the Expo Go that matches the app's `expo` version (then `npx expo start --android`), `stop` stops it. |
 
 `--project` is only needed in the workspace's own terminal. In a project it is
 always that project. `--json` prints the answer as one line of JSON. A person

@@ -72,6 +72,7 @@ the workspace meanwhile; binary files are uploaded on the canvas for now.
 | CPU and memory | depends on how many agents run at once: see [Sizing](#sizing) |
 | Disk | room for your repositories and their worktrees, plus ~4 GB for the box image |
 | GPU (optional) | NVIDIA driver + `nvidia-container-toolkit` (Linux) |
+| KVM (optional) | `/dev/kvm` (Linux on bare metal, or a VM with nested virtualisation), for an Android emulator in the boxes |
 
 ### Sizing
 
@@ -991,6 +992,59 @@ without root. Put system packages in your own image built `FROM yard-box`.
 windows on the real monitor instead of the virtual display. This lets code
 in a box read and control everything on that screen, so only use it on a
 machine where you are the only person with workspaces.
+
+## KVM and the Android emulator
+
+An agent working on a React Native or Expo app needs an Android emulator to
+look at the app's screens, and the emulator needs hardware virtualisation:
+on an x86_64 machine it does not start an x86_64 system image without
+`/dev/kvm` ("x86_64 emulation currently requires hardware acceleration!").
+
+**Which machines have it.** Linux on bare metal, with virtualisation (VT-x or
+AMD-V) on in the firmware and the `kvm_intel` or `kvm_amd` module loaded.
+Cloud VMs only with nested virtualisation: Google Cloud with
+`--enable-nested-virtualization`, Azure Dv3/Ev3 and newer, AWS `.metal`
+instances. Docker Desktop on macOS and Windows does not hand it to
+containers.
+
+**What the runner does.** At start it asks Docker for the device with the box
+image (`docker run --rm --network none --cap-drop ALL --device /dev/kvm
+--entrypoint stat <box image> -c %g /dev/kvm`), so a runner deployed with
+Docker Compose sees the host's device, not its own container's `/dev`. When
+that works it reports `kvm: { gid }` (`yard runner doctor` lists it under
+`capabilities`). A workspace can then switch **Android emulator (KVM)** on in
+its Runner settings: its boxes start with `--device /dev/kvm --group-add
+<gid>` and nothing else changes (every capability is still dropped,
+`no-new-privileges`, no Docker socket). Changing the setting restarts the
+workspace's boxes. Without the switch no box gets the device.
+
+**What is in the box.** No SDK is baked into the image (it is several GB and
+only Android projects need it); the image already has every library the
+emulator loads. `yard android setup` downloads a Temurin JDK 17, Google's
+command-line tools, `platform-tools`, `emulator` and
+`system-images;android-34;google_apis;x86_64` into `~/.cache/yard/android`,
+once per workspace: every box of the workspace shares the home, and running
+it again downloads nothing. Each box runs its own emulator, with an AVD of
+its own (`yard-<box>`), on the virtual display.
+
+Worked example, in a project's terminal on a runner with KVM, for an Expo
+app in `my-app/`:
+
+```sh
+yard android setup                     # once per workspace, a few minutes
+yard android start                     # boots, prints emulator-5554
+cd my-app && npm install
+yard android install-expo-go           # the Expo Go that matches package.json's expo
+npx expo start --android &             # the emulator reaches Metro at 10.0.2.2
+yard android shot -o ../.yard/screenshots/home.png
+yard android stop
+```
+
+`npx expo run:android` builds a development build instead; it needs the
+SDK's build tools too (`sdkmanager "platforms;android-34" "build-tools;34.0.0"`
+with `ANDROID_HOME` as `setup` prints it). Without `/dev/kvm`, `yard android
+start` refuses at once and says which setting or runner would give it; the
+agent's instructions say the same, so it does not try a slower emulator.
 
 ## Load gate
 
