@@ -197,6 +197,9 @@ describe("workspace settings", () => {
 			expect(await runner.locator("[data-no-gpu]").innerText()).toBe("This runner has no GPU.");
 			// No Docker switch on a runner without Sysbox: the section says why instead of disappearing.
 			expect(await runner.locator("[data-no-docker]").innerText()).toContain("direct mode");
+			// Nor an Android emulator switch: the section says why.
+			expect(await runner.locator("[data-no-kvm]").innerText()).toContain("direct mode");
+			expect(await runner.locator("[data-kvm-toggle]").count()).toBe(0);
 			await dialog(alex).getByRole("button", { name: "Save" }).click();
 			await dialog(alex).waitFor({ state: "detached", ...T });
 			expect(search(alex)).toBe("");
