@@ -99,7 +99,7 @@ beforeAll(async () => {
 	const store = docIds.workspace(wsId);
 	docId = placeDoc(store, "Spring launch", PAGE);
 	blocksMap(docOf(store)).set(IMAGE_BLOCK, { id: IMAGE_BLOCK, type: "image", title: "Sketch", file: "uploads/sketch.png", x: 0, y: 0, w: 230, h: 200 });
-	blocksMap(docOf(store)).set(PROTO_BLOCK, { id: PROTO_BLOCK, type: "prototype", title: "Checkout prototype", dir: "prototypes/checkout", x: 0, y: 0, w: 300, h: 200 });
+	blocksMap(docOf(store)).set(PROTO_BLOCK, { id: PROTO_BLOCK, type: "prototype", title: "Checkout prototype", dir: "prototypes/checkout", round: 0, screens: [], x: 0, y: 0, w: 300, h: 200 } as never);
 
 	// A doc kept apart, in a restricted document only Alex (who made it) and Vic (as an editor on its list) open.
 	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Board", kind: "tab", access: "restricted", createdBy: alex.id }).returning();
