@@ -28,6 +28,8 @@ export const workspace = pgTable(
 		useGpu: boolean("use_gpu").notNull().default(false),
 		/** "Docker inside containers": the boxes reach a Docker sidecar of this workspace's own (Sysbox, on runners that have it). */
 		useDocker: boolean("use_docker").notNull().default(false),
+		/** The boxes get the runner's `/dev/kvm`, so an Android emulator runs in them (on runners whose machine has KVM). */
+		useKvm: boolean("use_kvm").notNull().default(false),
 		deleteWorktreesWhenDone: boolean("delete_worktrees_when_done").notNull().default(true),
 		/**
 		 * Closed projects are deleted for good this many days after they were closed (`Containers.sweepRetention`). Null:

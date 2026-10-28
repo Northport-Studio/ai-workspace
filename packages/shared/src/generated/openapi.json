@@ -2539,6 +2539,20 @@
 							"sandboxedDocker": {
 								"type": "boolean"
 							},
+							"kvm": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"gid": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"gid"
+								]
+							},
 							"dataDirProblem": {
 								"type": [
 									"string",
@@ -5824,6 +5838,9 @@
 					"useDocker": {
 						"type": "boolean"
 					},
+					"useKvm": {
+						"type": "boolean"
+					},
 					"deleteWorktreesWhenDone": {
 						"type": "boolean"
 					},
@@ -5942,6 +5959,7 @@
 					"defaultEffort",
 					"useGpu",
 					"useDocker",
+					"useKvm",
 					"deleteWorktreesWhenDone",
 					"closedProjectRetentionDays",
 					"autoApproveSpec",
@@ -6017,6 +6035,9 @@
 					"sandboxedDocker": {
 						"type": "boolean"
 					},
+					"kvm": {
+						"type": "boolean"
+					},
 					"personal": {
 						"type": [
 							"object",
@@ -6045,6 +6066,7 @@
 					"lastSeenAt",
 					"gpu",
 					"sandboxedDocker",
+					"kvm",
 					"personal"
 				]
 			},
@@ -6253,6 +6275,9 @@
 						"type": "boolean"
 					},
 					"useDocker": {
+						"type": "boolean"
+					},
+					"useKvm": {
 						"type": "boolean"
 					},
 					"deleteWorktreesWhenDone": {
@@ -26450,6 +26475,12 @@
 					},
 					"useGpu": {
 						"type": "boolean"
+					},
+					"kvm": {
+						"type": "boolean"
+					},
+					"useKvm": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -27824,6 +27855,20 @@
 							},
 							"sandboxedDocker": {
 								"type": "boolean"
+							},
+							"kvm": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"gid": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"gid"
+								]
 							},
 							"dataDirProblem": {
 								"type": [

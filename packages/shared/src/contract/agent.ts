@@ -263,6 +263,10 @@ export const FeedbackRunner = z
 		gpu: z.boolean(),
 		/** The workspace's boxes get it. */
 		useGpu: z.boolean(),
+		/** The runner's machine has `/dev/kvm` (an Android emulator can run). Left out by runners and feedback from before it. */
+		kvm: z.boolean().optional(),
+		/** The workspace's boxes get it. */
+		useKvm: z.boolean().optional(),
 	})
 	.meta({ id: "FeedbackRunner" });
 export type FeedbackRunner = z.infer<typeof FeedbackRunner>;

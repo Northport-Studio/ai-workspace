@@ -1,9 +1,17 @@
 import { untrustedBlock, untrustedInline } from "./untrusted.ts";
 import type { FeedbackRunner } from "./contract/agent.ts";
 
-/** A feedback's runner in one line, for the admin inbox and the webhook: `org runner 0.14.2 · docker · linux/x64 · GPU (off for this workspace)`. */
+/** A feedback's runner in one line, for the admin inbox and the webhook: `org runner 0.14.2 · docker · linux/x64 · GPU (off for this workspace) · KVM`. */
 export const feedbackRunnerLine = (r: FeedbackRunner): string =>
-	[`${r.kind} runner${r.version ? ` ${r.version}` : ""}`, r.driver, r.os ? `${r.os}${r.arch ? `/${r.arch}` : ""}` : null, r.gpu ? (r.useGpu ? "GPU" : "GPU (off for this workspace)") : "no GPU"].filter(Boolean).join(" · ");
+	[
+		`${r.kind} runner${r.version ? ` ${r.version}` : ""}`,
+		r.driver,
+		r.os ? `${r.os}${r.arch ? `/${r.arch}` : ""}` : null,
+		r.gpu ? (r.useGpu ? "GPU" : "GPU (off for this workspace)") : "no GPU",
+		r.kvm ? (r.useKvm ? "KVM" : "KVM (off for this workspace)") : r.kvm === false ? "no KVM" : null,
+	]
+		.filter(Boolean)
+		.join(" · ");
 
 /**
  * What a feedback item is called in a list, a webhook or a confirmation: its title, or without one the start of its

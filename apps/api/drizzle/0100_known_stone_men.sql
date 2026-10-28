@@ -1,0 +1,1 @@
+ALTER TABLE "workspace" ADD COLUMN "use_kvm" boolean DEFAULT false NOT NULL;

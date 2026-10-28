@@ -49,7 +49,7 @@ export const limitsOf = (row: Pick<WorkspaceRow, "limitCpus" | "limitMemoryMb" |
 export const limitsDto = (row: Pick<WorkspaceRow, "limitCpus" | "limitMemoryMb" | "checkMemoryMb" | "shmMb">) => ({ ...limitsOf(row), checkMemoryMb: row.checkMemoryMb });
 
 /** What a runner is told about a workspace: who it is for, whether it gets the GPU and Docker, its ceilings, and what its boxes call themselves. */
-export const provisionParams = (row: WorkspaceRow) => ({ workspaceId: row.id, orgId: row.orgId, gpu: row.useGpu, docker: row.useDocker, limits: limitsOf(row), hostname: row.slug.slice(0, 63) });
+export const provisionParams = (row: WorkspaceRow) => ({ workspaceId: row.id, orgId: row.orgId, gpu: row.useGpu, kvm: row.useKvm, docker: row.useDocker, limits: limitsOf(row), hostname: row.slug.slice(0, 63) });
 
 /** A project's own limits for its box, as the contract shows them (null fields: the workspace's). */
 export const containerLimitsOf = (row: { limitCpus: number | null; limitMemoryMb: number | null; shmMb: number | null }) => ({ cpus: row.limitCpus, memoryMb: row.limitMemoryMb, shmMb: row.shmMb });
@@ -114,6 +114,7 @@ export class Workspaces {
 						lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
 						gpu: (caps?.gpu.length ?? 0) > 0,
 						sandboxedDocker: !!caps?.sandboxedDocker,
+						kvm: !!caps?.kvm,
 						personal: r.scope === "personal" ? { ownerName: owner?.name ?? "", othersCanEdit: r.othersCanEdit } : null,
 					}
 				: null,
@@ -124,6 +125,7 @@ export class Workspaces {
 			defaultEffort: row.defaultEffort,
 			useGpu: row.useGpu,
 			useDocker: row.useDocker,
+			useKvm: row.useKvm,
 			deleteWorktreesWhenDone: row.deleteWorktreesWhenDone,
 			closedProjectRetentionDays: row.closedProjectRetentionDays,
 			autoApproveSpec: row.autoApproveSpec,
@@ -342,7 +344,7 @@ export class Workspaces {
 			frozen = await this.freeze(sourceId, row.id, true);
 			for (;; attempt++) {
 				try {
-					await links.call(target.id, "workspace.provision", { ...(await provisionInput(this.deps.db, row)), gpu: row.useGpu && (links.capabilities(target.id)?.gpu.length ?? 0) > 0, docker: row.useDocker && !!links.capabilities(target.id)?.sandboxedDocker }, { timeoutMs: 180_000 });
+					await links.call(target.id, "workspace.provision", { ...(await provisionInput(this.deps.db, row)), gpu: row.useGpu && (links.capabilities(target.id)?.gpu.length ?? 0) > 0, docker: row.useDocker && !!links.capabilities(target.id)?.sandboxedDocker, kvm: row.useKvm && !!links.capabilities(target.id)?.kvm }, { timeoutMs: 180_000 });
 					await this.copy(row.id, sourceId, target.id);
 					await this.verify(row.id, sourceId, target.id);
 					break;

@@ -82,6 +82,16 @@ export class RunnerSettings {
 		return `${runner?.name ?? "This runner"} cannot run Docker inside containers: its Docker has no Sysbox runtime. Install Sysbox on that machine and restart the runner (with Docker Compose: docker compose up -d again), and the switch appears here.${move}`;
 	}
 
+	/** Why "Android emulator (KVM)" cannot be turned on here, and where it could; null when it can. */
+	get kvmMissing(): string | null {
+		const runner = this.#workspace.runner;
+		if (runner?.kvm) return null;
+		if (this.direct) return "This runner runs workspaces without containers (direct mode), so containers get no /dev/kvm from it.";
+		const elsewhere = this.#movable.filter((r) => r.id !== runner?.id && r.capabilities?.kvm).map((r) => r.name);
+		const move = elsewhere.length ? ` Move the workspace to a runner that has it, above: ${elsewhere.join(", ")}.` : " Move the workspace to a runner that has it; none of the runners it can move to has it yet.";
+		return `${runner?.name ?? "This runner"}'s machine has no /dev/kvm (a cloud VM without nested virtualisation, or a Mac or Windows Docker host), so no Android emulator can run in its containers.${move}`;
+	}
+
 	get target(): Runner | null {
 		return this.runners.runners.find((runner) => runner.id === this.moveTo) ?? null;
 	}
