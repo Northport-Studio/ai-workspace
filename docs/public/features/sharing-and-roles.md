@@ -1,11 +1,11 @@
 ---
 title: Sharing and roles
 slug: features/sharing-and-roles
-description: Organization and workspace roles, the Share dialog, organization-wide access, invites and allowed email domains.
+description: Organization and workspace roles, the Share dialog, organization-wide access, invites, allowed email domains, and view-only links to docs for people outside the organization.
 section: How-to
 group: Work together
 order: 12
-updated: 2026-10-19
+updated: 2026-10-28
 covers:
   - packages/shared/src/roles.ts
   - apps/web/src/lib/workspace/SheetAccessDialog.svelte
@@ -18,6 +18,10 @@ covers:
   - apps/web/src/routes/(auth)/invite/**
   - apps/api/src/v1/invites.ts
   - apps/api/src/v1/orgs.ts
+  - apps/api/src/v1/doc-shares.ts
+  - apps/api/src/lib/doc-share/**
+  - apps/web/src/lib/library/DocShareDialog.svelte
+  - apps/web/src/lib/library/doc-share.svelte.ts
 ---
 
 Access in Yard works on two levels: your role in the **organization**, and
@@ -154,3 +158,53 @@ Only workspace owners can change any of this; everyone else sees the list.
 The **Access** tab in **Workspace settings** shows who can open the
 workspace and leads to the same dialog (**Open Share…**, or **Show in
 Share…** if you are not an owner).
+
+## Share a doc outside the organization {#share-a-doc}
+
+Anyone who can edit a doc can give people outside the organization a
+**view-only link** to it. They read it without signing in or making an
+account, and cannot edit, comment, chat or see anything else in the
+workspace.
+
+1. Open the doc and choose **Share…** in its **⋯** menu.
+2. Turn on **Anyone with the link can view**. The link is copied for you;
+   **Copy link** copies it again whenever the dialog is open.
+3. Send the link to whoever should read the doc.
+
+While a doc is shared, a globe shows next to **Saved** in its header and on
+its row in the sidebar; the globe in the header opens the same dialog. The
+dialog also says how many times the link was opened, and when last.
+
+What the link shows:
+
+- the doc's title and its current text: an edit in Yard shows the next time
+  the page is loaded;
+- pictures placed in the doc;
+- references to other docs, branches and pull requests as their names only,
+  and links to web pages as links;
+- prototypes, canvases, repositories, code, cards and other blocks as a line
+  that says they are not included. What is in them is not sent;
+- never the doc's chats, comments, the questions an agent asked in it, or
+  who wrote it.
+
+The page has no scripts, is not indexed by search engines, and cannot be
+shown inside another site.
+
+**Reset link** makes a new link and ends the old one at once. Turning the
+switch off ends the link: whoever opens it is told it is not valid any more.
+A link also ends when its doc is deleted or its workspace is archived.
+Archiving the doc does not end it. While the workspace's runner is offline,
+the page says the doc cannot be shown right now.
+
+On a doc kept apart (one only some people can open, see
+[Canvases and docs](#canvases-and-docs)), only workspace owners and whoever
+made it can share it. Workspace viewers see whether a doc is shared, not its
+link. API keys cannot make, reset or stop links.
+
+### Turn public links off {#public-links-off}
+
+Admins choose under **Settings**, **Members**, **Sharing outside the
+organization** whether docs may be shared at all. Turning off **Allow public
+links to docs** asks first, then ends every link in the organization at once;
+**Share…** then says links are off. Turning it on again does not bring old
+links back.

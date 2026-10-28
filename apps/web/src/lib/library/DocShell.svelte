@@ -20,6 +20,9 @@
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
 	import type { DocPageState } from "./doc-page.svelte.ts";
 	import DocPage from "./DocPage.svelte";
+	import DocShareDialog from "./DocShareDialog.svelte";
+	import { DocShareState, sharedDocsOf } from "./doc-share.svelte.ts";
+	import { copyText } from "#lib/state/nav.ts";
 	import LibraryPageFrame, { type LibraryFrame } from "./LibraryPageFrame.svelte";
 	import { activityText } from "@yard/shared/chat";
 	import { InvestigationBar } from "@yard/shared/ui";
@@ -118,6 +121,26 @@
 	function openAccess() {
 		if (holder) sheetActions.openAccess(holder);
 	}
+	// ── Share…: the doc's view-only link, for people outside the organization ──
+	const shared = $derived(sharedDocsOf(session.workspace!.id));
+	$effect(() => shared.use());
+	let sharing = $state<DocShareState | null>(null);
+	function openShare() {
+		if (!library.docId) return;
+		sharing = new DocShareState(session.workspace!.id, library.docId);
+		void sharing.load();
+	}
+	async function copyShareLink(url: string) {
+		if (await copyText(url)) session.toast("Link copied");
+		else session.toast("Copy failed. Select the link and copy it by hand.", "error");
+	}
+	async function setShared(on: boolean) {
+		if (!sharing || !(await sharing.setShared(on))) return;
+		const url = sharing.info?.share?.url;
+		if (on && url && (await copyText(url))) session.toast("Link copied: anyone with it can view this doc");
+		else if (!on) session.toast("This doc is no longer shared");
+	}
+
 	function startDocWork() {
 		work?.addDoc();
 		work?.open();
@@ -139,6 +162,8 @@
 				{linked}
 				onstartwork={startWork ? startDocWork : undefined}
 				onaccess={holder ? openAccess : undefined}
+				onshare={session.canEdit && !library.readOnly ? openShare : undefined}
+				shared={shared.has(library.docId)}
 				band={investigation ? investigationBand : undefined}
 			/>
 		{/if}
@@ -169,6 +194,20 @@
 		/>
 	{/if}
 {/snippet}
+
+{#if sharing}
+	<DocShareDialog
+		title={library.current?.title || "Untitled"}
+		info={sharing.info}
+		loading={sharing.loading}
+		busy={sharing.busy}
+		error={sharing.error}
+		onshare={(on) => void setShared(on)}
+		onreset={() => void sharing?.reset()}
+		oncopy={(url) => void copyShareLink(url)}
+		onclose={() => (sharing = null)}
+	/>
+{/if}
 
 {#if sheetActions.access}
 	<SheetAccessDialog access={sheetActions.access} kind="doc" onclose={() => sheetActions.closeAccess()} />

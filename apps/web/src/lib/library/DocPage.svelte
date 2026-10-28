@@ -38,11 +38,15 @@
 		linked?: LinkedWork[];
 		/** "Access…" in the doc's menu: who may open the doc. Left out when the person may not manage it. */
 		onaccess?: () => void;
+		/** "Share…" in the doc's menu, and the "Public link" chip: its view-only link. Left out for people who only view it. */
+		onshare?: () => void;
+		/** The doc has a live public link: a "Public link" chip in the header. */
+		shared?: boolean;
 		/** A bar under the header: an investigation's state, on the doc it answers in. */
 		band?: Snippet;
 	}
 
-	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onaccess, band }: Props = $props();
+	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onaccess, onshare, shared = false, band }: Props = $props();
 
 	const meta = $derived(library.current);
 	const canvas = $derived(library.canvas);
@@ -111,6 +115,9 @@
 			<span class="flex min-w-0 items-center gap-2">
 				<span class={["min-w-0 truncate text-body font-semibold text-fg", untitled && "italic"]} data-doc-crumb>{meta?.title || "Untitled"}</span>
 				{#if !phone}<span class="inline-flex h-6 flex-none items-center gap-1 rounded-full border border-line px-2 text-small text-fg-muted" role="status" data-doc-saved>{#if saved === "Saved"}<Icon name="check" size={12} />{/if}{saved}</span>{/if}
+				{#if shared && meta}
+					<button type="button" class="grid size-6 flex-none place-items-center rounded-full border border-line bg-transparent p-0 text-fg-muted hover:bg-surface-hover disabled:hover:bg-transparent" title="Public link: anyone with the link can view this doc" aria-label="Public link" disabled={!onshare} data-doc-public-chip onclick={onshare}><Icon name="globe" size={12} /></button>
+				{/if}
 			</span>
 		</nav>
 		{#if picked?.count && !phone}
@@ -234,6 +241,7 @@
 	<Menu anchor={menu} placement="bottom-end" width={200} label="Doc" onclose={() => (menu = null)}>
 		<MenuItem onselect={() => ((menu = null), titleInput?.focus())}>Rename</MenuItem>
 		<MenuItem onselect={() => ((menu = null), library.picked.toggleDoc(meta.id))}>{library.picked.isDoc(meta.id) ? "Untick the whole doc" : "Tick the whole doc"}</MenuItem>
+		{#if onshare}<MenuItem onselect={() => ((menu = null), onshare())}>Share…</MenuItem>{/if}
 		{#if onaccess}<MenuItem onselect={() => ((menu = null), onaccess())}>Access…</MenuItem>{/if}
 		<MenuDivider />
 		<MenuItem onselect={() => ((menu = null), exportDoc("markdown"))}>Export as Markdown</MenuItem>

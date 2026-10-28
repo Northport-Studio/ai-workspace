@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-10-27
+updated: 2026-10-28
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -192,15 +192,17 @@ docs too.
 
 ## The doc page {#doc-page}
 
-The doc's header has the doc's title, with its **Saved** pill; then, at the
+The doc's header has the doc's title, with its **Saved** pill (and a globe
+while the doc is shared with a public link); then, at the
 right, **N picked · Clear** while something is ticked, **Start work**,
 **Add repo**, **Add reference**, **Chat N** while the chat column is
 hidden, who else has the doc open, and the **⋯** menu (Rename, Tick the whole
-doc, **Access…** for whoever manages it, **Export as Markdown** and
+doc, **Share…** for people who can edit it, **Access…** for whoever manages it, **Export as Markdown** and
 **Export as PDF** (see [Files](files.md#export)), Collapse or Expand
 prototypes, Archive or Restore, Delete…). **Access…** sets who can open the doc: see
 [sharing and roles](sharing-and-roles.md#canvases-and-docs). Only docs kept in a restricted document of
-their own have it (see [where boards went](#boards)). On a phone the header keeps
+their own have it (see [where boards went](#boards)). **Share…** gives people outside the organization a view-only link to the
+doc: see [Share a doc outside the organization](sharing-and-roles.md#share-a-doc). On a phone the header keeps
 the title, **Start work**, the chats button with how many chats the doc has,
 and **⋯**.
 

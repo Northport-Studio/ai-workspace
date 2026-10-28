@@ -80,6 +80,9 @@ export function registerDocShareRoutes(v1: App, deps: AppDeps): void {
 		return { scope, row, place };
 	};
 
+	/** Open tabs read which docs are shared again (the globe on their rows, the chip on the doc). */
+	const changed = (workspaceId: string) => deps.broker.publish(`ws:${workspaceId}`, "doc_shares.changed", { workspaceId });
+
 	const make = async (scope: WorkspaceScope, sheetId: string | null, docId: string) => {
 		if (!scope.org.allowPublicDocLinks) throw new RequestError(403, "public_links_disabled", "Public links to docs are turned off for this organization.");
 		const { row } = await mintShare(db, secrets, { orgId: scope.org.id, workspaceId: scope.workspace.id, sheetId, docId, createdBy: scope.auth.user.id });
@@ -99,6 +102,7 @@ export function registerDocShareRoutes(v1: App, deps: AppDeps): void {
 		const { scope, row, place } = await manage(c, ws, doc);
 		if (row) return c.json(await describe(scope, row, true), 200);
 		const made = await make(scope, place.sheetId, doc);
+		changed(scope.workspace.id);
 		await audit(deps, c, { actorId: scope.auth.user.id, action: "doc_share.created", targetKind: "doc", targetId: doc, payload: { workspaceId: scope.workspace.id, shareId: made.id } });
 		return c.json(await describe(scope, made, true), 200);
 	});
@@ -108,6 +112,7 @@ export function registerDocShareRoutes(v1: App, deps: AppDeps): void {
 		const { scope, row, place } = await manage(c, ws, doc);
 		if (row) await revokeShares(db, secrets, [row]);
 		const made = await make(scope, place.sheetId, doc);
+		changed(scope.workspace.id);
 		await audit(deps, c, { actorId: scope.auth.user.id, action: "doc_share.reset", targetKind: "doc", targetId: doc, payload: { workspaceId: scope.workspace.id, shareId: made.id, previous: row?.id ?? null } });
 		return c.json(await describe(scope, made, true), 200);
 	});
@@ -117,6 +122,7 @@ export function registerDocShareRoutes(v1: App, deps: AppDeps): void {
 		const { scope, row } = await manage(c, ws, doc);
 		if (row) {
 			await revokeShares(db, secrets, [row]);
+			changed(scope.workspace.id);
 			await audit(deps, c, { actorId: scope.auth.user.id, action: "doc_share.stopped", targetKind: "doc", targetId: doc, payload: { workspaceId: scope.workspace.id, shareId: row.id } });
 		}
 		return c.json(await describe(scope, null, true), 200);
