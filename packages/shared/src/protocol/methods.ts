@@ -273,6 +273,8 @@ export const runnerMethods = {
 			workspaceId: z.string(),
 			orgId: z.string(),
 			gpu: z.boolean().optional(),
+			/** The boxes get the machine's `/dev/kvm` (an Android emulator). Changing it restarts them. Omitted: left as it is. Since 0.40.0. */
+			kvm: z.boolean().optional(),
 			/** "Docker inside containers": the workspace's boxes reach a Docker sidecar of its own (Sysbox). Changing it restarts them. Omitted: left as it is. Since 0.19.0. */
 			docker: z.boolean().optional(),
 			/** Ceilings for each of the workspace's boxes; changing them restarts the boxes. Omitted: left as they are. `shmMb`: `/dev/shm` (null: 1 GB, at most half the memory). */
@@ -326,7 +328,7 @@ export const runnerMethods = {
 	"workspace.list": defineMethod(Empty, z.object({ workspaceIds: z.array(z.string()) })),
 	"workspace.status": defineMethod(z.object({ workspaceId: z.string() }), z.object({ provisioned: z.boolean(), account: WorkspaceAccount.nullable(), homeMissing: z.boolean().default(false) })),
 
-	"box.ensure": defineMethod(BoxRef.extend({ gpu: z.boolean().optional() }), z.object({ boxId: z.string(), running: z.boolean() })),
+	"box.ensure": defineMethod(BoxRef.extend({ gpu: z.boolean().optional(), kvm: z.boolean().optional() }), z.object({ boxId: z.string(), running: z.boolean() })),
 	/** `by: "user"`: a person stopped it, so the runner never starts it again by itself (only the next turn or terminal does). */
 	"box.stop": defineMethod(BoxRef.extend({ by: StoppedBy.optional() }), OkResult),
 	"box.status": defineMethod(BoxRef, z.object({ boxId: z.string(), running: z.boolean() })),
@@ -571,6 +573,7 @@ export const runnerMethods = {
 			workspaceId: z.string(),
 			slug: z.string(),
 			gpu: z.boolean().optional(),
+			kvm: z.boolean().optional(),
 			/** Repositories to check out: a writable worktree on `branch`, or a read-only checkout of the default branch. */
 			repos: z.array(z.object({ slug: z.string(), mode: z.enum(["worktree", "readonly"]), branch: z.string(), base: z.string() })),
 			/** Ids of workspace blocks to copy into the container's canvas. */

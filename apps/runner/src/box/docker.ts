@@ -75,8 +75,8 @@ export function toBoxPath(spec: Pick<BoxSpec, "user" | "home"> & Partial<Pick<Bo
  * paths are translated for the box instead (`buildExecArgs`).
  */
 /** The settings a box is created with and keeps for life: when they change, a stopped box is replaced instead of started again. */
-export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "hostDisplay" | "lxcfs" | "docker">) =>
-	[spec.gpu ? "gpu" : "", spec.limits.memory ?? "", spec.limits.cpus ?? "", spec.hostname ?? "", spec.hostDisplay ?? "", spec.limits.shm ?? "", spec.lxcfs ? "lxcfs" : "", spec.docker ? "docker" : "", "net1"].join("/");
+export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "hostDisplay" | "lxcfs" | "docker" | "kvm">) =>
+	[spec.gpu ? "gpu" : "", spec.limits.memory ?? "", spec.limits.cpus ?? "", spec.hostname ?? "", spec.hostDisplay ?? "", spec.limits.shm ?? "", spec.lxcfs ? "lxcfs" : "", spec.docker ? "docker" : "", "net1", ...(spec.kvm ? ["kvm"] : [])].join("/");
 
 /**
  * The bridge network of a workspace's boxes. Every workspace has its own, so a box cannot reach another workspace's (or
@@ -180,6 +180,8 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?:
 	// With LXCFS on the host, `/proc` in the box reports the box's limits (`free`, `top`, `nproc` in older tools).
 	if (spec.lxcfs) for (const file of LXCFS_PROC_FILES) args.push("-v", `${join(spec.lxcfs, "proc", file)}:/proc/${file}:ro`);
 	if (spec.gpu) args.push("--gpus", "all", "-e", "NVIDIA_DRIVER_CAPABILITIES=all");
+	// Hardware virtualisation for an Android emulator: the device and its group, no capability or privilege added.
+	if (spec.kvm) args.push("--device", "/dev/kvm", "--group-add", String(spec.kvm.gid));
 	// Docker inside containers: the workspace sidecar's socket and network, and nothing else. The box keeps every
 	// restriction above; what it starts runs in the sidecar, never on this host's Docker.
 	if (spec.docker) args.push("-v", `${spec.docker.socketDir}:${DOCKER_SOCKET_DIR}`, "--network", spec.docker.network, "-e", `DOCKER_HOST=${DOCKER_HOST}`);

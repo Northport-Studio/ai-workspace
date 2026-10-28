@@ -22,6 +22,8 @@ export interface BoxSpec {
 	/** Host directory mounted at /run/yard (FIFOs, per-turn credentials). */
 	runDir: string;
 	gpu: boolean;
+	/** The machine's `/dev/kvm` is handed to the box (an Android emulator); `gid` owns it on the host. Unset: no device. */
+	kvm?: { gid: number };
 	/** The host's X display to share with the box (desktop runners that opted in). */
 	hostDisplay?: string;
 	env: Record<string, string>;

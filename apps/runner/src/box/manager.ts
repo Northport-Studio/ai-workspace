@@ -99,7 +99,7 @@ export class BoxManager {
 	 * Which workspaces asked for the GPU. Kept on disk so a box restarted after an idle stop comes back the same.
 	 * `stopped`: who stopped each box that is down, so a box a person stopped is never started again by the runner.
 	 */
-	private readonly prefs: StateFile<{ gpu: Record<string, boolean>; docker?: Record<string, boolean>; limits?: Record<string, StoredLimits>; projectLimits?: Record<string, Record<string, BoxLimits>>; hostnames?: Record<string, string>; stopped?: Record<string, Stopped> }>;
+	private readonly prefs: StateFile<{ gpu: Record<string, boolean>; docker?: Record<string, boolean>; kvm?: Record<string, boolean>; limits?: Record<string, StoredLimits>; projectLimits?: Record<string, Record<string, BoxLimits>>; hostnames?: Record<string, string>; stopped?: Record<string, Stopped> }>;
 	/** While many turns wait: how soon (minutes) a box whose turn ended is stopped, instead of `boxIdleMinutes`. Null: the usual. */
 	busyIdle: () => number | null = () => null;
 	private balancing = false;
@@ -111,6 +111,8 @@ export class BoxManager {
 	lxcfsDir: string | undefined;
 	/** Set once the machine's capabilities are known: Docker has the Sysbox runtime, so workspaces may have a Docker sidecar. */
 	dockerAvailable = false;
+	/** Set once the machine's capabilities are known: the group of `/dev/kvm` when Docker can hand it to boxes, else null. */
+	kvmGid: number | null = null;
 	/** The org's quota ledger, when it has limits: a start that would pass one is refused before Docker is asked. */
 	quota?: QuotaLedger;
 	/** The workspaces' Docker sidecars (Docker driver only). */
@@ -138,6 +140,17 @@ export class BoxManager {
 	/** Whether a workspace's boxes get Docker: asked for, and possible on this machine. */
 	dockerFor(workspaceId: string): boolean {
 		return !!this.sidecars && this.dockerAvailable && !!this.prefs.get().docker?.[workspaceId];
+	}
+
+	/** Records whether a workspace's boxes get `/dev/kvm`. Returns true when that changed. */
+	setKvm(workspaceId: string, on: boolean): boolean {
+		if (!!this.prefs.get().kvm?.[workspaceId] === on) return false;
+		this.prefs.update((v) => {
+			v.kvm ??= {};
+			if (on) v.kvm[workspaceId] = true;
+			else delete v.kvm[workspaceId];
+		});
+		return true;
 	}
 
 	/** Records whether a workspace's boxes get the GPU. Returns true when that changed. */
@@ -249,11 +262,12 @@ export class BoxManager {
 		return { stopped, skipped };
 	}
 
-	spec(account: WorkspaceAccount, container: string | null, options: { gpu?: boolean } = {}): BoxSpec {
+	spec(account: WorkspaceAccount, container: string | null, options: { gpu?: boolean; kvm?: boolean } = {}): BoxSpec {
 		// The slug becomes a directory under the home and part of a container name: checked here, whoever asks.
 		if (container !== null && !isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
 		const id = container ? containerBoxId(account.workspaceId, container) : workspaceBoxId(account.workspaceId);
 		const limits = this.effectiveLimitsOf(account.workspaceId, container);
+		const kvm = this.kvmGid !== null && (options.kvm ?? !!this.prefs.get().kvm?.[account.workspaceId]) ? { gid: this.kvmGid } : undefined;
 		const docker = this.dockerFor(account.workspaceId) ? { socketDir: this.sidecars!.paths(account.workspaceId).socketDir, network: workspaceNetwork(account.workspaceId) } : undefined;
 		return {
 			id,
@@ -274,6 +288,7 @@ export class BoxManager {
 			limits: limitsFor(limits),
 			...(this.lxcfsDir ? { lxcfs: this.lxcfsDir } : {}),
 			...(docker ? { docker } : {}),
+			...(kvm ? { kvm } : {}),
 		};
 	}
 

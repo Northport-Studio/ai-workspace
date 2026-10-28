@@ -728,7 +728,7 @@ export class Runner {
 		});
 
 		r.method("box.ensure", async (p) => {
-			const spec = await this.boxes.ensure(this.boxes.spec(this.account(p.workspaceId), p.container ?? null, { gpu: p.gpu }));
+			const spec = await this.boxes.ensure(this.boxes.spec(this.account(p.workspaceId), p.container ?? null, { gpu: p.gpu, kvm: p.kvm }));
 			return { boxId: spec.id, running: true };
 		});
 		r.method("box.stop", async (p) => {
@@ -1856,6 +1856,7 @@ export class Runner {
 		const found = await detectCapabilities(this.config);
 		this.boxes.gpuAvailable = found.gpu.length > 0;
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
+		this.boxes.kvmGid = found.kvm?.gid ?? null;
 		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, quota: this.quota.report() };
 	}
 

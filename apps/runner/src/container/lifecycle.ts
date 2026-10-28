@@ -361,7 +361,7 @@ const ContextManifest = z.array(ContextManifestEntry);
 export async function createContainer(
 	deps: ContainerDeps,
 	account: WorkspaceAccount,
-	input: { slug: string; repos: ContainerRepo[]; blockIds: string[]; attachments: string[]; gpu?: boolean; sheet?: string | null; sources?: string[]; spec?: string; plan?: ProjectPlan },
+	input: { slug: string; repos: ContainerRepo[]; blockIds: string[]; attachments: string[]; gpu?: boolean; kvm?: boolean; sheet?: string | null; sources?: string[]; spec?: string; plan?: ProjectPlan },
 ): Promise<{ path: string; spec: BoxSpec }> {
 	assertSlug(input.slug);
 	const owner = deps.owner(account);
@@ -392,7 +392,7 @@ export async function createContainer(
 	}
 	deps.chown(dir, account);
 
-	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug, { gpu: input.gpu }));
+	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug, { gpu: input.gpu, kvm: input.kvm }));
 	await deps.gitOps.initHistoryRepo(spec, dir, CONTAINER_EXCLUDE);
 
 	for (const repo of input.repos) {

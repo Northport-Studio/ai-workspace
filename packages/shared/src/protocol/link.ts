@@ -79,6 +79,8 @@ export const RunnerCapabilities = z.object({
 	posixMode: z.enum(["host", "numeric", "off"]),
 	/** Docker has the Sysbox runtime (`sysbox-runc`): workspaces may turn on "Docker inside containers". Since 0.19.0. */
 	sandboxedDocker: z.boolean().optional(),
+	/** Docker can hand boxes `/dev/kvm` (an Android emulator then runs in them); `gid` owns the device. Null: the machine has none. Since 0.40.0. */
+	kvm: z.object({ gid: z.number().int() }).nullable().optional(),
 	/** Why Docker on the host cannot see this runner's data directory (a container runner with a RUNNER_DATA_DIR outside its shared volume); boxes are refused while it is set. */
 	dataDirProblem: z.string().max(1000).nullable().optional(),
 	/** Hosting (protocol 3): whether Docker is there for apps, and how many app instances this machine offers. */
