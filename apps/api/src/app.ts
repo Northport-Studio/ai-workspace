@@ -10,6 +10,7 @@ import { originGuard } from "./middleware/origin-guard.ts";
 import { requestLog } from "./middleware/request-log.ts";
 import { installPs1, installSh, runnerCompose } from "./lib/install-scripts.ts";
 import { installV1Routes } from "./v1/index.ts";
+import { registerDocShareHtmlRoutes } from "./v1/doc-shares.ts";
 import { registerFeedbackFormHtmlRoutes } from "./v1/feedback-inbox.ts";
 import { registerStatusHtmlRoutes } from "./v1/status-public.ts";
 import { API_VERSION } from "./version.ts";
@@ -99,6 +100,8 @@ export function createApp(deps: AppDeps): App {
 	registerStatusHtmlRoutes(app, deps);
 	// A workspace's hosted feedback form (docs/public/features/feedback-inbox.md).
 	registerFeedbackFormHtmlRoutes(app, deps);
+	// Docs shared with a view-only link (docs/public/features/sharing-and-roles.md).
+	registerDocShareHtmlRoutes(app, deps);
 
 	app.doc31("/v1/openapi.json", OPENAPI_INFO);
 

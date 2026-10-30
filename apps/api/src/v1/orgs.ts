@@ -7,7 +7,9 @@ import { accessChanged } from "../lib/access-changed.ts";
 import type { Db } from "../db/client.ts";
 import { org, orgMember, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { audit } from "../lib/admin.ts";
 import { toMember, toOrg } from "../lib/dto.ts";
+import { revokeOrgShares } from "./doc-shares.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember, requireOrgOwner } from "../lib/scope.ts";
 import { defaultTerms, plansOf } from "../lib/plans.ts";
@@ -93,6 +95,11 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 		// Nothing that can be changed here (an old client sending a field that moved elsewhere): nothing to do.
 		if (Object.keys(body).length === 0) return c.json(toOrg(scope.org, scope.role, await memberCount(db, scope.org.id)), 200);
 		const [row] = await db.update(org).set(body).where(eq(org.id, scope.org.id)).returning();
+		// Turning public links to docs off ends every one of them now; turning it on again does not bring them back.
+		if (body.allowPublicDocLinks === false && scope.org.allowPublicDocLinks) {
+			const ended = await revokeOrgShares(deps, scope.org.id);
+			await audit(deps, c, { actorId: scope.auth.user.id, action: "doc_share.disabled", targetKind: "org", targetId: scope.org.id, payload: { ended } });
+		}
 		return c.json(toOrg(row ?? scope.org, scope.role, await memberCount(db, scope.org.id)), 200);
 	});
 
