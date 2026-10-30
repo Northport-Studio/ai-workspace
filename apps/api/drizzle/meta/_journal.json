@@ -715,6 +715,13 @@
       "when": 1793148513990,
       "tag": "0101_known_stone_men",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1793344467285,
+      "tag": "0102_repair_workspace_use_kvm",
+      "breakpoints": true
     }
   ]
 }
