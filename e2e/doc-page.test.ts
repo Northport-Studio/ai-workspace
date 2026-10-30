@@ -90,7 +90,7 @@ describe("the doc page", () => {
 	);
 
 	test(
-		"a question the agent wrote into the doc is a card; a pick replaces it with the answer and Change, and goes to the chat; Change puts the question back",
+		"questions the agent wrote into the doc are cards; a pick replaces one with the answer and Change, the picks go to the chat together on Send answers; Change puts the question back",
 		journey("doc-page-question", () => [alex], async () => {
 			// A chat on the doc to ask from.
 			await alex.locator("[data-doc-chats] [data-composer-text]").click();
@@ -100,26 +100,41 @@ describe("the doc page", () => {
 
 			const main = await mainFile();
 			const { content } = await file(main);
-			const fence = ["```question", "id: q-where", `chat: ${chat.id}`, "of: 1 of 1", "Where should research live?", "- Under the board | screens.md does this today", "- Under the doc that started it", "```"].join("\n");
-			await put(main, `${content.trimEnd()}\n\n${fence}\n`);
+			const fence = (id: string, of: string, lines: string[]) => ["```question", `id: ${id}`, `chat: ${chat.id}`, `of: ${of}`, ...lines, "```"].join("\n");
+			const where = fence("q-where", "1 of 2", ["Where should research live?", "- Under the board | screens.md does this today", "- Under the doc that started it"]);
+			const who = fence("q-who", "2 of 2", ["Who may see it?", "- Everyone in the workspace", "- Only its members"]);
+			await put(main, `${content.trimEnd()}\n\n${where}\n\n${who}\n`);
 			const card = alex.locator(`${DOC_READY} [data-doc-question]`);
-			await card.waitFor({ timeout: 30_000 });
-			expect(await card.innerText()).toContain("The agent asks");
-			expect(await card.innerText()).toContain("Where should research live?");
+			await card.nth(1).waitFor({ timeout: 30_000 });
+			expect(await card.first().innerText()).toContain("The agent asks");
+			expect(await card.first().innerText()).toContain("Where should research live?");
 			await keepShot(alex, "doc-page-question");
 
-			await card.getByRole("radio", { name: /Under the board/ }).click();
+			await card.first().getByRole("radio", { name: /Under the board/ }).click();
 			const answered = alex.locator(`${DOC_READY} [data-doc-answered]`);
 			await answered.waitFor(T);
 			expect(await answered.innerText()).toContain("Change");
 			await alex.locator(`${DOC_READY}`, { hasText: "Under the board" }).waitFor(T);
-			expect(await card.count()).toBe(0);
-			// Posted to the chat, so the agent sees it.
-			await alex.locator("[data-doc-chats]", { hasText: "You answered in the doc" }).waitFor({ timeout: 30_000 });
+			expect(await card.count()).toBe(1);
+			// Not posted yet: the picks wait for Send answers, so several make one message.
+			const unsent = alex.locator("[data-doc-unsent-answers]");
+			await unsent.waitFor(T);
+			expect(await unsent.innerText()).toContain("1 question still open");
+			await card.first().getByRole("radio", { name: /Only its members/ }).click();
+			await alex.locator("[data-doc-unsent-answers='2']").waitFor(T);
+			expect(await alex.locator("[data-doc-chats]", { hasText: "You answered in the doc" }).count()).toBe(0);
+			await keepShot(alex, "doc-page-unsent-answers");
+
+			await unsent.getByRole("button", { name: "Send answers" }).click();
+			await unsent.waitFor({ state: "detached", ...T });
+			// Posted to the chat as one message, so the agent sees both.
+			const posted = alex.locator("[data-doc-chats]", { hasText: "You answered in the doc" });
+			await posted.waitFor({ timeout: 30_000 });
+			expect(await posted.innerText()).toContain("“Only its members”");
 			await keepShot(alex, "doc-page-answered");
 
-			await answered.locator("[data-answer-change]").click();
-			await card.waitFor(T);
+			await answered.first().locator("[data-answer-change]").click();
+			await card.first().waitFor(T);
 		}),
 	);
 

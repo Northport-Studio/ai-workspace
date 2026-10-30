@@ -43,6 +43,33 @@ const NEW_CANVAS = "new-canvas";
 /** A repository of the workspace that has no block on the library yet: picking it adds one. */
 const MOUNTED = "mounted:";
 
+/** A pick in a doc that its chat has not heard yet: sent with the others of that doc by "Send answers". */
+interface UnsentAnswer {
+	docId: string;
+	question: DocQuestion;
+	answer: string;
+}
+
+/** What the chat that asked hears: one pick as it always read, several as one message, each under its question. */
+export function answersMessage(answers: { question: DocQuestion; answer: string }[]): string {
+	if (answers.length === 1) return `You answered in the doc: “${answers[0]!.answer}”`;
+	return ["You answered in the doc:", ...answers.map((a) => `- ${a.question.question} “${a.answer}”`)].join("\n");
+}
+
+/** The ids of the questions still open in a page: question nodes anywhere in it. */
+function openQuestionIds(page: Y.XmlFragment): Set<string> {
+	const ids = new Set<string>();
+	const walk = (node: Y.XmlFragment | Y.XmlElement) => {
+		for (const child of node.toArray()) {
+			if (!(child instanceof Y.XmlElement)) continue;
+			if (child.nodeName === "question") ids.add(String(child.getAttribute("id") ?? ""));
+			else walk(child);
+		}
+	};
+	walk(page);
+	return ids;
+}
+
 const extOf = (name: string): string => (name.includes(".") ? (name.split(".").pop() ?? "").toUpperCase().slice(0, 6) : "");
 
 export class DocPageState {
@@ -54,6 +81,10 @@ export class DocPageState {
 	readonly #repoCode: RepoCodePicker;
 	/** What "/" can pick: the library's blocks of a kind, newest first, and for code any file of a repository. */
 	readonly references: EditorReferences;
+	/** Picks not sent to their chat yet, by doc, chat and question: a question picked again replaces its pick. */
+	readonly #unsent = new SvelteMap<string, UnsentAnswer>();
+	/** Messages of picks on their way. */
+	#sending = $state(0);
 
 	constructor(
 		readonly library: LibraryState,
@@ -77,6 +108,8 @@ export class DocPageState {
 	}
 
 	dispose(): void {
+		// Leaving the library: what was picked and not sent yet goes to the chats now, rather than nowhere.
+		void this.sendAnswers();
 		this.#canvases.dispose();
 		this.#repoCode.dispose();
 	}
@@ -264,7 +297,7 @@ export class DocPageState {
 		sheetId: () => this.library.host.homeId(),
 		notice: (message) => this.canvas.host.toast?.(message),
 		chatName: (chatId) => this.session.chatTabs.chats.find((chat) => chat.id === chatId)?.title || "this doc's chat",
-		answered: (question, answer) => void this.answered(question, answer),
+		answered: (question, answer) => this.answered(question, answer),
 		canvasPreview: (sheetId) => new CanvasPreviewState(this.session, sheetId),
 		canvasSeen: (sheetId, blocks) => this.#canvases.seen(sheetId, blocks),
 	};
@@ -319,12 +352,65 @@ export class DocPageState {
 		}
 	}
 
-	/** A question the agent asked in this doc was answered here: the agent hears it in the chat that asked. */
-	async answered(question: DocQuestion, answer: string): Promise<void> {
-		const chat = this.session.chats.controller(question.chat, null);
+	/**
+	 * A question the agent asked in this doc was answered here. The pick is in the doc already; the chat that asked
+	 * hears it with the doc's other picks, when "Send answers" is pressed (or the doc is left).
+	 */
+	answered(question: DocQuestion, answer: string): void {
 		const docId = this.library.docId;
-		const ok = await chat.send(`You answered in the doc: “${answer}”`, { ...(docId ? { docId } : {}) });
-		if (!ok) this.session.toast(chat.problem?.message ?? "The answer is in the doc, but it could not be sent to the chat.", "error");
+		if (docId) this.#unsent.set(`${docId}\n${question.chat}\n${question.id}`, { docId, question, answer });
+	}
+
+	/** A doc's picks not sent yet, without those whose question was put back since (Change, undo): those are open again. */
+	unsentAnswers(docId: string): UnsentAnswer[] {
+		void this.library.revision;
+		const open = openQuestionIds(pageFragment(this.canvas.doc, docId));
+		return [...this.#unsent.values()].filter((a) => a.docId === docId && !open.has(a.question.id));
+	}
+
+	/** "Send answers" is on its way. */
+	get sending(): boolean {
+		return this.#sending > 0;
+	}
+
+	/** How many questions of the agent's are still open in a doc. */
+	openQuestions(docId: string): number {
+		void this.library.revision;
+		return openQuestionIds(pageFragment(this.canvas.doc, docId)).size;
+	}
+
+	/** Sends the picks of a doc (of every doc when none is named) to the chats that asked: one message per chat. */
+	async sendAnswers(docId?: string): Promise<void> {
+		const batches = new Map<string, [string, UnsentAnswer][]>();
+		for (const [key, answer] of [...this.#unsent]) {
+			if (docId && answer.docId !== docId) continue;
+			// Put back since (Change, undo): nothing to send, the question asks again.
+			if (!this.unsentAnswers(answer.docId).includes(answer)) {
+				this.#unsent.delete(key);
+				continue;
+			}
+			const chat = `${answer.docId}\n${answer.question.chat}`;
+			batches.set(chat, [...(batches.get(chat) ?? []), [key, answer]]);
+		}
+		if (!batches.size) return;
+		this.#sending++;
+		try {
+			await Promise.all([...batches.values()].map((batch) => this.#sendBatch(batch)));
+		} finally {
+			this.#sending--;
+		}
+	}
+
+	/** One chat's picks of one doc, as one message. Out of the queue while sent (so nothing goes twice), back in when it fails. */
+	async #sendBatch(batch: [string, UnsentAnswer][]): Promise<void> {
+		const { docId, question } = batch[0]![1];
+		for (const [key] of batch) this.#unsent.delete(key);
+		const chat = this.session.chats.controller(question.chat, null);
+		const ok = await chat.send(answersMessage(batch.map(([, answer]) => answer)), { docId });
+		if (ok) return;
+		this.session.toast(chat.problem?.message ?? "Your answers are in the doc, but they could not be sent to the chat.", "error");
+		// A question picked again meanwhile keeps its newer pick.
+		for (const [key, answer] of batch) if (!this.#unsent.has(key)) this.#unsent.set(key, answer);
 	}
 
 	/** Files dropped on a Cards block or pasted into a selected one: into Uploads like any other, and placed among its cards (as soon as their blocks exist, before the bytes arrive). */

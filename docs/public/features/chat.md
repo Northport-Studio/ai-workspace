@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-22
+updated: 2026-10-28
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -556,8 +556,9 @@ When an agent cannot continue without you, it ends with questions. They
 show as a form: pick one option, tick several, or type an answer, then
 choose **Submit**. A chat on a doc asks what is still open about the doc in
 the doc itself instead, in the section it is about; the step reads **Asked
-in the doc · <section> · N**, and your pick there comes back to the chat as
-"You answered in the doc: “…”". See [the agent asks in the
+in the doc · <section> · N**, and your picks there come back to the chat
+together, as "You answered in the doc: …", when you choose **Send answers**
+under the doc. See [the agent asks in the
 doc](canvas.md#questions). In a project, the project shows **Needs input**
 until you answer, and the person who started the work is notified.
 

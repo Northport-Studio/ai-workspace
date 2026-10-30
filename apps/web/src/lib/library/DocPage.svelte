@@ -6,7 +6,7 @@
 	 * for it, so nothing written is ever behind it.
 	 */
 	import type { Snippet } from "svelte";
-	import { AvatarStack, dragKinds, Icon, IconButton, LinkedWorkBand, Menu, MenuItem, MenuDivider, Spinner, type LinkedWork } from "@yard/shared/ui";
+	import { AvatarStack, Button, dragKinds, Icon, IconButton, LinkedWorkBand, Menu, MenuItem, MenuDivider, Spinner, type LinkedWork } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { pageFragment } from "@yard/shared/canvas";
@@ -73,6 +73,9 @@
 		// What stands before the first heading is a section of its own.
 		return Math.max(1, headings + (nodes.length && nodes[0] !== "heading" ? 1 : 0));
 	});
+	/** Picks of the agent's questions not sent to the chat yet, and how many of its questions are still open. */
+	const unsent = $derived(meta ? docState.unsentAnswers(meta.id).length : 0);
+	const stillOpen = $derived(meta && unsent ? docState.openQuestions(meta.id) : 0);
 	const whole = $derived(!!meta && library.picked.isDoc(meta.id));
 	const authors = $derived.by(() => {
 		const names = [...new Set(people.map((p) => p.name.split(" ")[0]!))];
@@ -229,10 +232,21 @@
 		{/if}
 	</div>
 
-	{#if start && meta}
+	{#if (start || unsent) && meta}
 		<div class={["pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center", phone ? "px-2 pb-2" : "px-6 pb-5"]} data-doc-composer-dock>
 			<!-- Only the button takes the pointer: the strip around it is the doc's, to click and drag in. -->
-			<div class="w-full max-w-[720px]" bind:clientHeight={composerHeight}>{@render start()}</div>
+			<div class="flex w-full max-w-[720px] flex-col gap-2" bind:clientHeight={composerHeight}>
+				{#if unsent}
+					<div class="pointer-events-auto flex min-w-0 items-center gap-2 rounded-panel border border-accent-text bg-surface py-2 pl-3 pr-2 shadow-overlay" role="status" data-doc-unsent-answers={unsent}>
+						<Icon name="question" size={14} class="flex-none text-accent-text" />
+						<span class="min-w-0 flex-1 truncate text-small text-fg">
+							{unsent} answer{unsent === 1 ? "" : "s"} not sent yet{#if stillOpen}<span class="text-fg-muted"> · {stillOpen} question{stillOpen === 1 ? "" : "s"} still open</span>{/if}
+						</span>
+						<Button variant="primary" size="sm" loading={docState.sending} disabled={docState.sending} onclick={() => void docState.sendAnswers(meta.id)}>Send {unsent === 1 ? "answer" : "answers"}</Button>
+					</div>
+				{/if}
+				{#if start}{@render start()}{/if}
+			</div>
 		</div>
 	{/if}
 </section>

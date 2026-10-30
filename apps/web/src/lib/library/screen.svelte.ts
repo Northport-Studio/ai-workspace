@@ -70,6 +70,11 @@ export function openLibraryScreen(
 			const work = session.work;
 			if (work) return untrack(() => work.usePlace(place));
 		});
+		// Leaving a doc for another: the picks made in it and not sent yet go to the chats that asked.
+		$effect(() => {
+			const docId = library.docId;
+			if (docId) return () => void page.sendAnswers(docId);
+		});
 	});
 	const screen: LibraryScreen = {
 		library,
