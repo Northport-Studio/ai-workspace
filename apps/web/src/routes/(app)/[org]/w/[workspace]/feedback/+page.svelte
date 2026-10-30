@@ -9,7 +9,7 @@
 	import { replaceState } from "$app/navigation";
 	import { page } from "$app/state";
 	import { feedbackHeadline, feedbackRequestsText, feedbackRunnerLine } from "@yard/shared";
-	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, PageHeader, Segmented, Select, SelectionBar, Spinner, Status, Tag, TextArea, TextField, Toggle, type StatusTone } from "@yard/shared/ui";
+	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, PageHeader, Segmented, Select, SelectionBar, Spinner, Status, Tag, TextArea, TextField, Toggle, contextMenuAt, type MenuPoint, type StatusTone } from "@yard/shared/ui";
 	import { FeedbackInbox, type FeedbackEntry, type FeedbackSourceFilter, type FeedbackStateFilter } from "#lib/feedback/inbox.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
@@ -112,8 +112,16 @@
 		inbox.selected.length ? `${inbox.selected.length} of ${shown.length} selected` : inbox.state === "all" ? `${shown.length} ${shown.length === 1 ? "entry" : "entries"}` : `${shown.length} ${STATUS[inbox.state].label.toLowerCase()}`,
 	);
 	/** An entry's Make menu (Prototype, Write spec, Start work) or its More menu (the other marks, Archive, Delete), with the button it hangs off. */
-	let menu = $state<{ kind: "make" | "more"; entry: FeedbackEntry; anchor: HTMLElement } | null>(null);
+	let menu = $state<{ kind: "make" | "more"; entry: FeedbackEntry; anchor: HTMLElement; point?: MenuPoint } | null>(null);
 	const openMenu = (kind: "make" | "more", entry: FeedbackEntry, event: MouseEvent) => (menu = menu?.kind === kind && menu.entry.id === entry.id ? null : { kind, entry, anchor: event.currentTarget as HTMLElement });
+	/** A right-click on an entry opens its More menu at the pointer. */
+	function menuAt(entry: FeedbackEntry, event: MouseEvent) {
+		if (!inbox.canEdit || (event.target as Element).closest("a, input, textarea")) return;
+		const at = contextMenuAt(event);
+		if (!at) return;
+		const row = event.currentTarget as HTMLElement;
+		menu = { kind: "more", entry, anchor: row.querySelector<HTMLElement>("[data-feedback-more] button") ?? row, point: at.point };
+	}
 
 	// ── Making something from an entry, or from the selected entries together ──
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
@@ -237,7 +245,7 @@
 						</div>
 						<ul class="m-0 flex list-none flex-col divide-y divide-line p-0" data-feedback-entries={inbox.view}>
 							{#each shown as e (e.id)}
-								<li class={["flex items-start gap-[8px] py-[12px] pr-[14px] max-sm:flex-wrap", inbox.canEdit ? "pl-[8px]" : "pl-[14px]", landed === e.id && "bg-accent-subtle"]} data-feedback-entry={e.status} data-feedback-source={e.source} data-feedback-entry-id={e.id} data-feedback-landed={landed === e.id || undefined} data-feedback-selected={inbox.selection.has(e.id) || undefined}>
+								<li class={["flex items-start gap-[8px] py-[12px] pr-[14px] max-sm:flex-wrap", inbox.canEdit ? "pl-[8px]" : "pl-[14px]", landed === e.id && "bg-accent-subtle"]} data-feedback-entry={e.status} data-feedback-source={e.source} data-feedback-entry-id={e.id} data-feedback-landed={landed === e.id || undefined} data-feedback-selected={inbox.selection.has(e.id) || undefined} oncontextmenu={(event) => menuAt(e, event)}>
 									{#if inbox.canEdit}<Checkbox checked={inbox.selection.has(e.id)} label={`Select "${feedbackHeadline(e)}"`} onchange={(on) => inbox.toggle(e.id, on)} />{/if}
 									<div class={["flex min-w-0 flex-1 flex-col gap-[4px]", inbox.canEdit && "pt-[5px]"]}>
 										<!-- The title first, with its state beside it: a dot while it is new, the state's chip after that. -->
@@ -281,7 +289,7 @@
 										<div class="flex flex-none items-center gap-[2px] max-sm:w-full max-sm:pl-[40px]" data-feedback-actions>
 											{#if makes([e])}<span data-feedback-make><Button variant="secondary" size="sm" class={menu?.kind === "make" && menu.entry.id === e.id ? "bg-surface-active" : ""} onclick={(event) => openMenu("make", e, event)}>Make<Icon name="chevron-down" size={14} /></Button></span>{/if}
 											{#if e.status !== "done"}<IconButton label="Mark done" disabled={inbox.busy !== null} onclick={() => void inbox.setStatus(e.id, "done")}><Icon name="check" size={16} /></IconButton>{/if}
-											<IconButton label="More" active={menu?.kind === "more" && menu.entry.id === e.id} onclick={(event) => openMenu("more", e, event)}><Icon name="dots" size={16} /></IconButton>
+											<span class="flex" data-feedback-more><IconButton label="More" active={menu?.kind === "more" && menu.entry.id === e.id} onclick={(event) => openMenu("more", e, event)}><Icon name="dots" size={16} /></IconButton></span>
 										</div>
 									{/if}
 								</li>
@@ -305,7 +313,7 @@
 										]
 									: []),
 								...(["new", "seen", "done"] as const).map((status) => ({ id: `mark:${status}`, label: `Mark ${status}`, tone: "ghost" as const, group: "mark", disabled: inbox.busy !== null || picked.every((e) => e.status === status) })),
-								{ id: "archive", label: inbox.view === "inbox" ? "Archive" : "Unarchive", tone: "ghost", group: "mark", disabled: inbox.busy !== null },
+								{ id: "archive", label: inbox.view === "inbox" ? "Archive" : "Restore", tone: "ghost", group: "mark", disabled: inbox.busy !== null },
 							]}
 							onaction={(id) => {
 								if (id === "prototype") make(picked, "prototype");
@@ -332,10 +340,10 @@
 	</Menu>
 {:else if menu?.kind === "more"}
 	{@const entry = menu.entry}
-	<Menu anchor={menu.anchor} placement="bottom-end" width={200} label={`More for "${feedbackHeadline(entry)}"`} onclose={() => (menu = null)}>
+	<Menu anchor={menu.anchor} point={menu.point} placement="bottom-end" width={200} label={`More for "${feedbackHeadline(entry)}"`} onclose={() => (menu = null)}>
 		{#if entry.status !== "seen"}<MenuItem disabled={inbox.busy !== null} onselect={() => void inbox.setStatus(entry.id, "seen")}>{#snippet leading()}<Icon name="eye" size={16} class="flex-none text-fg-muted" />{/snippet}Mark seen</MenuItem>{/if}
 		{#if entry.status !== "new"}<MenuItem disabled={inbox.busy !== null} onselect={() => void inbox.setStatus(entry.id, "new")}>{#snippet leading()}<Icon name="circle" size={16} class="flex-none text-fg-muted" />{/snippet}Mark new</MenuItem>{/if}
-		<MenuItem disabled={inbox.busy !== null} onselect={() => void inbox.setArchived(entry.id, !entry.archivedAt)}>{#snippet leading()}<Icon name="archive" size={16} class="flex-none text-fg-muted" />{/snippet}{entry.archivedAt ? "Unarchive" : "Archive"}</MenuItem>
+		<MenuItem disabled={inbox.busy !== null} onselect={() => void inbox.setArchived(entry.id, !entry.archivedAt)}>{#snippet leading()}<Icon name="archive" size={16} class="flex-none text-fg-muted" />{/snippet}{entry.archivedAt ? "Restore" : "Archive"}</MenuItem>
 		<MenuDivider />
 		<MenuItem tone="danger" onselect={() => (deleting = entry)}>{#snippet leading()}<Icon name="trash" size={16} class="flex-none" />{/snippet}Delete…</MenuItem>
 	</Menu>

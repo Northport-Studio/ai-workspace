@@ -1,8 +1,11 @@
 import { anchorTo, type Placement } from "../anchor.ts";
 import { isTopmost, registerDialog } from "../dialog-stack.ts";
+import type { MenuPoint } from "./context-menu.ts";
 
 export interface FloatingOptions {
 	anchor: HTMLElement | null;
+	/** A right-click's pointer: the panel opens there instead of beside the anchor, which still takes focus back and counts as inside. */
+	point?: MenuPoint | null;
 	placement?: Placement;
 	gap?: number;
 	/** Moves the panel sideways from where the placement puts it (px, negative = left). */
@@ -32,9 +35,9 @@ export function floating(node: HTMLElement, options: FloatingOptions) {
 	const place = () => {
 		const anchor = current.anchor;
 		if (!anchor) return;
-		const rect = anchor.getBoundingClientRect();
+		const rect = current.point ? new DOMRect(current.point.x, current.point.y, 0, 0) : anchor.getBoundingClientRect();
 		if (current.matchWidth) node.style.minWidth = `${rect.width}px`;
-		const pos = anchorTo(rect, { width: node.offsetWidth, height: node.offsetHeight }, current.placement, current.gap);
+		const pos = anchorTo(rect, { width: node.offsetWidth, height: node.offsetHeight }, current.point ? "bottom-start" : current.placement, current.point ? 2 : current.gap);
 		node.style.left = `${Math.max(8, pos.left + (current.shift ?? 0))}px`;
 		node.style.top = `${pos.top}px`;
 		node.style.visibility = "visible";

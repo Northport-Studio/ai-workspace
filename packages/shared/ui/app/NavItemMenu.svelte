@@ -23,16 +23,24 @@
 	 * tiles start something from it (work, a chat on it, a tab beside); "Use it as context" adds it to the open composer,
 	 * mentions it in the open chat or puts a reference to it in another doc ("Reference in…", a searchable list beside
 	 * the menu); then the item's own commands. Each one is shown only when its callback is given, so the host leaves
-	 * out what the person may not do or what is not open. The menu closes after any choice.
+	 * out what the person may not do or what is not open. The menu closes after any choice. A right-click on the row
+	 * opens the same menu at the pointer (`point`); it then stands in for the browser's own, so it offers
+	 * "Open in new tab" for the row's `href`.
+	 *
+	 * The commands keep one order for every kind, the order other item menus follow too: open, context, then
+	 * Select · Pin · Copy link · Rename · Duplicate, then Pause · Archive (or Close) · Delete… last, in red.
 	 */
 	import { portal } from "../anchor.ts";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import { floating } from "../controls/floating.ts";
+	import type { MenuPoint } from "../controls/context-menu.ts";
 
 	interface Props {
 		/** The ⋯ button it hangs from. */
 		anchor: HTMLElement | null;
+		/** A right-click's pointer: the menu opens there (`contextMenuAt`). */
+		point?: MenuPoint | null;
 		kind: NavItemKind;
 		title: string;
 		icon: IconName;
@@ -44,6 +52,8 @@
 		references?: number;
 		/** Escape, a press outside, or a choice. */
 		onclose: () => void;
+		/** The item's page: "Open in new tab". */
+		href?: string;
 		onstartwork?: () => void;
 		onnewchat?: () => void;
 		onopenbeside?: () => void;
@@ -80,7 +90,7 @@
 		ondelete?: () => void;
 	}
 
-	let { anchor, kind, title, icon, place, edited, references, onclose, onstartwork, onnewchat, onopenbeside, onaddtocomposer, onmention, targets = [], onreference, attachTargets = [], onattach, pinned = false, onpin, oncopylink, onrename, selected = false, onselect, onduplicate, ticked = false, ontick, paused = false, onpause, archiveLabel = "Archive", onarchive, ondelete }: Props = $props();
+	let { anchor, point, kind, title, icon, place, edited, references, onclose, href, onstartwork, onnewchat, onopenbeside, onaddtocomposer, onmention, targets = [], onreference, attachTargets = [], onattach, pinned = false, onpin, oncopylink, onrename, selected = false, onselect, onduplicate, ticked = false, ontick, paused = false, onpause, archiveLabel = "Archive", onarchive, ondelete }: Props = $props();
 
 	let panel = $state<HTMLDivElement>();
 	let sub = $state<HTMLDivElement>();
@@ -104,7 +114,7 @@
 		return groups;
 	});
 	const hasContext = $derived(!!(onaddtocomposer || onmention || (onreference && targets.length) || (onattach && attachTargets.length)));
-	const hasOwn = $derived(!!(onselect || onpin || oncopylink || onrename || onduplicate || ontick));
+	const hasOwn = $derived(!!(href || onselect || onpin || oncopylink || onrename || onduplicate || ontick));
 
 	$effect(() => {
 		if (!panel) return;
@@ -173,7 +183,7 @@
 <div
 	bind:this={panel}
 	use:portal
-	use:floating={{ anchor, placement: "bottom-start", onoutside: outside, onescape: () => (referring ? ((referring.focus(), (referring = null))) : dismiss()) }}
+	use:floating={{ anchor, point, placement: "bottom-start", onoutside: outside, onescape: () => (referring ? ((referring.focus(), (referring = null))) : dismiss()) }}
 	role="menu"
 	aria-label={`${NAV_ITEM_KIND[kind]} ${title}`}
 	tabindex="-1"
@@ -233,6 +243,12 @@
 	{/if}
 	{#if hasOwn}
 		<div role="separator" class="my-1 h-px flex-none bg-line"></div>
+		{#if href}
+			<a role="menuitem" class={cx(ROW, "no-underline")} href={href} target="_blank" rel="noopener" data-doc-command="open-new-tab" onclick={() => choose(undefined)}>
+				<Icon name="external" size={16} class="flex-none text-fg-muted" />
+				<span class="min-w-0 flex-1 truncate">Open in new tab</span>
+			</a>
+		{/if}
 		{#if onselect}{@render row(selected ? "Deselect" : "Select", "check", onselect, undefined, "select")}{/if}
 		{#if onpin}{@render row(pinned ? "Unpin" : "Pin to the sidebar", "pin", onpin, undefined, "pin")}{/if}
 		{#if oncopylink}{@render row("Copy link", "copy", oncopylink, undefined, "copy-link")}{/if}

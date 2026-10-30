@@ -43,6 +43,7 @@ export const toOrg = (row: OrgRow, role: OrgRole, memberCount: number): Org => (
 	allowedEmailDomains: row.allowedEmailDomains,
 	agentFeedback: row.agentFeedback,
 	publicReadableNames: row.publicReadableNames,
+	allowPublicDocLinks: row.allowPublicDocLinks,
 	role,
 	memberCount,
 	createdAt: row.createdAt.toISOString(),

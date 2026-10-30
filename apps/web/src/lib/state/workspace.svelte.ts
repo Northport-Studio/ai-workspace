@@ -275,6 +275,8 @@ export class WorkspaceSession {
 	library = $state.raw<LibraryScreen | null>(null);
 	/** "Delete prototype?" asked from a page where the prototype's board is not on screen (an overview): confirming opens the board and deletes there. */
 	awayPrototypeDelete = $state.raw<{ title: string; confirm: () => void } | null>(null);
+	/** A canvas whose "Delete…" was chosen in a row's ⋯ menu: the confirm before it goes (`DocDeleteDialog`). */
+	canvasDelete = $state.raw<{ id: string; title: string } | null>(null);
 	/** How many blocks the open canvas shows at its top level, for its tab in the bottom bar; undefined away from it. */
 	tabBlockCount = $state<number | undefined>(undefined);
 	/** The board tab that was open last in this page's life: where "the board" (the key 2, the palette) goes back to. */

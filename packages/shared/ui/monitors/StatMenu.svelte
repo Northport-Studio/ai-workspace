@@ -2,12 +2,15 @@
 	import Menu from "../controls/Menu.svelte";
 	import MenuDivider from "../controls/MenuDivider.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
+	import type { MenuPoint } from "../controls/context-menu.ts";
 	import Icon from "../Icon.svelte";
 	import ColumnAccessList, { type AccessColumn, type ColumnAccess } from "./ColumnAccessList.svelte";
 
 	interface Props {
 		/** The "more" button the menu hangs from. */
 		anchor: HTMLElement | null;
+		/** A right-click's pointer: the menu opens there. */
+		point?: MenuPoint | null;
 		/** The stat's title, as the menu's name. */
 		title: string;
 		/** The columns of the stat's last result; empty before it ran. */
@@ -24,11 +27,11 @@
 		onclose: () => void;
 	}
 
-	let { anchor, title, columns, canEdit = false, hasQuery = true, onedit, onaccess, onsettings, onclose }: Props = $props();
+	let { anchor, point, title, columns, canEdit = false, hasQuery = true, onedit, onaccess, onsettings, onclose }: Props = $props();
 </script>
 
 <!-- A stat's "more": its query, what the AI may read of its columns, and the way to the setting for every table. -->
-<Menu {anchor} placement="bottom-end" width={336} label={title} {onclose}>
+<Menu {anchor} {point} placement="bottom-end" width={336} label={title} {onclose}>
 	<div class="flex min-w-0 flex-col" data-stat-menu>
 		<MenuItem disabled={!canEdit || !hasQuery} onselect={onedit}>
 			{#snippet leading()}<Icon name="pencil" size={16} class="flex-none text-fg-muted" />{/snippet}

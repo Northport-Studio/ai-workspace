@@ -7,6 +7,7 @@ import type { AppDeps } from "../deps.ts";
 import { readQuickStart } from "./quick-start.ts";
 import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
 import { runnerKind, type WorkspaceRow } from "./workspace-scope.ts";
+import { liveSharesOf, revokeShares } from "./doc-share/shares.ts";
 
 /** How the error of a workspace its runner does not know starts; such a workspace turns ready again once the runner has it back. */
 const MISSING_ON_RUNNER = "This workspace's files are not on runner";
@@ -235,6 +236,8 @@ export class Workspaces {
 			}
 			rooms.closeWorkspace(ws.id);
 			const row = await this.set(ws.id, { status: "archived", archivedAt: new Date() });
+			// Its docs' public links end with it; recovering the workspace does not bring them back.
+			await revokeShares(this.deps.db, this.deps.secrets, await liveSharesOf(this.deps.db, { workspaceId: ws.id }));
 			broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id, status: "archived" });
 			broker.publish(`org:${ws.orgId}`, "workspace.status", { workspaceId: ws.id, status: "archived" });
 			return row ?? ws;

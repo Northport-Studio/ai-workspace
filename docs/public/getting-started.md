@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-26
+updated: 2026-10-28
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -163,7 +163,10 @@ are in.
 Each section of a list folds from its header, like a section of a code
 editor, and stays folded across reloads. Every doc, prototype, project, research and goal row has a
 **⋯** menu: **Start work**, **New chat**, **Open beside**, **Add to the
-open composer**, **Copy link**, **Rename**, **Archive** (**Close project** for a project, **Pause**, **Close goal** and **Delete…** for a goal) and more. Drag a
+open composer**, **Open in new tab**, **Copy link**, **Rename**, then **Archive** (**Close project** for a project, **Pause** and **Close goal** for a goal) and **Delete…**, which asks first. A right-click on the row
+opens the same menu where you clicked, and so does a right-click on a card of the Docs, Prototypes and Canvases
+pages, a project on the Projects page, an app, a stat or a feedback entry; hold Shift for the browser's own menu.
+Every item menu keeps that order, with **Delete…** last, in red. Drag a
 row onto the work composer to add it as context. The Projects page also
 opens from Search (**Go to projects**).
 

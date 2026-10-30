@@ -2,7 +2,8 @@
 	/* Organization settings, Members: who is in, their roles, invitations and the email domains that may join. */
 	import { goto } from "$app/navigation";
 	import { takesSeat, type OrgRole } from "@yard/shared";
-	import { Banner, Button, ChipListField, ConfirmDialog, Select, SettingRow, SettingsHeading, SettingsPanel, Tag, TextField, type SelectOption } from "@yard/shared/ui";
+	import { Banner, Button, ChipListField, ConfirmDialog, Select, SettingRow, SettingsHeading, SettingsPanel, Tag, TextField, Toggle, type SelectOption } from "@yard/shared/ui";
+	import { api, unwrap } from "#lib/api.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { copyText, LAST_ORG_KEY, ROLE_LABEL } from "#lib/state/nav.ts";
 	import { emailDomain, getOrgState, MAX_EMAIL_DOMAINS, type InviteRole, type Member } from "#lib/state/orgs.svelte.ts";
@@ -47,6 +48,26 @@
 
 	let removing = $state<Member | null>(null);
 	let removeBusy = $state(false);
+
+	// ── Public links to docs: on by default; turning them off ends every one, so it asks first ──
+	let publicLinksBusy = $state(false);
+	/** Set while asking: how many links turning them off would end. */
+	let endingLinks = $state<number | null>(null);
+	async function setPublicLinks(on: boolean) {
+		if (!org || publicLinksBusy) return;
+		if (!on && endingLinks === null) {
+			const live = await unwrap(api.GET("/v1/orgs/{org}/doc-shares", { params: { path: { org: org.id } } })).then((r) => r.live).catch(() => 0);
+			if (live > 0) {
+				endingLinks = live;
+				return;
+			}
+		}
+		publicLinksBusy = true;
+		const ok = await orgState.update({ allowPublicDocLinks: on });
+		publicLinksBusy = false;
+		endingLinks = null;
+		toasts.show(ok ? (on ? "Docs can be shared with a public link" : "Public links to docs are off") : (orgState.error ?? "Could not save"), ok ? undefined : "error");
+	}
 
 	const isLastOwner = (m: Member) => m.role === "owner" && orgState.ownerCount <= 1;
 	/** An admin may change roles, but an owner's role only by another owner. */
@@ -254,6 +275,17 @@
 				/>
 			</SettingsPanel>
 
+			<SettingsHeading title="Sharing outside the organization" description="Who can edit a doc can share it with a view-only link. Anyone with the link reads the doc, without signing in." />
+			<SettingsPanel data-public-doc-links>
+				<div class="flex items-start gap-3">
+					<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
+						<span class="text-body font-medium">Allow public links to docs</span>
+						<span class="text-small text-fg-muted">{org.allowPublicDocLinks ? "Docs can be shared with people outside the organization." : "No doc can be shared with a public link."}</span>
+					</div>
+					<Toggle checked={org.allowPublicDocLinks} label="Allow public links to docs" disabled={publicLinksBusy} onchange={(on) => void setPublicLinks(on)} />
+				</div>
+			</SettingsPanel>
+
 			<SettingsHeading title="Pending invites" description={orgState.invites.length === 0 ? "No pending invites." : undefined} />
 			{#if orgState.invites.length > 0}
 				<SettingsPanel variant="list" as="ul">
@@ -271,6 +303,18 @@
 			{/if}
 		{/if}
 	</div>
+
+	{#if endingLinks !== null}
+		<ConfirmDialog
+			tone="danger"
+			title="Turn off public links to docs?"
+			body={`${endingLinks === 1 ? "The doc shared with a public link stops" : `The ${endingLinks} docs shared with a public link stop`} being readable outside ${org.name} at once. Turning links on again does not bring them back.`}
+			confirmLabel="Turn off"
+			busy={publicLinksBusy}
+			onconfirm={() => void setPublicLinks(false)}
+			oncancel={() => (endingLinks = null)}
+		/>
+	{/if}
 
 	{#if removing}
 		{@const leaving = removing.userId === me}

@@ -36,6 +36,8 @@ export const Org = z
 		agentFeedback: z.boolean(),
 		/** Free names on the public edge read `<app>-<repo>-<org>` instead of `<app>-<random id>`; off by default. */
 		publicReadableNames: z.boolean(),
+		/** Docs may be shared with a view-only link anyone can open (docs/public/features/sharing-and-roles.md); on by default. */
+		allowPublicDocLinks: z.boolean(),
 		role: OrgRole,
 		memberCount: z.number().int(),
 		createdAt: z.string(),
@@ -56,6 +58,7 @@ export const UpdateOrgBody = z
 		allowedEmailDomains: z.array(EmailDomain).max(20),
 		agentFeedback: z.boolean(),
 		publicReadableNames: z.boolean(),
+		allowPublicDocLinks: z.boolean(),
 	})
 	.partial()
 	.meta({ id: "UpdateOrgBody" });

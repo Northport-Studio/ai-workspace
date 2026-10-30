@@ -7,6 +7,7 @@
 	import { portal } from "../anchor.ts";
 	import PlanBar from "../container/PlanBar.svelte";
 	import { floating } from "../controls/floating.ts";
+	import { contextMenuAt, type MenuPoint } from "../controls/context-menu.ts";
 	import { progressShares, progressText } from "../container/plan-bar.ts";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
@@ -61,8 +62,8 @@
 		startLabel?: string;
 		/** Quick action: close (archive) the project. */
 		onclose?: () => void;
-		/** Shows a "More" button on the row; the parent hangs the project's menu (close, delete…) off the anchor. */
-		onmenu?: (anchor: HTMLElement) => void;
+		/** Shows a "More" button on the row; the parent hangs the project's menu (close, delete…) off the anchor, or opens it at `point` after a right-click on the row. */
+		onmenu?: (anchor: HTMLElement, point?: MenuPoint) => void;
 		/** The title is being renamed: an input lies over it. Enter or leaving it calls `onrename`, Escape `onrenamecancel`. */
 		renaming?: boolean;
 		onrename?: (title: string) => void;
@@ -223,6 +224,15 @@
 		danger?: boolean;
 		menu?: boolean;
 	}
+	/** A right-click on the row opens the same menu as its "More" button, at the pointer. */
+	function contextMenu(event: MouseEvent) {
+		if (!onmenu || renaming) return;
+		const at = contextMenuAt(event);
+		if (!at) return;
+		hoverOut();
+		onmenu(row?.querySelector<HTMLElement>("[data-row-action='menu']") ?? row!, at.point);
+	}
+
 	const actions = $derived<Action[]>([
 		...(onstop ? [{ id: "stop", label: "Stop agent", icon: "stop" as const, run: () => onstop(), danger: true }] : []),
 		...(onstart ? [{ id: "start", label: startLabel, icon: "play" as const, run: () => onstart() }] : []),
@@ -292,6 +302,7 @@
 	onpointerdown={hoverOut}
 	onfocusin={focusIn}
 	onfocusout={focusOut}
+	oncontextmenu={contextMenu}
 >
 	<button
 		type="button"

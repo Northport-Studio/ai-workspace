@@ -593,6 +593,11 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/lib/library/**", "apps/api/src/lib/docs-merge.ts", "apps/web/src/lib/editor/{page-views.svelte.ts,EmbedView.svelte,CardsView.svelte}", "packages/shared/ui/canvas/DocEmbed.svelte", "packages/shared/src/canvas/docs.ts", "apps/runner/src/doc/{docs-files.ts,migrate-docs.ts}"],
 		run: ["docs", "composer", "doc-chats", "uploads", "prototype-page", "work-dock", "doc-page", "canvas-embed", "doc-code-picker"],
 	},
+	{
+		why: "sharing a doc with a view-only public link (docs/public/features/sharing-and-roles.md): Share… in the doc's menu, its dialog, the Public link chip and the globe on its row, and the page the link opens",
+		paths: ["apps/web/src/lib/library/{doc-share.svelte.ts,DocShareDialog.svelte}", "apps/api/src/v1/doc-shares.ts", "apps/api/src/lib/doc-share/**"],
+		run: ["doc-share"],
+	},
 	{ why: "the list view of a tab", paths: ["packages/shared/ui/canvas/{BoardList,ListRow,ListSection,BoardViewSwitch}.svelte", "packages/shared/src/canvas/board-outline.ts", "apps/web/src/lib/canvas/{list-rows.ts,board-view.svelte.ts}", "apps/web/src/lib/state/block-index.svelte.ts"], run: ["sheets", "mobile", "canvas-tools", "frame", "redesign-criteria"] },
 	{
 		why: "the spec page and the project page with their chat column, the Projects page, and files attached to a project",

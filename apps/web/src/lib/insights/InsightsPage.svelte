@@ -5,7 +5,7 @@
 	 * width (390px to about 1000px), not the window's, so it can stand left of a chat column.
 	 */
 	import { untrack } from "svelte";
-	import { Banner, Button, EmptyState, Icon, IconButton, Modal, StatBlock, StatForm, StatMenu, PageHeader } from "@yard/shared/ui";
+	import { Banner, Button, contextMenuAt, EmptyState, Icon, IconButton, Modal, StatBlock, StatForm, StatMenu, PageHeader } from "@yard/shared/ui";
 	import DatabasesSection from "#lib/monitors/DatabasesSection.svelte";
 	import MonitorDialogs from "#lib/monitors/MonitorDialogs.svelte";
 	import { monitorsOf } from "#lib/monitors/store.svelte.ts";
@@ -49,6 +49,14 @@
 	});
 
 	const menuCard = $derived(page.menu ? page.card(page.menu.cardId) : undefined);
+
+	/** A right-click on a stat opens its "more" menu at the pointer (a chart or a table under it included). */
+	function menuAt(event: MouseEvent, cardId: string) {
+		const at = contextMenuAt(event);
+		if (!at) return;
+		const card = event.currentTarget as HTMLElement;
+		page.menu = { cardId, anchor: card.querySelector<HTMLElement>("[data-insight-more] button") ?? card, point: at.point };
+	}
 	const WIDTH = { narrow: "flex-[1_1_240px]", wide: "flex-[3_1_420px]", full: "basis-full" } as const;
 </script>
 
@@ -83,7 +91,8 @@
 				<div class="flex min-w-0 flex-wrap items-stretch gap-4" data-insights-stats>
 					{#each page.stats as card (card.id)}
 						{@const view = page.view(card)}
-						<div class={["min-w-0 max-w-full", WIDTH[cardWidth(card)]]} data-insight-stat={card.id} data-insight-stat-title={view.title}>
+						<!-- svelte-ignore a11y_no_static_element_interactions -- a right-click opens the menu its More button opens -->
+						<div class={["min-w-0 max-w-full", WIDTH[cardWidth(card)]]} data-insight-stat={card.id} data-insight-stat-title={view.title} oncontextmenu={(event) => menuAt(event, card.id)}>
 							<StatBlock
 								tagged
 								title={view.title}
@@ -134,6 +143,7 @@
 	{@const card = menuCard}
 	<StatMenu
 		anchor={page.menu.anchor}
+		point={page.menu.point}
 		title={page.titleOf(card)}
 		columns={accessColumns(card)}
 		canEdit={page.canEdit}

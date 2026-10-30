@@ -209,6 +209,18 @@ describe("the doc page", () => {
 			await alex.keyboard.press("Escape");
 			await menu.waitFor({ state: "detached", ...T });
 
+			// A right-click on the row opens the same menu at the pointer, with "Open in new tab" for the browser's own.
+			const box = (await row.boundingBox())!;
+			await row.click({ button: "right", position: { x: 48, y: box.height / 2 } });
+			menu = alex.locator("[data-nav-item-menu='doc']");
+			await menu.waitFor(T);
+			expect(await commands()).toEqual(expect.arrayContaining(["start-work", "copy-link", "rename", "archive", "open-new-tab"]));
+			const at = (await menu.boundingBox())!;
+			expect(Math.abs(at.x - (box.x + 48))).toBeLessThan(12);
+			await keepShot(alex, "doc-page-row-context-menu");
+			await alex.keyboard.press("Escape");
+			await menu.waitFor({ state: "detached", ...T });
+
 			await openDock(alex);
 			menu = await open();
 			expect(await commands()).toContain("add-to-composer");

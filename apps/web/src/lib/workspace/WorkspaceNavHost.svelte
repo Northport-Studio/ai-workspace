@@ -48,6 +48,7 @@
 	import { recordVisit } from "./recent.svelte.ts";
 	import { relativeTime } from "./time.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
+	import { sharedDocsOf } from "#lib/library/doc-share.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -87,6 +88,9 @@
 	const workspace = $derived(session.workspace!);
 	const canEdit = $derived(session.canEdit);
 	const sheets = $derived(session.sheets);
+	/** Docs with a public link: a globe on their rows. */
+	const sharedDocs = $derived(session.workspace ? sharedDocsOf(session.workspace.id) : null);
+	$effect(() => sharedDocs?.use());
 	const sources = $derived(sourcesOf(session.workspace!.id));
 	$effect(() => sources.use());
 	$effect(() => session.attention.start());
@@ -216,7 +220,7 @@
 			for (const doc of homeDocs) {
 				const info = docInfo.get(doc.id);
 				const edited = info?.createdAt ? relativeTime(info.createdAt) : "";
-				docs.push({ ...doc, sheetId: home, note: doc.note ?? asking("doc", doc.id), card: { kind: "Doc", title: doc.title, text: info?.excerpt || undefined, facts: edited ? [{ label: "Created", value: edited }] : [] } });
+				docs.push({ ...doc, sheetId: home, note: doc.note ?? asking("doc", doc.id), ...(sharedDocs?.has(doc.id) ? { mark: { icon: "globe" as const, label: "Anyone with the link can view" } } : {}), card: { kind: "Doc", title: doc.title, text: info?.excerpt || undefined, facts: edited ? [{ label: "Created", value: edited }] : [] } });
 			}
 			for (const row of homePrototypes) {
 				const info = prototypeInfo.get(row.id);
@@ -771,11 +775,11 @@
 	<SidebarCustomizeDialog items={customizable} ontoggle={(id, hidden) => tree.setHidden(id as NavItemId, hidden)} onmove={(ids, id, by) => tree.move(ids, id, by)} onreset={() => (tree.showAll(), tree.resetOrder())} onclose={() => (customizing = false)} />
 {/if}
 
-{#snippet itemMenu({ item, anchor, onclose, rename, select }: NavItemMenuArgs)}
+{#snippet itemMenu({ item, anchor, point, onclose, rename, select }: NavItemMenuArgs)}
 	{@const model = items.menu(item, rename)}
 	<!-- A goal closes and is deleted through the same confirm as the bulk bar's. -->
 	{@const goal = item.kind === "goal" && canEdit ? { onarchive: () => rowsBulk.ask("close", "goals", [item]), ondelete: () => rowsBulk.ask("delete", "goals", [item]) } : {}}
-	<NavItemMenu {anchor} title={item.title} icon={item.icon} {onclose} {...model} {...goal} selected={!!item.selected} onselect={select} />
+	<NavItemMenu {anchor} {point} href={item.onselect ? undefined : item.href} title={item.title} icon={item.icon} {onclose} {...model} {...goal} selected={!!item.selected} onselect={select} />
 {/snippet}
 
 {#snippet outlineSection()}

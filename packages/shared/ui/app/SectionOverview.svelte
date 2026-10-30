@@ -28,6 +28,7 @@
 	import Icon from "../Icon.svelte";
 	import Status from "../Status.svelte";
 	import { cx } from "../cx.ts";
+	import { contextMenuAt, type MenuPoint } from "../controls/context-menu.ts";
 	import type { IconName } from "../icons.ts";
 
 	interface Props {
@@ -45,8 +46,8 @@
 		loading?: boolean;
 		/** The search field's text. */
 		query?: string;
-		/** The ⋯ menu of a card, drawn at `anchor`. */
-		itemMenu?: Snippet<[{ item: OverviewItem; anchor: HTMLElement; onclose: () => void }]>;
+		/** The ⋯ menu of a card, drawn at `anchor`, or at `point` after a right-click on the card. */
+		itemMenu?: Snippet<[{ item: OverviewItem; anchor: HTMLElement; point?: MenuPoint; onclose: () => void }]>;
 		/** Opens a card (a link click): the page goes there. */
 		onopen?: (href: string, event: MouseEvent) => void;
 		/** `src` of a picture, from the path an item gives. */
@@ -57,7 +58,16 @@
 	let { title, lead, icon, items, newLabel, onnew, empty, loading = false, query = $bindable(""), itemMenu, onopen, imageSrc = (path) => path, kind }: Props = $props();
 
 	const shown = $derived(items.filter((item) => !query.trim() || `${item.title} ${item.excerpt ?? ""}`.toLowerCase().includes(query.trim().toLowerCase())));
-	let menu = $state.raw<{ item: OverviewItem; anchor: HTMLElement } | null>(null);
+	let menu = $state.raw<{ item: OverviewItem; anchor: HTMLElement; point?: MenuPoint } | null>(null);
+
+	/** A right-click on a card opens its ⋯ menu at the pointer. */
+	function openAt(event: MouseEvent, item: OverviewItem) {
+		if (!item.menu || !itemMenu) return;
+		const at = contextMenuAt(event);
+		if (!at) return;
+		const card = event.currentTarget as HTMLElement;
+		menu = { item, anchor: card.querySelector<HTMLElement>("[data-overview-menu]") ?? card, point: at.point };
+	}
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view={kind} data-section-overview={kind}>
@@ -82,7 +92,7 @@
 			{:else}
 				<ul class="m-0 grid list-none gap-4 p-0 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]" data-overview-grid>
 					{#each shown as item (item.id)}
-						<li class="relative flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface hover:border-line-strong" data-overview-card={item.id}>
+						<li class="relative flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface hover:border-line-strong" data-overview-card={item.id} oncontextmenu={(event) => openAt(event, item)}>
 							<a href={item.href} class="flex min-w-0 flex-1 flex-col gap-2 text-inherit no-underline" onclick={(event) => onopen && !(event.metaKey || event.ctrlKey || event.shiftKey || event.button) && (event.preventDefault(), onopen(item.href, event))}>
 								{#if item.image !== undefined}
 									<div class="grid aspect-[16/10] w-full place-items-center overflow-hidden border-b border-line bg-surface-sunken" data-overview-preview>
@@ -113,4 +123,4 @@
 	</div>
 </div>
 
-{#if menu && itemMenu}{@render itemMenu({ item: menu.item, anchor: menu.anchor, onclose: () => (menu = null) })}{/if}
+{#if menu && itemMenu}{@render itemMenu({ item: menu.item, anchor: menu.anchor, point: menu.point, onclose: () => (menu = null) })}{/if}
