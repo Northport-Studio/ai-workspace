@@ -57651,6 +57651,9 @@ export interface components {
                 /** @enum {string} */
                 posixMode: "host" | "numeric" | "off";
                 sandboxedDocker?: boolean;
+                kvm?: {
+                    gid: number;
+                } | null;
                 dataDirProblem?: string | null;
                 hosting?: {
                     docker: boolean;
@@ -58369,6 +58372,7 @@ export interface components {
             defaultEffort: string | null;
             useGpu: boolean;
             useDocker: boolean;
+            useKvm: boolean;
             deleteWorktreesWhenDone: boolean;
             closedProjectRetentionDays: components["schemas"]["ClosedProjectRetentionDays"];
             autoApproveSpec: boolean;
@@ -58407,6 +58411,7 @@ export interface components {
             lastSeenAt: string | null;
             gpu: boolean;
             sandboxedDocker: boolean;
+            kvm: boolean;
             personal: {
                 ownerName: string;
                 othersCanEdit: boolean;
@@ -58457,6 +58462,7 @@ export interface components {
             defaultEffort?: string | null;
             useGpu?: boolean;
             useDocker?: boolean;
+            useKvm?: boolean;
             deleteWorktreesWhenDone?: boolean;
             closedProjectRetentionDays?: components["schemas"]["ClosedProjectRetentionDays"];
             autoApproveSpec?: boolean;
@@ -63027,6 +63033,8 @@ export interface components {
             arch: string | null;
             gpu: boolean;
             useGpu: boolean;
+            kvm?: boolean;
+            useKvm?: boolean;
         };
         Feedback: {
             id: string;
@@ -63361,6 +63369,9 @@ export interface components {
                 /** @enum {string} */
                 posixMode: "host" | "numeric" | "off";
                 sandboxedDocker?: boolean;
+                kvm?: {
+                    gid: number;
+                } | null;
                 dataDirProblem?: string | null;
                 hosting?: {
                     docker: boolean;

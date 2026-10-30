@@ -7,7 +7,7 @@ import { GENERATED_DIR, type Given } from "@yard/shared/entity";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
 import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatTerminal, type ChatSummary, type ChatOverview, type ChatUsage, type ChatContextCanvas, type ChatContextDoc, type ChatContextLink, type ContextEntity, type ChatFromChat, type ChatPlace, type ChatScopeKind, type ChatFiledAction, type PrototypePrefs, type QueueReason, TOOL_TEXT_MAX, waitsOn } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import type { AgentTerminalParams, AgentTurnParams, LoadPolicy, RootRef } from "@yard/shared/protocol";
+import type { AgentTerminalParams, AgentTurnParams, LoadPolicy, RootRef, RunnerCapabilities } from "@yard/shared/protocol";
 import type * as Y from "yjs";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, canvasSheet, chat, chatMessage, type ChatCliSession, type ChatMessageMeta, chatQueue, type DraftMonitorsChoice, container, containerRepo, goal, org, repo, runner, type StoredBackground, type TurnMode, user, userPreference, workspace, workspaceRepo } from "../../db/schema/index.ts";
@@ -2169,6 +2169,9 @@ export class ChatEngine {
 			const access = await workspaceAccess(db, sender.id, ws.id);
 			// Without Sysbox here, the runners the workspace could move to that have it (online, as the Runner tab lists them).
 			const dockerElsewhere = caps?.driver === "docker" && !caps.sandboxedDocker && !ws.useDocker ? await this.dockerRunnersFor(ws, sender.id) : [];
+			// Likewise for an Android emulator: where it could run when this runner's machine has no KVM.
+			const kvmOnRunner = caps && caps.kvm !== undefined ? !!caps.kvm : undefined;
+			const kvmElsewhere = caps?.driver === "docker" && kvmOnRunner === false && !ws.useKvm ? await this.runnersWith(ws, sender.id, (c) => !!c.kvm) : [];
 			// The box's size, as the runner makes it: a limit that is not set is the machine's.
 			const size = effectiveLimits(limitsOf(ws), ctr ? containerLimitsOf(ctr) : null);
 			const environment: PromptEnvironment = {
@@ -2185,6 +2188,9 @@ export class ChatEngine {
 				docker: ws.useDocker && !!caps?.sandboxedDocker,
 				dockerOnRunner: !!caps?.sandboxedDocker,
 				dockerElsewhere,
+				kvm: ws.useKvm && !!kvmOnRunner,
+				kvmOnRunner,
+				kvmElsewhere,
 				hosting: !!limit?.hostingEnabled,
 			};
 
@@ -2960,13 +2966,21 @@ export class ChatEngine {
 	}
 
 	/** The online runners other than the workspace's own it could move to whose Docker has Sysbox, by name, as the Runner tab lists them. */
-	private async dockerRunnersFor(ws: { orgId: string; runnerId: string | null }, userId: string): Promise<string[]> {
+	private dockerRunnersFor(ws: { orgId: string; runnerId: string | null }, userId: string): Promise<string[]> {
+		return this.runnersWith(ws, userId, (caps) => !!caps.sandboxedDocker);
+	}
+
+	/** The online runners other than the workspace's own it could move to that offer something, by name, as the Runner tab lists them. */
+	private async runnersWith(ws: { orgId: string; runnerId: string | null }, userId: string, has: (caps: RunnerCapabilities) => boolean): Promise<string[]> {
 		const { db, links } = this.deps;
 		const rows = await db
 			.select({ id: runner.id, name: runner.name, scope: runner.scope, tier: runner.tier })
 			.from(runner)
 			.where(and(or(eq(runner.orgId, ws.orgId), eq(runner.scope, "official"), and(eq(runner.scope, "personal"), eq(runner.ownerId, userId))), eq(runner.acceptsWorkspaces, true), eq(runner.hostingEdge, false), ws.runnerId ? ne(runner.id, ws.runnerId) : undefined));
-		return rows.filter((row) => links.capabilities(row.id)?.sandboxedDocker).map((row) => row.name);
+		return rows.filter((row) => {
+			const caps = links.capabilities(row.id);
+			return !!caps && has(caps);
+		}).map((row) => row.name);
 	}
 
 	/** Whether the organization lets its agents send environment feedback themselves (`yard feedback`). */

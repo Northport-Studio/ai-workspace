@@ -87,6 +87,26 @@ describe("GPU preference", () => {
 	});
 });
 
+describe("KVM preference", () => {
+	test("workspace.provision records it, and changing GPU or Docker leaves it as it is", async () => {
+		const account = t.runner.accounts.lookup(WS)!;
+		const boxes = t.runner.boxes;
+		boxes.kvmGid = 993;
+		try {
+			expect(boxes.spec(account, null).kvm).toBeUndefined();
+			await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x", kvm: true });
+			expect(boxes.spec(account, null).kvm).toEqual({ gid: 993 });
+			await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x", gpu: true });
+			await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x", gpu: false, docker: false });
+			expect(boxes.spec(account, "bulk-select").kvm).toEqual({ gid: 993 });
+			await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x", kvm: false });
+			expect(boxes.spec(account, null).kvm).toBeUndefined();
+		} finally {
+			boxes.kvmGid = null;
+		}
+	});
+});
+
 describe("through the API", () => {
 	let stack: TestStack;
 	afterAll(() => stack?.stop());

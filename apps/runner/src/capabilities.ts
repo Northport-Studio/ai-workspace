@@ -18,15 +18,29 @@ async function capture(argv: string[], timeoutMs = 5_000): Promise<{ code: numbe
 }
 
 /**
+ * Whether boxes can be handed `/dev/kvm`, and the group that owns it there. Asked through Docker with the box image
+ * (no network, every capability dropped), because a runner deployed with Docker Compose runs in a container of its
+ * own: its `/dev` is not the machine's. Null when Docker refuses the device or the image is not there yet.
+ */
+export async function detectKvm(image: string | undefined, run: typeof capture = capture): Promise<{ gid: number } | null> {
+	if (!image) return null;
+	const res = await run(["docker", "run", "--rm", "--network", "none", "--cap-drop", "ALL", "--device", "/dev/kvm", "--entrypoint", "stat", image, "-c", "%g", "/dev/kvm"], 30_000);
+	const gid = Number.parseInt(res.stdout, 10);
+	return res.code === 0 && /^\d+$/.test(res.stdout) && Number.isSafeInteger(gid) ? { gid } : null;
+}
+
+/**
  * What this machine can offer. `gpu` lists GPU names only when both the
  * driver tool and Docker's nvidia runtime are present, because a GPU the
  * containers cannot reach is of no use. `sandboxedDocker` when Docker lists
- * the Sysbox runtime, which the workspaces' Docker sidecars run under.
+ * the Sysbox runtime, which the workspaces' Docker sidecars run under. `kvm`
+ * when Docker can hand boxes `/dev/kvm` (`detectKvm`).
  */
-export async function detectCapabilities(config: Pick<RunnerConfig, "driver" | "posixMode" | "composeFile">, run: typeof capture = capture): Promise<RunnerCapabilities> {
+export async function detectCapabilities(config: Pick<RunnerConfig, "driver" | "posixMode" | "composeFile"> & Partial<Pick<RunnerConfig, "boxImage">>, run: typeof capture = capture): Promise<RunnerCapabilities> {
 	const docker = config.driver === "docker" ? await run(["docker", "version", "--format", "{{.Server.Version}}"]) : { code: 1, stdout: "" };
 	let gpu: string[] = [];
 	let sandboxedDocker = false;
+	let kvm: { gid: number } | null = null;
 	if (docker.code === 0) {
 		const runtimes = await run(["docker", "info", "--format", "{{json .Runtimes}}"]);
 		sandboxedDocker = runtimes.code === 0 && hasSysbox(runtimes.stdout);
@@ -34,6 +48,7 @@ export async function detectCapabilities(config: Pick<RunnerConfig, "driver" | "
 		if (smi.code === 0 && smi.stdout && runtimes.stdout.includes("nvidia")) {
 			gpu = smi.stdout.split("\n").map((l) => l.trim()).filter(Boolean);
 		}
+		kvm = await detectKvm(config.boxImage, run);
 	}
 	return {
 		os: process.platform,
@@ -47,6 +62,7 @@ export async function detectCapabilities(config: Pick<RunnerConfig, "driver" | "
 		driver: config.driver,
 		posixMode: config.posixMode,
 		sandboxedDocker,
+		kvm,
 		dataDirProblem: dataDirProblem(),
 		composeFile: config.composeFile ?? null,
 	};

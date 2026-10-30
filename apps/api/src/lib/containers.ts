@@ -642,7 +642,7 @@ export class Containers {
 			await links.call(
 				runnerId,
 				"container.create",
-				{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })), blockIds: own, attachments: input.attachments, ...(input.sheet ? { sheet: input.sheet } : {}), ...(input.spec?.trim() ? { spec: input.spec } : {}), plan: input.plan },
+				{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, kvm: ws.useKvm, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })), blockIds: own, attachments: input.attachments, ...(input.sheet ? { sheet: input.sheet } : {}), ...(input.spec?.trim() ? { spec: input.spec } : {}), plan: input.plan },
 				{ timeoutMs: 15 * 60_000 },
 			);
 			// An older runner: what was picked on other tabs comes along, each from its own tab. One that cannot be copied is left out.
@@ -707,7 +707,7 @@ export class Containers {
 					ws.runnerId,
 					"container.create",
 					// No blocks to copy in: the container's canvas came back with the restored files.
-					{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, repos: rows.filter(({ link }) => !link.stats?.removed).map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })), blockIds: [], attachments: [] },
+					{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, kvm: ws.useKvm, repos: rows.filter(({ link }) => !link.stats?.removed).map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })), blockIds: [], attachments: [] },
 					{ timeoutMs: 15 * 60_000 },
 				);
 				await this.refresh(row).catch(() => {});

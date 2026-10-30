@@ -708,6 +708,13 @@
       "when": 1793148536319,
       "tag": "0100_small_cassandra_nova",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1793148513990,
+      "tag": "0101_known_stone_men",
+      "breakpoints": true
     }
   ]
 }

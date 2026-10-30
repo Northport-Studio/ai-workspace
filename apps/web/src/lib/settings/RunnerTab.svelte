@@ -1,5 +1,5 @@
 <script lang="ts">
-	/* Runner: the machine this workspace lives on, moving it to another one, and whether its containers get the GPU and Docker. */
+	/* Runner: the machine this workspace lives on, moving it to another one, and whether its containers get the GPU, Docker and KVM. */
 	import { Banner, ConfirmDialog, Select, SettingsSection, Status, Tag, ToggleRow } from "@yard/shared/ui";
 	import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
@@ -71,6 +71,24 @@
 			{runner.dockerMissing}
 			<a class="text-accent-text underline underline-offset-2" href="/docs/install/runner#docker">How to set up Sysbox</a>
 		</p>
+	{/if}
+</SettingsSection>
+
+<!-- Like the GPU: the switch where the machine has KVM, or while it is on; elsewhere why not, and where it could. -->
+<SettingsSection title="Android emulator" description="Hardware virtualisation (/dev/kvm) for an Android emulator, so agents can open a React Native or Expo app and look at its screens.">
+	{#if current?.kvm || workspace.useKvm}
+		<span class="contents" data-kvm-toggle>
+			<ToggleRow
+				title="Android emulator (KVM)"
+				description="Containers get the machine's hardware virtualisation, so an Android emulator can run. Changing this restarts them."
+				checked={form.useKvm}
+				disabled={!canManage || !current?.online || (!current?.kvm && !form.useKvm)}
+				onchange={(checked) => (form.useKvm = checked)}
+			/>
+		</span>
+	{/if}
+	{#if runner.kvmMissing}
+		<p class="m-0 rounded-panel border border-line bg-surface px-[12px] py-[10px] text-body text-fg-muted" data-no-kvm>{runner.kvmMissing}</p>
 	{/if}
 </SettingsSection>
 

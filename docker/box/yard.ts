@@ -27,6 +27,7 @@
  *   yard run [--memory [<size>]] [--timeout <minutes>] -- <command…>
  *   yard pg start | stop | reset | url
  *   yard redis start | stop | reset | url
+ *   yard android setup | start | shot -o <file.png> | install-expo-go [--sdk <n>] | stop
  *   yard feedback ["<title>"] --details "<text>" [--area environment]
  *   yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>
  *   yard cron list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…
@@ -151,6 +152,14 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard redis url                                 the REDIS_URL of the running server
   yard redis reset                               empty it (FLUSHALL)
   yard redis stop                                stop the server (its data is kept); it stops with the box too
+  yard android setup                             download the Android SDK (JDK, emulator, an Android 14 system image) into
+                                                 ~/.cache/yard/android, once per workspace; again: nothing to do
+  yard android start                             start an Android emulator on the virtual display and wait for it to boot;
+                                                 needs /dev/kvm ("Android emulator (KVM)" in the Runner settings)
+  yard android shot -o <file.png>                a picture of the emulator's screen
+  yard android install-expo-go [--sdk <n>]       install the Expo Go that matches ./package.json's expo, then
+                                                 npx expo start --android opens the app in it
+  yard android stop                              stop the emulator; it stops with the box too
 
   yard feedback ["<title>"] --details "<text>" [--area environment]
                                                  tell the people who build Yard what this environment lacks (when the
@@ -211,7 +220,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup"]);
+const VALUED = new Set(["--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk"]);
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
 const positional = own.filter((a, i) => !a.startsWith("--") && !VALUED.has(own[i - 1]));
@@ -503,6 +512,202 @@ if (args[0] === "pg") {
  * It listens on 127.0.0.1 only, on a free port, with no Unix socket and protected mode on, and ends with the box.
  * Needs no runner: everything happens here. `$YARD_REDIS_BIN` / `$YARD_REDIS_CLI` name other binaries than the box's.
  */
+/**
+ * `yard android`: an Android emulator in this box, for looking at a React Native / Expo app's screens. The SDK is
+ * never in the image: `setup` downloads a JDK, Google's command-line tools, the emulator and one system image into
+ * `~/.cache/yard/android` once per workspace (every box of the workspace shares the home). Each box runs its own
+ * emulator (its own AVD, `yard-<box>`) on the virtual display. It needs `/dev/kvm`, which a box gets only when the
+ * workspace has "Android emulator (KVM)" on, on a runner whose machine has it: without it, `start` refuses at once.
+ */
+if (args[0] === "android") {
+	const sub = args[1] ?? "";
+	const box = (process.env.YARD_CONTAINER || "workspace").replace(/[^A-Za-z0-9_-]/g, "-");
+	const dir = process.env.YARD_ANDROID_DIR || join(homedir(), ".cache", "yard", "android");
+	// Pinned, so every box of a workspace (and every workspace) runs the same emulator.
+	const CMDLINE_TOOLS = "11076708";
+	const API = "34";
+	const IMAGE = `system-images;android-${API};google_apis;x86_64`;
+	const PACKAGES = ["platform-tools", "emulator", IMAGE];
+	const READY = `${CMDLINE_TOOLS} ${PACKAGES.join(" ")}`;
+	const MIN_MEMORY_MB = 4096;
+	const sdk = join(dir, "sdk");
+	const jdk = join(dir, "jdk");
+	const readyFile = join(dir, ".ready");
+	const state = join(dir, "boxes", box);
+	const avd = `yard-${box}`;
+	const kvmDevice = process.env.YARD_KVM_DEVICE || "/dev/kvm";
+	const env = () => ({
+		...serverEnv(),
+		JAVA_HOME: jdk,
+		ANDROID_HOME: sdk,
+		ANDROID_SDK_ROOT: sdk,
+		// avdmanager writes AVDs under the user home (`user/avd`); the emulator looks in ANDROID_AVD_HOME: the same folder.
+		ANDROID_USER_HOME: join(dir, "user"),
+		ANDROID_AVD_HOME: join(dir, "user", "avd"),
+		PATH: [join(jdk, "bin"), join(sdk, "cmdline-tools", "latest", "bin"), join(sdk, "platform-tools"), join(sdk, "emulator"), process.env.PATH].join(":"),
+	});
+	const run = (argv: string[], options: { stdin?: string; timeoutMs?: number } = {}) => {
+		try {
+			const r = Bun.spawnSync(argv, { stdout: "pipe", stderr: "pipe", env: env(), stdin: options.stdin === undefined ? "ignore" : Buffer.from(options.stdin), timeout: options.timeoutMs });
+			return { ok: r.exitCode === 0, out: r.stdout, text: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
+		} catch (err) {
+			return { ok: false, out: Buffer.alloc(0), text: String(err) };
+		}
+	};
+	const must = (what: string, argv: string[], options?: { stdin?: string; timeoutMs?: number }) => {
+		const r = run(argv, options);
+		if (!r.ok) fail(`${what} failed:\n${r.text.split("\n").slice(-15).join("\n")}`);
+		return r;
+	};
+	const ready = () => existsSync(readyFile) && readFileSync(readyFile, "utf8").trim() === READY;
+	const paths = `ANDROID_HOME=${sdk}\nPATH=${join(sdk, "platform-tools")}:${join(sdk, "emulator")}:$PATH`;
+	const serialFile = join(state, "serial");
+	const pidFile = join(state, "emulator.pid");
+	const serial = () => (existsSync(serialFile) ? readFileSync(serialFile, "utf8").trim() : null);
+	const alive = () => {
+		if (!existsSync(pidFile)) return false;
+		try {
+			return readFileSync(`/proc/${Number(readFileSync(pidFile, "utf8"))}/cmdline`, "utf8").includes("emulator");
+		} catch {
+			return false;
+		}
+	};
+	const adb = (...argv: string[]) => run([join(sdk, "platform-tools", "adb"), ...(serial() ? ["-s", serial()!] : []), ...argv], { timeoutMs: 120_000 });
+	const say = (text: string, data?: Record<string, unknown>) => {
+		if (json) console.log(JSON.stringify({ ok: true, data: { ...(data ?? {}), androidHome: sdk, serial: alive() ? serial() : null } }));
+		else console.log(text);
+		process.exit(0);
+	};
+
+	if (sub === "setup") {
+		if (ready()) say(`The Android SDK is already set up (${READY}); nothing was downloaded.\n${paths}`, { downloaded: false });
+		mkdirSync(dir, { recursive: true });
+		// Two boxes of the workspace setting up at once would download into the same folders.
+		const lock = join(dir, ".setup.lock");
+		try {
+			mkdirSync(lock);
+		} catch {
+			fail(`another box of this workspace is setting the Android SDK up (${lock}); wait for it, or remove that folder if nothing is running.`);
+		}
+		try {
+			const tmp = join(dir, "download");
+			rmSync(tmp, { recursive: true, force: true });
+			mkdirSync(tmp, { recursive: true });
+			if (!existsSync(join(jdk, "bin", "java"))) {
+				console.error("Downloading a JDK 17 (Temurin)…");
+				must("downloading the JDK", ["curl", "-fsSL", "-o", join(tmp, "jdk.tar.gz"), "https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse"], { timeoutMs: 900_000 });
+				rmSync(jdk, { recursive: true, force: true });
+				mkdirSync(jdk, { recursive: true });
+				must("unpacking the JDK", ["tar", "-xzf", join(tmp, "jdk.tar.gz"), "-C", jdk, "--strip-components=1"]);
+			}
+			const tools = join(sdk, "cmdline-tools", "latest");
+			if (!existsSync(join(tools, "bin", "sdkmanager"))) {
+				console.error("Downloading the Android command-line tools…");
+				must("downloading the command-line tools", ["curl", "-fsSL", "-o", join(tmp, "tools.zip"), `https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS}_latest.zip`], { timeoutMs: 900_000 });
+				must("unpacking the command-line tools", ["unzip", "-q", "-o", join(tmp, "tools.zip"), "-d", tmp]);
+				rmSync(tools, { recursive: true, force: true });
+				mkdirSync(dirname(tools), { recursive: true });
+				renameSync(join(tmp, "cmdline-tools"), tools);
+			}
+			const sdkmanager = join(tools, "bin", "sdkmanager");
+			must("accepting the SDK licences", [sdkmanager, `--sdk_root=${sdk}`, "--licenses"], { stdin: "y\n".repeat(20), timeoutMs: 300_000 });
+			console.error(`Installing ${PACKAGES.join(", ")} (a few GB, once per workspace)…`);
+			must("sdkmanager", [sdkmanager, `--sdk_root=${sdk}`, ...PACKAGES], { stdin: "y\n".repeat(20), timeoutMs: 3_600_000 });
+			rmSync(tmp, { recursive: true, force: true });
+			writeFileSync(readyFile, `${READY}\n`);
+		} finally {
+			rmSync(lock, { recursive: true, force: true });
+		}
+		say(`The Android SDK is set up in ${sdk}. yard android start runs the emulator.\n${paths}`, { downloaded: true });
+	}
+
+	if (sub === "start") {
+		// Checked first, and before anything else is touched: without the device no emulator can start here.
+		try {
+			closeSync(openSync(kvmDevice, "r+"));
+		} catch {
+			fail(`This box has no ${kvmDevice}, so no Android emulator can run in it: turn on "Android emulator (KVM)" in the workspace's Runner settings, or move the workspace to a runner whose machine has KVM.`);
+		}
+		const memory = Number(process.env.YARD_MEMORY_MB || 0);
+		if (memory && memory < MIN_MEMORY_MB) fail(`This box has ${memory} MB of memory; the Android emulator needs at least ${MIN_MEMORY_MB} MB. Raise the box's memory in the workspace's (or this project's) Resources settings.`);
+		if (!ready()) fail("The Android SDK is not set up in this workspace yet: yard android setup");
+		if (alive()) say(`The emulator is already running: ${serial()}`);
+		mkdirSync(state, { recursive: true });
+		if (!existsSync(join(dir, "user", "avd", `${avd}.ini`))) must("creating the emulator (avdmanager)", [join(sdk, "cmdline-tools", "latest", "bin", "avdmanager"), "create", "avd", "-n", avd, "-k", IMAGE, "-d", "pixel_6", "--force"], { stdin: "no\n" });
+		const display = must("starting the virtual display", ["yard-display"]).text.split("\n").at(-1)!;
+		const gpu = existsSync("/dev/nvidia0") || !!process.env.NVIDIA_VISIBLE_DEVICES;
+		const log = openSync(join(state, "emulator.log"), "w");
+		// The emulator belongs to the box, not to the turn that started it (see `serverEnv`).
+		const child = spawn(join(sdk, "emulator", "emulator"), ["-avd", avd, "-port", "5554", "-no-audio", "-no-boot-anim", "-no-snapshot-save", "-no-metrics", "-gpu", gpu ? "host" : "swiftshader_indirect", "-memory", "2048"], { detached: true, stdio: ["ignore", log, log], env: { ...env(), DISPLAY: display } });
+		child.unref();
+		writeFileSync(pidFile, String(child.pid));
+		writeFileSync(serialFile, "emulator-5554");
+		const timeout = Number(process.env.YARD_ANDROID_BOOT_SECONDS || 300) * 1000;
+		const until = Date.now() + timeout;
+		while (Date.now() < until) {
+			if (!alive()) fail(`the emulator stopped while starting:\n${readFileSync(join(state, "emulator.log"), "utf8").split("\n").slice(-15).join("\n")}`);
+			if (adb("shell", "getprop", "sys.boot_completed").text.trim() === "1") say(`The emulator is running on ${display}: ${serial()}\nyard android shot -o <file.png> takes a picture of its screen.\n${paths}`);
+			await Bun.sleep(2000);
+		}
+		fail(`the emulator did not finish booting in ${timeout / 1000} s (log: ${join(state, "emulator.log")})`);
+	}
+
+	if (sub === "shot") {
+		const out = flag("-o") ?? positional[2];
+		if (!out) fail("usage: yard android shot -o <file.png>");
+		if (!alive()) fail("The emulator is not running in this box: yard android start");
+		const shot = adb("exec-out", "screencap", "-p");
+		if (!shot.ok || shot.out.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") fail(`the screenshot failed:\n${shot.text.slice(0, 2000)}`);
+		mkdirSync(dirname(resolve(out)), { recursive: true });
+		writeFileSync(out, shot.out);
+		say(`Saved the emulator's screen to ${out}.`, { file: out });
+	}
+
+	if (sub === "install-expo-go") {
+		if (!alive()) fail("The emulator is not running in this box: yard android start");
+		// The Expo Go that matches the project's Expo SDK: `--sdk <n>`, or the `expo` dependency of ./package.json.
+		let major = flag("--sdk");
+		if (!major) {
+			let version = "";
+			try {
+				const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+				version = pkg.dependencies?.expo ?? pkg.devDependencies?.expo ?? "";
+			} catch {}
+			major = version.match(/(\d+)\./)?.[1];
+			if (!major) fail("No expo dependency in ./package.json: run this in the app's folder, or pass --sdk <version>.");
+		}
+		const versions = must("asking Expo for its versions", ["curl", "-fsSL", "https://exp.host/--/api/v2/versions"], { timeoutMs: 60_000 });
+		const url = JSON.parse(versions.out.toString()).sdkVersions?.[`${major}.0.0`]?.androidClientUrl;
+		if (!url) fail(`Expo lists no Expo Go for Android for SDK ${major}.`);
+		const apk = join(dir, "expo-go", basename(new URL(url).pathname));
+		if (!existsSync(apk)) {
+			mkdirSync(dirname(apk), { recursive: true });
+			must("downloading Expo Go", ["curl", "-fsSL", "-o", `${apk}.tmp`, url], { timeoutMs: 900_000 });
+			renameSync(`${apk}.tmp`, apk);
+		}
+		const installed = adb("install", "-r", apk);
+		if (!installed.ok) fail(`adb install failed:\n${installed.text}`);
+		say(`Expo Go for SDK ${major} is installed. Now: npx expo start --android (the emulator reaches Metro on the box at 10.0.2.2).`);
+	}
+
+	if (sub === "stop") {
+		if (!alive()) say("The emulator is not running.");
+		adb("emu", "kill");
+		const pid = Number(readFileSync(pidFile, "utf8"));
+		for (let i = 0; i < 20 && alive(); i++) await Bun.sleep(500);
+		// Started detached, so it leads a process group of its own: whatever it started goes with it.
+		for (const signal of ["SIGTERM", "SIGKILL"] as const) {
+			try {
+				process.kill(-pid, signal);
+			} catch {}
+			if (signal === "SIGTERM") await Bun.sleep(500);
+		}
+		rmSync(pidFile, { force: true });
+		say("The emulator stopped. yard android start starts it again; what was installed in it is kept.");
+	}
+
+	fail("usage: yard android setup | start | shot -o <file.png> | install-expo-go [--sdk <n>] | stop");
+}
 if (args[0] === "redis") {
 	const sub = args[1] ?? "url";
 	const box = (process.env.YARD_CONTAINER || "workspace").replace(/[^A-Za-z0-9_-]/g, "-");

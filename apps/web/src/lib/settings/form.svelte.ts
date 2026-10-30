@@ -29,6 +29,8 @@ export class SettingsForm {
 	useGpu = $state(false);
 	/** Docker inside containers, through the workspace's sandboxed sidecar. */
 	useDocker = $state(false);
+	/** The containers get the runner's /dev/kvm (an Android emulator). */
+	useKvm = $state(false);
 	/** Where every commit of this workspace's history is pushed: the https address of a picked repository (or an older address typed in by hand), or null for none. */
 	historyRemote = $state<string | null>(null);
 	/** What the caller's GitHub connection lists for the organization: the history remote is picked from it. */
@@ -66,6 +68,7 @@ export class SettingsForm {
 		this.verificationDepth = workspace.verificationDepth;
 		this.useGpu = workspace.useGpu;
 		this.useDocker = workspace.useDocker;
+		this.useKvm = workspace.useKvm;
 		this.historyRemote = workspace.historyRemote ?? null;
 		this.repos = new ReposState(() => session.workspace?.orgId);
 		// Only someone who may change the remote needs the list; it also tells the host GitHub is on.
@@ -235,6 +238,7 @@ export class SettingsForm {
 		if (this.verificationDepth !== workspace.verificationDepth) patch.verificationDepth = this.verificationDepth;
 		if (this.useGpu !== workspace.useGpu) patch.useGpu = this.useGpu;
 		if (this.useDocker !== workspace.useDocker) patch.useDocker = this.useDocker;
+		if (this.useKvm !== workspace.useKvm) patch.useKvm = this.useKvm;
 		if (this.historyRemote !== (workspace.historyRemote ?? null)) patch.historyRemote = this.historyRemote;
 		const defaults = this.agentDefaults;
 		if (defaults.defaultAgent !== workspace.defaultAgent || defaults.defaultModel !== workspace.defaultModel || defaults.defaultEffort !== workspace.defaultEffort) Object.assign(patch, defaults);

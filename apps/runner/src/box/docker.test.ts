@@ -409,6 +409,52 @@ describe("docker exec arguments", () => {
 	});
 });
 
+describe("KVM", () => {
+	test("a box gets /dev/kvm and its group only when its spec asks for it, and keeps every restriction", () => {
+		const plain = buildRunArgs(spec, "yard-box:latest").join(" ");
+		expect(plain).not.toContain("/dev/kvm");
+		expect(plain).not.toContain("--group-add");
+		const args = buildRunArgs({ ...spec, kvm: { gid: 993 } }, "yard-box:latest");
+		const joined = args.join(" ");
+		expect(joined).toContain("--device /dev/kvm --group-add 993");
+		expect(joined).toContain("--cap-drop ALL");
+		expect(joined).toContain("--security-opt no-new-privileges");
+		expect(joined).not.toContain("docker.sock");
+		expect(args).not.toContain("--privileged");
+		expect(args.filter((a) => a === "--device")).toHaveLength(1);
+	});
+
+	test("turning it on or off changes the box's shape; boxes made before it keep theirs", () => {
+		expect(boxShape({ ...spec, kvm: { gid: 993 } })).not.toBe(boxShape(spec));
+		expect(boxShape(spec)).toBe("////////net1");
+	});
+
+	test("the preference is remembered per workspace and used only when the machine has KVM", () => {
+		const dir = mkdtempSync(join(tmpdir(), "yard-boxes-"));
+		try {
+			const account = { workspaceId: "ws_1", orgId: "org_1", user: "yws-1", group: "yorg-1", uid: 62000, gid: 61000, home: "/var/lib/yard/home/yws-1" } as never;
+			const boxes = new BoxManager({ dataDir: dir, boxIdleMinutes: 0 }, { name: "docker" } as never);
+			expect(boxes.setKvm("ws_1", true)).toBe(true);
+			expect(boxes.setKvm("ws_1", true)).toBe(false);
+			// The machine has no KVM: asking for it must not make `docker run` fail.
+			expect(boxes.spec(account, null).kvm).toBeUndefined();
+			boxes.kvmGid = 993;
+			expect(boxes.spec(account, null).kvm).toEqual({ gid: 993 });
+			expect(boxes.spec(account, "menu").kvm).toEqual({ gid: 993 });
+			// A runner restart over the same data directory still knows.
+			const again = new BoxManager({ dataDir: dir, boxIdleMinutes: 0 }, { name: "docker" } as never);
+			again.kvmGid = 993;
+			expect(again.spec(account, null).kvm).toEqual({ gid: 993 });
+			expect(boxes.setKvm("ws_1", false)).toBe(true);
+			expect(boxes.spec(account, null).kvm).toBeUndefined();
+			// Another workspace on a machine with KVM never gets it without asking.
+			expect(boxes.spec({ ...(account as object), workspaceId: "ws_2" } as never, null).kvm).toBeUndefined();
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
 describe("GPU and display", () => {
 	test("a box gets the GPU only when its spec asks for it", () => {
 		expect(buildRunArgs(spec, "yard-box:latest")).not.toContain("--gpus");

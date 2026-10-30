@@ -199,20 +199,27 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 			// The runner restarts this workspace's boxes with or without the GPU, so it has to be there to hear it.
 			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
 			if (rest.useGpu && !(links.capabilities(ws.runnerId)?.gpu.length ?? 0)) throw new RequestError(409, "no_gpu", "This workspace's runner has no GPU.");
-			await links.call(ws.runnerId, "workspace.provision", { ...(await provisionInput(db, ws)), gpu: rest.useGpu, docker: rest.useDocker ?? ws.useDocker }, { timeoutMs: 180_000 });
+			await links.call(ws.runnerId, "workspace.provision", { ...(await provisionInput(db, ws)), gpu: rest.useGpu, docker: rest.useDocker ?? ws.useDocker, kvm: ws.useKvm }, { timeoutMs: 180_000 });
 		}
 
 		if (rest.useDocker !== undefined && rest.useDocker !== ws.useDocker) {
 			// Like the GPU: the runner restarts the boxes with or without the sidecar's socket, so it has to hear it.
 			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
 			if (rest.useDocker && !links.capabilities(ws.runnerId)?.sandboxedDocker) throw new RequestError(409, "no_sandboxed_docker", "This workspace's runner has no Sysbox runtime, so Docker cannot run inside its containers. See the runner docs: Docker inside containers.");
-			await links.call(ws.runnerId, "workspace.provision", { ...(await provisionInput(db, ws)), gpu: rest.useGpu ?? ws.useGpu, docker: rest.useDocker }, { timeoutMs: 180_000 });
+			await links.call(ws.runnerId, "workspace.provision", { ...(await provisionInput(db, ws)), gpu: rest.useGpu ?? ws.useGpu, docker: rest.useDocker, kvm: ws.useKvm }, { timeoutMs: 180_000 });
+		}
+
+		if (rest.useKvm !== undefined && rest.useKvm !== ws.useKvm) {
+			// Like the GPU: a box gets (or loses) the device only when it is made, so the runner restarts them.
+			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
+			if (rest.useKvm && !links.capabilities(ws.runnerId)?.kvm) throw new RequestError(409, "no_kvm", "This workspace's runner has no hardware virtualisation (/dev/kvm).");
+			await links.call(ws.runnerId, "workspace.provision", { ...(await provisionInput(db, ws)), gpu: rest.useGpu ?? ws.useGpu, docker: rest.useDocker ?? ws.useDocker, kvm: rest.useKvm }, { timeoutMs: 180_000 });
 		}
 
 		if (limitsChanged) {
 			// Same as the GPU: the runner applies it by restarting the workspace's boxes, so it has to hear it.
 			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
-			await links.call(ws.runnerId, "workspace.provision", { ...(await provisionInput(db, ws)), gpu: rest.useGpu ?? ws.useGpu, docker: rest.useDocker ?? ws.useDocker, limits: { cpus: limits!.cpus, memoryMb: limits!.memoryMb, shmMb } }, { timeoutMs: 180_000 });
+			await links.call(ws.runnerId, "workspace.provision", { ...(await provisionInput(db, ws)), gpu: rest.useGpu ?? ws.useGpu, docker: rest.useDocker ?? ws.useDocker, kvm: rest.useKvm ?? ws.useKvm, limits: { cpus: limits!.cpus, memoryMb: limits!.memoryMb, shmMb } }, { timeoutMs: 180_000 });
 		}
 
 		// A note about a move that did not happen has been seen once the settings are saved again.

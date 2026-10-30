@@ -48,6 +48,8 @@ export const WorkspaceRunner = z
 		gpu: z.boolean(),
 		/** Its Docker has the Sysbox runtime: "Docker inside containers" can be turned on. */
 		sandboxedDocker: z.boolean(),
+		/** Its machine has hardware virtualisation (`/dev/kvm`) Docker can hand over: "Android emulator (KVM)" can be turned on. */
+		kvm: z.boolean(),
 		personal: z.object({ ownerName: z.string(), othersCanEdit: z.boolean() }).nullable(),
 	})
 	.meta({ id: "WorkspaceRunner" });
@@ -108,6 +110,8 @@ export const Workspace = z
 		useGpu: z.boolean(),
 		/** "Docker inside containers": `docker` and `docker compose` work in the boxes, through a sandboxed daemon of this workspace's own. Needs a runner with Sysbox (`sandboxedDocker`). */
 		useDocker: z.boolean(),
+		/** "Android emulator (KVM)": the boxes get the runner's `/dev/kvm`. Needs a runner whose machine has it (`kvm`). */
+		useKvm: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
 		/** Closed projects are deleted for good this many days after they were closed. Null: kept until someone deletes them. */
 		closedProjectRetentionDays: ClosedProjectRetentionDays.nullable(),
@@ -183,6 +187,8 @@ export const UpdateWorkspaceBody = z
 		useGpu: z.boolean(),
 		/** "Docker inside containers": `docker` and `docker compose` work in the boxes, through a sandboxed daemon of this workspace's own. Needs a runner with Sysbox (`sandboxedDocker`). */
 		useDocker: z.boolean(),
+		/** "Android emulator (KVM)": the boxes get the runner's `/dev/kvm`. Needs a runner whose machine has it (`kvm`). */
+		useKvm: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
 		/** Days after closing that a closed project is deleted for good, at most 30; null keeps closed projects. */
 		closedProjectRetentionDays: ClosedProjectRetentionDays.nullable(),

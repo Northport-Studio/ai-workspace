@@ -594,6 +594,28 @@ describe("prompts", () => {
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, gpu: true } })).toContain("A GPU is attached to this box.");
 	});
 
+	test("an Android emulator: runs here with KVM, a setting away when the runner has it, and no workaround without it", () => {
+		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
+		const prompt = (extra: object): string => buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, ...extra } });
+		const on = prompt({ kvm: true, kvmOnRunner: true });
+		expect(on).toContain("`/dev/kvm` is attached, so an Android emulator runs here: `yard android setup`");
+		expect(on).not.toContain("No Android emulator");
+		const off = prompt({ kvm: false, kvmOnRunner: true });
+		expect(off).toContain('No Android emulator can run in this box yet');
+		expect(off).toContain('Runner settings ("Android emulator (KVM)")');
+		expect(off).not.toContain("A workspace owner can turn it on.");
+		expect(prompt({ kvm: false, kvmOnRunner: true, canManageWorkspace: false })).toContain("A workspace owner can turn it on.");
+		const noKvm = prompt({ kvm: false, kvmOnRunner: false });
+		expect(noKvm).toContain("this runner's machine has no `/dev/kvm`");
+		expect(noKvm).toContain("Do not try one without it (`-accel off`, an ARM image, software emulation)");
+		expect(noKvm).toContain("move to a runner whose machine has KVM");
+		expect(noKvm).not.toContain('("Android emulator (KVM)")');
+		expect(prompt({ kvm: false, kvmOnRunner: false, kvmElsewhere: ["gpu-box"] })).toContain("whose machine has KVM, such as gpu-box");
+		// An older runner that does not report KVM, or direct mode: nothing is claimed either way.
+		expect(prompt({})).not.toContain("Android emulator");
+		expect(prompt({ driver: "process", kvmOnRunner: false })).not.toContain("Android emulator");
+	});
+
 	test("the box's CPUs, memory and /dev/shm are stated, with heavy checks one at a time under 8 GB", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
 		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true, project: true };
@@ -629,7 +651,7 @@ describe("prompts", () => {
 	});
 	test("Docker: works through the workspace's daemon when on; offered as a setting, never installed, when off", () => {
 		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
-		const prompt = (extra: object) => buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, ...extra } });
+		const prompt = (extra: object): string => buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, ...extra } });
 		const on = prompt({ docker: true, dockerOnRunner: true });
 		expect(on).toContain("Docker works here");
 		expect(on).toContain("`docker:<port>`");

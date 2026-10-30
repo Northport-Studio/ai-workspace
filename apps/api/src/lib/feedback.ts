@@ -8,11 +8,13 @@ import { runnerKind } from "./workspace-scope.ts";
 
 /** The runner of a workspace, as stored and as it last reported itself. */
 export async function feedbackRunnerOf(deps: Pick<AppDeps, "db" | "links">, workspaceId: string): Promise<FeedbackRunner | null> {
-	const [row] = await deps.db.select({ useGpu: workspace.useGpu, runner }).from(workspace).innerJoin(runner, eq(runner.id, workspace.runnerId)).where(eq(workspace.id, workspaceId));
+	const [row] = await deps.db.select({ useGpu: workspace.useGpu, useKvm: workspace.useKvm, runner }).from(workspace).innerJoin(runner, eq(runner.id, workspace.runnerId)).where(eq(workspace.id, workspaceId));
 	if (!row) return null;
 	const caps = deps.links.capabilities(row.runner.id) ?? row.runner.capabilities;
 	const gpu = (caps?.gpu.length ?? 0) > 0;
-	return { kind: runnerKind(row.runner), version: deps.links.version(row.runner.id) ?? row.runner.version, driver: caps?.driver ?? null, os: caps?.os ?? null, arch: caps?.arch ?? null, gpu, useGpu: row.useGpu && gpu };
+	// Runners from before KVM was reported say nothing about it, which is not the same as having none.
+	const kvm = caps && caps.kvm !== undefined ? !!caps.kvm : undefined;
+	return { kind: runnerKind(row.runner), version: deps.links.version(row.runner.id) ?? row.runner.version, driver: caps?.driver ?? null, os: caps?.os ?? null, arch: caps?.arch ?? null, gpu, useGpu: row.useGpu && gpu, ...(kvm !== undefined ? { kvm, useKvm: row.useKvm && kvm } : {}) };
 }
 
 /**
