@@ -197,7 +197,8 @@ on the edge gives the default width back.
 
 `⌘\` (or `Ctrl+\`; `⌘B` and `Ctrl+B` too) hides the list, leaving the rail
 with its badges, or shows it again; the choice is kept across reloads. A
-place of the rail shows the list again too. Hold a dragged row over a place
+place of the rail shows the list again too, and clicking the place you are
+in hides or shows its list without leaving the page. Hold a dragged row over a place
 of the rail to open it and drop the row on its list. The keys `1` to `3` go
 to Home, Work (the projects) and Monitors. On a phone and in a narrow window,
 **☰** at the top left opens the rail and the list as a drawer.

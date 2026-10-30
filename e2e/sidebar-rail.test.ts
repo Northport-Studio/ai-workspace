@@ -91,6 +91,14 @@ describe("the rail and the list", () => {
 			await alex.keyboard.press("Control+Backslash");
 			await list(alex, "canvas").waitFor(T);
 			expect(await width(alex, content)).toBe(before);
+			// The current place of the rail hides the list and shows it again, on the same page.
+			const url = alex.url();
+			await alex.locator("[data-sidebar='left'] [data-rail-place][data-current]").first().click();
+			await alex.locator("[data-workspace-nav='rail']").waitFor(T);
+			expect(await alex.locator("[data-place-list]").count()).toBe(0);
+			await alex.locator("[data-sidebar='left'] [data-rail-place][data-current]").first().click();
+			await list(alex, "canvas").waitFor(T);
+			expect(alex.url()).toBe(url);
 		}),
 		90_000,
 	);
@@ -157,7 +165,8 @@ describe("the rail and the list", () => {
 		"a project pinned from its row's ⋯ menu in Work's list is marked pinned there and listed under Home's Pinned",
 		journey("sidebar-rail-pin", () => [alex], async () => {
 			const project = e2e.seeded.container!;
-			await place(alex, "work").click();
+			// On Work already, its place would hide the list.
+			if (!(await list(alex, "work").count())) await place(alex, "work").click();
 			const work = list(alex, "work");
 			await work.waitFor(T);
 			for (const fold of await work.locator("[data-nav-kind-section][data-folded] [data-nav-section-fold]").all()) await fold.click();

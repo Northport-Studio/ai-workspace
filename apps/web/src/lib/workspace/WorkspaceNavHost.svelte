@@ -143,12 +143,13 @@
 		else if (id === "repositories") void navigate(`${base}/repos`);
 		else void openSettings("general");
 	}
-	/** A rail place: its page, and the list shown again when it was hidden. The current place only shows its list, so a doc stays open. */
+	/**
+	 * A rail place: its page, and the list shown again when it was hidden. The current place hides or shows its list and
+	 * stays on the page, so a doc stays open.
+	 */
 	function goPlace(entry: RailPlace) {
-		if (variant === "beside" && !open) {
-			ontoggle(true);
-			if (entry.current) return;
-		}
+		if (variant === "beside" && entry.current) return ontoggle(!open);
+		if (variant === "beside" && !open) ontoggle(true);
 		void navigate(entry.href);
 	}
 	const runner = $derived(!session.ready ? null : session.runnerOnline ? { label: "Runner connected", tone: "ok" as const, title: workspace.runner?.name } : { label: "Runner offline", tone: "danger" as const, title: workspace.runner?.name });
@@ -394,7 +395,8 @@
 			const total = section.items.filter((item) => !item.archived).length;
 			// A kind chosen shows all of it; "All" cuts each kind to its first rows, with a link to its page.
 			const more = href && libraryKind === "all" ? { label: `All ${total} ${section.label.toLowerCase()}`, href } : undefined;
-			return cutSection(section, libraryQuery, more);
+			// The heading goes to the kind's page too: on a doc, the Library's square only hides or shows this list.
+			return { ...cutSection(section, libraryQuery, more), href, current: !!href && page.url.pathname === href };
 		});
 	});
 

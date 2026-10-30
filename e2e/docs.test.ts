@@ -108,7 +108,10 @@ describe("docs", () => {
 	test(
 		"a doc's card on the Docs page opens it, a right-click on it opens its ⋯ menu; the sidebar's Docs heading goes back to the page",
 		journey("docs-page-cards", () => [alex], async () => {
-			await alex.locator("[data-sidebar='left'] [data-rail-place='library']").first().click();
+			const sidebar = alex.locator("[data-sidebar='left']").first();
+			// On a doc the Library is the current place, whose square only hides or shows its list: the Docs heading goes to the page.
+			if (!(await sidebar.locator("[data-place-list='library']").count())) await sidebar.locator("[data-rail-place='library']").first().click();
+			await sidebar.locator("[data-place-list='library'] [data-nav-section-link='docs']").first().click();
 			await alex.locator(DOCS_PAGE).waitFor(T);
 			expect(await alex.locator("[data-doc-page]").count()).toBe(0);
 			const card = alex.locator(`${DOCS_PAGE} [data-overview-card]`, { hasText: "Main" }).first();
