@@ -1,8 +1,8 @@
 <script lang="ts">
 	/*
 	 * "Delete doc?" and "Delete prototype?" for the open library, from wherever it was asked (a row's ⋯ menu, the doc's
-	 * own menu, an overview card, a prototype's page). Mounted once by the workspace layout, so it works on every page
-	 * of the library.
+	 * own menu, an overview card, a prototype's page), and "Delete canvas?" from a canvas row or card. Mounted once by
+	 * the workspace layout, so it works on every page of the library.
 	 */
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
@@ -14,6 +14,20 @@
 	const library = $derived(session.library?.library ?? null);
 	const doc = $derived(library?.deleting ?? null);
 	const prototype = $derived(library?.deletingPrototype ?? null);
+	let removing = $state(false);
+
+	async function removeCanvas(id: string, title: string) {
+		removing = true;
+		try {
+			await session.sheets?.remove(id);
+			session.toast(`Deleted "${title}"`);
+			session.canvasDelete = null;
+		} catch (err) {
+			session.toast(err instanceof Error ? err.message : "The canvas could not be deleted", "error");
+		} finally {
+			removing = false;
+		}
+	}
 
 	/**
 	 * A prototype deleted from its own page leaves it for the list: its page is gone, so the list takes its place in the
@@ -28,7 +42,18 @@
 	}
 </script>
 
-{#if session.awayPrototypeDelete && !library?.deletingPrototype}
+{#if session.canvasDelete}
+	{@const canvas = session.canvasDelete}
+	<ConfirmDialog
+		title={`Delete "${canvas.title}"?`}
+		body="It is deleted for everyone, with every block on it."
+		confirmLabel="Delete canvas"
+		tone="danger"
+		busy={removing}
+		onconfirm={() => void removeCanvas(canvas.id, canvas.title)}
+		oncancel={() => (session.canvasDelete = null)}
+	/>
+{:else if session.awayPrototypeDelete && !library?.deletingPrototype}
 	{@const away = session.awayPrototypeDelete}
 	<ConfirmDialog
 		title={`Delete "${away.title}"?`}

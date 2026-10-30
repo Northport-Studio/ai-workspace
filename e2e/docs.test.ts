@@ -106,12 +106,19 @@ describe("docs", () => {
 	);
 
 	test(
-		"a doc's card on the Docs page opens it; the sidebar's Docs heading goes back to the page",
+		"a doc's card on the Docs page opens it, a right-click on it opens its ⋯ menu; the sidebar's Docs heading goes back to the page",
 		journey("docs-page-cards", () => [alex], async () => {
 			await alex.locator("[data-sidebar='left'] [data-rail-place='library']").first().click();
 			await alex.locator(DOCS_PAGE).waitFor(T);
 			expect(await alex.locator("[data-doc-page]").count()).toBe(0);
 			const card = alex.locator(`${DOCS_PAGE} [data-overview-card]`, { hasText: "Main" }).first();
+			await card.click({ button: "right" });
+			const menu = alex.locator("[data-nav-item-menu='doc']");
+			await menu.waitFor(T);
+			for (const command of ["copy-link", "archive", "delete", "open-new-tab"]) expect(await menu.locator(`[data-doc-command='${command}']`).count()).toBe(1);
+			await keepShot(alex, "docs-card-context-menu");
+			await alex.keyboard.press("Escape");
+			await menu.waitFor({ state: "detached", ...T });
 			await card.locator("a").first().click();
 			await alex.waitForSelector(DOC_READY, T);
 			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");

@@ -6,9 +6,10 @@
 	 * ⌘/Ctrl- and Shift-click select several; a bar under them acts on them at once (queue, push, open PRs, start, stop, close).
 	 */
 	import { untrack } from "svelte";
-	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, SelectionBar, Sheet, SidebarClosedRow, SidebarContainerRow, Status, worktreePrs, type IconName, type StatusTone, EmptyState } from "@yard/shared/ui";
+	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, SelectionBar, Sheet, SidebarClosedRow, SidebarContainerRow, Status, worktreePrs, type IconName, type MenuPoint, type StatusTone, EmptyState } from "@yard/shared/ui";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
+	import { copyText } from "#lib/state/nav.ts";
 	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, statusShip, testCaption, testsFailing, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { projectState } from "./project-card.ts";
@@ -58,7 +59,7 @@
 
 	// ── Projects ────────────────────────────────────────────────────────
 	/** The project whose row menu is open, and the button it hangs from. */
-	let menu = $state.raw<{ container: ContainerDto; anchor: HTMLElement } | null>(null);
+	let menu = $state.raw<{ container: ContainerDto; anchor: HTMLElement; point?: MenuPoint } | null>(null);
 	let closedOpen = $state(false);
 	let queueOpen = $state(false);
 	/** The project whose title is being typed anew in its row. */
@@ -222,7 +223,7 @@
 						onrename={(title) => void rename(container, title)}
 						onrenamecancel={() => (renaming = null)}
 						renameHint={`The folder and branch keep the name ${container.slug}`}
-						onmenu={canEdit ? (anchor) => (menu = menu?.container.id === container.id ? null : { container, anchor }) : undefined}
+						onmenu={canEdit ? (anchor, point) => (menu = menu?.container.id === container.id && !point ? null : { container, anchor, point }) : undefined}
 					/>
 					{#snippet stateCard()}
 						<ProjectStateCard {...projectState(container)} onopen={() => (session.openContainer(container.id, container.slug), onopen?.())} />
@@ -306,8 +307,9 @@
 
 {#if menu}
 	{@const target = menu.container}
-	<Menu anchor={menu.anchor} placement="bottom-end" width={228} label={`Actions for ${target.title}`} onclose={() => (menu = null)}>
+	<Menu anchor={menu.anchor} point={menu.point} placement="bottom-end" width={228} label={`Actions for ${target.title}`} onclose={() => (menu = null)}>
 		<MenuItem onselect={() => session.openContainer(target.id, target.slug)}>Open project</MenuItem>
+		<MenuItem onselect={() => void copyText(new URL(session.containerHref(target.slug), window.location.origin).href).then((ok) => session.toast(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error"))}>Copy link</MenuItem>
 		<MenuItem onselect={() => (renaming = target.id)}>Rename</MenuItem>
 		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log in the workspace" : "Add chat log to the workspace"}</MenuItem>
 		{#if target.status === "done" && !target.mergeQueue}
