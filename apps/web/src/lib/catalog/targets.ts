@@ -201,6 +201,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ waitFor: "[data-view='home'] h1" }, { clickIfPresent: "[data-bind-prompt] button[aria-label='Not now']" }, { clickIfVisible: "[data-bind-prompt] button[aria-label='Not now']" }, { waitFor: "[data-home-section='pick-up']" }],
 	},
 	{ id: "design-system", path: "/design-system", waitFor: "[data-component='Button']" },
+	{ id: "design-system-resources", path: "/design-system?section=resources", waitFor: "main" },
+	{ id: "design-system-resource-row", path: "/design-system?c=ResourceRow&theme=both", waitFor: "main" },
 	{ id: "design-system-primitives", path: "/design-system?section=primitives", waitFor: "[data-component='Button']" },
 	{ id: "design-system-review", path: "/design-system?section=review", waitFor: "[data-component='ReviewLedger'] [data-review-ledger]" },
 	{ id: "design-system-controls", path: "/design-system?section=controls", waitFor: "main" },

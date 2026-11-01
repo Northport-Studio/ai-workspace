@@ -19,6 +19,6 @@
 	<ResourceChip {ref} {size} {removable} state={chipState} {tone} note={note || undefined} progress={progress || undefined} onretry={() => {}} onopen={() => opened++} onremove={() => opened--} />
 {:else}
 	<div class="w-80">
-		<ResourceRow {variant} tag={tagWord || undefined} aside={aside ? [aside] : []} picked={picked ?? false} taken={taken || undefined} ref={variant === "row" ? ref : undefined} label={label} {depth} {selected} {current} meta={meta || undefined} status={status ? { label: status, tone: "info" } : undefined} expanded={open} onopen={() => opened++} ontoggle={() => (open = !open)} trailing={trailing ? tag : undefined} />
+		<ResourceRow {variant} tag={tagWord || undefined} aside={aside ? [aside] : []} picked={picked ?? false} taken={taken || undefined} ref={variant && variant !== "row" ? undefined : ref} label={label} {depth} {selected} {current} meta={meta || undefined} status={status ? { label: status, tone: "info" } : undefined} expanded={open} onopen={() => opened++} ontoggle={() => (open = !open)} trailing={trailing ? tag : undefined} />
 	</div>
 {/if}
