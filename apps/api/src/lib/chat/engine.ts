@@ -26,7 +26,7 @@ import { DocsHost, snapshotOf } from "./context-host.ts";
 import { entitiesOfBody } from "./entities/of-body.ts";
 import { Investigations } from "./investigations.ts";
 import { Goals, isGoalChat } from "../goals/goals.ts";
-import { attachmentPaths } from "../container-attachments.ts";
+import { attachmentPaths, refreshLive } from "../container-attachments.ts";
 import { readQuickStart } from "../quick-start.ts";
 import { buildPrompt, type PromptCrew, type PromptLibrary, type PromptLink, type PromptWhere, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptGoal, type PromptRepo, steerMessage } from "./prompt.ts";
 
@@ -2206,6 +2206,14 @@ export class ChatEngine {
 			const { plan, context } = await turnContext(host, { home: { sheetId: homeSheet, blocks: ownBlocks }, picked: picked.own, everything: all, extra: given }, repoPath);
 			// What has no file of its own is written where the agent reads it: the project's directory, or the home.
 			const root: RootRef = ctr ? { workspaceId: ws.id, scope: "container", container: ctr.slug } : { workspaceId: ws.id, scope: "workspace" };
+			// What is kept live is copied again now, unless the copy was edited here.
+			if (ctr) {
+				const renewed = await refreshLive(this.deps, ctr, runnerId).catch((err) => {
+					console.warn(JSON.stringify({ tag: "live_refresh_failed", containerId: ctr.id, error: String(err instanceof Error ? err.message : err) }));
+					return [];
+				});
+				if (renewed.length) await this.post(row, { role: "system", text: `Updated from where ${renewed.length === 1 ? "it" : "they"} came from: ${renewed.join(", ")}.` });
+			}
 			for (const file of [...plan.generated, ...reviewFiles]) await links.call(runnerId, "fs.write", { root, path: file.path, content: file.text }).catch((err: unknown) => console.warn(JSON.stringify({ tag: "context_file_failed", path: file.path, error: String(err instanceof Error ? err.message : err) })));
 			const { spec, ownBlock, addedBlocks } = await rooms.read(docId, runnerId, (doc) => ({
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",

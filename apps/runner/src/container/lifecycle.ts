@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isValidContainerSlug, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE } from "@yard/shared";
@@ -329,6 +330,42 @@ function copyContextPath(fromDir: string, toDir: string, path: string): number {
  * that have none, and the manifest of what it now has (`.yard/context.json`, merged with what it had). The one way
  * anything is linked into a project, when it is made and every time after.
  */
+/** Measures attachments against their origins, and copies what is asked. Every path goes through the jail: a box can plant symlinks in both. */
+export function syncAttachments(deps: Pick<ContainerDeps, "chown">, account: WorkspaceAccount, input: { slug: string; items: { id: string; path: string; origin: string; version: string | null; apply: "none" | "clean" | "force" }[] }): { items: { id: string; originVersion: string | null; changed: boolean; localEdits: boolean; originMissing: boolean; copied: boolean }[] } {
+	assertSlug(input.slug);
+	const dir = containerDir(account, input.slug);
+	const digest = (data: Buffer | null) => (data ? createHash("sha256").update(data).digest("hex") : null);
+	const items = input.items.map((item) => {
+		let origin: Buffer | null = null;
+		let copy: Buffer | null = null;
+		try {
+			origin = safeRead(account.home, item.origin);
+		} catch (err) {
+			log.warn("attachment_origin_unread", { id: item.id, error: String(err) });
+		}
+		try {
+			copy = safeRead(dir, item.path);
+		} catch (err) {
+			log.warn("attachment_copy_unread", { id: item.id, error: String(err) });
+		}
+		const originVersion = digest(origin);
+		const copyVersion = digest(copy);
+		const known = item.version ?? copyVersion;
+		const changed = !!originVersion && originVersion !== known;
+		const localEdits = !!known && !!copyVersion && copyVersion !== known;
+		let version = known;
+		let copied = false;
+		if (origin && (item.apply === "force" || (item.apply === "clean" && changed && !localEdits))) {
+			safeWrite(dir, item.path, origin);
+			deps.chown(join(dir, item.path), account);
+			version = originVersion;
+			copied = true;
+		}
+		return { id: item.id, originVersion: version, changed: copied ? false : changed, localEdits: copied ? false : localEdits, originMissing: !origin, copied };
+	});
+	return { items };
+}
+
 export async function applyPlan(deps: Pick<ContainerDeps, "docs" | "owner" | "chown" | "conflicts">, account: WorkspaceAccount, slug: string, plan: ProjectPlan): Promise<{ copied: number; files: number }> {
 	assertSlug(slug);
 	const dir = containerDir(account, slug);

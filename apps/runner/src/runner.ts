@@ -22,7 +22,7 @@ import { BoxPortProxy, listBoxPorts } from "./box/port-proxy.ts";
 import { type TurnBox, TurnRunner } from "./agent/turn.ts";
 import type { AgentSessionParams } from "./agent/setup.ts";
 import { AgentTerminal } from "./agent/terminal.ts";
-import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
+import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, syncAttachments, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
 import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
@@ -88,6 +88,7 @@ const WHILE_FROZEN = new Set([
 	"fs.grep",
 	"git.status",
 	"git.log",
+	"git.show",
 	"git.files",
 	"git.diff",
 	"review.digest",
@@ -885,6 +886,10 @@ export class Runner {
 			const { root, spec } = await this.rooted(p.root);
 			return this.gitOps.files(spec, root);
 		});
+		r.method("git.show", async (p) => {
+			const { root, spec } = await this.rooted(p.root);
+			return this.gitOps.show(spec, root, p.ref, p.path);
+		});
 		r.method("git.diffFiles", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
 			return { files: await this.gitOps.diffFiles(spec, root, p.target) };
@@ -1349,6 +1354,7 @@ export class Runner {
 				await this.git.exec(spec, root, ["rm", "-f", scratch]).catch(() => {});
 			}
 		});
+		r.method("container.syncAttachments", async (p) => syncAttachments(this.containerDeps(), this.account(p.workspaceId), p));
 		r.method("container.pathsExist", async (p) => {
 			const { root } = this.located(p.slug === null ? { workspaceId: p.workspaceId, scope: "repo", repo: p.repo } : { workspaceId: p.workspaceId, scope: "worktree", container: p.slug, repo: p.repo });
 			const missing = p.paths.filter((path) => {

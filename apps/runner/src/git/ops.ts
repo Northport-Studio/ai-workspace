@@ -56,6 +56,9 @@ export function assertBranch(value: string): string {
 	return value;
 }
 
+/** The largest file `git.show` hands over: what an editor tab can hold. */
+const SHOW_MAX_BYTES = 4 * 1024 * 1024;
+
 export class GitOps {
 	private readonly migrations: MigrationRenumber;
 
@@ -94,6 +97,21 @@ export class GitOps {
 			await this.git.run(spec, dir, ["commit", "-q", "-m", message || "Update"], { author });
 			return this.head(spec, dir);
 		});
+	}
+
+	/** A file as it is at a ref. What is not text, or past the cap, comes back without its text. */
+	async show(spec: BoxSpec, dir: string, ref: string, path: string): Promise<{ exists: boolean; text: string | null; size: number; truncated: boolean; sha: string | null }> {
+		const safeRef = assertBranchOrSha(ref);
+		const sha = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `${safeRef}^{commit}`], { allowFail: true });
+		if (sha.code !== 0) return { exists: false, text: null, size: 0, truncated: false, sha: null };
+		const commit = sha.stdout.trim();
+		const size = await this.git.run(spec, dir, ["cat-file", "-s", `${commit}:${path}`], { allowFail: true });
+		if (size.code !== 0) return { exists: false, text: null, size: 0, truncated: false, sha: commit };
+		const bytes = Number(size.stdout.trim()) || 0;
+		if (bytes > SHOW_MAX_BYTES) return { exists: true, text: null, size: bytes, truncated: true, sha: commit };
+		const shown = await this.git.run(spec, dir, ["show", `${commit}:${path}`], { allowFail: true, maxBytes: SHOW_MAX_BYTES + 1024 });
+		if (shown.code !== 0) return { exists: false, text: null, size: 0, truncated: false, sha: commit };
+		return { exists: true, text: shown.stdout.includes("\0") ? null : shown.stdout, size: bytes, truncated: false, sha: commit };
 	}
 
 	async log(spec: BoxSpec, dir: string, limit: number, range?: string): Promise<GitCommit[]> {

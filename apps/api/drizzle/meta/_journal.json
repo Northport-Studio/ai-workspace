@@ -750,6 +750,13 @@
       "when": 1793503670631,
       "tag": "0106_round_millenium_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1793505916854,
+      "tag": "0107_white_bastion",
+      "breakpoints": true
     }
   ]
 }

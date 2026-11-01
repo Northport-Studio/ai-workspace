@@ -9570,6 +9570,33 @@
 					},
 					"path": {
 						"type": "string"
+					},
+					"keptAs": {
+						"$ref": "#/components/schemas/AttachmentKeptAs"
+					},
+					"pinnedRef": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"originPath": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"originVersion": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"addedBecause": {
+						"type": [
+							"string",
+							"null"
+						]
 					}
 				},
 				"required": [
@@ -9578,7 +9605,21 @@
 					"size",
 					"attachedBy",
 					"attachedAt",
-					"path"
+					"path",
+					"keptAs",
+					"pinnedRef",
+					"originPath",
+					"originVersion",
+					"addedBecause"
+				]
+			},
+			"AttachmentKeptAs": {
+				"type": "string",
+				"enum": [
+					"live",
+					"copy",
+					"link",
+					"commit"
 				]
 			},
 			"ContinueInvestigationBody": {
@@ -18491,6 +18532,104 @@
 					"attachments"
 				]
 			},
+			"AttachOriginBody": {
+				"type": "object",
+				"properties": {
+					"origin": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 1000,
+						"pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.(?:\\/|$))[^\\\\\\0]+$"
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"keptAs": {
+						"$ref": "#/components/schemas/AttachmentKeptAs"
+					},
+					"pinnedRef": {
+						"type": "string",
+						"pattern": "^[0-9a-f]{7,64}$"
+					},
+					"repo": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"addedBecause": {
+						"type": "string",
+						"maxLength": 300
+					}
+				},
+				"required": [
+					"origin"
+				]
+			},
+			"AttachmentsSince": {
+				"type": "object",
+				"properties": {
+					"since": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AttachmentSince"
+						}
+					},
+					"runnerOnline": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"since",
+					"runnerOnline"
+				]
+			},
+			"AttachmentSince": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"changed": {
+						"type": "boolean"
+					},
+					"localEdits": {
+						"type": "boolean"
+					},
+					"originMissing": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"changed",
+					"localEdits",
+					"originMissing"
+				]
+			},
+			"UpdateAttachmentBody": {
+				"type": "object",
+				"properties": {
+					"keptAs": {
+						"$ref": "#/components/schemas/AttachmentKeptAs"
+					},
+					"pinnedRef": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^[0-9a-f]{7,64}$"
+					}
+				}
+			},
+			"RefreshAttachmentBody": {
+				"type": "object",
+				"properties": {
+					"force": {
+						"type": "boolean"
+					}
+				}
+			},
 			"AttachContainerFileBody": {
 				"type": "object",
 				"properties": {
@@ -27136,6 +27275,121 @@
 				},
 				"required": [
 					"chatId"
+				]
+			},
+			"ContextExpandResult": {
+				"type": "object",
+				"properties": {
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextExpandItem"
+						}
+					},
+					"leftOut": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"key": {
+									"type": "string"
+								},
+								"ref": {
+									"$ref": "#/components/schemas/ContextEntity"
+								},
+								"reason": {
+									"type": "string",
+									"enum": [
+										"budget",
+										"depth",
+										"missing",
+										"no access"
+									]
+								},
+								"via": {
+									"type": [
+										"string",
+										"null"
+									]
+								},
+								"why": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"key",
+								"ref",
+								"reason",
+								"via",
+								"why"
+							]
+						}
+					}
+				},
+				"required": [
+					"items",
+					"leftOut"
+				]
+			},
+			"ContextExpandItem": {
+				"type": "object",
+				"properties": {
+					"key": {
+						"type": "string"
+					},
+					"ref": {
+						"$ref": "#/components/schemas/ContextEntity"
+					},
+					"kind": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"depth": {
+						"type": "integer"
+					},
+					"via": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"why": {
+						"type": "string"
+					},
+					"files": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"key",
+					"ref",
+					"kind",
+					"title",
+					"depth",
+					"via",
+					"why",
+					"files"
+				]
+			},
+			"ContextExpandBody": {
+				"type": "object",
+				"properties": {
+					"entities": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextEntity"
+						},
+						"minItems": 1,
+						"maxItems": 100
+					}
+				},
+				"required": [
+					"entities"
 				]
 			},
 			"CommentThread": {
@@ -68582,7 +68836,303 @@
 				}
 			}
 		},
+		"/v1/containers/{id}/attachments/from-origin": {
+			"post": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Attach a file of the workspace, kept live, as a copy, as a link or at a commit",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AttachOriginBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContainerAttachments"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/attachments/since": {
+			"get": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Since then: which attachments' origins changed, and which copies were edited",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AttachmentsSince"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/containers/{id}/attachments/{attachmentId}": {
+			"patch": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Change how an attachment is kept",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "attachmentId",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateAttachmentBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContainerAttachments"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
 			"delete": {
 				"tags": [
 					"containers"
@@ -68613,6 +69163,114 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/attachments/{attachmentId}/update": {
+			"post": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Update: copy the origin again. Local edits are refused unless `force`",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "attachmentId",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RefreshAttachmentBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContainerAttachments"
 								}
 							}
 						}
@@ -87901,6 +88559,106 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/AskConflictAgentResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/context/expand": {
+			"post": {
+				"tags": [
+					"Context"
+				],
+				"summary": "What dropped things bring along: each thing they reference, nested, with why it came, and what was left out and why",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ContextExpandBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContextExpandResult"
 								}
 							}
 						}

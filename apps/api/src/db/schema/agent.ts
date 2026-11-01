@@ -288,6 +288,14 @@ export const containerAttachment = pgTable(
 		name: text("name").notNull(),
 		size: bigint("size", { mode: "number" }).notNull().default(0),
 		attachedBy: text("attached_by").references(() => user.id, { onDelete: "set null" }),
+		/** How it is kept: re-copied while its origin changes (`live`), once (`copy`), only named (`link`), or as at `pinned_ref` (`commit`). */
+		keptAs: text("kept_as", { enum: ["live", "copy", "link", "commit"] }).notNull().default("copy"),
+		pinnedRef: text("pinned_ref"),
+		/** Where it came from, under the workspace's home; null for a file uploaded straight to the project. */
+		originPath: text("origin_path"),
+		/** The origin's content (sha-256) when it was last copied: what "Since then" and local edits are measured from. */
+		originVersion: text("origin_version"),
+		addedBecause: text("added_because"),
 		createdAt: createdAt(),
 	},
 	(t) => [unique("container_attachment_path").on(t.containerId, t.path)],

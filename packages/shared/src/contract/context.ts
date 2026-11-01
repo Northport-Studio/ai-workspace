@@ -52,6 +52,32 @@ export const ContextManifestEntry = z
 	.meta({ id: "ContextManifestEntry" });
 export type ContextManifestEntry = z.infer<typeof ContextManifestEntry>;
 
+/** What a set of dropped things brings along (`POST /workspaces/{ws}/context/expand`). */
+export const ContextExpandBody = z.object({ entities: z.array(ContextEntity).min(1).max(100) }).meta({ id: "ContextExpandBody" });
+export const ContextExpandItem = z
+	.object({
+		key: z.string(),
+		ref: ContextEntity,
+		kind: z.string(),
+		title: z.string(),
+		/** Steps from what was given; 0 for what was given. */
+		depth: z.number().int(),
+		/** The key of the thing that brought it; null for what was given. */
+		via: z.string().nullable(),
+		/** Why it came, in words for the draft: "Linked from “Launch plan”". */
+		why: z.string(),
+		files: z.array(z.string()),
+	})
+	.meta({ id: "ContextExpandItem" });
+export const ContextExpandResult = z
+	.object({
+		items: z.array(ContextExpandItem),
+		/** What could not come, with the reason: `depth` past the limit of following, `budget` past the size limit. */
+		leftOut: z.array(z.object({ key: z.string(), ref: ContextEntity, reason: z.enum(["budget", "depth", "missing", "no access"]), via: z.string().nullable(), why: z.string() })),
+	})
+	.meta({ id: "ContextExpandResult" });
+export type ContextExpandResult = z.infer<typeof ContextExpandResult>;
+
 /** A thing as a request sends it: what the API resolves, without what only the browser keeps (an address, a version). */
 export function contextEntityOf(ref: EntityRef): ContextEntity {
 	return {

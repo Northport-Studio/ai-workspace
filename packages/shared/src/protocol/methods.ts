@@ -363,6 +363,8 @@ export const runnerMethods = {
 	"git.status": defineMethod(z.object({ root: RootRef, base: z.string().optional() }), GitStatus),
 	"git.log": defineMethod(z.object({ root: RootRef, limit: z.number().int().default(50), range: z.string().optional() }), z.object({ commits: z.array(GitCommit) })),
 	"git.files": defineMethod(z.object({ root: RootRef }), z.object({ files: z.array(z.string()), truncated: z.boolean() })),
+	/** A file as it is at a ref (`git show <ref>:<path>`), read through the box. Binary or too large comes back without text. */
+	"git.show": defineMethod(z.object({ root: RootRef, ref: z.string().max(300), path: z.string().max(1000) }), z.object({ exists: z.boolean(), text: z.string().nullable(), size: z.number().int(), truncated: z.boolean(), sha: z.string().nullable() })),
 	"git.diffFiles": defineMethod(z.object({ root: RootRef, target: z.string() }), z.object({ files: z.array(GitFileChange) })),
 	"git.diff": defineMethod(
 		z.object({ root: RootRef, target: z.string(), path: z.string().optional(), maxLines: z.number().int().default(3000) }),
@@ -661,6 +663,14 @@ export const runnerMethods = {
 		z.object({ sha: z.string(), size: z.number() }),
 	),
 	/** Which of these paths exist in a worktree (`slug` null, since 0.24.0: in the workspace's own copy): an app whose `workdir` or `Dockerfile` is missing is not on this branch. */
+	/**
+	 * Attachments with an origin, measured and copied. `apply`: `none` only measures; `clean` copies when the origin
+	 * changed and the copy has no edits (Live, at turn start); `force` copies whatever the copy holds (Update, discard).
+	 */
+	"container.syncAttachments": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), items: z.array(z.object({ id: z.string(), path: z.string().max(1000), origin: z.string().max(1000), version: z.string().nullable(), apply: z.enum(["none", "clean", "force"]) })).max(50) }),
+		z.object({ items: z.array(z.object({ id: z.string(), originVersion: z.string().nullable(), changed: z.boolean(), localEdits: z.boolean(), originMissing: z.boolean(), copied: z.boolean() })) }),
+	),
 	"container.pathsExist": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string().nullable(), repo: z.string(), paths: z.array(z.string().max(300)).max(200) }),
 		z.object({ missing: z.array(z.string()) }),

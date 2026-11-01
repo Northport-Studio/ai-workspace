@@ -1,6 +1,6 @@
-import { RequestError } from "@yard/shared";
-import type { ContainerAttachment } from "@yard/shared/contract";
-import { and, asc, eq } from "drizzle-orm";
+import { compareVersions, RequestError } from "@yard/shared";
+import type { AttachOriginBody, AttachmentsSince, ContainerAttachment } from "@yard/shared/contract";
+import { and, asc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { container, containerAttachment, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 
@@ -29,12 +29,13 @@ export async function listAttachments(db: AppDeps["db"], containerId: string): P
 		.leftJoin(user, eq(user.id, containerAttachment.attachedBy))
 		.where(eq(containerAttachment.containerId, containerId))
 		.orderBy(asc(containerAttachment.createdAt), asc(containerAttachment.id));
-	return rows.map(({ row, by }) => ({ id: row.id, name: row.name, size: row.size, attachedBy: row.attachedBy && by !== null ? { id: row.attachedBy, name: by } : null, attachedAt: row.createdAt.toISOString(), path: row.path }));
+	return rows.map(({ row, by }) => ({ id: row.id, name: row.name, size: row.size, attachedBy: row.attachedBy && by !== null ? { id: row.attachedBy, name: by } : null, attachedAt: row.createdAt.toISOString(), path: row.path, keptAs: row.keptAs, pinnedRef: row.pinnedRef, originPath: row.originPath, originVersion: row.originVersion, addedBecause: row.addedBecause }));
 }
 
 /** The paths the project's agent is told with each turn, oldest first. */
 export async function attachmentPaths(db: AppDeps["db"], containerId: string): Promise<string[]> {
-	const rows = await db.select({ path: containerAttachment.path }).from(containerAttachment).where(eq(containerAttachment.containerId, containerId)).orderBy(asc(containerAttachment.createdAt), asc(containerAttachment.id));
+	// A link is only named on the Attached tab: it has no file in the project to read.
+	const rows = await db.select({ path: containerAttachment.path }).from(containerAttachment).where(and(eq(containerAttachment.containerId, containerId), ne(containerAttachment.keptAs, "link"))).orderBy(asc(containerAttachment.createdAt), asc(containerAttachment.id));
 	return rows.map((r) => r.path);
 }
 
@@ -65,4 +66,92 @@ export async function detachFile(deps: Deps, project: ProjectRow, runnerId: stri
 	if (!gone) throw new RequestError(404, "attachment_not_found");
 	// A file under uploads/ may be in the workspace's library too: only what was uploaded as an attachment is deleted.
 	if (gone.path.startsWith(".yard/attachments/") && runnerId && links.isOnline(runnerId)) await links.call(runnerId, "fs.remove", { root: { workspaceId: project.workspaceId, scope: "container", container: project.slug }, path: gone.path }).catch(() => {});
+}
+
+/** The runner that can measure and copy attachments with an origin. */
+const MIN_ATTACHMENT_SYNC_VERSION = "0.42.0";
+const canSync = (deps: Deps, runnerId: string) => compareVersions(deps.links.version(runnerId) ?? "0.0.0", MIN_ATTACHMENT_SYNC_VERSION) >= 0;
+const needsRunner = () => new RequestError(409, "runner_outdated", "This needs a newer runner. Update the runner first.");
+
+const fileName = (name: string) => name.replace(/[^\w.-]+/g, "-").slice(0, 200) || "file";
+
+/** Attaches a file of the workspace to the project as the person chose to keep it. */
+export async function attachOrigin(deps: Deps, project: ProjectRow, runnerId: string, by: { id: string }, input: AttachOriginBody): Promise<ContainerAttachment[]> {
+	const { db, links } = deps;
+	const existing = await db.select({ id: containerAttachment.id }).from(containerAttachment).where(eq(containerAttachment.containerId, project.id));
+	if (existing.length >= MAX_CONTAINER_ATTACHMENTS) throw new RequestError(409, "too_many_attachments", `A project holds at most ${MAX_CONTAINER_ATTACHMENTS} attached files. Remove one first.`);
+	const name = input.name ?? input.origin.slice(input.origin.lastIndexOf("/") + 1);
+	const keptAs = input.keptAs;
+	if (keptAs === "commit" && !(input.pinnedRef && input.repo)) throw new RequestError(400, "invalid_request", "Keeping a file at a commit takes the commit and the repository.");
+	if (!canSync(deps, runnerId)) throw needsRunner();
+	const path = keptAs === "link" ? input.origin : `.yard/attachments/${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}-${fileName(name)}`;
+	let originVersion: string | null = null;
+	let size = 0;
+	if (keptAs === "commit") {
+		const shown = await links.call(runnerId, "git.show", { root: { workspaceId: project.workspaceId, scope: "repo", repo: input.repo! }, ref: input.pinnedRef!, path: input.origin });
+		if (!shown.exists || shown.text === null) throw new RequestError(404, "file_not_found", "That file is not in that commit, or it is not text.");
+		await links.call(runnerId, "fs.write", { root: { workspaceId: project.workspaceId, scope: "container", container: project.slug }, path, content: shown.text });
+		size = shown.size;
+		originVersion = input.pinnedRef!;
+	} else {
+		const home = { workspaceId: project.workspaceId, scope: "workspace" as const };
+		const stat = await links.call(runnerId, "fs.stat", { root: home, path: input.origin });
+		if (!stat.exists || !stat.entry || stat.entry.dir) throw new RequestError(404, "file_not_found", "That file is not in the workspace.");
+		size = Math.round(stat.entry.size);
+		if (keptAs !== "link") {
+			const [done] = (await links.call(runnerId, "container.syncAttachments", { workspaceId: project.workspaceId, slug: project.slug, items: [{ id: "new", path, origin: input.origin, version: null, apply: "force" }] })).items;
+			originVersion = done?.originVersion ?? null;
+		}
+	}
+	await db
+		.insert(containerAttachment)
+		.values({ containerId: project.id, path, name, size, attachedBy: by.id, keptAs, pinnedRef: input.pinnedRef ?? null, originPath: keptAs === "commit" ? null : input.origin, originVersion, addedBecause: input.addedBecause ?? null })
+		.onConflictDoNothing({ target: [containerAttachment.containerId, containerAttachment.path] });
+	return listAttachments(db, project.id);
+}
+
+/** Live attachments whose origin changed and whose copy has no edits are copied again: called as a turn starts. Never fails a turn. */
+export async function refreshLive(deps: Deps, project: ProjectRow, runnerId: string): Promise<string[]> {
+	const { db, links } = deps;
+	const rows = await db.select().from(containerAttachment).where(and(eq(containerAttachment.containerId, project.id), eq(containerAttachment.keptAs, "live"), isNotNull(containerAttachment.originPath)));
+	if (!rows.length || !canSync(deps, runnerId) || !links.isOnline(runnerId)) return [];
+	const { items } = await links.call(runnerId, "container.syncAttachments", { workspaceId: project.workspaceId, slug: project.slug, items: rows.map((r) => ({ id: r.id, path: r.path, origin: r.originPath!, version: r.originVersion, apply: "clean" as const })) });
+	const copied = items.filter((i) => i.copied);
+	for (const item of copied) await db.update(containerAttachment).set({ originVersion: item.originVersion }).where(eq(containerAttachment.id, item.id));
+	return copied.map((i) => rows.find((r) => r.id === i.id)!.name);
+}
+
+/** "Since then" for every attachment that has an origin. */
+export async function attachmentsSince(deps: Deps, project: ProjectRow, runnerId: string | null): Promise<AttachmentsSince> {
+	const { db, links } = deps;
+	const rows = await db.select().from(containerAttachment).where(and(eq(containerAttachment.containerId, project.id), inArray(containerAttachment.keptAs, ["live", "copy"]), isNotNull(containerAttachment.originPath)));
+	if (!runnerId || !links.isOnline(runnerId) || !canSync(deps, runnerId) || project.convertedAt) return { since: [], runnerOnline: false };
+	if (!rows.length) return { since: [], runnerOnline: true };
+	const { items } = await links.call(runnerId, "container.syncAttachments", { workspaceId: project.workspaceId, slug: project.slug, items: rows.map((r) => ({ id: r.id, path: r.path, origin: r.originPath!, version: r.originVersion, apply: "none" as const })) });
+	return { since: items.map(({ id, changed, localEdits, originMissing }) => ({ id, changed, localEdits, originMissing })), runnerOnline: true };
+}
+
+/** Update: the copy becomes what the origin is now. Local edits are refused unless `force`, which discards them. */
+export async function updateFromOrigin(deps: Deps, project: ProjectRow, runnerId: string, attachmentId: string, force: boolean): Promise<ContainerAttachment[]> {
+	const { db, links } = deps;
+	const [row] = await db.select().from(containerAttachment).where(and(eq(containerAttachment.id, attachmentId), eq(containerAttachment.containerId, project.id)));
+	if (!row) throw new RequestError(404, "attachment_not_found");
+	if (!row.originPath || row.keptAs === "link" || row.keptAs === "commit") throw new RequestError(409, "no_origin", "This attachment has no origin to update from.");
+	if (!canSync(deps, runnerId)) throw needsRunner();
+	const { items } = await links.call(runnerId, "container.syncAttachments", { workspaceId: project.workspaceId, slug: project.slug, items: [{ id: row.id, path: row.path, origin: row.originPath, version: row.originVersion, apply: force ? "force" : "clean" }] });
+	const item = items[0]!;
+	if (item.originMissing) throw new RequestError(404, "origin_missing", "The file it came from is gone.");
+	if (item.localEdits && !item.copied) throw new RequestError(409, "local_edits", "This copy was changed in the project. Discard those edits to update it.");
+	if (item.copied) await db.update(containerAttachment).set({ originVersion: item.originVersion }).where(eq(containerAttachment.id, row.id));
+	return listAttachments(db, project.id);
+}
+
+/** Changes how an attachment is kept. */
+export async function setKeptAs(deps: Deps, project: ProjectRow, attachmentId: string, input: { keptAs?: ContainerAttachment["keptAs"]; pinnedRef?: string | null }): Promise<ContainerAttachment[]> {
+	const { db } = deps;
+	const [row] = await db.select().from(containerAttachment).where(and(eq(containerAttachment.id, attachmentId), eq(containerAttachment.containerId, project.id)));
+	if (!row) throw new RequestError(404, "attachment_not_found");
+	if (input.keptAs === "live" && !row.originPath) throw new RequestError(409, "no_origin", "This attachment has no origin to stay live with.");
+	await db.update(containerAttachment).set({ ...(input.keptAs ? { keptAs: input.keptAs } : {}), ...(input.pinnedRef !== undefined ? { pinnedRef: input.pinnedRef } : {}) }).where(eq(containerAttachment.id, row.id));
+	return listAttachments(db, project.id);
 }

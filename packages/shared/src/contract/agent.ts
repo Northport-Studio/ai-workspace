@@ -1222,6 +1222,8 @@ export const ContainerFollowUpEntries = z.object({ entries: z.array(ContainerFol
 export type ContainerFollowUpEntries = z.infer<typeof ContainerFollowUpEntries>;
 
 /** A file attached to a project after it was made: listed under Context on the project page ("Attached by Alex, 1 hour ago"). */
+export const AttachmentKeptAs = z.enum(["live", "copy", "link", "commit"]).meta({ id: "AttachmentKeptAs" });
+export type AttachmentKeptAs = z.infer<typeof AttachmentKeptAs>;
 export const ContainerAttachment = z
 	.object({
 		id: z.string(),
@@ -1233,6 +1235,13 @@ export const ContainerAttachment = z
 		attachedAt: z.string(),
 		/** Where the file is, under the project's directory (`.yard/attachments/…`). */
 		path: z.string(),
+		/** Live: copied again at turn start when its origin changed and the copy has no edits. Copy: once. Link: only named. Commit: as at `pinnedRef`. */
+		keptAs: AttachmentKeptAs,
+		pinnedRef: z.string().nullable(),
+		/** Where it came from, under the workspace's home; null for a file uploaded straight to the project. */
+		originPath: z.string().nullable(),
+		originVersion: z.string().nullable(),
+		addedBecause: z.string().nullable(),
 	})
 	.meta({ id: "ContainerAttachment" });
 export type ContainerAttachment = z.infer<typeof ContainerAttachment>;
@@ -1249,6 +1258,38 @@ export const AttachContainerFileBody = z
 		name: z.string().trim().min(1).max(200).optional(),
 	})
 	.meta({ id: "AttachContainerFileBody" });
+
+/** A path under the workspace's home; the runner's jail refuses anything that walks out of it. */
+const OriginPath = z.string().min(1).max(1000).regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\\\0]+$/);
+/** Attaches a file of the workspace as it is kept: a copy of it in the project, or (`link`) only its name. */
+export const AttachOriginBody = z
+	.object({
+		origin: OriginPath,
+		name: z.string().trim().min(1).max(200).optional(),
+		keptAs: AttachmentKeptAs.default("copy"),
+		/** For `commit`: the commit to keep it at, read from `repo`. `origin` is then the path in that repository. */
+		pinnedRef: z.string().regex(/^[0-9a-f]{7,64}$/).optional(),
+		repo: z.string().max(200).optional(),
+		addedBecause: z.string().trim().max(300).optional(),
+	})
+	.meta({ id: "AttachOriginBody" });
+export type AttachOriginBody = z.infer<typeof AttachOriginBody>;
+export const UpdateAttachmentBody = z.object({ keptAs: AttachmentKeptAs.optional(), pinnedRef: z.string().regex(/^[0-9a-f]{7,64}$/).nullable().optional() }).meta({ id: "UpdateAttachmentBody" });
+/** Copies the origin again. Local edits are kept (`local_edits`) unless `force`: that is what discards them. */
+export const RefreshAttachmentBody = z.object({ force: z.boolean().optional() }).meta({ id: "RefreshAttachmentBody" });
+/** "Since then": what happened to each attachment with an origin since it was last copied. Null fields while the runner is away. */
+export const AttachmentSince = z
+	.object({
+		id: z.string(),
+		/** The origin differs from the copy's version. */
+		changed: z.boolean(),
+		/** The copy differs from what was copied. */
+		localEdits: z.boolean(),
+		originMissing: z.boolean(),
+	})
+	.meta({ id: "AttachmentSince" });
+export const AttachmentsSince = z.object({ since: z.array(AttachmentSince), runnerOnline: z.boolean() }).meta({ id: "AttachmentsSince" });
+export type AttachmentsSince = z.infer<typeof AttachmentsSince>;
 
 /** What a project is linked to: a doc, prototype, file, other project or piece of research of the workspace. */
 export const ProjectLinkKind = z.enum(["doc", "prototype", "file", "project", "research"]);

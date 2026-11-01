@@ -412,7 +412,7 @@ describe("linked files", () => {
 			expect(file).not.toContain(SECRET);
 			expect(prompt).not.toContain(SECRET);
 			const asked = (await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId))).find((m) => m.text === "Does this flow still hold?")!;
-			expect(asked.meta.context.filter((c: { type: string }) => c.type !== "canvas")).toEqual([{ id: ids.draft, type: "flow", title: "Checkout" }]);
+			expect(asked.meta.context?.filter((c: { type: string }) => c.type !== "canvas")).toEqual([{ id: ids.draft, type: "flow", title: "Checkout" }]);
 			expect(asked.meta.monitorIds).toEqual([ids.draft]);
 
 			// Draft monitors: the message is one sentence with the person's line; the instructions are in the prompt.

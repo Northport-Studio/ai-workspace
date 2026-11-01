@@ -243,7 +243,7 @@ describe("no value of an Only people column reaches a model", () => {
 		const messages = await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId));
 		const asked = messages.find((m) => m.text === "Why do so many stop?")!;
 		expect(asked.meta.statIds).toEqual([cardId]);
-		expect(asked.meta.context.filter((c: { type: string }) => c.type !== "canvas")).toEqual([{ id: cardId, type: "stat", title: "Newest customers" }]);
+		expect(asked.meta.context?.filter((c: { type: string }) => c.type !== "canvas")).toEqual([{ id: cardId, type: "stat", title: "Newest customers" }]);
 		// The API writes the line; the model's text is above it.
 		expect(messages.filter((m) => m.role === "agent").at(-1)!.text).toBe('Most are on the Team plan.\n\nRead: Newest customers. Not read: name, email and lookup, which are set to "Only people".');
 
