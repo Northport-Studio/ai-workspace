@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
 import { asc, eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { agentAccount, agentUsageLimit, chat, chatMessage, crewRule, runner, workspace, workspaceAgent } from "../../db/schema/index.ts";
+import { agentAccount, agentUsageLimit, chat, chatMessage, container, crewRule, runner, workspace, workspaceAgent } from "../../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../../testing/harness.ts";
 import { BoxCli } from "../box-cli.ts";
 
@@ -65,7 +65,13 @@ const say = async (chatId: string, text: string, extra: Record<string, unknown> 
 	const res = await alex.post(`/v1/chats/${chatId}/messages`, { text, ...extra });
 	expect(res.status).toBe(200);
 };
-const newChat = () => t.deps.chats.create(wsId, null, alex.id).then((c) => c.id);
+/** A conversation in a project of its own: nothing else has a chat without a place. */
+let projects = 0;
+const newChat = async () => {
+	const n = ++projects;
+	const [ctr] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: `work-${n}`, title: `Work ${n}`, instructions: `Work ${n}`, status: "ready", flow: "direct", createdBy: alex.id }).returning();
+	return t.deps.chats.create(wsId, ctr!.id, alex.id).then((c) => c.id);
+};
 
 beforeAll(async () => {
 	t = await createTestApp();
