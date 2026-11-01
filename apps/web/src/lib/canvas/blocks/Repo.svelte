@@ -183,6 +183,7 @@
 </script>
 
 <RepoBlock
+	highlights={block.highlights.length}
 	name={block.title}
 	branch={block.branch}
 	{defaultBranch}

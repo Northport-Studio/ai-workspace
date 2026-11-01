@@ -193,9 +193,12 @@ async function addSpecLine(page: Page, line: string) {
 	await editor.waitFor(T);
 	// The editor takes focus first (on the spec page nothing has focused it yet), then the caret goes to the end.
 	await editor.locator("h1").first().click();
-	// Past the last block's words, at the end of the doc: a click on its text leaves the caret where it lands.
-	await editor.locator("> *").last().click({ position: { x: 2, y: 2 } });
-	await page.keyboard.press("ControlOrMeta+ArrowDown");
+	// The caret at the end of the doc, whatever the last block is and wherever a click would have landed.
+	await editor.evaluate((root) => {
+		const selection = window.getSelection()!;
+		selection.selectAllChildren(root);
+		selection.collapseToEnd();
+	});
 	await page.keyboard.press("End");
 	await page.keyboard.press("Enter");
 	await page.keyboard.press("Enter");
@@ -407,7 +410,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 				setInterval(sample, 10);
 			}, slugA);
 			await alex.evaluate(() => {
-				const seen = { plan: new Set<string>(), agent: new Set<string>(), form: new Set<string>() };
+				const seen = { plan: new Set<string>(), agent: new Set<string>(), form: new Set<string>(), steps: new Set<string>() };
 				(window as unknown as { __seen: typeof seen }).__seen = seen;
 				const sample = () => {
 					// The strip under the stage line counts the plan as everywhere else ("Agent working: 1/4 steps done, 1 in progress: …"); the Spec card counts the criteria.
@@ -415,6 +418,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 					seen.plan.add(working.match(/(\d+\/\d+) steps done/i)?.[1] ?? "");
 					seen.agent.add(working.match(/Agent working:.*\d+\/\d+ steps done/i)?.[0] ?? "");
 					seen.form.add(document.querySelector("[data-view='container']")?.getAttribute("data-project-form") ?? "");
+					seen.steps.add(document.querySelector("[data-project-panel='plan'] [data-progress-headline]")?.getAttribute("data-plan-steps") ?? "");
 				};
 				new MutationObserver(sample).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
 				setInterval(sample, 10);
@@ -451,6 +455,10 @@ describe("a project from selection to merged pull request, then closed, reopened
 			// Done with commits not pushed: the next step says so; the criteria are all ticked and every step of the plan done.
 			await specAction(alex, "Push branch").waitFor(T);
 			expect(done.criteria.done).toBe(done.criteria.total);
+			// The Plan tab counted the plan's steps as they were done, and ends with all of them.
+			expect(seen.steps!.length).toBeGreaterThanOrEqual(3);
+			await workTab(alex, "plan");
+			await until("every step of the plan is done", () => alex.locator("[data-project-panel='plan'] [data-progress-headline]").first().getAttribute("data-plan-steps"), (steps) => steps === `${total}/${total}`);
 			// The Changes tab: the file the agent wrote, and its report above it.
 			await workTab(alex, "changes");
 			await alex.locator("[data-worktree='atlas'] [data-file-path='yard-changes.md']").waitFor(T);
@@ -467,8 +475,11 @@ describe("a project from selection to merged pull request, then closed, reopened
 				writeFileSync(join(home, ".yard", "report.md"), ["# Bulk select in the asset grid", "", "## Summary", "", "People pick many assets and act on them at once.", "", "## Screenshots", "", "![The bulk bar with three assets selected](uploads/report-bulk-bar.png)", "", "## Checks", "", "- `bun run check`: passed.", "", "<script>document.title = 'owned'</script>", "", "![Somewhere else](https://example.com/away.png)", "", "## Follow-ups", "", "- **Undo for bulk delete**: deleting many assets cannot be undone yet; it needs a trash in `apps/web/src/lib/assets/`.", ""].join("\n"));
 				await until("the rewritten report", () => card(alex, "report").locator("[data-report-title]").innerText().catch(() => ""), (title) => title === "Bulk select in the asset grid");
 				const picture = card(alex, "report").locator("a[data-chat-image='uploads/report-bulk-bar.png'] img");
-				await picture.scrollIntoViewIfNeeded();
-				await until("its picture has loaded from the project's directory", () => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (width) => width === 2);
+				// It loads when it is on screen, and the card may be drawn again under it: it is brought into view each time.
+				await until("its picture has loaded from the project's directory", async () => {
+					await picture.scrollIntoViewIfNeeded();
+					return picture.evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0);
+				}, (width) => width === 2);
 				// Nothing in a report runs, and it draws no picture from an address of its own.
 				expect(await card(alex, "report").locator("script").count()).toBe(0);
 				expect(await card(alex, "report").locator("img").count()).toBe(1);
@@ -526,6 +537,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 	test(
 		"the progress file edited in a terminal moves the project's row for everyone: the same count on the row, the card and the plan, amber when blocked",
 		journey("spec-progress-file", pages, async () => {
+			await workTab(alex, "changes");
 			const spec = [...new Glob(`**/${slugA}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!;
 			const file = join(dirname(spec), ".yard", "progress.md");
 			const before = readFileSync(file, "utf8");
@@ -1765,15 +1777,17 @@ describe("a project without a repository, and a project started from a finished 
 		"Reopen from the Done section of the Projects page brings a project back and opens it",
 		journey("spec-reopen-sidebar", pages, async () => {
 			const list = listOf(hannah);
+			// The toast is brief: it is looked for from the press on, and has to have been there by the time the page is back.
+			const said = toast(list, 'Reopened "Research notes"').waitFor(T);
 			await closedRow(hannah, plain.slug).getByRole("button", { name: "Reopen" }).click();
+			await said;
 			await list.waitForURL(new RegExp(`/c/${plain.slug}$`), { timeout: 60_000 });
 			await list.waitForSelector("[data-view='container'][data-container-status='done']", T);
 			await openProjectSpec(list);
 			await specEditor(list).locator(".paper-doc h1").filter({ hasText: "Research notes" }).waitFor(T);
-			await toast(list, 'Reopened "Research notes"').waitFor(T);
 			await toProjects(list);
 			await row(alex, plain.slug).waitFor(T);
-			await boardFromNav(list);
+			await boardFromNav(alex);
 			await fit(alex);
 			expect(await projectFrames(alex).count()).toBe(0);
 			// Its files came back with it.

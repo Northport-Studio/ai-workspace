@@ -1702,7 +1702,7 @@ export class Containers {
 		const criteria = await this.readCriteria(row, ws.id, ws.runnerId);
 		await this.attachBlocks(row.id, criteria);
 		// What the git actions show (behind the base, a merge half done) has no column of its own to compare: the stored measure is.
-		const gitState = (list: { link: { stats: unknown } }[]) => JSON.stringify(list.map((r) => r.link.stats));
+		const gitState = (list: { link: { stats: unknown } }[]) => canonical(list.map((r) => r.link.stats));
 		// "Accept as is" was about the criteria as they were: once they change, it no longer holds.
 		const criteriaChanged = criteria.done !== row.criteriaDone || criteria.total !== row.criteriaTotal || canonical(criteria.open) !== canonical(row.criteriaOpen);
 		// A skip goes once its criterion is ticked or gone from the spec. Read fresh: a skip made since `row` was read stays.
@@ -1713,7 +1713,8 @@ export class Containers {
 		const progress = status.progress === undefined || sameProgress(status.progress, row.progress) ? undefined : status.progress;
 		// The report file, made up for the same way. A closed project's files are gone, not its report.
 		const report = status.report === undefined || row.closedAt || status.report === (row.report ?? null) ? undefined : status.report;
-		const breakdownChanged = JSON.stringify(criteria.breakdown) !== JSON.stringify(row.criteriaBreakdown ?? null);
+		// By content: a jsonb column hands keys back in its own order, and a read that always "changed" announces itself for ever.
+		const breakdownChanged = canonical(criteria.breakdown) !== canonical(row.criteriaBreakdown ?? null);
 		const changed = additions !== row.additions || deletions !== row.deletions || criteriaChanged || breakdownChanged || skipsChanged || progress !== undefined || report !== undefined || gitState(rows) !== gitState(await this.repoRows(row.id));
 		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, criteriaBreakdown: criteria.breakdown, ...(skipsChanged ? { criteriaSkipped: skippedKept } : {}), ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}), ...(report !== undefined ? { report, reportAt: report === null ? null : new Date() } : {}) }, { quiet: true });
 		if (progress !== undefined) this.publishProgress(next);

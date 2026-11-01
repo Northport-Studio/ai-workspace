@@ -199,6 +199,8 @@
 		more: Snippet;
 		/** At the foot: the account and its bell. */
 		account: Snippet;
+		/** Over the foot: the bar of what is selected in the list. */
+		selection?: Snippet;
 		/** The list of the current place. */
 		list: NavList;
 		/** A section's header was pressed: fold it or unfold it. */
@@ -254,6 +256,7 @@
 		listActions,
 		more,
 		account,
+		selection,
 		list,
 		onkindfold,
 		itemMenu,
@@ -864,6 +867,7 @@
 			</div>
 		{/if}
 	</div>
+	{#if selection}{@render selection()}{/if}
 	<div class="flex flex-none flex-col gap-0.5 border-t border-line px-3 py-2" data-sidebar-foot>
 		{@render more()}
 		{@render account()}

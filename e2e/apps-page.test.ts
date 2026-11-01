@@ -5,6 +5,8 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { loadDevice } from "../apps/runner/src/device.ts";
 import { hostExec } from "../apps/runner/src/exec.ts";
+import { RunnerVault } from "../apps/runner/src/vault/index.ts";
+import { signedEncryptionKey } from "../apps/runner/src/vault/keys.ts";
 import { RUNNER_VERSION } from "../apps/runner/src/version.ts";
 import { LINK_PROTOCOL_VERSION, LinkMessage } from "../packages/shared/src/protocol/index.ts";
 import { type FakeS3, startFakeS3 } from "../packages/shared/src/testing/index.ts";
@@ -43,16 +45,26 @@ mock.module("node:dns/promises", () => ({
 class StandInRunner {
 	calls: { method: string; params: any }[] = [];
 	connected = false;
+	/** Its id, once the API has made the row. */
+	id: string | null = null;
+	/** Its real vault code: it holds a key only once an admin grants it one, and opens what it is sent with that. */
+	vault!: RunnerVault;
+	readonly #vaultMethods = new Map<string, (params: any) => Promise<unknown>>();
 	private ws!: WebSocket;
 
 	constructor(private readonly hostname: string) {}
 
 	async connect(apiUrl: string, token: string): Promise<void> {
-		const device = await loadDevice(mkdtempSync(join(tmpdir(), "yard-e2e-hosting-")), hostExec, { machineId: this.hostname, hostname: this.hostname });
+		const dir = mkdtempSync(join(tmpdir(), "yard-e2e-hosting-"));
+		const device = await loadDevice(dir, hostExec, { machineId: this.hostname, hostname: this.hostname });
+		this.vault = new RunnerVault(dir, () => this.id);
+		this.vault.register({ method: (name: string, run: (params: any) => Promise<unknown>) => this.#vaultMethods.set(name, run) } as never);
+		const key = await this.vault.encryptionKey();
+		const encryptionKey = await signedEncryptionKey(key, device.signMessage!);
 		this.ws = new WebSocket(`${apiUrl.replace(/^http/, "ws")}/ws/runner`, { headers: { authorization: `Bearer ${token}` } } as never);
 		const send = (message: unknown) => this.ws.send(JSON.stringify(message));
-		const capabilities = { os: "linux", arch: "x64", hostname: this.hostname, cpus: 2, memBytes: 2 ** 31, docker: "27.0", gpu: [], display: false, driver: "docker", posixMode: "off", hosting: { docker: true, maxApps: 10 } };
-		this.ws.addEventListener("open", () => send({ type: "hello", protocol: LINK_PROTOCOL_VERSION, version: RUNNER_VERSION, capabilities, instance: `e2e-${this.hostname}`, device: device.info }));
+		const capabilities = { os: "linux", arch: "x64", hostname: this.hostname, cpus: 2, memBytes: 2 ** 31, docker: "27.0", gpu: [], display: false, driver: "docker", posixMode: "off", hosting: { docker: true, maxApps: 10 }, vault: true };
+		this.ws.addEventListener("open", () => send({ type: "hello", protocol: LINK_PROTOCOL_VERSION, version: RUNNER_VERSION, capabilities, instance: `e2e-${this.hostname}`, device: device.info, encryptionKey }));
 		this.ws.addEventListener("message", async (event) => {
 			const message = LinkMessage.parse(JSON.parse(String(event.data)));
 			if (message.type === "challenge") send({ type: "proof", signature: await device.sign(message.nonce) });
@@ -61,7 +73,8 @@ class StandInRunner {
 			else if (message.type === "rpc.req") {
 				this.calls.push({ method: message.method, params: message.params });
 				try {
-					send({ type: "rpc.res", id: message.id, ok: true, result: this.answer(message.method, message.params as any) });
+					const own = this.#vaultMethods.get(message.method);
+					send({ type: "rpc.res", id: message.id, ok: true, result: own ? await own(message.params) : this.answer(message.method, message.params as any) });
 				} catch (err) {
 					send({ type: "rpc.res", id: message.id, ok: false, error: { code: "refused", message: String((err as Error).message) } });
 				}
@@ -119,6 +132,7 @@ let alex: Page;
 let ws = "";
 let slug = "";
 let hostingId = "";
+let grantVault: () => Promise<void> = async () => {};
 let s3: FakeS3 | undefined;
 const hosting = new StandInRunner("preview-01");
 const edge = new StandInRunner("edge-01");
@@ -269,12 +283,19 @@ describe("the Apps page", () => {
 			// Another runner of the organization hosts: hosting on, its domain verified by its TXT record.
 			const created = await e2e.api<{ runner: { id: string }; token: string }>("alex", "/v1/orgs/:org/runners", { json: { name: "preview-01" } });
 			hostingId = created.runner.id;
+			// As an org admin does on the Runners page for a second runner: what it runs may have secrets.
+			grantVault = async () => {
+				await e2e.api("alex", `/v1/orgs/${e2e.seeded.org!.id}/vault/grants/${hostingId}`, { method: "POST", json: {} });
+				await until("the runner holds the vault", () => hosting.vault.vaultIds.length, (n) => n > 0, 15_000);
+			};
 			const base = `/v1/orgs/:org/runners/${hostingId}/hosting`;
 			const set = await e2e.api<{ domain: { status: string; records: { type: string; name: string; value: string | null }[] } }>("alex", base, { method: "PUT", json: { enabled: true, domain: DOMAIN, acceptsWorkspaces: false } });
 			expect(set.domain.status).toBe("pending");
 			txt.set(`_yard-verify.${DOMAIN}`, set.domain.records.find((record) => record.type === "TXT")!.value!);
 			expect((await e2e.api<{ domain: { status: string } }>("alex", `${base}/verify`, { json: {} })).domain.status).toBe("verified");
+			hosting.id = hostingId;
 			await hosting.connect(e2e.apiUrl, created.token);
+			await grantVault();
 
 			await openApps(alex);
 			// It is the runner the apps run on, chosen for the workspace; its domain is the one in use.
@@ -513,7 +534,7 @@ describe("the Apps page", () => {
 	);
 
 	test(
-		"an app's settings list everything it runs with; what is missing shows on its row, and a secret set there never reaches a runner that cannot open it",
+		"an app's settings list everything it runs with; what is missing shows on its row, a value set there is the app's own at its next start, and a secret never reaches a runner that cannot open it",
 		journey("apps-page", () => [alex], async () => {
 			// The web app points at an API that is not set up: a link to an app that is not there.
 			const web = (await appOf("web"))!;
@@ -568,13 +589,26 @@ describe("the Apps page", () => {
 			await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 			await dialog.waitFor({ state: "detached", ...T });
 
-			// At the next start the secret goes sealed, to a runner that can open it. This stand-in runner holds no vault, so
-			// it gets nothing at all: the start is refused with the reason, and no value leaves in the clear.
-			const before = hosting.calls.filter((call) => call.method === "app.start" || call.method === "app.restart").length;
+			// A runner that holds no vault gets nothing at all: the start is refused with the reason, and no value leaves in the clear.
+			const starts = () => hosting.calls.filter((call) => call.method === "app.start" || call.method === "app.restart");
+			await e2e.api("alex", `/v1/orgs/${e2e.seeded.org!.id}/vault/grants/${hostingId}`, { method: "DELETE" });
+			await until("the runner has forgotten the vault", () => hosting.vault.vaultIds.length, (n) => n === 0, 15_000);
+			const before = starts().length;
 			const refused = await e2e.api("alex", `/v1/workspaces/${ws}/apps/atlas/web/restart`, { method: "POST", json: {} }).then(() => "", (err: Error) => err.message);
-			expect(refused).toContain("runner_outdated");
-			expect(hosting.calls.filter((call) => call.method === "app.start" || call.method === "app.restart").length).toBe(before);
+			expect(refused).toContain("vault_missing");
+			expect(starts().length).toBe(before);
 			expect(JSON.stringify(hosting.calls)).not.toContain("sk_test_e2e_only");
+
+			// An admin grants it the vault. At the next start the app runs with them, the secret sealed for this runner and marked as one for its logs.
+			await grantVault();
+			await e2e.api("alex", `/v1/workspaces/${ws}/apps/atlas/web/restart`, { method: "POST", json: {} });
+			await inState(alex, "atlas/web", "running");
+			const started = starts().at(-1)!.params;
+			expect(started.env.PUBLIC_API_URL).toBe("https://api.example.test/api/v1");
+			expect(started.secretNames).toContain("STRIPE_SECRET_KEY");
+			expect(started.notices).toEqual([]);
+			expect(JSON.stringify(started)).not.toContain("sk_test_e2e_only");
+			expect(Object.values(await hosting.vault.openAll(started.sealed))).toContain("sk_test_e2e_only");
 		}),
 		120_000,
 	);

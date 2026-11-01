@@ -137,6 +137,14 @@
 	</div>
 {/snippet}
 
+{#snippet selectionBar()}
+	{#if sidebar.picked.length}
+		<div class="fixed bottom-2 left-2 z-40 w-[256px]" data-selection-projects><SelectionBar label="Selected projects" count={sidebar.picked.length} actions={canEdit ? bulkActions(sidebar.picked) : []} running={sidebar.bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => sidebar.bulk.ask(id, sidebar.picked)} onclear={() => sidebar.selection.clear()} /></div>
+	{:else if sidebar.rowsPicked.length && sidebar.rowsSection}
+		<div class="fixed bottom-2 left-2 z-40 w-[256px]" data-selection-rows><SelectionBar label={`Selected ${sidebar.rowsSection === "repos" ? "repositories" : sidebar.rowsSection}`} count={sidebar.rowsPicked.length} actions={sidebar.rowsBulk.actions(sidebar.rowsSection, sidebar.rowsPicked)} running={sidebar.rowsBulk.running} onaction={(id) => sidebar.rowsSection && sidebar.rowsBulk.ask(id, sidebar.rowsSection, sidebar.rowsPicked)} onclear={() => sidebar.rows.clear()} /></div>
+	{/if}
+{/snippet}
+
 <Sidebar
 	{variant}
 	switcher={switcher}
@@ -148,6 +156,7 @@
 	onview={(view) => sidebar.setView(view)}
 	goals={sidebar.view === "projects" && sidebar.goalRows.length ? goalsSnippet : undefined}
 	{listActions}
+	selection={selectionBar}
 	more={moreSnippet}
 	account={accountSnippet}
 	list={sidebar.list}
@@ -170,12 +179,6 @@
 	{width}
 	{resize}
 />
-
-{#if sidebar.picked.length}
-	<div class="fixed bottom-2 left-2 z-40 w-[256px]" data-selection-projects><SelectionBar label="Selected projects" count={sidebar.picked.length} actions={canEdit ? bulkActions(sidebar.picked) : []} running={sidebar.bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => sidebar.bulk.ask(id, sidebar.picked)} onclear={() => sidebar.selection.clear()} /></div>
-{:else if sidebar.rowsPicked.length && sidebar.rowsSection}
-	<div class="fixed bottom-2 left-2 z-40 w-[256px]" data-selection-rows><SelectionBar label={`Selected ${sidebar.rowsSection === "repos" ? "repositories" : sidebar.rowsSection}`} count={sidebar.rowsPicked.length} actions={sidebar.rowsBulk.actions(sidebar.rowsSection, sidebar.rowsPicked)} running={sidebar.rowsBulk.running} onaction={(id) => sidebar.rowsSection && sidebar.rowsBulk.ask(id, sidebar.rowsSection, sidebar.rowsPicked)} onclear={() => sidebar.rows.clear()} /></div>
-{/if}
 
 {#if sidebar.rowsBulk.confirming}
 	{@const ask = sidebar.rowsBulk.confirming}

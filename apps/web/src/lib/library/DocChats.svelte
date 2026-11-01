@@ -11,6 +11,7 @@
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
 	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import NextStepCards from "#lib/chat/NextStepCards.svelte";
 	import { attachables } from "#lib/chat/attachables.ts";
 	import { roomOf } from "#lib/chat/chat-room.ts";
@@ -239,7 +240,7 @@
 	const projectSlug = $derived(controller?.container ? (session.containers.find((c) => c.id === controller.container)?.slug ?? null) : null);
 	async function showTerminal() {
 		const chat = replyChat;
-		if (!chat || !(await showChatTerminal(session, chat, agent.body, projectSlug))) return;
+		if (!chat || !(await showChatTerminal(session, chat, agent.body, projectSlug, !viewport.phone))) return;
 		onclose?.();
 	}
 	/** `@` offers the files of the chat's directory: the project's for its tab (once its directory is made), else the workspace's. */

@@ -1001,6 +1001,9 @@ export class WorkspaceSession {
 		return `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/terminal${text ? `?${text}` : ""}`;
 	}
 
+	/** An agent's terminal is open under the page's own work, its chat beside it. */
+	besideTerminal = $state(false);
+
 	/** Opens the terminal of what is open: the workspace, or the project on its page. */
 	openTerminal(): void {
 		if (!this.canEdit) return this.toast(this.runnerOnline ? "Viewers cannot open a terminal." : "The runner is offline, so there is no terminal.");
@@ -1014,9 +1017,14 @@ export class WorkspaceSession {
 
 	/**
 	 * Shows a chat's agent running in a terminal session, on that terminal's tab. `container` is the chat's project slug, or null for the workspace's.
+	 * `beside`: the page has the chat beside its own work (a doc), so the terminal opens under that work and nobody leaves it.
 	 */
-	showAgentTerminal(terminalId: string, chatId: string, container: string | null): void {
+	showAgentTerminal(terminalId: string, chatId: string, container: string | null, beside = false): void {
 		requestAgentTerminal(this.#id, terminalId, chatId, container);
+		if (beside && !container) {
+			this.besideTerminal = true;
+			return;
+		}
 		// A project's agent opens on its Terminal tab, the chat staying beside it.
 		void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/${container ? `c/${encodeURIComponent(container)}?tab=terminal` : "terminal"}`);
 	}
