@@ -8,6 +8,8 @@
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { useDrag } from "#lib/workspace/drag-context.ts";
+	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
+	import { sendContext } from "#lib/chat/send-context.ts";
 
 	const session = useSession();
 	const drag = useDrag();
@@ -82,6 +84,7 @@
 	}
 </script>
 
+<PageWithChat {session} title="Ask about this file" placeholder="Ask about this file, or ask for a change" sendLabel="Ask" chips={path ? [{ id: "file", label: path.split("/").pop() ?? path }] : []} ask={(text) => session.askNewProject(text, { context: mount ? sendContext([{ kind: "file", id: `${mount.repo.id}:${path}`, repoId: mount.repo.id, path, label: path.split("/").pop() ?? path }]) : undefined })}>
 <RepoFilePage
 	repo={name}
 	{path}
@@ -98,8 +101,6 @@
 	onpick={pick}
 	onselection={(range) => (file.lines = range)}
 	onselected={selected}
-	onask={async () => {
-		await goto(`/${page.params.org}/w/${page.params.workspace}`);
-		session.work?.start({ mode: "ask", text: `${name}/${path} at ${file.placeLabel}\n\n` });
-	}}
+	onask={() => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("[data-chat-composer-area] textarea")?.focus())}
 />
+</PageWithChat>

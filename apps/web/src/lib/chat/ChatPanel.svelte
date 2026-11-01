@@ -11,7 +11,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatHead, ChatTabs, ChatTerminalBanner, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatHead, ChatTabs, EditProposalCard, ChatTerminalBanner, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
 	import { agentName, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
@@ -49,6 +49,7 @@
 	import { attachables } from "#lib/chat/attachables.ts";
 	import { DROPPED_ICONS } from "#lib/chat/chat-room.ts";
 	import { chatComposerModel } from "#lib/chat/chat-composer.svelte.ts";
+	import { DocEdits, type DocEdit as DocEditDto } from "#lib/chat/doc-edits.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
 	import { blockRefs } from "#lib/workspace/context-ref.ts";
@@ -631,6 +632,18 @@
 		});
 	});
 
+	// ── Edits this chat's agent proposes to docs ──
+	const docEdits = untrack(() => new DocEdits(session.workspace!.id, (text, tone) => session.toast(text, tone)));
+	$effect(() => {
+		const id = chat?.id;
+		if (id) return untrack(() => docEdits.follow(id));
+	});
+	/** Add to draft: the doc, and the words proposed, go along with whatever comes of the draft. */
+	function addEditToDraft(edit: DocEditDto) {
+		const title = session.sheets?.library.docs.find((one) => one.id === edit.docId)?.title ?? "Doc";
+		session.work?.collect([{ kind: "doc", id: edit.docId, label: title }], [{ label: `Edit to ${title}`, text: `An edit proposed to ${title}:\n\n${edit.after}` }]);
+	}
+
 	// ── Agents working together ──
 	const crew = untrack(() => new CrewState({ workspaceId: session.workspace!.id, toast: (text, tone) => session.toast(text, tone) }));
 	const togetherState = untrack(() => new Together((text, tone) => session.toast(text, tone)));
@@ -685,7 +698,7 @@
 		// A page with no chat of its own (Insights): what is asked starts a project.
 		if (!doc && !chat && room.id === null) {
 			const text = unplaced.trim();
-			if (text && (await session.askNewProject(text))) unplaced = "";
+			if (text && (pin?.ask ? await pin.ask(text) : await session.askNewProject(text))) unplaced = "";
 			return;
 		}
 		const current = doc ? await doc.chats.ensureChat() : chat;
@@ -764,7 +777,7 @@
 	<!-- The band says whose room this is and holds the panel's buttons. It does not move the panel. -->
 	<div class="flex-none" bind:clientHeight={headHeight}>
 	{#if doc}
-		<ChatHead kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.subtitle} live={!!chat?.running}>
+		<ChatHead kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={session.work?.barOpen ? "Separate from your draft" : room.subtitle} live={!!chat?.running}>
 			{#snippet actions()}
 				{@render chatActions()}
 				{#if onclose}<IconButton label="Close chats" onclick={onclose}><Icon name="close" size={20} /></IconButton>{/if}
@@ -803,7 +816,7 @@
 		<ChatList tabs={tabList} selected={selectedTab} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? newChat : undefined} />
 	{:else if !chat}
 		<div class="flex flex-1 items-center justify-center text-fg-muted" data-chat-loading>
-			{#if log?.error ?? tabs.error}<span class="px-[16px] text-center text-small">{log?.error ?? tabs.error}</span>{:else if !log && tabs.loaded}<span class="px-[16px] text-center text-small" data-chat-none>Nothing to talk to here yet. Start a project and its agent answers there.</span>{:else}<Spinner size={12} />{/if}
+			{#if log?.error ?? tabs.error}<span class="px-[16px] text-center text-small">{log?.error ?? tabs.error}</span>{:else if !log && tabs.loaded && room.id !== null}<span class="px-[16px] text-center text-small" data-chat-none>Nothing to talk to here yet. Start a project and its agent answers there.</span>{:else}<Spinner size={12} />{/if}
 		</div>
 	{:else}
 	<!-- A subagent's thread lies over the feed, which stays where it was scrolled to underneath. Some of it always shows. -->
@@ -828,6 +841,9 @@
 				{/each}
 			{/snippet}
 			{#snippet notice()}
+				{#each docEdits.edits as edit (edit.id)}
+					<EditProposalCard title={doc?.library.docId === edit.docId ? "Edit to this doc" : `Edit to ${session.sheets?.library.docs.find((one) => one.id === edit.docId)?.title ?? "a doc"}`} before={edit.before} after={edit.after} state={edit.state} busy={docEdits.busy === edit.id} canEdit={session.canEdit} onaccept={() => void docEdits.accept(edit.id)} onundo={() => void docEdits.undo(edit.id)} ondraft={session.work ? () => addEditToDraft(edit) : undefined} />
+				{/each}
 				{#if chat.problem?.code === "agent_not_connected"}
 					<ConnectAgentCard state={actionsState} ready={agentReady} agentName={readyName} draft={chat.draft} sending={actionsState.sendingNow} error={actionsState.sendNowError} onsend={() => void actionsState.sendNow(chat, agent.choice)} ondismiss={() => actionsState.dismissNow(chat)} />
 				{/if}
@@ -849,7 +865,7 @@
 	</div>
 	{/if}
 
-	{#if (chat || doc) && !listing}
+	{#if (chat || doc || room.id === null) && !listing}
 	<!-- Shrinks before the feed does: notes and context scroll in what is left, the box and its Send button always show. -->
 	<div class="flex min-h-0 flex-col gap-[8px] border-t border-line p-[12px]" data-chat-composer-area data-chat-reply={doc ? "" : undefined} bind:this={composerArea}>
 		<div class="flex min-h-0 shrink flex-col gap-[8px] overflow-y-auto empty:hidden">

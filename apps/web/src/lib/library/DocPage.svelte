@@ -37,16 +37,17 @@
 		/** The projects started from this doc, under the header. */
 		linked?: LinkedWork[];
 		/** "Access…" in the doc's menu: who may open the doc. Left out when the person may not manage it. */
-		onaccess?: () => void;
 		/** "Share…" in the doc's menu, and the "Public link" chip: its view-only link. Left out for people who only view it. */
 		onshare?: () => void;
+		/** Invite: to the workspace, because everything in it is open to its members. */
+		oninvite?: () => void;
 		/** The doc has a live public link: a "Public link" chip in the header. */
 		shared?: boolean;
 		/** A bar under the header: an investigation's state, on the doc it answers in. */
 		band?: Snippet;
 	}
 
-	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onaccess, onshare, shared = false, band }: Props = $props();
+	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onshare, oninvite, shared = false, band }: Props = $props();
 
 	const meta = $derived(library.current);
 	const canvas = $derived(library.canvas);
@@ -127,6 +128,8 @@
 			<span class="text-small font-medium text-accent-text" data-picked-count>{picked.count} picked</span>
 			<button type="button" class="mr-2 border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" data-picked-clear onclick={picked.onclear}>Clear</button>
 		{/if}
+		{#if onshare && meta}<span class="flex-none max-sm:hidden" data-doc-share><Button variant="secondary" size="sm" onclick={onshare}><Icon name="link" size={14} />Share</Button></span>{/if}
+		{#if oninvite && meta}<span class="flex-none max-sm:hidden" data-doc-invite><Button variant="secondary" size="sm" onclick={oninvite}><Icon name="user" size={14} />Invite</Button></span>{/if}
 		{#if onstartwork && !library.readOnly && meta}
 			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border-none bg-accent px-3 text-small font-medium text-accent-contrast hover:bg-accent-hover" data-doc-start-work data-start-work onclick={onstartwork}><Icon name="play" size={14} />{phone ? "" : "New project"}</button>
 		{/if}
@@ -255,8 +258,6 @@
 	<Menu anchor={menu} placement="bottom-end" width={200} label="Doc" onclose={() => (menu = null)}>
 		<MenuItem onselect={() => ((menu = null), titleInput?.focus())}>Rename</MenuItem>
 		<MenuItem onselect={() => ((menu = null), library.picked.toggleDoc(meta.id))}>{library.picked.isDoc(meta.id) ? "Untick the whole doc" : "Tick the whole doc"}</MenuItem>
-		{#if onshare}<MenuItem onselect={() => ((menu = null), onshare())}>Share…</MenuItem>{/if}
-		{#if onaccess}<MenuItem onselect={() => ((menu = null), onaccess())}>Access…</MenuItem>{/if}
 		<MenuDivider />
 		<MenuItem onselect={() => ((menu = null), exportDoc("markdown"))}>Export as Markdown</MenuItem>
 		<MenuItem onselect={() => ((menu = null), exportDoc("pdf"))}>Export as PDF</MenuItem>

@@ -5,10 +5,9 @@ description: Organization and workspace roles, the Share dialog, organization-wi
 section: How-to
 group: Work together
 order: 12
-updated: 2026-10-28
+updated: 2026-11-01
 covers:
   - packages/shared/src/roles.ts
-  - apps/web/src/lib/workspace/SheetAccessDialog.svelte
   - apps/api/src/lib/workspace-scope.ts
   - apps/api/src/v1/sheets.ts
   - apps/web/src/lib/workspace/ShareDialog.svelte

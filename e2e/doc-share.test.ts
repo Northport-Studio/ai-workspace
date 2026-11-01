@@ -15,8 +15,7 @@ let alex: Page;
 const T = { timeout: 20_000 };
 const dialog = (page: Page) => page.locator("[data-dialog='doc-share']");
 const openShare = async (page: Page) => {
-	await page.locator("[data-doc-bar] button[aria-label='More']").click();
-	await page.getByRole("menuitem", { name: "Share…" }).click();
+	await page.locator("[data-doc-share] button").click();
 	await dialog(page).waitFor(T);
 };
 const shareSwitch = (page: Page) => dialog(page).locator("[data-doc-share-switch] button[role='switch']");
@@ -77,7 +76,7 @@ describe("sharing a doc outside the organization", () => {
 			await hannah.waitForSelector("[data-doc-page] [data-doc-body] .paper-doc", T);
 			await hannah.locator("[data-doc-bar] button[aria-label='More']").click();
 			await hannah.getByRole("menuitem", { name: "Export as Markdown" }).waitFor(T);
-			expect(await hannah.getByRole("menuitem", { name: "Share…" }).count()).toBe(0);
+			expect(await hannah.locator("[data-doc-share]").count()).toBe(0);
 			await hannah.context().close();
 
 			// Stopping the link: the page says it is not valid any more.

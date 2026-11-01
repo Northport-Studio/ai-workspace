@@ -7,6 +7,8 @@ import type { StatusTone } from "@yard/shared/ui";
  * be floated or minimised there) and a sheet below that.
  */
 export interface ChatPin {
+	/** Where what is asked goes on a page with no chat of its own yet; left out, it starts a project. */
+	ask?: (text: string) => Promise<unknown>;
 	/** The head's words instead of "Workspace agent": the investigation's question, "Ask about Insights". */
 	title?: string;
 	/** A word beside the title: "Investigation", "This canvas". */

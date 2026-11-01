@@ -565,9 +565,7 @@ which it creates. An insight board needs a connected database first.
 - A **cron monitor** block shows its status, schedule, last ping and recent
   executions; an **insight** block shows the canvas's first card.
 
-A flow's environment is set by its switcher or by a connector from an
-environment block to the flow block: drawing one (an agent's `yard-canvas
-connect`) sets it, and the switcher redraws the connector to match.
+A flow's environment is set by its switcher.
 Deleting a monitor block asks whether to delete the monitor too; by default
 only the block goes and the monitor keeps running.
 

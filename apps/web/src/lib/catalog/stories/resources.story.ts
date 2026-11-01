@@ -13,6 +13,7 @@ import UsagePopoverStory from "./UsagePopoverStory.svelte";
 import RuleCardStory from "./RuleCardStory.svelte";
 import AttachmentTableStory from "./AttachmentTableStory.svelte";
 import DraftStory from "./DraftStory.svelte";
+import { EditProposalCard } from "@yard/shared/ui";
 import ImplementDialogStory from "./ImplementDialogStory.svelte";
 import ViewStateStory from "./ViewStateStory.svelte";
 
@@ -184,6 +185,16 @@ export default [
 		render: ImplementDialogStory,
 		argTypes: { open: { control: "action", target: "open" } },
 		args: { open: false },
+	}),
+	defineStory({
+		component: "EditProposalCard",
+		title: "EditProposalCard",
+		section,
+		note: "an edit an agent proposes to a doc: nothing changes until someone accepts; Accept, Undo, Add to draft",
+		render: EditProposalCard,
+		argTypes: { state: { control: "select", options: ["proposed", "accepted", "undone"] } },
+		args: { title: "Edit to this doc", before: "about 200 MB", after: "about 180 MB, measured over 30 days", state: "proposed" },
+		presets: { Proposed: {}, Accepted: { state: "accepted" }, Undone: { state: "undone" } },
 	}),
 	defineStory({
 		component: "AttachmentTable",

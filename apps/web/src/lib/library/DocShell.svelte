@@ -20,6 +20,7 @@
 	import type { DocPageState } from "./doc-page.svelte.ts";
 	import DocPage from "./DocPage.svelte";
 	import DocShareDialog from "./DocShareDialog.svelte";
+	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { DocShareState, sharedDocsOf } from "./doc-share.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
 	import LibraryPageFrame, { type LibraryFrame } from "./LibraryPageFrame.svelte";
@@ -147,6 +148,7 @@
 				{linked}
 				onstartwork={startWork ? startDocWork : undefined}
 				onshare={session.canEdit && !library.readOnly ? openShare : undefined}
+				oninvite={session.canEdit ? () => (shareRequest.open = true) : undefined}
 				shared={shared.has(library.docId)}
 				band={investigation ? investigationBand : undefined}
 			/>

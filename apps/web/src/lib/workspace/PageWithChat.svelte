@@ -28,6 +28,8 @@
 		onremovechip?: (id: string) => void;
 		/** "Edit context" in the chat: the picker. */
 		oneditcontext?: () => void;
+		/** Where what is asked goes on a page with no chat of its own yet. */
+		ask?: (text: string) => Promise<unknown>;
 		/** How many blocks the "Context N" tab lists; the tab shows when `context` is given. */
 		contextCount?: number;
 		context?: Snippet;
@@ -40,10 +42,10 @@
 		children: Snippet;
 	}
 
-	let { session, title, mark, status, placeholder, sendLabel, single = false, chips, onremovechip, oneditcontext, contextCount = 0, context, side, head, fill = false, big = false, children }: Props = $props();
+	let { session, title, mark, status, placeholder, sendLabel, single = false, chips, onremovechip, oneditcontext, ask, contextCount = 0, context, side, head, fill = false, big = false, children }: Props = $props();
 
 	$effect(() => {
-		const pin = { title, mark, status, placeholder, sendLabel, single, chips, onremovechip, oneditcontext, context: context ? { count: contextCount, body: context } : undefined, side, head, fill, big };
+		const pin = { title, mark, status, placeholder, sendLabel, single, chips, onremovechip, oneditcontext, ask, context: context ? { count: contextCount, body: context } : undefined, side, head, fill, big };
 		untrack(() => (session.chatPin = pin));
 	});
 	onDestroy(() => (session.chatPin = null));
