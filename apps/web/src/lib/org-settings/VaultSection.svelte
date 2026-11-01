@@ -3,7 +3,7 @@
 	 * Organization settings, Vault (decision 22): the key this organization's secrets are sealed to. Only runners that
 	 * hold it can open them; Yard's API stores them sealed and cannot. Admins approve and revoke runners here.
 	 */
-	import { Banner, Button, ConfirmDialog, RunnerVaultApproval, SettingsHeading, SettingsListRow, SettingsPanel, Status, Tag } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, RunnerVaultApproval, SettingsHeading, SettingRow, SettingsPanel, Status, Tag } from "@yard/shared/ui";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { type VaultHolder, VaultState } from "#lib/state/vault.svelte.ts";
@@ -105,15 +105,15 @@
 		<SettingsHeading title="Runners that hold it" description="They open secrets only for the call that needs them: an agent turn, a monitor run, an app start." />
 		<div class="flex flex-col gap-[6px]" data-vault-holders>
 			{#each vault.data.holders as holder (holder.runnerId)}
-				<SettingsListRow title={holder.name} meta={holderMeta(holder)}>
-					{#snippet leading()}<Status variant="icon" label={holder.online ? "Online" : "Offline"} tone={holder.online ? "ok" : "neutral"} />{/snippet}
+				<SettingRow variant="list" label={holder.name} description={holderMeta(holder)}>
+					{#snippet lead()}<Status variant="icon" label={holder.online ? "Online" : "Offline"} tone={holder.online ? "ok" : "neutral"} />{/snippet}
 					{#snippet actions()}
 						<Tag>{SCOPE[holder.scope]}</Tag>
 						{#if vault.data?.canManage && holder.scope !== "official"}
 							<Button variant="ghost" size="sm" class="text-danger-text" loading={vault.busy === holder.runnerId} onclick={() => (revoking = holder)}>Revoke</Button>
 						{/if}
 					{/snippet}
-				</SettingsListRow>
+				</SettingRow>
 			{/each}
 		</div>
 

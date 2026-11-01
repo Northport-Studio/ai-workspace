@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Banner, Button, EmptyState, SettingsHeading, SettingsListRow, Skeleton, Status } from "@yard/shared/ui";
+	import { Banner, Button, EmptyState, SettingsHeading, SettingRow, Skeleton, Status } from "@yard/shared/ui";
 	import { admin } from "#lib/admin/admin.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -27,9 +27,9 @@
 	{:else}
 		<div class="flex flex-col gap-[6px]" data-admin-email>
 			{#each admin.email.emails as e (e.id)}
-				<SettingsListRow title={e.subject} meta="To {e.to}, {e.kind}, {e.transport}, {relativeTime(e.at)}{e.error ? `, ${e.error}` : ''}">
-					{#snippet leading()}<Status label={STATUS[e.status].label} tone={STATUS[e.status].tone} />{/snippet}
-				</SettingsListRow>
+				<SettingRow variant="list" label={e.subject} description="To {e.to}, {e.kind}, {e.transport}, {relativeTime(e.at)}{e.error ? `, ${e.error}` : ''}">
+					{#snippet lead()}<Status label={STATUS[e.status].label} tone={STATUS[e.status].tone} />{/snippet}
+				</SettingRow>
 			{/each}
 		</div>
 	{/if}

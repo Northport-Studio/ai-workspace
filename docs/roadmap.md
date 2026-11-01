@@ -15,7 +15,7 @@ deploys**. Say this in the release notes too.
 
 Still open from the rebuild:
 
-- Merging the rest of the component table: `ChatTabs`, `ViewTabs`, `TabBar`, `TabRail`, `CanvasTabs`, `SheetTabs`, `EditorTabs` into `Tabs`; `ViewSwitch`, `BoardViewSwitch`, `ModeSwitch`, `WorkModes` into `Segmented`; `ModelPicker`, `RepoPicker`, `BranchPicker`, `ReferencePicker`, `BranchChoicePopover`, `MoveToPopover` into `Picker`; `ChatActionCard`, `OptionCard`, `ReferenceCard`, `IntegrationCard`, `ConnectionCard` into `Card`; the chips and rows into `ResourceChip` and `ResourceRow`; `SettingsListRow`, `OptionRow` into `SettingRow`.
+- Merging the rest of the component table: `ModelPicker`, `RepoPicker`, `BranchPicker`, `ReferencePicker`, `BranchChoicePopover`, `MoveToPopover` into `Picker`; `ChatActionCard`, `OptionCard`, `ReferenceCard`, `IntegrationCard`, `ConnectionCard` into `Card`.
 - Goal board: decisions answered Yes or No go to the goal's agent as a chat message, and a doc edit's Keep and Undo show as a block above goal.md, not inline at its text.
 - `goal_stage` and the old goal columns are dropped in a later release.
 - Journeys still written for the old frame: `redesign-criteria`, parts of `home`, `investigations`.
@@ -23,6 +23,14 @@ Still open from the rebuild:
 - Redesigning pages under More, the Repositories page, account, admin, status pages and the docs site.
 - Moving Claude, Codex or Cursor to ACP; ACP agents other than Grok, an ACP registry and `grok login`.
 - Box isolation, runners and permissions, since agents still run without approvals.
+
+### The component table: kept apart on purpose
+
+- `SidebarContainerRow`: a project's live row (status from its agent, progress bar, quick actions, rename, multi-select, hover card); `ResourceRow` draws one reference, this drives a project.
+- `ViewRow`: a view's toolbar row, not a row of a list.
+- `SheetTabs` and `CanvasTabs`: a tab of the old canvas strip is renamed in place and has a menu; they go with `?canvas=1`, not worth a `Tabs` setting first.
+- `ComposerChips`: the composer's context row (group popover, "+", drop hint); each chip in it is a `ResourceChip`.
+- `githubPillHtml`: chat replies are HTML strings, which cannot mount `ResourceChip`.
 
 ### Built, with a manual check still open
 

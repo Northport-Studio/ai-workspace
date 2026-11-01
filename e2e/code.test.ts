@@ -320,7 +320,7 @@ describe("the file workbench", () => {
 				await page.goto(place.url, { waitUntil: "domcontentloaded" });
 				await editorReady(place.scope);
 				await editorShows(place.start);
-				const tab = (name: string) => page.locator(`[data-file-workbench='${place.scope}'] [data-editor-tabs] [role='tab'][aria-selected='true']:text-is('${name}')`);
+				const tab = (name: string) => page.locator(`[data-file-workbench='${place.scope}'] [data-editor-tabs] [role='tab'][aria-selected='true']:has(:text-is('${name}'))`);
 
 				// Ctrl+F: Monaco's find in the open file.
 				await page.click(".monaco-editor .view-lines");

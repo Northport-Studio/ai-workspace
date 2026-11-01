@@ -142,7 +142,7 @@ export default [
 			variant: { control: "select", options: ["chip", "plain", "icon"] },
 		},
 		args: { label: "Running", tone: "ok", variant: "chip" },
-		presets: {
+		presets: { Banner: { variant: "banner", label: "All systems operational", tone: "ok" },
 			Running: {},
 			"Needs input": { label: "Needs input", tone: "warn" },
 			Failed: { label: "Failed", tone: "danger" },

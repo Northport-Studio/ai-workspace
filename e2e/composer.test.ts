@@ -94,7 +94,7 @@ describe("composer", () => {
 			await until("the answer is in", () => alex.locator("[data-sidebar='right'] :text('A chat of its own.')").count(), (n) => n > 0, 30_000);
 			await openComposer();
 			await workMode(composer(), "work");
-			expect((await send().innerText()).trim()).toMatch(/^New project/);
+			expect((await send().innerText()).trim()).toMatch(/^Start/);
 			await text().fill("Add a CSV export to the pricing table");
 			await send().click();
 			await until("Work made another", projects, (n) => n === count + 2, 30_000);

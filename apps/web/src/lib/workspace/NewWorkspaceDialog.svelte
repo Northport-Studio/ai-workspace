@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { LOOKALIKE_NAME_WARNING, looksLikeDomain } from "@yard/shared";
-	import { Button, Checkbox, Modal, OptionRow, Spinner, Status, Tag, TextField } from "@yard/shared/ui";
+	import { Button, Checkbox, Modal, SettingRow, Spinner, Status, Tag, TextField } from "@yard/shared/ui";
 	import { type Runner, runnerSpec } from "#lib/state/runners.svelte.ts";
 
 	interface Props {
@@ -53,18 +53,12 @@
 			{#if runners.length > 0}
 				<div role="radiogroup" aria-label="Runner" class="flex flex-col gap-[6px]">
 					{#each runners as option (option.id)}
-						<OptionRow
-							title={option.name}
-							description={runnerSpec(option) + (option.online ? "" : ", offline")}
-							selected={option.id === runnerId}
-							disabled={!option.online}
-							onselect={() => (picked = option.id)}
-						>
+						<SettingRow variant="radio" label={option.name} description={runnerSpec(option) + (option.online ? "" : ", offline")} selected={option.id === runnerId} disabled={!option.online} onselect={() => (picked = option.id)}>
 							{#snippet lead()}<Status variant="icon" tone={option.online ? "ok" : "danger"} label={option.online ? "Online" : "Offline"} />{/snippet}
-							{#snippet trailing()}
+							{#snippet actions()}
 								<Tag>{KIND[option.kind]}</Tag>
 							{/snippet}
-						</OptionRow>
+						</SettingRow>
 					{/each}
 				</div>
 			{/if}
@@ -80,7 +74,7 @@
 			<span class="text-small font-medium text-fg-muted">Where its files are kept</span>
 			<div role="radiogroup" aria-label="Storage bucket" class="flex flex-col gap-[6px]" data-bucket-choice>
 				{#each buckets as option (option.id)}
-					<OptionRow title={option.name} description="{option.provider}{option.scope === 'org' ? ', this organization' : ', provided by this instance'}" selected={option.id === bucketId} onselect={() => (bucketPicked = option.id)} />
+					<SettingRow variant="radio" label={option.name} description="{option.provider}{option.scope === 'org' ? ', this organization' : ', provided by this instance'}" selected={option.id === bucketId} onselect={() => (bucketPicked = option.id)} />
 				{/each}
 			</div>
 		{/if}

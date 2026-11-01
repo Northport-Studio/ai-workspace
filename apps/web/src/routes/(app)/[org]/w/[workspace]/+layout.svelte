@@ -4,11 +4,11 @@
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
 	import type { ChatPlace } from "@yard/shared/contract";
-	import { Button, Drawer, Icon, OfflineBanner, OverSeatsStrip, PresenceStack, Spinner, Tabs, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, Drawer, Icon, OfflineBanner, OverSeatsStrip, PresenceStack, Spinner, Tabs, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
 	import { api } from "#lib/api.ts";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
-	import DocDeleteDialog from "#lib/library/DocDeleteDialog.svelte";
+	import { DeleteConfirms } from "#lib/library/delete-confirm.svelte.ts";
 	import MonitorHost from "#lib/monitors/MonitorHost.svelte";
 	import { closeConnectRepos, CONNECT_REPOS_PARAM, connectReposReturn, openConnectRepos } from "#lib/repos/connect.ts";
 	import ConnectReposDialog from "#lib/repos/ConnectReposDialog.svelte";
@@ -65,6 +65,7 @@
 	const slug = $derived(page.params.workspace ?? "");
 
 	let session = $state.raw<WorkspaceSession | null>(null);
+	const confirmDelete = $derived(session ? new DeleteConfirms(session) : null);
 
 	let shareOpen = $state(false);
 	// The settings dialog is open when the address says so (`?settings=resources`), on the tab it names.
@@ -628,7 +629,10 @@
 				</svelte:boundary>
 			{/if}
 			<ContainerDialogs {session} />
-			<DocDeleteDialog {session} />
+			{#if confirmDelete?.current}
+				{@const ask = confirmDelete.current}
+				<ConfirmDialog title={ask.title} body={ask.body} confirmLabel={ask.confirmLabel} tone="danger" busy={ask.busy} onconfirm={ask.confirm} oncancel={ask.cancel} />
+			{/if}
 			<MonitorHost {session} />
 			{#if connectReposOpen && org.org && session.workspace}
 				<ConnectReposDialog
