@@ -271,8 +271,9 @@ describe("resources and dragging", () => {
 			const target = p.locator("[data-attach-target='draft']");
 			await target.waitFor(T);
 			await target.click();
-			await p.locator("[data-composer='start'] [data-composer-chip]").first().waitFor(T);
+			await p.locator("[data-draft-bar] [data-resource]").first().waitFor(T);
 			expect(await p.getByRole("alertdialog").count()).toBe(0);
+			await p.locator("[data-draft-discard] button").click();
 		}),
 		120_000,
 	);
