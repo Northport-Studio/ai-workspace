@@ -9,6 +9,12 @@ type Repo = components["schemas"]["ContainerRepo"];
 
 const repo = (patch: Partial<Repo> = {}): Repo => ({
 	repoId: "r1",
+	linkId: "crp_1",
+	repoSlug: "atlas",
+	deployOrder: null,
+	followsId: null,
+	part: null,
+	autoRebase: true,
 	slug: "atlas",
 	fullName: "northport/atlas",
 	mode: "worktree",

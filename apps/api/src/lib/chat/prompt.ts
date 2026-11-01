@@ -630,7 +630,7 @@ function filingSection(library: PromptLibrary): string {
 
 On the docs there is no canvas. The workspace has:
 
-- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<id prefix>-<slug>.md\` (its \`# Title\` first, then the page). Edit a doc's file to change the doc. The slug follows the doc's title, so someone may rename a doc while you work: what you write to its old path (any file of \`docs/\` that starts with the doc's prefix) still goes into the doc, but read \`.yard/docs.json\` for where each doc's file is now before you edit one again. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row). A canvas shows in a doc as a line of its own, \`[[canvas:<id>]](label)\`: a row people expand into a read-only quick view of it.
+- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<id prefix>-<slug>.md\` (its \`# Title\` first, then the page). Do not change a doc by editing its file: propose the change, and people accept it. Write what is there now to one file and what it should say to another, then run \`yard doc edit <doc id or title> --before <file> --after <file>\` (no \`--before\`: added at the end of the doc). It shows beside the chat with Accept and Undo, and the doc stays as it is until someone accepts. Keep each edit small enough to judge at a glance. A new doc is still yours to write. The slug follows the doc's title, so someone may rename a doc while you work: what you write to its old path (any file of \`docs/\` that starts with the doc's prefix) still goes into the doc, but read \`.yard/docs.json\` for where each doc's file is now before you edit one again. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row). A canvas shows in a doc as a line of its own, \`[[canvas:<id>]](label)\`: a row people expand into a read-only quick view of it.
 - **A library**: every block of the workspace, filed by kind and by folder. A filed image or file lives under \`files/<folder>/…\`.
 - **Uploads**: what people dropped into Uploads and nobody filed yet. Leave it there unless you are asked to file it.
 
@@ -644,7 +644,7 @@ Use:
 - \`yard-canvas place <block> --doc <doc id or title> [--after "<heading>"]\` — shows a block in a doc: at the end, or at the end of the section under that heading.
 - \`yard-canvas docs\` — the docs of the workspace (id, title, file) and its folders with how many blocks each.
 - \`yard canvas create "<title>" --doc <doc id or title> [--after "<heading>"]\` — makes a canvas beside that doc and places it in the doc, at the end or at the end of the section under that heading. It prints the canvas's id and its directory, \`~/workspace/sheets/<id>\`: \`cd\` there and the \`yard-canvas\` commands (\`extract\`, \`group\`, \`connect\`, \`layout\`, \`size\`, \`move\`, notes in its \`canvas/\`) work on that canvas as on any other.
-- \`yard-canvas extract\`, \`tree\`, \`monitor\`, \`spec\`, \`prototype\` and \`list\` work as on a canvas; \`size\`, \`move\`, \`connect\` and \`layout\` do not work on the docs.
+- \`yard-canvas extract\`, \`monitor\`, \`spec\`, \`prototype\` and \`list\` work as on a canvas; \`size\` and \`move\` do not work on the docs.
 
 When you make something worth keeping (a write-up, a picture, an excerpt), file it by the rules above and place it in the doc it belongs to; say in your reply what you filed where.
 

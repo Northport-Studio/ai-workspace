@@ -142,7 +142,7 @@ describe("chat context", () => {
 		expect(filed).toContain("`~/workspace/sheets/<id>`");
 		expect(filed).toContain("`[[canvas:<id>]](label)`");
 		expect(filed).toContain("The explanation always goes in a doc's text. Make a canvas only for material that is spatial");
-		expect(filed).toContain("`size`, `move`, `connect` and `layout` do not work");
+		expect(filed).toContain("`size` and `move` do not work");
 		expect(filed).toContain("Leave it there unless you are asked to file it");
 		expect(filed).toContain("- “Editors compared” — sheets/sht_r/docs/editors-compared.md (id doc_abc123)");
 		expect(filed).toContain("- Research/editors (3)");

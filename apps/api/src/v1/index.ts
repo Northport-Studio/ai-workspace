@@ -23,6 +23,7 @@ import { registerContainerRoutes } from "./containers.ts";
 import { registerMergeQueueRoutes } from "./merge-queue.ts";
 import { registerConflictRoutes } from "./conflicts.ts";
 import { registerContextRoutes } from "./context.ts";
+import { registerDocEditRoutes } from "./doc-edits.ts";
 import { registerNotificationRoutes } from "./notifications.ts";
 import { registerFeedbackInboxRoutes } from "./feedback-inbox.ts";
 import { registerFeedbackRoutes } from "./feedback.ts";
@@ -116,6 +117,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerMonitorProposalRoutes(v1, deps);
 	registerConflictRoutes(v1, deps);
 	registerContextRoutes(v1, deps);
+	registerDocEditRoutes(v1, deps);
 	registerCommentRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);
 	registerFeedbackRoutes(v1, deps);

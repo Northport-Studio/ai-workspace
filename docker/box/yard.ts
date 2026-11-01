@@ -65,6 +65,9 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  a message to another project's agent, in its chat, marked as from
                                                  this project. It starts that agent on it (after its current turn when
                                                  busy); --no-wake only delivers it. A project not started yet only gets it
+  yard doc edit <doc> --after <file|-> [--before <file>]
+                                                 propose an edit to a doc: --before's text becomes --after's when someone
+                                                 accepts it; without --before it is added at the end
   yard worktree order <repo>… [--project <name>]  the order they deploy and merge in, first first
   yard chat list                                 the chats you may write to: id, what each is about, status
   yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]
@@ -963,6 +966,26 @@ if (group === "crew") {
 		}
 		await Bun.sleep(2000);
 	}
+}
+
+if (group === "doc" || group === "docs") {
+	if (command === "edit") {
+		const usage = "usage: yard doc edit <doc id or title> --after <file|-> [--before <file>]   (shown with Accept and Undo; without --before it is added at the end)";
+		const beforeFile = flag("--before");
+		const afterFile = flag("--after");
+		if (!target || !afterFile) fail(usage);
+		const readOf = async (from) => {
+			try {
+				return from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+			} catch (err) {
+				return fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+			}
+		};
+		const before = beforeFile ? await readOf(beforeFile) : "";
+		const after = await readOf(afterFile);
+		done(await ask({ op: "docs.edit", doc: target, before, after }), (d) => console.log(`Proposed edit ${d.edit} to ${d.doc}: it applies when someone accepts it.`));
+	}
+	fail("usage: yard doc edit <doc id or title> --after <file|-> [--before <file>]");
 }
 
 if (group === "project" || group === "projects") {

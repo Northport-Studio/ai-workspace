@@ -291,6 +291,29 @@ export const containerRepo = pgTable(
  * in the project's directory on the runner at `path` (`.yard/attachments/…`); every turn of the project's agent is
  * told the paths, as it is told the linked blocks.
  */
+/**
+ * An edit an agent proposes to a doc (`yard doc edit`), instead of changing its file: applied on Accept, put back on Undo.
+ */
+export const docEdit = pgTable(
+	"doc_edit",
+	{
+		id: id("ded"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		docId: text("doc_id").notNull(),
+		chatId: text("chat_id")
+			.notNull()
+			.references(() => chat.id, { onDelete: "cascade" }),
+		/** The text it replaces; empty: added at the end of the doc. */
+		before: text("before").notNull(),
+		after: text("after").notNull(),
+		state: text("state", { enum: ["proposed", "accepted", "undone"] }).notNull().default("proposed"),
+		createdAt: createdAt(),
+	},
+	(t) => [index("doc_edit_workspace_idx").on(t.workspaceId, t.docId), index("doc_edit_chat_idx").on(t.chatId)],
+);
+
 export const containerAttachment = pgTable(
 	"container_attachment",
 	{

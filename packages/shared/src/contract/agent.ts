@@ -674,7 +674,8 @@ export const ChatFork = z.object({ chatId: z.string(), owner: ChatPerson.nullabl
  * first tab). `blockId` is null for every other chat. A block's chat is not among the workspace's chat tabs.
  */
 /** The kinds of scope a chat has (`ChatSummary.scope`). */
-export const ChatScopeKind = z.enum(["doc", "prototype", "project", "investigation", "canvas"]).meta({ id: "ChatScopeKind" });
+/** `workspace` is never sent any more: it stays until the web stops comparing with it. */
+export const ChatScopeKind = z.enum(["workspace", "doc", "prototype", "project", "investigation", "canvas"]).meta({ id: "ChatScopeKind" });
 export type ChatScopeKind = z.infer<typeof ChatScopeKind>;
 
 const ChatBlockRef = {
@@ -1590,3 +1591,18 @@ export const Notification = z
 	})
 	.meta({ id: "Notification" });
 export type Notification = z.infer<typeof Notification>;
+
+/** An edit an agent proposes to a doc: `before` replaced with `after` (`before` empty: added at the end), on Accept. */
+export const DocEdit = z
+	.object({
+		id: z.string(),
+		docId: z.string(),
+		chatId: z.string(),
+		before: z.string(),
+		after: z.string(),
+		state: z.enum(["proposed", "accepted", "undone"]),
+		createdAt: z.string(),
+	})
+	.meta({ id: "DocEdit" });
+export type DocEdit = z.infer<typeof DocEdit>;
+export const DocEditList = z.object({ edits: z.array(DocEdit) }).meta({ id: "DocEditList" });
