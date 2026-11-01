@@ -48,9 +48,9 @@ export function guideGroups(steps: GuideSteps, facts: GuideFacts): GuideGroup[] 
 			note: "The same field every time. You choose what comes back.",
 			rows: [
 				row("work", "Work now", "A fix or a small change. An agent starts at once in its own branch.", "Start a small change"),
-				row("spec", "Write a spec", "A larger task. You get a plan to edit before any code is written.", "Plan a task"),
+				row("spec", "Write a spec", "A larger change. You get a plan to edit before any code is written.", "Plan a project"),
 				row("prototype", "Prototype", "Something new. You get screens to review and comment on.", "Mock a screen"),
-				row("investigate", "Investigate", "A question about the code. The answer is a doc of its own, with a chat to go on.", "Ask a question"),
+				row("investigate", "Research project", "A question about the code. The answer is a doc of its own, with a chat to go on.", "Ask a question"),
 			],
 		},
 		{

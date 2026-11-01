@@ -8,8 +8,6 @@
 		FilingRulesDialog,
 		MoveToPopover,
 		UploadsTable,
-		StartWorkButton,
-		WorkDockHead,
 		LinkedWorkBand,
 		type ComposerAttachment,
 		type ComposerChip,
@@ -44,7 +42,6 @@
 	let text = $state("Build the new navigation: one sidebar with a splitter, no Work or Boards headers.");
 	let mode = $state<WorkMode>("work");
 	let specFirst = $state(true);
-	let outside = $state(true);
 	let prefs = $state<ComposerPrefs>({ kind: "web", directions: 2, also: ["empty"] });
 	const TARGETS = [
 		{ id: "dev", label: "New project in Development" },

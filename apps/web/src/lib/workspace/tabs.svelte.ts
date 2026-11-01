@@ -1,0 +1,275 @@
+/**
+ * The open tabs above the work: per person and workspace, in this browser. A tab is what the address on screen stands
+ * for (a project, a doc, a canvas, a goal, a file, a page under More), with where it was left: its address, how far each
+ * scrolling part was scrolled, the text selected and what was written in its composer and not sent. Going to an address
+ * opens its tab or comes back to it; reopening a tab, or reloading, puts all of that back. Home has no tab.
+ */
+import type { EntityRef } from "@yard/shared/entity";
+import type { IconName } from "@yard/shared/ui";
+
+export interface TabSelection {
+	anchor: string;
+	anchorOffset: number;
+	focus: string;
+	focusOffset: number;
+}
+
+export interface OpenTab {
+	key: string;
+	/** What it shows, when that is a thing of the workspace: it then drags as that thing. */
+	ref?: EntityRef;
+	icon?: IconName;
+	label: string;
+	/** Where it was left, under the workspace's address: `/c/slug?tab=files`. */
+	href: string;
+	/** Scroll positions of the page's parts, by their place in the page. */
+	scroll?: Record<string, number>;
+	selection?: TabSelection;
+	/** Written in the page's composer and not sent. */
+	draft?: string;
+}
+
+const MAX_TABS = 40;
+const PAGES: Record<string, { label: string; icon: IconName }> = {
+	repos: { label: "Repositories", icon: "repo" },
+	monitors: { label: "Monitors", icon: "activity" },
+	insights: { label: "Insights", icon: "table" },
+	apps: { label: "Apps", icon: "globe" },
+	feedback: { label: "Feedback", icon: "feedback" },
+	history: { label: "History", icon: "clock" },
+	terminal: { label: "Terminal", icon: "terminal" },
+	conflicts: { label: "Conflicts", icon: "alert" },
+	projects: { label: "All projects", icon: "layers" },
+	uploads: { label: "Uploads", icon: "upload" },
+	prototypes: { label: "Prototypes", icon: "square-dashed" },
+	canvases: { label: "Canvases", icon: "grid" },
+	files: { label: "Files", icon: "folder" },
+};
+
+/** The tab an address under the workspace (`/c/slug?tab=files`) stands for; null for Home and what has no tab of its own. */
+export function tabOf(href: string): Omit<OpenTab, "href"> | null {
+	const url = new URL(href, "http://x");
+	const [first, second] = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+	if (!first) return null;
+	if (first === "c" && second) return { key: `project:${second}`, ref: { kind: "project", id: second, label: second }, label: second };
+	if (first === "docs") return second && second !== "new" ? { key: `doc:${second}`, ref: { kind: "doc", id: second, label: "Doc" }, label: "Doc" } : null;
+	if (first === "canvases" && second) return { key: `canvas:${second}`, ref: { kind: "canvas", id: second, label: "Canvas" }, label: "Canvas" };
+	if (first === "g" && second) return { key: `goal:${second}`, ref: { kind: "goal", id: second, label: "Goal" }, label: "Goal" };
+	if (first === "prototypes" && second) return { key: `prototype:${second}`, ref: { kind: "prototype", id: second, label: "Prototype" }, label: "Prototype" };
+	if (first === "files") {
+		const path = url.searchParams.get("path");
+		if (path) return { key: `file:${path}`, ref: { kind: "file", id: path, label: path.split("/").pop() ?? path }, label: path.split("/").pop() ?? path };
+	}
+	if (first === "terminal" && url.searchParams.get("project")) return { key: `terminal:${url.searchParams.get("project")}`, icon: "terminal", label: `Terminal · ${url.searchParams.get("project")}` };
+	const page = PAGES[first];
+	return page ? { key: `page:${first}`, icon: page.icon, label: page.label } : null;
+}
+
+/** Stored tabs as far as they can be trusted: anything else in the key is ignored. */
+export function readTabs(raw: string | null): { tabs: OpenTab[]; active: string | null } {
+	try {
+		const value = JSON.parse(raw ?? "null") as { tabs?: unknown; active?: unknown } | null;
+		if (!value || !Array.isArray(value.tabs)) return { tabs: [], active: null };
+		const tabs = value.tabs.filter((tab): tab is OpenTab => !!tab && typeof tab.key === "string" && typeof tab.href === "string" && tab.href.startsWith("/") && !tab.href.startsWith("//") && typeof tab.label === "string").slice(0, MAX_TABS);
+		return { tabs, active: typeof value.active === "string" ? value.active : null };
+	} catch {
+		return { tabs: [], active: null };
+	}
+}
+
+/** Where an element is under `root`, as child indexes: `2.0.1`. */
+function pathOf(node: Node, root: Node): string | null {
+	const parts: number[] = [];
+	for (let at: Node | null = node; at && at !== root; at = at.parentNode) {
+		if (!at.parentNode) return null;
+		parts.unshift([...at.parentNode.childNodes].indexOf(at as ChildNode));
+	}
+	return parts.join(".");
+}
+
+function nodeAt(root: Node, path: string): Node | null {
+	let at: Node | null = root;
+	for (const part of path ? path.split(".") : []) at = at?.childNodes[Number(part)] ?? null;
+	return at;
+}
+
+const COMPOSER = "[data-composer-text]";
+
+export class OpenTabs {
+	tabs = $state.raw<OpenTab[]>([]);
+	/** The tab on screen; null on Home. */
+	active = $state<string | null>(null);
+
+	#key: string;
+	#timer: ReturnType<typeof setTimeout> | undefined;
+	/** Set while a tab is being put back, so what that does to the page is not taken for the person's own. */
+	#restoring = false;
+
+	constructor(userId: string, workspaceId: string) {
+		this.#key = `yard:tabs:${userId}:${workspaceId}`;
+		let raw: string | null = null;
+		try {
+			raw = localStorage.getItem(this.#key);
+		} catch {
+			// Storage is blocked: tabs last as long as the page.
+		}
+		const stored = readTabs(raw);
+		this.tabs = stored.tabs;
+	}
+
+	#save(): void {
+		clearTimeout(this.#timer);
+		this.#timer = setTimeout(() => this.flush(), 150);
+	}
+
+	/** Writes what is held now. Also called as the page goes away. */
+	flush(): void {
+		clearTimeout(this.#timer);
+		try {
+			localStorage.setItem(this.#key, JSON.stringify({ tabs: this.tabs, active: this.active }));
+		} catch {
+			// Storage is blocked or full: tabs last as long as the page.
+		}
+	}
+
+	#patch(key: string | null, patch: Partial<OpenTab>): void {
+		if (!key) return;
+		this.tabs = this.tabs.map((tab) => (tab.key === key ? { ...tab, ...patch } : tab));
+		this.#save();
+	}
+
+	/** The address on screen changed: its tab opens or comes forward, and keeps this as where it was left. */
+	visit(href: string): void {
+		const found = tabOf(href);
+		if (!found) {
+			if (this.active !== null) {
+				this.active = null;
+				this.#save();
+			}
+			return;
+		}
+		this.active = found.key;
+		const known = this.tabs.some((tab) => tab.key === found.key);
+		this.tabs = known ? this.tabs.map((tab) => (tab.key === found.key ? { ...tab, href } : tab)) : [...this.tabs, { ...found, href }].slice(-MAX_TABS);
+		this.#save();
+	}
+
+	/** Names follow the thing: the host says what a tab is called now. */
+	rename(key: string, label: string, ref?: EntityRef): void {
+		const tab = this.tabs.find((other) => other.key === key);
+		if (tab && (tab.label !== label || (ref && tab.ref?.id !== ref.id))) this.#patch(key, { label, ...(ref ? { ref } : {}) });
+	}
+
+	/** Closes a tab; on screen, the address to go to next (its neighbour, else Home: null). */
+	close(key: string): { go: boolean; href: string | null } {
+		const at = this.tabs.findIndex((tab) => tab.key === key);
+		if (at < 0) return { go: false, href: null };
+		const next = this.tabs[at + 1] ?? this.tabs[at - 1] ?? null;
+		this.tabs = this.tabs.filter((tab) => tab.key !== key);
+		const go = this.active === key;
+		if (go) this.active = next?.key ?? null;
+		this.#save();
+		return { go, href: next?.href ?? null };
+	}
+
+	/** Puts one tab where another is. */
+	move(from: string, to: string): void {
+		const start = this.tabs.findIndex((tab) => tab.key === from);
+		const end = this.tabs.findIndex((tab) => tab.key === to);
+		if (start < 0 || end < 0 || start === end) return;
+		const next = [...this.tabs];
+		next.splice(end, 0, ...next.splice(start, 1));
+		this.tabs = next;
+		this.#save();
+	}
+
+	/**
+	 * Follows the work area `root`: scrolling, selecting text and writing in a composer are kept on the tab on screen.
+	 * Returns what stops following it.
+	 */
+	follow(root: HTMLElement): () => void {
+		const onScroll = (event: Event) => {
+			const target = event.target;
+			if (this.#restoring || !(target instanceof HTMLElement) || !root.contains(target)) return;
+			const path = pathOf(target, root);
+			const tab = this.tabs.find((other) => other.key === this.active);
+			if (path === null || !tab) return;
+			this.#patch(tab.key, { scroll: { ...tab.scroll, [path]: Math.round(target.scrollTop) } });
+		};
+		const onInput = (event: Event) => {
+			const target = event.target;
+			if (this.#restoring || !(target instanceof HTMLTextAreaElement) || !target.matches(COMPOSER)) return;
+			this.#patch(this.active, { draft: target.value || undefined });
+		};
+		const onSelection = () => {
+			if (this.#restoring || !this.active) return;
+			const selection = document.getSelection();
+			if (!selection || !selection.anchorNode || !selection.focusNode || !root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) return;
+			if (selection.isCollapsed) return this.#patch(this.active, { selection: undefined });
+			const anchor = pathOf(selection.anchorNode, root);
+			const focus = pathOf(selection.focusNode, root);
+			if (anchor !== null && focus !== null) this.#patch(this.active, { selection: { anchor, anchorOffset: selection.anchorOffset, focus, focusOffset: selection.focusOffset } });
+		};
+		const onHide = () => this.flush();
+		root.addEventListener("scroll", onScroll, { capture: true, passive: true });
+		root.addEventListener("input", onInput, true);
+		document.addEventListener("selectionchange", onSelection);
+		window.addEventListener("pagehide", onHide);
+		return () => {
+			root.removeEventListener("scroll", onScroll, true);
+			root.removeEventListener("input", onInput, true);
+			document.removeEventListener("selectionchange", onSelection);
+			window.removeEventListener("pagehide", onHide);
+			this.flush();
+		};
+	}
+
+	/**
+	 * The tab on screen has just come back: its scroll, its unsent text and its selection are put back as its page's
+	 * parts arrive, which takes a moment for a page that reads its data first. Returns what stops trying.
+	 */
+	restore(root: HTMLElement, key: string): () => void {
+		const tab = this.tabs.find((other) => other.key === key);
+		if (!tab || (!tab.scroll && !tab.draft && !tab.selection)) return () => {};
+		const scroll = new Map(Object.entries(tab.scroll ?? {}));
+		let draft = tab.draft;
+		let selection = tab.selection;
+		const started = Date.now();
+		const attempt = () => {
+			this.#restoring = true;
+			for (const [path, top] of scroll) {
+				const element = nodeAt(root, path);
+				if (element instanceof HTMLElement && element.scrollHeight - element.clientHeight >= top) {
+					element.scrollTop = top;
+					scroll.delete(path);
+				}
+			}
+			if (draft) {
+				const field = root.querySelector<HTMLTextAreaElement>(COMPOSER);
+				if (field && !field.disabled) {
+					if (!field.value) {
+						field.value = draft;
+						field.dispatchEvent(new Event("input", { bubbles: true }));
+					}
+					draft = undefined;
+				}
+			}
+			if (selection) {
+				const anchor = nodeAt(root, selection.anchor);
+				const focus = nodeAt(root, selection.focus);
+				const length = (node: Node) => (node.nodeType === Node.TEXT_NODE ? (node.textContent?.length ?? 0) : node.childNodes.length);
+				if (anchor && focus && length(anchor) >= selection.anchorOffset && length(focus) >= selection.focusOffset) {
+					document.getSelection()?.setBaseAndExtent(anchor, selection.anchorOffset, focus, selection.focusOffset);
+					selection = undefined;
+				}
+			}
+			this.#restoring = false;
+		};
+		attempt();
+		const timer = setInterval(() => {
+			attempt();
+			if ((scroll.size === 0 && !draft && !selection) || Date.now() - started > 8000) clearInterval(timer);
+		}, 150);
+		return () => clearInterval(timer);
+	}
+}

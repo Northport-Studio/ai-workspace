@@ -232,7 +232,7 @@
 		<DialogHeader
 			{title}
 			description={idle
-				? "Makes a project with a branch of its own in each repository below, ready to work in. No agent starts: give it a task later in the project's chat or spec.md."
+				? "Makes a project with a branch of its own in each repository below, ready to work in. No agent starts: tell it what to do later in the project's chat or spec.md."
 				: specBlock
 				? direct
 					? `Makes a project from the spec "${specBlock.title}" and starts working from it right away.`

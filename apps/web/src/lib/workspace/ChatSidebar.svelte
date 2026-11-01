@@ -647,7 +647,7 @@
 </script>
 
 {#if headless}
-	<!-- The chat button is drawn by the bottom bar (CanvasDock); this keeps the chat loaded behind it. -->
+	<!-- The chat button is drawn by PageChat; this keeps the chat loaded behind it. -->
 {:else if collapsed && oncollapse}
 	<!-- Collapsed: a rail of its chats, each with what its agent is doing. A chat opens the column on it. -->
 	<ChatRail tabs={tabList} selected={selectedTab} shortcut={collapseShortcut} busy={tabs.working} onexpand={() => oncollapse(false)} onselect={(id) => (selectTab(id), oncollapse(false))} onnew={canAct ? () => (newChat(), oncollapse(false)) : undefined} />

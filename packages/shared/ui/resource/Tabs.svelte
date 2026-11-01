@@ -40,10 +40,15 @@
 		onclose?: (value: string) => void;
 		/** Shows a + after the tabs (`strip`). */
 		onadd?: () => void;
+		/** Dragging one tab onto another (`strip`) puts it there. */
+		onmove?: (from: string, to: string) => void;
 		class?: string;
 	}
 
-	let { items, value, variant = "pill", label, onchange, onclose, onadd, class: klass = "" }: Props = $props();
+	let { items, value, variant = "pill", label, onchange, onclose, onadd, onmove, class: klass = "" }: Props = $props();
+
+	/** The tab being dragged within the strip; another drag (a row, a file) leaves the order alone. */
+	let moving = $state<string | null>(null);
 
 	const shown = $derived(
 		items.map((item) => {
@@ -51,6 +56,17 @@
 			return { ...item, view, label: view?.label ?? item.label ?? item.value, icon: item.icon ?? view?.icon, draggable: view?.draggable ?? false };
 		}),
 	);
+
+	let list = $state<HTMLElement>();
+	// The open tabs can be more than fit: the one on screen is scrolled into view.
+	$effect(() => {
+		void value;
+		void shown.length;
+		if (variant !== "strip") return;
+		// On the next frame: a tab just opened has its place then.
+		const frame = requestAnimationFrame(() => list?.querySelector<HTMLElement>("[data-tab-active]")?.scrollIntoView({ block: "nearest", inline: "nearest" }));
+		return () => cancelAnimationFrame(frame);
+	});
 
 	function pick(item: TabsItem) {
 		if (!item.disabled && item.value !== value) onchange?.(item.value);
@@ -68,7 +84,7 @@
 	}
 
 	const LIST: Record<TabsVariant, string> = {
-		strip: "h-10 items-stretch overflow-x-auto border-b border-line bg-bg-subtle pl-1",
+		strip: "h-10 items-stretch overflow-x-auto border-b border-line bg-bg-subtle pl-1 max-sm:h-11",
 		pill: "flex-wrap items-center gap-1",
 		underline: "items-stretch gap-4 overflow-x-auto border-b border-line",
 		rail: "flex-col gap-0.5",
@@ -87,7 +103,7 @@
 	};
 </script>
 
-<div role="tablist" aria-label={label} aria-orientation={variant === "rail" ? "vertical" : "horizontal"} class={cx("flex min-w-0", LIST[variant], klass)} data-tabs={variant}>
+<div bind:this={list} role="tablist" aria-label={label} aria-orientation={variant === "rail" ? "vertical" : "horizontal"} class={cx("flex min-w-0", LIST[variant], klass)} data-tabs={variant}>
 	{#each shown as item, i (item.value)}
 		{@const on = item.value === value}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -100,8 +116,30 @@
 				item.disabled && "opacity-50",
 				item.draggable && "cursor-grab active:cursor-grabbing",
 			)}
-			draggable={item.draggable}
-			ondragstart={(event) => item.ref && item.draggable && startResourceDrag(event, item.ref, item.label)}
+			draggable={item.draggable || (!!onmove && !!item.closable)}
+			ondragstart={(event) => {
+				moving = onmove && item.closable ? item.value : null;
+				if (item.ref && item.draggable) startResourceDrag(event, item.ref, item.label);
+				else if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+			}}
+			ondragend={() => (moving = null)}
+			ondragover={(event) => {
+				if (moving && moving !== item.value && item.closable) event.preventDefault();
+			}}
+			ondrop={(event) => {
+				if (!moving || moving === item.value || !item.closable) return;
+				event.preventDefault();
+				onmove?.(moving, item.value);
+				moving = null;
+			}}
+			onauxclick={(event) => {
+				if (event.button === 1 && item.closable) {
+					event.preventDefault();
+					onclose?.(item.value);
+				}
+			}}
+			data-tab={item.value}
+			data-tab-active={on ? "" : undefined}
 			data-resource={item.view?.key}
 		>
 			<svelte:element
@@ -111,7 +149,7 @@
 				aria-selected={on}
 				aria-disabled={item.disabled || undefined}
 				tabindex={on ? 0 : -1}
-				class={cx("flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-control no-underline", item.view?.mono && "font-mono font-normal")}
+				class={cx("flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-control text-inherit no-underline", item.view?.mono && "font-mono font-normal")}
 				onclick={() => pick(item)}
 				onkeydown={(event: KeyboardEvent) => keydown(event, i)}
 			>
@@ -120,7 +158,7 @@
 				{#if item.count !== undefined}<span class="flex-none font-normal text-fg-muted">{item.count}</span>{/if}
 			</svelte:element>
 			{#if item.closable}
-				<button type="button" aria-label="Close {item.label}" data-tip="Close" draggable="false" class={cx("inline-grid h-6 w-6 flex-none cursor-pointer place-items-center rounded-control text-fg-muted transition-opacity duration-150 hover:bg-surface-active hover:text-fg", !on && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")} onclick={() => onclose?.(item.value)}>
+				<button type="button" aria-label="Close {item.label}" data-tip="Close" draggable="false" class={cx("inline-grid h-6 w-6 flex-none cursor-pointer place-items-center rounded-control text-fg-muted transition-opacity duration-150 hover:bg-surface-active hover:text-fg", !on && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")} onclick={(event) => (event.preventDefault(), onclose?.(item.value))}>
 					<Icon name="close" size={14} />
 				</button>
 			{/if}

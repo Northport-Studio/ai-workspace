@@ -21,8 +21,8 @@ const OLD_VIEWS: Record<string, ProjectViewId> = { page: "overview", git: "chang
  */
 export function placeTabs(base: string): ViewTab[] {
 	return [
-		{ id: "home", label: "Home", icon: "home", href: `${base}/home`, key: key(0) },
-		{ id: "projects", label: "Work", icon: "layers", href: `${base}/projects`, key: key(1) },
+		{ id: "home", label: "Home", icon: "home", href: base, key: key(0) },
+		{ id: "projects", label: "Projects", icon: "layers", href: `${base}/projects`, key: key(1) },
 		{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, key: key(2) },
 	];
 }

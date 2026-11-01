@@ -7,7 +7,7 @@
  * No secret value is read here: a proposal's secrets are names, and which variables "need a value" comes from the
  * env view, which leaves secret values out.
  */
-import { RequestError } from "@yard/shared";
+import { goalHref, RequestError } from "@yard/shared";
 import type { ChatAction, GoalAppProposal, GoalApps } from "@yard/shared/contract";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { chatMessage, containerRepo, org, repo, workspace, workspaceRepo } from "../../db/schema/index.ts";
@@ -153,7 +153,7 @@ async function applyProposal(deps: AppDeps, chatRow: ChatRow, ws: WorkspaceRow, 
 async function askForSecret(deps: AppDeps, row: GoalRow, ws: WorkspaceRow, app: string, name: string): Promise<void> {
 	if (!row.createdBy) return;
 	const [place] = await deps.db.select({ org: org.slug }).from(org).where(eq(org.id, ws.orgId));
-	const href = place ? `/${place.org}/w/${ws.slug}/g/${row.id}?tab=apps` : "/app";
+	const href = place ? goalHref(place.org, ws.slug, row.id, { tab: "apps" }) : "/app";
 	await notify(deps, { userId: row.createdBy, workspaceId: ws.id, kind: "needs_input", title: `“${row.title}” needs a secret`, body: `${name} for ${app} needs a value: the app can't start without it.`, href, email: "agent_input", subject: subjects.goalSecret(row.id, name) });
 }
 

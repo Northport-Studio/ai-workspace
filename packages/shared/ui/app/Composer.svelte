@@ -479,7 +479,7 @@
 	{/if}
 	<div
 		role="group"
-		aria-label={work ? "Start work" : "Message composer"}
+		aria-label={work ? "New project" : "Message composer"}
 		data-field="box"
 		data-composer-mode-now={work ? mode : undefined}
 		data-composer-dropping={dragging ? (dragRef || dropHint ? "ref" : "files") : undefined}

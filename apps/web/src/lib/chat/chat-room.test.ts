@@ -19,7 +19,7 @@ describe("roomOf", () => {
 		const room = roomOf({ workspace, project });
 		expect(room).toMatchObject({ kind: "project", tag: "Project", id: "ctr_1", switchLabel: "This project", placeholder: "Message the Fix invite emails project…", back: false });
 		expect(room.reads).toEqual({ what: "this project", after: ": 2 repositories, 1 block." });
-		expect(room.path.map((p) => p.label)).toEqual(["useyard.app", "Work", "Fix invite emails"]);
+		expect(room.path.map((p) => p.label)).toEqual(["useyard.app", "Projects", "Fix invite emails"]);
 		const other = roomOf({ workspace, project, side: "workspace" });
 		expect(other).toMatchObject({ kind: "workspace", id: null, switchLabel: "This project" });
 	});
@@ -38,7 +38,7 @@ describe("roomOf", () => {
 
 	test("a goal's and an investigation's chat are pinned to their page: no back arrow", () => {
 		expect(roomOf({ workspace, log: { blockId: "gol_1", kind: "goal", title: "Launch" } })).toMatchObject({ kind: "goal", tag: "Goal", back: false });
-		expect(roomOf({ workspace, log: { blockId: "investigation:sht_2", kind: "investigation", title: "Why?" } })).toMatchObject({ tag: "Investigation", back: false });
+		expect(roomOf({ workspace, log: { blockId: "investigation:sht_2", kind: "investigation", title: "Why?" } })).toMatchObject({ tag: "Research project", back: false });
 	});
 });
 
@@ -52,7 +52,7 @@ describe("intro", () => {
 		expect(roomOf({ workspace, canvas, log: { blockId: "b1", kind: "prototype", title: "Onboarding flow" } }).intro).toBe('The agent of "Onboarding flow". It works on this block only. What it does shows here.');
 		expect(roomOf({ workspace, log: { blockId: "b2", kind: "stat", title: "Runs" } }).intro).toBe('The agent of "Runs". It works on this block only. What it does shows here.');
 		expect(roomOf({ workspace, log: { blockId: "gol_1", kind: "goal", title: "Launch" } }).intro).toBe("This goal's agent. It asks one question at a time, writes every answer into goal.md and follows the stages. What you write here changes the plan.");
-		expect(roomOf({ workspace, log: { blockId: "investigation:sht_2", kind: "investigation", title: "Why?" } }).intro).toBe("This investigation's agent. It reads the repositories, changes no code and posts what it finds to this tab. Ask a follow-up here.");
+		expect(roomOf({ workspace, log: { blockId: "investigation:sht_2", kind: "investigation", title: "Why?" } }).intro).toBe("This project's agent. It reads the repositories, changes no code and posts what it finds to this tab. Ask a follow-up here.");
 	});
 
 	test("the canvas no longer speaks as the workspace agent; a place's workspace side does", () => {

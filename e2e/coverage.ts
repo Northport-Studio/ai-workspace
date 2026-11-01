@@ -471,7 +471,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "Home, its work composer and the getting-started guide",
 		paths: [
-			"apps/web/src/routes/(app)/*/w/*/home/**",
+			"apps/web/src/routes/(app)/*/w/*/+page.svelte",
 			"apps/web/src/routes/(app)/*/w/*/start/**",
 			"apps/web/src/lib/workspace/home.svelte.ts",
 			"apps/web/src/lib/workspace/{GettingStarted.svelte,getting-started.ts}",
@@ -754,7 +754,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "the hotkey table (canvas tools, view tabs) and the account's appearance settings (sidebars, files view, canvas)",
 		paths: ["apps/web/src/lib/hotkeys.svelte.ts", "apps/web/src/lib/hotkey-match.ts", "apps/web/src/lib/state/preferences.svelte.ts", "apps/web/src/lib/state/appearance.svelte.ts"],
-		run: WORKSPACE,
+		run: ["themes", ...WORKSPACE],
 	},
 	{ why: "where a canvas opens: the view it was left at, or fitted", paths: ["apps/web/src/lib/canvas/viewport-memory.ts"], run: ["canvas-view"] },
 	{ why: "the canvas", paths: ["apps/web/src/lib/canvas/**", "packages/shared/ui/canvas/**", "packages/shared/ui/canvas.ts"], run: ["drops", ...CANVAS] },

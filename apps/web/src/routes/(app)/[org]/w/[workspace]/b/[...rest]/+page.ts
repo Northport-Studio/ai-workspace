@@ -13,5 +13,5 @@ export const load: PageLoad = ({ params, url }) => {
 	const base = `/${params.org}/w/${params.workspace}`;
 	if (page === "prototypes" && block) redirect(308, `${base}/prototypes/${encodeURIComponent(block)}${query}`);
 	if (page === "uploads") redirect(308, `${base}/uploads${query}`);
-	redirect(308, `${base}/docs`);
+	redirect(308, base);
 };

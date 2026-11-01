@@ -24,7 +24,7 @@ const band = (page: Page) => page.locator(`${PANEL} [data-chat-band]`).getAttrib
 
 beforeAll(async () => {
 	e2e = await startE2E();
-	alex = await e2e.open("alex", "/:org/w/:workspace/home", { width: 1440, height: 900 }, { docs: true });
+	alex = await e2e.open("alex", "/:org/w/:workspace?home", { width: 1440, height: 900 }, { docs: true });
 	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 	await alex.reload();
 }, 180_000);

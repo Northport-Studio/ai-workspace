@@ -81,7 +81,7 @@
 {:else if open}
 	<div
 		use:portal
-		use:floating={{ anchor, placement: "bottom-end", gap: 8, onoutside: () => (open = false), onescape: () => (open = false) }}
+		use:floating={{ anchor, placement: viewport.width >= 640 && anchor?.closest("[data-sidebar]") ? "top-start" : "bottom-end", gap: 8, onoutside: () => (open = false), onescape: () => (open = false) }}
 		role="dialog"
 		aria-label="Notifications"
 		tabindex="-1"

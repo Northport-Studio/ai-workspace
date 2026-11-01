@@ -237,27 +237,14 @@ async function boot(): Promise<E2E> {
 					if (process.env.E2E_TRACE) console.log("E2E_TRACE pageerror", page.url(), err.stack);
 				});
 			});
-			// The bare workspace address opens the place visited last, and Home for a browser with none (the harness forgets
-			// it on every load, above). Journeys that open the bare address are about the workspace's canvas: this browser
-			// remembers it for `who`, so the bare address, a reload or a `goto` stays there, as for a person who works there.
-			// `places` keeps the new browser's Home; docs journeys go to Home from it all the same (a doc needs `?doc=`).
-			if (who && !options.places && seeded.workspace) {
-				const key = `${await userIdOf(who)}:${seeded.workspace.id}`;
-				await context.addInitScript((key) => {
-					try {
-						const places = JSON.parse(localStorage.getItem("yard:last-place") ?? "{}") as Record<string, string>;
-						localStorage.setItem("yard:last-place", JSON.stringify({ ...places, [key]: "" }));
-					} catch {
-						// A document without storage (a sandboxed frame): nothing to remember.
-					}
-				}, key);
-			}
 			// Every journey but the docs journeys drives a board's old canvas.
 			// The script runs in every frame too; a sandboxed one (a preview, a webview) has no storage.
 			if (!options.docs)
 				await context.addInitScript(() => {
 					try {
 						localStorage.setItem("yard:library-canvas", "1");
+						// Journeys that open the bare workspace address are about its canvas: the address is Home now, whose own journeys ask for `?home`.
+						if (/^\/[^/]+\/w\/[^/]+\/?$/.test(location.pathname) && !location.search) history.replaceState(null, "", `${location.pathname.replace(/\/$/, "")}/canvases/main`);
 					} catch {}
 				});
 			contexts.push(context);

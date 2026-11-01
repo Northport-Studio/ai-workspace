@@ -69,7 +69,7 @@
 				{session}
 				{proto}
 				phone={frame.phone}
-				actions={{ oninsert: () => proto.insert(), oncompose: work ? compose : undefined, composeLabel: proto.roundChip ? "Refine or start work" : "Start work", onspec: () => proto.writeSpec(), ondelete }}
+				actions={{ oninsert: () => proto.insert(), oncompose: work ? compose : undefined, composeLabel: proto.roundChip ? "Refine or new project" : "New project", onspec: () => proto.writeSpec(), ondelete }}
 				onchat={() => {
 					proto.showChat();
 					if (frame.phone) frame.openChats();
@@ -83,7 +83,7 @@
 	<a class="truncate text-fg-muted no-underline hover:text-fg" href={library.host.href({ doc: library.docId })}>{library.host.homeName()}</a><span aria-hidden="true">/</span>
 	{#if project}
 		<!-- In a project: through Work and the project, both links, so the page is a way into it. -->
-		<a class="flex-none text-fg-muted no-underline hover:text-fg" href="{base}/projects" data-crumb-work>Work</a><span aria-hidden="true">/</span>
+		<a class="flex-none text-fg-muted no-underline hover:text-fg" href="{base}/projects" data-crumb-work>Projects</a><span aria-hidden="true">/</span>
 		<a class="inline-flex min-w-0 items-center gap-1 font-medium text-accent-text no-underline hover:underline" href="{base}/c/{encodeURIComponent(project.slug)}" data-crumb-project={project.slug}><Icon name="layers" size={14} class="flex-none" /><span class="truncate">{project.title || "Project"}</span></a><span aria-hidden="true">/</span>
 	{:else}
 		<span>Prototypes</span><span aria-hidden="true">/</span>

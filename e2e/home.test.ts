@@ -35,7 +35,7 @@ type Guide = { steps: Record<string, boolean>; done: number; total: number; hidd
 const containers = async () => (await e2e.api<{ containers: Ctr[] }>("alex", `/v1/workspaces/${ws}/containers`)).containers;
 const sheets = async () => (await e2e.api<{ sheets: Sheet[] }>("alex", `/v1/workspaces/${ws}/sheets`)).sheets;
 const guide = async () => (await e2e.api<{ quickStart: Guide }>("alex", `/v1/workspaces/${ws}`)).quickStart;
-const homeUrl = () => `${e2e.baseUrl}${e2e.path("/:org/w/:workspace/home")}`;
+const homeUrl = () => `${e2e.baseUrl}${e2e.path("/:org/w/:workspace?home")}`;
 const field = (page: Page) => page.locator("[data-view='home'] [data-composer='work']").first();
 /** Picks what should come back: a mode of the composer (a spec is Work with "Create a spec first"). */
 const kind = (target: Locator, value: "work" | "spec" | "prototype" | "investigate") => workMode(target, value);
@@ -130,7 +130,7 @@ describe("the guide on Home", () => {
 			const ask = page.locator("[data-view='home'] [data-home-ask] [data-composer='work']");
 			await ask.waitFor(T);
 			expect(await modeNow(ask)).toBe("investigate");
-			expect(await label(ask)).toBe("Investigate");
+			expect(await label(ask)).toBe("Research project");
 			await shown.waitFor();
 			// Another row changes the mode of the same composer.
 			await shown.locator("[data-quick-start-row='prototype']").getByRole("button").click();
@@ -180,7 +180,7 @@ describe("Home", () => {
 			expect(await field(alex).locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "goal", "prototype", "investigate"]);
 			expect(await modeNow(field(alex))).toBe("work");
 			expect(await field(alex).locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("off");
-			expect(await label(field(alex))).toBe("Start work");
+			expect(await label(field(alex))).toBe("New project");
 			expect(await submit(field(alex)).isDisabled()).toBe(true);
 			// The place visited last is where the bare address opens next time.
 			await openProjectsPage(alex);
@@ -215,7 +215,7 @@ describe("Home", () => {
 			const had = (await containers()).length;
 			// What the agent is given as context is what it says back.
 			await field(alex).locator("[data-composer-text]").fill("Tidy the asset list\n@@context");
-			expect(await label(field(alex))).toBe("Start work");
+			expect(await label(field(alex))).toBe("New project");
 			await submit(field(alex)).click();
 			const project = await projectOnPage(alex);
 			await noDialog(alex);
@@ -264,7 +264,7 @@ describe("Home", () => {
 			// Investigate: a new doc, an investigation with the question that answers in it.
 			await toHome(alex);
 			await kind(field(alex), "investigate");
-			expect(await label(field(alex))).toBe("Investigate");
+			expect(await label(field(alex))).toBe("Research project");
 			await field(alex).locator("[data-composer-text]").fill("Where are assets deleted?");
 			await submit(field(alex)).click();
 			await alex.waitForURL(/[?&]doc=doc_/, { timeout: 30_000 });
@@ -312,7 +312,7 @@ describe("Home", () => {
 			await investigation.waitFor(T);
 			const line = (await investigation.innerText()).replace(/\s+/g, " ");
 			expect(line).toContain("Why is the list slow?");
-			expect(line).toContain("Investigating");
+			expect(line).toContain("Working");
 			expect(line).toContain("Answers in its own doc");
 			// The questions come first under "Needs you".
 			expect(await needs.locator("[data-home-row]").first().getAttribute("data-home-action")).toBe("answer");

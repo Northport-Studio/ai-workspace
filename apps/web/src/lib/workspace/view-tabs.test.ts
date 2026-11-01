@@ -7,8 +7,8 @@ const BASE = "/acme/w/atlas";
 describe("view tabs", () => {
 	test("the keys 1 to 3 go to Home, Work and Monitors", () => {
 		expect(placeTabs(BASE).map((tab) => [tab.label, tab.href, tab.key])).toEqual([
-			["Home", `${BASE}/home`, "1"],
-			["Work", `${BASE}/projects`, "2"],
+			["Home", BASE, "1"],
+			["Projects", `${BASE}/projects`, "2"],
 			["Monitors", `${BASE}/monitors`, "3"],
 		]);
 	});

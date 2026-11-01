@@ -3,7 +3,6 @@ export { default as AgentAccountRow, type AgentAccountAuth, type AgentAccountSta
 export { default as AgentAddPanel } from "./app/AgentAddPanel.svelte";
 export { default as AgentLoginPanel, type AgentLoginPhase, type AgentLoginView } from "./app/AgentLoginPanel.svelte";
 export { default as AuthShell } from "./app/AuthShell.svelte";
-export { default as BottomPanel } from "./app/BottomPanel.svelte";
 export { default as CardRow } from "./app/CardRow.svelte";
 export { default as ChatActionCard, type ChatActionButton, type ChatActionItem, type ChatActionState } from "./app/ChatActionCard.svelte";
 export { default as ChatActivity, type ActivityKind, type ActivityStep } from "./app/ChatActivity.svelte";
@@ -18,8 +17,6 @@ export { default as ChatRoomSwitch } from "./app/ChatRoomSwitch.svelte";
 export { default as ChatTabs, chatTabState, type ChatTab } from "./app/ChatTabs.svelte";
 export { default as Composer, type ComposerAttachment, type ComposerAttachFind, type ComposerAttachItem, type ComposerAttachSource, type ComposerChip, type QueuedMessage, type WorkTargetOption } from "./app/Composer.svelte";
 export { default as LinkedWorkBand, type LinkedWork } from "./app/LinkedWorkBand.svelte";
-export { default as StartWorkButton } from "./app/StartWorkButton.svelte";
-export { default as WorkDockHead } from "./app/WorkDockHead.svelte";
 export { itemOfWorkRef, PREF_ALSO, PREF_DIRECTIONS, PREF_KINDS, PREF_LOOKS, refKey, refsOfDrop, setRefDrag, workRefOfItem, specFirstLine, WORK_MODES, workAction, type ComposerPrefs, type WorkMode, type WorkRef, type WorkRepoRef } from "./app/composer/work.ts";
 export { default as InvestigationBar } from "./app/InvestigationBar.svelte";
 export { default as WorkRow } from "./app/WorkRow.svelte";
@@ -41,8 +38,6 @@ export { githubPillHtml, githubPillIcon, GITHUB_PILL_ICONS, type GithubPillKind,
 export { default as Drawer } from "./app/Drawer.svelte";
 export { default as Sheet } from "./app/Sheet.svelte";
 export { default as FeatureCard } from "./app/FeatureCard.svelte";
-export { default as FooterBar } from "./app/FooterBar.svelte";
-export { default as FooterButton } from "./app/FooterButton.svelte";
 export { default as GitPanelRow } from "./app/GitPanelRow.svelte";
 export { default as HealthCard, roundTripText, roundTripTone, usedOfText, type HealthHost, type HealthTab, type HealthTone } from "./app/HealthCard.svelte";
 export { default as HistoryList, type HistoryCommit } from "./app/HistoryList.svelte";
@@ -74,7 +69,7 @@ export { default as RunnerChip, type RunnerChipKind, type RunnerChipOther } from
 export { default as SettingsMenu, type SettingsEntry, type SettingsScope } from "./app/SettingsMenu.svelte";
 export { default as PresenceStack, type PresencePerson } from "./app/PresenceStack.svelte";
 export { default as NotificationsPanel, type NotificationFilter, type NotificationRow } from "./app/NotificationsPanel.svelte";
-export { default as AccountPanel, type AccountPanelLink, type AccountTheme, type AccountFunTheme } from "./app/AccountPanel.svelte";
+export { default as AccountPanel, type AccountPanelLink, type AccountTheme } from "./app/AccountPanel.svelte";
 export { default as UsageMeter, costText, resetText, tokensText, windowName, type UsageTotals, type UsageWindow } from "./app/UsageMeter.svelte";
 export { default as UserBadge } from "./app/UserBadge.svelte";
 export { default as AppEnvList, envSourceText, type AppEnvListDraft, type AppEnvListSource, type AppEnvListVar } from "./app/AppEnvList.svelte";
@@ -92,8 +87,7 @@ export { default as MoveToPopover, type MoveToOption } from "./app/MoveToPopover
 export { default as FilingRulesDialog } from "./app/FilingRulesDialog.svelte";
 export { default as FiledCard } from "./app/FiledCard.svelte";
 export { default as ProjectStateCard, type ProjectState, type ProjectStateStep } from "./app/ProjectStateCard.svelte";
-export { default as WorkspaceNav, type NavDoc, type NavCard, type NavKindSection, type NavItemMenuArgs, type NavList, type NavSelectHow } from "./app/WorkspaceNav.svelte";
-export { default as PlaceRail, type RailPlace, type RailFootItem, type RailBadge } from "./app/PlaceRail.svelte";
+export { default as Sidebar, type NavDoc, type NavCard, type NavKindSection, type NavItemMenuArgs, type NavList, type NavSelectHow } from "./app/Sidebar.svelte";
 export { default as SectionOverview, type OverviewItem } from "./app/SectionOverview.svelte";
 export { default as NavItemMenu, NAV_ITEM_KIND, type NavItemKind, type NavItemTarget } from "./app/NavItemMenu.svelte";
 export { default as QuickStartRow } from "./app/QuickStartRow.svelte";

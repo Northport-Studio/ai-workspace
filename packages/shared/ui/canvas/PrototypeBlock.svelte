@@ -279,14 +279,14 @@
 			<span class="flex min-w-0 flex-wrap items-center justify-end gap-2" data-nodrag data-prototype-actions>
 				{#if asking && onanswer}
 					{#if onspec}<Button variant="secondary" size="sm" loading={busy === "spec"} disabled={!!busy} onclick={() => onspec()}>Create spec</Button>{/if}
-					{#if onstart}<Button variant="secondary" size="sm" loading={busy === "start"} disabled={!!busy} onclick={() => onstart()}>Start work</Button>{/if}
+					{#if onstart}<Button variant="secondary" size="sm" loading={busy === "start"} disabled={!!busy} onclick={() => onstart()}>New project</Button>{/if}
 					<Button variant="primary" size="sm" disabled={!!busy} onclick={() => onanswer()}>Answer</Button>
 				{:else if refine > 0 && onrefine}
 					{#if onspec}<Button variant="secondary" size="sm" loading={busy === "spec"} disabled={!!busy} onclick={() => onspec()}>Create spec</Button>{/if}
-					{#if onstart}<Button variant="secondary" size="sm" loading={busy === "start"} disabled={!!busy} onclick={() => onstart()}>Start work</Button>{/if}
+					{#if onstart}<Button variant="secondary" size="sm" loading={busy === "start"} disabled={!!busy} onclick={() => onstart()}>New project</Button>{/if}
 					<Button variant="primary" size="sm" loading={busy === "refine"} disabled={!!busy} onclick={() => onrefine()}>Refine with {count(refine, "comment", "comments")}</Button>
 				{:else}
-					{#if onstart}<Button variant="secondary" size="sm" loading={busy === "start"} disabled={!!busy} onclick={() => onstart()}>Start work</Button>{/if}
+					{#if onstart}<Button variant="secondary" size="sm" loading={busy === "start"} disabled={!!busy} onclick={() => onstart()}>New project</Button>{/if}
 					{#if onspec}<Button variant="primary" size="sm" loading={busy === "spec"} disabled={!!busy} onclick={() => onspec()}>Create spec</Button>{/if}
 				{/if}
 			</span>

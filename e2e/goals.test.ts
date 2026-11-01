@@ -36,7 +36,7 @@ async function say(text: string) {
 
 beforeAll(async () => {
 	e2e = await startE2E();
-	alex = await e2e.open("alex", "/:org/w/:workspace/home", WIDE);
+	alex = await e2e.open("alex", "/:org/w/:workspace?home", WIDE);
 	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 	await alex.reload();
 	home = alex.url();

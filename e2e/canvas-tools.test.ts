@@ -289,8 +289,8 @@ describe("canvas tools", () => {
 			const submit = () => field.locator("[data-composer-submit]").innerText().then((t) => t.replace(/\s*⌘↵\s*$/, "").trim());
 			expect((await field.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!))).sort()).toEqual([`block:${brief}`, `block:${thread}`].sort());
 			expect(await field.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-composer-mode")}:${el.getAttribute("aria-checked")}`))).toEqual(["ask:false", "work:true", "goal:false", "prototype:false", "investigate:false"]);
-			expect(await submit()).toBe("Start work");
-			for (const [kind, word] of [["spec", "Start with a spec"], ["prototype", "Build prototype"], ["investigate", "Investigate"], ["work", "Start work"]] as const) {
+			expect(await submit()).toBe("New project");
+			for (const [kind, word] of [["spec", "Start with a spec"], ["prototype", "Build prototype"], ["investigate", "Research project"], ["work", "New project"]] as const) {
 				await workMode(field, kind);
 				await until(`the button says ${word}`, submit, (t) => t === word);
 			}

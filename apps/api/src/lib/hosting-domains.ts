@@ -13,7 +13,7 @@
 import { RequestError } from "@yard/shared";
 import type { DnsRecord, HostingDomainStatus } from "@yard/shared/contract";
 import { and, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
-import { hostingDomain, orgMember, runner } from "../db/schema/index.ts";
+import { hostingDomain, org, orgMember, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { Env } from "../env.ts";
 import { notify, settle, subjects } from "./notify.ts";
@@ -216,7 +216,7 @@ export class HostingDomains {
 				kind: "error",
 				title: `${row.domain} lost its verification`,
 				body: `The TXT record ${VERIFY_PREFIX}.${row.domain} was not found 3 days in a row. Apps on the runner ${r.name} keep their URLs until ${until}; add the record again to keep them.`,
-				href: "/settings/runners",
+				href: owner ? `/${owner.slug}/runners` : "/app",
 				subject: subjects.domain(row.id),
 			}).catch(() => {});
 		}

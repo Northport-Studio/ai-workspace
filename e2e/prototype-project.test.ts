@@ -74,7 +74,7 @@ describe("the project a prototype is in", () => {
 			expect(await strip.getAttribute("data-project-strip")).toBe("none");
 			expect(await strip.innerText()).toContain("Not in a project yet");
 			await strip.getByRole("button", { name: "Link to a project" }).waitFor(T);
-			await strip.getByRole("button", { name: "Start work" }).waitFor(T);
+			await strip.getByRole("button", { name: "New project" }).waitFor(T);
 			// Without a project the breadcrumb is as it was, and the head keeps its stage.
 			const crumbs = page().locator("[data-prototype-bar] nav[aria-label='Breadcrumb']");
 			expect(await crumbs.innerText()).toContain("Prototypes");
@@ -133,7 +133,7 @@ describe("the project a prototype is in", () => {
 			await alex.goto(`${base}/prototypes/${quietId}`, { waitUntil: "domcontentloaded" });
 			const strip = alex.locator(`[data-prototype-page='${quietId}'] [data-project-strip='none']`);
 			await strip.waitFor(T);
-			await strip.getByRole("button", { name: "Start work" }).click();
+			await strip.getByRole("button", { name: "New project" }).click();
 			const dock = alex.locator("[data-work-dock='open']");
 			await dock.waitFor(T);
 			await until("the prototype is a chip", () => dock.locator("[data-composer-chip]").allInnerTexts(), (texts) => texts.some((t) => t.includes("Quiet one")));

@@ -12,10 +12,10 @@ export type WorkMode = "ask" | "work" | "goal" | "prototype" | "investigate" | "
 
 export const WORK_MODES: { value: WorkMode; label: string; icon: IconName }[] = [
 	{ value: "ask", label: "Ask", icon: "chat" },
-	{ value: "work", label: "Work", icon: "layers" },
+	{ value: "work", label: "Project", icon: "layers" },
 	{ value: "goal", label: "Goal", icon: "target" },
 	{ value: "prototype", label: "Prototype", icon: "monitor" },
-	{ value: "investigate", label: "Investigate", icon: "search" },
+	{ value: "investigate", label: "Research project", icon: "search" },
 	{ value: "refine", label: "Refine", icon: "refresh" },
 ];
 
@@ -25,13 +25,13 @@ export function workAction(mode: WorkMode, specFirst: boolean): string {
 		case "ask":
 			return "Ask";
 		case "work":
-			return specFirst ? "Start with a spec" : "Start work";
+			return specFirst ? "Start with a spec" : "New project";
 		case "goal":
 			return "Set the goal";
 		case "prototype":
 			return "Build prototype";
 		case "investigate":
-			return "Investigate";
+			return "Research project";
 		case "refine":
 			return "Refine";
 	}

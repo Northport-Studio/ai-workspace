@@ -172,7 +172,7 @@ describe("a person's account never runs another person's turn", () => {
 	test("a queued message naming someone's account fails that turn rather than using it", async () => {
 		const alexs = await account(alex, "claude", "Alex's");
 		await account(hannah, "claude", "Hannah's");
-		const chat = await t.deps.chats.create(wsId, null, hannah.id);
+		const chat = await t.deps.chats.create(wsId, null, hannah.id, { docId: "doc_crew" });
 		const n = prompts.length;
 		const res = await hannah.post(`/v1/chats/${chat.id}/messages`, { text: "Use his", accountId: alexs.id });
 		expect(res.status).toBe(404);
@@ -183,7 +183,7 @@ describe("a person's account never runs another person's turn", () => {
 describe("the prompt, the routes and new workspaces", () => {
 	test("a turn is told its agent's and rule's instructions and the rules, and its message records them", async () => {
 		await account(alex, "claude", "Mine");
-		const chat = await t.deps.chats.create(wsId, null, alex.id);
+		const chat = await t.deps.chats.create(wsId, null, alex.id, { docId: "doc_crew" });
 		const n = prompts.length;
 		expect((await alex.post(`/v1/chats/${chat.id}/messages`, { text: "Hello there", effort: "high" })).status).toBe(200);
 		for (let i = 0; i < 500 && (prompts.length === n || (await t.deps.chats.isRunning(chat.id))); i++) await Bun.sleep(10);

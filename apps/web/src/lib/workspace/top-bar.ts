@@ -17,7 +17,7 @@ const VIEW_WHERE: Record<string, string> = {
 	conflicts: "Resolving conflicts",
 	git: "In git",
 };
-const VIEW_PATH: Record<string, string> = { home: "/home", files: "/files", insights: "/insights", monitors: "/monitors", conflicts: "/conflicts" };
+const VIEW_PATH: Record<string, string> = { files: "/files", insights: "/insights", monitors: "/monitors", conflicts: "/conflicts" };
 
 /** Where someone is, from the view presence reports ("canvas", "files" or a project's slug), and where "Go to" takes you. */
 export function presenceWhere(view: string, base: string, sheetHref: string): { where: string; href: string } {

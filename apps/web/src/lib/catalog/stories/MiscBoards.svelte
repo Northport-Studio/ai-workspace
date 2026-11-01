@@ -8,9 +8,7 @@
 		FilingRulesDialog,
 		LinkedWorkBand,
 		MoveToPopover,
-		StartWorkButton,
 		UploadsTable,
-		WorkDockHead,
 		type ComposerAttachment,
 		type ComposerChip,
 		type ComposerPrefs,
@@ -34,9 +32,6 @@
 		disabled = false,
 		answerAge = "just now",
 		canChange = true,
-		outside = true,
-		draft = false,
-		label = "Start work",
 		tone = "info",
 		moved = false,
 	}: {
@@ -52,9 +47,6 @@
 		disabled?: boolean;
 		answerAge?: string;
 		canChange?: boolean;
-		outside?: boolean;
-		draft?: boolean;
-		label?: string;
 		tone?: string;
 		moved?: boolean;
 	} = $props();
@@ -187,12 +179,6 @@
 			specify={{ open: pickedMode === "prototype", prefs, summary: "Left as it is, it would make a web app, in the product's styles, two directions, with empty states, from Launch.", ontoggle: noop, onchange: (p) => (prefs = p) }}
 		/>
 	</div>
-{:else if kind === "WorkDockHead"}
-	<div class="w-full max-w-[760px] rounded-panel border border-line-strong bg-surface">
-		<WorkDockHead onminimise={noop} onclose={noop} ongrip={noop} outside={outside ? { title: "Rethinking the board", onadd: say("add this doc"), ondismiss: say("dismiss") } : null} />
-	</div>
-{:else if kind === "StartWorkButton"}
-	<StartWorkButton label={draft ? "Start work · draft" : label} {draft} onclick={say("open the composer")} />
 {:else if kind === "DocEmbed"}
 	<div class={chosen.size === "card" ? "w-[240px]" : "w-full max-w-[720px]"}>
 		{#if chosen.data.kind === "canvas"}

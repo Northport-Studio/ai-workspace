@@ -308,7 +308,7 @@
 										<p class="m-0 min-w-0 flex-1 basis-[12rem] text-small text-fg-muted" data-check-since>{runWithName ? `One run with ${runWithName}.` : failingLine(flow)}</p>
 										{#if state.run}<Button variant="secondary" size="sm" href="{base}/monitors/runs/{state.run.id}">Open last run</Button>{/if}
 										{#if canEdit && !runWithName}
-											<span class="flex flex-none" data-check-investigate><Button variant="secondary" size="sm" loading={checks.investigating === flow.id} disabled={checks.investigating !== null} onclick={() => void checks.investigate(flow)}><Icon name="search" size={16} class="flex-none text-fg-muted" />Investigate</Button></span>
+											<span class="flex flex-none" data-check-investigate><Button variant="secondary" size="sm" loading={checks.investigating === flow.id} disabled={checks.investigating !== null} onclick={() => void checks.investigate(flow)}><Icon name="search" size={16} class="flex-none text-fg-muted" />Research project</Button></span>
 										{/if}
 									</div>
 								{/snippet}

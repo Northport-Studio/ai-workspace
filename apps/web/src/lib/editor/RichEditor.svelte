@@ -2155,7 +2155,7 @@
 
 {#if refPicker && references}
 	{@const scope = refPicker.scope}
-	{@const said = references.prompt?.(scope) ?? (scope === "repo" ? { label: "Mention a repository", placeholder: "Search repositories…", empty: "No repository is attached to this task." } : { label: "Reference a block", placeholder: "Search blocks…", empty: "There is nothing on the canvas to reference yet." })}
+	{@const said = references.prompt?.(scope) ?? (scope === "repo" ? { label: "Mention a repository", placeholder: "Search repositories…", empty: "No repository is attached to this project." } : { label: "Reference a block", placeholder: "Search blocks…", empty: "There is nothing on the canvas to reference yet." })}
 	{@const back = refPicker.trail.at(-1)}
 	<!-- Where the picker hangs: the caret, or the block handle. -->
 	<span bind:this={refAnchor} use:portal class="pointer-events-none fixed h-px w-px" style="left:{refPicker.left}px;top:{refPicker.top}px" aria-hidden="true"></span>

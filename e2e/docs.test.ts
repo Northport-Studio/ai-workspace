@@ -110,7 +110,7 @@ describe("docs", () => {
 		journey("docs-page-cards", () => [alex], async () => {
 			const sidebar = alex.locator("[data-sidebar='left']").first();
 			// On a doc the Library is the current place, whose square only hides or shows its list: the Docs heading goes to the page.
-			if (!(await sidebar.locator("[data-place-list='library']").count())) await sidebar.locator("[data-rail-place='library']").first().click();
+			if (!(await sidebar.locator("[data-place-list='library']").count())) await sidebar.locator("[data-sidebar-view='resources']").first().click();
 			await sidebar.locator("[data-place-list='library'] [data-nav-section-link='docs']").first().click();
 			await alex.locator(DOCS_PAGE).waitFor(T);
 			expect(await alex.locator("[data-doc-page]").count()).toBe(0);

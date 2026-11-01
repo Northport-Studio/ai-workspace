@@ -907,7 +907,7 @@ describe("redesign criteria: getting started", () => {
 			const guide = page.locator("[data-view='home'] [data-getting-started]");
 			const row = (step: string) => guide.locator(`[data-quick-start-row='${step}']`);
 			const start = async () => {
-				await page.goto(`${e2e.baseUrl}${home}/home`, { waitUntil: "domcontentloaded" });
+				await page.goto(`${e2e.baseUrl}${home}?home`, { waitUntil: "domcontentloaded" });
 				await until("ten rows", () => guide.locator("[data-quick-start-row]").count(), (n) => n === 10, 30_000);
 			};
 			await start();
@@ -935,7 +935,7 @@ describe("redesign criteria: getting started", () => {
 			// The four "Ask for something" rows: the work composer over the guide, with that mode chosen (a spec is Work with
 			// "Create a spec first" on).
 			const ask = page.locator("[data-view='home'] [data-home-ask] [data-composer='work']");
-			for (const [step, mode, word] of [["work", "work", "Start work"], ["spec", "work", "Start with a spec"], ["prototype", "prototype", "Build prototype"], ["investigate", "investigate", "Investigate"]] as const) {
+			for (const [step, mode, word] of [["work", "work", "New project"], ["spec", "work", "Start with a spec"], ["prototype", "prototype", "Build prototype"], ["investigate", "investigate", "Investigate"]] as const) {
 				await row(step).getByRole("button").click();
 				await ask.waitFor(T);
 				await until(`${step} is the mode`, () => ask.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now"), (now) => now === mode);
@@ -1076,7 +1076,7 @@ describe("redesign criteria: keyboard", () => {
 
 			// Getting started: each open row's button, and "Hide the guide".
 			await e2e.api("alex", `/v1/workspaces/${ws}/quick-start`, { method: "PUT", json: { hidden: false } });
-			await goto(page, "/:org/w/:workspace/home");
+			await goto(page, "/:org/w/:workspace?home");
 			await until("ten rows", () => page.locator("[data-view='home'] [data-getting-started] [data-quick-start-row]").count(), (n) => n === 10, 30_000);
 			const buttons = page.locator("[data-view='home'] [data-getting-started] [data-quick-start-row] :is(button, a[href])");
 			const open = await buttons.count();

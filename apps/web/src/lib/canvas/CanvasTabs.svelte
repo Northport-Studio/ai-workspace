@@ -43,7 +43,7 @@
 
 	function select(id: string | null) {
 		if (onCanvas) session.openSheet(id);
-		else void goto(id ? `${base}?sheet=${encodeURIComponent(id)}` : base);
+		else void goto(`${base}/canvases/${encodeURIComponent(id ?? "main")}`);
 	}
 
 	async function create() {

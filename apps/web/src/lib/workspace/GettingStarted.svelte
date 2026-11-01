@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { newDoc } from "./new-doc.ts";
 	/*
 	 * Getting started, one of each: the guide Home shows while it is open. A row is done from what the workspace holds
 	 * (`workspace.quickStart.steps`, computed by the API), never from a press here; each row's one button opens the real
@@ -107,7 +108,7 @@
 		const step = id as GuideStep;
 		if ((GUIDE_REQUESTS as readonly string[]).includes(step)) return onrequest(step as GuideRequestKind);
 		if (step === "repo") return void openSettings("repositories");
-		if (step === "context") return void goto(`${base}/docs`);
+		if (step === "context") return void newDoc(session, base);
 		if (step === "invite") return oninvite();
 		// "Written by hand": one dialog for a health check, a flow or a cron monitor.
 		if (step === "monitor") return dialogs.open("hand");

@@ -1,443 +1,200 @@
 <script lang="ts">
+	/*
+	 * Home: what needs doing (the start box, on the workspace's one draft: it stays while the person moves around), then
+	 * where they left off: what waits for them, their open tabs and what they opened lately. The getting-started guide
+	 * stands under the start box while it is open. Old links with `?doc=`, `?sheet=` or `?canvas=` go to their pages.
+	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { ancestorsOf, boardOutline, docIds } from "@yard/shared/canvas";
-	import { BoardList, BoardViewSwitch, EmptyState, Icon, IconButton, type BoardView } from "@yard/shared/ui";
-	import { boardViews } from "#lib/canvas/board-view.svelte.ts";
-	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
-	import { listGroups } from "#lib/canvas/list-rows.ts";
-	import { activityText } from "@yard/shared/chat";
-	import { InvestigationBar } from "@yard/shared/ui";
-	import CanvasTabs from "#lib/canvas/CanvasTabs.svelte";
-	import CanvasHead from "#lib/canvas/CanvasHead.svelte";
-	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
-	import { investigationHref, investigationOf } from "#lib/workspace/investigations.ts";
-	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
-	import { hotkeys } from "#lib/hotkeys.svelte.ts";
-	import { selectionRefs } from "#lib/workspace/context-ref.ts";
-	import WorkComposer from "#lib/workspace/WorkComposer.svelte";
-	import StatDialogs from "#lib/canvas/StatDialogs.svelte";
-	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
-	import TabDraftsLine from "#lib/monitors/TabDraftsLine.svelte";
-	import { tabName } from "#lib/state/sheets.svelte.ts";
+	import { GoalSteps, Icon, Spinner, WorkRow } from "@yard/shared/ui";
+	import { containerProgress, statusCriteria, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import { projectStatus } from "#lib/workspace/project-groups.ts";
-	import { homeHref } from "#lib/workspace/places.ts";
-	import DocShell from "#lib/library/DocShell.svelte";
-	import { openLibraryScreen, type LibraryParts } from "#lib/library/screen.svelte.ts";
-	import { holdCanvas } from "#lib/library/canvas-hold.ts";
-	import { LIBRARY_CANVAS_KEY } from "#lib/library/library.svelte.ts";
+	import GettingStarted from "#lib/workspace/GettingStarted.svelte";
+	import { shareRequest } from "#lib/workspace/home.svelte.ts";
+	import { investigationHref, investigationsOf } from "#lib/workspace/investigations.ts";
+	import { libraryHref } from "#lib/library/screen.svelte.ts";
+	import { preferences } from "#lib/state/preferences.svelte.ts";
+	import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
+	import { MAIN_SHEET } from "#lib/workspace/places.ts";
+	import { FREQUENT_AT, listFor } from "#lib/workspace/recent.ts";
+	import { goalDocIds } from "#lib/workspace/goal-docs.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
+	import { projectGroup, projectStatus } from "#lib/workspace/project-groups.ts";
+	import WorkComposer from "#lib/workspace/WorkComposer.svelte";
 
 	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
-	let canvas = $state.raw<CanvasState | null>(null);
-
-	// The server decides at subscription time whether a document accepts edits from this person.
-	const viewer = $derived(session.workspace?.role === "viewer" || session.sheetReadOnly);
-
-	// The sheet in the address. One this person may not see (or that is gone) falls back to the first sheet, once the
-	// list says so; until then nothing is opened, so the first sheet does not flash up on the way.
-	const wanted = $derived(page.url.searchParams.get("sheet"));
-	const sheets = $derived(session.sheets);
-	const settled = $derived(!wanted || !!sheets?.loaded || !!sheets?.error);
-	/**
-	 * A link to a sheet that is gone (a board's tab from before docs, merged into the workspace's own document since) opens
-	 * the workspace's docs and, once they are in, the doc that tab became.
-	 */
-	let legacySheet = $state<string | null>(null);
 	$effect(() => {
-		const id = wanted;
-		const list = session.sheets;
-		if (!settled) return;
-		untrack(() => {
-			const known = id && list?.loaded ? list.byId(id) : undefined;
-			// Gone, or not this person's: the workspace's own document, where the doc an old tab became is opened.
-			if (id && !known) {
-				if (list?.loaded) legacySheet = id;
-				session.sheetId = null;
-				return;
-			}
-			const target = id ?? null;
-			if (session.sheetId !== target) session.sheetId = target;
-		});
+		const query = page.url.searchParams;
+		const doc = query.get("doc");
+		const sheet = query.get("sheet");
+		const canvas = query.get("canvas");
+		if (!doc && !sheet && !canvas) return;
+		const rest = new URLSearchParams(page.url.search);
+		rest.delete("doc");
+		if (!doc) rest.delete("sheet");
+		const text = rest.size ? `?${rest}` : "";
+		untrack(() => void goto(doc ? `${base}/docs/${encodeURIComponent(doc)}${text}` : `${base}/canvases/${encodeURIComponent(sheet ?? MAIN_SHEET)}${text}`, { replaceState: true }));
 	});
-	// The open sheet was deleted, or this person lost it: back to the first one.
-	$effect(() => {
-		const list = session.sheets;
-		if (!list?.loaded || session.sheetId === null || list.byId(session.sheetId)) return;
-		untrack(() => {
-			session.toast("That canvas is no longer there for you. Showing the docs.");
-			session.openSheet(null);
-		});
-	});
+	const workspace = $derived(session.workspace!);
+	$effect(() => untrack(() => session.setView("home")));
 
-	// One canvas per sheet (the layout only renders it for a ready workspace), opened again when the person's right
-	// to edit changes so the document is joined with the new right.
+	const draft = $derived(session.work);
+	// New project from another page: the start box is what it came for.
 	$effect(() => {
-		void viewer;
-		void session.sheetId;
-		if (!settled) return;
-		const held = untrack(() => holdCanvas(session.canvasHost, viewer, () => new CanvasState(session.canvasHost)));
-		const state = held.state;
-		canvas = state;
-		const release = untrack(() => {
-			session.setView("canvas");
-			return session.bindCanvas({ select: (ids) => state.select(ids), titleOf: (block) => state.titleOf(block), block: (id) => state.byId.get(id), blocks: () => state.blocks, addNote: () => void state.addNote(), addTree: () => void state.addTree(), addStat: (at) => state.stats.ask(at), startPrototype: (ids) => state.prototypes.start(ids), addPrototype: (at) => state.prototypes.add(at) });
-		});
-		return () => {
-			release();
-			held.release();
-			canvas = null;
-		};
+		const current = draft;
+		const field = current?.inline[0];
+		if (current?.dock === "open" && field)
+			untrack(() => {
+				current.close();
+				field.focus();
+			});
 	});
+	const PLACEHOLDER = "Describe it, paste an error, or drag in anything you are reading.";
+	const guide = $derived(!!session.quickStart);
 
-	// ── The board as docs (every tab but an investigation's) ──────────────
-	/**
-	 * The old canvas of a board, kept reachable while boards move to docs: `?canvas=1` shows it (and keeps showing it in
-	 * this browser), `?canvas=0` goes back to docs. Opening a board never shows it by itself; the browser journeys of
-	 * the canvas use it.
-	 */
-	const canvasFallback = $derived.by(() => {
-		const asked = page.url.searchParams.get("canvas");
-		try {
-			if (asked === "1") localStorage.setItem(LIBRARY_CANVAS_KEY, "1");
-			if (asked === "0") localStorage.removeItem(LIBRARY_CANVAS_KEY);
-			return localStorage.getItem(LIBRARY_CANVAS_KEY) === "1";
-		} catch {
-			return asked === "1";
+	const store = $derived(session.containerState);
+	const loading = $derived(!store?.loaded);
+	const byNewest = (a: ContainerDto, b: ContainerDto) => b.updatedAt.localeCompare(a.updatedAt);
+	const needsYou = $derived(session.containers.filter((container) => ["needs_you", "review"].includes(projectGroup(container))).sort((a, b) => Number(projectGroup(b) === "needs_you") - Number(projectGroup(a) === "needs_you") || byNewest(a, b)));
+	const working = $derived(session.containers.filter((container) => projectGroup(container) === "running").sort(byNewest));
+	const investigations = $derived(investigationsOf(session.sheets).filter((item) => item.state === "running"));
+	const inProgress = $derived(working.length + investigations.length);
+
+	function needsDetail(container: ContainerDto): string | undefined {
+		if (projectGroup(container) === "review") {
+			const criteria = statusCriteria(container);
+			return criteria.total > 0 ? `${criteria.done} of ${criteria.total} criteria done` : undefined;
 		}
-	});
-	const canvasTab = $derived(session.sheet?.kind === "investigation" || session.sheet?.kind === "canvas" || canvasFallback);
+		return container.agentState === "awaiting_input" ? "The agent asks a question" : (container.error ?? undefined);
+	}
+	function workDetail(container: ContainerDto): string | undefined {
+		const progress = containerProgress(container);
+		if (progress && progress.total > 0) return `${progress.done} of ${progress.total} steps done`;
+		return container.status === "creating" ? (container.flow === "spec" ? "Writing the spec" : "Setting up") : undefined;
+	}
 	/**
-	 * A canvas is an item of the workspace, opened as a page of its own with its head (`CanvasHead`): no tabs beside the
-	 * docs. The strip of tabs is kept only for the docs' old canvas (`?canvas=1`), which goes with it.
+	 * What this person opened lately in this workspace (their account's list, so never another person's), each one
+	 * still there: a doc or prototype of the workspace, a project, an investigation. A file is kept as it was opened.
 	 */
-	const standalone = $derived(!canvasFallback && session.sheetId !== null);
-	let libraryScreen = $state.raw<LibraryParts | null>(null);
-	$effect(() => {
-		const state = canvas;
-		if (!state || canvasTab) return;
-		const opened = untrack(() =>
-			openLibraryScreen(session, state, {
-				base,
-				href: (params) => {
-					const url = new URL(page.url.href);
-					url.searchParams.delete("sheet");
-					if (session.sheetId) url.searchParams.set("sheet", session.sheetId);
-					for (const [key, value] of Object.entries(params)) {
-						if (value === null) url.searchParams.delete(key);
-						else url.searchParams.set(key, value);
-					}
-					return `${url.pathname}${url.search}`;
-				},
-			}),
-		);
-		libraryScreen = opened.parts;
-		return () => {
-			opened.dispose();
-			libraryScreen = null;
-		};
-	});
-	// The doc in the address, or none; an old tab's link opens the doc that tab became.
-	$effect(() => {
-		const screen = libraryScreen;
-		const wantedDoc = page.url.searchParams.get("doc");
-		const docs = screen?.library.docs;
-		if (!screen || !docs) return;
-		untrack(() => {
-			// The docs have no page of their own here: without a doc in the address, Home is the place.
-			if (!wantedDoc && !legacySheet) {
-				screen.library.docId = null;
-				void goto(homeHref(base), { replaceState: true });
-				return;
+	const recent = $derived.by(() => {
+		const sheets = session.sheets;
+		if (!sheets?.loaded || !session.containerState?.loaded) return [];
+		const { library } = sheets;
+		// A goal's goal.md is not a doc of its own here: its goal's page shows it.
+		const goalDocs = goalDocIds(session.goals?.items);
+		const rows: { key: string; icon: "file-text" | "monitor" | "layers" | "search" | "folder"; kind: string; title: string; href: string; at: string; often: boolean }[] = [];
+		for (const item of listFor(preferences.value.recent ?? [], workspace.id)) {
+			const common = { key: `${item.kind}:${item.id}`, title: item.title, at: item.at, often: item.count >= FREQUENT_AT };
+			if (item.kind === "doc") {
+				const doc = library.docs.find((d) => d.id === item.id);
+				if (doc && !doc.archived && !goalDocs.has(doc.id)) rows.push({ ...common, title: doc.title, icon: "file-text", kind: "Doc", href: libraryHref(base, doc.sheetId, { doc: item.id }) });
+			} else if (item.kind === "prototype") {
+				const proto = library.prototypes.find((p) => p.id === item.id);
+				if (proto && !proto.archived) rows.push({ ...common, title: proto.title, icon: "monitor", kind: "Prototype", href: prototypeHref(base, proto.sheetId, item.id) });
+			} else if (item.kind === "project") {
+				const container = session.containers.find((c) => c.id === item.id);
+				if (container) rows.push({ ...common, title: container.title, icon: "layers", kind: "Project", href: `${base}/c/${container.slug}` });
+			} else if (item.kind === "research") {
+				const found = investigationsOf(sheets).find((i) => i.sheetId === item.id);
+				if (found) rows.push({ ...common, title: found.title, icon: "search", kind: "Research project", href: investigationHref(base, found, sheets) });
+			} else {
+				rows.push({ ...common, icon: "folder", kind: "File", href: `${base}/files?path=${encodeURIComponent(item.id)}` });
 			}
-			if (!docs.length) return;
-			if (legacySheet) {
-				const migrated = screen.library.docOfSheet(legacySheet);
-				legacySheet = null;
-				if (migrated) return screen.library.open(migrated.id);
-			}
-			if (wantedDoc && wantedDoc !== screen.library.docId && docs.some((d) => d.id === wantedDoc)) screen.library.docId = wantedDoc;
-		});
+		}
+		return rows.slice(0, 8);
 	});
-
-	// The sheet's document.
-	const docId = $derived(session.workspace ? docIds.sheet(session.workspace.id, session.sheetId) : null);
-
-	// Canvas or List: this person's choice for this tab, kept in the browser. A narrow window starts with the list.
-	const view = $derived<BoardView>(docId ? boardViews.of(session.user.id, docId) : "canvas");
-	function setView(next: BoardView) {
-		if (docId) boardViews.set(session.user.id, docId, next);
-	}
-
-	// The blocks of this tab reach the workspace's index of blocks from the canvas itself: its document is open here already.
-	$effect(() => {
-		const state = canvas;
-		const id = docId;
-		if (!state || !id) return;
-		return untrack(() => session.blockIndex.setLive({ docId: id, blocks: () => state.blocks, titleOf: (block) => state.titleOf(block), synced: () => state.sync === "synced" }));
-	});
-
-	// A repository whose last block leaves the boards is given back; one that returns (undo) is fetched again.
-	$effect(() => {
-		const state = canvas;
-		const id = docId;
-		if (!state || !id) return;
-		const repoIds = state.blocks.flatMap((block) => (block.type === "repo" ? [block.repoId] : []));
-		const ready = state.sync === "synced" && !state.readOnly;
-		untrack(() => session.boardRepos.watch(id, repoIds, ready));
-	});
-
-	// "On this tab" in the sidebar reads the same blocks; a click there selects one and brings it into view.
-	let listEl = $state<HTMLElement>();
-	$effect(() => {
-		const state = canvas;
-		if (!state) return;
-		const tab = {
-			blocks: () => state.blocks,
-			titleOf: (block: Parameters<CanvasState["titleOf"]>[0]) => state.titleOf(block),
-			selected: () => state.selection,
-			select: (ids: string[]) => state.select(ids),
-			runStats: () => void state.stats.runAll(),
-			stateOf: (block: Parameters<CanvasState["titleOf"]>[0]) => state.stats.blockState(block.id),
-			show: (id: string) => {
-				// A block in a group is shown with its group: the outermost one is what the canvas pans to.
-				const top = ancestorsOf(state.doc, id).at(-1) ?? id;
-				state.select([id]);
-				if (untrack(() => view) === "canvas") return state.revealBlock(top);
-				// In the list: unfold what holds it, then scroll its row into view.
-				const holders = new Set(ancestorsOf(state.doc, id));
-				folded = new Set([...folded].filter((key) => !holders.has(key) && !sectionIds.includes(key)));
-				requestAnimationFrame(() => listEl?.querySelector(`[data-list-row="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }));
-			},
-		};
-		untrack(() => (session.openTab = tab));
-		return () => {
-			if (session.openTab === tab) session.openTab = null;
-		};
-	});
-
-	// The list view: the tab's blocks in sections. Its selection is the canvas's own, so the chat and the selection bar follow it.
-	let folded = $state.raw<ReadonlySet<string>>(new Set());
-	const outline = $derived(canvas && view === "list" ? boardOutline(canvas.blocks) : []);
-	const sectionIds = $derived(outline.map((section) => section.id as string));
-	const sections = $derived.by(() => {
-		const state = canvas;
-		if (!state) return [];
-		const projects = new Map(session.containers.map((container) => [container.id, container]));
-		return listGroups(outline, {
-			titleOf: (block) => state.titleOf(block),
-			detailOf: (block) => (block.type === "note" ? state.notePreview(block.id).text.slice(0, 120) || undefined : state.monitors.listDetail(block)),
-			// A spec without a project is a draft; one with a project says what the project says.
-			stateOf: (block) => {
-				// A block an agent works on says so in the list too; a stat also says when a query waits or a run failed.
-				if (block.type !== "spec") return state.stats.blockState(block.id) ?? state.monitors.listState(block);
-				const project = block.containerId ? projects.get(block.containerId) : undefined;
-				if (!project) return block.containerId ? undefined : { label: "Draft", tone: "neutral" };
-				const status = projectStatus(project);
-				return { label: status.label, tone: status.tone };
-			},
-		});
-	});
-	function fold(id: string, on: boolean) {
-		const next = new Set(folded);
-		if (on) next.add(id);
-		else next.delete(id);
-		folded = next;
-	}
-	/** Keys the list handles itself must not reach the canvas under it (arrows would nudge the selected blocks). */
-	function listKeys(event: KeyboardEvent) {
-		if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", " ", "Enter"].includes(event.key) || (event.key === "a" && (event.metaKey || event.ctrlKey))) event.stopPropagation();
-	}
-
-	// Something asked for a block to be shown here (a chat log that was just put on the canvas): select it and bring it into view once the document has it.
-	$effect(() => {
-		const wanted = session.focusRequest;
-		const state = canvas;
-		if (!wanted || !state || state.sync !== "synced" || !state.byId.has(wanted)) return;
-		untrack(() => {
-			session.focusRequest = null;
-			if (session.focusKeepsSelection) state.revealBlock(wanted);
-			else state.focusBlock(wanted);
-		});
-	});
-
-	// "New note" was asked for from another view (the command palette): add it once the document can take it.
-	$effect(() => {
-		const state = canvas;
-		if (!session.noteRequest || !state || state.sync !== "synced") return;
-		untrack(() => {
-			session.noteRequest = false;
-			state.addNote();
-		});
-	});
-
-	// Something was asked for away from the board (a step of Quick start): done once the first tab can take it.
-	$effect(() => {
-		const state = canvas;
-		const what = session.boardRequest;
-		if (!what || !state || state.sync !== "synced" || session.sheetId !== null) return;
-		untrack(() => {
-			session.boardRequest = null;
-			if (state.readOnly) return state.refused();
-			if (what === "stat") state.stats.ask();
-			else if (what === "spec") state.specs.add();
-			else state.toolRequest = "repo";
-		});
-	});
-
-	// The work composer over the canvas: the selection is in its context. A prototype is never made on a canvas: it goes to the Prototypes page. "R" opens it with nothing selected.
-	$effect(() => {
-		const work = session.work;
-		const state = canvas;
-		if (!work || !state || (libraryScreen && !canvasTab)) return;
-		return untrack(() =>
-			work.usePlace({
-				get homeId() {
-					return null;
-				},
-				selection: () => selectionRefs(session),
-				deselect: (id) => state.select([...state.selection].filter((other) => other !== id)),
-			}),
-		);
-	});
-	let requesting = $state(false);
-	$effect(() =>
-		hotkeys.register([{ keys: "R", label: "New request", group: "Canvas", when: () => !!canvas && !canvas.readOnly, run: () => void (requesting = true) }]),
-	);
-
-	// ── An investigation's tab: its own chat is the column at the right, and a bar over the canvas says how it stands ──
-	// One that answers in a doc has no tab: an address of its record (an old link) opens its doc.
-	const answeredIn = $derived.by(() => {
-		const item = investigationOf(session.sheet, session.sheets);
-		return item?.docId ? item : null;
-	});
-	$effect(() => {
-		if (answeredIn) void goto(investigationHref(base, answeredIn, session.sheets), { replaceState: true });
-	});
-	const investigation = $derived(answeredIn ? null : investigationOf(session.sheet, session.sheets));
-	const investigationKey = $derived(investigation ? `${investigation.sheetId}:${investigation.chatId ?? ""}` : null);
-	$effect(() => {
-		if (!investigationKey) return;
-		untrack(() => {
-			const open = investigation!;
-			session.openInvestigationChat(open.sheetId, open.chatId, open.title);
-			investigationUi.open = { session, sheetId: open.sheetId };
-		});
-		return () => {
-			session.closeBlockLog();
-			investigationUi.open = null;
-		};
-	});
-	/** What the agent is doing right now, for the bar. */
-	const investigationStep = $derived.by(() => {
-		const last = investigation?.state === "running" ? session.chat?.live?.activity.at(-1) : undefined;
-		return last ? activityText(last) : null;
-	});
-	/** "Ask again" on a failed investigation: the question goes to the same chat once more. */
-	function askAgain() {
-		const chat = session.chat;
-		if (!chat || !investigation) return;
-		chat.draft = investigation.title;
-		chat.submit();
-	}
-
-	// The open canvas's tab in the bottom bar says how many blocks it shows.
-	$effect(() => {
-		const count = canvas?.topLevel.length;
-		untrack(() => (session.tabBlockCount = count));
-	});
-	$effect(() => () => (session.tabBlockCount = undefined));
-
-	// How much room the bar has: under about 940px the switch is two icons, and under 860px the canvas's name (the
-	// sidebar and the bottom bar say it too) makes way for the tools.
-	let barWidth = $state(0);
-	const tab = $derived(session.sheet);
+	const open = (container: ContainerDto) => session.openContainer(container.id, container.slug);
 </script>
 
-{#if investigation}
-	<PageWithChat {session} title={investigation.title} mark="Investigation" placeholder="Ask a follow-up question. The agent adds to this tab." single>{#snippet children()}{/snippet}</PageWithChat>
-{/if}
+<svelte:head><title>Home · {workspace.name} · Yard</title></svelte:head>
 
-{#if libraryScreen && !canvasTab}
-	<DocShell {session} library={libraryScreen.library} page={libraryScreen.page} chats={libraryScreen.chats} />
-{:else}
-<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={barWidth} data-view="canvas" data-investigation={investigation?.state} data-board-view={view} data-sheet={session.sheetId ?? "first"}>
-	{#if viewport.phone && standalone}
-		<!-- A phone's tool row has no room for the canvas's name: it is a row of its own over it. -->
-		<div class="flex h-11 flex-none items-stretch border-b border-line bg-bg px-2" data-canvas-head-row><CanvasHead {session} {base} compact /></div>
-	{:else if viewport.phone}
-		<!-- A phone's tool row has no room for the tabs: they are a row of their own over it, and scroll sideways. -->
-		<div class="flex h-11 flex-none items-stretch overflow-x-auto border-b border-line bg-bg px-2" data-board-tabs-row><h1 class="sr-only">{tab ? tabName(tab) : "Canvas"}</h1><CanvasTabs {session} onCanvas {base} /></div>
-	{/if}
-	<div class="relative min-h-0 min-w-0 flex-1">
-		<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
-		{#key canvas}
-			{#if canvas}
-				{@const state = canvas}
-				<WorkspaceCanvas {canvas} notice={drafts} list={view === "list" ? list : undefined} tabs={heading} toolsRight={!viewport.phone} end={viewport.phone ? undefined : viewSwitch} request={session.workspace?.role === "viewer" ? undefined : requestField} requestOpen={requesting} onrequestopen={() => (requesting = true)} />
-				{#snippet requestField()}
-					{#if session.work}
-						{@const closable = state.contextualSelection.length === 0 || viewport.phone}
-						<WorkComposer draft={session.work} inline rows={1} placeholder={state.contextualSelection.length ? "Say what should happen with the selection." : "Say what you want. Select blocks to give it context."} autofocus={requesting && state.contextualSelection.length === 0} onescape={closable ? () => (requesting = false) : undefined} head={closable ? requestHead : undefined} onsent={(mode) => ((requesting = false), mode !== "ask" && state.select([]))} />
-					{/if}
-				{/snippet}
-				{#snippet requestHead()}
-					<!-- Opened with "R" or a phone's "Ask for something": Close puts it away again (as Escape does, which a phone has not). -->
-					<div class="flex justify-end px-1 pt-1"><IconButton label="Close" size={32} onclick={() => (requesting = false)}><Icon name="close" size={16} /></IconButton></div>
-				{/snippet}
-				{#snippet drafts()}
-					{#if investigation}
-						<InvestigationBar
-							state={investigation.state}
-							step={investigationStep}
-							blocks={investigation.blocksPosted ?? state.topLevel.length}
-							error={investigation.error}
-							actions={session.canEdit ? CONTINUE.map((item) => ({ id: item.as, label: item.label, hint: item.hint })) : []}
-							busy={investigationUi.busy?.startsWith(`${investigation.sheetId}:`) ? investigationUi.busy.split(":")[1] : null}
-							onaction={(id) => void investigationUi.continueAs(id as ContinueAs)}
-							onaskagain={session.canEdit ? askAgain : undefined}
-						/>
-					{/if}
-					<TabDraftsLine canvas={state} sheetId={session.sheetId} />
-				{/snippet}
-				{#snippet heading()}
-					<!-- A phone has no room for the name beside the tools: the switch alone, as icons. -->
-					{#if viewport.phone}
-						<BoardViewSwitch {view} compact onchange={setView} />
-					{:else if standalone}
-						<CanvasHead {session} {base} />
-					{:else}
-						<!-- The tabs are on the strip along the bottom: the row keeps the tools, the view switch and zoom. -->
-						<h1 class="sr-only" data-board-heading>{tab ? tabName(tab) : "Canvas"}</h1>
-					{/if}
-				{/snippet}
-				<StatDialogs canvas={state} />
-				{#snippet viewSwitch()}<BoardViewSwitch {view} compact={barWidth < 1040 && view === "canvas"} onchange={setView} />{/snippet}
-				{#snippet list()}
-					<!-- svelte-ignore a11y_no_static_element_interactions -->
-					<div bind:this={listEl} class="mx-auto flex w-full max-w-[960px] flex-col gap-4 px-6 pb-28 pt-6 max-sm:px-4 max-sm:pt-4" data-board-list-view onkeydown={listKeys}>
-						{#if state.sync === "connecting"}
-							<p class="m-0 text-body text-fg-muted" role="status" data-board-list-state="loading">Loading this tab.</p>
-						{:else if sections.length === 0}
-							<EmptyState title={standalone ? "Nothing on this canvas yet" : "Nothing on this tab yet"} size="page"><span data-board-list-state="empty">{standalone ? "Add a note, an upload or a link with +, or what the workspace already has. Items show here in sections, and on the canvas where you place them." : "Add a note, a repository or a link from the bar above. Blocks show here in sections, and on the canvas where you place them."}</span></EmptyState>
-						{:else}
-							<BoardList label="Blocks on this tab" {sections} selected={state.selection} {folded} onselect={(ids) => state.select(ids)} onfold={fold} onopen={(id) => state.activate(id)} />
-						{/if}
-					</div>
-				{/snippet}
+{#snippet heading(title: string, count: number)}
+	<div class="flex min-h-9 items-center gap-2 pb-2"><h2 class="m-0 flex-1 text-body font-bold">{title}</h2>{#if count > 0}<span class="flex-none text-small font-normal text-fg-muted" data-home-count>{count}</span>{/if}</div>
+{/snippet}
+
+<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="home">
+	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
+		<div class="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-8 pb-16 pt-[72px] max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
+			<h1 class="m-0 text-h1 font-bold">What needs doing?</h1>
+			{#if draft}<WorkComposer {draft} inline placeholder={PLACEHOLDER} rows={3} />{/if}
+			<!-- Goal mode: what a goal goes through, right under the composer. -->
+			{#if draft?.mode === "goal"}<GoalSteps />{/if}
+			{#if guide}
+				<GettingStarted
+					{session}
+					onrequest={(kind) => {
+						if (draft) {
+							draft.mode = kind === "spec" ? "work" : kind;
+							draft.specFirst = kind === "spec";
+							draft.inline[0]?.focus();
+						}
+					}}
+					oninvite={() => (shareRequest.open = true)}
+				/>
 			{/if}
-		{/key}
-	</div>
-	{#if !viewport.phone && !standalone}
-		<!-- The board's tabs on a strip of their own along the bottom (40px), as sheets; they scroll sideways when they do not fit. A docked chat column is beside the page; a floating panel's width is kept free at the right. -->
-		<div class="relative flex h-10 flex-none items-stretch border-t border-line bg-bg" data-board-dock>
-			<div class="flex min-w-0 flex-1 items-stretch overflow-x-auto" data-dock-boards><CanvasTabs {session} onCanvas {base} dock /></div>
-			<!-- An open chat panel stands here (`--chat-cover`): the tabs stop short of it. -->
-			<div class="flex-none" style="width:var(--chat-cover, 0px)" aria-hidden="true" data-dock-cover></div>
+
+			{#if !guide && recent.length > 0}
+				<section class="flex flex-col" aria-label="Pick up where you left off" data-home-section="recent">
+					{@render heading("Pick up where you left off", 0)}
+					<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0">
+						{#each recent as row (row.key)}
+							<li data-home-recent={row.key}>
+								<a href={row.href} class="flex min-h-11 items-center gap-3 px-4 py-2 text-body text-fg no-underline hover:bg-surface-hover" onclick={(event) => { if (!(event.metaKey || event.ctrlKey || event.shiftKey || event.button)) { event.preventDefault(); void goto(row.href); } }}>
+									<Icon name={row.icon} size={16} class="flex-none text-fg-muted" />
+									<span class="min-w-0 flex-1 truncate">{row.title}</span>
+									{#if row.often}<span class="flex-none text-small text-fg-muted" title="Opened often in the last 30 days">often</span>{/if}
+									<span class="flex-none text-small text-fg-muted">{row.kind}</span>
+									<span class="w-20 flex-none text-right text-small text-fg-muted">{relativeTime(row.at)}</span>
+								</a>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+
+			{#if guide}
+				<!-- The guide stands alone until it is hidden or done. -->
+			{:else if loading}
+				<p class="m-0 flex items-center gap-2 text-body text-fg-muted" role="status" data-home-state="loading"><Spinner size={14} />Loading what is under way.</p>
+			{:else if needsYou.length > 0 || inProgress > 0}
+				<section class="flex flex-col" aria-label="Needs you" data-home-section="needs-you">
+					{@render heading("Needs you", needsYou.length)}
+					{#if needsYou.length === 0}
+						<p class="m-0 rounded-panel border border-dashed border-line-strong px-4 py-3 text-body text-fg-muted" data-home-state="empty">Nothing waits for you.</p>
+					{:else}
+						<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
+							{#each needsYou as container (container.id)}
+								{@const review = projectGroup(container) === "review"}
+								<div class="contents" data-home-row={container.slug} data-home-action={review ? "review" : "answer"}>
+									<WorkRow title={container.title} href="{base}/c/{container.slug}" status={projectStatus(container)} detail={needsDetail(container)} additions={review ? container.additions : 0} deletions={review ? container.deletions : 0} action={review ? "Review" : "Answer"} prominent onopen={() => open(container)} />
+								</div>
+							{/each}
+						</div>
+					{/if}
+				</section>
+
+				<section class="flex flex-col" aria-label="In progress" data-home-section="in-progress">
+					{@render heading("In progress", inProgress)}
+					{#if inProgress === 0}
+						<p class="m-0 rounded-panel border border-dashed border-line-strong px-4 py-3 text-body text-fg-muted" data-home-state="empty">Nothing is running right now.</p>
+					{:else}
+						<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
+							{#each working as container (container.id)}
+								<div class="contents" data-home-row={container.slug} data-home-action="open">
+									<WorkRow title={container.title} href="{base}/c/{container.slug}" status={projectStatus(container)} detail={workDetail(container)} additions={container.additions} deletions={container.deletions} action="Open" onopen={() => open(container)} />
+								</div>
+							{/each}
+							{#each investigations as item (item.sheetId)}
+								<div class="contents" data-home-investigation={item.sheetId}>
+									<WorkRow title={item.title} href={investigationHref(base, item, session.sheets)} status={{ label: "Working", tone: "info" }} detail={item.docId ? "Answers in its own doc" : "Posts to a canvas of its own"} action="Open" onopen={() => void goto(investigationHref(base, item, session.sheets))} />
+								</div>
+							{/each}
+						</div>
+					{/if}
+				</section>
+			{/if}
 		</div>
-	{/if}
+	</div>
 </div>
-{/if}

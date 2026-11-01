@@ -106,7 +106,7 @@
 		}
 		for (const sheet of sheets?.investigations ?? []) {
 			const item = investigationOf(sheet, sheets);
-			if (item) items.push({ category: "research", ref: { kind: "research", id: item.sheetId, label: item.title || "Research" } });
+			if (item) items.push({ category: "research", ref: { kind: "research", id: item.sheetId, label: item.title || "Research project" } });
 		}
 		for (const container of session.containers) items.push({ category: "projects", ref: { kind: "project", id: container.id, label: container.title || container.slug }, kind: container.agentState === "running" ? "Running" : undefined });
 		for (const mounted of sources.repos) items.push({ category: "repositories", ref: { kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName }, where: mounted.repo.fullName });

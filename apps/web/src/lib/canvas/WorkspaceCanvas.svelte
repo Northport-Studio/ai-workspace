@@ -833,7 +833,7 @@
 				{/each}
 			{/if}
 		{:else if canvas.projects.every((project) => project.closed)}
-			<span class="px-2 py-2 text-small text-fg-muted" data-project-menu-empty>No project yet. Select blocks and press “Start work”, or make one from a spec block.</span>
+			<span class="px-2 py-2 text-small text-fg-muted" data-project-menu-empty>No project yet. Select blocks and press “New project”, or make one from a spec block.</span>
 		{:else}
 			{#if choices.link.length}
 				<span class="px-2 pb-1 pt-1.5 text-small font-medium text-fg-muted">Link {menuWhat} into</span>

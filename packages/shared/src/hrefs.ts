@@ -1,0 +1,30 @@
+/**
+ * Every address in the web app that the API writes down (notifications, emails, `yard` CLI output), in one place so a
+ * link cannot drift from the routes under `apps/web/src/routes/(app)/[org]/w/[workspace]`.
+ */
+
+type Query = Record<string, string | null | undefined>;
+
+const part = encodeURIComponent;
+
+function withQuery(path: string, query: Query = {}): string {
+	const params = new URLSearchParams();
+	for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
+	const text = params.toString();
+	return text ? `${path}?${text}` : path;
+}
+
+/** Home of the workspace. Takes no `?doc=` or `?sheet=`: those have addresses of their own. */
+export const workspaceHref = (org: string, ws: string, query?: Query): string => withQuery(`/${part(org)}/w/${part(ws)}`, query);
+
+const under = (org: string, ws: string, path: string, query?: Query) => withQuery(`${workspaceHref(org, ws)}/${path}`, query);
+
+/** A doc; `sheet` when it is kept in a separate sheet rather than the workspace's own document. */
+export const docHref = (org: string, ws: string, docId: string, query?: { sheet?: string | null; comment?: string | null }): string => under(org, ws, `docs/${part(docId)}`, query);
+export const canvasHref = (org: string, ws: string, sheetId: string): string => under(org, ws, `canvases/${part(sheetId)}`);
+export const projectHref = (org: string, ws: string, slug: string, query?: Query): string => under(org, ws, `c/${part(slug)}`, query);
+export const goalHref = (org: string, ws: string, goalId: string, query?: { tab?: string | null }): string => under(org, ws, `g/${part(goalId)}`, query);
+/** The workspace's conflicts, with one opened. */
+export const conflictHref = (org: string, ws: string, conflictId?: string): string => under(org, ws, "conflicts", { id: conflictId });
+export const flowHref = (org: string, ws: string, flowId: string): string => under(org, ws, `monitors/flows/${part(flowId)}`);
+export const cronHref = (org: string, ws: string, cronId: string): string => under(org, ws, `monitors/cron/${part(cronId)}`);

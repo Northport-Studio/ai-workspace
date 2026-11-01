@@ -39,7 +39,7 @@ const chat = () => alex.locator("[data-doc-chats]");
 
 /** Asks from Home: the investigation's doc opens. */
 async function investigate(question: string): Promise<Made> {
-	await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/home")}`);
+	await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace?home")}`);
 	await startFrom(alex.locator("[data-view='home'] [data-composer='work']").first(), "investigate", question);
 	await alex.waitForURL(/[?&]doc=doc_/, { timeout: 30_000 });
 	const docId = new URL(alex.url()).searchParams.get("doc")!;
@@ -50,7 +50,7 @@ async function investigate(question: string): Promise<Made> {
 
 beforeAll(async () => {
 	e2e = await startE2E();
-	alex = await e2e.open("alex", "/:org/w/:workspace/home", WIDE, { docs: true });
+	alex = await e2e.open("alex", "/:org/w/:workspace?home", WIDE, { docs: true });
 	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 }, 120_000);
 afterAll(() => e2e?.stop());
@@ -169,7 +169,7 @@ describe("investigations", () => {
 			const failing = await investigate(question);
 			expect(failing.docId).not.toBe(first.docId);
 			await alex.locator(`[data-doc-page='${failing.docId}'] [data-investigation-bar='running']`).waitFor(T);
-			expect((await bar().innerText()).replace(/\s+/g, " ")).toContain("Investigating");
+			expect((await bar().innerText()).replace(/\s+/g, " ")).toContain("Working");
 			const chatId = (await sheets()).find((s) => s.id === failing.sheetId)!.investigation!.chatId!;
 
 			// Home lists it under "In progress" while it runs, with the board it answers on; "Open" goes back to its doc.
@@ -178,7 +178,7 @@ describe("investigations", () => {
 			await row.waitFor(T);
 			const line = (await row.innerText()).replace(/\s+/g, " ");
 			expect(line).toContain("Why do uploads time out?");
-			expect(line).toContain("Investigating");
+			expect(line).toContain("Working");
 			expect(line).toContain("Answers in its own doc");
 			expect(await alex.locator(`[data-view='home'] [data-home-investigation='${first.sheetId}']`).count()).toBe(0);
 			await row.locator("[data-work-action] :is(a, button)").first().click();

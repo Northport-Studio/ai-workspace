@@ -1,5 +1,5 @@
 import type { ContextEntity } from "@yard/shared/contract";
-import { compareVersions, containerBranch, followUpDir, mainWorktreeSlug, criteriaAreas, criterionKey, isValidContainerSlug, progressFinished, RequestError, slugify, titleFromInstructions } from "@yard/shared";
+import { compareVersions, containerBranch, followUpDir, mainWorktreeSlug, criteriaAreas, criterionKey, isValidContainerSlug, progressFinished, projectHref, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import type { ProjectPlan } from "@yard/shared/protocol";
 import { listAttachments } from "./container-attachments.ts";
 import { docHome, docsPlace, sheetPlace } from "./sheets.ts";
@@ -476,7 +476,7 @@ export class Containers {
 	/** Where in the web app a container is, for notifications. */
 	async href(row: ContainerRow): Promise<string> {
 		const [place] = await this.deps.db.select({ ws: workspace.slug, org: org.slug }).from(workspace).innerJoin(org, eq(org.id, workspace.orgId)).where(eq(workspace.id, row.workspaceId));
-		return place ? `/${place.org}/w/${place.ws}/c/${row.slug}` : "/app";
+		return place ? projectHref(place.org, place.ws, row.slug) : "/app";
 	}
 
 	// ---- creating ----------------------------------------------------------------------

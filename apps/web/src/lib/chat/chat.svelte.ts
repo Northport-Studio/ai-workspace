@@ -1345,11 +1345,14 @@ export class ChatTabs {
 		try {
 			const [list, mine] = await Promise.all([
 				unwrap(api.GET("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query } })),
-				unwrap(api.GET("/v1/workspaces/{ws}/chat", { params: { path: { ws }, query } })),
+				// The workspace itself has no chat of its own any more: only a project or a canvas has one of this person's.
+				this.containerId || this.canvasId ? unwrap(api.GET("/v1/workspaces/{ws}/chat", { params: { path: { ws }, query } })) : null,
 			]);
 			if (this.#disposed) return false;
 			const known = new Map(list.chats.filter((chat) => !chat.blockId && !this.#closed.has(chat.id)).map((chat) => [chat.id, chat]));
-			if (this.#closed.has(mine.id)) {
+			if (!mine) {
+				this.mineId = null;
+			} else if (this.#closed.has(mine.id)) {
 				// Fetched before the close finished: this person's chat is their newest one still open.
 				const me = this.host.user().id;
 				this.mineId = [...known.values()].filter((chat) => chat.owner?.id === me).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.id ?? null;

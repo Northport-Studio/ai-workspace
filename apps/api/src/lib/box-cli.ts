@@ -1,4 +1,4 @@
-import { canEditWorkspace, compareVersions, memorySize, RequestError } from "@yard/shared";
+import { canEditWorkspace, canvasHref, compareVersions, memorySize, RequestError } from "@yard/shared";
 import { ContextPath, CreateContainerBody } from "@yard/shared/contract";
 import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
@@ -394,7 +394,7 @@ export class BoxCli {
 				const placed = request.doc ? await placeCanvas(this.deps, ws.id, ws.runnerId, { id: made.id, title: made.name }, request.doc, request.after) : null;
 				const [owner] = await db.select({ slug: org.slug }).from(org).where(eq(org.id, ws.orgId));
 				console.log(JSON.stringify({ tag: "box_canvas_created", sheetId: made.id, docId: placed?.id ?? null, by: claims.kind }));
-				return { canvas: made.id, title: made.name, dir: `~/workspace/sheets/${made.id}`, url: webUrl(`/${owner?.slug ?? ""}/w/${ws.slug}?sheet=${made.id}`), doc: placed ? { id: placed.id, title: placed.title || "Untitled" } : null };
+				return { canvas: made.id, title: made.name, dir: `~/workspace/sheets/${made.id}`, url: webUrl(canvasHref(owner?.slug ?? "", ws.slug, made.id)), doc: placed ? { id: placed.id, title: placed.title || "Untitled" } : null };
 			}
 			case "worktrees.list": {
 				const dto = await containers.toDto(await projectOf(request.project));

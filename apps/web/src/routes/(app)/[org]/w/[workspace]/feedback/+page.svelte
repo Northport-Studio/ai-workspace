@@ -309,7 +309,7 @@
 									? [
 											{ id: "prototype", label: "Prototype", group: "make" },
 											{ id: "spec", label: "Write spec", group: "make" },
-											{ id: "work", label: "Start work", group: "make" },
+											{ id: "work", label: "New project", group: "make" },
 										]
 									: []),
 								...(["new", "seen", "done"] as const).map((status) => ({ id: `mark:${status}`, label: `Mark ${status}`, tone: "ghost" as const, group: "mark", disabled: inbox.busy !== null || picked.every((e) => e.status === status) })),
@@ -336,7 +336,7 @@
 	<Menu anchor={menu.anchor} placement="bottom-end" width={200} label={`Make from "${feedbackHeadline(entry)}"`} onclose={() => (menu = null)}>
 		<MenuItem onselect={() => make([entry], "prototype")}>{#snippet leading()}<Icon name="square-dashed" size={16} class="flex-none text-fg-muted" />{/snippet}Prototype</MenuItem>
 		<MenuItem onselect={() => make([entry], "work", true)}>{#snippet leading()}<Icon name="file" size={16} class="flex-none text-fg-muted" />{/snippet}Write spec</MenuItem>
-		<MenuItem onselect={() => make([entry], "work")}>{#snippet leading()}<Icon name="play" size={16} class="flex-none text-fg-muted" />{/snippet}Start work</MenuItem>
+		<MenuItem onselect={() => make([entry], "work")}>{#snippet leading()}<Icon name="play" size={16} class="flex-none text-fg-muted" />{/snippet}New project</MenuItem>
 	</Menu>
 {:else if menu?.kind === "more"}
 	{@const entry = menu.entry}

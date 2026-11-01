@@ -115,7 +115,7 @@ describe("a workspace's feedback", () => {
 			const hannah = await e2e.open("hannah", "/:org/w/:workspace/feedback");
 			await hannah.locator("[data-feedback-entries='inbox'] [data-feedback-entry]").first().waitFor(T);
 			expect(await hannah.locator("[data-feedback-actions]").count()).toBe(0);
-			expect(await hannah.getByRole("button", { name: /Prototype|Write spec|Start work/ }).count()).toBe(0);
+			expect(await hannah.getByRole("button", { name: /Prototype|Write spec|New project/ }).count()).toBe(0);
 			await hannah.context().close();
 
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
@@ -129,7 +129,7 @@ describe("a workspace's feedback", () => {
 				await alex.getByRole("menu").getByRole("menuitem", { name: item }).click();
 			};
 			await entry.locator("[data-feedback-make] button").click();
-			expect(await alex.getByRole("menu").getByRole("menuitem").allInnerTexts()).toEqual(["Prototype", "Write spec", "Start work"]);
+			expect(await alex.getByRole("menu").getByRole("menuitem").allInnerTexts()).toEqual(["Prototype", "Write spec", "New project"]);
 			await alex.keyboard.press("Escape");
 			await alex.getByRole("menu").waitFor({ state: "detached", ...T });
 
@@ -356,7 +356,7 @@ describe("a workspace's feedback", () => {
 			await admin.reload();
 			const item = admin.locator("[data-admin-feedback='inbox'] article", { hasText: copy.title });
 			expect(await item.locator("[data-feedback-made='1'] [data-feedback-made-kind='prototype']").innerText()).toBe("Prototype");
-			expect(await item.getByRole("button", { name: /Prototype|Write spec|Start work/ }).count()).toBe(0);
+			expect(await item.getByRole("button", { name: /Prototype|Write spec|New project/ }).count()).toBe(0);
 
 			// Open in workspace lands on the entry, which is tagged Yard app; the page has no row for the connection.
 			await item.locator("[data-feedback-open-in-workspace] a").click();

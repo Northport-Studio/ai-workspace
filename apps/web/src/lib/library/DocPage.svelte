@@ -128,7 +128,7 @@
 			<button type="button" class="mr-2 border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" data-picked-clear onclick={picked.onclear}>Clear</button>
 		{/if}
 		{#if onstartwork && !library.readOnly && meta}
-			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border-none bg-accent px-3 text-small font-medium text-accent-contrast hover:bg-accent-hover" data-doc-start-work data-start-work onclick={onstartwork}><Icon name="play" size={14} />{phone ? "" : "Start work"}</button>
+			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border-none bg-accent px-3 text-small font-medium text-accent-contrast hover:bg-accent-hover" data-doc-start-work data-start-work onclick={onstartwork}><Icon name="play" size={14} />{phone ? "" : "New project"}</button>
 		{/if}
 		{#if !phone && !library.readOnly && meta}
 			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" title="Mention a repository of the workspace at the end of the doc: work started from the doc begins with the repositories it references" data-doc-add-repo onclick={() => pageEditor?.pickRepoAtEnd()}><Icon name="repo" size={14} />Add repo</button>

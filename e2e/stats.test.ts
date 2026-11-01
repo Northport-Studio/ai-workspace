@@ -210,7 +210,7 @@ describe.skipIf(!PG)("stats on boards", () => {
 describe("getting started", () => {
 	let page: Page;
 	const guide = async () => (await e2e.api<{ quickStart: { steps: Record<string, boolean>; done: number; total: number; hiddenAt: string | null } }>("alex", `/v1/workspaces/${ws}`)).quickStart;
-	const homeUrl = () => `${e2e.baseUrl}${e2e.path("/:org/w/:workspace/home")}`;
+	const homeUrl = () => `${e2e.baseUrl}${e2e.path("/:org/w/:workspace?home")}`;
 
 	test(
 		"a workspace whose guide is not hidden opens on Home with the guide: ten rows, done from what the workspace holds",

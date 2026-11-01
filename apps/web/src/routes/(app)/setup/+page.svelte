@@ -23,7 +23,7 @@
 		{ value: "admin", label: "Admin" },
 	];
 
-	const LOGIN_HINT = { code: "Sign in with a pasted code", device: "Sign in with a device code" };
+	const LOGIN_HINT = { code: "Sign in with a pasted code", device: "Sign in with a device code", none: "Add an API key" };
 
 	onMount(() => {
 		// GitHub sends the browser back here with `?github=…`: return to the step it left from.

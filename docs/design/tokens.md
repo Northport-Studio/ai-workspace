@@ -205,13 +205,9 @@ The choice (System, Light or Dark) and the text size (Default or Large) are
 kept per browser in `localStorage` (`yard:theme`, `yard:text-size`) by
 `apps/web/src/lib/state/appearance.svelte.ts`, not on the account. An inline
 script in `app.html` applies them before the first paint, so a reload never
-flashes the other theme.
-
-The "Just for fun" themes (`apps/web/src/lib/themes/`) are `<html data-skin="<id>">` on top of an ordinary light or
-dark (`data-theme`), so Light and Dark and every `data-theme` rule are untouched. A theme is one entry in
-`registry.ts` plus one stylesheet in `skins/`, loaded the first time it is shown; it re-points the semantic tokens
-(on the root and on `.frame-stone`) and adds selectors for what tokens cannot do. Deleting both removes the theme.
-`lib/themes/` is exempt from `check:tokens`: raw colours and odd radii are the point of a skin.
+flashes the other theme. Light and dark are the only themes: a stored value
+from a theme since removed shows the light or dark it was based on, and is
+rewritten.
 
 ## Focus and motion
 

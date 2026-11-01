@@ -23,7 +23,6 @@ imports-state apps/web/src/lib/catalog/sections/Settings.svelte
 imports-state apps/web/src/lib/catalog/stories/MonSetSettingsStory.svelte
 imports-state apps/web/src/lib/chat/AgentConnectDialogs.svelte
 imports-state apps/web/src/lib/chat/AgentLoginTerminal.svelte
-imports-state apps/web/src/lib/chat/ChatFeed.svelte
 imports-state apps/web/src/lib/chat/ConnectAgentCard.svelte
 imports-state apps/web/src/lib/chat/MessageActions.svelte
 imports-state apps/web/src/lib/code/CodeEditor.svelte
@@ -99,10 +98,7 @@ imports-state apps/web/src/lib/settings/RepositoriesTab.svelte
 imports-state apps/web/src/lib/settings/ResourcesTab.svelte
 imports-state apps/web/src/lib/settings/RunnerTab.svelte
 imports-state apps/web/src/lib/workspace/AppTopBar.svelte
-imports-state apps/web/src/lib/workspace/BottomArea.svelte
-imports-state apps/web/src/lib/workspace/CanvasDock.svelte
 imports-state apps/web/src/lib/workspace/ChatSidebar.svelte
-imports-state apps/web/src/lib/workspace/ChatWindow.svelte
 imports-state apps/web/src/lib/workspace/CommitDiffOverlay.svelte
 imports-state apps/web/src/lib/workspace/ContextBlocksPane.svelte
 imports-state apps/web/src/lib/workspace/ContextDialog.svelte
@@ -116,6 +112,3 @@ imports-state apps/web/src/lib/workspace/SectionOverviewPage.svelte
 imports-state apps/web/src/lib/workspace/SettingsDialog.svelte
 imports-state apps/web/src/lib/workspace/ShareDialog.svelte
 imports-state apps/web/src/lib/workspace/SheetAccessDialog.svelte
-imports-state apps/web/src/lib/workspace/WorkDock.svelte
-imports-state apps/web/src/lib/workspace/WorkspaceFooter.svelte
-imports-state apps/web/src/lib/workspace/WorkspaceNavHost.svelte

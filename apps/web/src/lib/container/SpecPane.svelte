@@ -45,7 +45,7 @@
 							canvas: current.canvas,
 							container: () => container,
 							link: async (blockIds) => {
-								if (!(await containers.link(container.id, blockIds))) throw new Error(containers.error ?? "The block could not be linked to this task.");
+								if (!(await containers.link(container.id, blockIds))) throw new Error(containers.error ?? "The block could not be linked to this project.");
 							},
 							showCanvas: () => oncanvas?.(),
 							openFile: (path, repo) => onfile?.(path, repo),

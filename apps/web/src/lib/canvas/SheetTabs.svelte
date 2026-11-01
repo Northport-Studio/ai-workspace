@@ -134,7 +134,7 @@
 						oncontextmenu={(event) => hasMenu(tab) && openMenu(event, tab.id ?? FIRST)}
 						onkeydown={(event) => hasMenu(tab) && tabKeydown(event, tab.id ?? FIRST)}
 					>
-						{#if tab.investigation}<span class="text-fg-muted" title="Investigation" data-sheet-investigation><Icon name="search" size={14} label="Investigation" /></span>{/if}
+						{#if tab.investigation}<span class="text-fg-muted" title="Research project" data-sheet-investigation><Icon name="search" size={14} label="Research project" /></span>{/if}
 						{tab.name}
 						{#if selected && count !== undefined}<span class="text-small font-normal text-fg-muted" data-sheet-count>{count}</span>{/if}
 					</button>

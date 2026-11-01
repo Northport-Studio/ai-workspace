@@ -22,32 +22,25 @@ describe("NavTree hidden rows", () => {
 
 	test("toggles a row, and showAll resets", () => {
 		const tree = new NavTree("ws1");
-		tree.setHidden("live", true);
-		expect(tree.isHidden("live")).toBe(true);
-		tree.setHidden("live", false);
-		expect(tree.isHidden("live")).toBe(false);
-		tree.setHidden("chats", true);
+		tree.setHidden("repos", true);
+		expect(tree.isHidden("repos")).toBe(true);
+		tree.setHidden("repos", false);
+		expect(tree.isHidden("repos")).toBe(false);
+		tree.setHidden("uploads", true);
 		tree.setHidden("docs", true);
 		tree.showAll();
 		expect(tree.hidden.size).toBe(0);
 	});
 
 	test("survives a reload, per workspace", () => {
-		new NavTree("ws1").setHidden("feedback", true);
-		expect(new NavTree("ws1").isHidden("feedback")).toBe(true);
-		expect(new NavTree("ws2").isHidden("feedback")).toBe(false);
+		new NavTree("ws1").setHidden("research", true);
+		expect(new NavTree("ws1").isHidden("research")).toBe(true);
+		expect(new NavTree("ws2").isHidden("research")).toBe(false);
 	});
 
 	test("unknown ids are dropped", () => {
-		store.set("yard:nav-hidden:ws1", JSON.stringify(["live", "home", "repos", 3]));
-		expect([...new NavTree("ws1").hidden]).toEqual(["live"]);
-	});
-
-	test("an older sidebar's Monitors, Insights and Apps all hidden is Live hidden", () => {
-		store.set("yard:nav-hidden:ws1", JSON.stringify(["monitors", "insights", "apps", "docs"]));
-		expect([...new NavTree("ws1").hidden].sort()).toEqual(["docs", "live"]);
-		store.set("yard:nav-hidden:ws2", JSON.stringify(["monitors", "apps"]));
-		expect(new NavTree("ws2").isHidden("live")).toBe(false);
+		store.set("yard:sidebar-hidden:ws1", JSON.stringify(["repos", "home", "live", 3]));
+		expect([...new NavTree("ws1").hidden]).toEqual(["repos"]);
 	});
 
 	test("Work's drafts start folded", () => {
@@ -112,7 +105,7 @@ describe("NavTree", () => {
 	});
 
 	test("an older tree's board folds are ignored", () => {
-		store.set("yard:nav-tree:ws1", JSON.stringify({ folded: { boards: true }, boards: ["b1"], groups: ["b1:docs"] }));
+		store.set("yard:sidebar-tree:ws1", JSON.stringify({ folded: { boards: true }, boards: ["b1"], groups: ["b1:docs"] }));
 		const tree = new NavTree("ws1");
 		expect(tree.folded("docs")).toBe(false);
 	});
@@ -130,18 +123,18 @@ describe("NavTree", () => {
 	});
 
 	test("Work is a place now: an older fold, hide or order of its section is ignored", () => {
-		store.set("yard:nav-tree:ws1", JSON.stringify({ kinds: ["projects", "docs"] }));
-		store.set("yard:nav-hidden:ws1", JSON.stringify(["projects", "feedback"]));
-		store.set("yard:nav-order:ws1", JSON.stringify(["projects", "docs"]));
+		store.set("yard:sidebar-tree:ws1", JSON.stringify({ kinds: ["projects", "docs"] }));
+		store.set("yard:sidebar-hidden:ws1", JSON.stringify(["projects", "research"]));
+		store.set("yard:sidebar-order:ws1", JSON.stringify(["projects", "docs"]));
 		const tree = new NavTree("ws1");
 		expect(tree.folded("projects")).toBe(false);
 		expect(tree.folded("docs")).toBe(true);
-		expect([...tree.hidden]).toEqual(["feedback"]);
+		expect([...tree.hidden]).toEqual(["research"]);
 		expect(tree.order).toEqual(["docs"]);
 	});
 
 	test("a broken stored value is ignored", () => {
-		store.set("yard:nav-tree:ws1", "{not json");
+		store.set("yard:sidebar-tree:ws1", "{not json");
 		const tree = new NavTree("ws1");
 		expect(tree.folded("docs")).toBe(false);
 	});

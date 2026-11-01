@@ -52,7 +52,7 @@ describe("new doc", () => {
 		"the sidebar's New doc, pressed on Home, lands on the new doc too",
 		journey("new-doc-sidebar", () => [alex], async () => {
 			await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
-			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/home")}`);
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace?home")}`);
 			await alex.locator("[data-sidebar='left']").getByRole("button", { name: "New doc" }).first().click(T);
 			await until("the address names a doc", () => new URL(alex.url()), (url) => (url.searchParams.get("doc") ?? "new") !== "new");
 			await alex.locator(DOC_READY).waitFor(T);

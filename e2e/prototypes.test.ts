@@ -67,7 +67,7 @@ describe("prototypes", () => {
 			expect((await block().locator("[data-prototype-folder]").innerText()).replace(/\s+/g, " ")).toContain(`${DIR}/round-1`);
 			// No comment yet: the one primary button is Create spec, Start work is beside it, and there is no Refine.
 			const actions = block().locator("[data-prototype-actions] button");
-			expect(await actions.evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["Start work", "Create spec"]);
+			expect(await actions.evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["New project", "Create spec"]);
 			// No verdicts anywhere on it.
 			expect(await block().getByRole("button", { name: /approve|reject/i }).count()).toBe(0);
 
@@ -119,7 +119,7 @@ describe("prototypes", () => {
 			// On the block: the count on the screen, the start of the comment, and Refine as the one primary button.
 			expect(await block().locator("[data-prototype-screen='bulk-bar'] [data-prototype-screen-comments]").getAttribute("data-prototype-screen-comments")).toBe("1");
 			expect(await block().locator("[data-prototype-screen='bulk-bar'] [data-prototype-screen-newest]").innerText()).toContain("Say how many assets");
-			expect(await block().locator("[data-prototype-actions] button").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["Create spec", "Start work", "Refine with 1 comment"]);
+			expect(await block().locator("[data-prototype-actions] button").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["Create spec", "New project", "Refine with 1 comment"]);
 			await keepShot(alex, "impl-prototype-gallery");
 
 			// Comments are on the block: a reload shows the same.
@@ -151,7 +151,7 @@ describe("prototypes", () => {
 
 			// The comment was used: not counted on the block, and nothing left to refine.
 			expect(await block().locator("[data-prototype-screen-comments]").count()).toBe(0);
-			expect(await block().locator("[data-prototype-actions] button").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["Start work", "Create spec"]);
+			expect(await block().locator("[data-prototype-actions] button").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["New project", "Create spec"]);
 			expect((await block().locator("[data-prototype-folder]").innerText()).replace(/\s+/g, " ")).toContain(`${DIR}/round-2`);
 			// The screen without a comment is unchanged (the same page), the commented one was reworked.
 			expect((await file(`${DIR}/round-2/selecting.html`)).content).toBe((await file(`${DIR}/round-1/selecting.html`)).content);
@@ -217,7 +217,7 @@ describe("prototypes", () => {
 
 			// "Start work" on the prototype: the work composer opens with the prototype as a chip, and the project has the pages.
 			const before = await containers();
-			await byId(alex, proto).locator("[data-prototype-actions]").getByRole("button", { name: "Start work" }).click();
+			await byId(alex, proto).locator("[data-prototype-actions]").getByRole("button", { name: "New project" }).click();
 			const composer = dock(alex);
 			await composer.waitFor(T);
 			expect(await alex.locator("[data-dialog='create-spec']").count()).toBe(0);

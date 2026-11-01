@@ -525,10 +525,8 @@ export class WorkspaceSession {
 	openSheet(sheetId: string | null): void {
 		if (sheetId === this.sheetId) return;
 		this.sheetId = sheetId;
-		const url = new URL(window.location.href);
-		if (sheetId) url.searchParams.set("sheet", sheetId);
-		else url.searchParams.delete("sheet");
-		void goto(`${url.pathname}${url.search}${url.hash}`, { replaceState: true });
+		const base = `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`;
+		void goto(`${base}/canvases/${encodeURIComponent(sheetId ?? "main")}`, { replaceState: true });
 	}
 
 	/** View-only: the person is a viewer, the runner is offline, or the workspace is not set up. */
@@ -810,7 +808,7 @@ export class WorkspaceSession {
 	showOnCanvas(blockId: string, options: { keepSelection?: boolean } = {}): void {
 		this.focusKeepsSelection = !!options.keepSelection;
 		this.focusRequest = blockId;
-		if (this.view !== CANVAS_VIEW) void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
+		if (this.view !== CANVAS_VIEW) void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/canvases/main`);
 	}
 
 	/** The workspace canvas, while it is the page shown (a project's page binds its own canvas). */
@@ -995,23 +993,30 @@ export class WorkspaceSession {
 		else this.selection = rest;
 	}
 
-	/** Opens the bottom panel on the terminal of what is open: the workspace, or the project on its page. */
+	/** The workspace's terminal page, or the project's on its page. A tab of its own. */
+	#terminalHref(query: Record<string, string> = {}): string {
+		const project = this.openContainerDto?.slug;
+		const params = new URLSearchParams({ ...(project ? { project } : {}), ...query });
+		const text = params.toString();
+		return `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/terminal${text ? `?${text}` : ""}`;
+	}
+
+	/** Opens the terminal of what is open: the workspace, or the project on its page. */
 	openTerminal(): void {
 		if (!this.canEdit) return this.toast(this.runnerOnline ? "Viewers cannot open a terminal." : "The runner is offline, so there is no terminal.");
-		this.layout.openPanel("terminal");
+		void goto(this.#terminalHref());
 	}
 
 	openGit(): void {
-		this.layout.openPanel("git");
+		void goto(this.#terminalHref({ view: "git" }));
 	}
 
 	/**
-	 * Shows a chat's agent running in a terminal session: the bottom panel (on a phone, its full-screen sheet) on that
-	 * terminal's tab. `container` is the chat's project slug, or null for the workspace's.
+	 * Shows a chat's agent running in a terminal session: the terminal page on that terminal's tab. `container` is the chat's project slug, or null for the workspace's.
 	 */
 	showAgentTerminal(terminalId: string, chatId: string, container: string | null): void {
 		requestAgentTerminal(this.#id, terminalId, chatId, container);
-		this.layout.openPanel("terminal");
+		void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/terminal${container ? `?project=${encodeURIComponent(container)}` : ""}`);
 	}
 
 	/**
@@ -1232,7 +1237,7 @@ export class WorkspaceSession {
 	openInvestigationChat(sheetId: string, chatId: string | null, title: string): void {
 		const blockId = `investigation:${sheetId}`;
 		if (this.blockLog?.blockId === blockId && this.blockLog.chatId === chatId) return;
-		this.blockLog = { blockId, sheetId, title, kind: "investigation", chatId, error: chatId ? null : "This investigation's chat is gone." };
+		this.blockLog = { blockId, sheetId, title, kind: "investigation", chatId, error: chatId ? null : "This project's chat is gone." };
 		this.chatFocus = { kind: "investigation", title };
 	}
 
