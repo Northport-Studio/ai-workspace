@@ -10,7 +10,7 @@
  * verified one every 24 hours, and after 3 failures in a row it goes back to
  * `pending` with a 7-day grace period, during which its routes stay.
  */
-import { RequestError } from "@yard/shared";
+import { RequestError, APP_HOME_HREF, orgRunnersHref } from "@yard/shared";
 import type { DnsRecord, HostingDomainStatus } from "@yard/shared/contract";
 import { and, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { hostingDomain, org, orgMember, runner } from "../db/schema/index.ts";
@@ -216,7 +216,7 @@ export class HostingDomains {
 				kind: "error",
 				title: `${row.domain} lost its verification`,
 				body: `The TXT record ${VERIFY_PREFIX}.${row.domain} was not found 3 days in a row. Apps on the runner ${r.name} keep their URLs until ${until}; add the record again to keep them.`,
-				href: owner ? `/${owner.slug}/runners` : "/app",
+				href: owner ? orgRunnersHref(owner.slug) : APP_HOME_HREF,
 				subject: subjects.domain(row.id),
 			}).catch(() => {});
 		}

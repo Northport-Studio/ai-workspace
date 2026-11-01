@@ -24,7 +24,7 @@
 </script>
 
 {#if investigation}
-	<PageWithChat {session} title={investigation.title} mark="Investigation" placeholder="Ask a follow-up question. The agent adds to this tab." single>{#snippet children()}{/snippet}</PageWithChat>
+	<PageWithChat {session} title={investigation.title} mark="Research" placeholder="Ask a follow-up question. The agent adds to this tab." single>{#snippet children()}{/snippet}</PageWithChat>
 {/if}
 
 {#if libraryScreen && !page.canvasTab}

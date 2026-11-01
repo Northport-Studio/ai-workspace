@@ -1,3 +1,4 @@
+import { ADMIN_RUNNERS_HREF, APP_HOME_HREF, orgRunnersHref } from "@yard/shared";
 import { deviceProofMessage, type LinkDevice } from "@yard/shared/protocol";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { org, orgMember, runner, runnerDeviceChange, user } from "../db/schema/index.ts";
@@ -159,7 +160,7 @@ export class RunnerDevices {
 		// The owner's first organization shows their personal runners; with none, the app home.
 		const orgId = row.scope === "personal" ? (row.ownerId ? (await db.select({ orgId: orgMember.orgId }).from(orgMember).where(eq(orgMember.userId, row.ownerId)).orderBy(orgMember.createdAt).limit(1))[0]?.orgId : undefined) : row.orgId;
 		const [owner] = orgId ? await db.select({ slug: org.slug }).from(org).where(eq(org.id, orgId)) : [];
-		const href = owner ? `/${owner.slug}/runners` : row.scope === "personal" ? "/app" : "/admin/runners";
+		const href = owner ? orgRunnersHref(owner.slug) : row.scope === "personal" ? APP_HOME_HREF : ADMIN_RUNNERS_HREF;
 		for (const userId of admins) {
 			await notify(this.deps, {
 				userId,

@@ -18,7 +18,7 @@
  * self-hosted instance that wants no limits) nothing is limited. Monitors keep running whatever billing says.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { type OrgRole, type PlanInterval, isFree, money, planLabel, priceCents, RequestError, takesSeat } from "@yard/shared";
+import { type OrgRole, type PlanInterval, isFree, money, planLabel, priceCents, RequestError, takesSeat, orgSettingsHref } from "@yard/shared";
 import type { Billing as BillingDto, License as LicenseDto, MyLicense } from "@yard/shared/contract";
 import { and, asc, count, eq, gt, inArray, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
 import type { Context } from "hono";
@@ -218,7 +218,7 @@ export class Billing {
 	}
 
 	#orgReturn(row: Pick<OrgRow, "slug">, query = ""): string {
-		return this.#web(`/${row.slug}/settings/billing${query}`);
+		return this.#web(`${orgSettingsHref(row.slug, "billing")}${query}`);
 	}
 
 	/** The Stripe price for a version and interval, or `409 payments_not_configured` saying what is missing. */

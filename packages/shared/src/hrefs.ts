@@ -14,6 +14,15 @@ function withQuery(path: string, query: Query = {}): string {
 	return text ? `${path}?${text}` : path;
 }
 
+/** An organization's own pages. */
+export const orgHref = (org: string): string => `/${part(org)}`;
+export const orgRunnersHref = (org: string): string => `${orgHref(org)}/runners`;
+/** Organization settings, on one section: `billing`, `repositories`. */
+export const orgSettingsHref = (org: string, section: string, query?: Query): string => withQuery(`${orgHref(org)}/settings/${part(section)}`, query);
+/** Where someone with no organization in the address lands. */
+export const APP_HOME_HREF = "/app";
+export const ADMIN_RUNNERS_HREF = "/admin/runners";
+
 /** Home of the workspace. Takes no `?doc=` or `?sheet=`: those have addresses of their own. */
 export const workspaceHref = (org: string, ws: string, query?: Query): string => withQuery(`/${part(org)}/w/${part(ws)}`, query);
 
