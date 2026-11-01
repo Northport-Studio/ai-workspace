@@ -35,7 +35,7 @@ afterAll(() => e2e?.stop());
 
 describe("the board's frame", () => {
 	test(
-		"the right panel is resized by its left edge and keeps the width; the sidebar collapses from the board's level",
+		"the right panel is resized by its left edge and keeps the width, beside the one sidebar",
 		journey("doc-panel-resize", () => [alex], async () => {
 			const shots = process.env.DOC_PANEL_SHOTS;
 			const panel = alex.locator("[data-doc-panel]");
@@ -55,12 +55,9 @@ describe("the board's frame", () => {
 			// Double-click: the default again.
 			await alex.locator("[data-doc-panel-resize]").dblclick();
 			expect(await width()).toBe(420);
-			// On a board the sidebar is the same rail and list; the list's header hides it, leaving the rail.
-			await alex.locator("[data-sidebar='left'] [data-sidebar-toggle] button").click();
-			await alex.locator("[data-workspace-nav='rail']").waitFor(T);
-			if (shots) await alex.screenshot({ path: `${shots}/board-sidebar-collapsed.png` });
-			await alex.locator("[data-workspace-nav='rail'] [data-rail-place][data-current]").first().click();
-			await alex.locator("[data-sidebar='left'] [data-sidebar-toggle]").waitFor(T);
+			// One sidebar beside it: there is no rail left to collapse to.
+			await alex.locator("[data-sidebar='left']").first().waitFor(T);
+			expect(await alex.locator("[data-workspace-nav='rail']").count()).toBe(0);
 		}),
 	);
 });
@@ -191,8 +188,7 @@ describe("chats per doc", () => {
 			const work = await openDock(alex);
 			await work.locator("[data-composer-model]").waitFor(T);
 			await keepShot(alex, "doc-composer-model");
-			await alex.locator("[data-work-dock] [data-work-dock-head] button[aria-label='Close']").click();
-			await alex.locator("[data-work-dock='open']").waitFor({ state: "detached", ...T });
+			await openDoc(alex, "Main");
 		}),
 	);
 

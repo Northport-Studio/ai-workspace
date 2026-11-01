@@ -53,10 +53,8 @@ describe("drops through each kind's becomes", () => {
 	test(
 		"a doc dragged from the sidebar onto a canvas lands as a block, and so do a prototype and a file",
 		journey("drops-canvas", () => [board], async () => {
-			// On a canvas the list keeps the Library's docs and prototypes, folded under the outline, to drag onto it.
-			const fold = board.locator("[data-place-list='canvas'] [data-nav-section-fold='library']");
-			if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-			const row = board.locator("[data-place-list='canvas'] [data-nav-kind-section='library'] [data-nav-kind='doc'] a").first();
+			// The sidebar's Resources stay beside the canvas, to drag from.
+			const row = (await navSection(board, "docs")).locator("[data-nav-kind='doc'] a").first();
 			const title = (await row.innerText()).trim();
 			const before = await kinds();
 			// The row itself, dragged with the pointer: what the sidebar puts on the drag is what the canvas reads.

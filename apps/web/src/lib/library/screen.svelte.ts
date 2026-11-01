@@ -93,7 +93,11 @@ export function openLibraryScreen(
 	return {
 		parts,
 		dispose: () => {
-			if (session.library === screen) session.library = null;
+			if (session.library === screen) {
+				session.library = null;
+				// What was added or renamed on the page is what the sidebar lists from here on.
+				void session.sheets?.loadLibrary();
+			}
 			release();
 			chats.dispose();
 			page.dispose();

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { navSection, boxOf, dock, drag, grip, journey, keepShot, openCanvas, openDoc, openDock, openFilesPage, TOP, newDocFromSidebar } from "./helpers.ts";
+import { boxOf, drag, grip, navSection, dock, journey, keepShot, openCanvas, openDoc, openDock, sidebarView, TOP, newDocFromSidebar, viaPalette } from "./helpers.ts";
 
 /**
  * The doc page and what hangs off it: the header (the repository selector, whose choices stay on the doc, "Add
@@ -22,9 +22,9 @@ const mainFile = async () => (JSON.parse((await file(".yard/docs.json")).content
 type Chat = { id: string; docId: string | null; messages: number; blockId: string | null };
 const chats = () => e2e.api<{ chats: Chat[] }>("alex", `/v1/workspaces/${ws()}/chats`).then((r) => r.chats.filter((c) => !c.blockId && c.messages > 0));
 const chipIds = () => dock(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
+/** ⌘J goes to Home's start box; the draft stays there, and the doc is one row away. */
 const closeDock = async () => {
-	if (await dock(alex).count()) await alex.locator("[data-work-dock] [data-work-dock-head] button[aria-label='Close']").click();
-	await alex.locator("[data-work-dock='open']").waitFor({ state: "detached", ...T });
+	await openDoc(alex, "Main");
 };
 const reloadDoc = async () => {
 	await alex.reload();
@@ -174,16 +174,6 @@ describe("the doc page", () => {
 			await until("placed in the doc again", () => placed.count(), (n) => n === 2);
 			if (await dialog.count()) await closeFile();
 
-			// With the Start work composer open, it is offered too, and the file goes into it.
-			await openDock(alex);
-			await openFile();
-			expect(await uses()).toEqual(["chat", "composer", "doc"]);
-			await keepShot(alex, "doc-page-file-uses");
-			await dialog.locator("[data-file-use='composer'] button").click();
-			if (await dialog.count()) await closeFile();
-			await until("the file is in the composer", () => dock(alex).innerText(), (text) => text.includes("use-me.md"));
-			await closeDock();
-
 			// Away from the doc (its row on the Uploads page) nothing offers Add to this doc.
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/uploads")}`);
 			const row = alex.locator("[data-upload-row]", { hasText: "use-me.md" }).first();
@@ -236,6 +226,7 @@ describe("the doc page", () => {
 			await alex.keyboard.press("Escape");
 			await menu.waitFor({ state: "detached", ...T });
 
+			// On Home, with the start box on screen, the row adds to it.
 			await openDock(alex);
 			menu = await open();
 			expect(await commands()).toContain("add-to-composer");
@@ -248,10 +239,14 @@ describe("the doc page", () => {
 	test(
 		"on Home a doc row's ⋯ menu still renames, duplicates, archives and deletes: Archive opens the board and archives the doc there",
 		journey("doc-page-home-menu", () => [alex], async () => {
-			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='home']").first().click();
+			const was = alex.url();
+			await newDocFromSidebar(alex);
+			await alex.waitForURL((url) => url.href !== was && /\/docs\/doc_/.test(url.pathname), T);
+			const made = new URL(alex.url()).pathname.split("/").pop()!;
+			await viaPalette(alex, "Go to Home");
 			await alex.locator("[data-view='home']").waitFor(T);
 			const docs = await navSection(alex, "docs");
-			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']:not([data-archived])", { hasText: "Untitled" }).first();
+			const row = docs.locator(`[data-nav-doc='${made}']:not([data-archived])`).first();
 			const docId = (await row.getAttribute("data-nav-doc"))!;
 			await row.hover();
 			await row.locator("[data-doc-menu]").click();
@@ -261,7 +256,7 @@ describe("the doc page", () => {
 			for (const c of ["rename", "duplicate", "tick", "archive", "delete"]) expect(has).toContain(c);
 			await menu.locator("[data-doc-command='archive']").click();
 			// Out of the docs (it is listed under Archived, folded).
-			await until("the doc is archived", () => alex.locator(`[data-sidebar='left'] [data-nav-doc='${docId}']:not([data-archived])`).count(), (n) => n === 0, 20_000);
+			await until("the doc is archived", () => alex.locator(`[data-sidebar='left'] [data-nav-doc='${docId}']:not([data-archived])`).filter({ visible: true }).count(), (n) => n === 0, 20_000);
 			await openDoc(alex, "Main");
 		}),
 	);
@@ -269,57 +264,51 @@ describe("the doc page", () => {
 	test(
 		"⌘J opens the Start work composer away from a doc too, on the Monitors page",
 		journey("doc-page-anywhere", () => [alex], async () => {
-			await alex.locator("[data-sidebar='left'] [data-rail-place='live']").first().click();
+			await viaPalette(alex, "Go to monitors");
 			await alex.locator("[data-view='monitors']").waitFor(T);
 			await openDock(alex);
 			await keepShot(alex, "doc-page-anywhere");
 			await closeDock();
-			await alex.goBack();
-			await alex.waitForSelector(DOC_READY, T);
 		}),
 	);
 
 	test(
-		"a sidebar row and a Files row dragged onto the Start work composer each become a context chip",
+		"a doc row and a file row dragged onto the start box each become a context chip",
 		journey("doc-page-drag", () => [alex], async () => {
 			await openDock(alex);
-			const zone = alex.locator("[data-work-dock='open'] [data-work-drop] [data-composer='work']");
+			const zone = dock(alex);
 			const docs = await navSection(alex, "docs");
 			const row = docs.locator("[data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first();
 			const docId = (await row.getAttribute("data-nav-doc"))!;
 			await row.locator("a").first().dragTo(zone);
 			await until("the dragged doc is a chip", chipIds, (ids) => ids.includes(`doc:${docId}`));
 
-			await put("uploads/dragged-note.md", "# Dragged\n");
-			// A row of the Files page: the dock stays open over it.
-			const tree = await openFilesPage(alex);
-			const fileRow = tree.locator("[data-file-row='uploads/dragged-note.md'] [role='treeitem']");
-			if (!(await fileRow.count())) await tree.locator("[data-file-row='uploads'] [role='treeitem']").click();
+			// A file row of a repository in Resources, dragged the same way.
+			const list = await sidebarView(alex, "resources");
+			const repos = list.locator("[data-nav-kind-section='repos']");
+			await repos.locator("[data-nav-kind='repo']").filter({ hasText: "atlas" }).first().locator("a").first().click();
+			const fileRow = repos.locator("[data-nav-kind='file']").first();
 			await fileRow.waitFor(T);
 			const before = (await chipIds()).length;
-			await fileRow.dragTo(zone);
-			const ids = await until("the dragged file is a chip", chipIds, (list) => list.length === before + 1);
-			expect(ids.some((id) => id.includes("dragged-note.md"))).toBe(true);
+			await fileRow.locator("a").first().dragTo(zone);
+			await until("the dragged file is a chip", chipIds, (now) => now.length === before + 1);
 			await keepShot(alex, "doc-page-drag");
 			await closeDock();
-			await alex.goBack();
-			await alex.waitForSelector(DOC_READY, T);
 		}),
 	);
 
 	test(
-		"a block dragged from the board's canvas onto the Start work composer becomes a context chip, and stays on the canvas",
+		"a block dragged from the board's canvas onto its work bar becomes a context chip, and stays on the canvas",
 		journey("doc-page-drag-block", () => [alex], async () => {
-			// The board's canvas, in a browser that shows it. Pressing a block selects it, and the board's own work bar (the
-			// same draft) takes the dock's place: the block is let go on that.
 			const board = await openCanvas(e2e, "alex", { width: 1440, height: 900 });
 			try {
 				const chips = () => board.locator("[data-work-drop] [data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
-				await openDock(board);
 				const block = board.locator(TOP, { hasText: "Open questions" }).first();
 				const id = (await block.getAttribute("data-bid"))!;
 				const was = await boxOf(block);
-				const zone = await boxOf(board.locator("[data-work-dock='open'] [data-work-drop] [data-composer='work']"));
+				// Pressing a block selects it, and the board's own work bar (the same draft) comes up: it is let go on that.
+				await block.locator("[data-note-head]").first().click();
+				const zone = await boxOf(board.locator("[data-work-drop] [data-composer='work']").first());
 				await drag(board, await grip(block), { x: zone.x + zone.width / 2, y: zone.y + zone.height / 2 });
 				await until("the dragged block is a chip", chips, (list) => list.includes(`block:${id}`));
 				// It stays where it was on the canvas.

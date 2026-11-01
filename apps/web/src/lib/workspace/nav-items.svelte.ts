@@ -229,9 +229,12 @@ export class NavItemActions {
 
 	/** The doc page of `home`, with these search params. */
 	#libraryHref(home: string | null, params: Record<string, string> = {}): string {
-		const url = new URL(this.base, "http://x");
+		// The bare address is Home now: a doc has a page of its own, and the page of `home`'s docs is any doc of it.
+		const { doc, ...rest } = params;
+		const target = doc ?? this.session.sheets?.library?.docs.find((row) => (row.sheetId ?? null) === home)?.id;
+		const url = new URL(target ? `${this.base}/docs/${encodeURIComponent(target)}` : this.base, "http://x");
 		if (home) url.searchParams.set("sheet", home);
-		for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+		for (const [key, value] of Object.entries(rest)) url.searchParams.set(key, value);
 		return `${url.pathname}${url.search}`;
 	}
 
@@ -549,7 +552,7 @@ export class NavItemActions {
 		// Away from the item's docs (on Home, say) its own commands open the doc page first, then act there.
 		const away = !loaded && session.canEdit && (kind === "doc" || kind === "prototype");
 		const there = (act: (screen: LibraryScreen) => void) => () =>
-			void this.#open(home, this.#libraryHref(home))
+			void this.#open(home, this.#libraryHref(home, kind === "doc" ? { doc: item.id } : {}))
 				// A doc page just opened is read-only until its document has synced: wait for it instead of dropping the action.
 				.then((screen) => (screen ? when(() => (screen.library.readOnly ? null : screen)) : null))
 				.then((screen) => {

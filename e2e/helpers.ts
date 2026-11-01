@@ -284,10 +284,9 @@ export async function showProjects(page: Page, section: "projects" | "sidebar" =
 		return;
 	}
 	const sidebar = page.locator("[data-sidebar='left']").first();
-	if (!(await sidebar.count())) {
-		await page.locator("[data-sidebar-open]").waitFor({ timeout: 20_000 });
-		await page.locator("[data-sidebar-open]").click();
-	}
+	// Right after a load neither is there yet: wait for the one or the other before deciding.
+	await page.locator("[data-sidebar='left'], [data-sidebar-open]").first().waitFor({ timeout: 20_000 });
+	if (!(await sidebar.count())) await page.locator("[data-sidebar-open]").click();
 	await sidebar.waitFor({ timeout: 20_000 });
 }
 

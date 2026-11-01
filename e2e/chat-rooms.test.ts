@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { byId, grip, journey, keepShot, openCanvas, openDoc, toast } from "./helpers.ts";
+import { byId, grip, journey, keepShot, navSection, openCanvas, openDoc, toast } from "./helpers.ts";
 
 /**
  * Every chat is in one place's room. The workspace's own chat has a stone band; a project's page has its project's
@@ -32,36 +32,21 @@ afterAll(() => e2e?.stop());
 
 describe("chat rooms", () => {
 	test(
-		"the workspace's room and a project's room each have their own band and tabs; a doc from elsewhere is attached as a link",
+		"a project's room has its own band and tabs and no switch to a workspace room; a doc from elsewhere is attached as a link",
 		journey("chat-rooms", () => [alex], async () => {
-			// The workspace's own room: its band, no switch (no place is open), and its composer names it.
-			await until("the workspace's room shows", () => band(alex), (kind) => kind === "workspace", 20_000);
-			expect(await alex.locator(`${PANEL} [data-chat-rooms]`).count()).toBe(0);
-			expect(await alex.locator(`${PANEL} textarea`).getAttribute("placeholder")).toBe("Message the workspace…");
-			await until("the workspace's tabs are in", () => tabIds(alex), (ids) => ids.length > 0);
-			const workspaceTabs = await tabIds(alex);
-
 			// A project's page: its room, with the switch, and tabs of its own.
 			const container = e2e.seeded.container!;
 			await alex.goto(`${e2e.baseUrl}${e2e.path(`/:org/w/:workspace/c/${container.slug}`)}`, { waitUntil: "domcontentloaded" });
 			await until("the project's room shows", () => band(alex), (kind) => kind === "project", 20_000);
 			expect((await alex.locator(`${PANEL} [data-chat-scope]`).innerText()).trim()).toBe("Bulk select for assets");
-			await alex.locator(`${PANEL} [data-chat-rooms]`).waitFor(T);
 			await until("the project's tabs are in", () => tabIds(alex), (ids) => ids.length > 0);
-			const projectTabs = await tabIds(alex);
-			expect(projectTabs.some((id) => workspaceTabs.includes(id))).toBe(false);
+			// There is no workspace room to switch to any more.
+			expect(await alex.locator(`${PANEL} [data-chat-room='workspace']`).count()).toBe(0);
 			expect(await alex.locator(`${PANEL} [data-place-composer] [data-composer-chip^='room:project']`).count()).toBe(1);
 			await keepShot(alex, "chat-rooms-project");
 
-			// The switch: the workspace's room on the same page, with the workspace's tabs, and back.
-			await alex.locator(`${PANEL} [data-chat-room='workspace']`).click();
-			await until("the workspace's room is on the project's page", () => band(alex), (kind) => kind === "workspace");
-			await until("its tabs are the workspace's", () => tabIds(alex), (ids) => ids.length > 0 && ids.every((id) => workspaceTabs.includes(id)));
-			await alex.locator(`${PANEL} [data-chat-room='place']`).click();
-			await until("the project's room is back", () => band(alex), (kind) => kind === "project");
-
 			// A doc from the sidebar dropped on the project's composer: attached as a link, dashed, "from Docs".
-			const docRow = alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']").first();
+			const docRow = (await navSection(alex, "docs")).locator("[data-nav-doc][data-nav-kind='doc']").first();
 			await docRow.waitFor(T);
 			await docRow.locator("a").first().dragTo(alex.locator(`${PANEL} [data-place-composer] [data-composer]`));
 			const linked = alex.locator(`${PANEL} [data-composer-chip][data-composer-linked='Docs']`);
@@ -69,32 +54,17 @@ describe("chat rooms", () => {
 			expect(await linked.innerText()).toContain("from Docs");
 			await keepShot(alex, "chat-rooms-linked-doc");
 
-			// All chats: the project's chat is listed under Projects, the workspace's under Workspace.
-			await alex.locator("[data-sidebar='left']").getByText("All chats", { exact: true }).click();
-			await alex.locator("[data-view='chats'] [data-chat-groups]").waitFor(T);
-			await until("the project's chat is under Projects", () => alex.locator(`[data-chat-group='projects'] [data-chat-row]`).evaluateAll((els) => els.map((el) => el.getAttribute("data-chat-row"))), (ids) => projectTabs.some((id) => ids.includes(id)));
-			expect(await alex.locator("[data-chat-group='workspace']").count()).toBe(1);
-			// A row opens its chat in its place: the project's page, in the project's room, on that chat.
-			const row = alex.locator(`[data-chat-group='projects'] [data-chat-row='${projectTabs[0]}']`);
-			await row.click();
-			await until("the project's room shows the chat", async () => `${await band(alex)}:${await alex.locator(PANEL).first().getAttribute("data-chat-id")}`, (t) => t === `project:${projectTabs[0]}`);
-			await alex.locator("[data-sidebar='left']").getByText("All chats", { exact: true }).click();
-			await alex.locator("[data-view='chats'] [data-chat-groups]").waitFor(T);
-
-			// Workspace chat in the sidebar: the workspace's own room, wherever you are.
-			await alex.locator("[data-sidebar='left']").getByText("Workspace chat", { exact: true }).click();
-			await until("the workspace's room shows", () => band(alex), (kind) => kind === "workspace");
 		}),
 		120_000,
 	);
 });
 
-describe("All chats names a doc's chat", () => {
+describe("a doc's chat, by its doc", () => {
 	test(
-		"by its doc's title, on a fresh load that has not opened the library",
+		"the API names the doc's title for its chat, and the old /chats page is gone",
 		journey("all-chats-doc-title", () => [alex], async () => {
 			// A doc of the workspace, as its page names it.
-			const docPage = await e2e.open("alex", "/:org/w/:workspace/docs", { width: 1440, height: 900 }, { docs: true });
+			const docPage = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
 			await openDoc(docPage);
 			const doc = docPage.locator("[data-doc-page]").first();
 			const docId = (await doc.getAttribute("data-doc-page"))!;
@@ -105,12 +75,8 @@ describe("All chats names a doc's chat", () => {
 			const all = await e2e.api<{ chats: { id: string; place: { kind: string; name: string | null } }[] }>("alex", `/v1/workspaces/${ws}/chats/all`);
 			expect(all.chats.find((c) => c.id === started.id)?.place).toMatchObject({ kind: "doc", name: docTitle });
 
-			// A new browser, straight onto All chats: the row reads "<doc title> · <chat title>", not "A doc".
 			const fresh = await e2e.open("alex", "/:org/w/:workspace/chats", { width: 1440, height: 900 }, { docs: true });
-			const row = fresh.locator(`[data-view='chats'] [data-chat-group='docs'] [data-chat-row='${started.id}']`);
-			await row.waitFor(T);
-			expect(await row.innerText()).toContain(`${docTitle} · Who owns the pricing page?`);
-			await keepShot(fresh, "all-chats-doc-title");
+			expect(await fresh.locator("[data-view='chats']").count()).toBe(0);
 			await fresh.context().close();
 		}),
 		120_000,
@@ -129,15 +95,12 @@ describe("chat rooms on the canvas", () => {
 			await page.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 			await page.reload({ waitUntil: "domcontentloaded" });
 			await page.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]", T);
-			await until("the workspace's room shows", () => band(page), (kind) => kind === "workspace", 20_000);
-			const before = await page.locator(PANEL).first().getAttribute("data-chat-id");
 
-			// Selecting a block: the block is selected, the panel stays the workspace's room on the same chat.
+			// Selecting a block selects it: no chat panel opens or changes for it.
+			const panels = await page.locator(PANEL).count();
 			await byId(page, brief).locator("[data-note-head]").click();
 			await until("the note is selected", () => byId(page, brief).getAttribute("data-selected"), (v) => v !== null);
-			expect(await band(page)).toBe("workspace");
-			expect(await page.locator(PANEL).first().getAttribute("data-chat-id")).toBe(before);
-			expect(await page.locator(`${PANEL} [data-chat-back]`).count()).toBe(0);
+			expect(await page.locator(PANEL).count()).toBe(panels);
 			await page.keyboard.press("Escape");
 
 			// A spec block made into a project: it stands for that project on the canvas.
@@ -182,6 +145,9 @@ describe("chat rooms on the canvas", () => {
 			await page.keyboard.type("Attach me");
 			await page.keyboard.press("Escape");
 			await page.locator("[data-expand-pane]").waitFor({ state: "detached", timeout: 5000 }).catch(() => page.keyboard.press("Escape"));
+			// Nothing selected (the start box under a selection would cover it), and everything in view.
+			await page.mouse.click(300, 800);
+			await page.locator("[data-view='canvas']").getByRole("button", { name: "Fit" }).click();
 			const box = await spec.boundingBox();
 			const start = await grip(byId(page, other));
 			const over = { x: box!.x + box!.width / 2, y: box!.y + 20 };
