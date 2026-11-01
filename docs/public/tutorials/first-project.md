@@ -7,7 +7,7 @@ order: 2
 updated: 2026-10-26
 covers:
   - apps/web/src/lib/container/**
-  - packages/shared/ui/container/SpecActionBar.svelte
+  - packages/shared/ui/container/NextStepBar.svelte
   - apps/web/src/lib/container/done-bar.ts
   - apps/web/src/lib/docs/demos/spec-flow.svelte.ts
   - apps/web/src/lib/workspace/work-draft.svelte.ts

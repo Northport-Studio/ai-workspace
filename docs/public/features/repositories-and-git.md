@@ -26,10 +26,10 @@ covers:
   - apps/web/src/lib/code/RepoExplorer.svelte
   - apps/web/src/lib/code/explorer.svelte.ts
   - apps/web/src/lib/code/repo-updates.svelte.ts
-  - apps/web/src/lib/code/WorktreeCard.svelte
+  - apps/web/src/lib/project/ProjectChanges.svelte
   - apps/web/src/lib/code/git.svelte.ts
   - apps/web/src/lib/terminal/TerminalPage.svelte
-  - apps/web/src/lib/code/GitView.svelte
+  - apps/web/src/lib/project/ProjectChanges.svelte
   - apps/web/src/lib/state/github.svelte.ts
   - packages/shared/ui/canvas/RepoBlock.svelte
   - packages/shared/ui/container/WorktreeChecklist.svelte
@@ -38,7 +38,7 @@ covers:
   - packages/shared/ui/canvas/RepoPicker.svelte
   - packages/shared/ui/canvas/BranchPicker.svelte
   - apps/web/src/lib/canvas/repo-refs.ts
-  - packages/shared/ui/container/GitCard.svelte
+  - packages/shared/ui/container/CommitPicker.svelte
   - packages/shared/ui/container/GitActionBar.svelte
   - packages/shared/ui/container/ConflictCard.svelte
   - packages/shared/ui/container/GitOperationDialog.svelte
