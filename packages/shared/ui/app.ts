@@ -12,7 +12,7 @@ export { default as ChatTerminalBanner } from "./app/ChatTerminalBanner.svelte";
 export { default as ChatMessage, type ChatLogTone, type ChatRole } from "./app/ChatMessage.svelte";
 export { default as ChatList } from "./app/ChatList.svelte";
 export { default as ChatRail } from "./app/ChatRail.svelte";
-export { default as ChatScopeBand, CHAT_SCOPE_ICONS, CHAT_SCOPE_TAGS, type ChatRoomKind } from "./app/ChatScopeBand.svelte";
+export { default as ChatHead, CHAT_SCOPE_ICONS, CHAT_SCOPE_TAGS, type ChatRoomKind } from "./app/ChatHead.svelte";
 export { default as ChatTabs, chatTabState, type ChatTab } from "./app/ChatTabs.svelte";
 export { default as Composer, type PlaceAttachables, type PlaceRoom, type ComposerUsage, type ComposerAttachment, type ComposerAttachFind, type ComposerAttachItem, type ComposerAttachSource, type ComposerChip, type QueuedMessage, type WorkTargetOption } from "./app/Composer.svelte";
 export { default as LinkedWorkBand, type LinkedWork } from "./app/LinkedWorkBand.svelte";

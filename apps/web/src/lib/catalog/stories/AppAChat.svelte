@@ -11,7 +11,7 @@
 		ChatList,
 		ChatMessage,
 		ChatRail,
-		ChatScopeBand,
+		ChatHead,
 		ChatTabs,
 		CommandPalette,
 		ComposerSuggest,
@@ -293,13 +293,13 @@
 	<div class="flex h-[300px] self-start overflow-hidden rounded-panel border border-line">
 		<ChatRail tabs={chatRows} selected={tabSelected} onexpand={() => {}} onselect={(id) => (tabSelected = id)} onnew={() => {}} shortcut={p.shortcut} />
 	</div>
-{:else if p.kind === "ChatScopeBand"}
-	{@const scope = (p.scope ?? "workspace") as "workspace" | "project" | "doc" | "prototype" | "canvas" | "goal"}
-	{@const band = { workspace: { name: "useyard.app", subtitle: "The workspace's own chat · everyone in Northport Studio", path: [] }, project: { name: "Fix invite emails", path: ["useyard.app", "Work", "Fix invite emails"] }, doc: { name: "Pricing notes", path: ["useyard.app", "Docs", "Pricing notes"] }, prototype: { name: "Onboarding flow", path: ["useyard.app", "Dev canvas", "Onboarding flow"] }, canvas: { name: "Dev", path: ["useyard.app", "Canvases", "Dev"] }, goal: { name: "Launch the team plan", path: ["useyard.app", "Goals", "Launch the team plan"] } }[scope]}
+{:else if p.kind === "ChatHead"}
+	{@const scope = (p.scope ?? "project") as "project" | "doc" | "prototype" | "canvas" | "goal"}
+	{@const band = { project: { name: "Fix invite emails", path: ["useyard.app", "Work", "Fix invite emails"] }, doc: { name: "Pricing notes", path: ["useyard.app", "Docs", "Pricing notes"] }, prototype: { name: "Onboarding flow", path: ["useyard.app", "Dev canvas", "Onboarding flow"] }, canvas: { name: "Dev", path: ["useyard.app", "Canvases", "Dev"] }, goal: { name: "Launch the team plan", path: ["useyard.app", "Goals", "Launch the team plan"] } }[scope]}
 	<div class="w-[380px] self-start overflow-hidden rounded-panel border border-line">
-		<ChatScopeBand kind={scope} name={band.name} subtitle={"subtitle" in band ? band.subtitle : undefined} path={band.path.map((label) => ({ label }))} onback={scope === "prototype" ? () => {} : undefined}>
+		<ChatHead kind={scope} name={band.name} path={band.path.map((label) => ({ label }))} onback={scope === "prototype" ? () => {} : undefined}>
 			{#snippet actions()}<IconButton label="More chat actions" onclick={() => {}}><Icon name="dots" size={20} /></IconButton><IconButton label="Collapse the chat" onclick={() => {}}><Icon name="panel-right" size={16} /></IconButton>{/snippet}
-		</ChatScopeBand>
+		</ChatHead>
 	</div>
 {:else if p.kind === "BackgroundWorkList"}
 	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-panel bg-surface p-[14px]">

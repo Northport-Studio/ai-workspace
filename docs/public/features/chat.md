@@ -13,7 +13,7 @@ covers:
   - apps/web/src/lib/workspace/PageWithChat.svelte
   - apps/web/src/lib/workspace/chat-pin.ts
   - apps/web/src/lib/library/DocChatsHead.svelte
-  - packages/shared/ui/app/ChatScopeBand.svelte
+  - packages/shared/ui/app/ChatHead.svelte
   - packages/shared/ui/app/Composer.svelte
   - packages/shared/ui/app/composer/ComposerAttachMenu.svelte
   - packages/shared/ui/app/composer/ComposerChips.svelte

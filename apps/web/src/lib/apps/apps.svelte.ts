@@ -33,7 +33,7 @@ export interface AppsViewOptions {
 	containerId: string;
 	workspaceId: string;
 	toast: (text: string, tone?: "default" | "error") => void;
-	/** "Set up apps": asks the agent in a workspace chat of its own; resolves to whether it was sent. */
+	/** "Set up apps": asks the agent in a project of its own; resolves to whether it was sent. */
 	ask?: () => Promise<boolean>;
 }
 
@@ -310,7 +310,7 @@ export class AppsView {
 		if (!this.options.ask || this.asking) return;
 		this.asking = true;
 		try {
-			if (await this.options.ask()) this.options.toast("Asked the agent to propose apps, in a workspace chat of its own");
+			if (await this.options.ask()) this.options.toast("Asked the agent to propose apps, in a project of its own");
 		} finally {
 			this.asking = false;
 		}

@@ -712,7 +712,7 @@ export const RULES: readonly Rule[] = [
 		why: "chat rooms: the band and room switch of every chat, the one place composer with its attach menu and linked chips, drops on a chat or a project's block, Workspace chat and All chats",
 		paths: [
 			"apps/web/src/lib/chat/{chat-room.ts,attachables.ts,all-chats.svelte.ts,drop-context.ts}",
-			"packages/shared/ui/app/{ChatScopeBand}.svelte",
+			"packages/shared/ui/app/{ChatHead}.svelte",
 			"packages/shared/ui/app/composer/{ComposerAttachMenu,ComposerChips}.svelte",
 			"apps/web/src/routes/(app)/*/w/*/chats/**",
 		],

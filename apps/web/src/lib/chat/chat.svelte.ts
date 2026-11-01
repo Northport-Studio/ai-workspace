@@ -1293,12 +1293,10 @@ export class ChatTabs {
 	}
 
 	/**
-	 * The chats of this room, in `ordered`'s order. The workspace's list also holds the chats of its docs (each a room
-	 * of its own, shown in the doc's column): the workspace's room leaves them out. A project's and a canvas's are theirs.
+	 * The chats of this room, in `ordered`'s order.
 	 */
 	get room(): ChatSummaryDto[] {
-		const all = this.ordered;
-		return this.containerId || this.canvasId ? all : all.filter((chat) => chat.scope === "workspace");
+		return this.ordered;
 	}
 
 	/** The chat the room shows: the one selected when it is the room's, else this person's own there, else the first. */

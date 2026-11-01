@@ -2305,7 +2305,7 @@ export class ChatEngine {
 				...(!ctr && !row.blockId && !investigates ? { where: await this.whereOf(sender.id, ws.id, item.location ?? null, place, home, library, scoped) } : {}),
 				block,
 				quickStart,
-				...(item.draftMonitors && !ctr && !row.blockId ? { draftMonitors: { ...item.draftMonitors, sheetId: place?.sheetId ?? null, existing: await existingMonitorLines(this.deps, ws.id) } } : {}),
+				...(item.draftMonitors && !row.blockId ? { draftMonitors: { ...item.draftMonitors, sheetId: place?.sheetId ?? null, existing: await existingMonitorLines(this.deps, ws.id) } } : {}),
 				context,
 				...(chosen ? { unselected } : {}),
 				// A project's attached files are told with every turn, like its linked blocks: one attached while the agent worked reaches it at its next step.

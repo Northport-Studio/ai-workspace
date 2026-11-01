@@ -90,11 +90,11 @@ export default [
 		presets: { Default: {}, "No shortcut": { shortcut: "" } },
 	}),
 	chat({
-		component: "ChatScopeBand",
-		note: "the band at the top of every chat: whose room it is (kind, name, where it is); the workspace's in the stone of the frame; a block's chat with a back arrow",
-		argTypes: { scope: select(["workspace", "project", "doc", "prototype", "canvas", "goal"]) },
-		args: { scope: "workspace" },
-		presets: { Workspace: {}, Project: { scope: "project" }, Doc: { scope: "doc" }, "Prototype (back arrow)": { scope: "prototype" }, Canvas: { scope: "canvas" }, Goal: { scope: "goal" } },
+		component: "ChatHead",
+		note: "the head of a chat on its own: what it is about (kind, name, where it is); a block's chat with a back arrow",
+		argTypes: { scope: select(["project", "doc", "prototype", "canvas", "goal"]) },
+		args: { scope: "project" },
+		presets: { Project: {}, Doc: { scope: "doc" }, "Prototype (back arrow)": { scope: "prototype" }, Canvas: { scope: "canvas" }, Goal: { scope: "goal" } },
 	}),
 	chat({
 		component: "BackgroundWorkList",

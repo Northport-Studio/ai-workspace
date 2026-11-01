@@ -11,7 +11,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatScopeBand, ChatTabs, ChatTerminalBanner, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatHead, ChatTabs, ChatTerminalBanner, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
 	import { agentName, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
@@ -95,11 +95,14 @@
 	/** Everyone's chats of the room shown (the workspace's, or the open place's), and the one shown. Each keeps its own messages and composer. */
 	const tabs = $derived(session.chatTabs);
 	const chat = $derived(doc ? (doc.chats.controller?.chat ?? null) : session.chat);
+	/** A page with no chat of its own: what is written waits here until it starts a project. */
+	let unplaced = $state("");
 	/** A doc's new chat: what is written waits here until its first message makes it. */
-	const draft = $derived(chat ? chat.draft : (doc?.chats.draft ?? ""));
+	const draft = $derived(chat ? chat.draft : doc ? doc.chats.draft : unplaced);
 	function setDraft(value: string) {
 		if (chat) chat.draft = value;
 		else if (doc) doc.chats.draft = value;
+		else unplaced = value;
 	}
 	$effect(() => {
 		const current = tabs;
@@ -255,7 +258,7 @@
 	const org = getOrgState();
 	/** Whose room the panel shows: the band, the room switch and the composer's words. */
 	const docTitle = $derived(doc ? (doc.library.current ? doc.library.current.title || "Untitled" : "this library") : "");
-	const room = $derived(doc ? roomOf({ workspace: { name: session.workspace?.name ?? "Workspace", org: org.org?.name ?? null }, doc: doc.library.current && doc.library.docId ? { id: doc.library.docId, title: docTitle } : null, side: "place" }) : session.chatRoomOf(org.org?.name ?? null));
+	const room = $derived(doc ? roomOf({ workspace: { name: session.workspace?.name ?? "Workspace", org: org.org?.name ?? null }, doc: doc.library.current && doc.library.docId ? { id: doc.library.docId, title: docTitle } : null }) : session.chatRoomOf(org.org?.name ?? null));
 	// A turn that waits in the runner's queue. An organization's or a person's own runner is theirs to load; an
 	// official one is shared, so only an instance admin starts a turn ahead of its queue or changes its limit.
 	const hostKind = $derived(workspace.runner?.kind ?? null);
@@ -562,7 +565,7 @@
 	}
 
 	/** The room as the composer says it; the workspace's reads what the account's defaults say (`place`), but not on a project's page, whose words are the project's. */
-	const shownRoom = $derived(room.kind === "workspace" && place && !session.chatScope ? { ...room, reads: { what: place, after: place.startsWith("the whole workspace") ? ". Not a project's or a block's chat." : "." } } : room.kind === "project" && place && place !== "this project" ? { ...room, reads: { what: "this project", after: `: ${place}.` } } : room);
+	const shownRoom = $derived(room.kind === "project" && place && place !== "this project" ? { ...room, reads: { what: "this project", after: `: ${place}.` } } : room);
 
 	/** What the project of this room holds: its own blocks and repositories, which are not attached as links. */
 	const roomHas = $derived(scopeContainer ? { blocks: new Set(scopeContainer.links), repos: new Set(scopeContainer.repos.map((repo) => repo.repoId)) } : {});
@@ -679,6 +682,12 @@
 	/** Where a doc's message is written: a chat with no doc yet is kept with it. */
 	const where = $derived(doc?.library.docId ? { docId: doc.library.docId } : {});
 	async function send(steer = false) {
+		// A page with no chat of its own (Insights): what is asked starts a project.
+		if (!doc && !chat && room.id === null) {
+			const text = unplaced.trim();
+			if (text && (await session.askNewProject(text))) unplaced = "";
+			return;
+		}
 		const current = doc ? await doc.chats.ensureChat() : chat;
 		if (!current) return;
 		const choice = { ...agent.choice, ...where };
@@ -755,21 +764,21 @@
 	<!-- The band says whose room this is and holds the panel's buttons. It does not move the panel. -->
 	<div class="flex-none" bind:clientHeight={headHeight}>
 	{#if doc}
-		<ChatScopeBand kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.subtitle} live={!!chat?.running}>
+		<ChatHead kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.subtitle} live={!!chat?.running}>
 			{#snippet actions()}
 				{@render chatActions()}
 				{#if onclose}<IconButton label="Close chats" onclick={onclose}><Icon name="close" size={20} /></IconButton>{/if}
 			{/snippet}
-		</ChatScopeBand>
+		</ChatHead>
 		<DocChatsHead chats={doc.chats} library={doc.library} {session} {oncollapse} {collapseShortcut} top={headHeight} {docTitle} />
 	{:else if pin?.head}{@render pin.head()}{:else}
-	<ChatScopeBand kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.kind === "workspace" ? (pin?.title ?? room.subtitle) : room.subtitle} live={!!chat?.running} {sheet} onback={room.back ? () => session.closeBlockLog() : undefined}>
+	<ChatHead kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.id === null ? (pin?.title ?? room.subtitle) : room.subtitle} live={!!chat?.running} {sheet} onback={room.back ? () => session.closeBlockLog() : undefined}>
 		{#snippet extra()}
 			{#if pin?.mark && pin.mark !== room.tag}<span class="flex-none rounded-control border border-line px-1.5 text-small text-fg-muted" data-chat-mark>{pin.mark}</span>{/if}
 			{#if pin?.status && !log}<span class="flex flex-none pr-1" data-chat-pin-status><Status variant="plain" label={pin.status.label} tone={pin.status.tone} /></span>{/if}
 		{/snippet}
 		{#snippet actions()}{@render chatActions()}{/snippet}
-	</ChatScopeBand>
+	</ChatHead>
 	{/if}
 	</div>
 
@@ -882,7 +891,7 @@
 			value={draft}
 			sendLabel={pin?.sendLabel}
 			rows={doc ? 1 : undefined}
-			placeholder={blocked ? "Chat is read-only" : docProject ? `Message the ${docProject.title} project…` : chat && !chat.mine ? `Continue ${chat.owner?.name ?? "their"}'s chat…` : shownRoom.kind === "workspace" && !session.chatScope && pin?.placeholder ? pin.placeholder : undefined}
+			placeholder={blocked ? "Chat is read-only" : docProject ? `Message the ${docProject.title} project…` : chat && !chat.mine ? `Continue ${chat.owner?.name ?? "their"}'s chat…` : shownRoom.id === null && pin?.placeholder ? pin.placeholder : undefined}
 			working={!!chat?.working && blocked === null}
 			disabled={blocked !== null}
 			busy={chat?.live?.queuedReason === "load" ? "Runner busy" : settingUp ? "Setting up the project…" : null}

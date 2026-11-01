@@ -524,7 +524,7 @@ export class PrototypePageState {
 
 	#find(to: AttachTarget): ComposerAttachFind {
 		const sheet = this.#sheet;
-		const found = attachables({ kind: "workspace", id: null }, {
+		const found = attachables({ kind: "project", id: null }, {
 			docs: this.library?.docs ?? [],
 			blocks: { entries: this.canvas.blocks.filter((b) => b.id !== this.blockId).map((block) => ({ block, title: this.canvas.titleOf(block) })), sheetId: sheet.id, sheetName: sheet.name },
 			canvases: [],

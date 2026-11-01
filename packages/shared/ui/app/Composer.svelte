@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { ChatRoomKind } from "./ChatScopeBand.svelte";
+	import type { ChatRoomKind } from "./ChatHead.svelte";
 	import type { WorkRef } from "./composer/work.ts";
 	import type { UsageLine, UsageTotalsLine } from "../resource/UsagePopover.svelte";
 
@@ -98,7 +98,7 @@
 	import UsagePopover from "../resource/UsagePopover.svelte";
 	import { canvasDrop } from "../dnd/canvas-drop.ts";
 	import { dragKinds } from "../dnd/item.ts";
-	import { CHAT_SCOPE_ICONS } from "./ChatScopeBand.svelte";
+	import { CHAT_SCOPE_ICONS } from "./ChatHead.svelte";
 	import { refsOfDrop } from "./composer/work.ts";
 	import CommentField from "./composer/CommentField.svelte";
 	import type { ComponentProps } from "svelte";
@@ -388,7 +388,7 @@
 		if (!room) return attachFindProp;
 		if (disabled || !attach || !droppable) return null;
 		return {
-			place: room.kind === "workspace" ? "In this workspace" : `In this ${room.tag.toLowerCase()}`,
+			place: `In this ${room.tag.toLowerCase()}`,
 			items: attach.items,
 			onpick: (id: string) => {
 				const ref = attach.refOf(id);
@@ -401,7 +401,7 @@
 	// Blocks dragged from the canvas (pointer drags, not browser ones) are told to it by the canvas (`data-chat-drop`).
 	let blocksOver = $state(false);
 	const dropHint = $derived(room ? blocksOver && droppable : ondropblocks ? blocksOver : dropHintProp);
-	const dropLabel = $derived(room ? (room.kind === "workspace" ? "Drop to attach to this message" : "Drop to attach to this message. It stays where it is; the agent reads a link to it.") : dropLabelProp);
+	const dropLabel = $derived(room ? "Drop to attach to this message. It stays where it is; the agent reads a link to it." : dropLabelProp);
 
 	// ── The rings ──
 	let usageAnchor = $state<HTMLElement | null>(null);
@@ -850,7 +850,7 @@
 	<div class="flex min-w-0 flex-col gap-1.5" data-chat-drop data-place-composer={room.kind} use:canvasDrop={{ onover: (on) => (blocksOver = on), ondrop: (refs) => droppable && onrefs?.(refs) }}>
 		{@render box()}
 		<p class="m-0 px-0.5 text-small leading-5 text-fg-muted" data-chat-reads>
-			<Icon name={CHAT_SCOPE_ICONS[room.kind]} size={13} class="mr-1 inline-block align-[-2px]" />Reads <b class="font-medium text-fg">{room.reads.what}</b>{room.reads.after}{room.kind !== "workspace" && droppable ? " Drop anything here to attach it." : ""}
+			<Icon name={CHAT_SCOPE_ICONS[room.kind]} size={13} class="mr-1 inline-block align-[-2px]" />Reads <b class="font-medium text-fg">{room.reads.what}</b>{room.reads.after}{droppable ? " Drop anything here to attach it." : ""}
 		</p>
 	</div>
 {:else if ondropblocks}

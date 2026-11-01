@@ -2,13 +2,12 @@
 	import type { IconName } from "../icons.ts";
 
 	/** The kinds of place a chat belongs to: each has its tag's icon and tint. */
-	export type ChatRoomKind = "workspace" | "project" | "doc" | "prototype" | "canvas" | "goal";
+	export type ChatRoomKind = "project" | "doc" | "prototype" | "canvas" | "goal";
 
-	export const CHAT_SCOPE_ICONS: Record<ChatRoomKind, IconName> = { workspace: "grid", project: "layers", doc: "file-text", prototype: "monitor", canvas: "board", goal: "target" };
+	export const CHAT_SCOPE_ICONS: Record<ChatRoomKind, IconName> = { project: "layers", doc: "file-text", prototype: "monitor", canvas: "board", goal: "target" };
 
-	/** The tag's tint per kind: the workspace's in lichen on stone, the others in their status tones. */
+	/** The tag's tint per kind, in the status tones. */
 	export const CHAT_SCOPE_TAGS: Record<ChatRoomKind, string> = {
-		workspace: "bg-accent text-accent-contrast",
 		project: "bg-info-bg text-info-text",
 		doc: "border border-line bg-bg-subtle text-fg",
 		prototype: "bg-accent-subtle text-accent-text",
@@ -19,9 +18,8 @@
 
 <script lang="ts">
 	/*
-	 * The band at the top of every chat: whose room it is. The kind's tag, the place's name and, under them, where the
-	 * place is (or whose chat it is). The workspace's own room is drawn in the stone of the frame, so it never passes for
-	 * a project's. A block's chat has a back arrow to the room it was opened from. The panel's buttons go in `actions`.
+	 * The head of a chat on its own: what it is about. The kind's tag, the place's name and, under them, where the place
+	 * is. A block's chat has a back arrow to where it was opened from. The panel's buttons go in `actions`.
 	 */
 	import type { Snippet } from "svelte";
 	import Icon from "../Icon.svelte";
@@ -34,7 +32,7 @@
 		name: string;
 		/** Where the place is, from the workspace down to it. */
 		path?: { label: string; href?: string }[];
-		/** Said instead of a path (the workspace's room): "The workspace's own chat · everyone in Northport Studio". */
+		/** Said instead of a path. */
 		subtitle?: string;
 		/** The place's id (a project, a block, a canvas), on the band for tests and tools: `data-chat-place`. */
 		placeId?: string | null;
@@ -52,11 +50,10 @@
 
 	let { kind, tag, name, path = [], subtitle, placeId = null, live = false, onback, sheet = false, actions, extra }: Props = $props();
 
-	const word = $derived(tag ?? { workspace: "Workspace", project: "Project", doc: "Doc", prototype: "Prototype", canvas: "Canvas", goal: "Goal" }[kind]);
-	const stone = $derived(kind === "workspace");
+	const word = $derived(tag ?? { project: "Project", doc: "Doc", prototype: "Prototype", canvas: "Canvas", goal: "Goal" }[kind]);
 </script>
 
-<div class={["flex flex-none flex-col gap-0.5 border-b border-line bg-surface py-1.5 pl-4 pr-2", stone && "frame-stone", sheet && "min-h-14 justify-center"]} data-chat-header data-chat-band={kind}>
+<div class={["flex flex-none flex-col gap-0.5 border-b border-line bg-surface py-1.5 pl-4 pr-2", sheet && "min-h-14 justify-center"]} data-chat-header data-chat-band={kind}>
 	<div class="flex min-h-8 min-w-0 items-center gap-2">
 		{#if onback}
 			<span class="-ml-2 flex flex-none" data-chat-back><IconButton label="Back" size={28} onclick={onback}><Icon name="arrow-left" size={16} /></IconButton></span>

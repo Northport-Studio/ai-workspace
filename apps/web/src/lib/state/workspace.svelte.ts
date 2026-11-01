@@ -10,9 +10,9 @@ import { goto } from "$app/navigation";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption } from "#lib/canvas/host.ts";
 import { ChatRegistry, type ChatController, type ChatScope, type ChatTabs } from "#lib/chat/chat.svelte.ts";
-import { roomOf, type ChatRoom, type ChatSide } from "#lib/chat/chat-room.ts";
+import { roomOf, type ChatRoom } from "#lib/chat/chat-room.ts";
 import { dropIntoChat } from "#lib/chat/drop-context.ts";
-import { sendContext } from "#lib/chat/send-context.ts";
+import { sendContext, type SendContext } from "#lib/chat/send-context.ts";
 import type { WorkRef } from "@yard/shared/ui";
 import { SvelteMap } from "svelte/reactivity";
 import { requestAgentTerminal } from "#lib/terminal/list.svelte.ts";
@@ -319,9 +319,6 @@ export class WorkspaceSession {
 		readonly slug: string,
 		readonly user: SessionUser,
 	) {
-		// Made here rather than the first time a template reads them: state made while a `$derived` runs is not
-		// tracked by it, so the chat would never notice the tabs deciding which chat to show.
-		this.chats.tabs(null);
 	}
 
 	// ── Extension points ────────────────────────────────────────────────
@@ -1094,15 +1091,18 @@ export class WorkspaceSession {
 	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = []): Promise<boolean> {
 		this.layout.setRightOpen(true);
 		if (this.layout.chat === "minimised") this.layout.setChat("open");
-		// On a project's page the sidebar chat is the project agent's: a question about the workspace goes to a
-		// workspace chat of its own, shown by leaving the project's page.
-		const inProject = !!this.chatScope;
-		const tabs = inProject ? this.chats.tabs(null) : this.chatTabs;
+		// With no place of its own here, or on a project's page where the chat is that project's: what was asked is about
+		// something else, so it starts a project, or goes in the draft to be said.
+		if (this.chatScope || !this.chatCanvasId) {
+			if (text) return !!(await this.askNewProject(text, { context: sendContext(refs.map((ref) => ({ kind: "block" as const, id: ref.id, label: ref.title, sheetId: ref.sheetId }))), attachments: attachments.map((file) => file.path) }));
+			this.work?.collect(refs.map((ref) => ({ kind: "block" as const, id: ref.id, label: ref.title, sheetId: ref.sheetId })));
+			return true;
+		}
+		const tabs = this.chatTabs;
 		if (!tabs.loaded) await tabs.load();
 		const chatId = await tabs.fresh();
 		if (!chatId) return false;
 		tabs.select(chatId);
-		if (inProject) await goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
 		const chat = this.chats.controller(chatId, tabs.containerId);
 		// Blocks of the tab on screen go by id; one from another tab names its tab.
 		chat.setContext(refs.map((ref) => ({ id: ref.id, label: ref.title.slice(0, 22) || "Untitled", ...(ref.sheetId !== this.sheetId ? { sheetId: ref.sheetId } : {}) })));
@@ -1131,29 +1131,9 @@ export class WorkspaceSession {
 	 * Which side of the room switch each open place shows (`chatPlaceKey` → side), for this browser session: the
 	 * place's own chats unless the person switched to the workspace's there.
 	 */
-	readonly #chatSides = new SvelteMap<string, ChatSide>();
 
-	/** The open place whose chats the panel can show besides the workspace's: a project, or a canvas of the workspace. */
-	get chatPlaceKey(): string | null {
-		return this.chatScope ? `project:${this.chatScope.containerId}` : this.chatCanvasId ? `canvas:${this.chatCanvasId}` : null;
-	}
-
-	/** The side of the room switch shown: the workspace's own chats, or the open place's. Always the workspace's where no place is open. */
-	get chatSide(): ChatSide {
-		const key = this.chatPlaceKey;
-		return key ? (this.#chatSides.get(key) ?? "place") : "workspace";
-	}
-
-	/** The room switch: the workspace's chats or the place's. A block's chat shown over them is put away. */
-	setChatSide(side: ChatSide): void {
-		const key = this.chatPlaceKey;
-		this.closeBlockLog();
-		if (key) this.#chatSides.set(key, side);
-	}
-
-	/** Everyone's chats of the room shown: the workspace's, or the open place's (a container's, a canvas's). */
+	/** Everyone's chats of the open place (a project's, a canvas's). With neither there is none: tabs of no place hold nothing. */
 	get chatTabs(): ChatTabs {
-		if (this.chatSide === "workspace") return this.chats.tabs(null);
 		return this.chats.tabs(this.chatScope?.containerId ?? null, this.chatCanvasId);
 	}
 
@@ -1173,16 +1153,34 @@ export class WorkspaceSession {
 		this.toast(`${what} goes with your next message in ${project?.title ?? "the project"}'s chat`, "default", project ? { label: "Open chat", run: () => this.openContainer(project.id, project.slug) } : undefined);
 	}
 
-	/** "Workspace chat" in the sidebar: the workspace's own chats, in the chat panel (or a doc's column) on whatever page this is. */
-	openWorkspaceChat(): void {
-		this.setChatSide("workspace");
-		if (this.layout.chat === "minimised") this.layout.setChat("open");
-		if (this.layout.chatCollapsed) this.layout.setChatCollapsed(false);
+	/** The project whose chats are shown. */
+	get chatProject(): ChatScope | null {
+		return this.chatScope;
 	}
 
-	/** The project whose chats are shown: the open one, unless the switch shows the workspace's. */
-	get chatProject(): ChatScope | null {
-		return this.chatSide === "place" ? this.chatScope : null;
+	/**
+	 * Something asked with no place of its own: there is no workspace chat, so a conversation is a project. It is made
+	 * empty, the message starts it, and its page opens. Null when it could not be made (a toast says why).
+	 */
+	async askNewProject(text: string, options: { title?: string; repos?: { repoId: string; mode: "worktree" | "readonly" }[]; context?: SendContext; attachments?: string[]; send?: Record<string, unknown>; open?: boolean } = {}): Promise<ContainerDto | null> {
+		const made = await this.containerState?.create({ instructions: "", title: (options.title ?? text.split("\n")[0] ?? "New project").slice(0, 80) || "New project", start: false, flow: "direct", blockIds: [], repos: options.repos ?? [], attachments: [] });
+		if (!made) {
+			this.toast(this.containerState?.error ?? "The project could not be made.", "error");
+			return null;
+		}
+		const tabs = this.chats.tabs(made.id);
+		if (!tabs.loaded) await tabs.load();
+		if (!tabs.mineId) {
+			this.toast("The project was made, but its chat could not be opened.", "error");
+			return made;
+		}
+		tabs.select(tabs.mineId);
+		const chat = this.chats.controller(tabs.mineId, made.id);
+		if (options.attachments?.length) chat.attachments = options.attachments.map((path, i) => ({ id: `ask-${i}-${path}`, name: path.split("/").pop() ?? path, path }));
+		const sent = await chat.send(text, { ...options.context, ...options.send });
+		if (!sent) this.toast(chat.problem?.message ?? "The agent could not be asked.", "error");
+		if (options.open !== false) this.openContainer(made.id, made.slug);
+		return made;
 	}
 
 	/** The room the chat panel shows (see `roomOf`). `org` names the organization in the workspace room's band. */
@@ -1195,7 +1193,6 @@ export class WorkspaceSession {
 			project: this.chatScope ? { id: this.chatScope.containerId, title: project?.title ?? this.chatScope.title, repos: project?.repos.filter((repo) => !repo.worktreeRemoved).length ?? 0, blocks: project?.links.length ?? 0 } : null,
 			canvas: canvas && this.chatCanvasId ? { id: this.chatCanvasId, name: canvas.name || "Canvas" } : null,
 			log: log ? { blockId: log.blockId, kind: log.kind, title: log.title } : null,
-			side: this.chatSide,
 		});
 	}
 
@@ -1210,7 +1207,8 @@ export class WorkspaceSession {
 		const log = this.chatScope ? null : this.blockLog;
 		if (log) return log.chatId ? this.chats.controller(log.chatId, null) : null;
 		const tabs = this.chatTabs;
-		const id = tabs === this.chats.tabs(null) && this.chatLocation?.page !== "doc" ? tabs.roomSelected : tabs.selectedId;
+		if (!tabs.containerId && !tabs.canvasId) return null;
+		const id = tabs.selectedId;
 		return id ? this.chats.controller(id, tabs.containerId) : null;
 	}
 
