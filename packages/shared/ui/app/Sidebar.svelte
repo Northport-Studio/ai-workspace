@@ -6,6 +6,7 @@
 	import { refsOfDrop, type WorkRef } from "./composer/work.ts";
 	import { dragKinds } from "../dnd/item.ts";
 	import { createHoldTracker } from "../dnd/hold.ts";
+	import DragIcon from "../resource/DragIcon.svelte";
 	import type { ProjectState } from "./ProjectStateCard.svelte";
 
 	/** What a row's hover card shows: facts by kind, or a project's state. */
@@ -208,6 +209,8 @@
 		onitemrename?: (item: NavDoc, title: string) => void;
 		/** A row is dragged: the host puts what it stands for on the drag. Rows are not draggable without it. */
 		onitemdrag?: (item: NavDoc, event: DragEvent) => void;
+		/** Which rows the host lets go: they show the handle. */
+		rowdraggable?: (item: NavDoc) => boolean;
 		/** A ref was dropped in the Pinned section: pin it at the index among its rows (the end when left out). Absent: not a drop target. */
 		onpindrop?: (ref: WorkRef, at?: number) => void;
 		/** A ref was held over a row for a moment and dropped: attach it to the row. Absent: rows are not drop targets. */
@@ -256,6 +259,7 @@
 		itemMenu,
 		onitemrename,
 		onitemdrag,
+		rowdraggable,
 		onpindrop,
 		onattachdrop,
 		onholdopen,
@@ -387,6 +391,13 @@
 		if (canSelect(doc, section) && section && selecting === section && event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey)) {
 			event.preventDefault();
 			onitemselect?.(doc, "pick", section);
+			return;
+		}
+		// A row that acts: decided here, while capturing. In a drawer (put at the end of the page) the router's link
+		// handler on the page's root hears the click before the row's own handler and would follow its address.
+		if (doc.onselect && event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey)) {
+			event.preventDefault();
+			doc.onselect();
 		}
 	}
 
@@ -584,7 +595,7 @@
 	{@const armed = hover?.id === doc.id && hover.armed && !!onattachdrop && (attachable?.(doc) ?? false)}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class={["group/doc relative flex items-center rounded-control", row, doc.current ? CURRENT : doc.selected ? SELECTED : OTHER, doc.archived && !doc.current && "text-fg-muted", doc.related && !armed && "outline outline-1 -outline-offset-1 outline-accent", armed && "outline outline-2 -outline-offset-2 outline-focus", pinnedIndex !== null && pinAt === pinnedIndex && "shadow-[0_-2px_0_0_var(--color-focus)]", pinnedIndex !== null && pinAt === pinnedIndex + 1 && pinAt === pinnedCount && "shadow-[0_2px_0_0_var(--color-focus)]"]}
+		class={["group group/doc relative flex items-center rounded-control", onitemdrag && (rowdraggable?.(doc) ?? true) && "cursor-grab", row, doc.current ? CURRENT : doc.selected ? SELECTED : OTHER, doc.archived && !doc.current && "text-fg-muted", doc.related && !armed && "outline outline-1 -outline-offset-1 outline-accent", armed && "outline outline-2 -outline-offset-2 outline-focus", pinnedIndex !== null && pinAt === pinnedIndex && "shadow-[0_-2px_0_0_var(--color-focus)]", pinnedIndex !== null && pinAt === pinnedIndex + 1 && pinAt === pinnedCount && "shadow-[0_2px_0_0_var(--color-focus)]"]}
 		ondragover={(event) => overRow(event, doc, pinnedIndex, event.currentTarget)}
 		ondragleave={(event) => leaveRow(event, doc)}
 		ondrop={(event) => dropOnRow(event, doc, pinnedIndex)}
@@ -636,9 +647,9 @@
 				ondragend={endDrag}
 			>
 				{#if doc.status}
-					<span class={cx("flex flex-none", doc.detail && "self-start pt-2", doc.current && "[&_*]:text-accent-contrast!")} data-nav-status={doc.status.tone}><Status label={doc.status.label} tone={doc.status.tone} variant="icon" /></span>
+					<span class={cx("flex flex-none", doc.detail && "self-start pt-2", doc.current && "[&_*]:text-accent-contrast!")} data-nav-status={doc.status.tone}><DragIcon size={16} draggable={!!onitemdrag && (rowdraggable?.(doc) ?? true)}><Status label={doc.status.label} tone={doc.status.tone} variant="icon" /></DragIcon></span>
 				{:else}
-					<Icon name={doc.archived ? "archive" : doc.icon} size={16} class={cx("flex-none", doc.detail && "self-start mt-2", aside(doc.current))} />
+					<span class={cx("flex flex-none", doc.detail && "self-start mt-2", aside(doc.current))}><DragIcon icon={doc.archived ? "archive" : doc.icon} size={16} draggable={!!onitemdrag && (rowdraggable?.(doc) ?? true)} /></span>
 				{/if}
 				{#if doc.detail}
 					<span class="flex min-w-0 flex-1 flex-col py-1.5">

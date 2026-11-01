@@ -2,7 +2,9 @@ import { AgentLogo, UsageRing } from "@yard/shared/ui";
 import { ENTITY_KINDS } from "@yard/shared/entity";
 import { defineStory } from "../story.ts";
 import CardStory from "./CardStory.svelte";
+import DragHandleStory from "./DragHandleStory.svelte";
 import DropZoneStory from "./DropZoneStory.svelte";
+import SelectionMenuStory from "./SelectionMenuStory.svelte";
 import ModelTagStory from "./ModelTagStory.svelte";
 import PickerStory from "./PickerStory.svelte";
 import ResourceStory from "./ResourceStory.svelte";
@@ -160,6 +162,26 @@ export default [
 		argTypes: { label: { control: "text" }, refusal: { control: "text" }, over: { control: "boolean" }, standalone: { control: "boolean" }, disabled: { control: "boolean" } },
 		args: { label: "Drop to attach to this chat", refusal: "", over: false, standalone: false, disabled: false },
 		presets: { "At rest": {}, Over: { over: true }, Refused: { over: true, refusal: "A file does not take a doc" }, "Standing alone": { standalone: true } },
+	}),
+	defineStory({
+		component: "SelectionMenu",
+		title: "SelectionMenu",
+		section,
+		note: "what selected lines and text offer: ask, start a project, attach, copy a reference; its chip drags the selection",
+		render: SelectionMenuStory,
+		argTypes: { about: { control: "text" } },
+		args: { about: "these 2 lines" },
+		presets: { Lines: {}, Text: { about: "this" } },
+	}),
+	defineStory({
+		component: "DragHandle",
+		title: "DragHandle",
+		section,
+		note: "the drag handle of a row that has no leading icon: shows on hover and focus",
+		render: DragHandleStory,
+		argTypes: {},
+		args: {},
+		presets: { "At rest": {} },
 	}),
 	defineStory({
 		component: "ViewState",

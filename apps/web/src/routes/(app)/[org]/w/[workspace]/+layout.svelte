@@ -43,6 +43,11 @@
 	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
 	import { provideShell } from "#lib/workspace/shell.ts";
 	import SidebarHost from "#lib/workspace/SidebarHost.svelte";
+	import { sourcesOf } from "#lib/code/sources.svelte.ts";
+	import DragLayer from "#lib/workspace/DragLayer.svelte";
+	import { provideDrag } from "#lib/workspace/drag-context.ts";
+	import DraftDrop from "#lib/workspace/DraftDrop.svelte";
+	import { DragSystem } from "#lib/workspace/drag.svelte.ts";
 	import { SidebarState } from "#lib/workspace/sidebar.svelte.ts";
 	import { OpenTabs } from "#lib/workspace/tabs.svelte.ts";
 	import { presenceWhere } from "#lib/workspace/top-bar.ts";
@@ -390,6 +395,8 @@
 		const closed = current.containerState?.closed ?? [];
 		const goals = current.goals?.items ?? [];
 		const prototypes = current.sheets?.library.prototypes;
+		const sources = workspaceId ? sourcesOf(workspaceId) : null;
+		void sources?.repos.length;
 		const seen = list.tabs.map((tab) => tab.key).join();
 		void seen;
 		untrack(() => {
@@ -412,10 +419,23 @@
 				} else if (kind === "prototype") {
 					const title = prototypes?.find((p) => p.id === id)?.title;
 					if (title) list.rename(tab.key, title, { kind: "prototype", id, label: title });
+				} else if (kind === "repo-file") {
+					const [slug, ...parts] = id.split(":");
+					const path = parts.join(":");
+					const repo = sources?.repos.find((entry) => entry.repo.slug === slug)?.repo;
+					if (repo) list.rename(tab.key, path.split("/").pop() ?? path, { kind: "file", id: `${repo.id}:${path}`, label: path.split("/").pop() ?? path, repo: { repoId: repo.id, path } });
 				}
 			}
 		});
 	});
+	const drag = $derived.by(() => {
+		const current = session;
+		return current && workspaceId ? untrack(() => new DragSystem(current, () => sidebar, () => viewBase, async (href) => go(href))) : null;
+	});
+	$effect(() => drag?.use());
+	$effect(() => sidebar?.readFilterFiles());
+	// The pages under this layout are made once per layout: what they read of the drag follows it.
+	provideDrag({ offer: (offer) => drag?.offer(offer), closeSelection: () => drag?.closeSelection() });
 	const tabItems = $derived<TabsItem[]>([
 		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: true, href: `${viewBase}${tab.href}` })),
 		...(place === "home" ? [{ value: "new", label: "New project", icon: "plus" as const }] : []),
@@ -539,6 +559,7 @@
 						<div data-offline-banner><OfflineBanner runnerName={workspace.runner?.name ?? "of this workspace"} storage={workspace.storageConnected} /></div>
 					{/if}
 					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked ? "flex-row" : "flex-col"]} bind:this={workEl} data-content-frame>
+						{#if drag?.dragging && session.canEdit}<DraftDrop />{/if}
 						<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-content>
 							{#if workspace.status === "provisioning"}
 								<div class="grid h-full place-items-center p-6">
@@ -572,6 +593,7 @@
 					{@render sidebarHost("drawer")}
 				</Drawer>
 			{/if}
+			{#if drag}<DragLayer {drag} />{/if}
 			{#if shareOpen}
 				<ShareDialog {session} orgName={org.org?.name ?? orgSlug} onclose={() => (shareOpen = false)} />
 			{/if}

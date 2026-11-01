@@ -120,6 +120,8 @@ export function workRefOfItem(item: DragItem): WorkRef | null {
 		const data = (item.data ?? {}) as { ref?: WorkRepoRef };
 		return { kind: "repo", id: repoId, repoId, label: item.label || repoId, ref: data.ref ?? { type: refType, name: item.id } };
 	}
+	// An upload is a file of the workspace.
+	if (kind === "upload") return { kind: "file", id: item.id, label: item.label || item.id, path: item.source.path ?? item.id };
 	if (!REF_KINDS.has(kind)) return null;
 	const data = (item.data ?? {}) as { ref?: WorkRepoRef };
 	return {

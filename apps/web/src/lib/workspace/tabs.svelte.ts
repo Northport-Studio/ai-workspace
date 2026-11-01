@@ -51,8 +51,13 @@ const PAGES: Record<string, { label: string; icon: IconName }> = {
 /** The tab an address under the workspace (`/c/slug?tab=files`) stands for; null for Home and what has no tab of its own. */
 export function tabOf(href: string): Omit<OpenTab, "href"> | null {
 	const url = new URL(href, "http://x");
-	const [first, second] = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+	const [first, second, third] = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
 	if (!first) return null;
+	if (first === "repos" && second && third === "file") {
+		const path = url.searchParams.get("path") ?? "";
+		const name = path.split("/").pop() || path;
+		return { key: `repo-file:${second}:${path}`, ref: { kind: "file", id: `${second}:${path}`, label: name }, label: name };
+	}
 	if (first === "c" && second) return { key: `project:${second}`, ref: { kind: "project", id: second, label: second }, label: second };
 	if (first === "docs") return second && second !== "new" ? { key: `doc:${second}`, ref: { kind: "doc", id: second, label: "Doc" }, label: "Doc" } : null;
 	if (first === "canvases" && second) return { key: `canvas:${second}`, ref: { kind: "canvas", id: second, label: "Canvas" }, label: "Canvas" };

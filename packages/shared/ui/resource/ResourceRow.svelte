@@ -6,7 +6,7 @@
 	import Status, { type StatusTone } from "../Status.svelte";
 	import type { EntityRef } from "../../src/entity/index.ts";
 	import DragIcon from "./DragIcon.svelte";
-	import { activateOnKey, resourceView, startResourceDrag } from "./view.ts";
+	import { activateOnKey, resourceItem, resourceView, startResourceDrag } from "./view.ts";
 
 	interface Props {
 		ref: EntityRef;
@@ -54,6 +54,7 @@
 	draggable={view.draggable}
 	ondragstart={(event) => view.draggable && startResourceDrag(event, ref, view.label, slug)}
 	data-resource={view.key}
+	data-resource-item={view.draggable ? JSON.stringify(resourceItem(ref, view.label, slug)) : undefined}
 	data-resource-kind={ref.kind}
 >
 	{#if canToggle}

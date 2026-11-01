@@ -4,7 +4,7 @@ slug: reference/hotkeys
 description: Every keyboard shortcut in Yard, in a workspace, on a canvas, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-10-26
+updated: 2026-11-01
 covers:
   - apps/web/src/lib/hotkeys.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
@@ -151,3 +151,9 @@ a quote and ` ``` ` for code.
 | `⌘C` (Mac) or `Ctrl+C` with text selected | Copy the selection. Without a selection `Ctrl+C` interrupts the running program, as in any terminal. |
 | `Ctrl+Shift+C` | Copy the selection, always. |
 | `⌘V` (Mac), `Ctrl+V` or `Ctrl+Shift+V` | Paste. |
+
+## Attaching
+
+| Keys | What it does |
+| --- | --- |
+| `Alt+A`, or the context menu, on a focused reference (a tab, a chip, a list row) | Attach it to a new draft or an open project, the same as dragging it there. |

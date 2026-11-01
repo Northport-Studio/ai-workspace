@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to a wor
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-27
+updated: 2026-11-01
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -85,6 +85,12 @@ A repository is connected to the organization, under **Settings**,
 new one. Every workspace of the organization can then add it to its canvases.
 An admin disconnects it there too, once no workspace shows it and no project
 works in it; Yard says which workspace still has it.
+
+## Reading a file at a branch or worktree
+
+Under **Resources**, **Repositories** is the whole tree of each repository, and the filter above it looks through every file. A file opens in a tab, read only. The picker at its top right reads it at another branch or in a project's worktree.
+
+Select lines and a menu offers **Ask**, **Start a project from this**, **Attach to a project or draft** and **Copy a reference**. Its chip is the selection: drag it onto a chat, a tab, the draft or a project in the sidebar. Selected text in a doc offers the same.
 
 ## Adding a repository to a canvas
 

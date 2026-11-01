@@ -29,13 +29,16 @@ import { tabHref, type WorkspacePlace } from "./places.ts";
 import { ProjectBulk } from "./project-bulk.svelte.ts";
 import { nextStep, projectGroup, projectStatus, type ProjectGroup } from "./project-groups.ts";
 import { recordVisit } from "./recent.svelte.ts";
+import { ResourceTree } from "./resource-tree.svelte.ts";
 import { Selection } from "./selection.svelte.ts";
 import { relativeTime } from "./time.ts";
 
 export type SidebarView = "projects" | "resources";
 
 /** Rows that stand for no item of the workspace: not dragged, nothing dropped on them. */
-const UNDRAGGABLE: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight", "view"]);
+const UNDRAGGABLE: ReadonlySet<string> = new Set(["view"]);
+/** What a row of these kinds stands for takes nothing dropped on it. */
+const NO_DROP: ReadonlySet<string> = new Set(["chat", "monitor", "app", "insight", "view", "file"]);
 const NEEDS_INPUT = { label: "Needs input", tone: "warn" } as const;
 const GROUPS: { id: NavKindSection["id"]; group: ProjectGroup; label: string }[] = [
 	{ id: "needs_you", group: "needs_you", label: "Needs you" },
@@ -64,6 +67,7 @@ export class SidebarState {
 	#fileFor: string | null = null;
 
 	readonly tree: NavTree;
+	readonly files: ResourceTree;
 	view = $state<SidebarView>("projects");
 	mine = $state(false);
 	query = $state("");
@@ -85,6 +89,10 @@ export class SidebarState {
 		this.#place = place;
 		const id = session.workspace!.id;
 		this.tree = new NavTree(id);
+		this.files = new ResourceTree(id, base);
+		// Made here, not on first read: state made while a derived runs is not followed by that derived, and the list would stay empty.
+		sourcesOf(id);
+		sharedDocsOf(id);
 		this.#viewKey = `yard:sidebar-view:${id}`;
 		try {
 			if (localStorage.getItem(this.#viewKey) === "resources") this.view = "resources";
@@ -111,6 +119,11 @@ export class SidebarState {
 	}
 	get #sources() {
 		return sourcesOf(this.#session.workspace!.id);
+	}
+
+	/** A filter looks through every repository's files. Called from a component's effect. */
+	readFilterFiles(): void {
+		if (this.view === "resources" && this.query.trim()) this.files.loadAll(this.#sources.repos.map(({ repo }) => ({ id: repo.id, slug: repo.slug })));
 	}
 
 	/** What keeps the lists live while the sidebar is on screen. Called from a component's effect. */
@@ -245,7 +258,10 @@ export class SidebarState {
 		return this.#sources.repos.map(({ repo }) => {
 			const name = repo.fullName.split("/").pop() ?? repo.fullName;
 			const href = `${base}/repos/${encodeURIComponent(repo.slug)}`;
-			return { id: repo.id, title: name, href, icon: "repo" as const, kind: "repo" as const, menu: true, mono: true, pinned: this.#pinnedKeys.has(`repo:${repo.id}`), ref: { kind: "repo" as const, id: repo.id, repoId: repo.id, label: name }, card: { kind: "Repository", title: repo.fullName, facts: [{ label: "Default branch", value: repo.defaultBranch ?? "main" }], links: [{ label: "Browse files", href }] } };
+			const key = `${repo.id}:`;
+			const needle = this.query.trim().toLowerCase();
+			const open = !!needle || this.files.isOpen(key);
+			return { unfolds: open ? ("open" as const) : ("folded" as const), onselect: () => this.files.toggle(key, repo.slug), children: open ? this.files.rows({ id: repo.id, slug: repo.slug }, needle) : undefined, id: repo.id, title: name, href, icon: "repo" as const, kind: "repo" as const, menu: true, mono: true, pinned: this.#pinnedKeys.has(`repo:${repo.id}`), ref: { kind: "repo" as const, id: repo.id, repoId: repo.id, label: name }, card: { kind: "Repository", title: repo.fullName, facts: [{ label: "Default branch", value: repo.defaultBranch ?? "main" }], links: [{ label: "Browse files", href }] } };
 		});
 	});
 
@@ -348,7 +364,7 @@ export class SidebarState {
 		const sections = this.tree
 			.sorted(all)
 			.filter((section) => !this.tree.isHidden(section.id))
-			.map((section) => (needle ? { ...section, items: section.items.filter((item) => item.title.toLowerCase().includes(needle)), folded: false, more: undefined } : section));
+			.map((section) => (needle ? { ...section, items: section.items.filter((item) => item.title.toLowerCase().includes(needle) || (section.id === "repos" && item.children?.some((child) => child.kind !== "view" || !!child.children))), folded: false, more: undefined } : section));
 		const canStart = session.canEdit && !!session.work;
 		const canvasMade = session.canEdit && !!session.sheets;
 		return {
@@ -440,8 +456,8 @@ export class SidebarState {
 		this.tree.reveal(found?.[0] ?? null, found?.[1] ?? null);
 	}
 
-	draggable = (item: NavDoc): boolean => !!item.menu && !this.goalRows.some((goal) => goal.id === item.id) && !UNDRAGGABLE.has(item.kind ?? "doc");
-	attachable = (target: NavDoc): boolean => !UNDRAGGABLE.has(target.kind ?? "doc") && !!dropTargetOf(target.kind ?? "doc");
+	draggable = (item: NavDoc): boolean => (!!item.menu || !!item.ref) && !this.goalRows.some((goal) => goal.id === item.id) && !UNDRAGGABLE.has(item.kind ?? "doc");
+	attachable = (target: NavDoc): boolean => !NO_DROP.has(target.kind ?? "doc") && !!dropTargetOf(target.kind ?? "doc");
 
 	/** A drop on a row, through the row kind's registered target: what it takes goes to its natural place, a refusal says why. */
 	async drop(target: NavDoc, ref: WorkRef): Promise<void> {

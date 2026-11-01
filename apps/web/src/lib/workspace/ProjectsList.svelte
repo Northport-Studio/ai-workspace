@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { DragHandle, resourceDrag } from "@yard/shared/ui";
 	/*
 	 * Every open project of the workspace, grouped by what it needs, with the merge queue and the done ones under
 	 * them: the body of the Projects page, and the projects unfolded under the sidebar's Projects row (`in="sidebar"`:
@@ -186,7 +187,8 @@
 				{@const caption = workingCaption(container)}
 				{@const starts = canEdit ? startLabel(container) : null}
 				{@const busy = !!store?.isBusy(container.id)}
-				<div class="flex flex-none flex-col" {...{ [sidebar ? "data-nav-project" : "data-container-row"]: container.slug }} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-active={progress?.active} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
+				<div class={["group relative flex flex-none flex-col", !sidebar && "cursor-grab"]} {...sidebar ? {} : resourceDrag({ kind: "project", id: container.id, label: container.title || container.slug })} {...{ [sidebar ? "data-nav-project" : "data-container-row"]: container.slug }} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-active={progress?.active} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
+					{#if !sidebar}<DragHandle />{/if}
 					<SidebarContainerRow
 						{roomy}
 						inset={sidebar ? (roomy ? 48 : 34) : undefined}

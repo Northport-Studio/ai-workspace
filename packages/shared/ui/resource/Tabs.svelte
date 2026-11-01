@@ -28,7 +28,7 @@
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 	import DragIcon from "./DragIcon.svelte";
-	import { activateOnKey, resourceView, startResourceDrag } from "./view.ts";
+	import { activateOnKey, resourceView, startResourceDrag, resourceItem } from "./view.ts";
 
 	interface Props {
 		items: TabsItem[];
@@ -141,6 +141,9 @@
 			data-tab={item.value}
 			data-tab-active={on ? "" : undefined}
 			data-resource={item.view?.key}
+			data-resource-item={item.ref && item.draggable ? JSON.stringify(resourceItem(item.ref, item.label)) : undefined}
+			data-tab-kind={item.ref?.kind}
+			data-tab-target={item.ref?.id}
 		>
 			<svelte:element
 				this={item.href ? "a" : "span"}

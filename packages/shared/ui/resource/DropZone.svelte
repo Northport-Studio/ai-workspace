@@ -19,6 +19,8 @@
 		hint?: string;
 		icon?: IconName;
 		disabled?: boolean;
+		/** Laid over what it is on rather than around it (the drag layer): what is under it shows through unless it is small. */
+		overlay?: "light" | "solid";
 		/** Draws it as if a drag were over it (the catalog, a screenshot). */
 		over?: boolean;
 		ondropitems?: (items: DragItem[], event: DragEvent) => void;
@@ -26,7 +28,7 @@
 		children?: Snippet;
 	}
 
-	let { label, refusal = null, hint, icon = "paperclip", disabled = false, over = false, ondropitems, class: klass = "", children }: Props = $props();
+	let { label, refusal = null, hint, icon = "paperclip", disabled = false, over = false, overlay, ondropitems, class: klass = "", children }: Props = $props();
 
 	let depth = $state(0);
 	const hovering = $derived(!disabled && (over || depth > 0));
@@ -62,6 +64,7 @@
 <div
 	class={cx(
 		"flex min-w-0 flex-col gap-2 rounded-panel transition-colors duration-150",
+		overlay === "light" && hovering && "bg-transparent!",
 		refused ? "border-2 border-dashed border-danger bg-danger-bg p-2" : hovering ? "border-2 border-dashed border-accent-text bg-accent-subtle p-2" : children ? "border-2 border-transparent p-2" : "border-2 border-dashed border-line-strong p-2",
 		klass,
 	)}
@@ -73,7 +76,7 @@
 	ondragend={() => (depth = 0)}
 >
 	{#if hovering}
-		<div role="status" class={cx("flex items-center gap-2 text-small font-medium", refused ? "text-danger-text" : "text-fg")}>
+		<div role="status" class={cx("flex items-center gap-2 text-small font-medium", overlay === "light" && "self-start rounded-control px-2 py-1 shadow-overlay", overlay === "light" && (refused ? "bg-danger-bg" : "bg-accent-subtle"), refused ? "text-danger-text" : "text-fg")}>
 			<Icon name={refused ? "ban" : icon} size={16} class="flex-none" />
 			<span class="min-w-0">{refused ? refusal : label}</span>
 		</div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { DragHandle, resourceDrag } from "@yard/shared/ui";
 	/*
 	 * Insights, the whole page as one column: the header with "Field access" and "Add source", the workspace's stats as
 	 * cards (each with its source line and its "more" menu), and the sources under them. It lays itself out by its own
@@ -92,7 +93,8 @@
 					{#each page.stats as card (card.id)}
 						{@const view = page.view(card)}
 						<!-- svelte-ignore a11y_no_static_element_interactions -- a right-click opens the menu its More button opens -->
-						<div class={["min-w-0 max-w-full", WIDTH[cardWidth(card)]]} data-insight-stat={card.id} data-insight-stat-title={view.title} oncontextmenu={(event) => menuAt(event, card.id)}>
+						<div class={["group relative min-w-0 max-w-full cursor-grab", WIDTH[cardWidth(card)]]} {...resourceDrag({ kind: "stat", id: card.id, label: view.title })} data-insight-stat={card.id} data-insight-stat-title={view.title} oncontextmenu={(event) => menuAt(event, card.id)}>
+							<DragHandle />
 							<StatBlock
 								tagged
 								title={view.title}

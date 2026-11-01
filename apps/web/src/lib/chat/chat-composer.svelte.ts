@@ -3,6 +3,7 @@
  * queued messages as the box lists them, the chips of the next message, its files, what dropping something on it
  * does, `@` files and dictation. One model per composer, read by `PlaceComposer`; the places pass only what differs.
  */
+import type { EntityRef } from "@yard/shared/entity";
 import type { ComposerChip, QueuedMessage, WorkRef } from "@yard/shared/ui";
 import { homePath, type CodeRoot } from "#lib/code/roots.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
@@ -67,7 +68,7 @@ export function chatComposerModel(options: ChatComposerOptions) {
 				...(options.extraChips?.() ?? []),
 				...chat.monitors.map((m) => ({ id: m.id, label: m.label, icon: "activity" as const })),
 				...chat.context.map((b) => ({ id: b.id, label: b.label, icon: "square-dashed" as const, ...(b.from ? { linked: { from: b.from } } : {}) })),
-				...chat.dropped.map((d) => ({ id: d.id, label: d.label, icon: DROPPED_ICONS[d.kind], ...(d.from ? { linked: { from: d.from } } : {}) })),
+				...chat.dropped.map((d) => ({ id: d.id, ref: { kind: d.kind, id: d.id, label: d.label } as EntityRef, label: d.label, icon: DROPPED_ICONS[d.kind], ...(d.from ? { linked: { from: d.from } } : {}) })),
 				...chat.added.map((a) => ({ id: a.id, label: a.label, icon: a.kind === "repository" ? ("repo" as const) : ("square-dashed" as const), kind: "Added" })),
 			];
 		},

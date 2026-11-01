@@ -46,6 +46,24 @@ export function startResourceDrag(event: DragEvent, ref: EntityRef, label?: stri
 	setItemDrag(event.dataTransfer, resourceItem(ref, label, slug));
 }
 
+/**
+ * What a row that keeps its own markup spreads on its root to drag as a reference: the one payload, the grab cursor is
+ * the caller's `group cursor-grab`. `data-resource-item` lets the attach menu (Alt+A, the context menu) read what it is.
+ * `extra` is what travels besides the reference: the words of a message or a selection.
+ */
+export function resourceDrag(ref: EntityRef, label?: string, extra?: Record<string, unknown>): { draggable: boolean; ondragstart?: (event: DragEvent) => void; "data-resource"?: string; "data-resource-item"?: string } {
+	const view = resourceView(ref, label);
+	if (!view.draggable) return { draggable: false };
+	const base = resourceItem(ref, label);
+	const item: DragItem = extra ? { ...base, data: { ...base.data, ...extra } } : base;
+	return {
+		draggable: true,
+		ondragstart: (event) => setItemDrag(event.dataTransfer, item),
+		"data-resource": view.key,
+		"data-resource-item": JSON.stringify(item),
+	};
+}
+
 /** Enter or Space on an element that acts as a button (a real `<button>` cannot be dragged in every browser). */
 export function activateOnKey(event: KeyboardEvent, run: () => void): void {
 	if (event.key !== "Enter" && event.key !== " ") return;

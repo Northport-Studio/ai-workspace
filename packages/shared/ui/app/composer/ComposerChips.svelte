@@ -4,6 +4,8 @@
 	/** One thing a message reads besides its words: a doc, a board, a block, a repository, a monitor. */
 	export interface ComposerChip {
 		id: string;
+		/** What it stands for, when its id does not say: it then drags as that. */
+		ref?: import("../../../src/entity/index.ts").EntityRef;
 		label: string;
 		/** Said before the label in a lighter tone: "Canvas", "Repository". */
 		kind?: string;
@@ -23,7 +25,10 @@
 
 <script lang="ts">
 	/* The context row of a composer: a chip per thing the message reads, and "+" to add more. */
+	import { ENTITY_KINDS, type EntityKind, type EntityRef } from "../../../src/entity/index.ts";
 	import Icon from "../../Icon.svelte";
+	import DragIcon from "../../resource/DragIcon.svelte";
+	import { resourceDrag } from "../../resource/view.ts";
 
 	interface Props {
 		chips: ComposerChip[];
@@ -44,6 +49,16 @@
 	}
 
 	let { chips, onremove, onadd, addLabel, onbranch, note, dropping = false, dropLabel = "Drop to add as context", disabled = false }: Props = $props();
+
+	/** A chip's id is its reference's key (`doc:<id>`), so it drags as that; one that is not (a page's own) stays put. */
+	function chipDrag(chip: ComposerChip): ReturnType<typeof resourceDrag> | Record<string, never> {
+		if (chip.ref) return resourceDrag(chip.ref, chip.label);
+		const at = chip.id.indexOf(":");
+		const kind = chip.id.slice(0, at);
+		if (at < 0 || !(ENTITY_KINDS as readonly string[]).includes(kind)) return {};
+		const ref: EntityRef = { kind: kind as EntityKind, id: chip.id.slice(at + 1).split("@")[0]!, label: chip.label };
+		return resourceDrag(ref, chip.label);
+	}
 
 	/** The group chip whose list is open. */
 	let open = $state<string | null>(null);
@@ -83,12 +98,13 @@
 			</span>
 		{:else}
 		<span
-			class={["inline-flex h-7 min-w-0 max-w-full flex-none items-center gap-1.5 rounded-control border pl-2 pr-0.5 text-small", chip.accent ? "border-transparent bg-accent-subtle font-bold text-accent-text" : chip.linked ? "border-dashed border-info bg-info-bg text-fg" : "border-line bg-surface text-fg"]}
+			class={["group inline-flex h-7 min-w-0 max-w-full flex-none cursor-grab items-center gap-1.5 rounded-control border pl-2 pr-0.5 text-small", chip.accent ? "border-transparent bg-accent-subtle font-bold text-accent-text" : chip.linked ? "border-dashed border-info bg-info-bg text-fg" : "border-line bg-surface text-fg"]}
 			data-composer-chip={chip.id}
+			{...chipDrag(chip)}
 			data-composer-linked={chip.linked ? chip.linked.from : undefined}
 			title={chip.linked ? `${chip.label}: attached as a link from ${chip.linked.from}; it stays where it is` : undefined}
 		>
-			{#if chip.linked}<Icon name="link" size={14} class="flex-none text-info-text" />{:else if chip.icon}<Icon name={chip.icon} size={14} class="flex-none opacity-70" />{/if}
+			{#if chip.linked}<Icon name="link" size={14} class="flex-none text-info-text" />{:else if chip.icon}<span class="flex flex-none opacity-70"><DragIcon icon={chip.icon} draggable={"draggable" in chipDrag(chip)} /></span>{/if}
 			<span class="min-w-0 max-w-[220px] truncate" title={chip.label}>{chip.label}</span>
 			{#if chip.linked}<span class="flex-none text-small text-info-text">· from {chip.linked.from}</span>{:else if chip.kind}<span class="flex-none opacity-70">· {chip.kind}</span>{/if}
 			{#if chip.branch}
@@ -115,7 +131,7 @@
 	{/each}
 	{#if note}<span class="text-small text-fg-muted" data-composer-chips-note>{note}</span>{/if}
 	{#if dropping}
-		<span class="inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-control border border-dashed border-accent-text bg-accent-subtle px-2 py-1 text-small font-medium text-accent-text" data-composer-drop-hint><Icon name="plus" size={12} class="flex-none" /><span class="min-w-0">{dropLabel}</span></span>
+		<span class="[:root[data-drag-layer]_&]:hidden inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-control border border-dashed border-accent-text bg-accent-subtle px-2 py-1 text-small font-medium text-accent-text" data-composer-drop-hint><Icon name="plus" size={12} class="flex-none" /><span class="min-w-0">{dropLabel}</span></span>
 	{:else if onadd && !disabled}
 		<button
 			type="button"

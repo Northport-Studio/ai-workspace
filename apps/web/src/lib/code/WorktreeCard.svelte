@@ -191,11 +191,11 @@
 				{#if !git.loaded}
 					<div class="flex items-center gap-[8px] px-[10px] py-[7px] text-small text-fg-muted"><Spinner />Reading the worktree…</div>
 				{:else}
-					<CommitList commits={git.commitItems} selected={git.selected} dirtyCount={git.dirty} onselect={(value, extend) => git.select(value, extend)} />
+					<CommitList repoId={repo.repoId} commits={git.commitItems} selected={git.selected} dirtyCount={git.dirty} onselect={(value, extend) => git.select(value, extend)} />
 					{#if git.files.length}
 						<div class="mt-[8px] border-t border-line pt-[8px]" data-changed-files>
 							<span class="block px-[6px] pb-[4px] text-small font-medium text-fg-muted">{plural(git.files.length, "changed file")}</span>
-							<ChangedFilesTree files={git.files} onselect={(path) => void reveal(path)} />
+							<ChangedFilesTree fileRef={(path) => ({ kind: "file", id: `${repo.repoId}:${path}`, label: path.split("/").pop() ?? path, repo: { repoId: repo.repoId, path } })} files={git.files} onselect={(path) => void reveal(path)} />
 						</div>
 					{/if}
 				{/if}

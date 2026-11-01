@@ -22,6 +22,8 @@
 </script>
 
 <script lang="ts">
+	import DragHandle from "../resource/DragHandle.svelte";
+	import { resourceDrag } from "../resource/view.ts";
 	import Icon from "../Icon.svelte";
 
 	interface Props {
@@ -52,7 +54,7 @@
 		<ul class="m-0 flex list-none flex-col p-0">
 			{#each group.rows as row (row.id)}
 				{@const on = selected.has(row.id)}
-				<li class={["border-b border-line", on && "bg-accent-subtle", row.moved && "opacity-60"]} data-upload-row={row.id} data-moved={row.moved ? "" : undefined}>
+				<li class={["group relative cursor-grab border-b border-line", on && "bg-accent-subtle", row.moved && "opacity-60"]} {...resourceDrag({ kind: "upload", id: row.id, label: row.name })} data-upload-row={row.id} data-moved={row.moved ? "" : undefined}>
 					<div class={compact ? "flex items-center gap-3 px-3 py-2" : "grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_148px] items-center gap-3 px-3 py-2"}>
 						<span class="flex min-w-0 items-center gap-3">
 							<button type="button" role="checkbox" aria-checked={on} aria-label={`Select ${row.name}`} class={["grid size-[18px] flex-none place-items-center rounded-control border p-0", on ? "border-accent bg-accent text-accent-contrast" : "border-line-strong bg-bg"]} onclick={() => ontoggle(row.id)}>{#if on}<Icon name="check" size={12} />{/if}</button>
@@ -77,6 +79,7 @@
 							{/if}
 						</span>
 					</div>
+				<DragHandle />
 				</li>
 			{/each}
 		</ul>

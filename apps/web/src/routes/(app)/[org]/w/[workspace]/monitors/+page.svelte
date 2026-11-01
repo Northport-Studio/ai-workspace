@@ -280,6 +280,7 @@
 								{@const step = checks.step(flow)}
 								{@const problem = checks.tryOutError(flow.id)}
 								<CheckRow
+									ref={{ kind: "monitor", id: flow.id, label: flow.name }}
 									kind={checkKind(flow, step)}
 									name={flow.name}
 									href={flowHref(flow)}
@@ -316,7 +317,7 @@
 							<span class="hidden" data-monitors-part="cron"></span>
 							{#each shownCrons as monitor (monitor.id)}
 								{@const state = checks.cronState(monitor)}
-								<CheckRow kind="Cron" name={monitor.name} href="{base}/monitors/cron/{monitor.id}" line={cronCheckLine(monitor)} source={checkSource(monitor.sources)} changed={monitor.changedCount} status={state.status} statusKey={state.key} data={{ "data-cron-row": monitor.id, "data-cron-name": monitor.name }} />
+								<CheckRow ref={{ kind: "monitor", id: monitor.id, label: monitor.name }} kind="Cron" name={monitor.name} href="{base}/monitors/cron/{monitor.id}" line={cronCheckLine(monitor)} source={checkSource(monitor.sources)} changed={monitor.changedCount} status={state.status} statusKey={state.key} data={{ "data-cron-row": monitor.id, "data-cron-name": monitor.name }} />
 							{/each}
 							{#if shownFlows.length + shownCrons.length === 0}
 								<p class="m-0 px-4 py-3 text-small text-fg-muted" data-monitors-none="running">{filter === "failing" ? "Nothing is failing." : "Nothing runs yet. Turn on a draft, or write a check by hand."}</p>

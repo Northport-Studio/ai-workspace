@@ -1,0 +1,433 @@
+/**
+ * One drag behaviour for the workspace, on the existing `application/x-yard-item` payload: while anything is dragged it
+ * knows what, draws one ghost, finds the target under the pointer and says what a drop will do or why not (`DragLayer`
+ * draws that with `DropZone`). Sidebar rows, composers, docs and sheets keep their own drop handling of references;
+ * what only this system can do (tabs, the draft, question forms, and words dropped anywhere) it does itself.
+ *
+ * The same attach is the menu way: Alt+A or the context menu on anything that carries `data-resource-item`, and Attach
+ * in `SelectionMenu`.
+ */
+import { dropRefusal, type AttachTarget } from "./nav-attach.ts";
+import { baseType, contextMenuAt, dragCarries, ITEM_DRAG_TYPE, workRefOfItem, type DragItem, type SelectionMenuTarget, type WorkRef } from "@yard/shared/ui";
+import type { EntityRef } from "@yard/shared/entity";
+import { flatOfEntity } from "@yard/shared/entity";
+import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { SidebarState } from "./sidebar.svelte.ts";
+
+/** What takes a drop, by what is on the page: the first that holds the pointer wins. */
+const TARGETS = "[data-drop-target], [data-questions-note], [data-field='box'], [data-tab-strip] [data-tab], [data-nav-doc], [data-uploads-page], [data-doc-body], [data-canvas]";
+const ATTACHABLE: readonly string[] = ["doc", "project", "research", "prototype", "canvas"];
+/** What is its words, not a thing a composer can list as a chip: it goes into the text. */
+const WORDS: readonly string[] = ["text", "message", "file-lines", "url"];
+/** What a project does not hold as context: it is named in its chat with a link. */
+const LINKED: readonly string[] = ["chat", "monitor", "stat", "goal", "upload"];
+const FROM_OS = "Files from your computer go on a chat, a draft, a doc or Uploads";
+
+export interface DropVerdict {
+	/** Where on the page, for the layer. */
+	rect: { left: number; top: number; width: number; height: number };
+	label: string;
+	refusal: string | null;
+	/** This system does the drop; else the target's own handler does. */
+	mine: boolean;
+	run?: () => void | Promise<void>;
+}
+
+export interface SelectionOffer {
+	ref: EntityRef;
+	about: string;
+	x: number;
+	y: number;
+	/** The selection in words, as it goes into a message. */
+	quote: string;
+	/** The address that opens it. */
+	link: string;
+}
+
+const isWords = (item: DragItem): boolean => WORDS.includes(baseType(item.type));
+
+/** How an item reads in a message: its words, or a link to it. */
+export function quoteOf(item: DragItem): string {
+	const text = item.data?.text;
+	if (typeof text === "string" && text) return text;
+	if (baseType(item.type) === "url") return `[${item.label}](${item.id})`;
+	const href = item.data?.href;
+	return typeof href === "string" ? `[${item.label}](${href})` : item.label;
+}
+
+/** Text put into a field as if typed, after what is there. */
+function typeInto(field: HTMLTextAreaElement | HTMLInputElement, text: string): void {
+	field.value = field.value ? `${field.value.trimEnd()}\n\n${text}` : text;
+	field.dispatchEvent(new Event("input", { bubbles: true }));
+	field.focus();
+}
+
+export class DragSystem {
+	#session: WorkspaceSession;
+	#sidebar: () => SidebarState | null;
+	#go: (href: string) => Promise<unknown>;
+	#base: () => string;
+	#ghost: HTMLElement | null = null;
+	#fromStrip = false;
+
+	/** What is being dragged; `files` when it comes from the computer. */
+	items = $state.raw<DragItem[] | null>(null);
+	files = $state(false);
+	verdict = $state.raw<DropVerdict | null>(null);
+	/** The menu way: what to attach and where the menu opens. */
+	attaching = $state.raw<{ items: DragItem[]; x: number; y: number } | null>(null);
+	selection = $state.raw<SelectionOffer | null>(null);
+
+	constructor(session: WorkspaceSession, sidebar: () => SidebarState | null, base: () => string, go: (href: string) => Promise<unknown>) {
+		this.#session = session;
+		this.#sidebar = sidebar;
+		this.#base = base;
+		this.#go = go;
+	}
+
+	get dragging(): boolean {
+		return !!this.items || this.files;
+	}
+
+	/** Where a menu can attach: a new draft and the open projects. */
+	get targets(): SelectionMenuTarget[] {
+		const session = this.#session;
+		return [...(session.canEdit && session.work ? [{ id: "draft", label: "A new draft", icon: "plus" as const }] : []), ...session.containers.filter((c) => c.status !== "done").map((c) => ({ id: c.id, label: c.title || c.slug, icon: "layers" as const }))];
+	}
+
+	// ── The drop ────────────────────────────────────────────────────────
+	#hrefOf(kind: string, id: string): string | null {
+		const base = this.#base();
+		if (kind === "project") {
+			const found = this.#session.containers.find((c) => c.id === id || c.slug === id);
+			return found ? `${base}/c/${encodeURIComponent(found.slug)}` : null;
+		}
+		if (kind === "doc") return `${base}/docs/${encodeURIComponent(id)}`;
+		if (kind === "canvas") return `${base}/canvases/${encodeURIComponent(id)}`;
+		return null;
+	}
+
+	/** Words go into the chat of what they were dropped on: it is opened, and they wait there unsent. */
+	async #quoteIn(href: string, text: string): Promise<void> {
+		await this.#go(href);
+		for (let i = 0; i < 80; i++) {
+			const field = document.querySelector<HTMLTextAreaElement>("[data-content-frame] [data-composer-text]");
+			if (field) return typeInto(field, text);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+		}
+		this.#session.toast("Its chat did not open, so the text was not added.", "error");
+	}
+
+	/** The start box is on Home: a draft is begun there, whatever page it was dropped on. */
+	async #toStartBox(): Promise<void> {
+		if (window.location.pathname !== this.#base()) await this.#go(this.#base());
+	}
+
+	async #startDraft(items: readonly DragItem[], files: readonly File[]): Promise<void> {
+		const work = this.#session.work;
+		if (!work) return;
+		await this.#toStartBox();
+		const refs = items.flatMap((item) => (isWords(item) ? [] : (workRefOfItem(item) ?? [])));
+		const words = items.filter((item) => isWords(item) || !workRefOfItem(item)).map(quoteOf).join("\n\n");
+		work.start({ mode: "work", refs, ...(words ? { text: words } : {}) });
+		if (files.length) work.attach([...files]);
+	}
+
+	/** Puts items on a project, a doc or anything else of the sidebar: no question asked, the workspace is the access scope. */
+	async #attach(kind: string, id: string, items: readonly DragItem[]): Promise<void> {
+		const sidebar = this.#sidebar();
+		const quoted: string[] = [];
+		for (const item of items) {
+			const ref = workRefOfItem(item);
+			if (!ref || isWords(item) || LINKED.includes(baseType(item.type))) quoted.push(quoteOf(item));
+			else await sidebar?.drop({ id, title: "", href: "", kind: kind as AttachTarget, icon: "file" }, ref);
+		}
+		const href = this.#hrefOf(kind, id);
+		if (quoted.length && href) await this.#quoteIn(href, quoted.join("\n\n"));
+	}
+
+	/** The verdict for what is under the pointer, or null where nothing takes a drop. */
+	verdictFor(target: Element | null): DropVerdict | null {
+		const el = target?.closest(TARGETS);
+		if (!el) return null;
+		const box = el.getBoundingClientRect();
+		const rect = { left: box.left, top: box.top, width: box.width, height: box.height };
+		const items = this.items ?? [];
+		const htmlEl = el as HTMLElement;
+		const files = this.files;
+
+		if (htmlEl.dataset.dropTarget === "draft") return { rect, label: "Drop to start a draft with this", refusal: null, mine: true, run: () => void this.#startDraft(items, []) };
+		if (htmlEl.hasAttribute("data-questions-note")) {
+			if (files) return { rect, label: "Drop to add to your answer", refusal: null, mine: false };
+			return { rect, label: "Drop to add to your answer", refusal: null, mine: true, run: () => {
+				const field = htmlEl.querySelector("textarea");
+				if (field) typeInto(field, items.map(quoteOf).join("\n\n"));
+			} };
+		}
+		if (htmlEl.dataset.field === "box") {
+			if (htmlEl.querySelector("textarea[disabled]")) return { rect, label: "", refusal: "This chat is not taking anything right now", mine: false };
+			if (files) return { rect, label: "Drop to attach to this chat", refusal: null, mine: false };
+			const words = items.filter((item) => isWords(item) || !workRefOfItem(item));
+			if (words.length === items.length) return { rect, label: "Drop to quote in this chat", refusal: null, mine: true, run: () => {
+				const field = htmlEl.querySelector<HTMLTextAreaElement>("[data-composer-text]");
+				if (field) typeInto(field, words.map(quoteOf).join("\n\n"));
+			} };
+			return { rect, label: "Drop to attach to this chat", refusal: null, mine: false };
+		}
+		if (htmlEl.hasAttribute("data-uploads-page")) return files ? { rect, label: "Drop to upload", refusal: null, mine: false } : { rect, label: "", refusal: "Uploads takes files from your computer", mine: false };
+		if (htmlEl.hasAttribute("data-doc-body")) {
+			if (htmlEl.closest("[data-read-only]")) return { rect, label: "", refusal: "This doc cannot be edited", mine: false };
+			return { rect, label: files ? "Drop to add to this doc" : "Drop to reference in this doc", refusal: null, mine: false };
+		}
+		if (htmlEl.hasAttribute("data-canvas")) return { rect, label: "Drop to place on this sheet", refusal: null, mine: false };
+
+		// A tab, or a row of the sidebar.
+		const isTab = htmlEl.hasAttribute("data-tab");
+		const kind = isTab ? htmlEl.dataset.tabKind : htmlEl.dataset.navKind;
+		const id = isTab ? htmlEl.dataset.tabTarget : htmlEl.dataset.navDoc;
+		// A row of a tree, a tab dragged along its strip: not a place to drop.
+		if (!isTab && (!kind || !ATTACHABLE.includes(kind))) return null;
+		if (isTab && this.#fromStrip) return null;
+		const title = htmlEl.textContent?.trim() || "this";
+		if (!kind || !id || !ATTACHABLE.includes(kind)) return { rect, label: "", refusal: `${title} takes nothing dropped on it`, mine: isTab };
+		if (files) return { rect, label: "", refusal: FROM_OS, mine: isTab };
+		for (const item of items) {
+			if (isWords(item) || LINKED.includes(baseType(item.type))) continue;
+			const ref = workRefOfItem(item);
+			if (!ref) continue;
+			const refusal = dropRefusal({ kind: kind as WorkRef["kind"], id }, ref);
+			if (refusal) return { rect, label: "", refusal, mine: isTab };
+		}
+		const quoting = items.every((item) => isWords(item) || !workRefOfItem(item) || LINKED.includes(baseType(item.type)));
+		const label = quoting ? `Drop to quote in ${title}` : `Drop to attach to ${title}`;
+		return { rect, label, refusal: null, mine: isTab || quoting, run: () => this.#attach(kind, id, items) };
+	}
+
+	// ── The menu way ────────────────────────────────────────────────────
+	async attachTo(target: SelectionMenuTarget, items: readonly DragItem[]): Promise<void> {
+		this.attaching = null;
+		if (target.id === "draft") return this.#startDraft(items, []);
+		await this.#attach("project", target.id, items);
+	}
+
+	#itemsAt(el: Element | null): DragItem[] | null {
+		const raw = el?.closest("[data-resource-item]")?.getAttribute("data-resource-item");
+		if (!raw) return null;
+		try {
+			return [JSON.parse(raw) as DragItem];
+		} catch {
+			return null;
+		}
+	}
+
+	// ── A selection ─────────────────────────────────────────────────────
+	/** Keeps the corner it opens at on screen. */
+	offer(offer: SelectionOffer): void {
+		const x = Math.max(8, Math.min(offer.x, window.innerWidth - 348));
+		const y = Math.max(8, Math.min(offer.y, window.innerHeight - 320));
+		this.selection = { ...offer, x, y };
+	}
+
+	closeSelection(): void {
+		this.selection = null;
+	}
+
+	#itemOfSelection(offer: SelectionOffer): DragItem {
+		const flat = flatOfEntity(offer.ref);
+		return { type: offer.ref.kind, id: offer.ref.id, label: offer.ref.label ?? "Selection", source: { ...(flat.repoId ? { repoId: flat.repoId } : {}), ...(flat.path ? { path: flat.path } : {}) }, data: { text: offer.quote, href: offer.link, ...(offer.ref.repo?.lines ? { lines: offer.ref.repo.lines } : {}), ...(offer.ref.repo?.ref ? { ref: offer.ref.repo.ref } : {}) } };
+	}
+
+	ask(question: string): void {
+		const offer = this.selection;
+		this.selection = null;
+		if (offer) void this.#toStartBox().then(() => this.#session.work?.start({ mode: "ask", text: `${question}\n\n${offer.quote}` }));
+	}
+	startFrom(): void {
+		const offer = this.selection;
+		this.selection = null;
+		if (offer) void this.#toStartBox().then(() => this.#session.work?.start({ mode: "work", text: offer.quote }));
+	}
+	attachSelection(target: SelectionMenuTarget): void {
+		const offer = this.selection;
+		this.selection = null;
+		if (offer) void this.attachTo(target, [this.#itemOfSelection(offer)]);
+	}
+	async copySelection(): Promise<void> {
+		const offer = this.selection;
+		this.selection = null;
+		if (!offer) return;
+		try {
+			await navigator.clipboard.writeText(new URL(offer.link, window.location.origin).href);
+			this.#session.toast("Reference copied");
+		} catch {
+			this.#session.toast("The browser would not let the reference be copied.", "error");
+		}
+	}
+
+	/** Selected text in a doc, when the button comes up: offers what to do with it. */
+	#docSelection(event: MouseEvent): void {
+		const selection = document.getSelection();
+		const target = event.target as Element | null;
+		// The menu's own presses, and a file's lines, which are Monaco's and not the page's selection.
+		if (target?.closest("[data-selection-menu], [data-file-body]")) return;
+		if (!selection || selection.isCollapsed || !selection.anchorNode) return this.closeSelection();
+		const anchor = selection.anchorNode instanceof Element ? selection.anchorNode : selection.anchorNode.parentElement;
+		if (!anchor?.closest("[data-doc-body]")) return;
+		const text = selection.toString().trim();
+		if (!text) return;
+		const path = window.location.pathname;
+		const doc = /\/docs\/([^/]+)/.exec(path)?.[1] ?? "doc";
+		const label = text.length > 32 ? `${text.slice(0, 32)}…` : text;
+		const box = selection.getRangeAt(0).getBoundingClientRect();
+		this.offer({ ref: { kind: "message", id: `${doc}#${text.length}:${text.slice(0, 24)}`, label }, about: "this", x: box.left, y: box.bottom + 8, quote: text.split("\n").map((line) => `> ${line}`).join("\n"), link: `${path}${window.location.search}` });
+	}
+
+	// ── The events ──────────────────────────────────────────────────────
+	#start = (event: DragEvent): void => {
+		const data = event.dataTransfer;
+		const target = event.target as Element | null;
+		this.closeAttach();
+		this.#fromStrip = !!target?.closest?.("[data-tab-strip]");
+		let items: DragItem[] = [];
+		const offer = this.selection;
+		if (offer && target?.closest?.("[data-selection-menu]")) {
+			items = [this.#itemOfSelection(offer)];
+			data?.setData(ITEM_DRAG_TYPE, JSON.stringify(items));
+			data?.setData("text/plain", offer.quote);
+			if (data) data.effectAllowed = "copyLink";
+		} else {
+			try {
+				items = JSON.parse(data?.getData(ITEM_DRAG_TYPE) || "[]") as DragItem[];
+			} catch {
+				items = [];
+			}
+			// Words from a doc or a message: known here only, so the doc's own move of its text is left alone.
+			const selected = document.getSelection();
+			if (!items.length && selected && !selected.isCollapsed && target?.closest?.("[data-doc-body], .chat-md, [data-chat-message]")) {
+				const text = selected.toString().trim();
+				if (text) items = [{ type: "text", id: `selection:${text.length}`, label: text.slice(0, 32), source: {}, data: { text: text.split("\n").map((line) => `> ${line}`).join("\n") } }];
+			}
+			const words = items[0]?.data?.text;
+			if (typeof words === "string" && data?.getData(ITEM_DRAG_TYPE)) data.setData("text/plain", words);
+		}
+		if (!items.length) return;
+		document.documentElement.dataset.dragLayer = "";
+		this.items = items;
+		this.#showGhost(data, items);
+		this.selection = null;
+	};
+
+	#showGhost(data: DataTransfer | null, items: readonly DragItem[]): void {
+		this.#ghost?.remove();
+		const ghost = document.createElement("div");
+		ghost.dataset.dragGhost = "";
+		ghost.className = "fixed -left-[999px] -top-[999px] z-50 inline-flex h-9 max-w-[280px] items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg shadow-overlay";
+		const name = document.createElement("span");
+		name.className = "truncate";
+		name.textContent = items.length > 1 ? `${items[0]!.label} and ${items.length - 1} more` : items[0]!.label;
+		ghost.append(name);
+		document.body.append(ghost);
+		this.#ghost = ghost;
+		data?.setDragImage(ghost, 16, 18);
+	}
+
+	#over = (event: DragEvent): void => {
+		const types = event.dataTransfer?.types as readonly string[] | undefined;
+		if (!this.items && !types?.includes("Files")) return;
+		if (!this.items && !dragCarries(types)) return;
+		if (!this.items) this.files = true;
+		document.documentElement.dataset.dragLayer = "";
+		const verdict = this.verdictFor(event.target as Element | null);
+		this.verdict = verdict;
+		if (!verdict?.mine) return;
+		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = verdict.refusal ? "none" : "copy";
+	};
+
+	#drop = (event: DragEvent): void => {
+		// Not a drag this page started or saw come in (another window's): the target's own handler reads it.
+		if (!this.dragging) return;
+		const verdict = this.verdictFor(event.target as Element | null);
+		if (verdict?.mine) {
+			event.preventDefault();
+			event.stopPropagation();
+			if (verdict.refusal) this.#session.toast(verdict.refusal, "error");
+			else void verdict.run?.();
+		} else if (this.files && (event.target as Element | null)?.closest?.("[data-drop-target='draft']")) {
+			event.preventDefault();
+			event.stopPropagation();
+			void this.#startDraft([], [...(event.dataTransfer?.files ?? [])]);
+		}
+		this.#end();
+	};
+
+	#leave = (event: DragEvent): void => {
+		// Between two elements too a browser may name no element: only past the window's edge has it left.
+		const outside = event.clientX <= 0 || event.clientY <= 0 || event.clientX >= window.innerWidth || event.clientY >= window.innerHeight;
+		if (!event.relatedTarget && outside) this.verdict = null;
+	};
+
+	#end = (): void => {
+		delete document.documentElement.dataset.dragLayer;
+		this.items = null;
+		this.files = false;
+		this.verdict = null;
+		this.#fromStrip = false;
+		this.#ghost?.remove();
+		this.#ghost = null;
+	};
+
+	closeAttach(): void {
+		this.attaching = null;
+	}
+
+	#key = (event: KeyboardEvent): void => {
+		if (event.key === "Escape") {
+			this.closeSelection();
+			this.closeAttach();
+		}
+		if (!event.altKey || event.key.toLowerCase() !== "a") return;
+		const items = this.#itemsAt(document.activeElement);
+		if (!items) return;
+		event.preventDefault();
+		const box = document.activeElement!.getBoundingClientRect();
+		this.attaching = { items, x: box.left, y: box.bottom + 4 };
+	};
+
+	#menu = (event: MouseEvent): void => {
+		const items = this.#itemsAt(event.target as Element | null);
+		if (!items) return;
+		// Its own menu, Shift for the browser's, text selected under the pointer: left alone.
+		if (!contextMenuAt(event)) return;
+		this.attaching = { items, x: event.clientX, y: event.clientY };
+	};
+
+	#up = (event: MouseEvent): void => {
+		// After the browser has settled the selection.
+		setTimeout(() => this.#docSelection(event), 0);
+	};
+
+	/** Listens for as long as the workspace is on screen. Called from an effect. */
+	use(): () => void {
+		window.addEventListener("dragstart", this.#start);
+		window.addEventListener("dragover", this.#over, true);
+		window.addEventListener("drop", this.#drop, true);
+		window.addEventListener("dragleave", this.#leave);
+		window.addEventListener("dragend", this.#end);
+		window.addEventListener("keydown", this.#key);
+		window.addEventListener("contextmenu", this.#menu);
+		window.addEventListener("mouseup", this.#up);
+		return () => {
+			window.removeEventListener("dragstart", this.#start);
+			window.removeEventListener("dragover", this.#over, true);
+			window.removeEventListener("drop", this.#drop, true);
+			window.removeEventListener("dragleave", this.#leave);
+			window.removeEventListener("dragend", this.#end);
+			window.removeEventListener("keydown", this.#key);
+			window.removeEventListener("contextmenu", this.#menu);
+			window.removeEventListener("mouseup", this.#up);
+			this.#end();
+		};
+	}
+}
+
