@@ -635,7 +635,7 @@
 	const togetherProps = $derived({
 		state: togetherState,
 		crew,
-		canAct,
+		canAct: canAct && blocked === null,
 		firstAgent: chat?.messages.findLast((message) => message.role === "agent")?.agent ? agentName(chat.messages.findLast((message) => message.role === "agent")!.agent!.provider) : "The agent",
 		controller: (id: string) => session.chats.controller(id, scope?.containerId ?? null),
 		onopen: (id: string) => (doc ? doc.chats.show({ kind: "chat", id }) : tabs.select(id)),

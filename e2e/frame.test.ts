@@ -557,12 +557,15 @@ describe("a steady frame", () => {
 				await openProjectsPage(page);
 				await page.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
-				// A project, from its row there: it has no canvas tabs, its chat is a column at the window's edge, and its row is the place in the sidebar.
+				// A project, from its row there: it has no canvas tabs, its chat is the column beside its work, and its row is the place in the sidebar.
 				await page.locator(`[data-view='projects'] [data-container-row='${project()}']`).getByRole("button").first().click();
 				await page.locator("[data-view='container']").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
+				// Its chat is the column on the left, with the work to its right at the window's edge.
 				const projectChat = await box(page, "[data-chat-window='open'][data-chat-docked]");
-				expect(Math.round(projectChat.x + projectChat.width)).toBe(WIDE.width);
+				const work = await box(page, "[data-project-work]");
+				expect(Math.round(projectChat.x + projectChat.width)).toBe(Math.round(work.x));
+				expect(Math.round(work.x + work.width)).toBe(WIDE.width);
 				expect(await page.locator("[data-sheet-tabs]").count()).toBe(0);
 				await page.locator(`[data-tab-strip] [data-tab='project:${project()}'][data-tab-active]`).waitFor(T);
 				const projects = await sidebarView(page, "projects");
@@ -871,7 +874,7 @@ describe("a runner that is away", () => {
 				await page.locator("[data-offline-banner]").waitFor(T);
 				expect(await page.locator("[data-offline-banner]").innerText()).toContain("offline, so this workspace is read-only");
 				await page.locator("[data-view='container']").waitFor(T);
-				await page.locator("[data-view='container']").getByText(title).first().waitFor(T);
+				await page.locator("[data-project-header] [data-project-title]").filter({ hasText: title }).first().waitFor(T);
 				await page.locator(`[data-tab-strip] [data-tab='project:${project.slug}'][data-tab-active]`).waitFor(T);
 				const list = await sidebarView(page, "projects");
 				await list.locator(`[data-nav-doc='${project.id}'] [aria-current='page']`).waitFor(T);
