@@ -10,7 +10,7 @@
  *   yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…
  *   yard project message <project> (--file <path> | -) [--no-wake]
  *   yard chat list
- *   yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace> (--file <path> | -) [--no-wake]
+ *   yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]
  *   yard chat message agent:<name> (--file <path> | -) [--attach <path>]…
  *   yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>]
  *   yard crew status [<child>] | cancel <child>
@@ -66,9 +66,9 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  this project. It starts that agent on it (after its current turn when
                                                  busy); --no-wake only delivers it. A project not started yet only gets it
   yard chat list                                 the chats you may write to: id, what each is about, status
-  yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace> (--file <path> | -) [--no-wake]
+  yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]
                                                  a message to another chat of the workspace (a doc's, a canvas's,
-                                                 the workspace chat, a project's), shown there as from this chat. It
+                                                 a project's), shown there as from this chat. It
                                                  starts that chat's agent on it; --no-wake only delivers it
   yard chat message agent:<name> (--file <path> | -) [--attach <path>]…
                                                  from an agent's turn: a message to another of the workspace's agents, in
@@ -893,7 +893,7 @@ if (group === "repo" || group === "repos") {
 
 if (group === "chat" || group === "chats") {
 	if (command === "message") {
-		const usage = "usage: yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>|workspace> (--file <path> | -) [--no-wake]   (yard chat list shows the chats)";
+		const usage = "usage: yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]   (yard chat list shows the chats)";
 		const from = flag("--file") ?? (own.includes("-") ? "-" : undefined);
 		if (!target || target === "-" || !from) fail(usage);
 		let text = "";
@@ -909,7 +909,7 @@ if (group === "chat" || group === "chats") {
 			if (d.note) console.log(d.note);
 		});
 	}
-	if ((command ?? "list") !== "list") fail("usage: yard chat list | message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace> --file <path>|-");
+	if ((command ?? "list") !== "list") fail("usage: yard chat list | message <chat|canvas:<id>|doc:<id>|project:<slug>> --file <path>|-");
 	done(await ask({ op: "chat.list" }), (d) => {
 		if (!d.chats.length) return console.log("No chats of yours in this workspace yet.");
 		table([["CHAT", "ABOUT", "ITEM", "STATUS", "TITLE"], ...d.chats.map((c) => [c.chat, c.scope, c.item ?? "", c.status, c.title])]);

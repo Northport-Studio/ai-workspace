@@ -134,3 +134,30 @@ export async function until(check: () => boolean | Promise<boolean>, ms = 8000, 
 		await Bun.sleep(25);
 	}
 }
+
+const testCanvases = new Map<string, Promise<string>>();
+
+/** A canvas of the workspace for tests that only need a chat in its box: the workspace has no chat of its own. */
+export function testCanvas(who: Person, wsId: string): Promise<string> {
+	let made = testCanvases.get(wsId);
+	if (!made) {
+		made = who.json<{ id: string }>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Chats" } }).then((r) => r.id);
+		testCanvases.set(wsId, made);
+	}
+	return made;
+}
+
+/** This person's chat on that canvas, made when they have none. */
+export async function plainChat<T = { id: string }>(who: Person, wsId: string): Promise<T> {
+	return who.json<T>(`/v1/workspaces/${wsId}/chat?canvas=${await testCanvas(who, wsId)}`);
+}
+
+/** Another chat of theirs on that canvas. */
+export async function newPlainChat<T = { id: string }>(who: Person, wsId: string): Promise<T> {
+	return who.json<T>(`/v1/workspaces/${wsId}/chats`, { json: { canvasId: await testCanvas(who, wsId) } });
+}
+
+/** Their chats listed on that canvas. */
+export async function plainChats<T = { chats: { id: string }[] }>(who: Person, wsId: string): Promise<T> {
+	return who.json<T>(`/v1/workspaces/${wsId}/chats?canvas=${await testCanvas(who, wsId)}`);
+}

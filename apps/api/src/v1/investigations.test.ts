@@ -365,8 +365,8 @@ describe("an investigation", () => {
 });
 
 describe("blocks of several tabs", () => {
-	test("a chat message takes blocks of two tabs, each read from its own tab, and no old pin", async () => {
-		const { id: chatId } = await json<{ id: string }>(await alex.get(`/v1/workspaces/${wsId}/chat`));
+	test("a block chat's message takes blocks of two tabs, each read from its own tab, and no old pin", async () => {
+		const { id: chatId } = await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: blk.left, sheetId: null }));
 		const n = prompts.length;
 		expect((await alex.post(`/v1/chats/${chatId}/messages`, { text: "What do these two say about deploys?", contextBlockIds: [blk.first], blocks: [{ sheetId: devSheet, blockId: blk.dev }, { sheetId: "sht_nobodys", blockId: "blk_x" }] })).status).toBe(200);
 		const prompt = await nextPrompt(n);

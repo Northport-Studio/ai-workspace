@@ -199,6 +199,8 @@ export const container = pgTable(
 		resourcesWarned: text("resources_warned"),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec edit starts it as creating would have. */
 		unstarted: boolean("unstarted").notNull().default(false),
+		/** Made from an old chat (`convertOldChats`): folded under Earlier, with no directory or box until its next message. */
+		convertedAt: ts("converted_at"),
 		/** The canvas it was made from (null: the workspace's own document): where its merged monitors' blocks go unless another is picked. */
 		sourceSheetId: text("source_sheet_id"),
 		/** The doc it was started from: the doc lists it as linked work. Null otherwise. */

@@ -319,11 +319,11 @@ export class BoxCli {
 				// Who it is from: the chat of the turn that sends it; from a terminal, only the person.
 				const turnChat = claims.kind === "turn" ? chats.chatOfTurn(claims.ref) : null;
 				const ownRow = turnChat ? await chats.byId(turnChat) : null;
-				const fromChat = ownRow ? await chats.describe(ownRow) : { chatId: "", title: "a terminal", scope: "workspace" as const };
+				const fromChat = ownRow ? await chats.describe(ownRow) : { chatId: "", title: "a terminal", scope: "project" as const };
 				const to = request.to.trim();
 				let target: ChatRow | null = null;
-				if (to === "workspace") target = await chats.ensure(ws.id, null, me.id);
-				else if (to.startsWith("canvas:")) {
+				if (to === "workspace") throw new RequestError(410, "workspace_chat_removed", "The workspace has no chat of its own any more. Write to a project with `yard project message <slug>`, or start one with `yard project create`.");
+				if (to.startsWith("canvas:")) {
 					const sheetId = to.slice("canvas:".length);
 					const canvas = await canvasPlace(db, me.id, ws.id, sheetId);
 					if (!canvas) throw new RequestError(404, "canvas_not_found", `There is no canvas ${sheetId} you may open (yard chat list shows the chats).`);

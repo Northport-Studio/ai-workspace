@@ -743,6 +743,13 @@
       "when": 1793501021615,
       "tag": "0105_concerned_night_thrasher",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1793503670631,
+      "tag": "0106_round_millenium_guard",
+      "breakpoints": true
     }
   ]
 }

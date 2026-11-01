@@ -8310,6 +8310,12 @@
 					"unstarted": {
 						"type": "boolean"
 					},
+					"convertedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"agent": {
 						"type": "object",
 						"properties": {
@@ -8461,6 +8467,7 @@
 					"chatLogBlockId",
 					"closedAt",
 					"unstarted",
+					"convertedAt",
 					"agent",
 					"repos",
 					"limits",
@@ -13770,7 +13777,6 @@
 			"ChatScopeKind": {
 				"type": "string",
 				"enum": [
-					"workspace",
 					"doc",
 					"prototype",
 					"project",
@@ -87869,7 +87875,7 @@
 				"tags": [
 					"conflicts"
 				],
-				"summary": "Ask your agent, in your workspace chat, to propose a merged version for you to review",
+				"summary": "Ask your agent, in a chat of its own, to propose a merged version for you to review",
 				"parameters": [
 					{
 						"schema": {

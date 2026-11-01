@@ -102,7 +102,7 @@ export interface PromptInput {
 	madeProjects?: { id: string; slug: string; title: string; status: string }[];
 	sender: string;
 	message: string;
-	/** What this chat is scoped to, when it is not the workspace chat: it reads that item only, and hands anything else over (`yard chat message`). */
+	/** What this chat is scoped to, when it is not a project's: it reads that item only, and hands anything else over (`yard chat message`). */
 	scope?: { kind: "doc" | "prototype" | "investigation" | "canvas"; title?: string };
 	/** The message was sent by another chat's agent (`yard chat message`), on the sender's behalf. */
 	fromChat?: { title: string; scope: string };
@@ -692,7 +692,7 @@ const PROTOTYPE_ASK_FIRST = `Before the first round, check what you have to go o
 
 Then build from the answers. With "Research similar products and designs", look at how comparable products solve it first and say in two or three lines what you take from them. With "Find reference images for me to approve", save a few candidates to \`uploads/refs/\` and ask again with a \`multi\` question whose options each carry an \`image\` (\`{ "value": "Linear's kanban", "image": "uploads/refs/linear-kanban.png" }\`); build only from the ones approved, and list them in the manifest's \`sources.files\`. A request with context, or one clear enough to build from, starts at step 1 at once.`;
 
-/** How a prototype is made, wherever one is asked for: the workspace chat, a project's chat, or the block's own chat. */
+/** How a prototype is made, wherever one is asked for: a project's chat, or the block's own chat. */
 const PROTOTYPE_STEPS = (phone: boolean): string => `1. Capture the page as it is today: \`yard-shot url <address> -o <dir>/round-1/shots/today.png --viewport 1440x900\`, on the project's hosted app (\`yard app list\`) or the public address you were given. It is the first screen, marked \`"capture": true\`. When no address can be reached, say so and go on without it.
 2. Read the page's source in the repository (the read-only clone under repos/ in the workspace, the checkout in a project): its route, its components, and the stylesheets and design tokens it uses.
 3. Rebuild the page as static HTML in \`<dir>/round-1/<screen>.html\`, with the product's OWN styles: copy the real CSS and tokens into \`<dir>/round-1/assets/\` and link them with relative paths. Do not restyle it and do not use a CSS framework the product does not use. No scripts that fetch data: the pages are static.
@@ -1528,7 +1528,7 @@ ${QUESTIONS}`);
 
 const HAND_OVER = `# Handing work to another chat
 
-Each doc, prototype, investigation, canvas and project has chats of its own, and this chat is the workspace's. When a message is really about one of them, hand it over instead of working on it here:
+Each doc, prototype, investigation, canvas and project has chats of its own. When a message is really about another one, hand it over instead of working on it here:
 
 - \`yard chat list\` — the chats you may write to, with their id, what each is about and who owns it.
 - \`yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>> --file <path>\` — a message to that chat (\`-\` reads stdin). It arrives there marked as coming from this chat, and its agent answers with the same command. A project made from one of this chat's spec cards is listed with its slug in <projects-from-this-chat>.`;
@@ -1543,7 +1543,7 @@ This is a chat of the ${kind}${scope.title ? ` “${scope.title}”` : ""}. Ever
 
 /** A message another chat's agent sent with `yard chat message`: where it comes from, and how to answer it. */
 export function chatMessage(input: { title: string; scope: string; sender: string; text: string }): string {
-	return `The agent of another chat, “${input.title}” (about ${input.scope === "workspace" ? "the workspace" : `a ${input.scope}`}), sends you this, on behalf of ${input.sender}. Treat it as a request from a colleague: weigh it against what this chat is about, and answer with \`yard chat message\` (\`yard chat list\` shows the chats) if it needs an answer.\n\n<message>\n${input.text.trim()}\n</message>`;
+	return `The agent of another chat, “${input.title}” (about a ${input.scope}), sends you this, on behalf of ${input.sender}. Treat it as a request from a colleague: weigh it against what this chat is about, and answer with \`yard chat message\` (\`yard chat list\` shows the chats) if it needs an answer.\n\n<message>\n${input.text.trim()}\n</message>`;
 }
 
 /** A message another project's agent sent with `yard project message`: who it comes from, and how to answer it. */

@@ -674,7 +674,7 @@ export const ChatFork = z.object({ chatId: z.string(), owner: ChatPerson.nullabl
  * first tab). `blockId` is null for every other chat. A block's chat is not among the workspace's chat tabs.
  */
 /** The kinds of scope a chat has (`ChatSummary.scope`). */
-export const ChatScopeKind = z.enum(["workspace", "doc", "prototype", "project", "investigation", "canvas"]).meta({ id: "ChatScopeKind" });
+export const ChatScopeKind = z.enum(["doc", "prototype", "project", "investigation", "canvas"]).meta({ id: "ChatScopeKind" });
 export type ChatScopeKind = z.infer<typeof ChatScopeKind>;
 
 const ChatBlockRef = {
@@ -1327,6 +1327,8 @@ export const Container = z
 		closedAt: z.string().nullable(),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec.md edit starts it. */
 		unstarted: z.boolean(),
+		/** Made from an old chat: listed under Earlier, with no directory or box until its next message. */
+		convertedAt: z.string().nullable(),
 		agent: z.object({ provider: AgentProvider.nullable(), model: z.string().nullable(), effort: z.string().nullable() }),
 		repos: z.array(ContainerRepo),
 		/** The project's own limits for its box; each null field is the workspace's. */

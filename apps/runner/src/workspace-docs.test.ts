@@ -102,13 +102,6 @@ describe("workspace docs", () => {
 		expect(sent.context.some((c) => c.id === docId && c.type === "doc")).toBe(true);
 	}, 90_000);
 
-	test("a plain chat takes the doc its first message was written in", async () => {
-		const plain = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { method: "POST" });
-		expect(plain.docId).toBeNull();
-		await alex.json(`/v1/chats/${plain.id}/messages`, { json: { text: "@@say ok", docId } });
-		await until(async () => (await alex.json<Chat>(`/v1/chats/${plain.id}`)).docId === docId, 20_000, "the chat to take the doc");
-	}, 60_000);
-
 	test("a composer's attachment can go to the workspace's Uploads; the API relays up to 50 MB", async () => {
 		const ticket = (body: Record<string, unknown>) => alex.request(`/v1/workspaces/${wsId}/uploads`, { json: { name: "chart.png", size: 10, ...body } });
 		const toUploads = (await (await ticket({ purpose: "attachments", place: "uploads" })).json()) as { path: string; mode: string };

@@ -94,7 +94,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	/** `yard chat list`: the chats of the workspace this person may write to (their own, and block and investigation chats), with what each is about. */
 	z.object({ op: z.literal("chat.list") }),
 	/**
-	 * `yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace>`: a message from this box's chat to another
+	 * `yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>>`: a message from this box's chat to another
 	 * chat of the workspace, shown there as coming from the sending chat. A turn that such a message started never wakes
 	 * another chat.
 	 */

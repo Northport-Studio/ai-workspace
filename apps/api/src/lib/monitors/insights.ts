@@ -641,7 +641,7 @@ export class Insights {
 	 */
 	async propose(chat: { workspaceId: string; sheetId: string | null; blockId: string | null }, query: { sql: string; title: string; viz?: InsightViz; mapping?: InsightMapping }): Promise<InsightCard> {
 		const found = chat.blockId ? await this.cardOfBlock(chat.workspaceId, chat.sheetId, chat.blockId) : null;
-		if (!found) throw new RequestError(409, "not_a_stat_chat", "This is not the chat of a stat block, so there is no stat to write the query to. In the workspace's chat, `yard insight add \"<question>\"` puts a stat on the board.");
+		if (!found) throw new RequestError(409, "not_a_stat_chat", "This is not the chat of a stat block, so there is no stat to write the query to. In a canvas's or project's chat, `yard insight add \"<question>\"` puts a stat on the board.");
 		const { card, board } = found;
 		const text = checkSql(query.sql);
 		const proposal: InsightProposal = { question: card.askedQuestion ?? card.question, sql: text, title: query.title, viz: query.viz ?? card.viz, mapping: query.mapping ?? {}, at: new Date().toISOString() };

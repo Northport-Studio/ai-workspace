@@ -53101,7 +53101,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ask your agent, in your workspace chat, to propose a merged version for you to review */
+        /** Ask your agent, in a chat of its own, to propose a merged version for you to review */
         post: {
             parameters: {
                 query?: never;
@@ -60998,6 +60998,7 @@ export interface components {
             context: components["schemas"]["ContextManifestEntry"][];
             closedAt: string | null;
             unstarted: boolean;
+            convertedAt: string | null;
             agent: {
                 /** @enum {string|null} */
                 provider: "claude" | "codex" | "cursor" | "fake" | null;
@@ -62218,7 +62219,7 @@ export interface components {
             seq: number;
         } | null;
         /** @enum {string} */
-        ChatScopeKind: "workspace" | "doc" | "prototype" | "project" | "investigation" | "canvas";
+        ChatScopeKind: "doc" | "prototype" | "project" | "investigation" | "canvas";
         ChatMessage: {
             id: string;
             chatId: string;

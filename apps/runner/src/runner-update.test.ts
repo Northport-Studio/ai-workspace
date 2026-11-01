@@ -9,7 +9,7 @@ import type { AgentAccount, AgentLoginState, Chat } from "@yard/shared/contract"
 import { currentToken } from "./persist.ts";
 import { RpcError } from "./rpc.ts";
 import { createTestRunner, type TestRunner } from "./testing/harness.ts";
-import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
+import { bootStack, type Person, type TestStack, until, plainChat } from "./testing/stack.ts";
 
 let stack: TestStack;
 let alex: Person;
@@ -91,7 +91,7 @@ describe("updating a busy runner", () => {
 		standInUpdate(runner.test, calls);
 		// Carrying on interrupted work is off for the workspace: the update carries its turn on all the same.
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoResume: false } });
-		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		const chat = await plainChat<Chat>(alex, wsId);
 		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: "@@say working on it\n@@sleep 60000\n@@say never reached" } });
 		await until(async () => !!(await chatOf(chat.id)).live?.text.includes("working on it"), 15_000, "the turn to run");
 

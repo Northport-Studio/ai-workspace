@@ -324,6 +324,7 @@ export class Containers {
 			context: row.context ?? [],
 			closedAt: row.closedAt?.toISOString() ?? null,
 			unstarted: row.unstarted,
+			convertedAt: row.convertedAt?.toISOString() ?? null,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
 			limits: { cpus: row.limitCpus, memoryMb: row.limitMemoryMb, shmMb: row.shmMb },
 			verificationDepth: row.verificationDepth ?? null,
@@ -436,6 +437,11 @@ export class Containers {
 	private runnerOf(ws: WorkspaceRow): string {
 		if (ws.status !== "ready" || !ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so it is read-only.");
 		return ws.runnerId;
+	}
+
+	/** A slug no live project of the workspace has, for a project made elsewhere (`convertOldChats`). */
+	freeSlugFor(workspaceId: string, title: string): Promise<string> {
+		return this.freeSlug(workspaceId, title);
 	}
 
 	private async freeSlug(workspaceId: string, title: string): Promise<string> {
@@ -628,7 +634,7 @@ export class Containers {
 	}
 
 	/** Builds the container on the runner, names it, then asks the agent for the spec (unless it is not to start). Runs in the background. */
-	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { /** What it is made from (`projectContextOf`): its blocks, files and manifest. */ plan: ProjectPlan; attachments: string[]; choice: AgentChoice; sheet?: string | null; start?: boolean; /** The Markdown `spec.md` starts with (a project made from a spec block). */ spec?: string; naming?: { context: NameInput["context"]; keepTitle: boolean } }): Promise<void> {
+	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { /** Made from an old chat: when, to put back if setting it up fails. */ convertedAt?: Date | null; /** What it is made from (`projectContextOf`): its blocks, files and manifest. */ plan: ProjectPlan; attachments: string[]; choice: AgentChoice; sheet?: string | null; start?: boolean; /** The Markdown `spec.md` starts with (a project made from a spec block). */ spec?: string; naming?: { context: NameInput["context"]; keepTitle: boolean } }): Promise<void> {
 		const { links, repos, chats } = this.deps;
 		try {
 			const runnerId = this.runnerOf(ws);
@@ -680,7 +686,7 @@ export class Containers {
 			}
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
-			await this.set(row.id, { agentState: "error", error: message.slice(0, 300) }).catch(() => {});
+			await this.set(row.id, { agentState: "error", error: message.slice(0, 300), ...(input.convertedAt ? { status: "draft" as const, unstarted: true, convertedAt: input.convertedAt } : {}) }).catch(() => {});
 			console.error(JSON.stringify({ tag: "container_create_failed", containerId: row.id, error: message }));
 		} finally {
 			// Set up, or failed: what people sent meanwhile runs now (after a failure it fails as any turn would, and says why).
@@ -701,6 +707,7 @@ export class Containers {
 		const mounted = await db.select({ repo }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
 		for (const { repo: r } of mounted) await repos.sync(ws, r, actorId);
 		for (const row of await this.list(ws.id)) {
+			if (row.convertedAt) continue;
 			try {
 				const rows = await this.repoRows(row.id);
 				await links.call(
@@ -784,12 +791,25 @@ export class Containers {
 	async begin(row: ContainerRow, actor: UserRef): Promise<void> {
 		const [claimed] = await this.deps.db.update(container).set({ unstarted: false }).where(and(eq(container.id, row.id), eq(container.unstarted, true))).returning();
 		if (!claimed) return;
+		if (claimed.convertedAt) return this.setUpConverted(claimed, actor);
 		// Still being set up: `provision` marks its feedback once the worktrees are there.
 		if (claimed.status !== "creating") await markStartedFrom(this.deps, claimed, actor);
 		if (claimed.flow === "direct" && claimed.status !== "ready") {
 			const next = await this.set(claimed.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: actor.id });
 			await this.syncBlock(next);
 		} else this.announce(claimed);
+	}
+
+	/**
+	 * A project made from an old chat gets its next message: it leaves Earlier, and its directory and box are made now.
+	 * What was sent waits for them. When that fails it stays as it was, so the next message tries again.
+	 */
+	private async setUpConverted(row: ContainerRow, actor: UserRef): Promise<void> {
+		const ws = await this.workspaceOf(row);
+		this.deps.chats.holdForSetup(row.id);
+		const next = await this.set(row.id, { convertedAt: null, status: "ready", agentState: "running", error: null, plan: [], startedBy: actor.id });
+		this.announce(next);
+		void this.provision(next, ws, actor, { plan: { blocks: [], files: [], generated: [], manifest: [] }, attachments: [], choice: {}, sheet: row.sourceSheetId, start: false, convertedAt: row.convertedAt });
 	}
 
 	/**
@@ -850,6 +870,11 @@ export class Containers {
 	async start(row: ContainerRow, actor: UserRef, body: AgentChoice & { focus?: "open-criteria" }): Promise<ContainerRow> {
 		const { chats, agents } = this.deps;
 		const { focus, ...choice } = body;
+		// Made from an old chat: its directory is made first.
+		if (row.convertedAt) {
+			await this.begin(row, actor);
+			row = (await this.byId(row.id)) ?? row;
+		}
 		if (row.status === "creating") throw new RequestError(409, "invalid_transition", "The spec is still being written.");
 		// Whoever presses Start runs the work in their own chat, on their own agent account.
 		const chatRow = await chats.ensure(row.workspaceId, row.id, actor.id);
@@ -1618,7 +1643,8 @@ export class Containers {
 		const { db, links, rooms } = this.deps;
 		const ws = await this.workspaceOf(row);
 		// A workspace in error (its runner does not have it, say) has nothing to measure; asking would only fail again.
-		if (!ws.runnerId || !links.isOnline(ws.runnerId) || row.status === "creating" || ws.status === "error") return row;
+		// Nor has a project from an old chat, which has no directory yet.
+		if (row.convertedAt || !ws.runnerId || !links.isOnline(ws.runnerId) || row.status === "creating" || ws.status === "error") return row;
 		const adopted = !row.closedAt && (await this.adoptWorktrees(row, ws, ws.runnerId));
 		const rows = await this.repoRows(row.id);
 		const status = await links.call(ws.runnerId, "container.status", { workspaceId: ws.id, slug: row.slug, repos: rows.filter((r) => r.link.mode === "worktree").map((r) => ({ slug: r.repo.slug, base: r.link.base })) }, { timeoutMs: 60_000 });
@@ -2260,6 +2286,11 @@ export class Containers {
 		// Monitors it made and never merged: the person says what happens to them, before anything is stopped (409 `unmerged_outputs`).
 		await this.deps.monitors.drafts.requireChoice(row, options.actorId ?? null, options.outputs);
 		const ws = await this.workspaceOf(row);
+		// From an old chat: no directory, so nothing on the runner to put away.
+		if (row.convertedAt) {
+			for (const chatRow of await chats.ofContainer(row.id)) await chats.close(chatRow.id);
+			return this.set(row.id, { closedAt: new Date(), agentState: "idle" });
+		}
 		const runnerId = this.runnerOf(ws);
 		const chatRows = await chats.ofContainer(row.id);
 		// Closing stops whatever the agents were doing; what they had written so far stays in the project's files.
@@ -2383,6 +2414,8 @@ export class Containers {
 	async reopen(row: ContainerRow, actor: UserRef): Promise<ContainerRow> {
 		const { db, links, rooms } = this.deps;
 		if (!row.closedAt) return row;
+		// From an old chat, never set up: its next message makes its directory.
+		if (row.convertedAt) return this.set(row.id, { closedAt: null });
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
 		const rows = await this.repoRows(row.id);
@@ -2429,7 +2462,7 @@ export class Containers {
 		for (const chatRow of chatRows) await chats.close(chatRow.id);
 		await this.deps.monitors.drafts.settle(row, options.actorId ?? null, options.outputs, "delete");
 		for (const hook of this.deps.containerRemoving) await hook(row);
-		if (online) {
+		if (online && !row.convertedAt) {
 			const runnerId = ws.runnerId!;
 			// Discarding the project gives its spec block the draft back, with what the spec says now.
 			await this.returnSpec(row, ws, runnerId, true);

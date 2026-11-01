@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import * as Y from "yjs";
 import { canvasSheet, canvasSheetMember, chat, chatQueue, insightBoard, insightCard, insightSnapshot, insightSource, runner, workspace, workspaceMember } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { plainChatPath } from "../testing/plain-chat.ts";
 
 let t: TestApp;
 let alex: TestUser;
@@ -71,13 +72,11 @@ describe("block chats", () => {
 		expect(await t.deps.db.select().from(chat).where(eq(chat.blockId, "blk_other"))).toHaveLength(1);
 
 		// The workspace's own chat and its list of tabs do not show it.
-		const own = await json<Chat>(await alex.get(`/v1/workspaces/${wsId}/chat`));
+		const own = await json<Chat>(await alex.get(await plainChatPath(alex, wsId)));
 		expect(own.id).not.toBe(first.id);
 		expect(own.blockId).toBeNull();
 		const tabs = await json<{ chats: { id: string }[] }>(await alex.get(`/v1/workspaces/${wsId}/chats`));
-		expect(tabs.chats.map((c) => c.id)).toEqual([own.id]);
-		const made = await json<Chat>(await alex.post(`/v1/workspaces/${wsId}/chats`));
-		expect(made.blockId).toBeNull();
+		expect(tabs.chats.map((c) => c.id)).not.toContain(first.id);
 
 		// Its state is listed for the blocks, and a message makes it "working" before any turn started.
 		const before = await json<{ chats: { blockId: string; chatId: string; working: boolean; title: string | null }[] }>(await alex.get(`/v1/workspaces/${wsId}/block-chats?sheet=first`));

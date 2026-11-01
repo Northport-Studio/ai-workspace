@@ -9,6 +9,7 @@ import type { RunnerCapabilities } from "@yard/shared/protocol";
 import * as Y from "yjs";
 import { runner, workspace, workspaceMember } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { plainChatPath } from "../testing/plain-chat.ts";
 
 const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 const SUMMARY = "Goal: ship the thumbnail worker. Done: the queue. Next: retries.";
@@ -92,7 +93,7 @@ describe("only the owner carries a chat on", () => {
 	let alexChat: string;
 
 	test("the owner sends in their own chat as before", async () => {
-		alexChat = (await json<{ id: string }>(await alex.get(`/v1/workspaces/${wsId}/chat`))).id;
+		alexChat = (await json<{ id: string }>(await alex.get(await plainChatPath(alex, wsId)))).id;
 		const res = await alex.post(`/v1/chats/${alexChat}/messages`, { text: "Build the thumbnail worker" });
 		expect(res.status).toBe(200);
 		await settle(alexChat);

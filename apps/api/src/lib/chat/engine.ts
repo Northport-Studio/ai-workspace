@@ -367,16 +367,22 @@ export interface SendInput extends AgentChoice {
 /** A chat bound to a tab and no block: an investigation's own chat. */
 export const isSheetChat = (row: Pick<ChatRow, "blockId" | "sheetId" | "containerId" | "scope">): boolean => !row.blockId && !!row.sheetId && !row.containerId && !row.scope;
 
-/** What a chat is about: a project, a prototype or stat block, an investigation, a canvas or a doc; else the workspace. Old rows are read from their columns. */
+/**
+ * What a chat is about: a project, a prototype or stat block, an investigation, a canvas or a doc. Old rows are read from
+ * their columns. A chat with none of them (`id` null) is one `convertOldChats` has not reached: it becomes a project.
+ */
 export function chatScopeOf(row: Pick<ChatRow, "blockId" | "sheetId" | "containerId" | "scope" | "docId">): { scope: ChatScopeKind; id: string | null } {
 	if (row.containerId) return { scope: "project", id: row.containerId };
 	if (row.blockId) return { scope: "prototype", id: row.blockId };
 	if (row.scope === "canvas" && row.sheetId) return { scope: "canvas", id: row.sheetId };
-	if (row.scope === "doc") return row.docId ? { scope: "doc", id: row.docId } : { scope: "workspace", id: null };
+	if (row.scope === "doc") return row.docId ? { scope: "doc", id: row.docId } : { scope: "project", id: null };
 	if (row.sheetId) return { scope: "investigation", id: row.sheetId };
 	if (row.docId) return { scope: "doc", id: row.docId };
-	return { scope: "workspace", id: null };
+	return { scope: "project", id: null };
 }
+
+/** The refusal wherever something asks for the workspace's own chat: conversations start as projects now. */
+export const workspaceChatGone = (): RequestError => new RequestError(410, "workspace_chat_removed", "The workspace has no chat of its own any more. Start a project, or write to one with `yard project message`.");
 
 /**
  * Chats with agents. Every message is queued; the queue drains one turn at a
@@ -726,8 +732,9 @@ export class ChatEngine {
 
 	private readonly ensuring = new Map<string, Promise<ChatRow>>();
 
-	/** This person's chat in the workspace (`containerId` null) or a container: their newest open one, made when they have none. */
+	/** This person's chat in a container or on a canvas: their newest open one, made when they have none. The workspace has no chat of its own. */
 	ensure(workspaceId: string, containerId: string | null, userId: string | null, canvasId: string | null = null): Promise<ChatRow> {
+		if (!containerId && !canvasId) return Promise.reject(workspaceChatGone());
 		const key = `${workspaceId}/${containerId ?? ""}/${canvasId ?? ""}/${userId ?? ""}`;
 		let pending = this.ensuring.get(key);
 		if (!pending) {
@@ -752,6 +759,7 @@ export class ChatEngine {
 	 */
 	async create(workspaceId: string, containerId: string | null, userId: string, place: { docId?: string; sheetId?: string; title?: string; canvasId?: string } = {}): Promise<ChatRow> {
 		const { db } = this.deps;
+		if (!containerId && !place.canvasId && !place.docId) throw workspaceChatGone();
 		// Started from a doc (its composer): stored with that doc, in the restricted document `sheetId` that keeps it (the
 		// caller checked it), and its title when one was given.
 		const canvasId = containerId ? null : (place.canvasId ?? null);
@@ -1097,7 +1105,7 @@ export class ChatEngine {
 	 */
 	async fork(source: ChatRow, sender: UserRow): Promise<ChatRow> {
 		const { db } = this.deps;
-		const [made] = await db.insert(chat).values({ workspaceId: source.workspaceId, containerId: source.containerId, userId: sender.id, forkedFromId: source.id, forkedSeq: source.nextSeq - 1, docId: source.docId, ...(source.scope === "doc" ? { sheetId: source.sheetId, scope: "doc" as const } : {}) }).returning();
+		const [made] = await db.insert(chat).values({ workspaceId: source.workspaceId, containerId: source.containerId, userId: sender.id, forkedFromId: source.id, forkedSeq: source.nextSeq - 1, docId: source.docId, ...(source.scope ? { sheetId: source.sheetId, scope: source.scope } : {}) }).returning();
 		const owner = source.userId ? ((await this.names([source.userId])).get(source.userId) ?? "someone") : "someone";
 		await this.post(made!, { role: "system", text: `Started from ${owner}'s chat. Its messages are given to the agent as text, not as a shared session.` });
 		const fresh = (await this.byId(made!.id))!;
@@ -1934,6 +1942,16 @@ export class ChatEngine {
 			if (!row) return;
 			// The project is still being set up: what was sent waits for its worktrees (`releaseSetup`).
 			if (this.isSettingUp(row.containerId)) return;
+			// A project made from an old chat has no directory until a message is to run in it: that makes it, and this waits.
+			if (row.containerId) {
+				const ctr = await this.deps.containers.byId(row.containerId);
+				if (ctr?.convertedAt && ctr.unstarted && !ctr.closedAt) {
+					const [next] = await db.select({ userId: chatQueue.userId }).from(chatQueue).where(eq(chatQueue.chatId, chatId)).limit(1);
+					const [who] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, next?.userId ?? row.userId ?? ctr.createdBy ?? ""));
+					if (next && who) await this.deps.containers.begin(ctr, who);
+					return;
+				}
+			}
 			this.startingIn.set(chatId, row.containerId);
 			this.startingWs.set(chatId, row.workspaceId);
 			// Messages wait for an offline runner rather than failing: `resume` runs them when it is back.
@@ -2076,7 +2094,7 @@ export class ChatEngine {
 			const investigates = isSheetChat(row);
 			const goalChat = isGoalChat(row);
 			// A chat scoped to an item reads that item only: a canvas chat works on its canvas, whoever writes in it.
-			const scoped = !ctr && chatScopeOf(row).scope !== "workspace";
+			const scoped = !ctr;
 			const ownCanvas = !ctr && row.scope === "canvas";
 			const fromSheet = row.blockId || investigates || ownCanvas ? row.sheetId : item.sheetId;
 			const place = ctr ? null : ((fromSheet ? await sheetPlace(db, sender.id, ws.id, fromSheet) : null) ?? (await sheetPlace(db, sender.id, ws.id, null)));
