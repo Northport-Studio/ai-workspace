@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { newId, notFound, RequestError } from "@yard/shared";
-import type { AgentAccount, AgentChoice, AgentLoginEvent, AgentLoginState, AgentModelInfo, AgentProvider } from "@yard/shared/contract";
-import { AGENT_CATALOG, modelFor } from "@yard/shared/contract";
-import { and, desc, eq, inArray, notExists, or } from "drizzle-orm";
+import type { AgentAccount, AgentChoice, AgentLoginEvent, BoundAccount, AgentLoginState, AgentModelInfo, AgentProvider } from "@yard/shared/contract";
+import { AGENT_CATALOG, capabilitiesOf, modelFor } from "@yard/shared/contract";
+import { and, asc, desc, eq, inArray, notExists, or } from "drizzle-orm";
 import { agentAccount, agentAccountWorkspace, org, orgMember, orgVault as orgVaultTable, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { ApiKeyAuth } from "./api-keys.ts";
+import type { CrewFallback, CrewPick } from "./crew.ts";
 import type { RunnerStreamHandle } from "./link-registry.ts";
 import type { TerminalRecord } from "./terminals.ts";
 import type { AgentTurnParams, SealedBundle, SealedCopy } from "@yard/shared/protocol";
@@ -74,6 +75,15 @@ export interface ResolvedAgent {
 	discoverModels?: boolean;
 	/** The model asked for, which the account does not offer: the turn runs on the CLI's default instead, and the chat says so. */
 	droppedModel?: string;
+	/** The workspace's agent and the rule that picked it; none in a workspace with no crew, or for an agent asked for by its CLI alone. */
+	agentId?: string | null;
+	agentName?: string | null;
+	ruleId?: string | null;
+	ruleName?: string | null;
+	/** Who the walk went past to get here. */
+	skipped?: CrewPick["skipped"];
+	/** Everyone is out of usage: this account is the first of them, and the turn waits as the workspace says. */
+	noOneLeft?: CrewPick["noOneLeft"];
 }
 
 /** The digest of the sign-in a turn holds: of its bundle, or (sealed) the one stored with the envelopes. */
@@ -236,6 +246,41 @@ export class Agents {
 		if (row.isActive) await this.promoteNext(userId, row.provider);
 	}
 
+	/** This person's accounts bound to a workspace, in order. */
+	async bound(userId: string, workspaceId: string): Promise<BoundAccount[]> {
+		const rows = await this.deps.db
+			.select({ link: agentAccountWorkspace, label: agentAccount.label, status: agentAccount.status })
+			.from(agentAccountWorkspace)
+			.innerJoin(agentAccount, eq(agentAccount.id, agentAccountWorkspace.accountId))
+			.where(and(eq(agentAccountWorkspace.userId, userId), eq(agentAccountWorkspace.workspaceId, workspaceId)))
+			.orderBy(asc(agentAccountWorkspace.position));
+		return rows.map(({ link, label, status }) => ({ accountId: link.accountId, provider: link.provider, label, status, position: link.position, allowedRules: link.allowedRules }));
+	}
+
+	/**
+	 * Binds exactly these of the caller's own accounts to a workspace, in this order per provider: what is not listed is
+	 * unbound. Someone else's account is a 404. A rule an account is limited to must be the workspace's.
+	 */
+	async bind(userId: string, workspaceId: string, wanted: { accountId: string; allowedRules?: string[] | null }[]): Promise<BoundAccount[]> {
+		const { db, crew } = this.deps;
+		const rows = await Promise.all(wanted.map((w) => this.owned(userId, w.accountId)));
+		const known = new Set((await crew.rules(workspaceId)).map((r) => r.id));
+		for (const w of wanted) for (const rule of w.allowedRules ?? []) if (!known.has(rule)) throw new RequestError(404, "crew_rule_not_found", "One of those rules is not in this workspace.");
+		const before = await this.bound(userId, workspaceId);
+		const positions = new Map<string, number>();
+		await db.transaction(async (tx) => {
+			await tx.delete(agentAccountWorkspace).where(and(eq(agentAccountWorkspace.userId, userId), eq(agentAccountWorkspace.workspaceId, workspaceId)));
+			for (const [i, row] of rows.entries()) {
+				const position = positions.get(row.provider) ?? 0;
+				positions.set(row.provider, position + 1);
+				await tx.insert(agentAccountWorkspace).values({ accountId: row.id, workspaceId, userId, provider: row.provider, position, allowedRules: wanted[i]!.allowedRules ?? null });
+				if (row.isActive) await tx.update(agentAccount).set({ isActive: false }).where(eq(agentAccount.id, row.id));
+			}
+		});
+		for (const provider of new Set([...rows.map((r) => r.provider), ...before.map((b) => b.provider)])) await this.promoteNext(userId, provider);
+		return this.bound(userId, workspaceId);
+	}
+
 	/** Pins an account to a workspace the person can open. It replaces their other account of that provider there. */
 	async link(userId: string, accountId: string, workspaceId: string, key?: ApiKeyAuth): Promise<void> {
 		const { db } = this.deps;
@@ -262,71 +307,69 @@ export class Agents {
 	}
 
 	/**
-	 * Picks the agent for a turn: what was asked for, else the fallback (a
-	 * workspace or container default), else whichever account the person used
-	 * last. In a workspace (`fallback.workspaceId`) an account pinned there is
-	 * the one its agent runs with; accounts pinned elsewhere are never used.
-	 * Throws 412 when they have nothing signed in.
+	 * Picks the agent for a turn (`Crew.pick`: what was asked for, else the rule's list, else the default rule) and hands
+	 * over the secrets of the account it lands on, always one of `userId`'s own. A stored sign-in that turns out to be
+	 * gone or unreadable makes the walk go on past that account. Throws 412 when they have nobody left to run it with.
 	 */
-	async resolve(userId: string, choice: AgentChoice, fallback: { provider?: string | null; model?: string | null; effort?: string | null; workspaceId?: string | null } = {}): Promise<ResolvedAgent> {
-		const { db, env, secrets } = this.deps;
-		const all = await db.select().from(agentAccount).where(eq(agentAccount.userId, userId)).orderBy(desc(agentAccount.lastUsedAt));
-		const links = await db.select({ accountId: agentAccountWorkspace.accountId, workspaceId: agentAccountWorkspace.workspaceId }).from(agentAccountWorkspace).where(eq(agentAccountWorkspace.userId, userId));
-		const pinned = new Set(links.map((l) => l.accountId));
-		const here = new Set(links.filter((l) => !!fallback.workspaceId && l.workspaceId === fallback.workspaceId).map((l) => l.accountId));
-		const signedIn = all.filter((a) => a.status === "active" && !pinned.has(a.id));
-		// The account pinned to this workspace, whether or not it is signed in: falling back to another would bill
-		// someone else's account. Else the account in use for each agent, or, when that one is not signed in (it
-		// expired, and another was signed in since), another of the same agent that is. The web shows the same one as connected.
-		const forProvider = (provider: string) =>
-			all.find((a) => a.provider === provider && here.has(a.id)) ?? signedIn.find((a) => a.provider === provider && a.isActive) ?? signedIn.find((a) => a.provider === provider);
-		const wanted = choice.provider ?? ((fallback.provider as AgentProvider | null | undefined) || undefined);
-		const anyInUse = all.find((a) => here.has(a.id) && a.status === "active") ?? signedIn.find((a) => a.isActive) ?? signedIn[0];
-		const account = (wanted ? forProvider(wanted) : undefined) ?? (choice.provider ? undefined : anyInUse && forProvider(anyInUse.provider));
-		// The model and effort only carry over when they were chosen for the same CLI.
-		const sameAsFallback = !!account && account.provider === fallback.provider;
-		const pick = (chosen: string | undefined, inherited: string | null | undefined) => (choice.provider || chosen !== undefined ? chosen || null : sameAsFallback ? inherited || null : null);
-
-		if (!account) {
-			// Tests and demos: a scripted agent that needs no account.
-			if (env.YARD_ENABLE_FAKE_AGENT && (!wanted || wanted === "fake")) return { provider: "fake", model: modelFor("fake", null), effort: null, accountId: null, credentials: undefined };
-			throw new RequestError(412, "agent_not_connected", wanted ? "Sign in to that agent first (Account → Agents)." : "Connect an agent account first (Account → Agents).");
+	async resolve(userId: string, choice: AgentChoice, fallback: CrewFallback = {}): Promise<ResolvedAgent> {
+		const { secrets, crew } = this.deps;
+		const except = new Set<string>();
+		let unreadable = false;
+		for (;;) {
+			const pick = await crew.pick(userId, choice, fallback, except).catch((err) => {
+				// What was wrong with the last account says more than "nobody left".
+				if (unreadable && err instanceof RequestError && err.code === "agent_not_connected") throw new RequestError(412, "agent_not_connected", "This server cannot read that agent's saved sign-in (its master key changed). Sign in again under Account → Agents.");
+				throw err;
+			});
+			const { account, provider } = pick;
+			const shared = {
+				agentId: pick.agent?.id ?? null,
+				agentName: pick.agent?.name ?? null,
+				ruleId: pick.rule?.id ?? null,
+				ruleName: pick.rule?.name ?? null,
+				skipped: pick.skipped,
+				noOneLeft: pick.noOneLeft,
+			};
+			const caps = capabilitiesOf(provider);
+			if (!account) return { provider, model: modelFor(provider, null), effort: null, accountId: null, credentials: undefined, ...shared };
+			// A model the account's CLI does not offer (a ChatGPT plan has fewer than an API key) would fail with a 400: the
+			// CLI's own default runs instead. Only the CLIs that say what they offer are checked; until one said, it is held
+			// to the models its CLI lists by default (an old default such as gpt-5-codex fails).
+			let model = modelFor(provider, pick.model);
+			let droppedModel: string | undefined;
+			const offered = account.models?.length ? account.models : caps.modelDiscovery ? (AGENT_CATALOG.find((a) => a.provider === provider)?.models ?? null) : null;
+			if (model && offered?.length && !offered.some((m) => m.id === model)) {
+				droppedModel = model;
+				model = modelFor(provider, null);
+			}
+			const discoverModels = caps.modelDiscovery && (!account.modelsAt || Date.now() - account.modelsAt.getTime() > MODELS_STALE_MS);
+			const extras = { ...shared, ...(discoverModels ? { discoverModels } : {}), ...(droppedModel ? { droppedModel } : {}) };
+			const copies = await this.deps.sealed.copies("user", userId, secretName(account.id));
+			// The one in use is gone: this one takes its place, so Account → Agents says what turns use.
+			const takeOver = () => (pick.replacesInUse ? this.setActive(userId, account.id).catch(() => {}) : undefined);
+			if (copies.length) {
+				await takeOver();
+				const kind = account.auth === "api_key" ? ("apiKey" as const) : ("credentials" as const);
+				return { provider, model, effort: pick.effort, accountId: account.id, credentials: undefined, sealed: { kind, digest: copies[0]!.digest }, ...extras };
+			}
+			const stored = await secrets.read("user", userId, secretName(account.id));
+			if (stored.state === "missing") {
+				// Shown as "needs signing in" in Account → Agents, rather than as an account that looks fine and never works.
+				await this.markExpired(account.id).catch(() => {});
+				except.add(account.id);
+				continue;
+			}
+			if (stored.state === "unreadable") {
+				// Sealed under another master key: the server's key changed, not the account. It is not marked signed out,
+				// so it works again as soon as the right key is back; signing in again stores it under the current one.
+				unreadable = true;
+				except.add(account.id);
+				continue;
+			}
+			await takeOver();
+			const which = stored.value.startsWith(KEY_PREFIX) ? { credentials: undefined, apiKey: stored.value.slice(KEY_PREFIX.length) } : { credentials: stored.value };
+			return { provider, model, effort: pick.effort, accountId: account.id, ...which, ...extras };
 		}
-		// Only a pinned account gets here signed out.
-		if (account.status !== "active") throw new RequestError(412, "agent_not_connected", `The ${account.label} account pinned to this workspace needs signing in again (Account → Agents).`);
-		// A model the account's CLI does not offer (a ChatGPT plan has fewer than an API key) would fail with a 400: the
-		// CLI's own default runs instead. Only the CLIs that say what they offer (Codex) are checked.
-		let model = modelFor(account.provider, pick(choice.model, fallback.model));
-		let droppedModel: string | undefined;
-		// Until the CLI said, Codex is held to the models its CLI lists by default (an old default such as gpt-5-codex fails).
-		const offered = account.models?.length ? account.models : account.provider === "codex" ? (AGENT_CATALOG.find((a) => a.provider === "codex")?.models ?? null) : null;
-		if (model && offered?.length && !offered.some((m) => m.id === model)) {
-			droppedModel = model;
-			model = modelFor(account.provider, null);
-		}
-		const discoverModels = account.provider === "codex" && (!account.modelsAt || Date.now() - account.modelsAt.getTime() > MODELS_STALE_MS);
-		const copies = await this.deps.sealed.copies("user", userId, secretName(account.id));
-		if (copies.length) {
-			if (!account.isActive && !pinned.has(account.id)) await this.setActive(userId, account.id).catch(() => {});
-			const kind = account.auth === "api_key" ? ("apiKey" as const) : ("credentials" as const);
-			return { provider: account.provider, model: modelFor(account.provider, pick(choice.model, fallback.model)), effort: pick(choice.effort, fallback.effort), accountId: account.id, credentials: undefined, sealed: { kind, digest: copies[0]!.digest }, ...(discoverModels ? { discoverModels } : {}), ...(droppedModel ? { droppedModel } : {}) };
-		}
-		const stored = await secrets.read("user", userId, secretName(account.id));
-		if (stored.state === "missing") {
-			// Shown as "needs signing in" in Account → Agents, rather than as an account that looks fine and never works.
-			await this.markExpired(account.id).catch(() => {});
-			throw new RequestError(412, "agent_not_connected", "That agent account needs signing in again (Account → Agents).");
-		}
-		if (stored.state === "unreadable") {
-			// Sealed under another master key: the server's key changed, not the account. It is not marked signed out,
-			// so it works again as soon as the right key is back; signing in again stores it under the current one.
-			throw new RequestError(412, "agent_not_connected", "This server cannot read that agent's saved sign-in (its master key changed). Sign in again under Account → Agents.");
-		}
-		const credentials = stored.value;
-		// The one in use was not signed in: this one takes its place, so Account → Agents says what turns use.
-		if (!account.isActive && !pinned.has(account.id)) await this.setActive(userId, account.id).catch(() => {});
-		const which = credentials.startsWith(KEY_PREFIX) ? { credentials: undefined, apiKey: credentials.slice(KEY_PREFIX.length) } : { credentials };
-		return { provider: account.provider, model, effort: pick(choice.effort, fallback.effort), accountId: account.id, ...which, ...(discoverModels ? { discoverModels } : {}), ...(droppedModel ? { droppedModel } : {}) };
 	}
 
 	/** What the CLI said it offers the account (at sign-in, or after a turn that asked). */
@@ -349,17 +392,20 @@ export class Agents {
 		});
 	}
 
-	/** Which agent a turn uses when the sender does not say: the container's choice, else the workspace's, else the organization's. */
+	/**
+	 * What a turn falls back on when the sender does not say: the project's own choice, else (for a workspace with no
+	 * rule to go by) the workspace's default, else the organization's.
+	 */
 	async defaultsFor(
 		ws: { id: string; orgId: string; defaultAgent: string | null; defaultModel: string | null; defaultEffort: string | null },
-		ctr?: { provider: string | null; model: string | null; effort: string | null } | null,
-	): Promise<{ provider: string | null; model: string | null; effort: string | null; workspaceId: string }> {
-		// The workspace goes along so `resolve` can pick the account pinned there.
+		ctr?: { id?: string; provider: string | null; model: string | null; effort: string | null } | null,
+	): Promise<CrewFallback & { workspaceId: string; provider: string | null; model: string | null; effort: string | null }> {
 		const workspaceId = ws.id;
-		if (ctr?.provider) return { provider: ctr.provider, model: ctr.model, effort: ctr.effort, workspaceId };
-		if (ws.defaultAgent) return { provider: ws.defaultAgent, model: ws.defaultModel, effort: ws.defaultEffort, workspaceId };
+		const containerId = ctr?.id ?? null;
+		if (ctr?.provider) return { provider: ctr.provider, model: ctr.model, effort: ctr.effort, workspaceId, containerId, fromProject: true };
+		if (ws.defaultAgent) return { provider: ws.defaultAgent, model: ws.defaultModel, effort: ws.defaultEffort, workspaceId, containerId };
 		const [o] = await this.deps.db.select({ provider: org.defaultAgent, model: org.defaultModel, effort: org.defaultEffort }).from(org).where(eq(org.id, ws.orgId));
-		return { ...(o ?? { provider: null, model: null, effort: null }), workspaceId };
+		return { ...(o ?? { provider: null, model: null, effort: null }), workspaceId, containerId };
 	}
 
 	/** Runs `fn` after every earlier credential write of this account. */

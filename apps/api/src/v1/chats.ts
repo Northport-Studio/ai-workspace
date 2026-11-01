@@ -502,6 +502,6 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		// Held messages run on their sender's account: theirs to resume.
 		const held = await chats.heldKey(row.id);
 		if (held && held.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_message", "Only the person whose agent account it is can resume it.");
-		return c.json({ chats: held ? await chats.resumeUsage(held.key) : 0 }, 200);
+		return c.json({ chats: held ? await chats.resumeUsage(held.key, "person") : 0 }, 200);
 	});
 }

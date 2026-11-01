@@ -477,6 +477,12 @@ export class TurnRunner {
 					const model = found?.code === 0 ? adapter.modelOf?.(found.stdout) : null;
 					if (model) emit({ type: "session", id: sessionId, model });
 				}
+				const contextQuery = sessionId ? adapter.contextQuery?.(sessionId) : null;
+				if (contextQuery) {
+					const found = await runInBox(this.deps.driver, spec, contextQuery, { env, timeoutMs: 15_000, maxBytes: 256 * 1024 }).catch(() => null);
+					const context = found?.code === 0 ? adapter.contextOf?.(found.stdout) : null;
+					if (context) emit({ type: "usage", ...context });
+				}
 				if (params.discoverModels && adapter.models) {
 					const listed = await runInBox(this.deps.driver, spec, adapter.models.argv, { env, timeoutMs: 30_000, maxBytes: 4 * 1024 * 1024 }).catch(() => null);
 					const models = listed?.code === 0 ? adapter.models.parse(listed.stdout) : [];

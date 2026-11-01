@@ -106,7 +106,7 @@ export const AgentEvent = z.discriminatedUnion("type", [
 	 * cache are counted apart (Claude reports them apart; Codex counts cached ones inside its input, so they are
 	 * taken out).
 	 */
-	z.object({ type: z.literal("usage"), inputTokens: z.number().optional(), outputTokens: z.number().optional(), cacheReadTokens: z.number().optional(), cacheWriteTokens: z.number().optional(), costUsd: z.number().optional() }),
+	z.object({ type: z.literal("usage"), inputTokens: z.number().optional(), outputTokens: z.number().optional(), cacheReadTokens: z.number().optional(), cacheWriteTokens: z.number().optional(), costUsd: z.number().optional(), contextTokens: z.number().optional(), contextWindow: z.number().optional() }),
 	/** The account's plan-limit windows (`five_hour`, `weekly`, `weekly_opus`, …), each time the CLI reports them. */
 	z.object({ type: z.literal("limits"), windows: z.array(AgentLimitWindow) }),
 	/**

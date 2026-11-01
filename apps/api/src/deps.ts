@@ -40,6 +40,7 @@ import type { WsRoute } from "./ws/router.ts";
 import { type TerminalRecord, Terminals } from "./lib/terminals.ts";
 import type { AccessChange } from "./lib/access-changed.ts";
 import { BoxCli } from "./lib/box-cli.ts";
+import { Crew } from "./lib/crew.ts";
 import { BoxSessions } from "./lib/box-session.ts";
 import { TestBaselines } from "./lib/test-baselines.ts";
 import { ReviewDigests } from "./lib/review.ts";
@@ -129,6 +130,7 @@ export interface AppDeps {
 	terminals: Terminals;
 	/** Signs and checks the sessions the `yard` command in a box acts with. */
 	boxSessions: BoxSessions;
+	crew: Crew;
 	/** Called when a terminal is closed through the API. */
 	terminalClosed: ((record: TerminalRecord) => void)[];
 	/** Someone's access to a workspace (or to everything, without one) changed: their terminals are checked again. */
@@ -184,6 +186,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		repos: null as never,
 		agents: null as never,
 		chats: null as never,
+		crew: null as never,
 		containers: null as never,
 		mergeQueue: null as never,
 		conflicts: null as never,
@@ -250,6 +253,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.repos.install();
 	deps.agents = new Agents(deps);
 	deps.agents.install();
+	deps.crew = new Crew(deps);
 	deps.chats = new ChatEngine(deps);
 	deps.containers = new Containers(deps);
 	deps.testRuns = new TestRuns(deps);

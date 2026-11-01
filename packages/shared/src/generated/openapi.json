@@ -7848,6 +7848,18 @@
 					"effort": {
 						"type": "string",
 						"maxLength": 20
+					},
+					"accountId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"agentId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"ruleId": {
+						"type": "string",
+						"maxLength": 60
 					}
 				},
 				"required": [
@@ -7896,7 +7908,12 @@
 							"monitor",
 							"stat",
 							"goal",
-							"url"
+							"url",
+							"file-lines",
+							"upload",
+							"branch",
+							"commit",
+							"message"
 						]
 					},
 					"id": {
@@ -9592,6 +9609,18 @@
 					"effort": {
 						"type": "string",
 						"maxLength": 20
+					},
+					"accountId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"agentId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"ruleId": {
+						"type": "string",
+						"maxLength": 60
 					}
 				},
 				"required": [
@@ -10588,6 +10617,18 @@
 					"effort": {
 						"type": "string",
 						"maxLength": 20
+					},
+					"accountId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"agentId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"ruleId": {
+						"type": "string",
+						"maxLength": 60
 					}
 				},
 				"required": [
@@ -14598,6 +14639,60 @@
 							"model"
 						]
 					},
+					"workspaceAgentId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"ruleId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"effort": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"crewFallthrough": {
+						"type": "object",
+						"properties": {
+							"to": {
+								"type": "string"
+							},
+							"skipped": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string"
+										},
+										"why": {
+											"type": "string",
+											"enum": [
+												"disabled",
+												"signed_out",
+												"out_of_usage",
+												"no_account"
+											]
+										}
+									},
+									"required": [
+										"name",
+										"why"
+									]
+								}
+							}
+						},
+						"required": [
+							"to",
+							"skipped"
+						]
+					},
 					"git": {
 						"$ref": "#/components/schemas/ChatGitEvent"
 					},
@@ -15463,6 +15558,18 @@
 						"type": "number"
 					},
 					"costUsd": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"contextTokens": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"contextWindow": {
 						"type": [
 							"number",
 							"null"
@@ -16351,6 +16458,18 @@
 					"effort": {
 						"type": "string",
 						"maxLength": 20
+					},
+					"accountId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"agentId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"ruleId": {
+						"type": "string",
+						"maxLength": 60
 					}
 				},
 				"required": [
@@ -16560,6 +16679,18 @@
 					"effort": {
 						"type": "string",
 						"maxLength": 20
+					},
+					"accountId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"agentId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"ruleId": {
+						"type": "string",
+						"maxLength": 60
 					}
 				}
 			},
@@ -16609,6 +16740,18 @@
 					"effort": {
 						"type": "string",
 						"maxLength": 20
+					},
+					"accountId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"agentId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"ruleId": {
+						"type": "string",
+						"maxLength": 60
 					}
 				}
 			},
@@ -16652,6 +16795,18 @@
 									"null"
 								]
 							},
+							"contextTokens": {
+								"type": [
+									"number",
+									"null"
+								]
+							},
+							"contextWindow": {
+								"type": [
+									"number",
+									"null"
+								]
+							},
 							"turns": {
 								"type": "integer"
 							}
@@ -16667,6 +16822,27 @@
 					},
 					"limits": {
 						"$ref": "#/components/schemas/AgentLimits"
+					},
+					"context": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"tokens": {
+								"type": "number"
+							},
+							"window": {
+								"type": [
+									"number",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"tokens",
+							"window"
+						]
 					}
 				},
 				"required": [
@@ -16744,6 +16920,520 @@
 					"kind",
 					"usedPercent",
 					"resetsAt"
+				]
+			},
+			"CrewOverview": {
+				"type": "object",
+				"properties": {
+					"rules": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CrewRule"
+						}
+					},
+					"settings": {
+						"$ref": "#/components/schemas/CrewSettings"
+					}
+				},
+				"required": [
+					"rules",
+					"settings"
+				]
+			},
+			"CrewRule": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"workspaceId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"instructions": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"agentIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"mode": {
+						"type": "string",
+						"enum": [
+							"in_order",
+							"agent_picks"
+						]
+					},
+					"isDefault": {
+						"type": "boolean"
+					},
+					"position": {
+						"type": "integer"
+					},
+					"changed": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"workspaceId",
+					"name",
+					"instructions",
+					"agentIds",
+					"mode",
+					"isDefault",
+					"position"
+				]
+			},
+			"CrewSettings": {
+				"type": "object",
+				"properties": {
+					"crewNoOneLeft": {
+						"type": "string",
+						"enum": [
+							"ask",
+							"wait"
+						]
+					},
+					"agentsMayMessage": {
+						"type": "boolean"
+					},
+					"agentTurnLimit": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 50
+					},
+					"delegateMaxChildren": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 50
+					},
+					"delegateMaxDepth": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 5
+					}
+				},
+				"required": [
+					"crewNoOneLeft",
+					"agentsMayMessage",
+					"agentTurnLimit",
+					"delegateMaxChildren",
+					"delegateMaxDepth"
+				]
+			},
+			"UpdateCrewSettingsBody": {
+				"type": "object",
+				"properties": {
+					"crewNoOneLeft": {
+						"type": "string",
+						"enum": [
+							"ask",
+							"wait"
+						]
+					},
+					"agentsMayMessage": {
+						"type": "boolean"
+					},
+					"agentTurnLimit": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 50
+					},
+					"delegateMaxChildren": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 50
+					},
+					"delegateMaxDepth": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 5
+					}
+				}
+			},
+			"CreateCrewRuleBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 60
+					},
+					"instructions": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"agentIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 60
+						},
+						"minItems": 1,
+						"maxItems": 20
+					},
+					"mode": {
+						"type": "string",
+						"enum": [
+							"in_order",
+							"agent_picks"
+						]
+					},
+					"isDefault": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"name",
+					"agentIds"
+				]
+			},
+			"OrderBody": {
+				"type": "object",
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 60
+						},
+						"maxItems": 200
+					}
+				},
+				"required": [
+					"ids"
+				]
+			},
+			"UpdateCrewRuleBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 60
+					},
+					"instructions": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"agentIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 60
+						},
+						"minItems": 1,
+						"maxItems": 20
+					},
+					"mode": {
+						"type": "string",
+						"enum": [
+							"in_order",
+							"agent_picks"
+						]
+					},
+					"isDefault": {
+						"type": "boolean"
+					}
+				}
+			},
+			"CrewRuleOverrideBody": {
+				"type": "object",
+				"properties": {
+					"agentIds": {
+						"type": [
+							"array",
+							"null"
+						],
+						"items": {
+							"type": "string",
+							"maxLength": 60
+						},
+						"minItems": 1,
+						"maxItems": 20
+					},
+					"mode": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"in_order",
+							"agent_picks",
+							null
+						]
+					},
+					"instructions": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					}
+				}
+			},
+			"WorkspaceAgentList": {
+				"type": "object",
+				"properties": {
+					"agents": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/WorkspaceAgent"
+						}
+					}
+				},
+				"required": [
+					"agents"
+				]
+			},
+			"WorkspaceAgent": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"workspaceId": {
+						"type": "string"
+					},
+					"provider": {
+						"type": "string",
+						"enum": [
+							"claude",
+							"codex",
+							"cursor",
+							"fake"
+						]
+					},
+					"name": {
+						"type": "string"
+					},
+					"model": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"effort": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"instructions": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"enabled": {
+						"type": "boolean"
+					},
+					"position": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"id",
+					"workspaceId",
+					"provider",
+					"name",
+					"model",
+					"effort",
+					"instructions",
+					"enabled",
+					"position"
+				]
+			},
+			"CreateWorkspaceAgentBody": {
+				"type": "object",
+				"properties": {
+					"provider": {
+						"type": "string",
+						"enum": [
+							"claude",
+							"codex",
+							"cursor",
+							"fake"
+						]
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 60
+					},
+					"model": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 80
+					},
+					"effort": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20
+					},
+					"instructions": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"enabled": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"provider",
+					"name"
+				]
+			},
+			"UpdateWorkspaceAgentBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 60
+					},
+					"model": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 80
+					},
+					"effort": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20
+					},
+					"instructions": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"enabled": {
+						"type": "boolean"
+					}
+				}
+			},
+			"BoundAccountList": {
+				"type": "object",
+				"properties": {
+					"accounts": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/BoundAccount"
+						}
+					}
+				},
+				"required": [
+					"accounts"
+				]
+			},
+			"BoundAccount": {
+				"type": "object",
+				"properties": {
+					"accountId": {
+						"type": "string"
+					},
+					"provider": {
+						"type": "string",
+						"enum": [
+							"claude",
+							"codex",
+							"cursor",
+							"fake"
+						]
+					},
+					"label": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"pending",
+							"active",
+							"expired"
+						]
+					},
+					"position": {
+						"type": "integer"
+					},
+					"allowedRules": {
+						"type": [
+							"array",
+							"null"
+						],
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"accountId",
+					"provider",
+					"label",
+					"status",
+					"position",
+					"allowedRules"
+				]
+			},
+			"BindAccountsBody": {
+				"type": "object",
+				"properties": {
+					"accounts": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"accountId": {
+									"type": "string",
+									"maxLength": 60
+								},
+								"allowedRules": {
+									"type": [
+										"array",
+										"null"
+									],
+									"items": {
+										"type": "string",
+										"maxLength": 60
+									},
+									"maxItems": 100
+								}
+							},
+							"required": [
+								"accountId"
+							]
+						},
+						"maxItems": 12
+					}
+				},
+				"required": [
+					"accounts"
 				]
 			},
 			"CreateContainerBody": {
@@ -16916,6 +17606,18 @@
 					"effort": {
 						"type": "string",
 						"maxLength": 20
+					},
+					"accountId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"agentId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"ruleId": {
+						"type": "string",
+						"maxLength": 60
 					}
 				}
 			},
@@ -17225,6 +17927,18 @@
 					"effort": {
 						"type": "string",
 						"maxLength": 20
+					},
+					"accountId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"agentId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"ruleId": {
+						"type": "string",
+						"maxLength": 60
 					},
 					"focus": {
 						"type": "string",
@@ -62252,6 +62966,1540 @@
 									"required": [
 										"chats"
 									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/crew": {
+			"get": {
+				"tags": [
+					"crew"
+				],
+				"summary": "The workspace's rules and crew settings, for everyone in it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CrewOverview"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Change the crew settings: what happens when nobody is left, whether agents may message each other, the turn limit and the delegation limits",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateCrewSettingsBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CrewOverview"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/crew/rules": {
+			"post": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Add a rule",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateCrewRuleBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CrewRule"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/crew/rules/order": {
+			"put": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Put the rules in this order",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/OrderBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CrewOverview"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/crew-rules/{id}": {
+			"patch": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Change a rule. Making it the default takes that from the rule that was",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateCrewRuleBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CrewRule"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Remove a rule. 409 `crew_rule_default` for the default one",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/crew": {
+			"get": {
+				"tags": [
+					"crew"
+				],
+				"summary": "A project's rules: the workspace's, with what the project changed (`changed`)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CrewOverview"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/crew/{rule}": {
+			"put": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Change a rule for this project",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "rule",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CrewRuleOverrideBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CrewRule"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Reset a rule to the workspace's for this project",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "rule",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CrewRule"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/agents": {
+			"get": {
+				"tags": [
+					"crew"
+				],
+				"summary": "The workspace's agents, for everyone in it: instructions must not hold secrets",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorkspaceAgentList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Add an agent to the workspace",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateWorkspaceAgentBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorkspaceAgent"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/agents/order": {
+			"put": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Put the workspace's agents in this order",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/OrderBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorkspaceAgentList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspace-agents/{id}": {
+			"patch": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Change a workspace's agent: its name, model, effort, instructions, or whether it is on",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateWorkspaceAgentBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorkspaceAgent"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Remove a workspace's agent, also from every rule. 409 `crew_rule_empty` when a rule has nobody else",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/agent-accounts": {
+			"get": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Your own accounts bound to this workspace, in the order they are tried. Nobody else's are ever listed",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BoundAccountList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Bind your own accounts to this workspace, in order and each with the rules it may serve: what is not listed is unbound. Someone else's account is a 404",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BindAccountsBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BoundAccountList"
 								}
 							}
 						}

@@ -44,9 +44,9 @@ export const agentAccount = pgTable(
 );
 
 /**
- * One person's agent account pinned to a workspace. A pinned account runs only
- * in the workspaces it is pinned to, and there it is the one its provider's
- * turns use. At most one per provider per workspace per person.
+ * One person's agent account bound to a workspace (D3: accounts stay personal). A bound account runs only in the
+ * workspaces it is bound to. There the person's accounts of a provider are tried in `position` order: the next one
+ * takes over when one is signed out or out of usage (`lib/crew.ts`).
  */
 export const agentAccountWorkspace = pgTable(
 	"agent_account_workspace",
@@ -61,9 +61,73 @@ export const agentAccountWorkspace = pgTable(
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
 		provider: text("provider", { enum: PROVIDERS }).notNull(),
+		/** Tried in this order; the next one when usage runs out. */
+		position: integer("position").notNull().default(0),
+		/** Null: it serves every rule. Else the `crew_rule` ids this account may serve. */
+		allowedRules: jsonb("allowed_rules").$type<string[]>(),
 		createdAt: createdAt(),
 	},
-	(t) => [primaryKey({ columns: [t.accountId, t.workspaceId] }), unique("agent_account_workspace_provider").on(t.userId, t.workspaceId, t.provider)],
+	(t) => [primaryKey({ columns: [t.accountId, t.workspaceId] }), index("agent_account_workspace_user_idx").on(t.userId, t.workspaceId)],
+);
+
+/** An agent as a workspace defines it: which CLI, which model, what it is told. Shared by the workspace's members; instructions must not hold secrets. */
+export const workspaceAgent = pgTable(
+	"workspace_agent",
+	{
+		id: id("wag"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		provider: text("provider", { enum: PROVIDERS }).notNull(),
+		/** Shown in pickers and mentions. */
+		name: text("name").notNull(),
+		/** Null: the provider's default. */
+		model: text("model"),
+		effort: text("effort"),
+		/** Added to the prompt for every turn of this agent. */
+		instructions: text("instructions"),
+		enabled: boolean("enabled").notNull().default(true),
+		position: integer("position").notNull(),
+	},
+	(t) => [index("workspace_agent_workspace_idx").on(t.workspaceId, t.position)],
+);
+
+export type CrewRuleMode = "in_order" | "agent_picks";
+
+/** When to use which agent. `isDefault`: used when nothing else selects a rule. */
+export const crewRule = pgTable(
+	"crew_rule",
+	{
+		id: id("crw"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		name: text("name").notNull(),
+		instructions: text("instructions"),
+		/** Ordered `workspace_agent` ids; one is fine. */
+		agentIds: jsonb("agent_ids").$type<string[]>().notNull(),
+		mode: text("mode", { enum: ["in_order", "agent_picks"] }).notNull().default("in_order"),
+		isDefault: boolean("is_default").notNull().default(false),
+		position: integer("position").notNull(),
+	},
+	(t) => [index("crew_rule_workspace_idx").on(t.workspaceId, t.position)],
+);
+
+/** A rule changed for one project. A null field keeps the workspace's. */
+export const crewRuleOverride = pgTable(
+	"crew_rule_override",
+	{
+		containerId: text("container_id")
+			.notNull()
+			.references(() => container.id, { onDelete: "cascade" }),
+		ruleId: text("rule_id")
+			.notNull()
+			.references(() => crewRule.id, { onDelete: "cascade" }),
+		agentIds: jsonb("agent_ids").$type<string[]>(),
+		mode: text("mode", { enum: ["in_order", "agent_picks"] }),
+		instructions: text("instructions"),
+	},
+	(t) => [primaryKey({ columns: [t.containerId, t.ruleId] })],
 );
 
 export const container = pgTable(
@@ -442,6 +506,8 @@ export interface ChatMessageMeta {
 	agent?: { provider: (typeof PROVIDERS)[number]; model: string | null };
 	/** What kind of turn produced or was asked for by this message. */
 	mode?: TurnMode;
+	/** A system line saying a rule fell through to the next agent or account, and who was walked past. */
+	crewFallthrough?: { to: string; skipped: { name: string; why: "disabled" | "signed_out" | "out_of_usage" | "no_account" }[] };
 	/**
 	 * A system line Yard posted when it carried a turn on (interrupted, background ended, processes stopped), or an agent
 	 * reply cut off and carried on by itself: Retry looks past both.
@@ -500,6 +566,10 @@ export const chatMessage = pgTable(
 		userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
 		text: text("text").notNull(),
 		meta: jsonb("meta").$type<ChatMessageMeta>().notNull().default({}),
+		/** Agent messages: the workspace's agent that wrote it, the rule that picked it, and the effort it ran at. */
+		workspaceAgentId: text("workspace_agent_id").references((): AnyPgColumn => workspaceAgent.id, { onDelete: "set null" }),
+		ruleId: text("rule_id").references((): AnyPgColumn => crewRule.id, { onDelete: "set null" }),
+		effort: text("effort"),
 		createdAt: createdAt(),
 	},
 	(t) => [unique("chat_message_seq").on(t.chatId, t.seq)],
@@ -560,6 +630,10 @@ export const chatQueue = pgTable(
 		prototypePrefs: jsonb("prototype_prefs").$type<PrototypePrefs>(),
 		/** A project chat: the blocks and repositories linked from the chat since its last message, named to the agent as newly added. */
 		added: jsonb("added").$type<{ blockIds: string[]; repos: string[] }>(),
+		/** The workspace's agent asked for, the sender's account asked for, and the rule asked for or that picked it. Unset: the resolver chooses when the turn starts. */
+		workspaceAgentId: text("workspace_agent_id").references((): AnyPgColumn => workspaceAgent.id, { onDelete: "set null" }),
+		accountId: text("account_id").references((): AnyPgColumn => agentAccount.id, { onDelete: "set null" }),
+		ruleId: text("rule_id").references((): AnyPgColumn => crewRule.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},
 	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt), index("chat_queue_held_idx").on(t.heldBy)],

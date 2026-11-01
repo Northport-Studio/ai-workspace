@@ -120,6 +120,17 @@ export interface PromptInput {
 	added?: { blocks: { id: string; title: string }[]; repos: string[] };
 	/** Things attached from outside the chat's place, as links: named as references, never as part of the place. */
 	links?: PromptLink[];
+	/** Who runs this turn and what the workspace's rules are (`crewSection`). */
+	crew?: PromptCrew;
+}
+
+/** The workspace's agent running a turn, the rule that picked it, and the rules it can start work under. */
+export interface PromptCrew {
+	agent?: { name: string; instructions: string | null };
+	rule?: { name: string; instructions: string | null };
+	rules: { name: string; mode: "in_order" | "agent_picks"; isDefault: boolean; agents: string[] }[];
+	/** The runner's boxes have `yard crew`. */
+	delegates: boolean;
 }
 
 /** The page kinds a message can be written on (`ChatPlace.page`). */
@@ -878,6 +889,17 @@ export function addedSection(added: PromptInput["added"]): string {
 }
 
 /** The background work still running, so a turn sent meanwhile can check on it rather than start it again. */
+export function crewSection(crew: PromptCrew): string {
+	const lines = ["# Your crew", ""];
+	if (crew.agent) lines.push(`You are ${crew.agent.name} in this workspace.`, "");
+	if (crew.agent?.instructions?.trim()) lines.push(`The workspace's instructions for you:\n\n<agent-instructions>\n${crew.agent.instructions.trim()}\n</agent-instructions>`, "");
+	if (crew.rule) lines.push(`You were picked by the rule “${crew.rule.name}”.`, "");
+	if (crew.rule?.instructions?.trim()) lines.push(`That rule's instructions:\n\n<rule-instructions>\n${crew.rule.instructions.trim()}\n</rule-instructions>`, "");
+	lines.push("The workspace's rules for who does what:", ...crew.rules.map((r) => `- ${r.name}${r.isDefault ? " (the default)" : ""}: ${r.agents.join(", ") || "no agent"}${r.mode === "agent_picks" ? " (you choose one of them with --agent)" : " (the first one free does it)"}`));
+	if (crew.delegates) lines.push("", 'To hand part of the work to a rule, run `yard crew run "<rule>" "<task>"`. Never guess who should do it: name the rule. The child gets only the task you write, so write everything it needs in it. Flags: `--agent <name>` (only from that rule\'s list), `--role <role>`, `--wait` (wait for it; a time-out does not stop it, and its question ends the wait), `--key <key>` (a retry with the same key returns the same child). `yard crew status` lists your children, `yard crew cancel <child>` stops one. A child finishing wakes you, or starts a turn when yours has ended. You cannot change the rules.');
+	return lines.join("\n");
+}
+
 function backgroundSection(background: PromptInput["background"], now = Date.now()): string {
 	if (!background?.length) return "";
 	const minutes = (iso: string) => Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
@@ -1392,13 +1414,14 @@ export function buildPrompt(input: PromptInput): string {
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
+	const crew = input.crew ? [crewSection(input.crew)] : [];
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
-	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];
 
 	if (input.mode === "goal" && input.goal && !input.container) {
 		// A goal's agent: it plans, asks and follows its stages' projects; it does not file into the docs or work on canvases.
-		const own = [head, layout, tools(false), DATA_MODELS, PROTOTYPES, ACTIONS, environment, APPS_ACTION, goalSection(input.goal)];
+		const own = [head, layout, tools(false), DATA_MODELS, PROTOTYPES, ACTIONS, environment, APPS_ACTION, goalSection(input.goal), ...crew];
 		if (context) own.push(context);
 		if (history) own.push(history);
 		own.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
@@ -1407,7 +1430,7 @@ export function buildPrompt(input: PromptInput): string {
 
 	if (input.mode === "investigate" && input.investigation && !input.container) {
 		// An investigation reads and posts: it is not told how to hand work to a project, set up apps or make prototypes.
-		const own = [head, layout, tools(false), canvas, ACTIONS, environment, investigateSection(input.investigation)];
+		const own = [head, layout, tools(false), canvas, ACTIONS, environment, investigateSection(input.investigation), ...crew];
 		if (context) own.push(context);
 		if (history) own.push(history);
 		own.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);

@@ -18,8 +18,25 @@ const ProjectVerificationDepth = z.enum(VerificationDepth.options).nullable();
  * ones its CLI lists by default (`codex debug models`); the API replaces them with what the CLI offers the person's
  * account once it said (`agent_account.models`).
  */
-export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
-	{ provider: "claude", name: "Claude Code", login: "code", models: [{ id: "fable", name: "Fable" }, { id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }], defaultModel: "opus", efforts: ["low", "medium", "high"] },
+export interface AgentCapabilities {
+	/** It takes an effort setting. */
+	effort: boolean;
+	/** It reads a further message while a turn runs. */
+	steering: boolean;
+	/** One subagent can be stopped without stopping the turn. */
+	subagents: boolean;
+	/** Its own CLI runs in a terminal session. */
+	terminal: boolean;
+	/** It says how full its context is. */
+	contextUsage: boolean;
+	/** It reports the account's plan-limit windows. */
+	subscriptionUsage: boolean;
+	/** Its CLI says which models it offers an account: a model outside that list is not asked for. */
+	modelDiscovery: boolean;
+}
+
+export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[]; capabilities: AgentCapabilities }[] = [
+	{ provider: "claude", name: "Claude Code", login: "code", models: [{ id: "fable", name: "Fable" }, { id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }], defaultModel: "opus", efforts: ["low", "medium", "high"], capabilities: { effort: true, steering: true, subagents: true, terminal: true, contextUsage: true, subscriptionUsage: true, modelDiscovery: false } },
 	{
 		provider: "codex",
 		name: "Codex",
@@ -36,10 +53,16 @@ export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "cod
 		],
 		defaultModel: "",
 		efforts: ["low", "medium", "high", "xhigh"],
+		capabilities: { effort: true, steering: false, subagents: false, terminal: true, contextUsage: true, subscriptionUsage: false, modelDiscovery: true },
 	},
-	{ provider: "cursor", name: "Cursor", login: "code", models: [{ id: "auto", name: "Auto" }], defaultModel: "auto", efforts: [] },
-	{ provider: "fake", name: "Scripted agent (tests)", login: "code", models: [{ id: "scripted", name: "Scripted" }], defaultModel: "scripted", efforts: [] },
+	{ provider: "cursor", name: "Cursor", login: "code", models: [{ id: "auto", name: "Auto" }], defaultModel: "auto", efforts: [], capabilities: { effort: false, steering: false, subagents: false, terminal: false, contextUsage: false, subscriptionUsage: false, modelDiscovery: false } },
+	{ provider: "fake", name: "Scripted agent (tests)", login: "code", models: [{ id: "scripted", name: "Scripted" }], defaultModel: "scripted", efforts: [], capabilities: { effort: false, steering: true, subagents: true, terminal: true, contextUsage: false, subscriptionUsage: false, modelDiscovery: false } },
 ];
+
+/** What a provider can do. Nothing for one the catalog does not know: a control with no capability is hidden. */
+export function capabilitiesOf(provider: string | null | undefined): AgentCapabilities {
+	return AGENT_CATALOG.find((agent) => agent.provider === provider)?.capabilities ?? { effort: false, steering: false, subagents: false, terminal: false, contextUsage: false, subscriptionUsage: false, modelDiscovery: false };
+}
 
 /** The model a turn runs with: the one asked for, else the agent's default. An empty or unknown provider gives `null`. */
 export function modelFor(provider: string | null | undefined, model: string | null | undefined): string | null {
@@ -113,7 +136,11 @@ export const AgentLoginCodeBody = z.object({ code: z.string().trim().min(1).max(
 export const AgentLoginTerminal = z.object({ terminalId: z.string() }).meta({ id: "AgentLoginTerminal" });
 export type AgentLoginTerminal = z.infer<typeof AgentLoginTerminal>;
 
-export const AgentChoice = z.object({ provider: AgentProvider.optional(), model: z.string().max(80).optional(), effort: z.string().max(20).optional() });
+/**
+ * What a sender asks for, all of it optional: `lib/crew.ts` resolves the rest. `agentId` picks a workspace's agent,
+ * `ruleId` one of its rules, `accountId` one of the sender's own accounts (anyone else's is a 404).
+ */
+export const AgentChoice = z.object({ provider: AgentProvider.optional(), model: z.string().max(80).optional(), effort: z.string().max(20).optional(), accountId: z.string().max(60).optional(), agentId: z.string().max(60).optional(), ruleId: z.string().max(60).optional() });
 export type AgentChoice = z.infer<typeof AgentChoice>;
 
 // ---- chat ----------------------------------------------------------------------------
@@ -425,9 +452,12 @@ export const ChatResourcesNotice = z
 	.meta({ id: "ChatResourcesNotice" });
 export type ChatResourcesNotice = z.infer<typeof ChatResourcesNotice>;
 
-/** What one agent turn used, as its CLI reported it. `costUsd` is null when the CLI reports no cost. */
+/**
+ * What one agent turn used, as its CLI reported it. `costUsd` is null when the CLI reports no cost. `contextTokens` and
+ * `contextWindow`: how full its context was at the end of the turn, of how much; absent when the CLI did not say.
+ */
 export const ChatTurnUsage = z
-	.object({ inputTokens: z.number(), outputTokens: z.number(), cacheReadTokens: z.number(), cacheWriteTokens: z.number(), costUsd: z.number().nullable() })
+	.object({ inputTokens: z.number(), outputTokens: z.number(), cacheReadTokens: z.number(), cacheWriteTokens: z.number(), costUsd: z.number().nullable(), contextTokens: z.number().nullable().optional(), contextWindow: z.number().nullable().optional() })
 	.meta({ id: "ChatTurnUsage" });
 export type ChatTurnUsage = z.infer<typeof ChatTurnUsage>;
 
@@ -439,7 +469,13 @@ export type AgentLimits = z.infer<typeof AgentLimits>;
 
 /** A chat's AI usage: its turns' tokens and cost summed, and, for the chat's owner only, their account's plan limits. */
 export const ChatUsage = z
-	.object({ chatId: z.string(), totals: ChatTurnUsage.extend({ turns: z.number().int() }), limits: AgentLimits.nullable() })
+	.object({
+		chatId: z.string(),
+		totals: ChatTurnUsage.extend({ turns: z.number().int() }),
+		limits: AgentLimits.nullable(),
+		/** How full the context was at the end of the chat's last turn that said. Null: no data, and no ring is shown. */
+		context: z.object({ tokens: z.number(), window: z.number().nullable() }).nullable().optional(),
+	})
 	.meta({ id: "ChatUsage" });
 export type ChatUsage = z.infer<typeof ChatUsage>;
 
@@ -504,6 +540,12 @@ export const ChatMessage = z
 		error: z.object({ message: z.string(), auth: z.boolean(), interrupted: z.boolean().optional(), accountId: z.string().optional() }).nullable(),
 		cancelled: z.boolean(),
 		agent: z.object({ provider: AgentProvider, model: z.string().nullable() }).nullable(),
+		/** Agent messages: the workspace's agent that wrote it, the rule that picked it ("From the rule …"), and the effort it ran at. */
+		workspaceAgentId: z.string().nullable().optional(),
+		ruleId: z.string().nullable().optional(),
+		effort: z.string().nullable().optional(),
+		/** A system line saying a rule fell through to the next agent or account, and why. */
+		crewFallthrough: z.object({ to: z.string(), skipped: z.array(z.object({ name: z.string(), why: z.enum(["disabled", "signed_out", "out_of_usage", "no_account"]) })) }).optional(),
 		/** System lines about the project's branches. */
 		git: ChatGitEvent.nullable(),
 		/** System lines about the runner's load. */

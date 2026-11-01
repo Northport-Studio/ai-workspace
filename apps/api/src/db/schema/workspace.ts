@@ -25,6 +25,15 @@ export const workspace = pgTable(
 		defaultAgent: text("default_agent"),
 		defaultModel: text("default_model"),
 		defaultEffort: text("default_effort"),
+		/** At the end of a rule's list, with everyone out of usage: `ask` holds the message until a person chooses, `wait` starts it by itself at the reset. */
+		crewNoOneLeft: text("crew_no_one_left", { enum: ["ask", "wait"] }).notNull().default("ask"),
+		agentsMayMessage: boolean("agents_may_message").notNull().default(true),
+		/** How many agent-to-agent messages a chat runs after a person's last message. */
+		agentTurnLimit: integer("agent_turn_limit").notNull().default(4),
+		/** Children at once per turn. */
+		delegateMaxChildren: integer("delegate_max_children").notNull().default(5),
+		/** 1: a child cannot delegate. */
+		delegateMaxDepth: integer("delegate_max_depth").notNull().default(1),
 		useGpu: boolean("use_gpu").notNull().default(false),
 		/** "Docker inside containers": the boxes reach a Docker sidecar of this workspace's own (Sysbox, on runners that have it). */
 		useDocker: boolean("use_docker").notNull().default(false),

@@ -51,6 +51,12 @@ export interface AgentAdapter {
 	 */
 	modelQuery?(sessionId: string): string[] | null;
 	modelOf?(stdout: string): string | null;
+	/**
+	 * For a CLI whose stream does not say how full its context is (Codex): a command run in the box after the turn, like
+	 * `modelQuery`, whose output `contextOf` reads it from.
+	 */
+	contextQuery?(sessionId: string): string[] | null;
+	contextOf?(stdout: string): { contextTokens: number; contextWindow?: number } | null;
 	/** The models the CLI offers the signed-in account: a command run with the account's credentials, and its parser. */
 	models?: { argv: string[]; parse(stdout: string): AgentModelInfo[] };
 	/** The folders of its config dir the CLI keeps its transcripts in: kept per chat (`TurnCredentials.linkSessions`) so a session can be resumed. */
@@ -147,6 +153,9 @@ export interface ParseState {
 	usageSeen: Set<string>;
 	/** Transcripts (Codex): the turn's usage as last recorded, told when the turn completes. */
 	turnUsage: Extract<AgentEvent, { type: "usage" }> | null;
+	/** The context the main agent's latest model call read, as its CLI reported it, and the model of that call. */
+	contextTokens?: number;
+	contextModel?: string;
 }
 
 export const newParseState = (): ParseState => ({ tools: new Map(), streamed: false, sawResult: false, atResult: false, subagents: new Map(), taskToTool: new Map(), parentOf: new Map(), backgroundRunning: 0, inputsPending: 0, backgroundShells: new Map(), mainIdle: false, answered: false, usageSeen: new Set(), turnUsage: null });

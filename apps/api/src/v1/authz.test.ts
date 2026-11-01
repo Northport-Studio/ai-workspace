@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -119,6 +119,22 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/agent-accounts/{id}/login": { policy: "mine" },
 	"POST /v1/agent-accounts/{id}/login/code": { policy: "mine", body: { code: "abc" } },
 	"POST /v1/agent-accounts/{id}/login/cancel": { policy: "mine" },
+	"GET /v1/workspaces/{ws}/agents": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/agents": { policy: "ws.own", body: { provider: "claude", name: "Reviewer" } },
+	"PUT /v1/workspaces/{ws}/agents/order": { policy: "ws.own", body: { ids: [] } },
+	"PATCH /v1/workspace-agents/{id}": { policy: "ws.own", body: { instructions: "Run the tests." } },
+	"DELETE /v1/workspace-agents/{id}": { policy: "ws.own", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/agent-accounts": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/agent-accounts": { policy: "ws.view", body: { accounts: [] } },
+	"GET /v1/workspaces/{ws}/crew": { policy: "ws.view" },
+	"PATCH /v1/workspaces/{ws}/crew": { policy: "ws.own", body: { agentTurnLimit: 3 } },
+	"POST /v1/workspaces/{ws}/crew/rules": { policy: "ws.own", skipAllowed: true, body: { name: "Code", agentIds: ["wag_nope"] } },
+	"PUT /v1/workspaces/{ws}/crew/rules/order": { policy: "ws.own", body: { ids: [] } },
+	"PATCH /v1/crew-rules/{id}": { policy: "ws.own", body: { name: "Writing code" } },
+	"DELETE /v1/crew-rules/{id}": { policy: "ws.own", skipAllowed: true },
+	"GET /v1/containers/{id}/crew": { policy: "ws.view" },
+	"PUT /v1/containers/{id}/crew/{rule}": { policy: "ws.edit", body: { mode: "agent_picks" } },
+	"DELETE /v1/containers/{id}/crew/{rule}": { policy: "ws.edit" },
 	"PUT /v1/agent-accounts/{id}/workspaces/{ws}": { policy: "mine" },
 	"DELETE /v1/agent-accounts/{id}/workspaces/{ws}": { policy: "mine" },
 
@@ -796,6 +812,8 @@ beforeAll(async () => {
 	await db.insert(workspaceMember).values({ workspaceId: ws!.id, userId: people.viewer.id, role: "viewer" });
 	const [rp] = await db.insert(repo).values({ orgId: org.id, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" }).returning();
 	await db.insert(workspaceRepo).values({ workspaceId: ws!.id, repoId: rp!.id, status: "ready" });
+	const [wag] = await db.insert(workspaceAgent).values({ workspaceId: ws!.id, provider: "claude", name: "Claude Code", position: 0 }).returning();
+	const [crw] = await db.insert(crewRule).values({ workspaceId: ws!.id, name: "Default", agentIds: [wag!.id], isDefault: true, position: 0 }).returning();
 	const [ctr] = await db.insert(container).values({ workspaceId: ws!.id, slug: "bulk-select", title: "Bulk select", instructions: "Add bulk select.", status: "draft" }).returning();
 	const [ch] = await db.insert(chat).values({ workspaceId: ws!.id, containerId: ctr!.id }).returning();
 	const [ghi] = await db.insert(githubInstallation).values({ orgId: org.id, installationId: 7, accountLogin: "northport" }).returning();
@@ -852,6 +870,9 @@ beforeAll(async () => {
 		containerId: ctr!.id,
 		"id@conflicts": "cfl_0000000000000000000000000a",
 		"id@chats": ch!.id,
+		"id@workspace-agents": wag!.id,
+		"id@crew-rules": crw!.id,
+		"rule@crew": crw!.id,
 		"id@agent-accounts": account.id,
 		"id@api-keys": key.key.id,
 		"id@users": spare.id,
