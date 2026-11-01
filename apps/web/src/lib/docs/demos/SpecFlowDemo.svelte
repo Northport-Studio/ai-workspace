@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from "svelte";
-	import { CriteriaProgress, PlanCard, SpecActionBar } from "@yard/shared/ui";
+	import { CriteriaProgress, NextStepBar, PlanCard } from "@yard/shared/ui";
 	import DemoFrame from "./DemoFrame.svelte";
 	import { CRITERIA, SpecFlowDemo } from "./spec-flow.svelte.ts";
 
@@ -28,17 +28,13 @@
 		{#if demo.road === "closed"}
 			<p class="m-0 rounded-panel bg-bg-subtle px-[14px] py-[12px] text-small text-fg"><b class="text-fg">Closed</b> · archived with its chat and files. Reopen it any time from the sidebar.</p>
 		{:else}
-			<SpecActionBar
-				state={demo.state}
-				worktreeCount={1}
-				stepText={demo.stepText}
-				doneHead={demo.done.head}
-				doneText={demo.done.text}
-				actions={demo.done.actions}
-				onstart={() => demo.start()}
-				onstop={() => demo.stop()}
-				ondiscard={() => demo.discard()}
-				onaction={(id) => demo.act(id)}
+			<NextStepBar
+				head={demo.state === "working" ? "Agent working" : demo.state === "done" ? demo.done.head : undefined}
+				text={demo.state === "working" ? demo.stepText : demo.state === "done" ? demo.done.text : "Nothing is built until you start."}
+				working={demo.state === "working"}
+				tone={demo.state === "done" ? "ok" : "default"}
+				actions={demo.state === "draft" ? [{ id: "discard", label: "Discard" }, { id: "start", label: "Start work", primary: true }] : demo.state === "working" ? [{ id: "stop", label: "Stop", danger: true }] : demo.done.actions}
+				onaction={(id) => (id === "start" ? demo.start() : id === "stop" ? demo.stop() : id === "discard" ? demo.discard() : demo.act(id))}
 			/>
 		{/if}
 	</div>

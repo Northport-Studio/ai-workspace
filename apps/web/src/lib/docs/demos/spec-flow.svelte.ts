@@ -1,4 +1,4 @@
-import type { PlanStep, SpecActionState, SpecDoneAction } from "@yard/shared/ui";
+import type { NextStepAction, PlanStep } from "@yard/shared/ui";
 
 /** The sample plan the "agent" works through; nothing runs. */
 const PLAN = [
@@ -25,14 +25,14 @@ export class SpecFlowDemo {
 
 	#timer: ReturnType<typeof setInterval> | null = null;
 
-	state = $derived<SpecActionState>(this.road === "draft" || this.road === "closed" ? "draft" : this.road === "working" ? "working" : "done");
+	state = $derived<"draft" | "working" | "done">(this.road === "draft" || this.road === "closed" ? "draft" : this.road === "working" ? "working" : "done");
 	steps = $derived<PlanStep[]>(PLAN.map((s, i) => ({ ...s, state: i < this.progress ? "done" : i === this.progress && this.road === "working" ? "running" : "pending" })));
 	criteriaDone = $derived(this.road === "working" ? Math.min(CRITERIA.length, Math.max(0, this.progress - 2)) : this.road === "draft" ? 0 : CRITERIA.length);
 	stepText = $derived(`step ${Math.min(this.progress + 1, PLAN.length)}/${PLAN.length} · ${PLAN[Math.min(this.progress, PLAN.length - 1)]!.text}`);
 
-	done = $derived.by((): { head: string; text: string; actions: SpecDoneAction[] } => {
-		const close: SpecDoneAction = { id: "close", label: "Close project" };
-		const pushed: SpecDoneAction = { id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." };
+	done = $derived.by((): { head: string; text: string; actions: NextStepAction[] } => {
+		const close: NextStepAction = { id: "close", label: "Close project" };
+		const pushed: NextStepAction = { id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." };
 		if (this.road === "pushed") return { head: "Done", text: "The branches are on GitHub. Open pull requests to get them reviewed.", actions: [pushed, { id: "prs", label: "Open pull requests", primary: true }, close] };
 		if (this.road === "prs") return { head: "PRs open", text: "northport/atlas #128 · waiting for review. Merge when it is approved.", actions: [pushed, { id: "merge-close", label: "Merge PRs and finish", primary: true, more: [{ id: "merge", label: "Merge PRs only" }] }, close] };
 		if (this.road === "merged") return { head: "Merged", text: "The branches are merged. Close the project to archive it; it can be reopened later.", actions: [{ ...close, primary: true }] };

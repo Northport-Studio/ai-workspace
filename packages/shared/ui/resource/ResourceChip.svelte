@@ -42,6 +42,8 @@
 		klass,
 	)}
 	draggable={view.draggable}
+	tabindex={view.draggable && !canOpen ? 0 : undefined}
+	aria-keyshortcuts={view.draggable ? "Alt+A" : undefined}
 	ondragstart={(event) => view.draggable && startResourceDrag(event, ref, view.label, slug)}
 	data-resource={view.key}
 	data-resource-item={view.draggable ? JSON.stringify(resourceItem(ref, view.label, slug)) : undefined}

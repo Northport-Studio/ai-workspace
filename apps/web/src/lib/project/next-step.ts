@@ -1,0 +1,94 @@
+/**
+ * What the project's next-step bar says and offers, in every state a project can be in: writing its spec, a spec to
+ * review, the agent at work, waiting for an answer, stopped (failed, finished, signed out, signed in again), and each
+ * step of a done project's road (`doneBar`). Plain logic, so it is tested on its own; one primary button at most.
+ */
+import type { components } from "@yard/shared/client";
+import { baseName } from "#lib/container/git-ladder.ts";
+import type { DoneBar } from "#lib/container/done-bar.ts";
+import { startSentence } from "#lib/container/project-page.ts";
+
+type Container = components["schemas"]["Container"];
+
+export interface NextStepAction {
+	id: string;
+	label: string;
+	primary?: boolean;
+	danger?: boolean;
+	loading?: boolean;
+	reason?: string;
+	pending?: boolean;
+	more?: { id: string; label: string }[];
+	href?: string;
+}
+
+export interface NextStepView {
+	/** For tests and styles: which state this is. */
+	state: "watching" | "draft" | "working" | "needs-input" | "finished" | "signed-out" | "signed-in-again" | "stopped" | "done" | "creating";
+	where?: string;
+	head?: string;
+	text?: string;
+	working?: boolean;
+	failing?: boolean;
+	tone?: "default" | "danger" | "warn" | "ok";
+	actions: NextStepAction[];
+}
+
+export interface NextStepFacts {
+	container: Pick<Container, "status" | "agentState" | "error" | "repos">;
+	canEdit: boolean;
+	/** The agent or something it left running is at it. */
+	working: boolean;
+	/** What it is at, in a line. */
+	barText: string;
+	failing: boolean;
+	/** Every step of the progress file is done, but the project was not marked done. */
+	finished: boolean;
+	signedOut: boolean;
+	signedInAgain: boolean;
+	/** "Sign in again" opens a dialog here; without it, a link to Account. */
+	canSignInHere: boolean;
+	starting: boolean;
+	done: DoneBar;
+}
+
+/** `project/x into main`: the first branch, and where it goes. */
+export function whereLine(repos: Pick<Container["repos"][number], "mode" | "branch" | "base" | "worktreeRemoved">[]): string | undefined {
+	const repo = repos.find((one) => one.mode === "worktree" && !one.worktreeRemoved);
+	return repo ? `${repo.branch} into ${baseName(repo.base)}` : undefined;
+}
+
+export function nextStep(facts: NextStepFacts): NextStepView {
+	const { container, canEdit, working, barText, failing, finished, signedOut, signedInAgain, canSignInHere, starting, done } = facts;
+	const where = whereLine(container.repos);
+	if (!canEdit) return working ? { state: "watching", where, head: "Agent working", text: barText, working: true, failing, actions: [] } : { state: "watching", where, actions: [] };
+	if (container.status === "creating") return { state: "creating", where, text: "The agent is writing the spec.", working: true, actions: [] };
+	if (working) return { state: "working", where, head: "Agent working", text: barText, working: true, failing, actions: [{ id: "stop", label: "Stop", danger: true }] };
+	if (container.status === "draft") return { state: "draft", text: startSentence(container.repos), actions: [{ id: "discard", label: "Discard" }, { id: "start", label: "Start work", primary: true, loading: starting }] };
+	if (container.agentState === "awaiting_input" && (container.status === "ready" || container.status === "done")) {
+		return { state: "needs-input", where, head: "Needs your input", text: "Answer the agent's questions in the chat.", tone: "warn", actions: [{ id: "stop", label: "Stop", danger: true }, { id: "answer", label: "Answer the agent", primary: true }] };
+	}
+	if (container.status === "ready") {
+		if (finished) return { state: "finished", where, head: "Every step is done", text: "but the project was not marked done", actions: [{ id: "back", label: "Back to draft" }, { id: "start", label: "Resume", loading: starting }, { id: "mark-done", label: "Mark done", primary: true }] };
+		if (signedInAgain) return { state: "signed-in-again", where, head: "Signed in again", text: "Try again carries the work on.", tone: "ok", actions: [{ id: "back", label: "Back to draft" }, { id: "mark-done", label: "Mark done" }, { id: "start", label: "Try again", primary: true, loading: starting }] };
+		if (signedOut) {
+			return {
+				state: "signed-out",
+				where,
+				head: "The agent account needs signing in again",
+				text: container.error ?? "before every step was finished",
+				tone: "danger",
+				actions: [{ id: "back", label: "Back to draft" }, { id: "mark-done", label: "Mark done" }, { id: "start", label: "Resume", loading: starting }, { id: "sign-in", label: "Sign in again", primary: true, href: canSignInHere ? undefined : "/account#agents" }],
+			};
+		}
+		return {
+			state: "stopped",
+			where,
+			head: container.agentState === "error" ? "The agent stopped with an error" : "The agent stopped",
+			text: container.error ?? "before every step was finished",
+			tone: "danger",
+			actions: [{ id: "back", label: "Back to draft" }, { id: "mark-done", label: "Mark done" }, { id: "start", label: container.agentState === "error" ? "Retry" : "Resume", primary: true, loading: starting }],
+		};
+	}
+	return { state: "done", where, head: done.head, text: done.text, tone: "ok", actions: done.actions.map((action) => ({ id: action.id, label: action.label, primary: action.primary, reason: action.reason, pending: action.pending, more: action.more })) };
+}

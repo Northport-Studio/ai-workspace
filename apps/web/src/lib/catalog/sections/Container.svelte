@@ -4,14 +4,13 @@
 		Button,
 		CodeView,
 		CommitBox,
-		CommitList,
+		CommitPicker,
 		ContainerToolbar,
 		CriteriaProgress,
 		DangerRow,
 		DiffFileCard,
 		DiffLines,
 		FilePathBar,
-		GitCard,
 		ImageViewer,
 		PaperFileTree,
 		PaperPane,
@@ -29,7 +28,6 @@
 		ProjectRow,
 		ProjectSpecSummary,
 		Status,
-		SpecActionBar,
 		SpecSkeleton,
 		TerminalFrame,
 		ToggleRow,
@@ -38,13 +36,13 @@
 		type ProjectBranchKind,
 		ViewTabs,
 		ZoomButtons,
-		type CommitListItem,
+		type CommitPickerItem,
 		type DiffLine,
 		type ComposerAttachment,
 		type PaperFileNode,
 		type PlanPhase,
 		type PlanStep,
-		type SpecDoneAction,
+		type NextStepAction,
 		type WorktreeMode,
 		type ViewTab,
 		type WorktreeRepo,
@@ -85,9 +83,9 @@
 		{ id: "l2", text: "Selection state + shift-range", state: "pending", kind: "edit" },
 	];
 	// The done bar: the sentence and the buttons the app derives from a project's worktrees (`doneBar`).
-	const CLOSE: SpecDoneAction = { id: "close", label: "Close project" };
-	const TAKE: SpecDoneAction = { id: "take-files", label: "Take files into the workspace…" };
-	const DONE_BARS: Record<string, { head: string; text: string; actions: SpecDoneAction[] }> = {
+	const CLOSE: NextStepAction = { id: "close", label: "Close project" };
+	const TAKE: NextStepAction = { id: "take-files", label: "Take files into the workspace…" };
+	const DONE_BARS: Record<string, { head: string; text: string; actions: NextStepAction[] }> = {
 		"no-repo": { head: "Done", text: "No repository is attached, so there is nothing to push. What was made is in this project's files.", actions: [TAKE, { ...CLOSE, primary: true }] },
 		push: {
 			head: "Done",
@@ -203,7 +201,7 @@
 		{ sha: "a41f9c2d", short: "a41f9c", message: "Selection state + shift-range" },
 		{ sha: "7be03d15", short: "7be03d", message: "Bulk bar with Undo" },
 	];
-	const commits: CommitListItem[] = [
+	const commits: CommitPickerItem[] = [
 		{ sha: "7be03d15", short: "7be03d", message: "Bulk bar with Undo", author: "Claude Opus", when: "4m ago" },
 		{ sha: "a41f9c2d", short: "a41f9c", message: "Selection state + shift-range, including the keyboard path for range select", author: "Claude Opus", when: "12m ago" },
 		{ sha: "19cc0e7a", short: "19cc0e", message: "Scaffold useAssetSelection", author: "Alex Kim", when: "2h ago" },

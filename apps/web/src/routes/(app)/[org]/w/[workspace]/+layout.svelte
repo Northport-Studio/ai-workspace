@@ -560,7 +560,7 @@
 					{/if}
 					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked ? "flex-row" : "flex-col"]} bind:this={workEl} data-content-frame>
 						{#if drag?.dragging && session.canEdit}<DraftDrop />{/if}
-						<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-content>
+						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden", session.chatPin?.fill ? "hidden" : "flex"]} data-content>
 							{#if workspace.status === "provisioning"}
 								<div class="grid h-full place-items-center p-6">
 									<div class="flex max-w-[400px] flex-col items-center gap-3 text-center" data-workspace-state="provisioning">

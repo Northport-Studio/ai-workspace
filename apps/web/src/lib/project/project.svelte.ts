@@ -1,0 +1,579 @@
+/**
+ * One project's page: which project the address names, which tab shows, its document (`ContainerView`), its chat's
+ * place beside the work, and everything its tabs and menu do. The route and the parts under `lib/project` draw this;
+ * they hold no state of their own beyond a popover being open.
+ */
+import { tick, untrack } from "svelte";
+import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
+import { page } from "$app/state";
+import type { Block } from "@yard/shared/canvas";
+import type { ReviewChange } from "@yard/shared/contract";
+import type { ProjectHeaderPerson, SelectOption, WorkRef } from "@yard/shared/ui";
+import { api, unwrap } from "#lib/api.ts";
+import { AppsView } from "#lib/apps/apps.svelte.ts";
+import { askToSetUpApps } from "#lib/apps/setup.ts";
+import { displayUrl } from "#lib/canvas/canvas.svelte.ts";
+import { LightboxState, type ViewerImage } from "#lib/chat/image-viewer.svelte.ts";
+import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
+import { fileTarget, type CodeRoot } from "#lib/code/roots.ts";
+import { sourcesOf } from "#lib/code/sources.svelte.ts";
+import { projectPreviews } from "#lib/container/previews.svelte.ts";
+import { ProjectAttachments } from "#lib/container/project-attachments.svelte.ts";
+import { projectScreenshots } from "#lib/container/project-screenshots.ts";
+import { BLOCK_KIND, gitLadder, givenRows, isMade, linkedItemsOf, linkedLine, specOutline, startedLine, type LinkedItemRef } from "#lib/container/project-page.ts";
+import { ProjectReport } from "#lib/container/project-report.svelte.ts";
+import { ContainerView } from "#lib/container/view.svelte.ts";
+import { READ_ONLY_CHECKOUT } from "#lib/files/files.svelte.ts";
+import { printMarkdown, saveMarkdown } from "#lib/files/export-markdown.ts";
+import { renderMarkdown } from "#lib/chat/markdown.ts";
+import { reportSrc } from "#lib/container/report-reader.svelte.ts";
+import { libraryHref } from "#lib/library/screen.svelte.ts";
+import { digestOptIn } from "#lib/review/digest-optin.svelte.ts";
+import { REVIEW_TABS, type ReviewTab } from "#lib/review/ReviewSection.svelte";
+import { ReviewDigestState } from "#lib/review/review-digest.svelte.ts";
+import { agentAtWork, type ContainerDto } from "#lib/state/containers.svelte.ts";
+import { errorText } from "#lib/state/nav.ts";
+import { placeName } from "#lib/state/sheets.svelte.ts";
+import { viewport } from "#lib/state/viewport.svelte.ts";
+import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
+import { tabHref } from "#lib/workspace/places.ts";
+import { projectStatus } from "#lib/workspace/project-groups.ts";
+import type { WorkspaceShell } from "#lib/workspace/shell.ts";
+import { relativeTime } from "#lib/workspace/time.ts";
+import { projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
+import { ChangesSystem } from "./changes.svelte.ts";
+import { firstWorkTab, workTab, workTabIds } from "./work-tabs.ts";
+
+export interface RootChoice extends SelectOption {
+	root: CodeRoot;
+	readonly?: boolean;
+}
+type AskChip = { id: string; label: string; change?: { repo: string; changeId: string; headSha: string } };
+export type CrewView = { rules: { id: string; name: string; mode: "in_order" | "agent_picks"; instructions: string | null; agents: { id: string; name: string; provider: string }[]; changed: boolean; isDefault: boolean }[] };
+
+export const LINKED_ICON = { doc: "file-text", prototype: "monitor", file: "file", project: "layers", research: "search" } as const;
+export const LINKED_KIND = { doc: "Doc", prototype: "Prototype", file: "File", project: "Project", research: "Research" } as const;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export class ProjectPage {
+	session!: WorkspaceSession;
+	shell!: WorkspaceShell;
+
+	constructor(session: WorkspaceSession, shell: WorkspaceShell) {
+		this.session = session;
+		this.shell = shell;
+	}
+
+	readonly slug = $derived(page.params.container ?? "");
+	readonly base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
+	readonly containers = $derived(this.session.containerState!);
+	readonly container = $derived(this.containers.bySlug(this.slug));
+	/** The project is finished: its worktrees and box are gone, it is listed under Done, readable, and it can be reopened. */
+	readonly closed = $derived(this.container ? null : this.containers.closedBySlug(this.slug));
+	readonly canEdit = $derived(this.session.canEdit);
+	readonly offline = $derived(!this.session.runnerOnline);
+	readonly phone = $derived(viewport.phone);
+	readonly narrow = $derived(viewport.narrow);
+
+
+	// ── Finding the project ───────────────────────────────────────────
+	gone = $state<string | null>(null);
+	lookupError = $state<string | null>(null);
+	readonly missing = $derived(!this.container && !this.closed && this.gone === this.slug);
+
+	// ── The status and the head ───────────────────────────────────────
+	readonly status = $derived(this.container ? projectStatus(this.container) : null);
+	readonly specPage = $derived(!!this.container && this.container.flow === "spec" && (this.container.status === "creating" || this.container.status === "draft"));
+	readonly started = $derived(!!this.container && !this.specPage);
+	readonly headStatus = $derived.by(() => {
+		const status = this.status;
+		if (!status) return { label: "", tone: "neutral" as const };
+		const label = status.kind === "creating" && this.specPage ? "Writing spec" : status.kind === "draft" && this.specPage ? "Spec to review" : status.label;
+		const tone = status.kind === "creating" && this.specPage ? ("info" as const) : status.kind === "draft" && this.specPage ? ("warn" as const) : status.tone;
+		return { label, tone, kind: status.kind, title: this.container?.agentState === "error" ? (this.container.error ?? undefined) : undefined };
+	});
+	/** The agents on it: who its next turn runs on, the one logo per provider. */
+	readonly agents = $derived(this.container?.agent.provider ? [this.container.agent.provider] : []);
+	readonly faces = $derived.by((): ProjectHeaderPerson[] => {
+		const seen = new Map<string, ProjectHeaderPerson>();
+		for (const person of this.session.people) if (person.view === this.slug) seen.set(person.userId, { id: person.userId, name: person.name });
+		return [...seen.values()];
+	});
+
+	/** The work beside the chat is put away: Show the work brings it back. */
+	big = $state(false);
+	/** On a narrow window chat and work take turns. */
+	pane = $state<"chat" | "work">("work");
+	readonly chatFills = $derived(this.narrow ? this.pane === "chat" : this.big);
+	toggleBig = () => (this.big = !this.big);
+	showChat = () => {
+		if (this.narrow) this.pane = "chat";
+		else this.big = false;
+	};
+
+	// ── Repositories it can still get ─────────────────────────────────
+	readonly sources = $derived(this.container ? sourcesOf(this.container.workspaceId) : null);
+	readonly addable = $derived.by(() => {
+		const container = this.container;
+		const sources = this.sources;
+		return container && sources ? sources.repos.filter((mounted) => mounted.status !== "error" && !container.repos.some((repo) => repo.repoId === mounted.repo.id)).map((mounted) => ({ repoId: mounted.repo.id, fullName: mounted.repo.fullName })) : [];
+	});
+	attaching = $state<string | null>(null);
+	repoAnchor = $state<HTMLElement | null>(null);
+	async attachRepo(repoId: string, mode: "worktree" | "readonly") {
+		const container = this.container;
+		if (!container || this.attaching) return;
+		this.attaching = repoId;
+		const ok = await this.containers.attachRepos(container.id, [{ repoId, mode }]);
+		this.attaching = null;
+		if (ok) this.session.toast(mode === "worktree" ? "Worktree ready" : "Repository added, read-only");
+		else this.session.toast(this.containers.error ?? "The repository could not be added.", "error");
+	}
+
+	// ── The project's document ────────────────────────────────────────
+	readonly viewer = $derived(this.session.workspace?.role === "viewer");
+	// While the runner is still building the project its directory is not there to open; the agent starting means it is.
+	readonly openable = $derived(!!this.container && (this.container.status !== "creating" || this.container.agentState === "running" || this.container.agentState === "awaiting_input"));
+	view = $state.raw<ContainerView | null>(null);
+
+	// ── Blocks picked from a board ────────────────────────────────────
+	picking = $state(false);
+	readonly linking = $derived(!!this.container && !!this.containers.isBusy(this.container.id, "link"));
+	async linkPicked(refs: WorkRef[]) {
+		const container = this.container;
+		if (!container || refs.length === 0) return;
+		const tabs = new Map<string | null, string[]>();
+		for (const ref of refs) tabs.set(ref.sheetId ?? null, [...(tabs.get(ref.sheetId ?? null) ?? []), ref.id]);
+		let added = 0;
+		for (const [sheetId, ids] of tabs) {
+			if (await this.containers.link(container.id, ids, sheetId)) added += ids.length;
+			else this.session.toast(this.containers.error ?? "The blocks could not be added.", "error");
+		}
+		if (added === 0) return;
+		this.picking = false;
+		this.session.toast(added === 1 ? "Added 1 block to the project" : `Added ${added} blocks to the project`);
+	}
+	async unlinkBlock(blockId: string) {
+		const container = this.container;
+		if (container && !(await this.containers.unlink(container.id, blockId))) this.session.toast(this.containers.error ?? "The block could not be removed from the project.", "error");
+	}
+
+	// ── The tabs ──────────────────────────────────────────────────────
+	readonly asked = $derived(projectViewOf(page.url.searchParams));
+	readonly worktrees = $derived((this.container?.repos ?? []).filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved));
+	readonly repos = $derived(this.container?.repos.filter((repo) => !repo.worktreeRemoved) ?? []);
+	readonly tabIds = $derived.by(() => {
+		const container = this.container;
+		if (!container) return [] as ProjectViewId[];
+		return workTabIds({
+			worktrees: container.repos.filter((repo) => repo.mode === "worktree").length,
+			proof: !!container.reportAt || this.screenshots.length > 0,
+			attached: this.attachedCount,
+			plan: container.flow === "spec" || !!this.specText || container.criteria.total > 0,
+			prototypes: this.prototypeCount,
+			docs: this.docItems.length,
+			sheets: this.sheetItems.length,
+			canTerminal: !this.viewer,
+		});
+	});
+	readonly tab = $derived.by((): ProjectViewId => {
+		const asked = this.asked;
+		// An address asking for a tab that is not there yet (its first data is on its way) still shows it.
+		if (asked) return asked;
+		return firstWorkTab(this.tabIds, this.specPage);
+	});
+	readonly tabItems = $derived.by(() => {
+		const tab = this.tab;
+		const ids = this.tabIds.includes(tab) ? this.tabIds : [...this.tabIds, tab];
+		return ids.map((id) => {
+			const { label, icon } = workTab(id);
+			return { value: id as string, label, icon, href: this.hrefFor(id) };
+		});
+	});
+	readonly tabCounts = $derived.by((): Partial<Record<ProjectViewId, string>> => {
+		const container = this.container;
+		if (!container) return {};
+		const running = this.apps?.apps.filter((app) => app.instance?.state === "running").length ?? 0;
+		return { apps: running ? `${running} running` : undefined, attached: String(this.attachedCount), changes: container.repos.filter((repo) => repo.pr).map((repo) => `#${repo.pr!.number}`).join(" ") || undefined };
+	});
+	hrefFor = (next: ProjectViewId | null, root?: string) => projectViewHref(this.base, this.slug, next, root);
+	go = (next: ProjectViewId) => {
+		if (this.narrow) this.pane = "work";
+		this.big = false;
+		void goto(this.hrefFor(next), { reset: false, noScroll: true } as never);
+	};
+	/** The Changes tab on a worktree, when one is meant. */
+	async showGit(repo?: string) {
+		if (this.narrow) this.pane = "work";
+		this.big = false;
+		await goto(this.hrefFor("changes"));
+		if (!repo) return;
+		const found = this.worktrees.find((one) => one.slug === repo);
+		if (found) this.changes.picked = found.linkId;
+	}
+
+	readonly changes = new ChangesSystem({ containers: () => this.containers, container: () => this.container, toast: (text, tone) => this.session.toast(text, tone) });
+
+	// ── The spec ──────────────────────────────────────────────────────
+	readonly synced = $derived(!!this.view && this.view.canvas.sync === "synced");
+	readonly specText = $derived(this.view && (this.synced || this.view.snapshot) ? this.view.specMarkdown : "");
+	readonly outline = $derived(specOutline(this.specText));
+	readonly criteria = $derived(this.view && this.synced && this.view.criteria && this.view.criteria.total > 0 ? this.view.criteria : (this.container?.criteria ?? { done: 0, total: 0 }));
+	readonly savedLine = $derived.by(() => {
+		const container = this.container;
+		if (!container || container.status !== "draft") return "";
+		const planned = container.specBlockId || container.unstarted ? "" : `Planned by the agent ${relativeTime(container.updatedAt)}.`;
+		const sync = this.view?.canvas.sync;
+		const saved = sync === "synced" ? (this.view?.canvas.readOnly ? "" : "Saved.") : sync === "unavailable" ? "Changes cannot be saved right now." : "";
+		return [planned, saved].filter(Boolean).join(" ");
+	});
+	readonly mine = $derived(!!this.container?.createdBy && this.container.createdBy.id === this.session.user.id);
+	requestOpen = $state(false);
+
+	/** The document the project was made from: the spec block it started from is there. */
+	readonly source = $derived.by(() => {
+		const sheets = this.session.sheets;
+		const container = this.container;
+		if (!container || !sheets) return null;
+		const place = container.specBlockId || container.sourceSheetId ? undefined : container.links.length ? this.session.blockIndex.placeOf(container.links[0]!) : undefined;
+		if (!container.specBlockId && !container.sourceSheetId && !place) return null;
+		const sheet = place ? place.sheet : sheets.byId(container.sourceSheetId);
+		if (!sheet) return null;
+		return { sheetId: sheet.id, place: placeName(sheet), label: `From ${placeName(sheet)}` };
+	});
+	/** "Started by Alex from 2 blocks in the docs, 2m ago." */
+	readonly startedText = $derived(this.container ? startedLine({ by: this.container.createdBy?.name, blocks: this.container.links.length || undefined, place: this.source?.place, when: relativeTime(this.container.createdAt) }) : "");
+	openSource = () => {
+		const container = this.container;
+		const source = this.source;
+		if (!container || !source) return;
+		if (container.specBlockId) this.session.showOnCanvasLater(container.specBlockId);
+		void goto(tabHref(this.base, source.sheetId));
+	};
+
+	// ── Skipping a criterion ──────────────────────────────────────────
+	async skipCriterion(text: string, reason: string): Promise<boolean> {
+		if (!this.container) return false;
+		const ok = await this.containers.skipCriterion(this.container.id, text, reason);
+		if (ok) this.session.toast("Criterion skipped");
+		else this.session.toast(this.containers.error ?? "The criterion could not be skipped.", "error");
+		return ok;
+	}
+	async restoreCriterion(text: string) {
+		if (!this.container) return;
+		if (await this.containers.restoreCriterion(this.container.id, text)) this.session.toast("Criterion restored");
+		else this.session.toast(this.containers.error ?? "The criterion could not be restored.", "error");
+	}
+
+	// ── Attached ──────────────────────────────────────────────────────
+	readonly contextBlocks = $derived((this.view?.canvas.topLevel ?? []).filter((block) => block.type !== "setup" && block.type !== "container" && block.type !== "chatlog" && block.type !== "mirror" && !(isMade(block.type) && !block.origin)));
+	readonly linkedBlocks = $derived(this.contextBlocks.filter((block) => block.type !== "repo"));
+	readonly linkedIds = $derived(new Set(this.container?.links ?? []));
+	readonly attachedFiles = $derived(this.container?.attachments ?? []);
+	readonly given = $derived(givenRows(this.container?.context ?? []));
+	readonly linkedItems = $derived(this.container ? linkedItemsOf(this.container) : []);
+	readonly linkedWords = $derived(linkedLine(this.linkedItems));
+	/** The things the agent is given and what it was linked to: the number on the head's paperclip. */
+	readonly attachedCount = $derived((this.view ? this.linkedBlocks.length : (this.container?.links.length ?? 0)) + this.attachedFiles.length + this.given.length + this.linkedItems.length);
+	readonly attachments = new ProjectAttachments({ toast: (text, tone) => this.session.toast(text, tone), refresh: (id) => this.containers.refresh(id) });
+	titleOf = (block: Block) => this.view?.canvas.titleOf(block) || "Untitled";
+	blockKind = (block: Block) => BLOCK_KIND[block.type] ?? "Block";
+	rowSub = (block: Block) => {
+		const place = this.session.blockIndex.placeOf(block.origin ?? block.id);
+		const where = !place ? (block.origin ? "" : "Made in this project") : `In ${placeName(place.sheet)}`;
+		const detail = block.type === "link" ? displayUrl(block.url) : block.type === "code" && block.repo ? `From ${block.repo}` : block.type === "file" || block.type === "image" ? block.file : [block.by, block.createdAt ? relativeTime(block.createdAt) : ""].filter(Boolean).join(", ");
+		return [where, detail].filter(Boolean).join(", ");
+	};
+	linkedTitle = (item: LinkedItemRef) => {
+		if (item.kind === "project") {
+			const found = this.containers.items.find((other) => other.id === item.id);
+			return found ? found.title || found.slug : (item.label ?? "Project");
+		}
+		if (item.kind === "file") return item.label || item.id.split("/").pop() || item.id;
+		return item.label || "Untitled";
+	};
+	linkedHref = (item: LinkedItemRef): string | null => {
+		const sheets = this.session.sheets;
+		if (item.kind === "project") {
+			const found = this.containers.items.find((other) => other.id === item.id);
+			return found ? this.session.containerHref(found.slug) : null;
+		}
+		if (item.kind === "research") return tabHref(this.base, item.id);
+		if (item.kind === "prototype") return prototypeHref(this.base, sheets?.homeOfPrototype(item.id) ?? null, item.id);
+		if (item.kind === "doc") return libraryHref(this.base, sheets?.homeOfDoc(item.id) ?? null, { doc: item.id });
+		return null;
+	};
+	readonly docItems = $derived.by(() => {
+		const items = this.linkedItems.filter((item) => item.kind === "doc");
+		const own = this.container?.sourceDocId;
+		return own && !items.some((item) => item.id === own) ? [{ kind: "doc" as const, id: own }, ...items] : items;
+	});
+	readonly sheetItems = $derived.by(() => {
+		const id = this.container?.sourceSheetId;
+		const sheet = id ? this.session.sheets?.byId(id) : null;
+		return sheet ? [{ id: sheet.id ?? id!, title: placeName(sheet), href: tabHref(this.base, sheet.id) }] : [];
+	});
+
+	// ── Made by this project ──────────────────────────────────────────
+	outputCount = $state(0);
+	prototypeCount = $state(0);
+	readonly madeCount = $derived(this.outputCount + this.prototypeCount);
+	readonly madeWords = $derived([this.outputCount ? plural(this.outputCount, "monitor") : "", this.prototypeCount ? plural(this.prototypeCount, "prototype") : ""].filter(Boolean).join(", "));
+
+	// ── Edits made here to blocks linked from a board ─────────────────
+	readonly localEdits = $derived(this.view?.localEdits ?? []);
+	readonly syncing = $derived(!!this.container && (this.containers.isBusy(this.container.id, "sync") || this.containers.isBusy(this.container.id, "discard")));
+	async syncEdits() {
+		const container = this.container;
+		if (!container || this.localEdits.length === 0) return;
+		const count = this.localEdits.length;
+		let clashed: { id: string; path: string }[] = [];
+		if (await this.containers.syncBack(container.id, this.localEdits.map((block) => block.id), (conflicts) => (clashed = conflicts))) {
+			if (clashed.length) this.session.conflictsArrived(clashed);
+			else this.session.toast(`Synced ${count} block(s) to the workspace canvas`);
+		} else this.session.toast(this.containers.error ?? "The edits could not be synced.", "error");
+	}
+	async discardEdits() {
+		const container = this.container;
+		if (!container || this.localEdits.length === 0) return;
+		if (await this.containers.discardEdits(container.id, this.localEdits.map((block) => block.id))) this.session.toast("Local edits discarded");
+		else this.session.toast(this.containers.error ?? "The edits could not be discarded.", "error");
+	}
+
+	// ── Apps ──────────────────────────────────────────────────────────
+	apps = $state.raw<AppsView | null>(null);
+	readonly previews = $derived(this.container && this.started ? projectPreviews(this.container.id) : null);
+	readonly publishHrefs = $derived({
+		runners: `/${page.params.org}/runners${this.session.workspace?.runner ? `?runner=${this.session.workspace.runner.id}&runner-tab=hosting` : ""}`,
+		apps: this.hrefFor("apps"),
+	});
+
+	// ── Files ─────────────────────────────────────────────────────────
+	readonly roots = $derived.by((): RootChoice[] => {
+		const container = this.container;
+		if (!container) return [];
+		return [
+			{ value: "", label: "Project files", hint: `~/${container.slug}`, root: { scope: "container", container: container.slug } },
+			...container.repos.filter((repo) => !repo.worktreeRemoved).map((repo) => ({ value: repo.slug, label: repo.slug, hint: repo.mode === "readonly" ? "read-only" : repo.branch, readonly: repo.mode === "readonly", root: { scope: "worktree", container: container.slug, repo: repo.slug } as CodeRoot })),
+		];
+	});
+	readonly root = $derived(this.roots.find((choice) => choice.value === (page.url.searchParams.get("root") ?? "")) ?? this.roots[0] ?? null);
+	readonly readOnlyReason = $derived(this.viewer ? "You have view access to this workspace." : this.offline ? "The runner is offline. Files can be edited again when it is back." : this.root?.readonly ? READ_ONLY_CHECKOUT : undefined);
+	#navigations = $state(0);
+	readonly wantedFile = $derived.by(() => {
+		void this.#navigations;
+		return fileTarget(page.url.searchParams);
+	});
+	dirty = $state(false);
+	pending = $state.raw<{ href: string } | null>(null);
+	#confirmed = false;
+	leave = () => {
+		const next = this.pending;
+		this.pending = null;
+		if (!next) return;
+		this.#confirmed = true;
+		void goto(next.href).finally(() => (this.#confirmed = false));
+	};
+	goRoot = (value: string) => void goto(this.hrefFor("files", value));
+	openFile = (path: string | null | undefined, repo?: string) => goto(`${this.hrefFor("files", repo)}${path ? `&path=${encodeURIComponent(path)}` : ""}`);
+
+	// ── Review digest ─────────────────────────────────────────────────
+	readonly reviewing = $derived(this.container?.status === "done");
+	readonly ladder = $derived(this.container ? gitLadder(this.container.repos, this.container.status === "done" && !agentAtWork(this.container)) : []);
+	readonly reviewTab = $derived<ReviewTab>(REVIEW_TABS.includes(page.url.searchParams.get("review") as ReviewTab) ? (page.url.searchParams.get("review") as ReviewTab) : "brief");
+	reviewHref = (next: ReviewTab) => `${this.hrefFor("changes")}&review=${next}`;
+	readonly digestShown = $derived(page.url.searchParams.has("review"));
+	readonly reviewId = $derived(this.reviewing && digestOptIn.enabled && this.container && this.worktrees.length > 0 ? this.container.id : null);
+	readonly review = $derived(this.reviewId ? new ReviewDigestState(this.reviewId) : null);
+	readonly reviewHead = $derived(this.worktrees.map((repo) => `${repo.slug}:${repo.commits}/${repo.dirty}`).join("|"));
+	readonly digestOn = $derived(digestOptIn.enabled);
+	turnDigest = (on: boolean) => digestOptIn.set(on);
+	askedChips = $state<AskChip[]>([]);
+	askAbout = (change: ReviewChange | null) => {
+		const current = this.review?.state;
+		if (!current?.digest) return;
+		const pr = current.repos.find((r) => r.slug === current.repo)?.prNumber;
+		const chip: AskChip = change ? { id: `review:${change.id}`, label: `<> ${change.symbol?.name ?? change.paths[0]}`, change: { repo: current.repo, changeId: change.id, headSha: current.digest.headSha } } : { id: "review:pr", label: pr ? `#${pr}` : "This pull request" };
+		if (!this.askedChips.some((c) => c.id === chip.id)) this.askedChips = [...this.askedChips, chip];
+		this.showChat();
+	};
+	removeChip = (id: string) => (this.askedChips = this.askedChips.filter((c) => c.id !== id));
+
+	// ── Report and pictures ───────────────────────────────────────────
+	readonly projectFiles = $derived(this.started && this.session.workspace ? chatFilesOf(this.session.workspace.id, this.slug) : null);
+	readonly screenshots = $derived(this.projectFiles ? projectScreenshots(this.projectFiles.paths) : []);
+	srcOf = (path: string) => (this.container ? this.session.fileUrl(path, this.container.slug) : "");
+	shotHref = (path: string) => (this.container ? fileHref(this.base, this.container.slug, { root: "", path }) : "");
+	readonly lightbox = new LightboxState();
+	showScreenshots = () => {
+		const images: ViewerImage[] = this.screenshots.map((path) => ({ src: this.srcOf(path), name: path.split("/").pop() ?? path, path }));
+		if (images.length) this.lightbox.show(images, 0);
+	};
+	readonly #report = new ProjectReport();
+	/** The whole report, follow-ups included, as `.md` or as a PDF with its pictures. */
+	async exportReport(as: "markdown" | "pdf") {
+		const container = this.container;
+		if (!container) return;
+		await this.#report.load(container.id, container.reportAt);
+		const text = this.#report.text;
+		if (!text) return this.session.toast("There is no report to export yet.", "error");
+		const name = `${container.title || container.slug} report`;
+		if (as === "markdown") saveMarkdown(text, name);
+		else void printMarkdown(renderMarkdown(text, { workspaceUrl: reportSrc((path, slug) => this.session.fileUrl(path, slug), container) }), name);
+	}
+	/** "Follow-ups": where the report lists them. */
+	async showFollowUps() {
+		await this.showGit();
+		await tick();
+		document.getElementById("report-follow-ups")?.scrollIntoView({ block: "start" });
+	}
+
+	// ── The project menu ──────────────────────────────────────────────
+	menuAnchor = $state<HTMLElement | null>(null);
+	shotAnchor = $state<HTMLElement | null>(null);
+	renaming = $state(false);
+	depthDraft = $state<string | null>(null);
+	async rename(title: string) {
+		const container = this.container;
+		if (container && !(await this.containers.rename(container.id, title))) this.session.toast(this.containers.error ?? "The project could not be renamed.", "error");
+	}
+	async saveDepth(id: string, value: string) {
+		const ok = await this.containers.setVerificationDepth(id, value ? (value as "quick" | "standard" | "thorough") : null);
+		if (ok) this.depthDraft = null;
+		else this.session.toast(this.containers.error ?? "The verification depth could not be saved.", "error");
+	}
+
+	// ── Crew ──────────────────────────────────────────────────────────
+	crew = $state.raw<CrewView | null>(null);
+	crewError = $state<string | null>(null);
+	async loadCrew() {
+		const container = this.container;
+		if (!container) return;
+		this.crewError = null;
+		try {
+			const [overview, agents] = await Promise.all([unwrap(api.GET("/v1/containers/{id}/crew", { params: { path: { id: container.id } } })), unwrap(api.GET("/v1/workspaces/{ws}/agents", { params: { path: { ws: container.workspaceId } } }))]);
+			const byId = new Map(agents.agents.map((agent) => [agent.id, agent]));
+			this.crew = { rules: overview.rules.map((rule) => ({ id: rule.id, name: rule.name, mode: rule.mode, instructions: rule.instructions, isDefault: rule.isDefault, changed: !!rule.changed, agents: rule.agentIds.flatMap((id) => (byId.has(id) ? [{ id, name: byId.get(id)!.name, provider: byId.get(id)!.provider }] : [])) })) };
+		} catch (err) {
+			this.crewError = errorText(err);
+		}
+	}
+
+	// ── What it does while the page is there ──────────────────────────
+	/** Call while the route's component starts. */
+	start(): void {
+		const { session, shell } = this;
+		$effect(() => this.sources?.use());
+		// Not in the list (yet, or any more): ask for it by name. The list may simply not have loaded.
+		$effect(() => {
+			const wanted = this.slug;
+			if (this.container || this.closed) return;
+			untrack(() => {
+				this.lookupError = null;
+				this.containers.fetchBySlug(wanted).then(
+					(found) => {
+						if (!found && this.slug === wanted) this.gone = wanted;
+					},
+					(err) => {
+						if (this.slug === wanted) this.lookupError = errorText(err);
+					},
+				);
+			});
+		});
+		$effect(() => {
+			const view = this.slug;
+			untrack(() => shell.setView(view));
+		});
+		const scope = () => ({ id: this.container?.id ?? null, chat: this.container?.chatId ?? null, title: this.container?.title ?? "" });
+		$effect(() => {
+			const { id, chat, title } = scope();
+			untrack(() => shell.setChatScope(id && chat ? { containerId: id, chatId: chat, title } : null));
+		});
+		$effect(() => () => shell.setChatScope(null));
+		$effect(() => {
+			void this.viewer;
+			const wanted = this.slug;
+			if (!this.openable) return;
+			const created = untrack(() => new ContainerView(session, wanted));
+			this.view = created;
+			const release = untrack(() => session.bindCanvas({ select: (ids) => created.canvas.select(ids), titleOf: (block) => created.canvas.titleOf(block), block: (id) => created.canvas.byId.get(id), blocks: () => created.canvas.blocks, addNote: () => void created.canvas.addNote(), addTree: () => void created.canvas.addTree() }));
+			return () => {
+				release();
+				created.destroy();
+				this.view = null;
+			};
+		});
+		// An address from before these tabs leads to where that is now.
+		$effect(() => {
+			const to = projectRedirect(page.url.searchParams);
+			if (to) untrack(() => void goto(`${this.hrefFor(to.tab)}${page.url.hash}`, { replace: true }));
+		});
+		// The review digest lives on Changes.
+		$effect(() => {
+			const wanted = page.url.searchParams.get("review");
+			if (!wanted || this.tab === "changes") return;
+			untrack(() => void goto(`${this.hrefFor("changes")}&review=${encodeURIComponent(wanted)}`, { replace: true }));
+		});
+		// The address names a section (`#context`): its tab shows, and it is brought into view.
+		$effect(() => {
+			const wanted = projectSectionOf(page.url.hash);
+			if (!wanted || !this.container) return;
+			if (this.tab !== sectionTab(wanted)) {
+				untrack(() => void goto(`${this.hrefFor(sectionTab(wanted))}#${wanted}`, { replace: true }));
+				return;
+			}
+			void tick().then(() => document.getElementById(wanted)?.scrollIntoView({ block: "start" }));
+		});
+		// Apps: one state per project; it follows the project's and the workspace's realtime channels while the tab is not there to.
+		const appsKey = () => (this.container ? `${this.container.workspaceId}/${this.container.id}` : null);
+		$effect(() => {
+			void appsKey();
+			const target = untrack(() => this.container);
+			if (!target) return;
+			this.apps = untrack(() => new AppsView({ containerId: target.id, workspaceId: target.workspaceId, toast: (text, tone) => session.toast(text, tone), ask: () => askToSetUpApps(session, { project: { slug: target.slug, title: target.title } }) }));
+			return () => (this.apps = null);
+		});
+		$effect(() => {
+			if (this.tab !== "apps" && this.apps) return this.apps.start();
+		});
+		$effect(() => this.previews?.follow());
+		// A navigation that would drop unsaved edits in the open file asks first.
+		afterNavigate(() => void (this.#navigations += 1));
+		beforeNavigate((navigation) => {
+			if (!this.dirty || this.#confirmed) return;
+			if (navigation.willUnload) return navigation.cancel();
+			if (!navigation.to) return;
+			navigation.cancel();
+			this.pending = { href: navigation.to.url.pathname + navigation.to.url.search };
+		});
+		// Review digest.
+		$effect(() => {
+			const current = this.review;
+			void this.reviewHead;
+			if (current) untrack(() => void current.load());
+		});
+		$effect(() => {
+			const current = this.review;
+			return () => current?.dispose();
+		});
+		$effect(() => {
+			const changes = this.askedChips.flatMap((c) => (c.change ? [{ repo: c.change.repo, changeId: c.change.changeId }] : []));
+			untrack(() => (session.chatReviewChanges = changes));
+			return () => untrack(() => (session.chatReviewChanges = []));
+		});
+		$effect(() => this.projectFiles?.use());
+		// Crew when its tab shows.
+		$effect(() => {
+			if (this.tab === "crew" && this.container?.id) untrack(() => void this.loadCrew());
+		});
+	}
+
+	/** Attaches files picked from the device. */
+	attachFiles = (files: File[]) => {
+		const container = this.container;
+		if (container) void this.attachments.attach(container, files);
+	};
+}
+
+export type { ContainerDto };

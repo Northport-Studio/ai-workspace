@@ -1,4 +1,4 @@
-import type { CommitListItem, DiffLine, PlanPhase, PlanStep, SpecDoneAction } from "@yard/shared/ui";
+import type { CommitPickerItem, DiffLine, PlanPhase, PlanStep, NextStepAction } from "@yard/shared/ui";
 
 const PLAN_TEXT = ["Read linked blocks and BulkActionBar.tsx", "Plan the selection model", "Selection state + shift-range", "Bulk bar with Undo", "Wire the asset grid", "Run tests and verify criteria"];
 const KINDS = ["read", "plan", "edit", "edit", "edit", "verify"];
@@ -15,10 +15,10 @@ export const planLong: PlanStep[] = [
 	{ id: "l2", text: "Selection state + shift-range", state: "pending", kind: "edit" },
 ];
 
-const CLOSE: SpecDoneAction = { id: "close", label: "Close project" };
-const TAKE: SpecDoneAction = { id: "take-files", label: "Take files into the workspace…" };
+const CLOSE: NextStepAction = { id: "close", label: "Close project" };
+const TAKE: NextStepAction = { id: "take-files", label: "Take files into the workspace…" };
 const PUSHED = "Push branch: everything committed is already on GitHub.";
-export const DONE_BARS: Record<string, { head: string; text: string; actions: SpecDoneAction[] }> = {
+export const DONE_BARS: Record<string, { head: string; text: string; actions: NextStepAction[] }> = {
 	"no-repo": { head: "Done", text: "No repository is attached, so there is nothing to push. What was made is in this project's files.", actions: [TAKE, { ...CLOSE, primary: true }] },
 	push: { head: "Done", text: "atlas has commits that are not on GitHub yet. Push them, then open pull requests.", actions: [{ id: "push", label: "Push branch", primary: true }, { id: "prs", label: "Open PRs", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." }, CLOSE] },
 	"push-open": { head: "9/10, 1 open", text: "atlas has commits that are not on GitHub yet. Push them, then open pull requests.", actions: [{ id: "push", label: "Push branch" }, { id: "prs", label: "Open PRs", primary: true }, CLOSE] },
@@ -74,7 +74,7 @@ export const gitCommits = [
 	{ sha: "a41f9c2d", short: "a41f9c", message: "Selection state + shift-range" },
 	{ sha: "7be03d15", short: "7be03d", message: "Bulk bar with Undo" },
 ];
-export const commits: CommitListItem[] = [
+export const commits: CommitPickerItem[] = [
 	{ sha: "7be03d15", short: "7be03d", message: "Bulk bar with Undo", author: "Claude Opus", when: "4m ago" },
 	{ sha: "a41f9c2d", short: "a41f9c", message: "Selection state + shift-range, including the keyboard path for range select", author: "Claude Opus", when: "12m ago" },
 	{ sha: "19cc0e7a", short: "19cc0e", message: "Scaffold useAssetSelection", author: "Alex Kim", when: "2h ago" },

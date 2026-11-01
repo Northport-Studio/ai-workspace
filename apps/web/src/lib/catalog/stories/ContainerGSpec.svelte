@@ -13,7 +13,7 @@
 		PlanCard,
 		ProjectRow,
 		ProjectSpecSummary,
-		SpecActionBar,
+		NextStepBar,
 		SpecSkeleton,
 		Status,
 		ViewTabs,
@@ -78,21 +78,18 @@
 {/snippet}
 
 {#snippet actionBar()}
-	<SpecActionBar
-		state={p.state ?? "done"}
-		flat={!!p.flat}
-		worktreeCount={Number(p.worktreeCount ?? 1)}
-		stepText={p.stepText}
+	{@const state = p.state ?? "done"}
+	<NextStepBar
+		where="project/bulk-select into main"
+		head={state === "draft" ? undefined : state === "working" ? "Agent working" : state === "needs-input" ? "Needs your input" : doneBar.head}
+		text={state === "draft" ? "Nothing is built until you start." : state === "working" ? p.stepText : state === "needs-input" ? "Answer the agent's questions in the chat." : doneBar.text}
+		working={state === "working"}
 		failing={!!p.failing}
+		tone={state === "done" ? "ok" : state === "needs-input" ? "warn" : "default"}
 		busy={!!p.busy}
-		doneHead={doneBar.head}
-		doneText={doneBar.text}
-		actions={doneBar.actions}
-		onstart={() => (note = "start")}
-		ondiscard={() => (note = "discard")}
-		onstop={() => (note = "stop")}
+		actions={state === "draft" ? [{ id: "discard", label: "Discard" }, { id: "start", label: "Start work", primary: true }] : state === "working" ? [{ id: "stop", label: "Stop", danger: true }] : state === "needs-input" ? [{ id: "stop", label: "Stop", danger: true }, { id: "answer", label: "Answer the agent", primary: true }] : doneBar.actions}
 		onaction={(id) => (note = id)}
-		onmore={() => (note = "more")}
+		onmore={state === "done" ? () => (note = "more") : undefined}
 	/>
 {/snippet}
 
@@ -134,23 +131,23 @@
 			{/if}
 			{#snippet footer()}
 				{#if p.pane === "draft"}
-					<SpecActionBar state="draft" worktreeCount={2} onstart={() => {}} ondiscard={() => {}} />
+					<NextStepBar text="Nothing is built until you start." actions={[{ id: "discard", label: "Discard" }, { id: "start", label: "Start work", primary: true }]} />
 				{:else if p.pane === "working"}
-					<SpecActionBar state="working" stepText="Step 3 of 6: selection state and shift-range" onstop={() => {}} />
+					<NextStepBar head="Agent working" text="Step 3 of 6: selection state and shift-range" working actions={[{ id: "stop", label: "Stop", danger: true }]} />
 				{:else if p.pane === "background"}
-					<SpecActionBar state="working" stepText="e2e: 42 of 118, 6 min" onstop={() => {}} />
+					<NextStepBar head="Agent working" text="e2e: 42 of 118, 6 min" working actions={[{ id: "stop", label: "Stop", danger: true }]} />
 				{:else if p.pane === "done"}
-					<SpecActionBar state="done" doneHead={DONE_BARS.push!.head} doneText={DONE_BARS.push!.text} actions={DONE_BARS.push!.actions} onaction={() => {}} onmore={() => {}} />
+					<NextStepBar head={DONE_BARS.push!.head} text={DONE_BARS.push!.text} tone="ok" actions={DONE_BARS.push!.actions} />
 				{:else if p.pane === "criteria-open"}
 					<div class="flex flex-col gap-[8px]">
 						<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} drafts={1} oncontinue={() => {}} onaccept={() => {}} />
-						<SpecActionBar state="done" doneHead={DONE_BARS["criteria-open"]!.head} doneText={DONE_BARS["criteria-open"]!.text} actions={DONE_BARS["criteria-open"]!.actions} onaction={() => {}} onmore={() => {}} />
+						<NextStepBar head={DONE_BARS["criteria-open"]!.head} text={DONE_BARS["criteria-open"]!.text} tone="ok" actions={DONE_BARS["criteria-open"]!.actions} />
 					</div>
 				{:else if p.pane === "conflict"}
 					<div class="flex flex-col gap-[8px]">
 						<ConflictCard title="atlas #823 conflicts with main" files={CONFLICT_FILES} expanded={!!expanded} ontoggle={(v) => (expanded = v)} onresolve={() => {}} />
 						<OpenCriteriaCard open={6} total={13} items={OPEN_MANY} oncontinue={() => {}} onaccept={() => {}} />
-						<SpecActionBar state="done" doneHead={DONE_BARS["criteria-open"]!.head} doneText={DONE_BARS["criteria-open"]!.text} actions={DONE_BARS["criteria-open"]!.actions} onaction={() => {}} onmore={() => {}} />
+						<NextStepBar head={DONE_BARS["criteria-open"]!.head} text={DONE_BARS["criteria-open"]!.text} tone="ok" actions={DONE_BARS["criteria-open"]!.actions} />
 					</div>
 				{/if}
 			{/snippet}
@@ -172,7 +169,7 @@
 	{:else}
 		<PlanCard meta={p.meta} label={p.label || undefined} steps={plan} />
 	{/if}
-{:else if kind === "SpecActionBar"}
+{:else if kind === "NextStepBar"}
 	<div class="w-full">{@render actionBar()}</div>
 	<span class="text-small text-fg-muted">Last action: {note}</span>
 {:else if kind === "ProjectSpecSummary"}
@@ -240,20 +237,20 @@
 		<ListSection label="Spec" count={p.state === "done" ? "5 of 5 criteria" : p.state === "draft" ? "0 of 5 criteria" : "3 of 5 criteria"} open={sectionsOpen.spec} ontoggle={() => (sectionsOpen = { ...sectionsOpen, spec: !sectionsOpen.spec })}>
 			{#if p.state === "draft"}
 				<ProjectSpecSummary title="Add bulk select to the asset library" goal="People select a batch of assets, then delete them or move them to a folder. Reuse the bulk action bar from the users table, and offer Undo after a delete." criteria={[{ text: "Shift-click selects a range of assets", done: false }, { text: "Delete asks once and offers Undo for 10 seconds", done: false }]} more="3 more criteria and a plan in 4 steps." onopen={() => (note = "open spec")} />
-				<SpecActionBar flat state="draft" worktreeCount={1} onstart={() => (note = "start")} ondiscard={() => (note = "discard")} />
+				<NextStepBar text="Nothing is built until you start." actions={[{ id: "discard", label: "Discard" }, { id: "start", label: "Start work", primary: true }]} onaction={(id) => (note = id)} />
 			{:else if p.state === "working"}
 				<ProjectSpecSummary title="Add bulk select to the asset library" criteria={[{ text: "Shift-click selects a range of assets", done: true }, { text: "Delete asks once and offers Undo for 10 seconds", done: true }]} more="3 more criteria and a plan in 4 steps." onopen={() => (note = "open spec")}>
 					<div class="pt-2"><CriteriaProgress done={3} total={5} /></div>
 				</ProjectSpecSummary>
-				<SpecActionBar flat state="working" stepText="Step 3 of 4: bulk bar with Undo" onstop={() => (note = "stop")} />
+				<NextStepBar head="Agent working" text="Step 3 of 4: bulk bar with Undo" working actions={[{ id: "stop", label: "Stop", danger: true }]} onaction={(id) => (note = id)} />
 			{:else if p.state === "needs-input"}
 				<ProjectSpecSummary title="Add bulk select to the asset library" onopen={() => (note = "open spec")} />
-				<SpecActionBar flat state="needs-input" onstop={() => (note = "stop")} />
+				<NextStepBar head="Needs your input" tone="warn" text="Answer the agent's questions in the chat." actions={[{ id: "stop", label: "Stop", danger: true }]} onaction={(id) => (note = id)} />
 			{:else}
 				<ProjectSpecSummary title="Add bulk select to the asset library" onopen={() => (note = "open spec")}>
 					<div class="pt-2"><CriteriaProgress done={5} total={5} /></div>
 				</ProjectSpecSummary>
-				<SpecActionBar flat state="done" doneHead={DONE_BARS.review!.head} doneText={DONE_BARS.review!.text} actions={DONE_BARS.review!.actions} onaction={(id) => (note = id)} onmore={() => (note = "more")} />
+				<NextStepBar head={DONE_BARS.review!.head} text={DONE_BARS.review!.text} tone="ok" actions={DONE_BARS.review!.actions} onaction={(id) => (note = id)} onmore={() => (note = "more")} />
 			{/if}
 		</ListSection>
 		<ListSection label="Worktrees" count="1 of 2 writable" open={sectionsOpen.worktrees} ontoggle={() => (sectionsOpen = { ...sectionsOpen, worktrees: !sectionsOpen.worktrees })}>

@@ -26,17 +26,12 @@ imports-state apps/web/src/lib/chat/AgentLoginTerminal.svelte
 imports-state apps/web/src/lib/chat/ConnectAgentCard.svelte
 imports-state apps/web/src/lib/chat/MessageActions.svelte
 imports-state apps/web/src/lib/code/CodeEditor.svelte
-imports-state apps/web/src/lib/container/ChangesCard.svelte
-imports-state apps/web/src/lib/container/ChangesTab.svelte
 imports-state apps/web/src/lib/container/ClosedProject.svelte
 imports-state apps/web/src/lib/container/ContainerDialogs.svelte
 imports-state apps/web/src/lib/container/CreateSpecDialog.svelte
-imports-state apps/web/src/lib/container/CriteriaCard.svelte
 imports-state apps/web/src/lib/container/PlanTab.svelte
-imports-state apps/web/src/lib/container/ProgressCard.svelte
 imports-state apps/web/src/lib/container/ProjectProgress.svelte
 imports-state apps/web/src/lib/container/ReportCard.svelte
-imports-state apps/web/src/lib/container/SpecActions.svelte
 imports-state apps/web/src/lib/container/SpecPane.svelte
 imports-state apps/web/src/lib/container/TakeFilesDialog.svelte
 imports-state apps/web/src/lib/docs/demos/PlansDemo.svelte

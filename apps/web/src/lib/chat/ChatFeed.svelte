@@ -382,7 +382,8 @@
 						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="Context: {message.context.map(contextName).join(', ')}" />
 					{/if}
 					<!-- svelte-ignore a11y_no_static_element_interactions (only reads when the time is shown) -->
-					<div class="group/sent relative" data-chat-message="user" data-chat-steered={message.steered ? "" : undefined} data-chat-message-via={message.via} onpointerenter={() => (hoveredAt = Date.now())}>
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+					<div class="group/sent relative" tabindex="0" aria-keyshortcuts="Alt+A" data-resource-item={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })["data-resource-item"]} data-chat-message="user" data-chat-steered={message.steered ? "" : undefined} data-chat-message-via={message.via} onpointerenter={() => (hoveredAt = Date.now())}>
 						<DragHandle class="-left-4" drag={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })} />
 						<ChatMessage role="user" text={message.text} author={message.author && (message.author.id !== me || writers > 1) ? (message.author.id === me ? "You" : message.author.name) : undefined} authorId={message.author?.id} via={message.via} />
 						<span class="absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/sent:opacity-100" title={fullTime(message.createdAt)} data-chat-sent-at>{relativeTime(message.createdAt, hoveredAt)}</span>
@@ -427,7 +428,8 @@
 					{#if stripReviewExplanations(stripChatActions(stripChatQuestions(message.text)))}
 						{@const used = turnUsageText(message)}
 						<!-- svelte-ignore a11y_no_static_element_interactions (only reads when the time is shown) -->
-						<div class="group/reply relative" data-chat-message="agent" onpointerenter={() => (hoveredAt = Date.now())}>
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<div class="group/reply relative" tabindex="0" aria-keyshortcuts="Alt+A" data-resource-item={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })["data-resource-item"]} data-chat-message="agent" onpointerenter={() => (hoveredAt = Date.now())}>
 							<DragHandle class="-left-4" drag={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })} />
 							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} moreImages={fileHref ? turnImages(message.text, message.activity) : undefined} />
 							<span class="absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100 [@media(hover:none)]:opacity-100" title={fullTime(message.createdAt)} data-chat-turn-usage>{[relativeTime(message.createdAt, hoveredAt), used].filter(Boolean).join(" · ")}</span>

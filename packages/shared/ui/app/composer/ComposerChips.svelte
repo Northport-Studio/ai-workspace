@@ -101,6 +101,8 @@
 			class={["group inline-flex h-7 min-w-0 max-w-full flex-none cursor-grab items-center gap-1.5 rounded-control border pl-2 pr-0.5 text-small", chip.accent ? "border-transparent bg-accent-subtle font-bold text-accent-text" : chip.linked ? "border-dashed border-info bg-info-bg text-fg" : "border-line bg-surface text-fg"]}
 			data-composer-chip={chip.id}
 			{...chipDrag(chip)}
+			tabindex={chipDrag(chip)["data-resource-item"] ? 0 : undefined}
+			aria-keyshortcuts={chipDrag(chip)["data-resource-item"] ? "Alt+A" : undefined}
 			data-composer-linked={chip.linked ? chip.linked.from : undefined}
 			title={chip.linked ? `${chip.label}: attached as a link from ${chip.linked.from}; it stays where it is` : undefined}
 		>

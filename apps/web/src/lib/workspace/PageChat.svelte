@@ -41,11 +41,23 @@
 	{/if}
 {/snippet}
 
-{#if minimised}
+{#if pin?.side === "left"}
+	<!-- A project: the left of the page, its chat always there; on a phone or with the work put away it is the whole row. -->
+	{#if docked || pin.fill}
+		<aside aria-label="Chat" class={["relative flex min-h-0 flex-col bg-bg", pin.fill ? "min-w-0 flex-1" : "order-first flex-none border-r border-line"]} style={pin.fill ? undefined : `width:${width}px`} data-chat-window="open" data-chat-docked data-chat-pinned data-chat-side="left" data-chat-big={pin.big ? "" : undefined}>
+			<ChatSidebar {session} {shortcut} {place} {pin} fixed onminimise={() => {}} />
+			{#if !pin.fill}<ResizeHandle direction="horizontal" overlay class="absolute inset-y-0 right-0 w-[5px]" label="Resize chat width" value={width} min={view.min} max={view.maxWidth} title="Drag to resize, double-click to reset" data={{ "data-chat-resize": "right" }} ondragstart={() => view.startResize()} ondrag={(dx) => view.resize(-dx)} ondragend={() => layout.endChatResize()} onreset={() => layout.resetChatSize()} />{/if}
+		</aside>
+	{:else}
+		<ChatSidebar {session} {shortcut} headless onminimise={() => {}} />
+	{/if}
+{:else if minimised}
 	<ChatSidebar {session} {shortcut} headless onminimise={() => layout.setChat("minimised")} />
 {/if}
 
-{#if minimised && has}
+{#if pin?.side === "left"}
+	<!-- Drawn above. -->
+{:else if minimised && has}
 	{#if view.phone}
 		<div class="flex flex-none items-stretch border-t border-line bg-bg px-3 py-1.5" data-chat-window="minimised" data-chat-bar-phone>
 			<div class="flex min-w-0 flex-1 items-stretch" data-chat-bar data-chat-status={session.chat?.status} data-chat-id={tabs.selectedId ?? undefined}>

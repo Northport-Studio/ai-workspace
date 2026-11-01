@@ -98,5 +98,8 @@
 	onpick={pick}
 	onselection={(range) => (file.lines = range)}
 	onselected={selected}
-	onask={() => session.work?.start({ mode: "ask", text: `${name}/${path} at ${file.placeLabel}\n\n` })}
+	onask={async () => {
+		await goto(`/${page.params.org}/w/${page.params.workspace}`);
+		session.work?.start({ mode: "ask", text: `${name}/${path} at ${file.placeLabel}\n\n` });
+	}}
 />

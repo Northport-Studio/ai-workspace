@@ -41,13 +41,15 @@ const bySlug = (slug: string) => e2e.api<Ctr>("alex", `/v1/workspaces/${ws()}/co
 const view = () => alex.locator("[data-view='container']");
 const card = (id: "spec" | "progress" | "app" | "context" | "changes" | "git") => alex.locator(`[data-view='container'] [data-project-panel] [data-project-card='${id}']`);
 /** A tab of the started project's page. */
-async function projectTab(id: "overview" | "plan" | "changes" | "files" | "apps" | "context") {
-	await view().locator(`[data-project-tabs] [data-project-tab='${id}']`).click();
-	await view().locator(`[data-project-panel='${id}']`).waitFor(T);
+async function projectTab(id: "plan" | "changes" | "files" | "apps" | "context") {
+	const tab = id === "context" ? "attached" : id;
+	await alex.goto(`${alex.url().split("?")[0]!.split("#")[0]}?tab=${tab}`, { waitUntil: "domcontentloaded" });
+	await view().locator(`[data-project-panel='${tab}']`).waitFor(T);
 }
 /** The project's chat: a column of the page, never a window over it. */
 const chat = () => alex.locator("[data-chat-window][data-chat-pinned]");
 const editor = () => alex.locator("[data-spec-page] [data-spec-pane] [data-spec-editor]");
+const head = () => alex.locator("[data-project-header]").first();
 /** Files of a project on the runner's disk, by a pattern under its directory. */
 const filesOf = (slug: string, pattern: string) => [...new Glob(`**/${slug}/${pattern}`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })].filter((file) => !file.includes("/.archived/"));
 const specOf = async (slug: string) => {
@@ -71,7 +73,7 @@ describe("the spec page", () => {
 	let spec: Ctr;
 
 	test(
-		"a planned spec is one page: the request, the editable spec, the chat and Context N at the right, Discard and Start work",
+		"a planned spec opens on Plan: the request, the editable spec, the chat at the left, Attached as a tab, Discard and Start work",
 		journey("spec-page", () => [alex], async () => {
 			const { brief, thread } = e2e.seeded.blocks!;
 			spec = await e2e.api<Ctr>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Keyboard shortcuts for the asset grid", instructions: REQUEST, blockIds: [brief, thread], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] } });
@@ -80,24 +82,19 @@ describe("the spec page", () => {
 			await gotoProject(e2e, alex, spec.slug);
 			await alex.locator("[data-view='container'][data-project-form='spec'] [data-spec-page='draft']").waitFor(T);
 
-			// The header: where the page is, that the spec waits for a review, and that what is typed is saved.
-			const head = view().locator("[data-project-header]");
-			expect(await head.locator("[data-project-crumb]").innerText()).toBe("Projects");
-			expect(await head.locator("[data-project-crumb]").getAttribute("href")).toMatch(/\/projects$/);
-			expect(await head.locator("[data-project-title]").innerText()).toBe("Keyboard shortcuts for the asset grid");
-			expect(await head.locator("[data-status-pill]").innerText()).toBe("Spec to review");
-			await until("the header says the spec is saved", () => head.locator("[data-spec-saved]").innerText().catch(() => ""), (line) => /^Planned by the agent .+\. Saved\.$/.test(line.trim()));
-			// No row of links to the views, and nothing to open: the spec is the page. The views are in the More menu.
-			expect(await alex.locator("[data-project-links], [data-view='container'] [data-view-tab], [data-spec-opened], [data-spec-open], [data-spec-source], [data-project-cards], [data-project-stage]").count()).toBe(0);
-			await head.getByRole("button", { name: "More", exact: true }).click();
-			expect((await alex.getByRole("menu", { name: "Project menu" }).getByRole("menuitem").allInnerTexts()).slice(0, 4)).toEqual(["Files", "Git", "Apps", "Ports"]);
+			// The head, in the chat's column: its name, and that the spec waits for a review; the plan says what is saved.
+			expect(await head().locator("[data-project-title]").innerText()).toBe("Keyboard shortcuts for the asset grid");
+			expect(await head().locator("[data-status-pill]").innerText()).toBe("Spec to review");
+			await until("the plan says the spec is saved", () => view().locator("[data-spec-saved]").innerText().catch(() => ""), (line) => /^Planned by the agent .*Saved\.$/.test(line), 15_000);
+			await head().getByRole("button", { name: "More", exact: true }).click();
+			await alex.getByRole("menu", { name: "Project menu" }).locator("[data-project-command='rename']").waitFor(T);
 			await alex.keyboard.press("Escape");
 
 			// The request it was planned from: whose, the text, and how much context it had.
 			const request = view().locator("[data-spec-request]");
 			expect(await request.innerText()).toContain("Your request");
 			expect(await request.locator("[data-spec-request-text]").innerText()).toBe(REQUEST);
-			await until("the request counts its context", () => request.locator("[data-spec-request-context]").innerText(), (text) => text.trim() === "2 in context");
+			await until("the request counts its context", () => request.locator("[data-spec-request-context]").innerText(), (text) => /^\d+ attached$/.test(text.trim()));
 
 			// The spec, in its editor: what is typed there is in the file the agent reads.
 			await editor().locator(".paper-doc h1").filter({ hasText: "Keyboard shortcuts for the asset grid" }).waitFor(T);
@@ -107,32 +104,30 @@ describe("the spec page", () => {
 			await alex.keyboard.press("End");
 			await alex.keyboard.type(", typed here");
 			await until("spec.md has what was typed", () => specOf(spec.slug), (text) => /^# Keyboard shortcuts for the asset grid, typed here$/m.test(text), 15_000);
-			expect((await head.locator("[data-spec-saved]").innerText()).trim()).toMatch(/Saved\.$/);
+			expect((await view().locator("[data-spec-saved]").innerText()).trim()).toMatch(/Saved\.$/);
 
-			// At the right: the project's chat as a column that cannot be put away, with "Context N" as its second tab.
+			// At the left: the project's chat, a column that cannot be put away. The work has Attached as a tab.
 			await chat().waitFor(T);
 			expect(await chat().getByRole("button", { name: "Minimise chat" }).count()).toBe(0);
 			expect(await chat().locator("[data-sidebar='right']").getAttribute("data-chat-id")).toBe(spec.chatId);
-			const tabs = chat().locator("[data-chat-pin-tabs] [data-chat-pin-tab]");
-			expect((await tabs.allInnerTexts()).map((label) => label.trim())).toEqual(["Chat", "Context 2"]);
-			expect(await chat().locator("[data-chat-pin-tab='chat']").getAttribute("aria-selected")).toBe("true");
 			// The one composer names the place it writes in.
 			expect(await chat().locator("textarea").getAttribute("placeholder")).toMatch(/^Message the .+ project…$/);
-			// The Context tab: the two linked blocks with where they are from, what adds more, and the repository it will work in.
+			// Attached: the two linked blocks with where they are from, what adds more, and the repository it will work in.
 			await specTab(alex, "context");
-			const context = chat().locator("[data-chat-pin-context] [data-project-section='context']");
+			const context = alex.locator("[data-project-section='context']");
 			expect((await context.locator("[data-context-block]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-context-block")))).sort()).toEqual([brief, thread].sort());
 			expect(await context.locator(`[data-context-block='${brief}'] [data-project-row-sub]`).innerText()).toMatch(/^In /);
 			expect(await context.locator(`[data-context-block='${brief}'] [data-context-unlink]`).getByRole("button", { name: /^Remove .+ from the context$/ }).count()).toBe(1);
 			expect((await context.locator("[data-context-add]").innerText()).trim()).toBe("Add blocks");
-			const worktrees = chat().locator("[data-chat-pin-context] [data-project-section='worktrees']");
+			const worktrees = alex.locator("[data-project-section='worktrees']");
 			expect(await worktrees.locator("[data-worktree-row='atlas'] [data-project-row-sub]").innerText()).toContain(`ctr/${spec.slug}`);
 			await specTab(alex, "chat");
 
-			// The foot: what starting does, Discard, and the one primary button.
+			// The next step: what starting does, Discard, and the one primary button.
 			const foot = view().locator("[data-spec-actions] [data-spec-foot]");
-			expect((await foot.locator("[data-spec-foot-text]").innerText()).trim()).toBe("Nothing is built until you start. The agent then works in its own branch of atlas.");
-			expect((await foot.getByRole("button").allInnerTexts()).map((label) => label.trim())).toEqual(["Discard", "Start work"]);
+			await foot.waitFor(T);
+			expect((await foot.locator("[data-next-text]").innerText()).trim()).toBe("Nothing is built until you start. The agent then works in its own branch of atlas.");
+			expect((await foot.locator("[data-next-action]").allInnerTexts()).map((label) => label.trim())).toEqual(["Discard", "Start work"]);
 			// Discard asks first; nothing is lost by looking.
 			await foot.getByRole("button", { name: "Discard", exact: true }).click();
 			const confirm = alex.locator("[role='dialog']").filter({ hasText: `Delete project "${spec.title}"?` });
@@ -180,7 +175,7 @@ describe("the project page", () => {
 	let project: Ctr;
 
 	test(
-		"Start work in the board's work composer opens the project page: the stage line, the tabs, the Overview's cards Spec, Progress, Changes and Git, Context on its own tab, and the agent chat with Stop and Steer while it works",
+		"Start work in the board's work composer opens the project page: its head, its tabs, the next step, Changes, Attached and Plan, and the agent chat with Stop and Steer while it works",
 		journey("project-page", () => [alex], async () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]", T);
@@ -202,51 +197,24 @@ describe("the project page", () => {
 			await alex.locator("[data-view='container'][data-project-form='project'][data-container-status='ready'][data-container-agent='running']").waitFor({ timeout: 60_000 });
 			expect(await alex.locator("[data-spec-page], [data-spec-foot]").count()).toBe(0);
 
-			// The head: the name, one status, and how it started with the way back to where its blocks are.
-			const head = view().locator("[data-project-header]");
-			expect((await head.locator("[data-project-title]").innerText()).trim().length).toBeGreaterThan(0);
-			expect(await head.locator("[data-status-pill]").count()).toBe(1);
-			expect(await head.locator("[data-status-pill]").innerText()).toBe("Working");
-			// (How it started is the next journey's.)
-			expect(await head.locator("[data-project-started]").innerText()).toMatch(/^Started by Alex /);
-			// No row of links: the views are the page's tabs, on Overview.
-			expect(await head.locator("[data-project-links]").count()).toBe(0);
-			expect(await view().locator("[data-project-tabs] [data-project-tab]").evaluateAll((links) => links.map((link) => link.getAttribute("data-project-tab")))).toEqual(["overview", "plan", "changes", "files", "apps", "context"]);
-			expect(await view().locator("[data-project-tab='overview']").getAttribute("aria-current")).toBe("page");
-
-			// The stage line: Spec, Work, Review, Merged, at Work.
-			expect(await view().locator("[data-project-stage]").getAttribute("data-project-stage")).toBe("Work");
-			expect((await view().locator("[data-project-stage]").innerText()).replace(/\s+/g, " ")).toMatch(/Spec.*Work.*Review.*Merged/);
-			// What moves it on while the work is not done: the agent is working, with Stop.
-			const next = view().locator("[data-project-next]");
+			// The head: the name, one status.
+			expect((await head().locator("[data-project-title]").innerText()).trim().length).toBeGreaterThan(0);
+			expect(await head().locator("[data-status-pill]").count()).toBe(1);
+			expect(await head().locator("[data-status-pill]").innerText()).toBe("Working");
+			// The tabs: what it has. A direct project has no Plan until it has a plan; it opens on Changes.
+			const tabNames = () => view().locator("[data-project-tabs] a").allInnerTexts().then((names) => names.map((name) => name.trim()));
+			await until("the tabs", tabNames, (names) => names[0] === "Changes" && names.includes("Attached") && names.includes("Files") && names.includes("Apps") && names.includes("Terminal") && names.includes("Crew"));
+			// What moves it on: the agent is working, with Stop, on every tab.
+			const next = view().locator("[data-spec-actions]");
 			await next.locator("[data-working-bar='ready']").filter({ hasText: "Agent working" }).waitFor(T);
-			expect(await next.getByRole("button", { name: "Stop", exact: true }).isEnabled()).toBe(true);
+			expect(await next.locator("[data-next-action='stop'] button").isEnabled()).toBe(true);
 
-			// The Overview's cards, in their order: no App card, since the project started no app.
-			await until("the cards", () => view().locator("[data-project-cards] [data-project-card]").evaluateAll((cards) => cards.map((card) => card.getAttribute("data-project-card"))), (ids) => ids.join() === "spec,progress,changes,git");
-			expect(await card("app").count()).toBe(0);
-			// Spec: what was asked, and the way to the whole of it.
-			expect(await card("spec").locator("[data-spec-summary-goal]").innerText()).toContain("Tidy the asset grid export.");
-			expect((await card("spec").locator("[data-spec-open]").innerText()).trim()).toBe("Open the spec");
-			// Progress: the agent's plan, one step done, the next one in progress.
-			await until("the plan's first step is done", () => card("progress").getAttribute("data-plan-steps"), (steps) => steps === "1/3", 30_000);
-			expect(await card("progress").locator("[data-plan-row]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-plan-row")))).toEqual(["done", "current", "later"]);
-			// The agent's own to-do list is counted as tasks, here as on the project's row; one bar says what is done and what is in progress.
-			expect((await card("progress").innerText()).replace(/\s+/g, " ")).toContain("1 of 3 tasks");
-			expect((await card("progress").locator("[data-progress-legend]").innerText()).replace(/\s+/g, " ")).toBe("1 done, 33% 1 in progress, 33% 1 left");
-			expect(await card("progress").locator("[data-plan-row='current']").innerText()).toContain("Change the export");
-			// Changes: the file the agent changed in its worktree, and the way to all of them.
-			await card("changes").locator("[data-changed-file='export-notes.md']").waitFor({ timeout: 30_000 });
-			expect(await card("changes").locator("[data-changes-review]").getAttribute("href")).toContain("tab=changes");
-			// Git: the branch, and the road to merged, which opens when the work is done.
+			// Changes: the file the agent changed in its worktree, and the branch it goes into.
 			const branch = (await containerOf(project.id)).repos.find((repo) => repo.slug === "atlas")!.branch;
-			expect(await card("git").locator("[data-git-branch]").innerText()).toBe(branch);
-			// (The uncommitted file adds the Commit step once the worktree's numbers are in.)
-			await until("the Git card's steps", () => card("git").locator("[data-git-ladder] [data-git-step]").evaluateAll((items) => items.map((item) => `${item.getAttribute("data-git-step")}:${item.getAttribute("data-step-state")}`).join()), (steps) => steps === "commit:later,push:later,pr:later,merge:later", 30_000);
-			expect(await card("git").locator("[data-git-waits]").innerText()).toBe("These steps open when the work is done.");
-			expect(await card("git").locator("[data-spec-actions]").count()).toBe(0);
+			await view().locator("[data-worktree='atlas'] [data-file-path='export-notes.md']").waitFor({ timeout: 30_000 });
+			expect(await next.locator("[data-next-where]").innerText()).toBe(`${branch} into main`);
 
-			// The Context tab: the block it started from with where it is from, what adds more, and the worktree with its branch.
+			// Attached: the block it started from with where it is from, what adds more, and the worktree with its branch.
 			await projectTab("context");
 			await card("context").locator(`[data-context-block='${brief}']`).waitFor(T);
 			expect(await card("context").locator(`[data-context-block='${brief}'] [data-project-row-sub]`).innerText()).toMatch(/^In /);
@@ -256,17 +224,16 @@ describe("the project page", () => {
 			const atlas = view().locator("[data-project-section='worktrees'] [data-worktree-row='atlas']");
 			expect(await atlas.innerText()).toContain("northport/atlas");
 			expect(await atlas.innerText()).toContain(branch);
-			await projectTab("overview");
 
-			// At the right: the agent's chat, a column that cannot be put away, saying what the agent is at, with Stop.
+			// Plan: its steps once it has them, one step done, the next in progress.
+			await projectTab("plan");
+			await until("the plan's first step is done", () => view().locator("[data-project-panel='plan']").innerText(), (text) => /1 of 3/.test(text), 30_000);
+			await view().locator("[data-project-panel='plan']").getByText("Change the export").first().waitFor(T);
+
+			// At the left: the agent's chat, a column that cannot be put away, saying what the agent is at, with Stop.
 			await chat().locator(`[data-sidebar='right'][data-chat-id='${project.chatId}'][data-chat-status='running']`).waitFor(T);
 			expect(await chat().getByRole("button", { name: "Minimise chat" }).count()).toBe(0);
-			expect(await chat().locator("[data-chat-pin-tabs]").count()).toBe(0);
-			// The band names the project's room; the switch offers the workspace's.
-			expect((await chat().locator("[data-chat-kind]").innerText()).trim()).toBe("Project");
-			expect((await chat().locator("[data-chat-scope]").innerText()).trim()).toBe(project.title);
-			expect(await chat().locator("[data-chat-room='workspace']").count()).toBe(1);
-			expect((await chat().locator("[data-chat-pin-status]").innerText()).trim()).toBe("Working");
+			expect((await head().locator("[data-project-title]").innerText()).trim()).toBe(project.title);
 			expect(await chat().locator("textarea").getAttribute("placeholder")).toBe(`Message the ${project.title} project…`);
 			expect(await chat().getByRole("button", { name: "Stop", exact: true }).isEnabled()).toBe(true);
 			// Steer is there once there is something to steer with, and pushes it into the running turn.
@@ -276,22 +243,18 @@ describe("the project page", () => {
 			await chat().locator("[data-chat-message='user']").filter({ hasText: "Keep the header row." }).waitFor(T);
 			await keepShot(alex, "impl-project-page");
 
-			// "Open the spec" opens it over the page as before, and it closes again.
-			await openProjectSpec(alex);
-			await alex.locator("[data-spec-opened='spec'] [data-spec-pane]").waitFor(T);
-			await alex.waitForURL(/[?&]open=spec/, T);
-			await closeProjectSpec(alex);
 			expect((await containerOf(project.id)).agentState).toBe("running");
 		}),
 		180_000,
 	);
 
 	test(
-		"the head says how the project started: by whom, from how many blocks in which place, with the way back to that place",
+		"Attached says how the project started: by whom, from how many blocks in which place, with the way back to that place",
 		journey("project-started", () => [alex], async () => {
 			// "Started by <who> from N blocks in <place>, <when>.": the project was started from two blocks selected in the
 			// workspace's docs.
-			const started = view().locator("[data-project-header] [data-project-started]");
+			await projectTab("context");
+			const started = view().locator("[data-project-started]");
 			const line = (await started.innerText()).replace(/\s+/g, " ");
 			expect(line).toMatch(/^Started by Alex \S+ from 2 blocks in the docs, .+\./);
 			expect((await started.locator("[data-spec-source]").innerText()).trim()).toBe("Open it");

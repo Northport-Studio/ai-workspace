@@ -6,7 +6,7 @@
 
 	let props: TerminalPageProps = $props();
 	const view = terminalPage(() => props);
-	const { panel, project: projectSlug, base } = $derived(props);
+	const { panel, project: projectSlug, base, embedded = false } = $derived(props);
 	const session = $derived(view.session);
 	const list = $derived(view.list);
 	const current = $derived(view.current);
@@ -103,9 +103,9 @@
 	{/if}
 {/snippet}
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="terminal" data-panel={panel}>
+<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view={embedded ? undefined : "terminal"} data-project-terminal={embedded ? "" : undefined} data-panel={panel}>
 	<div class="flex min-h-10 flex-none items-center gap-2 border-b border-line px-2">
-		<Tabs variant="pill" label="Terminal or Git" value={panel} items={[{ value: "terminal", label: "Terminal", icon: "terminal", href: `${base}/terminal${projectSlug ? `?project=${encodeURIComponent(projectSlug)}` : ""}` }, { value: "git", label: "Git", icon: "branch", href: `${base}/terminal?${projectSlug ? `project=${encodeURIComponent(projectSlug)}&` : ""}view=git` }]} />
+		{#if !embedded}<Tabs variant="pill" label="Terminal or Git" value={panel} items={[{ value: "terminal", label: "Terminal", icon: "terminal", href: `${base}/terminal${projectSlug ? `?project=${encodeURIComponent(projectSlug)}` : ""}` }, { value: "git", label: "Git", icon: "branch", href: `${base}/terminal?${projectSlug ? `project=${encodeURIComponent(projectSlug)}&` : ""}view=git` }]} />{/if}
 		<span class="min-w-0 flex-1">{@render tabStrip()}</span>
 	</div>
 	<div class="flex min-h-0 flex-1 flex-col overflow-auto" data-panel-body>{@render panelBody()}</div>

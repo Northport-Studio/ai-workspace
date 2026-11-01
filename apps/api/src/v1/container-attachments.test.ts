@@ -5,7 +5,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Container, ContainerAttachment } from "@yard/shared/contract";
-import { container, runner, workspace } from "../db/schema/index.ts";
+import { eq } from "drizzle-orm";
+import { canvasSheet, container, runner, workspace } from "../db/schema/index.ts";
 import { attachmentPaths } from "../lib/container-attachments.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -105,6 +106,19 @@ describe("files attached to a project", () => {
 			expect({ path, status: (await alex.post(`/v1/containers/${projectId}/attachments`, { path })).status }).toEqual({ path, status: 400 });
 		}
 		expect(await list(alex)).toHaveLength(2);
+	});
+
+	test("nothing of another workspace can be attached, even with an id that exists", async () => {
+		const d = t.deps.db;
+		const [home] = await d.select().from(workspace).where(eq(workspace.id, wsId));
+		const [elsewhere] = await d.insert(workspace).values({ orgId: home!.orgId, slug: "other", name: "Other", status: "ready", runnerId: home!.runnerId, createdBy: alex.id }).returning();
+		const [sheet] = await d.insert(canvasSheet).values({ workspaceId: elsewhere!.id, name: "Theirs", kind: "canvas", position: 0, createdBy: alex.id }).returning();
+		const linked = await alex.post(`/v1/containers/${projectId}/links`, { blockIds: ["blk_theirs"], sheetId: sheet!.id });
+		expect(linked.status).toBe(404);
+		expect(((await linked.json()) as { code: string }).code).toMatch(/not_found/);
+		// Asking no confirmation within it is the same route: the workspace is the access scope, and only it.
+		const [mine] = await d.insert(canvasSheet).values({ workspaceId: wsId, name: "Mine", kind: "canvas", position: 0, createdBy: alex.id }).returning();
+		expect((await alex.post(`/v1/containers/${projectId}/links`, { blockIds: ["blk_mine"], sheetId: mine!.id })).status).not.toBe(404);
 	});
 
 	test("a member of another organization finds nothing, and a viewer may not attach or remove", async () => {

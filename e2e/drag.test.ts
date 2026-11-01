@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, navSection, openDoc, sidebarView } from "./helpers.ts";
+import { journey, navSection, openDoc, sidebarView, toast } from "./helpers.ts";
 
 /**
  * Resources and the one drag behaviour: the repositories as a tree with a filter, a file at a branch or worktree in a
@@ -21,6 +21,13 @@ afterAll(async () => {
 });
 
 const project = () => e2e.seeded.container!;
+/** A commit in the project's worktree, so Changes has one to pick. */
+const put = async () => {
+	const ws = e2e.seeded.workspace!.id;
+	const query = `scope=worktree&container=${project().slug}&repo=atlas`;
+	await e2e.api("alex", `/v1/workspaces/${ws}/fs/file?${query}&path=${encodeURIComponent("matrix.md")}`, { method: "PUT", json: { content: "matrix\n" } });
+	await e2e.api("alex", `/v1/workspaces/${ws}/git/commit?${query}`, { json: { message: "Matrix commit" } }).catch(() => {});
+};
 const composer = (p: Page) => p.locator("[data-content-frame] [data-composer-text]").first();
 
 /**
@@ -120,15 +127,14 @@ describe("resources and dragging", () => {
 			await menu.locator("[data-selection-target='draft']").waitFor(T);
 			await menu.locator(`[data-selection-target='${project().id}']`).waitFor(T);
 
-			// Ask starts from the question and the lines.
+			// Ask opens a chat on what it is about: a project of its own, with the question and the lines.
 			await menu.locator("[data-selection-ask]").fill("What is this?");
 			await menu.locator("[data-selection-ask]").press("Enter");
 			await menu.waitFor({ state: "detached", ...T });
-			const dock = p.locator("[data-composer='work'] [data-composer-text]").first();
-			await dock.waitFor(T);
-			expect(await dock.inputValue()).toContain("What is this?");
-			expect(await dock.inputValue()).toContain("README.md");
-			await dock.fill("");
+			await p.waitForURL(/\/c\//, T);
+			const asked = p.locator("[data-chat-message='user']", { hasText: "What is this?" });
+			await asked.waitFor(T);
+			expect(await asked.innerText()).toContain("README.md");
 
 			// The chip is the selection: dragged on a project in the sidebar, it waits in that project's chat.
 			await p.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/repos/atlas/file?path=README.md`);
@@ -313,5 +319,201 @@ describe("resources and dragging", () => {
 			await until("a block", () => p.locator("[data-canvas-layer] > [data-bid]").count(), (n) => n === before + 1, 15_000);
 		}),
 		120_000,
+	);
+
+	test(
+		"the matrix: each kind of thing, from where it really is, on a chat, a tab, the draft and a sidebar project; a few by a real drag",
+		journey("drag-whole-matrix", () => [page], async () => {
+			page = await e2e.open("alex", "/:org/w/:workspace", WIDE, { docs: true });
+			const p = page;
+			const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
+			const ws = e2e.seeded.workspace!.id;
+			const repo = e2e.seeded.repos!.atlas!;
+			// Another project: a project cannot be dropped on itself.
+			const other = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${ws}/containers`, { json: { title: "Matrix target", instructions: "Matrix target", flow: "direct", links: [], repos: [] } });
+
+			// What each source really carries, read off where it lives.
+			const carried = (from: Locator) =>
+				from.evaluate((el) => {
+					const dt = new DataTransfer();
+					el.dispatchEvent(new DragEvent("dragstart", { dataTransfer: dt, bubbles: true, cancelable: true }));
+					const raw = dt.getData("application/x-yard-item");
+					window.dispatchEvent(new DragEvent("dragend"));
+					return (JSON.parse(raw) as Record<string, unknown>[])[0]!;
+				});
+			await p.goto(`${base}/c/${project().slug}`);
+			await p.locator("[data-sidebar='left']").first().waitFor(T);
+			const items: Record<string, Record<string, unknown>> = {};
+			const projects = await navSection(p, "projects");
+			items.project = await carried(projects.locator(`[data-nav-doc='${project().id}'] a`).first());
+			const docs = await navSection(p, "docs");
+			const docRow = docs.locator("[data-nav-kind='doc'] a").first();
+			items.doc = await carried(docRow);
+			const list = await sidebarView(p, "resources");
+			const atlas = list.locator("[data-nav-kind='repo']", { hasText: "atlas" }).first();
+			items.repository = await carried(atlas.locator("a").first());
+			await atlas.locator("a").first().click();
+			const file = list.locator("[data-nav-kind='file']").first();
+			await file.waitFor(T);
+			items.file = await carried(file.locator("a").first());
+			items.tab = await carried(p.locator(`[data-tab-strip] [data-tab='project:${project().slug}'] a`).first());
+			const chat = p.locator("[data-content-frame] [data-field='box']").last();
+			const message = p.locator("[data-chat-message='user'], [data-chat-message='agent']").first();
+			await message.waitFor(T);
+			items.message = await carried(message.locator("[data-drag-handle]"));
+			await docRow.waitFor({ state: "attached", ...T }).catch(() => {});
+			const onChat = await navSection(p, "docs");
+			await onChat.locator("[data-nav-kind='doc'] a").first().dragTo(chat);
+			const chipEl = p.locator("[data-content-frame] [data-composer-chip][data-resource-item]").first();
+			await chipEl.waitFor(T);
+			items.chip = await carried(chipEl);
+			// A commit and a branch: the commit picker's row, a reference to a branch.
+			await put();
+			await p.goto(`${base}/c/${project().slug}?tab=changes`);
+			const commit = p.locator("[data-commit-picker] [data-commit-row][data-resource-item]").first();
+			await commit.waitFor(T);
+			items.commit = await carried(commit);
+			items.branch = { type: "repo-branch", id: "main", label: "main", source: { repoId: repo.id } };
+			// An upload, from the Uploads page.
+			await p.goto(`${base}/uploads`);
+			await p.locator("[data-uploads-page]").waitFor(T);
+			items.upload = { type: "upload", id: "uploads/sketch.png", label: "sketch.png", source: { path: "uploads/sketch.png" } };
+			// Selected words and lines, as the selection menu makes them.
+			items.text = { type: "text", id: "selection:5", label: "words", source: {}, data: { text: "> words" } };
+			items.lines = { type: "file-lines", id: `${repo.id}:README.md:1-2`, label: "README.md:1-2", source: { repoId: repo.id, path: "README.md" }, data: { text: "> README.md:1-2" } };
+
+			await p.goto(`${base}/c/${project().slug}`);
+			await chat.waitFor(T);
+			await p.locator("[data-sidebar='left']").first().waitFor(T);
+			const sideProjects = await navSection(p, "projects");
+			const targets: Record<string, Locator> = {
+				chat,
+				tab: p.locator(`[data-tab-strip] [data-tab='project:${project().slug}']`),
+				draft: p.locator("[data-draft-drop]"),
+				"sidebar project": sideProjects.locator(`[data-nav-doc='${other.id}']`),
+			};
+			await p.goto(`${base}/c/${other.slug}`);
+			await p.goto(`${base}/c/${project().slug}`);
+			await chat.waitFor(T);
+
+			// One source element, carrying each item in turn, over each target: what the target says.
+			const said = await p.evaluate(() => {
+				const el = document.createElement("div");
+				el.id = "matrix-source";
+				el.draggable = true;
+				document.body.append(el);
+				return true;
+			});
+			expect(said).toBe(true);
+			const source = p.locator("#matrix-source");
+			for (const [name, item] of Object.entries(items)) {
+				for (const [where, target] of Object.entries(targets)) {
+					// A project does not go on itself, and one project does not go in another: refused, with the reason.
+					if (name === "project" || (name === "tab" && where !== "chat" && where !== "draft")) {
+						if (where === "tab" || where === "sidebar project") continue;
+					}
+					const dataTransfer = await p.evaluateHandle((one) => {
+						const dt = new DataTransfer();
+						dt.setData("application/x-yard-item", JSON.stringify([one]));
+						return dt;
+					}, item);
+					await source.dispatchEvent("dragstart", { dataTransfer });
+					await target.first().waitFor(T);
+					await target.first().dispatchEvent("dragenter", { dataTransfer });
+					await target.first().dispatchEvent("dragover", { dataTransfer });
+					const layer = p.locator("[data-drop-layer]");
+					await layer.waitFor({ timeout: 5_000 });
+					const state = await layer.getAttribute("data-drop-layer");
+					const words = (await layer.innerText()).trim();
+					expect({ name, where, state, words: words.startsWith("Drop to") }).toEqual({ name, where, state: "takes", words: true });
+					await p.evaluate(() => window.dispatchEvent(new DragEvent("dragend")));
+					await layer.waitFor({ state: "detached", ...T });
+				}
+			}
+			await source.evaluate((el) => el.remove());
+
+			// By a real drag: a doc's row on the chat, a file's row on the chat, a doc's row on a tab.
+			const chips = () => p.locator("[data-content-frame] [data-composer-chip]").count();
+			const before = await chips();
+			const again = await navSection(p, "docs");
+			await again.locator("[data-nav-kind='doc'] a").first().dragTo(chat);
+			await until("the doc is a chip", chips, (n) => n === before + 1);
+			const files = await sidebarView(p, "resources");
+			const fileRow = files.locator("[data-nav-kind='file']").first();
+			if (!(await fileRow.count())) await files.locator("[data-nav-kind='repo']", { hasText: "atlas" }).first().locator("a").first().click();
+			await fileRow.waitFor(T);
+			await fileRow.locator("a").first().dragTo(chat);
+			await chat.getByText((await fileRow.innerText()).trim()).first().waitFor(T);
+			expect(await p.getByRole("alertdialog").count()).toBe(0);
+		}),
+		240_000,
+	);
+
+	test(
+		"a reference from another workspace is refused with the reason, on every target, and never lands",
+		journey("drag-foreign", () => [page], async () => {
+			const p = page;
+			await p.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/c/${project().slug}`);
+			const chat = p.locator("[data-content-frame] [data-field='box']").last();
+			await chat.waitFor(T);
+			const chips = await p.locator("[data-content-frame] [data-composer-chip]").count();
+			const verdict = await chat.evaluate((box) => {
+				const dt = new DataTransfer();
+				dt.setData("application/x-yard-item", JSON.stringify([{ type: "doc", id: "doc_theirs", label: "Theirs", source: {} }]));
+				dt.setData("application/x-yard-workspace+ws_someoneelse", "1");
+				for (const type of ["dragenter", "dragover"]) box.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+				return { dt: true };
+			});
+			expect(verdict.dt).toBe(true);
+			const layer = p.locator("[data-drop-layer]");
+			await layer.waitFor(T);
+			expect(await layer.getAttribute("data-drop-layer")).toBe("refused");
+			expect(await layer.innerText()).toContain("another workspace");
+			await chat.evaluate((box) => {
+				const dt = new DataTransfer();
+				dt.setData("application/x-yard-item", JSON.stringify([{ type: "doc", id: "doc_theirs", label: "Theirs", source: {} }]));
+				dt.setData("application/x-yard-workspace+ws_someoneelse", "1");
+				box.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+			});
+			await toast(p, "another workspace").waitFor(T);
+			expect(await p.locator("[data-content-frame] [data-composer-chip]").count()).toBe(chips);
+		}),
+		60_000,
+	);
+
+	test(
+		"chips and message rows can be attached from the keyboard, and Ask on selected words opens a chat on that doc",
+		journey("drag-keys", () => [page], async () => {
+			const p = page;
+			await p.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/c/${project().slug}`);
+			const message = p.locator("[data-chat-message='user'], [data-chat-message='agent']").first();
+			await message.waitFor(T);
+			await message.focus();
+			await p.keyboard.press("Alt+a");
+			await p.locator("[data-attach-target='draft']").waitFor(T);
+			await p.keyboard.press("Escape");
+			const chip = p.locator("[data-content-frame] [data-composer-chip][data-resource-item]").first();
+			if (!(await chip.count())) {
+				const docs = await navSection(p, "docs");
+				await docs.locator("[data-nav-kind='doc'] a").first().dragTo(p.locator("[data-content-frame] [data-field='box']").last());
+			}
+			await chip.focus();
+			await p.keyboard.press("Alt+a");
+			await p.locator("[data-attach-target='draft']").waitFor(T);
+			await p.keyboard.press("Escape");
+
+			await openDoc(p);
+			const docId = await p.locator("[data-doc-page]").getAttribute("data-doc-page");
+			const text = p.locator("[data-doc-page] [data-doc-body] .paper-doc").locator("p, h1, h2").filter({ hasText: /\w{3}/ }).first();
+			await text.click({ clickCount: 3 });
+			const menu = p.locator("[data-selection-menu]");
+			await menu.waitFor(T);
+			await menu.locator("[data-selection-ask]").fill("Why does this matter?");
+			await menu.locator("[data-selection-ask]").press("Enter");
+			await p.locator("[data-doc-chats] [data-chat-message='user']", { hasText: "Why does this matter?" }).waitFor(T);
+			const chats = await e2e.api<{ chats: { docId: string | null; messages: number }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/chats`);
+			expect(chats.chats.some((one) => one.docId === docId && one.messages > 0)).toBe(true);
+		}),
+		60_000,
 	);
 });

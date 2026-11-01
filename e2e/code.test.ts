@@ -16,9 +16,6 @@ beforeAll(async () => {
 	e2e = await startE2E();
 	wsUrl = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
 	page = await openCanvas(e2e, "alex");
-	// These journeys are about the code views: the floating chat is minimised (the choice holds in this browser).
-	await page.locator("[data-chat-window='open']").getByRole("button", { name: "Minimise chat" }).click();
-	await page.locator("[data-chat-window='minimised']").waitFor({ timeout: 15_000 });
 }, 120_000);
 afterAll(() => e2e?.stop());
 
@@ -386,21 +383,18 @@ describe("git", () => {
 			await page.waitForSelector("[role=treeitem]:has-text('README.md') >> text=M", T);
 
 			await page.goto(`${wsUrl}/c/${e2e.seeded.container!.slug}?tab=git`, { waitUntil: "domcontentloaded" });
-			await page.waitForSelector("[data-worktree='atlas'] [role='option']:has-text('Uncommitted changes')", T);
+			await page.waitForSelector("[data-worktree='atlas'] [data-commit-row='uncommitted']", T);
 			await page.waitForSelector("[data-worktree='atlas'][data-git-selected='uncommitted']", T);
 			await until("the diff shows the new line", async () => plain(await page.locator("[data-git-diff]").innerText().catch(() => "")), (t) => t.includes(LINE));
 			const card = await worktree().innerText();
 			expect(card).toContain("README.md");
 			expect(card).toMatch(/\+[1-9]/);
 
-			await page.click("[data-worktree='atlas'] >> text=Commit >> nth=0");
-			await page.fill("[data-worktree='atlas'] textarea", "Say bulk select is coming");
+						await page.fill("[data-worktree='atlas'] textarea", "Say bulk select is coming");
 			await page.click("[data-git-diff] button:has-text('Commit')");
 			await page.waitForSelector("[data-worktree='atlas'] [role='option']:has-text('Say bulk select is coming')", T);
-			await until("Uncommitted changes is gone", () => worktree().innerText(), (t) => !t.includes("Uncommitted changes"));
-			const head = await worktree().locator("> div > div").first().innerText();
-			expect(head).toMatch(/\+[1-9]\d*/);
-			expect(head).toContain("Push");
+			await until("Uncommitted changes is gone", () => worktree().innerText(), (t) => !t.includes("Uncommitted"));
+			await page.locator("[data-git-action='push'] button").waitFor(T);
 			// The commit's own diff is the same line.
 			await until("the commit's diff", async () => plain(await page.locator("[data-git-diff]").innerText().catch(() => "")), (t) => t.includes(LINE));
 			const state = await e2e.api<{ repos: { commits: number; pushed: boolean }[] }>("alex", `/v1/containers/${e2e.seeded.container!.id}`);
@@ -428,7 +422,7 @@ describe("git", () => {
 			await page.waitForSelector("[data-worktree='atlas'][data-git-selected^='range:']", T);
 			// The three commits are selected, one span; the heading names it and the files are all three.
 			expect(await worktree().locator("[role='option'][aria-selected='true']").count()).toBe(3);
-			await until("the heading names the span", () => worktree().locator("[data-git-diff] > span").first().innerText(), (t) => /^3 commits · [0-9a-f]{7}\.\.[0-9a-f]{7}$/.test(t));
+			await until("the heading names the span", () => worktree().locator("[data-git-heading]").innerText(), (t) => /^3 commits · [0-9a-f]{7}\.\.[0-9a-f]{7}$/.test(t));
 			await until("the combined change", async () => plain(await page.locator("[data-git-diff]").innerText().catch(() => "")), (t) => ["range-one.md", "range-two.md", "range-three.md"].every((f) => t.includes(f)));
 			await keepShot(page, "git-commit-range");
 			// A plain click goes back to one commit.
@@ -439,55 +433,20 @@ describe("git", () => {
 	);
 
 	test(
-		"a worktree collapses from the chevron before its name, stays collapsed after a reload and reads no git until expanded",
-		journey("code-git-collapse", pages, async () => {
-			await page.goto(`${wsUrl}/c/${e2e.seeded.container!.slug}?tab=git`, { waitUntil: "domcontentloaded" });
-			const toggle = worktree().locator("button[aria-expanded]").first();
-			await page.waitForSelector("[data-worktree='atlas'] [data-git-diff]", T);
-			expect(await toggle.innerText()).toContain("atlas");
-			expect(await toggle.getAttribute("aria-expanded")).toBe("true");
-			await toggle.click();
-			await page.waitForSelector("[data-worktree='atlas'][data-collapsed='true']", T);
-			expect(await worktree().locator("[data-git-diff]").count()).toBe(0);
-			expect(await worktree().locator("[data-git-summary]").innerText()).toMatch(/\d+ changed files?/);
-			expect(await page.locator(`#${await toggle.getAttribute("aria-controls")}`).count()).toBe(1);
-
-			// After a reload it is still collapsed, and nothing asks git about its worktree.
-			const gitCalls: string[] = [];
-			const onRequest = (r: { url(): string }) => void (r.url().includes("/git/") && r.url().includes("scope=worktree") && gitCalls.push(r.url()));
-			page.on("request", onRequest);
-			await page.reload({ waitUntil: "domcontentloaded" });
-			await page.waitForSelector("[data-worktree='atlas'][data-collapsed='true'] [data-git-summary]", T);
-			await page.waitForTimeout(1000);
-			expect(gitCalls).toEqual([]);
-
-			// The keyboard opens it again, and only then is the diff read.
-			await toggle.focus();
-			await page.keyboard.press("Enter");
-			await page.waitForSelector("[data-worktree='atlas'][data-collapsed='false'] [data-git-diff]", T);
-			expect(await toggle.getAttribute("aria-expanded")).toBe("true");
-			await until("git is read", () => gitCalls.length, (n) => n > 0);
-			page.off("request", onRequest);
-		}),
-		60_000,
-	);
-
-	test(
 		"the commit is pushed, a pull request opened and merged from the worktree card",
 		journey("code-git-pr", pages, async () => {
-			await page.click("[data-worktree='atlas'] button:has-text('Push')");
-			await page.waitForSelector("[data-worktree='atlas'] button:has-text('Open PR')", T);
-			await page.click("[data-worktree='atlas'] button:has-text('Open PR')");
+			await page.click("[data-git-action='push'] button");
+			await page.waitForSelector("[data-git-action='pr'] button", T);
+			await page.click("[data-git-action='pr'] button");
 			// The pull request is a link, its state a word beside it.
 			await until("the pull request is open", () => worktree().innerText(), (t) => /PR #\d+\s*Open/.test(t), 15_000);
-			expect(await worktree().locator("a:has-text('PR #')").first().getAttribute("href")).toContain("/pull/");
-			await page.click("[data-worktree='atlas'] button:has-text('Merge')");
+			expect(await worktree().locator("[data-git-pr]").first().getAttribute("href")).toContain("/pull/");
+			await page.click("[data-git-action='merge'] button");
 			await page.click("[role='dialog'] >> text=Merge pull request >> nth=-1");
 			await until("the pull request is merged", () => worktree().innerText(), (t) => /PR #\d+\s*Merged/.test(t), 15_000);
-			expect(await worktree().locator("a:has-text('PR #')").first().getAttribute("href")).toContain("/pull/");
+			expect(await worktree().locator("[data-git-pr]").first().getAttribute("href")).toContain("/pull/");
 			// Nothing is left to do on the card.
 			for (const label of ["Merge", "Open PR", "Push", "Commit"]) expect(await worktree().getByRole("button", { name: label, exact: true }).count()).toBe(0);
-			expect(await worktree().getByRole("button", { name: "Merged", exact: true }).isDisabled()).toBe(true);
 			const state = await e2e.api<{ repos: { pushed: boolean; unpushed: number }[] }>("alex", `/v1/containers/${e2e.seeded.container!.id}`);
 			expect(state.repos[0]!.pushed).toBe(true);
 			expect(state.repos[0]!.unpushed).toBe(0);

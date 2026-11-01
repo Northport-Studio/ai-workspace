@@ -22,6 +22,9 @@ const WORDS: readonly string[] = ["text", "message", "file-lines", "url"];
 /** What a project does not hold as context: it is named in its chat with a link. */
 const LINKED: readonly string[] = ["chat", "monitor", "stat", "goal", "upload"];
 const FROM_OS = "Files from your computer go on a chat, a draft, a doc or Uploads";
+const FOREIGN = "This belongs to another workspace, and nothing crosses workspaces.";
+/** Carried on every drag as a type of its own: a type can be read while dragging, the data only at the drop. */
+const WORKSPACE_TYPE = "application/x-yard-workspace+";
 
 export interface DropVerdict {
 	/** Where on the page, for the layer. */
@@ -237,10 +240,39 @@ export class DragSystem {
 		return { type: offer.ref.kind, id: offer.ref.id, label: offer.ref.label ?? "Selection", source: { ...(flat.repoId ? { repoId: flat.repoId } : {}), ...(flat.path ? { path: flat.path } : {}) }, data: { text: offer.quote, href: offer.link, ...(offer.ref.repo?.lines ? { lines: offer.ref.repo.lines } : {}), ...(offer.ref.repo?.ref ? { ref: offer.ref.repo.ref } : {}) } };
 	}
 
+	/** A question about a selection opens a chat on what it is in: the doc's own chat, else a project of its own that has it. */
 	ask(question: string): void {
 		const offer = this.selection;
 		this.selection = null;
-		if (offer) void this.#toStartBox().then(() => this.#session.work?.start({ mode: "ask", text: `${question}\n\n${offer.quote}` }));
+		if (offer) void this.#askOn(question, offer);
+	}
+
+	async #askOn(question: string, offer: SelectionOffer): Promise<void> {
+		const session = this.#session;
+		const text = question ? `${question}\n\n${offer.quote}` : offer.quote;
+		const doc = /\/docs\/([^/?#]+)/.exec(offer.link)?.[1];
+		if (doc) {
+			await this.#go(offer.link);
+			for (let i = 0; i < 100; i++) {
+				const screen = session.library;
+				if (screen && screen.library.docId === decodeURIComponent(doc)) {
+					const chatId = await screen.chats.chatForAsk(true);
+					if (!chatId) break;
+					screen.chats.markStarting(chatId, true);
+					const home = screen.library.host.homeId();
+					if (await session.chats.controller(chatId, null).send(text, { docId: screen.library.docId!, ...(home ? { sheetId: home } : {}), attachments: [] })) return;
+					screen.chats.markStarting(chatId, false);
+					break;
+				}
+				await new Promise((resolve) => setTimeout(resolve, 100));
+			}
+			return session.toast("The doc's chat did not open, so the question was not asked.", "error");
+		}
+		const work = session.work;
+		if (!work) return;
+		await this.#toStartBox();
+		work.start({ mode: "work", specFirst: false, text });
+		await work.send();
 	}
 	startFrom(): void {
 		const offer = this.selection;
@@ -313,6 +345,8 @@ export class DragSystem {
 		if (!items.length) return;
 		document.documentElement.dataset.dragLayer = "";
 		this.items = items;
+		const workspace = this.#session.workspace?.id;
+		if (workspace) data?.setData(`${WORKSPACE_TYPE}${workspace}`, "1");
 		this.#showGhost(data, items);
 		this.selection = null;
 	};
@@ -331,8 +365,23 @@ export class DragSystem {
 		data?.setDragImage(ghost, 16, 18);
 	}
 
+	/** A reference dragged in from a window on another workspace (or from nowhere that says). */
+	#foreign(types: readonly string[] | undefined): boolean {
+		if (this.items || !types?.includes(ITEM_DRAG_TYPE)) return false;
+		return !types.includes(`${WORKSPACE_TYPE}${this.#session.workspace?.id ?? ""}`);
+	}
+
 	#over = (event: DragEvent): void => {
 		const types = event.dataTransfer?.types as readonly string[] | undefined;
+		if (this.#foreign(types)) {
+			const box = (event.target as Element | null)?.closest(TARGETS)?.getBoundingClientRect();
+			document.documentElement.dataset.dragLayer = "";
+			this.verdict = box ? { rect: { left: box.left, top: box.top, width: box.width, height: box.height }, label: "", refusal: FOREIGN, mine: true } : null;
+			event.preventDefault();
+			if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+			event.stopPropagation();
+			return;
+		}
 		if (!this.items && !types?.includes("Files")) return;
 		if (!this.items && !dragCarries(types)) return;
 		if (!this.items) this.files = true;
@@ -345,6 +394,13 @@ export class DragSystem {
 	};
 
 	#drop = (event: DragEvent): void => {
+		if (this.#foreign(event.dataTransfer?.types as readonly string[] | undefined)) {
+			event.preventDefault();
+			event.stopPropagation();
+			this.#session.toast(FOREIGN, "error");
+			this.#end();
+			return;
+		}
 		// Not a drag this page started or saw come in (another window's): the target's own handler reads it.
 		if (!this.dragging) return;
 		const verdict = this.verdictFor(event.target as Element | null);

@@ -619,11 +619,8 @@ export class WorkDraft {
 		switch (this.mode) {
 			case "ask":
 				if (place?.ask) return place.ask(message);
-				return this.session.askInChat(
-					message.blocks.map((block) => ({ id: block.blockId, sheetId: block.sheetId, title: this.context.find((ref) => ref.id === block.blockId)?.label ?? "Untitled" })),
-					this.#withNames(message.text),
-					this.attachments.flatMap((item) => (item.path ? [{ name: item.name, path: item.path }] : [])),
-				);
+				// There is no workspace chat: a conversation with no place of its own is a project.
+				return this.#project(message);
 			case "work":
 				return this.#project(message);
 			case "goal":

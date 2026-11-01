@@ -12,6 +12,8 @@ export interface TerminalPageProps {
 	/** The project whose terminals these are (`?project=<slug>`); none is the workspace's. */
 	project: string | null;
 	base: string;
+	/** A tab of the project's page: only its terminals, with no switch to Git. */
+	embedded?: boolean;
 }
 
 /** Call while the component starts: the effects run for as long as it is there. */

@@ -202,10 +202,8 @@ export async function openDock(page: Page): Promise<Locator> {
  * (`[data-project-form='spec']`), the project page with its cards after that (`'project'`). An opened spec stays as it is.
  */
 export async function projectPage(page: Page): Promise<void> {
-	// The page itself (also a finished project's, read-only), or a view with its way back to the page.
-	await page.locator("[data-view='container'] :is([data-project-page], [data-view-tab='page'])").first().waitFor({ timeout: 20_000 });
-	if (await page.locator("[data-view='container'] [data-view-tab='page']").count()) await page.locator("[data-view='container'] [data-view-tab='page']").click();
-	await page.locator("[data-view='container'] [data-project-page]").waitFor({ timeout: 15_000 });
+	// Its work tabs, or a finished project's read-only page.
+	await page.locator("[data-view='container'] [data-project-page]").first().waitFor({ timeout: 20_000 });
 }
 
 /** Which form the project's page has: `spec` (the spec is the page, with "Start work" at its foot) or `project` (the cards). */
@@ -217,28 +215,25 @@ export const projectForm = async (page: Page) => (await page.locator("[data-view
  */
 export async function openProjectSpec(page: Page): Promise<void> {
 	await projectPage(page);
-	if ((await projectForm(page)) === "spec") {
-		await page.locator("[data-spec-page] [data-spec-pane]").waitFor({ timeout: 15_000 });
-		return;
-	}
-	// An address that asks for the spec (`?open=spec`) opens it by itself, a moment after the page is there.
-	const asked = /[?&]open=(spec|plan)/.test(page.url());
-	if (!asked && !(await page.locator("[data-spec-opened]").count())) await page.locator("[data-project-card='spec'] [data-spec-open]").click();
-	await page.locator("[data-spec-opened] [data-spec-pane]").waitFor({ timeout: 15_000 });
+	const plan = page.locator("[data-project-tabs] a", { hasText: "Plan" });
+	await plan.waitFor({ timeout: 15_000 });
+	if ((await page.locator("[data-view='container']").getAttribute("data-project-view")) !== "plan") await plan.click();
+	await page.locator("[data-project-panel='plan'] [data-spec-pane]").waitFor({ timeout: 15_000 });
 }
 
-/** Puts the opened spec away, so the project page's cards are all there is. Nothing to do on the spec page: there the spec is the page. */
+/** Leaves the Plan tab for the first other tab. */
 export async function closeProjectSpec(page: Page): Promise<void> {
-	if (!(await page.locator("[data-spec-opened]").count())) return;
-	await page.locator("[data-spec-opened] [data-spec-close]").click();
-	await page.locator("[data-spec-opened]").waitFor({ state: "detached", timeout: 15_000 });
+	if ((await page.locator("[data-view='container']").getAttribute("data-project-view")) !== "plan") return;
+	await page.locator("[data-project-tabs] a", { hasText: "Files" }).click();
+	await page.locator("[data-project-panel='files']").waitFor({ timeout: 15_000 });
 }
 
-/** A tab of the spec page's chat column: the chat, or "Context N" (the linked blocks and the repositories). */
+/** What the spec page's chat column had as tabs: the chat is always there now, and "context" is the Attached tab. */
 export async function specTab(page: Page, tab: "chat" | "context"): Promise<void> {
-	await page.locator(`[data-chat-pin-tabs] [data-chat-pin-tab='${tab}']`).click();
-	if (tab === "context") await page.locator("[data-chat-pin-context]").waitFor({ timeout: 15_000 });
-	else await page.locator("[data-chat-pin-context]").waitFor({ state: "detached", timeout: 15_000 });
+	if (tab === "context") {
+		await page.locator("[data-project-attached-count]").click();
+		await page.locator("[data-project-context]").waitFor({ timeout: 15_000 });
+	} else await page.locator("[data-project-tabs] a", { hasText: "Plan" }).click();
 }
 
 /** Opens a project's page at its address. */
