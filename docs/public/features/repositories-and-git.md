@@ -19,7 +19,6 @@ covers:
   - apps/api/src/lib/github/pulls.ts
   - apps/web/src/lib/canvas/blocks/Repo.svelte
   - apps/web/src/lib/canvas/repo-status.svelte.ts
-  - apps/web/src/lib/code/collapsed.svelte.ts
   - apps/web/src/lib/code/diff.ts
   - apps/api/src/lib/repos.ts
   - apps/web/src/lib/canvas/blocks/Code.svelte
