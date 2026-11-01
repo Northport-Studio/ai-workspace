@@ -203,10 +203,12 @@ describe("resources and dragging", () => {
 			const chip = p.locator("[data-content-frame] [data-composer-chip]").last();
 			const onDraft = await drag(p, chip, p.locator("[data-draft-drop]"));
 			expect(onDraft.words).toContain("Drop to start a draft");
-			const dock = p.locator("[data-composer='start']").first();
-			await dock.waitFor(T);
-			await dock.locator("[data-composer-chip]").first().waitFor(T);
-			await p.keyboard.press("Escape");
+			// The bar comes up over the page with it, and the page stays; set aside again for what follows.
+			const bar = p.locator("[data-draft-bar]");
+			await bar.waitFor(T);
+			await bar.locator("[data-resource]").first().waitFor(T);
+			await bar.locator("[data-draft-discard] button").click();
+			await bar.waitFor({ state: "detached", ...T });
 
 			// A refusal says why, on a tab that takes nothing and on a thing dropped on itself.
 			const moreTab = p.locator("[data-tab-strip] [data-tab='page:history']");

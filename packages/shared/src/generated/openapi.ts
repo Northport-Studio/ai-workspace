@@ -64521,6 +64521,7 @@ export interface components {
             linkedItems?: components["schemas"]["ProjectLink"][];
             context?: components["schemas"]["ContextEntity"][];
             contextPaths?: components["schemas"]["ContextPath"][];
+            omitContext?: string[];
             /** @default [] */
             repos: {
                 repoId: string;

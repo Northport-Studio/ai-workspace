@@ -18444,6 +18444,14 @@
 						},
 						"maxItems": 100
 					},
+					"omitContext": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 700
+						},
+						"maxItems": 500
+					},
 					"repos": {
 						"type": "array",
 						"items": {

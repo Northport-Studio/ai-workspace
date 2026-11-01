@@ -64,7 +64,7 @@ export const ContextExpandItem = z
 		depth: z.number().int(),
 		/** The key of the thing that brought it; null for what was given. */
 		via: z.string().nullable(),
-		/** Why it came, in words for the draft: "Linked from “Launch plan”". */
+		/** Why it came, in words for the draft: "It links this file". */
 		why: z.string(),
 		files: z.array(z.string()),
 	})

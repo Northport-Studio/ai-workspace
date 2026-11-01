@@ -95,7 +95,7 @@ export class DragSystem {
 	/** Where a menu can attach: a new draft and the open projects. */
 	get targets(): SelectionMenuTarget[] {
 		const session = this.#session;
-		return [...(session.canEdit && session.work ? [{ id: "draft", label: "A new draft", icon: "plus" as const }] : []), ...session.containers.filter((c) => c.status !== "done").map((c) => ({ id: c.id, label: c.title || c.slug, icon: "layers" as const }))];
+		return [...(session.canEdit && session.work ? [{ id: "draft", label: session.work.barOpen ? `Draft: ${session.work.name}` : "A new draft", icon: "plus" as const }] : []), ...session.containers.filter((c) => c.status !== "done").map((c) => ({ id: c.id, label: c.title || c.slug, icon: "layers" as const }))];
 	}
 
 	// ── The drop ────────────────────────────────────────────────────────
@@ -121,7 +121,7 @@ export class DragSystem {
 		this.#session.toast("Its chat did not open, so the text was not added.", "error");
 	}
 
-	/** The start box is on Home: a draft is begun there, whatever page it was dropped on. */
+	/** The start box is on Home. */
 	async #toStartBox(): Promise<void> {
 		if (window.location.pathname !== this.#base()) await this.#go(this.#base());
 	}
@@ -129,11 +129,10 @@ export class DragSystem {
 	async #startDraft(items: readonly DragItem[], files: readonly File[]): Promise<void> {
 		const work = this.#session.work;
 		if (!work) return;
-		await this.#toStartBox();
+		// The draft bar comes up over the page: nothing moves.
 		const refs = items.flatMap((item) => (isWords(item) ? [] : (workRefOfItem(item) ?? [])));
-		const words = items.filter((item) => isWords(item) || !workRefOfItem(item)).map(quoteOf).join("\n\n");
-		work.start({ mode: "work", refs, ...(words ? { text: words } : {}) });
-		if (files.length) work.attach([...files]);
+		const quotes = items.filter((item) => isWords(item) || !workRefOfItem(item)).map((item) => ({ label: item.label, text: quoteOf(item) }));
+		work.collect(refs, quotes, [...files]);
 	}
 
 	/** Puts items on a project, a doc or anything else of the sidebar: no question asked, the workspace is the access scope. */
@@ -159,7 +158,7 @@ export class DragSystem {
 		const htmlEl = el as HTMLElement;
 		const files = this.files;
 
-		if (htmlEl.dataset.dropTarget === "draft") return { rect, label: "Drop to start a draft with this", refusal: null, mine: true, run: () => void this.#startDraft(items, []) };
+		if (htmlEl.dataset.dropTarget === "draft") return { rect, label: this.#session.work?.barOpen ? "Drop to add to this draft" : "Drop to start a draft with this", refusal: null, mine: !files, run: () => void this.#startDraft(items, []) };
 		if (htmlEl.hasAttribute("data-questions-note")) {
 			if (files) return { rect, label: "Drop to add to your answer", refusal: null, mine: false };
 			return { rect, label: "Drop to add to your answer", refusal: null, mine: true, run: () => {

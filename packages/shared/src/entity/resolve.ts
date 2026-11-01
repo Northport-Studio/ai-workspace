@@ -15,6 +15,8 @@ export interface ResolveOptions {
 	depth?: number;
 	/** Files in the plan: past this many the things that would add more are left out. */
 	files?: number;
+	/** Entity keys not to bring (the draft's unticked items); what only they bring does not come either. */
+	omit?: ReadonlySet<string>;
 }
 
 export const RESOLVE_DEPTH = 10;
@@ -45,6 +47,8 @@ export async function resolveContext(given: readonly (EntityRef | Given)[], host
 
 	while (queue.length) {
 		const { ref, via, depth } = queue.shift()!;
+		// Unticked in the draft: it does not come, and neither does what only it brings.
+		if (options.omit?.has(entityKey(ref))) continue;
 		const key = askKey(ref);
 		const before = seen.get(key);
 		if (before) {

@@ -1,12 +1,9 @@
 <script lang="ts">
 	/* Attached: what the project was given and linked, its repositories, and what it made. */
 	import { goto } from "$app/navigation";
-	import { Button, Icon, IconButton, PageCard, ProjectRow, Spinner, Status, Tag } from "@yard/shared/ui";
-	import ProjectOutputs from "#lib/monitors/ProjectOutputs.svelte";
-	import ProjectPrototypes from "#lib/canvas/ProjectPrototypes.svelte";
-	import { blockIcon } from "#lib/canvas/list-rows.ts";
-	import { worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
-	import { LINKED_ICON, LINKED_KIND, type ProjectPage } from "./project.svelte.ts";
+	import { AttachmentTable, Button, ConfirmDialog, Icon, IconButton, PageCard, ProjectRow, Spinner, Status, Tag, type AttachmentTableRow } from "@yard/shared/ui";
+		import { worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
+	import type { ProjectPage } from "./project.svelte.ts";
 
 	interface Props {
 		project: ProjectPage;
@@ -21,6 +18,37 @@
 	const HEAD = "inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover disabled:opacity-60 max-sm:h-11";
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 	let fileInput = $state<HTMLInputElement | null>(null);
+	// Since then is read each time the tab shows.
+	$effect(() => void project.readSince());
+	const live = $derived(!project.offline && !container.convertedAt);
+	const offKept = (row: AttachmentTableRow) => row.key.startsWith("attachment:") ? row.key.slice("attachment:".length) : null;
+	const blockOf = (row: AttachmentTableRow) => (row.key.startsWith("block:") ? project.linkedBlocks.find((block) => row.key === `block:${block.id}`) ?? null : null);
+	function openRow(row: AttachmentTableRow) {
+		const block = blockOf(row);
+		if (block) return void view?.canvas.expand(block.id);
+		const id = offKept(row);
+		const file = id ? project.attachedFiles.find((one) => one.id === id) : null;
+		if (file) return void goto(`${project.hrefFor("files")}&path=${encodeURIComponent(file.path)}`);
+		if (row.key.startsWith("link:")) {
+			const item = project.linkedItems.find((one) => row.key === `link:${one.kind}:${one.id}`);
+			const href = item && project.linkedHref(item);
+			if (href) void goto(href);
+		}
+	}
+	/** Update on a copy that was edited here: that discards the edits, so it asks. */
+	let overwriting = $state<AttachmentTableRow | null>(null);
+	function update(row: AttachmentTableRow) {
+		const id = offKept(row);
+		if (!id) return;
+		if (project.since?.since.find((one) => one.id === id)?.localEdits) overwriting = row;
+		else void project.updateAttachment(id);
+	}
+	const KEPT = $derived([
+		{ icon: "folder", name: "Its own directory", value: `${container.slug}/`, mono: true, key: "directory" },
+		{ icon: "chat", name: "Every chat, agent message and attachment", value: "Saved as it happens", key: "chats" },
+		{ icon: "refresh", name: "After a restart or a lost connection", value: "Agents pick up where they were", key: "restart" },
+		{ icon: "archive", name: "After closing it", value: "Reopen it with its chats; uncommitted work goes with the worktree", key: "close" },
+	] as const);
 </script>
 
 <input bind:this={fileInput} type="file" multiple class="hidden" aria-label="Attach files to the project" data-context-attach-input onchange={(event) => {
@@ -36,69 +64,63 @@
 			{#if project.source}{" "}<button type="button" class={LINK} data-spec-source onclick={project.openSource}>Open it</button>{/if}
 		</p>
 	{/if}
-	<PageCard title="Attached" id="context" flush data={{ "data-project-section": "context", "data-project-card": "context", "data-project-context": "" }}>
-		{#snippet aside()}
-			{#if canEdit}
-				{#if view}<button type="button" class={HEAD} data-context-add onclick={() => (project.picking = true)}><Icon name="plus" size={16} class="text-fg-muted" />Add blocks</button>{/if}
-				{#if container.status !== "creating"}
-					<button type="button" class={HEAD} disabled={project.attachments.uploading > 0 || project.offline} title={project.offline ? "The runner is offline: files can be attached when it is back." : undefined} data-context-attach onclick={() => fileInput?.click()}>
-						{#if project.attachments.uploading > 0}<Spinner size={14} />{:else}<Icon name="paperclip" size={16} class="text-fg-muted" />{/if}Attach
-					</button>
-				{/if}
+	<div class="flex min-w-0 flex-col gap-4" data-project-section="context" data-project-card="context" data-project-context id="context">
+	<div class="flex flex-wrap items-center justify-end gap-1">
+		{#if canEdit}
+			{#if view}<button type="button" class={HEAD} data-context-add onclick={() => (project.picking = true)}><Icon name="plus" size={16} class="text-fg-muted" />Add blocks</button>{/if}
+			{#if container.status !== "creating"}
+				<button type="button" class={HEAD} disabled={project.attachments.uploading > 0 || project.offline} title={project.offline ? "The runner is offline: files can be attached when it is back." : undefined} data-context-attach onclick={() => fileInput?.click()}>
+					{#if project.attachments.uploading > 0}<Spinner size={14} />{:else}<Icon name="paperclip" size={16} class="text-fg-muted" />{/if}Attach
+				</button>
+			{/if}
+			<span data-attached-to-draft><Button variant="secondary" size="sm" disabled={!project.session.work} onclick={() => project.addAllToDraft()}><Icon name="plus" size={14} />Add to a new draft</Button></span>
+		{/if}
+	</div>
+	{#if project.localEdits.length > 0 && canEdit}
+		<div class="flex flex-wrap items-center gap-2 rounded-panel bg-warn-bg px-4 py-2 text-small text-fg" data-local-edits={project.localEdits.length}>
+			<span class="min-w-0 flex-1 basis-[200px]">{plural(project.localEdits.length, "block")} edited here. The workspace still has the text from before.</span>
+			<Button variant="secondary" size="sm" disabled={project.syncing} onclick={() => void project.discardEdits()}>Discard</Button>
+			<Button variant="secondary" size="sm" loading={project.syncing} onclick={() => void project.syncEdits()}>Send back</Button>
+		</div>
+	{/if}
+	{#if !view}
+		<p class="m-0 flex items-center gap-2 px-1 text-body text-fg-muted" role="status" data-context-state="loading"><Spinner size={14} />Setting up the project: its directory and the blocks it links.</p>
+	{:else if view.canvas.sync === "unavailable" && project.contextBlocks.length === 0}
+		<p class="m-0 px-1 text-body text-fg-muted" data-context-state="error">The project's context cannot be read right now{project.offline ? ": the runner is offline." : "."}</p>
+	{:else if view.canvas.sync !== "synced" && project.contextBlocks.length === 0}
+		<p class="m-0 flex items-center gap-2 px-1 text-body text-fg-muted" role="status" data-context-state="loading"><Spinner size={14} />Reading what the project links.</p>
+	{/if}
+	<AttachmentTable rows={project.attachmentRows} disabled={!canEdit || !live} onopen={openRow} onupdate={update} onkept={(row, value) => { const id = offKept(row); if (id) void project.setKept(id, value as "live" | "copy" | "link"); }}>
+		{#snippet actions(row)}
+			{@const block = blockOf(row)}
+			{#if block && canEdit && view?.canvas.canTake(block)}<span data-context-take><Button variant="ghost" size="sm" onclick={() => view?.canvas.askTake([block.id])}>Take into workspace</Button></span>{/if}
+			{#if block && canEdit && project.linkedIds.has(block.id)}<span data-context-unlink><IconButton label="Remove {row.label} from the context" size={narrow ? 44 : 28} variant="bare" onclick={() => void project.unlinkBlock(block.id)}><Icon name="close" size={14} /></IconButton></span>{/if}
+			{#if canEdit && offKept(row)}
+				<span data-context-detach><IconButton label="Remove {row.label} from the context" size={narrow ? 44 : 28} variant="bare" disabled={project.attachments.removing !== null} onclick={() => void project.attachments.remove(container.id, offKept(row)!)}><Icon name="close" size={14} /></IconButton></span>
 			{/if}
 		{/snippet}
-		{#if !view}
-			<p class="m-0 flex items-center gap-2 px-4 py-3 text-body text-fg-muted" role="status" data-context-state="loading"><Spinner size={14} />Setting up the project: its directory and the blocks it links.</p>
-		{:else if view.canvas.sync === "unavailable" && project.contextBlocks.length === 0}
-			<p class="m-0 px-4 py-3 text-body text-fg-muted" data-context-state="error">The project's context cannot be read right now{project.offline ? ": the runner is offline." : "."}</p>
-		{:else if view.canvas.sync !== "synced" && project.contextBlocks.length === 0}
-			<p class="m-0 flex items-center gap-2 px-4 py-3 text-body text-fg-muted" role="status" data-context-state="loading"><Spinner size={14} />Reading what the project links.</p>
-		{:else}
-			{#if project.localEdits.length > 0 && canEdit}
-				<div class="flex flex-wrap items-center gap-2 bg-warn-bg px-4 py-2 text-small text-fg" data-local-edits={project.localEdits.length}>
-					<span class="min-w-0 flex-1 basis-[200px]">{plural(project.localEdits.length, "block")} edited here. The workspace still has the text from before.</span>
-					<Button variant="secondary" size="sm" disabled={project.syncing} onclick={() => void project.discardEdits()}>Discard</Button>
-					<Button variant="secondary" size="sm" loading={project.syncing} onclick={() => void project.syncEdits()}>Send back</Button>
-				</div>
-			{/if}
-			{#each project.linkedBlocks as block (block.id)}
-				<ProjectRow icon={blockIcon(block.type)} kind={project.blockKind(block)} title={project.titleOf(block)} mono={block.type === "code" || block.type === "file"} sub={project.rowSub(block)} onopen={() => view?.canvas.expand(block.id)} data={{ "data-context-block": block.id, "data-context-kind": block.type }}>
-					{#if block.localEdit}<span class="text-fg-muted">Edited here</span>{/if}
-					{#if canEdit && view.canvas.canTake(block)}<span data-context-take><Button variant="ghost" size="sm" onclick={() => view?.canvas.askTake([block.id])}>Take into workspace</Button></span>{/if}
-					{#if canEdit && project.linkedIds.has(block.id)}<span data-context-unlink><IconButton label="Remove {project.titleOf(block)} from the context" size={narrow ? 44 : 32} variant="bare" onclick={() => void project.unlinkBlock(block.id)}><Icon name="close" size={16} /></IconButton></span>{/if}
-				</ProjectRow>
-			{/each}
-		{/if}
-		{#each project.given as row (row.key)}
-			<ProjectRow icon={row.icon} kind={row.kind} title={row.title} mono={row.kind === "File"} sub={[row.files.join(", "), row.from ? `from ${row.from}` : ""].filter(Boolean).join(" · ")} data={{ "data-context-given": row.key }} />
-		{/each}
-		{#each project.attachedFiles as file (file.id)}
-			<ProjectRow icon="file" title={file.name} sub={`Attached${file.attachedBy ? ` by ${file.attachedBy.name}` : ""}`} onopen={() => void goto(`${project.hrefFor("files")}&path=${encodeURIComponent(file.path)}`)} data={{ "data-context-attachment": file.id }}>
-				{#if canEdit}<span data-context-detach><IconButton label="Remove {file.name} from the context" size={narrow ? 44 : 32} variant="bare" disabled={project.attachments.removing !== null} onclick={() => void project.attachments.remove(container.id, file.id)}><Icon name="close" size={16} /></IconButton></span>{/if}
-			</ProjectRow>
-		{/each}
-		{#if project.attachments.uploading > 0}
-			<p class="m-0 flex items-center gap-2 px-4 py-2 text-small text-fg-muted" role="status" data-context-state="attaching"><Spinner size={14} />Attaching {plural(project.attachments.uploading, "file")}.</p>
-		{/if}
-		{#if view && (view.canvas.sync === "synced" || project.contextBlocks.length > 0) && project.linkedBlocks.length === 0 && project.attachedFiles.length === 0}
+		{#snippet empty()}
 			<p class="m-0 px-4 py-3 text-body text-fg-muted" data-context-state="empty">Nothing is linked. {canEdit ? "Add blocks, or attach a file." : "The agent works from the spec alone."}</p>
-		{/if}
-		<p class="m-0 px-4 pb-2 pt-1 text-small text-fg-muted">The agent reads what you add at its next step.</p>
-	</PageCard>
-
-	{#if project.linkedItems.length}
-		<PageCard title="Linked" id="linked" flush data={{ "data-project-section": "linked", "data-linked": String(project.linkedItems.length) }}>
-			{#snippet aside()}{project.linkedWords}{/snippet}
-			{#each project.linkedItems as item (`${item.kind}:${item.id}`)}
-				{@const href = project.linkedHref(item)}
-				<div class="flex min-h-9 items-center gap-2 px-4 text-small max-sm:min-h-11" data-linked-item={`${item.kind}:${item.id}`}>
-					<Icon name={LINKED_ICON[item.kind]} size={14} class="flex-none text-fg-muted" />
-					{#if href}<a class="min-w-0 flex-1 truncate text-fg no-underline hover:underline" {href}>{project.linkedTitle(item)}</a>{:else}<span class="min-w-0 flex-1 truncate">{project.linkedTitle(item)}</span>{/if}
-					<span class="flex-none text-fg-muted">{LINKED_KIND[item.kind]}</span>
-				</div>
-			{/each}
-		</PageCard>
+		{/snippet}
+	</AttachmentTable>
+	{#if project.attachments.uploading > 0}
+		<p class="m-0 flex items-center gap-2 px-1 text-small text-fg-muted" role="status" data-context-state="attaching"><Spinner size={14} />Attaching {plural(project.attachments.uploading, "file")}.</p>
 	{/if}
+	<p class="m-0 px-1 text-small text-fg-muted">The agent reads what you add at its next step.</p>
+	</div>
+
+	<section class="flex flex-col gap-2" aria-label="Kept with the project" data-kept-with-project>
+		<h2 class="m-0 text-body font-bold">Kept with the project</h2>
+		<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line p-0">
+			{#each KEPT as row (row.key)}
+				<li class="flex min-h-[41px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-small" data-kept={row.key}>
+					<Icon name={row.icon} size={16} class="flex-none text-fg-muted" />
+					<span class="min-w-0 flex-1 basis-[180px] font-medium">{row.name}</span>
+					<span class={["min-w-0 text-fg-muted", "mono" in row && row.mono && "font-mono"]}>{row.value}</span>
+				</li>
+			{/each}
+		</ul>
+	</section>
 
 	{#if project.repos.length > 0 || canEdit}
 		<PageCard title="Repositories" id="worktrees" flush data={{ "data-project-section": "worktrees", "data-project-card": "repositories", "data-worktrees": worktreesCount(project.repos) }}>
@@ -131,3 +153,7 @@
 		</PageCard>
 	{/if}
 </div>
+
+{#if overwriting}
+	<ConfirmDialog title="Discard the edits made here?" body="{overwriting.label} was edited in this project. Updating replaces it with what its origin is now." confirmLabel="Update and discard" tone="danger" oncancel={() => (overwriting = null)} onconfirm={() => { const id = offKept(overwriting!); overwriting = null; if (id) void project.updateAttachment(id, true); }} />
+{/if}

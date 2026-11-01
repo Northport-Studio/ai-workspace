@@ -27,6 +27,15 @@ const REASON: Record<LeftOutReason, string> = {
 	"no access": "Left out: you cannot open it",
 };
 
+/** Why a thing came, as the draft says it: from what brought it, in the words of what it is. */
+function whyCame(item: { kind: string; ref: EntityRef }, via: EntityRef | undefined, viaName: string): string {
+	if (!via) return "You dropped this";
+	const what = item.ref.kind === "doc" ? "doc" : item.ref.kind === "project" ? "project" : item.ref.kind === "prototype" ? "prototype" : item.ref.kind === "canvas" ? "sheet" : item.ref.kind === "repo" ? "repository" : item.ref.kind === "file" ? (/\.(png|jpe?g|gif|webp|svg)$/i.test(item.ref.id) ? "picture" : "file") : "item";
+	if (via.kind === "project") return what === "doc" ? "That project made this doc" : `That project has this ${what}`;
+	if (via.kind === "canvas") return `It is on “${viaName}”`;
+	return what === "picture" ? "It shows this picture" : `It links this ${what}`;
+}
+
 const wire = (ref: EntityRef): ContextEntity => ({ kind: ref.kind, id: ref.id, ...(ref.label ? { label: ref.label.slice(0, 300) } : {}), ...(ref.blockType ? { blockType: ref.blockType } : {}), ...(ref.scope ? { scope: ref.scope } : {}), ...(ref.repo ? { repo: ref.repo } : {}), ...(ref.parts?.length ? { parts: ref.parts } : {}) });
 
 export function registerContextRoutes(v1: App, deps: AppDeps): void {
@@ -49,7 +58,7 @@ export function registerContextRoutes(v1: App, deps: AppDeps): void {
 					title: item.title,
 					depth: item.depth,
 					via: item.via ? entityKey(item.via) : null,
-					why: item.via ? `Linked from “${viaName(item.via)}”` : "You added it",
+					why: whyCame(item, item.via, item.via ? viaName(item.via) : ""),
 					files: item.files.map((f) => f.path),
 				})),
 				leftOut: plan.leftOut.map((left) => ({ key: entityKey(left.ref), ref: wire(left.ref), reason: left.reason, via: left.via ? entityKey(left.via) : null, why: REASON[left.reason] })),

@@ -1434,6 +1434,8 @@ export const CreateContainerBody = z
 		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
 		/** Files given by their paths under the workspace home, read as the things they are. */
 		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),
+		/** What the draft showed and the person unticked, by entity key: not brought along, nor what only it brings. */
+		omitContext: z.array(z.string().max(700)).max(500).optional(),
 		repos: z
 			.array(
 				z.object({

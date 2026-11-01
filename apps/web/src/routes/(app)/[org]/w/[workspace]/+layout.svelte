@@ -51,7 +51,8 @@
 	import { SidebarState } from "#lib/workspace/sidebar.svelte.ts";
 	import { OpenTabs } from "#lib/workspace/tabs.svelte.ts";
 	import { presenceWhere } from "#lib/workspace/top-bar.ts";
-	import { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
+	import { DraftSystem } from "#lib/workspace/draft.svelte.ts";
+	import DraftHost from "#lib/workspace/DraftHost.svelte";
 	import ArchivedWorkspace from "#lib/archived/ArchivedWorkspace.svelte";
 	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
@@ -251,7 +252,7 @@
 	$effect(() => {
 		const current = session;
 		if (!current || !ready) return;
-		const draft = untrack(() => new WorkDraft(current));
+		const draft = untrack(() => new DraftSystem(current));
 		current.work = draft;
 		return () => {
 			draft.dispose();
@@ -558,8 +559,9 @@
 					{#if offline}
 						<div data-offline-banner><OfflineBanner runnerName={workspace.runner?.name ?? "of this workspace"} storage={workspace.storageConnected} /></div>
 					{/if}
+					{#if session.work?.barOpen && !settingUp}<DraftHost draft={session.work} dropping={!!drag?.dragging} />{/if}
 					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked ? "flex-row" : "flex-col"]} bind:this={workEl} data-content-frame>
-						{#if drag?.dragging && session.canEdit}<DraftDrop />{/if}
+						{#if drag?.dragging && session.canEdit && !session.work?.barOpen}<DraftDrop />{/if}
 						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden", session.chatPin?.fill ? "hidden" : "flex"]} data-content>
 							{#if workspace.status === "provisioning"}
 								<div class="grid h-full place-items-center p-6">

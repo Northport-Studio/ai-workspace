@@ -16,6 +16,7 @@ import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
 import type { Reference } from "@yard/shared/doc";
 import { docNodeOf, itemOfWorkRef, setItemDrag, type NavDoc, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
+import { api } from "#lib/api.ts";
 import { queueCaption } from "#lib/container/merge-queue.ts";
 import { planStep, projectPlan } from "#lib/container/progress.ts";
 import { holdCanvas, KEEP_MS } from "#lib/library/canvas-hold.ts";
@@ -423,8 +424,14 @@ export class NavItemActions {
 		const project = session.containers.find((c) => c.id === target.id);
 		if (!state || !project) return;
 		if (source.kind === "file" && !source.repoId) {
-			// A workspace file goes onto the project's canvas as a file block (copied into its uploads).
+			// A workspace file is kept live: copied again at turn start while its copy has no edits. A runner too old for
+			// that takes it the old way, onto the project's canvas as a file block.
 			const path = source.path ?? source.id;
+			const kept = await api.POST("/v1/containers/{id}/attachments/from-origin", { params: { path: { id: project.id } }, body: { origin: path, name: source.label, keptAs: "live", addedBecause: "You dropped this" } });
+			if (kept.data) {
+				await state.refresh(project.id);
+				return void session.toast(`Added ${source.label} to ${target.label}`);
+			}
 			const added = await session.files.addToCanvas({ root: { scope: "workspace" }, path }, { canvas: project.slug, quiet: true });
 			return void session.toast(added ? `Added ${source.label} to ${target.label}` : `${source.label} could not be added to ${target.label}`, added ? "default" : "error");
 		}

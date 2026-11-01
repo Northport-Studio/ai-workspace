@@ -40,8 +40,8 @@ test("a doc brings the doc it links, with why", async () => {
 	expect(res.status).toBe(200);
 	const plan = (await res.json()) as ContextExpandResult;
 	expect(plan.items.map((i) => [i.title, i.depth, i.why])).toEqual([
-		["Launch plan", 0, "You added it"],
-		["Editors compared", 1, "Linked from “Launch plan”"],
+		["Launch plan", 0, "You dropped this"],
+		["Editors compared", 1, "It links this doc"],
 	]);
 	expect(plan.items[1]!.via).toBe(plan.items[0]!.key);
 	expect(plan.leftOut).toEqual([]);

@@ -248,6 +248,14 @@
 		/** Goal mode: whether open decisions wait for the person or the agent decides them. */
 		autonomy?: GoalAutonomyValue;
 		onautonomy?: (value: GoalAutonomyValue) => void;
+		/** The primary button's word, instead of what the mode says. */
+		startLabel?: string;
+		/** "Create empty" beside it: the project with no agent turn yet. */
+		onempty?: () => void;
+		/** "Set up" beside it: the repositories, rules and what it starts as. */
+		onsetup?: () => void;
+		/** Said under the toolbar. */
+		note?: string;
 		/** The request is being sent: the primary button spins. */
 		sending?: boolean;
 		/** Nothing can be started, and why (a viewer, the runner offline). */
@@ -326,6 +334,10 @@
 		onalwaysask,
 		autonomy = "ask",
 		onautonomy,
+		startLabel,
+		onempty,
+		onsetup,
+		note,
 		sending = false,
 		blocked = null,
 		line,
@@ -792,6 +804,8 @@
 				{/if}
 				{#if onstop}<button type="button" onclick={onstop} class={cx(secondary, "text-danger-text hover:bg-danger-bg @max-xs:px-2")} data-composer-stop><Icon name="stop" size={16} class="@max-xs:hidden" />Stop</button>{/if}
 			{:else if work}
+				{#if onsetup}<button type="button" class={secondary} {disabled} data-composer-setup onclick={onsetup}>Set up</button>{/if}
+				{#if onempty}<button type="button" class={secondary} disabled={disabled || !!blocked || sending} title="The project and its worktrees, with no agent turn until your first message" data-composer-empty onclick={onempty}>Create empty</button>{/if}
 				<button
 					type="button"
 					disabled={!canSend}
@@ -802,7 +816,7 @@
 					data-composer-submit={mode}
 					onclick={onsend}
 				>
-					{#if sending}<Spinner size={12} />{:else if mode === "goal"}<Icon name="target" size={14} />{/if}{editing ? "Save" : workAction(mode, specFirst)}<span class="text-small font-medium opacity-70 @max-sm:hidden">⌘↵</span>
+					{#if sending}<Spinner size={12} />{:else if mode === "goal"}<Icon name="target" size={14} />{/if}{editing ? "Save" : (startLabel ?? workAction(mode, specFirst))}<span class="text-small font-medium opacity-70 @max-sm:hidden">⌘↵</span>
 				</button>
 			{:else if sendLabel}
 				<button type="button" disabled={!canSend} onclick={onsend} class={secondary} data-composer-send>{editing ? "Save" : sendLabel}</button>
@@ -820,8 +834,8 @@
 				</button>
 			{/if}
 		</div>
-		{#if work && (blocked || line || (mode === "work" && onspecfirst) || mode === "goal")}
-			<p class={cx("m-0 px-3 pb-2 text-small", blocked ? "text-warn-text" : "text-fg-muted")} role={blocked ? "status" : undefined} data-composer-line>{#if blocked}{blocked}{:else if line}{@render line()}{:else if mode === "goal"}{GOAL_LINE}{:else}{specFirstLine(specFirst)}{/if}</p>
+		{#if work && (blocked || line || note || (mode === "work" && onspecfirst) || mode === "goal")}
+			<p class={cx("m-0 px-3 pb-2 text-small", blocked ? "text-warn-text" : "text-fg-muted")} role={blocked ? "status" : undefined} data-composer-line>{#if blocked}{blocked}{:else if line}{@render line()}{:else if note}{note}{:else if mode === "goal"}{GOAL_LINE}{:else}{specFirstLine(specFirst)}{/if}</p>
 		{/if}
 	</div>
 	{#if statusLine}<p class="m-0 flex items-center gap-1.5 px-1 text-small text-fg-muted" role="status" data-composer-sending><Spinner size={10} />{statusLine}</p>{/if}

@@ -448,17 +448,17 @@ export class WorkDraft {
 	get missingBranch(): string[] {
 		if (!this.#makesProject) return [];
 		const unfinished = new Set(this.branchChoices.unfinished);
-		return this.#repoIds.filter((id) => unfinished.has(id)).map((id) => this.#worktreeRepo(id)?.repo.fullName ?? id);
+		return this.contextRepoIds.filter((id) => unfinished.has(id)).map((id) => this.#worktreeRepo(id)?.repo.fullName ?? id);
 	}
 
-	get #repoIds(): string[] {
+	get contextRepoIds(): string[] {
 		return [...new Set(this.context.flatMap((ref) => ((ref.kind === "repo" || ref.kind === "block") && (ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined))) || []))];
 	}
 
 	/** The repositories the context names, each in the mode the workspace has it in. */
-	get #repos(): { repoId: string; mode: "worktree" | "readonly" }[] {
+	get contextRepos(): { repoId: string; mode: "worktree" | "readonly" }[] {
 		const mounted = sourcesOf(this.session.workspace!.id).repos;
-		return this.#repoIds.map((repoId) => ({ repoId, mode: mounted.find((entry) => entry.repo.id === repoId)?.readOnly ? "readonly" : "worktree" }));
+		return this.contextRepoIds.map((repoId) => ({ repoId, mode: mounted.find((entry) => entry.repo.id === repoId)?.readOnly ? "readonly" : "worktree" }));
 	}
 
 	// ── @ and Attach ─────────────────────────────────────────────────────
@@ -551,8 +551,30 @@ export class WorkDraft {
 		return this.files.uploading;
 	}
 
+	/** Making it with nothing said is what is asked (Create empty). */
+	protected empty = false;
+
+	/** What the draft's set-up adds to the project it makes. */
+	protected projectFields(): Partial<CreateContainerInput> {
+		return {};
+	}
+
+	/** After its project was made, before the page moves to it. */
+	protected async projectMade(_container: ContainerDto): Promise<void> {}
+
+	/** The repositories it starts in: those the context names; the set-up can say otherwise. */
+	protected get repoList(): { repoId: string; mode: "worktree" | "readonly" }[] {
+		return this.contextRepos;
+	}
+
+	/** The draft bar is open: it holds the popovers that hang from a repository. */
+	get barOpen(): boolean {
+		return false;
+	}
+
 	get canSend(): boolean {
 		if (this.busy || this.#uploading || this.blocked) return false;
+		if (this.empty) return true;
 		const files = this.attachments.some((item) => !!item.path);
 		return !!this.text.trim() || files || this.mode === "refine" || (this.mode === "ask" && this.context.length > 0);
 	}
@@ -655,7 +677,7 @@ export class WorkDraft {
 	}
 
 	async #project(message: WorkSend): Promise<boolean> {
-		if (!message.text && !this.context.length) return false;
+		if (!message.text && !this.context.length && !this.empty) return false;
 		const session = this.session;
 		// Everything in the context is linked to the project. The page on screen only gives the document whose selected
 		// blocks come along, and the doc on screen is kept as its source when it is a chip.
@@ -667,21 +689,23 @@ export class WorkDraft {
 			return [{ kind, id: kind === "file" ? (ref.path ?? ref.id) : ref.id, label: ref.label.slice(0, 200) }];
 		});
 		const body: CreateContainerInput = {
-			instructions: this.#withNames(message.text || "Work from the context.").slice(0, 20_000),
+			instructions: this.#withNames(message.text || (this.empty ? "" : "Work from the context.")).slice(0, 20_000),
 			// Docs, blocks of any tab and files are given as themselves: the project gets their files and what they depend on.
 			...contextFields(message.given),
-			start: true,
+			start: !this.empty,
 			flow: this.specFirst ? "spec" : "direct",
 			blockIds: [],
 			...(sheetId ? { sheetId } : {}),
 			...(sourceDoc ? { docId: sourceDoc.id } : {}),
 			...(linkedItems.length ? { linkedItems } : {}),
-			repos: projectRepos(this.#repos, (repoId) => this.branchChoices.body(repoId)),
+			repos: projectRepos(this.repoList, (repoId) => this.branchChoices.body(repoId)),
 			attachments: message.attachments,
 			...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">),
+			...this.projectFields(),
 		};
 		const container = await session.containerState!.create(body);
 		if (!container) throw new Error(session.containerState!.error ?? "The project could not be created.");
+		await this.projectMade(container);
 		const feedback = this.feedback;
 		if (feedback) void this.#linkFeedback(feedback.ids, container.id);
 		if (this.place?.onproject) this.place.onproject(container);
@@ -705,7 +729,7 @@ export class WorkDraft {
 			return false;
 		}
 		const session = this.session;
-		const repos = this.#repos
+		const repos = this.repoList
 			.filter((repo) => repo.mode === "worktree")
 			.map((repo) => {
 				const choice = this.branchChoices.body(repo.repoId);
@@ -738,7 +762,7 @@ export class WorkDraft {
 		const made = await unwrap(
 			api.POST("/v1/workspaces/{ws}/investigations", {
 				params: { path: { ws: session.workspace!.id } },
-				body: { question: this.#withNames(message.text), ...contextFields(message.given), repos: this.#repos.map((repo) => ({ repoId: repo.repoId, mode: "readonly" as const })), attachments: message.attachments, ...(this.agent.body as object) },
+				body: { question: this.#withNames(message.text), ...contextFields(message.given), repos: this.repoList.map((repo) => ({ repoId: repo.repoId, mode: "readonly" as const })), attachments: message.attachments, ...(this.agent.body as object) },
 			}),
 		);
 		await session.sheets?.load();

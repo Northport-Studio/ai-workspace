@@ -8,7 +8,7 @@ import { tick, untrack } from "svelte";
 import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 import { page } from "$app/state";
 import type { Block } from "@yard/shared/canvas";
-import type { ReviewChange } from "@yard/shared/contract";
+import type { AttachmentKeptAs, AttachmentsSince, ReviewChange } from "@yard/shared/contract";
 import type { ProjectHeaderPerson, SelectOption, WorkRef } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { AppsView } from "#lib/apps/apps.svelte.ts";
@@ -45,6 +45,7 @@ import { relativeTime } from "#lib/workspace/time.ts";
 import { projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 import { ChangesSystem } from "./changes.svelte.ts";
 import { firstWorkTab, workTab, workTabIds } from "./work-tabs.ts";
+import { attachmentRows, workRefOf } from "./attachment-rows.ts";
 
 export interface RootChoice extends SelectOption {
 	root: CodeRoot;
@@ -271,6 +272,59 @@ export class ProjectPage {
 	readonly linkedWords = $derived(linkedLine(this.linkedItems));
 	/** The things the agent is given and what it was linked to: the number on the head's paperclip. */
 	readonly attachedCount = $derived((this.view ? this.linkedBlocks.length : (this.container?.links.length ?? 0)) + this.attachedFiles.length + this.given.length + this.linkedItems.length);
+	/** What each attachment's origin did since it was copied: read when the tab shows, and again when it is asked. */
+	since = $state.raw<AttachmentsSince | null>(null);
+	async readSince() {
+		const container = this.container;
+		if (!container) return;
+		try {
+			this.since = await unwrap(api.GET("/v1/containers/{id}/attachments/since", { params: { path: { id: container.id } } }));
+		} catch {
+			this.since = null;
+		}
+	}
+	async setKept(attachmentId: string, keptAs: AttachmentKeptAs) {
+		const container = this.container;
+		if (!container) return;
+		try {
+			await unwrap(api.PATCH("/v1/containers/{id}/attachments/{attachmentId}", { params: { path: { id: container.id, attachmentId } }, body: { keptAs } }));
+			await this.containers.refresh(container.id);
+		} catch (err) {
+			this.session.toast(errorText(err), "error");
+		}
+	}
+	/** Update: the copy becomes what the origin is now. Edits made to the copy are only discarded when that is what was asked. */
+	async updateAttachment(attachmentId: string, force = false) {
+		const container = this.container;
+		if (!container) return;
+		try {
+			await unwrap(api.POST("/v1/containers/{id}/attachments/{attachmentId}/update", { params: { path: { id: container.id, attachmentId } }, body: { force } }));
+			await Promise.all([this.containers.refresh(container.id), this.readSince()]);
+			this.session.toast("Updated. The agent reads it at its next step.");
+		} catch (err) {
+			this.session.toast(errorText(err), "error");
+		}
+	}
+	/** The attachments as the table draws them: what was given nested under what brought it, then files, then links. */
+	readonly attachmentRows = $derived.by(() => attachmentRows({
+		context: this.container?.context ?? [],
+		files: this.attachedFiles,
+		since: this.since,
+		blocks: this.linkedBlocks.map((block) => ({ id: block.id, type: block.type, title: this.titleOf(block), sub: this.rowSub(block), ...(block.localEdit ? { edited: true } : {}) })),
+		links: this.linkedItems.map((item) => ({ item, title: this.linkedTitle(item), closed: item.kind === "project" ? this.#projectWord(item.id) : "" })),
+	}));
+	#projectWord = (id: string): string => {
+		const found = this.containers.items.find((other) => other.id === id);
+		if (found) return projectStatus(found).label;
+		return this.containers.closed.some((other) => other.id === id) ? "Closed" : "";
+	};
+	/** Add to a new draft: everything in the table, and the bar comes up. */
+	addAllToDraft() {
+		const refs = this.attachmentRows.flatMap((row) => workRefOf(row.ref, row.label));
+		this.session.work?.collect(refs);
+		if (refs.length) this.session.toast(`Added ${plural(refs.length, "thing")} to the draft.`);
+	}
+
 	readonly attachments = new ProjectAttachments({ toast: (text, tone) => this.session.toast(text, tone), refresh: (id) => this.containers.refresh(id) });
 	titleOf = (block: Block) => this.view?.canvas.titleOf(block) || "Untitled";
 	blockKind = (block: Block) => BLOCK_KIND[block.type] ?? "Block";

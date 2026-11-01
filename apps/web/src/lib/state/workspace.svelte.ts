@@ -1,5 +1,5 @@
 import type { ChatPlace } from "@yard/shared/contract";
-import type { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
+import type { DraftSystem } from "#lib/workspace/draft.svelte.ts";
 import { blockTitle, docIds, contextual, noteFilePath, parseDocId, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
 import { ReportReader } from "#lib/container/report-reader.svelte.ts";
 import type { AgentAccountsState } from "./agent-accounts.svelte.ts";
@@ -255,7 +255,7 @@ export class WorkspaceSession {
 	/** The page on screen has its chat as part of it (`PageWithChat`): how the frame draws the chat. Null on other pages. */
 	chatPin = $state.raw<ChatPin | null>(null);
 	/** Starting work: the one draft behind the dock (⌘J), Home's composer and every page's. Made by the workspace layout. */
-	work = $state.raw<WorkDraft | null>(null);
+	work = $state.raw<DraftSystem | null>(null);
 	/** A prototype asked for with the request field: made on the open tab (from Home, on the first tab once it is open). */
 	prototypeRequest = $state.raw<{ what: string; links: string[]; /** The composer's Specify for this run. */ prefs?: import("#lib/canvas/prototype-blocks.svelte.ts").PrototypeRun["prefs"]; /** The feedback entries it was asked for from: each then lists the block. */ feedbackEntryIds?: string[] } | null>(null);
 	/**

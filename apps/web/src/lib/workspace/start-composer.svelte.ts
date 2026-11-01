@@ -8,14 +8,17 @@ import type { Composer, WorkMode } from "@yard/shared/ui";
 import { dragKinds, refsOfDrop } from "@yard/shared/ui";
 import { workCommands } from "#lib/chat/composer-commands.ts";
 import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
+import type { DraftSystem } from "./draft.svelte.ts";
 import type { WorkDraft } from "./work-draft.svelte.ts";
 
 export interface StartComposerOptions {
-	draft: WorkDraft;
+	draft: WorkDraft & Partial<Pick<DraftSystem, "createEmpty" | "openSetup">>;
 	placeholder?: string;
 	autofocus?: boolean;
 	/** On the page itself (Home, a sheet's bar): ⌘J focuses it. */
 	inline?: boolean;
+	/** Home's box: Start and Create empty, with what it starts as in the set-up instead of a row of modes. */
+	plain?: boolean;
 	onescape?: () => void;
 	/** After something was started, in the mode it was started in. */
 	onsent?: (mode: WorkMode) => void;
@@ -42,9 +45,12 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 	// A repository chip's popover goes with its chip.
 	$effect(() => {
 		const current = draft();
-		if (current.branchChoices.open && !current.chips.some((chip) => chip.branch?.open || chip.group?.some((member) => member.branch?.open))) current.branchChoices.open = null;
+		if (current.branchChoices.open && !current.barOpen && !current.chips.some((chip) => chip.branch?.open || chip.group?.some((member) => member.branch?.open))) current.branchChoices.open = null;
 	});
 	$effect(() => draft().seedPinnedBranches());
+
+	/** Home's box while it starts a plain project; another mode or a spec brings back the row that says so. */
+	const plain = () => !!get().plain && draft().mode === "work" && !draft().specFirst;
 
 	async function send() {
 		const current = draft();
@@ -138,11 +144,29 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 		get modes() {
 			return draft().modes;
 		},
-		onmode: (mode: WorkMode) => (draft().mode = mode),
+		get onmode() {
+			return plain() ? undefined : (mode: WorkMode) => (draft().mode = mode);
+		},
+		get startLabel() {
+			return plain() ? "Start" : undefined;
+		},
+		get onempty() {
+			const empty = draft().createEmpty;
+			return plain() && empty ? () => void empty.call(draft()) : undefined;
+		},
+		get onsetup() {
+			const setup = draft().openSetup;
+			return plain() && setup ? () => setup.call(draft()) : undefined;
+		},
+		get note() {
+			return plain() ? "The project gets its own directory and a worktree in each repository; your checkout stays as it is." : undefined;
+		},
 		get specFirst() {
 			return draft().specFirst;
 		},
-		onspecfirst: (on: boolean) => (draft().specFirst = on),
+		get onspecfirst() {
+			return plain() ? undefined : (on: boolean) => (draft().specFirst = on);
+		},
 		get roundChip() {
 			const current = draft();
 			return current.mode === "refine" ? current.place?.refine?.chip() : undefined;

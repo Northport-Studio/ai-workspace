@@ -121,7 +121,7 @@
 			<h1 class="m-0 text-h1 font-bold">What needs doing?</h1>
 			{#if draft}
 				{#if session.canEdit}<BindPrompt workspaceId={session.workspace!.id} agent={draft.agent} toast={(text, tone) => session.toast(text, tone)} />{/if}
-				<StartBox {draft} inline placeholder={PLACEHOLDER} rows={3} />
+				<StartBox {draft} inline plain placeholder={PLACEHOLDER} rows={3} />
 			{/if}
 			<!-- Goal mode: what a goal goes through, right under the composer. -->
 			{#if draft?.mode === "goal"}<GoalSteps />{/if}

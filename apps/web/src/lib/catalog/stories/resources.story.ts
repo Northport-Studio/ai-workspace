@@ -11,6 +11,8 @@ import ResourceStory from "./ResourceStory.svelte";
 import TabsStory from "./TabsStory.svelte";
 import UsagePopoverStory from "./UsagePopoverStory.svelte";
 import RuleCardStory from "./RuleCardStory.svelte";
+import AttachmentTableStory from "./AttachmentTableStory.svelte";
+import DraftStory from "./DraftStory.svelte";
 import ViewStateStory from "./ViewStateStory.svelte";
 
 const section = "resources";
@@ -144,6 +146,44 @@ export default [
 		argTypes: { value: { control: "range", min: 0, max: 100, step: 1 }, label: { control: "text" }, size: { control: "select", options: ["24", "36"] } },
 		args: { value: 62, label: "Context in this chat", size: 36 },
 		presets: { Low: { value: 12 }, Half: { value: 62 }, "Near the limit": { value: 85 }, Full: { value: 98 }, "No data": { value: null } },
+	}),
+	defineStory({
+		component: "DraftBar",
+		title: "DraftBar",
+		section,
+		note: "the draft over whatever is being read: its name, what was dropped in, Collect and Set up; takes drops anywhere on it",
+		render: DraftStory,
+		argTypes: { dropping: { control: "boolean" } },
+		args: { dropping: false, part: "bar" },
+		presets: { "At rest": {}, "A drag is on": { dropping: true } },
+	}),
+	defineStory({
+		component: "DraftCollect",
+		title: "DraftCollect",
+		section,
+		note: "what a draft holds: nested under what brought it, each with why and a tick, and what was left out",
+		render: DraftStory,
+		argTypes: {},
+		args: { part: "collect" },
+	}),
+	defineStory({
+		component: "DraftSetup",
+		title: "DraftSetup",
+		section,
+		note: "the draft's second step: repositories, crew rules, the directory, what it starts as, Start and Create empty",
+		render: DraftStory,
+		argTypes: {},
+		args: { part: "setup" },
+	}),
+	defineStory({
+		component: "AttachmentTable",
+		title: "AttachmentTable",
+		section,
+		note: "what a project was given: Kept as, Since then, Update",
+		render: AttachmentTableStory,
+		argTypes: { changed: { control: "boolean" } },
+		args: { changed: true },
+		presets: { Changed: { changed: true }, Same: { changed: false } },
 	}),
 	defineStory({
 		component: "RuleCard",
