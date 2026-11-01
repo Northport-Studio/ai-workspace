@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Tabs, type TabsItem, type TabsVariant } from "@yard/shared/ui";
 
-	let { variant = "pill", closable = false, add = false }: { variant?: TabsVariant; closable?: boolean; add?: boolean } = $props();
+	let { variant = "pill", closable = false, add = false, layout = "" }: { variant?: TabsVariant; closable?: boolean; add?: boolean; layout?: "" | "rail" | "strip" | "auto" } = $props();
 
 	const WORK: TabsItem[] = [
 		{ value: "changes", label: "Changes", icon: "branch" },
@@ -23,4 +23,4 @@
 	const current = $derived(items.some((item) => item.value === value) ? value : (items[0]?.value ?? ""));
 </script>
 
-<Tabs {variant} {items} value={current} label="Example tabs" onchange={(next) => (value = next)} onclose={(gone) => (closed = [...closed, gone])} onadd={add ? () => (closed = []) : undefined} />
+<Tabs {variant} layout={layout || undefined} {items} value={current} label="Example tabs" onchange={(next) => (value = next)} onclose={(gone) => (closed = [...closed, gone])} onadd={add ? () => (closed = []) : undefined} />

@@ -205,7 +205,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "design-system-review", path: "/design-system?section=review", waitFor: "[data-component='ReviewLedger'] [data-review-ledger]" },
 	{ id: "design-system-controls", path: "/design-system?section=controls", waitFor: "main" },
 	{ id: "design-system-app", path: "/design-system?section=app", waitFor: "main" },
-	{ id: "design-system-chat-tabs", path: "/design-system?section=app#ChatTabs", waitFor: "[data-component='ChatForkConfirm'] [data-chat-fork]" },
+	{ id: "design-system-chat-tabs", path: "/design-system?section=app#ChatForkConfirm", waitFor: "[data-component='ChatForkConfirm'] [data-chat-fork]" },
 	// The connect card when "Send it now" was refused: it says why, rather than nothing happening.
 	{ id: "design-system-chat-action-error", path: "/design-system?section=app", waitFor: "[data-chat-action-error]", steps: [{ hover: "[data-chat-action-error]" }] },
 	{ id: "design-system-canvas", path: "/design-system?section=canvas", waitFor: "main" },

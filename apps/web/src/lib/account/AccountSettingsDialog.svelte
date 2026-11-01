@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* Account settings, over whatever page is open: the former `/account/*` pages as tabs (`?account=<tab>`). */
 	import { onMount } from "svelte";
-	import { Banner, Button, Icon, IconButton, Modal, TabRail } from "@yard/shared/ui";
+	import { Banner, Button, Icon, IconButton, Modal, Tabs } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { ACCOUNT_SECTIONS, type AccountSection } from "#lib/state/settings-sections.ts";
 	import AgentsTab from "./AgentsTab.svelte";
@@ -42,7 +42,7 @@
 			{#if auth.user}<p class="m-0 truncate text-small text-fg-muted">Signed in as {auth.user.email}</p>{/if}
 		</div>
 		<div class="flex min-h-0 flex-1 max-sm:flex-col">
-			<TabRail {items} value={tab} label="Account" idPrefix="account" onchange={(value) => ontab(value as AccountSection)} />
+			<Tabs variant="rail" layout="auto" {items} value={tab} label="Account" idPrefix="account" onchange={(value) => ontab(value as AccountSection)} />
 			<div id="account-panel" role="tabpanel" aria-labelledby="account-tab-{tab}" class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-[20px] py-[16px]" data-account-panel={tab}>
 				<svelte:boundary onerror={(error) => console.error("account settings:", error)}>
 					{#if !auth.user}

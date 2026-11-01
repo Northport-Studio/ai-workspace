@@ -69,13 +69,6 @@ export default [
 		presets: { Owner: {}, Ending: { ending: true }, Watcher: { variant: "watcher" }, Pending: { variant: "pending" } },
 	}),
 	chat({
-		component: "ChatTabs",
-		note: "above the chat: your own chats first with a × to close, then everyone else's; + starts one, a dot while the agent works",
-		argTypes: { selected: select(tabIds), listing: { control: "boolean", label: "List open" } },
-		args: { selected: "c1", listing: false },
-		presets: { "My chat": {}, "Someone else's": { selected: "c2" }, Listing: { listing: true } },
-	}),
-	chat({
 		component: "ChatList",
 		note: "every chat as a list in place of the feed: whose it is, when it was last active, and a status while its agent works, waits or failed",
 		argTypes: { selected: select(tabIds) },
@@ -118,25 +111,11 @@ export default [
 		presets: presetsOf("status", ["ready", "loading", "binary", "error"]),
 	}),
 	chat({
-		component: "GithubPill",
-		note: "a GitHub link of a repository the workspace has, as a chip in text",
-		argTypes: { variant: select(pillKinds, "Kind"), state: select(pillStates), label: { control: "text" } },
-		args: { variant: "pull", state: "open", label: "#12 Keep long fetches open" },
-		presets: { File: { variant: "file", state: "none", label: "containers.ts:997–1005" }, "Pull request": {}, Merged: { state: "merged", label: "#9" }, Issue: { variant: "issue", state: "closed", label: "#31" }, Commit: { variant: "commit", state: "none", label: "4cbb481" }, Repo: { variant: "repo", state: "none", label: "northport/atlas" } },
-	}),
-	chat({
 		component: "GithubPeek",
 		note: "the card a GitHub link shows while the pointer rests on it: a pull request, an issue, a commit, a file excerpt, loading, an error",
 		argTypes: { variant: select(["pull", "issue", "commit", "file"], "Kind"), status: select(["ready", "loading", "error"]), state: select(pillStates), heading: { control: "text" } },
 		args: { variant: "pull", status: "ready", state: "open", heading: "Keep long git requests open instead of ending in 502" },
 		presets: { Pull: {}, Issue: { variant: "issue", state: "closed", heading: "Could not fetch main: Failed to fetch" }, Commit: { variant: "commit", state: "none", heading: "fix(canvas): re-subscribe document after a refused subscription" }, File: { variant: "file", state: "none", heading: "BulkActionBar.tsx" }, Loading: { status: "loading" }, Error: { status: "error" } },
-	}),
-	chat({
-		component: "ContextChips",
-		note: "selected blocks, or the empty pill",
-		argTypes: { count: { control: "range", min: 0, max: 3, step: 1, label: "Selected" }, emptyText: { control: "text", label: "Empty text" } },
-		args: { count: 3, emptyText: "Nothing selected. Select blocks to give context." },
-		presets: { Selected: {}, Empty: { count: 0, emptyText: "Whole project. Select cards to focus." } },
 	}),
 	chat({
 		component: "ComposerSuggest",
@@ -263,13 +242,6 @@ export default [
 		args: { open: false, feedbackKind: "bug", title: "The canvas jumps when I paste", body: "" },
 		presets: { Bug: {}, Feature: { feedbackKind: "feature", title: "Export a board as PDF" } },
 		frame: { height: 520 },
-	}),
-	account({
-		component: "CardRow",
-		note: "a settings row: an archived workspace with actions, an agent card with model chips",
-		argTypes: { variant: select(["archived", "agent"]), title: { control: "text" }, description: { control: "text" } },
-		args: { variant: "archived", title: "Asset library", description: "Archived 3 days ago. A read-only copy is kept for the retention period." },
-		presets: { Archived: {}, Agent: { variant: "agent", title: "Claude Code", description: "Sign in with your Claude account" } },
 	}),
 	account({
 		component: "DnsRecordList",

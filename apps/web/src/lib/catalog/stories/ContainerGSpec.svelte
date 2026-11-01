@@ -10,12 +10,11 @@
 		PaperPane,
 		PlanBar,
 		PlanCard,
-		ProjectRow,
+		ResourceRow,
 		ProjectSpecSummary,
 		NextStepBar,
 		SpecSkeleton,
 		Status,
-		ViewTabs,
 		type ViewTab,
 	} from "@yard/shared/ui";
 	import { BLOCKED, CONFLICT_FILES, DONE_BARS, OPEN_ITEMS, OPEN_MANY, planAt, planLong, planPhases } from "./ContainerGData.ts";
@@ -166,9 +165,9 @@
 		{#if p.card === "context"}
 			<PageCard title={p.title} flush={!!p.flush}>
 				{#snippet aside()}<Button variant="ghost" size="sm">Add blocks</Button><Button variant="ghost" size="sm">Attach</Button>{/snippet}
-				<ProjectRow icon="note" kind="Note" title="Bulk select in the asset library" sub="On Dev, tab Context" onopen={() => {}} />
-				<ProjectRow icon="repo" title="northport/atlas" mono sub="main, as a worktree" />
-				<ProjectRow icon="file" title="panel-widths.pdf" mono sub="Attached by Alex, 1h ago" />
+				<ResourceRow variant="section" icon="note" tag="Note" label="Bulk select in the asset library" meta="On Dev, tab Context" onopen={() => {}} />
+				<ResourceRow variant="section" icon="repo" label="northport/atlas" mono meta="main, as a worktree" />
+				<ResourceRow variant="section" icon="file" label="panel-widths.pdf" mono meta="Attached by Alex, 1h ago" />
 				<p class="m-0 px-4 py-2 text-small text-fg-muted">The agent reads what you add at its next step.</p>
 			</PageCard>
 		{:else}
@@ -179,34 +178,6 @@
 			</PageCard>
 		{/if}
 	</div>
-{:else if kind === "ProjectRow"}
-	<div class="w-[560px] max-w-full overflow-hidden rounded-panel border border-line bg-surface">
-		<div class="flex flex-col divide-y divide-line">
-			{#if p.row === "worktree"}
-				<ProjectRow icon="branch" title="northport/atlas" mono sub="ctr/bulk-select-for-assets" subMono meta={["+128 −14"]}>
-					<Status label="2 files not committed" tone="warn" />
-					<a href="#ProjectRow" class="text-accent-text underline underline-offset-2">#214, open</a>
-					<a href="#ProjectRow" class="text-accent-text underline underline-offset-2">Git</a>
-				</ProjectRow>
-			{:else if p.row === "readonly"}
-				<ProjectRow icon="lock" title="northport/design-tokens" mono sub="Read-only, on main">
-					<Button variant="secondary" size="sm" onclick={() => (note = "make writable")}>Make writable</Button>
-				</ProjectRow>
-			{:else if p.row === "note"}
-				<ProjectRow kind="Note" title="Bulk select in the asset library" meta={["On Dev, tab Context", "Alex, 20 minutes ago"]} onopen={() => (note = "open note")} />
-			{:else if p.row === "code"}
-				<ProjectRow kind="Code" title="BulkBar.svelte:1-6" mono meta={["On Dev, tab Context", "From northport/atlas"]} onopen={() => (note = "open code")} />
-			{:else}
-				<ProjectRow icon="layers" title="UI rules" expanded={groupOpen} ontoggle={() => (groupOpen = !groupOpen)} meta={["3 items"]} />
-				{#if groupOpen}
-					<ProjectRow depth={1} kind="Note" title="How we ship" meta={["On Dev"]} />
-					<ProjectRow depth={1} kind="Note" title="Tone of voice" meta={["On Dev"]} />
-					<ProjectRow depth={1} kind="Repository" title="northport/atlas" mono meta={["On Dev"]} />
-				{/if}
-			{/if}
-		</div>
-	</div>
-	<span class="text-small text-fg-muted">Last action: {note}</span>
 {:else if kind === "ProjectSections"}
 	<div class="flex w-full max-w-[860px] flex-col gap-4" data-project-sections>
 		<ListSection label="Spec" count={p.state === "done" ? "5 of 5 criteria" : p.state === "draft" ? "0 of 5 criteria" : "3 of 5 criteria"} open={sectionsOpen.spec} ontoggle={() => (sectionsOpen = { ...sectionsOpen, spec: !sectionsOpen.spec })}>
@@ -229,12 +200,12 @@
 			{/if}
 		</ListSection>
 		<ListSection label="Worktrees" count="1 of 2 writable" open={sectionsOpen.worktrees} ontoggle={() => (sectionsOpen = { ...sectionsOpen, worktrees: !sectionsOpen.worktrees })}>
-			<ProjectRow icon="branch" title="northport/atlas" mono sub="ctr/bulk-select-for-assets" subMono meta={["No changes yet", "No pull request"]}><a href="#ProjectSections" class="text-accent-text underline underline-offset-2">Git</a></ProjectRow>
-			<ProjectRow icon="lock" title="northport/design-tokens" mono sub="Read-only, on main"><Button variant="secondary" size="sm">Make writable</Button></ProjectRow>
+			<ResourceRow variant="section" icon="branch" label="northport/atlas" mono meta="ctr/bulk-select-for-assets" metaMono aside={["No changes yet", "No pull request"]}>{#snippet trailing()}<a href="#ProjectSections" class="text-accent-text underline underline-offset-2">Git</a>{/snippet}</ResourceRow>
+			<ResourceRow variant="section" icon="lock" label="northport/design-tokens" mono meta="Read-only, on main">{#snippet trailing()}<Button variant="secondary" size="sm">Make writable</Button>{/snippet}</ResourceRow>
 		</ListSection>
 		<ListSection label="Context" count="2 linked" open ontoggle={() => {}}>
-			<ProjectRow kind="Note" title="Bulk select in the asset library" meta={["On Dev, tab Context", "Alex, 20 minutes ago"]} onopen={() => {}} />
-			<ProjectRow kind="Link" title="Support thread #4471" meta={["On Dev, tab Context", "support.northport.dev"]} onopen={() => {}} />
+			<ResourceRow variant="section" tag="Note" label="Bulk select in the asset library" aside={["On Dev, tab Context", "Alex, 20 minutes ago"]} onopen={() => {}} />
+			<ResourceRow variant="section" tag="Link" label="Support thread #4471" aside={["On Dev, tab Context", "support.northport.dev"]} onopen={() => {}} />
 		</ListSection>
 		{#if p.noRepo}
 			<ListSection label="Worktrees" count="No repository" open ontoggle={() => {}}>

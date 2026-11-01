@@ -12,14 +12,11 @@
 		ChatMessage,
 		ChatRail,
 		ChatHead,
-		ChatTabs,
 		CommandPalette,
 		ComposerSuggest,
-		ContextChips,
 		DictationButton,
 		FilePeek,
 		GithubPeek,
-		GithubPill,
 		Icon,
 		IconButton,
 		type ActivityStep,
@@ -204,13 +201,6 @@
 	];
 	const files = ["apps/web/src/users/BulkActionBar.tsx", "apps/web/src/assets/AssetGrid.tsx", "apps/web/src/assets/useAssetSelection.ts", "docs/bulk-select.md"];
 
-	// Context chips.
-	const allChips = [
-		{ id: "b1", label: "Bulk select sketch" },
-		{ id: "b2", label: "northport/atlas" },
-		{ id: "b3", label: "BulkActionBar.tsx" },
-	];
-	const chips = $derived(allChips.slice(0, Math.max(0, Math.min(3, p.count ?? 3))));
 
 	// Command palette.
 	let paletteShown = $state(false);
@@ -281,10 +271,6 @@
 	<div class="flex w-[340px] flex-col gap-[12px] self-start">
 		<ChatTerminalBanner onshow={() => {}} onend={p.variant === "watcher" ? undefined : () => {}} ending={p.ending} pending={p.variant === "pending"} />
 	</div>
-{:else if p.kind === "ChatTabs"}
-	<div class="w-[340px] self-start overflow-hidden rounded-panel border border-line bg-surface">
-		<ChatTabs tabs={chatTabs} selected={tabSelected} onselect={(id) => (tabSelected = id)} onclose={() => {}} onnew={() => {}} onlist={() => (tabListing = !tabListing)} listing={tabListing} />
-	</div>
 {:else if p.kind === "ChatList"}
 	<div class="flex h-[340px] w-[340px] self-start overflow-hidden rounded-panel border border-line bg-surface">
 		<ChatList tabs={chatRows} selected={tabSelected} onselect={(id) => (tabSelected = id)} onclose={() => {}} onnew={() => {}} />
@@ -333,10 +319,6 @@
 			<FilePeek inline anchor={null} name={p.name ?? "AssetGrid.tsx"} location="~/atlas-bulk/atlas/apps/web/src/components/assets" status="loading" />
 		{/if}
 	</div>
-{:else if p.kind === "GithubPill"}
-	<p class="m-0 max-w-[560px] text-small text-fg">
-		The agent stopped in <GithubPill kind={(p.variant ?? "pull") as "pull"} state={(p.state && p.state !== "none" ? p.state : null) as "open" | null} label={p.label ?? "#12 Keep long fetches open"} href="https://github.com/northport/atlas/pull/12" />.
-	</p>
 {:else if p.kind === "GithubPeek"}
 	{@const k = (p.variant ?? "pull") as "pull" | "file"}
 	<div class="flex min-w-0 flex-wrap items-start gap-[14px] [&>*]:max-w-full">
@@ -349,10 +331,6 @@
 		{:else}
 			<GithubPeek inline anchor={null} kind={k} state={(p.state && p.state !== "none" ? p.state : undefined) as "open"} heading={p.heading ?? "Keep long git requests open instead of ending in 502"} context="northport/atlas #12" details={["alexkim", "ctr/fetch into main", "+38 −3", "4 comments", "updated 2h ago"]} status="ready" hint="Click to open on GitHub" />
 		{/if}
-	</div>
-{:else if p.kind === "ContextChips"}
-	<div class="flex w-[340px] flex-col gap-[12px] rounded-panel bg-surface p-[12px]">
-		<ContextChips {chips} emptyText={p.emptyText ?? "Nothing selected. Select blocks to give context."} onremove={() => {}} />
 	</div>
 {:else if p.kind === "ComposerSuggest"}
 	<div class="flex w-[340px] flex-col gap-[12px]">

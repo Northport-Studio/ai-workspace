@@ -1,6 +1,7 @@
 <script lang="ts">
+	import ChatTabStrip from "#lib/chat/ChatTabStrip.svelte";
 	/* A doc's chats in the chat panel's head: a tab per chat and per work started from it, "+", and the history of the library's chats by doc. */
-	import { ChatTabs, Icon, type ChatTab } from "@yard/shared/ui";
+	import { Icon, type ChatTab } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/chat/panel-env.ts";
 	import type { LibraryState } from "./library.svelte.ts";
 	import { NEW_CHAT, tabKey, type DocChatsState } from "./doc-chats.svelte.ts";
@@ -37,7 +38,7 @@
 
 	<div class="flex flex-none items-center" data-doc-chat-tabs>
 		<div class="min-w-0 flex-1">
-			<ChatTabs tabs={tabList} selected={chats.active} onselect={selectTab} onclose={(id) => (id === NEW_CHAT ? undefined : chats.close(id))} onnew={() => chats.newChat()} newAt="end" onhistory={() => (chats.historyOpen = !chats.historyOpen)} historyOpen={chats.historyOpen} historyLabel="All chats by doc" oncollapse={oncollapse ? () => oncollapse(true) : undefined} {collapseShortcut} tall refOf={(id) => {
+			<ChatTabStrip tabs={tabList} selected={chats.active} onselect={selectTab} onclose={(id) => (id === NEW_CHAT ? undefined : chats.close(id))} onnew={() => chats.newChat()} newAt="end" onhistory={() => (chats.historyOpen = !chats.historyOpen)} historyOpen={chats.historyOpen} historyLabel="All chats by doc" oncollapse={oncollapse ? () => oncollapse(true) : undefined} {collapseShortcut} tall refOf={(id) => {
 				const t = chats.tabs.find((other) => tabKey(other) === id);
 				return t?.kind === "chat" ? { kind: "chat", id: t.id, label: label(t).text } : t?.kind === "project" ? { kind: "project", id: t.id, label: label(t).text } : null;
 			}} />

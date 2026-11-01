@@ -17,8 +17,8 @@ covers:
   - packages/shared/ui/app/Composer.svelte
   - packages/shared/ui/app/composer/ComposerAttachMenu.svelte
   - packages/shared/ui/app/composer/ComposerChips.svelte
-  - packages/shared/ui/app/ContextChips.svelte
-  - packages/shared/ui/app/ChatTabs.svelte
+  - packages/shared/ui/resource/ResourceChip.svelte
+  - apps/web/src/lib/chat/ChatTabStrip.svelte
   - packages/shared/ui/app/ChatForkConfirm.svelte
   - packages/shared/ui/app/ChatMessage.svelte
   - packages/shared/ui/app/ImageLightbox.svelte

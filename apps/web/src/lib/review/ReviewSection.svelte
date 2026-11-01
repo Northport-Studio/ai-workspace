@@ -10,7 +10,7 @@
 	 * runner and says how it measured; the agent only explains. Ticks are the reviewer's own clicks and keys.
 	 */
 	import type { ReviewChange, ReviewGroup } from "@yard/shared/contract";
-	import { Banner, BeforeDeployCard, Button, ChangeDetailPanel, DiffFileCard, DiffLines, EverythingElse, Icon, ReadFirstList, ReviewHeadline, ReviewLedger, Segmented, Select, Spinner, ViewTabs, WhatChangedCard, type StructureMode } from "@yard/shared/ui";
+	import { Banner, BeforeDeployCard, Button, ChangeDetailPanel, DiffFileCard, DiffLines, EverythingElse, Icon, ReadFirstList, ReviewHeadline, ReviewLedger, Segmented, Select, Spinner, Tabs, WhatChangedCard, type StructureMode } from "@yard/shared/ui";
 	import { goto } from "$app/navigation";
 	import "#lib/code/highlight.css";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
@@ -65,9 +65,9 @@
 	const newFiles = $derived(plain?.files.filter((f) => f.status === "A").length);
 	const noGrammar = $derived(digest?.stats.unparsed.filter((u) => u.reason === "noGrammar" || u.reason === "parseError") ?? []);
 	const tabs = $derived([
-		{ id: "brief", label: "Review brief", href: hrefOf("brief") },
-		{ id: "structure", label: "Changes by structure", count: digest ? `${digest.stats.files} ${digest.stats.files === 1 ? "file" : "files"}` : undefined, href: hrefOf("structure") },
-		{ id: "diff", label: "Plain diff", count: plain && !plain.loading ? `+${plain.additions.toLocaleString("en-US")} −${plain.deletions.toLocaleString("en-US")}` : undefined, href: hrefOf("diff") },
+		{ value: "brief", label: "Review brief", href: hrefOf("brief") },
+		{ value: "structure", label: "Changes by structure", count: digest ? `${digest.stats.files} ${digest.stats.files === 1 ? "file" : "files"}` : undefined, href: hrefOf("structure") },
+		{ value: "diff", label: "Plain diff", count: plain && !plain.loading ? `+${plain.additions.toLocaleString("en-US")} −${plain.deletions.toLocaleString("en-US")}` : undefined, href: hrefOf("diff") },
 	]);
 	const FILTERS: { value: ReviewFilter; label: string }[] = [
 		{ value: "all", label: "Everything" },
@@ -133,7 +133,7 @@
 
 <section class="flex min-w-0 flex-col gap-4" aria-label="Review" data-review-section={tab} bind:clientWidth={width}>
 	<div class="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-2 border-b border-line">
-		<ViewTabs label="Review" {tabs} value={tab} class="min-w-0 flex-1" />
+		<Tabs variant="underline" label="Review" items={tabs} value={tab} class="min-w-0 flex-1" />
 		{#if onturnoff}<Button size="sm" variant="secondary" class="mb-1.5" onclick={onturnoff}>Turn off digest</Button>{/if}
 		{#if current && current.repos.length > 1}
 			<Select size="sm" label="Repository" hideLabel value={current.repo} options={current.repos.map((r) => ({ value: r.slug, label: r.name }))} class="mb-1.5 w-[220px] max-w-full" onchange={(v) => void review.pick(v)} />

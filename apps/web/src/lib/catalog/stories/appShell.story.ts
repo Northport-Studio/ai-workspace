@@ -89,20 +89,6 @@ export default [
 		args: { kind: "QuestionsCard", pictures: false, answered: false, busy: false },
 		presets: { Open: {}, Busy: { busy: true }, Answered: { answered: true }, Pictures: { pictures: true } },
 	}),
-	defineStory({
-		component: "RepoRow",
-		title: "RepoRow",
-		section,
-		note: "private and public; trailing action or note",
-		render: AppListStory,
-		argTypes: {
-			action: { control: "select", options: ["Disconnect", "Connect", "Connected"], label: "Trailing" },
-			isPrivate: { control: "boolean", label: "Private" },
-			branch: { control: "text", label: "Default branch" },
-		},
-		args: { kind: "RepoRow", action: "Disconnect", isPrivate: true, branch: "main" },
-		presets: { Connected: {}, Public: { action: "Connected", isPrivate: false }, Available: { action: "Connect", branch: "develop" } },
-	}),
 
 	// Navigation
 	defineStory({
@@ -175,21 +161,6 @@ export default [
 		argTypes: { variant: { control: "select", options: ["full", "organisation"] }, open: { control: "action", target: "open", label: "Open switcher / menu" } },
 		args: { kind: "TopNav", variant: "full", open: false },
 		presets: { Workspace: {}, Organisation: { variant: "organisation" } },
-	}),
-	defineStory({
-		component: "ViewTabs",
-		title: "ViewTabs",
-		section,
-		note: "one tab bar for every view, first in the toolbar row of the canvas area: the workspace has Board and Files, a project Spec, Context, Progress, Files, Git and Apps; compact is icons only",
-		render: AppNavStory,
-		surface: "canvas",
-		argTypes: {
-			views: { control: "select", options: ["workspace", "project"] },
-			compact: { control: "select", options: ["none", "others", "all"] },
-			activeView: { control: "select", options: ["board", "spec", "context", "progress", "files", "git", "apps"], label: "Active" },
-		},
-		args: { kind: "ViewTabs", views: "project", compact: "none", activeView: "spec" },
-		presets: { Project: {}, Workspace: { views: "workspace", activeView: "board" }, "Crowded row": { compact: "others" }, Phone: { views: "workspace", compact: "all", activeView: "board" } },
 	}),
 
 	// Runners
@@ -324,23 +295,6 @@ export default [
 		argTypes: { sheetTitle: { control: "text", label: "Title" } },
 		args: { kind: "Sheet", sheetTitle: "Workspace agent" },
 		presets: { Chat: {}, Terminal: { sheetTitle: "Terminal" } },
-	}),
-	defineStory({
-		component: "SidebarClosedRow",
-		title: "SidebarClosedRow",
-		section,
-		note: "closed projects under the folded section: reopen or delete; busy while reopening; no actions for a viewer",
-		render: AppSidebarStory,
-		surface: "deep",
-		argTypes: { title: { control: "text" }, closed: { control: "text" }, active: { control: "boolean" }, merged: { control: "boolean" }, busy: { control: "boolean" }, viewer: { control: "boolean", label: "Viewer" } },
-		args: { kind: "SidebarClosedRow", title: "Undo for bulk delete", closed: "2 days ago", active: false, merged: false, busy: false, viewer: false },
-		presets: {
-			Closed: {},
-			Active: { active: true, title: "Asset grid keyboard navigation and focus rings across every view" },
-			Merged: { merged: true },
-			Busy: { busy: true, closed: "just now" },
-			Viewer: { viewer: true },
-		},
 	}),
 	defineStory({
 		component: "SidebarContainerRow",

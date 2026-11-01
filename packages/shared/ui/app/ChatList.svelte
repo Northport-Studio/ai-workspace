@@ -9,7 +9,7 @@
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import Status from "../Status.svelte";
-	import { chatTabState, type ChatTab } from "./ChatTabs.svelte";
+	import { chatTabState, type ChatTab } from "./chat-tab.ts";
 
 	interface Props {
 		tabs: ChatTab[];

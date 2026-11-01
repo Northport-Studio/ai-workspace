@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChatTabStrip from "./ChatTabStrip.svelte";
 	/*
 	 * The one chat panel: a project's, a page's, a sheet's, a doc's. Every chat here has the same composer, the same
 	 * commands, the rings and the terminal; what differs by `doc` is its head (a doc's chats by tab) and where a message
@@ -11,7 +12,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatHead, ChatTabs, EditProposalCard, ChatTerminalBanner, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatHead, EditProposalCard, ChatTerminalBanner, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
 	import { agentName, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
@@ -797,7 +798,7 @@
 
 	{#if !doc && !log && !pin?.single && (tabList.length > 1 || (canAct && tabList.length > 0))}
 		<div class={pin?.head ? "flex flex-none items-center border-b border-line [&>*:first-child]:min-w-0 [&>*:first-child]:flex-1" : "flex-none"} bind:clientHeight={tabsHeight}>
-			<ChatTabs tabs={tabList} selected={selectedTab} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? newChat : undefined} onlist={() => (listing = !listing)} {listing} refOf={(id) => ({ kind: "chat", id, label: tabList.find((tab) => tab.id === id)?.label ?? "Chat" })} />
+			<ChatTabStrip tabs={tabList} selected={selectedTab} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? newChat : undefined} onlist={() => (listing = !listing)} {listing} refOf={(id) => ({ kind: "chat", id, label: tabList.find((tab) => tab.id === id)?.label ?? "Chat" })} />
 			{#if pin?.head}<span class="flex flex-none items-center pr-2">{@render chatActions()}</span>{/if}
 		</div>
 	{/if}

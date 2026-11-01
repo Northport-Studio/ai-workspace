@@ -4,7 +4,7 @@
 	import { beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { Capture, FlowStep } from "@yard/shared/contract";
-	import { AssertionEditor, Button, Checkbox, ConfirmDialog, EmptyState, Icon, IconButton, JsonTree, Menu, MenuDivider, MenuItem, Popover, RunTimeline, Segmented, Select, Spinner, Status, StepRow, TabBar, TemplatedField, Toggle } from "@yard/shared/ui";
+	import { AssertionEditor, Button, Checkbox, ConfirmDialog, EmptyState, Icon, IconButton, JsonTree, Menu, MenuDivider, MenuItem, Popover, RunTimeline, Segmented, Select, Spinner, Status, StepRow, Tabs, TemplatedField, Toggle } from "@yard/shared/ui";
 	import { durationText, flowStatus, runStatus, scheduleLabel, SCHEDULES, stepStatus, stepTarget } from "#lib/monitors/format.ts";
 	import { FlowEditorState, stepSummary, type StepTab } from "#lib/monitors/flow-editor.svelte.ts";
 	import MonitorsRow from "#lib/monitors/MonitorsRow.svelte";
@@ -154,7 +154,7 @@
 			<section class="flex min-h-0 min-w-0 flex-col overflow-y-auto max-md:flex-none max-md:overflow-visible" aria-label="Step">
 				{#if step}
 					<div class="flex flex-wrap items-center gap-2 border-b border-line px-4 pt-1">
-						<div class="min-w-0 flex-1"><TabBar items={tabs} value={editor.tab} onchange={(v) => editor && (editor.tab = v as StepTab)} label="Step settings" /></div>
+						<div class="min-w-0 flex-1"><Tabs variant="underline" items={tabs} value={editor.tab} onchange={(v) => editor && (editor.tab = v as StepTab)} label="Step settings" /></div>
 						{#if canEdit}
 							<span class="flex flex-none items-center gap-1 pb-1">
 								<IconButton label="Move up" variant="bare" disabled={editor.selected === 0} onclick={() => editor?.moveStep(editor.selected, -1)}><Icon name="chevron-up" size={16} /></IconButton>

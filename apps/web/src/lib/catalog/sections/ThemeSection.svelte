@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChatTabStrip from "#lib/chat/ChatTabStrip.svelte";
 	/*
 	 * The two themes side by side: a miniature of the real workspace doc view (1440 x 900), built from the real
 	 * components and the real DOM hooks, inside a wrapper per theme. What each part is in the app:
@@ -19,7 +20,6 @@
 		Button,
 		ChatActionCard,
 		ChatMessage,
-		ChatTabs,
 		Composer,
 		ContextSwitcher,
 		Icon,
@@ -254,7 +254,7 @@
 										<aside class="relative flex h-full min-h-0 w-full flex-col border-l border-line bg-surface" aria-label="Chats" data-doc-chats>
 											<div class="flex flex-none items-center" data-doc-chat-tabs>
 												<div class="min-w-0 flex-1">
-													<ChatTabs {tabs} selected="c1" onselect={noop} onnew={noop} newAt="end" onhistory={noop} historyLabel="All chats by doc" oncollapse={noop} collapseShortcut="Ctrl ." tall />
+													<ChatTabStrip {tabs} selected="c1" onselect={noop} onnew={noop} newAt="end" onhistory={noop} historyLabel="All chats by doc" oncollapse={noop} collapseShortcut="Ctrl ." tall />
 												</div>
 											</div>
 											<div class="flex flex-none items-start gap-2 border-b border-line px-3 py-2 text-small text-fg-muted" data-chat-on-doc>

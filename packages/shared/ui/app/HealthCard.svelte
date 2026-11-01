@@ -54,7 +54,7 @@
 
 <script lang="ts">
 	import { cx } from "../cx.ts";
-	import TabBar from "../controls/TabBar.svelte";
+	import Tabs from "../resource/Tabs.svelte";
 	import Meter from "../settings/Meter.svelte";
 	import Sparkline from "../settings/Sparkline.svelte";
 	import Icon from "../Icon.svelte";
@@ -118,7 +118,7 @@
 {/snippet}
 
 <div class="flex flex-col text-small" data-health-card data-api-ms={apiMs ?? undefined} data-runner-ms={runnerMs ?? undefined}>
-	<TabBar items={TABS} value={tab} label="Health" onchange={(value) => ontab(value as HealthTab)} />
+	<Tabs variant="underline" items={TABS} value={tab} label="Health" onchange={(value) => ontab(value as HealthTab)} />
 	<div class="flex min-h-[112px] flex-col gap-2 px-3 py-3" role="tabpanel" aria-label={TABS.find((item) => item.value === tab)?.label} data-health-tab={tab}>
 		{#if tab === "connection"}
 			{@render row("This browser to the API", apiMs === null ? "No reply yet" : roundTripText(apiMs), roundTripTone(apiMs))}

@@ -13,7 +13,6 @@
 		PaperPane,
 		PlanBar,
 		PlanCard,
-		SelectionChips,
 		ShareAccessRow,
 		ConflictCard,
 		OpenCriteriaCard,
@@ -22,7 +21,6 @@
 		GitOperationDialog,
 		ListSection,
 		PageCard,
-		ProjectRow,
 		ProjectSpecSummary,
 		Status,
 		SpecSkeleton,
@@ -30,7 +28,7 @@
 		WorktreeChecklist,
 		ProjectBranchChoice,
 		type ProjectBranchKind,
-		ViewTabs,
+		Tabs,
 		ZoomButtons,
 		type CommitPickerItem,
 		type DiffLine,
@@ -250,7 +248,7 @@
 </script>
 
 {#snippet tabSwitch()}
-	<ViewTabs tabs={TABS} value={tab} label="Project views" onselect={(id) => (tab = id)} />
+	<Tabs variant="underline" items={TABS.map((t) => ({ value: t.id, label: t.label, icon: t.icon, count: t.count }))} value={tab} label="Project views" onchange={(id) => (tab = id)} />
 {/snippet}
 
 {#snippet specDoc()}
