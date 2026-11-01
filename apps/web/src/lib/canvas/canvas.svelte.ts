@@ -53,7 +53,7 @@ import { rangeText } from "#lib/code/roots.ts";
 import { API_URL } from "#lib/env.ts";
 import { CommentsState } from "#lib/comments/comments.svelte.ts";
 import { FRAME_NOTICE, frameTarget } from "./frame.ts";
-import { boundsOf, FRAME_PAD, frameAt, frameFixes, framesAround, growToHold, layoutFrames, type Box, type FrameLayout } from "./frames.ts";
+import { boundsOf, FRAME_PAD, frameFixes, framesAround, layoutFrames, type Box, type FrameLayout } from "./frames.ts";
 import { personColor } from "#lib/editor/caret.ts";
 import { saveFile } from "#lib/files/download.ts";
 import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
@@ -1885,8 +1885,6 @@ export class CanvasState {
 				return this.startRenaming(blockId);
 			case "ungroup":
 				return void this.ungroup(blockId);
-			case "fit":
-				return this.fitFrame(blockId);
 			case "spec":
 				// On a board: a spec block next to the frame, linked to it. A project's canvas has no spec blocks.
 				return this.host.container ? this.host.createSpec([block]) : void this.specs.createFrom([block]);
@@ -3084,26 +3082,19 @@ export class CanvasState {
 	// ── Frames ─────────────────────────────────────────────────────────────
 
 	/** The frames on the canvas that blocks could go into, with where they are drawn (a drag in progress included). */
-	#frameTargets(without: ReadonlySet<string>): { id: string; box: Box; depth: number }[] {
-		return this.blocks.filter((block) => block.type === "context" && !without.has(block.id)).map((block) => ({ id: block.id, box: this.rectOf(block), depth: this.depthOf(block) }));
-	}
 
 	/**
 	 * Where moving `ids` by `dx`,`dy` puts each of them: its place on the canvas and the frame it is then in (the
 	 * innermost one its centre lies in, never itself or one inside it). Members of a frame that moves too go with it
-	 * and are left out. A block that cannot be in a frame stays where it is (on the canvas).
+	 * and are left out. Nothing can be dropped into a frame any more: a block keeps the one it had.
 	 */
 	#dropPlan(ids: ReadonlySet<string>, dx: number, dy: number): { id: string; x: number; y: number; from: string | null; parent: string | null }[] {
 		const roots = [...ids].filter((id) => this.byId.has(id) && !framesAround(this.byId, id).some((frame) => ids.has(frame)));
-		// What moves along: the dragged blocks and everything inside them.
-		const moving = new Set(this.blocks.filter((block) => ids.has(block.id) || framesAround(this.byId, block.id).some((frame) => ids.has(frame))).map((block) => block.id));
-		const frames = this.#frameTargets(moving);
 		return roots.map((id) => {
 			const block = this.byId.get(id)!;
-			const rect = this.rectOf(block);
 			const x = Math.round(block.x + dx);
 			const y = Math.round(block.y + dy);
-			const parent = isGroupable(block) ? frameAt({ x: x + rect.w / 2, y: y + rect.h / 2 }, frames) : (block.parent ?? null);
+			const parent = block.parent ?? null;
 			return { id, x, y, from: block.parent ?? null, parent };
 		});
 	}
@@ -3130,7 +3121,6 @@ export class CanvasState {
 	 */
 	#place(doc: Y.Doc, plan: { id: string; x: number; y: number; parent: string | null }[]): void {
 		this.#fixFrames(doc);
-		const touched = new Set<string>();
 		for (const place of plan) {
 			const current = getBlock(doc, place.id);
 			if (!current) continue;
@@ -3138,37 +3128,9 @@ export class CanvasState {
 			const { parent: _parent, ...rest } = current;
 			const next = frame ? { ...rest, parent: place.parent!, x: Math.round(place.x - frame.x), y: Math.round(place.y - frame.y) } : { ...rest, x: Math.round(place.x), y: Math.round(place.y) };
 			blocksMap(doc).set(place.id, next as Block);
-			if (current.parent) touched.add(current.parent);
-			if (place.parent) touched.add(place.parent);
-		}
-		this.#grow(doc, touched);
-	}
-
-	/**
-	 * Frames grow to hold their members with some room around them, never shrink: one whose member reaches past its
-	 * top or left edge moves out that way (its members move back by as much, so nothing else moves on screen). The
-	 * frames around a frame that grew grow too.
-	 */
-	#grow(doc: Y.Doc, frameIds: Iterable<string>): void {
-		const queue = new Set(frameIds);
-		const depth = (id: string) => ancestorsOf(doc, id).length;
-		while (queue.size) {
-			const id = [...queue].sort((a, b) => depth(b) - depth(a))[0]!;
-			queue.delete(id);
-			const frame = getBlock(doc, id);
-			if (frame?.type !== "context") continue;
-			const members = readBlocks(doc).filter((block) => block.parent === id);
-			const boxes = members.map((block) => ({ x: block.x, y: block.y, w: block.w, h: block.type === "context" ? (block.h ?? 0) : this.heightOf(block) }));
-			const grown = growToHold({ w: frame.w, h: frame.h ?? 0 }, boxes);
-			if (!grown) continue;
-			blocksMap(doc).set(id, { ...frame, x: Math.round(frame.x + grown.dx), y: Math.round(frame.y + grown.dy), w: grown.w, h: grown.h });
-			if (grown.dx || grown.dy) for (const member of members) blocksMap(doc).set(member.id, { ...member, x: Math.round(member.x - grown.dx), y: Math.round(member.y - grown.dy) });
-			if (frame.parent) queue.add(frame.parent);
 		}
 	}
 
-	/** The selected blocks a new frame would take: everything but placeholders and chat logs, members of a selected frame left out. */
-	readonly groupableSelection = $derived(this.selectedBlocks.filter((block) => isGroupable(block) && !framesAround(this.byId, block.id).some((id) => this.selection.has(id))));
 
 	/**
 	 * Groups went: a frame from an older sheet goes the first time someone who may edit opens it, its members staying where
@@ -3206,16 +3168,6 @@ export class CanvasState {
 		return true;
 	}
 
-	/** "Fit to contents": the frame takes the size of what it holds, with some room around it. Its blocks stay where they are. */
-	fitFrame(frameId: string): void {
-		const frame = this.byId.get(frameId);
-		const members = this.childrenOf(frameId);
-		const box = boundsOf(members.map((block) => this.rectOf(block)));
-		if (frame?.type !== "context" || !box) return;
-		const rect = { x: Math.round(box.x - FRAME_PAD), y: Math.round(box.y - FRAME_PAD), w: Math.round(box.w + 2 * FRAME_PAD), h: Math.round(box.h + 2 * FRAME_PAD) };
-		this.#edit((doc) => this.#setFrameRect(doc, frameId, rect), "fit frame");
-	}
-
 	/** Gives a frame a new box on the canvas, its members staying where they are on screen. Part of a change. */
 	#setFrameRect(doc: Y.Doc, frameId: string, rect: Box): void {
 		this.#fixFrames(doc);
@@ -3227,7 +3179,6 @@ export class CanvasState {
 		const dx = Math.round(rect.x - before.x);
 		const dy = Math.round(rect.y - before.y);
 		if (dx || dy) for (const member of readBlocks(doc).filter((block) => block.parent === frameId)) blocksMap(doc).set(member.id, { ...member, x: member.x - dx, y: member.y - dy });
-		if (frame.parent) this.#grow(doc, [frame.parent]);
 	}
 
 	startRenaming(groupId: string): void {
@@ -3371,7 +3322,6 @@ export class CanvasState {
 				this.#fixFrames(doc);
 				const frame = block?.parent ? this.#frameBox(doc, block.parent) : null;
 				updateBlock(doc, rect.id, { x: Math.round(rect.x - (frame?.x ?? 0)), y: Math.round(rect.y - (frame?.y ?? 0)), ...size }, this.#origin);
-				if (block?.parent) this.#grow(doc, [block.parent]);
 			}, "resize");
 		}
 		this.resizing = null;
@@ -3381,7 +3331,6 @@ export class CanvasState {
 	resetSize(blockId: string): void {
 		const block = this.byId.get(blockId);
 		if (!block || !this.canResize(block)) return;
-		if (block.type === "context") return this.fitFrame(blockId);
 		const h = DEFAULT_HEIGHT[block.type];
 		if (block.h === h) return;
 		this.#edit((doc) => void updateBlock(doc, blockId, { h } as Partial<Block>, this.#origin), "resize");
