@@ -350,7 +350,7 @@ describe("the goal driver", () => {
 		expect((await iterations(made.id)).at(-1)!.reason).toBe("verify");
 		await goals().set(made.id, { state: "done" });
 		await answer(made.chatId!, "It holds.");
-		expect(await get(made.id)).toMatchObject({ state: "done", phase: "met", waitingFor: "met", stages: [] });
+		expect(await get(made.id)).toMatchObject({ state: "done", waitingFor: "met" });
 	}, 30_000);
 
 });

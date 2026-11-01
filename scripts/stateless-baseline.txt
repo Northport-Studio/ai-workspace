@@ -36,13 +36,8 @@ imports-state apps/web/src/lib/container/SpecPane.svelte
 imports-state apps/web/src/lib/container/TakeFilesDialog.svelte
 imports-state apps/web/src/lib/docs/demos/PlansDemo.svelte
 imports-state apps/web/src/lib/files/FileDialogHost.svelte
-imports-state apps/web/src/lib/goals/GoalActivity.svelte
 imports-state apps/web/src/lib/goals/GoalApps.svelte
-imports-state apps/web/src/lib/goals/GoalDecisions.svelte
-imports-state apps/web/src/lib/goals/GoalDesign.svelte
-imports-state apps/web/src/lib/goals/GoalOverview.svelte
 imports-state apps/web/src/lib/goals/GoalPage.svelte
-imports-state apps/web/src/lib/goals/GoalStages.svelte
 imports-state apps/web/src/lib/insights/InsightsPage.svelte
 imports-state apps/web/src/lib/library/BlockFileDialog.svelte
 imports-state apps/web/src/lib/library/DocDeleteDialog.svelte

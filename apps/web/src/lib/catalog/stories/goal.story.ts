@@ -1,9 +1,44 @@
 import { defineStory } from "../story.ts";
+import BoardStory from "./BoardStory.svelte";
 import GoalStory from "./GoalStory.svelte";
 
 const section = "app";
 
 export default [
+	defineStory({
+		component: "BoardCard",
+		title: "BoardCard",
+		section,
+		note: "a card on a goal's board: its kind, title, latest screenshot, report.md and its buttons; dragging it to another column does the same as a button",
+		render: BoardStory,
+		surface: "deep",
+		argTypes: { sample: { control: "select", options: ["Decision", "Plan", "Ready", "Working", "No account"], label: "Card" }, readOnly: { control: "boolean" } },
+		args: { kind: "card", sample: "Plan", readOnly: false },
+		presets: { Decision: { sample: "Decision" }, Plan: { sample: "Plan" }, Ready: { sample: "Ready" }, Working: { sample: "Working" }, "No account": { sample: "No account" } },
+	}),
+	defineStory({
+		component: "BoardColumn",
+		title: "BoardColumn",
+		section,
+		note: "a column of a board: For you to review shows the review cap, the others a count; a card dragged here says where it lands",
+		render: BoardStory,
+		surface: "deep",
+		argTypes: { accent: { control: "boolean" }, empty: { control: "boolean", label: "No cards" } },
+		args: { kind: "column", accent: true, empty: false },
+		presets: { "For you": {}, Other: { accent: false }, Empty: { accent: false, empty: true } },
+	}),
+	defineStory({
+		component: "ReportPanel",
+		title: "ReportPanel",
+		section,
+		note: "a card's work beside the board: report.md, screenshots and checks, Changes and Chat, during the work too",
+		render: BoardStory,
+		surface: "deep",
+		argTypes: { reportState: { control: "select", options: ["read", "loading", "none", "error"], label: "Report" } },
+		args: { kind: "panel", reportState: "read" },
+		presets: { Read: {}, Loading: { reportState: "loading" }, "No report": { reportState: "none" }, Error: { reportState: "error" } },
+		frame: { height: 620 },
+	}),
 	defineStory({
 		component: "GoalAlwaysAsk",
 		title: "GoalAlwaysAsk",
@@ -31,7 +66,7 @@ export default [
 		component: "GoalSteps",
 		title: "GoalSteps",
 		section,
-		note: "What happens next, under Home's composer in Goal mode: Decisions, Design, Stages, Until met",
+		note: "What happens next, under Home's composer in Goal mode: Decisions, Projects, Board, Until met",
 		render: GoalStory,
 		surface: "deep",
 		argTypes: {},
@@ -41,7 +76,7 @@ export default [
 		component: "PlanChangeCard",
 		title: "PlanChangeCard",
 		section,
-		note: "a goal's agent changed the plan from a note in the chat: + added, − removed, → changed, why it was applied, and Undo; under its message in the goal's chat and in the goal's Activity",
+		note: "a goal's agent changed the plan from a note in the chat: + added, − removed, → changed, why it was applied, and Undo; under its message in the goal's chat",
 		render: GoalStory,
 		surface: "deep",
 		argTypes: { sample: { control: "select", options: ["Applied", "Undone"], label: "State" } },

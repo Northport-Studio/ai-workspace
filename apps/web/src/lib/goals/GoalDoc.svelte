@@ -1,29 +1,29 @@
 <script lang="ts">
 	/*
-	 * A goal's Decisions: goal.md in the doc editor, as on its doc page (headings, paragraphs, the block handles
-	 * in the gutter, "/" for blocks, the Decisions blocks), under a readiness bar with its confidence word. The workspace's
-	 * document is opened as the prototype page opens it; the sections the goal agent added from a message are marked,
-	 * each with an Undo.
+	 * A goal's Doc: goal.md in the doc editor, as on its doc page, under a readiness bar with its confidence word. Edits an
+	 * agent proposes to it wait here with Keep and Undo, and as cards on the board; the sections the goal's agent added from
+	 * a message are marked, each with an Undo.
 	 */
 	import { untrack } from "svelte";
 	import { pageFragment } from "@yard/shared/canvas";
-	import { Spinner } from "@yard/shared/ui";
+	import { Button, Spinner } from "@yard/shared/ui";
 	import { CanvasState, detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
 	import { holdCanvas } from "#lib/library/canvas-hold.ts";
 	import { openLibraryScreen, type LibraryParts } from "#lib/library/screen.svelte.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import type { SectionMark } from "#lib/editor/section-marks.ts";
-	import type { GoalDto } from "#lib/state/goals.svelte.ts";
-	import { errorText } from "#lib/state/nav.ts";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { errorText, type WorkspaceSession } from "#lib/chat/panel-env.ts";
+	import type { GoalDto } from "./goal-page.ts";
+	import type { GoalBoardSystem } from "./board.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
 		goal: GoalDto;
 		canEdit: boolean;
+		board: GoalBoardSystem;
 	}
 
-	let { session, goal, canEdit }: Props = $props();
+	let { session, goal, canEdit, board }: Props = $props();
 
 	const base = $derived(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`);
 	/** goal.md is a doc of the workspace's own document (null); undefined until the workspace's sheets are in. */
@@ -76,7 +76,8 @@
 	const synced = $derived(!!canvas && canvas.sync === "synced");
 </script>
 
-<div class="flex min-w-0 flex-col gap-4" data-goal-decisions>
+<div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto" data-scroll>
+<div class="mx-auto flex w-full min-w-0 max-w-[760px] flex-col gap-4 px-6 py-5 max-sm:px-4" data-goal-decisions>
 	{#if d}
 		<div class="flex flex-col gap-2 rounded-panel border border-line bg-surface px-4 py-3" data-goal-readiness={d.confidence}>
 			<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -96,7 +97,20 @@
 		</div>
 	{/if}
 
-	<div class="paper-doc relative min-w-0 rounded-panel border border-line bg-surface py-6 pl-14 pr-8 max-sm:pl-10 max-sm:pr-4" data-goal-doc={goal.docId ?? ""}>
+	{#each board.docEdits as edit (edit.id)}
+		<div class="flex min-w-0 flex-col gap-2" data-goal-doc-edit={edit.id}>
+			<p class="m-0 whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{#if edit.before}<del class="text-fg-muted">{edit.before}</del>{" "}{/if}<ins class="bg-ok-bg text-fg no-underline">{edit.after}</ins></p>
+			{#if canEdit}
+				<div class="flex flex-wrap items-center gap-2">
+					<span data-goal-doc-keep><Button variant="secondary" size="sm" loading={board.busyOf(edit.id) === "keep"} disabled={!!board.busy} onclick={() => void board.action(edit.id, "keep")}>Keep this edit</Button></span>
+					<span data-goal-doc-undo><Button variant="secondary" size="sm" loading={board.busyOf(edit.id) === "undo"} disabled={!!board.busy} onclick={() => void board.action(edit.id, "undo")}>Undo</Button></span>
+					<span class="text-small text-fg-muted">Also a card on the board</span>
+				</div>
+			{/if}
+		</div>
+	{/each}
+
+	<div class="paper-doc relative min-w-0 py-2 pl-10 max-sm:pl-8" data-goal-doc={goal.docId ?? ""}>
 		{#if !goal.docId}
 			<p class="m-0 text-body text-fg-muted">This goal has no goal.md.</p>
 		{:else if parts && canvas && synced}
@@ -118,4 +132,5 @@
 			<div class="flex items-center gap-2 text-small text-fg-muted"><Spinner size={14} />Opening goal.md…</div>
 		{/if}
 	</div>
+</div>
 </div>

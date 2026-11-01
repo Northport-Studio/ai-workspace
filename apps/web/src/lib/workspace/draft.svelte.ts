@@ -34,7 +34,7 @@ interface SavedBar {
 	files: { id: string; name: string; path: string }[];
 }
 
-const entityOfRef = (ref: WorkRef): EntityRef | null => {
+export const entityOfRef = (ref: WorkRef): EntityRef | null => {
 	const [id] = ref.id.split("#");
 	return entityOfFlat(ref.kind === "prototype" ? { ...ref, kind: "block", blockType: "prototype", id: id! } : ref.kind === "block" ? { ...ref, id: id! } : ref);
 };

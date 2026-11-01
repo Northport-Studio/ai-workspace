@@ -213,7 +213,6 @@ export class Goals {
 			statement: row.statement,
 			autonomy: row.autonomy,
 			alwaysAsk: row.alwaysAsk,
-			phase: derivedPhase(row.state, snapshot.projects.length),
 			state: row.state,
 			pausedAt: row.pausedAt?.toISOString() ?? null,
 			pausedBy: row.pausedBy ? (people.get(row.pausedBy) ?? null) : null,
@@ -223,8 +222,12 @@ export class Goals {
 			health: row.health,
 			healthText: row.healthText,
 			healthAt: row.healthAt?.toISOString() ?? null,
-			designRound: 0,
-			designKeptAt: null,
+			projects: {
+				total: snapshot.projects.length,
+				running: runningProjects(snapshot).length,
+				review: snapshot.projects.filter((p) => projectColumn(p, row.autonomy).column === "forYou").length,
+				done: snapshot.projects.filter((p) => projectColumn(p, row.autonomy).column === "done").length,
+			},
 			reviewCap: row.reviewCap,
 			concurrency: row.concurrency,
 			context: row.context ?? [],
@@ -233,7 +236,6 @@ export class Goals {
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
 			closedAt: row.closedAt?.toISOString() ?? null,
-			stages: [],
 			changes: changes.map((c) => this.changeDto(c)),
 			usage: await this.usage(row),
 			criteria: { met: criteria.reduce((n, c) => n + Math.min(c.done, c.total), 0), total: criteria.reduce((n, c) => n + c.total, 0) },
@@ -247,7 +249,6 @@ export class Goals {
 			iterations: full ? iterations.map((i) => this.iterationDto(i)) : [],
 			waitingFor: waitingFor(row, step),
 			stalls: row.stalls,
-			readyToMerge: null,
 		};
 	}
 
@@ -711,6 +712,11 @@ export class Goals {
 		if (body.concurrency !== undefined) patch.concurrency = body.concurrency;
 		if (body.context) patch.context = body.context;
 		if (body.boardDocOn !== undefined) patch.boardDocOn = body.boardDocOn;
+		if (body.repos) {
+			const mounted = await this.deps.db.select({ repoId: workspaceRepo.repoId }).from(workspaceRepo).where(eq(workspaceRepo.workspaceId, row.workspaceId));
+			for (const r of body.repos) if (!mounted.some((m) => m.repoId === r.repoId)) throw new RequestError(404, "repo_not_found", "That repository is not mounted in this workspace.");
+			patch.repos = [...new Map(body.repos.map((r) => [r.repoId, { repoId: r.repoId, branch: r.branch }])).values()];
+		}
 		if (Object.keys(patch).length) await this.deps.db.update(goal).set(patch).where(eq(goal.id, row.id));
 		this.changed(row.workspaceId, row.id);
 		this.driver.kick(row.id);

@@ -4,7 +4,7 @@
  * around the workspace.
  *
  * - **What it starts** is its mode: Ask answers in a chat, Work makes a project (with `specFirst`, one that writes
- *   its spec before any code), Goal sets a goal (its agent interviews, designs and builds in stages), Prototype makes a
+ *   its spec before any code), Goal sets a goal (its agent interviews, plans projects and builds them), Prototype makes a
  *   prototype, Investigate opens an investigation, and Refine makes an open prototype's next round.
  * - **What it reads** is the chips: docs, prototypes, projects, research, blocks, a canvas, a monitor, files and
  *   repositories, added with `+`, `@`, a drop or a page's "Add this doc". Nothing is added by itself but the person's

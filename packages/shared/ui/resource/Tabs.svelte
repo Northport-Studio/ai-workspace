@@ -92,7 +92,7 @@
 	const TAB: Record<TabsVariant, string> = {
 		strip: "border-r border-line pl-2.5 pr-2.5",
 		pill: "h-8 rounded-control px-2.5",
-		underline: "-mb-px h-9 border-b-2 border-transparent",
+		underline: "-mb-px h-9 border-b-2",
 		rail: "h-8 w-full rounded-control px-2.5",
 	};
 	const ON: Record<TabsVariant, string> = {
@@ -112,6 +112,7 @@
 				"group flex min-w-0 flex-none items-center gap-1 whitespace-nowrap text-small font-medium transition-colors duration-150",
 				TAB[variant],
 				on ? ON[variant] : "text-fg-muted hover:text-fg",
+				!on && variant === "underline" && "border-transparent",
 				!on && variant !== "underline" && "hover:bg-surface-hover",
 				item.disabled && "opacity-50",
 				item.draggable && "cursor-grab active:cursor-grabbing",

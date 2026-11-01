@@ -1714,6 +1714,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		steps: [
+			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
 			{ click: "[data-view='home'] [data-composer-mode='goal']" },
 			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group of about 40 people first."] },
 		],
@@ -1726,55 +1727,73 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		only: "desktop",
-		steps: [{ click: "[data-view='home'] [data-composer-mode='goal']" }, { click: "[data-view='home'] [data-goal-autonomy]" }],
+		steps: [{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" }, { click: "[data-view='home'] [data-composer-mode='goal']" }, { click: "[data-view='home'] [data-goal-autonomy]" }],
 	},
-	// A goal set from Home: its page on the Decisions tab once the scripted agent wrote its first rows into goal.md (the
-	// readiness bar, the Decisions blocks), with the goal agent's question beside it.
+	// A goal set from Home, on its board: its plans and question under For you to review, with the cap shown.
 	{
-		id: "goal-decisions",
+		id: "goal-board",
 		path: "/:org/w/:workspace",
-		waitFor: "[data-goal-page] [data-goal-readiness='Fair']",
+		waitFor: "[data-board-card-kind='Question']",
 		needsStack: true,
 		as: "alex",
 		steps: [
+			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
 			{ click: "[data-view='home'] [data-composer-mode='goal']" },
 			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
 			{ click: "[data-view='home'] [data-composer-submit]" },
-			{ waitFor: "[data-goal-page]" },
+			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
 		],
 	},
-	// The same goal's Overview: the goal, Goal met?, what waits for you, what it decided on its own, and its stages.
+	// A plan put off goes to Next up; approved, a card starts, and it opens beside the board.
 	{
-		id: "goal-overview",
+		id: "goal-report",
 		path: "/:org/w/:workspace",
-		waitFor: "[data-goal-overview] [data-goal-card='stages'] [data-goal-stage-row]",
+		waitFor: "[data-report-panel] [data-report-title]",
 		needsStack: true,
 		as: "alex",
+		steps: [
+			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
+			{ click: "[data-view='home'] [data-composer-mode='goal']" },
+			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
+			{ click: "[data-view='home'] [data-composer-submit]" },
+			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
+			{ click: "[data-board-column='forYou'] [data-board-action='not-now'] button >> nth=0" },
+			{ waitFor: "[data-board-column='nextUp'] [data-board-action='bring-back']" },
+			{ click: "[data-board-column='forYou'] [data-board-action='approve-plan'] button >> nth=0" },
+						{ click: "[data-board-column='nextUp'] [data-board-card-open] >> nth=0" },
+		],
+	},
+	// The goal's Doc: goal.md with its readiness bar and decisions.
+	{
+		id: "goal-doc",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-goal-doc] h2",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
+			{ click: "[data-view='home'] [data-composer-mode='goal']" },
+			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
+			{ click: "[data-view='home'] [data-composer-submit]" },
+			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
+			{ click: "[data-goal-page] [data-tab='doc'] [role='tab']" },
+		],
+	},
+	// The goal's Settings: context, how it runs, repositories and base branches, apps.
+	{
+		id: "goal-settings",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-goal-apps][data-goal-apps-loaded='true']",
+		needsStack: true,
+		as: "alex", 
 		only: "desktop",
 		steps: [
+			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
 			{ click: "[data-view='home'] [data-composer-mode='goal']" },
-			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord for my gaming group ({viewport})."] },
+			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
 			{ click: "[data-view='home'] [data-composer-submit]" },
-			{ waitFor: "[data-goal-page] [data-goal-readiness]" },
-			{ click: "[data-goal-tab='overview']" },
-		],
-	},
-	// An Autopilot goal the driver carried to its first stage with nobody writing: the head line names the iteration,
-	// Overview lists the iterations, the stage is being built.
-	{
-		id: "goal-autopilot",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-goal-overview] [data-goal-card='iterations'] [data-goal-iteration-row='3']",
-		needsStack: true,
-		as: "alex",
-		steps: [
-			{ click: "[data-view='home'] [data-composer-mode='goal']" },
-			{ click: "[data-view='home'] [data-goal-autonomy]" },
-			{ click: "[data-goal-autonomy-option='autopilot']" },
-			{ fill: ["[data-view='home'] [data-composer-text]", "Build a status page for our three services ({viewport})."] },
-			{ click: "[data-view='home'] [data-composer-submit]" },
-			{ waitFor: "[data-goal-page] [data-goal-iteration]" },
-			{ click: "[data-goal-tab='overview']" },
+			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
+			{ click: "[data-goal-page] [data-tab='settings'] [role='tab']" },
 		],
 	},
 	// The one top bar's Settings menu, opening on the page's own scope; the runner pill's card with its load and the other runners.

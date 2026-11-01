@@ -9666,16 +9666,6 @@
 							"$ref": "#/components/schemas/GoalAlwaysAsk"
 						}
 					},
-					"phase": {
-						"type": "string",
-						"enum": [
-							"goal",
-							"decisions",
-							"design",
-							"build",
-							"met"
-						]
-					},
 					"state": {
 						"type": "string",
 						"enum": [
@@ -9771,15 +9761,6 @@
 							"null"
 						]
 					},
-					"designRound": {
-						"type": "integer"
-					},
-					"designKeptAt": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
 					"reviewCap": {
 						"type": "integer"
 					},
@@ -9825,12 +9806,6 @@
 							"null"
 						]
 					},
-					"stages": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/GoalStage"
-						}
-					},
 					"changes": {
 						"type": "array",
 						"items": {
@@ -9853,6 +9828,29 @@
 						"required": [
 							"met",
 							"total"
+						]
+					},
+					"projects": {
+						"type": "object",
+						"properties": {
+							"total": {
+								"type": "integer"
+							},
+							"running": {
+								"type": "integer"
+							},
+							"review": {
+								"type": "integer"
+							},
+							"done": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"total",
+							"running",
+							"review",
+							"done"
 						]
 					},
 					"openQuestion": {
@@ -9916,12 +9914,6 @@
 					},
 					"stalls": {
 						"type": "integer"
-					},
-					"readyToMerge": {
-						"type": [
-							"integer",
-							"null"
-						]
 					}
 				},
 				"required": [
@@ -9932,7 +9924,6 @@
 					"statement",
 					"autonomy",
 					"alwaysAsk",
-					"phase",
 					"state",
 					"pausedAt",
 					"pausedBy",
@@ -9942,8 +9933,6 @@
 					"health",
 					"healthText",
 					"healthAt",
-					"designRound",
-					"designKeptAt",
 					"reviewCap",
 					"concurrency",
 					"context",
@@ -9952,10 +9941,10 @@
 					"createdAt",
 					"updatedAt",
 					"closedAt",
-					"stages",
 					"changes",
 					"usage",
 					"criteria",
+					"projects",
 					"openQuestion",
 					"needsYou",
 					"appChanges",
@@ -9965,8 +9954,7 @@
 					"iteration",
 					"iterations",
 					"waitingFor",
-					"stalls",
-					"readyToMerge"
+					"stalls"
 				]
 			},
 			"GoalAlwaysAsk": {
@@ -10018,150 +10006,6 @@
 				"required": [
 					"ref",
 					"keptAs"
-				]
-			},
-			"GoalStage": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string"
-					},
-					"index": {
-						"type": "integer"
-					},
-					"title": {
-						"type": "string"
-					},
-					"state": {
-						"type": "string",
-						"enum": [
-							"planned",
-							"building",
-							"paused",
-							"done",
-							"rolled-back"
-						]
-					},
-					"criteria": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/GoalCriterion"
-						}
-					},
-					"criteriaDone": {
-						"type": "integer"
-					},
-					"containerId": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"containerSlug": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"containerTitle": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"branch": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"tag": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"commit": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"doneAt": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"pausedAtStep": {
-						"type": [
-							"integer",
-							"null"
-						]
-					},
-					"stepsDone": {
-						"type": [
-							"integer",
-							"null"
-						]
-					},
-					"stepsTotal": {
-						"type": [
-							"integer",
-							"null"
-						]
-					},
-					"currentStep": {
-						"type": [
-							"string",
-							"null"
-						]
-					}
-				},
-				"required": [
-					"id",
-					"index",
-					"title",
-					"state",
-					"criteria",
-					"criteriaDone",
-					"containerId",
-					"containerSlug",
-					"containerTitle",
-					"branch",
-					"tag",
-					"commit",
-					"doneAt",
-					"pausedAtStep",
-					"stepsDone",
-					"stepsTotal",
-					"currentStep"
-				]
-			},
-			"GoalCriterion": {
-				"type": "object",
-				"properties": {
-					"text": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 500
-					},
-					"addedAt": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"note": {
-						"type": [
-							"string",
-							"null"
-						],
-						"maxLength": 200
-					}
-				},
-				"required": [
-					"text"
 				]
 			},
 			"GoalChange": {
@@ -10779,6 +10623,31 @@
 					},
 					"boardDocOn": {
 						"type": "boolean"
+					},
+					"repos": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"repoId": {
+									"type": "string",
+									"maxLength": 40
+								},
+								"branch": {
+									"type": [
+										"string",
+										"null"
+									],
+									"maxLength": 200,
+									"pattern": "^(?!-)[A-Za-z0-9._/-]+$"
+								}
+							},
+							"required": [
+								"repoId",
+								"branch"
+							]
+						},
+						"maxItems": 10
 					}
 				}
 			},

@@ -502,6 +502,7 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/lib/canvas/blocks/Goal.svelte",
 			"packages/shared/src/contract/goal.ts",
 			"packages/shared/ui/app/{PlanChangeCard,AppConfigDiff,GoalSteps}.svelte",
+			"packages/shared/ui/board/**",
 			"packages/shared/ui/app/composer/{GoalAlwaysAsk,GoalAutonomy}.svelte",
 			"packages/shared/ui/canvas/{GoalBlock,DecisionsBlock}.svelte",
 		],

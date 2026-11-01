@@ -52,7 +52,7 @@ afterAll(async () => {
 describe("goals", () => {
 	test("setting a goal: goal.md gets its first decisions, yard goal project add makes two plans to approve, and one question comes with a recommendation", async () => {
 		made = await alex.json<Goal>(`/v1/workspaces/${wsId}/goals`, { json: { statement: "Build my own Discord: servers, text channels and voice rooms for my gaming group." } });
-		expect(made).toMatchObject({ title: "Build my own Discord", slug: "build-my-own-discord", reviewCap: 8, concurrency: 3, boardDocOn: false, stages: [] });
+		expect(made).toMatchObject({ title: "Build my own Discord", slug: "build-my-own-discord", reviewCap: 8, concurrency: 3, boardDocOn: false });
 		await until(async () => projectTitles(await board()).length === 2, 60_000, "the projects");
 		await idle();
 		const file = join(home(), "docs", `${docFilePrefix(made.docId!)}-build-my-own-discord-goal.md`);

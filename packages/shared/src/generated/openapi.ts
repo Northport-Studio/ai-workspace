@@ -62543,8 +62543,6 @@ export interface components {
             autonomy: "ask" | "autopilot";
             alwaysAsk: components["schemas"]["GoalAlwaysAsk"][];
             /** @enum {string} */
-            phase: "goal" | "decisions" | "design" | "build" | "met";
-            /** @enum {string} */
             state: "running" | "waiting" | "paused" | "done" | "error";
             pausedAt: string | null;
             pausedBy: {
@@ -62562,8 +62560,6 @@ export interface components {
             health: "on-track" | "at-risk" | "off-track" | null;
             healthText: string | null;
             healthAt: string | null;
-            designRound: number;
-            designKeptAt: string | null;
             reviewCap: number;
             concurrency: number;
             context: components["schemas"]["GoalContextItem"][];
@@ -62575,12 +62571,17 @@ export interface components {
             createdAt: string;
             updatedAt: string;
             closedAt: string | null;
-            stages: components["schemas"]["GoalStage"][];
             changes: components["schemas"]["GoalChange"][];
             usage: components["schemas"]["GoalUsage"];
             criteria: {
                 met: number;
                 total: number;
+            };
+            projects: {
+                total: number;
+                running: number;
+                review: number;
+                done: number;
             };
             openQuestion: string | null;
             needsYou: boolean;
@@ -62593,7 +62594,6 @@ export interface components {
             /** @enum {string|null} */
             waitingFor: "question" | "apps" | "design" | "merge" | "stage-question" | "paused" | "always-ask" | "review" | "stuck" | "met" | null;
             stalls: number;
-            readyToMerge: number | null;
         };
         GoalAlwaysAsk: {
             /** @enum {string} */
@@ -62605,31 +62605,6 @@ export interface components {
             ref: components["schemas"]["ContextEntity"];
             /** @enum {string} */
             keptAs: "live" | "copy" | "link" | "commit";
-        };
-        GoalStage: {
-            id: string;
-            index: number;
-            title: string;
-            /** @enum {string} */
-            state: "planned" | "building" | "paused" | "done" | "rolled-back";
-            criteria: components["schemas"]["GoalCriterion"][];
-            criteriaDone: number;
-            containerId: string | null;
-            containerSlug: string | null;
-            containerTitle: string | null;
-            branch: string | null;
-            tag: string | null;
-            commit: string | null;
-            doneAt: string | null;
-            pausedAtStep: number | null;
-            stepsDone: number | null;
-            stepsTotal: number | null;
-            currentStep: string | null;
-        };
-        GoalCriterion: {
-            text: string;
-            addedAt?: string | null;
-            note?: string | null;
         };
         GoalChange: {
             id: string;
@@ -62777,6 +62752,10 @@ export interface components {
             concurrency?: number;
             context?: components["schemas"]["GoalContextItem"][];
             boardDocOn?: boolean;
+            repos?: {
+                repoId: string;
+                branch: string | null;
+            }[];
         };
         GoalApps: {
             repos: string[];

@@ -13,7 +13,7 @@ import { AppSpec, ResolvedApp } from "./apps.ts";
 export const GoalAutonomy = z.enum(["ask", "autopilot"]);
 export type GoalAutonomy = z.infer<typeof GoalAutonomy>;
 
-/** @deprecated Stages and design rounds are gone: `Goal.phase` is only derived from its state and projects, for the old page until it is replaced. */
+/** What an iteration recorded of where the goal was. */
 export const GoalPhase = z.enum(["goal", "decisions", "design", "build", "met"]);
 export type GoalPhase = z.infer<typeof GoalPhase>;
 
@@ -89,45 +89,11 @@ export type GoalIteration = z.infer<typeof GoalIteration>;
 export const GoalWaitingFor = z.enum(["question", "apps", "design", "merge", "stage-question", "paused", "always-ask", "review", "stuck", "met"]);
 export type GoalWaitingFor = z.infer<typeof GoalWaitingFor>;
 
-/** @deprecated See `GoalStage`. */
-export const GoalStageState = z.enum(["planned", "building", "paused", "done", "rolled-back"]);
-export type GoalStageState = z.infer<typeof GoalStageState>;
-
 /** A criterion of a stage. `addedAt` and `note`: it came in later, from a note in the chat ("Added from your note at 13:12"). */
 export const GoalCriterion = z
 	.object({ text: z.string().trim().min(1).max(500), addedAt: z.string().nullable().optional(), note: z.string().max(200).nullable().optional() })
 	.meta({ id: "GoalCriterion" });
 export type GoalCriterion = z.infer<typeof GoalCriterion>;
-
-/** @deprecated A goal has no stages: `Goal.stages` is always empty, for the old page until it is replaced. */
-export const GoalStage = z
-	.object({
-		id: z.string(),
-		/** 1-based. */
-		index: z.number().int(),
-		title: z.string(),
-		state: GoalStageState,
-		criteria: z.array(GoalCriterion),
-		/** The stage's criteria its project has ticked. */
-		criteriaDone: z.number().int(),
-		/** The stage's project, once it started. */
-		containerId: z.string().nullable(),
-		containerSlug: z.string().nullable(),
-		containerTitle: z.string().nullable(),
-		branch: z.string().nullable(),
-		/** The checkpoint: a git tag on the merged commit. */
-		tag: z.string().nullable(),
-		commit: z.string().nullable(),
-		doneAt: z.string().nullable(),
-		/** The step of the project's progress it was paused after. */
-		pausedAtStep: z.number().int().nullable(),
-		/** The project's progress: steps done of all, and the one in progress. */
-		stepsDone: z.number().int().nullable(),
-		stepsTotal: z.number().int().nullable(),
-		currentStep: z.string().nullable(),
-	})
-	.meta({ id: "GoalStage" });
-export type GoalStage = z.infer<typeof GoalStage>;
 
 /** A line of a change's diff: `+` added, `-` removed, `~` changed. */
 export const GoalDiffLine = z.object({ op: z.enum(["+", "-", "~"]), text: z.string().max(500) }).meta({ id: "GoalDiffLine" });
@@ -216,8 +182,6 @@ export const Goal = z
 		statement: z.string(),
 		autonomy: GoalAutonomy,
 		alwaysAsk: z.array(GoalAlwaysAsk),
-		/** @deprecated Derived from its state and projects. */
-		phase: GoalPhase,
 		state: GoalState,
 		pausedAt: z.string().nullable(),
 		pausedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -228,10 +192,6 @@ export const Goal = z
 		health: GoalHealth.nullable(),
 		healthText: z.string().nullable(),
 		healthAt: z.string().nullable(),
-		/** @deprecated Always 0. */
-		designRound: z.number().int(),
-		/** @deprecated Always null. */
-		designKeptAt: z.string().nullable(),
 		/** New work pauses at this many items to review. */
 		reviewCap: z.number().int(),
 		/** Projects at work at the same time. */
@@ -244,13 +204,13 @@ export const Goal = z
 		createdAt: z.string(),
 		updatedAt: z.string(),
 		closedAt: z.string().nullable(),
-		/** @deprecated Always empty: read the board (`GoalBoard`). */
-		stages: z.array(GoalStage),
 		/** The changes from the last two weeks, newest first. */
 		changes: z.array(GoalChange),
 		usage: GoalUsage,
 		/** Criteria of its projects, and how many are ticked. */
 		criteria: z.object({ met: z.number().int(), total: z.number().int() }),
+		/** Its projects: all, at work, for you to review, and done. */
+		projects: z.object({ total: z.number().int(), running: z.number().int(), review: z.number().int(), done: z.number().int() }),
 		/** The question the agent waits on, in its words; null when none. */
 		openQuestion: z.string().nullable(),
 		/** Something waits for the person (a question, an app change, a secret). */
@@ -269,8 +229,6 @@ export const Goal = z
 		waitingFor: GoalWaitingFor.nullable(),
 		/** Iterations in a row that changed nothing. */
 		stalls: z.number().int(),
-		/** @deprecated Always null: ready projects are cards on the board. */
-		readyToMerge: z.number().int().nullable(),
 	})
 	.meta({ id: "Goal" });
 export type Goal = z.infer<typeof Goal>;
@@ -322,6 +280,21 @@ export const UpdateGoalBody = z
 		concurrency: z.number().int().min(1).max(20).optional(),
 		context: z.array(GoalContextItem).max(100).optional(),
 		boardDocOn: z.boolean().optional(),
+		/** The repositories it builds in, each with its base branch (made when a project first needs it). Replaces the list. */
+		repos: z
+			.array(
+				z.object({
+					repoId: z.string().max(40),
+					branch: z
+						.string()
+						.trim()
+						.max(200)
+						.regex(/^(?!-)[A-Za-z0-9._/-]+$/, "Not a branch name.")
+						.nullable(),
+				}),
+			)
+			.max(10)
+			.optional(),
 	})
 	.meta({ id: "UpdateGoalBody" });
 

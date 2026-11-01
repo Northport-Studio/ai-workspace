@@ -114,7 +114,7 @@ describe("a goal", () => {
 		const res = await alex.post(`/v1/workspaces/${wsId}/goals`, { statement: STATEMENT, autonomy: "ask", repos: [{ repoId, branch: "main" }] });
 		expect(res.status).toBe(200);
 		made = await json<Goal>(res);
-		expect(made).toMatchObject({ title: "Build my own Discord", slug: "build-my-own-discord", autonomy: "ask", phase: "decisions", state: "running", repos: [{ repoId, slug: "hearth", branch: "main" }] });
+		expect(made).toMatchObject({ title: "Build my own Discord", slug: "build-my-own-discord", autonomy: "ask", state: "running", repos: [{ repoId, slug: "hearth", branch: "main" }] });
 		expect(made.alwaysAsk.map((a) => a.kind)).toEqual(["apps", "secrets", "delete-data", "spend"]);
 		expect(made.id).toStartWith("gol_");
 		const home = docOf(docIds.workspace(wsId));

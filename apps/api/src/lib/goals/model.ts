@@ -251,7 +251,7 @@ export function nextStep(g: GoalSnapshot): NextStep {
 	return { kind: "wake", reason: "verify" };
 }
 
-/** @deprecated What `Goal.phase` says for the old page, derived: nothing reads a goal's stored phase after the backfill. */
+/** What an iteration records of where the goal was: nothing reads a stored phase after the backfill. */
 export const derivedPhase = (state: GoalSnapshot["state"], projects: number): GoalPhase => (state === "done" ? "met" : projects > 0 ? "build" : "decisions");
 
 /** What a goal's state comes down to, for telling whether an iteration changed anything. */

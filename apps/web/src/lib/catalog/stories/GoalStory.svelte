@@ -39,9 +39,9 @@
 	<div class="w-full max-w-[340px]">
 		<PlanChangeCard
 			lines={[
-				{ op: "+", text: "Stage 2: Threads beside a channel (3 criteria)" },
+				{ op: "+", text: "Project: Threads beside a channel (3 criteria)" },
 				{ op: "+", text: "Decision: a thread is a channel with a parent message" },
-				{ op: "~", text: "Stage 2 ends about half a day later" },
+				{ op: "~", text: "Voice rooms start about half a day later" },
 			]}
 			undone={sample === "Undone"}
 			onundo={() => (sample = "Undone")}

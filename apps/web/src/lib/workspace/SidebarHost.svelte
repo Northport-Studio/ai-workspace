@@ -87,10 +87,10 @@
 {/snippet}
 
 {#snippet goalsSnippet()}
-	<button type="button" class="flex h-9 w-full items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover max-sm:h-11" data-goals-row aria-haspopup={sidebar.goalRows.length > 1 ? "menu" : undefined} onclick={host.goalsRow}>
+	<button type="button" class={["flex h-9 w-full items-center gap-2 rounded-control border-none px-2 text-left text-small font-medium text-fg hover:bg-surface-hover max-sm:h-11", host.onGoal ? "bg-surface-hover" : "bg-transparent"]} data-goals-row aria-haspopup={sidebar.goalRows.length > 1 ? "menu" : undefined} onclick={host.goalsRow}>
 		<Icon name="target" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Goals</span>
 		{#if host.goalsWaiting}<span class="size-2 flex-none rounded-full bg-warn" aria-label="{host.goalsWaiting} need you" role="img"></span>{/if}
-		<span class="flex-none font-normal text-fg-muted">{sidebar.goalRows.length}</span>
+		<span class="flex-none font-normal text-fg-muted" data-goals-running={host.goalsRunning}>{host.goalsRunning ? `${host.goalsRunning} running` : sidebar.goalRows.length}</span>
 	</button>
 {/snippet}
 

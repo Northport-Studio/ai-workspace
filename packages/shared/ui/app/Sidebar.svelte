@@ -193,7 +193,7 @@
 		/** Which list shows, and the switch between them. */
 		view: "projects" | "resources";
 		onview: (view: "projects" | "resources") => void;
-		/** Under the switch, when the workspace has goals. */
+		/** Over More at the foot, when the workspace has goals. */
 		goals?: Snippet;
 		/** At the right of the list's first line: Projects' filter menu, Resources' unsaved and conflicts. */
 		listActions?: Snippet;
@@ -798,7 +798,6 @@
 			</button>
 		{/each}
 	</div>
-	{#if goals}<div class="flex-none px-3 pt-1">{@render goals()}</div>{/if}
 	{#if list.filter || list.chips?.length}
 		<div class="flex flex-none flex-col gap-2 px-3 pt-1">
 			{#if list.filter}
@@ -872,6 +871,7 @@
 	</div>
 	{#if selection}{@render selection()}{/if}
 	<div class="flex flex-none flex-col gap-0.5 border-t border-line px-3 py-2" data-sidebar-foot>
+		{#if goals}{@render goals()}{/if}
 		{@render more()}
 		{@render account()}
 	</div>

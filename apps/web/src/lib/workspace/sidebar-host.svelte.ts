@@ -207,6 +207,8 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		goalsAnchor = goalsAnchor ? null : (event.currentTarget as HTMLElement);
 	}
 	const goalsWaiting = $derived((session.goals?.items ?? []).filter((goal) => goal.needsYou).length);
+	const goalsRunning = $derived((session.goals?.items ?? []).filter((goal) => goal.state === "running" || goal.state === "waiting").length);
+	const onGoal = $derived(sidebar.goalRows.some((row) => row.current));
 
 	// ── Unsaved work and history, at the head of Resources ──────────────
 	const dirty = $derived(session.dirty);
@@ -298,6 +300,8 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		get goalsAnchor() { return goalsAnchor; },
 		set goalsAnchor(value) { goalsAnchor = value; },
 		get goalsWaiting() { return goalsWaiting; },
+		get goalsRunning() { return goalsRunning; },
+		get onGoal() { return onGoal; },
 		get dirty() { return dirty; },
 		get conflictCount() { return conflictCount; },
 		get away() { return away; },

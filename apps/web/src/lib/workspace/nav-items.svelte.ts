@@ -23,8 +23,8 @@ import { holdCanvas, KEEP_MS } from "#lib/library/canvas-hold.ts";
 import { detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import { agentTime, goalCost, goalStatus, type GoalDto } from "#lib/state/goals.svelte.ts";
-import { goalState, stageOf } from "#lib/goals/goal-page.ts";
+import { goalStatus, type GoalDto } from "#lib/state/goals.svelte.ts";
+import { agentTime, goalCost, goalState } from "#lib/goals/goal-page.ts";
 import { copyText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "./time.ts";
@@ -66,15 +66,14 @@ const GOAL_HEALTH = { "on-track": "On track", "at-risk": "At risk", "off-track":
 
 /**
  * A goal as a row of the Goals section: its title and where it stands ("Needs you", "Paused", "Working", "Goal met"),
- * with a ⋯ menu and a card that previews it: its sentence, its step, stage and criteria, health and agent time.
+ * with a ⋯ menu and a card that previews it: its sentence, its state, projects and criteria, health and agent time.
  */
 export function goalRow(base: string, goal: GoalDto, current: boolean): NavDoc {
 	const status = goalStatus(goal);
 	const title = goal.title || "Untitled goal";
-	const stage = stageOf(goal);
 	const facts = [
 		{ label: "Now", value: goalState(goal).label },
-		stage && { label: "Stage", value: `${stage.n} of ${stage.of}` },
+		goal.projects.total > 0 && { label: "Projects", value: `${goal.projects.done} of ${goal.projects.total} done` },
 		goal.criteria.total > 0 && { label: "Criteria", value: `${goal.criteria.met} of ${goal.criteria.total} met` },
 		goal.health && { label: "Health", value: GOAL_HEALTH[goal.health] },
 		goal.usage.turns > 0 && { label: "Agent time", value: `${agentTime(goal.usage.agentMs)}, ${goalCost(goal.usage.costUsd)}` },
