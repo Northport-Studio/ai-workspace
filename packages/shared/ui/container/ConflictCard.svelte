@@ -36,7 +36,7 @@
 		{#if resolving}
 			<span class="flex flex-none" role="status"><Status variant="plain" tone="info" label="Resolving conflicts…" /></span>
 		{:else if !readonly}
-			<Button variant="primary" size="md" loading={busy} onclick={() => onresolve()}>Resolve with the agent</Button>
+			<Button variant="secondary" size="md" loading={busy} onclick={() => onresolve()}>Resolve with the agent</Button>
 		{/if}
 	</div>
 	{#if loading}

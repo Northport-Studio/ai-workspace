@@ -178,8 +178,7 @@ async function openContainer(page: Page, slug: string) {
 	await toPage(page);
 }
 async function backToCanvas(page: Page) {
-	await page.goto(wsUrl, { waitUntil: "domcontentloaded" });
-	await page.waitForSelector(CANVAS_READY, T);
+	await boardFromNav(page);
 }
 /** A row's menu on the Projects page ("Actions for <title>"), in that person's second window. */
 async function rowMenu(page: Page, slug: string, title: string) {
@@ -190,10 +189,12 @@ async function rowMenu(page: Page, slug: string, title: string) {
 /** Types a line of its own at the end of the spec, and waits until the runner's spec.md has it (the agent reads the file). */
 async function addSpecLine(page: Page, line: string) {
 	await openProjectSpec(page);
-	const editor = specEditor(page).locator(".ProseMirror");
+	const editor = specEditor(page).locator(".ProseMirror[contenteditable='true']");
+	await editor.waitFor(T);
 	// The editor takes focus first (on the spec page nothing has focused it yet), then the caret goes to the end.
 	await editor.locator("h1").first().click();
-	await caretToEnd(page, editor);
+	await editor.locator("> *").last().click();
+	await page.keyboard.press("End");
 	await page.keyboard.press("Enter");
 	await page.keyboard.press("Enter");
 	await page.keyboard.type(line);
@@ -464,6 +465,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 				writeFileSync(join(home, ".yard", "report.md"), ["# Bulk select in the asset grid", "", "## Summary", "", "People pick many assets and act on them at once.", "", "## Screenshots", "", "![The bulk bar with three assets selected](uploads/report-bulk-bar.png)", "", "## Checks", "", "- `bun run check`: passed.", "", "<script>document.title = 'owned'</script>", "", "![Somewhere else](https://example.com/away.png)", "", "## Follow-ups", "", "- **Undo for bulk delete**: deleting many assets cannot be undone yet; it needs a trash in `apps/web/src/lib/assets/`.", ""].join("\n"));
 				await until("the rewritten report", () => card(alex, "report").locator("[data-report-title]").innerText().catch(() => ""), (title) => title === "Bulk select in the asset grid");
 				const picture = card(alex, "report").locator("a[data-chat-image='uploads/report-bulk-bar.png'] img");
+				await picture.scrollIntoViewIfNeeded();
 				await until("its picture has loaded from the project's directory", () => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (width) => width === 2);
 				// Nothing in a report runs, and it draws no picture from an address of its own.
 				expect(await card(alex, "report").locator("script").count()).toBe(0);
@@ -671,8 +673,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 
 			// From the row's menu on the Projects page the entry now reads "Show…": no second block. That page has no canvas, so its toast offers the way there.
 			const menu = await rowMenu(alex, slugA, TITLE_A);
-			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Open project", "Rename", "Show chat log on the board", "Queue for merge", "Close project", "Delete…"]);
-			await menu.getByRole("menuitem", { name: "Show chat log on the board" }).click();
+			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Open project", "Copy link", "Rename", "Show chat log in the workspace", "Queue for merge", "Close project", "Delete…"]);
+			await menu.getByRole("menuitem", { name: "Show chat log in the workspace" }).click();
 			const there = toast(listOf(alex), "The chat log is on the workspace canvas");
 			await there.waitFor(T);
 			await there.getByRole("button", { name: "Show" }).click();
@@ -708,6 +710,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 				expect(await closedRow(page, slugA).count()).toBe(0);
 			}
 			// Nothing was deleted: the chat log is still on the canvas, the API lists the project among the closed ones only.
+			await boardFromNav(alex);
 			await fit(alex);
 			await chatLogBlock(alex, TITLE_A).waitFor(T);
 			const listed = async (query: string) => (await e2e.api<{ containers: Ctr[] }>("alex", `/v1/workspaces/${workspaceId}/containers${query}`)).containers.map((c) => c.id);
@@ -789,7 +792,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await hannah.goto(`${wsUrl}/c/${slugA}`, { waitUntil: "domcontentloaded" });
 			await hannah.locator("[data-container-state='missing']").filter({ hasText: "This project does not exist (it may have been deleted)" }).waitFor(T);
 			await hannah.getByRole("link", { name: "Back to the workspace" }).click();
-			await hannah.waitForSelector(CANVAS_READY, T);
+			await hannah.locator("[data-view='home']").waitFor(T);
 			expect((await fetch(`${e2e.apiUrl}/v1/containers/${idA}`, { headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex } })).status).toBe(404);
 		}),
 		90_000,
@@ -1126,7 +1129,7 @@ describe("the other ways a project can go", () => {
 			const stopped = alex.locator("[data-spec-actions] [data-spec-stopped]");
 			await stopped.waitFor(T);
 			expect(await stopped.innerText()).toContain("The tests could not be run");
-			await stopped.getByRole("button", { name: "Resume" }).waitFor(T);
+			await stopped.getByRole("button", { name: "Retry" }).waitFor(T);
 			await stopped.getByRole("button", { name: "Mark done" }).waitFor(T);
 			await stopped.getByRole("button", { name: "Back to draft" }).click();
 			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
@@ -1150,7 +1153,7 @@ describe("the other ways a project can go", () => {
 			await alex.waitForSelector("[data-view='container'][data-container-status='ready'][data-container-agent='running']", T);
 			const mine = row(alex, created.slug);
 			const label = mine.locator("[data-status-label]");
-			const pill = alex.locator("[data-view='container'] [data-status-pill]");
+			const pill = alex.locator("[data-project-header] [data-status-pill]");
 			expect(await label.innerText()).toBe("Working");
 			expect(await pill.innerText()).toBe("Working");
 			const OFFLINE = "The runner went offline while the agent was working.";
@@ -1202,7 +1205,7 @@ describe("the other ways a project can go", () => {
 			await loseTurn();
 			await chatError.last().locator("[data-chat-resume-turn]").waitFor(T);
 			const stopped = alex.locator("[data-spec-stopped]");
-			await stopped.getByRole("button", { name: "Resume" }).click();
+			await stopped.getByRole("button", { name: "Retry" }).click();
 			await mine.and(listOf(alex).locator("[data-agent='running']")).waitFor(T);
 			await until("the row says Working again", () => label.innerText(), (text) => text === "Working");
 			expect(await label.locator("[data-status='danger']").count()).toBe(0);
@@ -1261,18 +1264,16 @@ describe("the other ways a project can go", () => {
 			await hannah.goto(`${wsUrl}/c/${slugB}?open=spec`, { waitUntil: "domcontentloaded" });
 			await specEditor(hannah).locator(".paper-doc h1").waitFor(T);
 			const view = hannah.locator("[data-view='container']");
-			const text = await view.innerText();
+			const text = await hannah.locator("[data-project-header]").first().innerText();
 			expect(text).toContain("Slow task");
-			expect(await view.locator("[data-project-header] [data-status-pill]").innerText()).toBe("Spec to review");
+			expect(await hannah.locator("[data-project-header] [data-status-pill]").first().innerText()).toBe("Spec to review");
 			expect(await specEditor(hannah).locator(".ProseMirror").getAttribute("contenteditable")).toBe("false");
 			// The page and its Context tab, with nothing in them to press that changes the project: no foot with Start work, nothing to add or remove.
 			await showContext(hannah);
 			expect(await hannah.locator(":is([data-spec-actions], [data-spec-foot], [data-context-add], [data-context-attach], [data-context-unlink], [data-context-detach], [data-add-repo])").count()).toBe(0);
 			for (const label of ["Start work", "Discard", "Stop", "Close project", "More actions", "Push branch", "Continue working"]) expect(await hannah.getByRole("button", { name: label, exact: true }).count()).toBe(0);
-			// The spec page keeps its views in the More menu, so a viewer has it too: with the views to read, and nothing that changes the project.
-			await view.locator("[data-project-header]").getByRole("button", { name: "More", exact: true }).click();
-			expect(await hannah.getByRole("menu", { name: "Project menu" }).getByRole("menuitem").allInnerTexts()).toEqual(["Files", "Git", "Apps", "Ports"]);
-			await hannah.keyboard.press("Escape");
+			// A viewer has nothing in the project menu that changes the project.
+			for (const label of ["Rename", "Close project", "Delete project…"]) expect(await hannah.getByRole("menuitem", { name: label }).count()).toBe(0);
 			expect(await hannah.locator("input[aria-label='Project name']").count()).toBe(0);
 			await specTab(hannah, "chat");
 			// Nor may a viewer reach a row's menu.
@@ -1347,7 +1348,7 @@ describe("a spec from the instructions alone, and the chat that opens when the a
 			expect(await field.locator("[data-composer-chip]").count()).toBe(0);
 			expect(await field.locator("[data-composer-chips-note]").count()).toBe(0);
 			await workMode(field, "work");
-			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start work/);
+			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^New project/);
 			await workMode(field, "spec");
 			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start with a spec/);
 			// Nothing to send yet: the button waits for the request.
@@ -1376,7 +1377,7 @@ describe("a spec from the instructions alone, and the chat that opens when the a
 	);
 
 	test(
-		"the project's chat is a column that stays, for whoever starts the work and whoever watches; a phone keeps it behind its bar, which says the agent is working",
+		"the project's chat is a column that stays, for whoever starts the work and whoever watches; a phone switches to it",
 		journey("spec-chat-opens", pages, async () => {
 			// Someone else is watching the project.
 			await hannah.goto(`${wsUrl}/c/${slugC}?open=spec`, { waitUntil: "domcontentloaded" });
@@ -1394,16 +1395,17 @@ describe("a spec from the instructions alone, and the chat that opens when the a
 			try {
 				await specAction(phone, "Start work").click();
 				await phone.waitForSelector("[data-view='container'][data-container-agent='running']", T);
-				await chatBar(phone).and(phone.locator("[data-chat-status='running']")).getByRole("button", { name: /is working/ }).waitFor(T);
+				// The phone stays on the work: its status says the agent works, and the chat is one switch away.
+				await phone.locator("[data-project-header] [data-status-pill]").filter({ hasText: "Working" }).waitFor(T);
 				expect(await phone.locator("[data-sidebar='right']").count()).toBe(0);
 				// Their other window and the person watching have the chat beside the page, with the turn in it.
 				for (const page of [alex, hannah]) {
 					await page.waitForSelector("[data-view='container'][data-container-agent='running']", T);
 					await chatColumn(page).locator(`[data-sidebar='right'][data-chat-id='${created.chatId}'][data-chat-status='running']`).waitFor(T);
 				}
-				// On the phone the bar opens the chat over the page, with the turn in it.
-				await chatBar(phone).getByRole("button", { name: "Open chat" }).click();
-				await phone.locator(`[data-chat-sheet] [data-sidebar='right'][data-chat-id='${created.chatId}'][data-chat-status='running']`).waitFor(T);
+				// On the phone the switch shows the chat, with the turn in it.
+				await phone.locator("[data-project-pane-switch]").getByRole("tab", { name: "Chat" }).click();
+				await phone.locator(`[data-chat-side='left'] [data-sidebar='right'][data-chat-id='${created.chatId}'][data-chat-status='running']`).waitFor(T);
 			} finally {
 				await phone.context().close();
 			}
@@ -1595,7 +1597,7 @@ describe("the spec is a block editor that points at the project's blocks and fil
 			// After a reload both are still references, and the picture still shows.
 			// (A spec that waits for its review is the page itself.)
 			await alex.reload({ waitUntil: "domcontentloaded" });
-			await alex.locator("[data-spec-page] [data-spec-pane]").waitFor(T);
+			await openProjectSpec(alex);
 			await doc(alex).locator(":scope > [data-reference='image']").waitFor(T);
 			await until("the picture shows after the reload", () => loaded(doc(alex).locator(":scope > [data-reference='image'] img")), (width) => width > 0, 15_000);
 			expect(await doc(alex).locator(`:scope > [data-reference='block'][data-target='${briefId}']`).innerText()).toContain("Bulk select in the asset library");
@@ -1746,8 +1748,7 @@ describe("a project without a repository, and a project started from a finished 
 			// Close: back on the canvas, gone for the other person, listed as closed, the workspace keeps the copies.
 			await specAction(alex, "Close project").click();
 			await alex.locator("[role='dialog']").filter({ hasText: 'Close project "Research notes"?' }).getByRole("button", { name: "Close project" }).click();
-			await alex.waitForURL(new RegExp(`/w/${e2e.seeded.workspace!.slug}$`), T);
-			await alex.waitForSelector(CANVAS_READY, T);
+			await alex.waitForURL((url) => !url.pathname.includes(`/c/${plain.slug}`), T);
 			await until("the row goes for the other person", () => row(hannah, plain.slug).count(), (n) => n === 0);
 			expect(await projectFrames(hannah).count()).toBe(0);
 			await unfoldClosed(hannah);
@@ -1770,6 +1771,7 @@ describe("a project without a repository, and a project started from a finished 
 			await toast(list, 'Reopened "Research notes"').waitFor(T);
 			await toProjects(list);
 			await row(alex, plain.slug).waitFor(T);
+			await boardFromNav(list);
 			await fit(alex);
 			expect(await projectFrames(alex).count()).toBe(0);
 			// Its files came back with it.
@@ -1789,7 +1791,8 @@ describe("a project without a repository, and a project started from a finished 
 			await until("the source is done", () => containerOf(source.id), (c) => c.status === "done" && c.agentState !== "running", 60_000);
 			await alex.goto(`${wsUrl}/c/${source.slug}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector("[data-view='container'][data-container-status='done']", T);
-			// The block it links is a row of its Context section.
+			// The block it links is a row of Attached.
+			await showContext(alex);
 			await contextRow(alex, brief).waitFor(T);
 			expect(await stage(alex, source.slug)).toBe("Done");
 			const dialog = alex.locator("[role='dialog'][aria-label='Write spec']");

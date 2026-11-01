@@ -20,6 +20,7 @@
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg disabled:opacity-55 max-sm:min-h-11";
 </script>
 
+{#if bar.actions.length || bar.text || bar.head || step.failure || (bar.where && project.canEdit)}
 <div class="flex min-w-0 flex-none flex-col" data-spec-actions data-spec-footer={container.status} data-next-state={bar.state}>
 	{#if step.failure}
 		<div class="border-b border-line px-5 py-3 max-sm:px-4">
@@ -92,6 +93,8 @@
 		</div>
 	{/if}
 </div>
+
+{/if}
 
 {#if step.moreAnchor}
 	<Menu anchor={step.moreAnchor} placement="bottom-end" width={228} label="More actions" onclose={() => (step.moreAnchor = null)}>

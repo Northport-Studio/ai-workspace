@@ -166,7 +166,7 @@
 							{#if !readOnly}<Button size="sm" variant="secondary" onclick={() => (finishing = true)}>Finish or abort…</Button>{/if}
 						</div>
 					{/if}
-					{#if git.conflicts && (git.conflicts.loading || git.conflicts.files.length > 0 || git.mergeable === "conflicting") && !git.operation}
+					{#if git.conflicts && (git.conflicts.loading || git.conflicts.files.length > 0 || git.mergeable === "conflicting") && !git.operation && container.status !== "done"}
 						<div class="border-b border-line bg-bg-subtle px-5 py-2 max-sm:px-4">
 							<ConflictCard title={git.pr?.state === "open" && git.mergeable === "conflicting" ? `#${git.pr.number} conflicts with ${git.baseLabel}` : `${git.baseLabel} conflicts with this branch`} files={git.conflicts.files} loading={git.conflicts.loading} {resolving} busy={sending} readonly={readOnly} onresolve={() => void resolve()} />
 						</div>

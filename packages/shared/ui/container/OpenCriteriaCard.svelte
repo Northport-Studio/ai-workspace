@@ -59,7 +59,7 @@
 	{#if !readonly || (ontoggle && items.length > 0)}
 		<div class="flex flex-wrap items-center gap-2">
 			{#if !readonly}
-				<Button variant="primary" size="md" loading={continuing} disabled={busy} onclick={() => oncontinue()}>Continue working</Button>
+				<Button variant="secondary" size="md" loading={continuing} disabled={busy} onclick={() => oncontinue()}>Continue working</Button>
 				<Button variant="secondary" size="md" loading={accepting} disabled={busy} onclick={() => onaccept()}>Accept as is</Button>
 			{/if}
 			{#if ontoggle && items.length > 0}

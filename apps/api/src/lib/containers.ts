@@ -234,6 +234,9 @@ export function openCriteriaMessage(open: OpenCriterion[]): string {
 	return `Work on the acceptance criteria that are still open in spec.md:\n\n${listed}\n\nTick each one as soon as it is met and verified, with \`yard criteria tick <n> --note "<how>"\` (\`yard criteria\` lists the numbers; ticking \`- [x]\` in spec.md by hand still counts), and run the checks that verify it with \`yard check -- <command>\`. If one still cannot be met or verified, leave it unticked, update its reason with \`yard criteria open <n> "<reason>"\`, and say so in your summary.`;
 }
 
+/** The same value reads the same whatever order its keys are in: a jsonb column gives them back in an order of its own. */
+const canonical = (value: unknown): string => JSON.stringify(value, (_key, item: unknown) => (item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : item));
+
 /**
  * Task containers: an isolated directory, box and set of worktrees per task,
  * with a spec the agent drafts and then implements, or (`direct`) with no
@@ -1701,7 +1704,7 @@ export class Containers {
 		// What the git actions show (behind the base, a merge half done) has no column of its own to compare: the stored measure is.
 		const gitState = (list: { link: { stats: unknown } }[]) => JSON.stringify(list.map((r) => r.link.stats));
 		// "Accept as is" was about the criteria as they were: once they change, it no longer holds.
-		const criteriaChanged = criteria.done !== row.criteriaDone || criteria.total !== row.criteriaTotal || JSON.stringify(criteria.open) !== JSON.stringify(row.criteriaOpen);
+		const criteriaChanged = criteria.done !== row.criteriaDone || criteria.total !== row.criteriaTotal || canonical(criteria.open) !== canonical(row.criteriaOpen);
 		// A skip goes once its criterion is ticked or gone from the spec. Read fresh: a skip made since `row` was read stays.
 		const skippedNow = ((await this.byId(row.id)) ?? row).criteriaSkipped;
 		const skippedKept = skippedNow.filter((item) => criteria.skippedKeys.has(criterionKey(item.text)));
