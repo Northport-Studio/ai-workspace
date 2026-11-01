@@ -8,7 +8,9 @@
  */
 import type { Highlight } from "@yard/shared/canvas";
 import { randomToken } from "@yard/shared";
-import type { CodeLinesRange, RepoTreeNode } from "@yard/shared/ui";
+import type { RepoTreeNode } from "@yard/shared/ui";
+
+export type CodeLinesRange = { from: number; to: number };
 import { SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";

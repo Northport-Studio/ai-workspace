@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { type CommentItem, PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeChangeLog, PrototypePreview, PrototypeRoundRail, type PreviewFit, type RailRound, PrototypeProgress, PrototypeProjectStrip, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ScreenPin } from "@yard/shared/ui";
+	type PreviewFit = "width" | "whole" | "actual";
+	import { type CommentItem, PrototypeBlock, PrototypeForm, PrototypeHeader, PrototypeChangeLog, PrototypeRoundRail, type RailRound, PrototypeProgress, PrototypeProjectStrip, PrototypeScreenCard, PrototypeScreenView, ScreenComments, type PrototypeCard, type PrototypeTile, type ScreenPin } from "@yard/shared/ui";
 
 	let {
 		kind = "PrototypeBlock",
@@ -193,10 +194,6 @@
 	</div>
 {:else if kind === "PrototypeRoundRail"}
 	<PrototypeRoundRail rounds={RAIL} round={2} next={{ round: 3, detail: "4 comments waiting" }} size={railSize} onround={say("open round")} />
-{:else if kind === "PrototypePreview"}
-	<div class="flex h-[480px] w-full min-w-0 flex-col bg-bg-subtle p-4">
-		<PrototypePreview src={tall ? TALL : shot("dialog")} alt="A screen" {fit} pins={[{ id: "p1", n: 1, x: 0.5, y: tall ? 0.3 : 0.4 }]} pending={{ x: 0.7, y: tall ? 0.08 : 0.7 }} areas={tall ? [] : [{ n: 1, x: 0.3, y: 0.27, w: 0.42, h: 0.38 }]} onpick={noop} />
-	</div>
 {:else if kind === "PrototypeChangeLog"}
 	<div class="w-[640px] max-w-full">
 		<PrototypeChangeLog round={24} changed={logState === "untouched only" ? [] : CHANGED} untouched={logState === "changed only" ? [] : UNTOUCHED} />

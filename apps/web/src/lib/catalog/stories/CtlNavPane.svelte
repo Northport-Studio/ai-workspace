@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ResizeHandle, SplitPane } from "@yard/shared/ui";
+	import { ResizeHandle } from "@yard/shared/ui";
 
 	let {
 		kind = "ResizeHandle",
@@ -34,12 +34,5 @@
 			ondrag={(d) => (current = Math.min(max, Math.max(min, start + d)))}
 		/>
 		<div class="min-h-0 min-w-0 flex-1 p-2.5 text-small text-fg-muted">{horizontal ? "Canvas" : "Bottom panel"}</div>
-	</div>
-{:else}
-	<div class="overflow-hidden rounded-panel border border-line bg-bg {horizontal ? 'h-[150px]' : 'h-[200px]'}">
-		<SplitPane direction={direction as "horizontal"} fixed={fixed as "first"} size={current} {min} {max} label="Resize panes" onresize={(v) => (current = v)}>
-			{#snippet first()}<div class="canvas-dots h-full p-2.5 text-small text-fg-muted">{fixed === "first" ? `Fixed, ${current}px` : "Flexible"}</div>{/snippet}
-			{#snippet second()}<div class="h-full bg-surface p-3 text-small text-fg-muted">{fixed === "second" ? `Fixed, ${current}px` : "Flexible"} ({min} to {max})</div>{/snippet}
-		</SplitPane>
 	</div>
 {/if}

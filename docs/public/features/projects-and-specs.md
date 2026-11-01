@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-27
+updated: 2026-11-01
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -37,33 +37,11 @@ with **Start work** (`⌘J`) from any page. Projects belong to the workspace and
 are listed under **Work** in the sidebar; each is one page with its agent's
 chat at the right.
 
-## The Work page {#the-projects-page}
+## Your projects {#the-projects-page}
 
-The **Work** page lists every open project of the workspace. Open it from
-**Work** in the sidebar, the command palette (**Go to projects**), the key
-`2`, or its address, `/projects`. The page's first line counts them: "5 open,
-2 need you". In the sidebar, **Work** is a place under **Files**, with the
-same projects in short rows under it (it does not fold or hide).
-A row shows an icon for what it needs, then its state in a few words: **Draft**
-or **Stopped**, and once the work is done where its branches stand on the way
-to merged (**Ready to push**, **Ready for PR**, **PR open**, **Ready to
-merge**, **Merged**). Hover a row (or tap ⓘ on a touch screen) for a card with
-more. **All projects** at its foot opens this page, and **+** (**New work**)
-starts a project in the work composer.
-
-- The projects are grouped by what they need: **Needs you** (the agent
-  asked a question, or something failed), **Drafts**, **Ready for review**
-  and **Running**. Within a group the one that arrived last is first, and a
-  project keeps its place while it stays in its group.
-- A row shows the project's status, how far its steps or criteria are and
-  `+N −N`, the lines its branch adds and removes. A draft's row has **Start
-  work**, a stopped one **Resume**. The row's **⋯** menu has the rest.
-- **Find a project** appears once there are more than three.
-- **Merge queue** and **Done** are at the foot; see
-  [merge queue](#merge-queue) and [close, reopen or delete](#close-reopen-or-delete).
-- **New work** opens Home, where the work composer is.
-- **⌘-click** (Ctrl-click) or **Shift-click** rows to select several, in the
-  sidebar or here; see [several projects at once](#several-projects-at-once).
+**Projects** in the sidebar lists every open project of the workspace by **Needs you**,
+**Working** and **Ready**, and the filter menu on its header narrows them. The command palette and
+`/projects` show them as a page too.
 
 ### Several projects at once
 
@@ -198,9 +176,8 @@ ready, from your words and the chips in the composer's context. There is no spec
 request instead, and you can still write a spec there to steer it.
 Questions, **Stop** and **Done** work as for any project.
 
-A [goal](goals.md) builds in stages, and each stage is a project of this
-kind, titled "Stage N: …" and listed under **Work**: its spec holds the
-stage's criteria, and its page is the one described here.
+A [goal](goals.md) is a list of projects of this kind: each has its plan as
+its spec, and its page is the one described here.
 
 ## What a project is
 
@@ -253,12 +230,12 @@ right. A header at the top, then six tabs.
 The header has the project's title, its status, **Open the spec** and the
 project's menu (`⋯`). Under the title it says how the project started
 ("Started by Alex from 2 blocks in the canvas Dev, 3 hours ago."), with
-**Open it** when it was made from a spec block or blocks on a canvas. A line of four stages shows
+**Open it** when it was made from a spec block or blocks on a canvas. A line of four steps shows
 where it is: **Spec**, **Work**, **Review**, **Merged**. Review means the
 work is done and something is left to commit, push, open or merge; Merged
 means every pull request is merged.
 
-Under the stages, one row says what the agent is doing and holds what moves
+Under the steps, one row says what the agent is doing and holds what moves
 the project on, on every tab: **Stop** while it works, **Answer the agent**
 when it asked, **Back to draft**, **Mark done** and **Resume** when it
 stopped, and once the work is done **Push branch**, **Open PRs** and the
@@ -326,7 +303,7 @@ sends a message into the running turn and **Stop** ends it (see
 own.
 
 On a phone the header is smaller, the tabs scroll sideways, and the chat is
-the field above the footer. The Plan tab shows the steps or the criteria
+the field above the next-step bar. The Plan tab shows the steps or the criteria
 (**Steps** | **Criteria**), the Changes tab picks a commit and a changed file
 above the diff, and the Files tab opens its tree from **Files**.
 
@@ -519,7 +496,7 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   went offline). Hover the label to read the reason. A project that could
   not be set up reads **Setup failed**. The row names the step, not the
   commands the agent runs: those are in the chat and in the row under the
-  stages on the project's page.
+  steps on the project's page.
   Without a progress file or task list it says what the agent is doing
   now, without the `cd <folder> &&` in front of a command.
 
@@ -541,7 +518,7 @@ agent a message in a draft (after a Stop, for example), the project reads
 **Working** for as long as that turn runs, or **Working in background** while
 work it left running in the box goes on (a test run among it says how far it
 is: see [test progress](test-progress.md)). It is listed under **Running**, not
-under **Drafts**, and the footer of the Spec section offers **Stop**. When the
+under **Drafts**, and the next-step bar offers **Stop**. When the
 turn ends it reads **Draft** again.
 
 ## The report

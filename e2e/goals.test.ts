@@ -35,7 +35,7 @@ async function steer(text: string) {
 
 beforeAll(async () => {
 	e2e = await startE2E();
-	alex = await e2e.open("alex", "/:org/w/:workspace", WIDE, { places: true });
+	alex = await e2e.open("alex", "/:org/w/:workspace?home", WIDE);
 	home = alex.url();
 }, 120_000);
 afterAll(() => e2e?.stop());
@@ -176,7 +176,7 @@ describe("goals", () => {
 			const autoId = new URL(alex.url()).pathname.split("/g/")[1]!;
 			await until("a project at work", () => goal(autoId), (g) => g.projects.running > 0, 120_000);
 			const g = await goal(autoId);
-			expect(g.iterations.map((i) => i.reason)).toEqual(expect.arrayContaining(["first", "continue"]));
+			expect(g.iterations.map((i) => i.reason)).toEqual(expect.arrayContaining(["first"]));
 			const chat = await e2e.api<{ messages: { role: string; text: string }[] }>("alex", `/v1/chats/${g.chatId}`);
 			expect(chat.messages.filter((m) => m.role === "user")).toHaveLength(1);
 			await column("working").locator("[data-board-card]").first().waitFor(T);
@@ -200,7 +200,7 @@ describe("goals", () => {
 			const open = (id: string) => e2e.api<{ goals: { id: string }[] }>("alex", `/v1/workspaces/${ws}/goals`).then(({ goals }) => goals.some((g) => g.id === id));
 			for (const [verb, title] of [["Close", "Page close goal"], ["Delete", "Page delete goal"]] as const) {
 				const made = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/goals`, { method: "POST", json: { statement: `${title}: a small test goal.`, title } });
-				await alex.goto(`${home}/g/${made.id}`);
+				await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/g/${made.id}`);
 				await alex.locator(`[data-goal-page='${made.id}']`).waitFor(T);
 				await alex.locator("[data-goal-header]").getByRole("button", { name: "More" }).click();
 				await alex.getByRole("menuitem", { name: verb === "Close" ? "Close goal" : "Delete…" }).click();

@@ -2,7 +2,6 @@
 	import {
 		Button,
 		ConflictCard,
-		ContainerToolbar,
 		CriteriaProgress,
 		CriterionNote,
 		ListSection,
@@ -93,31 +92,7 @@
 	/>
 {/snippet}
 
-{#if kind === "ContainerToolbar"}
-	<div class="flex flex-col items-start gap-[8px]">
-		<div class="flex flex-wrap items-center gap-[8px]">
-			{#if !p.noTabs}<ViewTabs tabs={TABS} value={tab} label="Project views" onselect={(id) => (tab = id)} />{/if}
-			<ContainerToolbar
-				title={toolbarTitle}
-				status={p.status}
-				direct={!!p.direct}
-				agentState={p.agentState}
-				agentText={p.agentText || undefined}
-				agentFailing={!!p.agentFailing}
-				statusTitle={p.statusTitle || undefined}
-				additions={Number(p.additions ?? 0)}
-				deletions={Number(p.deletions ?? 0)}
-				criteria={p.criteriaTotal ? { done: Number(p.criteriaDone ?? 0), total: Number(p.criteriaTotal) } : undefined}
-				worktrees={[`atlas @ ctr/${toolbarTitle.toLowerCase().replaceAll(" ", "-")}`]}
-				onback={p.noTabs ? undefined : () => (note = "back")}
-				ontitle={p.status === "draft" ? (t) => (note = `rename to ${t}`) : undefined}
-				renameHint={p.status === "draft" ? "The folder and branch keep the name bulk-select" : undefined}
-				onmenu={p.menu ? () => (note = "menu") : undefined}
-			/>
-		</div>
-		<span class="text-small text-fg-muted">Last action: {note}</span>
-	</div>
-{:else if kind === "PaperPane"}
+{#if kind === "PaperPane"}
 	<div class="h-[520px] w-[420px] max-w-full">
 		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-panel">
 			{#if p.pane === "creating"}

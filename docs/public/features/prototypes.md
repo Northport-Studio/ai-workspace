@@ -5,7 +5,7 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan in docs
 order: 23
-updated: 2026-10-22
+updated: 2026-11-01
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/projects.ts
@@ -152,7 +152,7 @@ There is one primary button:
 ## Review and comment
 
 Press the block's open button, or double-click a screen, to open the
-review. It is the same review as the prototype's own page in the library, in
+review. It is the same review as the prototype's own page, in
 a dialog over the board: the round switch, where it is used, the grid of
 screens with the number of open comments on each and **Kept** / **Not
 kept**, and the round's change log. Press a screen to show it large; **Open

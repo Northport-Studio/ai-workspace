@@ -359,6 +359,9 @@
 		return current && workspaceId ? untrack(() => new SidebarState(current, () => viewBase, () => place, async (href) => go(href))) : null;
 	});
 	const tabs = $derived(workspaceId ? untrack(() => new OpenTabs(auth.user!.id, workspaceId!)) : null);
+	$effect(() => {
+		if (session) session.openTabs = tabs;
+	});
 	function go(href: string) {
 		if (layout) layout.drawer = false;
 		return goto(href).catch(() => {});

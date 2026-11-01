@@ -1,14 +1,11 @@
 <script lang="ts">
+	type CodeLinesRange = { from: number; to: number };
 	import {
 		ArchivedList,
 		CanvasOfflinePill,
 		CanvasToolbar,
-		CodeLines,
-		DropGhost,
 		HighlightCard,
 		Composer,
-		LinkedCard,
-		LocalEditsBar,
 		LostViewPill,
 		Marquee,
 		ModeSwitch,
@@ -19,7 +16,6 @@
 		UploadDropzone,
 		ZoomControl,
 		type CanvasMode,
-		type CodeLinesRange,
 		type RepoTreeNode,
 	} from "@yard/shared/ui";
 	import { DIRS, FILES, bulkBarHtml, shortcutGroups, tools, verticalTools } from "./CanvasData.ts";
@@ -147,25 +143,6 @@
 	<div class="relative h-[80px] w-[260px] overflow-hidden">
 		<PresenceCursor x={40} y={20} name={a.name} colorClass={a.color} textClass={a.darkText ? "text-fg" : undefined} />
 	</div>
-{:else if kind === "LinkedCard"}
-	{@const card = cards.find((c) => c.id === a.cardKind) ?? cards[0]!}
-	<div class="relative h-[110px] w-[300px]">
-		<LinkedCard
-			x={16}
-			y={16}
-			kind={card.kind}
-			title={card.title}
-			sub={card.sub}
-			edited={a.edited}
-			selected={a.selected}
-			editable={a.editable}
-			ontitle={none}
-			onsub={none}
-			onpointerdown={none}
-		/>
-	</div>
-{:else if kind === "LocalEditsBar"}
-	<LocalEditsBar count={a.count} busy={a.busy || syncing} ondiscard={none} onsync={none} />
 {:else if kind === "RepoTree"}
 	<div class="w-[260px] self-start rounded-panel border border-line px-[8px] py-[10px]">
 		<RepoTree
@@ -182,24 +159,6 @@
 			onextract={none}
 		/>
 	</div>
-{:else if kind === "CodeLines"}
-	<div class="w-[360px] self-start overflow-hidden rounded-panel border border-line" style={a.wrap ? "max-height:190px" : ""}>
-		{#if a.wrap}
-			<CodeLines
-				lines={[
-					...bulkBarHtml.map((html, i) => ({ n: i + 97, html })),
-					{ n: 103, html: "" },
-					{ n: 104, html: '<span class="hljs-comment">// A long line that wraps when `wrap` is on: the bar stays sticky at the bottom of the grid while the selection is not empty.</span>' },
-				]}
-				selection={wrapSelection}
-				highlighted={[{ from: 100, to: 101 }]}
-				onlineclick={(n) => (wrapSelection = { from: n, to: n })}
-				wrap
-			/>
-		{:else}
-			<CodeLines lines={(FILES[openFile] ?? []).map((text, i) => ({ n: i + 1, text }))} {selection} highlighted={a.highlighted ? [{ from: 1, to: 1 }] : []} onlineclick={pickLine} />
-		{/if}
-	</div>
 {:else if kind === "HighlightCard"}
 	<div class="flex w-[256px] flex-col gap-[8px] self-start">
 		<HighlightCard
@@ -211,10 +170,6 @@
 			onremove={none}
 			onopen={a.opens ? none : undefined}
 		/>
-	</div>
-{:else if kind === "DropGhost"}
-	<div class="relative h-[130px] w-[320px] overflow-hidden">
-		<DropGhost x={10} y={10} width={280} height={110} title={a.title} hint={a.hint} tone={a.tone === "idle" ? "idle" : undefined} />
 	</div>
 {:else if kind === "Marquee"}
 	<div class="relative h-[120px] w-[320px]"><Marquee x={30} y={16} width={a.width} height={a.height} /></div>

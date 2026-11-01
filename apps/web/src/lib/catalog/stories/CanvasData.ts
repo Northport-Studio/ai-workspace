@@ -1,4 +1,4 @@
-import type { BlockAction, CanvasTool, CodeLinesRange, ContextBoxItem, FilePreviewText, LinkedBlock, NotePreviewLine, ReferencePickerItem, RepoPickerItem, RepoRefRow } from "@yard/shared/ui";
+import type { BlockAction, CanvasTool, ContextBoxItem, FilePreviewText, NotePreviewLine, ReferencePickerItem, RepoPickerItem, RepoRefRow } from "@yard/shared/ui";
 import type { OrganizeItem } from "@yard/shared/canvas";
 
 export const origin = typeof location === "undefined" ? "" : location.origin;
@@ -112,7 +112,7 @@ export const pickerRepos: RepoPickerItem[] = [
 	{ id: "r4", name: "northport/infrastructure-and-deployment-automation", private: true, description: "Terraform modules, deploy pipelines and the runbooks that go with them", branch: "main" },
 	{ id: "r5", name: "northport/design-tokens", private: false, description: "Colour, type and spacing tokens", branch: "main" },
 ];
-export const linked: LinkedBlock[] = [
+export const linked: { id: string; kind: "link" | "context"; title: string }[] = [
 	{ id: "l1", kind: "link", title: "Support thread #4471" },
 	{ id: "cx1", kind: "context", title: "UI rules" },
 ];
@@ -187,4 +187,4 @@ export const atlasProjects = [
 	{ id: "p2", title: "Merge queue API rate limit", branch: "ctr/merge-queue", additions: 64, deletions: 12, pr: null },
 	{ id: "p3", title: "Onboarding flow", branch: "feat/onboarding-flow", additions: 418, deletions: 203, pr: { number: 176, state: "open" as const, draft: true } },
 ];
-export type { CodeLinesRange };
+export type CodeLinesRange = { from: number; to: number };

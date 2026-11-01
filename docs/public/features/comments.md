@@ -5,7 +5,7 @@ description: Discuss blocks and passages of a spec in comment threads, attach fi
 section: How-to
 group: Plan in docs
 order: 13
-updated: 2026-10-22
+updated: 2026-11-01
 covers:
   - apps/web/src/lib/comments/**
   - packages/shared/ui/comments/**
@@ -101,4 +101,4 @@ offline you can read them but not add new ones. Roles are explained in
 
 New comments, answers and resolved threads appear for everyone who has the
 workspace open, without reloading. Notifications show in the **Notifications** menu
-in the top bar.
+on the account row.

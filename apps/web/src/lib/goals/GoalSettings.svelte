@@ -90,7 +90,7 @@
 						<span data-goal-autonomy={goal.autonomy}><Segmented label="How much it decides" items={[{ value: "ask", label: "Ask me" }, { value: "autopilot", label: "Autopilot" }]} value={goal.autonomy} onchange={(value) => canEdit && void save({ autonomy: value as "ask" | "autopilot" })} /></span>
 					</SettingRow>
 				</div>
-				<div class="min-w-0 rounded-panel border border-line bg-surface p-2.5" data-goal-always-ask>
+				<div class="min-w-0 rounded-panel border border-line bg-surface p-2.5">
 					<GoalAlwaysAsk items={goal.alwaysAsk} disabled={!canEdit} onchange={(items) => void save({ alwaysAsk: items })} />
 				</div>
 			</section>

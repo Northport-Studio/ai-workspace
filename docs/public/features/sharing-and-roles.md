@@ -105,7 +105,7 @@ workspace.
 
 ## The Share dialog
 
-Choose **Invite** in the top bar of the workspace (on a phone, **Invite**
+Choose **Invite** under **More → People** or in a doc's header (on a phone, **Invite**
 in the **Menu** panel). The dialog, **Share "<workspace>"**, lists
 everyone with access and their role.
 

@@ -5,7 +5,6 @@ import ContainerGForm from "./ContainerGForm.svelte";
 import ContainerGConflict from "./ContainerGConflict.svelte";
 import ContainerGBoard from "./ContainerGBoard.svelte";
 import ProjectDialogsStory from "./ProjectDialogsStory.svelte";
-import AppCardStory from "./AppCardStory.svelte";
 import { DONE_KINDS } from "./ContainerGData.ts";
 
 const container = "container";
@@ -16,44 +15,6 @@ const doneKinds = DONE_KINDS;
 const presetsOf = (key: string, values: string[]): Record<string, Args> => Object.fromEntries(values.map((v) => [v, { [key]: v }]));
 
 export default [
-	defineStory({
-		component: "ContainerToolbar",
-		title: "ContainerToolbar",
-		section: container,
-		note: "the open project in the row of the view tabs, top left of the canvas; worktrees are in the tooltip of the line counts",
-		render: ContainerGSpec,
-		surface: "canvas",
-		argTypes: {
-			title: { control: "text" },
-			status: { control: "select", options: ["creating", "draft", "ready", "done"] },
-			agentState: { control: "select", options: agentStates },
-			agentText: { control: "text", label: "Agent text" },
-			agentFailing: { control: "boolean", label: "Agent failing" },
-			direct: { control: "boolean" },
-			statusTitle: { control: "text", label: "Status tooltip" },
-			additions: { control: "number", min: 0 },
-			deletions: { control: "number", min: 0 },
-			criteriaDone: { control: "number", min: 0 },
-			criteriaTotal: { control: "number", min: 0 },
-			menu: { control: "boolean", label: "Project menu" },
-			noTabs: { control: "boolean", label: "No tabs, no back" },
-		},
-		args: { kind: "ContainerToolbar", title: "Bulk select", status: "ready", agentState: "running", agentText: "Agent running, step 3 of 6", agentFailing: false, direct: false, statusTitle: "", additions: 84, deletions: 12, criteriaDone: 0, criteriaTotal: 0, menu: false, noTabs: false },
-		presets: {
-			Creating: { status: "creating", additions: 0, deletions: 0, agentText: "agent writing spec.md" },
-			"Creating, direct": { status: "creating", direct: true, title: "Fix the header typo", additions: 0, deletions: 0, agentText: "setting up" },
-			Draft: { status: "draft", agentState: "idle", additions: 0, deletions: 0 },
-			Working: {},
-			"In background": { title: "Slow suite", agentState: "background", agentText: "e2e: 42 of 118, 6 min", additions: 96, deletions: 7 },
-			"Background, failing": { title: "Slow suite", agentState: "background", agentText: "e2e: 42 of 118, 2 failed, 6 min", agentFailing: true, additions: 96, deletions: 7 },
-			"Needs input": { title: "Billing banner copy for the annual plan upgrade flow", agentState: "awaiting_input", agentText: "", additions: 6, deletions: 2 },
-			"Stopped with an error": { title: "Search index rebuild", agentState: "error", agentText: "", statusTitle: "The runner went offline while the agent was working.", additions: 31, deletions: 4 },
-			"Setup failed": { status: "creating", direct: true, agentState: "error", agentText: "", statusTitle: "The repository could not be checked out.", additions: 0, deletions: 0 },
-			"Done, working again": { status: "done", agentText: "Editing done-bar.ts, was done", additions: 212, deletions: 38 },
-			Done: { status: "done", agentState: "idle", agentText: "", menu: true, noTabs: true, additions: 212, deletions: 38 },
-			"Done with criteria": { status: "done", agentState: "idle", agentText: "", menu: true, noTabs: true, criteriaDone: 9, criteriaTotal: 10, additions: 141, deletions: 20 },
-		},
-	}),
 	defineStory({
 		component: "PaperPane",
 		title: "PaperPane",
@@ -290,16 +251,6 @@ export default [
 		},
 	}),
 	defineStory({
-		component: "PaperFileTree",
-		title: "PaperFileTree",
-		section: container,
-		note: "A / M / D badges, collapsible worktree, selected file; the path bar beside it shows the selection",
-		render: ContainerGGit,
-		surface: "paper",
-		argTypes: {},
-		args: { kind: "PaperFileTree" },
-	}),
-	defineStory({
 		component: "FilePathBar",
 		title: "FilePathBar",
 		section: container,
@@ -465,16 +416,6 @@ export default [
 		presets: { Empty: {}, Typed: { message: "Bulk bar with Undo" }, Busy: { message: "Bulk bar with Undo", busy: true }, "Nothing to commit": { disabled: true } },
 	}),
 	defineStory({
-		component: "CodeView",
-		title: "CodeView",
-		section: container,
-		note: "plain text; highlighted html with line numbers",
-		render: ContainerGGit,
-		argTypes: { highlighted: { control: "boolean", label: "Highlighted html" }, numbers: { control: "boolean", label: "Line numbers" } },
-		args: { kind: "CodeView", highlighted: false, numbers: false },
-		presets: { Plain: {}, Highlighted: { highlighted: true, numbers: true } },
-	}),
-	defineStory({
 		component: "ImageViewer",
 		title: "ImageViewer",
 		section: container,
@@ -564,34 +505,6 @@ export default [
 		argTypes: { label: { control: "text" }, access: { control: "select", options: ["view", "edit", "none"] } },
 		args: { kind: "ShareAccessRow", label: "Anyone in Northport", access: "view" },
 		presets: { View: {}, Edit: { access: "edit" }, None: { access: "none" } },
-	}),
-	defineStory({
-		component: "ToggleRow",
-		title: "ToggleRow",
-		section: container,
-		note: "a setting with a switch: on, off, without description",
-		render: ContainerGForm,
-		argTypes: { title: { control: "text" }, description: { control: "text" }, checked: { control: "boolean" } },
-		args: {
-			kind: "ToggleRow",
-			title: "Delete project worktrees when done",
-			description: "When its pull request is merged, or when you mark the project done. Checkouts with unpushed work are kept; branches stay on the remote.",
-			checked: true,
-		},
-		presets: { On: {}, Off: { checked: false }, "No description": { title: "Require review before merge", description: "", checked: false } },
-	}),
-	defineStory({
-		component: "DangerRow",
-		title: "DangerRow",
-		section: container,
-		note: "a destructive setting with its button: idle and busy",
-		render: ContainerGForm,
-		argTypes: { title: { control: "text" }, description: { control: "text" }, actionLabel: { control: "text" }, busy: { control: "boolean" } },
-		args: { kind: "DangerRow", title: "Archive workspace", description: "Stops the runtime; files are kept for the retention period", actionLabel: "Archive", busy: false },
-		presets: {
-			Idle: {},
-			Busy: { title: "Delete project", description: "Its worktrees and project shell are removed. Linked blocks stay on the workspace canvas.", actionLabel: "Deleting", busy: true },
-		},
 	}),
 	defineStory({
 		component: "ConflictList",
@@ -735,19 +648,5 @@ export default [
 		},
 		args: { kind: "CloseProjectsDialog", open: false, count: 3, busy: false },
 		presets: { Several: {}, One: { count: 1 }, Busy: { busy: true } },
-	}),
-	defineStory({
-		component: "AppCard",
-		title: "AppCard",
-		section: container,
-		note: "the App card of a project's page: its started apps with their address and state, a team app opened through Yard; one app puts its state in the heading, several link to the Apps view",
-		render: AppCardStory,
-		surface: "paper",
-		argTypes: {
-			apps: { control: "select", options: ["one", "several"], label: "Apps" },
-			appState: { control: "select", options: ["running", "building", "sleeping", "stopped", "error", "none"], label: "State (one app)" },
-		},
-		args: { apps: "one", appState: "running" },
-		presets: { Running: {}, Building: { appState: "building" }, Failed: { appState: "error" }, Several: { apps: "several" } },
 	}),
 ];

@@ -7,6 +7,23 @@ new, add it.
 
 ## Open work
 
+### Release notes for the rebuild
+
+**Before this deploys, tell workspace owners:** restrictions on individual sheets and docs are
+removed, so **previously restricted content opens to every member of its workspace when it
+deploys**. Say this in the release notes too.
+
+Still open from the rebuild:
+
+- Merging the rest of the component table: `ChatTabs`, `ViewTabs`, `TabBar`, `TabRail`, `CanvasTabs`, `SheetTabs`, `EditorTabs` into `Tabs`; `ViewSwitch`, `BoardViewSwitch`, `ModeSwitch`, `WorkModes` into `Segmented`; `ModelPicker`, `RepoPicker`, `BranchPicker`, `ReferencePicker`, `BranchChoicePopover`, `MoveToPopover` into `Picker`; `ChatActionCard`, `OptionCard`, `ReferenceCard`, `IntegrationCard`, `ConnectionCard` into `Card`; the chips and rows into `ResourceChip` and `ResourceRow`; `SettingsListRow`, `OptionRow` into `SettingRow`.
+- Goal board: decisions answered Yes or No go to the goal's agent as a chat message, and a doc edit's Keep and Undo show as a block above goal.md, not inline at its text.
+- `goal_stage` and the old goal columns are dropped in a later release.
+- Journeys still written for the old frame: `redesign-criteria`, parts of `home`, `investigations`.
+- `AppTopBar` stays on organisation and admin pages until those are redesigned.
+- Redesigning pages under More, the Repositories page, account, admin, status pages and the docs site.
+- Moving Claude, Codex or Cursor to ACP; ACP agents other than Grok, an ACP registry and `grok login`.
+- Box isolation, runners and permissions, since agents still run without approvals.
+
 ### Built, with a manual check still open
 
 Each has its check, with the command to run, under "Needs a manual check"

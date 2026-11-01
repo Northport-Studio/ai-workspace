@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AttachmentChips, BlockActionBar, BlockFrame, BlockTile, CommentBadge, CommentList, CommentThread, ZoomImage, type CommentAttachmentChip, type CommentItem, ContainerBox, ContextBox, LinkBlock, RepoBlock, type BlockTileItem } from "@yard/shared/ui";
+	import { AttachmentChips, BlockActionBar, BlockFrame, BlockTile, CommentBadge, CommentList, CommentThread, ZoomImage, type CommentAttachmentChip, type CommentItem, ContextBox, LinkBlock, RepoBlock, type BlockTileItem } from "@yard/shared/ui";
 	import { atlasProjects, blockActions, contextItems, contextKinds, linkActions, linked, projectActions } from "./CanvasData.ts";
 
 	let { kind = "RepoBlock", ...a }: { kind?: string; [key: string]: any } = $props();
@@ -129,23 +129,6 @@
 				renaming = false;
 				if (title?.trim()) groupName = title.trim();
 			}}
-		/>
-	</div>
-{:else if kind === "ContainerBox"}
-	<div class="h-[230px] w-[440px] self-start">
-		<ContainerBox
-			title={a.title}
-			status={statuses[a.state]?.status ?? "ready"}
-			agentState={statuses[a.state]?.agentState ?? "idle"}
-			agentText={statuses[a.state]?.agentText}
-			agentFailing={statuses[a.state]?.agentFailing}
-			direct={statuses[a.state]?.direct}
-			additions={statuses[a.state]?.additions ?? 0}
-			deletions={statuses[a.state]?.deletions ?? 0}
-			worktrees={a.worktrees}
-			linked={a.linkedBlocks ? linked : []}
-			specLine={statuses[a.state]?.specLine}
-			selected={a.selected}
 		/>
 	</div>
 {:else if kind === "BlockFrame"}

@@ -1,18 +1,18 @@
 import { defineStory, type ArgType, type Args, type Story } from "../story.ts";
-import AppAAccount from "./AppAAccount.svelte";
-import AppAChat from "./AppAChat.svelte";
+import AppAccountStory from "./AppAccountStory.svelte";
+import AppChatStory from "./AppChatStory.svelte";
 import TogetherStory from "./TogetherStory.svelte";
-import AppAComposer from "./AppAComposer.svelte";
-import AppAFooter from "./AppAFooter.svelte";
-import AppAModelPill from "./AppAModelPill.svelte";
+import AppComposerStory from "./AppComposerStory.svelte";
+import AppFooterStory from "./AppFooterStory.svelte";
+import AppModelPillStory from "./AppModelPillStory.svelte";
 
 const section = "app";
 type Part = Omit<Story, "section" | "title" | "render"> & { render?: Story["render"] };
 const story = (render: Story["render"], part: Part & { component: string }): Story =>
 	defineStory({ title: part.component, section, render, ...part } as Story);
-const chat = (p: Part & { component: string }) => story(AppAChat, { ...p, args: { kind: p.component, ...p.args } });
-const account = (p: Part & { component: string }) => story(AppAAccount, { ...p, args: { kind: p.component, ...p.args } });
-const footer = (p: Part & { component: string }) => story(AppAFooter, { ...p, args: { kind: p.component, ...p.args } });
+const chat = (p: Part & { component: string }) => story(AppChatStory, { ...p, args: { kind: p.component, ...p.args } });
+const account = (p: Part & { component: string }) => story(AppAccountStory, { ...p, args: { kind: p.component, ...p.args } });
+const footer = (p: Part & { component: string }) => story(AppFooterStory, { ...p, args: { kind: p.component, ...p.args } });
 const select = (options: string[], label?: string): ArgType => ({ control: "select", options, label });
 const open: ArgType = { control: "action", target: "open", label: "Open" };
 const presetsOf = (key: string, values: string[]): Record<string, Args> => Object.fromEntries(values.map((v) => [v, { [key]: v }]));
@@ -160,7 +160,7 @@ export default [
 		args: { open: false },
 		frame: { height: 420 },
 	}),
-	story(AppAComposer, {
+	story(AppComposerStory, {
 		component: "Composer",
 		note: "Enter sends, Shift+Enter newline; / for commands, @ for files, the mic dictates; the usage ring; Queue, Steer and Stop while working; queued messages can be edited, steered or cleared",
 		argTypes: {
@@ -265,18 +265,6 @@ export default [
 		frame: { height: 520 },
 	}),
 	account({
-		component: "FeatureCard",
-		note: "a how-it-works card",
-		surface: "deep",
-		argTypes: { eyebrow: { control: "text" }, title: { control: "text" }, body: { control: "text" } },
-		args: { eyebrow: "Board", title: "Dump context, unstructured", body: "Block notes, uploads, links, and live repos you can highlight down to the line. Chat with an agent that can generate assets or try code." },
-		presets: {
-			Board: {},
-			Spec: { eyebrow: "Spec", title: "Approve every change", body: "spec.md is written from a canvas commit. AI edits arrive as added and removed blocks that you approve before anything is committed." },
-			Work: { eyebrow: "Work", title: "Worktrees per spec", body: "Approval locks the spec and creates fresh worktrees across every repo. Watch tasks progress, queue instructions, or stop and redirect." },
-		},
-	}),
-	account({
 		component: "CardRow",
 		note: "a settings row: an archived workspace with actions, an agent card with model chips",
 		argTypes: { variant: select(["archived", "agent"]), title: { control: "text" }, description: { control: "text" } },
@@ -343,7 +331,7 @@ export default [
 			"Long names": { repo: "northport/design-system", container: "Asset grid keyboard navigation and focus rings across every view", branch: "ctr/asset-grid-keyboard-navigation-and-focus-rings", additions: 184, deletions: 37, actionLabel: "View diff" },
 		},
 	}),
-	story(AppAModelPill, {
+	story(AppModelPillStory, {
 		component: "ModelPill",
 		note: "the agent and model a request runs with: in the composer's toolbar, and in the new-project dialog when it asks for no text (a spec block's Write spec)",
 		argTypes: { label: { control: "text" }, disabled: { control: "boolean" } },

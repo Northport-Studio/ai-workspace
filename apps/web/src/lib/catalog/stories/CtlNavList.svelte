@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BoardViewSwitch, IconButton, Icon, InvestigationBar, ListRow, ListSection, ProjectStateCard, SectionOverview, WorkRow, type BoardView } from "@yard/shared/ui";
+	import { BoardViewSwitch, IconButton, Icon, InvestigationBar, ListRow, ListSection, ProjectStateCard, SectionOverview, type BoardView } from "@yard/shared/ui";
 
 	let {
 		kind = "ListRow",
@@ -136,10 +136,6 @@
 		{:else}
 			<InvestigationBar state="running" {step} />
 		{/if}
-	</div>
-{:else if kind === "WorkRow"}
-	<div class="flex w-full max-w-[820px] flex-col divide-y divide-line rounded-panel border border-line bg-surface">
-		<WorkRow {title} href="#row" status={{ label: status, tone }} detail={detail || undefined} {additions} {deletions} {action} {prominent} onopen={() => {}} />
 	</div>
 {:else if kind === "ProjectStateCard"}
 	<div class="w-[340px] overflow-hidden rounded-panel border border-line-strong bg-surface shadow-overlay">

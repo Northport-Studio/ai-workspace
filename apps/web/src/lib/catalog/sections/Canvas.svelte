@@ -1,4 +1,6 @@
 <script lang="ts">
+	type CodeLinesRange = { from: number; to: number };
+	type LinkedBlock = { id: string; kind: "link" | "context"; title: string };
 	import { CommentBadge, CommentThread } from "@yard/shared/ui";
 	import {
 		ArchivedList,
@@ -12,10 +14,7 @@
 		CanvasOfflinePill,
 		CanvasToolbar,
 		ChatLogBlock,
-		CodeLines,
-		ContainerBox,
 		ContextBox,
-		DropGhost,
 		ExpandShell,
 		FileAttachmentBlock,
 		FileBlock,
@@ -25,8 +24,6 @@
 		ImageBlock,
 		JsonTree,
 		LinkBlock,
-		LinkedCard,
-		LocalEditsBar,
 		LostViewPill,
 		Marquee,
 		ModeSwitch,
@@ -50,12 +47,10 @@
 		type CanvasTool,
 		type CanvasMode,
 		type CanvasRect,
-		type CodeLinesRange,
 		type ContextBoxItem,
 		type FilePreviewText,
 		type FileView,
 		type HighlightKind,
-		type LinkedBlock,
 		type NotePreviewLine,
 		type ReferencePickerItem,
 		type RepoTreeNode,

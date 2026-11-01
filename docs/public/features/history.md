@@ -5,7 +5,7 @@ description: How a workspace saves every change to git, and how to save by hand,
 section: How-to
 group: Run a project
 order: 11
-updated: 2026-10-15
+updated: 2026-11-01
 covers:
   - apps/web/src/routes/(app)/*/w/*/history/**
   - apps/web/src/lib/workspace/CommitDiffOverlay.svelte
@@ -37,7 +37,7 @@ own branch; see [repositories and git](repositories-and-git.md).
 
 You never have to save a doc or a canvas. Yard collects your changes and saves them
 as one history entry 20 seconds after you stop editing. While changes are
-waiting, the footer shows an amber **● N unsaved** chip.
+waiting, the Resources header shows an amber **● N unsaved** chip.
 
 ## Saving by hand
 
@@ -47,13 +47,13 @@ want a named point to come back to, such as "Before the redesign".
 
 Viewers cannot save. While the runner is offline, Save explains that the
 changes are kept and can be saved once it is back. The same holds while the
-connection lags: the footer's status reads **Lagging, read-only** until it
+connection lags: the workspace switcher reads **Lagging, read-only** until it
 recovers.
 
 ## Looking back
 
-The footer's left end shows the current entry, for example
-"a1b2c3d on main" (on a phone, **History** is also in the footer's **…**
+**More → History** shows the current entry, for example
+"a1b2c3d on main" (on a phone too, **History** is in **More**
 menu). Click it to open **Workspace history**: the latest
 entries, each with its short id, message and age. Click an entry to see what
 it changed, file by file.
@@ -78,7 +78,7 @@ cursor is in it.
 ## Changes made while the runner was away
 
 If the runner goes offline while edits are on their way, they are kept, and
-the footer shows **● N changes waiting for the runner**. When the runner is
+the Resources header shows **● N changes waiting for the runner**. When the runner is
 back, Yard first saves an entry called "Before changes made while the runner
 was away", then applies the edits. A message says how many were applied,
 with **Undo** to return to that entry.
@@ -87,7 +87,7 @@ with **Undo** to return to that entry.
 
 When two people or agents change the same file, Yard merges the changes
 when it can. When it cannot, the file keeps its current version, the other
-is kept aside, and the footer shows **N conflicts**. Open it to compare the
+is kept aside, and the Resources header and a Needs you row show **N conflicts**. Open it to compare the
 versions and keep one, the other, or both.
 
 ## Keeping a copy elsewhere

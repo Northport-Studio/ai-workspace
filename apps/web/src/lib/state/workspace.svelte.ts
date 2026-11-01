@@ -238,6 +238,8 @@ export class WorkspaceSession {
 	chatLocation = $state.raw<ChatPlace | null>(null);
 	/** Quick start's progress, while there is something left to do: the sidebar then lists "Quick start, 2 of 5". Null hides the row. */
 	quickStart = $state.raw<{ done: number; total: number } | null>(null);
+	/** The open tabs of this person here; Home lists them. Set by the workspace's frame. */
+	openTabs = $state.raw<import("#lib/workspace/tabs.svelte.ts").OpenTabs | null>(null);
 	/**
 	 * "Open its log" was pressed on a block an agent works on (a stat, a prototype): the chat panel shows that block's
 	 * own chat, titled with the block's name, until it is closed there. `chatId` is null while the chat is fetched.

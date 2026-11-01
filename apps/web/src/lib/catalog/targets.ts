@@ -171,19 +171,7 @@ const REVIEW_DONE: Step[] = [{ waitFor: "[data-spec-actions] button, [data-view=
 
 export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// ── Marketing screenshots (`--marketing`) ──────────────────────
-	// The workspace as it opens: Home with the box to say what you want to work on, the side nav with its sections, and the workspace agent's chat at the right.
-	{
-		id: "marketing-board",
-		marketing: "board",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-view='home'] h1",
-		needsStack: true,
-		as: "alex",
-		home: true,
-		only: "desktop",
-		steps: [{ store: ["yard:frame", JSON.stringify({ sidebarOpen: true })] }, { waitFor: "[data-view='home'] h1" }],
-	},
-	{ id: "marketing-spec", marketing: "spec", path: "/:org/w/:workspace/c/:container?tab=spec", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex", only: "desktop" },
+	{ id: "marketing-spec", marketing: "spec", path: "/:org/w/:workspace/c/:container?tab=plan", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1, [data-plan-tab]", needsStack: true, as: "alex", only: "desktop" },
 	// Start work, and let the scripted agent finish: its commits fill the Git view, and its report is on the project page.
 	{
 		id: "marketing-report",
@@ -199,7 +187,19 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "project-review-brief", path: "/:org/w/:workspace/c/:container?tab=changes&review=brief", waitFor: "[data-review-section='brief']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-review-headline]", long: true }, { hover: "[data-review-card='read-first']" }] },
 	{ id: "project-review-structure", path: "/:org/w/:workspace/c/:container?tab=changes&review=structure", waitFor: "[data-review-section='structure']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-review-ledger]", long: true }, { click: "[data-ledger-row] button[aria-pressed] >> nth=0" }, { waitFor: "[data-change-detail]" }, { hover: "[data-review-stats]" }] },
 	{ id: "project-review-diff", path: "/:org/w/:workspace/c/:container?tab=changes&review=diff", waitFor: "[data-review-section='diff']", needsStack: true, as: "alex", steps: [...REVIEW_DONE, { waitFor: "[data-plain-diff]", long: true }, { hover: "[data-plain-range]" }] },
-	{ id: "marketing-git", marketing: "git", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
+	{ id: "marketing-git", marketing: "git", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
+	// The workspace as it opens: Home with the box to say what needs doing, the sidebar, and where to pick up.
+	{
+		id: "marketing-board",
+		marketing: "board",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-view='home'] h1",
+		needsStack: true,
+		as: "alex",
+		home: true,
+		only: "desktop",
+		steps: [{ waitFor: "[data-view='home'] h1" }, { clickIfPresent: "[data-bind-prompt] button[aria-label='Not now']" }, { clickIfVisible: "[data-bind-prompt] button[aria-label='Not now']" }, { waitFor: "[data-home-section='pick-up']" }],
+	},
 	{ id: "design-system", path: "/design-system", waitFor: "[data-component='Button']" },
 	{ id: "design-system-primitives", path: "/design-system?section=primitives", waitFor: "[data-component='Button']" },
 	{ id: "design-system-review", path: "/design-system?section=review", waitFor: "[data-component='ReviewLedger'] [data-review-ledger]" },
@@ -1221,7 +1221,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		],
 	},
 	{ id: "container-done", path: "/:org/w/:workspace/c/:container", waitFor: "[data-view='container'][data-container-status='done'] [data-spec-actions] >> text=Push branch", needsStack: true, as: "alex" },
-	{ id: "container-git-done", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
+	{ id: "container-git-done", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
 	{
 		id: "container-local-edit",
 		path: "/:org/w/:workspace/c/:container",
@@ -1538,7 +1538,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "workspace-apps", path: "/:org/w/:workspace/apps", waitFor: "[data-view='apps'] h1", needsStack: true, as: "alex" },
 	{ id: "workspace-settings-repositories", path: "/:org/w/:workspace/projects?settings=repositories", waitFor: "[data-settings-panel='repositories'] [data-repositories], [data-settings-panel='repositories'] [data-repositories-empty]", needsStack: true, as: "alex" },
 	// Getting started, one of each: the guide Home shows while it is open, in the catalogue (a member's, then a viewer's with the runner offline).
-	{ id: "design-system-getting-started", path: "/design-system?section=stats#GettingStartedGuide", waitFor: "[data-component='GettingStartedGuide'] [data-quick-start-row='app']", steps: [{ hover: "[data-component='GettingStartedGuide'] [data-quick-start-row='invite']" }] },
+	{ id: "design-system-first-run", path: "/design-system?c=FirstRun", waitFor: "[data-first-run-row='repos']" },
+	{ id: "design-system-boardcard", path: "/design-system?c=BoardCard", waitFor: "[data-board-card]" },
+	{ id: "design-system-boardcolumn", path: "/design-system?c=BoardColumn", waitFor: "[data-board-column]" },
+	{ id: "design-system-reportpanel", path: "/design-system?c=ReportPanel", waitFor: "[data-report-panel]" },
 		// The request field: on Home with the sidebar's pins as context, on a board with the selection, and "Edit context".
 	{ id: "workspace-home-sidebar", path: "/:org/w/:workspace", waitFor: "[data-workspace-nav='open'] [data-sidebar-foot]", needsStack: true, as: "alex", steps: [SIDEBAR_OPEN], only: "desktop" },
 	{ id: "workspace-board-request", path: "/:org/w/:workspace", waitFor: "[data-board-request] [data-composer]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-bid] >> nth=0" }, { clickIfVisible: "[data-request-open]" }] },
@@ -1573,7 +1576,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{
 		id: "workspace-home-guide",
 		path: "/:org",
-		waitFor: "[data-view='home'] [data-getting-started] [data-quick-start-row='app']",
+		waitFor: "[data-view='home'] [data-first-run]",
 		needsStack: true,
 		as: "alex",
 		home: true,

@@ -4,7 +4,7 @@ slug: index
 description: Yard is a shared workspace for a product team, with coding agents that work in their own containers and leave pull requests to review.
 section: Start
 order: 0
-updated: 2026-10-19
+updated: 2026-11-01
 covers:
   - apps/web/src/lib/marketing/content.ts
   - docs/architecture.md
@@ -22,7 +22,7 @@ answers a question in a doc of its own.
 ## The parts
 
 - **Organizations** hold people, settings, runners and storage. You belong
-  to one or more and switch between them from the top bar.
+  to one or more and switch between them from the top of the sidebar.
 - **Workspaces** live inside an organization. Each one has its own docs,
   prototypes, projects, canvases, files, history, members and chat.
 - **Docs** are the pages of a workspace: text with blocks placed in it,

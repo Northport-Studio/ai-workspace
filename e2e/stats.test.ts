@@ -5,7 +5,7 @@ import { blockAction, type E2E, startE2E, until } from "./harness.ts";
 import { barOf, byId, journey, openCanvas, selectionOf, TOP, viewOf, WIDE } from "./helpers.ts";
 
 /**
- * Stats on boards, and the getting-started guide.
+ * Stats on boards.
  *
  * A stat: "Add", then "Stat" with a database and a question puts a block on the tab that shows Working (on the
  * canvas and in the list) until its agent has a query; the query does not run before "Approve and run"; the block
@@ -205,82 +205,4 @@ describe.skipIf(!PG)("stats on boards", () => {
 		}),
 		150_000,
 	);
-});
-
-describe("getting started", () => {
-	let page: Page;
-	const guide = async () => (await e2e.api<{ quickStart: { steps: Record<string, boolean>; done: number; total: number; hiddenAt: string | null } }>("alex", `/v1/workspaces/${ws}`)).quickStart;
-	const homeUrl = () => `${e2e.baseUrl}${e2e.path("/:org/w/:workspace?home")}`;
-
-	test(
-		"a workspace whose guide is not hidden opens on Home with the guide: ten rows, done from what the workspace holds",
-		journey("quick-start-open", () => [page], async () => {
-			await e2e.api("alex", `/v1/workspaces/${ws}/quick-start`, { method: "PUT", json: { hidden: false } });
-			// A browser that has not been here before: the bare address opens Home, which is the guide while that is open.
-			page = await e2e.open("alex", "/:org/w/:workspace", WIDE, { places: true });
-			await page.waitForURL(/\/home$/, T);
-			const rows = page.locator("[data-view='home'] [data-getting-started] [data-quick-start-row]");
-			await until("ten rows", () => rows.count(), (n) => n === 10, 20_000);
-			expect(await rows.evaluateAll((els) => els.map((el) => el.getAttribute("data-quick-start-row")))).toEqual(["repo", "context", "invite", "work", "spec", "prototype", "investigate", "monitor", "numbers", "app"]);
-			// The seeded workspace has a repository and notes on its board; nothing was investigated yet.
-			const now = await guide();
-			expect(now.total).toBe(10);
-			expect(now.steps.repo).toBe(true);
-			expect(now.steps.context).toBe(true);
-			expect(now.steps.investigate).toBe(false);
-			expect(await page.locator("[data-quick-start-row='repo']").getAttribute("data-done")).toBe("");
-			expect(await page.locator("[data-quick-start-row='investigate']").getAttribute("data-done")).toBeNull();
-			// A done row has no button; every open one has exactly one.
-			expect(await page.locator("[data-quick-start-row='repo']").getByRole("button").count()).toBe(0);
-			for (const step of Object.keys(now.steps)) expect({ step, buttons: await page.locator(`[data-quick-start-row='${step}']`).locator("button, a[href]").count() }).toEqual({ step, buttons: now.steps[step] ? 0 : 1 });
-			// It is a page, not a dialog, and it has no row of its own in the sidebar.
-			expect(await page.getByRole("dialog").count()).toBe(0);
-			expect(await page.locator("[data-sidebar-nav='start']").count()).toBe(0);
-		}),
-		90_000,
-	);
-
-	test(
-		"a row is marked done once the workspace holds what it describes: an investigation",
-		journey("quick-start-done", () => [page], async () => {
-			const done = (await guide()).done;
-			expect(await page.locator("[data-getting-started]").getAttribute("data-quick-start")).toBe(`${done}/10`);
-			// Its button brings the work composer up over the guide with "Investigate" chosen.
-			await page.locator("[data-quick-start-row='investigate']").getByRole("button").click();
-			const field = page.locator("[data-home-ask] [data-composer='start']");
-			await field.waitFor(T);
-			await until("Investigate is the mode", () => field.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now"), (mode) => mode === "investigate");
-			await field.locator("[data-composer-text]").fill("Where are orders counted?");
-			await field.locator("[data-composer-submit='investigate']").click();
-			await page.waitForURL(/[?&]sheet=/, { timeout: 30_000 });
-			await until("the API counts the investigation", async () => (await guide()).steps.investigate, Boolean, 20_000);
-			// The guide's old address leads to Home, where the row is done now.
-			await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/start")}`);
-			await page.waitForURL(/\/home$/, T);
-			await until("the row is done", () => page.locator("[data-quick-start-row='investigate']").getAttribute("data-done"), (value) => value === "", 20_000);
-			expect(await page.locator("[data-getting-started]").getAttribute("data-quick-start")).toBe(`${done + 1}/10`);
-			expect((await page.locator("[data-quick-start-count]").innerText()).trim()).toBe(`${done + 1} of 10 done`);
-		}),
-		120_000,
-	);
-
-	test(
-		"Hide the guide puts it away for the workspace and leaves Home with the work composer; the workspace menu brings it back",
-		journey("quick-start-hide", () => [page], async () => {
-			await page.locator("[data-quick-start-hide] button").click();
-			await page.locator("[data-getting-started]").waitFor({ state: "detached", ...T });
-			await page.locator("[data-view='home'] [data-composer='start']").waitFor(T);
-			expect((await guide()).hiddenAt).not.toBeNull();
-			await page.locator("[data-context-switcher]").click();
-			await page.locator("[data-nav-panel='context'] [data-nav-action='quick-start']").click();
-			await until("the guide is shown again", async () => (await guide()).hiddenAt, (at) => at === null);
-			await until("ten rows", () => page.locator("[data-view='home'] [data-getting-started] [data-quick-start-row]").count(), (n) => n === 10);
-			expect(page.url()).toBe(homeUrl());
-		}),
-		90_000,
-	);
-});
-
-test("stats and quick start logged no errors", () => {
-	expect(e2e.errors).toEqual([]);
 });

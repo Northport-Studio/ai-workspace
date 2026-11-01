@@ -893,97 +893,6 @@ describe.skipIf(!PG)("redesign criteria: stats", () => {
 	);
 });
 
-describe("redesign criteria: getting started", () => {
-	test(
-		"Every button on it opens the real place or dialog for that step",
-		journey("criteria-quick-start", () => [beside], async () => {
-			// A workspace that holds nothing yet: every step but "Invite someone" (the organization has other people) is open.
-			const fresh = await e2e.api<{ id: string; slug: string }>("alex", `/v1/orgs/${e2e.seeded.org.id}/workspaces`, { json: { name: "Fresh start", runnerId: e2e.seeded.runners.online.id } });
-			await until("the new workspace is ready", async () => (await e2e.api<{ status: string }>("alex", `/v1/workspaces/${fresh.id}`)).status, (status) => status === "ready", 60_000);
-			const home = `/${e2e.seeded.org.slug}/w/${fresh.slug}`;
-			// The guide's old address leads to Home, which is the guide while it is open.
-			const page = (beside = await e2e.open("alex", `${home}/start`, WIDE));
-			await page.waitForURL(/\/home$/, { timeout: 30_000 });
-			const guide = page.locator("[data-view='home'] [data-getting-started]");
-			const row = (step: string) => guide.locator(`[data-quick-start-row='${step}']`);
-			const start = async () => {
-				await page.goto(`${e2e.baseUrl}${home}?home`, { waitUntil: "domcontentloaded" });
-				await until("ten rows", () => guide.locator("[data-quick-start-row]").count(), (n) => n === 10, 30_000);
-			};
-			await start();
-			const steps = (await e2e.api<{ quickStart: { steps: Record<string, boolean>; done: number } }>("alex", `/v1/workspaces/${fresh.id}`)).quickStart;
-			expect(await guide.getAttribute("data-quick-start")).toBe(`${steps.done}/10`);
-			for (const step of ["repo", "context", "work", "spec", "prototype", "investigate", "monitor", "numbers", "app"]) expect({ step, done: steps.steps[step], buttons: await row(step).locator("button, a[href]").count() }).toEqual({ step, done: false, buttons: 1 });
-			// One primary button on the page: the first open step's.
-			expect(await filled(guide)).toEqual(["Add a repository"]);
-			expect(await guide.locator("[data-quick-start-row][data-primary]").evaluateAll((els) => els.map((el) => el.getAttribute("data-quick-start-row")))).toEqual(["repo"]);
-
-			// "Add a repository": the workspace settings, on Repositories.
-			await row("repo").getByRole("button", { name: "Add a repository" }).click();
-			await page.locator("[data-dialog='workspace-settings'] [data-settings-panel='repositories']").waitFor(T);
-			await page.keyboard.press("Escape");
-			await page.locator("[data-dialog='workspace-settings']").waitFor({ state: "detached", ...T });
-
-			// "Invite": the share dialog (the row is open only while nobody else is in the organization).
-			if (!steps.steps.invite) {
-				await row("invite").getByRole("button", { name: "Invite" }).click();
-				await page.locator("[data-dialog='share']").waitFor(T);
-				await page.keyboard.press("Escape");
-				await page.locator("[data-dialog='share']").waitFor({ state: "detached", ...T });
-			} else expect(await row("invite").locator("button, a[href]").count()).toBe(0);
-
-			// The four "Ask for something" rows: the work composer over the guide, with that mode chosen (a spec is Work with
-			// "Create a spec first" on).
-			const ask = page.locator("[data-view='home'] [data-home-ask] [data-composer='start']");
-			for (const [step, mode, word] of [["work", "work", "New project"], ["spec", "work", "Start with a spec"], ["prototype", "prototype", "Build prototype"], ["investigate", "investigate", "Investigate"]] as const) {
-				await row(step).getByRole("button").click();
-				await ask.waitFor(T);
-				await until(`${step} is the mode`, () => ask.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now"), (now) => now === mode);
-				await until(`its button says ${word}`, () => ask.locator("[data-composer-submit]").innerText(), (text) => text.startsWith(word));
-			}
-			await page.locator("[data-home-ask]").getByRole("button", { name: "Close" }).click();
-			await page.locator("[data-home-ask]").waitFor({ state: "detached", ...T });
-
-			// "Add a check": the one dialog that writes a check by hand.
-			await row("monitor").getByRole("button", { name: "Add a check" }).click();
-			const hand = page.locator("[data-monitor-dialog='hand']");
-			await hand.waitFor(T);
-			await hand.getByRole("button", { name: "Cancel" }).click();
-			await hand.waitFor({ state: "detached", ...T });
-
-			// "Open Docs": the workspace's docs.
-			await row("context").getByRole("button", { name: "Open Docs" }).click();
-			await page.locator("[data-section-overview='docs']").waitFor(T);
-
-			// "Add an app": the Apps page.
-			await start();
-			await row("app").getByRole("button", { name: "Add an app" }).click();
-			await page.waitForURL(/\/apps$/, T);
-
-			// Without a database: "Add a source", the dialog that connects one.
-			await start();
-			await row("numbers").getByRole("button", { name: "Add a source" }).click();
-			const connect = page.locator("[data-monitor-dialog='source']");
-			await connect.waitFor(T);
-			await connect.getByLabel("Connection URL").waitFor(T);
-			if (PG) {
-				// Connected from there, Insights opens: that is where its first stat is asked for. From then on the row says "Open Insights".
-				await connect.getByLabel("Name").fill("fresh-replica");
-				await connect.getByLabel("Connection URL").fill(PG);
-				await connect.getByRole("button", { name: "Connect", exact: true }).click();
-				await page.waitForURL(/\/insights$/, { timeout: 30_000 });
-				await page.locator("[data-view='insights'] [data-insights-empty='no-stat']").waitFor({ timeout: 30_000 });
-				await start();
-				await row("numbers").getByRole("button", { name: "Open Insights" }).click();
-				await page.waitForURL(/\/insights$/, T);
-			}
-			await page.context().close();
-			beside = undefined;
-		}),
-		300_000,
-	);
-});
-
 describe("redesign criteria: keyboard", () => {
 	test(
 		"all controls are reachable by keyboard with visible focus: the sidebar, the list rows, a spec block's footer, the review's comment field, a stat's Approve and run, the canvas's work composer, the Monitors rows and the getting-started guide",
@@ -1074,16 +983,6 @@ describe("redesign criteria: keyboard", () => {
 			await tabTo(page, page.locator("[data-monitors-group='alerts'] [data-list-section-toggle]"), "monitors: the foot's heading");
 			await tabTo(page, page.locator("[data-environment-editor]").getByLabel("New variable name"), "monitors: a new variable's name");
 
-			// Getting started: each open row's button, and "Hide the guide".
-			await e2e.api("alex", `/v1/workspaces/${ws}/quick-start`, { method: "PUT", json: { hidden: false } });
-			await goto(page, "/:org/w/:workspace?home");
-			await until("ten rows", () => page.locator("[data-view='home'] [data-getting-started] [data-quick-start-row]").count(), (n) => n === 10, 30_000);
-			const buttons = page.locator("[data-view='home'] [data-getting-started] [data-quick-start-row] :is(button, a[href])");
-			const open = await buttons.count();
-			expect(open).toBeGreaterThan(0);
-			for (let i = 0; i < open; i++) await tabTo(page, buttons.nth(i), `getting started: button ${i + 1}`);
-			await tabTo(page, page.locator("[data-quick-start-hide] button"), "getting started: Hide the guide");
-			await e2e.api("alex", `/v1/workspaces/${ws}/quick-start`, { method: "PUT", json: { hidden: true } });
 			await page.context().close();
 			beside = undefined;
 		}),

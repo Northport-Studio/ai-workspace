@@ -1,4 +1,3 @@
-export { default as ContainerToolbar, type ContainerToolbarStatus } from "./container/ContainerToolbar.svelte";
 export { default as PaperPane } from "./container/PaperPane.svelte";
 export { default as SpecSkeleton } from "./container/SpecSkeleton.svelte";
 export { default as CriteriaProgress } from "./container/CriteriaProgress.svelte";
@@ -10,7 +9,6 @@ export { default as RepoCards, deployWord, type RepoCardItem } from "./container
 export { default as BranchesPanel, type BranchRow } from "./container/BranchesPanel.svelte";
 export { default as ProofChecks, type ProofCheck } from "./container/ProofChecks.svelte";
 export { default as ProjectHeader, type ProjectHeaderPerson } from "./container/ProjectHeader.svelte";
-export { default as PaperFileTree, type PaperFileNode } from "./container/PaperFileTree.svelte";
 export { default as FilePathBar } from "./container/FilePathBar.svelte";
 export { default as GitActionBar, type GitBarBusy, type GitBarMergeable, type GitBarPr } from "./container/GitActionBar.svelte";
 export { default as ConflictCard } from "./container/ConflictCard.svelte";
@@ -21,14 +19,11 @@ export { default as DiffLines, type DiffLine } from "./container/DiffLines.svelt
 export { default as DiffFileCard, type DiffFileStatus } from "./container/DiffFileCard.svelte";
 export { default as CommitPicker, type CommitPickerItem } from "./container/CommitPicker.svelte";
 export { default as CommitBox } from "./container/CommitBox.svelte";
-export { default as CodeView } from "./container/CodeView.svelte";
 export { default as ImageViewer } from "./container/ImageViewer.svelte";
 export { default as ZoomButtons } from "./container/ZoomButtons.svelte";
 export { default as SelectionChips, type SelectionChip } from "./container/SelectionChips.svelte";
 export { default as WorktreeChecklist, type WorktreeMode, type WorktreeRepo } from "./container/WorktreeChecklist.svelte";
 export { default as ShareAccessRow } from "./container/ShareAccessRow.svelte";
-export { default as DangerRow } from "./container/DangerRow.svelte";
-export { default as ToggleRow } from "./container/ToggleRow.svelte";
 export { default as TerminalFrame } from "./container/TerminalFrame.svelte";
 export { default as ProjectRow } from "./container/ProjectRow.svelte";
 export { default as ProjectSpecSummary, type SpecSummaryCriterion } from "./container/ProjectSpecSummary.svelte";
@@ -36,4 +31,3 @@ export { default as PageCard } from "./container/PageCard.svelte";
 export { default as ProjectBranchChoice, type ProjectBranchKind } from "./container/ProjectBranchChoice.svelte";
 export { default as QueueMergeDialog, type QueueMergeMethod } from "./container/QueueMergeDialog.svelte";
 export { default as CloseProjectsDialog } from "./container/CloseProjectsDialog.svelte";
-export { default as AppCard } from "./container/AppCard.svelte";

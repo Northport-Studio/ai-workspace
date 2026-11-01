@@ -136,7 +136,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  the goal's health and a short written update
   yard goal repo <repo> [--branch <branch>]      the repository the goal builds in
   yard goal met                                  every project is done and the statement holds: the goal is met
-  yard spec status                               the project's stage (Draft, Working, Done) and its ticked criteria
+  yard spec status                               the project's state (Draft, Working, Done) and its ticked criteria
   yard spec status done                          mark the project done once every criterion is ticked; from an agent
                                                  turn it is applied when the turn ends well
   yard check -- <command…>                       run a check; its exit code, time and output tail are kept with the commits
@@ -1342,7 +1342,7 @@ if (group === "criteria" || group === "criterion") {
 	fail('usage: yard criteria | tick <n> [--note "…"] | open <n> "<reason>"');
 }
 
-/** "Iteration 7 · stage-merged · running: Stage 1 (Foundation) was merged". */
+/** "Iteration 7 · project-finished · running: Foundation finished". */
 function iterationText(i: { index: number; reason: string; detail: string | null; running: boolean; outcome: string | null; summary: string | null }): string {
 	return `Iteration ${i.index} · ${i.reason} · ${i.running ? "running" : (i.outcome ?? "ended")}${i.detail ? `: ${i.detail}` : ""}${i.summary && !i.running ? ` → ${i.summary}` : ""}`;
 }

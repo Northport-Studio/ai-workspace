@@ -4,7 +4,6 @@
 		Button,
 		DialogFooter,
 		OverSeatsStrip,
-		PlanPicker,
 		PlanTable,
 		SizingTable,
 		ApiKeySecret,

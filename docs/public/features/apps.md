@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your runne
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-10-21
+updated: 2026-11-01
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -329,7 +329,7 @@ The agent fills in the env it finds in the code and its env examples:
 
 Confirming again does not replace a secret that already has a value.
 
-A [goal](goals.md)'s agents propose apps the same way as its stages need
+A [goal](goals.md)'s agents propose apps the same way, as its projects need
 them. The goal's **Apps** tab lists what they propose as a diff against what
 the repository runs now (**A** for a new app, **M** for a changed one), with
 **Apply** and **Reject**; it never reads a secret's value. On Autopilot, with

@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex or Cursor with your own account, pick a 
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-10-22
+updated: 2026-11-01
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -113,7 +113,7 @@ to the container for one turn and removed when the turn ends.
 
 There are two kinds of agent:
 
-- The **workspace agent** answers the workspace chat. It works in the
+- The **workspace agent** answers the chats beside docs and sheets. It works in the
   workspace's own container, in the workspace's files: it can write notes
   that appear on a canvas, look at uploads, and read the repositories,
   which are read-only reference copies there. It does not change code;

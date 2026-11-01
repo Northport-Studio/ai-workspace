@@ -172,16 +172,6 @@ describe("investigations", () => {
 			expect((await bar().innerText()).replace(/\s+/g, " ")).toContain("Working");
 			const chatId = (await sheets()).find((s) => s.id === failing.sheetId)!.investigation!.chatId!;
 
-			// Home lists it under "In progress" while it runs, with the board it answers on; "Open" goes back to its doc.
-			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='home']").first().click();
-			const row = alex.locator(`[data-view='home'] [data-home-section='in-progress'] [data-home-investigation='${failing.sheetId}']`);
-			await row.waitFor(T);
-			const line = (await row.innerText()).replace(/\s+/g, " ");
-			expect(line).toContain("Why do uploads time out?");
-			expect(line).toContain("Working");
-			expect(line).toContain("Answers in its own doc");
-			expect(await alex.locator(`[data-view='home'] [data-home-investigation='${first.sheetId}']`).count()).toBe(0);
-			await row.locator("[data-work-action] :is(a, button)").first().click();
 			await alex.locator(`[data-doc-page='${failing.docId}'] [data-investigation-bar]`).waitFor(T);
 
 			// The agent's turn ends with an error: the bar says so, with the reason, and offers to ask again.

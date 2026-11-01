@@ -101,9 +101,8 @@ stone (the docs' code blocks) they take the dark values.
 
 `.frame-stone` is a scope: it redefines the aliases for everything inside it,
 so `bg-surface`, `text-fg` and `border-line` turn granite with no
-frame-specific classes. It is on the top bar (`TopNav`), the sidebar and its
-rail (`WorkspaceNav`), the footer bar (`FooterBar`), the phone drawer
-(`Drawer`), the public header and footer (`MarketingNav`, `SiteFooter`) and
+frame-specific classes. It is on the workspace `Sidebar`, the top bar of organisation and admin pages
+(`TopNav`), the phone drawer (`Drawer`), the public header and footer (`MarketingNav`, `SiteFooter`) and
 hero band, the sign-in page (`AuthShell`), the docs header and the docs' code
 blocks.
 
@@ -121,7 +120,7 @@ the change of colour is the edge.
 
 Whatever floats out of the frame (anything with `shadow-overlay`, a `dialog`,
 or an element marked `work-surface`) gets the page's own theme back, so menus,
-popovers and dialogs opened from the top bar or the sidebar are light work (or
+popovers and dialogs opened from the sidebar are light work (or
 dark in the dark theme), never stone. The sign-in card is a `work-surface`.
 
 ### Checked pairs

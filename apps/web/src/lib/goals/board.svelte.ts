@@ -69,6 +69,18 @@ export class GoalBoardSystem {
 	readonly error = $derived(this.session.goals?.boardErrors[this.goal().id] ?? null);
 	readonly loading = $derived(!this.board && !this.error);
 
+	readonly #goalId = $derived(this.goal().id);
+	/** What the projects on the board are doing, in one string: it changes only when one of them moves on. */
+	readonly #projectsKey = $derived(
+		Object.values(this.board?.columns ?? {})
+			.flat()
+			.map((card) => {
+				const container = this.#container(card.id);
+				return container ? `${card.id}/${container.status}/${container.agentState}/${container.closedAt ?? ""}` : card.id;
+			})
+			.join("|"),
+	);
+
 	#container(id: string): ContainerDto | null {
 		return this.session.containerState?.byId(id) ?? null;
 	}
@@ -144,32 +156,28 @@ export class GoalBoardSystem {
 	/** Reads the screenshots of what is on the board, and follows what changes the board but is not a goal's own event. */
 	follow(): void {
 		$effect(() => {
-			const goalId = this.goal().id;
-			const off = hub.subscribe(`ws:${this.session.workspace!.id}`, (event) => {
+			const goalId = this.#goalId;
+			return hub.subscribe(`ws:${this.session.workspace!.id}`, (event) => {
 				if (event.name === "doc_edit.changed") void this.session.goals?.readBoard(goalId);
 			});
-			return off;
 		});
-		// A project moved on: its card may belong in another column.
+		// A project moved on: its card may belong in another column. On the key alone, or each read would ask for another.
 		$effect(() => {
-			const goalId = this.goal().id;
-			void Object.values(this.board?.columns ?? {})
-				.flat()
-				.map((card) => {
-					const container = this.#container(card.id);
-					return container ? `${container.status}/${container.agentState}/${container.closedAt ?? ""}` : "";
-				})
-				.join("|");
+			const goalId = this.#goalId;
+			void this.#projectsKey;
 			untrack(() => {
 				void this.session.goals?.readBoard(goalId);
 				void this.session.goals?.read(goalId);
 			});
 		});
 		$effect(() => {
-			const offs = Object.values(this.board?.columns ?? {})
-				.flat()
-				.flatMap((card) => (card.kind === "project" ? [this.#filesOf(card)] : []))
-				.flatMap((files) => (files ? [untrack(() => files.use())] : []));
+			void this.#projectsKey;
+			const offs = untrack(() =>
+				Object.values(this.board?.columns ?? {})
+					.flat()
+					.flatMap((card) => (card.kind === "project" ? [this.#filesOf(card)] : []))
+					.flatMap((files) => (files ? [files.use()] : [])),
+			);
 			return () => offs.forEach((off) => off());
 		});
 		$effect(() => {

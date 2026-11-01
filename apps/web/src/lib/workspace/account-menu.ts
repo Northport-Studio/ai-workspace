@@ -1,4 +1,9 @@
-import type { AccountMenuItem } from "@yard/shared/ui";
+export interface AccountMenuItem {
+	id: string;
+	label: string;
+	href?: string;
+	divider?: boolean;
+}
 
 /**
  * What the account menu at the top right of a workspace offers, in order: the workspace's settings, the organization's

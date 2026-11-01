@@ -1,7 +1,7 @@
 <script lang="ts">
+	type PaperFileNode = { path: string; name: string; depth: number; dir: boolean; open?: boolean; badge?: "A" | "M" | "D" | "C" };
 	import {
 		Button,
-		CodeView,
 		CommitBox,
 		BranchesPanel,
 		CommitPicker,
@@ -15,10 +15,8 @@
 		GitActionBar,
 		GitOperationDialog,
 		ImageViewer,
-		PaperFileTree,
 		TerminalFrame,
 		ZoomButtons,
-		type PaperFileNode,
 	} from "@yard/shared/ui";
 	import { code, codeHtml, commits, diff, numbered } from "./ContainerGData.ts";
 
@@ -183,10 +181,6 @@
 			}}
 		/>
 	</div>
-{:else if kind === "CodeView"}
-	<div class="flex max-h-[220px] w-full max-w-[640px] rounded-panel border border-line bg-surface">
-		{#if p.highlighted}<CodeView html={codeHtml} numbers={!!p.numbers} />{:else}<CodeView text={code} numbers={!!p.numbers} />{/if}
-	</div>
 {:else if kind === "ImageViewer"}
 	<div class="flex h-[300px] w-full overflow-hidden rounded-panel border border-line">
 		<ImageViewer name={p.name} src={p.src || undefined} {zoom} />
@@ -205,13 +199,6 @@
 				{/if}
 			{/snippet}
 		</FilePathBar>
-	</div>
-{:else if kind === "PaperFileTree"}
-	<div class="flex h-[240px] w-full overflow-hidden rounded-panel border border-line bg-surface">
-		<PaperFileTree nodes={tree} selected={file} onselect={(path) => (file = path)} ontoggle={(path) => path === "atlas/" && (treeOpen = !treeOpen)} />
-		<div class="flex min-w-0 flex-1 flex-col">
-			<FilePathBar path="~/bulk-select/{file}" note={file === "spec.md" ? "Edits sync to the spec view" : "Worktree file, saved on edit"} />
-		</div>
 	</div>
 {:else if kind === "TerminalFrame"}
 	<div class="flex h-[160px] w-full max-w-[520px] overflow-hidden rounded-panel border border-line">

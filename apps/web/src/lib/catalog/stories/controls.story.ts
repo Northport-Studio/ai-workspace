@@ -1,4 +1,4 @@
-import { ProgressBar, Skeleton } from "@yard/shared/ui";
+import { Skeleton } from "@yard/shared/ui";
 import { defineStory } from "../story.ts";
 import BannerStory from "./BannerStory.svelte";
 import ConfirmStory from "./ConfirmStory.svelte";
@@ -27,16 +27,6 @@ export default [
 		argTypes: { text: { control: "text" } },
 		args: { text: "⌘K" },
 		presets: { Command: {}, Escape: { text: "Esc" } },
-	}),
-	defineStory({
-		component: "ProgressBar",
-		title: "ProgressBar",
-		section,
-		render: ProgressBar,
-		argTypes: { value: { control: "range", min: 0, max: 1, step: 0.05 }, tone: { control: "select", options: ["paper", "dark"] }, label: { control: "text" } },
-		args: { value: 0.6, tone: "dark", label: "3 of 5 criteria" },
-		presets: { Empty: { value: 0 }, Half: { value: 0.5 }, Done: { value: 1, label: "5 of 5 criteria" } },
-		surface: "dark",
 	}),
 	defineStory({
 		component: "Skeleton",

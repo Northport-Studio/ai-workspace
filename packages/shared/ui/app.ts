@@ -1,4 +1,3 @@
-export type { AccountMenuItem } from "./app/AccountMenu.svelte";
 export { default as AgentAccountRow, type AgentAccountAuth, type AgentAccountStatus } from "./app/AgentAccountRow.svelte";
 export { default as AgentAddPanel } from "./app/AgentAddPanel.svelte";
 export { default as AgentLoginPanel, type AgentLoginPhase, type AgentLoginView } from "./app/AgentLoginPanel.svelte";
@@ -18,7 +17,6 @@ export { default as Composer, type PlaceAttachables, type PlaceRoom, type Compos
 export { default as LinkedWorkBand, type LinkedWork } from "./app/LinkedWorkBand.svelte";
 export { itemOfWorkRef, PREF_ALSO, PREF_DIRECTIONS, PREF_KINDS, PREF_LOOKS, refKey, refsOfDrop, setRefDrag, workRefOfItem, specFirstLine, WORK_MODES, workAction, type ComposerPrefs, type WorkMode, type WorkRef, type WorkRepoRef } from "./app/composer/work.ts";
 export { default as InvestigationBar } from "./app/InvestigationBar.svelte";
-export { default as WorkRow } from "./app/WorkRow.svelte";
 export { default as CommandPalette, type CommandPaletteItem, type CommandPaletteSection } from "./app/CommandPalette.svelte";
 export { default as ComposerSuggest } from "./app/ComposerSuggest.svelte";
 export { default as ModelPill } from "./app/ModelPill.svelte";
@@ -35,7 +33,6 @@ export { default as GithubPeek } from "./app/GithubPeek.svelte";
 export { githubPillHtml, githubPillIcon, GITHUB_PILL_ICONS, type GithubPillKind, type GithubPillProps, type GithubPillState } from "./github-pill.ts";
 export { default as Drawer } from "./app/Drawer.svelte";
 export { default as Sheet } from "./app/Sheet.svelte";
-export { default as FeatureCard } from "./app/FeatureCard.svelte";
 export { default as GitPanelRow } from "./app/GitPanelRow.svelte";
 export { default as HealthCard, roundTripText, roundTripTone, usedOfText, type HealthHost, type HealthTab, type HealthTone } from "./app/HealthCard.svelte";
 export { default as HistoryList, type HistoryCommit } from "./app/HistoryList.svelte";
@@ -56,7 +53,6 @@ export { default as RunnerVaultApproval } from "./app/RunnerVaultApproval.svelte
 export { default as SavePanel } from "./app/SavePanel.svelte";
 export { default as SidebarClosedRow } from "./app/SidebarClosedRow.svelte";
 export { default as SidebarContainerRow, allPrsMerged, worktreePrs, containerStatusInfo, criteriaHolding, criteriaLabel, criteriaLeft, criteriaRanked, criteriaSentence, openCriteriaCount, type ContainerAgentState, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo, type ContainerStatusPr } from "./app/SidebarContainerRow.svelte";
-export { default as SidebarSectionLabel } from "./app/SidebarSectionLabel.svelte";
 export { default as BackgroundWorkList, backgroundDuration, backgroundStateText, testRowText, testRowTone, type BackgroundRow, type BackgroundState, type BackgroundTestRun, type ListeningPort } from "./app/BackgroundWorkList.svelte";
 export { default as PortNotice } from "./app/PortNotice.svelte";
 export { default as SubagentList, subagentDuration, subagentStatus, type SubagentRow, type SubagentStatus } from "./app/SubagentList.svelte";
@@ -69,7 +65,6 @@ export { default as PresenceStack, type PresencePerson } from "./app/PresenceSta
 export { default as NotificationsPanel, type NotificationFilter, type NotificationRow } from "./app/NotificationsPanel.svelte";
 export { default as AccountPanel, type AccountPanelLink, type AccountTheme } from "./app/AccountPanel.svelte";
 export { costText, resetText, tokensText, windowName, type UsageTotals, type UsageWindow } from "./app/usage-text.ts";
-export { default as UserBadge } from "./app/UserBadge.svelte";
 export { default as AppEnvList, envSourceText, type AppEnvListDraft, type AppEnvListSource, type AppEnvListVar } from "./app/AppEnvList.svelte";
 export { default as AppProposalCard, envLinks, type AppProposalSecret, type AppProposalAccess, type AppProposalKind, type AppProposalLayer, type AppProposalPort, type AppProposalSibling, type AppProposalSpec, type AppProposalState } from "./app/AppProposalCard.svelte";
 export { default as AppRow, appStateInfo, type AppRowBusy, type AppRowLayer, type AppRowState, type AppRowUrl } from "./app/AppRow.svelte";
@@ -88,8 +83,7 @@ export { default as ProjectStateCard, type ProjectState, type ProjectStateStep }
 export { default as Sidebar, type NavDoc, type NavCard, type NavKindSection, type NavItemMenuArgs, type NavList, type NavSelectHow } from "./app/Sidebar.svelte";
 export { default as SectionOverview, type OverviewItem } from "./app/SectionOverview.svelte";
 export { default as NavItemMenu, NAV_ITEM_KIND, type NavItemKind, type NavItemTarget } from "./app/NavItemMenu.svelte";
-export { default as QuickStartRow } from "./app/QuickStartRow.svelte";
-export { default as GettingStartedGuide, type GuideGroup, type GuideRow } from "./app/GettingStartedGuide.svelte";
+export { default as FirstRun, type FirstRunRow } from "./app/FirstRun.svelte";
 export { default as RunnerBusyList, type RunnerBusyRow } from "./app/RunnerBusyList.svelte";
 export { default as SidebarCustomizeDialog, type SidebarCustomizeItem } from "./app/SidebarCustomizeDialog.svelte";
 export { default as RunnerUpdateDialog } from "./app/RunnerUpdateDialog.svelte";

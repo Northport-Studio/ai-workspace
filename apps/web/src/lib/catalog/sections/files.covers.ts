@@ -1,1 +1,1 @@
-export const covers = ["FileTree", "FileDragGhost", "FileTreeSection", "RepoFileHead", "FileFinder", "FilesPanel", "FileDialog", "RepoMenu", "FilesViewMenu"];
+export const covers = ["FileTree", "FileTreeSection", "RepoFileHead", "FileFinder", "FileDialog", "RepoMenu", "FilesViewMenu"];

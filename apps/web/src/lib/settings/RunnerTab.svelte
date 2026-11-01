@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* Runner: the machine this workspace lives on, moving it to another one, and whether its containers get the GPU, Docker and KVM. */
-	import { Banner, ConfirmDialog, Select, SettingsSection, Status, Tag, ToggleRow } from "@yard/shared/ui";
+	import { Banner, ConfirmDialog, Select, SettingsSection, Status, Tag, SettingRow, Toggle } from "@yard/shared/ui";
 	import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
 	import type { RunnerSettings } from "./runner.svelte.ts";
@@ -47,7 +47,7 @@
 
 <SettingsSection title="GPU" description="All or nothing: a container either gets the runner's GPU or it does not. There is no share of it to set.">
 	{#if current?.gpu || workspace.useGpu}
-		<ToggleRow title="Use the runner's GPU" description="Containers start with the GPU attached. Changing this restarts them." checked={form.useGpu} disabled={!canManage || !current?.online} onchange={(checked) => (form.useGpu = checked)} />
+		<SettingRow label="Use the runner's GPU" description="Containers start with the GPU attached. Changing this restarts them."><Toggle label="Use the runner's GPU" checked={form.useGpu} disabled={!canManage || !current?.online} onchange={(checked) => (form.useGpu = checked)} /></SettingRow>
 	{:else}
 		<p class="m-0 rounded-panel border border-line bg-surface px-[12px] py-[10px] text-body text-fg-muted" data-no-gpu>This runner has no GPU.</p>
 	{/if}
@@ -57,13 +57,9 @@
 <SettingsSection title="Docker" description="Each workspace gets a Docker daemon of its own, in a sandboxed container (Sysbox) beside its containers: not the machine's Docker, and never a privileged container.">
 	{#if current?.sandboxedDocker || workspace.useDocker}
 		<span class="contents" data-docker-toggle>
-			<ToggleRow
-				title="Docker inside containers"
-				description="docker and docker compose work in this workspace's containers; published ports are reached at docker:<port>. Changing this restarts them."
-				checked={form.useDocker}
-				disabled={!canManage || !current?.online || (!current?.sandboxedDocker && !form.useDocker)}
-				onchange={(checked) => (form.useDocker = checked)}
-			/>
+			<SettingRow label="Docker inside containers" description="docker and docker compose work in this workspace's containers; published ports are reached at docker:<port>. Changing this restarts them.">
+				<Toggle label="Docker inside containers" checked={form.useDocker} disabled={!canManage || !current?.online || (!current?.sandboxedDocker && !form.useDocker)} onchange={(checked) => (form.useDocker = checked)} />
+			</SettingRow>
 		</span>
 	{/if}
 	{#if runner.dockerMissing}
@@ -78,13 +74,7 @@
 <SettingsSection title="Android emulator" description="Hardware virtualisation (/dev/kvm) for an Android emulator, so agents can open a React Native or Expo app and look at its screens.">
 	{#if current?.kvm || workspace.useKvm}
 		<span class="contents" data-kvm-toggle>
-			<ToggleRow
-				title="Android emulator (KVM)"
-				description="Containers get the machine's hardware virtualisation, so an Android emulator can run. Changing this restarts them."
-				checked={form.useKvm}
-				disabled={!canManage || !current?.online || (!current?.kvm && !form.useKvm)}
-				onchange={(checked) => (form.useKvm = checked)}
-			/>
+			<SettingRow label="Android emulator (KVM)" description="Containers get the machine's hardware virtualisation, so an Android emulator can run. Changing this restarts them."><Toggle label="Android emulator (KVM)" checked={form.useKvm} disabled={!canManage || !current?.online || (!current?.kvm && !form.useKvm)} onchange={(checked) => (form.useKvm = checked)} /></SettingRow>
 		</span>
 	{/if}
 	{#if runner.kvmMissing}

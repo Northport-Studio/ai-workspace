@@ -5,7 +5,7 @@ description: The review digest of a finished project: what changed, what to read
 section: How-to
 group: Run a project
 order: 21
-updated: 2026-10-15
+updated: 2026-11-01
 covers:
   - apps/runner/src/review/digest.ts
   - apps/runner/src/review/structure.ts

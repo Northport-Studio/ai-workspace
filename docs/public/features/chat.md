@@ -107,7 +107,7 @@ Selecting a block does not change the chat. A prototype's or a stat's own
 chat opens from the block (**Open its log**); its band has a back arrow
 that returns to the room it was opened from.
 
-**Workspace chat** at the top of the sidebar opens the workspace's own room
+A project's chat switcher opens another of its rooms
 wherever you are, and says how many messages there are new. **All chats**
 lists every chat you may read, grouped by Workspace, Projects, Docs,
 Prototypes, Canvases and Goals, each with what it is doing (**answering**,
@@ -138,26 +138,12 @@ sheet over the page.
   send button reads **Ask**, and **Edit context** under the chips adds a
   repository or blocks to the question.
 
-## Workspace chat and project chat
+## Project chat and chats beside things
 
-What the chat talks to depends on the page you are on:
-
-- On **Home**, a doc, a canvas, Projects, Monitors and Apps, it is the
-  **workspace agent**. Use it to research the repositories, write notes
-  onto a canvas, or arrange material before you start a project. The
-  line under the composer names what it reads ("Reads what you select" on a
-  canvas). A canvas of its own has its own room as well, which
-  reads that canvas and its blocks.
-- On a **project's page** (and on its spec), it is that **project's
-  agent**. Use it to refine the spec, ask about the work, steer it or
-  answer its questions.
-- On an **investigation's tab**, it is the agent of that investigation. A
-  message there is a follow-up question, and the agent adds to the same
-  tab.
-- On **Insights**, it is the workspace agent with the page's stats as
-  context.
-
-See [agents](agents.md) for what each one may do.
+There is no workspace chat. Anything you start from Home or the draft bar is a project, with
+its chat on the left of its page. A doc, a file, a sheet, a block and a goal each have a chat beside
+them, about that thing. Old chats with no place of their own became projects, folded under
+**Earlier** until their next message.
 
 ## Your chats and everyone else's
 

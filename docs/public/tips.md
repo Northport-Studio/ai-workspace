@@ -5,7 +5,7 @@ description: Get better results from Yard's agents and keep a canvas easy to wor
 section: How-to
 group: Examples and tips
 order: 2
-updated: 2026-10-26
+updated: 2026-11-01
 covers:
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/container/**
@@ -67,13 +67,11 @@ agent's progress file (and its commits, one per phase) follows them. To
 change what it does next, edit that file in the project's terminal or ask in
 the chat.
 
-## Workspace chat or a project?
+## A project or a chat beside a doc?
 
-- Ask in the **workspace chat** to explain, summarise or plan. It reads the
-  doc or canvas it is on and the repositories; repositories can only be changed inside a
-  project.
-- Start a **project** when you want something built or written: it gets its
-  own container and branches, and ends in pull requests or files.
+- Ask in the **chat beside a doc or sheet** to explain or summarise it.
+- Start a **project** for anything else: it gets its own directory, and when it builds something,
+  its own container and branches, ending in pull requests or files.
 
 ## Answer questions quickly
 

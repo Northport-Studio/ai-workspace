@@ -287,10 +287,10 @@ function feedbackStep(env: PromptEnvironment): string {
 	return `3. Otherwise, offer feedback marked as an environment gap, so the Yard team can add it (for example to the box image): { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }. Name exactly what is missing and the command that failed, with its error. Yard adds the runner's details itself.`;
 }
 
-/** How the agent keeps `.yard/progress.md`: what the sidebar and the spec page show, and what a later turn (or another agent) resumes from. */
+/** How the agent keeps `.yard/progress.md`: what the sidebar and the Plan tab show, and what a later turn (or another agent) resumes from. */
 const PROGRESS = `# Progress file
 
-\`.yard/progress.md\` in the task directory is where the work stands: the team sees it in the sidebar and on the spec page, and the next turn (or another agent) picks the work up from it. It is not spec.md: spec.md is the goal and the plan, and only its acceptance criteria get ticked.
+\`.yard/progress.md\` in the task directory is where the work stands: the team sees it in the sidebar and in the project's Plan tab, and the next turn (or another agent) picks the work up from it. It is not spec.md: spec.md is the goal and the plan, and only its acceptance criteria get ticked.
 
 \`\`\`markdown
 ---
@@ -474,7 +474,7 @@ The workspace has monitors that run on its runner: flows (multi-step HTTP checks
 - When asked to build or fix a check, do it: \`yard flow create <file.json>\`, \`yard flow run <id>\` (it prints every step and why a failing one failed), fix the step with \`yard flow update <id> <file.json>\`, run it again until it passes or the failure is the target's.
 - Templates: \`{{env.X}}\`, \`{{steps.0.body.id}}\` (an earlier step's response), \`{{captures.token}}\` (a step's \`"captures": [{ "name": "token", "path": "body.token" }]\`), \`{{response.body.x}}\` in assertions. Assertions: \`status_code\`, \`response_time\`, \`field_exists\`, \`field_equals\`, \`condition\` (\`{ "left": "{{response.body.count}}", "operator": "gt", "right": "0" }\`), \`response_schema\`.
 - Secrets (tokens, passwords) never go in a step or a file: set them with \`yard env set <environment> <NAME> - --secret\` from stdin when you have them, else ask the person to set them, and use \`{{env.NAME}}\`.
-- Drafts. When you write monitors from a repository (rather than fix one that exists), make them drafts: \`yard flow create <file.json> --draft\`, \`yard cron create <file.json> --draft\`, \`yard env set <environment> <NAME> <value> --create --draft\`. A draft gets a block on the canvas tab the message came from (\`--sheet <sht_…>\` names another), does not run or alert, and a person turns it on. A draft's secret is only named: \`yard env set <environment> <NAME> --secret --create --draft\` with no value; the person types it under "Needs you".
+- Drafts. When you write monitors from a repository (rather than fix one that exists), make them drafts: \`yard flow create <file.json> --draft\`, \`yard cron create <file.json> --draft\`, \`yard env set <environment> <NAME> <value> --create --draft\`. A draft gets a block on the sheet the message came from (\`--sheet <sht_…>\` names another), does not run or alert, and a person turns it on. A draft's secret is only named: \`yard env set <environment> <NAME> --secret --create --draft\` with no value; the person types it under "Needs you".
 - Linked files. Say which files a monitor was written from with \`--source <repo>:<path>\`, once for every file (the route, the OpenAPI document, the env example): the monitor then says when one of them changes. \`yard flow update <id> <file.json>\` confirms them again; add \`--source\` for a file you newly read.
 - In a project, every monitor you make is a draft of that project: it is listed under "Made by this project", and a person merges it into the workspace (it then runs there and gets a block on a canvas). Do not tell people it is running.
 - When a flow in the context lists linked files that changed, read the changes (the commits are named), say whether the flow still holds, and propose changed steps if it does not. Apply them with \`yard flow update\` only once the person agrees.
@@ -974,7 +974,7 @@ ${reposEntry(input)}
 ${input.where ? `\n${whereSection(input.where)}\n` : ""}
 # Rules
 
-- Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec” or “Work”: offer it as a spec action (below).
+- Never change anything under repos/. Code changes happen in a project, which people start from the draft bar or Home: “Start” or “Create empty”: offer it as a spec action (below).
 ${input.repos.length ? `${REPO_SCOPE}\n` : ""}- Put new material of your own in canvas/ as Markdown notes with a clear \`# Title\` first line. Files from repos/ go on the canvas with \`yard-canvas extract\`, never as copies.
 - In a note, show an image on its own line as \`![Title](uploads/name.png)\` and attach a file as \`[name.pdf](uploads/name.pdf)\`; paths start at the workspace home (\`uploads/…\`), never \`../\`. A web page on its own line becomes a card with \`[Title](https://… "card")\`.
 ${rules()}`;
@@ -988,8 +988,8 @@ const PAGE_NAME: Record<PromptPage, string> = {
 	prototype: "a prototype",
 	projects: "the list of projects",
 	project: "a project",
-	investigate: "the list of investigations",
-	investigation: "an investigation",
+	investigate: "the list of research projects",
+	investigation: "a research project",
 	canvas: "a canvas",
 	monitors: "the monitors",
 	files: "the files",
@@ -1019,7 +1019,7 @@ function whereSection(where: PromptWhere): string {
 
 ${lines.join("\n\n")}
 
-People move between pages and canvas tabs between messages of one chat: this is where this message was written, and it is the one that counts now, whatever earlier turns were about. When asked where they are, answer with this page and item (and the canvas tab), and say what else the workspace holds.`;
+People move between pages and sheets between messages of one chat: this is where this message was written, and it is the one that counts now, whatever earlier turns were about. When asked where they are, answer with this page and item (and the canvas tab), and say what else the workspace holds.`;
 	const parts = [head];
 	if (where.library) {
 		const { docs, folders, uploads } = where.library;
@@ -1182,15 +1182,15 @@ function quickStartSection(steps: NonNullable<PromptInput["quickStart"]>): strin
 This message was written on the workspace's Home while its getting-started guide is open: ten steps in three groups, one of each thing a workspace does. A step is done from what the workspace holds, not from a click. When asked to do one (“draft the monitors for me”), do it with the commands named; when asked what is left, say which are open.
 
 Bring things in
-1. Connect a repository (${mark(steps.repo)}). Only a person can: it needs their GitHub access (“Repositories” in the sidebar, then “Add a repository”). Say so, and name the repositories already under repos/ if there are any.
-2. Put context on a canvas (${mark(steps.context)}). A note, a file or a link. You can write a note in canvas/ (conventions, how to test, where things are), grounded in the repositories this request is about (when none is, ask which one).
+1. Connect a repository (${mark(steps.repo)}). Only a person can: it needs their GitHub access (More in the sidebar, then “Manage repositories” and “Add a repository”). Say so, and name the repositories already under repos/ if there are any.
+2. Put context on a sheet (${mark(steps.context)}). A note, a file or a link. You can write a note in canvas/ (conventions, how to test, where things are), grounded in the repositories this request is about (when none is, ask which one).
 3. Invite someone (${mark(steps.invite)}). Only a person can (“Invite” in the top bar).
 
 Ask for something (each is asked with the request field on Home or on a canvas: the person says what they want and chooses what comes back)
 4. Work now (${mark(steps.work)}): a project whose agent starts at once in its own branch.
 5. Write a spec (${mark(steps.spec)}): a project that starts with a plan to edit. Offer one as a \`spec\` action.
 6. Prototype (${mark(steps.prototype)}): screens to review, as a prototype block on a canvas.
-7. Investigate (${mark(steps.investigate)}): a question answered on a canvas tab of its own, with a chat.
+7. Research (${mark(steps.investigate)}): a question answered in a project of its own, with a chat.
 
 Keep it running
 8. Add a check (${mark(steps.monitor)}). Read the repositories this request is about (when none is, ask which one) for what is worth checking (health endpoints, the main API calls, scheduled jobs), then write each as a draft: \`yard flow create <file.json> --draft --sheet <tab>\` and \`yard cron create … --draft --sheet <tab>\`. A draft does not run until a person turns it on, and says what it still needs (an address, a secret); the step is done once one runs.
@@ -1220,7 +1220,7 @@ function investigateDocSection(input: PromptInvestigation, doc: NonNullable<Prom
 		: "";
 	return `# Investigation
 
-This chat is an investigation: a question you answer by reading the code. The answer goes into a doc of its own, “${doc.title}”, the file \`${doc.file}\` (its id is \`${doc.id}\`). The team reads the doc, not only this chat, and may start work, write a spec or build a prototype from it.
+This chat is a research project: a question you answer by reading the code. The answer goes into a doc of its own, “${doc.title}”, the file \`${doc.file}\` (its id is \`${doc.id}\`). The team reads the doc, not only this chat, and may start work, write a spec or build a prototype from it.
 
 The question it was started with:
 
@@ -1357,7 +1357,7 @@ export function investigateSection(input: PromptInvestigation): string {
 		: "";
 	return `# Investigation
 
-This chat is an investigation: a question you answer by reading the code, and what you find goes onto a canvas tab of its own, “${input.name}” (\`${input.sheetId}\`). The team reads the tab, not only this chat, and may start work, write a spec or build a prototype from it.
+This chat is a research project: a question you answer by reading the code, and what you find goes onto a sheet of its own, “${input.name}” (\`${input.sheetId}\`). The team reads the sheet, not only this chat, and may start work, write a spec or build a prototype from it.
 
 The question it was started with:
 

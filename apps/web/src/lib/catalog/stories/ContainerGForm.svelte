@@ -1,11 +1,9 @@
 <script lang="ts">
 	import {
 		Composer,
-		DangerRow,
 		ProjectBranchChoice,
 		SelectionChips,
 		ShareAccessRow,
-		ToggleRow,
 		WorktreeChecklist,
 		type ComposerAttachment,
 		type ProjectBranchKind,
@@ -130,22 +128,5 @@
 				<option value="none">No access</option>
 			</select>
 		</ShareAccessRow>
-	</div>
-{:else if kind === "ToggleRow"}
-	<div class="w-[480px] max-w-full">
-		<ToggleRow title={p.title} description={p.description || undefined} checked={on} onchange={(v) => (on = v)} />
-	</div>
-{:else if kind === "DangerRow"}
-	<div class="w-[480px] max-w-full">
-		<DangerRow
-			title={p.title}
-			description={p.description}
-			actionLabel={p.actionLabel}
-			busy={!!p.busy || acting}
-			onaction={() => {
-				acting = true;
-				setTimeout(() => (acting = false), 900);
-			}}
-		/>
 	</div>
 {/if}

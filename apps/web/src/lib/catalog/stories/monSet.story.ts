@@ -675,17 +675,6 @@ export default [
 		presets: { "All plans": {}, "Free only": { freeOnly: true }, Loading: { loading: true } },
 	}),
 	defineStory({
-		component: "PlanPicker",
-		title: "PlanPicker",
-		section: settings,
-		note: "choosing between plans: yearly prices, the free plan current, Enterprise not buyable yet, License chosen",
-		render: MonSetSettingsStory,
-		frame: { width: 680 },
-		argTypes: { value: select(["free", "license", "enterprise"], "Chosen plan") },
-		args: { kind: "PlanPicker", value: "license" },
-		presets: { License: {}, Enterprise: { value: "enterprise" }, Current: { value: "free" } },
-	}),
-	defineStory({
 		component: "SizingTable",
 		title: "SizingTable",
 		section: settings,

@@ -6,10 +6,7 @@ export { default as CanvasOfflinePill } from "./canvas/CanvasOfflinePill.svelte"
 export { default as BlockFrame, type ResizeCorner, type ResizeEdge, type ResizeGrip } from "./canvas/BlockFrame.svelte";
 export { default as CanvasToolbar, type CanvasTool } from "./canvas/CanvasToolbar.svelte";
 export { default as ChatLogBlock, type ChatLogLine } from "./canvas/ChatLogBlock.svelte";
-export { default as CodeLines, type CodeLinesRange, type CodeLinesRow } from "./canvas/CodeLines.svelte";
-export { default as ContainerBox, type ContainerBoxStatus, type LinkedBlock, type LinkedBlockKind } from "./canvas/ContainerBox.svelte";
 export { default as ContextBox, type ContextBoxItem } from "./canvas/ContextBox.svelte";
-export { default as DropGhost } from "./canvas/DropGhost.svelte";
 export { default as LostViewPill } from "./canvas/LostViewPill.svelte";
 export type CanvasRect = { x: number; y: number; w: number; h: number };
 export { default as ExpandShell } from "./canvas/ExpandShell.svelte";
@@ -23,8 +20,6 @@ export { default as ImageBlock } from "./canvas/ImageBlock.svelte";
 export { default as LinkBlock } from "./canvas/LinkBlock.svelte";
 export { default as ViewSwitch, type FileView } from "./canvas/ViewSwitch.svelte";
 export { default as WebFrame } from "./canvas/WebFrame.svelte";
-export { default as LinkedCard } from "./canvas/LinkedCard.svelte";
-export { default as LocalEditsBar } from "./canvas/LocalEditsBar.svelte";
 export { default as Marquee } from "./canvas/Marquee.svelte";
 export { default as ModeSwitch, type CanvasMode } from "./canvas/ModeSwitch.svelte";
 export { default as NoteAttachment } from "./canvas/NoteAttachment.svelte";
@@ -60,7 +55,6 @@ export { default as GoalBlock, type GoalBlockData } from "./canvas/GoalBlock.sve
 export { default as StatBlock, type StatAnswer, type StatProposal } from "./canvas/StatBlock.svelte";
 export { default as PrototypeBlock, type PrototypeTile } from "./canvas/PrototypeBlock.svelte";
 export { default as PrototypeRoundRail, type RailRound } from "./canvas/PrototypeRoundRail.svelte";
-export { default as PrototypePreview, type PreviewArea, type PreviewFit, type PreviewPin } from "./canvas/PrototypePreview.svelte";
 export type { ScreenChangeKind } from "./canvas/screen-change.ts";
 export { default as PrototypeForm } from "./canvas/PrototypeForm.svelte";
 export { default as StatForm, STAT_SHOW_AS, type StatShowAs } from "./canvas/StatForm.svelte";

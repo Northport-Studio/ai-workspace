@@ -5,7 +5,7 @@
 	 * list has no one left; the defaults new agents are seeded from.
 	 */
 	import { AGENT_CATALOG, capabilitiesOf } from "@yard/shared/contract";
-	import { AgentLogo, Button, Icon, IconButton, Select, SettingsSection, TextArea, TextField, Toggle, ToggleRow } from "@yard/shared/ui";
+	import { AgentLogo, Button, Icon, IconButton, Select, SettingsSection, TextArea, TextField, SettingRow, Toggle } from "@yard/shared/ui";
 	import { CrewState, type WorkspaceAgent } from "#lib/crew/crew.svelte.ts";
 	import type { WorkspaceSession } from "#lib/chat/panel-env.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
@@ -132,7 +132,7 @@
 	{@const settings = crew.settings}
 	<SettingsSection title="Working together" description="Delegation runs on a person's subscription, so it stops at these limits.">
 		<div class="flex flex-col gap-3" data-crew-limits>
-			<ToggleRow title="Agents can message each other" description="And attach files. Everything they send stays in the chat." checked={settings.agentsMayMessage} disabled={!canEdit || crew.busy} onchange={(on) => void crew.updateSettings({ agentsMayMessage: on })} />
+			<SettingRow label="Agents can message each other" description="And attach files. Everything they send stays in the chat."><Toggle label="Agents can message each other" checked={settings.agentsMayMessage} disabled={!canEdit || crew.busy} onchange={(on) => void crew.updateSettings({ agentsMayMessage: on })} /></SettingRow>
 			<div class="grid grid-cols-3 gap-2 max-sm:grid-cols-1">
 				<span data-limit="turns"><TextField size="sm" label="Turn limit" value={edits.turns ?? String(settings.agentTurnLimit)} disabled={!canEdit} oninput={(value) => (edits.turns = value)} onblur={() => commit("turns", (value) => Number.isInteger(Number(value)) && void crew.updateSettings({ agentTurnLimit: Number(value) }))} /></span>
 				<span data-limit="children"><TextField size="sm" label="Children at once" value={edits.children ?? String(settings.delegateMaxChildren)} disabled={!canEdit} oninput={(value) => (edits.children = value)} onblur={() => commit("children", (value) => Number.isInteger(Number(value)) && void crew.updateSettings({ delegateMaxChildren: Number(value) }))} /></span>

@@ -12,7 +12,6 @@
 		LimitField,
 		Meter,
 		OverSeatsStrip,
-		PlanPicker,
 		PlanTable,
 		ProcessTable,
 		QrCode,
@@ -335,8 +334,6 @@
 	{:else}
 		<PlanTable plans={a.freeOnly ? PLAN_ROWS.slice(0, 1) : PLAN_ROWS} updated="Prices updated 1 Oct 2026" note={a.note || undefined} />
 	{/if}
-{:else if kind === "PlanPicker"}
-	<div class="w-full max-w-[640px]"><PlanPicker plans={PLAN_CHOICES} value={planChoice ?? a.value} onchange={(id) => (planChoice = id)} /></div>
 {:else if kind === "SizingTable"}
 	<div class="w-full max-w-[560px]"><SizingTable rows={SIZE_ROWS} /></div>
 {/if}

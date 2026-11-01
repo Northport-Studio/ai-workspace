@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Icon, IconButton, LinkTabs, NavRow, OptionCard, OptionRow, RadioCard, SegmentBar, Segmented, StageTracker, Status, StepList, TabBar, Tag } from "@yard/shared/ui";
+	import { Icon, IconButton, NavRow, OptionCard, OptionRow, RadioCard, Segmented, Status, TabBar, Tag } from "@yard/shared/ui";
 	import type { IconName } from "@yard/shared/ui";
 
 	let {
@@ -163,35 +163,5 @@
 				{#if trailingClose}<IconButton label="Close panel" size={24}><Icon name="close" size={16} /></IconButton>{/if}
 			{/snippet}
 		</TabBar>
-	</div>
-{:else if kind === "StepList"}
-	<div class="w-[240px]">
-		<StepList heading={heading || undefined} steps={STEPS} current={cur} onselect={(i) => (cur = i)} />
-	</div>
-{:else if kind === "StageTracker"}
-	<div class="w-full max-w-[640px]">
-		<StageTracker variant={variant as "dots"} stages={variant === "bars" ? ["Spec", "Work", "Review", "Merged"] : STAGES} current={cur} />
-	</div>
-{:else if kind === "LinkTabs"}
-	<div class={phone ? "w-[390px] max-w-full" : "w-[720px] max-w-full"}>
-		<LinkTabs
-			label="Project"
-			name="project"
-			current={tab}
-			{phone}
-			tabs={[
-				{ id: "overview", label: "Overview", href: "#overview" },
-				{ id: "plan", label: "Plan", href: "#plan", count: { text: "3 of 5" } },
-				{ id: "changes", label: "Changes", href: "#changes", count: { text: "12 files", warn: "2 open" } },
-				{ id: "files", label: "Files", href: "#files", count: { text: "31" } },
-				{ id: "apps", label: "Apps", href: "#apps" },
-				{ id: "context", label: "Context", href: "#context" },
-			]}
-		/>
-	</div>
-{:else}
-	<div class="flex w-[226px] items-center gap-[10px]">
-		<div class="flex-1"><SegmentBar {total} current={cur} /></div>
-		<span class="w-20 text-small text-fg-muted">{["Creating", "Draft", "Working", "Done", "All done"][cur] ?? ""}</span>
 	</div>
 {/if}

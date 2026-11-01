@@ -19,7 +19,6 @@
 		SettingsMenu,
 		type SettingsScope,
 		TopNav,
-		UserBadge,
 		ViewTabs,
 		type ViewTab,
 	} from "@yard/shared/ui";
@@ -265,8 +264,6 @@
 		<ModeSwitch mode="select" compact={compact === "all"} onchange={() => {}} />
 	</div>
 	<span class="mt-2 block text-small text-fg-muted">View: {tabValue}</span>
-{:else if kind === "UserBadge"}
-	<div class="w-[220px]"><UserBadge {name} {role} seed="u1" onclick={clickable ? () => {} : undefined} /></div>
 {:else}
 	<div class="w-full">
 		<MarketingNav

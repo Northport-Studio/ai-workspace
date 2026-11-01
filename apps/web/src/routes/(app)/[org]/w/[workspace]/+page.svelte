@@ -1,17 +1,18 @@
 <script lang="ts">
 	/*
 	 * Home: what needs doing (the start box, on the workspace's one draft: it stays while the person moves around), then
-	 * where they left off: what waits for them, their open tabs and what they opened lately. The getting-started guide
-	 * stands under the start box while it is open. Old links with `?doc=`, `?sheet=` or `?canvas=` go to their pages.
+	 * where they left off: what waits for them, their open tabs and what they opened lately. A workspace's first run has
+	 * three rows first: a machine, an agent, repositories. Old links with `?doc=`, `?sheet=` or `?canvas=` go to their pages.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { GoalSteps, Icon, Spinner, WorkRow } from "@yard/shared/ui";
-	import { containerProgress, statusCriteria, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import type { EntityRef } from "@yard/shared/entity";
+	import { FirstRun, GoalSteps, ResourceRow, Spinner, type FirstRunRow } from "@yard/shared/ui";
+	import { openConnectRepos } from "#lib/repos/connect.ts";
+	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
-	import GettingStarted from "#lib/workspace/GettingStarted.svelte";
-	import { shareRequest } from "#lib/workspace/home.svelte.ts";
+	import { pickUpRows } from "#lib/workspace/home-rows.ts";
 	import { investigationHref, investigationsOf } from "#lib/workspace/investigations.ts";
 	import { libraryHref } from "#lib/library/screen.svelte.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
@@ -20,7 +21,7 @@
 	import { FREQUENT_AT, listFor } from "#lib/workspace/recent.ts";
 	import { goalDocIds } from "#lib/workspace/goal-docs.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { projectGroup, projectStatus } from "#lib/workspace/project-groups.ts";
+	import { projectGroup } from "#lib/workspace/project-groups.ts";
 	import StartBox from "#lib/workspace/StartBox.svelte";
 	import BindPrompt from "#lib/crew/BindPrompt.svelte";
 
@@ -53,28 +54,10 @@
 			});
 	});
 	const PLACEHOLDER = "Describe it, paste an error, or drag in anything you are reading.";
-	const guide = $derived(!!session.quickStart);
-
 	const store = $derived(session.containerState);
 	const loading = $derived(!store?.loaded);
-	const byNewest = (a: ContainerDto, b: ContainerDto) => b.updatedAt.localeCompare(a.updatedAt);
-	const needsYou = $derived(session.containers.filter((container) => ["needs_you", "review"].includes(projectGroup(container))).sort((a, b) => Number(projectGroup(b) === "needs_you") - Number(projectGroup(a) === "needs_you") || byNewest(a, b)));
-	const working = $derived(session.containers.filter((container) => projectGroup(container) === "running").sort(byNewest));
-	const investigations = $derived(investigationsOf(session.sheets).filter((item) => item.state === "running"));
-	const inProgress = $derived(working.length + investigations.length);
+	const needsYou = $derived(session.containers.filter((container) => ["needs_you", "review"].includes(projectGroup(container))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
 
-	function needsDetail(container: ContainerDto): string | undefined {
-		if (projectGroup(container) === "review") {
-			const criteria = statusCriteria(container);
-			return criteria.total > 0 ? `${criteria.done} of ${criteria.total} criteria done` : undefined;
-		}
-		return container.agentState === "awaiting_input" ? "The agent asks a question" : (container.error ?? undefined);
-	}
-	function workDetail(container: ContainerDto): string | undefined {
-		const progress = containerProgress(container);
-		if (progress && progress.total > 0) return `${progress.done} of ${progress.total} steps done`;
-		return container.status === "creating" ? (container.flow === "spec" ? "Writing the spec" : "Setting up") : undefined;
-	}
 	/**
 	 * What this person opened lately in this workspace (their account's list, so never another person's), each one
 	 * still there: a doc or prototype of the workspace, a project, an investigation. A file is kept as it was opened.
@@ -85,119 +68,91 @@
 		const { library } = sheets;
 		// A goal's goal.md is not a doc of its own here: its goal's page shows it.
 		const goalDocs = goalDocIds(session.goals?.items);
-		const rows: { key: string; icon: "file-text" | "monitor" | "layers" | "search" | "folder"; kind: string; title: string; href: string; at: string; often: boolean }[] = [];
+		const rows: { key: string; ref: EntityRef; label: string; note: string; href: string }[] = [];
 		for (const item of listFor(preferences.value.recent ?? [], workspace.id)) {
-			const common = { key: `${item.kind}:${item.id}`, title: item.title, at: item.at, often: item.count >= FREQUENT_AT };
+			const common = { key: `${item.kind}:${item.id}`, label: item.title, note: `${item.count >= FREQUENT_AT ? "Often, last " : "Opened "}${relativeTime(item.at)}` };
 			if (item.kind === "doc") {
 				const doc = library.docs.find((d) => d.id === item.id);
-				if (doc && !doc.archived && !goalDocs.has(doc.id)) rows.push({ ...common, title: doc.title, icon: "file-text", kind: "Doc", href: libraryHref(base, doc.sheetId, { doc: item.id }) });
+				if (doc && !doc.archived && !goalDocs.has(doc.id)) rows.push({ ...common, label: doc.title, ref: { kind: "doc", id: item.id, label: doc.title }, href: libraryHref(base, doc.sheetId, { doc: item.id }) });
 			} else if (item.kind === "prototype") {
 				const proto = library.prototypes.find((p) => p.id === item.id);
-				if (proto && !proto.archived) rows.push({ ...common, title: proto.title, icon: "monitor", kind: "Prototype", href: prototypeHref(base, proto.sheetId, item.id) });
+				if (proto && !proto.archived) rows.push({ ...common, label: proto.title, ref: { kind: "prototype", id: item.id, label: proto.title }, href: prototypeHref(base, proto.sheetId, item.id) });
 			} else if (item.kind === "project") {
 				const container = session.containers.find((c) => c.id === item.id);
-				if (container) rows.push({ ...common, title: container.title, icon: "layers", kind: "Project", href: `${base}/c/${container.slug}` });
+				if (container) rows.push({ ...common, label: container.title, ref: { kind: "project", id: container.slug, label: container.title }, href: `${base}/c/${container.slug}` });
 			} else if (item.kind === "research") {
 				const found = investigationsOf(sheets).find((i) => i.sheetId === item.id);
-				if (found) rows.push({ ...common, title: found.title, icon: "search", kind: "Research project", href: investigationHref(base, found, sheets) });
+				if (found) rows.push({ ...common, label: found.title, ref: { kind: "canvas", id: found.sheetId, label: found.title }, href: investigationHref(base, found, sheets) });
 			} else {
-				rows.push({ ...common, icon: "folder", kind: "File", href: `${base}/files?path=${encodeURIComponent(item.id)}` });
+				rows.push({ ...common, ref: { kind: "file", id: item.id, label: item.title }, href: `${base}/files?path=${encodeURIComponent(item.id)}` });
 			}
 		}
 		return rows.slice(0, 8);
 	});
-	const open = (container: ContainerDto) => session.openContainer(container.id, container.slug);
+	const leftOff = $derived(
+		pickUpRows({
+			waiting: needsYou.map((container) => ({
+				key: `project:${container.slug}`,
+				ref: { kind: "project", id: container.slug, label: container.title },
+				label: container.title,
+				note: projectGroup(container) === "review" ? "Ready to review" : container.agentState === "error" ? "Stopped with an error" : "Waits for your answer",
+				href: `${base}/c/${container.slug}`,
+			})),
+			tabs: (session.openTabs?.tabs ?? []).map((tab) => ({ key: tab.key, ref: tab.ref, label: tab.label, href: `${base}${tab.href}`, selected: tab.selection?.text, draft: tab.draft })),
+			recent,
+		}),
+	);
+
+	// ── First run ───────────────────────────────────────────────────
+	const canAct = $derived(workspace.role !== "viewer" && session.canEdit);
+	const firstRunRows = $derived.by((): FirstRunRow[] => {
+		const account = draft?.agent.accounts.accounts.find((row) => row.status === "active");
+		return [
+			{ id: "machine", title: "A machine", text: "Where the agents run", icon: "server", done: workspace.runner?.online ? workspace.runner.name : null, action: workspace.runner ? "See its state" : "Connect a machine" },
+			{ id: "agent", title: "An agent", text: "Your Claude, Codex or Cursor account", icon: "terminal", done: account ? account.label : null, action: "Sign in an agent" },
+			{ id: "repos", title: "Your repositories", text: "Agents only work in the ones you pick", icon: "github", done: workspace.quickStart.steps.repo ? "Connected" : null, action: "Connect GitHub" },
+		];
+	});
+	/** Until the guide is hidden, and only while something is missing that the start box cannot do without. */
+	const firstRun = $derived(canAct && !!session.quickStart && firstRunRows.some((row) => !row.done && row.id !== "machine"));
+	function firstRunAction(id: string) {
+		if (id === "machine") return void goto(workspace.runner ? runnerSettingsUrl(page.url.href, workspace.runner.id) : `/${page.params.org}/settings?tab=runners`);
+		if (id === "agent") return void goto("/account#agents");
+		if (id === "repos") return void openConnectRepos();
+	}
 </script>
 
 <svelte:head><title>Home · {workspace.name} · Yard</title></svelte:head>
 
-{#snippet heading(title: string, count: number)}
-	<div class="flex min-h-9 items-center gap-2 pb-2"><h2 class="m-0 flex-1 text-body font-bold">{title}</h2>{#if count > 0}<span class="flex-none text-small font-normal text-fg-muted" data-home-count>{count}</span>{/if}</div>
-{/snippet}
-
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="home">
 	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
 		<div class="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-8 pb-16 pt-[72px] max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
-			<h1 class="m-0 text-h1 font-bold">What needs doing?</h1>
-			{#if draft}
-				{#if session.canEdit}<BindPrompt workspaceId={session.workspace!.id} agent={draft.agent} toast={(text, tone) => session.toast(text, tone)} />{/if}
-				<StartBox {draft} inline plain placeholder={PLACEHOLDER} rows={3} />
-			{/if}
-			<!-- Goal mode: what a goal goes through, right under the composer. -->
-			{#if draft?.mode === "goal"}<GoalSteps />{/if}
-			{#if guide}
-				<GettingStarted
-					{session}
-					onrequest={(kind) => {
-						if (draft) {
-							draft.mode = kind === "spec" ? "work" : kind;
-							draft.specFirst = kind === "spec";
-							draft.inline[0]?.focus();
-						}
-					}}
-					oninvite={() => (shareRequest.open = true)}
-				/>
-			{/if}
-
-			{#if !guide && recent.length > 0}
-				<section class="flex flex-col" aria-label="Pick up where you left off" data-home-section="recent">
-					{@render heading("Pick up where you left off", 0)}
-					<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0">
-						{#each recent as row (row.key)}
-							<li data-home-recent={row.key}>
-								<a href={row.href} class="flex min-h-11 items-center gap-3 px-4 py-2 text-body text-fg no-underline hover:bg-surface-hover" onclick={(event) => { if (!(event.metaKey || event.ctrlKey || event.shiftKey || event.button)) { event.preventDefault(); void goto(row.href); } }}>
-									<Icon name={row.icon} size={16} class="flex-none text-fg-muted" />
-									<span class="min-w-0 flex-1 truncate">{row.title}</span>
-									{#if row.often}<span class="flex-none text-small text-fg-muted" title="Opened often in the last 30 days">often</span>{/if}
-									<span class="flex-none text-small text-fg-muted">{row.kind}</span>
-									<span class="w-20 flex-none text-right text-small text-fg-muted">{relativeTime(row.at)}</span>
-								</a>
-							</li>
-						{/each}
-					</ul>
-				</section>
-			{/if}
-
-			{#if guide}
-				<!-- The guide stands alone until it is hidden or done. -->
-			{:else if loading}
-				<p class="m-0 flex items-center gap-2 text-body text-fg-muted" role="status" data-home-state="loading"><Spinner size={14} />Loading what is under way.</p>
-			{:else if needsYou.length > 0 || inProgress > 0}
-				<section class="flex flex-col" aria-label="Needs you" data-home-section="needs-you">
-					{@render heading("Needs you", needsYou.length)}
-					{#if needsYou.length === 0}
-						<p class="m-0 rounded-panel border border-dashed border-line-strong px-4 py-3 text-body text-fg-muted" data-home-state="empty">Nothing waits for you.</p>
-					{:else}
-						<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
-							{#each needsYou as container (container.id)}
-								{@const review = projectGroup(container) === "review"}
-								<div class="contents" data-home-row={container.slug} data-home-action={review ? "review" : "answer"}>
-									<WorkRow title={container.title} href="{base}/c/{container.slug}" status={projectStatus(container)} detail={needsDetail(container)} additions={review ? container.additions : 0} deletions={review ? container.deletions : 0} action={review ? "Review" : "Answer"} prominent onopen={() => open(container)} />
-								</div>
+			{#if firstRun}
+				<FirstRun rows={firstRunRows} later onaction={firstRunAction} onlater={() => void session.setQuickStartHidden(true)} />
+			{:else}
+				<h1 class="m-0 text-h1 font-bold">What needs doing?</h1>
+				{#if draft}
+					{#if session.canEdit}<BindPrompt workspaceId={session.workspace!.id} agent={draft.agent} toast={(text, tone) => session.toast(text, tone)} />{/if}
+					<StartBox {draft} inline plain placeholder={PLACEHOLDER} rows={3} />
+				{/if}
+				<!-- Goal mode: what a goal goes through, right under the composer. -->
+				{#if draft?.mode === "goal"}<GoalSteps />{/if}
+				{#if loading}
+					<p class="m-0 flex items-center gap-2 text-body text-fg-muted" role="status" data-home-state="loading"><Spinner size={14} />Loading where you left off.</p>
+				{:else if leftOff.length}
+					<section class="flex flex-col gap-2" aria-labelledby="home-left-off" data-home-section="pick-up">
+						<h2 id="home-left-off" class="m-0 text-body font-bold">Pick up where you left off</h2>
+						<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0">
+							{#each leftOff as row (row.key)}
+								<li class="min-w-0" data-home-row={row.ref.id}>
+									<ResourceRow ref={row.ref as EntityRef} label={row.label} href={row.href} onopen={() => void goto(row.href)}>
+										{#snippet trailing()}<span class="truncate text-small text-fg-muted max-sm:max-w-[120px]" data-home-note>{row.note}</span>{/snippet}
+									</ResourceRow>
+								</li>
 							{/each}
-						</div>
-					{/if}
-				</section>
-
-				<section class="flex flex-col" aria-label="In progress" data-home-section="in-progress">
-					{@render heading("In progress", inProgress)}
-					{#if inProgress === 0}
-						<p class="m-0 rounded-panel border border-dashed border-line-strong px-4 py-3 text-body text-fg-muted" data-home-state="empty">Nothing is running right now.</p>
-					{:else}
-						<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
-							{#each working as container (container.id)}
-								<div class="contents" data-home-row={container.slug} data-home-action="open">
-									<WorkRow title={container.title} href="{base}/c/{container.slug}" status={projectStatus(container)} detail={workDetail(container)} additions={container.additions} deletions={container.deletions} action="Open" onopen={() => open(container)} />
-								</div>
-							{/each}
-							{#each investigations as item (item.sheetId)}
-								<div class="contents" data-home-investigation={item.sheetId}>
-									<WorkRow title={item.title} href={investigationHref(base, item, session.sheets)} status={{ label: "Working", tone: "info" }} detail={item.docId ? "Answers in its own doc" : "Posts to a canvas of its own"} action="Open" onopen={() => void goto(investigationHref(base, item, session.sheets))} />
-								</div>
-							{/each}
-						</div>
-					{/if}
-				</section>
+						</ul>
+					</section>
+				{/if}
 			{/if}
 		</div>
 	</div>

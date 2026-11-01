@@ -90,7 +90,6 @@ imports-state apps/web/src/lib/workspace/AppTopBar.svelte
 imports-state apps/web/src/lib/workspace/CommitDiffOverlay.svelte
 imports-state apps/web/src/lib/workspace/ContextBlocksPane.svelte
 imports-state apps/web/src/lib/workspace/ContextDialog.svelte
-imports-state apps/web/src/lib/workspace/GettingStarted.svelte
 imports-state apps/web/src/lib/workspace/NewWorkspaceDialog.svelte
 imports-state apps/web/src/lib/workspace/NotificationsMenu.svelte
 imports-state apps/web/src/lib/workspace/PageWithChat.svelte

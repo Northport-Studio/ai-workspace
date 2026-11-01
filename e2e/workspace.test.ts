@@ -126,12 +126,10 @@ describe("the workspace frame", () => {
 			await dialog.getByRole("button", { name: "Create workspace" }).click();
 			// Set up on the runner, then it opens. (A browser that has not been here gets Home; the journeys' browsers ask for the board: `home.test.ts` has the first place.)
 			await alex.waitForURL(new RegExp(`/${org}/w/billing-portal(/home)?$`), { timeout: 30_000 });
-			// Home is the guide for a new workspace: ten rows, and nothing is on its board or in a repository yet.
-			await alex.goto(`${e2e.baseUrl}/${org}/w/billing-portal?home`);
-			await until("the guide's ten rows", () => alex.locator("[data-view='home'] [data-getting-started] [data-quick-start-row]").count(), (n) => n === 10, 30_000);
-			for (const step of ["repo", "context", "work", "spec", "prototype", "investigate", "monitor", "numbers", "app"]) expect({ step, done: await alex.locator(`[data-quick-start-row='${step}']`).getAttribute("data-done") }).toEqual({ step, done: null });
-			// Its (empty) board is one press away.
-			await alex.locator("[data-quick-start-row='context']").getByRole("button").click();
+			// Home is the first run for a new workspace; its (empty) canvas is one address away.
+			await alex.goto(`${e2e.baseUrl}/${org}/w/billing-portal`);
+			await alex.locator("[data-view='home'] [data-first-run-row='machine']").waitFor(T);
+			await alex.goto(`${e2e.baseUrl}/${org}/w/billing-portal/canvases/main`);
 			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 30_000 });
 			expect(await alex.locator("[data-top-nav]").count()).toBe(0);
 			const switcher = alex.locator("[data-sidebar='left'] [data-context-switcher]");

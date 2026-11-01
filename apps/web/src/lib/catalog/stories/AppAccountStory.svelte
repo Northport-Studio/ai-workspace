@@ -11,7 +11,6 @@
 		ContextSwitcher,
 		DnsRecordList,
 		DomainStatus,
-		FeatureCard,
 		FeedbackDialog,
 		Tag,
 		TextField,
@@ -278,8 +277,6 @@
 	{#if shown}
 		<FeedbackDialog {...feedback} page="/northport-studio/w/useyard-app/b/brd_v459bzjvmhzvqv2wjtmpy9adew/prototypes/blk_xg1bxvq5q2064274p3dwdbxfxc" onchange={(v) => (feedback = { ...feedback, ...v })} onsubmit={() => (shown = false)} onclose={() => (shown = false)} />
 	{/if}
-{:else if p.kind === "FeatureCard"}
-	<div class="w-[300px]"><FeatureCard eyebrow={p.eyebrow ?? "Board"} title={p.title ?? "Dump context, unstructured"} body={p.body ?? ""} /></div>
 {:else if p.kind === "CardRow"}
 	<div class="flex w-full max-w-[680px] flex-col gap-[10px]">
 		{#if p.variant === "agent"}

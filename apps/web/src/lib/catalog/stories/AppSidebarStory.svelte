@@ -9,7 +9,6 @@
 		Sheet,
 		SidebarClosedRow,
 		SidebarContainerRow,
-		SidebarSectionLabel,
 		SubagentList,
 		type SubagentRow,
 		SubagentThread,
@@ -157,16 +156,6 @@
 		/>
 	</div>
 	<span class="mt-2 block text-small text-fg-muted">Last action: {event}</span>
-{:else if kind === "SidebarSectionLabel"}
-	<div class="flex w-[230px] flex-col">
-		<SidebarSectionLabel {label} expanded={expandable ? expanded : undefined} ontoggle={expandable ? () => (expanded = !expanded) : undefined}>
-			{#snippet trailing()}
-				{#if withAction}
-					<button type="button" class="inline-flex min-h-6 items-center gap-1 rounded-control border-none bg-transparent px-1 text-small text-accent-text hover:bg-surface-hover"><Icon name="plus" size={16} />New project</button>
-				{/if}
-			{/snippet}
-		</SidebarSectionLabel>
-	</div>
 {:else if kind === "SubagentList"}
 	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-panel bg-surface p-[14px]">
 		{#if subagentMode === "mixed"}
