@@ -9,7 +9,7 @@ import type { DocShareState } from "@yard/shared/contract";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import { and, eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { auditEvent, canvasSheet, canvasSheetMember, docShare, runner, secret, workspace, workspaceMember } from "../db/schema/index.ts";
+import { auditEvent, canvasSheet, docShare, runner, secret, workspace, workspaceMember } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -101,10 +101,9 @@ beforeAll(async () => {
 	blocksMap(docOf(store)).set(IMAGE_BLOCK, { id: IMAGE_BLOCK, type: "image", title: "Sketch", file: "uploads/sketch.png", x: 0, y: 0, w: 230, h: 200 });
 	blocksMap(docOf(store)).set(PROTO_BLOCK, { id: PROTO_BLOCK, type: "prototype", title: "Checkout prototype", dir: "prototypes/checkout", round: 0, screens: [], x: 0, y: 0, w: 300, h: 200 } as never);
 
-	// A doc kept apart, in a restricted document only Alex (who made it) and Vic (as an editor on its list) open.
-	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Board", kind: "tab", access: "restricted", createdBy: alex.id }).returning();
+	// A doc kept apart, in a document of docs Alex made.
+	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Board", kind: "tab", createdBy: alex.id }).returning();
 	restrictedSheet = sheet!.id;
-	await db.insert(canvasSheetMember).values({ sheetId: restrictedSheet, userId: vic.id, role: "editor" });
 	restrictedDoc = placeDoc(docIds.sheet(wsId, restrictedSheet), "Board notes", "Kept apart.");
 });
 afterAll(() => t.close());
@@ -158,24 +157,24 @@ describe("making and managing a link", () => {
 		for (const res of [await eve.get(share(eve)), await eve.put(share(eve))]) expect(res.status).toBe(404);
 	});
 
-	test("on a doc kept apart, only people who may change its access manage the link", async () => {
+	test("on a doc kept apart, only whoever made it and workspace owners manage the link", async () => {
 		const hannah = await (async () => {
 			const invite = await json<{ url: string }>(await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" }));
 			const who = await t.signUp("hannah@northport.dev", "Hannah");
 			await who.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
 			return who;
 		})();
-		// Hannah may edit the workspace but is not on the list: the doc is not there for her.
-		expect((await hannah.get(share(hannah, restrictedDoc))).status).toBe(404);
-		expect((await hannah.put(share(hannah, restrictedDoc))).status).toBe(404);
-		// Vic is on the list as an editor, but did not make it.
+		// Hannah may edit the workspace but did not make it: she reads it, and does not manage its link.
+		expect((await json<DocShareState>(await hannah.get(share(hannah, restrictedDoc)))).canManage).toBe(false);
+		expect((await hannah.put(share(hannah, restrictedDoc))).status).toBe(403);
+		// Nor does Vic.
 		expect((await json<DocShareState>(await vic.get(share(vic, restrictedDoc)))).canManage).toBe(false);
 		expect((await vic.put(share(vic, restrictedDoc))).status).toBe(403);
 		// Alex made it.
 		const made = await json<DocShareState>(await alex.put(share(alex, restrictedDoc)));
 		expect((await page(made.share!.url!)).status).toBe(200);
 		expect((await vic.delete(share(vic, restrictedDoc))).status).toBe(403);
-		expect((await json<{ docIds: string[] }>(await hannah.get(`/v1/workspaces/${wsId}/doc-shares`))).docIds).not.toContain(restrictedDoc);
+		expect((await json<{ docIds: string[] }>(await hannah.get(`/v1/workspaces/${wsId}/doc-shares`))).docIds).toContain(restrictedDoc);
 		expect((await json<{ docIds: string[] }>(await vic.get(`/v1/workspaces/${wsId}/doc-shares`))).docIds).toContain(restrictedDoc);
 		await alex.delete(share(alex, restrictedDoc));
 	});

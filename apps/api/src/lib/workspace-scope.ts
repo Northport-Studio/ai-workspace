@@ -5,7 +5,7 @@ import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
 import type { AuthContext } from "../auth/session.ts";
 import type { Db } from "../db/client.ts";
-import { canvasSheet, canvasSheetMember, org, orgMember, runner, workspace, workspaceMember } from "../db/schema/index.ts";
+import { canvasSheet, org, orgMember, runner, workspace, workspaceMember } from "../db/schema/index.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { type ApiKeyAuth, roleThroughKey } from "./api-keys.ts";
 import { noLicenseRefusal, seatLimited } from "./licenses.ts";
@@ -77,17 +77,14 @@ const lower = (a: WorkspaceRole, b: WorkspaceRole): WorkspaceRole => (a === "vie
  * needs a member row (whoever restricts it is put on its list) and gives the lower of the workspace role and the role
  * on the list. Null: the sheet is not theirs to see.
  */
-export function sheetRoleFor(ws: { role: WorkspaceRole; userId: string }, sheet: Pick<SheetRow, "access" | "createdBy">, member: WorkspaceRole | null): { role: WorkspaceRole; canManage: boolean } | null {
+export function sheetRoleFor(ws: { role: WorkspaceRole; userId: string }, sheet: Pick<SheetRow, "createdBy">): { role: WorkspaceRole; canManage: boolean } {
 	if (ws.role === "owner") return { role: "owner", canManage: true };
-	const creator = sheet.createdBy === ws.userId;
-	if (sheet.access === "workspace") return { role: ws.role, canManage: creator && canEditWorkspace(ws.role) };
-	if (!member) return null;
-	const role = lower(ws.role, member);
-	return { role, canManage: creator && canEditWorkspace(role) };
+	return { role: ws.role, canManage: sheet.createdBy === ws.userId && canEditWorkspace(ws.role) };
 }
 
 /**
- * A user's standing on one sheet, or null when they may not see it: no access to its workspace, not on its restricted
+ * A user's standing on one sheet, or null when they have no access to its workspace (or it is gone); everything in a
+ * workspace is open to its members. Previously: not on its restricted
  * list, or no such sheet. Access is the sheet's own (a canvas, or a document of docs). The workspace's own document has
  * no row: it is the workspace.
  */
@@ -96,9 +93,7 @@ export async function sheetAccess(db: Db, userId: string, sheetId: string, key?:
 	if (!sheet) return null;
 	const ws = await workspaceAccess(db, userId, sheet.workspaceId, key);
 	if (!ws) return null;
-	const [member] = sheet.access === "restricted" ? await db.select({ role: canvasSheetMember.role }).from(canvasSheetMember).where(and(eq(canvasSheetMember.sheetId, sheet.id), eq(canvasSheetMember.userId, userId))) : [];
-	const mine = sheetRoleFor({ role: ws.role, userId }, sheet, member?.role ?? null);
-	if (!mine) return null;
+	const mine = sheetRoleFor({ role: ws.role, userId }, sheet);
 	return { ...ws, sheet, sheetRole: mine.role, canManage: mine.canManage };
 }
 
@@ -153,13 +148,7 @@ export async function withoutHiddenSheets<T>(db: Db, userId: string, ws: { works
 /** The sheets of a workspace a person may see, in tab order, each with their standing on it. */
 export async function visibleSheets(db: Db, userId: string, ws: { workspaceId: string; role: WorkspaceRole }): Promise<{ sheet: SheetRow; role: WorkspaceRole; canManage: boolean }[]> {
 	const rows = await db.select().from(canvasSheet).where(eq(canvasSheet.workspaceId, ws.workspaceId)).orderBy(canvasSheet.position, canvasSheet.createdAt);
-	const mine = new Map(
-		(await db.select({ sheetId: canvasSheetMember.sheetId, role: canvasSheetMember.role }).from(canvasSheetMember).innerJoin(canvasSheet, eq(canvasSheet.id, canvasSheetMember.sheetId)).where(and(eq(canvasSheet.workspaceId, ws.workspaceId), eq(canvasSheetMember.userId, userId)))).map((r) => [r.sheetId, r.role]),
-	);
-	return rows.flatMap((sheet) => {
-		const standing = sheetRoleFor({ role: ws.role, userId }, sheet, mine.get(sheet.id) ?? null);
-		return standing ? [{ sheet, ...standing }] : [];
-	});
+	return rows.map((sheet) => ({ sheet, ...sheetRoleFor({ role: ws.role, userId }, sheet) }));
 }
 
 /**

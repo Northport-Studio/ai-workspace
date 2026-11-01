@@ -3,7 +3,7 @@
  * set by workspace owners and whoever made it. The workspace's own document has no row and stays open.
  */
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import type { Sheet, SheetMembers } from "@yard/shared/contract";
+import type { Sheet } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import { canvasSheet, runner, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -66,31 +66,10 @@ test("access is each sheet's own: restricting one closes it to people off its li
 	expect(await tabs(hannah)).toEqual([first!.id, second!.id]);
 	expect((await list(hannah)).sheets.filter((s) => s.id).every((s) => s.access === "workspace")).toBe(true);
 
-	// Hannah may edit the workspace but did not make the tab.
-	expect((await hannah.put(`/v1/sheets/${first!.id}/access`, { access: "restricted" })).status).toBe(403);
-
-	// Vic made the first tab: restricting it keeps Vic on it, and closes only it to Hannah.
-	const restricted = await json<SheetMembers>(await vic.put(`/v1/sheets/${first!.id}/access`, { access: "restricted" }));
-	expect(restricted.access).toBe("restricted");
-	expect(restricted.members.map((m) => [m.userId, m.role])).toEqual([[vic.id, "editor"]]);
-	expect(await tabs(hannah)).toEqual([second!.id]);
-	expect(await tabs(alex)).toEqual([first!.id, second!.id]);
-	// To Hannah the tab is not there: nothing of it is told, and nothing is changed on it.
-	for (const res of [await hannah.get(`/v1/sheets/${first!.id}/members`), await hannah.patch(`/v1/sheets/${first!.id}`, { name: "Mine" })]) expect(res.status).toBe(404);
-
-	// On the list as a viewer: the tab opens, read-only.
-	await vic.put(`/v1/sheets/${first!.id}/members/${hannah.id}`, { role: "viewer" });
-	expect((await list(hannah)).sheets.filter((s) => s.id).map((s) => [s.id, s.role, s.access])).toEqual([[first!.id, "viewer", "restricted"], [second!.id, "editor", "workspace"]]);
-	expect((await hannah.patch(`/v1/sheets/${first!.id}`, { name: "Mine" })).status).toBe(403);
-	expect((await hannah.put(`/v1/sheets/${first!.id}/members/${hannah.id}`, { role: "editor" })).status).toBe(403);
-	// Someone who cannot open the workspace is not put on a list.
-	expect((await vic.put(`/v1/sheets/${first!.id}/members/${eve.id}`, { role: "viewer" })).status).toBe(404);
-
-	// Off the list again, then open to the workspace again.
-	await vic.delete(`/v1/sheets/${first!.id}/members/${hannah.id}`);
-	expect(await tabs(hannah)).toEqual([second!.id]);
-	await vic.put(`/v1/sheets/${first!.id}/access`, { access: "workspace" });
-	expect(await tabs(hannah)).toEqual([first!.id, second!.id]);
+	// The routes that restricted a sheet are gone; a member edits every tab.
+	expect((await hannah.put(`/v1/sheets/${first!.id}/access`, { access: "restricted" })).status).toBe(404);
+	expect((await hannah.get(`/v1/sheets/${first!.id}/members`)).status).toBe(404);
+	expect((await hannah.patch(`/v1/sheets/${first!.id}`, { name: "Mine" })).status).toBe(200);
 });
 
 test("a sheet's snapshot is served to whoever may open the sheet, and is a 404 to everyone else", async () => {
@@ -100,12 +79,11 @@ test("a sheet's snapshot is served to whoever may open the sheet, and is a 404 t
 	const open = await snapshot(alex, sheet!.id);
 	expect(open.status).toBe(200);
 	expect((await snapshot(vic, sheet!.id)).status).toBe(200);
-	// Restricted to Vic: Alex owns the workspace and still sees it; a sheet that does not exist reads the same as a closed one.
-	await vic.put(`/v1/sheets/${sheet!.id}/access`, { access: "restricted" });
+	// Any member sees it; a sheet that does not exist is not found, and neither is it for someone outside.
 	const invite = await json<{ url: string }>(await alex.post(`/v1/orgs/${(await d.select().from(workspace).where(eq(workspace.id, wsId)))[0]!.orgId}/invites`, { email: "ivan@northport.dev", role: "member" }));
 	const ivan = await t.signUp("ivan@northport.dev", "Ivan");
 	await ivan.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	expect((await snapshot(ivan, sheet!.id)).status).toBe(404);
+	expect((await snapshot(ivan, sheet!.id)).status).toBe(200);
 	expect((await snapshot(ivan, "sht_nope")).status).toBe(404);
 	expect((await snapshot(eve, sheet!.id)).status).toBe(404);
 	expect((await ivan.get(`/v1/workspaces/${wsId}/snapshot`)).status).toBe(200);

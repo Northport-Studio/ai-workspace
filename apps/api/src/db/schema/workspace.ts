@@ -125,15 +125,12 @@ export const canvasSheet = pgTable(
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
 		name: text("name").notNull(),
-		/** `restricted`: only workspace owners and the people in `canvas_sheet_member` may open it. */
-		access: text("access", { enum: ["workspace", "restricted"] }).notNull().default("workspace"),
 		/** Order in the workspace's lists. */
 		position: integer("position").notNull().default(0),
 		/**
 		 * `canvas`: a free-form canvas, given whole as context; it has none of the fields below. `tab`: a document of docs
-		 * kept apart from the workspace's own, because it is restricted (docs cannot be restricted inside the workspace's
-		 * document), or because it is a board's from before boards went and is still to be merged into the workspace's
-		 * (`lib/docs-merge.ts`). `investigation`: a tab an agent posts what it found onto, answering `question` in the chat `chatId` (a chat bound
+		 * kept apart from the workspace's own, because it was restricted or was a board's, still to be merged into the
+		 * workspace's (`lib/docs-merge.ts`). `investigation`: a tab an agent posts what it found onto, answering `question` in the chat `chatId` (a chat bound
 		 * to this tab: `chat.sheet_id` with no `block_id`). `state` follows that chat's turns: `running` while one works,
 		 * `finished` when it ended with blocks on the tab, `failed` (with `error`) when it did not. `blocksPosted`: the
 		 * blocks on the tab when its last turn ended.
@@ -161,18 +158,3 @@ export const canvasSheet = pgTable(
 	(t) => [index("canvas_sheet_workspace_idx").on(t.workspaceId, t.position)],
 );
 
-/** Who may open a restricted sheet (a canvas, or the tab holding docs), and whether they may change it. */
-export const canvasSheetMember = pgTable(
-	"canvas_sheet_member",
-	{
-		sheetId: text("sheet_id")
-			.notNull()
-			.references(() => canvasSheet.id, { onDelete: "cascade" }),
-		userId: text("user_id")
-			.notNull()
-			.references(() => user.id, { onDelete: "cascade" }),
-		role: text("role", { enum: ["editor", "viewer"] }).notNull(),
-		createdAt: createdAt(),
-	},
-	(t) => [primaryKey({ columns: [t.sheetId, t.userId] })],
-);

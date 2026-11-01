@@ -833,23 +833,15 @@ export class DocStore {
 		if (!req.success) return { ok: false, error: "not a valid request" };
 		// A document that keeps docs has no canvas to place blocks on: those requests are refused there (a project's canvas keeps them).
 		const docs = !entry.ref.container && keepsDocs(entry.doc);
-		if (docs && (req.data.op === "size" || req.data.op === "move" || req.data.op === "connect" || req.data.op === "layout")) return { ok: false, error: "the docs have no canvas: use file/place" };
+		if (docs && (req.data.op === "size" || req.data.op === "move")) return { ok: false, error: "the docs have no canvas: use file/place" };
 		if (!docs && (req.data.op === "file" || req.data.op === "place" || req.data.op === "docs")) return { ok: false, error: entry.ref.container ? "a project's canvas has no docs: file and place are for the workspace's docs" : "this document has no docs yet: file and place work once it has" };
 		switch (req.data.op) {
 			case "extract":
 				return this.extract(entry, req.data);
 			case "size":
 				return this.size(entry, req.data);
-			case "group":
-				return this.group(entry, req.data);
 			case "move":
 				return this.move(entry, req.data);
-			case "connect":
-				return this.connect(entry, req.data);
-			case "layout":
-				return this.layout(entry, req.data);
-			case "tree":
-				return this.tree(entry, req.data);
 			case "monitor":
 				return this.monitor(entry, req.data);
 			case "goal":
@@ -1128,35 +1120,6 @@ export class DocStore {
 		return { ok: true, blockId: block.id, existing: false, ...placed(block, measure) };
 	}
 
-	/**
-	 * `yard-canvas tree <file>`: a tree block from a Markdown outline or JSON in this directory. Made again from the same
-	 * file, it updates that block (its place, size and what was folded stay).
-	 */
-	private tree(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "tree" }>): CanvasResult {
-		const { doc, dir } = entry;
-		const text = safeReadText(dir, req.source);
-		if (text === null) return { ok: false, error: `${req.source} is not a file here` };
-		if (text.length > 1024 * 1024) return { ok: false, error: `${req.source} is too large for a tree (1 MB at most)` };
-		let outline: Outline;
-		try {
-			outline = parseOutline(text, req.source);
-		} catch (err) {
-			return { ok: false, error: `${req.source} is not an outline: ${(err as Error).message}` };
-		}
-		if (!outline.nodes.length) return { ok: false, error: `${req.source} has no headings or list items to make nodes of` };
-		const title = req.title ?? outline.title ?? req.source.split("/").pop()!.replace(/\.(md|json)$/i, "");
-		const measure = this.measure(entry);
-		const nodes = treeSize(outline.nodes);
-		const existing = readBlocks(doc).find((b): b is BlockOf<"tree"> => b.type === "tree" && b.source === req.source);
-		if (existing) {
-			const next = updateBlock(doc, existing.id, { title, nodes: keepFolds(existing.nodes, outline.nodes) } as Partial<Block>, "file")!;
-			return { ok: true, blockId: existing.id, existing: true, nodes, ...placed(next, measure) };
-		}
-		const w = DEFAULT_WIDTH.tree;
-		const spot = this.place(entry, w, treeHeightFor(outline.nodes));
-		const block = addBlock(doc, { type: "tree", x: spot.x, y: spot.y, w, title, nodes: outline.nodes, source: req.source, by: "Agent" }, "file");
-		return { ok: true, blockId: block.id, existing: false, nodes, ...placed(block, measure) };
-	}
 
 	/** `yard-canvas move`: the block goes to `x`,`y`, or to the free place nearest it when that would cover another block. */
 	private move(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "move" }>): CanvasResult {
@@ -1175,63 +1138,7 @@ export class DocStore {
 		return { ok: true, blockId: block.id, ...placed(getBlock(doc, block.id)!, measure, relocated) };
 	}
 
-	/** `yard-canvas connect`: a connector between two blocks, with a label or none; connecting again changes the label. */
-	private connect(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "connect" }>): CanvasResult {
-		const blocks = readBlocks(entry.doc);
-		const a = this.target(blocks, req.from);
-		const b = this.target(blocks, req.to);
-		const missing = [a ? null : req.from, b ? null : req.to].filter(Boolean);
-		if (missing.length) return { ok: false, error: `nothing on this canvas is ${missing.join(", ")} (a note written a moment ago appears within a few seconds)` };
-		if (a!.id === b!.id) return { ok: false, error: "a block cannot be connected to itself" };
-		const edge = connectBlocks(entry.doc, a!.id, b!.id, { label: req.label, by: "Agent" }, "file");
-		if (!edge) return { ok: false, error: "those blocks cannot be connected" };
-		return { ok: true, blockId: a!.id, edgeId: edge.id };
-	}
 
-	/**
-	 * `yard-canvas layout`: lays the canvas out once (every block on the canvas itself), and places what is added later
-	 * the same way. `free` only stops placing new blocks by a layout. `tree` follows the connectors (out of `root`
-	 * when given), or else the groups: each group's members come out beside it, joined to it by connectors.
-	 */
-	private layout(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "layout" }>): CanvasResult {
-		const { doc } = entry;
-		const measure = this.measure(entry);
-		let root: string | undefined;
-		if (req.root) {
-			const found = this.target(readBlocks(doc), req.root);
-			if (!found) return { ok: false, error: `nothing on this canvas is ${req.root}` };
-			root = found.id;
-		}
-		let moved = 0;
-		let connected = 0;
-		doc.transact(() => {
-			setLayout(doc, req.layout, "file");
-			if (req.layout === "free") return;
-			if (req.layout !== "tree") {
-				const moves = arrange(readBlocks(doc), req.layout, measure);
-				moveBlocks(doc, moves, "file");
-				moved = moves.length;
-				return;
-			}
-			const tree = arrangeTree(readBlocks(doc), readEdges(doc), { root, measure });
-			// From the groups: the members come out onto the canvas to hang off their group.
-			for (const link of tree.links) {
-				const member = getBlock(doc, link.to);
-				if (member?.parent) moveOutOfContext(doc, member.id, member.x, member.y, "file");
-				if (connectBlocks(doc, link.from, link.to, { by: "Agent" }, "file")) connected++;
-			}
-			// Emptied groups shrink to a heading-sized frame: they are the branches' names now.
-			for (const id of new Set(tree.links.map((l) => l.from))) {
-				const group = getBlock(doc, id);
-				if (group?.type === "context" && !readBlocks(doc).some((b) => b.parent === id)) updateBlock(doc, id, { w: 240, h: 130 } as Partial<Block>, "file");
-			}
-			const again = tree.links.length ? arrangeTree(readBlocks(doc), readEdges(doc), { root, measure }) : tree;
-			moveBlocks(doc, again.moves, "file");
-			moved = again.moves.length;
-		}, "file");
-		if (req.layout === "tree" && moved === 0) return { ok: false, error: root ? "nothing is connected to that block" : "no connectors and no groups to make a tree from: connect blocks first (yard-canvas connect), or group them" };
-		return { ok: true, blockId: root ?? "", moved, ...(connected ? { connected } : {}), layout: req.layout };
-	}
 
 	/** The block a request names: by id, by its note's file, or by the file it shows. */
 	private target(blocks: Block[], target: string): Block | undefined {
@@ -1256,33 +1163,6 @@ export class DocStore {
 		return { ok: true, blockId: block.id, ...placed(next, measure, relocated) };
 	}
 
-	/** `yard-canvas group`: the blocks go into a new group with that title, or into an existing one. */
-	private group(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "group" }>): CanvasResult {
-		const { doc } = entry;
-		const blocks = readBlocks(doc);
-		const found = req.targets.map((t) => ({ t, block: this.target(blocks, t) }));
-		const missing = found.filter((f) => !f.block).map((f) => f.t);
-		// New notes appear on the next look at the files: the agent is told to try again in a moment.
-		if (missing.length) return { ok: false, error: `nothing on this canvas is ${missing.join(", ")} (a note written a moment ago appears within a few seconds)` };
-		const ids = [...new Set(found.map((f) => f.block!.id))];
-		if (req.into) {
-			const into = getBlock(doc, req.into);
-			if (into?.type !== "context") return { ok: false, error: `${req.into} is not a group` };
-			const moved = moveIntoContext(doc, ids, into.id, "file");
-			if (into.title !== req.title) doc.transact(() => blocksMap(doc).set(into.id, { ...into, title: req.title }), "file");
-			return { ok: true, blockId: into.id, moved, ...placed(into, this.measure(entry)) };
-		}
-		// The group takes the place nearest its members' corner that covers nothing; the members leave the canvas, so take no room.
-		const members = ids.flatMap((id) => getBlock(doc, id) ?? []).filter((b) => isGroupable(b) && !b.parent);
-		if (members.length === 0) return { ok: false, error: "none of those can go into a group (they are already in one, or are groups themselves)" };
-		const size = groupSize(members.length);
-		const corner = { x: Math.min(...members.map((b) => b.x)), y: Math.min(...members.map((b) => b.y)) };
-		const measure = this.measure(entry);
-		const spot = nearestFreeSpot(blocks, size.w, size.h, corner, { measure, without: new Set(members.map((b) => b.id)) });
-		const group = groupBlocks(doc, ids, { title: req.title, by: "Agent", x: spot.x, y: spot.y }, "file");
-		if (!group) return { ok: false, error: "none of those can go into a group (they are already in one, or are groups themselves)" };
-		return { ok: true, blockId: group.id, moved: readBlocks(doc).filter((b) => b.parent === group.id).length, ...placed(group, measure, spot.x !== corner.x || spot.y !== corner.y) };
-	}
 
 	/**
 	 * In the workspace the excerpt hangs off the repository's block (`repos/<repo>`). A project's canvas has no repo

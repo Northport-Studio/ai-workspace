@@ -3,7 +3,9 @@ import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "./nav.ts";
 
 export type SheetDto = components["schemas"]["Sheet"];
-export type SheetMembersDto = components["schemas"]["SheetMembers"];
+/** Restrictions on sheets are gone: no list comes from the API. */
+export type SheetMembersDto = { access: "workspace" | "restricted"; members: { userId: string; name: string; email: string; role: "editor" | "viewer" }[] };
+const OPEN_TO_ALL: SheetMembersDto = { access: "workspace", members: [] };
 export type LibraryDto = components["schemas"]["Library"];
 export type SheetAccess = SheetDto["access"];
 
@@ -163,22 +165,20 @@ export class SheetsState {
 		await this.load();
 	}
 
-	async sheetMembers(id: string): Promise<SheetMembersDto> {
-		return unwrap(api.GET("/v1/sheets/{id}/members", { params: { path: { id } } }));
+	async sheetMembers(_id: string): Promise<SheetMembersDto> {
+		return OPEN_TO_ALL;
 	}
 
-	async setSheetAccess(id: string, access: SheetAccess): Promise<SheetMembersDto> {
-		const members = await unwrap(api.PUT("/v1/sheets/{id}/access", { params: { path: { id } }, body: { access } }));
-		await this.load();
-		return members;
+	async setSheetAccess(_id: string, _access: SheetAccess): Promise<SheetMembersDto> {
+		return OPEN_TO_ALL;
 	}
 
-	async setSheetMember(id: string, userId: string, role: "editor" | "viewer"): Promise<SheetMembersDto> {
-		return unwrap(api.PUT("/v1/sheets/{id}/members/{user}", { params: { path: { id, user: userId } }, body: { role } }));
+	async setSheetMember(_id: string, _userId: string, _role: "editor" | "viewer"): Promise<SheetMembersDto> {
+		return OPEN_TO_ALL;
 	}
 
-	async removeSheetMember(id: string, userId: string): Promise<SheetMembersDto> {
-		return unwrap(api.DELETE("/v1/sheets/{id}/members/{user}", { params: { path: { id, user: userId } } }));
+	async removeSheetMember(_id: string, _userId: string): Promise<SheetMembersDto> {
+		return OPEN_TO_ALL;
 	}
 }
 

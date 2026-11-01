@@ -3,7 +3,7 @@
  * project's own), limited to what the person asking may open. A sheet is read once per request into a snapshot;
  * `open` returns null for a sheet the person may not open, which the resolver tells as "no access".
  */
-import { archivedIds, type Block, docSlugs, type Edge, hasNoteText, noteFragmentName, pageFragment, parseDocId, readBlocks, readDocs, readEdges, specLinks } from "@yard/shared/canvas";
+import { archivedIds, type Block, docSlugs, type Edge, hasNoteText, noteFragmentName, pageFragment, parseDocId, readBlocks, readDocs, specLinks } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { contextual, referencesOfMarkdown, setKindParts, titleOfBlock, type EntityRef, type HostDoc, type KindHost, type KindKey, type PathLookup } from "@yard/shared/entity";
 import type { ContextManifestEntry } from "@yard/shared/protocol";
@@ -37,7 +37,7 @@ export function snapshotOf(doc: Y.Doc, place: { sheetId: string | null; prefix: 
 	const metas = readDocs(doc);
 	const slugs = docSlugs(metas);
 	const docs = new Map(metas.map((meta) => [meta.id, { title: meta.title || "Untitled", slug: slugs.get(meta.id) ?? "untitled", markdown: fragmentToMarkdown(pageFragment(doc, meta.id)) }]));
-	return { ...place, blocks: new Map(all.map((b) => [b.id, b])), edges: readEdges(doc), notes, docs, archived: archivedIds(all) };
+	return { ...place, blocks: new Map(all.map((b) => [b.id, b])), edges: [], notes, docs, archived: archivedIds(all) };
 }
 
 export interface DocsHostOptions {

@@ -612,17 +612,13 @@ Write a note in canvas/ only for material of your own (a summary, an analysis); 
 Lay out what you add so it reads well:
 
 - \`yard-canvas size <target> <W>[x<H>]\` — a note opens sized for its text; resize when it should be wider or taller (about 480–560 wide for notes with pictures or tables, about 280 for a short note).
-- \`yard-canvas group "<title>" <target>... [--into <group id>]\` — gather what belongs together (the notes, excerpts and pictures of one topic) into one titled group, one group per topic. Write the notes first: a new note appears on the canvas within a few seconds, so if a target is not found yet, wait a moment and run it again.
 - \`yard-canvas move <target> <x> <y>\` — put a block at a place (it comes out of its group).
-- \`yard-canvas connect <a> <b> [--label "<text>"]\` — draw a connector between two blocks, to show how they relate (a flow, a dependency, a parent and its parts).
-- \`yard-canvas layout <grid|column|radial|tree|free> [--root <target>]\` — lay the canvas out at once, and place what is added later the same way. \`tree\` makes a hierarchy from the connectors (out of \`--root\`), or else from the groups, whose members come out beside their group, connected. \`free\` places each new block in the nearest free place again.
-- \`yard-canvas tree <outline.md|file.json> [--title "<title>"]\` — a tree block (a collapsible outline, coloured per branch) from a Markdown outline: headings and nested lists become branches, and \`[[block:<id>]](label)\` or a path in an item links that node to the block or file. Run it again on the same file to update the tree.
 - \`yard-canvas monitor <flw_…|cmon_…|ibrd_…|menv_…>\` — puts a monitor of the workspace (a flow, cron monitor, insights page or environment, as \`yard flow create\` and the others print) on the canvas as a live block, and prints its block id; asked again for the same id, it answers the block that is there. Connect an environment block to a flow block to show which environment the flow runs with.
-- \`yard-canvas list\` — the blocks on this canvas with their ids, files, groups, positions (\`x\`, \`y\`) and sizes (\`w\`, \`h\`), then its connectors.
+- \`yard-canvas list\` — the blocks on this canvas with their ids, files, positions (\`x\`, \`y\`) and sizes (\`w\`, \`h\`).
 
-For structure (a plan, a breakdown, how parts fit together), connect the blocks or group them and run \`yard-canvas layout tree\` rather than placing them by hand.
+Items sit where they are put: give related things nearby places with \`move\`, and say how they relate in a note.
 
-Blocks are kept from covering each other. When \`size\`, \`group\` or \`move\` would put a block over another, that block (the one you resized or moved, or the new group) moves to the nearest free place, and the result gives where it ended up (\`x\`, \`y\`, \`w\`, \`h\`, and \`relocated: true\` when it moved). Other blocks never move, except when you run \`layout\`.
+Blocks are kept from covering each other. When \`size\` or \`move\` would put a block over another, that block (the one you resized or moved) moves to the nearest free place, and the result gives where it ended up (\`x\`, \`y\`, \`w\`, \`h\`, and \`relocated: true\` when it moved). Other blocks never move, except when you run \`layout\`.
 
 A <target> is a block id, a note's file (\`canvas/<name>.md\`) or an image's file (\`uploads/<name>.png\`).
 
@@ -1363,7 +1359,7 @@ export function investigateSection(input: PromptInvestigation): string {
 3. Write the note “What it found” as \`canvas/what-it-found.md\` (first line \`# What it found\`): the findings as a short list, each naming its file as a link on GitHub.
 4. Put the lines that prove it on the tab: \`yard-canvas extract <repo> <path> --lines <a>-<b>\` for each finding (\`<repo>\` is the directory name under repos/). Only the lines that prove something, a handful of excerpts, never whole files.
 5. Write the note “Open questions” as \`canvas/open-questions.md\` (first line \`# Open questions\`): a \`- [ ]\` checklist of what the code could not settle and what a person has to decide. With nothing open, one line saying so instead of a list.
-6. Lay the tab out: \`yard-canvas layout grid\` (or connect the notes to the excerpts that prove them and run \`yard-canvas layout tree --root canvas/answer.md\`).`;
+6. Lay the tab out: give each thing a place with \`yard-canvas move <target> <x> <y>\`, the answer first and what proves it beside it.`;
 	const followUp = input.followUp
 		? `\n\nThis message is a follow-up in the same investigation. Add to the same tab: \`yard-canvas list\` in \`${dir}\` shows what is on it. Update the notes that are there when the answer changes (edit their files), add a note of its own for a new finding (a new file in \`canvas/\` with a clear \`# Title\`), extract the lines that prove it, and lay the tab out again. Do not start over and do not use another tab.`
 		: "";

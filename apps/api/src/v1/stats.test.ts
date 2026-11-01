@@ -8,7 +8,7 @@ import { addBlock, docIds, getBlock, readBlocks } from "@yard/shared/canvas";
 import type { Chat, InsightCard, InsightResult } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { canvasSheet, canvasSheetMember, chat, chatQueue, insightBoard, insightCard, insightSnapshot, insightSource, runner, workspace, workspaceMember } from "../db/schema/index.ts";
+import { canvasSheet, chat, chatQueue, insightBoard, insightCard, insightSnapshot, insightSource, runner, workspace, workspaceMember } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { plainChatPath } from "../testing/plain-chat.ts";
 
@@ -98,15 +98,14 @@ describe("block chats", () => {
 		// A tab of another workspace, or one that does not exist, is not a place for a chat.
 		expect((await alex.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: "blk_x", sheetId: "sht_00000000000000000000000000" })).status).toBe(404);
 		// The same block id on another tab is another block.
-		const [tab] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, name: "Private", access: "restricted", createdBy: alex.id }).returning();
-		await t.deps.db.insert(canvasSheetMember).values({ sheetId: tab!.id, userId: alex.id, role: "editor" });
+		const [tab] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, name: "Private", createdBy: alex.id }).returning();
 		const there = await json<Chat>(await alex.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: "blk_proto", sheetId: tab!.id, title: "Secret plan" }));
 		expect(there.id).not.toBe(mine!.id);
 		expect(there.sheetId).toBe(tab!.id);
-		// Vic is a member of the workspace but not of the restricted tab.
-		expect((await vic.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: "blk_proto", sheetId: tab!.id })).status).toBe(404);
+		// Every member of the workspace opens the same block's chat.
+		expect((await json<Chat>(await vic.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: "blk_proto", sheetId: tab!.id }))).id).toBe(there.id);
 		const seen = await json<{ chats: { sheetId: string | null }[] }>(await vic.get(`/v1/workspaces/${wsId}/block-chats`));
-		expect(seen.chats.some((c) => c.sheetId === tab!.id)).toBe(false);
+		expect(seen.chats.some((c) => c.sheetId === tab!.id)).toBe(true);
 		expect(seen.chats.length).toBeGreaterThan(0);
 	});
 });

@@ -1,6 +1,6 @@
 /**
  * "All chats": every chat of a workspace the caller may read, each with the place it belongs to. A chat on a
- * restricted canvas the caller is not on, one of a closed project and another workspace's are never listed.
+ * closed project and another workspace's are never listed.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addDoc, docIds } from "@yard/shared/canvas";
@@ -42,7 +42,7 @@ beforeAll(async () => {
 	await db.insert(workspaceMember).values({ workspaceId: wsId, userId: hannah.id, role: "editor" });
 
 	const [dev] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Dev", kind: "canvas", createdBy: alex.id }).returning();
-	const [secret] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Secret", kind: "canvas", access: "restricted", createdBy: alex.id }).returning();
+	const [secret] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Secret", kind: "canvas", createdBy: alex.id }).returning();
 	const [open] = await db.insert(container).values({ workspaceId: wsId, slug: "fix-invites", title: "Fix invite emails", instructions: "", createdBy: alex.id } as never).returning();
 	const [closed] = await db.insert(container).values({ workspaceId: wsId, slug: "old-work", title: "Old work", instructions: "", closedAt: new Date(), createdBy: alex.id } as never).returning();
 
@@ -80,14 +80,13 @@ describe("GET /v1/workspaces/{ws}/chats/all", () => {
 		expect(by.get(ids.goal!)?.place).toMatchObject({ kind: "goal", name: "Launch the team plan", slug: "launch" });
 		expect(by.get(ids.workspace!)?.last).toEqual({ who: "Alex Kim", text: "Which projects touched the invite emails?" });
 		expect(by.has(ids.closed!)).toBe(false);
-		// The owner may open every sheet: the restricted canvas's chat is theirs to see.
 		expect(by.has(ids.secret!)).toBe(true);
 	});
 
-	test("a chat on a restricted canvas the caller is not on is not listed", async () => {
+	test("a chat on any canvas of the workspace is listed for every member", async () => {
 		const { chats } = await json<{ chats: ChatOverview[] }>(await hannah.get(`/v1/workspaces/${wsId}/chats/all`));
 		const listed = new Set(chats.map((c) => c.id));
-		expect(listed.has(ids.secret!)).toBe(false);
+		expect(listed.has(ids.secret!)).toBe(true);
 		expect(listed.has(ids.canvas!)).toBe(true);
 		expect(listed.has(ids.project!)).toBe(true);
 	});

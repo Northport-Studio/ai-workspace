@@ -8,11 +8,7 @@
  *
  *   yard-canvas extract <repo> <path> [--lines A-B]
  *   yard-canvas size <target> <W>[x<H>]
- *   yard-canvas group "<title>" <target>... [--into <group id>]
  *   yard-canvas move <target> <x> <y>
- *   yard-canvas connect <a> <b> [--label "<text>"]
- *   yard-canvas layout <free|grid|column|radial|tree> [--root <target>]
- *   yard-canvas tree <outline.md|file.json> [--title "<title>"]
  *   yard-canvas monitor <flw_…|cmon_…|ibrd_…|menv_…> [--title "<name>"]
  *   yard-canvas goal <gol_…> [--title "<name>"]
  *   yard-canvas spec <file.md> [--link <target>]...
@@ -31,33 +27,21 @@
  * `{ ok, blockId, existing }` or `{ ok: false, error }`.
  *
  * `size` gives a block a width and, optionally, a height (without one it is as
- * tall as its content). `group` gathers blocks into a new group with that
- * title, or into an existing one. Blocks are kept from covering each other:
- * when a block resized (or a new group) would cover another, it moves to the
- * nearest free place, and the answer says where (`x`, `y`, `w`, `h`,
- * `relocated`); no other block ever moves. A <target> is a block id, a note's
- * file (`canvas/<name>.md`) or the file an image or file block shows
- * (`uploads/<name>`). `move` puts a block at a place (out of its group);
- * it lands on the nearest free place when that would cover another. `connect`
- * draws a connector between two blocks, with an optional label (connecting
- * them again changes the label). `layout` lays the canvas out once and places
- * new blocks that way from then on; `tree` arranges a hierarchy from the
- * connectors (out of `--root`, or from the blocks nothing points at), or else
- * from the groups, whose members come out beside them, connected. `free`
- * goes back to placing each new block in the nearest free place. `tree`
- * makes a tree block (a collapsible outline) from a Markdown outline (headings
- * and nested lists; `[[block:<id>]](label)` and paths in items become links)
- * or from JSON; run again on the same file, it updates that block. `monitor`
+ * tall as its content). Blocks are kept from covering each other: when a block
+ * resized would cover another, it moves to the nearest free place, and the
+ * answer says where (`x`, `y`, `w`, `h`, `relocated`); no other block ever moves.
+ * A <target> is a block id, a note's file (`canvas/<name>.md`) or the file an
+ * image or file block shows (`uploads/<name>`). `move` puts a block at a place;
+ * it lands on the nearest free place when that would cover another. `monitor`
  * puts one of the workspace's monitors on the canvas: a flow (`flw_…`), a cron
  * monitor (`cmon_…`), an insight board (`ibrd_…`) or an environment
  * (`menv_…`); asked again for the same id, it answers the block already there.
  * Only the id's shape is checked: a block whose monitor does not exist shows
- * as missing. `yard-canvas connect <environment block> <flow block>` sets that
- * flow's environment. `goal` puts one of the workspace's goals (`gol_…`) on
+ * as missing. `goal` puts one of the workspace's goals (`gol_…`) on
  * the canvas the same way: its status, criteria and stages, read from the API;
  * asked again for the same id, it answers the block already there. `spec` puts a spec block on the canvas with the text of
- * a Markdown file (headings, pictures, `- [ ]` checklists), connected by thin
- * lines to each `--link` block it is about; a file in `canvas/` stays the
+ * a Markdown file (headings, pictures, `- [ ]` checklists), naming each `--link`
+ * block it is about; a file in `canvas/` stays the
  * block's own file, and asking again for it only adds links. `prototype` makes or
  * updates the prototype block of a folder `prototypes/<slug>/` from its manifest
  * (`prototype.json`: title, rounds, each screen's id, name, page and picture,
@@ -67,11 +51,10 @@
  * instead of the first. In a project the folder is in the project's directory
  * and the block is the project's. `list` prints
  * the blocks of this canvas, one JSON line each with its position and size,
- * then its connectors (`type: "edge"`), read from `.yard/canvas/` here: no
+ * read from `.yard/canvas/` here: no
  * request is made.
  *
- * The workspace library has no canvas: `size`, `move`, `connect` and
- * `layout` are refused there. `file` files a block into a folder of the
+ * The workspace library has no canvas: `size` and `move` are refused there. `file` files a block into a folder of the
  * workspace library (`Research/editors-compared`) and out of Uploads; a file
  * that is no block yet (`canvas/<name>.md` here, or any file of the workspace
  * such as `research/editors.md` or `uploads/chart.png`) becomes one first.
@@ -86,7 +69,7 @@ import { dirname, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
 const USAGE =
-	'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | move <target> <x> <y> | connect <a> <b> [--label "<text>"] | layout <free|grid|column|radial|tree> [--root <target>] | tree <outline.md|file.json> [--title "<title>"] | monitor <flw_…|cmon_…|ibrd_…|menv_…> [--title "<name>"] | goal <gol_…> [--title "<name>"] | spec <file.md> [--link <target>]... | prototype <dir> [--link <target>]... [--block <id>] [--sheet <id>] | list | file <path|block> --folder <folder> | place <block> --doc <doc> [--after "<heading>"] | docs';
+	'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | move <target> <x> <y> | monitor <flw_…|cmon_…|ibrd_…|menv_…> [--title "<name>"] | goal <gol_…> [--title "<name>"] | spec <file.md> [--link <target>]... | prototype <dir> [--link <target>]... [--block <id>] [--sheet <id>] | list | file <path|block> --folder <folder> | place <block> --doc <doc> [--after "<heading>"] | docs';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -201,42 +184,10 @@ async function size(): Promise<never> {
 	return send({ op: "size", target, w: Number(m[1]), h: m[2] ? Number(m[2]) : undefined });
 }
 
-async function group(): Promise<never> {
-	const [, title, ...targets] = positional;
-	if (!title || targets.length === 0) fail('usage: yard-canvas group "<title>" <target>... [--into <group id>]');
-	return send({ op: "group", title, targets, into: flag("--into") });
-}
-
 async function move(): Promise<never> {
 	const [, target, x, y] = positional;
 	if (!target || !/^-?\d+$/.test(x ?? "") || !/^-?\d+$/.test(y ?? "")) fail("usage: yard-canvas move <target> <x> <y>   (canvas coordinates, as `list` prints them; it lands on the nearest free place if it would cover another block)");
 	return send({ op: "move", target, x: Number(x), y: Number(y) });
-}
-
-async function connect(): Promise<never> {
-	const [, from, to] = positional;
-	if (!from || !to) fail('usage: yard-canvas connect <a> <b> [--label "<text>"]');
-	return send({ op: "connect", from, to, label: flag("--label") });
-}
-
-const LAYOUTS = ["free", "grid", "column", "radial", "tree"];
-async function layout(): Promise<never> {
-	const [, kind] = positional;
-	if (!LAYOUTS.includes(kind)) fail(`usage: yard-canvas layout <${LAYOUTS.join("|")}> [--root <target>]`);
-	const root = flag("--root");
-	if (root && kind !== "tree") fail("--root is for the tree layout");
-	return send({ op: "layout", layout: kind, root });
-}
-
-async function tree(): Promise<never> {
-	const [, file] = positional;
-	if (!file) fail('usage: yard-canvas tree <outline.md|file.json> [--title "<title>"]   (headings and nested lists become branches; [[block:<id>]](label) and paths in items become links)');
-	const abs = resolve(process.cwd(), file);
-	if (!existsSync(abs) || !statSync(abs).isFile()) fail(`${file} is not a file`);
-	// What the runner reads is the path inside this canvas's directory.
-	const rel = abs.startsWith(`${root.dir}/`) ? abs.slice(root.dir.length + 1) : null;
-	if (!rel || rel.split("/").some((part) => part === "" || part === "." || part === "..")) fail(`${file} must be inside ${root.dir}`);
-	return send({ op: "tree", source: rel, title: flag("--title") });
 }
 
 const MONITOR_ID = /^(flw|cmon|ibrd|menv)_[0-9a-z]{6,40}$/;
@@ -410,13 +361,6 @@ function list(): never {
 		const size = block.h === undefined ? { h: estimatedHeight(block), estimated: true } : { h: block.h };
 		console.log(JSON.stringify({ id: block.id, type: block.type, ...what, parent: block.parent, x: block.x, y: block.y, w: block.w, ...size }));
 	}
-	let edges = [];
-	try {
-		edges = JSON.parse(readFileSync(join(dir, "edges.json"), "utf8"));
-	} catch {
-		// No connectors yet.
-	}
-	for (const edge of Array.isArray(edges) ? edges : []) console.log(JSON.stringify({ id: edge.id, type: "edge", from: edge.from, to: edge.to, label: edge.label }));
 	process.exit(0);
 }
 
@@ -427,20 +371,8 @@ switch (positional[0]) {
 	case "size":
 		await size();
 		break;
-	case "group":
-		await group();
-		break;
 	case "move":
 		await move();
-		break;
-	case "connect":
-		await connect();
-		break;
-	case "layout":
-		await layout();
-		break;
-	case "tree":
-		await tree();
 		break;
 	case "monitor":
 		await monitor();

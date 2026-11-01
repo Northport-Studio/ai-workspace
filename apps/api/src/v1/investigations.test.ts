@@ -93,8 +93,8 @@ beforeAll(async () => {
 	const [rp] = await db.insert(repo).values({ orgId, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" }).returning();
 	repoId = rp!.id;
 	await db.insert(workspaceRepo).values({ workspaceId: wsId, repoId, status: "ready", head: "1111111" });
-	// "Dev" is a restricted document of docs kept apart from the workspace's own: blocks of it are picked singly.
-	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Dev", kind: "tab", access: "restricted", createdBy: alex.id }).returning();
+	// "Dev" is a document of docs kept apart from the workspace's own: blocks of it are picked singly.
+	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Dev", kind: "tab", createdBy: alex.id }).returning();
 	devSheet = sheet!.id;
 	const [flw] = await db.insert(flow).values({ orgId, workspaceId: wsId, name: "Thumbnail API", steps: [FlowStep.parse({ id: "s1", name: "Health", method: "GET", url: "https://api.northport.dev/thumbs/health" })], webhookToken: "hook-token-0000000000000000", alerts: DEFAULT_ALERT_SETTINGS, alertState: EMPTY_ALERT_STATE }).returning();
 	flowId = flw!.id;
@@ -177,7 +177,10 @@ describe("an investigation", () => {
 		expect(calls.some((c) => c.method === "fs.read" && c.params.path === `docs/${docFilePrefix(made.docId!)}-investigate-why-are-thumbnails-regenerated-on-every-deploy.md`)).toBe(true);
 
 		// The record is a sheet of kind `investigation` with the doc; it holds no blocks: the repositories are on the row.
+		// Dev stays apart for the tests below: reading the sheets would merge a document of docs into the workspace's.
+		await t.deps.db.update(canvasSheet).set({ kind: "canvas" }).where(eq(canvasSheet.id, devSheet));
 		const { sheets } = await json<{ sheets: Sheet[] }>(await alex.get(`/v1/workspaces/${wsId}/sheets`));
+		await t.deps.db.update(canvasSheet).set({ kind: "tab" }).where(eq(canvasSheet.id, devSheet));
 		const tab = sheets.find((s) => s.id === made.sheetId)!;
 		expect(tab).toMatchObject({ kind: "investigation", investigation: { question: QUESTION, chatId: made.chatId, state: "running", blocksPosted: null, docId: made.docId } });
 		expect(readBlocks(docOf(docIds.sheet(wsId, made.sheetId)))).toEqual([]);
@@ -224,11 +227,6 @@ describe("an investigation", () => {
 		expect(list.map((i) => i.sheetId)).toEqual([made.sheetId]);
 		expect(list[0]).toMatchObject({ state: "running", createdBy: { id: alex.id, name: "Alex Kim" } });
 		expect((await outsider.get(`/v1/workspaces/${wsId}/investigations`)).status).toBe(404);
-		// A restricted investigation is only listed for the people on its list (and workspace owners).
-		await t.deps.db.update(canvasSheet).set({ access: "restricted" }).where(eq(canvasSheet.id, made.sheetId));
-		expect((await json<{ investigations: Investigation[] }>(await viewer.get(`/v1/workspaces/${wsId}/investigations`))).investigations).toEqual([]);
-		expect((await json<{ investigations: Investigation[] }>(await alex.get(`/v1/workspaces/${wsId}/investigations`))).investigations).toHaveLength(1);
-		await t.deps.db.update(canvasSheet).set({ access: "workspace" }).where(eq(canvasSheet.id, made.sheetId));
 	});
 
 	test("the turn's end sets the state: finished when the doc's Answer has text, with the blocks of an embedded canvas, and everyone's tabs are told", async () => {

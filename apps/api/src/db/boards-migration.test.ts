@@ -57,26 +57,18 @@ test("boards go: their tabs become canvases or documents of docs, restrictions a
 		`);
 		await migrate(db, { migrationsFolder: MIGRATIONS });
 
-		const sheets = (await client.query<Record<string, unknown>>(`select id, name, kind, access from canvas_sheet order by position`)).rows;
+		const sheets = (await client.query<Record<string, unknown>>(`select id, name, kind from canvas_sheet order by position`)).rows;
 		expect(sheets).toEqual([
 			// The first board's other tabs are canvases: the workspace's own document holds its docs.
-			{ id: "sht_notes", name: "Notes", kind: "canvas", access: "workspace" },
+			{ id: "sht_notes", name: "Notes", kind: "canvas" },
 			// Another board's first tab keeps its docs until the API merges them; its other tabs are canvases.
-			{ id: "sht_research", name: "Overview", kind: "tab", access: "workspace" },
-			{ id: "sht_research2", name: "Edits", kind: "canvas", access: "workspace" },
-			{ id: "sht_flow", name: "Checkout flow", kind: "canvas", access: "workspace" },
-			// The restricted board's tabs are restricted themselves, with its people (and whoever made them) on their lists.
-			{ id: "sht_hiring", name: "Candidates", kind: "tab", access: "restricted" },
-			{ id: "sht_ask", name: "Investigate: pay", kind: "investigation", access: "restricted" },
+			{ id: "sht_research", name: "Overview", kind: "tab" },
+			{ id: "sht_research2", name: "Edits", kind: "canvas" },
+			{ id: "sht_flow", name: "Checkout flow", kind: "canvas" },
+			// The restricted board's tabs: restrictions went later, so every tab is open now.
+			{ id: "sht_hiring", name: "Candidates", kind: "tab" },
+			{ id: "sht_ask", name: "Investigate: pay", kind: "investigation" },
 		]);
-		const members = (await client.query<Record<string, unknown>>(`select sheet_id, user_id, role from canvas_sheet_member order by sheet_id, user_id`)).rows;
-		expect(members).toEqual([
-			{ sheet_id: "sht_ask", user_id: "usr_ana", role: "viewer" },
-			{ sheet_id: "sht_ask", user_id: "usr_owner", role: "editor" },
-			{ sheet_id: "sht_hiring", user_id: "usr_ana", role: "viewer" },
-			{ sheet_id: "sht_hiring", user_id: "usr_bo", role: "editor" },
-		]);
-
 		const chats = (await client.query<Record<string, unknown>>(`select id, sheet_id, block_id, doc_id, scope from chat order by id`)).rows;
 		expect(chats).toEqual([
 			// A block's and an investigation's chats are bound to their sheet already.

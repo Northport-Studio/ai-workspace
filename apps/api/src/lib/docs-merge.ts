@@ -5,15 +5,15 @@
  * `[[doc:…]]`, `[[block:…]]`, chats, pins, feedback links and projects' links keep finding them:
  *
  * - a `tab` whose document never had docs (a board that was never opened since docs) is a canvas: its blocks stay;
- * - a `tab` open to the workspace has its docs, blocks and connectors copied into the workspace's document (what is
+ * - any other `tab` has its docs, blocks and connectors copied into the workspace's document (what is
  *   there already is left as it is), what pointed at the tab is pointed at the workspace's document, and the tab is
  *   archived like a deleted one (its files kept in the workspace's history);
- * - a restricted `tab` stays: docs cannot be restricted inside the workspace's document, which everyone in it opens.
- *   It is merged as soon as it is opened to the workspace.
+ * What was restricted is merged like the rest: everything in a workspace is open to its members.
  *
  * Runs when the workspace's sheets are read while its runner is online, once at a time per workspace. Safe to run
  * again after it stopped half way: nothing is copied twice and every step after the copy is idempotent.
  */
+import { treesToNotes } from "@yard/shared/canvas";
 import { Block, blocksMap, docIds, docsMap, edgesMap, getBlock, getDoc, hasNoteText, keepsDocs, noteFragmentName, pageFragment, readBlocks, readDocs, readEdges, type DocMeta, type Edge } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
@@ -44,10 +44,27 @@ export function mergeDocTabs(deps: Deps, ws: { id: string; runnerId: string | nu
 	return work;
 }
 
+/** Tree blocks of the workspace's documents become notes holding their outline, once, as their sheets are read. */
+export async function convertTrees(deps: Deps, ws: { id: string; runnerId: string | null; status: string }): Promise<void> {
+	const { db, links, rooms } = deps;
+	const runnerId = ws.runnerId;
+	if (!runnerId || ws.status !== "ready" || !links.isOnline(runnerId)) return;
+	const sheets = await db.select({ id: canvasSheet.id }).from(canvasSheet).where(eq(canvasSheet.workspaceId, ws.id));
+	for (const docId of [docIds.workspace(ws.id), ...sheets.map((s) => docIds.sheet(ws.id, s.id))]) {
+		try {
+			const has = await rooms.read(docId, runnerId, (doc) => readBlocks(doc).some((b) => b.type === "tree"));
+			if (has) await rooms.edit(docId, runnerId, (doc) => void treesToNotes(doc, (noteId, markdown) => applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(noteId)), markdown, "trees")));
+		} catch (err) {
+			console.error(JSON.stringify({ tag: "tree_convert_failed", docId, error: String(err) }));
+		}
+	}
+}
+
 async function mergeAll(deps: Deps, ws: { id: string; runnerId: string | null; status: string }): Promise<number> {
 	const { db, links } = deps;
 	const tabs = await db.select().from(canvasSheet).where(and(eq(canvasSheet.workspaceId, ws.id), eq(canvasSheet.kind, "tab")));
 	const runnerId = ws.runnerId;
+	await convertTrees(deps, ws).catch(() => {});
 	if (!tabs.length || !runnerId || ws.status !== "ready" || !links.isOnline(runnerId)) return 0;
 	let changed = 0;
 	for (const tab of tabs) {
@@ -61,7 +78,7 @@ async function mergeAll(deps: Deps, ws: { id: string; runnerId: string | null; s
 	return changed;
 }
 
-/** One `tab`: made a canvas, merged and archived, or left as it is (restricted). True when something changed. */
+/** One `tab`: made a canvas, or merged and archived. True when something changed. */
 export async function mergeTab(deps: Deps, workspaceId: string, runnerId: string, tab: typeof canvasSheet.$inferSelect): Promise<boolean> {
 	const { db, rooms } = deps;
 	const source = docIds.sheet(workspaceId, tab.id);
@@ -70,7 +87,6 @@ export async function mergeTab(deps: Deps, workspaceId: string, runnerId: string
 		await db.update(canvasSheet).set({ kind: "canvas" }).where(and(eq(canvasSheet.id, tab.id), eq(canvasSheet.kind, "tab")));
 		return true;
 	}
-	if (tab.access !== "workspace") return false;
 	const target = docIds.workspace(workspaceId);
 	await rooms.edit(target, runnerId, (doc) => copyInto(doc, held));
 	await rooms.settle(target);
