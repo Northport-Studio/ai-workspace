@@ -13,6 +13,7 @@ import UsagePopoverStory from "./UsagePopoverStory.svelte";
 import RuleCardStory from "./RuleCardStory.svelte";
 import AttachmentTableStory from "./AttachmentTableStory.svelte";
 import DraftStory from "./DraftStory.svelte";
+import ImplementDialogStory from "./ImplementDialogStory.svelte";
 import ViewStateStory from "./ViewStateStory.svelte";
 
 const section = "resources";
@@ -174,6 +175,15 @@ export default [
 		render: DraftStory,
 		argTypes: {},
 		args: { part: "setup" },
+	}),
+	defineStory({
+		component: "ImplementDialog",
+		title: "ImplementDialog",
+		section,
+		note: "Implement on a project's screens: the same project goes on, with a worktree in each repository ticked",
+		render: ImplementDialogStory,
+		argTypes: { open: { control: "action", target: "open" } },
+		args: { open: false },
 	}),
 	defineStory({
 		component: "AttachmentTable",

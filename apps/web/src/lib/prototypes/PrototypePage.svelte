@@ -37,7 +37,9 @@
 	const work = $derived(session.work);
 	function compose() {
 		if (!work) return;
-		work.open([{ kind: "prototype", id: proto.blockId, label: proto.title || "Prototype", sheetId: library.host.homeId() }]);
+		// Implement: the draft's set-up opens with the screens attached.
+		work.collect([{ kind: "prototype", id: proto.blockId, label: proto.title || "Prototype", sheetId: library.host.homeId() }]);
+		work.openSetup();
 	}
 
 	function back() {
@@ -69,7 +71,7 @@
 				{session}
 				{proto}
 				phone={frame.phone}
-				actions={{ oninsert: () => proto.insert(), oncompose: work ? compose : undefined, composeLabel: proto.roundChip ? "Refine or new project" : "New project", onspec: () => proto.writeSpec(), ondelete }}
+				actions={{ oninsert: () => proto.insert(), oncompose: work ? compose : undefined, composeLabel: "Implement", onrefine: proto.canEdit ? () => proto.refineNow() : undefined, onspec: () => proto.writeSpec(), ondelete }}
 				onchat={() => {
 					proto.showChat();
 					if (frame.phone) frame.openChats();

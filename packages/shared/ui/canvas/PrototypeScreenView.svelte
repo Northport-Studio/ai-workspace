@@ -5,6 +5,9 @@
 		n: number;
 		x: number;
 		y: number;
+		/** A dragged area: `x`, `y` is its corner and these its size. */
+		w?: number;
+		h?: number;
 	}
 
 	/** A screen in the strip of thumbnails. */
@@ -55,6 +58,13 @@
 		onall: () => void;
 		onscreen: (id: string) => void;
 		onpick: (x: number, y: number) => void;
+		/** A drag over the picture: a comment on that area. */
+		onarea?: (x: number, y: number, w: number, h: number) => void;
+		/** The words of the screen, selectable: selecting some is a comment on them. */
+		words?: string[];
+		onquote?: (quote: string) => void;
+		/** In a project's Screens tab: its head says how to get around, the strip goes under the picture, and comments are the chat's. */
+		embedded?: boolean;
 		onpin: (id: string) => void;
 		oncomments: () => void;
 		onkept: (kept: boolean) => void;
@@ -76,7 +86,7 @@
 		mentions?: CommentMention[];
 	}
 
-	let { name, src, thumbs, currentId, pins, openPin = null, comments, commentsOpen = false, kept, canEdit = true, pageHref, phone = false, onall, onscreen, onpick, onpin, oncomments, onkept, popover, draft = "", ondraft, oncomment, attachments = [], onfiles, ondropdata, onremoveattachment, onretryattachment, attachFind = null, mentions = [] }: Props = $props();
+	let { name, src, thumbs, currentId, pins, openPin = null, comments, commentsOpen = false, kept, canEdit = true, pageHref, phone = false, onall, onscreen, onpick, onarea, words = [], onquote, embedded = false, onpin, oncomments, onkept, popover, draft = "", ondraft, oncomment, attachments = [], onfiles, ondropdata, onremoveattachment, onretryattachment, attachFind = null, mentions = [] }: Props = $props();
 
 	/** Where the pointer is over the picture's frame, in px, for the "Click to comment" label; null: not over it, or dragging. */
 	let hover = $state<{ x: number; y: number } | null>(null);
@@ -88,6 +98,14 @@
 		const x = box ? event.clientX - box.left : -1;
 		const y = box ? event.clientY - box.top : -1;
 		hover = box && !event.buttons && x >= 0 && y >= 0 && x <= box.width && y <= box.height ? { x, y } : null;
+	}
+
+	/** Selected words in the list under the picture are what a comment is about. */
+	function selected(event: MouseEvent) {
+		const area = event.currentTarget as HTMLElement;
+		const selection = window.getSelection();
+		const quote = selection?.toString().trim();
+		if (quote && selection?.anchorNode && area.contains(selection.anchorNode)) onquote?.(quote);
 	}
 
 	const prev = $derived(thumbs[thumbs.findIndex((t) => t.id === currentId) - 1]);
@@ -118,7 +136,7 @@
 <svelte:window onkeydown={keys} />
 
 <div class="flex min-w-0 flex-col gap-3" data-screen-view={currentId}>
-	{#if !phone}
+	{#if !phone && !embedded}
 		<ScreenStrip {thumbs} {currentId} onstep={onscreen}>
 			{#snippet lead()}<button type="button" class="inline-flex h-8 flex-none items-center gap-2 rounded-control border-none bg-transparent px-3 text-small font-medium text-fg hover:bg-surface-hover" data-all-screens onclick={onall}><Icon name="arrow-left" size={16} />All screens</button>{/snippet}
 			{@render actions()}
@@ -127,7 +145,7 @@
 	{#if canEdit}
 		<p class="m-0 flex min-w-0 items-center gap-2 text-small text-fg-muted" data-screen-pin-hint>
 			<Icon name="pin" size={14} class="flex-none text-accent-text" />
-			<span class="min-w-0">{phone ? "Tap" : "Click"} anywhere on the screen to pin a comment to that spot.</span>
+			<span class="min-w-0">{phone ? "Tap anywhere on the screen to pin a comment to that spot." : onarea ? "Click a spot or drag over an area to comment." : "Click anywhere on the screen to pin a comment to that spot."}{#if words.length && onquote}{" "}Select text below to comment on the words.{/if}</span>
 		</p>
 	{/if}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -139,14 +157,27 @@
 			frame="w-full"
 			controls="start"
 			onclick={canEdit ? onpick : undefined}
+			onarea={canEdit && !phone ? onarea : undefined}
 			overlay={pinsLayer}
 			{floating}
 		/>
 	</div>
+	{#if !phone && embedded}
+		<ScreenStrip {thumbs} {currentId} onstep={onscreen}>{@render actions()}</ScreenStrip>
+	{/if}
 	{#if phone}
 		<div class="flex items-center gap-2">{@render actions()}</div>
 	{/if}
-	{#if canEdit && oncomment}
+	{#if words.length && onquote && canEdit}
+		<details class="min-w-0 rounded-panel border border-line" data-screen-words={words.length}>
+			<summary class="cursor-pointer px-3 py-2 text-small font-medium">The words on this screen</summary>
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div class="flex flex-col gap-1 border-t border-line px-3 py-2 text-small select-text" onmouseup={selected} data-screen-words-list>
+				{#each words as word, i (i)}<p class="m-0">{word}</p>{/each}
+			</div>
+		</details>
+	{/if}
+	{#if canEdit && oncomment && !embedded}
 		{@const ready = (!!draft.trim() || attachments.length > 0) && !attachments.some((a) => !!a.error || (a.progress !== undefined && a.progress < 1))}
 		<div class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3" role="form" aria-label="Comment on {name}" data-screen-comment-box={currentId}>
 			<Composer variant="comment"
@@ -183,18 +214,25 @@
 {#snippet pinsLayer(scale: number)}
 	<div class="pointer-events-none absolute inset-0" data-screen-picture>
 		{#each pins as pin (pin.id)}
+			{#if pin.w && pin.h}
+				<span class="absolute rounded-control border-2 border-dashed border-info bg-info-bg/30" style:left="{(pin.x * 100).toFixed(2)}%" style:top="{(pin.y * 100).toFixed(2)}%" style:width="{(pin.w * 100).toFixed(2)}%" style:height="{(pin.h * 100).toFixed(2)}%" data-area={pin.id}></span>
+			{/if}
 			<button
 				type="button"
 				class={["pointer-events-auto absolute left-0 top-0 grid size-7 place-items-center rounded-full border-2 border-bg bg-accent p-0 text-small font-semibold text-accent-contrast shadow-overlay", openPin?.id === pin.id && "ring-2 ring-accent-text ring-offset-2 ring-offset-bg"]}
 				style:left="{(pin.x * 100).toFixed(2)}%"
 				style:top="{(pin.y * 100).toFixed(2)}%"
 				style:transform="translate(-50%, -50%) scale({1 / scale})"
+				data-pin-area={pin.w ? "" : undefined}
 				aria-label={`Comment ${pin.n}`}
 				data-pin={pin.id}
 				data-pin-n={pin.n}
 				onclick={() => onpin(pin.id)}>{pin.n}</button
 			>
 		{/each}
+		{#if openPin?.id === "new" && openPin.w && openPin.h}
+			<span class="absolute rounded-control border-2 border-dashed border-info bg-info-bg/30" style:left="{(openPin.x * 100).toFixed(2)}%" style:top="{(openPin.y * 100).toFixed(2)}%" style:width="{(openPin.w * 100).toFixed(2)}%" style:height="{(openPin.h * 100).toFixed(2)}%" data-area-new></span>
+		{/if}
 		{#if openPin?.id === "new"}
 			<span
 				class="absolute left-0 top-0 grid size-7 place-items-center rounded-full border-2 border-dashed border-accent-text bg-surface text-small font-semibold text-accent-text"

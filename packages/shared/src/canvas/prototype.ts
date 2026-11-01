@@ -332,10 +332,19 @@ interface RefineComment extends TextComment {
 	/** A pin on the screen's picture, 0–1 across and down. */
 	x?: number;
 	y?: number;
+	/** A dragged area: `x`, `y` is its corner and these its size. */
+	w?: number;
+	h?: number;
+	/** The words of the screen it is about. */
+	quote?: string;
 	agent?: boolean;
 }
 
-const pinAt = (comment: RefineComment): string => (comment.x !== undefined && comment.y !== undefined ? ` [pin at ${Math.round(comment.x * 100)}% across, ${Math.round(comment.y * 100)}% down]` : "");
+const pct = (n: number): number => Math.round(n * 100);
+function pinAt(comment: RefineComment): string {
+	const place = comment.x === undefined || comment.y === undefined ? "" : comment.w && comment.h ? ` [area from ${pct(comment.x)}% across, ${pct(comment.y)}% down, ${pct(comment.w)}% wide, ${pct(comment.h)}% tall]` : ` [pin at ${pct(comment.x)}% across, ${pct(comment.y)}% down]`;
+	return `${place}${comment.quote ? ` [about the words “${comment.quote.replace(/\s+/g, " ").trim()}”]` : ""}`;
+}
 
 /**
  * "Refine": the one message that asks for the next round, every sent comment under the screen and page it is about

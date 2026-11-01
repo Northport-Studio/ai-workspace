@@ -475,7 +475,7 @@ export class PrototypeBlocks {
 	}
 
 	/** A comment on one screen of the current round from its page: on the whole screen, at a pin (`x`, `y`, 0–1), or a reply. Returns its id. */
-	addComment(blockId: string, input: { screen: string; text: string; x?: number; y?: number; replyTo?: string; attachments?: CommentAttachment[] }): string | null {
+	addComment(blockId: string, input: { screen: string; text: string; x?: number; y?: number; w?: number; h?: number; quote?: string; replyTo?: string; attachments?: CommentAttachment[] }): string | null {
 		const text = input.text.trim();
 		const attachments = (input.attachments ?? []).slice(0, MAX_COMMENT_ATTACHMENTS);
 		if (!text && !attachments.length) return null;
@@ -490,7 +490,8 @@ export class PrototypeBlocks {
 			authorId: user.id,
 			at: new Date().toISOString(),
 			...(attachments.length ? { attachments } : {}),
-			...(input.replyTo ? { replyTo: input.replyTo } : input.x !== undefined && input.y !== undefined ? { x: clamp(input.x), y: clamp(input.y) } : {}),
+			...(input.replyTo ? { replyTo: input.replyTo } : input.x !== undefined && input.y !== undefined ? { x: clamp(input.x), y: clamp(input.y), ...(input.w && input.h ? { w: clamp(input.w), h: clamp(input.h) } : {}) } : {}),
+			...(input.quote?.trim() && !input.replyTo ? { quote: input.quote.trim().slice(0, 1000) } : {}),
 		};
 		return this.#comments(blockId, (comments) => [...comments, added], input.replyTo ? "reply" : "comment") ? added.id : null;
 	}

@@ -6,6 +6,7 @@
 	import { rootKey } from "#lib/code/roots.ts";
 	import AppsPanel from "#lib/apps/AppsPanel.svelte";
 	import ProjectPrototypes from "#lib/canvas/ProjectPrototypes.svelte";
+	import ProjectScreens from "./ProjectScreens.svelte";
 	import PortsPanel from "#lib/container/PortsPanel.svelte";
 	import { projectPreviews } from "#lib/container/previews.svelte.ts";
 	import ProjectOutputs from "#lib/monitors/ProjectOutputs.svelte";
@@ -34,7 +35,7 @@
 	<div class="flex min-h-[64px] flex-none items-center gap-2 overflow-x-auto border-b border-line px-5 py-2 max-sm:px-4" data-project-tabs>
 		<Tabs variant="pill" label="Project" value={tab} items={project.tabItems} class="min-w-0" />
 	</div>
-	<ProjectNextStep {project} />
+	{#if !(tab === "screens" && project.canImplement)}<ProjectNextStep {project} />{/if}
 	<div class={["min-h-0 min-w-0 flex-1", fills ? "flex flex-col overflow-hidden" : "overflow-y-auto overflow-x-hidden"]} data-scroll data-project-panel={tab} data-project-page>
 		{#if tab === "changes"}
 			<ProjectChanges {project} />
@@ -43,7 +44,7 @@
 		{:else if tab === "plan"}
 			<ProjectPlan {project} />
 		{:else if tab === "screens"}
-			<div class="p-5 max-sm:p-4" data-project-screens>{#if project.view}<ProjectPrototypes canvas={project.view.canvas} oncount={(n) => (project.prototypeCount = n)} />{/if}</div>
+			<div data-project-screens>{#if project.view}<ProjectScreens {project} canvas={project.view.canvas} />{/if}</div>
 		{:else if tab === "docs"}
 			<ProjectResources kind="doc" items={project.docItems.map((item) => ({ id: item.id, title: project.linkedTitle(item), href: project.linkedHref(item) }))} />
 		{:else if tab === "sheet"}

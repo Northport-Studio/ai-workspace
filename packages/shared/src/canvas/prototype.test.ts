@@ -193,6 +193,13 @@ describe("texts made from a prototype", () => {
 		expect(text).toContain("make the same change on them, render them again");
 	});
 
+	test("a dragged area and selected words go in the refine message; a comment from before them is still read", () => {
+		const text = prototypeRefineMessage({ title: "T", dir: "prototypes/x", round: 1, screens: [{ id: "bulk", name: "Bulk bar", image: "a.png" } as never], comments: [{ id: "c1", screen: "bulk", text: "Stronger mark.", author: "Alex", x: 0.1, y: 0.2, w: 0.3, h: 0.4 }, { id: "c2", screen: "bulk", text: "Too long.", author: "Alex", quote: "Selected   assets" }] });
+		expect(text).toContain("Stronger mark. (Alex) [area from 10% across, 20% down, 30% wide, 40% tall]");
+		expect(text).toContain("Too long. (Alex) [about the words “Selected assets”]");
+		expect(PrototypeComment.parse({ id: "c3", screen: "bulk", text: "Old", at: "2026-01-01", x: 0.5, y: 0.5, w: "nonsense" })).toMatchObject({ x: 0.5, y: 0.5 });
+	});
+
 	test("the refine message takes the overall comment and sketches, nests replies, places pins, and leaves out screens not kept", () => {
 		const kept = [screens[0]!, { ...screens[1]!, kept: true }, { ...screens[2]!, kept: false }];
 		const list = [

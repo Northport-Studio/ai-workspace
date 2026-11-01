@@ -22,6 +22,8 @@
 		floating?: Snippet<[ZoomPlace]>;
 		/** A click on the picture that did not drag it, at `x`, `y` (0–1 across and down the picture). Clicks on buttons in `overlay` are theirs. */
 		onclick?: (x: number, y: number) => void;
+		/** A drag over the picture marks an area, at `x`, `y` with size `w`, `h` (0–1 of the picture). Shift and drag moves the picture instead. */
+		onarea?: (x: number, y: number, w: number, h: number) => void;
 		/** Where the − / % / + buttons sit in the row under the picture: at its end (after the hint), at its start, or not shown. */
 		controls?: "end" | "start" | "none";
 		/** The rest of the row under the picture, in place of the hint; the row wraps, so a child with `basis-full` takes a line of its own. */
@@ -35,7 +37,7 @@
 		room?: number;
 	}
 
-	let { src, alt, frame: frameClass = "h-[62vh]", class: klass = "", aspect = false, overlay, floating, onclick, controls = "end", bar, canvas = false, room = 0.78 }: Props = $props();
+	let { src, alt, frame: frameClass = "h-[62vh]", class: klass = "", aspect = false, overlay, floating, onclick, onarea, controls = "end", bar, canvas = false, room = 0.78 }: Props = $props();
 
 	let frame = $state<HTMLElement | null>(null);
 	let img = $state<HTMLImageElement | null>(null);
@@ -170,8 +172,20 @@
 	/** A button or field in the overlay (a pin) keeps its own clicks. */
 	const own = (event: Event) => event.target instanceof Element && !!event.target.closest("button, a, input, textarea, [contenteditable]");
 
+	/** The area being dragged out, in the frame's pixels. */
+	let band = $state<{ id: number; x0: number; y0: number; x1: number; y1: number } | null>(null);
+	const bandBox = $derived(band ? { left: Math.min(band.x0, band.x1), top: Math.min(band.y0, band.y1), width: Math.abs(band.x1 - band.x0), height: Math.abs(band.y1 - band.y0) } : null);
+
 	function down(event: PointerEvent) {
 		if (event.button !== 0 || own(event)) return;
+		if (onarea && event.pointerType !== "touch" && !event.shiftKey && pointers.size === 0) {
+			const at = within(event);
+			press = { id: event.pointerId, x: event.clientX, y: event.clientY };
+			band = { id: event.pointerId, x0: at.x, y0: at.y, x1: at.x, y1: at.y };
+			pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+			frame?.setPointerCapture(event.pointerId);
+			return;
+		}
 		press = pointers.size === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
 		pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 		if (pointers.size === 2) {
@@ -187,6 +201,11 @@
 		if (!last) return;
 		pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 		if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) >= CLICK_SLOP) press = null;
+		if (band?.id === event.pointerId) {
+			const at = within(event);
+			band = { ...band, x1: at.x, y1: at.y };
+			return;
+		}
 		if (pinch && pointers.size === 2) {
 			const [a, b] = [...pointers.values()];
 			const rect = frame!.getBoundingClientRect();
@@ -198,6 +217,18 @@
 	function up(event: PointerEvent) {
 		const click = event.type === "pointerup" && press?.id === event.pointerId && pointers.size === 1 && Math.hypot(event.clientX - press.x, event.clientY - press.y) < CLICK_SLOP;
 		press = null;
+		if (band?.id === event.pointerId) {
+			const shape = bandBox;
+			band = null;
+			if (!click && shape && event.type === "pointerup" && onarea && place.w > 0 && place.h > 0 && shape.width >= 8 && shape.height >= 8) {
+				const clamp = (n: number) => Math.min(1, Math.max(0, n));
+				const left = clamp((shape.left - place.x) / place.w);
+				const top = clamp((shape.top - place.y) / place.h);
+				const right = clamp((shape.left + shape.width - place.x) / place.w);
+				const bottom = clamp((shape.top + shape.height - place.y) / place.h);
+				if (right > left && bottom > top) onarea(left, top, right - left, bottom - top);
+			}
+		}
 		if (click && onclick && place.w > 0 && place.h > 0) {
 			const at = within(event);
 			const x = (at.x - place.x) / place.w;
@@ -252,6 +283,7 @@
 		}}
 		onkeydown={key}
 	>
+		{#if bandBox}<div class="pointer-events-none absolute z-[2] rounded-control border-2 border-dashed border-info bg-info-bg/40" style:left="{bandBox.left}px" style:top="{bandBox.top}px" style:width="{bandBox.width}px" style:height="{bandBox.height}px" data-area-band></div>{/if}
 		<div
 			class={cx("absolute left-0 top-0", !loaded && "invisible")}
 			style:width="{drawn.w}px"
@@ -294,7 +326,7 @@
 	{#if controls !== "none" || bar}
 		<div class={cx("mt-1 flex min-w-0 items-center", controls === "start" ? "gap-2" : "gap-0.5", bar && "flex-wrap gap-y-1")} data-zoom-controls>
 			{#if controls === "start"}{@render buttons()}{/if}
-			{#if bar}{@render bar()}{:else}<span class="min-w-0 flex-1 truncate text-small text-fg-muted">{canvas ? "Drag to move, scroll to zoom, drag the corner to resize." : moves ? "Drag or scroll to move the picture." : "Double-click or pinch to zoom."}</span>{/if}
+			{#if bar}{@render bar()}{:else}<span class="min-w-0 flex-1 truncate text-small text-fg-muted">{canvas ? (onarea ? "Shift and drag to move" : "Drag to move") + ", scroll to zoom, drag the corner to resize." : moves ? "Drag or scroll to move the picture." : "Double-click or pinch to zoom."}</span>{/if}
 			{#if controls === "end"}{@render buttons()}{/if}
 		</div>
 	{/if}

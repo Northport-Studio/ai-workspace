@@ -132,6 +132,25 @@ export class ProjectPage {
 		else this.session.toast(this.containers.error ?? "The repository could not be added.", "error");
 	}
 
+	// ── Implementing its screens ──────────────────────────────────────
+	/** It has screens and no worktree yet: the next step is Implement. */
+	get canImplement(): boolean {
+		return this.canEdit && !!this.container && this.prototypeCount > 0 && this.worktrees.length === 0 && this.container.status !== "done";
+	}
+	readonly implementRepos = $derived(this.addable.map((repo) => ({ id: repo.repoId, name: repo.fullName.split("/").pop() ?? repo.fullName, ticked: this.addable.length === 1 })));
+	/** The same project goes on: a worktree in each repository, and its agent is told to build the kept screens. */
+	async implement(title: string, blockId: string | null, repoIds: string[]): Promise<boolean> {
+		const container = this.container;
+		if (!container) return false;
+		if (repoIds.length && !(await this.containers.attachRepos(container.id, repoIds.map((repoId) => ({ repoId, mode: "worktree" as const }))))) {
+			this.session.toast(this.containers.error ?? "The worktrees could not be made.", "error");
+			return false;
+		}
+		const sent = await this.session.askProject(container.slug, `Implement the screens of “${title}”: build the kept ones, as they are after the comments on them, in ${repoIds.length ? "the worktrees you now have" : "this project"}. Leave out the screens marked not kept.`, blockId ? [blockId] : []);
+		if (!sent) this.session.toast("The agent could not be asked.", "error");
+		return sent;
+	}
+
 	// ── The project's document ────────────────────────────────────────
 	readonly viewer = $derived(this.session.workspace?.role === "viewer");
 	// While the runner is still building the project its directory is not there to open; the agent starting means it is.
