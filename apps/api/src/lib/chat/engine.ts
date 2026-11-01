@@ -1363,8 +1363,8 @@ export class ChatEngine {
 				const [found] = await db.select({ slug: container.slug, title: container.title, status: container.status }).from(container).where(and(eq(container.workspaceId, workspaceId), eq(container.id, link.id)));
 				if (found) out.push({ kind: "project", title: found.title, detail: found.status, address: `project \`${found.slug}\`` });
 			} else if (link.kind === "goal") {
-				const [found] = await db.select({ slug: goal.slug, title: goal.title, phase: goal.phase, state: goal.state }).from(goal).where(and(eq(goal.workspaceId, workspaceId), eq(goal.id, link.id)));
-				if (found) out.push({ kind: "goal", title: found.title, detail: `${found.phase}, ${found.state}`, address: `goal \`${found.slug}\`` });
+				const [found] = await db.select({ slug: goal.slug, title: goal.title, state: goal.state }).from(goal).where(and(eq(goal.workspaceId, workspaceId), eq(goal.id, link.id)));
+				if (found) out.push({ kind: "goal", title: found.title, detail: found.state, address: `goal \`${found.slug}\`` });
 			} else if (link.kind === "repo") {
 				const [found] = await db.select({ slug: repo.slug, fullName: repo.fullName }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(workspaceRepo.workspaceId, workspaceId), eq(workspaceRepo.repoId, link.id)));
 				if (found) out.push({ kind: "repository", title: found.fullName, address: `\`repos/${found.slug}\` in the workspace home` });

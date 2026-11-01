@@ -10,7 +10,7 @@ import { AppName, AppSpec } from "./hosting.ts";
 import { TestConfigBody } from "../contract/tests.ts";
 import { CreateCronMonitorBody, CreateFlowBody, EnvVarName, PatchFlowBody, SourcePath } from "../contract/monitors.ts";
 import { SealedSecret } from "../contract/vault.ts";
-import { GoalHealth, GoalPhase, GoalPlan } from "../contract/goal.ts";
+import { GoalHealth } from "../contract/goal.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
 export const BOX_CLI_DIR = "cli";
@@ -256,14 +256,11 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	// A goal's agent (`yard goal …`): the goal is the one whose chat the turn runs in, or the one `goal` names (its slug).
 	z.object({ op: z.literal("goal.show"), goal: Slug.optional() }),
 	z.object({ op: z.literal("goal.iteration"), goal: Slug.optional() }),
-	z.object({ op: z.literal("goal.phase"), goal: Slug.optional(), phase: GoalPhase }),
-	z.object({ op: z.literal("goal.plan"), goal: Slug.optional(), plan: GoalPlan }),
+	z.object({ op: z.literal("goal.project.add"), goal: Slug.optional(), title: z.string().trim().min(1).max(80), plan: z.string().trim().min(1).max(20_000) }),
+	z.object({ op: z.literal("goal.met"), goal: Slug.optional() }),
 	z.object({ op: z.literal("goal.section"), goal: Slug.optional(), heading: z.string().trim().min(1).max(200) }),
 	z.object({ op: z.literal("goal.update"), goal: Slug.optional(), health: GoalHealth, text: z.string().trim().min(1).max(2000) }),
-	z.object({ op: z.literal("goal.design"), goal: Slug.optional(), round: z.number().int().min(1).max(100) }),
 	z.object({ op: z.literal("goal.repo"), goal: Slug.optional(), repo: RepoSlug, branch: z.string().trim().max(200).optional() }),
-	z.object({ op: z.literal("goal.stage.start"), goal: Slug.optional(), index: z.number().int().min(1).max(100) }),
-	z.object({ op: z.literal("goal.stage.done"), goal: Slug.optional(), index: z.number().int().min(1).max(100), tag: z.string().trim().max(100).optional() }),
 ]);
 export type BoxCliOp = z.infer<typeof BoxCliOp>;
 

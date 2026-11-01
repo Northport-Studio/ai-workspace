@@ -778,6 +778,20 @@
       "when": 1793508020229,
       "tag": "0110_numerous_zodiak",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1793508857382,
+      "tag": "0111_chief_corsair",
+      "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1793509266520,
+      "tag": "0112_shiny_spirit",
+      "breakpoints": true
     }
   ]
 }

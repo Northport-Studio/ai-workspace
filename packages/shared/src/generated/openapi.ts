@@ -20960,7 +20960,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A goal with its stages, changes, agent time and cost, and goal.md's decisions counted */
+        /** A goal with its changes, agent time and cost, and goal.md's decisions counted */
         get: {
             parameters: {
                 query?: never;
@@ -21118,7 +21118,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Rename a goal, or change how much it decides on its own and what it always asks */
+        /** Rename a goal, or change how much it decides on its own, what it always asks, its review cap, how many projects run at once, its context and the board's doc side */
         patch: {
             parameters: {
                 query?: never;
@@ -21210,7 +21210,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Pause a goal: its stage stops after the step it is on, its apps keep running */
+        /** Pause a goal: its projects stop after the step they are on, its apps keep running */
         post: {
             parameters: {
                 query?: never;
@@ -21486,7 +21486,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take back a change the goal's agent made from a chat message: a plan change, or a section it added to goal.md */
+        /** Take back a section the goal's agent added to goal.md from a chat message; a plan of stages from before answers 410 */
         post: {
             parameters: {
                 query?: never;
@@ -21579,7 +21579,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Keep the goal's design as it is: its design system is frozen and the stages that build UI start from it */
+        /**
+         * Refuses with 410 `goal_stages_removed`: a goal has no stages or design rounds
+         * @deprecated
+         */
         post: {
             parameters: {
                 query?: never;
@@ -21763,7 +21766,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run a stage: a project on its checkpoint (its tag), not started, to run its apps; the running stage answers its own project */
+        /**
+         * Refuses with 410 `goal_stages_removed`: a goal has no stages or design rounds
+         * @deprecated
+         */
         post: {
             parameters: {
                 query?: never;
@@ -21856,7 +21862,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Leave feedback on a stage: it goes to the goal's agent, which plans around it */
+        /**
+         * Refuses with 410 `goal_stages_removed`: a goal has no stages or design rounds
+         * @deprecated
+         */
         post: {
             parameters: {
                 query?: never;
@@ -21953,7 +21962,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Roll the goal back to a done stage: the later stages are marked rolled back (their projects and branches stay) and the agent plans the next stage from this checkpoint; main is not rewritten */
+        /**
+         * Refuses with 410 `goal_stages_removed`: a goal has no stages or design rounds
+         * @deprecated
+         */
         post: {
             parameters: {
                 query?: never;
@@ -22046,7 +22058,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Merge a stage whose project is done: it is queued in the workspace's merge queue, which pushes, opens its pull requests and merges them; the goal checkpoints it once merged */
+        /**
+         * Refuses with 410 `goal_stages_removed`: a goal has no stages or design rounds
+         * @deprecated
+         */
         post: {
             parameters: {
                 query?: never;
@@ -22124,6 +22139,381 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goals/{id}/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The goal's board: its projects, decisions, doc edits and app changes by column, with the review cap and how many run */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoalBoard"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goals/{id}/projects/{project}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve plan: Start work on the caller's account (when no account is available the card says so); with no room for it, it waits in Next up */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoalBoard"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goals/{id}/projects/{project}/not-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Not now: the card goes back to Next up, unstarted, until someone moves it */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoalBoard"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/goals/{id}/projects/{project}/position": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Move a card within its column, or to another with the same result as that column's button: Working approves, Next up is Not now, Done queues a ready project for merge, For you brings back a card put off */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MoveGoalProjectBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoalBoard"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -62172,6 +62562,10 @@ export interface components {
             healthAt: string | null;
             designRound: number;
             designKeptAt: string | null;
+            reviewCap: number;
+            concurrency: number;
+            context: components["schemas"]["GoalContextItem"][];
+            boardDocOn: boolean;
             createdBy: {
                 id: string;
                 name: string;
@@ -62195,7 +62589,7 @@ export interface components {
             iteration: components["schemas"]["GoalIteration"] | null;
             iterations: components["schemas"]["GoalIteration"][];
             /** @enum {string|null} */
-            waitingFor: "question" | "apps" | "design" | "merge" | "stage-question" | "paused" | "always-ask" | "stuck" | "met" | null;
+            waitingFor: "question" | "apps" | "design" | "merge" | "stage-question" | "paused" | "always-ask" | "review" | "stuck" | "met" | null;
             stalls: number;
             readyToMerge: number | null;
         };
@@ -62204,6 +62598,11 @@ export interface components {
             kind: "apps" | "secrets" | "delete-data" | "spend" | "merge" | "custom";
             label: string;
             amount?: number;
+        };
+        GoalContextItem: {
+            ref: components["schemas"]["ContextEntity"];
+            /** @enum {string} */
+            keptAs: "live" | "copy" | "link" | "commit";
         };
         GoalStage: {
             id: string;
@@ -62296,7 +62695,7 @@ export interface components {
             id: string;
             index: number;
             /** @enum {string} */
-            reason: "first" | "continue" | "answered" | "note" | "design-kept" | "design-timeout" | "stage-start" | "stage-finished" | "stage-merged" | "stage-stuck" | "apps-applied" | "resumed" | "verify" | "retry";
+            reason: "first" | "continue" | "answered" | "note" | "project-finished" | "project-stuck" | "apps-applied" | "resumed" | "verify" | "retry" | "design-kept" | "design-timeout" | "stage-start" | "stage-finished" | "stage-merged" | "stage-stuck";
             detail: string | null;
             /** @enum {string} */
             phase: "goal" | "decisions" | "design" | "build" | "met";
@@ -62372,6 +62771,10 @@ export interface components {
             /** @enum {string} */
             autonomy?: "ask" | "autopilot";
             alwaysAsk?: components["schemas"]["GoalAlwaysAsk"][];
+            reviewCap?: number;
+            concurrency?: number;
+            context?: components["schemas"]["GoalContextItem"][];
+            boardDocOn?: boolean;
         };
         GoalApps: {
             repos: string[];
@@ -62601,6 +63004,100 @@ export interface components {
         };
         GoalStageFeedbackBody: {
             text: string;
+        };
+        GoalBoard: {
+            goalId: string;
+            columns: {
+                forYou: components["schemas"]["GoalBoardCard"][];
+                nextUp: components["schemas"]["GoalBoardCard"][];
+                working: components["schemas"]["GoalBoardCard"][];
+                done: components["schemas"]["GoalBoardCard"][];
+            };
+            reviewCap: number;
+            reviewCount: number;
+            concurrency: number;
+            running: number;
+        };
+        GoalBoardCard: components["schemas"]["GoalProjectCard"] | components["schemas"]["GoalDecisionCard"] | components["schemas"]["GoalDocEditCard"] | components["schemas"]["GoalAppCard"];
+        GoalProjectCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "project";
+            id: string;
+            slug: string;
+            title: string;
+            /** @enum {string} */
+            status: "creating" | "draft" | "ready" | "done";
+            /** @enum {string} */
+            agentState: "idle" | "running" | "awaiting_input" | "error" | "background";
+            position: number | null;
+            research: boolean;
+            /** @enum {string|null} */
+            reason: "plan" | "ready" | "no_account" | null;
+            /** @enum {string|null} */
+            blocked: "no_account" | null;
+            blockedReason: string | null;
+            deferred: boolean;
+            approvedBy: {
+                id: string;
+                name: string;
+            } | null;
+            latestScreenshot: string | null;
+            criteria: {
+                done: number;
+                total: number;
+            };
+        };
+        GoalDecisionCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "decision";
+            id: string;
+            section: string;
+            key: string;
+            value: string;
+            why: string;
+        };
+        GoalDocEditCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "doc_edit";
+            id: string;
+            docId: string;
+            chatId: string;
+            before: string;
+            after: string;
+            createdAt: string;
+        };
+        GoalAppCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "app";
+            id: string;
+            chatId: string;
+            messageId: string;
+            index: number;
+            containerId: string | null;
+            repo: string;
+            name: string;
+            /** @enum {string} */
+            change: "add" | "change";
+            why: string | null;
+            lines: components["schemas"]["GoalAppDiffLine"][];
+            secrets: string[];
+        };
+        MoveGoalProjectBody: {
+            /** @enum {string} */
+            column?: "forYou" | "nextUp" | "working" | "done";
+            position: number;
         };
         OrgGithub: {
             configured: boolean;

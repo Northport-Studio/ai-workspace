@@ -9774,6 +9774,21 @@
 							"null"
 						]
 					},
+					"reviewCap": {
+						"type": "integer"
+					},
+					"concurrency": {
+						"type": "integer"
+					},
+					"context": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/GoalContextItem"
+						}
+					},
+					"boardDocOn": {
+						"type": "boolean"
+					},
 					"createdBy": {
 						"type": [
 							"object",
@@ -9887,6 +9902,7 @@
 							"stage-question",
 							"paused",
 							"always-ask",
+							"review",
 							"stuck",
 							"met",
 							null
@@ -9922,6 +9938,10 @@
 					"healthAt",
 					"designRound",
 					"designKeptAt",
+					"reviewCap",
+					"concurrency",
+					"context",
+					"boardDocOn",
 					"createdBy",
 					"createdAt",
 					"updatedAt",
@@ -9971,6 +9991,27 @@
 				"required": [
 					"kind",
 					"label"
+				]
+			},
+			"GoalContextItem": {
+				"type": "object",
+				"properties": {
+					"ref": {
+						"$ref": "#/components/schemas/ContextEntity"
+					},
+					"keptAs": {
+						"type": "string",
+						"enum": [
+							"live",
+							"copy",
+							"link",
+							"commit"
+						]
+					}
+				},
+				"required": [
+					"ref",
+					"keptAs"
 				]
 			},
 			"GoalStage": {
@@ -10416,16 +10457,18 @@
 							"continue",
 							"answered",
 							"note",
+							"project-finished",
+							"project-stuck",
+							"apps-applied",
+							"resumed",
+							"verify",
+							"retry",
 							"design-kept",
 							"design-timeout",
 							"stage-start",
 							"stage-finished",
 							"stage-merged",
-							"stage-stuck",
-							"apps-applied",
-							"resumed",
-							"verify",
-							"retry"
+							"stage-stuck"
 						]
 					},
 					"detail": {
@@ -10709,6 +10752,26 @@
 							"$ref": "#/components/schemas/GoalAlwaysAsk"
 						},
 						"maxItems": 20
+					},
+					"reviewCap": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 100
+					},
+					"concurrency": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 20
+					},
+					"context": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/GoalContextItem"
+						},
+						"maxItems": 100
+					},
+					"boardDocOn": {
+						"type": "boolean"
 					}
 				}
 			},
@@ -11621,6 +11684,400 @@
 				},
 				"required": [
 					"text"
+				]
+			},
+			"GoalBoard": {
+				"type": "object",
+				"properties": {
+					"goalId": {
+						"type": "string"
+					},
+					"columns": {
+						"type": "object",
+						"properties": {
+							"forYou": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/GoalBoardCard"
+								}
+							},
+							"nextUp": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/GoalBoardCard"
+								}
+							},
+							"working": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/GoalBoardCard"
+								}
+							},
+							"done": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/GoalBoardCard"
+								}
+							}
+						},
+						"required": [
+							"forYou",
+							"nextUp",
+							"working",
+							"done"
+						]
+					},
+					"reviewCap": {
+						"type": "integer"
+					},
+					"reviewCount": {
+						"type": "integer"
+					},
+					"concurrency": {
+						"type": "integer"
+					},
+					"running": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"goalId",
+					"columns",
+					"reviewCap",
+					"reviewCount",
+					"concurrency",
+					"running"
+				]
+			},
+			"GoalBoardCard": {
+				"oneOf": [
+					{
+						"$ref": "#/components/schemas/GoalProjectCard"
+					},
+					{
+						"$ref": "#/components/schemas/GoalDecisionCard"
+					},
+					{
+						"$ref": "#/components/schemas/GoalDocEditCard"
+					},
+					{
+						"$ref": "#/components/schemas/GoalAppCard"
+					}
+				],
+				"discriminator": {
+					"propertyName": "kind",
+					"mapping": {
+						"project": "#/components/schemas/GoalProjectCard",
+						"decision": "#/components/schemas/GoalDecisionCard",
+						"doc_edit": "#/components/schemas/GoalDocEditCard",
+						"app": "#/components/schemas/GoalAppCard"
+					}
+				}
+			},
+			"GoalProjectCard": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"project"
+						],
+						"description": "discriminator enum property added by openapi-typescript"
+					},
+					"id": {
+						"type": "string"
+					},
+					"slug": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"creating",
+							"draft",
+							"ready",
+							"done"
+						]
+					},
+					"agentState": {
+						"type": "string",
+						"enum": [
+							"idle",
+							"running",
+							"awaiting_input",
+							"error",
+							"background"
+						]
+					},
+					"position": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"research": {
+						"type": "boolean"
+					},
+					"reason": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"plan",
+							"ready",
+							"no_account",
+							null
+						]
+					},
+					"blocked": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"no_account"
+						]
+					},
+					"blockedReason": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"deferred": {
+						"type": "boolean"
+					},
+					"approvedBy": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name"
+						]
+					},
+					"latestScreenshot": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"criteria": {
+						"type": "object",
+						"properties": {
+							"done": {
+								"type": "integer"
+							},
+							"total": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"done",
+							"total"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"id",
+					"slug",
+					"title",
+					"status",
+					"agentState",
+					"position",
+					"research",
+					"reason",
+					"blocked",
+					"blockedReason",
+					"deferred",
+					"approvedBy",
+					"latestScreenshot",
+					"criteria"
+				]
+			},
+			"GoalDecisionCard": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"decision"
+						],
+						"description": "discriminator enum property added by openapi-typescript"
+					},
+					"id": {
+						"type": "string"
+					},
+					"section": {
+						"type": "string"
+					},
+					"key": {
+						"type": "string"
+					},
+					"value": {
+						"type": "string"
+					},
+					"why": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"id",
+					"section",
+					"key",
+					"value",
+					"why"
+				]
+			},
+			"GoalDocEditCard": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"doc_edit"
+						],
+						"description": "discriminator enum property added by openapi-typescript"
+					},
+					"id": {
+						"type": "string"
+					},
+					"docId": {
+						"type": "string"
+					},
+					"chatId": {
+						"type": "string"
+					},
+					"before": {
+						"type": "string"
+					},
+					"after": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"id",
+					"docId",
+					"chatId",
+					"before",
+					"after",
+					"createdAt"
+				]
+			},
+			"GoalAppCard": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"app"
+						],
+						"description": "discriminator enum property added by openapi-typescript"
+					},
+					"id": {
+						"type": "string"
+					},
+					"chatId": {
+						"type": "string"
+					},
+					"messageId": {
+						"type": "string"
+					},
+					"index": {
+						"type": "integer"
+					},
+					"containerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"repo": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"change": {
+						"type": "string",
+						"enum": [
+							"add",
+							"change"
+						]
+					},
+					"why": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"lines": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/GoalAppDiffLine"
+						}
+					},
+					"secrets": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"kind",
+					"id",
+					"chatId",
+					"messageId",
+					"index",
+					"containerId",
+					"repo",
+					"name",
+					"change",
+					"why",
+					"lines",
+					"secrets"
+				]
+			},
+			"MoveGoalProjectBody": {
+				"type": "object",
+				"properties": {
+					"column": {
+						"type": "string",
+						"enum": [
+							"forYou",
+							"nextUp",
+							"working",
+							"done"
+						]
+					},
+					"position": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 10000
+					}
+				},
+				"required": [
+					"position"
 				]
 			},
 			"OrgGithub": {
@@ -52785,7 +53242,7 @@
 				"tags": [
 					"goals"
 				],
-				"summary": "A goal with its stages, changes, agent time and cost, and goal.md's decisions counted",
+				"summary": "A goal with its changes, agent time and cost, and goal.md's decisions counted",
 				"parameters": [
 					{
 						"schema": {
@@ -52873,7 +53330,7 @@
 				"tags": [
 					"goals"
 				],
-				"summary": "Rename a goal, or change how much it decides on its own and what it always asks",
+				"summary": "Rename a goal, or change how much it decides on its own, what it always asks, its review cap, how many projects run at once, its context and the board's doc side",
 				"parameters": [
 					{
 						"schema": {
@@ -53061,7 +53518,7 @@
 				"tags": [
 					"goals"
 				],
-				"summary": "Pause a goal: its stage stops after the step it is on, its apps keep running",
+				"summary": "Pause a goal: its projects stop after the step they are on, its apps keep running",
 				"parameters": [
 					{
 						"schema": {
@@ -53331,7 +53788,7 @@
 				"tags": [
 					"goals"
 				],
-				"summary": "Take back a change the goal's agent made from a chat message: a plan change, or a section it added to goal.md",
+				"summary": "Take back a section the goal's agent added to goal.md from a chat message; a plan of stages from before answers 410",
 				"parameters": [
 					{
 						"schema": {
@@ -53429,7 +53886,8 @@
 				"tags": [
 					"goals"
 				],
-				"summary": "Keep the goal's design as it is: its design system is frozen and the stages that build UI start from it",
+				"deprecated": true,
+				"summary": "Refuses with 410 `goal_stages_removed`: a goal has no stages or design rounds",
 				"parameters": [
 					{
 						"schema": {
@@ -53609,7 +54067,8 @@
 				"tags": [
 					"goals"
 				],
-				"summary": "Run a stage: a project on its checkpoint (its tag), not started, to run its apps; the running stage answers its own project",
+				"deprecated": true,
+				"summary": "Refuses with 410 `goal_stages_removed`: a goal has no stages or design rounds",
 				"parameters": [
 					{
 						"schema": {
@@ -53709,7 +54168,8 @@
 				"tags": [
 					"goals"
 				],
-				"summary": "Leave feedback on a stage: it goes to the goal's agent, which plans around it",
+				"deprecated": true,
+				"summary": "Refuses with 410 `goal_stages_removed`: a goal has no stages or design rounds",
 				"parameters": [
 					{
 						"schema": {
@@ -53819,7 +54279,8 @@
 				"tags": [
 					"goals"
 				],
-				"summary": "Roll the goal back to a done stage: the later stages are marked rolled back (their projects and branches stay) and the agent plans the next stage from this checkpoint; main is not rewritten",
+				"deprecated": true,
+				"summary": "Refuses with 410 `goal_stages_removed`: a goal has no stages or design rounds",
 				"parameters": [
 					{
 						"schema": {
@@ -53919,7 +54380,8 @@
 				"tags": [
 					"goals"
 				],
-				"summary": "Merge a stage whose project is done: it is queued in the workspace's merge queue, which pushes, opens its pull requests and merges them; the goal checkpoints it once merged",
+				"deprecated": true,
+				"summary": "Refuses with 410 `goal_stages_removed`: a goal has no stages or design rounds",
 				"parameters": [
 					{
 						"schema": {
@@ -53947,6 +54409,400 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Goal"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/goals/{id}/board": {
+			"get": {
+				"tags": [
+					"goals"
+				],
+				"summary": "The goal's board: its projects, decisions, doc edits and app changes by column, with the review cap and how many run",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GoalBoard"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/goals/{id}/projects/{project}/approve": {
+			"post": {
+				"tags": [
+					"goals"
+				],
+				"summary": "Approve plan: Start work on the caller's account (when no account is available the card says so); with no room for it, it waits in Next up",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "project",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GoalBoard"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/goals/{id}/projects/{project}/not-now": {
+			"post": {
+				"tags": [
+					"goals"
+				],
+				"summary": "Not now: the card goes back to Next up, unstarted, until someone moves it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "project",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GoalBoard"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/goals/{id}/projects/{project}/position": {
+			"put": {
+				"tags": [
+					"goals"
+				],
+				"summary": "Move a card within its column, or to another with the same result as that column's button: Working approves, Next up is Not now, Done queues a ready project for merge, For you brings back a card put off",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "project",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MoveGoalProjectBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GoalBoard"
 								}
 							}
 						}

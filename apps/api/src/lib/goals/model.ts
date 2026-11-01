@@ -1,4 +1,4 @@
-import { type GoalCriterion, type GoalDecisions, type GoalDiffLine, type GoalPlan, goalConfidence } from "@yard/shared/contract";
+import { type GoalBoardColumn, type GoalDecisions, goalConfidence, type GoalPhase, type GoalWakeReason } from "@yard/shared/contract";
 import { decisionsInMarkdown } from "@yard/shared/doc";
 import { cleanSlug } from "../naming.ts";
 
@@ -68,42 +68,6 @@ export function countDecisions(markdown: string): GoalDecisions {
 	return { total, decided, open, limits, readiness, confidence: goalConfidence(readiness), sections: all, assumed, openRows, limitRows };
 }
 
-/** A plan's stages with their criteria as objects. */
-export function normalizePlan(plan: GoalPlan): { title: string; criteria: GoalCriterion[] }[] {
-	return plan.stages.map((stage) => ({ title: stage.title, criteria: stage.criteria.map((c) => (typeof c === "string" ? { text: c } : c)) }));
-}
-
-/**
- * What changed between two plans, as lines: a new stage (`+ Stage 2: Threads`), a stage renamed (`~`), criteria added
- * to or removed from a stage (`+`/`-`), a stage dropped (`-`). Stages are matched by their place in the plan.
- */
-export function planDiff(before: { title: string; criteria: GoalCriterion[] }[], after: { title: string; criteria: GoalCriterion[] }[]): GoalDiffLine[] {
-	const lines: GoalDiffLine[] = [];
-	const n = Math.max(before.length, after.length);
-	for (let i = 0; i < n; i++) {
-		const was = before[i];
-		const now = after[i];
-		const name = (s: { title: string }) => `Stage ${i + 1}: ${s.title}`;
-		if (!was && now) {
-			lines.push({ op: "+", text: `${name(now)} (${now.criteria.length} criteria)` });
-			continue;
-		}
-		if (was && !now) {
-			lines.push({ op: "-", text: name(was) });
-			continue;
-		}
-		if (!was || !now) continue;
-		if (was.title !== now.title) lines.push({ op: "~", text: `${name(was)} is now “${now.title}”` });
-		const had = new Set(was.criteria.map((c) => c.text));
-		const has = new Set(now.criteria.map((c) => c.text));
-		const added = now.criteria.filter((c) => !had.has(c.text));
-		const removed = was.criteria.filter((c) => !has.has(c.text));
-		if (added.length) lines.push({ op: "+", text: `${name(now)}: ${added.map((c) => c.text).join("; ")}` });
-		if (removed.length) lines.push({ op: "-", text: `${name(now)}: ${removed.map((c) => c.text).join("; ")}` });
-	}
-	return lines.slice(0, 40).map((l) => ({ ...l, text: l.text.slice(0, 500) }));
-}
-
 /** Removes the `## heading` section (up to the next heading of the same or a higher level) from a Markdown page. */
 export function removeSection(markdown: string, heading: string): { text: string; removed: boolean } {
 	const lines = markdown.split("\n");
@@ -133,48 +97,54 @@ export function agentTimeText(ms: number): string {
 	return `${hours < 10 ? Math.round(hours * 10) / 10 : Math.round(hours)} h`;
 }
 
-// ---- the goal driver's next step ----------------------------------------------------------------
+// ---- the board and the goal driver's next step ---------------------------------------------------
 
 /** Iterations in a row that may change nothing before the driver stops and the goal reads as an error. */
 export const MAX_STALLS = 3;
-/** A stage's project idle this long without having finished (a stopped agent, not one about to start) is stuck. */
-export const STAGE_IDLE_MS = 5 * 60_000;
-/** On autopilot, a design round nobody commented on for this long counts as kept. */
-export const DESIGN_TIMEOUT_MS = 24 * 3_600_000;
+/** A project at work whose agent is idle this long without having finished (stopped, not about to start) is stuck. */
+export const PROJECT_IDLE_MS = 5 * 60_000;
 
-/** A stage as the driver sees it: its state, and its project's (agent state, criteria, the PR state of each worktree repository). */
-export interface StageSnapshot {
-	index: number;
-	state: "planned" | "building" | "paused" | "done" | "rolled-back";
-	project: {
-		agentState: "idle" | "running" | "awaiting_input" | "error" | "background";
-		/** Its agent finished the spec (the project's status is `done`). */
-		done: boolean;
-		/** Criteria of its spec left open (skipped and accepted ones not counted). */
-		criteriaLeft: number;
-		criteriaTotal: number;
-		/** One per worktree repository; null when it has no pull request yet. */
-		prs: ("open" | "closed" | "merged" | null)[];
-		/** It is in the workspace's merge queue (queued, merging). */
-		queued: boolean;
-		/** When its agent's last turn ended, or it last changed (ms). */
-		idleSince: number;
-	} | null;
+/** A project of a goal as the board and the driver see it. */
+export interface ProjectSnapshot {
+	id: string;
+	slug: string;
+	title: string;
+	status: "creating" | "draft" | "ready" | "done";
+	agentState: "idle" | "running" | "awaiting_input" | "error" | "background";
+	closed: boolean;
+	/** No agent turn has run yet. */
+	unstarted: boolean;
+	/** Someone approved its plan. */
+	approved: boolean;
+	/** Not now: it stays in Next up until someone moves it. */
+	deferred: boolean;
+	/** Why it could not start; it is not tried again until someone acts. */
+	blocked: string | null;
+	/** It has a plan to approve. */
+	hasPlan: boolean;
+	/** Criteria of its spec left open (skipped and accepted ones not counted). */
+	criteriaLeft: number;
+	/** It has work that could be merged: commits, changes or a pull request in a worktree. */
+	hasChanges: boolean;
+	/** One per worktree; null when it has no pull request yet. */
+	prs: ("open" | "closed" | "merged" | null)[];
+	/** In the workspace's merge queue. */
+	queued: boolean;
+	/** When it last changed (ms). */
+	idleSince: number;
+	/** The goal's agent was told it finished (once per project). */
+	toldFinished: boolean;
+	/** When the goal's agent was last told it is stuck (ms). */
+	toldStuckAt: number | null;
 }
 
-/** What the driver decides from: the goal, its chat, goal.md's counts, its stages, and its last iteration. */
+/** What the driver decides from. */
 export interface GoalSnapshot {
 	autonomy: "ask" | "autopilot";
-	phase: "goal" | "decisions" | "design" | "build" | "met";
 	state: "running" | "waiting" | "paused" | "done" | "error";
 	closed: boolean;
-	/** The kinds of what it always asks about (`merge` holds a finished stage for the person). */
+	/** The kinds of what it always asks about (`merge` holds a finished project for the person). */
 	alwaysAsk: string[];
-	hasRepo: boolean;
-	designRound: number;
-	designKept: boolean;
-	/** When the design round under review was made (ms); null when not known. */
-	designRoundAt: number | null;
 	/** goal.md's open rows; null when it cannot be read. */
 	openDecisions: number | null;
 	/** Questions in the goal's chat nobody answered. */
@@ -183,88 +153,109 @@ export interface GoalSnapshot {
 	appChanges: number;
 	/** A turn of the goal's chat is running or queued. */
 	chatBusy: boolean;
-	stages: StageSnapshot[];
-	/** Criteria of the live stages, and how many are met. */
-	criteria: { met: number; total: number };
+	projects: ProjectSnapshot[];
+	reviewCap: number;
+	concurrency: number;
 	stalls: number;
 	last: { reason: string; startedAt: number; ended: boolean } | null;
 	now: number;
 }
 
 export type NextStep =
-	| { kind: "wait"; for: "question" | "apps" | "design" | "merge" | "stage-question" | "paused" | "always-ask" | "stuck" }
-	| { kind: "wake"; reason: "continue" | "design-timeout" | "stage-stuck" | "verify"; index?: number }
-	| { kind: "start-stage"; index: number }
-	| { kind: "finish-stage"; index: number }
-	| { kind: "checkpoint"; index: number }
-	| { kind: "met" }
+	| { kind: "wait"; for: "question" | "apps" | "merge" | "stage-question" | "paused" | "review" | "stuck" }
+	| { kind: "wake"; reason: Extract<GoalWakeReason, "continue" | "project-finished" | "project-stuck" | "verify">; project?: string }
+	| { kind: "start"; project: string }
+	| { kind: "merge"; project: string }
 	| { kind: "idle" };
 
-const live = (stages: StageSnapshot[]) => stages.filter((s) => s.state !== "rolled-back");
+const merged = (p: ProjectSnapshot) => p.prs.length > 0 && p.prs.every((pr) => pr === "merged");
+
+/** The column a project's card is in, and why it is for the person to review. */
+export function projectColumn(p: ProjectSnapshot, autonomy: GoalSnapshot["autonomy"]): { column: GoalBoardColumn; reason: "plan" | "ready" | "no_account" | null } {
+	if (p.closed || merged(p)) return { column: "done", reason: null };
+	if (p.deferred) return { column: "nextUp", reason: null };
+	if (p.blocked) return { column: "forYou", reason: "no_account" };
+	if (p.status === "done") {
+		if (p.queued) return { column: "working", reason: null };
+		return p.hasChanges ? { column: "forYou", reason: "ready" } : { column: "done", reason: null };
+	}
+	if (p.status === "ready" || (p.status === "creating" && !p.unstarted)) return { column: "working", reason: null };
+	// A draft. Started once and stopped, approved and waiting its turn, or on autopilot: nobody is asked about its plan.
+	if (p.approved || !p.unstarted || autonomy === "autopilot" || !p.hasPlan) return { column: "nextUp", reason: null };
+	return { column: "forYou", reason: "plan" };
+}
+
+/** Projects with an agent at work: what `concurrency` limits. */
+export const runningProjects = (g: Pick<GoalSnapshot, "projects">): ProjectSnapshot[] => g.projects.filter((p) => !p.closed && !p.deferred && (p.status === "ready" || (p.status === "creating" && !p.unstarted)));
+
+/** Items that wait for a person's review: what `reviewCap` limits. A decisions count nobody can read counts for nothing. */
+export function reviewCount(g: Pick<GoalSnapshot, "projects" | "autonomy" | "openDecisions">): number {
+	const reason = (p: ProjectSnapshot) => projectColumn(p, g.autonomy).reason;
+	return g.projects.filter((p) => reason(p) === "plan" || reason(p) === "ready").length + (g.openDecisions ?? 0);
+}
+
+/** A draft the driver may start now, by itself: approved (or on autopilot), never stopped by a person, not blocked. */
+const startable = (p: ProjectSnapshot, autonomy: GoalSnapshot["autonomy"]) => !p.closed && !p.deferred && !p.blocked && p.status === "draft" && p.unstarted && p.agentState !== "error" && (p.approved || autonomy === "autopilot");
+
+const finished = (p: ProjectSnapshot) => merged(p) || (p.status === "done" && p.agentState === "idle" && p.criteriaLeft === 0);
+
+/** Its agent stopped with work left and asked nothing. A project just made is idle until its first turn, so idle alone takes a while. */
+function stuck(p: ProjectSnapshot, now: number): boolean {
+	if (p.agentState === "error") return true;
+	if (p.agentState !== "idle") return false;
+	if (p.status === "done") return p.criteriaLeft > 0;
+	return p.status === "ready" && now - p.idleSince >= PROJECT_IDLE_MS;
+}
 
 /**
- * What moves a goal on now. Steps that need no turn come first (a merged stage is checkpointed, a finished one is
- * merged or held for the person), then what the goal waits for, then a wake of its agent with the reason. The driver
- * carries the step out; `idle` means there is nothing to do until something changes.
+ * What moves a goal on now: first what needs no turn (a finished project queued on autopilot), then telling the goal's
+ * agent what happened to a project, then starting approved projects up to `concurrency` and below `reviewCap`, then what
+ * the goal waits for. The driver carries the step out; `idle` means nothing to do until something changes.
  */
 export function nextStep(g: GoalSnapshot): NextStep {
 	if (g.closed || g.state === "done") return { kind: "idle" };
 	if (g.state === "paused") return { kind: "wait", for: "paused" };
 	if (g.state === "error" && g.stalls >= MAX_STALLS) return { kind: "wait", for: "stuck" };
-	if (g.phase === "met") return { kind: "met" };
 
-	const stages = live(g.stages);
-	const building = stages.find((s) => s.state === "building");
-	if (building?.project) {
-		const p = building.project;
-		const own = p.prs.length > 0 ? p.prs : [];
-		if (own.length && own.every((pr) => pr === "merged")) return { kind: "checkpoint", index: building.index };
-		if (p.agentState === "awaiting_input" || p.agentState === "error") return { kind: "wait", for: "stage-question" };
-		const finished = p.agentState === "idle" && p.done && p.criteriaLeft === 0;
-		if (finished) {
-			if (p.queued) return { kind: "idle" };
-			if (g.autonomy === "ask" || g.alwaysAsk.includes("merge")) return { kind: "wait", for: "merge" };
-			return { kind: "finish-stage", index: building.index };
-		}
-		// Its agent stopped with criteria left and nothing asked (done with some unticked, or idle a while without
-		// finishing; a project just made is idle until its first turn): the goal's agent looks into it, once per stop.
-		const stopped = p.agentState === "idle" && (p.done ? p.criteriaLeft > 0 : g.now - p.idleSince >= STAGE_IDLE_MS);
-		if (stopped && !g.chatBusy && !(g.last?.reason === "stage-stuck" && g.last.startedAt >= p.idleSince)) {
-			if (g.questions) return { kind: "wait", for: "question" };
-			return { kind: "wake", reason: "stage-stuck", index: building.index };
-		}
+	const open = g.projects.filter((p) => !p.closed && !p.deferred);
+	const toldStuck = (p: ProjectSnapshot) => p.toldStuckAt !== null && p.toldStuckAt >= p.idleSince;
+	const autoMerge = g.autonomy === "autopilot" && !g.alwaysAsk.includes("merge");
+	for (const p of open) if (autoMerge && !merged(p) && !p.queued && p.hasChanges && p.status === "done" && p.agentState === "idle" && p.criteriaLeft === 0 && !toldStuck(p)) return { kind: "merge", project: p.id };
+
+	if (!g.chatBusy && !g.questions) {
+		for (const p of open) if (finished(p) && !p.toldFinished) return { kind: "wake", reason: "project-finished", project: p.id };
+		for (const p of open) if (stuck(p, g.now) && !merged(p) && !toldStuck(p)) return { kind: "wake", reason: "project-stuck", project: p.id };
 	}
+
+	const next = g.projects.filter((p) => startable(p, g.autonomy));
+	const belowCap = g.openDecisions !== null && reviewCount(g) < g.reviewCap;
+	if (next[0] && belowCap && runningProjects(g).length < g.concurrency) return { kind: "start", project: next[0].id };
 
 	if (g.chatBusy) return { kind: "idle" };
 	if (g.questions) return { kind: "wait", for: "question" };
 	if (g.appChanges) return { kind: "wait", for: "apps" };
-	if (g.designRound > 0 && !g.designKept) {
-		if (g.autonomy === "autopilot" && g.designRoundAt !== null && g.now - g.designRoundAt >= DESIGN_TIMEOUT_MS) return { kind: "wake", reason: "design-timeout" };
-		return { kind: "wait", for: "design" };
-	}
-	// A stage at work (or paused by its project) is followed above; the goal's agent waits for it.
-	if (building || stages.some((s) => s.state === "paused")) return { kind: "idle" };
+	if (runningProjects(g).length) return open.some((p) => p.agentState === "awaiting_input") ? { kind: "wait", for: "stage-question" } : { kind: "idle" };
 
-	// The interview: the agent asks (Ask me) or decides (Autopilot) until nothing is open and a plan is written.
-	if (g.phase === "goal" || g.phase === "decisions") {
-		if (g.openDecisions === null) return { kind: "idle" };
-		if (g.openDecisions > 0 || !stages.length) return { kind: "wake", reason: "continue" };
-	}
-	// The design: its first round is drawn before any stage.
-	if (g.phase === "design" && g.designRound === 0) return { kind: "wake", reason: "continue" };
-	if (!stages.length) return { kind: "wake", reason: "continue" };
-	const next = stages.find((s) => s.state === "planned");
-	if (next) {
-		if (g.autonomy === "autopilot" && g.hasRepo && (g.designRound === 0 || g.designKept)) return { kind: "start-stage", index: next.index };
-		return { kind: "wake", reason: "continue" };
-	}
-	// Every live stage is done: one last check before the goal is met.
+	if (g.openDecisions === null) return { kind: "idle" };
+	if (g.openDecisions > 0) return { kind: "wake", reason: "continue" };
+	if (!g.projects.length) return { kind: "wake", reason: "continue" };
+
+	const cards = g.projects.map((p) => projectColumn(p, g.autonomy));
+	if (cards.some((c) => c.reason === "ready")) return { kind: "wait", for: "merge" };
+	if (cards.some((c) => c.reason === "plan" || c.reason === "no_account") || next.length) return { kind: "wait", for: "review" };
+	if (cards.some((c) => c.column === "working")) return { kind: "idle" };
+	// Only a person brings these back.
+	if (cards.some((c) => c.column === "nextUp")) return { kind: "wait", for: "review" };
+	// Everything is done: one last check before the goal is met.
 	if (g.last?.reason === "verify" && !g.last.ended) return { kind: "idle" };
 	return { kind: "wake", reason: "verify" };
 }
 
+/** @deprecated What `Goal.phase` says for the old page, derived: nothing reads a goal's stored phase after the backfill. */
+export const derivedPhase = (state: GoalSnapshot["state"], projects: number): GoalPhase => (state === "done" ? "met" : projects > 0 ? "build" : "decisions");
+
 /** What a goal's state comes down to, for telling whether an iteration changed anything. */
-export function goalFingerprint(parts: { phase: string; designRound: number; designKept: boolean; decisions: { decided: number; open: number; total: number } | null; stages: { index: number; title: string; state: string; criteria: number }[]; changes: number; health: string | null; healthText: string | null; repos: number; appChanges: number }): string {
+export function goalFingerprint(parts: { decisions: { decided: number; open: number; total: number } | null; projects: { id: string; title: string; status: string; approved: boolean; deferred: boolean; position: number | null }[]; changes: number; health: string | null; healthText: string | null; repos: number; appChanges: number; state: string }): string {
 	return JSON.stringify(parts);
 }
 

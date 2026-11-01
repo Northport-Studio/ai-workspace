@@ -9,7 +9,7 @@
  * fills the Answer, What it found and Open questions of the investigation's
  * doc, makes a canvas for it when asked "with a canvas", and ends with one
  * `next` card; one from before gets its notes on its tab; `goal`: it fills
- * goal.md's first decisions, plans two stages and asks with a recommendation
+ * goal.md's first decisions, adds two projects and asks with a recommendation
  * (on autopilot it decides and asks nothing; woken by the goal driver it runs
  * `yard goal iteration`, decides what is open and says which iteration it is),
  * adds a section when asked for one, and replans for a note about threads; in `implement`, a criterion that
@@ -960,35 +960,36 @@ if (mode === "implement") {
 }
 
 // A goal's agent (its goal.md is named in the prompt). On its first turn it fills the Scale and Limits rows of goal.md,
-// sends a plan of two stages and asks its first question with a recommendation. Asked for a section, it adds one to
-// goal.md and records it; a note about threads changes the plan; anything else is noted.
+// adds two projects and asks its first question with a recommendation. Asked for a section, it adds one to
+// goal.md and records it; a note about threads adds a project; anything else is noted.
 if (mode === "goal") {
 	const file = prompt.match(/goal\.md is the doc “[^”]*”, the file `([^`]+\.md)`/)?.[1];
 	const first = /^(?:This is iteration \d+ of the goal\. )?This is the goal's first turn\./m.test(prompt);
 	const autopilot = prompt.includes("Autonomy: **Autopilot**");
 	const woken = /^This is iteration \d+ of the goal\. Yard's goal driver woke you/m.test(prompt);
-	const planFile = `goals/${prompt.match(/This chat is the agent of the goal “[^”]*” \(`([a-z0-9-]+)`\)/)?.[1] ?? "goal"}/plan.json`;
+	const goalDir = `goals/${prompt.match(/This chat is the agent of the goal “[^”]*” \(`([a-z0-9-]+)`\)/)?.[1] ?? "goal"}`;
 	const asked = (latest ?? "").trim();
 	for (let i = 0; i < 40 && file && !existsSync(file); i++) await Bun.sleep(250);
 	let text = file && existsSync(file) ? readFileSync(file, "utf8") : "";
 	/** Adds rows to the Decisions block of a section. */
 	const rows = (section: string, body: string) => (text = text.replace(new RegExp(`(## ${section}\n[\\s\\S]*?\`\`\`decisions\n)`), `$1${body}\n`));
 	const viaYard = (...argv: string[]) => useTool("Bash", { command: `yard goal ${argv.join(" ")}` }, async () => (yardCli ? `${(await yard("goal", ...argv)).out}`.trim() || "ok" : "yard is not here"));
-	const stages = (threads: boolean) => ({
-		summary: threads ? "Threads like Slack's are a must" : "First plan",
-		stages: [
-			{ title: "Foundation", criteria: ["Someone invited by link can sign in and post within a minute", "CI runs on every push"] },
-			{ title: "Text chat", criteria: ["Message list with infinite scroll (takes 6 s)", ...(threads ? ["Threads beside a channel"] : []), "Mentions and unread counts (takes 6 s)"] },
-		],
-	});
+	const addProject = async (name: string, title: string, criteria: string[]) => {
+		const file = `${goalDir}/${name}.md`;
+		await write(file, `# ${title}\n\n## Goal\n\n${title}.\n\n## Plan\n\n1. Build it.\n\n## Acceptance criteria\n\n${criteria.map((c) => `- [ ] ${c}`).join("\n")}\n`);
+		await viaYard("project", "add", title, "--plan", file);
+	};
+	const addProjects = async () => {
+		await addProject("foundation", "Foundation", ["Someone invited by link can sign in and post within a minute", "CI runs on every push"]);
+		await addProject("text-chat", "Text chat", ["Message list with infinite scroll (takes 6 s)", "Mentions and unread counts (takes 6 s)"]);
+	};
 	// On autopilot the first turn decides what the sentence leaves open and goes on: no question.
 	if (first && autopilot) {
 		rows("Scale", "Users, year one | Under 1,000, 50 at once | you |\nMessages | About 20,000 a day | assumed | From 40 active people\nGrow to | 100k users without a rewrite | assumed | Plan for it, build for 40 people now");
 		rows("Limits", "Kubernetes | No, not below 10k concurrent | limit | Cost limit");
 		if (file) await write(file, text);
-		await write(planFile, JSON.stringify(stages(false), null, 2));
-		await viaYard("plan", planFile);
-		const reply = "I decided what the sentence leaves open (written as assumed in goal.md) and planned two stages.";
+		await addProjects();
+		const reply = "I decided what the sentence leaves open (written as assumed in goal.md) and added two projects.";
 		await say(reply);
 		await finish(reply);
 	}
@@ -1022,28 +1023,19 @@ if (mode === "goal") {
 		rows("Scale", "Users, year one | Under 1,000, 50 at once | you |\nMessages | About 20,000 a day | assumed | From 40 active people\nGrow to | 100k users without a rewrite | open | Asked in the chat");
 		rows("Limits", "Kubernetes | No, not below 10k concurrent | limit | Cost limit");
 		if (file) await write(file, text);
-		await write(planFile, JSON.stringify(stages(false), null, 2));
-		await viaYard("plan", planFile);
+		await addProjects();
 		const question = [{ id: "scale-1", question: "Should it be ready for 100k users without a rewrite?", type: "choice", options: ["Yes, but only plan for it", "Build for it now", "No"], recommended: "Yes, but only plan for it", why: "You expect about 40 people; what matters now is keeping messages apart from the rest.", area: "Scale", progress: "Question 1 of 3 in Scale", links: [{ label: "How Discord stores trillions of messages", url: "https://discord.com/blog/how-discord-stores-trillions-of-messages" }] }];
-		const reply = `I wrote what the sentence decides into goal.md and planned two stages.\n\n\`\`\`json chat-questions\n${JSON.stringify(question, null, 2)}\n\`\`\``;
+		const reply = `I wrote what the sentence decides into goal.md and added two projects.\n\n\`\`\`json chat-questions\n${JSON.stringify(question, null, 2)}\n\`\`\``;
 		await say(reply);
 		await finish(reply);
 	}
 	if (/\bsection\b/i.test(asked)) {
 		const named = asked.match(/section (?:for|on|about) ([A-Za-z][A-Za-z ]*?)(?:[:.,]|$)/i)?.[1]?.trim() ?? "Moderation";
 		const heading = named.charAt(0).toUpperCase() + named.slice(1);
-		text = `${text.trimEnd()}\n\n## ${heading}\n\nWho can do what, and how people report it. Decided before stage 2 starts.\n\n\`\`\`decisions\nRoles | Owner, moderator, member | recommended | Discord-style, fewest roles\nBans | Per server | open |\n\`\`\`\n`;
+		text = `${text.trimEnd()}\n\n## ${heading}\n\nWho can do what, and how people report it. Decided before the text chat starts.\n\n\`\`\`decisions\nRoles | Owner, moderator, member | recommended | Discord-style, fewest roles\nBans | Per server | open |\n\`\`\`\n`;
 		if (file) await write(file, text);
 		await viaYard("section", heading);
 		const reply = `Added **${heading}** to the goal's doc, with 2 decisions: one recommended, one open.`;
-		await say(reply);
-		await finish(reply);
-	}
-	const goalDir = planFile.replace(/\/plan\.json$/, "");
-	const startStage = asked.match(/\bstart stage (\d+)\b/i)?.[1];
-	if (startStage) {
-		await viaYard("stage", "start", startStage);
-		const reply = `Stage ${startStage} is a project under Work now; its agent builds it.`;
 		await say(reply);
 		await finish(reply);
 	}
@@ -1068,45 +1060,15 @@ if (mode === "goal") {
 		await finish("Proposed the gateway.");
 	}
 	if (/\bstatus\b|\bupdate\b/i.test(asked)) {
-		const text = "Stage 1 is out on staging. Stage 2 has messages, channels and the gateway; threads were added after your note.";
+		const text = "The foundation is out on staging. Text chat has messages, channels and the gateway; threads were added after your note.";
 		await viaYard("update", "--health", "on-track", "--text", text);
 		const reply = `Update written: on track. ${text}`;
 		await say(reply);
 		await finish(reply);
 	}
-	if (/\bdesign\b/i.test(asked)) {
-		// A design round: references, rules, a draft system, and two preview screens as a prototype manifest.
-		const d = `${goalDir}/design`;
-		const refs = [
-			{ title: "Server rail and channels", source: "Discord", kept: true },
-			{ title: "Threads beside the channel", source: "Slack", kept: true },
-			{ title: "Keyboard-first density", source: "Linear", kept: true },
-			{ title: "Marketing hero", source: "Generic", kept: false },
-		].map((ref, i) => ({ ...ref, image: `${d}/refs/ref-${i + 1}.png` }));
-		await useTool("Bash", { command: `yard-shot url … -o ${d}/refs/ref-1.png` }, () => {
-			mkdirSync(`${d}/refs`, { recursive: true });
-			refs.forEach((ref, i) => writeFileSync(ref.image, picture(100 + i * 40, false)));
-		});
-		await write(`${d}/research.json`, JSON.stringify(refs, null, 2));
-		await write(`${d}/rules.md`, ["- Messages are the page: no cards around them, no shadows [Discord] (slop)", "- No purple gradients, glass panels or emoji in headings (slop)", "- Every action works from the keyboard; focus is always visible [WCAG 2.2] (a11y)", "- WCAG 2.2 AA contrast, also for muted text [WCAG 2.2] (a11y)", ""].join("\n"));
-		await write(`${d}/system.json`, JSON.stringify({ name: "hearth-ui", draft: 1, colors: [{ name: "ground", value: "#14171a" }, { name: "surface", value: "#1e2328" }, { name: "text", value: "#e8ebee" }, { name: "accent", value: "#ff8a3d" }], type: { body: "Messages read at 15px, 1.45 line height", ui: "Inter for the UI", code: "JetBrains Mono for code" }, components: ["Join voice", "Mute"] }, null, 2));
-		for (const [id, name] of [["channels", "Server and channel list"], ["thread", "Channel with a thread open"]] as const) {
-			await write(`${d}/round-1/${id}.html`, `<!doctype html><title>${name}</title><h1>${name}</h1>`);
-			await useTool("Bash", { command: `yard-shot file ${d}/round-1/${id}.html -o ${d}/round-1/shots/${id}.png --viewport 1440x900` }, () => {
-				mkdirSync(`${d}/round-1/shots`, { recursive: true });
-				writeFileSync(`${d}/round-1/shots/${id}.png`, picture(id === "thread" ? 120 : 180, id === "thread"));
-			});
-		}
-		await write(`${d}/prototype.json`, JSON.stringify({ title: "hearth design", rounds: [{ round: 1, screens: [{ id: "channels", name: "Server and channel list", page: "round-1/channels.html", image: "round-1/shots/channels.png" }, { id: "thread", name: "Channel with a thread open", page: "round-1/thread.html", image: "round-1/shots/thread.png" }] }] }, null, 2));
-		await viaYard("design", "1");
-		const reply = "Round 1 of the design is ready: 3 references kept of 4, 4 rules, a draft design system and 2 preview screens.";
-		await say(reply);
-		await finish(reply);
-	}
 	if (/thread/i.test(asked)) {
-		await write(planFile, JSON.stringify(stages(true), null, 2));
-		await viaYard("plan", planFile);
-		const reply = "Noted. That changes the plan: stage 2 gets threads beside a channel.";
+		await addProject("threads", "Threads", ["Threads beside a channel"]);
+		const reply = "Noted. That changes what comes next: a project for threads beside a channel.";
 		await say(reply);
 		await finish(reply);
 	}

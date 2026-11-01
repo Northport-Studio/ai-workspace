@@ -1,21 +1,20 @@
 /**
  * Goals, against a stand-in runner: setting one makes goal.md in the workspace's docs (the sentence and a section per area with an
  * empty Decisions block), the goal's chat (a block chat whose block is the goal) and sends the sentence as its first
- * turn. The goal reads goal.md's Decisions blocks, sums agent time and cost, records plan changes and agent-added
- * sections that can be undone, pauses and resumes, is deleted with its block, goal.md and chat, and is hidden from other
+ * turn. The goal reads goal.md's Decisions blocks, sums agent time and cost, records agent-added sections that can be undone, shows its board, pauses and resumes, is deleted with its block, goal.md and chat, and is hidden from other
  * organizations.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { docFilePrefix, docIds, pageFragment, readBlocks, readDocs } from "@yard/shared/canvas";
 import { parseChatActions } from "@yard/shared/chat";
-import type { Goal, GoalApps } from "@yard/shared/contract";
+import type { Goal, GoalApps, GoalBoard } from "@yard/shared/contract";
 import { RequestError } from "@yard/shared";
 import { AppSpec } from "@yard/shared/protocol";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { and, eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { agentUsage, appConfig, chat, chatMessage, goal, notification, goalStage, repo, runner, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { agentUsage, appConfig, chat, chatMessage, container, containerRepo, docEdit, goal, notification, repo, runner, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { autopilotApps } from "../lib/goals/goal-apps.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -157,23 +156,6 @@ describe("a goal", () => {
 		expect((await get()).usage).toEqual({ agentMs: before.agentMs + 5_400_000, costUsd: before.costUsd + 15.75, turns: before.turns + 2 });
 	});
 
-	test("a plan change is recorded with its diff, and Undo puts the plan before it back", async () => {
-		const goals = t.deps.chats.goals;
-		const row = await goals.row(made.id);
-		await goals.setPlan(row, { stages: [{ title: "Foundation", criteria: ["Sign in with email links"] }, { title: "Text chat", criteria: ["Message list with infinite scroll"] }] });
-		const change = await goals.setPlan(row, { stages: [{ title: "Foundation", criteria: ["Sign in with email links"] }, { title: "Text chat", criteria: ["Message list with infinite scroll", "Threads beside a channel"] }], summary: "Threads like Slack's" }, { note: "Added from your note" });
-		expect(change!.diff).toEqual([{ op: "+", text: "Stage 2: Text chat: Threads beside a channel" }]);
-		let got = await get();
-		expect(got.stages.map((s) => s.title)).toEqual(["Foundation", "Text chat"]);
-		expect(got.stages[1]!.criteria[1]).toMatchObject({ text: "Threads beside a channel", note: "Added from your note" });
-		expect(got.criteria).toEqual({ met: 0, total: 3 });
-		const undone = await alex.post(`/v1/goals/${made.id}/changes/${change!.id}/undo`, {});
-		expect(undone.status).toBe(200);
-		got = await json<Goal>(undone);
-		expect(got.stages[1]!.criteria.map((c) => c.text)).toEqual(["Message list with infinite scroll"]);
-		expect(got.changes.find((c) => c.id === change!.id)!.undoneAt).not.toBeNull();
-	});
-
 	test("a section the agent added is taken out of goal.md by Undo", async () => {
 		write(made.docId!, `${page(made.docId!)}\n## Moderation\n\nWho can remove what.\n\n\`\`\`decisions\nRoles | Owner, moderator, member | recommended | Discord-style\n\`\`\`\n`);
 		const change = await t.deps.chats.goals.addedSection(await t.deps.chats.goals.row(made.id), "Moderation", null);
@@ -301,29 +283,89 @@ describe("a goal", () => {
 		await alex.patch(`/v1/goals/${made.id}`, { autonomy: "ask" });
 	});
 
-	test("a design round under review holds the stages back until Keep this design", async () => {
-		const goals = t.deps.chats.goals;
-		await goals.set(made.id, { designRound: 1, phase: "design" });
-		const held = await goals.stages.start(await goals.row(made.id), 1, alex.id).catch((err: { code?: string }) => err);
-		expect((held as { code?: string }).code).toBe("design_not_kept");
-		expect((await viewer.post(`/v1/goals/${made.id}/design/keep`, {})).status).toBe(403);
-		const kept = await json<Goal>(await alex.post(`/v1/goals/${made.id}/design/keep`, {}));
-		expect(kept.designKeptAt).toBeTruthy();
-		// Kept, the design no longer holds it back.
-		const next = await goals.stages.start(await goals.row(made.id), 1, alex.id).catch((err: { code?: string }) => err);
-		expect((next as { code?: string }).code).not.toBe("design_not_kept");
+	test("the routes of stages and design rounds refuse with 410 after the same checks as before", async () => {
+		const routes = ["design/keep", "stages/1/run", "stages/1/rollback", "stages/1/merge"];
+		for (const route of routes) {
+			expect((await viewer.post(`/v1/goals/${made.id}/${route}`, {})).status).toBe(403);
+			expect((await outsider.post(`/v1/goals/${made.id}/${route}`, {})).status).toBe(404);
+			const res = await alex.post(`/v1/goals/${made.id}/${route}`, {});
+			expect(res.status).toBe(410);
+			expect((await json<{ code: string }>(res)).code).toBe("goal_stages_removed");
+		}
+		expect((await alex.post(`/v1/goals/${made.id}/stages/1/feedback`, { text: "More" })).status).toBe(410);
 	});
 
-	test("Merge and Try again take edit rights; Merge needs the stage being built, Try again counts the stalls afresh", async () => {
-		expect((await viewer.post(`/v1/goals/${made.id}/stages/1/merge`, {})).status).toBe(403);
+	test("Try again takes edit rights and counts the stalls afresh", async () => {
 		expect((await viewer.post(`/v1/goals/${made.id}/retry`, {})).status).toBe(403);
 		expect((await outsider.post(`/v1/goals/${made.id}/retry`, {})).status).toBe(404);
-		const notBuilding = await alex.post(`/v1/goals/${made.id}/stages/2/merge`, {});
-		expect(notBuilding.status).toBe(409);
-		expect((await json<{ code: string }>(notBuilding)).code).toBe("stage_not_building");
 		await t.deps.db.update(goal).set({ stalls: 3, state: "error" }).where(eq(goal.id, made.id));
 		const retried = await json<Goal>(await alex.post(`/v1/goals/${made.id}/retry`, {}));
 		expect(retried).toMatchObject({ stalls: 0, state: "running" });
+	});
+
+	test("PATCH takes the review cap, concurrency, context and the board's doc side, within limits", async () => {
+		const context = [{ ref: { kind: "doc", id: "doc_a" }, keptAs: "live" }];
+		const got = await json<Goal>(await alex.patch(`/v1/goals/${made.id}`, { reviewCap: 4, concurrency: 2, context, boardDocOn: true }));
+		expect(got).toMatchObject({ reviewCap: 4, concurrency: 2, context, boardDocOn: true });
+		expect((await alex.patch(`/v1/goals/${made.id}`, { concurrency: 0 })).status).toBe(400);
+		await alex.patch(`/v1/goals/${made.id}`, { reviewCap: 8, concurrency: 3 });
+	});
+
+	describe("the board", () => {
+		const draft = async (goalId: string, slug: string, patch: Partial<typeof container.$inferInsert> = {}) => (await t.deps.db.insert(container).values({ workspaceId: wsId, slug, title: slug, instructions: "The plan", status: "draft", agentState: "idle", unstarted: true, goalId, ...patch }).returning())[0]!.id;
+		const board = async () => json<GoalBoard>(await alex.get(`/v1/goals/${made.id}/board`));
+		const ids = (cards: { id: string }[]) => cards.map((c) => c.id);
+
+		test("cards go by the column rule; a project with no repository is research; doc edits and decisions are for you", async () => {
+			const plan = await draft(made.id, "plan-card");
+			const deferred = await draft(made.id, "deferred-card", { goalDeferredAt: new Date() });
+			const working = await draft(made.id, "working-card", { status: "ready", agentState: "running", unstarted: false });
+			const ready = await draft(made.id, "ready-card", { status: "done", unstarted: false });
+			await t.deps.db.insert(containerRepo).values({ containerId: ready, repoId, mode: "worktree", branch: "ctr/ready-card", base: "origin/main", stats: { additions: 1, deletions: 0, commits: 1, dirty: 0, pushed: true, unpushed: 0 } });
+			const closed = await draft(made.id, "closed-card", { closedAt: new Date() });
+			const [edit] = await t.deps.db.insert(docEdit).values({ workspaceId: wsId, docId: made.docId!, chatId: made.chatId!, before: "a", after: "b" }).returning();
+			const [undone] = await t.deps.db.insert(docEdit).values({ workspaceId: wsId, docId: made.docId!, chatId: made.chatId!, before: "a", after: "c", state: "undone" }).returning();
+			const got = await board();
+			const forYou = ids(got.columns.forYou);
+			expect(forYou).toEqual(expect.arrayContaining([plan, ready, edit!.id]));
+			expect(forYou).not.toContain(undone!.id);
+			expect(ids(got.columns.nextUp)).toContain(deferred);
+			expect(ids(got.columns.working)).toContain(working);
+			expect(ids(got.columns.done)).toContain(closed);
+			expect(got.running).toBe(1);
+			const cards = got.columns.forYou.filter((c) => c.kind === "project");
+			expect(cards.find((c) => c.id === plan)).toMatchObject({ reason: "plan", research: true, deferred: false, approvedBy: null, latestScreenshot: null });
+			expect(cards.find((c) => c.id === ready)).toMatchObject({ reason: "ready", research: false });
+			await t.deps.db.delete(docEdit).where(eq(docEdit.chatId, made.chatId!));
+			await t.deps.db.delete(container).where(eq(container.goalId, made.id));
+		});
+
+		test("Not now returns a card to Next up; a drag does the same as the button; positions are kept within a column", async () => {
+			const a = await draft(made.id, "card-a", { goalPosition: 0 });
+			const b = await draft(made.id, "card-b", { goalPosition: 1 });
+			const c = await draft(made.id, "card-c", { goalPosition: 2 });
+			let got = await json<GoalBoard>(await alex.post(`/v1/goals/${made.id}/projects/${a}/not-now`, {}));
+			expect(ids(got.columns.nextUp)).toEqual([a]);
+			expect(got.columns.nextUp[0]).toMatchObject({ deferred: true, status: "draft", reason: null });
+			got = await json<GoalBoard>(await alex.put(`/v1/goals/${made.id}/projects/${b}/position`, { column: "nextUp", position: 0 }));
+			expect(ids(got.columns.nextUp)).toEqual([b, a]);
+			expect(got.columns.nextUp[0]).toMatchObject({ deferred: true });
+			got = await json<GoalBoard>(await alex.put(`/v1/goals/${made.id}/projects/${a}/position`, { column: "forYou", position: 0 }));
+			expect(ids(got.columns.forYou).slice(0, 2)).toEqual([a, c]);
+			expect((await alex.put(`/v1/goals/${made.id}/projects/${c}/position`, { column: "done", position: 0 })).status).toBe(409);
+			await t.deps.db.delete(container).where(eq(container.goalId, made.id));
+		});
+
+		test("another goal's project is not found through this goal, nor by another organization", async () => {
+			const other = await t.deps.db.insert(goal).values({ workspaceId: wsId, slug: "other", title: "Other", statement: "Other" }).returning();
+			const theirs = await draft(other[0]!.id, "their-card");
+			expect((await alex.post(`/v1/goals/${made.id}/projects/${theirs}/not-now`, {})).status).toBe(404);
+			expect((await outsider.get(`/v1/goals/${made.id}/board`)).status).toBe(404);
+			expect((await outsider.post(`/v1/goals/${other[0]!.id}/projects/${theirs}/approve`, {})).status).toBe(404);
+			expect((await viewer.post(`/v1/goals/${other[0]!.id}/projects/${theirs}/approve`, {})).status).toBe(403);
+			await t.deps.db.delete(container).where(eq(container.id, theirs));
+			await t.deps.db.delete(goal).where(eq(goal.id, other[0]!.id));
+		});
 	});
 
 	test("another organization does not find it", async () => {
@@ -332,10 +374,9 @@ describe("a goal", () => {
 			expect((await json<{ code: string }>(res)).code).toBe("goal_not_found");
 		}
 		expect((await alex.get(`/v1/goals/gol_nope`)).status).toBe(404);
-		expect(await t.deps.db.select().from(goalStage).where(eq(goalStage.goalId, made.id))).toHaveLength(2);
 	});
 
-	test("Delete takes edit rights and takes away the goal's block, goal.md, files, chat and stages", async () => {
+	test("Delete takes edit rights and takes away the goal's block, goal.md, files and chat", async () => {
 		expect((await viewer.delete(`/v1/goals/${made.id}`)).status).toBe(403);
 		expect((await outsider.delete(`/v1/goals/${made.id}`)).status).toBe(404);
 		const home = docOf(docIds.workspace(wsId));
@@ -349,7 +390,6 @@ describe("a goal", () => {
 		expect(readBlocks(home).some((b) => b.type === "goal" && b.goalId === made.id)).toBe(false);
 		expect(readDocs(home).some((d) => d.id === made.docId)).toBe(false);
 		expect(await t.deps.db.select().from(chat).where(eq(chat.id, made.chatId!))).toHaveLength(0);
-		expect(await t.deps.db.select().from(goalStage).where(eq(goalStage.goalId, made.id))).toHaveLength(0);
 		expect((await json<{ goals: Goal[] }>(await alex.get(`/v1/workspaces/${wsId}/goals`))).goals.map((g) => g.id)).not.toContain(made.id);
 		expect((await alex.get(`/v1/goals/${made.id}`)).status).toBe(404);
 		expect(published.some((p) => p.name === "goals.changed" && (p.payload as { goalId?: string }).goalId === made.id)).toBe(true);

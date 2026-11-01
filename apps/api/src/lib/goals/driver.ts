@@ -1,17 +1,19 @@
 import { RequestError } from "@yard/shared";
 import type { GoalWakeReason } from "@yard/shared/contract";
-import { and, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
-import { agentUsage, chat, container, goal, goalStage, user, workspace } from "../../db/schema/index.ts";
+import { and, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { agentUsage, chat, container, goal, user, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { TurnEnd } from "../chat/engine.ts";
 import type { GoalRow, Goals } from "./goals.ts";
 import { driverMessage, type GoalSnapshot, nextStep, type NextStep } from "./model.ts";
-import { stageTag } from "./stages.ts";
 
 /** How long a wake waits for more events about the same goal before it runs (a turn's end, its PR, its apps). */
 const KICK_DELAY_MS = 1_500;
-/** Steps the driver takes for one goal in a row (a checkpoint, then a start) before it lets go. */
-const STEPS_PER_RUN = 5;
+/** Steps the driver takes for one goal in a row (queueing one project, starting others) before it lets go. */
+const STEPS_PER_RUN = 25;
+/** How often a pause looks at a project's progress while it waits for the step to end, and how long it waits at most. */
+const PAUSE_POLL_MS = 5_000;
+const PAUSE_WAIT_MS = 10 * 60_000;
 
 type UserRow = typeof user.$inferSelect;
 
@@ -21,26 +23,25 @@ const REASON_LINE: Record<GoalWakeReason, string> = {
 	continue: "Carry the goal on",
 	answered: "You answered",
 	note: "A note from the chat",
-	"design-kept": "The design was kept",
-	"design-timeout": "No comments on the design for a day, so it is kept",
-	"stage-start": "A stage started",
-	"stage-finished": "A stage is finished and queued for merge",
-	"stage-merged": "A stage was merged",
-	"stage-stuck": "A stage's project stopped with criteria open",
+	"project-finished": "A project finished",
+	"project-stuck": "A project stopped with work left",
 	"apps-applied": "App changes were settled",
 	resumed: "The goal was resumed",
-	verify: "Every stage is done: checking the goal is met",
+	verify: "Every project is done: checking the goal is met",
 	retry: "Trying again",
 };
 
+/** The steps of a project's progress file that are done. */
+const stepsDone = (progress: (typeof container.$inferSelect)["progress"]): number => progress?.phases.flatMap((p) => p.steps).filter((s) => s.status === "done").length ?? 0;
+
 /**
  * The goal driver: what carries every open goal on between turns. It decides each goal's next step (`nextStep`) and
- * takes it: it wakes the goal's agent with a reason, starts the next stage, queues a finished stage for merge, makes a
- * merged stage's checkpoint, and marks the goal met. Each step is an iteration (`goal_iteration`).
+ * takes it: it wakes the goal's agent with a reason, starts approved projects up to the goal's `concurrency` and below
+ * its `reviewCap`, and queues a finished project for merge. Each wake is an iteration (`goal_iteration`).
  *
  * Like the merge queue, it runs on one API process at a time per goal (`cluster.leader`) and is woken by what can move
- * a goal on: a turn ending in the goal's chat or a stage's project, a pull request changing state, app changes saved
- * or skipped, Keep this design, Resume, Try again, start-up, and a sweep every minute for what another process heard.
+ * a goal on: a turn ending in the goal's chat or a project, a pull request changing state, app changes saved or
+ * skipped, an approval, Resume, Try again, start-up, and a sweep every minute for what another process heard.
  */
 export class GoalDriver {
 	/** Off: events and the sweep start nothing (API tests take steps with `advance`). */
@@ -48,8 +49,10 @@ export class GoalDriver {
 	private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
 	private readonly running = new Set<string>();
 	private readonly again = new Set<string>();
-	/** Why the goal was last woken from outside (Keep this design, Resume, …): the next wake of its agent says so. */
+	/** Why the goal was last woken from outside (Resume, Try again, …): the next wake of its agent says so. */
 	private readonly hints = new Map<string, { reason: GoalWakeReason; detail: string | null }>();
+	/** Pauses waiting for a step to end, by goal. */
+	private readonly waiting = new Map<string, ReturnType<typeof setInterval>>();
 	private sweep: ReturnType<typeof setInterval> | null = null;
 	private stopped = false;
 	/** This run follows a person's Resume or Try again: the spend they went on with does not pause it again. */
@@ -64,13 +67,17 @@ export class GoalDriver {
 
 	install(): void {
 		const { chats, containers } = this.deps;
-		// A turn of a stage's project ended: the stage may be finished, stuck or asking.
+		// A turn of one of its projects ended: it may be finished, stuck or asking.
 		chats.turnEnded.push(async (end) => this.onProjectTurn(end));
 		chats.appsRecorded.push((row) => void this.onApps(row).catch(() => {}));
 		containers.prChanged.push((row) => {
 			if (row.goalId) this.kick(row.goalId);
 		});
-		this.goals.resumed.push(async (row) => this.kick(row.id, { reason: "resumed", detail: null }));
+		this.goals.paused.push((row) => this.pauseProjects(row));
+		this.goals.resumed.push(async (row) => {
+			this.stopWaiting(row.id);
+			this.kick(row.id, { reason: "resumed", detail: null });
+		});
 	}
 
 	/** Wakes every open goal now, and every minute after (not under tests unless the driver is on). */
@@ -85,6 +92,7 @@ export class GoalDriver {
 		this.stopped = true;
 		for (const timer of this.timers.values()) clearTimeout(timer);
 		this.timers.clear();
+		for (const goalId of [...this.waiting.keys()]) this.stopWaiting(goalId);
 		if (this.sweep) clearInterval(this.sweep);
 		this.sweep = null;
 	}
@@ -142,45 +150,36 @@ export class GoalDriver {
 	/** Takes one step; true when the next step can be taken at once. */
 	private async take(row: GoalRow, snapshot: GoalSnapshot, step: NextStep): Promise<boolean> {
 		switch (step.kind) {
-			case "idle":
+			case "idle": {
+				// Someone resumed it or asked to try again, with nothing else to do: its agent still hears so.
+				const asked = this.hints.get(row.id);
+				if (asked && !snapshot.closed && row.state !== "done" && !snapshot.chatBusy) {
+					this.hints.delete(row.id);
+					const told = this.instruction(snapshot, { kind: "wake", reason: "continue" }, asked.reason);
+					await this.wake(row, snapshot, asked.reason, asked.detail ? `${asked.detail}. ${told.body}` : told.body, asked.detail ?? told.line);
+					return false;
+				}
+				// Nothing waits for the person any more (the last question was answered elsewhere): it reads as working again.
+				if (row.state === "waiting" && !snapshot.questions && !snapshot.appChanges) await this.goals.set(row.id, { state: "running" });
 				return false;
+			}
 			case "wait":
 				// The goal waits for the person: it reads as waiting (Needs you) until something moves it.
 				if (row.state === "running" && step.for !== "paused" && step.for !== "stuck") await this.goals.set(row.id, { state: "waiting" });
 				return false;
-			case "met":
-				await this.met(row);
-				return false;
-			case "checkpoint": {
-				const done = await this.goals.stages.done(row, step.index, null);
-				const title = await this.stageTitle(row.id, step.index);
-				const detail = `Stage ${step.index} (${title}) was merged${done.tag ? ` and tagged ${done.tag}` : ""}`;
-				await this.record(row, "stage-merged", detail);
-				// The agent writes the update and plans on from the checkpoint; on autopilot the next stage starts after its turn.
-				await this.wake(row, snapshot, "stage-merged", `${detail}. Write a short update (yard goal update), then carry the goal on from this checkpoint.`, detail);
-				return false;
-			}
-			case "finish-stage":
-				return this.finishStage(row, step.index);
-			case "start-stage":
-				if (await this.overSpend(row)) return false;
-				try {
-					const made = await this.goals.stages.start(row, step.index, row.createdBy ?? "");
-					await this.record(row, "stage-start", `Stage ${step.index} started: the project ${made.project} (“${made.title}”)`);
-					return true;
-				} catch (err) {
-					const message = err instanceof Error ? err.message : String(err);
-					await this.wake(row, snapshot, "continue", `Stage ${step.index} could not start: ${message} Settle that, then start it (yard goal stage start ${step.index}).`, `Stage ${step.index} could not start`);
-					return false;
-				}
+			case "merge":
+				return this.mergeProject(row, step.project);
+			case "start":
+				return this.startProject(row, snapshot, step.project);
 			case "wake": {
 				const hint = this.hints.get(row.id);
 				this.hints.delete(row.id);
-				if (step.reason === "design-timeout") await this.goals.set(row.id, { designKeptAt: new Date() });
-				const reason: GoalWakeReason = step.reason === "continue" && hint ? hint.reason : step.reason;
-				const detail = step.reason === "continue" && hint?.detail ? hint.detail : null;
+				// What a person did says why, over the driver's own reason to carry on or check the goal.
+				const general = step.reason === "continue" || step.reason === "verify";
+				const reason: GoalWakeReason = general && hint ? hint.reason : step.reason;
+				const detail = general && hint?.detail ? hint.detail : null;
 				const told = this.instruction(snapshot, step, reason);
-				await this.wake(row, snapshot, reason, detail ? `${detail}. ${told.body}` : told.body, detail ?? told.line);
+				await this.wake(row, snapshot, reason, detail ? `${detail}. ${told.body}` : told.body, detail ?? told.line, step.project ?? null);
 				return false;
 			}
 		}
@@ -190,10 +189,10 @@ export class GoalDriver {
 
 	/**
 	 * Wakes the goal's agent: a new iteration, and a message in its chat that shows as one line ("Goal driver ·
-	 * iteration 7: Stage 1 was merged") and tells the agent why it was woken and what to do. Never while a turn of the
+	 * iteration 7: The project foundation finished") and tells the agent why it was woken and what to do. Never while a turn of the
 	 * chat runs or waits, and not when the spend asked about was just passed (the goal is paused instead).
 	 */
-	private async wake(row: GoalRow, snapshot: GoalSnapshot, reason: GoalWakeReason, body: string, line: string): Promise<void> {
+	private async wake(row: GoalRow, snapshot: GoalSnapshot, reason: GoalWakeReason, body: string, line: string, project: string | null = null): Promise<void> {
 		if (snapshot.chatBusy || !row.chatId || (row.chatId && this.deps.chats.liveState(row.chatId))) return;
 		if (await this.overSpend(row)) return;
 		const [chatRow] = await this.deps.db.select().from(chat).where(eq(chat.id, row.chatId));
@@ -202,51 +201,87 @@ export class GoalDriver {
 			await this.goals.set(row.id, { state: "error" });
 			return;
 		}
-		const iteration = await this.goals.openIterationFor(row, reason, line);
+		const iteration = await this.goals.openIterationFor(row, reason, line, null, project);
 		if (row.state === "error" || row.state === "waiting") await this.goals.set(row.id, { state: "running" });
 		await this.deps.chats.send(chatRow, sender, { text: driverMessage(`Goal driver · iteration ${iteration.index}: ${line}`, `${REASON_LINE[reason]}. ${body}`) });
 	}
 
-	/** A step the driver took itself (a stage started, a checkpoint): an iteration that ends at once. */
-	private async record(row: GoalRow, reason: GoalWakeReason, detail: string): Promise<void> {
-		const iteration = await this.goals.openIterationFor(row, reason, detail);
-		await this.goals.endIteration(iteration, "progress", null);
-		await this.deps.db.update(goal).set({ stalls: 0 }).where(eq(goal.id, row.id));
-	}
-
-	/** A stage's project finished with every criterion ticked: queued for merge (the queue pushes and opens its pull requests). */
-	private async finishStage(row: GoalRow, index: number): Promise<boolean> {
-		const { db, mergeQueue } = this.deps;
-		const [stage] = await db.select().from(goalStage).where(and(eq(goalStage.goalId, row.id), eq(goalStage.index, index)));
-		const [ctr] = stage?.containerId ? await db.select().from(container).where(eq(container.id, stage.containerId)) : [];
-		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
-		const actor = await this.person(row.createdBy);
-		if (!stage || !ctr || !ws || !actor) return false;
+	/** Starts a project on the account of who approved it (see `Goals.startProject`). True when the next can be looked at. */
+	private async startProject(row: GoalRow, snapshot: GoalSnapshot, projectId: string): Promise<boolean> {
+		if (await this.overSpend(row)) return false;
+		const ctr = await this.goals.project(row, projectId);
 		try {
-			const { skipped } = await mergeQueue.enqueue(ws, [ctr.id], actor, { method: "squash", closeAfter: false });
-			if (skipped.length) {
-				await this.wake(row, await this.goals.snapshot(row), "stage-stuck", `Stage ${index}'s project could not be queued for merge: ${skipped[0]!.reason} Look into it with its project (yard chat message project:${ctr.slug}).`, `Stage ${index} could not be queued for merge`);
-				return false;
-			}
+			await this.goals.startProject(row, ctr);
+			return true;
 		} catch (err) {
-			const message = err instanceof RequestError || err instanceof Error ? err.message : String(err);
-			await this.wake(row, await this.goals.snapshot(row), "stage-stuck", `Stage ${index}'s project could not be queued for merge: ${message}`, `Stage ${index} could not be queued for merge`);
+			const message = err instanceof Error ? err.message : String(err);
+			// Not tried again by itself: the card shows the error, and the goal's agent is told once.
+			await this.deps.db.update(container).set({ agentState: "error", error: message.slice(0, 300) }).where(eq(container.id, ctr.id));
+			await this.wake(row, snapshot, "project-stuck", `The project ${ctr.slug} could not start: ${message} Settle that, or tell the person what it needs.`, `The project ${ctr.slug} could not start`, ctr.id);
 			return false;
 		}
-		await this.record(row, "stage-finished", `Stage ${index} (${stage.title}) is finished and queued for merge as ${stageTag(index)}`);
+	}
+
+	/** A finished project goes into the merge queue, which pushes, opens its pull requests into the goal's branch and merges them. */
+	private async mergeProject(row: GoalRow, projectId: string): Promise<boolean> {
+		const { db, mergeQueue } = this.deps;
+		const ctr = await this.goals.project(row, projectId);
+		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
+		const actor = (await this.person(ctr.approvedBy)) ?? (await this.person(row.createdBy));
+		if (!ws || !actor) return false;
+		const refused = await mergeQueue.enqueue(ws, [ctr.id], actor, { method: "squash", closeAfter: false }).then(
+			({ skipped }) => skipped[0]?.reason ?? null,
+			(err) => (err instanceof RequestError || err instanceof Error ? err.message : String(err)),
+		);
+		if (!refused) return true;
+		await this.wake(row, await this.goals.snapshot(row), "project-stuck", `The project ${ctr.slug} could not be queued for merge: ${refused} Look into it with its project (yard chat message project:${ctr.slug}).`, `The project ${ctr.slug} could not be queued for merge`, ctr.id);
 		return false;
 	}
 
-	/** Every stage is done and the agent checked it: the goal is met, its state done. */
-	private async met(row: GoalRow): Promise<void> {
-		if (row.state === "done") return;
-		const open = await this.goals.openIteration(row.id);
-		if (open && !open.turnId && open.reason !== "verify") await this.goals.endIteration(open, "progress", null);
-		await this.goals.set(row.id, { phase: "met", state: "done" });
-		if (row.chatId) {
-			const [chatRow] = await this.deps.db.select().from(chat).where(eq(chat.id, row.chatId));
-			if (chatRow) await this.deps.chats.post(chatRow, { role: "system", text: "The goal is met: every stage is done and its criteria are checked." });
-		}
+	/**
+	 * The goal was paused: each project at work stops after the step it is on. Progress is watched until one more step is
+	 * done (or `PAUSE_WAIT_MS` passed), then its turn is stopped and it waits to be started again on Resume. Its apps and
+	 * preview keep running. An API restart while it waits forgets the watch.
+	 */
+	private async pauseProjects(row: GoalRow): Promise<void> {
+		const { db, containers } = this.deps;
+		const rows = await db.select().from(container).where(and(eq(container.goalId, row.id), eq(container.agentState, "running"), isNull(container.closedAt), isNull(container.deletedAt)));
+		if (!rows.length) return;
+		const at = new Map(rows.map((r) => [r.id, stepsDone(r.progress)]));
+		const until = Date.now() + PAUSE_WAIT_MS;
+		this.stopWaiting(row.id);
+		const timer = setInterval(() => {
+			void (async () => {
+				const [still] = await db.select({ state: goal.state }).from(goal).where(eq(goal.id, row.id));
+				if (still?.state !== "paused") return this.stopWaiting(row.id);
+				let left = 0;
+				for (const [id, steps] of at) {
+					const [now] = await db.select().from(container).where(eq(container.id, id));
+					if (!now || now.agentState !== "running") {
+						at.delete(id);
+						continue;
+					}
+					if (stepsDone(now.progress) <= steps && Date.now() < until) {
+						left++;
+						continue;
+					}
+					at.delete(id);
+					await containers.stop(now);
+					// Started again on Resume, on the same account.
+					await db.update(container).set({ unstarted: true, approvedBy: now.approvedBy ?? row.createdBy }).where(eq(container.id, id));
+				}
+				if (!left) this.stopWaiting(row.id);
+				this.goals.changed(row.workspaceId, row.id);
+			})().catch((err) => console.error(JSON.stringify({ tag: "goal_pause_watch_failed", goalId: row.id, error: String(err) })));
+		}, PAUSE_POLL_MS);
+		timer.unref?.();
+		this.waiting.set(row.id, timer);
+	}
+
+	private stopWaiting(goalId: string): void {
+		const timer = this.waiting.get(goalId);
+		if (timer) clearInterval(timer);
+		this.waiting.delete(goalId);
 	}
 
 	/**
@@ -277,7 +312,7 @@ export class GoalDriver {
 		return true;
 	}
 
-	/** Agent cost of the goal's chat and its stages' chats since the start of the month (up to `until`). */
+	/** Agent cost of the goal's chat and its projects' chats since the start of the month (up to `until`). */
 	private async monthCost(row: GoalRow, from: Date, until: Date | null): Promise<number> {
 		const { db } = this.deps;
 		const projects = await db.select({ id: container.id }).from(container).where(eq(container.goalId, row.id));
@@ -293,32 +328,22 @@ export class GoalDriver {
 
 	/** What a wake tells the agent, by where the goal stands, and the line its chat shows. */
 	private instruction(g: GoalSnapshot, step: Extract<NextStep, { kind: "wake" }>, reason: GoalWakeReason): { line: string; body: string } {
-		if (step.reason === "verify") return { line: "Every stage is done: check the goal is met", body: "Check every criterion of every stage on the base branch (run what proves it). When all hold, run `yard goal phase met` and say so. If one does not, add a stage for it to the plan (yard goal plan)." };
-		if (step.reason === "design-timeout") return { line: `Design round ${g.designRound} is kept after a day without comments`, body: `Round ${g.designRound} of the design had no comments for a day, so it is kept. Plan the stages that build from it (yard goal plan), or carry on with the plan you have.` };
-		if (step.reason === "stage-stuck") {
-			const stage = g.stages.find((s) => s.index === step.index);
-			const left = stage?.project?.criteriaLeft ?? 0;
-			return { line: `Stage ${step.index}'s project stopped with ${left} criteria open`, body: `Stage ${step.index}'s project stopped with ${left} of its criteria open and asked nothing. Find out why (yard project list, yard chat message project:<slug>) and get it going again, or change the plan. Do not do the stage's work yourself.` };
+		if (step.reason === "verify" && reason === "verify") return { line: "Every project is done: check the goal is met", body: "Check the goal's statement on the base branch (run what proves it). When it holds, run `yard goal met` and say so. If something is missing, add a project for it (yard goal project add)." };
+		const project = g.projects.find((p) => p.id === step.project);
+		if (step.reason === "project-finished") return { line: `The project ${project?.slug ?? ""} finished`.replace("  ", " "), body: `The project ${project?.slug ?? ""} (“${project?.title ?? ""}”) finished. Write a short update (yard goal update), then carry the goal on: add the projects that come next (yard goal project add), or, when nothing is left, check the goal.` };
+		if (step.reason === "project-stuck") {
+			const left = project?.criteriaLeft ?? 0;
+			return { line: `The project ${project?.slug ?? ""} stopped with ${left} criteria open`, body: `The project ${project?.slug ?? ""} stopped with ${left} of its criteria open and asked nothing. Find out why (yard project list, yard chat message project:${project?.slug ?? "<slug>"}) and get it going again, or change what comes next. Do not do its work yourself.` };
 		}
-		if (reason === "design-kept") return { line: "The design was kept", body: "The person kept the design. Write the plan (yard goal plan) if there is none, and carry the goal on: the stages that build UI start from this design." };
 		if (reason === "apps-applied") return { line: "App changes were settled", body: "The app changes waiting for the person were applied or rejected. Carry the goal on." };
 		if (reason === "resumed") return { line: "The goal was resumed", body: "The goal was resumed. Take in what was written while it was paused, then carry it on." };
-		if (reason === "retry") return { line: "Trying again", body: "The person asked to try again after the last iterations changed nothing. Look at why (goal.md, the plan, the stages), and take a step that moves the goal on, or ask the one question that unblocks it." };
-		if (reason === "stage-merged") return { line: "A stage was merged", body: "Write a short update (yard goal update), then carry the goal on from this checkpoint." };
-		// Carry on: what the phase it is in asks for.
+		if (reason === "retry") return { line: "Trying again", body: "The person asked to try again after the last iterations changed nothing. Look at why (goal.md, its projects), and take a step that moves the goal on, or ask the one question that unblocks it." };
 		const open = g.openDecisions ?? 0;
-		if ((g.phase === "goal" || g.phase === "decisions") && open > 0)
+		if (open > 0)
 			return g.autonomy === "autopilot"
 				? { line: `Decide the ${open} open decision${open === 1 ? "" : "s"}`, body: `goal.md has ${open} open row${open === 1 ? "" : "s"}. Decide them yourself as \`assumed\`, with your reason, except Limits and what is always asked (ask those, one at a time).` }
 				: { line: "Ask the next open decision", body: `goal.md has ${open} open row${open === 1 ? "" : "s"}. Ask the next one, one question with your recommendation.` };
-		if (!g.stages.length) {
-			if (g.phase === "design" && g.designRound === 0) return { line: "Draw the first design round", body: "Research, write the rules and the design system, and draw the first round of preview screens (yard goal design 1)." };
-			return { line: "Write the plan", body: "Nothing is open in goal.md. When the goal has a UI and no design yet, move to the design (yard goal phase design); otherwise write the plan of stages (yard goal plan)." };
-		}
-		if (g.phase === "design" && g.designRound === 0) return { line: "Draw the first design round", body: "Research, write the rules and the design system, and draw the first round of preview screens (yard goal design 1)." };
-		const next = g.stages.find((s) => s.state === "planned");
-		if (next && !g.hasRepo) return { line: "Ask which repository it builds in", body: `Stage ${next.index} is next, but the goal builds in no repository yet. Ask which one (or offer to start a monorepo) and record it with yard goal repo.` };
-		if (next) return { line: `Ask to start stage ${next.index}`, body: `Stage ${next.index} is next. Ask the person whether to start it (one question); when they say yes, run yard goal stage start ${next.index}.` };
+		if (!g.projects.length) return { line: "Add the first projects", body: "Nothing is open in goal.md and the goal has no projects. Write each project's plan to a file and add it (yard goal project add \"<title>\" --plan <file>)." };
 		return { line: "Carry the goal on", body: "Take the next step of the goal." };
 	}
 
@@ -343,10 +368,5 @@ export class GoalDriver {
 		if (!id) return null;
 		const [row] = await this.deps.db.select().from(user).where(eq(user.id, id));
 		return row ?? null;
-	}
-
-	private async stageTitle(goalId: string, index: number): Promise<string> {
-		const [row] = await this.deps.db.select({ title: goalStage.title }).from(goalStage).where(and(eq(goalStage.goalId, goalId), eq(goalStage.index, index), ne(goalStage.state, "rolled-back")));
-		return row?.title ?? `stage ${index}`;
 	}
 }

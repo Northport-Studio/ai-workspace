@@ -1,6 +1,7 @@
 import { LONG_REQUEST } from "@yard/shared/client";
 import { createApp } from "./app.ts";
 import { convertOldChats } from "./lib/chat/chat-conversion.ts";
+import { backfillGoals } from "./lib/goals/backfill.ts";
 import { createDb, resolveDatabaseUrl, type DbHandle } from "./db/client.ts";
 import { createDeps, type AppDeps } from "./deps.ts";
 import { loadEnv, type Env } from "./env.ts";
@@ -39,6 +40,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	// left running in the box is still followed. The projects then read as their chats do, in this order.
 	// First, every chat with no place of its own becomes a project, so nothing below carries one on as it was.
 	await convertOldChats(deps);
+	// Before the driver below starts: a goal's stages become its list of projects.
+	await backfillGoals(deps);
 	await deps.chats.recover();
 	await deps.containers.recover();
 	// After the recovery above: an item left resolving by the restart is looked at again.

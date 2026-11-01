@@ -235,6 +235,8 @@ export const ITERATION_REASON: Record<NonNullable<GoalDto["iteration"]>["reason"
 	"stage-finished": "A stage was queued for merge",
 	"stage-merged": "A stage was merged",
 	"stage-stuck": "A stage's project stopped",
+	"project-finished": "A project finished",
+	"project-stuck": "A project got stuck",
 	"apps-applied": "App changes were settled",
 	resumed: "Resumed",
 	verify: "Checking the goal is met",

@@ -209,9 +209,18 @@ export const container = pgTable(
 		linkedItems: jsonb("linked_items").$type<{ kind: "doc" | "prototype" | "file" | "project" | "research"; id: string; label?: string }[]>().notNull().default([]),
 		/** What it was given as context, and why (`ContextManifestEntry[]`), as `.yard/context.json` in its directory has it: merged on every link. */
 		context: jsonb("context").$type<ContextManifestEntry[]>().notNull().default([]),
-		/** The goal this project builds a stage of (`goal.id`, `goal_stage.id`); null for any other project. */
+		/** The goal this project is part of (`goal.id`); null for any other project. */
 		goalId: text("goal_id"),
+		/** @deprecated Not read since the goal backfill; kept with `goal_stage` so the data can be recovered, dropped in a later release. */
 		goalStageId: text("goal_stage_id"),
+		/** Its order within its column of the goal's board. */
+		goalPosition: integer("goal_position"),
+		/** Not now: the card is back in Next up, unstarted, and the driver leaves it alone. */
+		goalDeferredAt: ts("goal_deferred_at"),
+		/** Who approved its plan: whose account runs it (the goal's creator when null or without an account). */
+		approvedBy: text("approved_by").references(() => user.id, { onDelete: "set null" }),
+		/** Why it cannot start (nobody has an available account): a review card, not tried again until someone acts on it. */
+		goalBlocked: text("goal_blocked"),
 		/** When an AI name (title and branch) was asked for, whatever came of it: it is asked once. */
 		namedAt: ts("named_at"),
 		/** Closed: its directory is in the workspace's archive and it can be reopened. */
