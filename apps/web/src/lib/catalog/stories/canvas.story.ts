@@ -133,11 +133,6 @@ export default [
 			"JSON, filling": { content: "json", width: 300, fill: true },
 		},
 	}),
-	block("ViewSwitch", "the tabs in the top right of a file that has a rendered view; arrow keys switch", {
-		argTypes: { view: sel("preview", "raw") },
-		args: { view: "preview" },
-		presets: { Preview: {}, Raw: { view: "raw" } },
-	}),
 	block("JsonTree", "a JSON document as a tree: fold a node, filter keys and values, Expand all, Collapse all; a long array is paged", {
 		argTypes: { source: sel("package.json", "long array"), depth: num(0, 4, 1, "Open levels (0 = default)") },
 		args: { source: "package.json", depth: 0 },
@@ -228,11 +223,6 @@ export default [
 		args: { canvas: true },
 		presets: { Canvas: {}, Plain: { canvas: false } },
 	}),
-	box("AttachmentChips", "a comment's files, docs and blocks: links once saved; the draft's with progress, an error with Retry, and remove", {
-		argTypes: { state: sel("saved", "draft") },
-		args: { state: "saved" },
-		presets: by("state", ["saved", "draft"]),
-	}),
 
 	// ── Pickers and lists ───────────────────────────────────────────────────
 	picker("BranchPicker", "a repository's branch list: searchable (try “feat”, arrow keys), short, checking one out, loading, could not be read, no match", {
@@ -289,12 +279,6 @@ export default [
 		argTypes: { variant: { control: "select", options: ["stack", "row", "strip", "float"] }, count: num(1, 9), large: bool("Large (phone)"), running: bool("An action running") },
 		args: { variant: "stack", count: 2, large: false, running: false },
 		presets: { Stack: {}, Row: { variant: "row" }, Strip: { variant: "strip" }, "Strip, phone": { variant: "strip", large: true }, Float: { variant: "float" }, Running: { running: true } },
-	}),
-	chrome("ModeSwitch", "Select V / Hand H; arrow keys switch", {
-		argTypes: { mode: sel("select", "hand") },
-		args: { mode: "select" },
-		presets: by("mode", ["select", "hand"]),
-		surface,
 	}),
 	chrome("ZoomControl", "− / percent (resets) / + / Fit", {
 		argTypes: {},

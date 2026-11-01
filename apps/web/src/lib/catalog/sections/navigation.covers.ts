@@ -1,1 +1,1 @@
-export const covers = ["Sidebar", "ProjectStateCard", "BoardList", "ListRow", "ListSection", "BoardViewSwitch", "InvestigationBar", "NavItemMenu", "SectionOverview", "Composer"];
+export const covers = ["Sidebar", "ProjectStateCard", "BoardList", "ListRow", "ListSection", "InvestigationBar", "NavItemMenu", "SectionOverview", "Composer"];

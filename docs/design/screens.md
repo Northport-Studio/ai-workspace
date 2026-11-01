@@ -174,7 +174,7 @@ the Write spec dialog) adds:
   the box gets the accent border and a dashed "Drop to add as context" chip
   ends the row. The person's sidebar pins are one chip, "N Pinned", that
   lists them, each removable for this message.
-- A row under the text: the modes (`WorkModes`, a radio group: Ask, Work,
+- A row under the text: the modes (`Segmented` with `role="radio"`, a radio group: Ask, Work,
   Prototype, Investigate, and Refine only on an open prototype round, with
   the round as a chip over the text, "Round 24 · 6 comments"). Work starts
   in the workspace; there is no target to choose.
@@ -207,8 +207,8 @@ open "Context for this work", `ContextSelectorDialog`, one list of
 everything the agent can read.)
 
 Both dialogs are built from the same pieces in `packages/shared/ui`:
-`PickerBar` (the search and "Selected only"), `PickerRow` (a row of a list)
-and `PickerChips` (the foot's chips).
+`PickerBar` (the search and "Selected only"), `ResourceRow` with `variant="pick"` (a row of a list)
+and `ResourceChip` (the foot's chips).
 
 - Under the heading, as in "Context for this work": a search ("Search by
   name") and "Selected only (N)". They narrow the lists; on a canvas, the
@@ -274,7 +274,7 @@ as on every page, the Files panel beside it when open.
 - "Start work ⌘J" floats at the bottom centre while the Start work composer
   is closed; the page leaves room under its last line for it.
 - The chat column (`ChatPanel` with `doc`, resized by its left edge): the shared
-  `ChatTabs` 48px tall, with icons for a project's or a prototype's tab, the
+  `Tabs` (`variant="chat"`) 48px tall, with icons for a project's or a prototype's tab, the
   doc's name as a badge on a chat of another doc, a dot for a new answer,
   then "+", "Earlier chats" (the history, a 360px panel with "Find a chat"
   and the chats by doc) and the button that hides the column (⌘.). Under the

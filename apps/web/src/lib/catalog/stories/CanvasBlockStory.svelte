@@ -12,7 +12,6 @@
 		NoteBlock,
 		ReferenceCard,
 		SetupBlock,
-		ViewSwitch,
 		WebFrame,
 		type FilePreviewText,
 		type FileView,
@@ -138,8 +137,6 @@
 			<FileBlock path={a.path} repo={a.repo} lines={bulkBar} range={a.range || undefined} fill={a.fill} />
 		{/if}
 	</div>
-{:else if kind === "ViewSwitch"}
-	<ViewSwitch {view} onchange={(v) => (view = v)} />
 {:else if kind === "JsonTree"}
 	<div class="flex h-[260px] w-[300px] self-start overflow-hidden rounded-panel border border-line bg-surface">
 		{#key `${a.source}-${a.depth}`}

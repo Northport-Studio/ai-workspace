@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BoardList, BoardViewSwitch, EmptyState, Icon, IconButton, InvestigationBar } from "@yard/shared/ui";
+	import { BoardList, Segmented, BOARD_VIEW_ITEMS, type BoardView, EmptyState, Icon, IconButton, InvestigationBar } from "@yard/shared/ui";
 	import CanvasTabs from "#lib/canvas/CanvasTabs.svelte";
 	import CanvasHead from "#lib/canvas/CanvasHead.svelte";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
@@ -72,7 +72,7 @@
 				{#snippet heading()}
 					<!-- A phone has no room for the name beside the tools: the switch alone, as icons. -->
 					{#if phone}
-						<BoardViewSwitch {view} compact onchange={page.setView} />
+						<Segmented role="radio" variant="raised" label="How the tab is shown" data-board-view-switch items={BOARD_VIEW_ITEMS} value={view} compact onchange={(next) => page.setView(next as BoardView)} />
 					{:else if standalone}
 						<CanvasHead {session} {base} />
 					{:else}
@@ -81,7 +81,7 @@
 					{/if}
 				{/snippet}
 				<StatDialogs canvas={state} />
-				{#snippet viewSwitch()}<BoardViewSwitch {view} compact={page.barWidth < 1040 && view === "canvas"} onchange={page.setView} />{/snippet}
+				{#snippet viewSwitch()}<Segmented role="radio" variant="raised" label="How the tab is shown" data-board-view-switch items={BOARD_VIEW_ITEMS} value={view} compact={page.barWidth < 1040 && view === "canvas"} onchange={(next) => page.setView(next as BoardView)} />{/snippet}
 				{#snippet list()}
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<div bind:this={page.listEl} class="mx-auto flex w-full max-w-[960px] flex-col gap-4 px-6 pb-28 pt-6 max-sm:px-4 max-sm:pt-4" data-board-list-view onkeydown={page.listKeys}>

@@ -25,7 +25,7 @@
 		Menu,
 		MenuDivider,
 		MenuItem,
-		ModeSwitch,
+		Segmented, CANVAS_MODE_ITEMS, type CanvasMode,
 		Popover,
 		PresenceCursor,
 		RepoPicker,
@@ -381,7 +381,7 @@
 		<!-- Select and Hand are for the canvas: a list has no use for them. -->
 		{#if !list}
 			<div class="flex flex-none" data-canvas-mode-switch>
-				<ModeSwitch mode={canvas.mode} compact={viewport.phone} class={viewport.phone ? "border-none bg-transparent p-0" : ""} onchange={(mode) => canvas.setMode(mode)} />
+				<Segmented role="radio" variant="raised" label="Cursor mode" items={CANVAS_MODE_ITEMS} value={canvas.mode} compact={viewport.phone} class={viewport.phone ? "border-none bg-transparent p-0" : ""} onchange={(mode) => canvas.setMode(mode as CanvasMode)} />
 			</div>
 			<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
 		{/if}

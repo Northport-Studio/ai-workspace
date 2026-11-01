@@ -10,19 +10,32 @@
 		icon?: IconName;
 		/** What the tab shows: it then drags as that thing, and is named and marked by its kind. */
 		ref?: EntityRef;
-		/** A count after the label. */
-		count?: number;
+		/** A count after the label: 3, "4 of 9". */
+		count?: number | string;
+		/** The tooltip. */
+		title?: string;
+		/** Icon only, the label in the tooltip (a phone's toolbar). */
+		iconOnly?: boolean;
+		/** Shows a dot on its close button until the pointer is on it: unsaved changes. */
+		dirty?: boolean;
+		/** On the tab's button. */
+		data?: Record<string, string | boolean | undefined>;
+		/** On its close button; the close button is then left out of the tab order (the keyboard closes with Delete). */
+		closeData?: Record<string, string | boolean | undefined>;
+		/** Instead of a kind's drag: what a tab carries that is not a resource yet. */
+		ondrag?: (event: DragEvent) => void;
 		/** Shows a close button; `onclose` is what it calls. */
 		closable?: boolean;
 		/** Makes the tab a link (a page's own tabs). */
 		href?: string;
 		disabled?: boolean;
 	}
-	/** `strip` the open tabs above the work, `pill` a page's views, `underline` a dialog's or panel's sections, `rail` a vertical list of them. */
-	export type TabsVariant = "strip" | "pill" | "underline" | "rail";
+	/** `strip` the open tabs above the work, `pill` a page's views, `underline` a dialog's or panel's sections, `rail` a vertical list of them, `chat` a panel's conversations, `file` open files above an editor. */
+	export type TabsVariant = "strip" | "pill" | "underline" | "rail" | "chat" | "file";
 </script>
 
 <script lang="ts">
+	import type { Snippet } from "svelte";
 	import { rovingIndex, focusTab } from "../controls/roving.ts";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
@@ -42,10 +55,22 @@
 		onadd?: () => void;
 		/** Dragging one tab onto another (`strip`) puts it there. */
 		onmove?: (from: string, to: string) => void;
+		/** `rail`: a column beside a wide dialog, a row above a narrow one; `auto` is a row below 640px and a column above. Unset, the plain list. */
+		layout?: "auto" | "rail" | "strip";
+		/** Each tab's id is `<idPrefix>-tab-<value>`, for its panel's `aria-labelledby`. */
+		idPrefix?: string;
+		/** Before a tab's label, instead of its icon: an avatar. */
+		lead?: Snippet<[TabsItem]>;
+		/** After a tab's label: a badge, a status. */
+		end?: Snippet<[TabsItem]>;
+		/** Before and after the list, in the same bar: "+", history, collapse. */
+		before?: Snippet;
+		after?: Snippet;
 		class?: string;
+		[attr: `data-${string}`]: unknown;
 	}
 
-	let { items, value, variant = "pill", label, onchange, onclose, onadd, onmove, class: klass = "" }: Props = $props();
+	let { items, value, variant = "pill", label, onchange, onclose, onadd, onmove, layout, idPrefix, lead, end, before, after, class: klass = "", ...rest }: Props = $props();
 
 	/** The tab being dragged within the strip; another drag (a row, a file) leaves the order alone. */
 	let moving = $state<string | null>(null);
@@ -62,7 +87,7 @@
 	$effect(() => {
 		void value;
 		void shown.length;
-		if (variant !== "strip") return;
+		if (variant === "pill" || variant === "underline") return;
 		// On the next frame: a tab just opened has its place then.
 		const frame = requestAnimationFrame(() => list?.querySelector<HTMLElement>("[data-tab-active]")?.scrollIntoView({ block: "nearest", inline: "nearest" }));
 		return () => cancelAnimationFrame(frame);
@@ -73,6 +98,11 @@
 	}
 
 	function keydown(event: KeyboardEvent, index: number) {
+		if ((event.key === "Delete" || event.key === "Backspace") && items[index]!.closable && onclose) {
+			event.preventDefault();
+			onclose(items[index]!.value);
+			return;
+		}
 		const next = rovingIndex(event, index, items.length);
 		if (next >= 0) {
 			event.preventDefault();
@@ -88,37 +118,63 @@
 		pill: "flex-wrap items-center gap-1",
 		underline: "items-stretch gap-4 overflow-x-auto border-b border-line",
 		rail: "flex-col gap-0.5",
+		chat: "items-center gap-[4px] overflow-x-auto [scrollbar-width:none]",
+		file: "overflow-x-auto border-b border-line bg-surface [scrollbar-width:thin]",
 	};
 	const TAB: Record<TabsVariant, string> = {
 		strip: "border-r border-line pl-2.5 pr-2.5",
 		pill: "h-8 rounded-control px-2.5",
 		underline: "-mb-px h-9 border-b-2",
 		rail: "h-8 w-full rounded-control px-2.5",
+		chat: "max-w-[180px] min-h-7 rounded-control border pl-1 pr-0.5",
+		file: "border-r border-line py-[6px] pl-3 pr-1 font-mono font-normal",
 	};
 	const ON: Record<TabsVariant, string> = {
 		strip: "bg-bg font-semibold text-fg",
 		pill: "bg-surface-active text-fg",
 		underline: "border-accent-text text-fg",
 		rail: "bg-surface-active text-fg",
+		chat: "border-line-strong bg-surface-active font-medium text-fg",
+		file: "bg-surface text-fg",
 	};
+	/* A rail in a settings dialog: the column marks the current tab with a lichen fill, the row with a 2px olive underline (never lichen on white). */
+	const LAYOUT_LIST = {
+		rail: "w-[184px] flex-none flex-col gap-0.5 overflow-y-auto border-r border-line bg-surface p-2",
+		strip: "flex-none flex-row gap-1 overflow-x-auto border-b border-line bg-surface px-2",
+		auto: "flex-none bg-surface max-sm:flex-row max-sm:gap-1 max-sm:overflow-x-auto max-sm:border-b max-sm:px-2 sm:w-[184px] sm:flex-col sm:gap-0.5 sm:overflow-y-auto sm:border-r sm:p-2 border-line",
+	};
+	const LAYOUT_TAB = {
+		rail: { base: "min-h-9 w-full rounded-control px-2.5 py-1.5", on: "bg-accent font-semibold text-accent-contrast", off: "text-fg-muted hover:bg-surface-hover hover:text-fg" },
+		strip: { base: "-mb-px h-10 flex-none border-b-2 px-2.5", on: "border-accent-text font-semibold text-fg", off: "border-transparent text-fg-muted hover:text-fg" },
+		auto: { base: "max-sm:-mb-px max-sm:h-10 max-sm:flex-none max-sm:border-b-2 max-sm:px-2.5 sm:min-h-9 sm:w-full sm:rounded-control sm:px-2.5 sm:py-1.5", on: "font-semibold max-sm:border-accent-text max-sm:text-fg sm:bg-accent sm:text-accent-contrast", off: "text-fg-muted hover:text-fg max-sm:border-transparent sm:hover:bg-surface-hover" },
+	};
+	const COUNT_ON = { rail: "text-accent-contrast", strip: "text-fg-muted", auto: "text-fg-muted sm:text-accent-contrast" };
+	/** `aria-controls` only names the panel once it is on the page. */
+	let hasPanel = $state(false);
+	$effect(() => {
+		void value;
+		hasPanel = !!idPrefix && !!document.getElementById(`${idPrefix}-panel`);
+	});
 </script>
 
-<div bind:this={list} role="tablist" aria-label={label} aria-orientation={variant === "rail" ? "vertical" : "horizontal"} class={cx("flex min-w-0", LIST[variant], klass)} data-tabs={variant}>
+{#snippet bar()}
+<div {...rest} bind:this={list} role="tablist" aria-label={label} aria-orientation={layout === "auto" ? undefined : variant === "rail" && layout !== "strip" ? "vertical" : "horizontal"} class={cx("flex min-w-0", layout ? LAYOUT_LIST[layout] : LIST[variant], klass)} data-tabs={variant}>
 	{#each shown as item, i (item.value)}
 		{@const on = item.value === value}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			class={cx(
 				"group flex min-w-0 flex-none items-center gap-1 whitespace-nowrap text-small font-medium transition-colors duration-150",
-				TAB[variant],
-				on ? ON[variant] : "text-fg-muted hover:text-fg",
-				!on && variant === "underline" && "border-transparent",
-				!on && variant !== "underline" && "hover:bg-surface-hover",
+				layout ? LAYOUT_TAB[layout].base : TAB[variant],
+				layout ? (on ? LAYOUT_TAB[layout].on : LAYOUT_TAB[layout].off) : on ? ON[variant] : "text-fg-muted hover:text-fg",
+				!layout && !on && (variant === "underline" || variant === "chat") && "border-transparent",
+				!layout && !on && variant !== "underline" && "hover:bg-surface-hover",
 				item.disabled && "opacity-50",
 				item.draggable && "cursor-grab active:cursor-grabbing",
 			)}
-			draggable={item.draggable || (!!onmove && !!item.closable)}
+			draggable={item.draggable || !!item.ondrag || (!!onmove && !!item.closable)}
 			ondragstart={(event) => {
+				if (item.ondrag) return item.ondrag(event);
 				moving = onmove && item.closable ? item.value : null;
 				if (item.ref && item.draggable) startResourceDrag(event, item.ref, item.label);
 				else if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
@@ -148,6 +204,13 @@
 		>
 			<svelte:element
 				this={item.href ? "a" : "span"}
+				{...item.data}
+				id={idPrefix ? `${idPrefix}-tab-${item.value}` : undefined}
+				aria-controls={idPrefix && hasPanel ? `${idPrefix}-panel` : undefined}
+				title={item.title}
+				aria-label={item.iconOnly ? item.label : undefined}
+				data-tip={item.iconOnly ? item.label : undefined}
+				aria-keyshortcuts={item.closable && onclose ? "Delete" : undefined}
 				href={item.href}
 				role="tab"
 				aria-selected={on}
@@ -157,13 +220,19 @@
 				onclick={() => pick(item)}
 				onkeydown={(event: KeyboardEvent) => keydown(event, i)}
 			>
-				{#if item.icon}<DragIcon icon={item.icon} draggable={item.draggable} />{/if}
-				<span class="min-w-0 truncate">{item.label}</span>
-				{#if item.count !== undefined}<span class="flex-none font-normal text-fg-muted">{item.count}</span>{/if}
+				{#if lead}{@render lead(item)}{:else if item.icon}<DragIcon icon={item.icon} draggable={item.draggable} />{/if}
+				{#if !item.iconOnly}<span class="min-w-0 truncate">{item.label}</span>{/if}
+				{#if item.count !== undefined && item.count !== ""}<span class={cx("flex-none font-normal", on && layout ? COUNT_ON[layout] : "text-fg-muted")}>{item.count}</span>{/if}
+				{@render end?.(item)}
 			</svelte:element>
 			{#if item.closable}
-				<button type="button" aria-label="Close {item.label}" data-tip="Close" draggable="false" class={cx("inline-grid h-6 w-6 flex-none cursor-pointer place-items-center rounded-control text-fg-muted transition-opacity duration-150 hover:bg-surface-active hover:text-fg", !on && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")} onclick={(event) => (event.preventDefault(), onclose?.(item.value))}>
-					<Icon name="close" size={14} />
+				<button type="button" {...item.closeData} aria-hidden={item.closeData ? "true" : undefined} tabindex={item.closeData ? -1 : undefined} aria-label="Close {item.label}" data-tip={item.dirty ? "Unsaved changes. Close" : "Close"} draggable="false" class={cx("inline-grid h-6 w-6 flex-none cursor-pointer place-items-center rounded-control text-fg-muted transition-opacity duration-150 hover:bg-surface-active hover:text-fg", !on && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")} onclick={(event) => (event.preventDefault(), onclose?.(item.value))}>
+					{#if item.dirty}
+						<span class="h-[7px] w-[7px] rounded-full bg-warn group-hover:hidden"></span>
+						<Icon name="close" size={14} class="hidden group-hover:block" />
+					{:else}
+						<Icon name="close" size={14} />
+					{/if}
 				</button>
 			{/if}
 		</div>
@@ -172,3 +241,14 @@
 		<span class="flex flex-none items-center px-1"><IconButton label="New tab" size={32} onclick={onadd}><Icon name="plus" size={16} /></IconButton></span>
 	{/if}
 </div>
+{/snippet}
+
+{#if before || after}
+	<div class="flex min-w-0 flex-none items-center gap-1">
+		{@render before?.()}
+		{@render bar()}
+		{@render after?.()}
+	</div>
+{:else}
+	{@render bar()}
+{/if}

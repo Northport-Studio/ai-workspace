@@ -302,7 +302,7 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/lib/state/github.svelte.ts",
 			"apps/web/src/lib/state/setup.svelte.ts",
 			"apps/web/src/lib/state/repos.svelte.ts",
-			"packages/shared/ui/app/RepoRow.svelte",
+			"packages/shared/ui/resource/ResourceRow.svelte",
 			"apps/api/src/v1/github.ts",
 			"apps/api/src/v1/github-signin.ts",
 			"apps/api/src/v1/repos.ts",
@@ -430,7 +430,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "code views and git",
-		paths: ["apps/web/src/routes/(app)/*/w/*/git/**", "apps/web/src/lib/code/**", "apps/web/src/lib/canvas/blocks/Code.svelte", "packages/shared/ui/canvas/{CodeLines,FileBlock,JsonTree,ViewSwitch}.svelte", "packages/shared/ui/container/{CodeView,CommitBox,CommitList,Diff*,GitCard,GitActionBar,ConflictCard,GitOperationDialog,FilePathBar,PaperFileTree,PaperPane,WorktreeChecklist}.svelte", "packages/shared/ui/app/GitPanelRow.svelte", "apps/runner/src/git/**", "docker/box/askpass.sh"],
+		paths: ["apps/web/src/routes/(app)/*/w/*/git/**", "apps/web/src/lib/code/**", "apps/web/src/lib/canvas/blocks/Code.svelte", "packages/shared/ui/canvas/{CodeLines,FileBlock,JsonTree}.svelte", "packages/shared/ui/container/{CodeView,CommitBox,CommitList,Diff*,GitCard,GitActionBar,ConflictCard,GitOperationDialog,FilePathBar,PaperFileTree,PaperPane,WorktreeChecklist}.svelte", "packages/shared/ui/app/GitPanelRow.svelte", "apps/runner/src/git/**", "docker/box/askpass.sh"],
 		run: ["code", "files", "spec-flow", "groups", "workspace"],
 	},
 	{
@@ -611,7 +611,7 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/lib/library/{doc-share.svelte.ts,DocShareDialog.svelte}", "apps/api/src/v1/doc-shares.ts", "apps/api/src/lib/doc-share/**"],
 		run: ["doc-share"],
 	},
-	{ why: "the list view of a tab", paths: ["packages/shared/ui/canvas/{BoardList,ListRow,ListSection,BoardViewSwitch}.svelte", "packages/shared/src/canvas/board-outline.ts", "apps/web/src/lib/canvas/{list-rows.ts,board-view.svelte.ts}", "apps/web/src/lib/state/block-index.svelte.ts"], run: ["sheets", "mobile", "canvas-tools", "frame", "redesign-criteria"] },
+	{ why: "the list view of a tab", paths: ["packages/shared/ui/canvas/{BoardList,ListRow,ListSection}.svelte", "packages/shared/src/canvas/board-outline.ts", "apps/web/src/lib/canvas/{list-rows.ts,board-view.svelte.ts}", "apps/web/src/lib/state/block-index.svelte.ts"], run: ["sheets", "mobile", "canvas-tools", "frame", "redesign-criteria"] },
 	{
 		why: "the spec page and the project page with their chat column, the Projects page, and files attached to a project",
 		paths: [
@@ -643,7 +643,7 @@ export const RULES: readonly Rule[] = [
 			"packages/shared/ui/container/**",
 			"packages/shared/ui/container.ts",
 			"packages/shared/ui/app/SidebarContainerRow.svelte",
-			"packages/shared/ui/app/SidebarClosedRow.svelte",
+			"packages/shared/ui/resource/ResourceRow.svelte",
 			"apps/api/src/v1/containers.ts",
 			"apps/api/src/lib/containers.ts",
 			"apps/api/src/lib/naming.ts",
@@ -708,7 +708,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "the one composer (its chat and work variants) and the chat tabs, in every chat and wherever work is started",
-		paths: ["packages/shared/ui/app/{Composer,ChatTabs}.svelte"],
+		paths: ["packages/shared/ui/app/Composer.svelte", "apps/web/src/lib/chat/ChatTabStrip.svelte", "packages/shared/ui/resource/Tabs.svelte"],
 		run: [...AGENT, "doc-chats", "composer", "work-dock", "doc-page", "home", "canvas-tools"],
 	},
 	{
@@ -728,7 +728,7 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/lib/chat/{ChatPanel.svelte,compaction.svelte.ts,usage.ts}",
 			"apps/web/src/lib/canvas/blocks/ChatLog.svelte",
 			"packages/shared/ui/canvas/ChatLogBlock.svelte",
-			"packages/shared/ui/app/{Chat*,Composer,ContextChips,QuestionsCard,ModelPicker,Subagent*,BackgroundWorkList}.svelte",
+			"packages/shared/ui/app/{Chat*,Composer,QuestionsCard,ModelPicker,Subagent*,BackgroundWorkList}.svelte",
 			"packages/shared/src/chat/**",
 			"apps/api/src/lib/chat/**",
 			"apps/api/src/v1/chats.ts",

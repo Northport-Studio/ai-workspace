@@ -99,7 +99,7 @@
 	import { canvasDrop } from "../dnd/canvas-drop.ts";
 	import { dragKinds } from "../dnd/item.ts";
 	import { CHAT_SCOPE_ICONS } from "./ChatHead.svelte";
-	import { refsOfDrop } from "./composer/work.ts";
+	import { refsOfDrop, WORK_MODES } from "./composer/work.ts";
 	import CommentField from "./composer/CommentField.svelte";
 	import type { ComponentProps } from "svelte";
 	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerRef, type ComposerSuggestion } from "./composer-assist.ts";
@@ -109,7 +109,7 @@
 	import SpecifyPrefs from "./composer/SpecifyPrefs.svelte";
 	import GoalAlwaysAsk, { type GoalAlwaysAskItem } from "./composer/GoalAlwaysAsk.svelte";
 	import GoalAutonomy, { type GoalAutonomyValue } from "./composer/GoalAutonomy.svelte";
-	import WorkModes from "./composer/WorkModes.svelte";
+	import Segmented from "../controls/Segmented.svelte";
 	import WorkTarget, { type WorkTargetOption } from "./composer/WorkTarget.svelte";
 	import { specFirstLine, workAction, type ComposerPrefs, type WorkMode } from "./composer/work.ts";
 
@@ -746,7 +746,7 @@
 		{#if work && onmode}
 			<!-- What to start, and where the project goes. -->
 			<div class="flex flex-wrap items-center gap-2 px-2.5 pt-2" data-composer-work-row>
-				<WorkModes {modes} {mode} {onmode} {disabled} />
+				<Segmented role="radio" size="lg" variant="raised" label="What to start" data-composer-modes items={WORK_MODES.filter((item) => modes.includes(item.value)).map((item) => ({ value: item.value, label: item.label, icon: item.icon, data: { "data-composer-mode": item.value } }))} value={mode} onchange={(next) => onmode?.(next as WorkMode)} {disabled} />
 				<span class="flex-1"></span>
 				{#if mode === "goal" && onautonomy}<GoalAutonomy value={autonomy} onchange={onautonomy} {disabled} />
 				{:else if target && (mode === "work" || mode === "prototype" || mode === "investigate")}<WorkTarget value={target.value} options={target.options} onchange={target.onchange} {disabled} />{/if}

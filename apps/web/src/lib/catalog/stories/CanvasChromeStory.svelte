@@ -8,7 +8,6 @@
 		Composer,
 		LostViewPill,
 		Marquee,
-		ModeSwitch,
 		PresenceCursor,
 		RepoTree,
 		SelectionBar,
@@ -135,8 +134,6 @@
 			onclear={a.variant === "float" ? undefined : none}
 		/>
 	</div>
-{:else if kind === "ModeSwitch"}
-	<ModeSwitch {mode} onchange={(m) => (mode = m)} />
 {:else if kind === "ZoomControl"}
 	<ZoomControl {zoom} onzoomin={() => (zoom = Math.min(3, zoom + 0.25))} onzoomout={() => (zoom = Math.max(0.25, zoom - 0.25))} onreset={() => (zoom = 1)} onfit={() => (zoom = 0.6)} />
 {:else if kind === "PresenceCursor"}

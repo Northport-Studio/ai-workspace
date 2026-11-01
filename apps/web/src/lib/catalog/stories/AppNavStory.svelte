@@ -6,7 +6,6 @@
 		Icon,
 		IconButton,
 		MarketingNav,
-		ModeSwitch,
 		NavMenu,
 		type NavMenuAction,
 		type NavMenuGroup,
@@ -19,7 +18,6 @@
 		SettingsMenu,
 		type SettingsScope,
 		TopNav,
-		ViewTabs,
 		type ViewTab,
 	} from "@yard/shared/ui";
 
@@ -258,26 +256,4 @@
 	{:else}
 		<RunnerChip kind={runnerKind as RunnerChipKind} name={c.name} detail={c.detail} since={c.since} explanation={c.explanation} meters={runnerKind === "ok" ? RUNNER_METERS : []} facts={c.facts} onretry={runnerKind === "ok" ? undefined : () => {}} onmove={runnerKind === "offline" || runnerKind === "ok" ? () => {} : undefined} settingsHref="#RunnerChip" others={OTHER_RUNNERS} allHref="#RunnerChip" open={shown} ontoggle={(v) => (shown = v)} />
 	{/if}
-{:else if kind === "ViewTabs"}
-	<div class="canvas-dots flex flex-wrap items-center gap-[8px] rounded-panel bg-bg p-[12px]">
-		<ViewTabs {tabs} value={tabValue} label={views === "workspace" ? "Workspace views" : "Project views"} compact={compact === "none" ? false : compact === "all" ? true : "others"} onselect={(id) => (tab = id)} />
-		<ModeSwitch mode="select" compact={compact === "all"} onchange={() => {}} />
-	</div>
-	<span class="mt-2 block text-small text-fg-muted">View: {tabValue}</span>
-{:else}
-	<div class="w-full">
-		<MarketingNav
-			links={[
-				{ label: "Product", href: "#product" },
-				{ label: "How it works", href: "#how" },
-				{ label: "Pricing", href: "#pricing" },
-				{ label: "Docs", href: "#docs" },
-			]}
-			signInHref="#MarketingNav"
-			startHref="#MarketingNav"
-			homeHref="#MarketingNav"
-			{signedIn}
-			{scrolled}
-		/>
-	</div>
 {/if}
