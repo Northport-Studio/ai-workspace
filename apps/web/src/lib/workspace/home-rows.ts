@@ -34,9 +34,11 @@ export function pickUpRows(input: PickUpInput, limit = 8): PickUpRow[] {
 	const seen = new Set<string>();
 	const rows: PickUpRow[] = [];
 	const add = (row: PickUpRow) => {
+		// A project is known by its slug on one list and its id on another, so both must be new: the page keys rows by `key`.
 		const id = `${row.ref.kind}:${row.ref.id}`;
-		if (seen.has(id) || rows.length >= limit) return;
+		if (seen.has(id) || seen.has(row.key) || rows.length >= limit) return;
 		seen.add(id);
+		seen.add(row.key);
 		rows.push(row);
 	};
 	for (const row of input.waiting) add(row);

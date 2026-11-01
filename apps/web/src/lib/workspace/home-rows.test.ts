@@ -27,3 +27,12 @@ test("a tab says how it was left, and the list has a limit", () => {
 	const tabs = Array.from({ length: 12 }, (_, i) => ({ key: `t${i}`, ref: { kind: "doc" as const, id: `d${i}` }, label: `D${i}`, href: `/docs/d${i}` }));
 	expect(pickUpRows({ waiting: [], tabs, recent: [] })).toHaveLength(8);
 });
+
+test("a project waiting and open in a tab, under its slug and its id, is one row", () => {
+	const rows = pickUpRows({
+		waiting: [{ key: "project:fix", ref: { kind: "project", id: "fix" }, label: "Fix", note: "Ready to review", href: "/c/fix" }],
+		tabs: [{ key: "project:fix", ref: { kind: "project", id: "ctr_1" }, label: "Fix", href: "/c/fix" }],
+		recent: [],
+	});
+	expect(rows.map((row) => row.key)).toEqual(["project:fix"]);
+});
