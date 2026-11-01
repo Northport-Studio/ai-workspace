@@ -62,6 +62,7 @@ below). Components use the semantic aliases:
 | `--accent-subtle` | `bg-accent-subtle` | A lichen wash: a chosen option (the request mode, the connected runner), notes in the docs |
 | `--focus` | `outline-focus` | The focus ring and a selection outline |
 | `--logo` | `text-logo` | The logo mark: olive on white, lichen on stone and in dark |
+| `--logo-claude`, `--logo-openai`, `--logo-cursor`, `--logo-x` | `text-logo-claude`, … | The agents' marks, drawn by `AgentLogo` (below) |
 | `--ok`, `--warn`, `--danger`, `--info` | `bg-ok`, … | Status icons and dots |
 | `--ok-bg`, … | `bg-ok-bg`, … | Status backgrounds |
 | `--ok-text`, … | `text-ok-text`, … | Status words |
@@ -84,6 +85,12 @@ muted `#515953`, lines `#D9DED5` / `#B6BDB1`. Dark: `#151A17` page, `#1E2420`
 surfaces, text `#E7ECE8`, muted `#A5AFA8`, and a green-teal "ok" (`#5FD6B0`).
 Avatars use soft tints with dark text in both themes; they are for people
 only.
+
+The agents' marks keep their makers' colours and are the only brand colours
+in the app. Claude is `#D97757` in both themes (3.1:1 on white, 5.1:1 on the
+dark surface); OpenAI (Codex), Cursor and X (Grok) are one-colour marks, so
+their tokens are `currentColor` and they follow the text beside them, on stone
+too. A mark always has an accessible name and never stands for a status.
 
 Syntax colours for code (`--code-comment`, `--code-keyword`,
 `--code-string`, `--code-number`, `--code-title`, `--code-tag`) feed
@@ -167,6 +174,9 @@ pair here when a value changes.
 | stone dark | focus ring (lichen) on granite | `#c6dd5e` on `#0f1311` | 12.4:1 | ≥ 3:1 |
 | logo | lichen mark on granite | `#c6dd5e` on `#1e2421` | 10.5:1 | ≥ 3:1 |
 | logo | olive mark on white | `#4f630c` on `#ffffff` | 6.7:1 | ≥ 3:1 |
+| logo | Claude mark on white | `#d97757` on `#ffffff` | 3.1:1 | ≥ 3:1 |
+| logo | Claude mark on dark surface | `#d97757` on `#1e2420` | 5.1:1 | ≥ 3:1 |
+| logo | Claude mark on granite | `#d97757` on `#1e2421` | 5.1:1 | ≥ 3:1 |
 | rule 2 | lichen on white (never) | `#c6dd5e` on `#ffffff` | 1.5:1 | — |
 
 ## Radius, shadow, space

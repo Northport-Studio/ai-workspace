@@ -9,38 +9,46 @@ import { BLOCK_PARTS, metaFile, TOP_PARTS } from "./block-parts.ts";
 import { registerEntityKind, type EntityKindDescriptor, type KindKey } from "./kinds.ts";
 import type { EntityKind, EntityRef } from "./ref.ts";
 
-const ALL_OBJECTS: readonly EntityKind[] = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "url"];
+const ALL_OBJECTS: readonly EntityKind[] = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "url", "message"];
 const NOTHING: readonly EntityKind[] = [];
 /** A canvas, and an investigation's sheet, open on the workspace's address: `?sheet=<id>`. */
 const sheetHref = (ref: EntityRef): string => `?sheet=${encodeURIComponent(ref.id)}`;
 
 /** The top-level kinds. */
 export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
-	{ kind: "doc", label: "Doc", icon: "file-text", accepts: ALL_OBJECTS, becomes: linked },
-	{ kind: "prototype", label: "Prototype", icon: "square-dashed", accepts: ["doc", "block", "file", "repo", "repo-branch", "repo-pr", "url", "prototype"], becomes: linked },
-	{ kind: "project", label: "Project", icon: "folder", accepts: ["doc", "prototype", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "url"], becomes: linked },
-	{ kind: "research", label: "Investigation", icon: "search", accepts: ["doc", "prototype", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref, becomes: linked },
-	{ kind: "canvas", label: "Canvas", icon: "grid", accepts: ["doc", "prototype", "project", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref, becomes: linked },
+	{ kind: "doc", label: "Doc", icon: "file-text", accepts: ALL_OBJECTS, keptAs: ["live", "copy", "link"], becomes: linked },
+	{ kind: "prototype", label: "Prototype", icon: "square-dashed", accepts: ["doc", "block", "file", "repo", "repo-branch", "repo-pr", "url", "prototype"], keptAs: ["link", "copy"], becomes: linked },
+	{ kind: "project", label: "Project", icon: "folder", accepts: ["doc", "prototype", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "url", "message"], expandable: true, becomes: linked },
+	{ kind: "research", label: "Investigation", icon: "search", accepts: ["doc", "prototype", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref, expandable: true, becomes: linked },
+	{ kind: "canvas", label: "Canvas", icon: "grid", accepts: ["doc", "prototype", "project", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref, expandable: true, becomes: linked },
 	{
 		kind: "block",
 		label: "Block",
 		icon: "square",
 		accepts: NOTHING,
+		keptAs: ["link", "copy"],
 		title: (block) => blockTitle(block as Block),
 		// A block is its metadata file, in the directory of the sheet it is on.
 		files: (ref) => [metaFile(ref)],
 		children: () => [],
 		becomes: linked,
 	},
-	{ kind: "file", label: "File", icon: "file", accepts: NOTHING, becomes: fileBecomes },
-	{ kind: "repo", label: "Repository", icon: "repo", accepts: NOTHING, becomes: linked },
-	{ kind: "repo-branch", label: "Branch", icon: "branch", accepts: NOTHING, becomes: linked },
+	{ kind: "file", label: "File", icon: "file", accepts: NOTHING, mono: true, keptAs: ["live", "copy", "link", "commit"], becomes: fileBecomes },
+	// Some lines of a file, and a file someone uploaded, are files: they inherit everything they do not say.
+	{ kind: "file-lines", parent: "file", label: "Lines", icon: "code" },
+	{ kind: "upload", parent: "file", label: "Upload", icon: "upload", keptAs: ["copy", "link"] },
+	{ kind: "repo", label: "Repository", icon: "repo", accepts: NOTHING, mono: true, expandable: true, keptAs: ["live", "commit", "link"], becomes: linked },
+	{ kind: "repo-branch", label: "Branch", icon: "branch", accepts: NOTHING, mono: true, keptAs: ["live", "commit", "link"], becomes: linked },
+	{ kind: "branch", parent: "repo-branch" },
 	{ kind: "repo-pr", label: "Pull request", icon: "pull-request", accepts: NOTHING, becomes: linked },
-	{ kind: "repo-commit", label: "Commit", icon: "commit", accepts: NOTHING, becomes: linked },
+	{ kind: "repo-commit", label: "Commit", icon: "commit", accepts: NOTHING, mono: true, keptAs: ["commit", "link"], becomes: linked },
+	{ kind: "commit", parent: "repo-commit" },
 	{ kind: "chat", label: "Chat", icon: "chat", accepts: NOTHING, becomes: linked },
+	// A message opens in its chat, not on its own; it has no file of its own, what it says is what is attached.
+	{ kind: "message", label: "Message", icon: "comment", accepts: NOTHING, openable: false, keptAs: ["copy", "link"], files: () => [], becomes: linked },
 	{ kind: "monitor", label: "Monitor", icon: "activity", accepts: NOTHING, becomes: linked },
 	{ kind: "stat", label: "Stat", icon: "table", accepts: NOTHING, becomes: linked },
-	{ kind: "goal", label: "Goal", icon: "target", accepts: NOTHING, becomes: linked },
+	{ kind: "goal", label: "Goal", icon: "target", accepts: NOTHING, expandable: true, becomes: linked },
 	{ kind: "url", label: "Link", icon: "link", accepts: NOTHING, becomes: urlBecomes },
 ];
 

@@ -36,6 +36,8 @@ import Prototypes from "./sections/Prototypes.svelte";
 import Review from "./sections/Review.svelte";
 import { covers as reviewCovers } from "./sections/review.covers.ts";
 import { covers as prototypesCovers } from "./sections/prototypes.covers.ts";
+import Resources from "./sections/Resources.svelte";
+import { covers as resourcesCovers } from "./sections/resources.covers.ts";
 
 export interface CatalogSection {
 	id: string;
@@ -67,6 +69,7 @@ export const CATALOG: CatalogSection[] = [
 	{ id: "stats", title: "Stats and Quick start", blurb: "A stat as a block on a board in each of its states, the form that adds one, and Getting started: the guide Home shows, and its rows.", component: Stats, covers: statsCovers },
 	{ id: "review", title: "Review digest", blurb: "A project's pull request read for review: the brief (what changed, before you deploy, read these first, everything else) and the ledger of changes by structure, with folds that show their proofs.", component: Review, covers: reviewCovers },
 	{ id: "prototypes", title: "Prototypes", blurb: "A prototype as a block on a board: its gallery of screens in each state, the review it opens into, and the form that starts one.", component: Prototypes, covers: prototypesCovers },
+	{ id: "resources", title: "Resources", blurb: "What every page is built from: a reference as a chip or row (draggable by what its kind says), tabs, the picker, the card, agents and usage, the drop zone and the one set of view states.", component: Resources, covers: resourcesCovers },
 	// One section per "Just for fun" theme, listed from the theme registry: adding a theme adds its section.
 	...THEMES.map((theme) => ({
 		id: `theme-${theme.id}`,
