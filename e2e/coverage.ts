@@ -462,7 +462,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "starting work: the one work composer (Home, a canvas's bar, the ⌘J dock and its Start work button), its draft, where it starts from on a doc's page, and its context selector",
 		paths: [
-			"apps/web/src/lib/workspace/{WorkComposer.svelte,WorkDock.svelte,work-draft.svelte.ts,context-ref.ts,request-repos.ts,ContextDialog.svelte,context-dialog.svelte.ts}",
+			"apps/web/src/lib/workspace/{StartBox.svelte,StartPopovers.svelte,start-composer.svelte.ts,WorkDock.svelte,work-draft.svelte.ts,context-ref.ts,request-repos.ts,ContextDialog.svelte,context-dialog.svelte.ts}",
 			"apps/web/src/lib/library/work-place.ts",
 			"packages/shared/ui/app/{WorkDockHead,StartWorkButton}.svelte",
 			"packages/shared/ui/app/composer/**",
@@ -572,7 +572,7 @@ export const RULES: readonly Rule[] = [
 	{ why: "what can be referred to, pinned to the sidebar and dragged: entity refs, sidebar pins, drag and drop", paths: ["packages/shared/src/entity/**", "packages/shared/ui/dnd/**", "apps/web/src/lib/state/pins.ts"], run: ["drops", "home", "chat", "doc-chats", "canvas-tools", "frame", "docs"] },
 	{ why: "the canvases of a workspace and the monitors proposed onto them", paths: ["apps/api/src/lib/canvases.ts", "apps/api/src/v1/monitor-proposals.ts"], run: ["sheets", "canvas", "monitor-drafts"] },
 	{ why: "the repositories page", paths: ["apps/web/src/routes/(app)/*/w/*/repos/**"], run: ["connections", "groups"] },
-	{ why: "the chats of the docs, per doc: the chat column beside a doc (⌘. hides it), its tabs and history", paths: ["apps/web/src/lib/library/{doc-chats.svelte.ts,DocChats.svelte}"], run: ["doc-chats", "composer", "work-dock", "doc-page"] },
+	{ why: "the chats of the docs, per doc: the chat column beside a doc (⌘. hides it), its tabs and history", paths: ["apps/web/src/lib/library/{doc-chats.svelte.ts,DocChatsHead.svelte}"], run: ["doc-chats", "composer", "work-dock", "doc-page"] },
 	{
 		why: "a doc's header and what hangs under it: Add repo, the linked work of projects started from the doc, the agent's questions in the doc",
 		paths: [
@@ -707,8 +707,8 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "chat rooms: the band and room switch of every chat, the one place composer with its attach menu and linked chips, drops on a chat or a project's block, Workspace chat and All chats",
 		paths: [
-			"apps/web/src/lib/chat/{chat-room.ts,PlaceComposer.svelte,attachables.ts,all-chats.svelte.ts,drop-context.ts}",
-			"packages/shared/ui/app/{ChatScopeBand,ChatRoomSwitch}.svelte",
+			"apps/web/src/lib/chat/{chat-room.ts,attachables.ts,all-chats.svelte.ts,drop-context.ts}",
+			"packages/shared/ui/app/{ChatScopeBand}.svelte",
 			"packages/shared/ui/app/composer/{ComposerAttachMenu,ComposerChips}.svelte",
 			"apps/web/src/routes/(app)/*/w/*/chats/**",
 		],
@@ -718,7 +718,7 @@ export const RULES: readonly Rule[] = [
 		why: "the chat and the agent",
 		paths: [
 			"apps/web/src/lib/chat/**",
-			"apps/web/src/lib/workspace/ChatSidebar.svelte",
+			"apps/web/src/lib/chat/{ChatPanel.svelte,compaction.svelte.ts,usage.ts}",
 			"apps/web/src/lib/canvas/blocks/ChatLog.svelte",
 			"packages/shared/ui/canvas/ChatLogBlock.svelte",
 			"packages/shared/ui/app/{Chat*,Composer,ContextChips,QuestionsCard,ModelPicker,Subagent*,BackgroundWorkList}.svelte",

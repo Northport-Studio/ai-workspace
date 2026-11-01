@@ -64,7 +64,8 @@ export class ChangesSystem {
 	readonly git = $derived.by((): WorktreeGit | null => {
 		const repo = this.current;
 		const container = this.#container;
-		if (!repo || !container) return null;
+		// Nothing is checked out until the work starts.
+		if (!repo || !container || repo.checkedOut === false) return null;
 		const key = `${container.id}:${repo.linkId}`;
 		let git = this.#gits.get(key);
 		if (!git) {

@@ -2,7 +2,7 @@
 	import Button from "../Button.svelte";
 	import Status from "../Status.svelte";
 	import type { ComposerAttachFind } from "../app/composer/ComposerAttachMenu.svelte";
-	import CommentComposer from "./CommentComposer.svelte";
+	import Composer from "../app/Composer.svelte";
 	import CommentList from "./CommentList.svelte";
 	import type { CommentAttachmentChip, CommentItem, CommentMention } from "./comment-item.ts";
 
@@ -44,13 +44,13 @@
 	{#if resolved}<span class="flex items-center gap-1.5 text-small text-fg-muted"><Status tone="ok" label="Resolved" />{resolvedBy ? `by ${resolvedBy}` : ""}</span>{/if}
 	{#if comments.length}<CommentList {comments} {ondelete} />{/if}
 	{#if canWrite}
-		<CommentComposer
+		<Composer variant="comment"
 			value={draft}
 			placeholder={comments.length ? "Answer… (@name to tell someone)" : "Comment… (@name to tell someone)"}
 			oninput={ondraft}
 			onsend={onreply}
 			{oncancel}
-			{mentions}
+			people={mentions}
 			{attachments}
 			{onfiles}
 			{accepts}
@@ -65,6 +65,6 @@
 					{#if comments.length && onresolve}<Button variant="ghost" size="sm" disabled={busy} onclick={() => onresolve(!resolved)}>{resolved ? "Reopen" : "Resolve"}</Button>{/if}
 				</div>
 			{/snippet}
-		</CommentComposer>
+		</Composer>
 	{/if}
 </div>

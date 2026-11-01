@@ -14,6 +14,8 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
 const root = join(import.meta.dir, "..");
+/** No component or system compares provider names: what an agent can do is read from `AGENT_CATALOG`'s capabilities. */
+const PROVIDER_CHECK = /(?:===|!==)\s*"(?:claude|codex|cursor|grok|fake)"|"(?:claude|codex|cursor|grok|fake)"\s*(?:===|!==)|new Set\(\[\s*"(?:claude|codex|cursor|grok|fake)"/;
 const BASELINE = "scripts/stateless-baseline.txt";
 const baselinePath = join(root, BASELINE);
 const WEB_LIB = join(root, "apps/web/src/lib");
@@ -51,6 +53,11 @@ function violations(): Set<string> {
 	for (const file of components(SHARED_UI)) {
 		const rel = relative(root, file);
 		for (const spec of specifiers(readFileSync(file, "utf8"))) if (spec === "#lib" || spec.startsWith("#lib/")) found.add(`ui-imports-lib ${rel}`);
+	}
+	for (const file of [...components(WEB_LIB), ...components(SHARED_UI)]) {
+		const rel = relative(root, file);
+		if (rel.includes("/catalog/")) continue;
+		if (PROVIDER_CHECK.test(readFileSync(file, "utf8"))) found.add(`provider-name ${rel}`);
 	}
 	for (const file of components(WEB_LIB)) {
 		const rel = relative(root, file);
@@ -103,6 +110,7 @@ const WHY: Record<string, string> = {
 	"ui-imports-lib": "imports #lib, and the shared UI must not know the app",
 	"imports-api": "imports #lib/api.ts: a component takes data by props, and a system (`*.svelte.ts`) calls the API",
 	"imports-state": "imports #lib/state: a component takes state by props, and a system holds it",
+	"provider-name": "compares a provider's name: a control shows or hides by the catalog's capabilities (`capabilitiesOf`)",
 };
 
 const problems: string[] = [];

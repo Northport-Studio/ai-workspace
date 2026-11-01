@@ -338,7 +338,7 @@ export class ProjectPage {
 
 	// ── Apps ──────────────────────────────────────────────────────────
 	apps = $state.raw<AppsView | null>(null);
-	readonly previews = $derived(this.container && this.started ? projectPreviews(this.container.id) : null);
+	readonly previews = $derived(this.container && this.started && this.container.repos.every((repo) => repo.checkedOut !== false) ? projectPreviews(this.container.id) : null);
 	readonly publishHrefs = $derived({
 		runners: `/${page.params.org}/runners${this.session.workspace?.runner ? `?runner=${this.session.workspace.runner.id}&runner-tab=hosting` : ""}`,
 		apps: this.hrefFor("apps"),

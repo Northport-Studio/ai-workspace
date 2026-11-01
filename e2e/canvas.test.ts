@@ -46,7 +46,7 @@ const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" }
 /** What the board's bar says of the selection ("2 selected"); empty when nothing is selected. */
 const selectionBar = (page: Page) => page.locator("[data-board-request] [data-selection-count]").innerText().then((text) => text.trim()).catch(() => "");
 /** The blocks the board's work composer has as chips, by their titles. */
-const requestChips = (page: Page) => page.locator("[data-board-request] [data-composer='work'] [data-composer-chip]").allInnerTexts();
+const requestChips = (page: Page) => page.locator("[data-board-request] [data-composer='start'] [data-composer-chip]").allInnerTexts();
 const editable = (page: Page, id: string) => byId(page, id).locator(".ProseMirror").getAttribute("contenteditable");
 /** The expanded block's pane beside the canvas: where a note is written. */
 const pane = (page: Page) => page.locator("[data-expand-pane] [role='dialog']");

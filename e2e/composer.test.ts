@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { dock, journey, keepShot, openDoc, workMode } from "./helpers.ts";
+import { dock, journey, keepShot, openDock, openDoc, workMode } from "./helpers.ts";
 
 /**
- * The work composer over a doc: the floating "Start work" button opens it (the dock), with nothing in its context
- * until the doc is added; its button is greyed out with nothing to send; Ask answers in the doc's chat column with the
+ * The one Composer. Its `start` variant on Home: ⌘J opens it, with nothing in its context until a doc's New project adds
+ * the doc; its button is greyed out with nothing to send; Ask answers in the doc's chat column with the
  * doc as its context, in a new chat rather than the one that is open, and Work opens a tab of its own; Attach offers its ways in and an
  * attached file goes with the message; offline, the message waits as a draft and goes when the connection is back;
  * Prototype mode's Specify reaches the agent's message and starts from nothing the next time.
@@ -18,21 +18,21 @@ const composer = () => dock(alex);
 const text = () => composer().locator("[data-composer-text]");
 const send = () => composer().locator("[data-composer-submit]");
 type Msg = { role: string; text: string; context?: { id: string; type?: string; title?: string }[]; attachments?: string[] };
-type Chat = { id: string; docId: string | null; sheetId: string | null; scope: string; title: string | null; messages: number; blockId: string | null };
-const chats = () => e2e.api<{ chats: Chat[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/chats`).then((r) => r.chats);
+/** The chat of the project on screen. */
+const shownChat = () => alex.locator("[data-sidebar='right'][data-chat-id]").first().getAttribute("data-chat-id");
 
-/** The dock, open: from the doc's floating "Start work" (or its pill while minimised). */
+/** Home's start box, with ⌘J from anywhere. */
 async function openComposer(): Promise<void> {
-	if (await alex.locator("[data-work-dock='open']").count()) return;
-	await alex.locator("[data-start-work]").first().click();
-	await composer().waitFor(T);
+	if (await composer().count()) return;
+	await openDock(alex);
 }
 
-/** "Add this doc" in the dock's banner, when the doc is not in its context yet. */
+/** New project on the doc: Home's start box with the doc in its context. */
 async function addThisDoc(): Promise<void> {
-	await openComposer();
-	const add = alex.locator("[data-work-dock='open'] [data-work-dock-add-doc]");
-	if (await add.count()) await add.click();
+	if (await composer().locator("[data-composer-chip^='doc:']").count()) return;
+	await openDoc(alex);
+	await alex.locator("[data-doc-start-work]").first().click();
+	await composer().waitFor(T);
 	await composer().locator("[data-composer-chip^='doc:']").waitFor(T);
 }
 
@@ -47,8 +47,9 @@ afterAll(() => e2e?.stop());
 
 describe("composer", () => {
 	test(
-		"the doc's Start work opens the dock with nothing in its context; its button is greyed out with nothing to send; Ask can go with the doc added",
+		"⌘J opens the start box with nothing in its context; its button is greyed out with nothing to send; Ask can go with the doc added",
 		journey("composer-empty", () => [alex], async () => {
+			await alex.goto(e2e.baseUrl + e2e.path("/:org/w/:workspace"), { waitUntil: "domcontentloaded" });
 			await openComposer();
 			expect(await composer().locator("[data-composer-chip]").count()).toBe(0);
 			await send().waitFor(T);
@@ -63,20 +64,16 @@ describe("composer", () => {
 	);
 
 	test(
-		"Ask answers in a chat on the doc, with the doc as its context",
+		"Ask from the start box answers in a project of its own, with the doc as its context",
 		journey("composer-ask", () => [alex], async () => {
 			await addThisDoc();
 			await workMode(composer(), "ask");
 			await text().fill("@@sleep 1500\n@@say Sam gathers for a week.");
 			await send().click();
-			// Sent: the dock closes, and the answer comes in the doc's chat column.
-			await alex.locator("[data-work-dock='open']").waitFor({ state: "detached", ...T });
-			await until("the answer is in", () => alex.locator("[data-doc-chats] :text('Sam gathers for a week.')").count(), (n) => n > 0, 30_000);
-			const chat = (await chats()).find((c) => c.messages > 0 && !c.blockId);
-			expect(chat?.docId).toMatch(/^doc_/);
-			// A doc of the workspace's own: the chat is the doc's, kept with no sheet.
-			expect(chat).toMatchObject({ scope: "doc", sheetId: null });
-			const full = await e2e.api<{ messages: Msg[] }>("alex", `/v1/chats/${chat!.id}`);
+			// Nothing without a place of its own is a chat (D2): it opens as a project, and the answer comes in its chat.
+			await alex.waitForURL(/\/c\//, T);
+			await until("the answer is in", () => alex.locator("[data-sidebar='right'] :text('Sam gathers for a week.')").count(), (n) => n > 0, 30_000);
+			const full = await e2e.api<{ messages: Msg[] }>("alex", `/v1/chats/${await shownChat()}`);
 			const asked = full.messages.find((m) => m.role === "user")!;
 			// The doc went as a doc: what the chip listed.
 			expect(asked.context?.some((c) => c.type === "doc")).toBe(true);
@@ -85,28 +82,22 @@ describe("composer", () => {
 	);
 
 	test(
-		"Ask starts a chat of its own instead of going on in the tab that is open; Work opens a new tab of its own",
+		"each Ask and each Work from the start box is a project of its own",
 		journey("composer-tabs", () => [alex], async () => {
-			const active = () => alex.locator("[data-doc-chats] [data-chat-tab][aria-selected='true']").getAttribute("data-chat-tab");
-			const tabs = () => alex.locator("[data-doc-chats] [data-chat-tab]").count();
-			// The chat the last journey asked in, with its answer.
-			const first = await active();
-			expect(first).toMatch(/^chat:/);
-			const count = await tabs();
+			const projects = () => e2e.api<{ containers: { id: string; title: string }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/containers`).then((r) => r.containers.length);
+			const count = await projects();
 			await addThisDoc();
 			await workMode(composer(), "ask");
 			await text().fill("@@say A chat of its own.");
 			await send().click();
-			const asked = await until("Ask opens a new chat", active, (key) => !!key && key !== first && key.startsWith("chat:"), 30_000);
-			await until("the answer is in", () => alex.locator("[data-doc-chats] :text('A chat of its own.')").count(), (n) => n > 0, 30_000);
-			expect(await tabs()).toBe(count + 1);
+			await until("Ask made a project", projects, (n) => n === count + 1, 30_000);
+			await until("the answer is in", () => alex.locator("[data-sidebar='right'] :text('A chat of its own.')").count(), (n) => n > 0, 30_000);
 			await openComposer();
 			await workMode(composer(), "work");
-			expect((await send().innerText()).trim()).toMatch(/^Start work/);
+			expect((await send().innerText()).trim()).toMatch(/^New project/);
 			await text().fill("Add a CSV export to the pricing table");
 			await send().click();
-			await until("Work opens its own tab", active, (key) => !!key && key !== asked && key.startsWith("project:"), 30_000);
-			expect(await tabs()).toBe(count + 2);
+			await until("Work made another", projects, (n) => n === count + 2, 30_000);
 		}),
 	);
 
@@ -126,18 +117,11 @@ describe("composer", () => {
 			await text().fill("@@say Thanks for the tiers.");
 			expect(await send().isDisabled()).toBe(false);
 			await send().click();
-			await until("the answer is in", () => alex.locator("[data-doc-chats] :text('Thanks for the tiers.')").count(), (n) => n > 0, 30_000);
+			await until("the answer is in", () => alex.locator("[data-sidebar='right'] :text('Thanks for the tiers.')").count(), (n) => n > 0, 30_000);
 			// The message carries the file: uploaded to the workspace, by its path.
 			const sent = await until(
 				"the message has the file",
-				async () => {
-					for (const chat of await chats()) {
-						const full = await e2e.api<{ messages: Msg[] }>("alex", `/v1/chats/${chat.id}`);
-						const message = full.messages.find((m) => m.role === "user" && m.text.includes("Thanks for the tiers."));
-						if (message) return message;
-					}
-					return null;
-				},
+				async () => (await e2e.api<{ messages: Msg[] }>("alex", `/v1/chats/${await shownChat()}`)).messages.find((m) => m.role === "user" && m.text.includes("Thanks for the tiers.")),
 				(message) => !!message,
 				15_000,
 			);
@@ -156,8 +140,8 @@ describe("composer", () => {
 			await send().click();
 			expect(await text().inputValue()).toBe("@@say Back online.");
 			await alex.context().setOffline(false);
-			await until("the draft went", () => alex.locator("[data-work-dock='open'] [data-composer-text]").count(), (n) => n === 0, 20_000);
-			await until("the answer is in", () => alex.locator("[data-doc-chats] :text('Back online.')").count(), (n) => n > 0, 30_000);
+			await until("the draft went", () => composer().locator("[data-composer-text]").inputValue().catch(() => ""), (value) => value === "", 20_000);
+			await until("the answer is in", () => alex.locator("[data-sidebar='right'] :text('Back online.')").count(), (n) => n > 0, 30_000);
 		}),
 	);
 
@@ -197,6 +181,112 @@ describe("composer", () => {
 	);
 });
 
+describe("one composer, in every chat", () => {
+	/** A chat of the doc with an answer in it, and its composer. */
+	const box = () => alex.locator("[data-doc-chats] [data-chat-reply]");
+	const size = async (selector: string) => {
+		const found = await box().locator(selector).boundingBox();
+		return [found!.width, found!.height];
+	};
+
+	test(
+		"attach, mention and commands are the same size; the picker names the model, the logo says the agent, and there is room before Send",
+		journey("composer-tools", () => [alex], async () => {
+			await openDoc(alex);
+			await box().locator("[data-composer-text]").fill("@@say Sized up.");
+			await box().locator("[data-composer-send]").click();
+			await alex.locator("[data-doc-chats] [data-chat-message='agent']").filter({ hasText: "Sized up." }).last().waitFor(T);
+			const attach = await size("[data-composer-attach]");
+			expect(await size("[data-composer-mention]")).toEqual(attach);
+			expect(await size("[data-composer-slash]")).toEqual(attach);
+			const model = box().locator("[data-composer-model]");
+			expect((await model.innerText()).trim()).toBe("Scripted");
+			await model.locator("[data-agent-logo], svg").first().waitFor(T);
+			const pill = (await model.boundingBox())!;
+			const sendBox = (await box().locator("[data-composer-send]").boundingBox())!;
+			expect(pill.x + pill.width).toBeLessThan(sendBox.x);
+			// Each agent message says who wrote it.
+			const tag = alex.locator("[data-doc-chats] [data-chat-agent-tag]").last();
+			expect((await tag.innerText()).replace(/\s+/g, " ")).toContain("Scripted agent");
+			await keepShot(alex, "composer-tools");
+		}),
+	);
+
+	test(
+		"the / icon and typing open the same list in a doc's chat as in a project's, with clear, compact and screenshot",
+		journey("composer-commands", () => [alex], async () => {
+			const commands = (root: ReturnType<Page["locator"]>) => root.locator("[data-composer-suggest] [role='option'], [role='listbox'] [role='option']").allInnerTexts();
+			const area = box();
+			await area.locator("[data-composer-slash]").click();
+			await until("the doc chat's commands", () => commands(area), (list) => ["/model", "/attach", "/clear", "/compact", "/discard"].every((name) => list.some((line) => line.includes(name))));
+			await area.locator("[data-composer-text]").fill("");
+
+			const project = await e2e.open("alex", "/:org/w/:workspace/c/:container", { width: 1440, height: 900 });
+			try {
+				const text = project.locator("[data-sidebar='right'] [data-composer-text]");
+				await text.fill("@@say Ready.");
+				await text.press("Enter");
+				await project.locator("[data-sidebar='right'] [data-chat-message='agent']").filter({ hasText: "Ready." }).waitFor(T);
+				await until("the turn is done", () => project.locator("[data-sidebar='right']").getAttribute("data-chat-status"), (status) => status === "idle");
+				await text.fill("/");
+				const root = project.locator("[data-sidebar='right'] [data-chat-composer-area]");
+				await until("the project chat's commands", () => commands(root), (list) => ["/model", "/attach", "/clear", "/compact", "/discard"].every((name) => list.some((line) => line.includes(name))));
+				await text.fill("");
+			} finally {
+				await project.context().close();
+			}
+		}),
+	);
+
+	test(
+		"the rings show the context and the plan once the turn reports them, and open the numbers with /compact and /clear",
+		journey("composer-rings", () => [alex], async () => {
+			const area = box();
+			// Nothing reported yet in this chat: no plan ring, never a faked one.
+			await alex.locator("[data-doc-chats] [data-chat-new-tab]").click();
+			await area.locator("[data-composer-text]").fill("@@say Nothing measured.");
+			await area.locator("[data-composer-send]").click();
+			await alex.locator("[data-doc-chats] [data-chat-message='agent']").filter({ hasText: "Nothing measured." }).last().waitFor(T);
+			expect(await area.locator("[data-usage-meter]").count()).toBe(0);
+			await area.locator("[data-composer-text]").fill("@@limits 42 18\n@@say measured");
+			await area.locator("[data-composer-send]").click();
+			const plan = area.locator("[data-usage-meter]");
+			await plan.waitFor(T);
+			expect(await plan.getAttribute("data-usage-percent")).toBe("42");
+			await plan.click();
+			const numbers = alex.locator("[data-usage-details]");
+			await numbers.waitFor(T);
+			await numbers.locator("[data-usage-window='five_hour']").waitFor(T);
+			await numbers.getByRole("button", { name: "/compact" }).waitFor(T);
+			await numbers.getByRole("button", { name: "/clear" }).waitFor(T);
+			await keepShot(alex, "composer-rings");
+			await alex.keyboard.press("Escape");
+		}),
+	);
+
+	test(
+		"a question takes a file for itself, and the answer says which question it is for; the quick buttons stay",
+		journey("composer-question", () => [alex], async () => {
+			const project = await e2e.open("alex", "/:org/w/:workspace/c/:container", { width: 1440, height: 900 });
+			try {
+				const panel = project.locator("[data-sidebar='right']");
+				await panel.locator("[data-composer-text]").fill("@@ask Which grid? | Assets | Folders");
+				await panel.locator("[data-composer-text]").press("Enter");
+				const form = panel.locator("[data-chat-questions='open']");
+				await form.waitFor(T);
+				await form.locator("[data-question-attach] input[type='file']").first().setInputFiles([{ name: "grid-sketch.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgo=", "base64") }]);
+				await form.locator("[data-question-attached='grid-sketch.png']").waitFor(T);
+				await form.getByText("Assets", { exact: true }).click();
+				await form.getByRole("button", { name: "Submit" }).click();
+				await panel.locator("[data-chat-message='user']").filter({ hasText: "Attached: grid-sketch.png" }).waitFor(T);
+			} finally {
+				await project.context().close();
+			}
+		}),
+	);
+});
+
 test("the composer logged no errors", () => {
-	expect(e2e.errors).toEqual([]);
+	// The offline journey takes the connection away on purpose.
+	expect(e2e.errors.filter((error) => !error.includes("ERR_INTERNET_DISCONNECTED"))).toEqual([]);
 });

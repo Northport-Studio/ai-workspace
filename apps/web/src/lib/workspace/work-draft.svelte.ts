@@ -634,7 +634,7 @@ export class WorkDraft {
 				// and places it in the doc; anywhere else the Prototypes page makes it and lists it (from feedback, it lists
 				// it on the entries too).
 				if (place?.prototype && !this.feedback) return place.prototype(message);
-				this.session.prototypeRequest = { what: this.#withNames(message.text), links: message.blocks.map((block) => block.blockId), ...(this.feedback ? { feedbackEntryIds: this.feedback.ids } : {}) };
+				this.session.prototypeRequest = { what: this.#withNames(message.text), links: message.blocks.map((block) => block.blockId), prefs: { ...(message.prefs.kind ? { kind: message.prefs.kind } : {}), ...(message.prefs.directions ? { directions: message.prefs.directions } : {}), ...(message.prefs.look ? { look: message.prefs.look } : {}), ...(message.prefs.also.length ? { also: message.prefs.also } : {}) } as never, ...(this.feedback ? { feedbackEntryIds: this.feedback.ids } : {}) };
 				await goto(`${this.#base}/prototypes`);
 				return true;
 			case "investigate":

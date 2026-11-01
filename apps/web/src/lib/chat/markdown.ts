@@ -85,7 +85,17 @@ function schemaHtml(tables: SchemaTable[]): string {
 		.join("\n");
 }
 
-md.renderer.rules.fence = (tokens, idx) => {
+/** A fence that names where it is from (```` ```ts src/routes/uploads.ts:18-24 ````): its path and lines, for the excerpt's head. */
+export function excerptOf(info: string): { path: string; from: number | null; to: number | null } | null {
+	const [, where] = info.trim().split(/\s+/);
+	if (!where || !where.includes("/") && !/\.[a-z0-9]+(:|$)/i.test(where)) return null;
+	const match = /^(.+?)(?::(\d+)(?:-(\d+))?)?$/.exec(where);
+	if (!match) return null;
+	const from = match[2] ? Number(match[2]) : null;
+	return { path: match[1]!, from, to: match[3] ? Number(match[3]) : from };
+}
+
+md.renderer.rules.fence = (tokens, idx, _options, env) => {
 	const token = tokens[idx]!;
 	const code = token.content.replace(/\n$/, "");
 	// A fence named `decisions` that does not read stays code, as in a doc.
@@ -95,7 +105,13 @@ md.renderer.rules.fence = (tokens, idx) => {
 	if (schema) return `<div data-schema-block>${schemaHtml(schema)}</div>\n`;
 	const body = highlighted.get(cacheKey(token.info, code)) ?? escapeHtml(code);
 	// Focusable so the keyboard can scroll a long line.
-	return `<pre class="hljs-host" tabindex="0"><code>${body}</code></pre>\n`;
+	const pre = `<pre class="hljs-host" tabindex="0"><code>${body}</code></pre>\n`;
+	const excerpt = excerptOf(token.info);
+	if (!excerpt) return pre;
+	const lines = excerpt.from ? (excerpt.to && excerpt.to !== excerpt.from ? `, lines ${excerpt.from} to ${excerpt.to}` : `, line ${excerpt.from}`) : "";
+	const href = (env as RenderOptions | undefined)?.fileHref?.(excerpt.path) ?? null;
+	const open = href ? `<a href="${escapeHtml(href)}" ${FILE_LINK} class="md-excerpt-open">Open</a>` : "";
+	return `<figure class="md-excerpt" data-chat-excerpt="${escapeHtml(excerpt.path)}"><figcaption><span>${escapeHtml(excerpt.path)}${lines}</span>${open}</figcaption>${pre}</figure>\n`;
 };
 
 // A wide table scrolls inside its own box instead of widening the whole chat; the box takes focus so the keyboard can scroll it.

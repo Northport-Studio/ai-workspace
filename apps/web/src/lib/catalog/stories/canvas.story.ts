@@ -223,11 +223,6 @@ export default [
 		args: { state: "open" },
 		presets: by("state", ["open", "resolved", "viewer"]),
 	}),
-	box("CommentComposer", "the one comment field: grows with its text, ⌘↵ sends, Esc cancels, a pasted or dropped file attaches with its progress, @ offers people; the field with buttons under it, and the inline box of a popover", {
-		argTypes: { variant: sel("field", "inline"), attachments: sel("none", "uploading", "failed", "attached"), text: text("Text") },
-		args: { variant: "field", attachments: "none", text: "" },
-		presets: { Field: {}, Inline: { variant: "inline" }, Uploading: { attachments: "uploading", text: "The header in this sketch" }, Failed: { attachments: "failed", variant: "inline" }, Attached: { attachments: "attached", text: "See the plan" } },
-	}),
 	box("CommentList", "comments in order: a thread (Delete on your own), a prototype screen's numbered pins with replies and attachments, a review's rows (sent, used, Edit and Delete)", {
 		argTypes: { variant: sel("thread", "pins", "review") },
 		args: { variant: "thread" },
@@ -347,11 +342,6 @@ export default [
 		argTypes: { wrap: bool("Wrap (highlighted source)"), highlighted: bool("Highlighted range") },
 		args: { wrap: false, highlighted: true },
 		presets: { Plain: {}, Wrapped: { wrap: true } },
-	}),
-	chrome("HighlightComposer", "with a line range, and with no lines selected", {
-		argTypes: { lines: bool("Lines selected") },
-		args: { lines: true },
-		presets: { "Line range": {}, "No lines": { lines: false } },
 	}),
 	chrome("HighlightCard", "dir / file / lines, with and without a note; a label that opens its target; read-only", {
 		argTypes: { cardKind: sel("dir", "file", "lines"), label: text(), note: text(), readonly: bool(), opens: bool("Label opens target") },

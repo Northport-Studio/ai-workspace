@@ -77,7 +77,7 @@
 {:else}
 	<div class="w-full max-w-[880px]">
 		<Composer
-			variant="work"
+			variant="start"
 			{value}
 			placeholder="Describe it. Paste, write, drop files, or @ a doc or repo."
 			attachments={[]}

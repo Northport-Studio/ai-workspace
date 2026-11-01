@@ -36,7 +36,7 @@ const containers = async () => (await e2e.api<{ containers: Ctr[] }>("alex", `/v
 const sheets = async () => (await e2e.api<{ sheets: Sheet[] }>("alex", `/v1/workspaces/${ws}/sheets`)).sheets;
 const guide = async () => (await e2e.api<{ quickStart: Guide }>("alex", `/v1/workspaces/${ws}`)).quickStart;
 const homeUrl = () => `${e2e.baseUrl}${e2e.path("/:org/w/:workspace?home")}`;
-const field = (page: Page) => page.locator("[data-view='home'] [data-composer='work']").first();
+const field = (page: Page) => page.locator("[data-view='home'] [data-composer='start']").first();
 /** Picks what should come back: a mode of the composer (a spec is Work with "Create a spec first"). */
 const kind = (target: Locator, value: "work" | "spec" | "prototype" | "investigate") => workMode(target, value);
 const submit = (target: Locator) => target.locator("[data-composer-submit]");
@@ -127,7 +127,7 @@ describe("the guide on Home", () => {
 			await page.locator("[data-monitor-dialog='hand']").waitFor({ state: "detached", ...T });
 			// "Investigate": the work composer over the guide, with that mode chosen and its word on the button.
 			await shown.locator("[data-quick-start-row='investigate']").getByRole("button").click();
-			const ask = page.locator("[data-view='home'] [data-home-ask] [data-composer='work']");
+			const ask = page.locator("[data-view='home'] [data-home-ask] [data-composer='start']");
 			await ask.waitFor(T);
 			expect(await modeNow(ask)).toBe("investigate");
 			expect(await label(ask)).toBe("Research project");

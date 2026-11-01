@@ -30,7 +30,7 @@
 	import Icon from "../Icon.svelte";
 	import Button from "../Button.svelte";
 	import type { ComposerAttachFind } from "../app/composer/ComposerAttachMenu.svelte";
-	import CommentComposer from "../comments/CommentComposer.svelte";
+	import Composer from "../app/Composer.svelte";
 	import type { CommentAttachmentChip, CommentMention } from "../comments/comment-item.ts";
 	import ScreenStrip from "./ScreenStrip.svelte";
 	import ZoomImage from "./ZoomImage.svelte";
@@ -149,7 +149,7 @@
 	{#if canEdit && oncomment}
 		{@const ready = (!!draft.trim() || attachments.length > 0) && !attachments.some((a) => !!a.error || (a.progress !== undefined && a.progress < 1))}
 		<div class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3" role="form" aria-label="Comment on {name}" data-screen-comment-box={currentId}>
-			<CommentComposer
+			<Composer variant="comment"
 				label="Comment on this screen"
 				value={draft}
 				rows={phone ? 3 : 2}
@@ -163,7 +163,7 @@
 				{onremoveattachment}
 				{onretryattachment}
 				{attachFind}
-				{mentions}
+				people={mentions}
 			>
 				{#snippet actions()}
 					<div class={["flex min-w-0 gap-2", phone ? "flex-col" : "flex-wrap items-center"]}>
@@ -174,7 +174,7 @@
 						</div>
 					</div>
 				{/snippet}
-			</CommentComposer>
+			</Composer>
 		</div>
 	{/if}
 </div>

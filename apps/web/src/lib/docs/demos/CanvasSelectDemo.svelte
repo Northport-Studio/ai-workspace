@@ -69,7 +69,7 @@
 			<div class="absolute bottom-[10px] left-1/2 flex w-[min(520px,calc(100%-20px))] -translate-x-1/2 flex-col gap-1" data-demo-request>
 				<SelectionBar variant="float" label="Selected blocks" count={demo.selected.length} actions={[{ id: "more", label: "More", menu: true, expanded: more !== null }]} onaction={(_, anchor) => (more = more ? null : anchor)} />
 				<Composer
-					variant="work"
+					variant="start"
 					value={demo.draft}
 					placeholder="What should happen with these?"
 					rows={1}

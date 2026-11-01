@@ -1,4 +1,5 @@
-import { activityText, type ChatQuestion, chatTitle, DECIDE_FOR_ME, formatAnswers } from "@yard/shared/chat";
+import { activityText, type ChatQuestion, chatTitle, DECIDE_FOR_ME, formatAnswers, NOTE_ATTACHMENTS } from "@yard/shared/chat";
+export { NOTE_ATTACHMENTS };
 import type { components } from "@yard/shared/client";
 import type { ChatDelta, ChatLimitsEvent } from "@yard/shared/contract";
 import type { ChatPlace, ContextEntity, PrototypePrefs } from "@yard/shared/contract";
@@ -1034,6 +1035,28 @@ export class ChatController {
 		this.answers = { ...this.answers, [questionId]: value };
 	}
 
+	/** What was attached to each question (or `NOTE_ATTACHMENTS`): files, and things dragged in, sent with the answers. */
+	questionFiles = $state.raw<Record<string, { id: string; label: string }[]>>({});
+
+	/** Files for one question: they go with the next message, and the answer says which question they are for. */
+	attachToQuestion(question: string, files: File[]): void {
+		const before = new Set(this.attachments.map((file) => file.id));
+		this.attach(files);
+		const added = this.attachments.filter((file) => !before.has(file.id)).map((file) => ({ id: file.id, label: file.name }));
+		this.questionFiles = { ...this.questionFiles, [question]: [...(this.questionFiles[question] ?? []), ...added] };
+	}
+
+	/** Something dragged onto a question: the caller has put it in the message's context, and the answer says what for. */
+	noteOnQuestion(question: string, items: { id: string; label: string }[]): void {
+		this.questionFiles = { ...this.questionFiles, [question]: [...(this.questionFiles[question] ?? []), ...items] };
+	}
+
+	removeFromQuestion(question: string, id: string): void {
+		this.questionFiles = { ...this.questionFiles, [question]: (this.questionFiles[question] ?? []).filter((item) => item.id !== id) };
+		if (this.attachments.some((file) => file.id === id)) this.removeAttachment(id);
+		else this.removeContext(id);
+	}
+
 	setNote(value: string): void {
 		this.note = value;
 	}
@@ -1058,7 +1081,9 @@ export class ChatController {
 		this.answering = true;
 		this.answeredFor = asked;
 		try {
-			const ok = await this.send(formatAnswers(questions, answers, note), options);
+			const named = Object.fromEntries(Object.entries(this.questionFiles).map(([id, items]) => [id, items.map((item) => item.label)]));
+			const ok = await this.send(formatAnswers(questions, answers, note, named), options);
+			if (ok) this.questionFiles = {};
 			if (!ok) this.answeredFor = null;
 			// The user message may have arrived before the request returned.
 			else if (this.openQuestions?.id !== asked) {
@@ -1453,7 +1478,7 @@ export class ChatTabs {
 	}
 
 	/** Clears a conversation: an empty chat takes its tab, and the agent starts fresh there. */
-	async clear(chatId: string): Promise<boolean> {
+	async clear(chatId: string): Promise<string | false> {
 		if (this.working) return false;
 		this.working = true;
 		// Asked now: the socket may take the old tab away before the request returns.
@@ -1463,7 +1488,7 @@ export class ChatTabs {
 			this.#closed.add(chatId);
 			this.add(fresh, shown);
 			this.#remove(chatId);
-			return true;
+			return fresh.id;
 		} catch (err) {
 			toasts.show(errorText(err), "error");
 			return false;

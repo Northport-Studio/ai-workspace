@@ -17,7 +17,6 @@
 		RepoRow,
 		type UsageTotals,
 		type UsageWindow,
-		UsageMeter,
 	} from "@yard/shared/ui";
 
 	let {
@@ -51,7 +50,7 @@
 		agent = "claude",
 		model = "opus",
 		effort = "high",
-		// UsageMeter
+		// UsagePopover
 		usage = "claude 42%",
 		open = false,
 	}: {
@@ -290,6 +289,4 @@
 		/>
 	</div>
 	<span class="mt-2 block text-small text-fg-muted">Last event: {event}</span>
-{:else}
-	<UsageMeter totals={usageTotals} {windows} observedAt="2026-10-05T12:17:00Z" now={usageNow} open={shown} ontoggle={(v) => (shown = v)} />
 {/if}

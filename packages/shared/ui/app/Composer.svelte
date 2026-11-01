@@ -1,4 +1,8 @@
 <script lang="ts" module>
+	import type { ChatRoomKind } from "./ChatScopeBand.svelte";
+	import type { WorkRef } from "./composer/work.ts";
+	import type { UsageLine, UsageTotalsLine } from "../resource/UsagePopover.svelte";
+
 	export interface ComposerAttachment {
 		id: string;
 		name: string;
@@ -25,6 +29,38 @@
 		editing?: boolean;
 	}
 
+	/** What the composer says of the room a chat writes to: its chip, its placeholder, the line on what the chat reads. */
+	export interface PlaceRoom {
+		kind: ChatRoomKind;
+		/** The tag's word: "Project", "Doc". */
+		tag: string;
+		id: string | null;
+		name: string;
+		placeholder: string;
+		/** "Reads **this project**" and what follows (": 2 repositories."). */
+		reads: { what: string; after: string };
+	}
+
+	/** The attach menu's search: the workspace's things, the place's first. */
+	export interface PlaceAttachables {
+		items: import("./composer/ComposerAttachMenu.svelte").ComposerAttachItem[];
+		refOf: (id: string) => WorkRef | null;
+	}
+
+	/** The rings and the numbers behind them. What has no number is not drawn. */
+	export interface ComposerUsage {
+		/** How full this chat's context is. */
+		context: UsageLine | null;
+		/** The fullest of the person's plan windows. */
+		plan: { value: number | null; name: string; level: "ok" | "high" | "rejected" } | null;
+		subscriptions: UsageLine[];
+		totals: UsageTotalsLine[];
+		account?: string | null;
+		observed?: string | null;
+		oncompact?: () => void;
+		onclear?: () => void;
+	}
+
 	export type { ComposerAttachFind, ComposerAttachItem, ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	export type { ComposerChip } from "./composer/ComposerChips.svelte";
 	export type { WorkTargetOption } from "./composer/WorkTarget.svelte";
@@ -35,17 +71,19 @@
 
 <script lang="ts">
 	/*
-	 * The one composer of the app, in two variants. Both are always rich: the text (it grows; paste and drop attach),
-	 * the context chips with "+", the attachments with their progress, the paperclip's menu (this device, a workspace
-	 * file, a board, a repository, a screenshot), `@` and `/` suggestions, dictation, the model pill and what the
-	 * conversation used, and Queue, Steer and Stop while an agent works.
+	 * The one composer of the app, stateless, in four variants. All have the text, attachments, `@` and icons of the
+	 * same size for attach, mention and commands.
 	 *
-	 * - `chat` replies in a chat: Enter sends, with a send button.
-	 * - `work` starts something: the modes (Ask, Work, Prototype, Investigate, and Refine on an open prototype round),
+	 * - `chat` replies in a chat: Enter sends. With `room`, the room's own chip comes first and stays, the placeholder
+	 *   names the place, anything dropped is attached and a line under it says what the chat reads. The rings of what
+	 *   the chat used and the model come before Send, with Queue, Steer and Stop while an agent works.
+	 * - `start` starts something: the modes (Ask, Work, Prototype, Investigate, and Refine on an open prototype round),
 	 *   where the project is made, "Create a spec first", the prototype's Specify, and a primary button whose word follows
 	 *   the mode. ⌘↵ sends. `head` and `banner` are the caller's rows over it (a title, "not in context").
 	 *   Goal mode adds "Always asks, also on autopilot" over the modes, the autonomy in place of the target, and a
 	 *   Specify with the board the goal is made on and its agent.
+	 * - `question` is what goes with an answer to an agent's question: a small field, its files and what was dragged in.
+	 * - `comment` is a comment on anything, in a `field`, `inline` or `row` layout.
 	 */
 	import { type Snippet, tick } from "svelte";
 	import Icon from "../Icon.svelte";
@@ -56,7 +94,14 @@
 	import ComposerSuggest from "./ComposerSuggest.svelte";
 	import QueuedMessages from "./QueuedMessages.svelte";
 	import DictationButton from "./DictationButton.svelte";
-	import UsageMeter, { type UsageTotals, type UsageWindow } from "./UsageMeter.svelte";
+	import UsageRing from "../resource/UsageRing.svelte";
+	import UsagePopover from "../resource/UsagePopover.svelte";
+	import { canvasDrop } from "../dnd/canvas-drop.ts";
+	import { dragKinds } from "../dnd/item.ts";
+	import { CHAT_SCOPE_ICONS } from "./ChatScopeBand.svelte";
+	import { refsOfDrop } from "./composer/work.ts";
+	import CommentField from "./composer/CommentField.svelte";
+	import type { ComponentProps } from "svelte";
 	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerRef, type ComposerSuggestion } from "./composer-assist.ts";
 	import ComposerAttachMenu, { type ComposerAttachFind, type ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	import ComposerChips, { type ComposerChip } from "./composer/ComposerChips.svelte";
@@ -68,31 +113,53 @@
 	import WorkTarget, { type WorkTargetOption } from "./composer/WorkTarget.svelte";
 	import { specFirstLine, workAction, type ComposerPrefs, type WorkMode } from "./composer/work.ts";
 
-	interface Props {
-		/** `chat` replies in a chat; `work` starts something (Home, the dock, a board, the new-project dialog). */
-		variant?: "chat" | "work";
+	type CommentProps = ComponentProps<typeof CommentField>;
+
+	interface Props extends Partial<Pick<CommentProps, "label" | "ariaLabel" | "layout" | "leading" | "maxRows" | "enterSends" | "canSend" | "oncancel" | "onfiles" | "suggestPlacement" | "data" | "actions">> {
+		/** `chat` replies in a chat; `start` starts something (Home, a board, the new-project dialog); `question` goes with an answer; `comment` is a comment. */
+		variant?: "chat" | "start" | "question" | "comment";
 		value: string;
-		placeholder: string;
+		placeholder?: string;
+		/** People `@` offers (`comment`, `question`). */
+		people?: CommentProps["mentions"];
+		/** The room a chat writes to: its chip, its words, what dropping does (`chat`). */
+		room?: PlaceRoom;
+		/** The attach menu's search: the workspace's things, the place's first. */
+		attach?: PlaceAttachables | null;
+		/** "A screenshot": left out where the screen cannot be captured. */
+		onscreenshot?: () => void;
+		/** "A repository": hung from the attach button. Left out, there is no such row. */
+		onrepository?: (anchor: HTMLElement) => void;
+		/** Rows only this room has, after the repository: a project's "Blocks into this project". */
+		sources?: ComposerAttachSource[];
+		/** Something was dropped on the box or picked from the attach menu. */
+		onrefs?: (refs: WorkRef[]) => void;
+		/** Drops are taken (the chat can be written in). */
+		droppable?: boolean;
+		/** Blocks dropped from a canvas on the `start` variant. */
+		ondropblocks?: (refs: WorkRef[]) => void;
 		/**
 		 * The agent is running: Send becomes Stop, with Queue beside it while there is something to send. Queue and Enter
 		 * call `onsend` (the parent queues it); Steer and ⌘/Ctrl+Enter call `onsteer`, when it is set.
 		 */
 		working?: boolean;
 		disabled?: boolean;
-		/** Text of the model button, e.g. `Claude Opus, High`. Left out, there is no model button (the caller picks the agent elsewhere). */
+		/** The model the picker names, e.g. `Opus`. Left out, there is no model button (the caller picks the agent elsewhere). */
 		modelLabel?: string;
-		attachments: ComposerAttachment[];
+		/** The agent: its logo on the model button. */
+		modelProvider?: string | null;
+		attachments?: ComposerAttachment[] | NonNullable<CommentProps["attachments"]>;
 		/** Messages waiting for the agent to finish its current turn. */
 		queued?: QueuedMessage[];
 		oninput: (value: string) => void;
 		onsend: () => void;
 		onstop?: () => void;
-		onattach: (files: File[]) => void;
+		onattach?: (files: File[]) => void;
 		/** More places to attach from, after this device and a workspace file: a board, a repository, a screenshot. */
 		attachFrom?: ComposerAttachSource[];
 		/** The attach menu's search over the workspace (the chat variant): the place's things and the rest, attached as links. */
 		attachFind?: ComposerAttachFind | null;
-		onremoveattachment: (id: string) => void;
+		onremoveattachment?: (id: string) => void;
 		/** "Retry" on an attachment whose upload stopped. */
 		onretryattachment?: (id: string) => void;
 		/** Receives the pill element so the parent can anchor the model picker to it. */
@@ -149,8 +216,8 @@
 		rows?: number;
 		/** Focus the text box when it appears (the first field of a dialog). */
 		autofocus?: boolean;
-		/** What the conversation used and the plan limits, as a ring before the send buttons; left out, there is none. */
-		usage?: { totals: UsageTotals | null; windows?: UsageWindow[]; observedAt?: string | null; now: number; open: boolean; ontoggle: (open: boolean) => void; account?: { label: string; email?: string | null } | null };
+		/** What the chat used and the person's plan limits, as two rings before the model; what has no data is not drawn. */
+		usage?: ComposerUsage | null;
 		/** Offline: what is written is kept as a draft and sent when the connection is back. */
 		offline?: boolean;
 		/** Back online with a kept draft: it is being sent. */
@@ -200,15 +267,16 @@
 		working = false,
 		disabled = false,
 		modelLabel,
-		attachments,
+		modelProvider,
+		attachments: attachmentList = [],
 		queued = [],
 		oninput,
 		onsend,
 		onstop,
-		onattach,
-		attachFrom = [],
-		attachFind = null,
-		onremoveattachment,
+		onattach = () => {},
+		attachFrom: attachFromProp = [],
+		attachFind: attachFindProp = null,
+		onremoveattachment = () => {},
 		onretryattachment,
 		onpickmodel,
 		onremovequeued,
@@ -223,16 +291,16 @@
 		onmention,
 		mentions = [],
 		onmentionref,
-		chips = [],
+		chips: chipsProp = [],
 		onremovechip,
 		onaddchip,
 		addChipLabel,
 		chipsNote,
 		onbranch,
-		accepts,
-		ondropdata,
-		dropHint = false,
-		dropLabel,
+		accepts: acceptsProp,
+		ondropdata: ondropdataProp,
+		dropHint: dropHintProp = false,
+		dropLabel: dropLabelProp,
 		dictation,
 		busy = null,
 		busyText = "Your message waits until the runner's load comes down.",
@@ -263,9 +331,68 @@
 		line,
 		head,
 		banner,
+		people,
+		room,
+		attach = null,
+		onscreenshot,
+		onrepository,
+		sources: roomSources = [],
+		onrefs,
+		droppable = true,
+		ondropblocks,
+		label,
+		ariaLabel,
+		layout,
+		leading,
+		maxRows,
+		enterSends,
+		canSend: canSendProp,
+		oncancel,
+		onfiles,
+		suggestPlacement,
+		data,
+		actions,
 	}: Props = $props();
 
-	const work = $derived(variant === "work");
+	const attachments = $derived(attachmentList as ComposerAttachment[]);
+	const work = $derived(variant === "start");
+	const small = $derived(variant === "comment" || variant === "question");
+
+	// ── A chat's room ──
+	const roomChip = $derived<ComposerChip | null>(room ? { id: `room:${room.kind}:${room.id ?? ""}`, label: room.name, icon: CHAT_SCOPE_ICONS[room.kind], accent: true, fixed: true } : null);
+	const chips = $derived(roomChip ? [roomChip, ...chipsProp] : chipsProp);
+	const attachFrom = $derived<ComposerAttachSource[]>(
+		room
+			? disabled
+				? []
+				: [
+						...(onscreenshot ? [{ id: "screenshot", label: "A screenshot", icon: "image" as const, hint: "⇧⌘S", run: () => onscreenshot() }] : []),
+						...(onrepository ? [{ id: "repository", label: "A repository", icon: "repo" as const, run: () => onrepository(attachButton!) }] : []),
+						...roomSources,
+					]
+			: attachFromProp,
+	);
+	const attachFind = $derived.by((): ComposerAttachFind | null => {
+		if (!room) return attachFindProp;
+		if (disabled || !attach || !droppable) return null;
+		return {
+			place: room.kind === "workspace" ? "In this workspace" : `In this ${room.tag.toLowerCase()}`,
+			items: attach.items,
+			onpick: (id: string) => {
+				const ref = attach.refOf(id);
+				if (ref) onrefs?.([ref]);
+			},
+		};
+	});
+	const accepts = $derived(room ? (types: readonly string[]) => droppable && dragKinds(types).items : acceptsProp);
+	const ondropdata = $derived(room ? (dropped: DataTransfer) => droppable && onrefs?.(refsOfDrop(dropped)) : ondropdataProp);
+	// Blocks dragged from the canvas (pointer drags, not browser ones) are told to it by the canvas (`data-chat-drop`).
+	let blocksOver = $state(false);
+	const dropHint = $derived(room ? blocksOver && droppable : ondropblocks ? blocksOver : dropHintProp);
+	const dropLabel = $derived(room ? (room.kind === "workspace" ? "Drop to attach to this message" : "Drop to attach to this message. It stays where it is; the agent reads a link to it.") : dropLabelProp);
+
+	// ── The rings ──
+	let usageAnchor = $state<HTMLElement | null>(null);
 	// 16px × 1.5 line height, plus 10px + 4px padding.
 	const LINE = 24;
 	const PAD = 14;
@@ -462,6 +589,7 @@
 	const showChips = $derived(chips.length > 0 || !!onaddchip || !!chipsNote || (dragging && (dragRef || dropHint)));
 </script>
 
+{#snippet box()}
 <div class="flex min-w-0 flex-col gap-1.5" data-composer={variant}>
 	{#if busy}
 		<div class="flex items-center gap-1.5 text-small text-fg-muted" data-composer-busy>
@@ -514,7 +642,7 @@
 			bind:this={field}
 			{autofocus}
 			rows={rows ?? (work ? 2 : 3)}
-			{placeholder}
+			placeholder={placeholder ?? room?.placeholder}
 			{disabled}
 			{value}
 			aria-label={work ? "What do you want to work on" : "Message"}
@@ -618,7 +746,7 @@
 				bind:this={attachButton}
 				type="button"
 				{disabled}
-				class={cx(tool, attachMenu && "bg-surface-active text-fg")}
+				class={cx(tool, "w-8 justify-center px-0", attachMenu && "bg-surface-active text-fg")}
 				aria-label="Attach"
 				title="Attach files, a workspace file, a board or a repository"
 				aria-haspopup="menu"
@@ -626,26 +754,28 @@
 				data-composer-attach
 				onclick={() => (sources.length > 1 || attachFind ? (attachMenu = !attachMenu) : picker?.click())}
 			>
-				<Icon name="paperclip" size={16} /><span class="@max-sm:hidden">Attach</span><Icon name="chevron-down" size={12} class="@max-sm:hidden" />
+				<Icon name="paperclip" size={16} />
 			</button>
 			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-composer-picker onchange={picked} />
 			{#if attachMenu}<ComposerAttachMenu anchor={attachButton ?? null} {sources} find={attachFind} onclose={() => (attachMenu = false)} />{/if}
 			{#if canMention}
-				<button type="button" {disabled} class={cx(tool, "w-8 justify-center px-0")} aria-label="Add with @" title="Add a doc, a block, a repository or a file (@)" data-composer-mention onclick={() => void startMention()}>@</button>
+				<button type="button" {disabled} class={cx(tool, "w-8 justify-center px-0")} aria-label="Add with @" title="Add a doc, a block, a repository or a file (@)" data-composer-mention onclick={() => void startMention()}><Icon name="at" size={16} /></button>
 			{/if}
-			{#if !work && commands.length > 0}
+			{#if commands.length > 0}
 				<button type="button" {disabled} class={cx(tool, "w-8 justify-center px-0")} aria-label="Commands" title="Commands (/)" data-composer-slash onclick={() => void startCommand()}>/</button>
 			{/if}
 			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}
-			{#if modelLabel !== undefined && onpickmodel}
-				<ModelPill label={modelLabel} {disabled} onpick={onpickmodel} data-composer-model />
-			{/if}
 			<div class="flex-1"></div>
 			{#if work && (mode === "prototype" || mode === "goal") && specify}
 				<button type="button" class={cx(secondary, specify.open && "bg-surface-active")} aria-expanded={specify.open} data-composer-specify-toggle onclick={() => specify.ontoggle(!specify.open)}><Icon name="sliders" size={14} />Specify</button>
 			{/if}
 			{#if work && mode === "work" && onspecfirst}<SpecFirstToggle checked={specFirst} onchange={onspecfirst} {disabled} line={false} />{/if}
-			{#if usage}<UsageMeter totals={usage.totals} windows={usage.windows} observedAt={usage.observedAt} now={usage.now} open={usage.open} ontoggle={usage.ontoggle} account={usage.account} placement="top-end" />{/if}
+			
+			{#if usage?.context?.value != null}<UsageRing value={usage.context.value} label="Context in this chat" onclick={(event) => (usageAnchor = usageAnchor ? null : (event.currentTarget as HTMLElement))} data-usage-context={usage.context.value} />{/if}
+			{#if usage?.plan?.value != null}<UsageRing value={usage.plan.value} label="Your subscription" name={usage.plan.name} onclick={(event) => (usageAnchor = usageAnchor ? null : (event.currentTarget as HTMLElement))} data-usage-meter={usage.plan.level} data-usage-percent={usage.plan.value} />{/if}
+			{#if modelLabel !== undefined && onpickmodel}
+				<ModelPill label={modelLabel} provider={modelProvider} {disabled} onpick={onpickmodel} data-composer-model />
+			{/if}
 			{#if working && editing}
 				<button type="button" disabled={!canSend} onclick={onsend} title="Save the queued message; it keeps its place" class={secondary} data-composer-save>Save</button>
 				{#if onstop}<button type="button" onclick={onstop} class={cx(secondary, "text-danger-text hover:bg-danger-bg @max-xs:px-2")} data-composer-stop><Icon name="stop" size={16} class="@max-xs:hidden" />Stop</button>{/if}
@@ -696,3 +826,25 @@
 	</div>
 	{#if statusLine}<p class="m-0 flex items-center gap-1.5 px-1 text-small text-fg-muted" role="status" data-composer-sending><Spinner size={10} />{statusLine}</p>{/if}
 </div>
+{/snippet}
+
+{#if small}
+	<div data-composer={variant} class="contents">
+		<CommentField {value} {placeholder} {label} {ariaLabel} {layout} {leading} {rows} {maxRows} {autofocus} {disabled} {enterSends} canSend={canSendProp} {oninput} {onsend} {oncancel} attachments={attachmentList as CommentProps["attachments"]} {onfiles} accepts={acceptsProp} ondropdata={ondropdataProp} {onremoveattachment} {onretryattachment} attachFind={attachFindProp} mentions={people} {suggestPlacement} {sendLabel} {data} {onfield} {actions} />
+	</div>
+{:else if room}
+	<div class="flex min-w-0 flex-col gap-1.5" data-chat-drop data-place-composer={room.kind} use:canvasDrop={{ onover: (on) => (blocksOver = on), ondrop: (refs) => droppable && onrefs?.(refs) }}>
+		{@render box()}
+		<p class="m-0 px-0.5 text-small leading-5 text-fg-muted" data-chat-reads>
+			<Icon name={CHAT_SCOPE_ICONS[room.kind]} size={13} class="mr-1 inline-block align-[-2px]" />Reads <b class="font-medium text-fg">{room.reads.what}</b>{room.reads.after}{room.kind !== "workspace" && droppable ? " Drop anything here to attach it." : ""}
+		</p>
+	</div>
+{:else if ondropblocks}
+	<div class="contents" data-work-drop use:canvasDrop={{ onover: (on) => (blocksOver = on), ondrop: (refs) => ondropblocks(refs) }}>{@render box()}</div>
+{:else}
+	{@render box()}
+{/if}
+
+{#if usage && usageAnchor}
+	<UsagePopover anchor={usageAnchor} context={usage.context} subscriptions={usage.subscriptions} totals={usage.totals} account={usage.account} observed={usage.observed} oncompact={usage.oncompact ? () => ((usageAnchor = null), usage.oncompact?.()) : undefined} onclear={usage.onclear ? () => ((usageAnchor = null), usage.onclear?.()) : undefined} onclose={() => (usageAnchor = null)} />
+{/if}

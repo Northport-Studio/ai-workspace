@@ -8,7 +8,7 @@
 		DropGhost,
 		EdgeLayer,
 		HighlightCard,
-		HighlightComposer,
+		Composer,
 		LinkedCard,
 		LocalEditsBar,
 		LostViewPill,
@@ -236,16 +236,6 @@
 		{:else}
 			<CodeLines lines={(FILES[openFile] ?? []).map((text, i) => ({ n: i + 1, text }))} {selection} highlighted={a.highlighted ? [{ from: 1, to: 1 }] : []} onlineclick={pickLine} />
 		{/if}
-	</div>
-{:else if kind === "HighlightComposer"}
-	<div class="w-[300px] self-start">
-		<HighlightComposer
-			rangeLabel={a.lines ? "BulkActionBar.tsx:2–4" : "No lines selected"}
-			{note}
-			buttonLabel={a.lines ? "Highlight lines" : "Highlight file"}
-			onnote={(v) => (note = v)}
-			onadd={() => (note = "")}
-		/>
 	</div>
 {:else if kind === "HighlightCard"}
 	<div class="flex w-[256px] flex-col gap-[8px] self-start">

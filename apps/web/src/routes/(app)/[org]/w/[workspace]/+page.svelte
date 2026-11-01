@@ -21,7 +21,7 @@
 	import { goalDocIds } from "#lib/workspace/goal-docs.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { projectGroup, projectStatus } from "#lib/workspace/project-groups.ts";
-	import WorkComposer from "#lib/workspace/WorkComposer.svelte";
+	import StartBox from "#lib/workspace/StartBox.svelte";
 
 	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
@@ -118,7 +118,7 @@
 	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
 		<div class="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-8 pb-16 pt-[72px] max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
 			<h1 class="m-0 text-h1 font-bold">What needs doing?</h1>
-			{#if draft}<WorkComposer {draft} inline placeholder={PLACEHOLDER} rows={3} />{/if}
+			{#if draft}<StartBox {draft} inline placeholder={PLACEHOLDER} rows={3} />{/if}
 			<!-- Goal mode: what a goal goes through, right under the composer. -->
 			{#if draft?.mode === "goal"}<GoalSteps />{/if}
 			{#if guide}

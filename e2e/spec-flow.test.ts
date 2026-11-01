@@ -1312,7 +1312,7 @@ describe("the other ways a project can go", () => {
 			expect(await blockActionNames(actions)).toEqual(["Expand", "Ask the agent"]);
 			expect(await hannah.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
 			// A viewer starts nothing: selecting shows no work composer, and the Projects page has no "New project".
-			expect(await hannah.locator("[data-board-request] [data-composer], [data-view='canvas'] [data-composer='work']").count()).toBe(0);
+			expect(await hannah.locator("[data-board-request] [data-composer], [data-view='canvas'] [data-composer='start']").count()).toBe(0);
 			expect(await listOf(hannah).locator("[data-view='projects'] [data-new-project]").count()).toBe(0);
 			// A badge still follows the block to its projects, but its menu neither links, unlinks nor archives.
 			await hannah.keyboard.press("Escape");
@@ -1343,7 +1343,7 @@ describe("a spec from the instructions alone, and the chat that opens when the a
 	};
 	/** The bar a phone keeps the chat behind; it says what the agent is doing. */
 	const chatBar = (page: Page) => page.locator("[data-chat-window='minimised'] [data-chat-bar]");
-	const home = (page: Page) => page.locator("[data-view='home'] [data-composer='work']").first();
+	const home = (page: Page) => page.locator("[data-view='home'] [data-composer='start']").first();
 	let slugC = "";
 	let created: Ctr;
 
@@ -1834,7 +1834,7 @@ describe("a project without a repository, and a project started from a finished 
 			await alex.waitForSelector("[data-view='container'][data-container-status='done']", T);
 			expect(await stage(alex, source.slug)).toBe("Done");
 			await newProject(alex);
-			await startFrom(alex.locator("[data-view='home'] [data-composer='work']").first(), "spec", "Sidebar project. Start fresh.");
+			await startFrom(alex.locator("[data-view='home'] [data-composer='start']").first(), "spec", "Sidebar project. Start fresh.");
 			await alex.waitForURL(/\/c\/sidebar-project[^/?]*$/, T);
 			const fresh = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${new URL(alex.url()).pathname.split("/").pop()!}`);
 			await until("its draft", () => containerOf(fresh.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);

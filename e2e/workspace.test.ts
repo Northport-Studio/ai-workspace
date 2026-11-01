@@ -458,7 +458,7 @@ describe("the workspace frame", () => {
 			const views: [path: string, ready: string][] = [
 				["", CANVAS_READY],
 				["/files?editor", "[data-file-workbench] :is([data-code-editor][data-ready='true'] .view-line, [data-workbench-md-preview])"],
-				["?home", "[data-view='home'] [data-composer='work']"],
+				["?home", "[data-view='home'] [data-composer='start']"],
 				["/projects", "[data-view='projects'] [data-projects-list]"],
 				["/monitors", "[data-view='monitors'] [data-monitors-list]"],
 				[`/c/${e2e.seeded.container!.slug}`, "[data-view='container']"],
@@ -867,7 +867,7 @@ describe("the workspace frame", () => {
 			await alex.keyboard.press("Enter");
 			// "Write spec" brings up the work composer (the board's bar, with a selection) on Work with "Create a spec first"
 			// on, and what was selected on the board as a chip: no dialog.
-			const spec = alex.locator("[data-work-dock='open'] [data-composer='work'], [data-board-request] [data-composer='work']").first();
+			const spec = alex.locator("[data-work-dock='open'] [data-composer='start'], [data-board-request] [data-composer='start']").first();
 			await spec.waitFor(T);
 			await until("Work is the mode", () => spec.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now"), (mode) => mode === "work");
 			expect(await spec.locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("on");

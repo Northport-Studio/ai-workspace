@@ -40,7 +40,7 @@ const chat = () => alex.locator("[data-doc-chats]");
 /** Asks from Home: the investigation's doc opens. */
 async function investigate(question: string): Promise<Made> {
 	await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace?home")}`);
-	await startFrom(alex.locator("[data-view='home'] [data-composer='work']").first(), "investigate", question);
+	await startFrom(alex.locator("[data-view='home'] [data-composer='start']").first(), "investigate", question);
 	await alex.waitForURL(/[?&]doc=doc_/, { timeout: 30_000 });
 	const docId = new URL(alex.url()).searchParams.get("doc")!;
 	await alex.locator(`[data-doc-page='${docId}']`).waitFor(T);

@@ -184,7 +184,7 @@
 	let frameEl = $state<HTMLElement>();
 	/** A wide window has the chat as a column at the right of the page, so it covers nothing. */
 	const chatDocked = $derived(chatDocks(viewport.width));
-	/** A doc's page has its chats as a column of its own (`DocChats`): no chat button or panel over it. */
+	/** A doc's page has its chats as a column of its own (`ChatPanel`): no chat button or panel over it. */
 	// The sidebar's Feedback row: how many inbox entries are new. Read again on every move between places.
 	$effect(() => {
 		void place;

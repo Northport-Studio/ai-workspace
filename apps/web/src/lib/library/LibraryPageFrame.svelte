@@ -37,7 +37,7 @@
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import BlockFileDialog from "./BlockFileDialog.svelte";
-	import DocChats from "./DocChats.svelte";
+	import ChatPanel from "#lib/chat/ChatPanel.svelte";
 	import TerminalPage from "#lib/terminal/TerminalPage.svelte";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
 	import type { LibraryState } from "./library.svelte.ts";
@@ -136,7 +136,7 @@
 
 	{#if !phone && !chatHidden}
 		<div class="relative flex min-h-0 flex-none" style:width="{panelWidth}px" data-doc-panel>
-			<DocChats {session} {library} {chats} onask={ask} oncollapse={collapsible ? () => layout.setDocChat(false) : undefined} collapseShortcut={collapsible ? formatKeys(KEYS.docChat) : undefined} />
+			<ChatPanel {session} doc={{ library, chats, onask: ask }} oncollapse={collapsible ? () => layout.setDocChat(false) : undefined} collapseShortcut={collapsible ? formatKeys(KEYS.docChat) : undefined} />
 			<ResizeHandle
 				direction="horizontal"
 				overlay
@@ -155,7 +155,7 @@
 		</div>
 	{:else if phone && chatsOpen}
 		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>
-			<DocChats {session} {library} {chats} onask={ask} onclose={() => (chatsOpen = false)} />
+			<ChatPanel {session} doc={{ library, chats, onask: ask }} onclose={() => (chatsOpen = false)} />
 		</div>
 	{/if}
 </div>

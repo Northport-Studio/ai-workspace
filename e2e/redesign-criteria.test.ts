@@ -934,7 +934,7 @@ describe("redesign criteria: getting started", () => {
 
 			// The four "Ask for something" rows: the work composer over the guide, with that mode chosen (a spec is Work with
 			// "Create a spec first" on).
-			const ask = page.locator("[data-view='home'] [data-home-ask] [data-composer='work']");
+			const ask = page.locator("[data-view='home'] [data-home-ask] [data-composer='start']");
 			for (const [step, mode, word] of [["work", "work", "New project"], ["spec", "work", "Start with a spec"], ["prototype", "prototype", "Build prototype"], ["investigate", "investigate", "Investigate"]] as const) {
 				await row(step).getByRole("button").click();
 				await ask.waitFor(T);
@@ -1004,7 +1004,7 @@ describe("redesign criteria: keyboard", () => {
 			await tabTo(page, page.locator("[data-sheet-tabs]").getByRole("button", { name: "New canvas" }), "board row: New tab");
 			// The work composer of a selection: "+" for more context, its text, the chosen mode and the one primary.
 			await showBlock(page, e2e.seeded.blocks!.brief);
-			const request = page.locator("[data-board-request] [data-composer='work']");
+			const request = page.locator("[data-board-request] [data-composer='start']");
 			await tabTo(page, page.locator("[data-board-request] [data-selection-more]"), "work composer: More");
 			await tabTo(page, request.locator("[data-composer-chip-add]"), "work composer: + context");
 			await tabTo(page, request.locator("[data-composer-text]"), "work composer: its text");

@@ -18,7 +18,6 @@ export { default as FileBlock, type FileBlockPreview } from "./canvas/FileBlock.
 export { default as FilePreview, type FilePreviewKind, type FilePreviewText } from "./canvas/FilePreview.svelte";
 export { default as FilePreviewBlock } from "./canvas/FilePreviewBlock.svelte";
 export { default as HighlightCard, type HighlightKind } from "./canvas/HighlightCard.svelte";
-export { default as HighlightComposer } from "./canvas/HighlightComposer.svelte";
 export { default as JsonTree } from "./canvas/JsonTree.svelte";
 export { default as ImageBlock } from "./canvas/ImageBlock.svelte";
 export { default as LinkBlock } from "./canvas/LinkBlock.svelte";

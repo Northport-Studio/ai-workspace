@@ -55,7 +55,7 @@ describe("prototype page", () => {
 			await until("the prototype is the open row", () => tree.locator(`[data-nav-doc='${id}']`).getAttribute("data-current"), (open) => open === "");
 			expect(await alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc'][data-current]").count()).toBe(0);
 			// No composer docked on the page: "Start work" opens the work composer, with Refine while the round is open.
-			expect(await alex.locator(`${PAGE} [data-composer='work']`).count()).toBe(0);
+			expect(await alex.locator(`${PAGE} [data-composer='start']`).count()).toBe(0);
 			await alex.locator(`${PAGE} [data-start-work]`).waitFor(T);
 			expect(await alex.locator("[data-round-switcher]").innerText()).toMatch(/Round \d+\s+of \d+/);
 			// Where it stands, beside its name: nothing made from it yet (while the agent's turn ends, the round after is in the making).

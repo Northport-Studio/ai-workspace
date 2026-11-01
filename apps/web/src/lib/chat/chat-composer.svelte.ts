@@ -1,7 +1,7 @@
 /**
  * What a chat's composer shows and does, for every place a chat is written in (the chat sidebar, a doc's chats): the
  * queued messages as the box lists them, the chips of the next message, its files, what dropping something on it
- * does, `@` files and dictation. One model per composer, read by `PlaceComposer`; the places pass only what differs.
+ * does, `@` files and dictation. One model per composer, read by `Composer`; the places pass only what differs.
  */
 import type { EntityRef } from "@yard/shared/entity";
 import type { ComposerChip, QueuedMessage, WorkRef } from "@yard/shared/ui";
@@ -127,7 +127,7 @@ export function chatComposerModel(options: ChatComposerOptions) {
 		},
 	};
 	return {
-		/** What `PlaceComposer` takes from the model: spread onto it, beside what the place sets itself. */
+		/** What `Composer` takes from the model: spread onto it, beside what the place sets itself. */
 		props,
 		/** Takes the attachments off the next message (`/discard`). */
 		clearFiles(): void {

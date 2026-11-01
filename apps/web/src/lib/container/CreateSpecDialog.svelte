@@ -17,7 +17,7 @@
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { ContainerFlow, SpecRequest, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
-	import WorkComposer from "#lib/workspace/WorkComposer.svelte";
+	import StartBox from "#lib/workspace/StartBox.svelte";
 	import { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
 	import BranchChoicePopover from "./BranchChoicePopover.svelte";
 
@@ -245,7 +245,7 @@
 			{#if composerShown}
 			<!-- The work composer on the dialog's draft: context chips, drops from the sidebar and the canvas, files, @files, /commands and the model; "Create a spec first" is how the project starts, and its button creates it. -->
 			<div data-spec-instructions data-spec-flow>
-				<WorkComposer
+				<StartBox
 					{draft}
 					autofocus
 					rows={4}

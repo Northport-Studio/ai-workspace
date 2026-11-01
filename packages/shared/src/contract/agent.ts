@@ -33,6 +33,8 @@ export interface AgentCapabilities {
 	subscriptionUsage: boolean;
 	/** Its CLI says which models it offers an account: a model outside that list is not asked for. */
 	modelDiscovery: boolean;
+	/** It runs with no account to sign in to (the scripted agent of the tests). */
+	noAccount?: boolean;
 }
 
 export const AGENT_CATALOG: { provider: AgentProvider; name: string; /** `none`: API keys only, there is no sign-in to run. `experimental`: not yet run against the real service; say so wherever it is offered. */
@@ -59,7 +61,7 @@ export const AGENT_CATALOG: { provider: AgentProvider; name: string; /** `none`:
 	{ provider: "cursor", name: "Cursor", login: "code", models: [{ id: "auto", name: "Auto" }], defaultModel: "auto", efforts: [], capabilities: { effort: false, steering: false, subagents: false, terminal: false, contextUsage: false, subscriptionUsage: false, modelDiscovery: false } },
 	// Through the ACP bridge (`adapters/acp.ts`). Models come from the session, so none are listed and none is the default.
 	{ provider: "grok", name: "Grok", login: "none", models: [], defaultModel: "", efforts: [], experimental: true, capabilities: { effort: false, steering: false, subagents: false, terminal: false, contextUsage: false, subscriptionUsage: false, modelDiscovery: false } },
-	{ provider: "fake", name: "Scripted agent (tests)", login: "code", models: [{ id: "scripted", name: "Scripted" }], defaultModel: "scripted", efforts: [], capabilities: { effort: false, steering: true, subagents: true, terminal: true, contextUsage: false, subscriptionUsage: false, modelDiscovery: false } },
+	{ provider: "fake", name: "Scripted agent (tests)", login: "code", models: [{ id: "scripted", name: "Scripted" }], defaultModel: "scripted", efforts: [], capabilities: { noAccount: true, effort: false, steering: true, subagents: true, terminal: true, contextUsage: false, subscriptionUsage: false, modelDiscovery: false } },
 ];
 
 /** What a provider can do. Nothing for one the catalog does not know: a control with no capability is hidden. */
@@ -1064,6 +1066,8 @@ export const ContainerRepo = z
 		conflicted: z.array(z.string()),
 		/** The checkout was deleted when the container was done; it comes back when the container is started again. */
 		worktreeRemoved: z.boolean(),
+		/** Its checkout has been measured on the runner: there is something for git to read. */
+		checkedOut: z.boolean().optional(),
 		pr: ContainerPr.nullable(),
 	})
 	.meta({ id: "ContainerRepo" });

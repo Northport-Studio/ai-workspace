@@ -1,3 +1,4 @@
+import { capabilitiesOf } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { sealForMe } from "#lib/vault.ts";
@@ -112,7 +113,7 @@ export class AgentAccountsState {
 	get canOpenTerminal(): boolean {
 		const provider = this.loginAccount?.provider;
 		const phase = this.login?.phase;
-		return !!phase && phase !== "none" && !FINAL.includes(phase) && (provider === "claude" || provider === "codex" || provider === "fake");
+		return !!phase && phase !== "none" && !FINAL.includes(phase) && capabilitiesOf(provider).terminal;
 	}
 
 	setTerminalOpen(open: boolean): void {

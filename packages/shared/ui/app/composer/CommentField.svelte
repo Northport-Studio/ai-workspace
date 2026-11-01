@@ -13,19 +13,20 @@
 	 * - `@` offers `mentions`: picking one writes `@Name`, which tells that person.
 	 *
 	 * `field` is a bordered text field with the caller's buttons under it (`actions`); `inline` is one box with the
-	 * paperclip and a send button inside it, as in a popover.
+	 * paperclip and a send button inside it, as in a popover; `row` is one line: `leading`, the field, then `actions`.
+	 * This is what `Composer` draws for its `comment` and `question` variants.
 	 */
 	import { tick, type Snippet } from "svelte";
-	import Icon from "../Icon.svelte";
-	import IconButton from "../IconButton.svelte";
-	import TextArea from "../TextArea.svelte";
-	import ComposerSuggest from "../app/ComposerSuggest.svelte";
-	import ComposerAttachMenu, { type ComposerAttachFind } from "../app/composer/ComposerAttachMenu.svelte";
-	import { suggestionsFor, currentMention, type ComposerSuggestion } from "../app/composer-assist.ts";
-	import { dragKinds } from "../dnd/item.ts";
-	import { cx } from "../cx.ts";
-	import AttachmentChips from "./AttachmentChips.svelte";
-	import type { CommentAttachmentChip, CommentMention } from "./comment-item.ts";
+	import Icon from "../../Icon.svelte";
+	import IconButton from "../../IconButton.svelte";
+	import TextArea from "../../TextArea.svelte";
+	import ComposerSuggest from "../ComposerSuggest.svelte";
+	import ComposerAttachMenu, { type ComposerAttachFind } from "./ComposerAttachMenu.svelte";
+	import { suggestionsFor, currentMention, type ComposerSuggestion } from "../composer-assist.ts";
+	import { dragKinds } from "../../dnd/item.ts";
+	import { cx } from "../../cx.ts";
+	import AttachmentChips from "../../comments/AttachmentChips.svelte";
+	import type { CommentAttachmentChip, CommentMention } from "../../comments/comment-item.ts";
 
 	interface Props {
 		value: string;
@@ -34,7 +35,9 @@
 		label?: string;
 		/** Its accessible name without a visible label; the placeholder when left out. */
 		ariaLabel?: string;
-		variant?: "field" | "inline";
+		layout?: "field" | "inline" | "row";
+		/** Before the field, in the `row` layout: what the words are about. */
+		leading?: Snippet;
 		rows?: number;
 		maxRows?: number;
 		autofocus?: boolean;
@@ -77,7 +80,8 @@
 		placeholder,
 		label,
 		ariaLabel,
-		variant = "field",
+		layout = "field",
+		leading,
 		rows,
 		maxRows = 8,
 		autofocus = false,
@@ -102,7 +106,8 @@
 		actions,
 	}: Props = $props();
 
-	const inline = $derived(variant === "inline");
+	const inline = $derived(layout === "inline");
+	const row = $derived(layout === "row");
 	const uploading = $derived(attachments.some((a) => a.progress !== undefined && a.progress < 1 && !a.error));
 	const failed = $derived(attachments.some((a) => !!a.error));
 	const ready = $derived(!disabled && (canSend ?? ((!!value.trim() || attachments.length > 0) && !uploading && !failed)));
@@ -234,10 +239,10 @@
 </script>
 
 <div
-	class={cx("relative flex min-w-0 flex-col", inline ? "gap-2" : "gap-1.5")}
+	class={cx("relative flex min-w-0", row ? "items-center gap-2" : "flex-col", inline ? "gap-2" : !row && "gap-1.5")}
 	role="group"
 	aria-label={label ?? ariaLabel ?? placeholder}
-	data-comment-composer={variant}
+	data-comment-composer={layout}
 	data-drop-over={dropping || undefined}
 	ondragenter={dragenter}
 	ondragover={dragover}
@@ -245,11 +250,12 @@
 	ondrop={drop}
 >
 	{#if label}<span class="text-small font-medium text-fg">{label}</span>{/if}
+	{#if row && leading}{@render leading()}{/if}
 	{#if inline && attachments.length}<AttachmentChips items={attachments} onremove={onremoveattachment} onretry={onretryattachment} />{/if}
 	<div
 		data-field="box"
 		class={cx(
-			"flex min-w-0 rounded-control border bg-surface transition-colors duration-150",
+			"flex min-w-0 rounded-control border bg-surface transition-colors duration-150", row && "flex-1",
 			inline ? "min-h-9 items-end gap-2 px-3 py-[5px] focus-within:border-accent" : "flex-col gap-1.5 px-3 py-2 focus-within:border-focus",
 			dropping ? (inline ? "border-accent" : "border-dashed border-focus bg-accent-subtle") : inline ? "border-line-strong" : "border-gray-9",
 			disabled && "opacity-60",

@@ -62484,6 +62484,7 @@ export interface components {
             operation: "merge" | "rebase" | "cherry_pick" | "revert" | null;
             conflicted: string[];
             worktreeRemoved: boolean;
+            checkedOut?: boolean;
             pr: {
                 number: number;
                 url: string;

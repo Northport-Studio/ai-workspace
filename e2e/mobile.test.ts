@@ -128,7 +128,7 @@ test(
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 		// "Ask for something" opens the whole work composer, with the block as a chip.
 		await bar.locator("[data-request-open]").tap();
-		const request = p.locator("[data-canvas-selection-bar='docked'] [data-board-request] [data-composer='work']");
+		const request = p.locator("[data-canvas-selection-bar='docked'] [data-board-request] [data-composer='start']");
 		await request.waitFor(T);
 		expect(await request.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")))).toEqual([`block:${brief}`]);
 		// The four modes, and one primary whose word follows the mode (and, for Work, "Create a spec first").
@@ -319,7 +319,7 @@ test(
 
 		// Home: the work composer in the phone's width.
 		await viaPalette(p, "Go to Home");
-		await p.locator("[data-view='home'] [data-composer='work']").waitFor(T);
+		await p.locator("[data-view='home'] [data-composer='start']").waitFor(T);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 		// The monitors too.
 		await go("monitors");

@@ -257,7 +257,7 @@ export class WorkspaceSession {
 	/** Starting work: the one draft behind the dock (⌘J), Home's composer and every page's. Made by the workspace layout. */
 	work = $state.raw<WorkDraft | null>(null);
 	/** A prototype asked for with the request field: made on the open tab (from Home, on the first tab once it is open). */
-	prototypeRequest = $state.raw<{ what: string; links: string[]; /** The feedback entries it was asked for from: each then lists the block. */ feedbackEntryIds?: string[] } | null>(null);
+	prototypeRequest = $state.raw<{ what: string; links: string[]; /** The composer's Specify for this run. */ prefs?: import("#lib/canvas/prototype-blocks.svelte.ts").PrototypeRun["prefs"]; /** The feedback entries it was asked for from: each then lists the block. */ feedbackEntryIds?: string[] } | null>(null);
 	/**
 	 * "Draft monitors" on Quick start: the dialog that drafts monitors from the repositories onto the first board.
 	 * Set by whoever owns that dialog; while absent, Quick start links to the Monitors page instead.
@@ -1173,13 +1173,9 @@ export class WorkspaceSession {
 		this.toast(`${what} goes with your next message in ${project?.title ?? "the project"}'s chat`, "default", project ? { label: "Open chat", run: () => this.openContainer(project.id, project.slug) } : undefined);
 	}
 
-	/** The side of a doc's chat column (`DocChats`): the doc's own chats, or the workspace's. */
-	docChatSide = $state<ChatSide>("place");
-
 	/** "Workspace chat" in the sidebar: the workspace's own chats, in the chat panel (or a doc's column) on whatever page this is. */
 	openWorkspaceChat(): void {
 		this.setChatSide("workspace");
-		this.docChatSide = "workspace";
 		if (this.layout.chat === "minimised") this.layout.setChat("open");
 		if (this.layout.chatCollapsed) this.layout.setChatCollapsed(false);
 	}

@@ -173,6 +173,56 @@
 		text-decoration-thickness: 2px;
 	}
 
+	/* A code excerpt that says where it is from, with Open. */
+	.chat-md :global(.md-excerpt) {
+		margin: 0;
+		overflow: hidden;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-panel);
+	}
+
+	.chat-md :global(.md-excerpt figcaption) {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 8px 12px;
+		border-bottom: 1px solid var(--line-strong);
+		background: var(--surface-hover);
+		font-family: var(--font-mono);
+		font-size: var(--text-small);
+	}
+
+	.chat-md :global(.md-excerpt pre) {
+		margin: 0;
+		border: none;
+		border-radius: 0;
+	}
+
+	.chat-md :global(a.md-excerpt-open) {
+		flex: none;
+		padding: 2px 12px;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-control);
+		background: var(--surface);
+		color: var(--text);
+		font-family: var(--font-sans);
+		text-decoration: none;
+	}
+
+	/* A file named in a reply reads as the same chip as any other reference. */
+	.chat-md :global(a[data-file-link]:not(.md-excerpt-open)) {
+		display: inline-flex;
+		align-items: center;
+		padding: 0 6px;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-control);
+		background: var(--surface);
+		color: var(--text);
+		text-decoration: none;
+		vertical-align: baseline;
+	}
+
 	/* A file name that opens the file: it keeps looking like code, in the link colour. */
 	.chat-md :global(a[data-file-link]:has(code)) {
 		text-decoration: none;

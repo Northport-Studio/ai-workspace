@@ -13,7 +13,7 @@ covers:
   - apps/web/src/lib/canvas/repo-branch-tags.ts
   - apps/web/src/lib/canvas/repo-block-menu.ts
   - apps/web/src/lib/workspace/work-draft.svelte.ts
-  - apps/web/src/lib/workspace/WorkComposer.svelte
+  - apps/web/src/lib/workspace/start-composer.svelte.ts
   - packages/shared/ui/app/composer/ComposerChips.svelte
   - apps/web/src/lib/canvas/repo-refs.svelte.ts
   - apps/api/src/lib/github/pulls.ts

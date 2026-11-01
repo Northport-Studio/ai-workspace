@@ -11,7 +11,6 @@
 		ChatList,
 		ChatMessage,
 		ChatRail,
-		ChatRoomSwitch,
 		ChatScopeBand,
 		ChatTabs,
 		CommandPalette,
@@ -301,11 +300,6 @@
 		<ChatScopeBand kind={scope} name={band.name} subtitle={"subtitle" in band ? band.subtitle : undefined} path={band.path.map((label) => ({ label }))} onback={scope === "prototype" ? () => {} : undefined}>
 			{#snippet actions()}<IconButton label="More chat actions" onclick={() => {}}><Icon name="dots" size={20} /></IconButton><IconButton label="Collapse the chat" onclick={() => {}}><Icon name="panel-right" size={16} /></IconButton>{/snippet}
 		</ChatScopeBand>
-	</div>
-{:else if p.kind === "ChatRoomSwitch"}
-	{@const scope = (p.scope ?? "project") as "project" | "doc" | "canvas"}
-	<div class="w-[380px] self-start overflow-hidden rounded-panel border border-line bg-surface pb-2">
-		<ChatRoomSwitch kind={scope} label={{ project: "This project", doc: "This doc", canvas: "Dev canvas" }[scope]} side={roomSide ?? p.side ?? "place"} onchange={(side) => (roomSide = side)} />
 	</div>
 {:else if p.kind === "BackgroundWorkList"}
 	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-panel bg-surface p-[14px]">

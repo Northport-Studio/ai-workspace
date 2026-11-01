@@ -6,7 +6,7 @@
 	 * comes up there and can be put away. Closed, the chat keeps loading and following its agent behind it.
 	 */
 	import { Icon, IconButton, ResizeHandle, Sheet } from "@yard/shared/ui";
-	import ChatSidebar from "./ChatSidebar.svelte";
+	import ChatPanel from "#lib/chat/ChatPanel.svelte";
 	import { pageChat, type PageChatProps } from "./page-chat.svelte.ts";
 
 	let props: PageChatProps = $props();
@@ -45,14 +45,14 @@
 	<!-- A project: the left of the page, its chat always there; on a phone or with the work put away it is the whole row. -->
 	{#if docked || pin.fill}
 		<aside aria-label="Chat" class={["relative flex min-h-0 flex-col bg-bg", pin.fill ? "min-w-0 flex-1" : "order-first flex-none border-r border-line"]} style={pin.fill ? undefined : `width:${width}px`} data-chat-window="open" data-chat-docked data-chat-pinned data-chat-side="left" data-chat-big={pin.big ? "" : undefined}>
-			<ChatSidebar {session} {shortcut} {place} {pin} fixed onminimise={() => {}} />
+			<ChatPanel {session} {shortcut} {place} {pin} fixed onminimise={() => {}} />
 			{#if !pin.fill}<ResizeHandle direction="horizontal" overlay class="absolute inset-y-0 right-0 w-[5px]" label="Resize chat width" value={width} min={view.min} max={view.maxWidth} title="Drag to resize, double-click to reset" data={{ "data-chat-resize": "right" }} ondragstart={() => view.startResize()} ondrag={(dx) => view.resize(-dx)} ondragend={() => layout.endChatResize()} onreset={() => layout.resetChatSize()} />{/if}
 		</aside>
 	{:else}
-		<ChatSidebar {session} {shortcut} headless onminimise={() => {}} />
+		<ChatPanel {session} {shortcut} headless onminimise={() => {}} />
 	{/if}
 {:else if minimised}
-	<ChatSidebar {session} {shortcut} headless onminimise={() => layout.setChat("minimised")} />
+	<ChatPanel {session} {shortcut} headless onminimise={() => layout.setChat("minimised")} />
 {/if}
 
 {#if pin?.side === "left"}
@@ -83,23 +83,23 @@
 {:else if !minimised && !docked}
 	<Sheet title={agentName} bare data={{ "data-chat-sheet": "", "data-chat-window": "open" }} onclose={() => layout.setChat("minimised")}>
 		{@render pinTabs(true)}
-		<div class={["flex min-h-0 flex-1 flex-col", pinTab === "context" && "hidden"]}><ChatSidebar {session} {shortcut} {place} {pin} sheet onminimise={() => layout.setChat("minimised")} /></div>
+		<div class={["flex min-h-0 flex-1 flex-col", pinTab === "context" && "hidden"]}><ChatPanel {session} {shortcut} {place} {pin} sheet onminimise={() => layout.setChat("minimised")} /></div>
 		{#if pinContext && pinTab === "context"}<div class="min-h-0 flex-1 overflow-y-auto" data-chat-pin-context>{@render pinContext?.body()}</div>{/if}
 	</Sheet>
 {:else if !minimised && pin}
 	<aside aria-label="Chat" class="relative flex min-h-0 flex-none flex-col border-l border-line bg-bg" style="width:{width}px" data-chat-window="open" data-chat-docked data-chat-pinned>
 		{@render pinTabs()}
-		<div class={["flex min-h-0 flex-1 flex-col", pinTab === "context" && "hidden"]}><ChatSidebar {session} {shortcut} {place} {pin} fixed onminimise={() => {}} /></div>
+		<div class={["flex min-h-0 flex-1 flex-col", pinTab === "context" && "hidden"]}><ChatPanel {session} {shortcut} {place} {pin} fixed onminimise={() => {}} /></div>
 		{#if pinContext && pinTab === "context"}<div class="min-h-0 flex-1 overflow-y-auto" data-chat-pin-context>{@render pinContext?.body()}</div>{/if}
 		{@render edge()}
 	</aside>
 {:else if !minimised && layout.chatCollapsed}
 	<aside aria-label="Chat" class="relative flex min-h-0 flex-none flex-col border-l border-line bg-bg" data-chat-window="collapsed" data-chat-docked>
-		<ChatSidebar {session} {shortcut} {place} collapsed {collapseShortcut} oncollapse={(collapsed) => layout.setChatCollapsed(collapsed)} onminimise={() => layout.setChat("minimised")} />
+		<ChatPanel {session} {shortcut} {place} collapsed {collapseShortcut} oncollapse={(collapsed) => layout.setChatCollapsed(collapsed)} onminimise={() => layout.setChat("minimised")} />
 	</aside>
 {:else if !minimised}
 	<aside aria-label="Chat" class="relative flex min-h-0 flex-none flex-col border-l border-line bg-bg" style="width:{width}px" data-chat-window="open" data-chat-docked>
-		<ChatSidebar {session} {shortcut} {place} {collapseShortcut} oncollapse={(collapsed) => layout.setChatCollapsed(collapsed)} onminimise={() => layout.setChat("minimised")} />
+		<ChatPanel {session} {shortcut} {place} {collapseShortcut} oncollapse={(collapsed) => layout.setChatCollapsed(collapsed)} onminimise={() => layout.setChat("minimised")} />
 		{@render edge()}
 	</aside>
 {/if}

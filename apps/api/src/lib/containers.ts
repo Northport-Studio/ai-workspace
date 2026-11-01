@@ -371,6 +371,7 @@ export class Containers {
 				operation: link.stats?.operation ?? null,
 				conflicted: link.stats?.conflicted ?? [],
 				worktreeRemoved: !!link.stats?.removed,
+				checkedOut: !!link.stats && !link.stats.removed,
 				pr: link.prNumber && link.prUrl && link.prState ? { number: link.prNumber, url: link.prUrl, state: link.prState, mergeable: link.prState === "open" ? (link.prMergeable ?? "unknown") : "unknown", draft: link.prState === "open" && link.prDraft } : null,
 			})),
 			additions: row.additions,

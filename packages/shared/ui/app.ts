@@ -13,9 +13,8 @@ export { default as ChatMessage, type ChatLogTone, type ChatRole } from "./app/C
 export { default as ChatList } from "./app/ChatList.svelte";
 export { default as ChatRail } from "./app/ChatRail.svelte";
 export { default as ChatScopeBand, CHAT_SCOPE_ICONS, CHAT_SCOPE_TAGS, type ChatRoomKind } from "./app/ChatScopeBand.svelte";
-export { default as ChatRoomSwitch } from "./app/ChatRoomSwitch.svelte";
 export { default as ChatTabs, chatTabState, type ChatTab } from "./app/ChatTabs.svelte";
-export { default as Composer, type ComposerAttachment, type ComposerAttachFind, type ComposerAttachItem, type ComposerAttachSource, type ComposerChip, type QueuedMessage, type WorkTargetOption } from "./app/Composer.svelte";
+export { default as Composer, type PlaceAttachables, type PlaceRoom, type ComposerUsage, type ComposerAttachment, type ComposerAttachFind, type ComposerAttachItem, type ComposerAttachSource, type ComposerChip, type QueuedMessage, type WorkTargetOption } from "./app/Composer.svelte";
 export { default as LinkedWorkBand, type LinkedWork } from "./app/LinkedWorkBand.svelte";
 export { itemOfWorkRef, PREF_ALSO, PREF_DIRECTIONS, PREF_KINDS, PREF_LOOKS, refKey, refsOfDrop, setRefDrag, workRefOfItem, specFirstLine, WORK_MODES, workAction, type ComposerPrefs, type WorkMode, type WorkRef, type WorkRepoRef } from "./app/composer/work.ts";
 export { default as InvestigationBar } from "./app/InvestigationBar.svelte";
@@ -23,7 +22,6 @@ export { default as WorkRow } from "./app/WorkRow.svelte";
 export { default as CommandPalette, type CommandPaletteItem, type CommandPaletteSection } from "./app/CommandPalette.svelte";
 export { default as ComposerSuggest } from "./app/ComposerSuggest.svelte";
 export { default as ModelPill } from "./app/ModelPill.svelte";
-export { default as PlaceComposer, type PlaceAttachables, type PlaceRoom } from "./app/PlaceComposer.svelte";
 export { default as QueuedMessages } from "./app/QueuedMessages.svelte";
 export { applySuggestion, currentCommand, currentMention, filterFiles, filterRefs, suggestionsFor, type ComposerCommand, type ComposerRef, type ComposerSuggestion } from "./app/composer-assist.ts";
 export { default as ConnectionCard } from "./app/ConnectionCard.svelte";
@@ -70,7 +68,7 @@ export { default as SettingsMenu, type SettingsEntry, type SettingsScope } from 
 export { default as PresenceStack, type PresencePerson } from "./app/PresenceStack.svelte";
 export { default as NotificationsPanel, type NotificationFilter, type NotificationRow } from "./app/NotificationsPanel.svelte";
 export { default as AccountPanel, type AccountPanelLink, type AccountTheme } from "./app/AccountPanel.svelte";
-export { default as UsageMeter, costText, resetText, tokensText, windowName, type UsageTotals, type UsageWindow } from "./app/UsageMeter.svelte";
+export { costText, resetText, tokensText, windowName, type UsageTotals, type UsageWindow } from "./app/usage-text.ts";
 export { default as UserBadge } from "./app/UserBadge.svelte";
 export { default as AppEnvList, envSourceText, type AppEnvListDraft, type AppEnvListSource, type AppEnvListVar } from "./app/AppEnvList.svelte";
 export { default as AppProposalCard, envLinks, type AppProposalSecret, type AppProposalAccess, type AppProposalKind, type AppProposalLayer, type AppProposalPort, type AppProposalSibling, type AppProposalSpec, type AppProposalState } from "./app/AppProposalCard.svelte";

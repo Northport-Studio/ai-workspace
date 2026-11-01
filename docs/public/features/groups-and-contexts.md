@@ -5,14 +5,14 @@ description: Gather blocks into named frames on a canvas, nest them, and decide 
 section: How-to
 group: Plan in docs
 order: 10
-updated: 2026-10-22
+updated: 2026-11-01
 covers:
   - apps/web/src/lib/canvas/frames.ts
   - apps/web/src/lib/canvas/blocks/Context.svelte
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/canvas/ExpandOverlay.svelte
   - packages/shared/src/canvas/ops.ts
-  - apps/web/src/lib/workspace/ChatSidebar.svelte
+  - apps/web/src/lib/chat/ChatPanel.svelte
 ---
 > **Docs gather work now.** In a doc, a group is a heading followed by a Cards block of what was in it (see [docs](canvas.md#docs)). Frames as described here are what a canvas has: the workspace's canvases (listed under **Canvases**), a project's canvas, and the workspace's docs shown as their old canvas (`?canvas=1`).
 

@@ -203,7 +203,7 @@ describe("resources and dragging", () => {
 			const chip = p.locator("[data-content-frame] [data-composer-chip]").last();
 			const onDraft = await drag(p, chip, p.locator("[data-draft-drop]"));
 			expect(onDraft.words).toContain("Drop to start a draft");
-			const dock = p.locator("[data-composer='work']").first();
+			const dock = p.locator("[data-composer='start']").first();
 			await dock.waitFor(T);
 			await dock.locator("[data-composer-chip]").first().waitFor(T);
 			await p.keyboard.press("Escape");
@@ -269,7 +269,7 @@ describe("resources and dragging", () => {
 			const target = p.locator("[data-attach-target='draft']");
 			await target.waitFor(T);
 			await target.click();
-			await p.locator("[data-composer='work'] [data-composer-chip]").first().waitFor(T);
+			await p.locator("[data-composer='start'] [data-composer-chip]").first().waitFor(T);
 			expect(await p.getByRole("alertdialog").count()).toBe(0);
 		}),
 		120_000,

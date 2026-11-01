@@ -143,7 +143,7 @@ describe("the sidebar", () => {
 		"New project goes to Home's start box; a viewer has no New project",
 		journey("sidebar-new-project", () => [alex], async () => {
 			await sidebar(alex).locator("[data-new-project]").click();
-			await alex.locator("[data-view='home'] [data-composer='work'] [data-composer-text]").waitFor(T);
+			await alex.locator("[data-view='home'] [data-composer='start'] [data-composer-text]").waitFor(T);
 			await until("it has the focus", () => alex.evaluate(() => document.activeElement?.hasAttribute("data-composer-text")), (on) => on === true);
 			await setRole(e2e, "hannah", "viewer");
 			const viewer = await e2e.open("hannah", "/:org/w/:workspace", WIDE, { docs: true });

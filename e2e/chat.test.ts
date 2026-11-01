@@ -22,7 +22,8 @@ interface ChatState {
 	messages: { role: string; text: string; cancelled: boolean; attachments: string[]; context: { title: string }[] }[];
 	queue: { id: string; text: string }[];
 }
-const chatState = () => e2e.api<ChatState>("alex", `/v1/workspaces/${workspaceId}/chat`);
+/** The chat on Alex's page. */
+const chatState = async () => e2e.api<ChatState>("alex", `/v1/chats/${await alex.locator(`${SIDEBAR}[data-chat-id]`).first().getAttribute("data-chat-id")}`);
 
 async function open(who: Who, init?: string): Promise<Page> {
 	const context = await e2e.context(who);
@@ -38,8 +39,9 @@ async function open(who: Who, init?: string): Promise<Page> {
 	// Init scripts also run in the blank document a new tab starts with, where storage is not available.
 	if (init) await context.addInitScript(`if (location.origin === ${JSON.stringify(e2e.baseUrl)}) { ${init} }`);
 	const page = await context.newPage();
-	await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
-	await page.waitForSelector(`${SIDEBAR} textarea`, T);
+	// Chats have a place: the seeded project's.
+	await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/c/${e2e.seeded.container!.slug}`, { waitUntil: "domcontentloaded" });
+	await page.waitForSelector(`${SIDEBAR}[data-chat-id]`, T);
 	return page;
 }
 
@@ -513,7 +515,7 @@ describe("the workspace chat", () => {
 			await sam.locator("[data-chat-connect='ready']").waitFor(T);
 			expect(await card.innerText()).toContain("is connected");
 			expect(await card.innerText()).toContain("“hello from sam” is still in the composer.");
-			await until("the pill names the agent just connected", async () => (await pill.innerText()).trim(), (t) => t === "Scripted agent Scripted"); // the agent, then its default model
+			await until("the pill names the agent just connected", async () => (await pill.innerText()).trim(), (t) => t === "Scripted"); // the model; the logo says the agent
 			expect(await sam.locator("[data-chat-message='user'] >> text=hello from sam").count()).toBe(0);
 			// When the API still refuses the message, the card says why instead of nothing happening.
 			const refuse = async (route: Route) => {

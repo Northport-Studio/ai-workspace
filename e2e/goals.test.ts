@@ -47,7 +47,7 @@ describe("goals", () => {
 	test(
 		"Goal mode on Home sets a goal: its page opens with goal.md's first decisions, its agent's question and the goal in the sidebar",
 		journey("goal-set", () => [alex], async () => {
-			const composer = alex.locator("[data-view='home'] [data-composer='work']").first();
+			const composer = alex.locator("[data-view='home'] [data-composer='start']").first();
 			await composer.waitFor(T);
 			await composer.locator("[data-composer-mode='goal']").click();
 			// Goal mode: what it always asks, how much it decides, and what happens next.
@@ -122,7 +122,7 @@ describe("goals", () => {
 		"on Autopilot the goal driver carries a goal from its sentence to building stage 1, with nobody writing in its chat",
 		journey("goal-autopilot", () => [alex], async () => {
 			await alex.goto(home, { waitUntil: "domcontentloaded" });
-			const composer = alex.locator("[data-view='home'] [data-composer='work']").first();
+			const composer = alex.locator("[data-view='home'] [data-composer='start']").first();
 			await composer.waitFor(T);
 			await composer.locator("[data-composer-mode='goal']").click();
 			await composer.locator("[data-goal-autonomy]").click();

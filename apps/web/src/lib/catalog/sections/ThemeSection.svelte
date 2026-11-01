@@ -7,7 +7,7 @@
 	 *   open tabs          Tabs, variant strip (data-tab-strip), above the work
 	 *   doc column         DocShell -> DocPage.svelte (data-doc-page, data-doc-bar, data-doc-scroll, data-doc-body)
 	 *   the doc's text     RichEditor (.paper-doc, ProseMirror) with the page's embeds (DocEmbed in .doc-cards / .doc-embed)
-	 *   chat column        DocChats.svelte (data-doc-panel > data-doc-chats), ChatTabs, ChatMessage, ChatActionCard, Composer
+	 *   chat column        ChatPanel.svelte (data-doc-panel > data-doc-chats), ChatTabs, ChatMessage, ChatActionCard, Composer
 	 *   composer dock      the work Composer in data-doc-composer-dock (DocPage's `start` slot)
 	 *
 	 * Everything here is static: no network, no session.
@@ -226,7 +226,7 @@
 												<div class="w-full max-w-[720px]">
 													<div class="pointer-events-auto w-full rounded-panel shadow-overlay" role="region" aria-label="Start work" data-work-dock="open">
 														<Composer
-															variant="work"
+															variant="start"
 															value={ask}
 															placeholder="Ask about Bulk select, or tick something to ask about it"
 															attachments={[]}

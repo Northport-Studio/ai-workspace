@@ -239,7 +239,7 @@ describe("chats per doc", () => {
 			const picker = alex.locator("[data-chat-picker]");
 			await picker.locator("[role='radiogroup'][aria-label='Scripted agent (tests) models'] [data-model-row]").click();
 			await picker.waitFor({ state: "detached", ...T });
-			await until("the pill names the pick", async () => (await composer.locator("[data-composer-model]").innerText()).trim(), (t) => t === "Scripted agent Scripted");
+			await until("the pill names the pick", async () => (await composer.locator("[data-composer-model]").innerText()).trim(), (t) => t === "Scripted");
 			const sent: Record<string, unknown>[] = [];
 			const track = (request: import("@playwright/test").Request) => {
 				if (request.method() === "POST" && /\/v1\/chats\/[^/]+\/messages$/.test(request.url())) sent.push(request.postDataJSON());

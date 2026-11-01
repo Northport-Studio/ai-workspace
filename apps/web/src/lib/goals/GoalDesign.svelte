@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* The Design tab of a goal: research, rules, the design system and the preview screens. */
-	import { Button, CommentComposer, Icon, Modal, PrototypeScreenCard, Segmented, Spinner, ZoomImage } from "@yard/shared/ui";
+	import { Button, Composer, Icon, Modal, PrototypeScreenCard, Segmented, Spinner, ZoomImage } from "@yard/shared/ui";
 	import type { GoalDto } from "#lib/state/goals.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { GoalDesignState, safeColor, type DesignTab } from "./goal-design.svelte.ts";
@@ -110,7 +110,7 @@
 								<button type="button" class="flex-none border-none bg-transparent p-0 text-fg-muted hover:text-fg" aria-label="Remove comment" onclick={() => view.removeComment(screen.id, i)}><Icon name="close" size={14} /></button>
 							</div>
 						{/each}
-						<CommentComposer label="Comment" placeholder="What should change on this screen?" rows={2} value={view.drafts[screen.id] ?? ""} oninput={(v) => (view.drafts[screen.id] = v)} onsend={() => view.comment(screen.id)} oncancel={() => (view.commenting = null)} />
+						<Composer variant="comment" label="Comment" placeholder="What should change on this screen?" rows={2} value={view.drafts[screen.id] ?? ""} oninput={(v) => (view.drafts[screen.id] = v)} onsend={() => view.comment(screen.id)} oncancel={() => (view.commenting = null)} />
 						<div class="flex justify-end gap-1.5">
 							<Button variant="secondary" size="sm" onclick={() => (view.commenting = null)}>Done</Button>
 							<Button variant="primary" size="sm" disabled={!view.drafts[screen.id]?.trim()} onclick={() => view.comment(screen.id)}>Add comment</Button>

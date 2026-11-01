@@ -9374,6 +9374,9 @@
 					"worktreeRemoved": {
 						"type": "boolean"
 					},
+					"checkedOut": {
+						"type": "boolean"
+					},
 					"pr": {
 						"type": [
 							"object",

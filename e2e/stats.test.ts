@@ -247,7 +247,7 @@ describe("getting started", () => {
 			expect(await page.locator("[data-getting-started]").getAttribute("data-quick-start")).toBe(`${done}/10`);
 			// Its button brings the work composer up over the guide with "Investigate" chosen.
 			await page.locator("[data-quick-start-row='investigate']").getByRole("button").click();
-			const field = page.locator("[data-home-ask] [data-composer='work']");
+			const field = page.locator("[data-home-ask] [data-composer='start']");
 			await field.waitFor(T);
 			await until("Investigate is the mode", () => field.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now"), (mode) => mode === "investigate");
 			await field.locator("[data-composer-text]").fill("Where are orders counted?");
@@ -269,7 +269,7 @@ describe("getting started", () => {
 		journey("quick-start-hide", () => [page], async () => {
 			await page.locator("[data-quick-start-hide] button").click();
 			await page.locator("[data-getting-started]").waitFor({ state: "detached", ...T });
-			await page.locator("[data-view='home'] [data-composer='work']").waitFor(T);
+			await page.locator("[data-view='home'] [data-composer='start']").waitFor(T);
 			expect((await guide()).hiddenAt).not.toBeNull();
 			await page.locator("[data-context-switcher]").click();
 			await page.locator("[data-nav-panel='context'] [data-nav-action='quick-start']").click();

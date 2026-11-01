@@ -84,15 +84,16 @@
 		dictation={dictation ? { listening, supported: true, ontoggle: () => (listening = !listening) } : undefined}
 		usage={usage
 			? {
-					totals: { inputTokens: 1840, outputTokens: 6210, cacheReadTokens: 3_920, cacheWriteTokens: 412, costUsd: 0.31, turns: 4 },
-					windows: [
-						{ kind: "five_hour", usedPercent: 42, resetsAt: "2026-10-05T14:30:00Z", status: "allowed" },
-						{ kind: "weekly", usedPercent: 18, resetsAt: "2026-10-09T18:00:00Z" },
+					context: { label: "Context", detail: "620k of 1M, Opus 5.5", value: 62 },
+					plan: { value: 68, name: "AI usage: 5h 41%, wk 68%", level: "ok" as const },
+					subscriptions: [
+						{ kind: "five_hour", label: "Claude, this 5 hours", detail: "Resets in 2 h 10 min", value: 41 },
+						{ kind: "weekly", label: "Claude, this week", detail: "Resets on Monday", value: 68 },
 					],
-					observedAt: "2026-10-05T12:17:00Z",
-					now,
-					open: usageOpen,
-					ontoggle: (open: boolean) => (usageOpen = open),
+					totals: [{ label: "Total", value: "12k tokens, $0.31" }],
+					observed: "As of just now",
+					oncompact: () => {},
+					onclear: () => {},
 				}
 			: undefined}
 	/>

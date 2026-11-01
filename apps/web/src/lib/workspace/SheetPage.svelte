@@ -3,7 +3,7 @@
 	import CanvasTabs from "#lib/canvas/CanvasTabs.svelte";
 	import CanvasHead from "#lib/canvas/CanvasHead.svelte";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
-	import WorkComposer from "#lib/workspace/WorkComposer.svelte";
+	import StartBox from "#lib/workspace/StartBox.svelte";
 	import StatDialogs from "#lib/canvas/StatDialogs.svelte";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import TabDraftsLine from "#lib/monitors/TabDraftsLine.svelte";
@@ -47,7 +47,7 @@
 				{#snippet requestField()}
 					{#if session.work}
 						{@const closable = state.contextualSelection.length === 0 || phone}
-						<WorkComposer draft={session.work} inline rows={1} placeholder={state.contextualSelection.length ? "Say what should happen with the selection." : "Say what you want. Select blocks to give it context."} autofocus={page.requesting && state.contextualSelection.length === 0} onescape={closable ? () => (page.requesting = false) : undefined} head={closable ? requestHead : undefined} onsent={(mode) => ((page.requesting = false), mode !== "ask" && state.select([]))} />
+						<StartBox draft={session.work} inline rows={1} placeholder={state.contextualSelection.length ? "Say what should happen with the selection." : "Say what you want. Select blocks to give it context."} autofocus={page.requesting && state.contextualSelection.length === 0} onescape={closable ? () => (page.requesting = false) : undefined} head={closable ? requestHead : undefined} onsent={(mode) => ((page.requesting = false), mode !== "ask" && state.select([]))} />
 					{/if}
 				{/snippet}
 				{#snippet requestHead()}

@@ -1,15 +1,28 @@
 <script lang="ts">
-	import type { ChatPin } from "./chat-pin.ts";
+	/*
+	 * The one chat panel: a project's, a page's, a sheet's, a doc's. Every chat here has the same composer, the same
+	 * commands, the rings and the terminal; what differs by `doc` is its head (a doc's chats by tab) and where a message
+	 * goes before its chat exists.
+	 */
+	import { auth, contextDefaults, errorText, getOrgState, preferences, viewport, type AgentProvider, type WorkspaceSession } from "./panel-env.ts";
+	import type { ChatPin } from "#lib/workspace/chat-pin.ts";
 	import { selectionRefs } from "#lib/workspace/context-ref.ts";
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatScopeBand, ChatTabs, ChatTerminalBanner, ConfirmDialog, Icon, IconButton, Menu, MenuItem, PlaceComposer, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatScopeBand, ChatTabs, ChatTerminalBanner, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
 	import { workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
-	import { chatCommands, COMPACT_PROMPT, compactedStart } from "#lib/chat/composer-commands.ts";
-	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
+	import { chatCommands } from "#lib/chat/composer-commands.ts";
+	import { ChatCompaction } from "#lib/chat/compaction.svelte.ts";
+	import { usageView } from "#lib/chat/usage.ts";
+	import NextStepCards from "#lib/chat/NextStepCards.svelte";
+	import DocChatsHead from "#lib/library/DocChatsHead.svelte";
+	import { NEW_CHAT, type DocChatsState } from "#lib/library/doc-chats.svelte.ts";
+	import type { LibraryState } from "#lib/library/library.svelte.ts";
+	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
+	import { roomOf } from "#lib/chat/chat-room.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
@@ -30,26 +43,19 @@
 	import { withImageComment } from "#lib/chat/image-viewer.svelte.ts";
 	import { fileName } from "#lib/chat/feed.ts";
 	import { isWorkspacePath } from "@yard/shared/doc";
-	import { auth } from "#lib/state/auth.svelte.ts";
-	import { contextDefaults } from "#lib/state/default-context.ts";
-	import { preferences } from "#lib/state/preferences.svelte.ts";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { WorkRef } from "@yard/shared/ui";
-	import { errorText } from "#lib/state/nav.ts";
 	import { attachables } from "#lib/chat/attachables.ts";
 	import { DROPPED_ICONS } from "#lib/chat/chat-room.ts";
 	import { chatComposerModel } from "#lib/chat/chat-composer.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
-	import ContextDialog from "./ContextDialog.svelte";
-	import { blockRefs } from "./context-ref.ts";
+	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
+	import { blockRefs } from "#lib/workspace/context-ref.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	interface Props {
 		session: WorkspaceSession;
 		/** The bar of the head (or ⇧⌘J): the panel is put away, leaving the chat button in the bottom bar. */
-		onminimise: () => void;
+		onminimise?: () => void;
 		/** Shown as a phone's full-screen sheet: a larger close button, and the chat tabs above the feed. */
 		sheet?: boolean;
 		/** Nothing on screen: the chat keeps loading and following its agent behind the chat button in the bottom bar. */
@@ -72,16 +78,27 @@
 		oncollapse?: (collapsed: boolean) => void;
 		/** The keys that collapse and open it, for the tooltips. */
 		collapseShortcut?: string;
+		/** A doc's chats: their tabs, each on the doc it was started on, with a new chat that exists from its first message. */
+		doc?: { library: LibraryState; chats: DocChatsState; onask: (text: string) => void } | null;
+		/** A phone's doc chats: full screen, with a close button. */
+		onclose?: () => void;
 	}
 
-	let { session, onminimise, shortcut, sheet = false, headless = false, expanded = false, ontogglefull, place, pin = null, fixed = false, collapsed = false, oncollapse, collapseShortcut }: Props = $props();
+	let { session, onminimise = () => {}, shortcut, sheet = false, headless = false, expanded = false, ontogglefull, place, pin = null, fixed = false, collapsed = false, oncollapse, collapseShortcut, doc = null, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	/** The open project whose chats are shown: null on the workspace's side of the room switch. */
-	const scope = $derived(session.chatProject);
+	const docTab = $derived(doc?.chats.activeTab ?? null);
+	const scope = $derived(doc ? (docTab?.kind === "project" ? { containerId: docTab.id } : null) : session.chatProject);
 	/** Everyone's chats of the room shown (the workspace's, or the open place's), and the one shown. Each keeps its own messages and composer. */
 	const tabs = $derived(session.chatTabs);
-	const chat = $derived(session.chat);
+	const chat = $derived(doc ? (doc.chats.controller?.chat ?? null) : session.chat);
+	/** A doc's new chat: what is written waits here until its first message makes it. */
+	const draft = $derived(chat ? chat.draft : (doc?.chats.draft ?? ""));
+	function setDraft(value: string) {
+		if (chat) chat.draft = value;
+		else if (doc) doc.chats.draft = value;
+	}
 	$effect(() => {
 		const current = tabs;
 		untrack(() => {
@@ -89,7 +106,7 @@
 		});
 	});
 	/** A block's log ("Open its log" on a stat or a prototype): a room of its own, shown over the chats here until its back arrow. */
-	const log = $derived(session.chatScope ? null : session.blockLog);
+	const log = $derived(doc || session.chatScope ? null : session.blockLog);
 	/** On a goal's page: the goal whose agent this is, and the plan changes its turns made (shown under their message). */
 	const goalOfLog = $derived(log?.kind === "goal" ? (session.goals?.byId(log.blockId) ?? null) : null);
 	const goalChanges = $derived((goalOfLog?.changes ?? []).filter((c) => c.kind === "plan" && c.chatMessageId && c.diff.length));
@@ -134,35 +151,9 @@
 		confirming = { kind: "clear", id: chat.id };
 	}
 
-	let compacting = $state(false);
-	const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-	/** `/compact`: the agent summarizes this chat, then the conversation is cleared and the summary opens the next one. */
-	async function compactChat() {
-		const current = chat;
-		const id = current?.id;
-		if (!current || !id || !clearable || compacting) return;
-		compacting = true;
-		try {
-			const after = current.messages.at(-1)?.seq ?? 0;
-			if (!(await current.send(COMPACT_PROMPT))) return;
-			session.toast("Summarizing this conversation…");
-			let summary = "";
-			for (let waited = 0; waited < 600_000 && !summary; waited += 500) {
-				await sleep(500);
-				const reply = current.messages.findLast((message) => message.role === "agent" && message.seq > after && message.text.trim());
-				if (reply && !current.running && current.queue.length === 0) summary = reply.text;
-			}
-			if (!summary) return session.toast("The summary did not arrive, so the chat was kept.", "error");
-			if (!(await tabs.clear(id))) return;
-			for (let waited = 0; waited < 5_000 && (!session.chat?.id || session.chat.id === id); waited += 100) await sleep(100);
-			const next = session.chat;
-			if (!next || next.id === id) return session.toast("The chat was cleared, but the new one could not be opened.", "error");
-			await next.send(compactedStart(summary));
-		} finally {
-			compacting = false;
-		}
-	}
+	const compaction = new ChatCompaction({ toast: (text, tone) => session.toast(text, tone), clear: (id) => tabs.clear(id), controller: (id) => session.chats.controller(id, scope?.containerId ?? null), onnext: (id) => doc?.chats.show({ kind: "chat", id }) });
+	const compacting = $derived(compaction.running);
+	const compactChat = () => (chat && clearable ? compaction.compact(chat) : Promise.resolve());
 
 	async function confirmed() {
 		const ask = confirming;
@@ -173,7 +164,6 @@
 	const me = $derived(session.user.id);
 
 	// What the conversation used, and the owner's plan limits (the API leaves those out for anyone else).
-	let usageOpen = $state(false);
 	let now = $state(Date.now());
 	$effect(() => {
 		const timer = setInterval(() => (now = Date.now()), 30_000);
@@ -255,13 +245,15 @@
 	$effect(() => session.onSpecCreated((source, container) => actionsState.markCreated(source, container.id)));
 	// The project's own "needs signing in again" bar signs in through this sidebar's dialog too.
 	$effect(() => {
+		if (doc) return;
 		session.agentSignIn = { signIn: (provider, accountId) => actionsState.signIn(provider as AgentProvider, accountId ?? undefined), accounts: agent.accounts };
 		return () => (session.agentSignIn = null);
 	});
 	const canAct = $derived(workspace.role !== "viewer");
 	const org = getOrgState();
 	/** Whose room the panel shows: the band, the room switch and the composer's words. */
-	const room = $derived(session.chatRoomOf(org.org?.name ?? null));
+	const docTitle = $derived(doc ? (doc.library.current ? doc.library.current.title || "Untitled" : "this library") : "");
+	const room = $derived(doc ? roomOf({ workspace: { name: session.workspace?.name ?? "Workspace", org: org.org?.name ?? null }, doc: doc.library.current && doc.library.docId ? { id: doc.library.docId, title: docTitle } : null, side: "place" }) : session.chatRoomOf(org.org?.name ?? null));
 	// A turn that waits in the runner's queue. An organization's or a person's own runner is theirs to load; an
 	// official one is shared, so only an instance admin starts a turn ahead of its queue or changes its limit.
 	const hostKind = $derived(workspace.runner?.kind ?? null);
@@ -326,7 +318,7 @@
 		const blocks = session.contextBlocks;
 		const current = chat;
 		untrack(() => {
-			if (!current || navigating || (blocks.length === 0 && keepOnEmpty)) return;
+			if (doc || !current || navigating || (blocks.length === 0 && keepOnEmpty)) return;
 			keepOnEmpty = false;
 			current.setContext(blocks.map((block) => ({ id: block.id, label: session.titleOf(block).slice(0, 22) || "Untitled" })));
 		});
@@ -451,8 +443,10 @@
 
 	/** Why nothing can be sent, or null when it can. */
 	const blocked = $derived(
-		!chat
-			? "Loading the chat…"
+		doc?.library.readOnly
+			? "This doc is read-only here."
+			: !chat
+			? doc && !doc.chats.waiting ? null : "Loading the chat…"
 			: chat.deleted
 			? "This project was deleted. Its chat is read-only."
 			: workspace.role === "viewer"
@@ -491,10 +485,16 @@
 	async function showTerminal() {
 		const current = chat;
 		if (!current?.id) return;
-		if (!(await showChatTerminal(session, current, agent.body, scopeContainer?.slug ?? null))) return;
+		if (!(await showChatTerminal(session, current, agent.body, scopeContainer?.slug ?? null, !!doc && !viewport.phone))) return;
+		onclose?.();
 		// A sheet (a phone, a pinned chat below its width) covers the panel: it is put away.
 		if (viewport.narrow && !fixed) onminimise();
 	}
+
+	/** "A repository" in a doc's attach menu: one of the workspace's, as context of the next reply. */
+	let docRepoAnchor = $state.raw<HTMLElement | null>(null);
+	const docRepoSources = $derived(sourcesOf(session.workspace!.id));
+	$effect(() => (doc ? docRepoSources.use() : undefined));
 
 	// ── A project chat adds context: blocks from a board, a repository ──
 	/** "Repository…": the paperclip its menu hangs from. */
@@ -569,8 +569,8 @@
 	/** The room's things the attach menu's search offers, the place's first. */
 	const attach = $derived(
 		attachables(shownRoom, {
-			docs: session.library?.library.docs ?? [],
-			blocks: session.canvasBlocks ? { entries: session.canvasBlocks, sheetId: session.chatLocation?.page === "canvas" ? (session.sheetId ?? null) : null, sheetName: session.chatLocation?.page === "canvas" && session.sheet?.name ? session.sheet.name : "Canvas" } : null,
+			docs: (doc ? doc.library.docs : session.library?.library.docs) ?? [],
+			blocks: !doc && session.canvasBlocks ? { entries: session.canvasBlocks, sheetId: session.chatLocation?.page === "canvas" ? (session.sheetId ?? null) : null, sheetName: session.chatLocation?.page === "canvas" && session.sheet?.name ? session.sheet.name : "Canvas" } : null,
 			canvases: (session.sheets?.canvases ?? []).flatMap((sheet) => (sheet.id ? [{ id: sheet.id, name: sheet.name }] : [])),
 			goals: session.goals?.items ?? [],
 			projects: session.containers.filter((c) => !c.closedAt).map((c) => ({ id: c.id, title: c.title, links: c.links, repoIds: c.repos.map((repo) => repo.repoId) })),
@@ -590,6 +590,7 @@
 	/** The composer's queue, chips, files, drops, `@` files and dictation (`chatComposerModel`). */
 	const composer = chatComposerModel({
 		chat: () => chat,
+		ensure: () => (doc ? doc.chats.ensureChat() : Promise.resolve(chat)),
 		me: () => me,
 		isOwner: () => session.isOwner,
 		workspaceId: () => session.workspace!.id,
@@ -599,30 +600,45 @@
 		blocked: () => blocked !== null,
 		dictation: () => dictation,
 		dictate: (append) => {
-			const current = chat;
-			if (current) current.draft = append(current.draft);
+			setDraft(append(draft));
 		},
 		extraChips: () => (pin?.chips ?? []).map((chip) => ({ id: chip.id, label: chip.label })),
 		toast: (text) => session.toast(text),
 	});
 	/** The composer's own buttons, for the commands that stand for them. */
-	const composerButton = (name: string) => document.querySelector<HTMLElement>(`[data-sidebar='right'] [data-composer-${name}]`);
+	let composerArea = $state<HTMLElement>();
+	const composerButton = (name: string) => composerArea?.querySelector<HTMLElement>(`[data-composer-${name}]`) ?? null;
 	const commands = $derived.by((): ComposerCommand[] => {
-		if (!chat) return [];
 		const current = chat;
 		return chatCommands({
-			running: current.running,
-			stop: () => void current.stop(),
+			running: !!current?.running,
+			stop: () => void current?.stop(),
 			model: () => (pickerAnchor = composerButton("model")),
 			attach: () => composerButton("picker")?.click(),
-			spec: session.canEdit ? () => specFromDraft() : undefined,
-			newChat: canAct ? () => void tabs.create() : undefined,
-			fork: canAct && !current.mine ? () => current.startOwn(agent.choice) : undefined,
+			screenshot: composer.props.onscreenshot,
+			spec: session.canEdit && !doc ? () => specFromDraft() : undefined,
+			newChat: doc ? () => doc.chats.newChat() : canAct ? () => void tabs.create() : undefined,
+			newChatSummary: doc ? `Start another chat on ${docTitle}` : undefined,
+			fork: current && canAct && !current.mine ? () => current.startOwn(agent.choice) : undefined,
 			clear: clearable ? () => clearChat() : undefined,
 			compact: clearable && canAct && !compacting ? () => void compactChat() : undefined,
 			discard: () => clearComposer(),
 		});
 	});
+
+	/** The rings and what they say, from what the API reports of this chat. */
+	const usage = $derived(
+		chat?.usage
+			? usageView(chat.usage, {
+					now,
+					agentName: (provider) => agent.accounts.catalog.find((entry) => entry.provider === provider)?.name ?? provider,
+					model: agent.modelName,
+					account: usageAccount,
+					oncompact: clearable && canAct && !compacting ? () => void compactChat() : undefined,
+					onclear: clearable ? () => clearChat() : undefined,
+				})
+			: null,
+	);
 
 	/** `/spec …`: the work composer with a spec first, what follows the command as its text and the selection as context. */
 	function specFromDraft() {
@@ -632,9 +648,9 @@
 	}
 
 	function clearComposer() {
-		if (!chat) return;
-		chat.draft = "";
+		setDraft("");
 		composer.clearFiles();
+		if (!chat) return;
 		for (const block of [...chat.monitors, ...chat.context, ...chat.dropped]) removeChip(block.id);
 	}
 
@@ -644,11 +660,38 @@
 		const asking = chat?.openQuestions;
 		if (chat && asking) void chat.answer(asking.questions, chat.answers, agent.choice, chat.note);
 	}
+
+	/** Where a doc's message is written: a chat with no doc yet is kept with it. */
+	const where = $derived(doc?.library.docId ? { docId: doc.library.docId } : {});
+	async function send(steer = false) {
+		const current = doc ? await doc.chats.ensureChat() : chat;
+		if (!current) return;
+		const choice = { ...agent.choice, ...where };
+		if (steer) await current.steerDraft(choice);
+		else await current.submit(choice);
+	}
+
+	// ── A doc's filed card: what the agent filed, by the library's rules ──
+	let rulesOpen = $state(false);
+	let linked = $state.raw<ReadonlySet<string>>(new Set());
+	const ruleLines = $derived(
+		(doc?.library.filingRules ?? "")
+			.split("\n")
+			.map((line) => line.replace(/^\s*[-*]\s*/, "").replace(/`/g, "").trim())
+			.filter(Boolean),
+	);
+	const newDocChat = $derived(!!doc && (!docTab || doc.chats.active === NEW_CHAT));
+	const docProject = $derived(doc && docTab?.kind === "project" ? doc.chats.projectOf(docTab.id) : null);
+	const docSuggestions = $derived(
+		doc?.library.current
+			? [`What's still missing before we write the spec?`, `Sum up what ${docTitle === "Untitled" ? "this doc" : docTitle} says`, "Which screens does this touch?"]
+			: ["Sum up the docs of this library", "Which projects are still open, and where do they stand?", "What should we start next?"],
+	);
 </script>
 
 {#if headless}
 	<!-- The chat button is drawn by PageChat; this keeps the chat loaded behind it. -->
-{:else if collapsed && oncollapse}
+{:else if collapsed && oncollapse && !doc}
 	<!-- Collapsed: a rail of its chats, each with what its agent is doing. A chat opens the column on it. -->
 	<ChatRail tabs={tabList} selected={selectedTab} shortcut={collapseShortcut} busy={tabs.working} onexpand={() => oncollapse(false)} onselect={(id) => (selectTab(id), oncollapse(false))} onnew={canAct ? () => (newChat(), oncollapse(false)) : undefined} />
 {:else}
@@ -659,10 +702,10 @@
 			{#if (canStartOwn || canClear) && !log}
 				<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
 			{/if}
-			{#if oncollapse}
+			{#if oncollapse && !doc}
 				<span class="flex" data-chat-collapse><IconButton label="Collapse the chat" shortcut={collapseShortcut} onclick={() => oncollapse(true)}><Icon name="panel-right" size={16} /></IconButton></span>
 			{/if}
-			{#if !sheet && !fixed}
+			{#if !sheet && !fixed && !doc}
 				<!-- The bar puts the panel away, whatever chat it shows: it is not a close. A chat is closed for good by the × on its tab below. -->
 				<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="minus" size={20} /></IconButton>
 			{/if}
@@ -674,10 +717,37 @@
 			{/if}
 {/snippet}
 
-<div class="flex h-full min-h-0 w-full flex-col bg-surface" bind:clientHeight={frameHeight} data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
+{#snippet filed(message: import("#lib/chat/chat.svelte.ts").ChatMessageDto)}
+	{@const library = doc!.library}
+	<FiledCard
+		rules={ruleLines}
+		items={(message.filed?.items ?? []).map((item) => ({ id: item.blockId, title: item.title, folder: item.folder }))}
+		doc={library.current?.title || null}
+		linked={linked.has(message.id)}
+		onrules={() => (rulesOpen = true)}
+		onopen={(id) => library.openFile(id)}
+		onlink={library.readOnly ? undefined : (ids) => {
+			if (library.place(ids, "end")) linked = new Set([...linked, message.id]);
+		}}
+	/>
+{/snippet}
+
+{#if rulesOpen && doc}
+	<FilingRulesDialog rules={doc.library.filingRules} defaults={DEFAULT_FILING_RULES} place={doc.library.host.homeName()} readOnly={doc.library.readOnly} onsave={(text) => (doc.library.setFilingRules(text), (rulesOpen = false))} onclose={() => (rulesOpen = false)} />
+{/if}
+
+<div class={["relative flex h-full min-h-0 w-full flex-col bg-surface", doc && "border-l border-line"]} bind:clientHeight={frameHeight} data-sidebar={doc ? undefined : "right"} data-doc-chats={doc ? "" : undefined} aria-label={doc ? "Chats" : undefined} data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
 	<!-- The band says whose room this is and holds the panel's buttons. It does not move the panel. -->
 	<div class="flex-none" bind:clientHeight={headHeight}>
-	{#if pin?.head}{@render pin.head()}{:else}
+	{#if doc}
+		<ChatScopeBand kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.subtitle} live={!!chat?.running}>
+			{#snippet actions()}
+				{@render chatActions()}
+				{#if onclose}<IconButton label="Close chats" onclick={onclose}><Icon name="close" size={20} /></IconButton>{/if}
+			{/snippet}
+		</ChatScopeBand>
+		<DocChatsHead chats={doc.chats} library={doc.library} {session} {oncollapse} {collapseShortcut} top={headHeight} {docTitle} />
+	{:else if pin?.head}{@render pin.head()}{:else}
 	<ChatScopeBand kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.kind === "workspace" ? (pin?.title ?? room.subtitle) : room.subtitle} live={!!chat?.running} {sheet} onback={room.back ? () => session.closeBlockLog() : undefined}>
 		{#snippet extra()}
 			{#if pin?.mark && pin.mark !== room.tag}<span class="flex-none rounded-control border border-line px-1.5 text-small text-fg-muted" data-chat-mark>{pin.mark}</span>{/if}
@@ -688,14 +758,24 @@
 	{/if}
 	</div>
 
-	{#if !log && !pin?.single && (tabList.length > 1 || (canAct && tabList.length > 0))}
+	{#if !doc && !log && !pin?.single && (tabList.length > 1 || (canAct && tabList.length > 0))}
 		<div class={pin?.head ? "flex flex-none items-center border-b border-line [&>*:first-child]:min-w-0 [&>*:first-child]:flex-1" : "flex-none"} bind:clientHeight={tabsHeight}>
 			<ChatTabs tabs={tabList} selected={selectedTab} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? newChat : undefined} onlist={() => (listing = !listing)} {listing} refOf={(id) => ({ kind: "chat", id, label: tabList.find((tab) => tab.id === id)?.label ?? "Chat" })} />
 			{#if pin?.head}<span class="flex flex-none items-center pr-2">{@render chatActions()}</span>{/if}
 		</div>
 	{/if}
 
-	{#if listing && tabList.length > 0}
+	{#if newDocChat}
+		<div class="flex min-h-0 flex-1 flex-col justify-end gap-2 p-3" data-chat-empty data-side-body="new">
+			<h3 class="m-0 text-body font-semibold">New chat on {docTitle}</h3>
+			<p class="m-0 text-small text-fg-muted">Questions you send from the composer are answered here. Reply here to keep a thread going.</p>
+			<div class="flex flex-col items-start gap-1.5 pt-1">
+				{#each docSuggestions as text (text)}
+					<button type="button" class="inline-flex min-h-8 items-center gap-2 rounded-control border border-line bg-bg px-2.5 py-1 text-left text-small text-fg hover:bg-surface-hover" data-chat-suggestion onclick={() => doc?.onask(text)}><Icon name="chat" size={12} class="flex-none text-fg-muted" />{text}</button>
+				{/each}
+			</div>
+		</div>
+	{:else if listing && tabList.length > 0}
 		<ChatList tabs={tabList} selected={selectedTab} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? newChat : undefined} />
 	{:else if !chat}
 		<div class="flex flex-1 items-center justify-center text-fg-muted" data-chat-loading>
@@ -703,11 +783,18 @@
 		</div>
 	{:else}
 	<!-- A subagent's thread lies over the feed, which stays where it was scrolled to underneath. Some of it always shows. -->
-	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area>
+	{#if docProject}
+		<div class="flex flex-none items-center gap-2 border-b border-line px-3 py-2 text-small" data-project-tab>
+			{#if docProject.working}<Spinner size={12} />{:else}<Icon name="layers" size={14} class="text-fg-muted" />{/if}
+			<span class="min-w-0 flex-1 truncate">{docProject.working ? `Working${docProject.progress ? ` ${docProject.progress}` : ""}` : docProject.progress ? `Done ${docProject.progress}` : "Project"}</span>
+			<button type="button" class="inline-flex h-7 items-center gap-1 rounded-control border border-line bg-bg px-2 text-small text-fg hover:bg-surface-hover" onclick={() => void goto(`/${session.orgSlug}/w/${session.workspace!.slug}/c/${docProject.slug}`)}><Icon name="external" size={12} />Open project</button>
+		</div>
+	{/if}
+	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area data-side-body={docTab?.kind}>
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent || chat.completedOpen}>
 	{#key chat}
-		<ChatFeed {chat} {me} intro={shownRoom.intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
-			{#snippet actions(message)}<MessageActions {message} state={actionsState} {canAct} />{/snippet}
+		<ChatFeed {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
+			{#snippet actions(message)}{#if doc}<NextStepCards {message} canAct={session.canEdit} />{:else}<MessageActions {message} state={actionsState} {canAct} />{/if}{/snippet}
 			{#snippet after(message)}
 				<!-- A goal's agent changed the plan in this turn: the change, with Undo. -->
 				{#each goalChanges.filter((c) => c.chatMessageId === message.id) as change (change.id)}
@@ -738,15 +825,15 @@
 	</div>
 	{/if}
 
-	{#if chat && !listing}
+	{#if (chat || doc) && !listing}
 	<!-- Shrinks before the feed does: notes and context scroll in what is left, the box and its Send button always show. -->
-	<div class="flex min-h-0 flex-col gap-[8px] border-t border-line p-[12px]" data-chat-composer-area>
+	<div class="flex min-h-0 flex-col gap-[8px] border-t border-line p-[12px]" data-chat-composer-area data-chat-reply={doc ? "" : undefined} bind:this={composerArea}>
 		<div class="flex min-h-0 shrink flex-col gap-[8px] overflow-y-auto empty:hidden">
-			{#if chat.forkAsk}
+			{#if chat?.forkAsk}
 				{@const ask = chat.forkAsk}
 				<ChatForkConfirm owner={ask.owner} answering={ask.kind === "answer"} busy={chat.forking} oncancel={() => chat.cancelFork()} onconfirm={() => void chat.confirmFork()} />
 			{/if}
-			{#if chat.problem && chat.problem.code !== "agent_not_connected" && chat.problem.code !== "container_deleted"}
+			{#if chat?.problem && chat.problem.code !== "agent_not_connected" && chat.problem.code !== "container_deleted"}
 				<Banner tone="red">
 					{chat.problem.message}
 					{#if chat.problem.code === "vault_missing" && vaultHref}<a href={vaultHref} class="underline hover:text-fg" data-chat-vault-approve>Approve it on the Runners page</a>{/if}
@@ -755,7 +842,7 @@
 					{/snippet}
 				</Banner>
 			{/if}
-			{#if chat.inTerminal || chat.terminalPending}
+			{#if chat?.inTerminal || chat?.terminalPending}
 				<ChatTerminalBanner onshow={chat.terminalId ? () => void showTerminal() : undefined} onend={chat.mine && canAct ? () => void chat.endTerminal() : undefined} ending={chat.endingTerminal} pending={!chat.inTerminal && chat.terminalPending} />
 			{/if}
 			{#if blocked}
@@ -767,33 +854,35 @@
 		</div>
 		{#if othersChat}
 		<!-- While "Start my chat" is asked (over this area), it is the one question: the note waits underneath. -->
-		{#if !chat.forkAsk}<ChatOwnerNote owner={chat.owner?.name ?? null} busy={chat.continuing} disabled={blocked !== null || chat.forking} oncontinue={() => void chat.continueInNew(agent.choice)} />{/if}
+		{#if chat && !chat.forkAsk}<ChatOwnerNote owner={chat.owner?.name ?? null} busy={chat.continuing} disabled={blocked !== null || chat.forking} oncontinue={() => void chat.continueInNew(agent.choice)} />{/if}
 		{:else}
-		<PlaceComposer
+		<Composer
 			room={shownRoom}
 			{...composer.props}
 			onremovechip={removeChip}
 			{attach}
-			onrepository={canAddContext && blocked === null ? (anchor) => addContext("repository", anchor) : undefined}
+			onrepository={canAddContext && blocked === null ? (anchor) => addContext("repository", anchor) : doc && blocked === null ? (anchor) => (docRepoAnchor = anchor) : undefined}
 			sources={canAddContext && blocked === null ? [{ id: "blocks", label: "Blocks into this project", icon: "square-dashed", run: () => addContext("blocks", composerButton("attach")!) }] : []}
 			droppable={blocked === null}
-			value={chat.draft}
+			value={draft}
 			sendLabel={pin?.sendLabel}
-			placeholder={blocked ? "Chat is read-only" : !chat.mine ? `Continue ${chat.owner?.name ?? "their"}'s chat…` : shownRoom.kind === "workspace" && !session.chatScope && pin?.placeholder ? pin.placeholder : shownRoom.kind === "workspace" && session.view === "start" ? "Ask how something works, or tell the agent to do a step" : undefined}
-			working={chat.working && blocked === null}
+			rows={doc ? 1 : undefined}
+			placeholder={blocked ? "Chat is read-only" : docProject ? `Message the ${docProject.title} project…` : chat && !chat.mine ? `Continue ${chat.owner?.name ?? "their"}'s chat…` : shownRoom.kind === "workspace" && !session.chatScope && pin?.placeholder ? pin.placeholder : undefined}
+			working={!!chat?.working && blocked === null}
 			disabled={blocked !== null}
-			busy={chat.live?.queuedReason === "load" ? "Runner busy" : settingUp ? "Setting up the project…" : null}
-			busyText={settingUp && chat.live?.queuedReason !== "load" ? "Messages wait until its worktrees are ready, then go to the agent in order." : undefined}
-			modelLabel={agent.label}
-			oninput={(value) => (chat.draft = value)}
-			onsend={() => chat.submit(agent.choice)}
-			onstop={() => chat.stop()}
+			busy={chat?.live?.queuedReason === "load" ? "Runner busy" : settingUp ? "Setting up the project…" : null}
+			busyText={settingUp && chat?.live?.queuedReason !== "load" ? "Messages wait until its worktrees are ready, then go to the agent in order." : undefined}
+			modelLabel={agent.modelName ?? agent.label}
+			modelProvider={agent.provider}
+			oninput={setDraft}
+			onsend={() => void send()}
+			onstop={() => chat?.stop()}
 			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
-			onsteer={blocked || !chat.mine || chat.inTerminal || !chat.live?.canSteer ? undefined : () => void chat.steerDraft(agent.choice)}
+			onsteer={blocked || !chat?.mine || chat.inTerminal || !chat.live?.canSteer ? undefined : () => void send(true)}
 			{commands}
-			maxHeight={composerMax}
+			maxHeight={doc ? 200 : composerMax}
 			files={files?.paths ?? []}
-			usage={chat.usage ? { totals: chat.usage.totals, windows: chat.usage.limits?.windows ?? [], observedAt: chat.usage.limits?.observedAt ?? null, now, open: usageOpen, ontoggle: (open) => ((usageOpen = open), open && (now = Date.now())), account: usageAccount } : undefined}
+			{usage}
 		/>
 		{/if}
 	</div>
@@ -819,6 +908,16 @@
 {/if}
 
 <AgentConnectDialogs state={actionsState} runnersHref={`/${session.orgSlug}/runners`} />
+
+{#if docRepoAnchor}
+	<Menu anchor={docRepoAnchor} placement="top-start" width={320} label="Add a repository" onclose={() => (docRepoAnchor = null)}>
+		{#each docRepoSources.repos as mounted (mounted.repo.id)}
+			<MenuItem onselect={() => ((docRepoAnchor = null), void composer.props.onrefs([{ kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.slug }]))}><span class="font-mono" data-doc-chat-repo={mounted.repo.fullName}>{mounted.repo.fullName}</span></MenuItem>
+		{:else}
+			<p class="m-0 px-3 py-2 text-small text-fg-muted">No repository is in this workspace yet.</p>
+		{/each}
+	</Menu>
+{/if}
 
 {#if moreAnchor && chat}
 	{@const current = chat}

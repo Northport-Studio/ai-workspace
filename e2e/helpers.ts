@@ -139,17 +139,17 @@ export async function setRole(e2e: E2E, who: Who, role: "viewer" | "editor"): Pr
 export async function newProject(page: Page): Promise<void> {
 	await showProjects(page, "sidebar");
 	await page.locator("[data-sidebar='left'] [data-new-project]").first().click();
-	await page.locator("[data-view='home'] [data-composer='work']").first().waitFor({ timeout: 20_000 });
+	await page.locator("[data-view='home'] [data-composer='start']").first().waitFor({ timeout: 20_000 });
 }
 
 /** The work composer of the board's bar: shown while blocks are selected (or after "R"). */
-export const boardRequest = (page: Page) => page.locator("[data-board-request] [data-composer='work']");
+export const boardRequest = (page: Page) => page.locator("[data-board-request] [data-composer='start']");
 
 /** What the work composer starts: the old request kinds, where "spec" is Work with "Create a spec first" on. */
 export type WorkKind = "ask" | "work" | "spec" | "prototype" | "investigate" | "goal";
 
 /**
- * Sets a work composer (`[data-composer='work']`: the dock, Home's, the board's bar) to start `kind`: picks its mode and,
+ * Sets a work composer (`[data-composer='start']`: the dock, Home's, the board's bar) to start `kind`: picks its mode and,
  * for Work, sets "Create a spec first" (on for "spec", off for "work").
  */
 export async function workMode(composer: Locator, kind: WorkKind): Promise<void> {
@@ -187,7 +187,7 @@ export async function requestFromBoard(page: Page, kind: "work" | "spec" | "prot
 }
 
 /** Home's start box: where New project (⌘J) and every "Start work" land. */
-export const dock = (page: Page) => page.locator("[data-view='home'] [data-composer='work']");
+export const dock = (page: Page) => page.locator("[data-view='home'] [data-composer='start']");
 
 /** New project with ⌘J (Control+J off a Mac): Home's start box opens with the draft, and takes the focus. */
 export async function openDock(page: Page): Promise<Locator> {

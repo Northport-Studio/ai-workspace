@@ -103,16 +103,6 @@ export default [
 		args: { kind: "RepoRow", action: "Disconnect", isPrivate: true, branch: "main" },
 		presets: { Connected: {}, Public: { action: "Connected", isPrivate: false }, Available: { action: "Connect", branch: "develop" } },
 	}),
-	defineStory({
-		component: "UsageMeter",
-		title: "UsageMeter",
-		section,
-		note: "a ring in the chat's composer: fills with the most constrained window of the owner's agent account; yellow above 80%, red once a window is used up",
-		render: AppBListStory,
-		argTypes: { usage: { control: "select", options: ["tokens only", "claude 42%", "above 80%", "used up"] }, open: openAction },
-		args: { kind: "UsageMeter", usage: "claude 42%", open: false },
-		presets: { "Tokens only": { usage: "tokens only" }, Subscription: {}, "Above 80%": { usage: "above 80%" }, "Used up": { usage: "used up" } },
-	}),
 
 	// Navigation
 	defineStory({

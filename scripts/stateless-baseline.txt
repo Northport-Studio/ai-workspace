@@ -45,7 +45,6 @@ imports-state apps/web/src/lib/goals/GoalPage.svelte
 imports-state apps/web/src/lib/goals/GoalStages.svelte
 imports-state apps/web/src/lib/insights/InsightsPage.svelte
 imports-state apps/web/src/lib/library/BlockFileDialog.svelte
-imports-state apps/web/src/lib/library/DocChats.svelte
 imports-state apps/web/src/lib/library/DocDeleteDialog.svelte
 imports-state apps/web/src/lib/library/DocShell.svelte
 imports-state apps/web/src/lib/library/LibraryPageFrame.svelte
@@ -93,7 +92,6 @@ imports-state apps/web/src/lib/settings/RepositoriesTab.svelte
 imports-state apps/web/src/lib/settings/ResourcesTab.svelte
 imports-state apps/web/src/lib/settings/RunnerTab.svelte
 imports-state apps/web/src/lib/workspace/AppTopBar.svelte
-imports-state apps/web/src/lib/workspace/ChatSidebar.svelte
 imports-state apps/web/src/lib/workspace/CommitDiffOverlay.svelte
 imports-state apps/web/src/lib/workspace/ContextBlocksPane.svelte
 imports-state apps/web/src/lib/workspace/ContextDialog.svelte

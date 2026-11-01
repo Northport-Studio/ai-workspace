@@ -2,7 +2,9 @@
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
 	import { stripReviewExplanations } from "@yard/shared/review";
-	import { BackgroundWorkList, type BackgroundRow, Banner, PortNotice, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, QuestionsCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
+	import { BackgroundWorkList, type BackgroundRow, Banner, PortNotice, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, ModelTag, QuestionsCard, refsOfDrop, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
+	import { agentName } from "./agent-choice.svelte.ts";
+	import { AGENT_CATALOG } from "@yard/shared/contract";
 	import { projectTestRuns, type TestRunDto } from "#lib/container/progress.ts";
 	import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
 	import PublishPortDialog from "#lib/container/PublishPortDialog.svelte";
@@ -425,6 +427,12 @@
 						{/if}
 					</div>
 				{:else}
+					{#if message.agent}
+						{@const entry = AGENT_CATALOG.find((one) => one.provider === message.agent?.provider)}
+						<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-chat-agent-tag={message.agent.provider}>
+							<ModelTag provider={message.agent.provider} name={agentName(message.agent.provider, entry?.name)} model={entry?.models.find((one) => one.id === message.agent?.model)?.name ?? message.agent.model} effort={message.effort} />
+						</div>
+					{/if}
 					{#if stripReviewExplanations(stripChatActions(stripChatQuestions(message.text)))}
 						{@const used = turnUsageText(message)}
 						<!-- svelte-ignore a11y_no_static_element_interactions (only reads when the time is shown) -->
@@ -509,6 +517,15 @@
 									onanswer();
 								}}
 								picture={pictures ? (media) => pictures.picture(media) : undefined}
+								attached={chat.questionFiles}
+								onattachfiles={(question, files) => chat.attachToQuestion(question, files)}
+								ondropref={(question, data) => {
+									const refs = refsOfDrop(data);
+									if (!refs.length) return;
+									for (const ref of refs) chat.dropped = chat.dropped.some((item) => item.id === ref.id) ? chat.dropped : [...chat.dropped, ref as never];
+									chat.noteOnQuestion(question, refs.map((ref) => ({ id: ref.id, label: ref.label })));
+								}}
+								onremoveattached={(question, id) => chat.removeFromQuestion(question, id)}
 							/>
 						</div>
 					{/if}

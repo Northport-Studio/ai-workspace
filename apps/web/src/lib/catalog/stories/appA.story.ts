@@ -4,7 +4,6 @@ import AppAChat from "./AppAChat.svelte";
 import AppAComposer from "./AppAComposer.svelte";
 import AppAFooter from "./AppAFooter.svelte";
 import AppAModelPill from "./AppAModelPill.svelte";
-import AppAPlaceComposer from "./AppAPlaceComposer.svelte";
 
 const section = "app";
 type Part = Omit<Story, "section" | "title" | "render"> & { render?: Story["render"] };
@@ -95,13 +94,6 @@ export default [
 		argTypes: { scope: select(["workspace", "project", "doc", "prototype", "canvas", "goal"]) },
 		args: { scope: "workspace" },
 		presets: { Workspace: {}, Project: { scope: "project" }, Doc: { scope: "doc" }, "Prototype (back arrow)": { scope: "prototype" }, Canvas: { scope: "canvas" }, Goal: { scope: "goal" } },
-	}),
-	chat({
-		component: "ChatRoomSwitch",
-		note: "the two rooms of a chat panel while a place is open: the workspace's chats or the place's, each with its own tabs",
-		argTypes: { side: select(["workspace", "place"]), scope: select(["project", "doc", "canvas"]) },
-		args: { side: "place", scope: "project" },
-		presets: { "This project": {}, Workspace: { side: "workspace" }, "Dev canvas": { scope: "canvas" }, "This doc": { scope: "doc" } },
 	}),
 	chat({
 		component: "BackgroundWorkList",
@@ -356,12 +348,5 @@ export default [
 		argTypes: { label: { control: "text" }, disabled: { control: "boolean" } },
 		args: { label: "Claude Opus, high", disabled: false },
 		presets: { Default: {}, "Long name": { label: "Codex gpt-5-codex, high effort" }, Disabled: { disabled: true } },
-	}),
-	story(AppAPlaceComposer, {
-		component: "PlaceComposer",
-		note: "the one chat composer: the room's chip first, the attach menu (this device, a screenshot, a repository, a search over the workspace), drops from the sidebar and the canvas, and what the chat reads under it",
-		argTypes: { kind: select(["workspace", "project", "doc", "prototype", "canvas", "goal"], "Room"), droppable: { control: "boolean" }, disabled: { control: "boolean" } },
-		args: { kind: "project", droppable: true, disabled: false },
-		presets: { Project: {}, Workspace: { kind: "workspace" }, Doc: { kind: "doc" }, "Read-only": { disabled: true, droppable: false } },
 	}),
 ];

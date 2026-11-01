@@ -26,7 +26,6 @@
 		FilePreview,
 		FilePreviewBlock,
 		HighlightCard,
-		HighlightComposer,
 		ImageBlock,
 		JsonTree,
 		LinkBlock,

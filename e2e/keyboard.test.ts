@@ -75,7 +75,7 @@ test(
 		await until("blocks selected", () => page.locator("[data-board-request] [data-selection-count]").innerText().catch(() => ""), (text) => /^\d+ selected$/.test(text.trim()));
 		// The board's work composer has them as its context. Its modes are one radio group: Tab reaches the chosen one, the
 		// arrows move. A spec is Work with "Create a spec first" switched on.
-		const field = "[data-board-request] [data-composer='work']";
+		const field = "[data-board-request] [data-composer='start']";
 		await tabTo(page, `${field} [data-composer-text]`, 200);
 		await page.keyboard.type("Keyboard only project");
 		await tabTo(page, `${field} [data-composer-mode][tabindex='0']`, 200);

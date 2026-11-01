@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AttachmentChips, BlockActionBar, BlockFrame, BlockTile, CommentBadge, CommentComposer, CommentList, CommentThread, ZoomImage, type CommentAttachmentChip, type CommentItem, ContainerBox, ContextBox, LinkBlock, RepoBlock, type BlockTileItem } from "@yard/shared/ui";
+	import { AttachmentChips, BlockActionBar, BlockFrame, BlockTile, CommentBadge, CommentList, CommentThread, ZoomImage, type CommentAttachmentChip, type CommentItem, ContainerBox, ContextBox, LinkBlock, RepoBlock, type BlockTileItem } from "@yard/shared/ui";
 	import { atlasProjects, blockActions, contextItems, contextKinds, linkActions, linked, projectActions } from "./CanvasData.ts";
 
 	let { kind = "RepoBlock", ...a }: { kind?: string; [key: string]: any } = $props();
@@ -189,23 +189,6 @@
 		{:else}
 			<CommentThread {comments} canWrite draft={draft} ondraft={(v) => (draft = v)} onreply={() => (draft = "")} onresolve={none} ondelete={none} />
 		{/if}
-	</div>
-{:else if kind === "CommentComposer"}
-	<div class="flex w-[340px] flex-col gap-[16px] rounded-panel border border-line bg-surface p-[12px]">
-		<CommentComposer
-			variant={a.variant}
-			value={composerText}
-			placeholder={a.variant === "inline" ? "Reply, or comment on A · Page" : "Comment… (@name to tell someone)"}
-			enterSends={a.variant === "inline"}
-			attachments={chipsFor(a.attachments)}
-			mentions={PEOPLE}
-			oninput={(v) => (composerText = v)}
-			onsend={() => (composerText = "")}
-			oncancel={() => (composerText = "")}
-			onfiles={none}
-			onremoveattachment={none}
-			onretryattachment={none}
-		/>
 	</div>
 {:else if kind === "CommentList"}
 	<div class="flex w-[340px] flex-col gap-[16px] rounded-panel border border-line bg-surface p-[12px]">

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Button from "../Button.svelte";
 	import Checkbox from "../Checkbox.svelte";
-	import CommentComposer from "../comments/CommentComposer.svelte";
+	import Composer from "../app/Composer.svelte";
 	import TextField from "../TextField.svelte";
 
 	interface Props {
@@ -38,7 +38,7 @@
 	<h2 class="m-0 text-body font-semibold text-fg">New prototype</h2>
 
 	<div data-prototype-form-what>
-		<CommentComposer label="What to mock" value={what} rows={3} placeholder="Selecting several assets and deleting them at once" canSend={ready && !busy} oninput={onwhat} onsend={onsubmit} />
+		<Composer variant="comment" label="What to mock" value={what} rows={3} placeholder="Selecting several assets and deleting them at once" canSend={ready && !busy} oninput={onwhat} onsend={onsubmit} />
 	</div>
 
 	<div data-prototype-form-from>

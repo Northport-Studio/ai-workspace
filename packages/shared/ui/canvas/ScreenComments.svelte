@@ -2,13 +2,13 @@
 	/*
 	 * The comments of one screen (or one pin) of a prototype: numbered, with author and age, each with its replies, and
 	 * one field under them, "Reply, or comment on <screen>". Beside a screen it is a popover; on a phone a bottom sheet.
-	 * The list is `CommentList`'s pins and the field is `CommentComposer`: with `onfiles` it attaches too (the paperclip's
+	 * The list is `CommentList`'s pins and the field is `Composer`: with `onfiles` it attaches too (the paperclip's
 	 * menu, a file pasted or dropped on it, and a row dragged from the sidebar or Files through `ondropdata`).
 	 * With `onedit` and `ondelete`, the viewer's own open comments and replies have Edit and Delete; Edit swaps the text
 	 * for a field (Enter saves, Escape cancels).
 	 */
 	import type { ComposerAttachFind } from "../app/composer/ComposerAttachMenu.svelte";
-	import CommentComposer from "../comments/CommentComposer.svelte";
+	import Composer from "../app/Composer.svelte";
 	import CommentList from "../comments/CommentList.svelte";
 	import type { CommentAttachmentChip, CommentItem, CommentMention } from "../comments/comment-item.ts";
 	import Icon from "../Icon.svelte";
@@ -111,8 +111,8 @@
 			<span class="flex flex-none items-center gap-1.5 px-1 text-small text-fg-muted">Replying to {replyTo.author}<button type="button" class="border-none bg-transparent p-0 text-small text-fg-muted underline hover:text-fg" onclick={() => onreply(null)}>Cancel</button></span>
 		{/if}
 		<div class="flex-none">
-			<CommentComposer
-				variant="inline"
+			<Composer variant="comment"
+				layout="inline"
 				value={draft}
 				placeholder={replyTo ? `Reply to ${replyTo.author}` : placeholder}
 				enterSends
@@ -130,7 +130,7 @@
 				{attachFind}
 				onremoveattachment={onunattach}
 				onretryattachment={onretry}
-				{mentions}
+				people={mentions}
 				suggestPlacement={sheet ? "above" : "below"}
 			/>
 		</div>

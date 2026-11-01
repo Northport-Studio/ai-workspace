@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-10-28
+updated: 2026-11-01
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -25,7 +25,7 @@ covers:
   - packages/shared/src/doc/question.ts
   - apps/web/src/lib/state/offline-edits.ts
   - apps/web/src/lib/workspace/work-draft.svelte.ts
-  - apps/web/src/lib/workspace/WorkComposer.svelte
+  - apps/web/src/lib/workspace/start-composer.svelte.ts
   - apps/web/src/lib/workspace/context-ref.ts
   - apps/web/src/lib/workspace/ContextDialog.svelte
   - apps/web/src/lib/workspace/ContextBlocksPane.svelte

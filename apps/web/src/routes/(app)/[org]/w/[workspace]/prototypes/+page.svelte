@@ -40,7 +40,7 @@
 		untrack(() => {
 			session.prototypeRequest = null;
 			const sheetId = session.sheetId;
-			void state.prototypes.request(request.what, request.links).then(async (made) => {
+			void state.prototypes.request(request.what, request.links, request.prefs ? { prefs: request.prefs } : undefined).then(async (made) => {
 				if (made) void listed(made.id);
 				const entryIds = request.feedbackEntryIds ?? [];
 				if (made && entryIds.length && !(await recordFeedbackLinks(entryIds, { kind: "prototype", id: made.id, sheetId, title: made.title }))) session.toast(`The prototype was made, but the feedback ${entryIds.length > 1 ? "entries" : "entry"} could not be told about it.`, "error");

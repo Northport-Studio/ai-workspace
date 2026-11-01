@@ -378,7 +378,7 @@ as on every page, the Files panel beside it when open.
   question · just now · Change".
 - "Start work ⌘J" floats at the bottom centre while the Start work composer
   is closed; the page leaves room under its last line for it.
-- The chat column (`DocChats`, resized by its left edge): the shared
+- The chat column (`ChatPanel` with `doc`, resized by its left edge): the shared
   `ChatTabs` 48px tall, with icons for a project's or a prototype's tab, the
   doc's name as a badge on a chat of another doc, a dot for a new answer,
   then "+", "Earlier chats" (the history, a 360px panel with "Find a chat"

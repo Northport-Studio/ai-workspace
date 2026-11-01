@@ -308,7 +308,7 @@ describe("the doc page", () => {
 				const was = await boxOf(block);
 				// Pressing a block selects it, and the board's own work bar (the same draft) comes up: it is let go on that.
 				await block.locator("[data-note-head]").first().click();
-				const zone = await boxOf(board.locator("[data-work-drop] [data-composer='work']").first());
+				const zone = await boxOf(board.locator("[data-work-drop] [data-composer='start']").first());
 				await drag(board, await grip(block), { x: zone.x + zone.width / 2, y: zone.y + zone.height / 2 });
 				await until("the dragged block is a chip", chips, (list) => list.includes(`block:${id}`));
 				// It stays where it was on the canvas.

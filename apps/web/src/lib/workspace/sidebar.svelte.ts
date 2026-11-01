@@ -204,7 +204,7 @@ export class SidebarState {
 
 	/** What changed in the open project's worktrees: read when it opens and again as its numbers change. */
 	async readChangedFiles(container: ContainerDto | null): Promise<void> {
-		const worktrees = container?.repos.filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved) ?? [];
+		const worktrees = container?.repos.filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved && repo.checkedOut !== false) ?? [];
 		const key = container ? `${container.id}:${worktrees.map((repo) => `${repo.slug}+${repo.additions}-${repo.deletions}`).join()}` : null;
 		if (key === this.#fileFor) return;
 		this.#fileFor = key;

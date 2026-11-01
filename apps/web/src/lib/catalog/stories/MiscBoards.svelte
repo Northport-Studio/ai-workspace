@@ -148,7 +148,7 @@
 {#if kind === "Composer"}
 	<div class="w-full max-w-[760px] rounded-panel shadow-overlay">
 		<Composer
-			variant="work"
+			variant="start"
 			value={text}
 			placeholder="What do you want to work on?"
 			attachments={attachments ? ATTACHED : []}

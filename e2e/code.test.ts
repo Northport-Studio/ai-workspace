@@ -69,7 +69,7 @@ describe("the repository explorer", () => {
 			await gutterLine(9).click({ modifiers: ["Shift"] });
 			await picked("3-9");
 			expect(await page.locator("[data-explorer-code]").getByRole("button", { name: "Extract these lines" }).count()).toBe(1);
-			await page.locator("[data-explorer-code] input[aria-label='Note']").fill("Keep these props");
+			await page.locator("[data-explorer-code] textarea[aria-label='Note']").fill("Keep these props");
 			await page.click("[data-explorer-code] >> text=Highlight lines");
 			await until("three highlights in the list", () => page.locator("[data-explorer-highlights] input").count(), (n) => n === 3);
 			const list = await page.locator("[data-explorer-highlights]").innerText();

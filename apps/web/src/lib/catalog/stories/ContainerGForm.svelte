@@ -76,7 +76,7 @@
 {#if kind === "Composer"}
 	<div class="w-[560px] max-w-full">
 		<Composer
-			variant="work"
+			variant="start"
 			rows={Number(p.rows)}
 			value={instr}
 			placeholder="What should this project do? e.g. Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo."
