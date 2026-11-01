@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * The head of a canvas opened as a page of its own: where it is listed (Canvases), its name, how many items it
-	 * gathers, and its menu (Rename, Access…, Run all stats again, Delete…). A canvas is an item of the workspace, like
+	 * gathers, and its menu (Rename, Run all stats again, Delete…). A canvas is an item of the workspace, like
 	 * a doc or a prototype: it is opened from Canvases, the sidebar or a doc it is placed in, not from tabs beside the docs.
 	 */
 	import { tick } from "svelte";
@@ -10,7 +10,6 @@
 	import { tabName } from "#lib/state/sheets.svelte.ts";
 	import { SheetActions } from "./sheet-actions.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import SheetAccessDialog from "#lib/workspace/SheetAccessDialog.svelte";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -114,16 +113,11 @@
 		{/if}
 		{#if canEdit}<MenuItem onselect={() => void startRename()}><span data-canvas-command="rename">Rename</span></MenuItem>{/if}
 		{#if canManage}
-			<MenuItem onselect={() => ((menu = null), sheet?.id && actions.openAccess(sheet.id))}><span data-canvas-command="access">Access…</span></MenuItem>
-			<MenuDivider />
 			<MenuItem tone="danger" onselect={() => ((menu = null), sheet?.id && actions.askDelete(sheet.id, name))}><span data-canvas-command="delete">Delete…</span></MenuItem>
 		{/if}
 	</Menu>
 {/if}
 
-{#if actions.access}
-	<SheetAccessDialog access={actions.access} onclose={() => actions.closeAccess()} />
-{/if}
 
 {#if actions.deleting}
 	<ConfirmDialog

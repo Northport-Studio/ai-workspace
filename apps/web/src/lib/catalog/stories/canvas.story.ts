@@ -148,11 +148,6 @@ export default [
 		args: { title: "Bulk select in the asset library", count: 12, log: "several", wrap: false, width: 290, height: 130 },
 		presets: { Lines: {}, Wrapped: { wrap: true, width: 250, height: 150 }, Done: { title: "Billing banner copy", count: 1, log: "done" }, Empty: { title: "Deleted container", count: 0, log: "none" } },
 	}),
-	block("TreeBlock", "branches coloured per top-level branch, a folded branch with its count, nodes that open what they link to; zoomed out; empty", {
-		argTypes: { title: text(), depth: num(0, 3, 1, "Zoomed-out depth (0 = full)"), empty: bool() },
-		args: { title: "Launch plan", depth: 0, empty: false },
-		presets: { Full: {}, "Zoomed out": { depth: 2 }, Empty: { title: "Empty", empty: true } },
-	}),
 	block("SetupBlock", "the repository placeholder older canvases still hold: options, loading, empty, adding (busy), a pick that failed", {
 		argTypes: { title: text(), state: sel("options", "loading", "empty", "busy", "error") },
 		args: { title: "Add a repository", state: "options" },
@@ -280,19 +275,9 @@ export default [
 		presets: { Default: {}, "Menu closed": { state: "menu closed" }, "Menu open": { state: "menu open" }, "Read-only": { state: "read-only" }, "Upload primary": { state: "upload primary" }, Vertical: { vertical: true }, "Vertical, settings": { vertical: true, state: "settings open" } },
 		surface,
 	}),
-	chrome("CanvasSettings", "the toolbar's settings popover: grid, snapping to blocks and to the grid, and how close a dragged block must come to a note to merge", {
-		argTypes: {},
-		args: {},
-		surface,
-	}),
 	chrome("ShortcutSheet", "? on the board: every shortcut the page has, by group", {
 		argTypes: { open },
 		args: { open: false },
-	}),
-	chrome("OrganizeDialog", "Organize on the board: by type or by proximity with an island distance; before and after at the same scale; Apply names how many blocks move", {
-		argTypes: { open, mode: sel("type", "proximity") },
-		args: { open: false, mode: "type" },
-		presets: { "By type": {}, "By proximity": { mode: "proximity" } },
 	}),
 	chrome("ArchivedList", "the toolbar's “Archived (N)” popover: blocks archived once their projects were done, with Restore; a viewer's list has no Restore; empty", {
 		argTypes: { content: sel("two", "one", "empty"), viewer: bool("Viewer (no Restore)") },
@@ -358,12 +343,6 @@ export default [
 		argTypes: { title: text(), hint: text(), tone: sel("landing", "idle") },
 		args: { title: "Open questions", hint: "Release to put it on the canvas", tone: "landing" },
 		presets: { Landing: {}, Idle: { title: "support.northport.dev/t/4471", hint: "Drag it outside the group to take it out", tone: "idle" } },
-		surface,
-	}),
-	chrome("EdgeLayer", "repository to extracted file; a connector with a label (yard-canvas connect)", {
-		argTypes: { link: bool("Connector"), label: text() },
-		args: { link: true, label: "depends on" },
-		presets: { "Source only": { link: false }, Connector: {} },
 		surface,
 	}),
 	chrome("Marquee", "selection rectangle", {

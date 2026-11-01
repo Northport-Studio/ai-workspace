@@ -1088,7 +1088,7 @@ describe("the workspace frame", () => {
 			const menu = alex.getByRole("menu", { name: "Canvas" });
 			await menu.waitFor(T);
 			const entry = (command: string) => menu.getByRole("menuitem").filter({ has: alex.locator(`[data-canvas-command='${command}']`) });
-			for (const command of ["add-note", "add-link", "add-repo", "add-group", "add-tree", "upload", "organize", "undo", "redo"]) expect(await entry(command).isDisabled()).toBe(true);
+			for (const command of ["add-note", "add-link", "add-repo", "upload", "undo", "redo"]) expect(await entry(command).isDisabled()).toBe(true);
 			for (const command of ["select-all", "fit"]) expect(await entry(command).isDisabled()).toBe(false);
 			await alex.keyboard.press("Escape");
 			await menu.waitFor({ state: "detached", timeout: 5000 });

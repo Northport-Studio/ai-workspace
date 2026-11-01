@@ -31,7 +31,7 @@ export interface Rule {
 /** Everything that happens inside a workspace: the canvas page and what hangs off it. */
 const WORKSPACE = ["mobile", "canvas", "canvas-tools", "chat", "chat-people", "code", "conflicts", "files", "frame", "groups", "notes", "offline-edits", "screenshot", "settings", "sheets", "smoke", "spec-flow", "webview", "workspace", "keyboard"] as const;
 /** Everything that draws or edits blocks on a canvas. */
-const CANVAS = ["mobile", "canvas", "canvas-gather", "canvas-view", "canvas-tools", "canvas-connectors", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview", "spec-blocks"] as const;
+const CANVAS = ["mobile", "canvas", "canvas-gather", "canvas-view", "canvas-tools", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview", "spec-blocks"] as const;
 /** A project (a "container" in code) and its page. */
 const PROJECT = ["project-work", "review-digest", "spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "criteria-priorities", "keyboard", "spec-blocks", "redesign-criteria", "project-page"] as const;
 /** The agent answering, in a chat or a project. */
@@ -750,7 +750,6 @@ export const RULES: readonly Rule[] = [
 	},
 	{ why: "the runner's workspace homes, sync and transfer", paths: ["apps/runner/src/workspace/**", "apps/runner/src/sync/**", "apps/runner/src/doc/**"], run: ["workspace", "org", "files", "settings", "groups", "offline-edits", "canvas", "notes"] },
 	{ why: "the canvas going read-only and local edits", paths: ["apps/web/src/lib/state/offline-edits.ts", "packages/shared/ui/canvas/LocalEditsBar.svelte", "packages/shared/ui/canvas/CanvasOfflinePill.svelte", "packages/shared/ui/app/OfflineBanner.svelte"], run: ["offline-edits", "groups", "frame", "workspace"] },
-	{ why: "organizing the canvas", paths: ["packages/shared/ui/canvas/OrganizeDialog.svelte"], run: ["canvas-tools"] },
 	{ why: "repositories and groups on the canvas", paths: ["apps/web/src/lib/canvas/repo-*.svelte.ts", "apps/web/src/lib/canvas/board-repos.ts", "apps/web/src/lib/canvas/blocks/{Repo,Context,Setup}.svelte", "apps/web/src/lib/canvas/setup.svelte.ts", "packages/shared/ui/canvas/{BranchPicker,ContextBox,RepoBlock}.svelte"], run: ["groups", "code", "canvas", "connections", "repo-status"] },
 	{
 		why: "notes and the block editor",
@@ -759,7 +758,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "sheets of the workspace: the canvases as tabs, who may open one, and blocks shown on another",
-		paths: ["apps/web/src/lib/canvas/SheetTabs.svelte", "apps/web/src/lib/workspace/SheetAccessDialog.svelte", "apps/web/src/lib/canvas/mirrors.svelte.ts", "apps/web/src/lib/canvas/blocks/Mirror.svelte", "apps/web/src/lib/state/sheets.svelte.ts", "apps/api/src/v1/sheets.ts", "apps/api/src/lib/sheets.ts", "packages/shared/src/contract/sheet.ts"],
+		paths: ["apps/web/src/lib/canvas/SheetTabs.svelte", "apps/web/src/lib/canvas/mirrors.svelte.ts", "apps/web/src/lib/canvas/blocks/Mirror.svelte", "apps/web/src/lib/state/sheets.svelte.ts", "apps/api/src/v1/sheets.ts", "apps/api/src/lib/sheets.ts", "packages/shared/src/contract/sheet.ts"],
 		run: ["sheets", "canvas", "canvas-gather", "redesign-criteria"],
 	},
 	{

@@ -90,7 +90,7 @@ export function sheetPage(props: () => SheetPageProps) {
 		canvas = state;
 		const release = untrack(() => {
 			session.setView("canvas");
-			return session.bindCanvas({ select: (ids) => state.select(ids), titleOf: (block) => state.titleOf(block), block: (id) => state.byId.get(id), blocks: () => state.blocks, addNote: () => void state.addNote(), addTree: () => void state.addTree(), addStat: (at) => state.stats.ask(at), startPrototype: (ids) => state.prototypes.start(ids), addPrototype: (at) => state.prototypes.add(at) });
+			return session.bindCanvas({ select: (ids) => state.select(ids), titleOf: (block) => state.titleOf(block), block: (id) => state.byId.get(id), blocks: () => state.blocks, addNote: () => void state.addNote(), addStat: (at) => state.stats.ask(at), startPrototype: (ids) => state.prototypes.start(ids), addPrototype: (at) => state.prototypes.add(at) });
 		});
 		return () => {
 			release();

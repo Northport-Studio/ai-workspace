@@ -94,39 +94,12 @@ people get their role in this order:
 
 ## Canvases and docs {#canvases-and-docs}
 
-The workspace holds its docs, prototypes, work and canvases itself; there
-are no boards to share. Each canvas of the workspace is open to everyone in
-the workspace, or, from **Access…** in its tab's menu, to **Only these
-people**: in **Who can open "<name>"**, choose **Everyone in this workspace**
-or **Only these people**, then give each person on the list **Editor**,
-**Viewer** or **No access**, and choose **Done**.
-
-The workspace's docs, and the files and prototypes placed in them, are open
-to everyone in the workspace. Docs that were on a board only some people could
-open, before boards went, kept that: they are in a document of their own,
-listed under **Docs** with the others, and **Access…** in a doc's **⋯** menu
-sets who can open them (all of them at once). Opened to the whole workspace,
-they join its docs. See [where boards went](canvas.md#boards).
-
-- Workspace owners (and so organization owners and admins) can always open
-  everything.
-- Everyone else needs to be on the list, as an **Editor** or a **Viewer**.
-  Their role there is never more than their role in the workspace: a
-  workspace viewer listed as an editor still only views it.
-- What is on a restricted canvas or doc, and the chat context taken from
-  it, reaches only the people who can open it. Blocks of a restricted
-  canvas shown on another canvas someone else can open read **No access** to them.
-- Workspace owners and whoever made it change its access and list. Others
-  do not see **Access…**.
-
-A restricted canvas or doc covers everything on it in Yard: its chats (the
-chats of its blocks, of its docs and of its investigation) and its files are not found by
-people who may not open it, and live updates of those chats never reach
-them. It is hidden in Yard, not on disk: the workspace's agent and anyone
-with a [terminal](terminals.md) in the workspace can still read its files.
+Everything in a workspace is open to its members: its docs, prototypes, projects and sheets, each with what a member's
+workspace role allows. There are no restrictions on a single doc or sheet: what was once kept to a few people has joined
+the workspace's own, with its chats and links. To keep something from someone, keep it in another workspace.
 
 When someone loses access (removed from the organization, given a smaller
-role, taken off a list, or signed out), what they had open stops updating at
+role or signed out), what they had open stops updating at
 once: they are dropped from the canvases, chats and channels they may no
 longer see, and a terminal they opened ends if they can no longer edit the
 workspace.

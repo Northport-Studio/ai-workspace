@@ -5,7 +5,6 @@
  * each of them.
  */
 import { errorText } from "#lib/state/nav.ts";
-import { SheetAccessState } from "#lib/state/sheets.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 export interface SheetActionsOptions {
@@ -21,8 +20,6 @@ export class SheetActions {
 	/** The sheet waiting for the delete confirm. */
 	deleting = $state.raw<{ id: string; name: string } | null>(null);
 	deleteBusy = $state(false);
-	/** The access dialog that is open. */
-	access = $state.raw<SheetAccessState | null>(null);
 
 	constructor(
 		private readonly session: WorkspaceSession,
@@ -46,17 +43,6 @@ export class SheetActions {
 		await sheets.rename(id, name).catch((err) => this.session.toast(errorText(err), "error"));
 	}
 
-	/** "Access…": who may open the sheet. */
-	openAccess(id: string): void {
-		const sheets = this.session.sheets;
-		if (!sheets) return;
-		this.access = new SheetAccessState(sheets, id);
-		void this.access.load();
-	}
-
-	closeAccess(): void {
-		this.access = null;
-	}
 
 	/** "Delete…": the confirm first. */
 	askDelete(id: string, name?: string): void {

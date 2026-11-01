@@ -1254,7 +1254,7 @@ describe("the workspace canvas, shared by two people", () => {
 			const menu = hannah.getByRole("menu", { name: "Canvas" });
 			await menu.waitFor({ timeout: 5000 });
 			const entry = (command: string) => menu.getByRole("menuitem").filter({ has: hannah.locator(`[data-canvas-command='${command}']`) });
-			for (const command of ["add-note", "add-link", "add-repo", "add-group", "add-tree", "upload"]) expect(await entry(command).isDisabled()).toBe(true);
+			for (const command of ["add-note", "add-link", "add-repo", "upload"]) expect(await entry(command).isDisabled()).toBe(true);
 			// The other commands are as before: Organize… is off, Select all and Fit to screen still work.
 			expect(await entry("organize").isDisabled()).toBe(true);
 			for (const command of ["select-all", "fit"]) expect(await entry(command).isDisabled()).toBe(false);

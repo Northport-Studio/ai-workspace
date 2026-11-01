@@ -104,4 +104,3 @@ imports-state apps/web/src/lib/workspace/RecoverDialog.svelte
 imports-state apps/web/src/lib/workspace/SectionOverviewPage.svelte
 imports-state apps/web/src/lib/workspace/SettingsDialog.svelte
 imports-state apps/web/src/lib/workspace/ShareDialog.svelte
-imports-state apps/web/src/lib/workspace/SheetAccessDialog.svelte

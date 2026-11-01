@@ -11,7 +11,7 @@ export { default as ContainerBox, type ContainerBoxStatus, type LinkedBlock, typ
 export { default as ContextBox, type ContextBoxItem } from "./canvas/ContextBox.svelte";
 export { default as DropGhost } from "./canvas/DropGhost.svelte";
 export { default as LostViewPill } from "./canvas/LostViewPill.svelte";
-export { default as EdgeLayer, linkEdgePath, sourceEdgePath, type CanvasEdge, type CanvasRect } from "./canvas/EdgeLayer.svelte";
+export type CanvasRect = { x: number; y: number; w: number; h: number };
 export { default as ExpandShell } from "./canvas/ExpandShell.svelte";
 export { default as FileAttachmentBlock } from "./canvas/FileAttachmentBlock.svelte";
 export { default as FileBlock, type FileBlockPreview } from "./canvas/FileBlock.svelte";
@@ -29,7 +29,6 @@ export { default as Marquee } from "./canvas/Marquee.svelte";
 export { default as ModeSwitch, type CanvasMode } from "./canvas/ModeSwitch.svelte";
 export { default as NoteAttachment } from "./canvas/NoteAttachment.svelte";
 export { default as NoteBlock, type NotePreviewLine } from "./canvas/NoteBlock.svelte";
-export { default as OrganizeDialog, type OrganizeDistanceChoice, type OrganizePreviewRect } from "./canvas/OrganizeDialog.svelte";
 export { default as PresenceCursor } from "./canvas/PresenceCursor.svelte";
 export { default as DocEmbed, type DocEmbedData, type DocEmbedScreen } from "./canvas/DocEmbed.svelte";
 export { default as DocQuestion, type DocQuestionData } from "./canvas/DocQuestion.svelte";
@@ -42,11 +41,9 @@ export { default as RepoBlock, type RepoBlockProject, type RepoBlockRow } from "
 export { default as RepoRefList, type RepoRefIntent, type RepoRefRow } from "./canvas/RepoRefList.svelte";
 export { default as RepoPicker, REPO_PICKER_CONNECT, REPO_PICKER_CREATE, type RepoPickerItem } from "./canvas/RepoPicker.svelte";
 export { default as RepoTree, type RepoTreeNode } from "./canvas/RepoTree.svelte";
-export { default as TreeBlock, type TreeBlockNode } from "./canvas/TreeBlock.svelte";
 export { default as SetupBlock, type SetupOption } from "./canvas/SetupBlock.svelte";
 export { default as UploadDropzone } from "./canvas/UploadDropzone.svelte";
 export { default as ZoomControl } from "./canvas/ZoomControl.svelte";
-export { default as CanvasSettings, type CanvasSettingsValue } from "./canvas/CanvasSettings.svelte";
 export { default as ShortcutSheet, type ShortcutGroup } from "./canvas/ShortcutSheet.svelte";
 export { default as FlowBlock, type FlowBlockStep } from "./canvas/FlowBlock.svelte";
 export { default as CronBlock } from "./canvas/CronBlock.svelte";

@@ -2,11 +2,9 @@
 	import {
 		ArchivedList,
 		CanvasOfflinePill,
-		CanvasSettings,
 		CanvasToolbar,
 		CodeLines,
 		DropGhost,
-		EdgeLayer,
 		HighlightCard,
 		Composer,
 		LinkedCard,
@@ -14,22 +12,17 @@
 		LostViewPill,
 		Marquee,
 		ModeSwitch,
-		OrganizeDialog,
 		PresenceCursor,
 		RepoTree,
 		SelectionBar,
 		ShortcutSheet,
 		UploadDropzone,
 		ZoomControl,
-		linkEdgePath,
-		sourceEdgePath,
 		type CanvasMode,
-		type CanvasSettingsValue,
 		type CodeLinesRange,
 		type RepoTreeNode,
 	} from "@yard/shared/ui";
-	import { organize, organizeSummary } from "@yard/shared/canvas";
-	import { DIRS, FILES, bulkBarHtml, organizeItems, shortcutGroups, tools, verticalTools } from "./CanvasData.ts";
+	import { DIRS, FILES, bulkBarHtml, shortcutGroups, tools, verticalTools } from "./CanvasData.ts";
 
 	let { kind = "CanvasToolbar", open = false, ...a }: { kind?: string; open?: boolean; [key: string]: any } = $props();
 	const none = () => {};
@@ -38,15 +31,6 @@
 		shown = open;
 	});
 
-	// CanvasSettings
-	let settings = $state<CanvasSettingsValue>({ grid: true, snap: true, gridSnap: false, mergeReach: 4 });
-	// OrganizeDialog
-	let distance = $state(120);
-	let organizeMode = $state<"type" | "proximity">("type");
-	$effect(() => {
-		organizeMode = a.mode === "proximity" ? "proximity" : "type";
-	});
-	const organized = $derived(organize(organizeItems, { mode: organizeMode, distance }));
 	// ModeSwitch / ZoomControl
 	let mode = $state<CanvasMode>("select");
 	$effect(() => {
@@ -117,30 +101,9 @@
 			<CanvasToolbar tools={toolSets} ontool={none} />
 		{/if}
 	</div>
-{:else if kind === "CanvasSettings"}
-	<div class="w-[280px] rounded-panel border border-line bg-surface p-[12px]">
-		<CanvasSettings value={settings} onchange={(change) => (settings = { ...settings, ...change })} />
-	</div>
 {:else if kind === "ShortcutSheet"}
 	<button type="button" class="h-8 rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg" onclick={() => (shown = true)}>Open the shortcut sheet</button>
 	{#if shown}<ShortcutSheet groups={shortcutGroups} onclose={() => (shown = false)} />{/if}
-{:else if kind === "OrganizeDialog"}
-	<button type="button" class="h-8 rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg" onclick={() => (shown = true)}>Open the dialog</button>
-	{#if shown}
-		<OrganizeDialog
-			mode={organizeMode}
-			{distance}
-			distances={[{ value: 60, label: "Close" }, { value: 120, label: "Near" }, { value: 240, label: "Far" }]}
-			summary={organizeSummary(organized, organizeMode)}
-			before={organized.before}
-			after={organized.after}
-			moves={organized.moves.length}
-			onmode={(next) => (organizeMode = next)}
-			ondistance={(next) => (distance = next)}
-			onapply={() => (shown = false)}
-			oncancel={() => (shown = false)}
-		/>
-	{/if}
 {:else if kind === "ArchivedList"}
 	<div class="w-[320px] self-start rounded-panel border border-line bg-surface p-[8px] shadow-overlay">
 		<ArchivedList items={a.content === "empty" ? [] : a.content === "one" ? [archived[1]!] : archived} onrestore={a.viewer ? undefined : none} />
@@ -252,18 +215,6 @@
 {:else if kind === "DropGhost"}
 	<div class="relative h-[130px] w-[320px] overflow-hidden">
 		<DropGhost x={10} y={10} width={280} height={110} title={a.title} hint={a.hint} tone={a.tone === "idle" ? "idle" : undefined} />
-	</div>
-{:else if kind === "EdgeLayer"}
-	<div class="relative h-[300px] w-[600px] overflow-hidden">
-		<EdgeLayer
-			edges={[
-				{ id: "s", kind: "source", d: sourceEdgePath({ x: 20, y: 20, w: 220, h: 60 }, { x: 360, y: 90, w: 220, h: 60 }) },
-				...(a.link ? [{ id: "l", kind: "link" as const, label: a.label || undefined, ...linkEdgePath({ x: 360, y: 90, w: 220, h: 60 }, { x: 120, y: 210, w: 220, h: 60 }) }] : []),
-			]}
-		/>
-		<div class="absolute left-[20px] top-[20px] h-[60px] w-[220px] rounded-panel border border-line bg-surface p-2.5 text-small text-fg-muted">Repository</div>
-		<div class="absolute left-[360px] top-[90px] z-[3] h-[60px] w-[220px] rounded-panel border border-accent-text bg-surface p-2.5 text-small text-fg-muted">File</div>
-		{#if a.link}<div class="absolute left-[120px] top-[210px] z-[3] h-[60px] w-[220px] rounded-panel border border-line bg-surface p-2.5 text-small text-fg-muted">Note</div>{/if}
 	</div>
 {:else if kind === "Marquee"}
 	<div class="relative h-[120px] w-[320px]"><Marquee x={30} y={16} width={a.width} height={a.height} /></div>

@@ -12,13 +12,11 @@
 		NoteBlock,
 		ReferenceCard,
 		SetupBlock,
-		TreeBlock,
 		ViewSwitch,
 		WebFrame,
 		type FilePreviewText,
 		type FileView,
 		type NotePreviewLine,
-		type TreeBlockNode,
 	} from "@yard/shared/ui";
 	import { SHEET, bulkBar, bulkBarHtml, brokenImage, codePreview, htmlPreview, longPreview, mdPreview, notePreview, packageJson, packageJsonHtml, previewImage, readmeRaw, richPreview, sketch, textPreview } from "./CanvasData.ts";
 
@@ -30,12 +28,6 @@
 		view = a.view === "raw" ? "raw" : "preview";
 	});
 	let newRepo = $state("");
-	let tree = $state<TreeBlockNode[]>([
-		{ id: "t1", title: "Design", children: [{ id: "t11", title: "Tokens", linked: true, linkLabel: "canvas/tokens.md", children: [] }, { id: "t12", title: "Components", children: [{ id: "t121", title: "Buttons", children: [] }] }] },
-		{ id: "t2", title: "Build", collapsed: true, children: [{ id: "t21", title: "API", children: [] }, { id: "t22", title: "Web", children: [] }] },
-		{ id: "t3", title: "Ship", linked: true, linkLabel: "Launch checklist", children: [{ id: "t31", title: "Docs", children: [] }] },
-	]);
-	const fold = (nodes: TreeBlockNode[], id: string): TreeBlockNode[] => nodes.map((n) => (n.id === id ? { ...n, collapsed: !n.collapsed } : { ...n, children: fold(n.children, id) }));
 
 	const previews: Record<string, NotePreviewLine[]> = { short: notePreview, long: longPreview, rich: richPreview, empty: [] };
 	const textStates = $derived<Record<string, FilePreviewText>>({
@@ -157,10 +149,6 @@
 {:else if kind === "ChatLogBlock"}
 	<div class="self-start" style="width:{a.width}px;height:{a.height}px">
 		<ChatLogBlock title={a.title} count={a.count} wrap={a.wrap} lines={lines[a.log] ?? lines.several!} />
-	</div>
-{:else if kind === "TreeBlock"}
-	<div class="self-start" style="width:320px;height:{a.depth ? 160 : 260}px">
-		<TreeBlock title={a.title} nodes={a.empty ? [] : tree} depth={a.depth || undefined} ontoggle={(id) => (tree = fold(tree, id))} onopen={none} />
 	</div>
 {:else if kind === "SetupBlock"}
 	<div class="w-[300px] self-start">

@@ -20,7 +20,7 @@ describe("roomOf", () => {
 	});
 
 	test("a canvas and a doc are rooms of their own", () => {
-		expect(roomOf({ workspace, canvas: { id: "sht_1", name: "Dev" } })).toMatchObject({ kind: "canvas", tag: "Canvas", placeholder: "Message the Dev canvas…" });
+		expect(roomOf({ workspace, canvas: { id: "sht_1", name: "Dev" } })).toMatchObject({ kind: "canvas", tag: "Sheet", placeholder: "Message the Dev sheet…" });
 		expect(roomOf({ workspace, doc: { id: "doc_1", title: "Pricing notes" } })).toMatchObject({ kind: "doc", tag: "Doc" });
 	});
 
@@ -42,7 +42,7 @@ describe("intro", () => {
 	test("every room opens with its own line, naming the place", () => {
 		expect(roomOf({ workspace, project: { id: "ctr_1", title: "Fix invite emails" } }).intro).toBe('Project agent for "Fix invite emails". I work only inside this project\'s worktrees.');
 		expect(roomOf({ workspace, doc: { id: "doc_1", title: "Pricing notes" } }).intro).toBe('Doc agent for "Pricing notes". I read and edit this doc, and what you attach to the message.');
-		expect(roomOf({ workspace, canvas }).intro).toBe('Canvas agent for "Dev". I read and arrange this canvas\'s blocks. Each project and block has its own agent and chat.');
+		expect(roomOf({ workspace, canvas }).intro).toBe('Sheet agent for "Dev". I read and arrange what is on this sheet. Each project and block has its own agent and chat.');
 		expect(roomOf({ workspace, canvas, log: { blockId: "b1", kind: "prototype", title: "Onboarding flow" } }).intro).toBe('The agent of "Onboarding flow". It works on this block only. What it does shows here.');
 		expect(roomOf({ workspace, log: { blockId: "b2", kind: "stat", title: "Runs" } }).intro).toBe('The agent of "Runs". It works on this block only. What it does shows here.');
 		expect(roomOf({ workspace, log: { blockId: "gol_1", kind: "goal", title: "Launch" } }).intro).toBe("This goal's agent. It asks one question at a time, writes every answer into goal.md and follows the stages. What you write here changes the plan.");

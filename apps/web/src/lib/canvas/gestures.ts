@@ -650,8 +650,6 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		{ keys: KEYS.redo, label: "Redo", group: "Canvas", when: ours, run: () => canvas.redo() },
 		{ keys: "Mod+Y", label: "Redo", group: "Canvas", hidden: true, when: (event) => event.ctrlKey && ours(), run: () => canvas.redo() },
 		// The browser's own Ctrl+G is "find next".
-		{ keys: KEYS.group, label: "Group the selection", group: "Canvas", when: ours, run: () => canvas.groupSelection() },
-		{ keys: KEYS.ungroup, label: "Ungroup", group: "Canvas", when: ours, run: () => canvas.ungroupSelection() },
 		{ keys: KEYS.select, label: "Select mode", group: "Canvas", when: ours, run: () => canvas.setMode("select") },
 		{ keys: KEYS.hand, label: "Hand mode", group: "Canvas", when: ours, run: () => canvas.setMode("hand") },
 		{ keys: KEYS.fit, label: "Fit everything in view", group: "Canvas", when: ours, run: () => canvas.fit() },

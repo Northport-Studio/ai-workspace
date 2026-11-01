@@ -85,8 +85,8 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 	}
 	if (input.canvas) {
 		const name = tail(input.canvas.name);
-		const label = /\bcanvas$/i.test(name) ? name : `${name} canvas`;
-		return { kind: "canvas", tag: "Canvas", id: input.canvas.id, name, path: [{ label: ws }, { label: "Canvases" }, { label: name }], reads: { what: "this canvas", after: " and its blocks." }, placeholder: `Message the ${label}…`, back: false, intro: `Canvas agent for "${name}". I read and arrange this canvas's blocks. Each project and block has its own agent and chat.` };
+		const label = /\bsheet$/i.test(name) ? name : `${name} sheet`;
+		return { kind: "canvas", tag: "Sheet", id: input.canvas.id, name, path: [{ label: ws }, { label: "Sheets" }, { label: name }], reads: { what: "this sheet", after: " and what is on it." }, placeholder: `Message the ${label}…`, back: false, intro: `Sheet agent for "${name}". I read and arrange what is on this sheet. Each project and block has its own agent and chat.` };
 	}
 	// A page with no chat of its own (Insights): what is asked becomes a project.
 	return { kind: "project", tag: "New project", id: null, name: ws, path: [], reads: { what: "what you add", after: ". Your question starts a project." }, placeholder: "Ask, and it starts a project…", back: false, intro: "" };

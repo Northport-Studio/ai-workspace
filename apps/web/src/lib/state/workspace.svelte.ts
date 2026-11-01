@@ -74,7 +74,6 @@ export interface CanvasBinding {
 	blocks(): Block[];
 	/** Adds an empty note in the middle of the view, selected. */
 	addNote(): void;
-	addTree?(): void;
 	/** "Add", then "Stat": the form, for the tab that canvas shows. */
 	addStat?(at?: { x: number; y: number }): void;
 	/** "Prototype" on a selection of that canvas: the form, with those blocks as what it is made from. */
@@ -975,14 +974,6 @@ export class WorkspaceSession {
 		void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
 	}
 
-	/** "New tree": a tree block on the canvas on screen. False when no canvas is (the palette then offers nothing). */
-	addTree(): boolean {
-		const canvas = this.#workspaceCanvas;
-		if (!this.canEdit || !canvas?.addTree) return false;
-		canvas.addTree();
-		return true;
-	}
-
 	/** A context chip was removed in the chat: that block leaves the canvas selection. */
 	deselect(blockId: string): void {
 		const rest = this.selection.filter((block) => block.id !== blockId);
@@ -1208,7 +1199,7 @@ export class WorkspaceSession {
 		if (log) return log.chatId ? this.chats.controller(log.chatId, null) : null;
 		const tabs = this.chatTabs;
 		if (!tabs.containerId && !tabs.canvasId) return null;
-		const id = tabs.selectedId;
+		const id = tabs.roomSelected;
 		return id ? this.chats.controller(id, tabs.containerId) : null;
 	}
 

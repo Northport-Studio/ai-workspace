@@ -17,8 +17,7 @@ import { newId } from "@yard/shared";
 import { addBlock, blockTitle, connectBlocks, DEFAULT_WIDTH, disconnect, docIds, contextual, placeNew, SPEC_FRAGMENT, specCountLine, specCounts, specLinks, specSummary, type Block, type BlockOf } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, applyNodeToFragment, emptyNoteNode, fragmentToMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
-import type { CanvasEdge, SpecLink, StatusTone } from "@yard/shared/ui";
-import { linkEdgePath } from "@yard/shared/ui";
+import type { SpecLink, StatusTone } from "@yard/shared/ui";
 import type { CanvasState } from "./canvas.svelte.ts";
 import type { CanvasProject } from "./host.ts";
 import type { Point } from "./geometry.ts";
@@ -354,16 +353,6 @@ export class SpecBlocks {
 		const drag = this.drag;
 		this.drag = null;
 		if (commit && drag?.over) this.link(drag.from, drag.over);
-	}
-
-	/** The connector being dragged, as a dashed thin line to the pointer (or to the block under it). */
-	get pendingEdge(): CanvasEdge | null {
-		const drag = this.drag;
-		const from = drag ? this.canvas.byId.get(drag.from) : undefined;
-		if (!drag || !from) return null;
-		const over = drag.over ? this.canvas.byId.get(drag.over) : undefined;
-		const target = over ? this.canvas.rectOf(over) : { x: drag.to.x, y: drag.to.y, w: 0, h: 0 };
-		return { id: "spec-link-drag", kind: "link", thin: true, pending: true, ...linkEdgePath(this.canvas.rectOf(from), target) };
 	}
 
 	destroy(): void {

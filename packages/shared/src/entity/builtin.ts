@@ -20,7 +20,7 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 	{ kind: "prototype", label: "Prototype", icon: "square-dashed", accepts: ["doc", "block", "file", "repo", "repo-branch", "repo-pr", "url", "prototype"], keptAs: ["link", "copy"], becomes: linked },
 	{ kind: "project", label: "Project", icon: "folder", accepts: ["doc", "prototype", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "url", "message"], expandable: true, becomes: linked },
 	{ kind: "research", label: "Investigation", icon: "search", accepts: ["doc", "prototype", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref, expandable: true, becomes: linked },
-	{ kind: "canvas", label: "Canvas", icon: "grid", accepts: ["doc", "prototype", "project", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref, expandable: true, becomes: linked },
+	{ kind: "canvas", label: "Sheet", icon: "grid", accepts: ["doc", "prototype", "project", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref, expandable: true, becomes: linked },
 	{
 		kind: "block",
 		label: "Block",

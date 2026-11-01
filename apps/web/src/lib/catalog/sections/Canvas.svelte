@@ -2,9 +2,7 @@
 	import { CommentBadge, CommentThread } from "@yard/shared/ui";
 	import {
 		ArchivedList,
-		CanvasSettings,
 		ShortcutSheet,
-		type CanvasSettingsValue,
 		BlockActionBar,
 		BlockFrame,
 		BlockTile,
@@ -18,9 +16,7 @@
 		ContainerBox,
 		ContextBox,
 		DropGhost,
-		EdgeLayer,
 		ExpandShell,
-		OrganizeDialog,
 		FileAttachmentBlock,
 		FileBlock,
 		FilePreview,
@@ -36,8 +32,6 @@
 		ModeSwitch,
 		NoteAttachment,
 		NoteBlock,
-		TreeBlock,
-		type TreeBlockNode,
 		PresenceCursor,
 		ReferenceCard,
 		ReferencePicker,
@@ -50,12 +44,9 @@
 		ViewSwitch,
 		WebFrame,
 		ZoomControl,
-		linkEdgePath,
-		sourceEdgePath,
 		REPO_PICKER_CONNECT,
 		REPO_PICKER_CREATE,
 		type BlockAction,
-		type CanvasEdge,
 		type CanvasTool,
 		type CanvasMode,
 		type CanvasRect,
@@ -71,7 +62,6 @@
 		type RepoPickerItem,
 		type ResizeGrip,
 	} from "@yard/shared/ui";
-	import { organize, organizeSummary, type OrganizeItem } from "@yard/shared/canvas";
 	import Demo from "../Demo.svelte";
 
 	// ── Shared demo data (from the prototype's initial canvas) ───────────────
@@ -277,7 +267,6 @@
 		{ id: "redo", label: "Redo", icon: "redo", primary: false, title: "Nothing to redo", keys: "⇧⌘Z", disabled: true },
 		{ id: "settings", label: "Canvas settings", icon: "sliders", primary: false, divider: true, title: "Canvas settings", keys: "⇧S", expanded: false },
 	];
-	let canvasSettingsDemo = $state<CanvasSettingsValue>({ grid: true, snap: true, gridSnap: false, mergeReach: 4 });
 	let sheetOpen = $state(false);
 	const shortcutGroups = [
 		{ group: "Add", items: [{ label: "Add a block…", keys: "⇧A" }, { label: "Add a note", keys: "N" }, { label: "Add a repository…", keys: "⇧R" }, { label: "Upload files", keys: "U" }] },
@@ -285,23 +274,6 @@
 		{ group: "General", items: [{ label: "Keyboard shortcuts", keys: "?" }, { label: "Switch view (Canvas, Spec, Files, Git)", keys: "1" }] },
 	];
 
-	// ── OrganizeDialog ───────────────────────────────────────────────────────
-	let organizeMode = $state<"type" | "proximity">("type");
-	let organizeDistance = $state(120);
-	/** Opened from the demo's buttons: a dialog covers the page. */
-	let organizeOpen = $state(false);
-	const organizeItems: OrganizeItem[] = [
-		{ id: "o1", type: "note", x: 40, y: 40, w: 280, h: 160 },
-		{ id: "o2", type: "note", x: 300, y: 120, w: 280, h: 90 },
-		{ id: "o3", type: "image", x: 120, y: 260, w: 230, h: 180 },
-		{ id: "o4", type: "link", x: 1300, y: 80, w: 240, h: 110 },
-		{ id: "o5", type: "repo", x: 1200, y: 600, w: 280, h: 140 },
-		{ id: "o6", type: "code", x: 1500, y: 640, w: 290, h: 200, repoBlockId: "o5" },
-		{ id: "o7", type: "note", x: 700, y: 900, w: 280, h: 120 },
-		{ id: "o8", type: "file", x: 1900, y: 300, w: 240, h: 90 },
-		{ id: "o9", type: "context", x: 600, y: 420, w: 300, h: 220 },
-	];
-	const organized = $derived(organize(organizeItems, { mode: organizeMode, distance: organizeDistance }));
 	let mode = $state<CanvasMode>("select");
 	let zoom = $state(1);
 
@@ -394,16 +366,9 @@
 	let miniMode = $state<CanvasMode>("select");
 	let miniNote = $state("Click a block to select it, shift-click to add. A block's badge names the projects that link it.");
 
-	let treeDemo = $state<TreeBlockNode[]>([
-		{ id: "t1", title: "Design", children: [{ id: "t11", title: "Tokens", linked: true, linkLabel: "canvas/tokens.md", children: [] }, { id: "t12", title: "Components", children: [{ id: "t121", title: "Buttons", children: [] }] }] },
-		{ id: "t2", title: "Build", collapsed: true, children: [{ id: "t21", title: "API", children: [] }, { id: "t22", title: "Web", children: [] }] },
-		{ id: "t3", title: "Ship", linked: true, linkLabel: "Launch checklist", children: [{ id: "t31", title: "Docs", children: [] }] },
-	]);
-	const foldDemo = (nodes: TreeBlockNode[], id: string): TreeBlockNode[] => nodes.map((n) => (n.id === id ? { ...n, collapsed: !n.collapsed } : { ...n, children: foldDemo(n.children, id) }));
 
 	const selectedBlocks = $derived(sel);
 	const single = $derived(sel.length === 1 && miniMode === "select" ? sel[0] : null);
-	const edges: CanvasEdge[] = [{ id: "r1-f1", kind: "source", d: sourceEdgePath(rects.r1!, rects.f1!) }];
 
 	function pick(id: string, event: PointerEvent) {
 		if (miniMode === "hand") return;
@@ -458,25 +423,6 @@
 {/if}
 
 
-{#if organizeOpen}
-	<OrganizeDialog
-		mode={organizeMode}
-		distance={organizeDistance}
-		distances={[
-			{ value: 60, label: "Close" },
-			{ value: 120, label: "Near" },
-			{ value: 240, label: "Far" },
-		]}
-		summary={organizeSummary(organized, organizeMode)}
-		before={organized.before}
-		after={organized.after}
-		moves={organized.moves.length}
-		onmode={(next) => (organizeMode = next)}
-		ondistance={(next) => (organizeDistance = next)}
-		onapply={() => ((organizeOpen = false), (lastAction = `organize ${organizeMode}`))}
-		oncancel={() => (organizeOpen = false)}
-	/>
-{/if}
 
 
 
@@ -500,7 +446,6 @@
 	<div class="canvas-dots relative h-[640px] overflow-hidden rounded-panel border border-line bg-bg">
 		<div class="absolute inset-0 overflow-auto">
 			<div class="relative h-[620px] w-[1440px]" style="cursor:{miniMode === 'hand' ? 'grab' : 'default'}">
-				<EdgeLayer {edges} />
 
 				<BlockFrame {...frame("n1")} toolbar={single === "n1" ? toolbarBlock : undefined}>
 					<NoteBlock author="Alex" preview={notePreview} />

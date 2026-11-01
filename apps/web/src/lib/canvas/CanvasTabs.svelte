@@ -8,7 +8,6 @@
 	import { errorText } from "#lib/state/nav.ts";
 	import { tabName } from "#lib/state/sheets.svelte.ts";
 	import { SheetActions } from "./sheet-actions.svelte.ts";
-	import SheetAccessDialog from "#lib/workspace/SheetAccessDialog.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import SheetTabs, { type SheetTab } from "./SheetTabs.svelte";
 
@@ -73,15 +72,11 @@
 	onrenamestart={(id) => actions.startRename(id)}
 	onrename={(id, name) => void actions.rename(id, name)}
 	onmove={(id, by) => void sheets?.move(id, by).catch((err) => session.toast(errorText(err), "error"))}
-	onaccess={(id) => actions.openAccess(id)}
 	ondelete={(id) => actions.askDelete(id)}
 	count={onCanvas ? session.tabBlockCount : undefined}
 	onrunstats={onCanvas && session.canEdit && session.openTab?.runStats && session.openTab.blocks().some((block) => block.type === "stat") ? () => session.openTab?.runStats?.() : undefined}
 />
 
-{#if actions.access}
-	<SheetAccessDialog access={actions.access} onclose={() => actions.closeAccess()} />
-{/if}
 
 {#if actions.deleting}
 	<ConfirmDialog

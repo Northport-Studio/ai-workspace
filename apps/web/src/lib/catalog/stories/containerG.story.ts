@@ -658,17 +658,6 @@ export default [
 		presets: { Full: {}, "Two tiles": { tileCount: 2, extras: false }, Disabled: { tileCount: 2, extras: false, disabled: true } },
 	}),
 	defineStory({
-		component: "EdgeLayer",
-		title: "EdgeLayer",
-		section: specs,
-		note: "connectors that start at a spec are thinner, with a dot at each end and no label; one being dragged out of a spec block is dashed; an ordinary connector keeps its arrow and label",
-		render: ContainerGBoard,
-		surface: "canvas",
-		argTypes: { pending: { control: "boolean", label: "Connector being dragged" }, ordinary: { control: "boolean", label: "Ordinary connector" } },
-		args: { kind: "EdgeLayer", pending: false, ordinary: false },
-		presets: { "Spec links": {}, Dragging: { pending: true }, "With ordinary": { ordinary: true } },
-	}),
-	defineStory({
 		component: "SpecBlock",
 		title: "SpecBlock",
 		section: specs,

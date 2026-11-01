@@ -2,7 +2,6 @@
 	import { EmptyState } from "@yard/shared/ui";
 	import { tick, untrack, type Snippet } from "svelte";
 	import { fade } from "svelte/transition";
-	import { organizeSummary } from "@yard/shared/canvas";
 	import {
 		AddMenu,
 		ArchivedList,
@@ -16,11 +15,9 @@
 		Select,
 		TextField,
 		CanvasOfflinePill,
-		CanvasSettings,
 		CanvasToolbar,
 		ConfirmDialog,
 		
-		EdgeLayer,
 		Icon,
 		LostViewPill,
 		Marquee,
@@ -29,7 +26,6 @@
 		MenuDivider,
 		MenuItem,
 		ModeSwitch,
-		OrganizeDialog,
 		Popover,
 		PresenceCursor,
 		RepoPicker,
@@ -38,7 +34,6 @@
 		UploadDropzone,
 		ZoomControl,
 		type ArchivedItem,
-		type OrganizeDistanceChoice,
 	} from "@yard/shared/ui";
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
 	import CanvasBlock from "./CanvasBlock.svelte";
@@ -54,6 +49,7 @@
 	import { snapGuides } from "./aids.svelte.ts";
 	import { canvasGestures, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
 	import { CanvasToolbarState, type AddKind } from "./toolbar.svelte.ts";
+	import { canvasSettings } from "./aids.svelte.ts";
 	import LinkDialog from "./LinkDialog.svelte";
 	import GatherDialog from "./GatherDialog.svelte";
 	import { RepoMenuState } from "./repo-menu.svelte.ts";
@@ -136,7 +132,7 @@
 	$effect(() => toolbar.listen());
 	/** The toolbar's Add button, which the repository menu hangs from. */
 	const repoAnchor = $derived(toolbar.anchor);
-	const settings = $derived(toolbar.settings);
+	const settings = $derived(canvasSettings());
 	/** Guides a drag or a resize lines up with, in canvas px. Read in a derived of its own: one does not track state it created itself. */
 	const snap = $derived(snapGuides(canvas));
 	const guides = $derived(snap.guides);
@@ -155,8 +151,6 @@
 		{ kind: "upload", label: "Upload files…", command: "upload", keys: KEYS.upload },
 		{ kind: "link", label: "Link…", command: "add-link" },
 		{ kind: "repo", label: "Repository…", command: "add-repo", keys: KEYS.connectRepo, divider: true },
-		{ kind: "group", label: "Frame", command: "add-group", keys: KEYS.group },
-		{ kind: "tree", label: "Tree", command: "add-tree" },
 		{ kind: "spec", label: "Spec", command: "add-spec" },
 		// The workspace's monitors, behind a divider: each asks which one (or a name for a new one) before its block goes on.
 		{ kind: "flow", label: "Flow…", command: "add-flow", divider: true },
@@ -175,8 +169,6 @@
 	function addHere(kind: AddKind) {
 		const at = canvas.addAt ?? undefined;
 		if (kind === "note") canvas.addNote(at);
-		else if (kind === "group") canvas.addGroup(at);
-		else if (kind === "tree") canvas.addTree(at);
 		else if (kind === "spec") canvas.specs.add({ at });
 		else if (kind === "flow" || kind === "cron" || kind === "insight" || kind === "environment") canvas.monitors.ask(kind, at);
 		else if (kind === "link") canvas.linkDialogOpen = true;
@@ -256,15 +248,12 @@
 	const SPEC_PANEL = SPEC_PANEL_WIDTH;
 	/** "Show on sheet" for what is selected, when there is another sheet this person may change. */
 	const sheetActions = $derived([
-		// Several blocks go into a new frame, as Ctrl+G puts them.
-		...(!canvas.readOnly && canvas.groupableSelection.length >= 2 ? [{ id: "frame", label: "Frame" }] : []),
 		...(!canvas.readOnly && canvas.selection.size > 0 && canvas.otherSheets.length > 0 ? [{ id: "show-on-sheet", label: "Show on sheet", menu: true, expanded: !!canvas.sheetMenu }] : []),
 		// Only repositories are selected: the agent can draft monitors from them.
 		...(!canvas.readOnly && canvas.host.addMonitor && selected.length > 0 && selected.every((block) => block.type === "repo") ? [{ id: "draft-monitors", label: "Draft monitors", title: "The agent drafts flows, cron monitors and environments from these repositories" }] : []),
 	]);
 	function selectionAction(id: string, anchor: HTMLElement) {
-		if (id === "frame") canvas.groupSelection();
-		else if (id === "show-on-sheet") canvas.openSheetMenu([...canvas.selection], anchor);
+		if (id === "show-on-sheet") canvas.openSheetMenu([...canvas.selection], anchor);
 		else if (id === "draft-monitors") canvas.host.addMonitor?.(undefined, selected.flatMap((block) => (block.type === "repo" ? [block.repoId] : [])));
 	}
 	// The request field comes up once the press that selected a block is over: appearing under the pointer mid-press, it
@@ -294,14 +283,6 @@
 	}
 	/** With nothing selected a spec, a project and a chat message start from the instructions alone. */
 	const summary = $derived(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : "Start from instructions alone");
-
-	// ── Organize ────────────────────────────────────────────────────────
-	const DISTANCES: OrganizeDistanceChoice[] = [
-		{ value: 60, label: "Close" },
-		{ value: 120, label: "Near" },
-		{ value: 240, label: "Far" },
-	];
-	const plan = $derived(canvas.organizePlan);
 
 	// ── Where the bar along the bottom goes ─────────────────────────────
 	/** The selection bar sits at the bottom of the board, just above the bottom bar, centred in the room the chat panel leaves. */
@@ -438,7 +419,6 @@
 				class="absolute left-0 top-0 h-px w-px origin-top-left"
 				style="transform:translate({canvas.viewport.x}px,{canvas.viewport.y}px) scale({canvas.viewport.zoom})"
 			>
-				<EdgeLayer edges={canvas.edges} />
 				{#each canvas.visible as block (block.id)}
 					<CanvasBlock {canvas} {block} />
 				{/each}
@@ -645,7 +625,7 @@
 {#if toolbar.addOpen && toolbar.anchor}
 	<!-- One menu for everything a board can hold: a tile each, with one sentence on what it is. -->
 	<Popover anchor={toolbar.anchor} placement="bottom-start" width={400} padding={0} maxHeight={640} label="Add to the canvas" onclose={() => (toolbar.addOpen = false)}>
-		<AddMenu tiles={toolbar.tiles} extras={toolbar.extras} disabled={canvas.readOnly} onadd={(id) => toolbar.add(id as AddKind)} />
+		<AddMenu tiles={toolbar.tiles} disabled={canvas.readOnly} onadd={(id) => toolbar.add(id as AddKind)} />
 	</Popover>
 {/if}
 
@@ -702,36 +682,12 @@
 			<MenuItem disabled={canvas.readOnly} onselect={() => addHere(entry.kind)}><span class="flex w-full justify-between gap-[12px]" data-canvas-command={entry.command}>{entry.label}{#if entry.keys}<kbd aria-hidden="true" class="font-mono text-small text-fg-muted">{formatKeys(entry.keys)}</kbd>{/if}</span></MenuItem>
 		{/each}
 		<MenuDivider />
-		<MenuItem disabled={canvas.readOnly || canvas.topLevel.length === 0} onselect={() => canvas.openOrganize()}><span data-canvas-command="organize">Organize…</span></MenuItem>
-		<MenuDivider />
 		<MenuItem disabled={canvas.readOnly || !canvas.history.undo} onselect={() => canvas.undo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="undo">{canvas.history.undo ? `Undo ${canvas.history.undo}` : "Undo"}<kbd class="font-mono text-small text-fg-muted">{UNDO_KEYS}</kbd></span></MenuItem>
 		<MenuItem disabled={canvas.readOnly || !canvas.history.redo} onselect={() => canvas.redo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="redo">{canvas.history.redo ? `Redo ${canvas.history.redo}` : "Redo"}<kbd class="font-mono text-small text-fg-muted">{REDO_KEYS}</kbd></span></MenuItem>
 		<MenuDivider />
 		<MenuItem disabled={canvas.topLevel.length === 0} onselect={() => canvas.selectAll()}><span data-canvas-command="select-all">Select all</span></MenuItem>
 		<MenuItem onselect={() => canvas.fit()}><span data-canvas-command="fit">Fit to screen</span></MenuItem>
 	</Menu>
-{/if}
-
-{#if canvas.pendingOrganize && plan}
-	<OrganizeDialog
-		mode={canvas.pendingOrganize.mode}
-		distance={canvas.pendingOrganize.distance}
-		distances={DISTANCES}
-		summary={organizeSummary(plan, canvas.pendingOrganize.mode)}
-		before={plan.before}
-		after={plan.after}
-		moves={plan.moves.length}
-		onmode={(mode) => canvas.setOrganize({ mode })}
-		ondistance={(distance) => canvas.setOrganize({ distance })}
-		onapply={() => canvas.applyOrganize()}
-		oncancel={() => canvas.cancelOrganize()}
-	/>
-{/if}
-
-{#if toolbar.settingsOpen && toolbar.anchor}
-	<Popover anchor={toolbar.anchor} placement="bottom-end" width={280} label="Canvas settings" onclose={() => (toolbar.settingsOpen = false)}>
-		<CanvasSettings value={settings} onchange={(change) => toolbar.setSettings(change)} />
-	</Popover>
 {/if}
 
 {#if hotkeys.sheetOpen}
