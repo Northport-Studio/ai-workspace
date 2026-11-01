@@ -280,7 +280,7 @@ export class Apps {
 		const row = own ? null : (owner as ContainerRow);
 		const [ws] = own ? [own] : await db.select().from(workspace).where(eq(workspace.id, row!.workspaceId));
 		const repos: ProjectContext["repos"] = row
-			? await db.select({ link: containerRepo, repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(eq(containerRepo.containerId, row.id)).orderBy(repo.slug)
+			? await db.select({ link: containerRepo, repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.dir, ""))).orderBy(repo.slug)
 			: (await db.select({ repo }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws!.id)).orderBy(repo.slug)).map((r) => ({ repo: r.repo, link: null }));
 		// The workspace's own apps are the workspace layer over the org defaults: a project's own layer is that project's.
 		const rows = await layerRows(db, { orgId: ws!.orgId, workspaceId: ws!.id, containerId: row?.id ?? null, repoIds: repos.map((r) => r.repo.id) });

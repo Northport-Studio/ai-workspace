@@ -2077,7 +2077,7 @@ export class ChatEngine {
 			let repos: PromptRepo[];
 			if (ctr) {
 				const rows = await db
-					.select({ slug: repo.slug, fullName: repo.fullName, branch: containerRepo.branch, base: containerRepo.base, mode: containerRepo.mode, readOnly: workspaceRepo.readOnly })
+					.select({ slug: sql<string>`coalesce(nullif(${containerRepo.dir}, ''), ${repo.slug})`, fullName: repo.fullName, branch: containerRepo.branch, base: containerRepo.base, mode: containerRepo.mode, readOnly: workspaceRepo.readOnly })
 					.from(containerRepo)
 					.innerJoin(repo, eq(repo.id, containerRepo.repoId))
 					.leftJoin(workspaceRepo, and(eq(workspaceRepo.repoId, containerRepo.repoId), eq(workspaceRepo.workspaceId, ws.id)))

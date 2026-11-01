@@ -564,7 +564,7 @@ export class MergeQueue {
 		const pulls = new Map<string, PullState>();
 		const read = async (r: { id: string; fullName: string }, number: number) => {
 			const pr = await pullState(env, token, r.fullName, number);
-			pulls.set(r.id, pr);
+			pulls.set(`${r.id}:${number}`, pr);
 			const heads = this.heads.get(item.id) ?? new Set();
 			heads.add(pr.headSha);
 			this.heads.set(item.id, heads);
@@ -598,7 +598,7 @@ export class MergeQueue {
 		const pushed = new Set<string>();
 		if (repos.some((r) => unpushed(r.link)) || repos.some((r) => r.link.stats?.pushed && !r.link.prState)) {
 			item = await this.move(item, row, "preparing");
-			for (const r of repos) if (unpushed(r.link)) pushed.add(r.repo.id);
+			for (const r of repos) if (unpushed(r.link)) pushed.add(r.link.id);
 			if (pushed.size) await containers.push(row, actor);
 			repos = await trees();
 			if (repos.some((r) => r.link.stats?.pushed && r.link.prState !== "open" && r.link.prState !== "merged")) await containers.openPrs(row, actor, {});
@@ -614,9 +614,9 @@ export class MergeQueue {
 		// 3. Check: can GitHub merge every one of them? A pull request opened just now is read here, for the first time.
 		const states: ((typeof open)[number] & { mergeable: Mergeable })[] = [];
 		for (const r of open) {
-			const known = pulls.get(r.repo.id);
+			const known = pulls.get(`${r.repo.id}:${r.link.prNumber}`);
 			const pr = known && known.number === r.link.prNumber ? known : await read(r.repo, r.link.prNumber!);
-			states.push({ ...r, mergeable: pushed.has(r.repo.id) && known ? "unknown" : (pr.mergeable ?? "unknown") });
+			states.push({ ...r, mergeable: pushed.has(r.link.id) && known ? "unknown" : (pr.mergeable ?? "unknown") });
 		}
 		const conflicting = states.filter((s) => s.mergeable === "conflicting");
 
@@ -657,7 +657,7 @@ export class MergeQueue {
 			const failing: string[] = [];
 			let pending = false;
 			for (const s of open) {
-				const checks = await pullChecks(env, token, s.repo.fullName, pulls.get(s.repo.id)!.headSha);
+				const checks = await pullChecks(env, token, s.repo.fullName, pulls.get(`${s.repo.id}:${s.link.prNumber}`)!.headSha);
 				if (checks.state === "failed") failing.push(`${s.repo.slug}: ${checks.failing.join(", ")}`);
 				pending ||= checks.state === "pending";
 			}
@@ -677,7 +677,7 @@ export class MergeQueue {
 		// 5. Merge.
 		item = await this.move(item, row, "merging");
 		try {
-			await containers.mergePrs(row, actor, item.method, new Map(states.map((s) => [s.repo.id, s.mergeable])));
+			await containers.mergePrs(row, actor, item.method, new Map(states.map((s) => [s.repo.slug, s.mergeable])));
 		} catch (err) {
 			const code = err instanceof RequestError ? err.code : null;
 			// The base moved between asking and merging (someone merged by hand): looked at again.

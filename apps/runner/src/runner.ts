@@ -886,6 +886,12 @@ export class Runner {
 			const { root, spec } = await this.rooted(p.root);
 			return this.gitOps.files(spec, root);
 		});
+		r.method("git.rebaseFollowUp", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const result = await this.gitOps.rebaseFollowUp(spec, root, { onto: p.onto, upstream: p.upstream, branch: p.branch, author: p.author, auth: p.auth, url: this.remoteUrl(p.url) });
+			this.gitMoved(account, p.root);
+			return result;
+		});
 		r.method("git.show", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
 			return this.gitOps.show(spec, root, p.ref, p.path);

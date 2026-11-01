@@ -65,6 +65,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  a message to another project's agent, in its chat, marked as from
                                                  this project. It starts that agent on it (after its current turn when
                                                  busy); --no-wake only delivers it. A project not started yet only gets it
+  yard worktree order <repo>… [--project <name>]  the order they deploy and merge in, first first
   yard chat list                                 the chats you may write to: id, what each is about, status
   yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]
                                                  a message to another chat of the workspace (a doc's, a canvas's,
@@ -1051,6 +1052,11 @@ if (group === "canvas" || group === "canvases") {
 if (group === "worktree" || group === "worktrees") {
 	const showList = (d) => (d.worktrees.length ? table([["REPO", "MODE", "BRANCH", "PATH"], ...d.worktrees.map((w) => [w.repo, w.mode, w.branch, w.mode === "removed" ? `none (yard worktree add ${w.repo} checks it out again)` : `~/workspace/${d.project}/${w.repo}`])]) : console.log(`The project ${d.project} has no repositories yet: yard worktree add <repo>.`));
 	if ((command ?? "list") === "list") done(await ask({ op: "worktrees.list", ...(project ? { project } : {}) }), showList);
+	if (command === "order") {
+		const order = own.filter((a) => !a.startsWith("-") && a !== project);
+		if (!order.length) fail("usage: yard worktree order <repo>… [--project <name>]   (first deploys first)");
+		done(await ask({ op: "worktrees.order", ...(project ? { project } : {}), repos: order }), (d) => console.log(`Deploy order of ${d.project}: ${d.order.map((r, i) => `${i + 1}. ${r}`).join("  ")}`));
+	}
 	if (command === "add") {
 		if (!target) fail("usage: yard worktree add <repo> [--readonly] [--project <name>]   (yard repo list shows the repositories)");
 		const readonly = args.includes("--readonly");

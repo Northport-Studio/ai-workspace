@@ -9353,6 +9353,33 @@
 			"ContainerRepo": {
 				"type": "object",
 				"properties": {
+					"linkId": {
+						"type": "string"
+					},
+					"repoSlug": {
+						"type": "string"
+					},
+					"deployOrder": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"followsId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"part": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"autoRebase": {
+						"type": "boolean"
+					},
 					"repoId": {
 						"type": "string"
 					},
@@ -9466,6 +9493,12 @@
 					}
 				},
 				"required": [
+					"linkId",
+					"repoSlug",
+					"deployOrder",
+					"followsId",
+					"part",
+					"autoRebase",
 					"repoId",
 					"slug",
 					"fullName",
@@ -13138,6 +13171,39 @@
 				"required": [
 					"diff",
 					"truncated"
+				]
+			},
+			"GitFileAtRef": {
+				"type": "object",
+				"properties": {
+					"exists": {
+						"type": "boolean"
+					},
+					"text": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"size": {
+						"type": "integer"
+					},
+					"truncated": {
+						"type": "boolean"
+					},
+					"sha": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"exists",
+					"text",
+					"size",
+					"truncated",
+					"sha"
 				]
 			},
 			"CommitBody": {
@@ -18530,6 +18596,46 @@
 				},
 				"required": [
 					"attachments"
+				]
+			},
+			"ContainerRepoOrderBody": {
+				"type": "object",
+				"properties": {
+					"repos": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 120
+						},
+						"minItems": 1,
+						"maxItems": 30
+					}
+				},
+				"required": [
+					"repos"
+				]
+			},
+			"CreateFollowUpBody": {
+				"type": "object",
+				"properties": {
+					"linkId": {
+						"type": "string",
+						"maxLength": 64
+					}
+				},
+				"required": [
+					"linkId"
+				]
+			},
+			"UpdateFollowUpBody": {
+				"type": "object",
+				"properties": {
+					"autoRebase": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"autoRebase"
 				]
 			},
 			"AttachOriginBody": {
@@ -58072,7 +58178,7 @@
 					{
 						"schema": {
 							"type": "string",
-							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|(range|between):[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
+							"pattern": "^(uncommitted|(?:base|committed):[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|(range|between):[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
 						},
 						"required": true,
 						"name": "target",
@@ -58212,7 +58318,7 @@
 					{
 						"schema": {
 							"type": "string",
-							"pattern": "^(uncommitted|base:[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|(range|between):[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
+							"pattern": "^(uncommitted|(?:base|committed):[A-Za-z0-9._/-]{1,200}|[0-9a-f]{7,64}|(range|between):[0-9a-f]{7,64}\\.\\.[0-9a-f]{7,64})$"
 						},
 						"required": true,
 						"name": "target",
@@ -58235,6 +58341,293 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/GitDiff"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/git/show": {
+			"get": {
+				"tags": [
+					"files and git"
+				],
+				"summary": "A file as it is at a branch or commit",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"workspace",
+								"container",
+								"worktree",
+								"repo"
+							]
+						},
+						"required": true,
+						"name": "scope",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 300
+						},
+						"required": true,
+						"name": "ref",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 1000
+						},
+						"required": true,
+						"name": "path",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GitFileAtRef"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/git/revert": {
+			"post": {
+				"tags": [
+					"files and git"
+				],
+				"summary": "Revert a commit with a new commit, as the caller",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"workspace",
+								"container",
+								"worktree",
+								"repo"
+							]
+						},
+						"required": true,
+						"name": "scope",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "container",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "repo",
+						"in": "query"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"sha": {
+										"type": "string",
+										"pattern": "^[0-9a-f]{7,64}$"
+									}
+								},
+								"required": [
+									"sha"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"sha": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"sha"
+									]
 								}
 							}
 						}
@@ -68769,6 +69162,314 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ContainerAttachments"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/repos/order": {
+			"put": {
+				"tags": [
+					"containers"
+				],
+				"summary": "The order the project's worktrees deploy and merge in",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ContainerRepoOrderBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Container"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/follow-ups": {
+			"post": {
+				"tags": [
+					"containers"
+				],
+				"summary": "A follow-up worktree: a new branch on top of one of the project's, whose pull request goes into it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateFollowUpBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Container"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/follow-ups/{linkId}": {
+			"patch": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Whether a follow-up moves by itself when what it follows changes",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "linkId",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateFollowUpBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Container"
 								}
 							}
 						}

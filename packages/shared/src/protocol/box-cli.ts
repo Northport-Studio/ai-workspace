@@ -121,6 +121,8 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("canvases.create"), title: z.string().trim().min(1).max(80), doc: z.string().trim().min(1).max(200).optional(), after: z.string().trim().min(1).max(200).optional() }),
 	/** In a project's box the project is always that one; in the workspace's box it must be named. */
 	z.object({ op: z.literal("worktrees.list"), project: Slug.optional() }),
+	/** `yard worktree order <repo>…`: the order they deploy and merge in, first first. */
+	z.object({ op: z.literal("worktrees.order"), project: Slug.optional(), repos: z.array(z.string().max(120)).min(1).max(30) }),
 	z.object({ op: z.literal("worktrees.add"), project: Slug.optional(), repo: RepoSlug, readonly: z.boolean().optional() }),
 	/** Refreshes `origin/*` in a project's checkouts (one, or all of them): Yard fetches, the box needs no token. */
 	z.object({ op: z.literal("worktrees.fetch"), project: Slug.optional(), repo: RepoSlug.optional() }),

@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { AttachContainerFileBody, AttachmentsSince, AttachOriginBody, RefreshAttachmentBody, UpdateAttachmentBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, TestRun, UpdateContainerBody } from "@yard/shared/contract";
+import { ContainerRepoOrderBody, CreateFollowUpBody, UpdateFollowUpBody, AttachContainerFileBody, AttachmentsSince, AttachOriginBody, RefreshAttachmentBody, UpdateAttachmentBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, TestRun, UpdateContainerBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -49,6 +49,9 @@ const attach = createRoute({
 	request: { params: IdParam, body: jsonBody(AttachContainerFileBody) },
 	responses: { 200: jsonRes(ContainerAttachments), ...errorResponses },
 });
+const repoOrder = createRoute({ method: "put", path: "/containers/{id}/repos/order", tags, summary: "The order the project's worktrees deploy and merge in", request: { params: IdParam, body: jsonBody(ContainerRepoOrderBody) }, responses: { 200: jsonRes(Container), ...errorResponses } });
+const addFollowUp = withBody("post", "/containers/{id}/follow-ups", "A follow-up worktree: a new branch on top of one of the project's, whose pull request goes into it", CreateFollowUpBody);
+const patchFollowUp = createRoute({ method: "patch", path: "/containers/{id}/follow-ups/{linkId}", tags, summary: "Whether a follow-up moves by itself when what it follows changes", request: { params: IdParam.extend({ linkId: z.string() }), body: jsonBody(UpdateFollowUpBody) }, responses: { 200: jsonRes(Container), ...errorResponses } });
 const AttachmentParam = IdParam.extend({ attachmentId: z.string() });
 const attachOriginRoute = createRoute({ method: "post", path: "/containers/{id}/attachments/from-origin", tags, summary: "Attach a file of the workspace, kept live, as a copy, as a link or at a commit", request: { params: IdParam, body: jsonBody(AttachOriginBody) }, responses: { 200: jsonRes(ContainerAttachments), ...errorResponses } });
 const since = createRoute({ method: "get", path: "/containers/{id}/attachments/since", tags, summary: "Since then: which attachments' origins changed, and which copies were edited", request: { params: IdParam }, responses: { 200: jsonRes(AttachmentsSince), ...errorResponses } });
@@ -268,6 +271,22 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(attachments, async (c) => {
 		const { row } = await open(c, c.req.valid("param").id, "view", false, { closed: true });
 		return c.json({ attachments: await listAttachments(deps.db, row.id) }, 200);
+	});
+
+	v1.openapi(repoOrder, async (c) => {
+		const { row } = await open(c, c.req.valid("param").id, "edit");
+		return c.json(await containers.toDto(await containers.setRepoOrder(row, c.req.valid("json").repos)), 200);
+	});
+
+	v1.openapi(addFollowUp, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		requireLive(scope, (rid) => links.isOnline(rid));
+		return c.json(await containers.toDto(await containers.addFollowUp(row, scope.auth.user, c.req.valid("json").linkId)), 200);
+	});
+
+	v1.openapi(patchFollowUp, async (c) => {
+		const { row } = await open(c, c.req.valid("param").id, "edit");
+		return c.json(await containers.toDto(await containers.setFollowUpRebase(row, c.req.valid("param").linkId, c.req.valid("json").autoRebase)), 200);
 	});
 
 	v1.openapi(attachOriginRoute, async (c) => {

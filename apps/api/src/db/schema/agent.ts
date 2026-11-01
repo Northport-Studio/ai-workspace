@@ -236,6 +236,8 @@ export interface RepoStats {
 	upstreamBehind?: number;
 	operation?: "merge" | "rebase" | "cherry_pick" | "revert" | null;
 	conflicted?: string[];
+	/** The checkout's commit. Missing on rows measured before it was stored. */
+	head?: string | null;
 	/** The checkout was removed when the container was done (the numbers are from just before). */
 	removed?: boolean;
 }
@@ -243,6 +245,19 @@ export interface RepoStats {
 export const containerRepo = pgTable(
 	"container_repo",
 	{
+		/** Stands for this one worktree: a project can hold a repository twice, with a follow-up. */
+		id: text("id").notNull().default(sql`'crp_' || replace(gen_random_uuid()::text, '-', '')`),
+		/** The checkout's directory under the project when not the repository's own name: a follow-up's `<repo>--f<part>`. */
+		dir: text("dir").notNull().default(""),
+		/** The card's number, and the order its pull request merges in. Null: after those that have one. */
+		deployOrder: integer("deploy_order"),
+		/** The worktree this one follows up: its branch bases on that one. */
+		followsId: text("follows_id"),
+		/** What the followed worktree's head was when this one was last rebased on it. */
+		followsSha: text("follows_sha"),
+		/** The n in `[n/m]` pull request titles. */
+		part: integer("part"),
+		autoRebase: boolean("auto_rebase").notNull().default(true),
 		containerId: text("container_id")
 			.notNull()
 			.references(() => container.id, { onDelete: "cascade" }),
@@ -268,7 +283,7 @@ export const containerRepo = pgTable(
 		/** The open pull request is a draft on GitHub: opened while criteria were open, marked ready once they are not. */
 		prDraft: boolean("pr_draft").notNull().default(false),
 	},
-	(t) => [primaryKey({ columns: [t.containerId, t.repoId] })],
+	(t) => [primaryKey({ columns: [t.containerId, t.repoId, t.dir] }), unique("container_repo_id").on(t.id)],
 );
 
 /**

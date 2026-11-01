@@ -1028,6 +1028,14 @@ export const ContainerPr = z.object({
 
 export const ContainerRepo = z
 	.object({
+		/** This worktree, among a project's: it can hold a repository twice with a follow-up. */
+		linkId: z.string(),
+		/** The repository's own directory name; `slug` is this checkout's (a follow-up's differs). */
+		repoSlug: z.string(),
+		deployOrder: z.number().int().nullable(),
+		followsId: z.string().nullable(),
+		part: z.number().int().nullable(),
+		autoRebase: z.boolean(),
 		repoId: z.string(),
 		slug: z.string(),
 		fullName: z.string(),
@@ -1274,6 +1282,11 @@ export const AttachOriginBody = z
 	})
 	.meta({ id: "AttachOriginBody" });
 export type AttachOriginBody = z.infer<typeof AttachOriginBody>;
+/** The worktrees of a project in the order they deploy: `slug` as `Container.repos[].slug`. */
+export const ContainerRepoOrderBody = z.object({ repos: z.array(z.string().max(120)).min(1).max(30) }).meta({ id: "ContainerRepoOrderBody" });
+/** Starts a follow-up of a worktree: a new branch on top of `link`'s. */
+export const CreateFollowUpBody = z.object({ linkId: z.string().max(64) }).meta({ id: "CreateFollowUpBody" });
+export const UpdateFollowUpBody = z.object({ autoRebase: z.boolean() }).meta({ id: "UpdateFollowUpBody" });
 export const UpdateAttachmentBody = z.object({ keptAs: AttachmentKeptAs.optional(), pinnedRef: z.string().regex(/^[0-9a-f]{7,64}$/).nullable().optional() }).meta({ id: "UpdateAttachmentBody" });
 /** Copies the origin again. Local edits are kept (`local_edits`) unless `force`: that is what discards them. */
 export const RefreshAttachmentBody = z.object({ force: z.boolean().optional() }).meta({ id: "RefreshAttachmentBody" });

@@ -208,6 +208,7 @@ export class HostingDomains {
 		const { db } = this.deps;
 		const people = r.scope === "personal" && r.ownerId ? [r.ownerId] : r.orgId ? (await db.select({ id: orgMember.userId }).from(orgMember).where(and(eq(orgMember.orgId, r.orgId), inArray(orgMember.role, ["owner", "admin"])))).map((m) => m.id) : [];
 		const until = row.graceUntil?.toISOString().slice(0, 10) ?? "";
+		const [owner] = r.orgId ? await db.select({ slug: org.slug }).from(org).where(eq(org.id, r.orgId)) : [];
 		for (const userId of people) {
 			await notify(this.deps, {
 				userId,

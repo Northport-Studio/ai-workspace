@@ -365,6 +365,14 @@ export const runnerMethods = {
 	"git.files": defineMethod(z.object({ root: RootRef }), z.object({ files: z.array(z.string()), truncated: z.boolean() })),
 	/** A file as it is at a ref (`git show <ref>:<path>`), read through the box. Binary or too large comes back without text. */
 	"git.show": defineMethod(z.object({ root: RootRef, ref: z.string().max(300), path: z.string().max(1000) }), z.object({ exists: z.boolean(), text: z.string().nullable(), size: z.number().int(), truncated: z.boolean(), sha: z.string().nullable() })),
+	/**
+	 * Moves a follow-up branch (`git rebase --onto <onto> <upstream>`). Clean: it is pushed with `--force-with-lease` to
+	 * that branch alone, when it was on the remote. On a conflict the rebase is aborted and the files are answered.
+	 */
+	"git.rebaseFollowUp": defineMethod(
+		z.object({ root: RootRef, onto: z.string().max(300), upstream: z.string().max(100), branch: z.string().max(300), author: GitAuthor, auth: GitAuth, url: z.string().max(500) }),
+		z.object({ result: z.enum(["rebased", "up_to_date", "conflict", "busy"]), head: z.string().nullable(), files: z.array(z.string()), pushed: z.boolean() }),
+	),
 	"git.diffFiles": defineMethod(z.object({ root: RootRef, target: z.string() }), z.object({ files: z.array(GitFileChange) })),
 	"git.diff": defineMethod(
 		z.object({ root: RootRef, target: z.string(), path: z.string().optional(), maxLines: z.number().int().default(3000) }),
@@ -743,6 +751,7 @@ export const runnerMethods = {
 					behindBase: z.number().int().default(0),
 					upstreamBehind: z.number().int().default(0),
 					operation: GitOperation.nullable().default(null),
+					head: z.string().nullable().default(null),
 					conflicted: z.array(z.string()).default([]),
 				}),
 			),

@@ -111,6 +111,11 @@ export async function pullBody(env: Env, token: string, fullName: string, number
 	return (await githubRest<{ body?: string | null }>(env, `/repos/${fullName}/pulls/${number}`, { token })).body ?? "";
 }
 
+/** Changes a pull request's title or what it merges into: a follow-up's `[n/m]`, and its base once the one before merged. */
+export async function updatePull(env: Env, token: string, fullName: string, number: number, change: { title?: string; base?: string }): Promise<void> {
+	await githubRest(env, `/repos/${fullName}/pulls/${number}`, { method: "PATCH", token, body: change });
+}
+
 export async function setPullBody(env: Env, token: string, fullName: string, number: number, body: string): Promise<void> {
 	await githubRest(env, `/repos/${fullName}/pulls/${number}`, { method: "PATCH", token, body: { body } });
 }

@@ -399,6 +399,12 @@ export class BoxCli {
 				const dto = await containers.toDto(await projectOf(request.project));
 				return { project: dto.slug, worktrees: dto.repos.map((r) => ({ repo: r.slug, fullName: r.fullName, mode: r.worktreeRemoved ? "removed" : r.mode, branch: r.branch, dirty: r.dirty, commits: r.commits })) };
 			}
+			case "worktrees.order": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot change the order.");
+				const row = await containers.setRepoOrder(await projectOf(request.project), request.repos);
+				const dto = await containers.toDto(row);
+				return { project: dto.slug, order: dto.repos.map((r) => r.slug) };
+			}
 			case "worktrees.add": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot add a worktree.");
 				const row = await projectOf(request.project);
