@@ -4,7 +4,7 @@
 	 * selected words, Refine and Implement. The review itself is the one there is (`PrototypeReviewBody`).
 	 */
 	import { untrack } from "svelte";
-	import { Button, ImplementDialog, Segmented, Select } from "@yard/shared/ui";
+	import { Button, ImplementDialog, Segmented, Select, ViewState } from "@yard/shared/ui";
 	import { containerBranch } from "@yard/shared";
 	import PrototypeReviewDialog from "#lib/prototypes/PrototypeReviewDialog.svelte";
 	import PrototypeReviewBody from "#lib/prototypes/PrototypeReviewBody.svelte";
@@ -78,6 +78,8 @@
 
 {#if opened}
 	{#key opened.id}<PrototypeReviewDialog {canvas} block={opened} />{/key}
+{:else}
+	<ViewState viewState={blocks.length ? "loading" : "empty"} emptyTitle="No screens yet" emptyText="Screens the agent makes for this project show here." size="sm">{#snippet children()}{/snippet}</ViewState>
 {/if}
 
 {#if implementing}

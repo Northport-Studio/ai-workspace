@@ -3,7 +3,7 @@
 	 * A goal's Board: the steer box, its columns, and the card opened beside them. A card's buttons and dragging it between
 	 * columns do the same (`GoalBoardSystem`).
 	 */
-	import { BoardCard, BoardColumn, Button, DialogBody, DialogFooter, DialogHeader, Icon, IconButton, Modal, ReportPanel, Skeleton, TextArea, Banner } from "@yard/shared/ui";
+	import { BoardCard, BoardColumn, Button, DialogBody, DialogFooter, DialogHeader, Icon, IconButton, Modal, ReportPanel, Skeleton, TextArea, Banner, ViewState } from "@yard/shared/ui";
 	import type { GoalBoardSystem } from "./board.svelte.ts";
 	import type { BoardColumnId } from "./board-cards.ts";
 	import GoalCardChanges from "./GoalCardChanges.svelte";
@@ -34,11 +34,9 @@
 				<IconButton label="Send" size={32} disabled={!board.steerText.trim() || board.steering} onclick={() => void board.steer()}><Icon name="send" size={16} /></IconButton>
 			</form>
 		{/if}
-		{#if board.error && !board.board}
-			<Banner tone="red">{board.error}</Banner>
-		{:else if board.loading}
-			<div class="flex flex-col gap-2 p-2" data-board-loading><Skeleton width="40%" /><Skeleton /><Skeleton width="70%" /></div>
-		{:else}
+		<ViewState viewState={board.error && !board.board ? "error" : board.loading ? "loading" : "ready"} errorText={board.error ?? undefined} size="sm">
+			{#snippet loading()}<div class="flex flex-col gap-2 p-2" data-board-loading><Skeleton width="40%" /><Skeleton /><Skeleton width="70%" /></div>{/snippet}
+			{#snippet children()}
 			<div class={["grid min-h-0 min-w-0 flex-1 gap-3 max-md:grid-cols-1 max-md:flex-none", board.selected ? "grid-cols-2" : "grid-cols-[1.4fr_1fr_1fr_1fr]"]} data-goal-columns>
 				{#each board.shownColumns as column (column.id)}
 					<BoardColumn id={column.id} title={column.title} note={column.note} count={column.count} accent={column.id === "forYou"} empty={column.empty} droppable={canEdit} ondropcard={(id, index) => void board.drop(id, column.id as BoardColumnId, index)}>
@@ -48,7 +46,8 @@
 					</BoardColumn>
 				{/each}
 			</div>
-		{/if}
+			{/snippet}
+		</ViewState>
 	</div>
 	{#if board.selectedCard}
 		<ReportPanel

@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* Attached: what the project was given and linked, its repositories, and what it made. */
 	import { goto } from "$app/navigation";
-	import { AttachmentTable, Button, ConfirmDialog, Icon, IconButton, PageCard, ResourceRow, Spinner, Status, Tag, type AttachmentTableRow } from "@yard/shared/ui";
+	import { AttachmentTable, Button, ConfirmDialog, Icon, IconButton, PageCard, ResourceRow, Spinner, Status, Tag, type AttachmentTableRow, ViewState } from "@yard/shared/ui";
 		import { worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
 	import type { ProjectPage } from "./project.svelte.ts";
 
@@ -83,12 +83,12 @@
 			<Button variant="secondary" size="sm" loading={project.syncing} onclick={() => void project.syncEdits()}>Send back</Button>
 		</div>
 	{/if}
-	{#if !view}
-		<p class="m-0 flex items-center gap-2 px-1 text-body text-fg-muted" role="status" data-context-state="loading"><Spinner size={14} />Setting up the project: its directory and the blocks it links.</p>
-	{:else if view.canvas.sync === "unavailable" && project.contextBlocks.length === 0}
-		<p class="m-0 px-1 text-body text-fg-muted" data-context-state="error">The project's context cannot be read right now{project.offline ? ": the runner is offline." : "."}</p>
-	{:else if view.canvas.sync !== "synced" && project.contextBlocks.length === 0}
-		<p class="m-0 flex items-center gap-2 px-1 text-body text-fg-muted" role="status" data-context-state="loading"><Spinner size={14} />Reading what the project links.</p>
+	{#if !view || (view.canvas.sync !== "synced" && project.contextBlocks.length === 0)}
+		<ViewState viewState={view?.canvas.sync === "unavailable" ? "error" : "loading"} size="sm">
+			{#snippet loading()}<p class="m-0 flex items-center gap-2 px-1 text-body text-fg-muted" role="status" data-context-state="loading"><Spinner size={14} />{view ? "Reading what the project links." : "Setting up the project: its directory and the blocks it links."}</p>{/snippet}
+			{#snippet error()}<p class="m-0 px-1 text-body text-fg-muted" data-context-state="error">The project's context cannot be read right now{project.offline ? ": the runner is offline." : "."}</p>{/snippet}
+			{#snippet children()}{/snippet}
+		</ViewState>
 	{/if}
 	<AttachmentTable rows={project.attachmentRows} disabled={!canEdit || !live} onopen={openRow} onupdate={update} onkept={(row, value) => { const id = offKept(row); if (id) void project.setKept(id, value as "live" | "copy" | "link"); }}>
 		{#snippet actions(row)}

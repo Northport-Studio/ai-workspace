@@ -5,7 +5,7 @@
 	 * list has no one left; the defaults new agents are seeded from.
 	 */
 	import { AGENT_CATALOG, capabilitiesOf } from "@yard/shared/contract";
-	import { AgentLogo, Button, Icon, IconButton, Select, SettingsSection, TextArea, TextField, SettingRow, Toggle } from "@yard/shared/ui";
+	import { AgentLogo, Button, Icon, IconButton, Select, SettingsSection, TextArea, TextField, SettingRow, Toggle, ViewState } from "@yard/shared/ui";
 	import { CrewState, type WorkspaceAgent } from "#lib/crew/crew.svelte.ts";
 	import type { WorkspaceSession } from "#lib/chat/panel-env.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
@@ -70,6 +70,8 @@
 </SettingsSection>
 
 <SettingsSection title="Agents" description="Everyone here sees these, so instructions must not hold secrets. The accounts under each are yours alone.">
+	<ViewState viewState={crew.error ? "error" : !crew.loaded ? "loading" : crew.agents.length ? "ready" : "empty"} errorText={crew.error ?? undefined} onretry={() => void crew.load()} emptyText="No agents yet. Add one below." size="sm">
+		{#snippet children()}
 	<ul class="m-0 flex list-none flex-col gap-3 p-0" data-workspace-agents>
 		{#each crew.agents as agent, at (agent.id)}
 			{@const capable = capabilitiesOf(agent.provider)}
@@ -120,6 +122,8 @@
 			</li>
 		{/each}
 	</ul>
+		{/snippet}
+	</ViewState>
 	{#if canEdit && providers.length}
 		<div class="flex items-center gap-2" data-add-agent>
 			<span class="min-w-0 flex-1"><Select label="Add an agent" hideLabel full value={adding} placeholder="Add an agent" options={providers} disabled={crew.busy} onchange={(value) => (adding = value)} /></span>

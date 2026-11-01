@@ -6,7 +6,7 @@
 	 */
 	import { untrack } from "svelte";
 	import { pageFragment } from "@yard/shared/canvas";
-	import { Button, Spinner } from "@yard/shared/ui";
+	import { Button, ViewState } from "@yard/shared/ui";
 	import { CanvasState, detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
 	import { holdCanvas } from "#lib/library/canvas-hold.ts";
 	import { openLibraryScreen, type LibraryParts } from "#lib/library/screen.svelte.ts";
@@ -109,10 +109,9 @@
 	{/if}
 
 	<div class="paper-doc relative min-w-0 py-2 pl-10 max-sm:pl-8" data-goal-doc={goal.docId ?? ""}>
-		{#if !goal.docId}
-			<p class="m-0 text-body text-fg-muted">This goal has no goal.md.</p>
-		{:else if parts && canvas && synced}
-			{#key goal.docId}
+		<ViewState viewState={!goal.docId ? "empty" : parts && canvas && synced ? "ready" : canvas?.sync === "unavailable" ? "error" : "loading"} emptyText="This goal has no goal.md." errorText="goal.md cannot be read right now." size="sm">
+			{#snippet children()}
+			{#if goal.docId && parts && canvas}{#key goal.docId}
 				<RichEditor
 					fragment={pageFragment(canvas.doc, goal.docId)}
 					provider={canvas.provider}
@@ -126,10 +125,9 @@
 					{sections}
 					{proposedEdits}
 				/>
-			{/key}
-		{:else}
-			<div class="flex items-center gap-2 text-small text-fg-muted"><Spinner size={14} />Opening goal.md…</div>
-		{/if}
+			{/key}{/if}
+			{/snippet}
+		</ViewState>
 	</div>
 </div>
 </div>
