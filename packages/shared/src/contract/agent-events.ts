@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { SealedBundle } from "../protocol/vault.ts";
 
-export const AgentProvider = z.enum(["claude", "codex", "cursor", "fake"]);
+export const AgentProvider = z.enum(["claude", "codex", "cursor", "grok", "fake"]);
 export type AgentProvider = z.infer<typeof AgentProvider>;
 
 export const AgentTodo = z.object({ text: z.string(), status: z.enum(["pending", "in_progress", "completed"]) });

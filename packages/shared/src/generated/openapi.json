@@ -7759,6 +7759,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -8249,6 +8250,7 @@
 									"claude",
 									"codex",
 									"cursor",
+									"grok",
 									"fake",
 									null
 								]
@@ -9601,6 +9603,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -10652,6 +10655,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -13828,6 +13832,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -13912,6 +13917,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -15142,6 +15148,7 @@
 									"claude",
 									"codex",
 									"cursor",
+									"grok",
 									"fake"
 								]
 							},
@@ -17191,6 +17198,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -17412,6 +17420,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -17473,6 +17482,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -17606,6 +17616,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -17708,6 +17719,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -18133,6 +18145,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -18185,6 +18198,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -18283,6 +18297,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -18514,6 +18529,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -18835,6 +18851,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -27319,6 +27336,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -27372,6 +27390,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -27397,6 +27416,7 @@
 							"claude",
 							"codex",
 							"cursor",
+							"grok",
 							"fake"
 						]
 					},
@@ -60535,6 +60555,7 @@
 															"claude",
 															"codex",
 															"cursor",
+															"grok",
 															"fake"
 														]
 													},
@@ -60545,8 +60566,12 @@
 														"type": "string",
 														"enum": [
 															"code",
-															"device"
+															"device",
+															"none"
 														]
+													},
+													"experimental": {
+														"type": "boolean"
 													},
 													"models": {
 														"type": "array",

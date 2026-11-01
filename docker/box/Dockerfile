@@ -57,6 +57,16 @@ RUN HOME=/opt/cursor bash -c 'curl -fsS https://cursor.com/install | bash' \
     && ln -s /opt/cursor/.local/bin/cursor-agent /usr/local/bin/cursor-agent \
     && chmod -R a+rX /opt/cursor
 
+# Grok's CLI, run through yard-acp. Its installer's location and version switch come from secondary guides, not xAI's
+# own docs, so a failed install leaves the image working without it: a Grok turn then reports that `grok` is missing.
+ARG GROK_VERSION=latest
+RUN (HOME=/opt/grok GROK_VERSION=${GROK_VERSION} bash -c 'curl -fsSL https://x.ai/cli/install.sh | bash' \
+      && grok_bin="$(find /opt/grok -name grok \( -type f -o -type l \) -perm -u+x | head -n 1)" \
+      && [ -n "$grok_bin" ] \
+      && ln -sf "$grok_bin" /usr/local/bin/grok \
+      && chmod -R a+rX /opt/grok) \
+    || echo "warning: the Grok CLI was not installed"
+
 # Playwright drives the system Chromium for screenshots.
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
     PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium \
@@ -71,7 +81,11 @@ RUN npm install -g playwright-core
 # system default, which drops /opt/yard/bin. /usr/local/bin is on that
 # default, so the tools are linked there too.
 # `free` reports the box's own memory limit (its cgroup), not the machine's; it is found before /usr/bin/free.
-COPY yard-pty.py askpass.sh yard-display.sh yard-oom.sh yard-procs.sh yard-shot.ts yard-canvas.ts yard.ts yard-check.js free /opt/yard/
+COPY yard-pty.py askpass.sh yard-display.sh yard-oom.sh yard-procs.sh yard-shot.ts yard-canvas.ts yard.ts yard-acp.ts yard-check.js free /opt/yard/
+# yard-acp resolves the ACP SDK from /opt/yard/node_modules: keep the version with apps/runner/package.json.
+ARG ACP_SDK_VERSION=2.2.0
+RUN npm install --prefix /opt/yard --no-save --no-package-lock @agentclientprotocol/sdk@${ACP_SDK_VERSION} \
+    && chmod -R a+rX /opt/yard/node_modules
 RUN chmod 755 /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-display.sh /opt/yard/yard-procs.sh /opt/yard/free \
     && chmod 644 /opt/yard/yard-oom.sh \
     && ln -s /opt/yard/yard-oom.sh /etc/profile.d/yard-oom.sh \
@@ -81,8 +95,9 @@ RUN chmod 755 /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-display.
     && printf '#!/bin/sh\nexec bun /opt/yard/yard-shot.ts "$@"\n' > /opt/yard/bin/yard-shot \
     && printf '#!/bin/sh\nexec bun /opt/yard/yard-canvas.ts "$@"\n' > /opt/yard/bin/yard-canvas \
     && printf '#!/bin/sh\nexec bun /opt/yard/yard.ts "$@"\n' > /opt/yard/bin/yard \
-    && chmod 755 /opt/yard/bin/yard-shot /opt/yard/bin/yard-canvas /opt/yard/bin/yard \
-    && for tool in yard yard-canvas yard-shot yard-display free; do ln -s "/opt/yard/bin/$tool" "/usr/local/bin/$tool"; done
+    && printf '#!/bin/sh\nexec bun /opt/yard/yard-acp.ts "$@"\n' > /opt/yard/bin/yard-acp \
+    && chmod 755 /opt/yard/bin/yard-shot /opt/yard/bin/yard-canvas /opt/yard/bin/yard /opt/yard/bin/yard-acp \
+    && for tool in yard yard-acp yard-canvas yard-shot yard-display free; do ln -s "/opt/yard/bin/$tool" "/usr/local/bin/$tool"; done
 
 # Boxes run as an arbitrary uid with HOME set to the workspace home. Package caches are pinned under $HOME/.cache
 # (bun, npm, pnpm) by the runner when it starts a box (`cacheEnv` in apps/runner/src/box/manager.ts): $HOME is

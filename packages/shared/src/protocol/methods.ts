@@ -780,7 +780,7 @@ export const AgentTurnParams = z.object({
 	/** Container slug; omit for the workspace agent. */
 	container: z.string().optional(),
 	turnId: z.string(),
-	provider: z.enum(["claude", "codex", "cursor", "fake"]),
+	provider: z.enum(["claude", "codex", "cursor", "grok", "fake"]),
 	model: z.string().optional(),
 	effort: z.string().optional(),
 	prompt: z.string(),
@@ -867,7 +867,7 @@ export const runnerStreams = {
 	 */
 	"agent.login": z.object({
 		loginId: z.string(),
-		provider: z.enum(["claude", "codex", "cursor", "fake"]),
+		provider: z.enum(["claude", "codex", "cursor", "grok", "fake"]),
 		resume: z.boolean().optional(),
 		/** The vaults the sign-in is sealed for before it leaves the runner (decision 22): `authorized` then carries `sealed`, not `bundle`. */
 		sealTo: z.array(SealTarget).max(50).optional(),

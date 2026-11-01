@@ -156,6 +156,8 @@ export interface ParseState {
 	/** The context the main agent's latest model call read, as its CLI reported it, and the model of that call. */
 	contextTokens?: number;
 	contextModel?: string;
+	/** ACP: the reply written since the last finished block. */
+	pendingText?: string;
 }
 
 export const newParseState = (): ParseState => ({ tools: new Map(), streamed: false, sawResult: false, atResult: false, subagents: new Map(), taskToTool: new Map(), parentOf: new Map(), backgroundRunning: 0, inputsPending: 0, backgroundShells: new Map(), mainIdle: false, answered: false, usageSeen: new Set(), turnUsage: null });

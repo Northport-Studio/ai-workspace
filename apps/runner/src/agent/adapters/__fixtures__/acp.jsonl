@@ -1,0 +1,11 @@
+{"type":"session","id":"acp-63c4f875-a427-4a87-b9fc-f82cb8cae23a","model":"large"}
+{"type":"text","text":"hel"}
+{"type":"text","text":"lo"}
+{"type":"tool","id":"call-91f0196d","title":"Run ls","kind":"execute","status":"pending","input":{"command":"ls"},"path":"/work/notes.md"}
+{"type":"permission","tool":"call-91f0196d","option":"allow_always"}
+{"type":"tool","id":"call-91f0196d","status":"in_progress"}
+{"type":"tool","id":"call-91f0196d","status":"completed","content":"permission: always"}
+{"type":"plan","items":[{"text":"Read the notes","status":"completed"}]}
+{"type":"usage","used":10,"size":100}
+{"type":"text","text":"done"}
+{"type":"stop","stopReason":"end_turn"}

@@ -1,4 +1,8 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // docker/box/yard-acp.ts is embedded in the runner, so tsc follows it, and it is not under this package's node_modules.
+    "paths": { "@agentclientprotocol/sdk": ["./node_modules/@agentclientprotocol/sdk"] }
+  },
   "include": ["src"]
 }

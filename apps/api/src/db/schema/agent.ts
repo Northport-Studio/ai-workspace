@@ -9,7 +9,7 @@ import { user } from "./auth.ts";
 import { repo } from "./github.ts";
 import { canvasSheet, workspace } from "./workspace.ts";
 
-const PROVIDERS = ["claude", "codex", "cursor", "fake"] as const;
+const PROVIDERS = ["claude", "codex", "cursor", "grok", "fake"] as const;
 
 /**
  * A person's sign-in to an agent CLI. The credential files themselves are a
