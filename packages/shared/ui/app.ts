@@ -100,3 +100,7 @@ export { default as GoalAutonomy, type GoalAutonomyValue } from "./app/composer/
 export { default as GoalSteps } from "./app/GoalSteps.svelte";
 export { default as PlanChangeCard } from "./app/PlanChangeCard.svelte";
 export { default as AppConfigDiff, type AppConfigDiffItem, type AppConfigDiffLine } from "./app/AppConfigDiff.svelte";
+export { default as AgentMessageCard } from "./app/AgentMessageCard.svelte";
+export { default as SecondOpinionCard } from "./app/SecondOpinionCard.svelte";
+export { default as StepsCard, stepGroups, type StepsCardStep } from "./app/StepsCard.svelte";
+export { default as FindingsTable, type FindingRow } from "./app/FindingsTable.svelte";

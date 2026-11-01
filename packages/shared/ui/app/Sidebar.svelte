@@ -28,6 +28,8 @@
 
 	/** A row of the list: a doc, a prototype, a project, an investigation (research), a canvas, a pin, a monitor, a chat… */
 	export interface NavDoc {
+		/** A thing that runs: Stop, at the end of its row. */
+		onstop?: () => void;
 		id: string;
 		title: string;
 		href: string;
@@ -668,6 +670,7 @@
 				{#if doc.selected}<Icon name="check" size={12} class="flex-none text-accent-text" label="Selected" />{/if}
 				{#if doc.ticked}<Icon name="check" size={12} class={cx("flex-none", aside(doc.current, "text-accent-text"))} label="Picked whole" />{/if}
 				{#if doc.note}<span class={["flex-none text-small font-normal", aside(doc.current, TONE[doc.note.tone ?? "neutral"])]} data-nav-note>{doc.note.label}</span>{/if}
+				{#if doc.onstop}<button type="button" class="h-6 flex-none rounded-control border border-line bg-transparent px-1.5 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" data-nav-stop onclick={(event) => (event.preventDefault(), event.stopPropagation(), doc.onstop?.())}>Stop</button>{/if}
 				{#if doc.running && !doc.status}<Spinner size={10} tone={doc.current ? "current" : "accent"} class="flex-none" />{/if}
 				{#if doc.count}<span class={["flex-none text-small font-normal", aside(doc.current)]} data-nav-doc-count>{doc.count}</span>{/if}
 				{#if doc.dot}<span class={["size-2 flex-none rounded-full", DOT[doc.dot]]} aria-hidden="true" data-nav-dot={doc.dot}></span>{/if}

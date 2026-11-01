@@ -1,4 +1,8 @@
 export const covers = [
+	"AgentMessageCard",
+	"SecondOpinionCard",
+	"StepsCard",
+	"FindingsTable",
 	"AgentAccountRow",
 	"AgentAddPanel",
 	"AgentLoginPanel",

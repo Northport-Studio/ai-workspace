@@ -96,3 +96,6 @@ export function parseChatFindings(text: string): ChatFinding[] {
 	}
 	return out;
 }
+
+/** The reply without its steps and findings fences, which are drawn as a card and a table. */
+export const stripChatSteps = (text: string): string => text.replace(/```json\s+chat-(?:steps|findings)\s*\n[\s\S]*?\n```/gi, "").trim();

@@ -102,6 +102,86 @@ describe("agents and rules", () => {
 	);
 });
 
+describe("agents working together", () => {
+	const PANEL = "[data-sidebar='right']";
+	const say = async (text: string) => {
+		await alex.locator(`${PANEL} [data-composer-text]`).fill(text);
+		await alex.locator(`${PANEL} [data-composer-text]`).press("Enter");
+	};
+	const idle = () => until("the turn is done", () => alex.locator(PANEL).getAttribute("data-chat-status"), (status) => status === "idle", 30_000);
+	const openProject = async () => {
+		await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/c/${e2e.seeded.container!.slug}`, { waitUntil: "domcontentloaded" });
+		await alex.locator(`${PANEL}[data-chat-id]`).waitFor(T);
+		await idle();
+	};
+
+	test(
+		"proposed steps are editable and run as child threads under the project, with Stop; findings say who found what",
+		journey("crew-steps", pages, async () => {
+			await openProject();
+			const steps = [{ id: "a", title: "Check the routes", task: "@@say Routes checked." }, { id: "b", title: "Check the client", task: "@@sleep 20000" }];
+			const findings = [{ finding: "A crash re-sends a chunk", by: "Second", verdict: "confirmed", path: "src/uploads.ts", line: 41, note: "Reproduced" }, { finding: "Retry loops", verdict: "rejected", path: "src/retry.ts", line: 22 }];
+			const fence = "```";
+			await say(`@@reply\nHere is how.\n\n${fence}json chat-steps\n${JSON.stringify(steps)}\n${fence}\n\n${fence}json chat-findings\n${JSON.stringify(findings)}\n${fence}\n@@end`);
+			const card = alex.locator(`${PANEL} [data-steps-card]`).last();
+			await card.waitFor(T);
+			// The fences are drawn, not read out.
+			expect(await alex.locator(`${PANEL} [data-chat-message='agent']`).last().innerText()).not.toContain("chat-steps");
+			const table = alex.locator(`${PANEL} [data-findings-table]`).last();
+			await table.waitFor(T);
+			expect(await table.locator("[data-finding='confirmed']").innerText()).toContain("uploads.ts:41");
+			await table.locator("[data-findings-fix]").filter({ hasText: "Fix 1 confirmed" }).waitFor(T);
+			await keepShot(alex, "crew-steps-proposed");
+			// Change the words, add one, take it away again, then start them.
+			const title = card.locator("[data-step='a'] [data-step-title]");
+			await title.fill("Check the upload routes");
+			expect(await card.locator("[data-steps-start]").innerText()).toBe("Start 2 steps");
+			await card.locator("[data-step-add]").click();
+			expect(await card.locator("[data-steps-start]").innerText()).toBe("Start 3 steps");
+			await card.locator("[data-step]").last().getByRole("button", { name: /^Remove/ }).click();
+			await card.locator("[data-steps-start]").click();
+			await until("both are started", () => card.locator("[data-step-state='proposed']").count(), (n) => n === 0, 20_000);
+			// A step's thread is under the project, with Stop while it runs.
+			const sidebar = alex.locator("[data-sidebar='left']");
+			const row = sidebar.locator("[data-nav-stop]").first();
+			await row.waitFor(T);
+			await sidebar.getByText("Check the upload routes").waitFor(T);
+			await keepShot(alex, "crew-steps-running");
+			await row.click();
+			await row.waitFor({ state: "detached", timeout: 30_000 });
+		}),
+		120_000,
+	);
+
+	test(
+		"Ask another agent: the answer stays hidden from the first agent until Send to it",
+		journey("crew-second-opinion", pages, async () => {
+			await openProject();
+			await say("@@say The API is done.");
+			await alex.locator(`${PANEL} [data-chat-message='agent']`).filter({ hasText: "The API is done." }).last().waitFor(T);
+			await idle();
+			await alex.locator(`${PANEL} [data-ask-another]`).click();
+			await alex.locator("[data-ask-agent]").last().click();
+			const ask = alex.locator(`${PANEL} [data-chat-ask-another] textarea`);
+			await ask.fill("@@say Only for you: the offset is safe.");
+			await ask.press("Enter");
+			const card = alex.locator(`${PANEL} [data-second-opinion]`).last();
+			await card.waitFor(T);
+			await card.filter({ hasText: "the offset is safe" }).waitFor({ timeout: 30_000 });
+			expect(await card.locator("[data-second-opinion-seen]").innerText()).toContain("has not seen this");
+			await keepShot(alex, "crew-second-opinion");
+			// Not in the chat's own conversation until it is sent.
+			const id = await alex.locator(`${PANEL}[data-chat-id]`).getAttribute("data-chat-id");
+			const read = () => e2e.api<{ messages: { role: string; text: string }[] }>("alex", `/v1/chats/${id}`);
+			expect((await read()).messages.some((m) => m.role !== "system" && m.text.includes("the offset is safe"))).toBe(false);
+			await card.locator("[data-second-opinion-send]").click();
+			await card.locator("[data-second-opinion-seen]").filter({ hasText: "Sent to" }).waitFor(T);
+			await until("the first agent is told", read, (chat) => chat.messages.some((m) => m.role !== "system" && m.text.includes("the offset is safe")), 20_000);
+		}),
+		120_000,
+	);
+});
+
 test("the crew journeys logged no errors", () => {
 	expect(e2e.errors).toEqual([]);
 });

@@ -196,10 +196,37 @@ export class SidebarState {
 			children.push(row(`worktree:${repo.slug}`, repo.fullName.split("/").pop() ?? repo.slug, root, "branch", 1));
 			for (const path of this.changedFiles[repo.slug] ?? []) children.push(row(`file:${repo.slug}:${path}`, path.split("/").pop() ?? path, `${root}&path=${encodeURIComponent(path)}`, "file", 2));
 		}
+		for (const thread of this.threads) {
+			const running = thread.status === "running";
+			children.push({ ...row(`thread:${thread.id}`, thread.title ?? "A thread", href, running ? "loader" : "chat", 1, false), onselect: () => this.#session.chats.tabs(container.id).select(thread.id), note: running ? { label: "Working", tone: "neutral" as const } : undefined, ...(running ? { onstop: () => void this.#stopThread(thread.id) } : {}) });
+		}
 		children.push(row("files", "All files", `${href}?tab=files`, "folder", 1, false));
 		if (container.reportAt) children.push(row("report", "report.md", href, "file-text", 1));
 		children.push(row("output", "Output", `${href}?tab=apps`, "monitor", 1, false));
 		return children;
+	}
+
+	/** The child threads of the chat shown in the open project, drawn under the project. */
+	threads = $state.raw<{ id: string; title: string | null; status: string }[]>([]);
+
+	async readThreads(chatId: string | null): Promise<void> {
+		if (!chatId) return void (this.threads = []);
+		try {
+			const { children } = await unwrap(api.GET("/v1/chats/{id}/children", { params: { path: { id: chatId } } }));
+			this.threads = children.filter((child) => child.kind === "child").map((child) => ({ id: child.id, title: child.title, status: child.status }));
+		} catch {
+			// The rows are a help: the chat says what the threads are.
+			this.threads = [];
+		}
+	}
+
+	async #stopThread(id: string): Promise<void> {
+		try {
+			await unwrap(api.POST("/v1/chats/{id}/cancel", { params: { path: { id } } }));
+			await this.readThreads(this.#session.chat?.id ?? null);
+		} catch {
+			this.#session.toast("The thread could not be stopped.", "error");
+		}
 	}
 
 	/** What changed in the open project's worktrees: read when it opens and again as its numbers change. */

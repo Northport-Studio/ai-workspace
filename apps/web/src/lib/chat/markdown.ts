@@ -13,7 +13,7 @@
  * Markdown, or any file whose link's title is "download") is followed by a Download button. It needs `workspaceUrl`.
  */
 import MarkdownIt, { type StateCore, type StateInline } from "markdown-it";
-import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
+import { stripChatActions, stripChatQuestions, stripChatSteps } from "@yard/shared/chat";
 import { stripReviewExplanations } from "@yard/shared/review";
 import { constraintTags, DECISION_STATE_LABEL, readDecisions, readReference, readSchema, type ConstraintKind, type DecisionRow, type DecisionState, type SchemaTable } from "@yard/shared/doc";
 import { githubPillHtml, type GithubPillProps } from "@yard/shared/ui/github-pill.ts";
@@ -417,7 +417,7 @@ withImages.core.ruler.push("galleries", galleries);
 withImages.inline.ruler.before("link", "yard_reference", references);
 
 /** The reply without the fences the chat draws as a form or as cards. */
-const prose = (text: string) => stripReviewExplanations(stripChatActions(stripChatQuestions(text)));
+const prose = (text: string) => stripChatSteps(stripReviewExplanations(stripChatActions(stripChatQuestions(text))));
 
 /** An agent reply as HTML. Synchronous: code that has not been highlighted yet is shown plain. */
 export function renderMarkdown(text: string, options: RenderOptions = {}): string {

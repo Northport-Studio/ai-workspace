@@ -12,10 +12,12 @@
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
 	import { Banner, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatScopeBand, ChatTabs, ChatTerminalBanner, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
-	import { workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
+	import { agentName, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
 	import { ChatCompaction } from "#lib/chat/compaction.svelte.ts";
+	import { Together } from "#lib/chat/together.svelte.ts";
+	import { CrewState } from "#lib/crew/crew.svelte.ts";
 	import { usageView } from "#lib/chat/usage.ts";
 	import NextStepCards from "#lib/chat/NextStepCards.svelte";
 	import DocChatsHead from "#lib/library/DocChatsHead.svelte";
@@ -626,6 +628,19 @@
 		});
 	});
 
+	// ── Agents working together ──
+	const crew = untrack(() => new CrewState({ workspaceId: session.workspace!.id, toast: (text, tone) => session.toast(text, tone) }));
+	const togetherState = untrack(() => new Together((text, tone) => session.toast(text, tone)));
+	onMount(() => void crew.load());
+	const togetherProps = $derived({
+		state: togetherState,
+		crew,
+		canAct,
+		firstAgent: chat?.messages.findLast((message) => message.role === "agent")?.agent ? agentName(chat.messages.findLast((message) => message.role === "agent")!.agent!.provider) : "The agent",
+		controller: (id: string) => session.chats.controller(id, scope?.containerId ?? null),
+		onopen: (id: string) => (doc ? doc.chats.show({ kind: "chat", id }) : tabs.select(id)),
+	});
+
 	/** The rings and what they say, from what the API reports of this chat. */
 	const usage = $derived(
 		chat?.usage
@@ -793,7 +808,7 @@
 	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area data-side-body={docTab?.kind}>
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent || chat.completedOpen}>
 	{#key chat}
-		<ChatFeed {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
+		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
 			{#snippet actions(message)}{#if doc}<NextStepCards {message} canAct={session.canEdit} />{:else}<MessageActions {message} state={actionsState} {canAct} />{/if}{/snippet}
 			{#snippet after(message)}
 				<!-- A goal's agent changed the plan in this turn: the change, with Undo. -->

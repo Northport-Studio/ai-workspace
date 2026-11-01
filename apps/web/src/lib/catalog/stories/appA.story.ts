@@ -1,6 +1,7 @@
 import { defineStory, type ArgType, type Args, type Story } from "../story.ts";
 import AppAAccount from "./AppAAccount.svelte";
 import AppAChat from "./AppAChat.svelte";
+import TogetherStory from "./TogetherStory.svelte";
 import AppAComposer from "./AppAComposer.svelte";
 import AppAFooter from "./AppAFooter.svelte";
 import AppAModelPill from "./AppAModelPill.svelte";
@@ -349,4 +350,8 @@ export default [
 		args: { label: "Claude Opus, high", disabled: false },
 		presets: { Default: {}, "Long name": { label: "Codex gpt-5-codex, high effort" }, Disabled: { disabled: true } },
 	}),
+	story(TogetherStory, { component: "AgentMessageCard", note: "one agent to another, in the chat: who from, who for, what it attached", argTypes: {}, args: { kind: "AgentMessageCard" } }),
+	story(TogetherStory, { component: "SecondOpinionCard", note: "another agent's answer the first agent has not seen, with Send, Ask a follow-up and Dismiss", argTypes: {}, args: { kind: "SecondOpinionCard" } }),
+	story(TogetherStory, { component: "StepsCard", note: "the steps an agent proposes, editable, by when they run", argTypes: {}, args: { kind: "StepsCard" } }),
+	story(TogetherStory, { component: "FindingsTable", note: "who found what, with the reviewer's verdict", argTypes: {}, args: { kind: "FindingsTable" } }),
 ];

@@ -247,6 +247,14 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	$effect(() => {
 		void sidebar.readChangedFiles(sidebar.openProject);
 	});
+	// The child threads under the open project: read as its chat moves on.
+	$effect(() => {
+		const chat = session.chat;
+		if (!sidebar.openProject) return void (sidebar.threads = []);
+		void chat?.messages.length;
+		void chat?.status;
+		void sidebar.readThreads(chat?.id ?? null);
+	});
 
 	const LAG_LABEL = LAG_TEXT;
 	return {

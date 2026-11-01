@@ -686,3 +686,16 @@ A project's chat can be put on the workspace's canvas as a chat log block
 with **Add chat log to the workspace** in the project's **More** menu or in
 the menu of its row on the Projects page. See
 [projects and specs](projects-and-specs.md#chat-log).
+
+## Agents working together
+
+An agent's message says which agent wrote it, its model and effort, and the rule that picked it. **Ask another agent**
+under a reply puts a question to a second agent in a thread of its own: the first agent sees nothing of the answer until
+you press **Send**, and you can also **Ask a follow-up** or **Dismiss** it.
+
+When an agent proposes steps you can change their words, who does each and what waits for what, then **Start** them.
+Each runs as a child thread under the project in the sidebar, with **Stop**. Findings show who found what, with the
+reviewer's verdict.
+
+The two rings beside the model are this chat's context and your subscription's fullest window. Each is only there when
+the agent reported it. Press one for the numbers per model and period, with `/compact` and `/clear`.

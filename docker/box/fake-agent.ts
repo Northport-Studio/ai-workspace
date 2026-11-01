@@ -17,6 +17,7 @@
  * explicit directives anywhere in the prompt, one per line:
  *
  *   @@say <text>                 reply with this text
+ *   @@reply                      reply with the lines that follow, until @@end
  *   @@write <path>               write a file; content follows until @@end
  *   @@append <path> <text>       append a line to a file
  *   @@todo a | b | c             announce a plan
@@ -589,7 +590,12 @@ for (let i = 0; i < lines.length; i++) {
 		const typed = transcriptPath && existsSync(transcriptPath) ? readFileSync(transcriptPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.type === "user" && e.origin?.kind === "human" && typeof e.message?.content === "string").map((e) => messageOf(e.message.content as string)) : [];
 		await say(`Recalled: ${typed.join(" | ") || "nothing"}`);
 	}
-	else if (cmd === "write") {
+	else if (cmd === "reply") {
+		// Lines of their own, as a reply with a fence has them.
+		const body: string[] = [];
+		while (++i < lines.length && lines[i]!.trim() !== "@@end") body.push(lines[i]!);
+		await say(body.join("\n"));
+	} else if (cmd === "write") {
 		const body: string[] = [];
 		while (++i < lines.length && lines[i]!.trim() !== "@@end") body.push(lines[i]!);
 		await write(rest.trim(), `${body.join("\n")}\n`);
