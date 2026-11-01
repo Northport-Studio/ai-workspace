@@ -3,7 +3,7 @@
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
 	import { Spinner } from "@yard/shared/ui";
-	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
+	import { detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
 	import { holdCanvas } from "#lib/library/canvas-hold.ts";
 	import { openLibraryScreen, type LibraryParts } from "#lib/library/screen.svelte.ts";
 	import UploadsPage from "#lib/library/UploadsPage.svelte";
@@ -32,7 +32,7 @@
 		void viewer;
 		const opened = untrack(() => {
 			session.setView("canvas");
-			const canvas = holdCanvas(session.canvasHost, viewer, () => new CanvasState(session.canvasHost));
+			const canvas = holdCanvas(session.canvasHost, viewer, () => detachedCanvas(session.canvasHost));
 			const screen = openLibraryScreen(session, canvas.state, { base, onUploads: true });
 			return { canvas, screen };
 		});

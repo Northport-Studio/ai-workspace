@@ -28,7 +28,7 @@ covers:
   - apps/web/src/lib/code/repo-updates.svelte.ts
   - apps/web/src/lib/code/WorktreeCard.svelte
   - apps/web/src/lib/code/git.svelte.ts
-  - apps/web/src/lib/workspace/BottomArea.svelte
+  - apps/web/src/lib/terminal/TerminalPage.svelte
   - apps/web/src/lib/code/GitView.svelte
   - apps/web/src/lib/state/github.svelte.ts
   - packages/shared/ui/canvas/RepoBlock.svelte

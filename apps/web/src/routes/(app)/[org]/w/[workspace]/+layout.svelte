@@ -198,8 +198,11 @@
 
 	/** A doc's page and its kin have their chats as a column of their own: no other chat beside them. */
 	const libraryOn = $derived((place === "sheet" || place === "uploads" || place === "prototype") && !!session?.library);
-	/** A canvas keeps its chat beside it; a page that pins one (a project, an investigation, Insights) has that. */
-	const pageHasChat = $derived(place === "sheet" && !libraryOn);
+	/**
+	 * A sheet keeps its chat beside it; a page that pins one (a project, an investigation, Insights) has that. The
+	 * workspace's own canvas has none: the workspace has no chat of its own any more.
+	 */
+	const pageHasChat = $derived(place === "sheet" && !libraryOn && !!session?.chatCanvasId);
 	/** The row the page shares with the sidebar and the docked chat. */
 	let rowWidth = $state(0);
 	/** The sidebar's right edge is dragged to resize it; the layout keeps the width asked for and fits it to the window. */

@@ -2,6 +2,7 @@
  * The canvas state of an open library, shared by the library's pages (its doc page, its Uploads, a prototype). Going from
  * one of them to another takes over the document already open instead of joining it again, so the page does not load
  * the library anew. A state nobody holds is destroyed a moment later, once the next page has had its chance to take it.
+ * Since it outlives the page that made it, `make` builds it detached from that page (`detachedCanvas`).
  */
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { CanvasHost } from "#lib/canvas/host.ts";

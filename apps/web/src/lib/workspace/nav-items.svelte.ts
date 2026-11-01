@@ -19,7 +19,7 @@ import { docNodeOf, itemOfWorkRef, setItemDrag, type NavDoc, type NavItemKind, t
 import { queueCaption } from "#lib/container/merge-queue.ts";
 import { planStep, projectPlan } from "#lib/container/progress.ts";
 import { holdCanvas, KEEP_MS } from "#lib/library/canvas-hold.ts";
-import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
+import { detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { agentTime, goalCost, goalStatus, type GoalDto } from "#lib/state/goals.svelte.ts";
@@ -472,7 +472,7 @@ export class NavItemActions {
 		const sheetId = home;
 		if (before !== sheetId) session.sheetId = sheetId;
 		const docId = session.canvasHost.docId;
-		const held = holdCanvas(session.canvasHost, false, () => new CanvasState(session.canvasHost));
+		const held = holdCanvas(session.canvasHost, false, () => detachedCanvas(session.canvasHost));
 		const state = held.state;
 		// The index of blocks hears this document's edits from this copy only: a second copy on the connection would miss them.
 		const unlive = session.blockIndex.setLive({ docId, blocks: () => state.blocks, titleOf: (block) => state.titleOf(block), synced: () => state.sync === "synced" });

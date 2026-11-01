@@ -9,12 +9,10 @@ updated: 2026-10-28
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
-  - apps/web/src/lib/workspace/ChatWindow.svelte
-  - apps/web/src/lib/workspace/CanvasDock.svelte
+  - apps/web/src/lib/workspace/PageChat.svelte
   - apps/web/src/lib/workspace/PageWithChat.svelte
   - apps/web/src/lib/workspace/chat-pin.ts
   - apps/web/src/lib/library/DocChats.svelte
-  - apps/web/src/routes/(app)/*/w/*/chats/**
   - packages/shared/ui/app/ChatScopeBand.svelte
   - packages/shared/ui/app/ChatRoomSwitch.svelte
   - packages/shared/ui/app/Composer.svelte

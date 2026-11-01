@@ -3,8 +3,8 @@
 	 * The two themes side by side: a miniature of the real workspace doc view (1440 x 900), built from the real
 	 * components and the real DOM hooks, inside a wrapper per theme. What each part is in the app:
 	 *
-	 *   top bar            AppTopBar.svelte  (TopNav, ContextSwitcher, search, PresenceStack, Invite, bell, AccountPanel)
 	 *   left sidebar       SidebarHost -> Sidebar (data-sidebar="left", data-sidebar-section, data-sidebar-nav)
+	 *   open tabs          Tabs, variant strip (data-tab-strip), above the work
 	 *   doc column         DocShell -> DocPage.svelte (data-doc-page, data-doc-bar, data-doc-scroll, data-doc-body)
 	 *   the doc's text     RichEditor (.paper-doc, ProseMirror) with the page's embeds (DocEmbed in .doc-cards / .doc-embed)
 	 *   chat column        DocChats.svelte (data-doc-panel > data-doc-chats), ChatTabs, ChatMessage, ChatActionCard, Composer
@@ -25,7 +25,7 @@
 		Icon,
 		IconButton,
 		PresenceStack,
-		TopNav,
+		Tabs,
 		Sidebar,
 		type ChatTab,
 		type ComposerChip,
@@ -173,48 +173,6 @@
 		<div class="max-w-full overflow-x-auto rounded-panel border border-line">
 			<!-- The workspace page: what routes/(app)/[org]/w/[workspace]/+layout.svelte draws, at 1440 x 900. -->
 			<div class={["theme-" + scheme, "relative flex h-[900px] w-[1440px] flex-none flex-col overflow-hidden bg-bg text-fg"]} data-theme={scheme} data-page="workspace" data-theme-sample={scheme}>
-				<TopNav homeHref="#" menuOpen={false} onmenu={noop} onsearch={noop}>
-					{#snippet switchers()}
-						<ContextSwitcher
-							org={{ id: "o1", name: "Northport" }}
-							workspace="Asset library"
-							open={switcherOpen}
-							ontoggle={(open) => (switcherOpen = open)}
-							orgs={[{ id: "o1", name: "Northport", href: "#", detail: "Admin · 3 workspaces", current: true }]}
-							workspaces={[
-								{ id: "w1", name: "Asset library", href: "#", current: true, detail: "3 projects · northport/atlas" },
-								{ id: "w2", name: "Billing", href: "#", detail: "1 project" },
-							]}
-							allHref="#"
-							{query}
-							onquery={(q) => (query = q)}
-							class="max-w-[440px]"
-						/>
-					{/snippet}
-					{#snippet search()}
-						<button type="button" class="inline-flex h-10 w-[300px] min-w-10 shrink items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-body text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" aria-label="Search" data-top-search>
-							<Icon name="search" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate whitespace-nowrap text-left">Search or jump to…</span><kbd class="flex-none rounded-control border border-line px-1.5 text-small">Ctrl K</kbd>
-						</button>
-					{/snippet}
-					{#snippet actions()}
-						<PresenceStack {people} oninvite={noop} open={presenceOpen} ontoggle={(open) => (presenceOpen = open)} />
-						<span class="contents" data-invite><Button variant="secondary" size="md" onclick={noop}><Icon name="users" size={16} />Invite</Button></span>
-						<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
-						{@render bell()}
-						<AccountPanel
-							user={{ id: "me", name: "Hannah Weber", email: "hannah@northport.example" }}
-							org={{ id: "o1", name: "Northport", detail: "Owner · Team plan", seats: { used: 3, included: 5 } }}
-							orgLinks={[{ id: "members", label: "Members", icon: "users", href: "#members" }]}
-							links={[{ id: "profile", label: "Profile and account", icon: "user", href: "#profile" }]}
-							theme={scheme}
-							ontheme={noop}
-							onselect={noop}
-							onsignout={noop}
-							open={accountOpen}
-							ontoggle={(open) => (accountOpen = open)}
-						/>
-					{/snippet}
-				</TopNav>
 
 				<div class="relative flex min-h-0 flex-1" data-workspace-row>
 					<Sidebar view="resources" onview={noop} onsearch={noop} searchKeys="Ctrl K" onnew={noop} newKeys="Ctrl J" {list} onkindfold={noop} onnavigate={noop}>
@@ -224,6 +182,9 @@
 					</Sidebar>
 
 					<div class="relative flex min-w-0 flex-1 flex-col">
+						<div class="flex h-10 flex-none items-stretch border-b border-line bg-bg-subtle" data-tab-strip>
+							<Tabs items={[{ value: "doc", label: "Bulk select", icon: "file-text", closable: true }, { value: "project", label: "Fix invite emails", icon: "branch", closable: true }]} value="doc" variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={noop} onadd={noop} />
+						</div>
 						<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-content-frame>
 							<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-content>
 								<div class="relative flex min-h-0 min-w-0 flex-1" data-board-shell="d1">

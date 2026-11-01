@@ -18,7 +18,6 @@ covers:
   - apps/web/src/lib/workspace/GettingStarted.svelte
   - apps/web/src/lib/workspace/getting-started.ts
   - apps/web/src/routes/(app)/*/w/*/insights/**
-  - apps/web/src/routes/(app)/*/w/*/start/**
   - apps/web/src/routes/(app)/*/w/*/monitors/insights/**
   - apps/api/src/v1/insights.ts
   - apps/api/src/lib/monitors/insights.ts

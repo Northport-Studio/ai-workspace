@@ -198,7 +198,14 @@ describe("the workspace frame", () => {
 			await alex.keyboard.press("Control+b");
 			await sidebar.waitFor(T);
 
-			// A wide window: the chat is a column at the right of the page, and the board ends where it starts.
+			// A wide window: a sheet's chat is a column at the right of the page, and the board ends where it starts. The workspace's own canvas has none.
+			expect(await alex.locator("[data-chat-window]").count()).toBe(0);
+			const sheetMade = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${workspaceId}/sheets`, { json: { name: "Chat column", kind: "canvas" } });
+			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/canvases/${sheetMade.id}`, { waitUntil: "domcontentloaded" });
+			await alex.locator("[data-canvas]").first().waitFor(T);
+			await addOnCanvas(alex.getByRole("toolbar", { name: "Canvas tools" }), "Note");
+			await alex.locator("[data-canvas] [data-bid]").first().waitFor(T);
+			await alex.keyboard.press("Escape");
 			const column2 = alex.locator("[data-chat-window='open'][data-chat-docked]");
 			await column2.waitFor(T);
 			const docked = await boxOf(column2);
@@ -268,11 +275,12 @@ describe("the workspace frame", () => {
 			// Back to how a new browser has them, for the tests that follow.
 			await alex.setViewportSize({ width: 1440, height: 900 });
 			await alex.evaluate(() => localStorage.removeItem("yard:frame"));
-			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
-			await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/canvases/${sheetMade.id}`, { waitUntil: "domcontentloaded" });
 			await sidebar.waitFor(T);
 			await column2.waitFor(T);
 			expect(Math.round((await boxOf(column2)).width)).toBe(460);
+			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 		}),
 		60_000,
 	);

@@ -17,7 +17,6 @@ covers:
   - packages/shared/ui/app/Composer.svelte
   - apps/web/src/lib/terminal/session.svelte.ts
   - apps/web/src/lib/workspace/views.svelte.ts
-  - apps/web/src/lib/workspace/WorkDock.svelte
   - apps/web/src/lib/library/DocShell.svelte
   - packages/shared/ui/app/FileDialog.svelte
 ---

@@ -8,6 +8,8 @@ import type { EntityRef } from "@yard/shared/entity";
 import type { IconName } from "@yard/shared/ui";
 
 export interface TabSelection {
+	/** What was selected: lets a restore tell this selection from whatever else now sits at that place. Older tabs have none. */
+	text?: string;
 	anchor: string;
 	anchorOffset: number;
 	focus: string;
@@ -104,6 +106,7 @@ export class OpenTabs {
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	/** Set while a tab is being put back, so what that does to the page is not taken for the person's own. */
 	#restoring = false;
+	#holdingSelection = false;
 
 	constructor(userId: string, workspaceId: string) {
 		this.#key = `yard:tabs:${userId}:${workspaceId}`;
@@ -202,13 +205,13 @@ export class OpenTabs {
 			this.#patch(this.active, { draft: target.value || undefined });
 		};
 		const onSelection = () => {
-			if (this.#restoring || !this.active) return;
+			if (this.#restoring || this.#holdingSelection || !this.active) return;
 			const selection = document.getSelection();
 			if (!selection || !selection.anchorNode || !selection.focusNode || !root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) return;
 			if (selection.isCollapsed) return this.#patch(this.active, { selection: undefined });
 			const anchor = pathOf(selection.anchorNode, root);
 			const focus = pathOf(selection.focusNode, root);
-			if (anchor !== null && focus !== null) this.#patch(this.active, { selection: { anchor, anchorOffset: selection.anchorOffset, focus, focusOffset: selection.focusOffset } });
+			if (anchor !== null && focus !== null) this.#patch(this.active, { selection: { anchor, anchorOffset: selection.anchorOffset, focus, focusOffset: selection.focusOffset, text: selection.toString() } });
 		};
 		const onHide = () => this.flush();
 		root.addEventListener("scroll", onScroll, { capture: true, passive: true });
@@ -235,6 +238,15 @@ export class OpenTabs {
 		let draft = tab.draft;
 		let selection = tab.selection;
 		const started = Date.now();
+		let held = 0;
+		// The page redraws as it reads its data, which drops a selection: until it holds, what happens to the selection on
+		// screen says nothing about what this person chose. Their own press ends that.
+		this.#holdingSelection = !!selection;
+		const letGo = () => {
+			selection = undefined;
+			this.#holdingSelection = false;
+		};
+		root.addEventListener("pointerdown", letGo, { capture: true, once: true });
 		const attempt = () => {
 			this.#restoring = true;
 			for (const [path, top] of scroll) {
@@ -255,12 +267,25 @@ export class OpenTabs {
 				}
 			}
 			if (selection) {
-				const anchor = nodeAt(root, selection.anchor);
-				const focus = nodeAt(root, selection.focus);
-				const length = (node: Node) => (node.nodeType === Node.TEXT_NODE ? (node.textContent?.length ?? 0) : node.childNodes.length);
-				if (anchor && focus && length(anchor) >= selection.anchorOffset && length(focus) >= selection.focusOffset) {
-					document.getSelection()?.setBaseAndExtent(anchor, selection.anchorOffset, focus, selection.focusOffset);
-					selection = undefined;
+				const wanted = selection;
+				const now = document.getSelection();
+				if (wanted.text && now?.toString() === wanted.text) {
+					// It held through one more look: the page has stopped redrawing under it.
+					if (++held >= 3) {
+						selection = undefined;
+						this.#holdingSelection = false;
+					}
+				} else {
+					held = 0;
+					const anchor = nodeAt(root, wanted.anchor);
+					const focus = nodeAt(root, wanted.focus);
+					const length = (node: Node) => (node.nodeType === Node.TEXT_NODE ? (node.textContent?.length ?? 0) : node.childNodes.length);
+					if (anchor && focus && length(anchor) >= wanted.anchorOffset && length(focus) >= wanted.focusOffset) {
+						now?.setBaseAndExtent(anchor, wanted.anchorOffset, focus, wanted.focusOffset);
+						// The page is still being drawn when something else is at that place: not this selection, look again.
+						if (wanted.text && now?.toString() !== wanted.text) now?.removeAllRanges();
+						else if (!wanted.text) selection = undefined;
+					}
 				}
 			}
 			this.#restoring = false;
@@ -268,8 +293,15 @@ export class OpenTabs {
 		attempt();
 		const timer = setInterval(() => {
 			attempt();
-			if ((scroll.size === 0 && !draft && !selection) || Date.now() - started > 8000) clearInterval(timer);
+			if ((scroll.size === 0 && !draft && !selection) || Date.now() - started > 8000) {
+				clearInterval(timer);
+				letGo();
+			}
 		}, 150);
-		return () => clearInterval(timer);
+		return () => {
+			clearInterval(timer);
+			root.removeEventListener("pointerdown", letGo, true);
+			this.#holdingSelection = false;
+		};
 	}
 }

@@ -3795,3 +3795,20 @@ export class CanvasState {
 		this.#close();
 	}
 }
+
+/**
+ * A canvas state that outlives the page that opens it (`holdCanvas`). Made under that page, its deriveds would stop
+ * following once the page is gone: the next page to take it over would show the document as it was.
+ */
+export function detachedCanvas(host: CanvasHost): CanvasState {
+	let state!: CanvasState;
+	const stop = $effect.root(() => {
+		state = new CanvasState(host);
+	});
+	const destroy = state.destroy.bind(state);
+	state.destroy = () => {
+		destroy();
+		stop();
+	};
+	return state;
+}

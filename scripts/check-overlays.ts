@@ -11,7 +11,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "@playwright/test";
+import { chromium, type Page } from "@playwright/test";
 
 const root = join(import.meta.dir, "..");
 const args = process.argv.slice(2);
@@ -36,14 +36,43 @@ if (!base) {
 }
 
 const targets = [null, ...ids.map((id) => `section=${id}`), ...stories.flatMap((c) => [`c=${c}`, `c=${c}&tab=states`])];
+/** The page is there and has stopped drawing for a moment (at most 8s: what it draws by then is what a visitor gets). */
+async function settled(page: Page, url: string): Promise<void> {
+	await page.goto(url, { waitUntil: "load", timeout: 120_000 });
+	await page.waitForFunction(() => !!document.querySelector("[data-sveltekit-root], body > div > *"), undefined, { timeout: 60_000 });
+	await page.waitForLoadState("networkidle", { timeout: 2_000 }).catch(() => {});
+	await page.evaluate(
+		() =>
+			new Promise<void>((done) => {
+				let last = performance.now();
+				const seen = new MutationObserver(() => (last = performance.now()));
+				seen.observe(document.body, { subtree: true, childList: true, attributes: true });
+				const end = performance.now() + 8_000;
+				const tick = () => {
+					if (performance.now() - last > 300 || performance.now() > end) {
+						seen.disconnect();
+						done();
+					} else setTimeout(tick, 50);
+				};
+				tick();
+			}),
+	);
+}
+
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 const problems: string[] = [];
 try {
-	for (const colorScheme of ["light", "dark"] as const) {
+	// Each theme's pages, a few at a time: one after the other this takes far longer than any check should.
+	const jobs = (["light", "dark"] as const).flatMap((colorScheme) => targets.map((target) => ({ colorScheme, target })));
+	const worker = async (colorScheme: "light" | "dark") => {
 		const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme });
-		for (const target of targets) {
-			const url = `${base}/design-system${target ? `?${target}` : ""}`;
-			await page.goto(url, { waitUntil: "networkidle" });
+		for (;;) {
+			const at = jobs.findIndex((job) => job.colorScheme === colorScheme);
+			if (at < 0) break;
+			const job = jobs.splice(at, 1)[0]!;
+			const url = `${base}/design-system${job.target ? `?${job.target}` : ""}`;
+			// A story's own timers and demo requests can keep the network busy for good: wait for the page, not for silence.
+			await settled(page, url);
 			const found = await page.evaluate(() => {
 				const out: string[] = [];
 				const label = (el: Element) => `${el.tagName.toLowerCase()}${el.getAttribute("role") ? `[role=${el.getAttribute("role")}]` : ""}${el.getAttribute("aria-label") ? ` "${el.getAttribute("aria-label")}"` : ""}`;
@@ -74,7 +103,8 @@ try {
 			for (const f of found) problems.push(`${colorScheme} ${url}: ${f}`);
 		}
 		await page.close();
-	}
+	};
+	await Promise.all((["light", "dark"] as const).flatMap((colorScheme) => Array.from({ length: 5 }, () => worker(colorScheme))));
 } finally {
 	await browser.close();
 	server?.kill();

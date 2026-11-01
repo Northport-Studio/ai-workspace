@@ -8,9 +8,8 @@ order: 9
 updated: 2026-10-17
 covers:
   - apps/web/src/lib/terminal/**
-  - apps/web/src/lib/workspace/BottomArea.svelte
+  - apps/web/src/lib/terminal/TerminalPage.svelte
   - packages/shared/ui/container/TerminalFrame.svelte
-  - packages/shared/ui/app/BottomPanel.svelte
   - apps/api/src/ws/terminal.ts
   - apps/runner/src/direct/**
 ---

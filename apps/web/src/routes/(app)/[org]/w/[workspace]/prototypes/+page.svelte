@@ -5,7 +5,7 @@
 	 * held open without showing it, and the page lists the new prototype.
 	 */
 	import { untrack } from "svelte";
-	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
+	import { CanvasState, detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
 	import { holdCanvas } from "#lib/library/canvas-hold.ts";
 	import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 	import SectionOverviewPage from "#lib/workspace/SectionOverviewPage.svelte";
@@ -23,7 +23,7 @@
 		if (!wanted || sheetId === undefined) return;
 		const held = untrack(() => {
 			if (session.sheetId !== sheetId) session.sheetId = sheetId;
-			return holdCanvas(session.canvasHost, viewer, () => new CanvasState(session.canvasHost));
+			return holdCanvas(session.canvasHost, viewer, () => detachedCanvas(session.canvasHost));
 		});
 		canvas = held.state;
 		return () => {

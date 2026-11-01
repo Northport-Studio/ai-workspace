@@ -8,7 +8,7 @@
 	import { untrack } from "svelte";
 	import { pageFragment } from "@yard/shared/canvas";
 	import { Spinner } from "@yard/shared/ui";
-	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
+	import { CanvasState, detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
 	import { holdCanvas } from "#lib/library/canvas-hold.ts";
 	import { openLibraryScreen, type LibraryParts } from "#lib/library/screen.svelte.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
@@ -37,7 +37,7 @@
 		if (sheetId === undefined) return;
 		const held = untrack(() => {
 			if (session.sheetId !== sheetId) session.sheetId = sheetId;
-			return holdCanvas(session.canvasHost, viewer, () => new CanvasState(session.canvasHost));
+			return holdCanvas(session.canvasHost, viewer, () => detachedCanvas(session.canvasHost));
 		});
 		canvas = held.state;
 		return () => {

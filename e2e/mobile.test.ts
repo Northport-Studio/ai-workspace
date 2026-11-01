@@ -77,7 +77,7 @@ test(
 		await p.click("form[data-page='signin'] button[type='submit']");
 		await p.waitForURL((url) => url.pathname !== "/signin", T);
 
-		// The workspace: no top bar, sidebar or bottom place bar; ☰ at the start of the tabs opens the sidebar as a drawer. At the bottom: the chat field. The open board's tabs are a row at the top.
+		// The workspace: no top bar, sidebar or bottom place bar; ☰ at the start of the tabs opens the sidebar as a drawer. The workspace's own canvas has no chat: nothing is under it. The open board's tabs are a row at the top.
 		await p.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
 		await p.waitForSelector(BOARD_READY, { state: "attached", timeout: 20_000 });
 		expect(await p.locator("[data-top-nav]").count()).toBe(0);
@@ -95,10 +95,8 @@ test(
 			await p.locator(`[data-more-item='${id}']`).tap();
 			await drawer.waitFor({ state: "detached", ...T });
 		};
-		const field = await boxOf(p.locator("[data-chat-bar-phone]"));
-		expect(Math.abs(field.y + field.height - PHONE.height)).toBeLessThanOrEqual(1);
-		expect((await boxOf(p.locator("[data-chat-bar-phone] [data-chat-field]"))).height).toBeGreaterThanOrEqual(44);
-		// The tabs of the board: a row of their own above the tools, which scrolls sideways; nothing but the chat field is below it.
+		expect(await p.locator("[data-chat-bar-phone]").count()).toBe(0);
+		// The tabs of the board: a row of their own above the tools, which scrolls sideways.
 		expect(await p.locator("[data-canvas-dock]").count()).toBe(0);
 		const tabsRow = p.locator("[data-view='canvas'] [data-board-tabs-row]");
 		expect(Math.round((await boxOf(tabsRow)).height)).toBe(44);
@@ -424,9 +422,11 @@ test(
 test(
 	"resizing across 900px re-applies the layout without a reload: overlays close when narrow, the saved layout comes back when wide",
 	journey("mobile-resize", () => [page], async () => {
-		page = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 });
+		// A sheet: it has a chat of its own, which the workspace's own canvas does not.
+		const sheet = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/sheets`, { json: { name: "On a phone", kind: "canvas" } });
+		page = await e2e.open("alex", `/:org/w/:workspace/canvases/${sheet.id}`, { width: 1440, height: 900 });
 		const p = page;
-		await p.waitForSelector(BOARD_READY, { timeout: 20_000 });
+		await p.locator("[data-view='canvas'] [data-canvas]").first().waitFor(T);
 		// Wide: the sidebar beside the page, the chat open.
 		await p.locator("[data-workspace-row] > [data-sidebar='left']").waitFor(T);
 		await p.locator("[data-chat-window='open']").waitFor(T);

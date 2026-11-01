@@ -3,7 +3,7 @@ import { Glob } from "bun";
 import { appendFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
-import { type E2E, startE2E, until } from "./harness.ts";
+import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
 import { navSection, CANVAS_READY, journey, openDoc, openProjectsPage, showProjects, sidebarView, toast, viaPalette } from "./helpers.ts";
 
 /**
@@ -515,10 +515,10 @@ describe("a steady frame", () => {
 		if (!found) throw new Error(`${selector} is not on screen`);
 		return found;
 	};
-	/** Where the parts of the frame are: the sidebar, the tabs, the toolbar row of the page, the chat column. */
+	/** Where the parts of the frame are: the sidebar, the tabs, the toolbar row of the page. */
 	const frameOf = async (page: Page) => {
-		const [sidebar, strip, row, chat] = [await box(page, "[data-sidebar='left']"), await box(page, "[data-tab-strip]"), await box(page, "[data-content] [data-view-row]"), await box(page, "[data-chat-window='open'][data-chat-docked]")];
-		return { sidebar: { x: sidebar.x, width: sidebar.width }, strip: { x: strip.x, y: strip.y, height: strip.height }, rowX: row.x, rowY: row.y, chat: { x: chat.x, width: chat.width } };
+		const [sidebar, strip, row] = [await box(page, "[data-sidebar='left']"), await box(page, "[data-tab-strip]"), await box(page, "[data-content] [data-view-row]")];
+		return { sidebar: { x: sidebar.x, width: sidebar.width }, strip: { x: strip.x, y: strip.y, height: strip.height }, rowX: row.x, rowY: row.y };
 	};
 	const project = () => e2e.seeded.container!.slug;
 
@@ -535,10 +535,11 @@ describe("a steady frame", () => {
 				await page.waitForSelector(CANVAS_READY, T);
 				const board = await frameOf(page);
 				const sides = { sidebar: board.sidebar, strip: board.strip };
-				// Nothing lies over the board: the canvas starts right of the sidebar and ends where the chat column starts.
+				// Nothing lies over the board: the canvas starts right of the sidebar. The workspace's own canvas has no chat beside it: it runs to the window's edge.
+				expect(await page.locator("[data-chat-window]").count()).toBe(0);
 				const canvas = await box(page, "[data-view='canvas'] [data-canvas-area]");
 				expect(canvas.x).toBeGreaterThanOrEqual(board.sidebar.x + board.sidebar.width - 1);
-				expect(canvas.x + canvas.width).toBeLessThanOrEqual(board.chat.x + 1);
+				expect(Math.round(canvas.x + canvas.width)).toBe(WIDE.width);
 				expect(await page.locator("[data-floating]").count()).toBe(0);
 				// The board's tabs are on a strip of their own along the bottom, as sheets; the top row keeps the tools.
 				expect(await page.locator("[data-board-dock] [data-dock-boards] [data-sheet-tabs] [data-sheet-tab]").evaluateAll((els) => els.map((el) => el.textContent?.trim().replace(/\s*\d+$/, "")))).toEqual(["Main"]);
@@ -556,12 +557,12 @@ describe("a steady frame", () => {
 				await openProjectsPage(page);
 				await page.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
-				// A project, from its row there: it has no canvas tabs, its chat column is where the board's was, and its row is the place in the sidebar.
+				// A project, from its row there: it has no canvas tabs, its chat is a column at the window's edge, and its row is the place in the sidebar.
 				await page.locator(`[data-view='projects'] [data-container-row='${project()}']`).getByRole("button").first().click();
 				await page.locator("[data-view='container']").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
 				const projectChat = await box(page, "[data-chat-window='open'][data-chat-docked]");
-				expect({ x: projectChat.x, width: projectChat.width }).toEqual(board.chat);
+				expect(Math.round(projectChat.x + projectChat.width)).toBe(WIDE.width);
 				expect(await page.locator("[data-sheet-tabs]").count()).toBe(0);
 				await page.locator(`[data-tab-strip] [data-tab='project:${project()}'][data-tab-active]`).waitFor(T);
 				const projects = await sidebarView(page, "projects");
@@ -601,11 +602,27 @@ describe("a steady frame", () => {
 				return Math.round(area.x + area.width / 2);
 			};
 
-			// A wide window: the chat is a column, so the bar is in the middle of the canvas whether the chat is there or not.
-			const page = await e2e.open("alex", "/:org/w/:workspace", WIDE);
+			// The workspace's own canvas has no chat: the bar is in the middle of the whole canvas.
+			const main = await e2e.open("alex", "/:org/w/:workspace", WIDE);
 			try {
-				await page.waitForSelector(CANVAS_READY, T);
+				await main.waitForSelector(CANVAS_READY, T);
+				expect(await main.locator("[data-chat-window]").count()).toBe(0);
+				await select(main, 0);
+				expect(Math.abs((await centreOfBar(main)) - (await middleOf(main)))).toBeLessThanOrEqual(2);
+			} finally {
+				await main.context().close();
+			}
+
+			// A sheet has its chat as a column, so the bar is in the middle of the canvas whether the chat is there or not.
+			const made = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${workspaceId}/sheets`, { json: { name: "Bar sheet", kind: "canvas" } });
+			const page = await e2e.open("alex", `/:org/w/:workspace/canvases/${made.id}`, WIDE);
+			try {
+				await page.locator("[data-view='canvas'] [data-canvas]").first().waitFor(T);
 				await page.locator("[data-chat-window='open'][data-chat-docked]").waitFor(T);
+				await addOnCanvas(tools(page), "Note");
+				await page.locator("[data-view='canvas'] [data-canvas-layer] > [data-bid]").first().waitFor(T);
+				await page.keyboard.press("Escape");
+				await page.locator("[data-canvas]").first().click({ position: { x: 5, y: 5 } });
 				// A column has nothing to expand into: the head offers no Expand.
 				expect(await page.locator("[data-chat-header]").getByRole("button", { name: "Expand chat" }).count()).toBe(0);
 				await select(page, 0);
@@ -624,9 +641,9 @@ describe("a steady frame", () => {
 			}
 
 			// Under 1150px there is no column: the chat is a button on the page, and the bar is in the middle of the canvas.
-			const narrow = await e2e.open("alex", "/:org/w/:workspace", { width: 1100, height: 900 });
+			const narrow = await e2e.open("alex", `/:org/w/:workspace/canvases/${made.id}`, { width: 1100, height: 900 });
 			try {
-				await narrow.waitForSelector(CANVAS_READY, T);
+				await narrow.locator("[data-view='canvas'] [data-canvas-layer] > [data-bid]").first().waitFor(T);
 				expect(await narrow.locator("[data-chat-docked]").count()).toBe(0);
 				if (await narrow.locator("[data-chat-sheet]").count()) await narrow.locator("[data-chat-sheet]").getByRole("button", { name: "Close chat" }).click();
 				await narrow.locator("[data-chat-window='minimised']").waitFor(T);
@@ -678,11 +695,8 @@ describe("a steady frame", () => {
 				await page.keyboard.press("Escape");
 				await page.locator("[data-dialog='workspace-settings']").waitFor({ state: "detached", ...T });
 
-				// The canvases are tabs on the strip along the bottom of a canvas, and stop short of the chat column.
+				// The canvases are tabs on the strip along the bottom of a canvas.
 				const tabs = page.locator("[data-board-dock] [data-sheet-tabs]");
-				await page.locator("[data-chat-window='open']").waitFor(T);
-				const strip = await box(page, "[data-board-dock]");
-				expect(strip.x + strip.width).toBeLessThanOrEqual((await box(page, "[data-chat-window='open'][data-chat-docked]")).x + 1);
 				await tabs.getByRole("button", { name: "New canvas" }).click();
 				const added = await until("a new tab, opened", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => !!sheet && sheet !== "first");
 				await until("its tab is the open one", () => tabs.locator("[data-sheet-tab][data-active]").getAttribute("data-sheet-tab"), (id) => id === added);
@@ -801,16 +815,22 @@ describe("the open tabs", () => {
 			await strip.locator(`[data-tab='${docKey}'] a`).click();
 			const body = page.locator("[data-doc-page] [data-doc-body] .paper-doc");
 			await body.waitFor(T);
-			await body.evaluate((el) => {
-				const range = document.createRange();
-				const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!;
-				range.setStart(text, 0);
-				range.setEnd(text, Math.min(4, text.textContent!.length));
-				const selection = document.getSelection()!;
-				selection.removeAllRanges();
-				selection.addRange(range);
-			});
-			const selected = await page.evaluate(() => document.getSelection()!.toString());
+			// The editor may redraw as the doc comes in, which drops a selection made before it: select until one holds.
+			const selected = await until("some text is selected", async () => {
+				await body.evaluate((el) => {
+					const range = document.createRange();
+					// The first text with something in it that can be selected: the doc's blocks start with control labels and white space.
+					const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (node) => (node.textContent!.trim().length > 3 && getComputedStyle(node.parentElement!).userSelect !== "none" && !node.parentElement!.closest("[contenteditable='false']") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
+					const text = walker.nextNode()!;
+					range.setStart(text, 0);
+					range.setEnd(text, Math.min(4, text.textContent!.length));
+					const selection = document.getSelection()!;
+					selection.removeAllRanges();
+					selection.addRange(range);
+				});
+				await page.waitForTimeout(200);
+				return page.evaluate(() => document.getSelection()!.toString());
+			}, (now) => now.length > 0, 15_000);
 			expect(selected.length).toBeGreaterThan(0);
 			await until("it is kept", () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith("yard:tabs:")).map(([, value]) => value).join()), (now) => now.includes('"selection"') && now.includes("Not sent yet"));
 

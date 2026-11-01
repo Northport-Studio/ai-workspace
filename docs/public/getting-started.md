@@ -13,12 +13,12 @@ covers:
   - apps/web/src/lib/workspace/AppTopBar.svelte
   - apps/web/src/lib/settings/settings-menu.ts
   - apps/web/src/lib/workspace/places.ts
-  - apps/web/src/lib/workspace/WorkspaceNavHost.svelte
+  - apps/web/src/lib/workspace/SidebarHost.svelte
   - apps/web/src/lib/workspace/nav-bulk.svelte.ts
-  - packages/shared/ui/app/WorkspaceNav.svelte
+  - packages/shared/ui/app/Sidebar.svelte
   - apps/web/src/lib/workspace/GettingStarted.svelte
   - apps/web/src/lib/workspace/getting-started.ts
-  - apps/web/src/routes/(app)/*/w/*/home/**
+  - apps/web/src/routes/(app)/*/w/*/+page.svelte
   - apps/web/src/routes/(app)/*/w/*/projects/**
 ---
 

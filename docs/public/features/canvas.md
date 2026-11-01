@@ -14,8 +14,6 @@ covers:
   - apps/web/src/routes/(app)/*/w/*/b/**
   - packages/shared/ui/app/Composer.svelte
   - packages/shared/ui/app/composer/**
-  - packages/shared/ui/app/StartWorkButton.svelte
-  - packages/shared/ui/app/WorkDockHead.svelte
   - packages/shared/ui/app/LinkedWorkBand.svelte
   - packages/shared/ui/app/UploadsTable.svelte
   - packages/shared/ui/app/MoveToPopover.svelte
@@ -28,15 +26,14 @@ covers:
   - apps/web/src/lib/state/offline-edits.ts
   - apps/web/src/lib/workspace/work-draft.svelte.ts
   - apps/web/src/lib/workspace/WorkComposer.svelte
-  - apps/web/src/lib/workspace/WorkDock.svelte
   - apps/web/src/lib/workspace/context-ref.ts
   - apps/web/src/lib/workspace/ContextDialog.svelte
   - apps/web/src/lib/workspace/ContextBlocksPane.svelte
-  - apps/web/src/lib/workspace/WorkspaceNavHost.svelte
+  - apps/web/src/lib/workspace/SidebarHost.svelte
   - apps/web/src/lib/workspace/SectionOverviewPage.svelte
   - apps/web/src/lib/workspace/SheetAccessDialog.svelte
   - packages/shared/ui/app/NavItemMenu.svelte
-  - packages/shared/ui/app/WorkspaceNav.svelte
+  - packages/shared/ui/app/Sidebar.svelte
   - packages/shared/ui/app/SidebarCustomizeDialog.svelte
   - apps/web/src/lib/workspace/context-dialog.svelte.ts
 ---

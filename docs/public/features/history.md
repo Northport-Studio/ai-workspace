@@ -7,7 +7,7 @@ group: Run a project
 order: 11
 updated: 2026-10-15
 covers:
-  - apps/web/src/lib/workspace/WorkspaceFooter.svelte
+  - apps/web/src/routes/(app)/*/w/*/history/**
   - apps/web/src/lib/workspace/CommitDiffOverlay.svelte
   - apps/web/src/lib/state/history.svelte.ts
   - apps/web/src/lib/state/offline-edits.ts
