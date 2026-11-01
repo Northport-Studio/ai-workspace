@@ -1,6 +1,6 @@
-import type { ChatAction, ChatContextCanvas, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
+import type { ChatStepRun, ChatAction, ChatContextCanvas, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, CriteriaBreakdown, OpenCriterion, ProjectProgress, SkippedCriterion } from "@yard/shared/contract";
-import type { ChatQuestion } from "@yard/shared/chat";
+import type { ChatFinding, ChatQuestion } from "@yard/shared/chat";
 import type { ContextManifestEntry } from "@yard/shared/protocol";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
@@ -436,6 +436,16 @@ export const chat = pgTable(
 		 * a session of its own.
 		 */
 		cliSession: jsonb("cli_session").$type<ChatCliSession>(),
+		/** Per workspace agent and account (`agentKey`): the CLI session it has, and the last message of this chat it has seen. */
+		cliSessions: jsonb("cli_sessions").$type<Record<string, ChatSessionSeen>>(),
+		/** A child thread or a second opinion: the chat it hangs off, and the message of that chat it branched from. */
+		parentChatId: text("parent_chat_id").references((): AnyPgColumn => chat.id, { onDelete: "cascade" }),
+		kind: text("kind", { enum: ["main", "child", "second_opinion"] }).notNull().default("main"),
+		/** The step of a proposed plan it runs. */
+		stepId: text("step_id"),
+		sourceSeq: integer("source_seq"),
+		/** Makes a retried delegation return the same child. */
+		requestKey: text("request_key"),
 		nextSeq: integer("next_seq").notNull().default(1),
 		/** Its owner closed it (or cleared it, which starts a fresh one): no tab, nothing more is written in it. The messages stay. */
 		closedAt: ts("closed_at"),
@@ -446,6 +456,9 @@ export const chat = pgTable(
 		index("chat_doc_idx").on(t.workspaceId, t.docId),
 		// One open chat per block of a tab.
 		uniqueIndex("chat_block_idx").on(t.workspaceId, sql`coalesce(${t.sheetId}, '')`, t.blockId).where(sql`${t.blockId} is not null and ${t.closedAt} is null`),
+		// Two calls of one retried delegation race for this.
+		uniqueIndex("chat_request_key_idx").on(t.parentChatId, t.requestKey).where(sql`${t.requestKey} is not null`),
+		index("chat_parent_idx").on(t.parentChatId),
 	],
 );
 
@@ -454,6 +467,15 @@ export interface ChatCliSession {
 	provider: string;
 	accountId: string | null;
 	sessionId: string;
+}
+
+/** What one workspace agent and account has of a chat: its CLI session, and how far it read (`chat.cliSessions`). */
+export interface ChatSessionSeen {
+	provider: string;
+	accountId: string | null;
+	agentId: string | null;
+	sessionId: string | null;
+	seq: number;
 }
 
 /** A `chat.background` entry: the process as the chat shows it, and the kind of turn (and person) that left it. */
@@ -506,6 +528,17 @@ export interface ChatMessageMeta {
 	agent?: { provider: (typeof PROVIDERS)[number]; model: string | null };
 	/** What kind of turn produced or was asked for by this message. */
 	mode?: TurnMode;
+	/** Agent messages: the steps it proposes (`chat-steps`), as they stand; and what it found (`chat-findings`). */
+	steps?: ChatStepRun[];
+	findings?: ChatFinding[];
+	/** A system line saying another agent or account takes the chat on, told what it has not seen. */
+	handoff?: { to: string; messages: number };
+	/** A system line for "Ask another agent": its child chat and where it stands. Not told to the first agent. */
+	secondOpinion?: { chatId: string; state: "asked" | "answered" | "sent" | "dismissed" };
+	/** A system line about a child this chat started. */
+	childChat?: { chatId: string; title: string };
+	/** A system line saying an agent-to-agent exchange stopped at the workspace's limit. */
+	turnLimit?: number;
 	/** A system line saying a rule fell through to the next agent or account, and who was walked past. */
 	crewFallthrough?: { to: string; skipped: { name: string; why: "disabled" | "signed_out" | "out_of_usage" | "no_account" }[] };
 	/**
@@ -570,6 +603,9 @@ export const chatMessage = pgTable(
 		workspaceAgentId: text("workspace_agent_id").references((): AnyPgColumn => workspaceAgent.id, { onDelete: "set null" }),
 		ruleId: text("rule_id").references((): AnyPgColumn => crewRule.id, { onDelete: "set null" }),
 		effort: text("effort"),
+		/** An agent-to-agent card: who it is from, and who it is for. */
+		fromAgentId: text("from_agent_id").references((): AnyPgColumn => workspaceAgent.id, { onDelete: "set null" }),
+		toAgentId: text("to_agent_id").references((): AnyPgColumn => workspaceAgent.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},
 	(t) => [unique("chat_message_seq").on(t.chatId, t.seq)],

@@ -14,6 +14,7 @@ import { progressLines } from "./test-runs.ts";
 import { configsChanged, saveConfig } from "./apps/configs.ts";
 import { layerOf, layerRows, mergeLayers } from "./apps/resolve.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
+import { agentSlug } from "./crew.ts";
 import { canvasPlace } from "./sheets.ts";
 import { createCanvas, placeCanvas } from "./canvases.ts";
 import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
@@ -269,7 +270,7 @@ export class BoxCli {
 			}
 			case "chat.list": {
 				const { db: database } = this.deps;
-				const rows = await database.select().from(chat).where(and(eq(chat.workspaceId, ws.id), isNull(chat.containerId), isNull(chat.closedAt))).orderBy(chat.createdAt);
+				const rows = await database.select().from(chat).where(and(eq(chat.workspaceId, ws.id), isNull(chat.containerId), eq(chat.kind, "main"), isNull(chat.closedAt))).orderBy(chat.createdAt);
 				const mine = rows.filter((r) => r.userId === claims.userId || r.blockId || isSheetChat(r));
 				const out = [];
 				for (const r of mine) {
@@ -278,11 +279,39 @@ export class BoxCli {
 				}
 				return { chats: out };
 			}
+			case "crew.run": {
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				return this.deps.delegation.run(ws, access.role, me, claims.ref, claims.kind, request);
+			}
+			case "crew.status":
+				return this.deps.delegation.status(claims.ref, claims.kind, request);
+			case "crew.cancel":
+				return this.deps.delegation.cancel(claims.ref, claims.kind, request.child);
 			case "chat.message": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot message a chat.");
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
 				if (!me) throw notHere();
 				const { chats } = this.deps;
+				// To another agent in this chat: it stays in the chat, and the reply wakes the sender up to the workspace's limit.
+				if (request.to.startsWith("agent:")) {
+					const running = claims.kind === "turn" ? chats.turnOf(claims.ref) : null;
+					const here = running ? await chats.byId(running.chatId) : null;
+					if (!running || !here) throw new RequestError(400, "turn_only", "An agent's message is sent from a running agent turn.");
+					if (!ws.agentsMayMessage) throw new RequestError(409, "agents_may_not_message", "Agents may not message each other in this workspace.");
+					const wanted = agentSlug(request.to.slice("agent:".length));
+					const crewAgents = await this.deps.crew.agents(ws.id);
+					const to = crewAgents.find((a) => a.enabled && (a.id === wanted || agentSlug(a.name) === wanted));
+					if (!to) throw new RequestError(404, "workspace_agent_not_found", `There is no agent ${request.to.slice("agent:".length)} here: ${crewAgents.filter((a) => a.enabled).map((a) => a.name).join(", ") || "none"}.`);
+					if ((await chats.agentTurnsSince(here)) >= ws.agentTurnLimit) {
+						await chats.post(here, { role: "system", text: `The agents stopped here: they reached this workspace's limit of ${ws.agentTurnLimit} messages to each other. Write a message to carry on.`, meta: { turnLimit: ws.agentTurnLimit } });
+						throw new RequestError(409, "agent_turn_limit", `This chat reached the limit of ${ws.agentTurnLimit} messages between agents. Finish your reply; a person carries it on.`);
+					}
+					const fromChat = { ...(await chats.describe(here)), ...(running.agent?.agentId ? { agentId: running.agent.agentId } : { agentId: "" }), agentName: running.agent?.agentName ?? running.agent?.provider ?? "Agent" };
+					if (!fromChat.agentId) throw new RequestError(409, "no_workspace_agent", "This turn runs no agent of the workspace, so it cannot message one.");
+					await chats.send(here, me, { text: request.text, agentId: to.id, attachments: request.attachments, fromChat }, "chat");
+					return { chat: here.id, title: to.name, delivered: "queued" as const, note: "It runs when this turn ends, and its reply wakes you." };
+				}
 				const capKey = `box-chat-message:${claims.ref}`;
 				await this.deps.limiter.check(capKey, { max: MESSAGES_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
 					throw new RequestError(429, "message_limit", `This ${claims.kind} has sent ${MESSAGES_PER_TURN} messages to other chats already; put the rest in one message.`);

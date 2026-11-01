@@ -371,7 +371,7 @@ export class MergeQueue {
 	private async say(row: ContainerRow, text: string): Promise<void> {
 		const { chats } = this.deps;
 		try {
-			const open = (await chats.ofContainer(row.id)).filter((c) => !c.closedAt && c.nextSeq > 1);
+			const open = (await chats.ofContainer(row.id)).filter((c) => c.kind === "main" && !c.closedAt && c.nextSeq > 1);
 			const targets = open.length ? open : [await chats.primary(row.workspaceId, row.id, row.createdBy)];
 			for (const chatRow of targets) if (!chatRow.closedAt) await chats.post(chatRow, { role: "system", text });
 		} catch (err) {

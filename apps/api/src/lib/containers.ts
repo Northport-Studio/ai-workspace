@@ -962,7 +962,7 @@ export class Containers {
 	/** A system line in each of the project's open chats that has messages; in its first chat when none has. */
 	private async sayInChats(row: ContainerRow, text: string): Promise<void> {
 		const { chats } = this.deps;
-		const open = (await chats.ofContainer(row.id)).filter((c) => !c.closedAt && c.nextSeq > 1);
+		const open = (await chats.ofContainer(row.id)).filter((c) => c.kind === "main" && !c.closedAt && c.nextSeq > 1);
 		const targets = open.length ? open : [await chats.primary(row.workspaceId, row.id, row.createdBy)];
 		for (const target of targets) if (!target.closedAt) await chats.post(target, { role: "system", text }).catch(() => {});
 	}

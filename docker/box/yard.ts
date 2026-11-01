@@ -11,6 +11,9 @@
  *   yard project message <project> (--file <path> | -) [--no-wake]
  *   yard chat list
  *   yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace> (--file <path> | -) [--no-wake]
+ *   yard chat message agent:<name> (--file <path> | -) [--attach <path>]…
+ *   yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>]
+ *   yard crew status [<child>] | cancel <child>
  *   yard project note <project> --title "<title>" (--file <path> | -)
  *   yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]
  *   yard worktree list [--project <name>]
@@ -67,6 +70,21 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  a message to another chat of the workspace (a doc's, a canvas's,
                                                  the workspace chat, a project's), shown there as from this chat. It
                                                  starts that chat's agent on it; --no-wake only delivers it
+  yard chat message agent:<name> (--file <path> | -) [--attach <path>]…
+                                                 from an agent's turn: a message to another of the workspace's agents, in
+                                                 this chat, with files of where the chat works. It runs when this turn
+                                                 ends, and its reply wakes you, up to the workspace's limit of messages
+                                                 between agents since a person last wrote
+  yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>]
+                                                 from an agent's turn: a child chat that does the task through the
+                                                 workspace's rule. It gets only the task, not this chat's history. --agent
+                                                 picks one from the rule's list. --key makes a retry return the same
+                                                 child. --wait waits for it (10 minutes, or --timeout): a time-out does
+                                                 not stop it, and its question ends the wait and is printed. Without
+                                                 --wait, its end wakes you, or starts a turn when yours has ended.
+                                                 Limits: the workspace's children at once and depth
+  yard crew status [<child>]                     this chat's children: state and last reply
+  yard crew cancel <child>                       stop one of them
   yard project note <project> --title "<title>" (--file <path> | -)
                                                  a Markdown note on another project's canvas, for material it should
                                                  keep (findings, a hand-over). Prints its file there
@@ -220,7 +238,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk"]);
+const VALUED = new Set(["--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout"]);
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
 const positional = own.filter((a, i) => !a.startsWith("--") && !VALUED.has(own[i - 1]));
@@ -885,7 +903,8 @@ if (group === "chat" || group === "chats") {
 			fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
 		}
 		if (!text.trim()) fail(`the message is empty. ${usage}`);
-		done(await ask({ op: "chat.message", to: target, text, wake: !own.includes("--no-wake") }), (d) => {
+		const attachments = flags("--attach");
+		done(await ask({ op: "chat.message", to: target, text, wake: !own.includes("--no-wake"), ...(attachments.length ? { attachments } : {}) }), (d) => {
 			console.log(`Sent to “${d.title}” (${d.chat}): ${d.delivered === "queued" ? "queued behind its agent's current turn" : d.delivered === "started" ? "delivered; its agent is on it" : "delivered"}`);
 			if (d.note) console.log(d.note);
 		});
@@ -895,6 +914,54 @@ if (group === "chat" || group === "chats") {
 		if (!d.chats.length) return console.log("No chats of yours in this workspace yet.");
 		table([["CHAT", "ABOUT", "ITEM", "STATUS", "TITLE"], ...d.chats.map((c) => [c.chat, c.scope, c.item ?? "", c.status, c.title])]);
 	});
+}
+
+if (group === "crew") {
+	const usage = 'usage: yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>] | status [<child>] | cancel <child>';
+	const showChild = (c) => {
+		console.log(`${c.child}  ${c.state}  ${c.title}`);
+		for (const q of c.questions ?? []) console.log(`  asks: ${q.question}`);
+		if (c.reply && c.state !== "running") console.log(c.reply);
+	};
+	if (command === "status") {
+		done(await ask({ op: "crew.status", ...(target ? { child: target } : {}) }), (d) => {
+			if (!d.children.length) return console.log("This chat has no children.");
+			for (const c of d.children) showChild(c);
+		});
+	}
+	if (command === "cancel") {
+		if (!target) fail(usage);
+		done(await ask({ op: "crew.cancel", child: target }), (d) => console.log(`Stopped ${d.child}.`));
+	}
+	if (command !== "run" || !target) fail(usage);
+	const from = flag("--file") ?? (own.includes("-") ? "-" : undefined);
+	let task = positional[3];
+	if (from) {
+		try {
+			task = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+		} catch (err) {
+			fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+		}
+	}
+	if (!task?.trim()) fail(usage);
+	const started = await ask({ op: "crew.run", rule: target, task, ...(flag("--agent") ? { agent: flag("--agent") } : {}), ...(flag("--role") ? { role: flag("--role") } : {}), ...(flag("--key") ? { key: flag("--key") } : {}) });
+	if (!own.includes("--wait") || !started.ok) {
+		done(started, (d) => console.log(`${d.existing ? "Already started" : "Started"} ${d.child}: ${d.title}. Its end wakes you; yard crew status shows it.`));
+	}
+	const seconds = Number(flag("--timeout") ?? 600);
+	if (!(seconds > 0)) fail(`--timeout takes seconds, not ${flag("--timeout")}`);
+	const until = Date.now() + seconds * 1000;
+	for (;;) {
+		const now = await ask({ op: "crew.status", child: started.data.child, waiting: true });
+		if (!now.ok) done(now, () => {});
+		const child = now.data.children[0];
+		if (child.state !== "running") done({ ok: true, data: child }, showChild);
+		if (Date.now() >= until) {
+			// Not an error: the work goes on, and its end wakes the agent as usual.
+			done({ ok: true, data: { ...child, timedOut: true } }, (c) => console.log(`${c.child} is still running after ${seconds} s; it goes on. Its end wakes you; yard crew status shows it.`));
+		}
+		await Bun.sleep(2000);
+	}
 }
 
 if (group === "project" || group === "projects") {

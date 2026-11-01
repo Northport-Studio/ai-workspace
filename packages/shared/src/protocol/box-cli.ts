@@ -38,6 +38,14 @@ const MonitorSourceRef = z.object({ repo: RepoSlug, path: SourcePath });
  */
 const DraftOptions = { draft: z.boolean().optional(), sheet: z.string().max(40).nullable().optional(), sources: z.array(MonitorSourceRef).max(50).optional() };
 
+/** A file named from a box: relative, inside where the chat works. */
+const ChatMessagePath = z
+	.string()
+	.trim()
+	.min(1)
+	.max(500)
+	.regex(/^(?!\/|~)(?!.*(?:^|\/)\.\.(?:\/|$))[^\0]+$/, "A path relative to where the chat works, with no `..`.");
+
 export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("whoami") }),
 	z.object({ op: z.literal("repos.list") }),
@@ -90,7 +98,16 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * chat of the workspace, shown there as coming from the sending chat. A turn that such a message started never wakes
 	 * another chat.
 	 */
-	z.object({ op: z.literal("chat.message"), to: z.string().trim().min(1).max(200), text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional() }),
+	z.object({ op: z.literal("chat.message"), to: z.string().trim().min(1).max(200), text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional(), attachments: z.array(ChatMessagePath).max(20).optional() }),
+	/**
+	 * `yard crew run <rule> "<task>"`: a child chat that does `task`, and only that, through the workspace's rule. A running
+	 * turn's only. `key` makes a retry return the same child; `agent` picks one from the rule's list.
+	 */
+	z.object({ op: z.literal("crew.run"), rule: z.string().trim().min(1).max(100), task: z.string().trim().min(1).max(20_000), agent: z.string().trim().min(1).max(80).optional(), role: z.string().trim().min(1).max(80).optional(), key: z.string().trim().min(1).max(120).optional() }),
+	/** `yard crew status [<child>]`: this chat's children. `waiting`: `--wait` is asking, and reads the answer it gets. */
+	z.object({ op: z.literal("crew.status"), child: z.string().trim().min(1).max(60).optional(), waiting: z.boolean().optional() }),
+	/** `yard crew cancel <child>`: stops one of this chat's children. */
+	z.object({ op: z.literal("crew.cancel"), child: z.string().trim().min(1).max(60) }),
 	/**
 	 * `yard project note <project>`: a Markdown note on another open project's canvas, titled `title` and ending with a
 	 * line naming this project. Nothing is posted in its chat and no turn starts.

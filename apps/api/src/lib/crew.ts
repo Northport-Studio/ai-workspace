@@ -243,7 +243,7 @@ export class Crew {
 		}
 		if (firstLimited) return made(firstLimited.candidate, firstLimited.account, ws?.noOneLeft ?? "wait");
 		// Tests and demos: a scripted agent that needs no account.
-		if (env.YARD_ENABLE_FAKE_AGENT && (!wanted || wanted === "fake") && !choice.agentId && !choice.accountId) return made({ provider: "fake", agent: agents.find((a) => a.provider === "fake" && a.enabled) ?? null, model: null, effort: null }, null, null);
+		if (env.YARD_ENABLE_FAKE_AGENT && (!wanted || wanted === "fake") && (!choice.agentId || agents.find((a) => a.id === choice.agentId)?.provider === "fake") && !choice.accountId && !except.size) return made({ provider: "fake", agent: agents.find((a) => a.provider === "fake" && a.enabled) ?? null, model: null, effort: null }, null, null);
 		if (signedOutBound) throw new RequestError(412, "agent_not_connected", `The ${signedOutBound.label} account pinned to this workspace needs signing in again (Account → Agents).`);
 		if (except.size) throw new RequestError(412, "agent_not_connected", "That agent account needs signing in again (Account → Agents).");
 		throw new RequestError(412, "agent_not_connected", wanted || choice.agentId ? "Sign in to that agent first (Account → Agents)." : "Connect an agent account first (Account → Agents).");

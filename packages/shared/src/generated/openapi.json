@@ -13609,6 +13609,32 @@
 							"name"
 						]
 					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"main",
+							"child",
+							"second_opinion"
+						]
+					},
+					"parentChatId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"stepId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"sourceSeq": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
 					"forkedFrom": {
 						"$ref": "#/components/schemas/ChatFork"
 					},
@@ -14657,6 +14683,84 @@
 							"null"
 						]
 					},
+					"fromAgentId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"toAgentId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"steps": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatStepRun"
+						}
+					},
+					"findings": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatFinding"
+						}
+					},
+					"handoff": {
+						"type": "object",
+						"properties": {
+							"to": {
+								"type": "string"
+							},
+							"messages": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"to",
+							"messages"
+						]
+					},
+					"secondOpinion": {
+						"type": "object",
+						"properties": {
+							"chatId": {
+								"type": "string"
+							},
+							"state": {
+								"type": "string",
+								"enum": [
+									"asked",
+									"answered",
+									"sent",
+									"dismissed"
+								]
+							}
+						},
+						"required": [
+							"chatId",
+							"state"
+						]
+					},
+					"childChat": {
+						"type": "object",
+						"properties": {
+							"chatId": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"chatId",
+							"title"
+						]
+					},
+					"turnLimit": {
+						"type": "integer"
+					},
 					"crewFallthrough": {
 						"type": "object",
 						"properties": {
@@ -15290,6 +15394,92 @@
 					"at"
 				]
 			},
+			"ChatStepRun": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"task": {
+						"type": "string"
+					},
+					"rule": {
+						"type": "string"
+					},
+					"agent": {
+						"type": "string"
+					},
+					"after": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"state": {
+						"type": "string",
+						"enum": [
+							"proposed",
+							"waiting",
+							"running",
+							"done",
+							"failed",
+							"stopped",
+							"skipped"
+						]
+					},
+					"chatId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"error": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"title",
+					"task",
+					"state",
+					"chatId"
+				]
+			},
+			"ChatFinding": {
+				"type": "object",
+				"properties": {
+					"finding": {
+						"type": "string"
+					},
+					"by": {
+						"type": "string"
+					},
+					"verdict": {
+						"type": "string",
+						"enum": [
+							"confirmed",
+							"rejected",
+							"unsure"
+						]
+					},
+					"path": {
+						"type": "string"
+					},
+					"line": {
+						"type": "integer"
+					},
+					"note": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"finding",
+					"verdict"
+				]
+			},
 			"ChatGitEvent": {
 				"type": [
 					"object",
@@ -15531,6 +15721,15 @@
 							"investigation",
 							"canvas"
 						]
+					},
+					"agentId": {
+						"type": "string"
+					},
+					"agentName": {
+						"type": "string"
+					},
+					"reply": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -15830,6 +16029,32 @@
 							"name"
 						]
 					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"main",
+							"child",
+							"second_opinion"
+						]
+					},
+					"parentChatId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"stepId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"sourceSeq": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
 					"forkedFrom": {
 						"$ref": "#/components/schemas/ChatFork"
 					},
@@ -15943,6 +16168,32 @@
 						"required": [
 							"id",
 							"name"
+						]
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"main",
+							"child",
+							"second_opinion"
+						]
+					},
+					"parentChatId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"stepId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"sourceSeq": {
+						"type": [
+							"integer",
+							"null"
 						]
 					},
 					"forkedFrom": {
@@ -16920,6 +17171,181 @@
 					"kind",
 					"usedPercent",
 					"resetsAt"
+				]
+			},
+			"ChatChildren": {
+				"type": "object",
+				"properties": {
+					"children": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatSummary"
+						}
+					}
+				},
+				"required": [
+					"children"
+				]
+			},
+			"SecondOpinionResult": {
+				"type": "object",
+				"properties": {
+					"chat": {
+						"$ref": "#/components/schemas/Chat"
+					}
+				},
+				"required": [
+					"chat"
+				]
+			},
+			"AskSecondOpinionBody": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 20000
+					},
+					"sourceSeq": {
+						"type": "integer",
+						"exclusiveMinimum": 0
+					},
+					"provider": {
+						"type": "string",
+						"enum": [
+							"claude",
+							"codex",
+							"cursor",
+							"fake"
+						]
+					},
+					"model": {
+						"type": "string",
+						"maxLength": 80
+					},
+					"effort": {
+						"type": "string",
+						"maxLength": 20
+					},
+					"accountId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"agentId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"ruleId": {
+						"type": "string",
+						"maxLength": 60
+					}
+				},
+				"required": [
+					"text"
+				]
+			},
+			"SendSecondOpinionBody": {
+				"type": "object",
+				"properties": {
+					"note": {
+						"type": "string",
+						"maxLength": 20000
+					}
+				}
+			},
+			"SecondOpinionFollowUpBody": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 20000
+					}
+				},
+				"required": [
+					"text"
+				]
+			},
+			"StartStepsResult": {
+				"type": "object",
+				"properties": {
+					"steps": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatStepRun"
+						}
+					}
+				},
+				"required": [
+					"steps"
+				]
+			},
+			"StartStepsBody": {
+				"type": "object",
+				"properties": {
+					"messageId": {
+						"type": "string",
+						"maxLength": 60
+					},
+					"steps": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"maxLength": 60
+								},
+								"title": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 200
+								},
+								"task": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 20000
+								},
+								"rule": {
+									"type": "string",
+									"maxLength": 80
+								},
+								"agent": {
+									"type": "string",
+									"maxLength": 80
+								},
+								"after": {
+									"type": "array",
+									"items": {
+										"type": "string",
+										"maxLength": 60
+									},
+									"maxItems": 20
+								}
+							},
+							"required": [
+								"id",
+								"title",
+								"task"
+							]
+						},
+						"maxItems": 20
+					}
+				},
+				"required": [
+					"messageId"
+				]
+			},
+			"ChooseHeldBody": {
+				"type": "object",
+				"properties": {
+					"agentId": {
+						"type": "string",
+						"maxLength": 60
+					}
+				},
+				"required": [
+					"agentId"
 				]
 			},
 			"CrewOverview": {
@@ -62966,6 +63392,710 @@
 									"required": [
 										"chats"
 									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/children": {
+			"get": {
+				"tags": [
+					"crew"
+				],
+				"summary": "A chat's child threads and second opinions. Each stops with `POST /v1/chats/{child}/cancel`",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ChatChildren"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/second-opinions": {
+			"post": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Ask another agent, in a child chat. The chat's own agent sees nothing of it until it is sent",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AskSecondOpinionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SecondOpinionResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/second-opinions/{child}/send": {
+			"post": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Send the answer to the chat's own agent. 409 `no_answer_yet`, `already_sent`",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "child",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SendSecondOpinionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/second-opinions/{child}/follow-up": {
+			"post": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Ask the second opinion's agent a follow-up",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "child",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SecondOpinionFollowUpBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/second-opinions/{child}/dismiss": {
+			"post": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Stop and close a second opinion without sending it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "child",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/steps/start": {
+			"post": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Run a message's proposed steps as child threads through the resolver, in order and side by side, up to the workspace's children at once",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StartStepsBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StartStepsResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/held/choose": {
+			"post": {
+				"tags": [
+					"crew"
+				],
+				"summary": "Nobody was left on the list and the workspace asks: this agent takes the chat's waiting messages",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ChooseHeldBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
 								}
 							}
 						}

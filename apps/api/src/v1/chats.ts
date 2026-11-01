@@ -9,6 +9,7 @@ import { canvasSheet, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { isSheetChat } from "../lib/chat/engine.ts";
+import { agentSlug } from "../lib/crew.ts";
 import { placeFieldsOf } from "../lib/chat/entities/of-body.ts";
 import { draftMonitorsMessage, summaryPrompt } from "../lib/chat/prompt.ts";
 import { askOnce } from "../lib/one-shot.ts";
@@ -325,6 +326,12 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		// Blocks, docs, canvases and monitors given as things go where the turn decides on them.
 		const body = placeFieldsOf(c.req.valid("json"));
 		const { mode, ctr } = await modeOf(row);
+		// A message that starts with `@name` is for that agent of the workspace.
+		const mentioned = !body.agentId && !body.provider ? body.text.match(/^@([\w.-]+)/)?.[1] : undefined;
+		if (mentioned) {
+			const agent = (await deps.crew.agents(scope.workspace.id)).find((a) => a.enabled && agentSlug(a.name) === agentSlug(mentioned));
+			if (agent) body.agentId = agent.id;
+		}
 		// Told now, rather than as a failed turn a moment later.
 		await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AgentProvider } from "./agent-events.ts";
+import { AgentChoice, Chat, ChatStepRun, ChatSummary } from "./agent.ts";
 
 /** An agent as a workspace defines it. Every member reads these, so instructions must not hold secrets. */
 export const WorkspaceAgent = z
@@ -93,3 +94,21 @@ export const UpdateCrewSettingsBody = CrewSettings.partial().meta({ id: "UpdateC
 /** `GET /v1/workspaces/{ws}/crew` and `GET /v1/containers/{id}/crew`: the rules (a project's: with its changes), and the settings. */
 export const CrewOverview = z.object({ rules: z.array(CrewRule), settings: CrewSettings }).meta({ id: "CrewOverview" });
 export type CrewOverview = z.infer<typeof CrewOverview>;
+
+/** `POST /v1/chats/{id}/second-opinions`: ask another agent, in a child chat the first agent does not see. `sourceSeq`: the message it branches from (default: the latest). */
+export const AskSecondOpinionBody = z.object({ text: z.string().trim().min(1).max(20_000), sourceSeq: z.number().int().positive().optional(), ...AgentChoice.shape }).meta({ id: "AskSecondOpinionBody" });
+export const SecondOpinionFollowUpBody = z.object({ text: z.string().trim().min(1).max(20_000) }).meta({ id: "SecondOpinionFollowUpBody" });
+/** `POST /v1/chats/{id}/second-opinions/{child}/send`: `note` goes with the answer to the first agent. */
+export const SendSecondOpinionBody = z.object({ note: z.string().trim().max(20_000).optional() }).meta({ id: "SendSecondOpinionBody" });
+export const ChatChildren = z.object({ children: z.array(ChatSummary) }).meta({ id: "ChatChildren" });
+export const SecondOpinionResult = z.object({ chat: Chat }).meta({ id: "SecondOpinionResult" });
+/** `POST /v1/chats/{id}/steps/start`: run these of the message's proposed steps (edited or not); without `steps`, all of them. */
+export const StartStepsBody = z
+	.object({
+		messageId: z.string().max(60),
+		steps: z.array(z.object({ id: z.string().max(60), title: z.string().trim().min(1).max(200), task: z.string().trim().min(1).max(20_000), rule: z.string().max(80).optional(), agent: z.string().max(80).optional(), after: z.array(z.string().max(60)).max(20).optional() })).max(20).optional(),
+	})
+	.meta({ id: "StartStepsBody" });
+export const StartStepsResult = z.object({ steps: z.array(ChatStepRun) }).meta({ id: "StartStepsResult" });
+/** `POST /v1/chats/{id}/held/choose`: nobody was left on the list (`crew_no_one_left` ask); this agent takes the waiting messages. */
+export const ChooseHeldBody = z.object({ agentId: z.string().max(60) }).meta({ id: "ChooseHeldBody" });

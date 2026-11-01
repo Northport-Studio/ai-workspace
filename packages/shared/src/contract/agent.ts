@@ -485,7 +485,18 @@ export type ChatFollowUp = z.infer<typeof ChatFollowUp>;
 
 /** Another project of the workspace a chat message came from or went to (`yard project message`), and its place in the web app. */
 /** A user message another chat's agent sent (`yard chat message`): the chat it came from. */
-export const ChatFromChat = z.object({ chatId: z.string(), title: z.string(), scope: z.enum(["workspace", "doc", "prototype", "project", "investigation", "canvas"]) }).meta({ id: "ChatFromChat" });
+export const ChatFromChat = z
+	.object({
+		chatId: z.string(),
+		title: z.string(),
+		scope: z.enum(["workspace", "doc", "prototype", "project", "investigation", "canvas"]),
+		/** Sent by this workspace agent to another (`yard chat message agent:<name>`), by name. */
+		agentId: z.string().optional(),
+		agentName: z.string().optional(),
+		/** It answers a message: its turn wakes nobody. */
+		reply: z.boolean().optional(),
+	})
+	.meta({ id: "ChatFromChat" });
 export type ChatFromChat = z.infer<typeof ChatFromChat>;
 
 export const ChatProjectRef = z.object({ containerId: z.string(), slug: z.string(), title: z.string(), href: z.string() }).meta({ id: "ChatProjectRef" });
@@ -500,6 +511,28 @@ export const ChatFiledAction = z
 	})
 	.meta({ id: "ChatFiledAction" });
 export type ChatFiledAction = z.infer<typeof ChatFiledAction>;
+
+/** A step of a plan an agent proposed (`chat-steps`), and how far it is. `chatId`: the child that runs it. */
+export const ChatStepRun = z
+	.object({
+		id: z.string(),
+		title: z.string(),
+		task: z.string(),
+		rule: z.string().optional(),
+		agent: z.string().optional(),
+		after: z.array(z.string()).optional(),
+		state: z.enum(["proposed", "waiting", "running", "done", "failed", "stopped", "skipped"]),
+		chatId: z.string().nullable(),
+		/** Why it did not start. */
+		error: z.string().optional(),
+	})
+	.meta({ id: "ChatStepRun" });
+export type ChatStepRun = z.infer<typeof ChatStepRun>;
+
+/** What an agent found (`chat-findings`), and who found it, with a verdict. */
+export const ChatFindingDto = z
+	.object({ finding: z.string(), by: z.string().optional(), verdict: z.enum(["confirmed", "rejected", "unsure"]), path: z.string().optional(), line: z.number().int().optional(), note: z.string().optional() })
+	.meta({ id: "ChatFinding" });
 
 export const ChatMessage = z
 	.object({
@@ -544,6 +577,20 @@ export const ChatMessage = z
 		workspaceAgentId: z.string().nullable().optional(),
 		ruleId: z.string().nullable().optional(),
 		effort: z.string().nullable().optional(),
+		/** An agent-to-agent card: who it is from, and who it is for. */
+		fromAgentId: z.string().nullable().optional(),
+		toAgentId: z.string().nullable().optional(),
+		/** Agent messages: the steps it proposes, as they stand. */
+		steps: z.array(ChatStepRun).optional(),
+		findings: z.array(ChatFindingDto).optional(),
+		/** A system line: another agent or account takes the chat on, told the messages it had not seen. */
+		handoff: z.object({ to: z.string(), messages: z.number().int() }).optional(),
+		/** A system line for "Ask another agent", with its child chat. Not told to the first agent until sent. */
+		secondOpinion: z.object({ chatId: z.string(), state: z.enum(["asked", "answered", "sent", "dismissed"]) }).optional(),
+		/** A system line about a child this chat started. */
+		childChat: z.object({ chatId: z.string(), title: z.string() }).optional(),
+		/** A system line: an agent-to-agent exchange stopped at this limit. */
+		turnLimit: z.number().int().optional(),
 		/** A system line saying a rule fell through to the next agent or account, and why. */
 		crewFallthrough: z.object({ to: z.string(), skipped: z.array(z.object({ name: z.string(), why: z.enum(["disabled", "signed_out", "out_of_usage", "no_account"]) })) }).optional(),
 		/** System lines about the project's branches. */
@@ -680,6 +727,11 @@ export const ChatSummary = z
 		containerId: z.string().nullable(),
 		/** Whose chat it is: only they write in it. Null when that person's account is gone. */
 		owner: ChatPerson.nullable(),
+		/** `child`, `second_opinion`: hangs off `parentChatId`, and is listed under it (`GET /v1/chats/{id}/children`), not among the place's chats. */
+		kind: z.enum(["main", "child", "second_opinion"]).optional(),
+		parentChatId: z.string().nullable().optional(),
+		stepId: z.string().nullable().optional(),
+		sourceSeq: z.number().int().nullable().optional(),
 		forkedFrom: ChatFork.nullable(),
 		...ChatBlockRef,
 		/** What the tab is called: the start of its first message (a block's chat: the block's name). Null while nothing was written. */
@@ -718,6 +770,11 @@ export const Chat = z
 		workspaceId: z.string(),
 		containerId: z.string().nullable(),
 		owner: ChatPerson.nullable(),
+		/** `child`, `second_opinion`: hangs off `parentChatId`, and is listed under it (`GET /v1/chats/{id}/children`), not among the place's chats. */
+		kind: z.enum(["main", "child", "second_opinion"]).optional(),
+		parentChatId: z.string().nullable().optional(),
+		stepId: z.string().nullable().optional(),
+		sourceSeq: z.number().int().nullable().optional(),
 		forkedFrom: ChatFork.nullable(),
 		...ChatBlockRef,
 		status: ChatStatus,

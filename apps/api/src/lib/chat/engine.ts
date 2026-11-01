@@ -4,13 +4,13 @@ import { driverLine, GOAL_DRIVER_MARK } from "../goals/model.ts";
 import { compareVersions, effectiveLimits, memoryKillText, newId, RequestError, smallBox } from "@yard/shared";
 import { blockTitle, contextual, keepsDocs, DEFAULT_FILING_RULES, docIds, docSlugs, folderCounts, getBlock, hasNoteText, isMonitorBlock, monitorIdOf, noteFragmentName, prototypePrefsText, readBlocks, readDocs, readSettings, resolveSpecFiles, SPEC_FRAGMENT, splitContextIds, titleOfBlock } from "@yard/shared/canvas";
 import { GENERATED_DIR, type Given } from "@yard/shared/entity";
-import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
+import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatFindings, parseChatQuestions, parseChatSteps } from "@yard/shared/chat";
 import { type AgentChoice, capabilitiesOf, AGENT_CATALOG, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatTerminal, type ChatSummary, type ChatOverview, type ChatUsage, type ChatContextCanvas, type ChatContextDoc, type ChatContextLink, type ContextEntity, type ChatFromChat, type ChatPlace, type ChatScopeKind, type ChatFiledAction, type PrototypePrefs, type QueueReason, TOOL_TEXT_MAX, waitsOn } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTerminalParams, AgentTurnParams, LoadPolicy, RootRef, RunnerCapabilities } from "@yard/shared/protocol";
 import type * as Y from "yjs";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
-import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, canvasSheet, chat, chatMessage, type ChatCliSession, type ChatMessageMeta, chatQueue, type DraftMonitorsChoice, container, containerRepo, goal, org, repo, runner, type StoredBackground, type TurnMode, user, userPreference, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, canvasSheet, chat, chatMessage, type ChatCliSession, type ChatMessageMeta, type ChatSessionSeen, chatQueue, type DraftMonitorsChoice, container, containerRepo, goal, org, repo, runner, type StoredBackground, type TurnMode, user, userPreference, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
 import { BOX_SESSION_TTL } from "../box-session.ts";
@@ -101,7 +101,7 @@ export function memoryText(notice: ChatMemoryNotice): string {
 const USAGE_SWEEP_MS = 30_000;
 
 /** A queued chat message, not held and not a "carry on": one that can be pushed into a running turn. */
-const steerableItem = (item: QueueRow) => !!item.text.trim() && !item.resumesTurnId && !item.heldBy && item.mode === "chat" && !item.fromContainerId;
+const steerableItem = (item: QueueRow) => !!item.text.trim() && !item.resumesTurnId && !item.heldBy && item.mode === "chat" && !item.fromContainerId && !item.fromChat?.agentId;
 
 /** The load gate's settings saved for a runner, as the runner takes them. */
 export function loadPolicyOf(row: typeof runner.$inferSelect): LoadPolicy {
@@ -415,11 +415,37 @@ export function chatNotice(row: Pick<ChatRow, "id" | "containerId" | "blockId">,
  * it runs on the provider and account that session belongs to. A runner too old to keep them gets neither: every turn
  * is a fresh session there, as before (the prompt carries the conversation either way).
  */
-export function cliSessionParams(row: Pick<ChatRow, "id" | "cliSession">, agent: Pick<ResolvedAgent, "provider" | "accountId">, runnerVersion: string | null): { chatId?: string; resume?: string } {
+export function cliSessionParams(row: Pick<ChatRow, "id" | "cliSession"> & { cliSessions?: ChatRow["cliSessions"] }, agent: Pick<ResolvedAgent, "provider" | "accountId" | "agentId">, runnerVersion: string | null): { chatId?: string; resume?: string } {
 	if (!runnerVersion || compareVersions(runnerVersion, MIN_CLI_SESSION_VERSION) < 0) return {};
+	const seen = row.cliSessions?.[agentKey(agent)];
+	if (seen) return { chatId: row.id, ...(seen.sessionId ? { resume: seen.sessionId } : {}) };
+	// Another agent's session is its own. A chat from before sessions were kept per agent has just the one.
+	if (row.cliSessions && Object.keys(row.cliSessions).length) return { chatId: row.id };
 	const kept = row.cliSession;
 	const same = !!kept && kept.provider === agent.provider && kept.accountId === (agent.accountId ?? null);
 	return { chatId: row.id, ...(same ? { resume: kept.sessionId } : {}) };
+}
+
+/** What a session of a chat is kept under: its workspace agent (else its CLI) and its account. */
+export const agentKey = (agent: Pick<ResolvedAgent, "provider" | "accountId" | "agentId">) => `${agent.agentId ?? agent.provider}:${agent.accountId ?? ""}`;
+
+/** How much of the unseen conversation a handoff carries. */
+const HANDOFF_CHARS = 12_000;
+const HANDOFF_MESSAGE_CHARS = 800;
+const HANDOFF_TOOLS = 40;
+
+/**
+ * What an agent has not seen of a chat, in plain text: the messages since it last worked here, the commands run and the
+ * files changed. Yard's chat is the source of truth; its session has only what it was there for.
+ */
+export function handoffText(messages: { who: string; text: string; activity: ChatActivity[] }[]): string {
+	const lines = messages.filter((m) => m.text.trim()).map((m) => `- ${m.who}: ${m.text.length > HANDOFF_MESSAGE_CHARS ? `${m.text.slice(0, HANDOFF_MESSAGE_CHARS)}…` : m.text}`);
+	const tools = messages.flatMap((m) => m.activity);
+	const of = (kinds: string[]) => [...new Set(tools.filter((a) => kinds.includes(a.kind)).map((a) => a.detail || a.label))].slice(-HANDOFF_TOOLS);
+	const commands = of(["run"]);
+	const files = of(["edit"]);
+	const parts = [...(lines.length ? [`Messages:\n${withinBudget(lines.map((text) => ({ text })), HANDOFF_CHARS).map((l) => l.text).join("\n")}`] : []), ...(commands.length ? [`Commands run:\n${commands.map((c) => `- ${c}`).join("\n")}`] : []), ...(files.length ? [`Files changed:\n${files.map((f) => `- ${f}`).join("\n")}`] : [])];
+	return parts.join("\n\n");
 }
 
 export class ChatEngine {
@@ -607,11 +633,12 @@ export class ChatEngine {
 	}
 
 	private scopeWhere(workspaceId: string, containerId: string | null, canvasId?: string | null) {
+		// A child thread or a second opinion is listed under its parent, not among the place's chats.
 		// A canvas's chats: the ones made for that canvas, whole canvas and all its tabs.
-		if (canvasId && !containerId) return and(eq(chat.workspaceId, workspaceId), isNull(chat.containerId), eq(chat.sheetId, canvasId), eq(chat.scope, "canvas"), isNull(chat.blockId));
+		if (canvasId && !containerId) return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), isNull(chat.containerId), eq(chat.sheetId, canvasId), eq(chat.scope, "canvas"), isNull(chat.blockId));
 		// A block's own chat is not one of the place's chats: it is reached through its block (`ofBlock`). Nor is an
 		// investigation's, which is bound to its record (`ofSheet`). A doc's kept in a restricted document is (`scope` doc).
-		return and(eq(chat.workspaceId, workspaceId), containerId ? eq(chat.containerId, containerId) : isNull(chat.containerId), isNull(chat.blockId), containerId ? isNull(chat.sheetId) : or(isNull(chat.sheetId), eq(chat.scope, "doc")));
+		return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), containerId ? eq(chat.containerId, containerId) : isNull(chat.containerId), isNull(chat.blockId), containerId ? isNull(chat.sheetId) : or(isNull(chat.sheetId), eq(chat.scope, "doc")));
 	}
 
 	private blockWhere(workspaceId: string, sheetId: string | null, blockId: string) {
@@ -782,7 +809,7 @@ export class ChatEngine {
 	/** A line about the project's branches in each of its open chats that has messages; in its first chat when none has. */
 	async postGitEvent(workspaceId: string, containerId: string, event: ChatGitEvent): Promise<void> {
 		// A conflict is said once, in the project's main chat: where "Resolve with the agent" and the merge queue work.
-		const open = event.kind === "pr_conflicting" ? [] : (await this.ofContainer(containerId)).filter((c) => !c.closedAt && c.nextSeq > 1);
+		const open = event.kind === "pr_conflicting" ? [] : (await this.ofContainer(containerId)).filter((c) => c.kind === "main" && !c.closedAt && c.nextSeq > 1);
 		const targets = open.length ? open : [await this.primary(workspaceId, containerId, null)];
 		for (const row of targets) if (!row.closedAt) await this.post(row, { role: "system", text: gitEventText(event), meta: { git: event } });
 	}
@@ -864,6 +891,10 @@ export class ChatEngine {
 			workspaceId: row.workspaceId,
 			containerId: row.containerId,
 			owner: row.userId ? { id: row.userId, name: known.get(row.userId) ?? "Someone" } : null,
+			kind: row.kind,
+			parentChatId: row.parentChatId,
+			stepId: row.stepId,
+			sourceSeq: row.sourceSeq,
 			forkedFrom: row.forkedFromId ? { chatId: row.forkedFromId, owner: source?.userId ? { id: source.userId, name: known.get(source.userId) ?? "Someone" } : null, seq: row.forkedSeq ?? 0 } : null,
 			blockId: row.blockId,
 			sheetId: row.blockId || isSheetChat(row) || row.scope ? row.sheetId : null,
@@ -888,7 +919,7 @@ export class ChatEngine {
 	 */
 	async overview(workspaceId: string, callerId: string, sheets: ReadonlyMap<string, string>): Promise<ChatOverview[]> {
 		const { db } = this.deps;
-		const rows = await db.select().from(chat).where(and(eq(chat.workspaceId, workspaceId), isNull(chat.closedAt)));
+		const rows = await db.select().from(chat).where(and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), isNull(chat.closedAt)));
 		const projects = new Map((await db.select({ id: container.id, title: container.title, slug: container.slug, closedAt: container.closedAt }).from(container).where(eq(container.workspaceId, workspaceId))).map((c) => [c.id, c]));
 		const goals = new Map((await db.select({ id: goal.id, chatId: goal.chatId, title: goal.title, slug: goal.slug }).from(goal).where(eq(goal.workspaceId, workspaceId))).flatMap((g) => (g.chatId ? [[g.chatId, g] as const] : [])));
 		const shown = rows.filter((r) => {
@@ -1151,6 +1182,14 @@ export class ChatEngine {
 			...(row.ruleId ? { ruleId: row.ruleId } : {}),
 			...(row.effort ? { effort: row.effort } : {}),
 			...(meta.crewFallthrough ? { crewFallthrough: meta.crewFallthrough } : {}),
+			...(row.fromAgentId ? { fromAgentId: row.fromAgentId } : {}),
+			...(row.toAgentId ? { toAgentId: row.toAgentId } : {}),
+			...(meta.steps?.length ? { steps: meta.steps } : {}),
+			...(meta.findings?.length ? { findings: meta.findings } : {}),
+			...(meta.handoff ? { handoff: meta.handoff } : {}),
+			...(meta.secondOpinion ? { secondOpinion: meta.secondOpinion } : {}),
+			...(meta.childChat ? { childChat: meta.childChat } : {}),
+			...(meta.turnLimit !== undefined ? { turnLimit: meta.turnLimit } : {}),
 			git: meta.git ?? null,
 			...(meta.followUp ? { followUp: meta.followUp } : {}),
 			...(meta.fromProject ? { fromProject: meta.fromProject } : {}),
@@ -1192,11 +1231,11 @@ export class ChatEngine {
 		const fresh = (await this.byId(row.id)) ?? row;
 		const turn = this.live.get(row.id);
 		const { owner, forkedFrom, blockId, sheetId, blockTitle, docId, scope, scopeId } = await this.summary(fresh);
-		return { id: fresh.id, workspaceId: fresh.workspaceId, containerId: fresh.containerId, owner, forkedFrom, blockId, sheetId, blockTitle, docId, scope, scopeId, status: fresh.status, terminalPending: this.terminalAfter.has(row.id), ...(await this.messages(row.id)), queue: await this.queue(row.id), live: turn ? this.toLive(turn) : null, background: fresh.background.map(shownBackground) };
+		return { id: fresh.id, workspaceId: fresh.workspaceId, containerId: fresh.containerId, owner, kind: fresh.kind, parentChatId: fresh.parentChatId, stepId: fresh.stepId, sourceSeq: fresh.sourceSeq, forkedFrom, blockId, sheetId, blockTitle, docId, scope, scopeId, status: fresh.status, terminalPending: this.terminalAfter.has(row.id), ...(await this.messages(row.id)), queue: await this.queue(row.id), live: turn ? this.toLive(turn) : null, background: fresh.background.map(shownBackground) };
 	}
 
 	/** Appends a message and tells everyone watching. */
-	async post(row: ChatRow, input: { role: MessageRow["role"]; text: string; userId?: string | null; meta?: ChatMessageMeta; workspaceAgentId?: string | null; ruleId?: string | null; effort?: string | null }): Promise<ChatMessage> {
+	async post(row: ChatRow, input: { role: MessageRow["role"]; text: string; userId?: string | null; meta?: ChatMessageMeta; workspaceAgentId?: string | null; ruleId?: string | null; effort?: string | null; fromAgentId?: string | null; toAgentId?: string | null }): Promise<ChatMessage> {
 		const { db } = this.deps;
 		const [next] = await db
 			.update(chat)
@@ -1205,7 +1244,7 @@ export class ChatEngine {
 			.returning({ nextSeq: chat.nextSeq });
 		const [inserted] = await db
 			.insert(chatMessage)
-			.values({ chatId: row.id, seq: (next?.nextSeq ?? 2) - 1, role: input.role, userId: input.userId ?? null, text: input.text, meta: input.meta ?? {}, workspaceAgentId: input.workspaceAgentId ?? null, ruleId: input.ruleId ?? null, effort: input.effort ?? null })
+			.values({ chatId: row.id, seq: (next?.nextSeq ?? 2) - 1, role: input.role, userId: input.userId ?? null, text: input.text, meta: input.meta ?? {}, workspaceAgentId: input.workspaceAgentId ?? null, ruleId: input.ruleId ?? null, effort: input.effort ?? null, fromAgentId: input.fromAgentId ?? null, toAgentId: input.toAgentId ?? null })
 			.returning();
 		const message = this.toMessage(inserted!, await this.names([inserted!.userId]));
 		this.publish(row, "chat.message", message);
@@ -1635,6 +1674,9 @@ export class ChatEngine {
 		const actions = await this.withSpecFiles(turn.chat, parseChatActions(text));
 		const done = subagents.filter((s) => !turn.subagents.includes(s));
 		await this.post(turn.chat, {
+			workspaceAgentId: turn.agent?.agentId,
+			ruleId: turn.agent?.ruleId,
+			effort: turn.agent?.effort,
 			role: "agent",
 			text,
 			meta: {
@@ -1647,6 +1689,7 @@ export class ChatEngine {
 				turnId: turn.turnId,
 			},
 		});
+		await this.noteSeen(turn).catch(() => {});
 		if (turn.agent && (usage.inputTokens || usage.outputTokens)) {
 			const total = turn.usage;
 			turn.usage = usage;
@@ -1951,7 +1994,7 @@ export class ChatEngine {
 	}
 
 	/** Says once that a rule fell through to the next agent or account, and why: a line in the chat, not one per turn. */
-	private async noteFallthrough(row: ChatRow, agent: ResolvedAgent, mode: TurnMode): Promise<void> {
+	private async noteFallthrough(row: ChatRow, agent: ResolvedAgent): Promise<void> {
 		const skipped = (agent.skipped ?? []).filter((s) => s.why === "signed_out" || s.why === "out_of_usage");
 		const key = skipped.length ? `${agent.agentId ?? agent.provider}:${agent.accountId ?? ""}:${skipped.map((s) => `${s.name}/${s.why}`).join()}` : null;
 		if (this.fellThrough.get(row.id) === (key ?? undefined)) return;
@@ -1959,7 +2002,7 @@ export class ChatEngine {
 		this.fellThrough.set(row.id, key);
 		const to = agent.agentName ?? AGENT_CATALOG.find((a) => a.provider === agent.provider)?.name ?? agent.provider;
 		const why = skipped.map((s) => `${s.name} is ${s.why === "signed_out" ? "signed out" : "out of usage"}`).join(", ");
-		await this.post(row, { role: "system", text: `${why}. ${to} takes this turn.`, meta: { mode, crewFallthrough: { to, skipped } } });
+		await this.post(row, { role: "system", text: `${why}. ${to} takes this turn.`, meta: { crewFallthrough: { to, skipped } } });
 	}
 
 	private async startTurn(row: ChatRow, item: QueueRow): Promise<void> {
@@ -1985,7 +2028,7 @@ export class ChatEngine {
 			else if (item.text.startsWith(REVIEW_EXPLAIN_MARK)) await this.post(row, { role: "system", text: "Yard asked the agent to explain the review digest.", meta: { mode: item.mode } });
 			// The goal driver carrying its goal on: the one line it wrote for the chat, not what it tells the agent.
 			else if (item.text.startsWith(GOAL_DRIVER_MARK)) await this.post(row, { role: "system", text: driverLine(item.text), meta: { mode: item.mode } });
-			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, meta: { context, attachments: item.attachments, mode: item.mode, ...(fromProject ? { fromProject } : {}), ...(item.fromChat ? { fromChat: item.fromChat } : {}), ...(item.draftMonitors ? { draftMonitors: item.draftMonitors } : {}), ...(item.monitorIds.length ? { monitorIds: item.monitorIds } : {}), ...(item.statIds.length ? { statIds: item.statIds } : {}), ...(item.allStats ? { allStats: true } : {}), ...(item.reviewChanges.length ? { reviewChanges: item.reviewChanges } : {}), ...(item.contextDocs?.length ? { contextDocs: item.contextDocs } : {}), ...(item.contextCanvases?.length ? { contextCanvases: item.contextCanvases } : {}), ...(item.contextLinks?.length ? { contextLinks: item.contextLinks } : {}), ...(item.context?.length ? { given: item.context } : {}), ...(item.contextPaths?.length ? { givenPaths: item.contextPaths } : {}), ...(item.prototypePrefs ? { prototypePrefs: item.prototypePrefs } : {}) } });
+			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, fromAgentId: item.fromChat?.agentId, toAgentId: item.fromChat?.agentId ? item.workspaceAgentId : null, meta: { context, attachments: item.attachments, mode: item.mode, ...(fromProject ? { fromProject } : {}), ...(item.fromChat ? { fromChat: item.fromChat } : {}), ...(item.draftMonitors ? { draftMonitors: item.draftMonitors } : {}), ...(item.monitorIds.length ? { monitorIds: item.monitorIds } : {}), ...(item.statIds.length ? { statIds: item.statIds } : {}), ...(item.allStats ? { allStats: true } : {}), ...(item.reviewChanges.length ? { reviewChanges: item.reviewChanges } : {}), ...(item.contextDocs?.length ? { contextDocs: item.contextDocs } : {}), ...(item.contextCanvases?.length ? { contextCanvases: item.contextCanvases } : {}), ...(item.contextLinks?.length ? { contextLinks: item.contextLinks } : {}), ...(item.context?.length ? { given: item.context } : {}), ...(item.contextPaths?.length ? { givenPaths: item.contextPaths } : {}), ...(item.prototypePrefs ? { prototypePrefs: item.prototypePrefs } : {}) } });
 			else if (item.mode === "implement") await this.post(row, { role: "system", text: `${sender.name} started work on the spec.`, meta: { mode: item.mode } });
 		};
 
@@ -2221,6 +2264,8 @@ export class ChatEngine {
 				hosting: !!limit?.hostingEnabled,
 			};
 
+			// Another agent or account worked here since this one last did: it is told what it has not seen.
+			const handoff = await this.handoffFor(row, turn.agent);
 			const prompt = buildPrompt({
 				mode: investigation ? "investigate" : goal ? "goal" : item.mode,
 				...(investigation ? { investigation } : {}),
@@ -2242,11 +2287,12 @@ export class ChatEngine {
 				// A live terminal session has the conversation already.
 				history: session ? [] : history,
 				...(madeProjects.length ? { madeProjects: madeProjects.map(({ id, slug, title, status }) => ({ id, slug, title, status })) } : {}),
-				sender: item.resumesTurnId ? "Yard" : sender.name,
+				sender: item.resumesTurnId ? "Yard" : item.fromChat?.agentName ? `${item.fromChat.agentName}, another agent of this workspace,` : sender.name,
 				// The composer's prototype mode is told with the message, not shown in the chat.
 				message: item.resumesTurnId ? item.text || RESUME_MESSAGE : prototypePrefsText(item.prototypePrefs) ? `${item.text}\n\n${prototypePrefsText(item.prototypePrefs)}` : item.text,
 				...(fromProject && !item.resumesTurnId ? { fromProject: { slug: fromProject.slug, title: fromProject.title } } : {}),
-				...(item.fromChat && !item.resumesTurnId ? { fromChat: { title: item.fromChat.title, scope: item.fromChat.scope } } : {}),
+				...(item.fromChat && !item.fromChat.agentId && !item.resumesTurnId ? { fromChat: { title: item.fromChat.title, scope: item.fromChat.scope } } : {}),
+				...(handoff ? { handoff: handoff.text } : {}),
 				environment,
 				// How far it verifies its work: the project's own depth, else the workspace's.
 				verification: { depth: ctr?.verificationDepth ?? ws.verificationDepth, from: ctr?.verificationDepth ? "project" : "workspace" },
@@ -2266,7 +2312,8 @@ export class ChatEngine {
 				await live.events;
 			}
 			await postUser(context.refs);
-			await this.noteFallthrough(row, turn.agent, item.mode).catch(() => {});
+			await this.noteFallthrough(row, turn.agent).catch(() => {});
+			if (handoff) await this.post(row, { role: "system", text: `${handoff.to} takes over here. It was told the ${handoff.messages} message${handoff.messages === 1 ? "" : "s"} it had not seen.`, meta: { handoff: { to: handoff.to, messages: handoff.messages } } }).catch(() => {});
 			// The model asked for is not one this account's CLI offers: its default runs instead, and the chat says so.
 			if (turn.agent.droppedModel) await this.post(row, { role: "system", text: `${turn.agent.droppedModel} is not offered to this ${AGENT_CATALOG.find((a) => a.provider === turn.agent?.provider)?.name ?? "agent"} account, so this turn runs on its default model. Pick another model to change it.` }).catch(() => {});
 			if (viaTerminal) return this.typePrompt(session ?? (await this.startSession(row, sender, turn.agent, ws, ctr, TURN_TERMINAL_SIZE, true)), prompt);
@@ -2304,6 +2351,106 @@ export class ChatEngine {
 			this.live.set(row.id, turn);
 			await this.finish(turn, 1);
 		}
+	}
+
+	/** What `agent` has not seen of this chat, when someone else worked here since it last did. */
+	private async handoffFor(row: ChatRow, agent: ResolvedAgent): Promise<{ text: string; to: string; messages: number } | null> {
+		const { db } = this.deps;
+		const sessions = (await this.byId(row.id))?.cliSessions ?? {};
+		const key = agentKey(agent);
+		const seen = sessions[key]?.seq ?? 0;
+		if (!Object.entries(sessions).some(([other, s]) => other !== key && s.seq > seen)) return null;
+		const rows = await db.select().from(chatMessage).where(and(eq(chatMessage.chatId, row.id), gt(chatMessage.seq, seen), inArray(chatMessage.role, ["user", "agent"]))).orderBy(asc(chatMessage.seq));
+		if (!rows.length) return null;
+		const names = await this.names(rows.map((m) => m.userId));
+		const text = handoffText(rows.map((m) => ({ who: m.role === "agent" ? "Agent" : m.meta?.fromChat?.agentName ?? (names.get(m.userId ?? "") ?? "Someone"), text: m.text, activity: m.meta?.activity ?? [] })));
+		const to = agent.agentName ?? AGENT_CATALOG.find((a) => a.provider === agent.provider)?.name ?? agent.provider;
+		return text ? { text, to, messages: rows.length } : null;
+	}
+
+	/** Notes how far this turn's agent has read the chat: up to and including what it just wrote. */
+	private async noteSeen(turn: LiveTurn): Promise<void> {
+		const agent = turn.agent;
+		if (!agent) return;
+		const fresh = await this.byId(turn.chat.id);
+		if (!fresh) return;
+		const key = agentKey(agent);
+		const entry: ChatSessionSeen = { provider: agent.provider, accountId: agent.accountId ?? null, agentId: agent.agentId ?? null, sessionId: fresh.cliSessions?.[key]?.sessionId ?? (fresh.cliSession?.provider === agent.provider && fresh.cliSession?.accountId === (agent.accountId ?? null) ? fresh.cliSession.sessionId : null), seq: fresh.nextSeq - 1 };
+		const next = { ...fresh.cliSessions, [key]: entry };
+		turn.chat.cliSessions = next;
+		await this.deps.db.update(chat).set({ cliSessions: next }).where(eq(chat.id, turn.chat.id));
+	}
+
+	/**
+	 * How many agent-to-agent messages this chat has run or has waiting since a person last wrote in it. A person's
+	 * message starts the count again.
+	 */
+	async agentTurnsSince(row: ChatRow): Promise<number> {
+		const { db } = this.deps;
+		const [person] = await db.select({ seq: chatMessage.seq }).from(chatMessage).where(and(eq(chatMessage.chatId, row.id), eq(chatMessage.role, "user"), isNull(chatMessage.fromAgentId), sql`${chatMessage.meta}->'fromChat' IS NULL`)).orderBy(desc(chatMessage.seq)).limit(1);
+		const [{ posted } = { posted: 0 }] = await db.select({ posted: sql<number>`count(*)::int` }).from(chatMessage).where(and(eq(chatMessage.chatId, row.id), isNotNull(chatMessage.fromAgentId), person ? gt(chatMessage.seq, person.seq) : undefined));
+		const [{ waiting } = { waiting: 0 }] = await db.select({ waiting: sql<number>`count(*)::int` }).from(chatQueue).where(and(eq(chatQueue.chatId, row.id), sql`${chatQueue.fromChat}->>'agentId' IS NOT NULL`));
+		return posted + waiting;
+	}
+
+	/**
+	 * A turn started by another agent's message ended: its reply goes back to that agent, which wakes on it, while the
+	 * workspace lets agents message and the exchange is under its limit. Otherwise the chat says why it stopped.
+	 */
+	private async replyToSender(turn: LiveTurn, text: string): Promise<void> {
+		const from = turn.item?.fromChat;
+		const row = turn.chat;
+		if (!from?.agentId || from.reply || row.closedAt || !text.trim() || !turn.agent) return;
+		const { db } = this.deps;
+		const [ws] = await db.select({ allowed: workspace.agentsMayMessage, limit: workspace.agentTurnLimit }).from(workspace).where(eq(workspace.id, row.workspaceId));
+		const [sender] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, turn.userId));
+		if (!ws?.allowed || !sender) return;
+		if ((await this.agentTurnsSince(row)) >= ws.limit) {
+			await this.post(row, { role: "system", text: `The agents stopped here: they reached this workspace's limit of ${ws.limit} messages to each other. Write a message to carry on.`, meta: { turnLimit: ws.limit } });
+			return;
+		}
+		await this.send(row, sender, { text, agentId: from.agentId, fromChat: { chatId: row.id, title: from.title, scope: from.scope, ...(turn.agent.agentId ? { agentId: turn.agent.agentId } : {}), agentName: turn.agent.agentName ?? from.agentName, reply: true } }, "chat");
+	}
+
+	/** The running turn behind a box session (`claims.ref`): its chat and agent. Null once it has ended. */
+	turnOf(turnId: string): { chatId: string; agent: ResolvedAgent | null; userId: string } | null {
+		for (const [chatId, turn] of this.live) if (turn.turnId === turnId && !turn.finished) return { chatId, agent: turn.agent, userId: turn.userId };
+		return null;
+	}
+
+	/** The children of a chat, oldest first. */
+	async childrenOf(parentId: string): Promise<ChatRow[]> {
+		return this.deps.db.select().from(chat).where(eq(chat.parentChatId, parentId)).orderBy(asc(chat.createdAt), asc(chat.id));
+	}
+
+	/** Summaries of a chat's children, as the sidebar lists them under their project with Stop. */
+	async childSummaries(parentId: string): Promise<ChatSummary[]> {
+		return Promise.all((await this.childrenOf(parentId)).map((row) => this.summary(row)));
+	}
+
+	/** Stops a chat, whatever it was doing, and takes back what waits in it. */
+	async halt(row: ChatRow): Promise<void> {
+		this.cancel(row.id);
+		await this.deps.db.delete(chatQueue).where(eq(chatQueue.chatId, row.id));
+		this.publish(row, "chat.queue", { chatId: row.id, queue: [] });
+	}
+
+	/** A chat's turn start line, told to everyone watching a new child. */
+	announce(row: ChatRow): void {
+		this.announceChat(row);
+	}
+
+	/** Nobody was left and a person chooses: `agentId` takes the chat's waiting messages. */
+	async chooseForHeld(row: ChatRow, agentId: string): Promise<number> {
+		const { db } = this.deps;
+		const freed = await db.update(chatQueue).set({ heldBy: null, workspaceAgentId: agentId, provider: null, model: null, effort: null, accountId: null }).where(and(eq(chatQueue.chatId, row.id), isNotNull(chatQueue.heldBy))).returning({ id: chatQueue.id });
+		if (!freed.length) return 0;
+		const notices = await db.select().from(chatMessage).where(and(eq(chatMessage.chatId, row.id), sql`${chatMessage.meta}->'usage'->>'held' = 'true'`));
+		for (const m of notices) await this.update(row, m.id, { text: m.text, meta: { ...m.meta, usage: { resetsAt: m.meta?.usage?.resetsAt ?? null, held: false } } });
+		await this.setStatus(row, "idle");
+		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
+		void this.drain(row.id);
+		return freed.length;
 	}
 
 	/** What the prompt says of who is running and of the workspace's rules. */
@@ -2523,9 +2670,13 @@ export class ChatEngine {
 		if (!turn.agent || !turn.params?.chatId) return;
 		const next: ChatCliSession = { provider: turn.agent.provider, accountId: turn.agent.accountId ?? null, sessionId };
 		const kept = turn.chat.cliSession;
-		if (kept && kept.provider === next.provider && kept.accountId === next.accountId && kept.sessionId === next.sessionId) return;
+		const key = agentKey(turn.agent);
+		const had = turn.chat.cliSessions?.[key];
+		if (kept && kept.provider === next.provider && kept.accountId === next.accountId && kept.sessionId === next.sessionId && had?.sessionId === sessionId) return;
 		turn.chat.cliSession = next;
-		await this.deps.db.update(chat).set({ cliSession: next }).where(eq(chat.id, turn.chat.id)).catch((err) => console.error(JSON.stringify({ tag: "chat_cli_session_failed", chatId: turn.chat.id, error: String(err) })));
+		const cliSessions = { ...(await this.byId(turn.chat.id))?.cliSessions, [key]: { provider: next.provider, accountId: next.accountId, agentId: turn.agent.agentId ?? null, sessionId, seq: had?.seq ?? 0 } };
+		turn.chat.cliSessions = cliSessions;
+		await this.deps.db.update(chat).set({ cliSession: next, cliSessions }).where(eq(chat.id, turn.chat.id)).catch((err) => console.error(JSON.stringify({ tag: "chat_cli_session_failed", chatId: turn.chat.id, error: String(err) })));
 	}
 
 	/** A block a subagent wrote: kept with it (its last `TOOL_TEXT_MAX` characters), never in the reply. */
@@ -2581,6 +2732,8 @@ export class ChatEngine {
 			const text = redact(turn.blocks.join("\n\n")).trim();
 			const questions = cancelled ? [] : parseChatQuestions(text);
 			const actions = cancelled ? [] : await this.withSpecFiles(row, parseChatActions(text));
+			const steps = cancelled ? [] : parseChatSteps(text).map((step) => ({ ...step, state: "proposed" as const, chatId: null }));
+			const findings = cancelled ? [] : parseChatFindings(text);
 			let error = cancelled ? null : paused ? { message: "Paused for the move to another runner.", auth: false } : (turn.error ?? (code !== 0 ? { message: code === 137 ? "The agent was stopped or killed (exit 137)." : `The agent exited with code ${code}.`, auth: false } : null));
 			// Cut off by its runner going away (not stopped): it carries on by itself, unless that keeps happening.
 			// A turn cut off by an update someone asked for (Stop and update) always carries on.
@@ -2633,6 +2786,8 @@ export class ChatEngine {
 					...(turn.subagents.length ? { subagents: turn.subagents } : {}),
 					questions,
 					...(actions.length ? { actions } : {}),
+					...(steps.length ? { steps } : {}),
+					...(findings.length ? { findings } : {}),
 					...(filed ? { filed } : {}),
 					// Carried on by itself after a disconnect: the attempt line says so, and the error shows once the attempts run out.
 					...(error && !(continues && !paused) ? { error } : {}),
@@ -2643,6 +2798,8 @@ export class ChatEngine {
 					turnId: turn.turnId,
 				},
 			});
+			await this.noteSeen(turn).catch((err) => console.error(JSON.stringify({ tag: "chat_seen_failed", chatId: row.id, error: String(err) })));
+			if (!error && !cancelled) await this.replyToSender(turn, text).catch((err) => console.error(JSON.stringify({ tag: "agent_reply_failed", chatId: row.id, error: String(err) })));
 			if (attempt) await this.noteAttempt(row, attempt);
 			// Carried on no more (it went through, or the attempts ran out): the next cut-off starts a line of its own.
 			if (!continues) {

@@ -120,6 +120,8 @@ export interface PromptInput {
 	added?: { blocks: { id: string; title: string }[]; repos: string[] };
 	/** Things attached from outside the chat's place, as links: named as references, never as part of the place. */
 	links?: PromptLink[];
+	/** What this agent has not seen of the chat, in plain text: someone else worked here since it last did. */
+	handoff?: string;
 	/** Who runs this turn and what the workspace's rules are (`crewSection`). */
 	crew?: PromptCrew;
 }
@@ -896,7 +898,7 @@ export function crewSection(crew: PromptCrew): string {
 	if (crew.rule) lines.push(`You were picked by the rule “${crew.rule.name}”.`, "");
 	if (crew.rule?.instructions?.trim()) lines.push(`That rule's instructions:\n\n<rule-instructions>\n${crew.rule.instructions.trim()}\n</rule-instructions>`, "");
 	lines.push("The workspace's rules for who does what:", ...crew.rules.map((r) => `- ${r.name}${r.isDefault ? " (the default)" : ""}: ${r.agents.join(", ") || "no agent"}${r.mode === "agent_picks" ? " (you choose one of them with --agent)" : " (the first one free does it)"}`));
-	if (crew.delegates) lines.push("", 'To hand part of the work to a rule, run `yard crew run "<rule>" "<task>"`. Never guess who should do it: name the rule. The child gets only the task you write, so write everything it needs in it. Flags: `--agent <name>` (only from that rule\'s list), `--role <role>`, `--wait` (wait for it; a time-out does not stop it, and its question ends the wait), `--key <key>` (a retry with the same key returns the same child). `yard crew status` lists your children, `yard crew cancel <child>` stops one. A child finishing wakes you, or starts a turn when yours has ended. You cannot change the rules.');
+	if (crew.delegates) lines.push("", 'To hand part of the work to a rule, run `yard crew run "<rule>" "<task>"`. Never guess who should do it: name the rule. The child gets only the task you write, so write everything it needs in it. Flags: `--agent <name>` (only from that rule\'s list), `--role <role>`, `--wait` (wait for it; a time-out does not stop it, and its question ends the wait), `--key <key>` (a retry with the same key returns the same child). `yard crew status` lists your children, `yard crew cancel <child>` stops one. A child finishing wakes you, or starts a turn when yours has ended. You cannot change the rules. To ask another agent in this chat, `yard chat message agent:<name> (--file <path> | -) [--attach <path>]…`: its reply wakes you. To propose a plan for a person to edit and start, end your reply with a fenced block \`\`\`json chat-steps holding [{ "id", "title", "task", "rule" or "agent", "after": [ids of earlier steps] }]; steps with nothing to wait for run side by side. To report findings, a block \`\`\`json chat-findings holding [{ "finding", "by", "verdict": "confirmed" | "rejected" | "unsure", "path", "line" }].');
 	return lines.join("\n");
 }
 
@@ -1410,7 +1412,8 @@ export function buildPrompt(input: PromptInput): string {
 		? `Nothing was selected, so only the spec is given as context: ${input.sender}'s account is set to read only what is selected. More is linked to the project: open canvas/ or run \`yard-canvas list\` when the message is about something linked to it.`
 		: !input.container && input.sheet ? `Nothing was selected, so no block of sheet “${input.sheet.name}” is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = [contextSection(input.context, input.attachments, whole, noContext), input.container ? addedSection(input.added) : "", linksSection(input.links)].filter(Boolean).join("\n\n");
-	const history = [madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
+	const handoff = input.handoff?.trim() ? `# What happened here while you were away\n\nAnother agent or account worked in this chat since you last did. This is what you have not seen; Yard's chat is the source of truth:\n\n${input.handoff.trim()}` : "";
+	const history = [handoff, madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];

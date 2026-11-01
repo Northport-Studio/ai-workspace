@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { CreateCrewRuleBody, CrewOverview, CrewRule, CrewRuleOverrideBody, Ok, OrderBody, UpdateCrewRuleBody, UpdateCrewSettingsBody } from "@yard/shared/contract";
+import { AskSecondOpinionBody, ChatChildren, ChooseHeldBody, CreateCrewRuleBody, CrewOverview, SecondOpinionFollowUpBody, SecondOpinionResult, SendSecondOpinionBody, StartStepsBody, StartStepsResult, CrewRule, CrewRuleOverrideBody, Ok, OrderBody, UpdateCrewRuleBody, UpdateCrewSettingsBody } from "@yard/shared/contract";
 import { and, eq, ne, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { container, crewRule, crewRuleOverride, workspace } from "../db/schema/index.ts";
@@ -12,6 +12,7 @@ import { requireWorkspace } from "../lib/workspace-scope.ts";
 const tags = ["crew"];
 const WsParam = z.object({ ws: z.string() });
 const IdParam = z.object({ id: z.string() });
+const OpinionParam = z.object({ id: z.string(), child: z.string() });
 const OverrideParam = z.object({ id: z.string(), rule: z.string() });
 
 const overview = createRoute({ method: "get", path: "/workspaces/{ws}/crew", tags, summary: "The workspace's rules and crew settings, for everyone in it", request: { params: WsParam }, responses: { 200: jsonRes(CrewOverview), ...errorResponses } });
@@ -24,9 +25,30 @@ const projectCrew = createRoute({ method: "get", path: "/containers/{id}/crew", 
 const setOverride = createRoute({ method: "put", path: "/containers/{id}/crew/{rule}", tags, summary: "Change a rule for this project", request: { params: OverrideParam, body: jsonBody(CrewRuleOverrideBody) }, responses: { 200: jsonRes(CrewRule), ...errorResponses } });
 const resetOverride = createRoute({ method: "delete", path: "/containers/{id}/crew/{rule}", tags, summary: "Reset a rule to the workspace's for this project", request: { params: OverrideParam }, responses: { 200: jsonRes(CrewRule), ...errorResponses } });
 
+const children = createRoute({ method: "get", path: "/chats/{id}/children", tags, summary: "A chat's child threads and second opinions. Each stops with `POST /v1/chats/{child}/cancel`", request: { params: IdParam }, responses: { 200: jsonRes(ChatChildren), ...errorResponses } });
+const askOpinion = createRoute({ method: "post", path: "/chats/{id}/second-opinions", tags, summary: "Ask another agent, in a child chat. The chat's own agent sees nothing of it until it is sent", request: { params: IdParam, body: jsonBody(AskSecondOpinionBody) }, responses: { 200: jsonRes(SecondOpinionResult), ...errorResponses } });
+const sendOpinion = createRoute({ method: "post", path: "/chats/{id}/second-opinions/{child}/send", tags, summary: "Send the answer to the chat's own agent. 409 `no_answer_yet`, `already_sent`", request: { params: OpinionParam, body: jsonBody(SendSecondOpinionBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const followUpOpinion = createRoute({ method: "post", path: "/chats/{id}/second-opinions/{child}/follow-up", tags, summary: "Ask the second opinion's agent a follow-up", request: { params: OpinionParam, body: jsonBody(SecondOpinionFollowUpBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const dismissOpinion = createRoute({ method: "post", path: "/chats/{id}/second-opinions/{child}/dismiss", tags, summary: "Stop and close a second opinion without sending it", request: { params: OpinionParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const startSteps = createRoute({ method: "post", path: "/chats/{id}/steps/start", tags, summary: "Run a message's proposed steps as child threads through the resolver, in order and side by side, up to the workspace's children at once", request: { params: IdParam, body: jsonBody(StartStepsBody) }, responses: { 200: jsonRes(StartStepsResult), ...errorResponses } });
+const chooseHeld = createRoute({ method: "post", path: "/chats/{id}/held/choose", tags, summary: "Nobody was left on the list and the workspace asks: this agent takes the chat's waiting messages", request: { params: IdParam, body: jsonBody(ChooseHeldBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+
 /** Rules and crew settings. Whoever may edit a workspace's settings changes them, everyone in it reads them, and no box op can reach them: agents cannot change rules. */
 export function registerCrewRoutes(v1: App, deps: AppDeps): void {
-	const { db, crew } = deps;
+	const { db, crew, chats, delegation } = deps;
+
+	/** A chat, for its owner only: its turns and children run on their account. Anyone else's reads as not there. */
+	const ownChat = async (c: Parameters<typeof requireWorkspace>[0], id: string) => {
+		const row = await chats.byId(id);
+		if (!row) throw new RequestError(404, "chat_not_found");
+		const scope = await requireWorkspace(c, row.workspaceId, "edit").catch((err) => {
+			if (err instanceof RequestError && err.status === 404) throw new RequestError(404, "chat_not_found");
+			throw err;
+		});
+		if (row.closedAt) throw new RequestError(409, "chat_closed", "This chat was closed.");
+		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "This is someone else's chat. Only they can continue it.");
+		return { row, scope };
+	};
 
 	const ruleOf = async (c: Parameters<typeof requireWorkspace>[0], id: string) => {
 		const [row] = await db.select().from(crewRule).where(eq(crewRule.id, id));
@@ -48,6 +70,57 @@ export function registerCrewRoutes(v1: App, deps: AppDeps): void {
 	};
 	/** One default rule per workspace. */
 	const dropOtherDefaults = (workspaceId: string, keep: string) => db.update(crewRule).set({ isDefault: false }).where(and(eq(crewRule.workspaceId, workspaceId), ne(crewRule.id, keep)));
+
+	v1.openapi(children, async (c) => {
+		const row = await chats.byId(c.req.valid("param").id);
+		if (!row) throw new RequestError(404, "chat_not_found");
+		await requireWorkspace(c, row.workspaceId).catch((err) => {
+			if (err instanceof RequestError && err.status === 404) throw new RequestError(404, "chat_not_found");
+			throw err;
+		});
+		return c.json({ children: await chats.childSummaries(row.id) }, 200);
+	});
+
+	v1.openapi(askOpinion, async (c) => {
+		const { row, scope } = await ownChat(c, c.req.valid("param").id);
+		const made = await delegation.askSecondOpinion(row, scope.auth.user, c.req.valid("json"));
+		return c.json({ chat: await chats.state(made) }, 200);
+	});
+
+	v1.openapi(sendOpinion, async (c) => {
+		const { id, child } = c.req.valid("param");
+		const { row, scope } = await ownChat(c, id);
+		await delegation.sendSecondOpinion(row, scope.auth.user, child, c.req.valid("json").note);
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(followUpOpinion, async (c) => {
+		const { id, child } = c.req.valid("param");
+		const { row, scope } = await ownChat(c, id);
+		await delegation.followUpSecondOpinion(row, scope.auth.user, child, c.req.valid("json").text);
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(dismissOpinion, async (c) => {
+		const { id, child } = c.req.valid("param");
+		const { row } = await ownChat(c, id);
+		await delegation.dismissSecondOpinion(row, child);
+		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(startSteps, async (c) => {
+		const { row, scope } = await ownChat(c, c.req.valid("param").id);
+		const body = c.req.valid("json");
+		return c.json({ steps: await delegation.startSteps(row, scope.auth.user, scope.workspace, body.messageId, body.steps) }, 200);
+	});
+
+	v1.openapi(chooseHeld, async (c) => {
+		const { row } = await ownChat(c, c.req.valid("param").id);
+		const { agentId } = c.req.valid("json");
+		await crew.requireAgents(row.workspaceId, [agentId]);
+		await chats.chooseForHeld(row, agentId);
+		return c.json({ ok: true as const }, 200);
+	});
 
 	v1.openapi(overview, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
