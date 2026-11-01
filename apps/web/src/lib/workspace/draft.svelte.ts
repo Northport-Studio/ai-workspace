@@ -259,6 +259,10 @@ export class DraftSystem extends WorkDraft {
 		if (!on) this.branchChoices.open = null;
 	}
 
+	protected override get declinedRepos(): string[] {
+		return this.barOpen ? Object.keys(this.repoTicks).filter((id) => this.repoTicks[id] === false) : [];
+	}
+
 	/** What the set-up says wins; a repository nobody said anything about follows the context. */
 	protected override get repoList(): { repoId: string; mode: "worktree" | "readonly" }[] {
 		if (!this.barOpen) return this.contextRepos;

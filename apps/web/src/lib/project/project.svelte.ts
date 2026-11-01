@@ -286,7 +286,11 @@ export class ProjectPage {
 	readonly linkedBlocks = $derived(this.contextBlocks.filter((block) => block.type !== "repo"));
 	readonly linkedIds = $derived(new Set(this.container?.links ?? []));
 	readonly attachedFiles = $derived(this.container?.attachments ?? []);
-	readonly given = $derived(givenRows(this.container?.context ?? []));
+	readonly given = $derived.by(() => {
+		// What is tracked as an attachment is listed there, with Live and Since then.
+		const tracked = new Set((this.container?.attachments ?? []).map((file) => file.path));
+		return givenRows(this.container?.context ?? []).filter((row) => !row.files.every((path) => tracked.has(path)));
+	});
 	readonly linkedItems = $derived(this.container ? linkedItemsOf(this.container) : []);
 	readonly linkedWords = $derived(linkedLine(this.linkedItems));
 	/** The things the agent is given and what it was linked to: the number on the head's paperclip. */

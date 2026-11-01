@@ -110,6 +110,38 @@ export async function attachOrigin(deps: Deps, project: ProjectRow, runnerId: st
 	return listAttachments(db, project.id);
 }
 
+/** What context brings as a file of its own: its copy is measured against where it came from. */
+const TRACKED_KINDS = new Set(["doc", "file", "upload"]);
+
+/**
+ * The docs and files a project was given (at Start, or linked later) become attachments kept Live, so Attached says
+ * whether their origin moved on. The plan copied each to the same path in the project. A failure here never stops the
+ * project being set up: they stay in the context manifest, shown without "Since then".
+ */
+export async function trackGiven(deps: Deps, project: ProjectRow, runnerId: string, by: { id: string }, plan: { files: readonly string[]; manifest: readonly { kind: string; title: string; files: readonly string[] }[] }): Promise<void> {
+	const { db, links } = deps;
+	if (!canSync(deps, runnerId) || !links.isOnline(runnerId)) return;
+	const copied = new Set(plan.files);
+	const given = plan.manifest.filter((entry) => TRACKED_KINDS.has(entry.kind)).flatMap((entry) => entry.files.filter((path) => copied.has(path)).map((path) => ({ path, name: entry.files.length === 1 ? entry.title : path.slice(path.lastIndexOf("/") + 1) })));
+	if (!given.length) return;
+	try {
+		const existing = await db.select({ path: containerAttachment.path }).from(containerAttachment).where(eq(containerAttachment.containerId, project.id));
+		const have = new Set(existing.map((row) => row.path));
+		const fresh = given.filter((item) => !have.has(item.path)).slice(0, Math.max(0, MAX_CONTAINER_ATTACHMENTS - existing.length));
+		if (!fresh.length) return;
+		const { items } = await links.call(runnerId, "container.syncAttachments", { workspaceId: project.workspaceId, slug: project.slug, items: fresh.map((item) => ({ id: item.path, path: item.path, origin: item.path, version: null, apply: "none" as const })) });
+		const version = new Map(items.map((item) => [item.id, item.originVersion]));
+		const home = { workspaceId: project.workspaceId, scope: "workspace" as const };
+		const sizes = await Promise.all(fresh.map((item) => links.call(runnerId, "fs.stat", { root: home, path: item.path }).then((stat) => Math.round(stat.entry?.size ?? 0)).catch(() => 0)));
+		await db
+			.insert(containerAttachment)
+			.values(fresh.map((item, i) => ({ containerId: project.id, path: item.path, name: item.name, size: sizes[i]!, attachedBy: by.id, keptAs: "live" as const, originPath: item.path, originVersion: version.get(item.path) ?? null })))
+			.onConflictDoNothing({ target: [containerAttachment.containerId, containerAttachment.path] });
+	} catch (err) {
+		console.error(JSON.stringify({ tag: "track_given_failed", container: project.id, error: String(err) }));
+	}
+}
+
 /** Live attachments whose origin changed and whose copy has no edits are copied again: called as a turn starts. Never fails a turn. */
 export async function refreshLive(deps: Deps, project: ProjectRow, runnerId: string): Promise<string[]> {
 	const { db, links } = deps;

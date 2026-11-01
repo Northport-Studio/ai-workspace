@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Container, ContainerAttachment } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import { canvasSheet, container, runner, workspace } from "../db/schema/index.ts";
-import { attachmentPaths } from "../lib/container-attachments.ts";
+import { attachmentPaths, trackGiven } from "../lib/container-attachments.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -150,5 +150,33 @@ describe("files attached to a project", () => {
 		expect(removed).toEqual(["menu:.yard/attachments/0a1b2c3d-brief.pdf"]);
 		expect((await list(alex)).map((a) => a.id)).toEqual([prices!.id]);
 		expect(await attachmentPaths(t.deps.db, projectId)).toEqual([".yard/attachments/9z8y7x6w-prices.csv"]);
+	});
+});
+
+describe("what a project is given at Start", () => {
+	test("a doc and a file it was given are kept Live with their origin, each once; generated files and other kinds are not", async () => {
+		const links = {
+			version: () => "0.50.0",
+			isOnline: () => true,
+			call: async (_runner: string, method: string, input: { items?: { id: string }[] }) => (method === "container.syncAttachments" ? { items: input.items!.map((item) => ({ id: item.id, originVersion: `v-${item.id}`, changed: false, localEdits: false, originMissing: false, copied: false })) } : { exists: true, entry: { size: 120, dir: false } }),
+		};
+		const deps = { ...t.deps, links } as unknown as typeof t.deps;
+		const [project] = await t.deps.db.select().from(container).where(eq(container.id, otherProjectId));
+		const plan = {
+			files: ["docs/brief.md", "notes/data.csv"],
+			manifest: [
+				{ kind: "doc", title: "Brief", files: ["docs/brief.md"] },
+				{ kind: "file", title: "data.csv", files: ["notes/data.csv"] },
+				{ kind: "repo", title: "atlas", files: ["docs/brief.md"] },
+				{ kind: "stat", title: "Signups", files: [".yard/run/stat.json"] },
+			],
+		};
+		await trackGiven(deps, project!, "rnr", { id: alex.id }, plan);
+		await trackGiven(deps, project!, "rnr", { id: alex.id }, plan);
+		const rows = (await list(alex, otherProjectId)).filter((row) => row.originPath);
+		expect(rows.map((row) => [row.path, row.keptAs, row.originPath, row.name, row.size]).sort()).toEqual([
+			["docs/brief.md", "live", "docs/brief.md", "Brief", 120],
+			["notes/data.csv", "live", "notes/data.csv", "data.csv", 120],
+		]);
 	});
 });

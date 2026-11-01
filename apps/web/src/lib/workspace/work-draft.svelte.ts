@@ -562,6 +562,11 @@ export class WorkDraft {
 	/** After its project was made, before the page moves to it. */
 	protected async projectMade(_container: ContainerDto): Promise<void> {}
 
+	/** Repositories the person said no to: the API leaves them out even when the context names them. */
+	protected get declinedRepos(): string[] {
+		return [];
+	}
+
 	/** The repositories it starts in: those the context names; the set-up can say otherwise. */
 	protected get repoList(): { repoId: string; mode: "worktree" | "readonly" }[] {
 		return this.contextRepos;
@@ -699,6 +704,7 @@ export class WorkDraft {
 			...(sourceDoc ? { docId: sourceDoc.id } : {}),
 			...(linkedItems.length ? { linkedItems } : {}),
 			repos: projectRepos(this.repoList, (repoId) => this.branchChoices.body(repoId)),
+			...(this.declinedRepos.length ? { declinedRepos: this.declinedRepos } : {}),
 			attachments: message.attachments,
 			...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">),
 			...this.projectFields(),

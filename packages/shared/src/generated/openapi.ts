@@ -64501,6 +64501,7 @@ export interface components {
             context?: components["schemas"]["ContextEntity"][];
             contextPaths?: components["schemas"]["ContextPath"][];
             omitContext?: string[];
+            declinedRepos?: string[];
             /** @default [] */
             repos: {
                 repoId: string;

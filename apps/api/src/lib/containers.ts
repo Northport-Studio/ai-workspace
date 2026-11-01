@@ -10,6 +10,7 @@ import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, sameMa
 import { byTab, givenOfSheet } from "./chat/context.ts";
 import { workspaceHost } from "./chat/context-host.ts";
 import { entitiesOfBody, placeFieldsOf } from "./chat/entities/of-body.ts";
+import { trackGiven } from "./container-attachments.ts";
 import { mergeManifest, projectContextOf } from "./project-plan.ts";
 import { resolveContext } from "@yard/shared/entity";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
@@ -551,7 +552,7 @@ export class Containers {
 		// Named by the context but not chosen: a worktree, like the dialog's default. One still cloning is cloned by
 		// `provision`'s sync before the project is set up; one whose clone failed is left out.
 		for (const repoId of repoIds) {
-			if (chosen.some((r) => r.row.id === repoId)) continue;
+			if (chosen.some((r) => r.row.id === repoId) || body.declinedRepos?.includes(repoId)) continue;
 			const found = mounted.find((m) => m.repo.id === repoId);
 			if (!found || found.status === "error") continue;
 			chosen.push({ repoId, mode: found.readOnly ? "readonly" : "worktree", row: found.repo, from: found.branch ?? found.repo.defaultBranch });
@@ -687,6 +688,7 @@ export class Containers {
 			// Named before the agent's first turn, so its first commit is on the branch's final name already.
 			if (input.naming) await this.autoName(row, ws, creator, { ...input.naming, choice: input.choice });
 			const chatRow = await chats.ensure(ws.id, row.id, creator.id);
+			await trackGiven(this.deps, row, runnerId, creator, input.plan);
 			// Started and its worktrees are there: the feedback it was made from is done.
 			if (input.start !== false) await markStartedFrom(this.deps, row, creator);
 			if (input.start === false) {
@@ -1908,6 +1910,7 @@ export class Containers {
 		if (missing.length) await this.attachRepos(row, actor, missing.map((repoId) => ({ repoId, mode: "readonly" as const }))).catch((err) => console.error(JSON.stringify({ tag: "link_repos_failed", container: row.id, error: String(err) })));
 		const current = await this.withoutFrame(await this.byId(row.id) ?? row);
 		await this.set(row.id, { links: [...new Set([...current.links, ...resolved.linked])], context: mergeManifest(current.context, resolved.plan.manifest) });
+		await trackGiven(this.deps, row, runnerId, actor, resolved.plan);
 		return copied;
 	}
 
