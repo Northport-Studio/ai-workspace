@@ -74,6 +74,17 @@
 			})),
 	);
 	const synced = $derived(!!canvas && canvas.sync === "synced");
+	const proposedEdits = $derived(
+		board.docEdits.map((edit) => ({
+			id: edit.id,
+			before: edit.before ?? "",
+			after: edit.after,
+			canDecide: !!canEdit,
+			busy: !!board.busy,
+			onkeep: () => void board.action(edit.id, "keep"),
+			onundo: () => void board.action(edit.id, "undo"),
+		})),
+	);
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto" data-scroll>
@@ -97,19 +108,6 @@
 		</div>
 	{/if}
 
-	{#each board.docEdits as edit (edit.id)}
-		<div class="flex min-w-0 flex-col gap-2" data-goal-doc-edit={edit.id}>
-			<p class="m-0 whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{#if edit.before}<del class="text-fg-muted">{edit.before}</del>{" "}{/if}<ins class="bg-ok-bg text-fg no-underline">{edit.after}</ins></p>
-			{#if canEdit}
-				<div class="flex flex-wrap items-center gap-2">
-					<span data-goal-doc-keep><Button variant="secondary" size="sm" loading={board.busyOf(edit.id) === "keep"} disabled={!!board.busy} onclick={() => void board.action(edit.id, "keep")}>Keep this edit</Button></span>
-					<span data-goal-doc-undo><Button variant="secondary" size="sm" loading={board.busyOf(edit.id) === "undo"} disabled={!!board.busy} onclick={() => void board.action(edit.id, "undo")}>Undo</Button></span>
-					<span class="text-small text-fg-muted">Also a card on the board</span>
-				</div>
-			{/if}
-		</div>
-	{/each}
-
 	<div class="paper-doc relative min-w-0 py-2 pl-10 max-sm:pl-8" data-goal-doc={goal.docId ?? ""}>
 		{#if !goal.docId}
 			<p class="m-0 text-body text-fg-muted">This goal has no goal.md.</p>
@@ -126,6 +124,7 @@
 					references={parts.page.references}
 					files={parts.page.files}
 					{sections}
+					{proposedEdits}
 				/>
 			{/key}
 		{:else}

@@ -273,6 +273,7 @@
 	import { schemaViews } from "./schema-views.svelte.ts";
 	import { BlockDnd, type BlockZone, type ScreenPoint } from "./block-dnd.svelte.ts";
 	import { CriteriaNotes, setCriteriaNotes, type NoteCriterion } from "./criteria-notes.ts";
+	import { ProposedEdits, setProposedEdits, type ProposedEdit } from "./proposed-edits.ts";
 	import { SectionMarks, setSectionMarks, type SectionMark } from "./section-marks.ts";
 	import { blockAtPoint, firstLineHeight, nearestGap, type BlockBox } from "./block-view.ts";
 	import BlockMenu, { type BlockMenuTarget } from "./BlockMenu.svelte";
@@ -328,6 +329,8 @@
 		 * in the margin, "/" offers Blocks, and files and side-nav rows dropped in are placed by the board.
 		 */
 		page?: EditorPage | null;
+		/** Edits an agent proposes to this doc, shown where they would land (`proposed-edits.ts`). */
+		proposedEdits?: readonly ProposedEdit[];
 		/** A spec's open acceptance criteria: each unticked one shows its `Open:` reason, or its base-branch block, beside it (`criteria-notes.ts`). */
 		criteria?: readonly NoteCriterion[] | null;
 		/** A goal's goal.md: the sections its agent added from a message, marked with an Undo (`section-marks.ts`). */
@@ -340,7 +343,7 @@
 		onblur?: () => void;
 	}
 
-	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, criteria = null, sections = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
+	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, proposedEdits, criteria = null, sections = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
 
 	const canWrite = $derived(writable ?? editable);
 	const showBlocks = $derived(blocks && canWrite);
@@ -939,6 +942,7 @@
 						notePlaceholders(() => placeholders),
 						caretPlaceholder(() => (page ? placeholder : null)),
 						...(untrack(() => criteria) ? [CriteriaNotes] : []),
+						...(untrack(() => proposedEdits) ? [ProposedEdits] : []),
 						...(untrack(() => sections) ? [SectionMarks] : []),
 						...(live
 							? [
@@ -996,6 +1000,12 @@
 			closePicker(false);
 			release();
 		};
+	});
+
+	$effect(() => {
+		const instance = editor;
+		const edits = proposedEdits;
+		if (instance && edits && !instance.isDestroyed) untrack(() => setProposedEdits(instance.view, edits));
 	});
 
 	// The project's open criteria, as they change: drawn beside their checkboxes.
