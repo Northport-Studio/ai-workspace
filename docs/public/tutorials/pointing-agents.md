@@ -20,7 +20,7 @@ workspace).
 
 ## Chips are the selection
 
-Open the chat over a canvas and select blocks: each one shows as a chip
+Open the chat beside a sheet and select blocks: each one shows as a chip
 above the message box. Remove a chip with its ×, or select something else.
 Try it here, on sample data:
 
@@ -39,7 +39,7 @@ takes the same drops: they become chips for the next message.
 Some blocks belong in most conversations: the product brief, the design
 system, the coding conventions. Nothing goes along by itself, so put them
 where you reach them fast: select one and choose **Pin to the sidebar**
-under **More**, or drag it onto **Pinned** in the sidebar. The work composer
+under **More**, or drag it onto **Pinned** in the sidebar. The start box
 offers your sidebar pins as one **Pinned** chip; open it to leave one out
 of a message. Your pins are yours alone. If you would rather the agent always
 see everything, choose **The whole workspace** under **Account settings**,
@@ -48,12 +48,12 @@ preferences](../features/account-preferences.md#default-context)).
 
 ## Point at the design system
 
-Keep the design system on a canvas as a frame: the component list, a
-screenshot of the tokens, a link to the live catalogue. Select the frame
-when you ask for UI work, and say so in the message:
+Keep the design system on a sheet: the component list, a screenshot of the
+tokens, a link to the live catalogue. Drag the sheet in when you ask for UI
+work (everything on it comes along), and say so in the message:
 
 ```text
-Build the bulk-select bar with the components in the design system frame.
+Build the bulk-select bar with the components in the design system sheet.
 No new colours: use the tokens.
 ```
 
@@ -70,11 +70,11 @@ No new colours: use the tokens.
   links a block or a repository to the project; the next message tells the
   agent it was newly added.
 
-## Frame what belongs together
+## Gather what belongs together
 
-A frame is one piece of context. Gather the note, the mockups and the
-research for one feature into a frame, and selecting the frame selects all
-of it. See [frames and contexts](../features/groups-and-contexts.md).
+A sheet is one piece of context. Gather the note, the mockups and the research
+for one feature on a sheet, and dragging the sheet into a chat or a draft
+brings all of it, nested sheets too, each thing once.
 
 ## Next
 

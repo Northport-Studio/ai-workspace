@@ -1,7 +1,7 @@
 ---
 title: Tips
 slug: tips
-description: Get better results from Yard's agents and keep a canvas easy to work with: selecting context, frames, the design system, short specs and more.
+description: Get better results from Yard's agents and keep a canvas easy to work with: selecting context, sheets, the design system, short specs and more.
 section: How-to
 group: Examples and tips
 order: 2
@@ -15,11 +15,11 @@ covers:
 ## Give the agent the design system
 
 An agent builds UI the way you show it. Keep the design system on a
-canvas as one frame: a note listing the components and when to use them,
+sheet: a note listing the components and when to use them,
 a screenshot of the colour and spacing tokens, and a link to the live
-component catalogue (Yard's own is at `/design-system`). Select the frame
+component catalogue (Yard's own is at `/design-system`). Drag the sheet in
 when you start UI work, and say "use the components in the design system
-frame" in the prompt.
+sheet" in the prompt.
 
 ## Point at the exact thing
 

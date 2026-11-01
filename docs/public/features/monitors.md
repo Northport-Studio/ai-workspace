@@ -348,9 +348,7 @@ result, live while it runs, with **Run now**, the environment it runs in and
 took ("Last ran Monday 08:00, 2 min"), or "Has not run yet"; the same line is
 on its row in the tab's list. An environment block edits its variables in
 place, secrets shown as set. A block whose monitor's linked files changed
-says "2 linked files changed" in blue, with **Review**. A connector from an
-environment block to a flow block sets the flow's environment, and changing
-it on the block redraws the connector; the thin lines from a monitor to its
+says "2 linked files changed" in blue, with **Review**. A flow block sets its environment on the block itself; the thin lines from a monitor to its
 repositories only say where it came from. Deleting a monitor block asks
 whether the monitor goes too. Frames carry no meaning for monitors. See
 [the canvas](canvas.md#monitors-on-the-canvas).

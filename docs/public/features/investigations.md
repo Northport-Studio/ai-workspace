@@ -24,7 +24,7 @@ covers:
   - apps/web/src/lib/chat/NextStepCards.svelte
 ---
 
-An **investigation** is a question an agent answers by reading your
+A **research project** is a question an agent answers by reading your
 repositories. It changes no code. The answer is a **doc** of its own, named
 "Investigate: " and the question, so the team reads it like any other doc and
 not only in a chat. There is no separate Investigate page or list: the doc is
@@ -34,17 +34,17 @@ you can start work, write a spec or build a prototype.
 
 ## Ask
 
-Use the [work composer](canvas.md#work-composer), on **Home** or with
-**Start work** (`⌘J`) on any page:
+Use the [start box](canvas.md#work-composer), on **Home** or with
+**New project** (`⌘J`) on any page:
 
 1. Write the question, for example "Why is sign-in slow?".
 2. Check the context: the chips (what you added, and what is ticked in a doc
    or selected on a canvas, and your sidebar's **Pinned** chip). **+** picks blocks from the
    docs' library or a canvas;
    **Attach**, then **A repository**, adds a repository.
-3. Choose **Investigate** and press **Investigate**.
+3. Choose **Research project** and press **Start**.
 
-Yard adds a doc to the workspace and opens it. The doc is named
+Yard makes the project, with a doc for the answer, and opens it. The doc is named
 "Investigate: " and the first line of the question ("Investigate: Why is
 sign-in slow?"). You need edit access, and the runner has to be online.
 
@@ -83,12 +83,12 @@ no tab and no canvas of its own.
 
 | It reads | When | What it offers |
 | --- | --- | --- |
-| **Investigating**, with the step the agent is on | A turn is running, or the agent asked you a question in the chat | Nothing: answer in the chat if it asked. |
+| **Researching**, with the step the agent is on | A turn is running, or the agent asked you a question in the chat | Nothing: answer in the chat if it asked. |
 | **Finished**, "Answered in this doc. Use it for:" | The turn ended and the Answer section has text | **Start work**, **Write spec**, **Build prototype** |
 | **Stopped**, with what happened | The turn failed, was stopped, or ended with the Answer section empty | **Ask again** |
 
 **Ask again** sends the question to the same chat once more. While an
-investigation runs, Home lists it under **In progress** as "Investigating",
+investigation runs, Home lists it under **In progress** as "Researching",
 and **Open** goes to its doc.
 
 ## Go on from it
@@ -111,24 +111,24 @@ as the request. Viewers see the cards and the bar without buttons.
 ## Follow-up questions
 
 Write in the doc's chat. The message goes to the same agent conversation,
-the bar reads **Investigating** again, and the agent works in the same doc: it
+the bar reads **Researching** again, and the agent works in the same doc: it
 changes the sections when the answer changes and adds findings and open
 questions. It does not start another doc.
 
-## Investigations from before
+## Research from before
 
 An investigation made before investigations answered in docs keeps its tab,
 which is now a canvas like any other: its blocks and notes stay there. **Build
 prototype** from it makes the prototype under **Prototypes**, never on that
 canvas.
 
-## What an investigation may do
+## What research may do
 
-- It reads the workspace's copies of the repositories, which are read-only.
+- A research project reads the workspace's copies of the repositories, which are read-only.
   It makes no project, no branch, no worktree and no pull request.
 - It writes only to its own doc, and to a canvas it makes for that doc.
 - It runs with your agent account, like any chat. The agent and model are
-  the ones chosen with the work composer's model pill, or the workspace's
+  the ones chosen with the start box's model pill, or the workspace's
   defaults.
 
 ## Through the API

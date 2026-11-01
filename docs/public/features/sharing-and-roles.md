@@ -138,7 +138,7 @@ Anyone who can edit a doc can give people outside the organization a
 account, and cannot edit, comment, chat or see anything else in the
 workspace.
 
-1. Open the doc and choose **Share…** in its **⋯** menu.
+1. Open the doc and choose **Share** in its header.
 2. Turn on **Anyone with the link can view**. The link is copied for you;
    **Copy link** copies it again whenever the dialog is open.
 3. Send the link to whoever should read the doc.
@@ -168,9 +168,7 @@ A link also ends when its doc is deleted or its workspace is archived.
 Archiving the doc does not end it. While the workspace's runner is offline,
 the page says the doc cannot be shown right now.
 
-On a doc kept apart (one only some people can open, see
-[Canvases and docs](#canvases-and-docs)), only workspace owners and whoever
-made it can share it. Workspace viewers see whether a doc is shared, not its
+Workspace viewers see whether a doc is shared, not its
 link. API keys cannot make, reset or stop links.
 
 ### Turn public links off {#public-links-off}
@@ -178,5 +176,5 @@ link. API keys cannot make, reset or stop links.
 Admins choose under **Settings**, **Members**, **Sharing outside the
 organization** whether docs may be shared at all. Turning off **Allow public
 links to docs** asks first, then ends every link in the organization at once;
-**Share…** then says links are off. Turning it on again does not bring old
+**Share** then says links are off. Turning it on again does not bring old
 links back.

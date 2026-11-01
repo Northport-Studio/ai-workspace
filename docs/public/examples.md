@@ -1,7 +1,7 @@
 ---
 title: Example uses and prompts
 slug: examples
-description: Ways teams use Yard, each with a prompt you can copy into the work composer or the chat.
+description: Ways teams use Yard, each with a prompt you can copy into the start box or the chat.
 section: How-to
 group: Examples and tips
 order: 1
@@ -17,7 +17,7 @@ to start from. Use the prompt in the [work
 composer](features/canvas.md#work-composer) (`⌘J`, or Home) to start a
 project, with **Create a spec first** on when you want a plan to edit
 first, or in a chat to ask about it without changing any code. What you
-tick in a doc or select on a canvas goes into the work composer as its
+tick in a doc or select on a canvas goes into the start box as its
 context.
 
 ## Fix a bug from a report
@@ -45,12 +45,12 @@ undone for 8 seconds. Use the existing BulkActionBar component.
 
 ## Build UI with the design system
 
-Keep a design system frame (see [tips](tips.md)), select it, and pick the
+Keep a design system sheet (see [tips](tips.md)), drag it in, and pick the
 screen you want built:
 
 ```text
 Build the settings page in the mockup with the components in the design
-system frame. No new colours or spacing values: use the tokens. Match the
+system sheet. No new colours or spacing values: use the tokens. Match the
 mockup at desktop and phone widths.
 ```
 
