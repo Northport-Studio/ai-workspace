@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* Attached: what the project was given and linked, its repositories, and what it made. */
 	import { goto } from "$app/navigation";
-	import { AttachmentTable, Button, ConfirmDialog, Icon, IconButton, PageCard, ProjectRow, Spinner, Status, Tag, type AttachmentTableRow } from "@yard/shared/ui";
+	import { AttachmentTable, Button, ConfirmDialog, Icon, IconButton, PageCard, ResourceRow, Spinner, Status, Tag, type AttachmentTableRow } from "@yard/shared/ui";
 		import { worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
 	import type { ProjectPage } from "./project.svelte.ts";
 
@@ -134,7 +134,7 @@
 			{#each project.repos as repo (repo.linkId)}
 				{@const line = worktreeLine(repo)}
 				{@const meta = [line.changes, repo.mode === "worktree" && !line.pr ? "No pull request" : ""].filter(Boolean)}
-				<ProjectRow icon={repo.mode === "readonly" ? "lock" : "branch"} title={repo.fullName} mono sub={narrow ? [line.sub, ...meta].join(", ") : line.sub} subMono={line.subMono && !narrow} meta={narrow ? [] : meta} data={{ "data-worktree-row": repo.slug, "data-worktree-mode": repo.mode }}>
+				<ResourceRow variant="section" icon={repo.mode === "readonly" ? "lock" : "branch"} label={repo.fullName} mono meta={narrow ? [line.sub, ...meta].join(", ") : line.sub} metaMono={line.subMono && !narrow} aside={narrow ? [] : meta} data={{ "data-worktree-row": repo.slug, "data-worktree-mode": repo.mode }}>{#snippet trailing()}
 					{#if line.state}<Status label={line.state.label} tone={line.state.tone} />{/if}
 					{#if line.pr}<a href={line.pr.url} target="_blank" rel="noopener noreferrer" class="inline-flex min-h-6 items-center gap-1 text-accent-text underline underline-offset-2 max-sm:min-h-11" data-worktree-pr={repo.pr?.state}>#{line.pr.number}, {line.pr.label.toLowerCase()}</a>{/if}
 					{#if repo.mode === "readonly"}
@@ -142,7 +142,7 @@
 					{:else}
 						<button type="button" class={LINK} data-worktree-git onclick={() => void project.showGit(repo.slug)}>Git</button>
 					{/if}
-				</ProjectRow>
+				{/snippet}</ResourceRow>
 			{:else}
 				{#if container.status === "creating" && !project.openable}
 					<p class="m-0 flex items-center gap-2 px-4 py-3 text-body text-fg-muted" role="status" data-worktrees-state="loading"><Spinner size={14} />Setting up the worktrees.</p>

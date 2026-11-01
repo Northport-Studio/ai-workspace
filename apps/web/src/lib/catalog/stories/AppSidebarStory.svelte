@@ -7,7 +7,6 @@
 		QueuedMessages,
 		SavePanel,
 		Sheet,
-		SidebarClosedRow,
 		SidebarContainerRow,
 		SubagentList,
 		type SubagentRow,
@@ -18,7 +17,7 @@
 	} from "@yard/shared/ui";
 
 	let {
-		kind = "SidebarClosedRow",
+		kind = "SidebarContainerRow",
 		title = "Undo for bulk delete",
 		closed = "2 days ago",
 		active = false,
@@ -120,21 +119,7 @@
 	const progress = $derived(progressTotal > 0 ? { done: progressDone, total: progressTotal } : undefined);
 </script>
 
-{#if kind === "SidebarClosedRow"}
-	<div class="flex w-[230px] flex-col gap-[2px]">
-		<SidebarClosedRow
-			{title}
-			{closed}
-			{active}
-			{merged}
-			{busy}
-			onselect={() => (event = "open")}
-			onreopen={viewer ? undefined : () => (event = "reopen")}
-			ondelete={viewer ? undefined : () => (event = "delete")}
-		/>
-	</div>
-	<span class="mt-2 block text-small text-fg-muted">Last action: {event}</span>
-{:else if kind === "SidebarContainerRow"}
+{#if kind === "SidebarContainerRow"}
 	<div class="flex w-[230px] flex-col gap-px">
 		<SidebarContainerRow
 			compact

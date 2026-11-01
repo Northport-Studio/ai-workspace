@@ -9,7 +9,7 @@
 	 */
 	import { tick, untrack } from "svelte";
 	import { docIds, contextual, linkable, type Block } from "@yard/shared/canvas";
-	import { Button, Checkbox, Icon, IconButton, PickerRow, Spinner } from "@yard/shared/ui";
+	import { Button, Checkbox, Icon, IconButton, ResourceRow, Spinner } from "@yard/shared/ui";
 	import CanvasBlock from "#lib/canvas/CanvasBlock.svelte";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import { MiniBoard } from "#lib/container/mini-board.svelte.ts";
@@ -233,17 +233,7 @@
 			{#each shownItems as block (block.id)}
 				{@const already = taken.has(block.id)}
 				{@const on = choice.has(block.id)}
-				<PickerRow
-					title={titleOf(block)}
-					kind={kindOf(block.type)}
-					icon={block.type === "context" ? "square-dashed" : blockIcon(block)}
-					picked={on}
-					taken={already ? takenLabel : undefined}
-					data-pick-block={block.id}
-					data-linked={already || undefined}
-					data-picked={on || undefined}
-					ontoggle={() => click(block)}
-				/>
+				<ResourceRow variant="pick" label={titleOf(block)} tag={kindOf(block.type)} icon={block.type === "context" ? "square-dashed" : blockIcon(block)} picked={on} taken={already ? takenLabel : undefined} data-pick-block={block.id} data-linked={already || undefined} data-picked={on || undefined} ontoggle={() => click(block)} />
 			{:else}
 				{#if canvas?.sync !== "synced"}
 					<div class="grid place-items-center p-6" data-picker-state="loading"><Spinner size={18} /></div>
@@ -343,18 +333,7 @@
 			{#each listed as ref (ref.id)}
 				{@const already = taken.has(ref.id)}
 				{@const on = choice.has(ref.id)}
-				<PickerRow
-					mode="checkbox"
-					title={ref.label}
-					kind={kindOf(ref.blockType ?? "")}
-					where={whereOf(ref.id)}
-					picked={on}
-					taken={already ? takenLabel : undefined}
-					data-pick-row={already ? undefined : ref.id}
-					data-linked={already || undefined}
-					data-picked={on || undefined}
-					ontoggle={() => pick(ref)}
-				/>
+				<ResourceRow variant="pick" pickMode="checkbox" label={ref.label} tag={kindOf(ref.blockType ?? "")} aside={[whereOf(ref.id)].filter((w): w is string => !!w)} picked={on} taken={already ? takenLabel : undefined} data-pick-row={already ? undefined : ref.id} data-linked={already || undefined} data-picked={on || undefined} ontoggle={() => pick(ref)} />
 			{:else}
 				{@render emptyList(query.trim() ? `Nothing here matches “${query.trim()}”.` : onlySelected ? "Nothing here is selected yet." : thing.empty)}
 			{/each}

@@ -6,7 +6,6 @@
 		AgentLoginPanel,
 		AuthShell,
 		Button,
-		CardRow,
 		ConnectionCard,
 		ContextSwitcher,
 		DnsRecordList,
@@ -277,26 +276,6 @@
 	{#if shown}
 		<FeedbackDialog {...feedback} page="/northport-studio/w/useyard-app/b/brd_v459bzjvmhzvqv2wjtmpy9adew/prototypes/blk_xg1bxvq5q2064274p3dwdbxfxc" onchange={(v) => (feedback = { ...feedback, ...v })} onsubmit={() => (shown = false)} onclose={() => (shown = false)} />
 	{/if}
-{:else if p.kind === "CardRow"}
-	<div class="flex w-full max-w-[680px] flex-col gap-[10px]">
-		{#if p.variant === "agent"}
-			<CardRow title={p.title ?? "Claude Code"} description={p.description ?? "Sign in with your Claude account"}>
-				<span class="flex flex-wrap gap-[5px]">
-					<Tag>Opus</Tag>
-					<Tag>Sonnet</Tag>
-				</span>
-				{#snippet trailing()}<Button variant="secondary" size="sm">Connect</Button>{/snippet}
-			</CardRow>
-		{:else}
-			<CardRow title={p.title ?? "Asset library"} description={p.description ?? "Archived 3 days ago. A read-only copy is kept for the retention period."}>
-				{#snippet trailing()}
-					<Button variant="secondary" size="sm">View</Button>
-					<Button variant="secondary" size="sm">Recover</Button>
-					<Button variant="danger" size="sm">Delete</Button>
-				{/snippet}
-			</CardRow>
-		{/if}
-	</div>
 {:else if p.kind === "DnsRecordList"}
 	<div class="flex max-w-[560px] flex-col gap-[12px]">
 		<DnsRecordList records={p.txtOnly ? records.slice(0, 1) : records} oncopy={() => {}} />

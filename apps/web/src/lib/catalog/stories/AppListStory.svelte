@@ -14,7 +14,6 @@
 		type QuestionAnswer,
 		QuestionOption,
 		QuestionsCard,
-		RepoRow,
 		type UsageTotals,
 		type UsageWindow,
 	} from "@yard/shared/ui";
@@ -199,19 +198,6 @@
 			{/snippet}
 		</MemberRow>
 	</div>
-{:else if kind === "RepoRow"}
-	<div class="flex max-w-[640px] flex-col rounded-panel border border-line bg-surface px-[13px] py-[4px]">
-		<RepoRow fullName={repo[0]} description={repo[1]} private={isPrivate} defaultBranch={branch}>
-			{#snippet trailing()}
-				{#if action === "Connected"}
-					<span class="text-small text-fg-muted">Connected</span>
-				{:else}
-					<Button variant={action === "Connect" ? "secondary" : "ghost"} size="sm" onclick={() => (event = action)}>{action}</Button>
-				{/if}
-			{/snippet}
-		</RepoRow>
-	</div>
-	<span class="mt-2 block text-small text-fg-muted">Last action: {event}</span>
 {:else if kind === "IntegrationCard"}
 	<div class="flex max-w-[620px] flex-col gap-[10px]">
 		{#if connection === "not connected"}

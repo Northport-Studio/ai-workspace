@@ -21,11 +21,9 @@ export { default as CommitPicker, type CommitPickerItem } from "./container/Comm
 export { default as CommitBox } from "./container/CommitBox.svelte";
 export { default as ImageViewer } from "./container/ImageViewer.svelte";
 export { default as ZoomButtons } from "./container/ZoomButtons.svelte";
-export { default as SelectionChips, type SelectionChip } from "./container/SelectionChips.svelte";
 export { default as WorktreeChecklist, type WorktreeMode, type WorktreeRepo } from "./container/WorktreeChecklist.svelte";
 export { default as ShareAccessRow } from "./container/ShareAccessRow.svelte";
 export { default as TerminalFrame } from "./container/TerminalFrame.svelte";
-export { default as ProjectRow } from "./container/ProjectRow.svelte";
 export { default as ProjectSpecSummary, type SpecSummaryCriterion } from "./container/ProjectSpecSummary.svelte";
 export { default as PageCard } from "./container/PageCard.svelte";
 export { default as ProjectBranchChoice, type ProjectBranchKind } from "./container/ProjectBranchChoice.svelte";

@@ -160,16 +160,6 @@ export default [
 		presets: { Padded: {}, Flush: { card: "context", title: "Context", flush: true } },
 	}),
 	defineStory({
-		component: "ProjectRow",
-		title: "ProjectRow",
-		section: container,
-		note: "one row of a section of a project's page: a worktree with its branch, changes and pull request; a read-only one with Make writable; a linked block; a linked group, unfolded",
-		render: ContainerGSpec,
-		argTypes: { row: { control: "select", options: ["worktree", "readonly", "note", "code", "group"] } },
-		args: { kind: "ProjectRow", row: "worktree" },
-		presets: presetsOf("row", ["worktree", "readonly", "note", "code", "group"]),
-	}),
-	defineStory({
 		component: "ProjectSections",
 		title: "ProjectSections",
 		section: container,
@@ -461,16 +451,6 @@ export default [
 		},
 		args: { kind: "Composer", rows: 4, withAttachments: true, modelLabel: "Claude Opus, high", specFirst: true, listening: false },
 		presets: { Default: {}, "No attachments": { withAttachments: false }, "Work only": { specFirst: false }, Dictating: { listening: true } },
-	}),
-	defineStory({
-		component: "SelectionChips",
-		title: "SelectionChips",
-		section: container,
-		note: "removable chips; empty sentence",
-		render: ContainerGForm,
-		argTypes: { chips: { control: "select", options: ["some", "empty"] } },
-		args: { kind: "SelectionChips", chips: "some" },
-		presets: { Chips: {}, Empty: { chips: "empty" } },
 	}),
 	defineStory({
 		component: "ProjectBranchChoice",
