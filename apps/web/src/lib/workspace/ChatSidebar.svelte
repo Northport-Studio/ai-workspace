@@ -652,16 +652,7 @@
 	<!-- Collapsed: a rail of its chats, each with what its agent is doing. A chat opens the column on it. -->
 	<ChatRail tabs={tabList} selected={selectedTab} shortcut={collapseShortcut} busy={tabs.working} onexpand={() => oncollapse(false)} onselect={(id) => (selectTab(id), oncollapse(false))} onnew={canAct ? () => (newChat(), oncollapse(false)) : undefined} />
 {:else}
-<div class="flex h-full min-h-0 w-full flex-col bg-surface" bind:clientHeight={frameHeight} data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
-	<!-- The band says whose room this is and holds the panel's buttons. It does not move the panel. -->
-	<div class="flex-none" bind:clientHeight={headHeight}>
-	{#if pin?.head}{@render pin.head()}{:else}
-	<ChatScopeBand kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.kind === "workspace" ? (pin?.title ?? room.subtitle) : room.subtitle} live={!!chat?.running} {sheet} onback={room.back ? () => session.closeBlockLog() : undefined}>
-		{#snippet extra()}
-			{#if pin?.mark && pin.mark !== room.tag}<span class="flex-none rounded-control border border-line px-1.5 text-small text-fg-muted" data-chat-mark>{pin.mark}</span>{/if}
-			{#if pin?.status && !log}<span class="flex flex-none pr-1" data-chat-pin-status><Status variant="plain" label={pin.status.label} tone={pin.status.tone} /></span>{/if}
-		{/snippet}
-		{#snippet actions()}
+{#snippet chatActions()}
 			{#if chat && (canTerminal || (chat.inTerminal && chat.mine))}
 				<span data-chat-open-terminal><IconButton label={chat.inTerminal ? "Show the terminal" : chat.terminalPending ? "Terminal opens after this turn" : "Open in terminal"} disabled={chat.openingTerminal} active={chat.inTerminal || chat.terminalPending} onclick={() => void showTerminal()}><Icon name="terminal" size={18} /></IconButton></span>
 			{/if}
@@ -681,14 +672,26 @@
 			{#if sheet}
 				<IconButton label="Close chat" size={44} onclick={onminimise}><Icon name="close" size={20} /></IconButton>
 			{/if}
+{/snippet}
+
+<div class="flex h-full min-h-0 w-full flex-col bg-surface" bind:clientHeight={frameHeight} data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
+	<!-- The band says whose room this is and holds the panel's buttons. It does not move the panel. -->
+	<div class="flex-none" bind:clientHeight={headHeight}>
+	{#if pin?.head}{@render pin.head()}{:else}
+	<ChatScopeBand kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.kind === "workspace" ? (pin?.title ?? room.subtitle) : room.subtitle} live={!!chat?.running} {sheet} onback={room.back ? () => session.closeBlockLog() : undefined}>
+		{#snippet extra()}
+			{#if pin?.mark && pin.mark !== room.tag}<span class="flex-none rounded-control border border-line px-1.5 text-small text-fg-muted" data-chat-mark>{pin.mark}</span>{/if}
+			{#if pin?.status && !log}<span class="flex flex-none pr-1" data-chat-pin-status><Status variant="plain" label={pin.status.label} tone={pin.status.tone} /></span>{/if}
 		{/snippet}
+		{#snippet actions()}{@render chatActions()}{/snippet}
 	</ChatScopeBand>
 	{/if}
 	</div>
 
 	{#if !log && !pin?.single && (tabList.length > 1 || (canAct && tabList.length > 0))}
-		<div class="flex-none" bind:clientHeight={tabsHeight}>
+		<div class={pin?.head ? "flex flex-none items-center border-b border-line [&>*:first-child]:min-w-0 [&>*:first-child]:flex-1" : "flex-none"} bind:clientHeight={tabsHeight}>
 			<ChatTabs tabs={tabList} selected={selectedTab} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? newChat : undefined} onlist={() => (listing = !listing)} {listing} refOf={(id) => ({ kind: "chat", id, label: tabList.find((tab) => tab.id === id)?.label ?? "Chat" })} />
+			{#if pin?.head}<span class="flex flex-none items-center pr-2">{@render chatActions()}</span>{/if}
 		</div>
 	{/if}
 

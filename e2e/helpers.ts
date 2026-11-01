@@ -274,6 +274,7 @@ export async function toWorkspaceCanvas(page: Page): Promise<void> {
  */
 export async function showProjects(page: Page, section: "projects" | "sidebar" = "projects"): Promise<void> {
 	if (section === "projects") {
+		await page.locator("[data-sidebar='left'], [data-sidebar-open]").first().waitFor({ timeout: 20_000 });
 		if (!(await page.locator("[data-view='projects']").count())) await openProjectsPage(page);
 		await page.locator("[data-view='projects'] [data-projects-list]").waitFor({ timeout: 20_000 });
 		return;

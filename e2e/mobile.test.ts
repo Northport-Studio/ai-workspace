@@ -305,18 +305,17 @@ test(
 		expect(Math.round(content.width)).toBe(PHONE.width);
 		await p.locator("[data-view='container']").waitFor(T);
 
-		// The chat: a full-screen sheet with a close button; after a send it stays open and shows the reply.
-		await p.locator("[data-chat-bar-phone] [data-chat-bar]").tap();
-		const sheet = p.locator("[data-chat-sheet]");
+		// The chat: the switch shows it across the whole width; after a send it stays and shows the reply.
+		await p.locator("[data-project-pane-switch]").getByRole("tab", { name: "Chat" }).tap();
+		const sheet = p.locator("[data-chat-side='left']");
 		await sheet.waitFor(T);
-		const sheetBox = await boxOf(sheet);
-		expect(sheetBox).toEqual({ x: 0, y: 0, width: PHONE.width, height: PHONE.height });
+		expect((await boxOf(sheet)).width).toBe(PHONE.width);
 		await sheet.locator("textarea").fill("@@say Hello from the phone.");
 		await sheet.locator("textarea").press("Enter");
 		await sheet.getByText("Hello from the phone.", { exact: true }).waitFor({ timeout: 30_000 });
 		expect(await sheet.isVisible()).toBe(true);
-		await sheet.getByRole("button", { name: "Close chat" }).tap();
-		await sheet.waitFor({ state: "detached", ...T });
+		await p.locator("[data-project-pane-switch]").first().getByRole("tab", { name: "Work" }).tap();
+		await p.locator("[data-project-work]").waitFor(T);
 
 		// Home: the work composer in the phone's width.
 		await viaPalette(p, "Go to Home");

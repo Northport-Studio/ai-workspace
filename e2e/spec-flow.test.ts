@@ -193,7 +193,9 @@ async function addSpecLine(page: Page, line: string) {
 	await editor.waitFor(T);
 	// The editor takes focus first (on the spec page nothing has focused it yet), then the caret goes to the end.
 	await editor.locator("h1").first().click();
-	await editor.locator("> *").last().click();
+	// Past the last block's words, at the end of the doc: a click on its text leaves the caret where it lands.
+	await editor.locator("> *").last().click({ position: { x: 2, y: 2 } });
+	await page.keyboard.press("ControlOrMeta+ArrowDown");
 	await page.keyboard.press("End");
 	await page.keyboard.press("Enter");
 	await page.keyboard.press("Enter");
@@ -1262,7 +1264,7 @@ describe("the other ways a project can go", () => {
 		journey("spec-viewer", pages, async () => {
 			await setRole(e2e, "hannah", "viewer");
 			await hannah.goto(`${wsUrl}/c/${slugB}?open=spec`, { waitUntil: "domcontentloaded" });
-			await specEditor(hannah).locator(".paper-doc h1").waitFor(T);
+			await specEditor(hannah).locator(".paper-doc h1").first().waitFor(T);
 			const view = hannah.locator("[data-view='container']");
 			const text = await hannah.locator("[data-project-header]").first().innerText();
 			expect(text).toContain("Slow task");

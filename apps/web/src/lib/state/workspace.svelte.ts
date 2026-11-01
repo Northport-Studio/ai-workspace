@@ -1004,7 +1004,8 @@ export class WorkspaceSession {
 	/** Opens the terminal of what is open: the workspace, or the project on its page. */
 	openTerminal(): void {
 		if (!this.canEdit) return this.toast(this.runnerOnline ? "Viewers cannot open a terminal." : "The runner is offline, so there is no terminal.");
-		void goto(this.#terminalHref());
+		const project = this.openContainerDto?.slug;
+		void goto(project ? `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/c/${encodeURIComponent(project)}?tab=terminal` : this.#terminalHref());
 	}
 
 	openGit(): void {
@@ -1012,11 +1013,12 @@ export class WorkspaceSession {
 	}
 
 	/**
-	 * Shows a chat's agent running in a terminal session: the terminal page on that terminal's tab. `container` is the chat's project slug, or null for the workspace's.
+	 * Shows a chat's agent running in a terminal session, on that terminal's tab. `container` is the chat's project slug, or null for the workspace's.
 	 */
 	showAgentTerminal(terminalId: string, chatId: string, container: string | null): void {
 		requestAgentTerminal(this.#id, terminalId, chatId, container);
-		void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/terminal${container ? `?project=${encodeURIComponent(container)}` : ""}`);
+		// A project's agent opens on its Terminal tab, the chat staying beside it.
+		void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/${container ? `c/${encodeURIComponent(container)}?tab=terminal` : "terminal"}`);
 	}
 
 	/**

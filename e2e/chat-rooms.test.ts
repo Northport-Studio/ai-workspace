@@ -20,7 +20,6 @@ let board: Page | undefined;
 const T = { timeout: 20_000 };
 const PANEL = "[data-sidebar='right']";
 const tabIds = (page: Page) => page.locator(`${PANEL} [data-chat-tabs] [data-chat-tab]`).evaluateAll((els) => els.map((el) => el.getAttribute("data-chat-tab")!));
-const band = (page: Page) => page.locator(`${PANEL} [data-chat-band]`).getAttribute("data-chat-band");
 
 beforeAll(async () => {
 	e2e = await startE2E();
@@ -37,8 +36,7 @@ describe("chat rooms", () => {
 			// A project's page: its room, with the switch, and tabs of its own.
 			const container = e2e.seeded.container!;
 			await alex.goto(`${e2e.baseUrl}${e2e.path(`/:org/w/:workspace/c/${container.slug}`)}`, { waitUntil: "domcontentloaded" });
-			await until("the project's room shows", () => band(alex), (kind) => kind === "project", 20_000);
-			expect((await alex.locator(`${PANEL} [data-chat-scope]`).innerText()).trim()).toBe("Bulk select for assets");
+			await alex.locator(`${PANEL} [data-project-header] [data-project-title]`).filter({ hasText: "Bulk select for assets" }).waitFor(T);
 			await until("the project's tabs are in", () => tabIds(alex), (ids) => ids.length > 0);
 			// There is no workspace room to switch to any more.
 			expect(await alex.locator(`${PANEL} [data-chat-room='workspace']`).count()).toBe(0);
@@ -165,7 +163,7 @@ describe("chat rooms on the canvas", () => {
 			await told.waitFor(T);
 			expect((await containers()).find((c) => c.id === project.id)!.links).not.toContain(other);
 			await told.getByRole("button", { name: "Open chat" }).click();
-			await until("the project's room shows", () => band(page), (kind) => kind === "project", 20_000);
+			await page.locator(`${PANEL} [data-project-header]`).waitFor(T);
 			const chip = page.locator(`${PANEL} [data-place-composer] [data-composer-chip][data-composer-linked='Canvas']`);
 			await chip.waitFor(T);
 			expect(await chip.innerText()).toContain("from Canvas");

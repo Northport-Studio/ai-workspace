@@ -188,14 +188,9 @@ export class ProjectPage {
 		const ids = this.tabIds.includes(tab) ? this.tabIds : [...this.tabIds, tab];
 		return ids.map((id) => {
 			const { label, icon } = workTab(id);
-			return { value: id as string, label, icon, href: this.hrefFor(id) };
+			const running = id === "apps" ? (this.apps?.apps.filter((app) => app.instance?.state === "running").length ?? 0) + (this.previews?.published.length ?? 0) : 0;
+			return { value: id as string, label, icon, href: this.hrefFor(id), ...(running ? { count: running } : {}) };
 		});
-	});
-	readonly tabCounts = $derived.by((): Partial<Record<ProjectViewId, string>> => {
-		const container = this.container;
-		if (!container) return {};
-		const running = this.apps?.apps.filter((app) => app.instance?.state === "running").length ?? 0;
-		return { apps: running ? `${running} running` : undefined, attached: String(this.attachedCount), changes: container.repos.filter((repo) => repo.pr).map((repo) => `#${repo.pr!.number}`).join(" ") || undefined };
 	});
 	hrefFor = (next: ProjectViewId | null, root?: string) => projectViewHref(this.base, this.slug, next, root);
 	go = (next: ProjectViewId) => {
