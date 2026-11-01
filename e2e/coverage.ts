@@ -572,6 +572,8 @@ export const RULES: readonly Rule[] = [
 	{ why: "what can be referred to, pinned to the sidebar and dragged: entity refs, sidebar pins, drag and drop", paths: ["packages/shared/src/entity/**", "packages/shared/ui/dnd/**", "apps/web/src/lib/state/pins.ts"], run: ["drops", "home", "chat", "doc-chats", "canvas-tools", "frame", "docs"] },
 	{ why: "the canvases of a workspace and the monitors proposed onto them", paths: ["apps/api/src/lib/canvases.ts", "apps/api/src/v1/monitor-proposals.ts"], run: ["sheets", "canvas", "monitor-drafts"] },
 	{ why: "the repositories page", paths: ["apps/web/src/routes/(app)/*/w/*/repos/**"], run: ["connections", "groups"] },
+	{ why: "agents, accounts and rules: the Agents settings tab, a project's Crew tab, the prompt to bind an account", paths: ["apps/web/src/lib/crew/**", "apps/web/src/lib/settings/AgentsSettingsTab.svelte", "apps/web/src/lib/project/ProjectCrew.svelte", "packages/shared/ui/resource/RuleCard.svelte"], run: ["crew"] },
+	{ why: "cards of agents working together: messages, second opinions, steps and findings", paths: ["apps/web/src/lib/chat/{AgentMessageCard,SecondOpinionCard,StepsCard,FindingsTable}*", "packages/shared/ui/app/{AgentMessageCard,SecondOpinionCard,StepsCard,FindingsTable}.svelte", "apps/web/src/lib/chat/together.svelte.ts"], run: ["crew"] },
 	{ why: "the chats of the docs, per doc: the chat column beside a doc (⌘. hides it), its tabs and history", paths: ["apps/web/src/lib/library/{doc-chats.svelte.ts,DocChatsHead.svelte}"], run: ["doc-chats", "composer", "work-dock", "doc-page"] },
 	{
 		why: "a doc's header and what hangs under it: Add repo, the linked work of projects started from the doc, the agent's questions in the doc",

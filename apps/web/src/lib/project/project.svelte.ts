@@ -3,6 +3,7 @@
  * place beside the work, and everything its tabs and menu do. The route and the parts under `lib/project` draw this;
  * they hold no state of their own beyond a popover being open.
  */
+import { CrewState } from "#lib/crew/crew.svelte.ts";
 import { tick, untrack } from "svelte";
 import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 import { page } from "$app/state";
@@ -50,7 +51,6 @@ export interface RootChoice extends SelectOption {
 	readonly?: boolean;
 }
 type AskChip = { id: string; label: string; change?: { repo: string; changeId: string; headSha: string } };
-export type CrewView = { rules: { id: string; name: string; mode: "in_order" | "agent_picks"; instructions: string | null; agents: { id: string; name: string; provider: string }[]; changed: boolean; isDefault: boolean }[] };
 
 export const LINKED_ICON = { doc: "file-text", prototype: "monitor", file: "file", project: "layers", research: "search" } as const;
 export const LINKED_KIND = { doc: "Doc", prototype: "Prototype", file: "File", project: "Project", research: "Research" } as const;
@@ -440,19 +440,17 @@ export class ProjectPage {
 	}
 
 	// ── Crew ──────────────────────────────────────────────────────────
-	crew = $state.raw<CrewView | null>(null);
-	crewError = $state<string | null>(null);
-	async loadCrew() {
+	/** The Crew tab: the rules as this project has them, and what runs. */
+	#crew: CrewState | null = null;
+	get crew(): CrewState {
+		return (this.#crew ??= new CrewState({ workspaceId: this.session.workspace!.id, containerId: () => this.container?.id ?? null, toast: (text, tone) => this.session.toast(text, tone) }));
+	}
+	/** Steer from the Crew tab: the thread's chat is shown, its composer ready. */
+	showThread(chatId: string): void {
 		const container = this.container;
 		if (!container) return;
-		this.crewError = null;
-		try {
-			const [overview, agents] = await Promise.all([unwrap(api.GET("/v1/containers/{id}/crew", { params: { path: { id: container.id } } })), unwrap(api.GET("/v1/workspaces/{ws}/agents", { params: { path: { ws: container.workspaceId } } }))]);
-			const byId = new Map(agents.agents.map((agent) => [agent.id, agent]));
-			this.crew = { rules: overview.rules.map((rule) => ({ id: rule.id, name: rule.name, mode: rule.mode, instructions: rule.instructions, isDefault: rule.isDefault, changed: !!rule.changed, agents: rule.agentIds.flatMap((id) => (byId.has(id) ? [{ id, name: byId.get(id)!.name, provider: byId.get(id)!.provider }] : [])) })) };
-		} catch (err) {
-			this.crewError = errorText(err);
-		}
+		this.session.chats.tabs(container.id).select(chatId);
+		this.showChat();
 	}
 
 	// ── What it does while the page is there ──────────────────────────
@@ -560,7 +558,7 @@ export class ProjectPage {
 		$effect(() => this.projectFiles?.use());
 		// Crew when its tab shows.
 		$effect(() => {
-			if (this.tab === "crew" && this.container?.id) untrack(() => void this.loadCrew());
+			if (this.tab === "crew" && this.container?.id) untrack(() => void Promise.all([this.crew.load(), this.crew.loadRunning(this.session.chat?.id ?? null).catch(() => {})]));
 		});
 	}
 

@@ -165,7 +165,8 @@ describe("workspace settings", () => {
 		journey("settings-general", pages, async () => {
 			const general = await openAt(alex, "general");
 			expect(await general.locator("input[name='workspace-name']").inputValue()).toBe("Asset library");
-			expect(await general.locator("[data-default-agent]").getByRole("combobox").count()).toBeGreaterThan(0);
+			// The default model moved to the Agents tab; crew.test.ts drives it.
+			expect(await general.locator("[data-default-agent]").count()).toBe(0);
 			// Nothing changed: the button says Done. A change makes it Save, and says so.
 			expect(await dialog(alex).getByRole("button", { name: "Done" }).count()).toBe(1);
 			const before = (await workspace()).deleteWorktreesWhenDone;

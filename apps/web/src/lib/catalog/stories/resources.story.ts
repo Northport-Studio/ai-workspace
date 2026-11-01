@@ -10,6 +10,7 @@ import PickerStory from "./PickerStory.svelte";
 import ResourceStory from "./ResourceStory.svelte";
 import TabsStory from "./TabsStory.svelte";
 import UsagePopoverStory from "./UsagePopoverStory.svelte";
+import RuleCardStory from "./RuleCardStory.svelte";
 import ViewStateStory from "./ViewStateStory.svelte";
 
 const section = "resources";
@@ -143,6 +144,16 @@ export default [
 		argTypes: { value: { control: "range", min: 0, max: 100, step: 1 }, label: { control: "text" }, size: { control: "select", options: ["24", "36"] } },
 		args: { value: 62, label: "Context in this chat", size: 36 },
 		presets: { Low: { value: 12 }, Half: { value: 62 }, "Near the limit": { value: 85 }, Full: { value: 98 }, "No data": { value: null } },
+	}),
+	defineStory({
+		component: "RuleCard",
+		title: "RuleCard",
+		section,
+		note: "a rule: an ordered list of agents dragged into its order, who may be added, In order or Agent picks, where it stands",
+		render: RuleCardStory,
+		argTypes: { changed: { control: "boolean" }, mode: { control: "select", options: ["in_order", "agent_picks"] } },
+		args: { changed: false, mode: "in_order" },
+		presets: { Workspace: {}, "Changed for this project": { changed: true }, "Agent picks": { mode: "agent_picks" } },
 	}),
 	defineStory({
 		component: "UsagePopover",

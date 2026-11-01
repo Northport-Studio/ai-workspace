@@ -100,24 +100,7 @@
 	{/if}
 </SettingsSection>
 
-<SettingsSection title="Agents" description="What project agents and chats start with when a person has not picked a model.">
-	<div class="flex flex-col gap-[8px]" role="group" aria-label="Default model for agents" data-default-agent>
-		<Select label="Default model" hideLabel full value={form.modelValue} options={form.modelChoices} placeholder="No default, each person picks" disabled={!canManage} onchange={(value) => form.pickModel(value)} />
-		{#if form.effortChoices.length > 0}
-			<Select label="Default effort" hideLabel full value={form.agentDefaults.defaultEffort ?? ""} options={form.effortChoices} disabled={!canManage} onchange={(value) => form.pickEffort(value)} />
-		{/if}
-	</div>
-	{#if form.pinnableAgents.length > 0}
-		<div class="flex flex-col gap-[8px]" data-workspace-accounts>
-			<span class="text-body text-fg-muted">Just for you: which of your own accounts runs here. A pinned account runs only in the workspaces it is pinned to.</span>
-			{#each form.pinnableAgents as agent (agent.provider)}
-				<div class="flex flex-col gap-[6px]">
-					<span class="truncate text-small font-medium text-fg">{agent.name}</span>
-					<Select label="Your {agent.name} account here" hideLabel full value={form.pinnedValue(agent.provider)} options={form.accountChoices(agent.provider)} disabled={form.pinning} onchange={(value) => void form.pinAccount(agent.provider, value)} />
-				</div>
-			{/each}
-		</div>
-	{/if}
+<SettingsSection title="Agents" description="Which agents this workspace has, their defaults and your account here are under the Agents tab.">
 	<div class="flex flex-col gap-[6px]" data-verification-depth>
 		<span class="text-body text-fg">How far agents verify their work</span>
 		<span class="text-small text-fg-muted">Told to every agent of this workspace; a project can set its own from its menu. Slow runs are always scoped to what changed, and never hold up finishing.</span>

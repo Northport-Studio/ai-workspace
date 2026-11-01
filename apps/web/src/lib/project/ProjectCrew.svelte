@@ -1,42 +1,115 @@
 <script lang="ts">
-	/* Crew: which rule puts which agent on what, in this project (`changed`: differs from the workspace). */
-	import { AgentLogo, Icon, Tag, ViewState } from "@yard/shared/ui";
-	import type { CrewView } from "./project.svelte.ts";
+	/*
+	 * A project's Crew tab: the workspace's rules as draggable lists, what this project changed with Reset, what happens
+	 * when a list has nobody left, and who is running now with Steer and Pause.
+	 */
+	import { AgentLogo, Button, Icon, RuleCard, Select, Toggle, ViewState } from "@yard/shared/ui";
+	import type { CrewState } from "#lib/crew/crew.svelte.ts";
 
 	interface Props {
-		crew: CrewView | null;
-		error: string | null;
-		offline?: boolean;
+		crew: CrewState;
+		canEdit: boolean;
+		/** Edit for the workspace: the settings' Agents tab. */
+		onedit: () => void;
+		/** Steer: the thread opens, its composer ready. */
+		onsteer: (chatId: string) => void;
 		onretry: () => void;
 	}
 
-	let { crew, error, onretry }: Props = $props();
-	const state = $derived(error ? "error" : !crew ? "loading" : crew.rules.length === 0 ? "empty" : "ready");
+	let { crew, canEdit, onedit, onsteer, onretry }: Props = $props();
+
+	const viewState = $derived(crew.error ? "error" : !crew.loaded ? "loading" : crew.rules.length === 0 ? "empty" : "ready");
+	const available = $derived(crew.agents.filter((agent) => agent.enabled).map((agent) => ({ id: agent.id, provider: agent.provider, label: agent.model ? `${agent.name}, ${agent.model}` : agent.name })));
+	const NO_ONE = [
+		{ value: "ask", label: "Ask me" },
+		{ value: "wait", label: "Wait for the reset" },
+	];
+	let adding = $state(false);
+	let newName = $state("");
+	async function addRule() {
+		const first = crew.agents.find((agent) => agent.enabled);
+		if (!newName.trim() || !first) return;
+		if (await crew.addRule(newName.trim(), [first.id])) {
+			newName = "";
+			adding = false;
+		}
+	}
+	const agentOf = (id: string | null | undefined) => crew.agents.find((agent) => agent.id === id);
 </script>
 
 <div class="flex min-w-0 flex-col gap-3 p-5 max-sm:p-4" data-project-crew>
-	<ViewState viewState={state} size="sm" errorText={error ?? undefined} {onretry} emptyTitle="No rules yet" emptyText="The workspace's settings say which agents do what.">
+	<ViewState {viewState} size="sm" errorText={crew.error ?? undefined} {onretry} emptyTitle="No rules yet" emptyText="The workspace's settings say which agents do what.">
 		{#snippet children()}
-			{#each crew?.rules ?? [] as rule (rule.id)}
-				<section class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3" aria-label={rule.name} data-crew-rule={rule.id}>
-					<header class="flex min-w-0 flex-wrap items-center gap-2">
-						<h3 class="m-0 min-w-0 flex-1 truncate text-body font-bold text-fg">{rule.name}</h3>
-						{#if rule.isDefault}<Tag>Default</Tag>{/if}
-						{#if rule.changed}<span data-crew-changed><Tag>Changed for this project</Tag></span>{/if}
-						<span class="text-small text-fg-muted">{rule.mode === "agent_picks" ? "Agent picks" : "In order"}</span>
-					</header>
-					{#if rule.instructions}<p class="m-0 text-small text-fg-muted">{rule.instructions}</p>{/if}
-					<ol class="m-0 flex list-none flex-wrap items-center gap-2 p-0">
-						{#each rule.agents as agent, index (agent.id)}
-							<li class="flex items-center gap-1.5 rounded-control border border-line px-2 py-1 text-small" data-crew-agent={agent.name}>
-								<span class="tabular-nums text-fg-muted">{index + 1}</span><AgentLogo provider={agent.provider} size={16} />{agent.name}
-							</li>
-						{:else}
-							<li class="flex items-center gap-1.5 text-small text-fg-muted"><Icon name="warning" size={14} />No agent on this rule</li>
-						{/each}
-					</ol>
-				</section>
-			{/each}
+			<header class="flex min-w-0 flex-wrap items-center gap-2">
+				<div class="min-w-0 flex-1">
+					<h2 class="m-0 text-body font-bold text-fg">Rules from the workspace</h2>
+					<p class="m-0 text-small text-fg-muted" data-crew-changed-count>{crew.changedCount ? `${crew.changedCount} changed for this project` : "As the workspace has them"}</p>
+				</div>
+				{#if crew.changedCount > 0 && canEdit}<Button variant="ghost" size="sm" disabled={crew.busy} onclick={() => void crew.reset()}><span data-crew-reset>Reset to the workspace</span></Button>{/if}
+				{#if canEdit}<Button size="sm" onclick={onedit}><span data-crew-edit-workspace>Edit for the workspace</span></Button>{/if}
+			</header>
+			<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface" data-crew-rules>
+				{#each crew.rules as rule (rule.id)}
+					<RuleCard
+						name={rule.name}
+						instructions={rule.instructions}
+						agents={crew.agentsOf(rule).map((agent) => ({ id: agent.id, provider: agent.provider, label: agent.label }))}
+						{available}
+						mode={rule.mode}
+						tag={rule.changed ? "Changed for this project" : rule.isDefault ? "Default" : "Workspace"}
+						changed={!!rule.changed}
+						disabled={!canEdit || crew.busy}
+						onorder={canEdit ? (agentIds) => void crew.updateRule(rule.id, { agentIds }) : undefined}
+						onmode={canEdit ? (mode) => void crew.updateRule(rule.id, { mode }) : undefined}
+					>
+						{#snippet actions()}
+							{#if rule.changed && canEdit}<button type="button" class="h-7 flex-none rounded-control border-none bg-transparent px-2 text-small font-medium text-fg-muted hover:bg-surface-hover hover:text-fg" data-rule-reset onclick={() => void crew.reset(rule.id)}>Reset</button>{/if}
+						{/snippet}
+					</RuleCard>
+				{/each}
+			</div>
+			{#if canEdit}
+				{#if adding}
+					<form class="flex items-center gap-2" onsubmit={(event) => (event.preventDefault(), void addRule())}>
+						<input class="h-9 min-w-0 flex-1 rounded-control border border-line-strong bg-surface px-2.5 text-body text-fg" placeholder="Writing and changing code" aria-label="The rule's name" bind:value={newName} data-crew-new-rule />
+						<Button size="sm" disabled={!newName.trim() || crew.busy}>Add</Button>
+						<Button size="sm" variant="ghost" onclick={() => (adding = false)}>Cancel</Button>
+					</form>
+				{:else}
+					<div class="flex flex-wrap items-center gap-2">
+						<Button size="sm" onclick={() => (adding = true)}><Icon name="plus" size={14} /><span data-crew-add-rule>Add a rule</span></Button>
+						<span class="min-w-0 text-small text-fg-muted">In your words and your order. The first that is free and within its limit does it.</span>
+					</div>
+				{/if}
+			{/if}
+			{#if crew.settings}
+				{@const settings = crew.settings}
+				<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface" data-crew-settings>
+					<div class="flex items-center gap-2 px-3 py-2">
+						<Icon name="info" size={16} class="flex-none text-fg-muted" />
+						<span class="min-w-0 flex-1 text-small text-fg">When a list has no one left</span>
+						<span class="w-[172px] flex-none"><Select label="When a list has no one left" hideLabel full value={settings.crewNoOneLeft} options={NO_ONE} disabled={!canEdit || crew.busy} onchange={(value) => void crew.updateSettings({ crewNoOneLeft: value as "ask" | "wait" })} /></span>
+					</div>
+					<div class="flex items-center gap-2 px-3 py-2">
+						<span class="min-w-0 flex-1 text-small text-fg">Agents can message each other and attach files</span>
+						<Toggle label="Agents can message each other and attach files" checked={settings.agentsMayMessage} disabled={!canEdit || crew.busy} onchange={(on) => void crew.updateSettings({ agentsMayMessage: on })} />
+					</div>
+				</div>
+			{/if}
+			{#if crew.running.length}
+				<h3 class="m-0 text-body font-bold text-fg">Running now</h3>
+				<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0" data-crew-running>
+					{#each crew.running as child (child.id)}
+						{@const agent = agentOf((child as { workspaceAgentId?: string | null }).workspaceAgentId)}
+						<li class="flex items-center gap-2 px-3 py-2" data-crew-running-row={child.id}>
+							{#if agent}<AgentLogo provider={agent.provider} size={18} />{/if}
+							<span class="min-w-0 flex-1 truncate text-small text-fg">{agent ? `${agent.name} on ` : ""}{child.title ?? "A thread"}</span>
+							<Button size="sm" onclick={() => onsteer(child.id)}>Steer</Button>
+							<Button size="sm" onclick={() => void crew.pause(child.id)}>Pause</Button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 		{/snippet}
 	</ViewState>
 </div>

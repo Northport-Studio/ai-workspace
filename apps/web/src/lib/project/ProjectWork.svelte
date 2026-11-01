@@ -13,6 +13,7 @@
 	import ProjectAttached from "./ProjectAttached.svelte";
 	import ProjectChanges from "./ProjectChanges.svelte";
 	import ProjectCrew from "./ProjectCrew.svelte";
+	import { openSettings } from "#lib/settings/tabs.ts";
 	import ProjectNextStep from "./ProjectNextStep.svelte";
 	import ProjectPlan from "./ProjectPlan.svelte";
 	import ProjectResources from "./ProjectResources.svelte";
@@ -78,7 +79,7 @@
 		{:else if tab === "terminal"}
 			<TerminalPage session={project.session} panel="terminal" project={project.slug} base={project.base} embedded />
 		{:else if tab === "crew"}
-			<ProjectCrew crew={project.crew} error={project.crewError} onretry={() => void project.loadCrew()} />
+			<ProjectCrew crew={project.crew} canEdit={project.session.canEdit} onedit={() => void openSettings("agents")} onsteer={(id) => project.showThread(id)} onretry={() => void project.crew.load()} />
 		{/if}
 	</div>
 	<!-- Mounted whichever tab shows: they say whether there is anything for the Screens tab and Attached's count. -->
