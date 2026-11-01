@@ -6,7 +6,7 @@ section: Tutorials
 order: 3
 updated: 2026-11-01
 covers:
-  - packages/shared/ui/app/ContextChips.svelte
+  - packages/shared/ui/resource/ResourceChip.svelte
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/docs/demos/context-chips.svelte.ts
   - packages/shared/ui/app/composer/ComposerChips.svelte

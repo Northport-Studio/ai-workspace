@@ -1,72 +1,119 @@
 <script lang="ts">
-	/* A reference inline: in a message, a composer, an attachment list. Draggable and openable by what its kind says. */
+	/*
+	 * A reference inline: in a message, a composer, an attachment list, a picker's foot. Draggable and openable by what
+	 * its kind says. Without a `ref` it is a plain chip for something that is not a resource yet (a file on its way up).
+	 */
+	import type { Snippet } from "svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
+	import type { IconName } from "../icons.ts";
 	import Spinner from "../Spinner.svelte";
-	import type { EntityRef } from "../../src/entity/index.ts";
+	import type { EntityKind, EntityRef } from "../../src/entity/index.ts";
 	import DragIcon from "./DragIcon.svelte";
 	import { activateOnKey, resourceItem, resourceView, startResourceDrag } from "./view.ts";
 
 	interface Props {
-		ref: EntityRef;
+		ref?: EntityRef;
 		/** What it is called here; else the ref's own label. */
 		label?: string;
 		/** `md` 28px, in text and lists; `sm` 24px, in dense rows. */
 		size?: "sm" | "md";
 		/** Shows a remove button; `onremove` is what it calls. */
 		removable?: boolean;
-		/** `changed` since it was attached, `missing` from where it was, `loading` while it is read. */
-		state?: "default" | "changed" | "missing" | "loading";
+		/** `changed` since it was attached, `missing` from where it was, `loading` while it is read, `failed` when it could not be added. */
+		state?: "default" | "changed" | "missing" | "loading" | "failed";
+		/** `accent`: the page the message is about. `linked`: attached from elsewhere and staying there. */
+		tone?: "default" | "accent" | "linked";
+		/** Instead of the kind's icon. */
+		icon?: IconName;
+		/** A picture's thumbnail, instead of any icon. */
+		thumb?: string;
+		/** Said after the name in a lighter tone: "Canvas", "from Docs". */
+		note?: string;
+		/** Makes the name a link. */
+		href?: string;
+		/** The tooltip; else what kind it is. */
+		title?: string;
+		/** 0 to 1 while it uploads: a percentage and a bar. */
+		progress?: number;
+		/** With state `failed`: a Retry button. */
+		onretry?: () => void;
 		/** Repository directory name, kept on the drag for doc references. */
 		slug?: string;
 		onopen?: (ref: EntityRef) => void;
 		onremove?: (ref: EntityRef) => void;
+		/** Accessible name of the remove button. */
+		removeLabel?: string;
+		/** More inside the chip, before the remove button: a branch choice. */
+		trailing?: Snippet;
 		class?: string;
+		[attr: `data-${string}`]: unknown;
 	}
 
-	let { ref, label, size = "md", removable = false, state = "default", slug, onopen, onremove, class: klass = "" }: Props = $props();
+	let { ref, label, size = "md", removable = false, state = "default", tone = "default", icon, thumb, note, href, title, progress, onretry, slug, onopen, onremove, removeLabel, trailing, class: klass = "", ...rest }: Props = $props();
 
-	const view = $derived(resourceView(ref, label));
-	const canOpen = $derived(!!onopen && view.openable && state !== "missing");
-	const WORD = { default: "", loading: "", changed: "Changed", missing: "Missing" };
+	/** A plain chip is a kind nobody registered: it draws, and does nothing else. */
+	const target = $derived<EntityRef>(ref ?? { kind: "plain" as EntityKind, id: label ?? "", label });
+	const view = $derived(resourceView(target, label));
+	const canDrag = $derived(!!ref && view.draggable);
+	const canOpen = $derived(!!onopen && view.openable && !!ref && state !== "missing");
+	const WORD = { default: "", loading: "", failed: "", changed: "Changed", missing: "Missing" };
 	const word = $derived(WORD[state]);
+	const uploading = $derived(progress !== undefined && progress < 1 && state !== "failed");
+	const percent = $derived(Math.round((progress ?? 0) * 100));
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <span
+	{...rest}
 	class={cx(
-		"group inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-control border bg-surface align-middle text-small font-medium transition-colors duration-150",
+		"group relative inline-flex max-w-full items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-control border align-middle text-small font-medium transition-colors duration-150",
 		size === "sm" ? "h-6 pl-1.5 pr-1.5" : "h-7 pl-2 pr-2",
-		state === "changed" ? "border-warn" : state === "missing" ? "border-danger" : "border-line-strong",
-		view.draggable && "cursor-grab hover:bg-surface-hover active:cursor-grabbing",
+		tone === "accent" ? "border-transparent bg-accent-subtle font-bold text-accent-text" : tone === "linked" ? "border-dashed border-info bg-info-bg" : state === "failed" ? "border-danger bg-danger-bg text-danger-text" : "bg-surface",
+		tone === "default" && state !== "failed" && (state === "changed" ? "border-warn" : state === "missing" ? "border-danger" : "border-line-strong"),
+		canDrag && "cursor-grab hover:bg-surface-hover active:cursor-grabbing",
 		klass,
 	)}
-	draggable={view.draggable}
-	tabindex={view.draggable && !canOpen ? 0 : undefined}
-	aria-keyshortcuts={view.draggable ? "Alt+A" : undefined}
-	ondragstart={(event) => view.draggable && startResourceDrag(event, ref, view.label, slug)}
-	data-resource={view.key}
-	data-resource-item={view.draggable ? JSON.stringify(resourceItem(ref, view.label, slug)) : undefined}
-	data-resource-kind={ref.kind}
-	data-tip={word ? `${view.kindLabel}, ${word.toLowerCase()}` : view.kindLabel}
+	draggable={canDrag}
+	tabindex={canDrag && !canOpen ? 0 : undefined}
+	aria-keyshortcuts={canDrag ? "Alt+A" : undefined}
+	ondragstart={(event) => canDrag && startResourceDrag(event, target, view.label, slug)}
+	data-resource={ref ? view.key : undefined}
+	data-resource-item={canDrag ? JSON.stringify(resourceItem(target, view.label, slug)) : undefined}
+	data-resource-kind={ref?.kind}
+	data-tip={title ? undefined : ref ? (word ? `${view.kindLabel}, ${word.toLowerCase()}` : view.kindLabel) : undefined}
+	title={title}
 >
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<span
 		role={canOpen ? "button" : undefined}
 		tabindex={canOpen ? 0 : undefined}
 		class={cx("inline-flex min-w-0 items-center gap-1.5 rounded-control", canOpen && "cursor-pointer hover:underline", state === "missing" && "text-danger-text")}
-		onclick={canOpen ? () => onopen?.(ref) : undefined}
-		onkeydown={canOpen ? (event) => activateOnKey(event, () => onopen?.(ref)) : undefined}
+		onclick={canOpen ? () => onopen?.(target) : undefined}
+		onkeydown={canOpen ? (event) => activateOnKey(event, () => onopen?.(target)) : undefined}
 	>
-		<DragIcon icon={view.icon} draggable={view.draggable}>
-			{#if state === "loading"}<Spinner size={14} />{:else}<Icon name={view.icon} size={14} />{/if}
-		</DragIcon>
-		<span class={cx("min-w-0 truncate", view.mono && "font-mono font-normal")}>{view.label}</span>
+		{#if thumb}
+			<img src={thumb} alt="" class="size-4 flex-none rounded-control object-cover" />
+		{:else if ref || icon}
+			<DragIcon icon={icon ?? view.icon} draggable={canDrag}>
+				{#if state === "loading"}<Spinner size={14} />{:else}<Icon name={icon ?? view.icon} size={14} class={tone === "linked" ? "text-info-text" : ""} />{/if}
+			</DragIcon>
+		{/if}
+		{#if href}<a class="min-w-0 truncate text-fg no-underline hover:underline" draggable="false" {href}>{view.label}</a>{:else}<span class={cx("min-w-0 truncate", view.mono && "font-mono font-normal")}>{view.label}</span>{/if}
+		{#if note}<span class={cx("flex-none font-normal", tone === "linked" ? "text-info-text" : "text-fg-muted")}>· {note}</span>{/if}
 		{#if word}<span class={state === "changed" ? "flex-none text-warn-text" : "flex-none text-danger-text"}>{word}</span>{/if}
+		{#if uploading}<span class="flex-none font-normal tabular-nums text-fg-muted">{percent}%</span>{/if}
 	</span>
+	{#if trailing}{@render trailing()}{/if}
+	{#if state === "failed" && onretry}
+		<button type="button" draggable="false" class="flex-none cursor-pointer rounded-control border-none bg-transparent px-1 text-small font-medium text-current hover:bg-surface-hover" data-attachment-retry onclick={onretry}>Retry</button>
+	{/if}
 	{#if removable}
-		<button type="button" aria-label="Remove {view.label}" data-tip="Remove" draggable="false" class="-mr-0.5 inline-grid h-5 w-5 flex-none cursor-pointer place-items-center rounded-control text-fg-muted transition-colors duration-150 hover:bg-surface-active hover:text-fg" onclick={() => onremove?.(ref)}>
+		<button type="button" aria-label={removeLabel ?? `Remove ${view.label}`} data-tip="Remove" draggable="false" class="-mr-0.5 inline-grid h-5 w-5 flex-none cursor-pointer place-items-center rounded-control text-fg-muted transition-colors duration-150 hover:bg-surface-active hover:text-fg max-sm:h-6 max-sm:w-6" onclick={() => onremove?.(target)}>
 			<Icon name="close" size={14} />
 		</button>
+	{/if}
+	{#if uploading}
+		<span class="absolute bottom-0 left-0 h-[2px] bg-info" style="width:{percent}%" role="progressbar" aria-label="Uploading {view.label}" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}></span>
 	{/if}
 </span>

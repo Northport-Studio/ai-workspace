@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AttachmentChips, BlockActionBar, BlockFrame, BlockTile, CommentBadge, CommentList, CommentThread, ZoomImage, type CommentAttachmentChip, type CommentItem, ContextBox, LinkBlock, RepoBlock, type BlockTileItem } from "@yard/shared/ui";
+	import { BlockActionBar, BlockFrame, BlockTile, CommentBadge, CommentList, CommentThread, ZoomImage, type CommentAttachmentChip, type CommentItem, ContextBox, LinkBlock, RepoBlock, type BlockTileItem } from "@yard/shared/ui";
 	import { atlasProjects, blockActions, contextItems, contextKinds, linkActions, linked, projectActions } from "./CanvasData.ts";
 
 	let { kind = "RepoBlock", ...a }: { kind?: string; [key: string]: any } = $props();
@@ -176,10 +176,6 @@
 {:else if kind === "CommentList"}
 	<div class="flex w-[340px] flex-col gap-[16px] rounded-panel border border-line bg-surface p-[12px]">
 		<CommentList variant={a.variant} comments={a.variant === "pins" ? PINNED : a.variant === "review" ? REVIEWED : comments} onreply={a.variant === "pins" ? none : undefined} ondelete={none} onedit={none} />
-	</div>
-{:else if kind === "AttachmentChips"}
-	<div class="w-[340px] rounded-panel border border-line bg-surface p-[12px]">
-		<AttachmentChips items={a.state === "draft" ? [...chipsFor("uploading"), ...chipsFor("failed")] : chipsFor("attached")} onremove={a.state === "draft" ? none : undefined} onretry={none} />
 	</div>
 {:else if kind === "ZoomImage"}
 	<div class="w-[560px] max-w-full">

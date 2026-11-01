@@ -25,7 +25,7 @@
 	import { suggestionsFor, currentMention, type ComposerSuggestion } from "../composer-assist.ts";
 	import { dragKinds } from "../../dnd/item.ts";
 	import { cx } from "../../cx.ts";
-	import AttachmentChips from "../../comments/AttachmentChips.svelte";
+	import CommentAttachments from "../../comments/CommentAttachments.svelte";
 	import type { CommentAttachmentChip, CommentMention } from "../../comments/comment-item.ts";
 
 	interface Props {
@@ -251,7 +251,7 @@
 >
 	{#if label}<span class="text-small font-medium text-fg">{label}</span>{/if}
 	{#if row && leading}{@render leading()}{/if}
-	{#if inline && attachments.length}<AttachmentChips items={attachments} onremove={onremoveattachment} onretry={onretryattachment} />{/if}
+	{#if inline && attachments.length}<CommentAttachments items={attachments} onremove={onremoveattachment} onretry={onretryattachment} />{/if}
 	<div
 		data-field="box"
 		class={cx(
@@ -291,7 +291,7 @@
 				onpaste={paste}
 			/>
 		</div>
-		{#if !inline && attachments.length}<AttachmentChips items={attachments} onremove={onremoveattachment} onretry={onretryattachment} />{/if}
+		{#if !inline && attachments.length}<CommentAttachments items={attachments} onremove={onremoveattachment} onretry={onretryattachment} />{/if}
 		{#if inline || onfiles}
 			<span class={cx("flex flex-none items-center gap-1", !inline && "-mb-0.5 -mr-1.5 justify-end")}>
 				{#if onfiles}

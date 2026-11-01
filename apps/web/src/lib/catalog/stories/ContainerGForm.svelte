@@ -2,7 +2,6 @@
 	import {
 		Composer,
 		ProjectBranchChoice,
-		SelectionChips,
 		ShareAccessRow,
 		WorktreeChecklist,
 		type ComposerAttachment,
@@ -21,17 +20,8 @@
 		{ id: "a1", name: "notes-1.pdf" },
 		{ id: "a2", name: "bulk-select-sketch.png", progress: 0.42 },
 	]);
-	let chips = $state([
-		{ id: "b1", label: "Bulk select sketch" },
-		{ id: "b2", label: "northport/atlas" },
-		{ id: "b3", label: "BulkActionBar.tsx" },
-	]);
 	$effect(() => {
 		specFirst = p.specFirst ?? true;
-	});
-	$effect(() => {
-		if (p.kind === "SelectionChips" && p.chips === "empty") chips = [];
-		else if (p.kind === "SelectionChips") chips = [{ id: "b1", label: "Bulk select sketch" }, { id: "b2", label: "northport/atlas" }, { id: "b3", label: "BulkActionBar.tsx" }];
 	});
 	let repos = $state<WorktreeRepo[]>([]);
 	$effect(() => {
@@ -94,8 +84,6 @@
 			onspecfirst={(v) => (specFirst = v)}
 		/>
 	</div>
-{:else if kind === "SelectionChips"}
-	<SelectionChips {chips} onremove={(id) => (chips = chips.filter((c) => c.id !== id))} />
 {:else if kind === "ProjectBranchChoice"}
 	<div class="self-start rounded-panel border border-line bg-surface shadow-overlay" style="width: {p.twoWay ? 380 : 360}px">
 		{#if p.twoWay}

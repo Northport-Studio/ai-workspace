@@ -9,7 +9,7 @@
 	 * sidebar and the canvas, files, @files, /commands and the model are the composer's.
 	 */
 	import { untrack } from "svelte";
-	import { Banner, Button, Checkbox, DialogBody, DialogFooter, DialogHeader, Modal, ModelPill, SelectionChips, WorktreeChecklist, type WorkRef, type WorktreeMode, type WorktreeRepo } from "@yard/shared/ui";
+	import { ResourceChip, Banner, Button, Checkbox, DialogBody, DialogFooter, DialogHeader, Modal, ModelPill, WorktreeChecklist, type WorkRef, type WorktreeMode, type WorktreeRepo } from "@yard/shared/ui";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { contextFields, sendContext } from "#lib/chat/send-context.ts";
 	import type { ProjectSource } from "#lib/canvas/repo-refs.ts";
@@ -258,10 +258,13 @@
 			{/if}
 			<div class="flex flex-col gap-[6px]" data-spec-context={fromChat ? "proposal" : nothingPicked ? "none" : "selection"} data-spec-from={from?.slug}>
 				{#if !composerShown}
-				<SelectionChips
-					chips={draft.refs.map((ref) => ({ id: ref.id, label: ref.label }))}
-					label={specBlock ? "Context: the blocks linked to the spec" : chipsLabel}
-					emptyText={specBlock
+				<div class="flex flex-col gap-1.5">
+						<span class="text-small font-medium text-fg-muted">{specBlock ? "Context: the blocks linked to the spec" : chipsLabel}</span>
+						<div class="flex flex-wrap gap-1.5">
+							{#each draft.refs as ref (ref.id)}
+								<ResourceChip label={ref.label} removable={!specBlock} onremove={() => draft.setRefs(draft.refs.filter((r) => r.id !== ref.id))} />
+							{:else}
+								<span class="text-small text-fg-muted">{specBlock
 						? "No blocks are linked to the spec. The spec itself will be used."
 						: linked
 						? "No blocks are linked into it. The instructions alone will be used."
@@ -271,9 +274,10 @@
 								: "Nothing was selected, so the instructions alone are used. Select blocks on the canvas to add some."
 							: total === 0
 								? "No blocks named. The instructions alone will be used."
-								: "Every block was removed. The instructions alone will be used."}
-					onremove={specBlock ? undefined : (id) => draft.setRefs(draft.refs.filter((ref) => ref.id !== id))}
-				/>
+								: "Every block was removed. The instructions alone will be used."}</span>
+							{/each}
+						</div>
+					</div>
 				{#if canPick}
 					<div data-spec-edit-context><Button variant="secondary" size="sm" disabled={creating} onclick={() => (draft.picking = true)}>Edit context</Button></div>
 				{/if}
