@@ -366,22 +366,35 @@ describe("the connection", () => {
 			try {
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
 				await page.waitForSelector(CANVAS_READY, T);
-				// One dot on the switcher; its panel has the runner's card, and "Connection details" the round trips.
-				const dot = page.locator("[data-context-switcher] [data-runner-dot]");
-				await until("the dot says the workspace is healthy", () => dot.getAttribute("data-runner-dot"), (t) => t === "ok", 20_000);
-				expect(await dot.getAttribute("aria-label")).toBe("Runner connected");
-				await switcher(page).click();
-				const runner = page.locator("[data-switcher-runner]");
-				await runner.locator("[data-runner-card='ok']").waitFor(T);
+				// One status in the bottom bar: it opens the round trips; the runner beside it opens the runner's card.
+				const status = page.locator("[data-footer-status]");
+				await until("the bar says the workspace is healthy", () => status.getAttribute("data-footer-status"), (t) => t === "ok", 20_000);
+				expect(await status.innerText()).toBe("Connected");
+				const runner = page.locator("[data-footer-runner-card]");
+				const runnerSays = async (kind: string) => {
+					await page.locator("[data-footer-runner]").click();
+					await runner.locator(`[data-runner-card='${kind}']`).waitFor({ timeout: 10_000 });
+				};
+				await runnerSays("ok");
 				expect(await runner.innerText()).toContain("northport-gpu-01");
-				await runner.locator("[data-switcher-health]").click();
+				await page.keyboard.press("Escape");
+				await runner.waitFor({ state: "detached", ...T });
+				// The switcher lists organisations and workspaces, at one width, with nothing of the runner in it.
+				await switcher(page).click();
+				const panel = page.locator("[data-nav-panel='context']");
+				await panel.waitFor(T);
+				expect(await panel.locator("[data-runner-card], [data-health-card]").count()).toBe(0);
+				expect((await panel.boundingBox())!.width).toBe(760);
+				await page.keyboard.press("Escape");
+				await panel.waitFor({ state: "detached", ...T });
+				await status.click();
 				const card = page.locator("[data-health-card]");
 				await page.waitForSelector("[data-health-card][data-api-ms][data-runner-ms]", T);
 				expect(await card.getByRole("tab").allInnerTexts()).toEqual(["Connection", "Runner", "Storage"]);
 				expect(await card.innerText()).toMatch(/This browser to the API\s+\d+ ms\s+API to the runner\s+\d+ ms/);
 				expect(Number(await card.getAttribute("data-api-ms"))).toBeLessThan(2000);
 				expect(await page.locator("[data-footer-stale]").count()).toBe(0);
-				expect(await page.locator("[data-switcher-health]").getAttribute("data-lagging")).toBeNull();
+				expect(await status.getAttribute("data-lagging")).toBeNull();
 				await card.getByRole("tab", { name: "Runner" }).click();
 				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/Runner\s+Online\s+Canvas and files\s+Editable/);
 				// The runner's machine says how busy it is with its next pong to the API.
@@ -398,24 +411,25 @@ describe("the connection", () => {
 				await stale.waitFor({ timeout: 15_000 });
 				expect(await stale.innerText()).toMatch(/Last reply \d+ s ago/);
 				// Over twelve: lagging, the dot and the details say so, and the canvas is read-only.
-				await page.waitForSelector("[data-switcher-health][data-lagging]", { timeout: 20_000 });
-				await until("the dot warns", () => dot.getAttribute("data-runner-dot"), (t) => t === "warn");
+				await page.waitForSelector("[data-footer-status][data-lagging]", { timeout: 20_000 });
+				await until("the status warns", () => status.getAttribute("data-footer-status"), (t) => t === "warn");
 				await until("the canvas is read-only", () => tools(page).locator("[data-tool='add']").isDisabled(), Boolean, 10_000);
 				// The runner card and the canvas say it too, in words: read-only because the connection lags, not because the runner is gone.
-				const chip = runner.locator("[data-runner-card='lagging']");
-				await chip.waitFor({ timeout: 10_000 });
-				expect(await chip.locator("[data-runner-readonly]").innerText()).toContain("Read-only until the connection recovers");
 				expect(await page.locator("[data-canvas-offline-pill][data-lagging]").innerText()).toContain("Connection lagging, read-only");
 				await card.getByRole("tab", { name: "Runner" }).click();
 				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/Read-only[\s\S]*Lag\s+(No reply from the API|Reconnecting)/);
 				await card.getByRole("tab", { name: "Connection" }).click();
+				await page.keyboard.press("Escape");
+				await runnerSays("lagging");
+				expect(await runner.locator("[data-runner-card='lagging'] [data-runner-readonly]").innerText()).toContain("Read-only until the connection recovers");
+				await page.keyboard.press("Escape");
+				await status.click();
 
 				dropPongs = false;
 				// The next answered ping clears it.
-				await page.waitForSelector("[data-switcher-health]:not([data-lagging])", { timeout: 20_000 });
-				await until("the dot is healthy again", () => dot.getAttribute("data-runner-dot"), (t) => t === "ok", 20_000);
+				await page.waitForSelector("[data-footer-status]:not([data-lagging])", { timeout: 20_000 });
+				await until("the status is healthy again", () => status.getAttribute("data-footer-status"), (t) => t === "ok", 20_000);
 				await until("the canvas is editable again", () => tools(page).locator("[data-tool='add']").isDisabled(), (disabled) => !disabled, 20_000);
-				await runner.locator("[data-runner-card='ok']").waitFor({ timeout: 10_000 });
 				expect(await page.locator("[data-canvas-offline-pill]").count()).toBe(0);
 				await until("the stale note is gone", () => page.locator("[data-footer-stale]").count(), (n) => n === 0);
 				expect(await card.innerText()).toMatch(/This browser to the API\s+\d+ ms/);
@@ -444,9 +458,23 @@ describe("the terminal", () => {
 			try {
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
 				await page.waitForSelector(CANVAS_READY, T);
-				await more(page, "terminal");
-				await page.locator("[data-view='terminal'][data-panel='terminal']").waitFor(T);
-				await page.locator("[data-tab-strip] [data-tab='page:terminal'][data-tab-active]").waitFor(T);
+				// The bar is slim, and the terminal it opens pushes the page up; its height and being open hold over a reload.
+				expect((await page.locator("[data-footer-bar]").boundingBox())!.height).toBeLessThanOrEqual(30);
+				const pageBefore = (await page.locator("[data-content-frame]").boundingBox())!;
+				await page.locator("[data-footer-terminal]").click();
+				await page.locator("[data-panel='terminal']").waitFor(T);
+				await until("the page moved up", async () => (await page.locator("[data-content-frame]").boundingBox())!.height, (height) => height < pageBefore.height - 100);
+				const handle = page.locator("[data-panel-handle] [role='separator']");
+				const edge = (await handle.boundingBox())!;
+				await page.mouse.move(edge.x + 200, edge.y + 2);
+				await page.mouse.down();
+				await page.mouse.move(edge.x + 200, edge.y - 60, { steps: 4 });
+				await page.mouse.up();
+				const taller = (await page.locator("[data-bottom-panel]").boundingBox())!.height;
+				expect(taller).toBeGreaterThan(300);
+				await page.reload({ waitUntil: "domcontentloaded" });
+				await page.locator("[data-panel='terminal']").waitFor(T);
+				expect((await page.locator("[data-bottom-panel]").boundingBox())!.height).toBe(taller);
 				await until("a prompt", () => terminalText(page), (text) => /[$#]\s*$/.test(text.trim()), 30_000);
 
 				// The marker is computed by the shell, so it is in the output and not in what was typed.
@@ -673,8 +701,8 @@ describe("a steady frame", () => {
 				expect(await sidebar.locator("[data-container-row]").count()).toBe(0);
 				const tree = await navSection(page, "projects");
 				await tree.locator(`[data-nav-doc='${e2e.seeded.container!.id}'][data-nav-kind='project']`).waitFor(T);
-				// The switcher's dot and the runner are in the sidebar.
-				expect(await sidebar.locator("[data-context-switcher] [data-runner-dot]").getAttribute("data-runner-dot")).toBe("ok");
+				// The status and the runner are in the bottom bar.
+				expect(await page.locator("[data-footer-status]").getAttribute("data-footer-status")).toBe("ok");
 				// Its right edge resizes it: dragged wider, kept for the next visit, and Home gives the default back.
 				const widthOf = async () => Math.round((await box(page, "[data-sidebar='left']")).width);
 				const startWidth = await widthOf();
@@ -878,7 +906,7 @@ describe("a runner that is away", () => {
 				await page.locator(`[data-tab-strip] [data-tab='project:${project.slug}'][data-tab-active]`).waitFor(T);
 				const list = await sidebarView(page, "projects");
 				await list.locator(`[data-nav-doc='${project.id}'] [aria-current='page']`).waitFor(T);
-				await until("the dot says the runner is away", () => page.locator("[data-context-switcher] [data-runner-dot]").getAttribute("data-runner-dot"), (dot) => dot === "danger");
+				await until("the bar says the runner is away", () => page.locator("[data-footer-status]").getAttribute("data-footer-status"), (dot) => dot === "danger");
 			} finally {
 				await e2e.stack.runner.start();
 			}

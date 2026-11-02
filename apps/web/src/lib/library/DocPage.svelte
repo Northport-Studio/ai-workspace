@@ -5,6 +5,7 @@
 	 * suggests), and its page, which grows downwards. "Start work" floats over the bottom of the column; the page leaves room under its last line
 	 * for it, so nothing written is ever behind it.
 	 */
+	import { isPaneFrame } from "#lib/workspace/pane.svelte.ts";
 	import type { Snippet } from "svelte";
 	import { AvatarStack, Button, dragKinds, Icon, IconButton, LinkedWorkBand, Menu, MenuItem, MenuDivider, Spinner, type LinkedWork } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
@@ -133,7 +134,8 @@
 		{#if onstartwork && !library.readOnly && meta}
 			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border-none bg-accent px-3 text-small font-medium text-accent-contrast hover:bg-accent-hover" data-doc-start-work data-start-work onclick={onstartwork}><Icon name="play" size={14} />{phone ? "" : "New project"}</button>
 		{/if}
-		{#if !phone && !library.readOnly && meta}
+		<!-- In a pane there is no room for these: Expand has them. -->
+		{#if !phone && !library.readOnly && meta && !isPaneFrame()}
 			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" title="Mention a repository of the workspace at the end of the doc: work started from the doc begins with the repositories it references" data-doc-add-repo onclick={() => pageEditor?.pickRepoAtEnd()}><Icon name="repo" size={14} />Add repo</button>
 			<button type="button" class="inline-flex h-9 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg hover:bg-surface-hover" data-doc-add-reference onclick={() => pageEditor?.slashAtEnd()}><Icon name="link" size={14} />Add reference</button>
 		{/if}

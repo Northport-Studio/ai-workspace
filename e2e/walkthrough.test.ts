@@ -42,10 +42,14 @@ describe("every feature has a place in the new frame", () => {
 			await panel.waitFor(T);
 			await panel.locator("[data-nav-action='new']").waitFor(T);
 			await panel.locator("[data-nav-action='quick-start']").waitFor(T);
-			await p.locator("[data-switcher-runner]").waitFor(T);
-			await p.locator("[data-switcher-health]").click();
-			await p.getByRole("dialog", { name: "Workspace health" }).or(p.locator("[data-context-layer] [data-health-card]")).first().waitFor(T);
+			// The runner and its health are in the bottom bar, not here.
+			expect(await panel.locator("[data-runner-card], [data-health-card]").count()).toBe(0);
 			await p.keyboard.press("Escape");
+			await p.locator("[data-footer-status]").click();
+			await p.getByRole("dialog", { name: "Workspace health" }).waitFor(T);
+			await p.keyboard.press("Escape");
+			await p.locator("[data-footer-runner]").click();
+			await p.locator("[data-footer-runner-card] [data-runner-card]").waitFor(T);
 			await p.keyboard.press("Escape");
 
 			// Search and the palette.
@@ -85,8 +89,6 @@ describe("every feature has a place in the new frame", () => {
 				["insights", /\/insights/],
 				["apps", /\/apps/],
 				["feedback", /\/feedback/],
-				["history", /\/history/],
-				["terminal", /\/terminal/],
 			] as const) {
 				await sidebar.locator("[data-sidebar-more]").click();
 				await p.locator(`[data-more-item='${id}']`).click();
@@ -141,7 +143,7 @@ describe("every feature has a place in the new frame", () => {
 			// A project: faces in the header, each work tab, the chat switcher, plan changes and Attached.
 			await go(`${base}/c/${container.slug}`);
 			await p.locator("[data-project-header]").waitFor(T);
-			for (const tab of ["changes", "attached", "plan", "files", "apps", "terminal", "crew"]) {
+			for (const tab of ["changes", "attached", "plan", "files", "apps", "crew"]) {
 				await go(`${base}/c/${container.slug}?tab=${tab}`);
 				await p.locator(`[data-project-work='${tab}']`).waitFor(T);
 			}

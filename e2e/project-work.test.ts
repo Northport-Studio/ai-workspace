@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { gotoProject, journey, toast } from "./helpers.ts";
+import { gotoProject, journey, toast, openNextStep } from "./helpers.ts";
 
 /**
  * A project's page: chat on the left with its head, work tabs on the right, one next step, Show the work. Changes: the
@@ -51,7 +51,16 @@ describe("the project page", () => {
 
 			// The tabs are those of what exists.
 			const tabs = await work.locator("[data-project-tabs] a").allInnerTexts();
-			for (const name of ["Changes", "Files", "Apps", "Terminal", "Crew"]) expect(tabs.map((t) => t.trim())).toContain(name);
+			for (const name of ["Changes", "Files", "Apps", "Crew"]) expect(tabs.map((t) => t.trim())).toContain(name);
+
+			// The next step floats at the bottom of the work: the top of the pane is the tabs, the content has room under it.
+			const bar = work.locator("[data-next-step]");
+			const pane = (await work.boundingBox())!;
+			const barBox = (await bar.boundingBox())!;
+			expect(barBox.y + barBox.height).toBeGreaterThan(pane.y + pane.height - 40);
+			expect(barBox.height).toBeLessThanOrEqual(64);
+			const panel = work.locator("[data-project-panel]");
+			expect(Number.parseFloat(await panel.evaluate((el) => getComputedStyle(el).paddingBottom))).toBeGreaterThanOrEqual(barBox.height);
 
 			// Primary buttons in the work: at most the next step.
 			await work.locator("[data-next-step]").waitFor(T);
@@ -132,6 +141,7 @@ describe("the project page", () => {
 			await worktree().getByRole("button", { name: /^Commit/ }).click();
 			await worktree().locator("[data-commit-row='uncommitted']").waitFor({ state: "detached", ...T });
 			const first = before.repos.find((repo) => repo.slug === "atlas")!;
+			await openNextStep(alex);
 			await alex.locator("[data-follow-up] button").click();
 			await toast(alex, "Follow-up worktree ready").waitFor(T);
 			const after = await until("the follow-up is on the project", current, (c) => c.repos.some((repo) => repo.followsId === first.linkId));
@@ -189,12 +199,17 @@ describe("the project page", () => {
 			await alex.waitForSelector("[data-file-workbench][data-dirty='false']", T);
 			await shot(alex, "project-files-1440");
 
-			await alex.locator("[data-project-tabs] a", { hasText: "Terminal" }).click();
+			// The terminal is no work tab: the bottom bar opens it under the page, which it pushes up.
+			expect(await alex.locator("[data-project-tabs] a", { hasText: "Terminal" }).count()).toBe(0);
+			const workBefore = (await alex.locator("[data-project-work]").boundingBox())!;
+			await alex.locator("[data-footer-terminal]").click();
 			const terminal = alex.locator("[data-project-terminal]");
-			await terminal.waitFor(T);
 			await terminal.locator("[data-terminal-tab]").first().waitFor(T);
 			await terminal.locator(".xterm").first().waitFor(T);
+			await until("the work moved up", async () => (await alex.locator("[data-project-work]").boundingBox())!.height, (height) => height < workBefore.height - 100);
 			await shot(alex, "project-terminal-1440");
+			await alex.locator("[data-panel-close] button").click();
+			await terminal.waitFor({ state: "detached", ...T });
 
 			await alex.locator("[data-project-tabs] a", { hasText: "Apps" }).click();
 			await alex.locator("[data-project-apps-panel]").waitFor(T);
@@ -208,13 +223,25 @@ describe("the project page", () => {
 	);
 
 	test(
-		"the project menu has what the old page had; a phone switches between chat and work with no overflow",
+		"the project menu ends the project and the rest is where it belongs; a phone switches between chat and work with no overflow",
 		journey("project-menu", () => [alex], async () => {
 			await open();
 			await alex.locator("[data-project-more] button").click();
 			const menu = alex.getByRole("menu", { name: "Project menu" });
-			for (const id of ["rename", "depth", "chat-log", "take-files", "screenshot", "close", "delete"]) await menu.locator(`[data-project-command='${id}']`).waitFor(T);
+			expect((await menu.locator("[data-project-command]").evaluateAll((items) => items.map((item) => item.getAttribute("data-project-command"))))).toEqual(["close", "delete"]);
 			await alex.keyboard.press("Escape");
+			// Rename on the title, the chat log with the chat, verification with Plan, files with Files, a screenshot with Attached.
+			await alex.locator("[data-project-title] button").waitFor(T);
+			await alex.locator("[data-chat-more] button").first().click();
+			await alex.getByRole("menu", { name: "Chat actions" }).locator("[data-chat-log-item]").waitFor(T);
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-project-tabs] a", { hasText: "Plan" }).click();
+			await alex.locator("[data-plan-depth] button").click();
+			await alex.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+			await alex.locator("[data-project-tabs] a", { hasText: "Files" }).click();
+			await alex.locator("[data-files-take] button").waitFor(T);
+			await alex.locator("[data-project-attached-count]").click();
+			await alex.locator("[data-attached-screenshot]").waitFor(T);
 
 			const phone = await e2e.open("alex", `/:org/w/:workspace/c/${project().slug}`, { width: 390, height: 844 }, { touch: true, docs: true });
 			try {

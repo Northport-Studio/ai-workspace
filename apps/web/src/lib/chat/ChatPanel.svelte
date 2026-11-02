@@ -492,7 +492,7 @@
 	async function showTerminal() {
 		const current = chat;
 		if (!current?.id) return;
-		if (!(await showChatTerminal(session, current, agent.body, scopeContainer?.slug ?? null, !!doc && !viewport.phone))) return;
+		if (!(await showChatTerminal(session, current, agent.body, scopeContainer?.slug ?? null))) return;
 		onclose?.();
 		// A sheet (a phone, a pinned chat below its width) covers the panel: it is put away.
 		if (viewport.narrow && !fixed) onminimise();
@@ -513,6 +513,7 @@
 		scopeContainer && projectSources ? projectSources.repos.filter((mounted) => mounted.status !== "error" && !scopeContainer.repos.some((repo) => repo.repoId === mounted.repo.id)).map((mounted) => ({ repoId: mounted.repo.id, fullName: mounted.repo.fullName })) : [],
 	);
 	/** A project chat that can take more context: one this person may write in, of a project past its setting up. */
+	const canChatLog = $derived(!!scopeContainer && canAct);
 	const canAddContext = $derived(!!scopeContainer && canAct && scopeContainer.status !== "creating");
 
 	/** "Check on main" on the agent's failed test runs, for someone who may run work in the project. */
@@ -737,7 +738,7 @@
 			{#if chat && (canTerminal || (chat.inTerminal && chat.mine))}
 				<span data-chat-open-terminal><IconButton label={chat.inTerminal ? "Show the terminal" : chat.terminalPending ? "Terminal opens after this turn" : "Open in terminal"} disabled={chat.openingTerminal} active={chat.inTerminal || chat.terminalPending} onclick={() => void showTerminal()}><Icon name="terminal" size={18} /></IconButton></span>
 			{/if}
-			{#if (canStartOwn || canClear) && !log}
+			{#if (canStartOwn || canClear || canChatLog) && !log}
 				<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
 			{/if}
 			{#if oncollapse && !doc}
@@ -965,6 +966,10 @@
 	<Menu anchor={moreAnchor} placement="bottom-end" width={240} label="Chat actions" onclose={() => (moreAnchor = null)}>
 		{#if canStartOwn}
 			<MenuItem disabled={blocked !== null || current.forking || current.continuing} onselect={() => current.startOwn(agent.choice)}>Start my own chat from this one</MenuItem>
+		{/if}
+		{#if canChatLog && scopeContainer}
+			{@const logged = scopeContainer}
+			<MenuItem onselect={() => void session.chatLogToCanvas(logged.id)}><span data-chat-log-item>{logged.chatLogBlockId ? "Show chat log in the workspace" : "Add chat log to the workspace"}</span></MenuItem>
 		{/if}
 		{#if canClear}
 			<MenuItem tone="danger" disabled={!clearable || tabs.working} onselect={clearChat}>Clear conversation</MenuItem>

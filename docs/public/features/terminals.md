@@ -5,10 +5,10 @@ description: Open a shell in a workspace or a project's container from a tab, an
 section: How-to
 group: Run a project
 order: 9
-updated: 2026-11-01
+updated: 2026-11-02
 covers:
   - apps/web/src/lib/terminal/**
-  - apps/web/src/lib/terminal/TerminalPage.svelte
+  - apps/web/src/lib/terminal/TerminalPanel.svelte
   - packages/shared/ui/container/TerminalFrame.svelte
   - apps/api/src/ws/terminal.ts
   - apps/runner/src/direct/**
@@ -20,8 +20,9 @@ Yard's servers.
 
 ## Open a terminal
 
-A project's terminal is its **Terminal** tab, with agent terminals as sub-tabs. The workspace's
-is under **More → Terminal**. It opens the terminal of what you have open:
+**Terminal** in the bottom bar opens a panel under the work, which it pushes up rather than covers;
+drag its top edge to resize it. Agent terminals are sub-tabs of the panel. On a phone it is in the
+bar's **…** menu and fills the screen. It opens the terminal of what you have open:
 
 - in the workspace, the workspace's own container, in the workspace's
   files;

@@ -983,40 +983,25 @@ export class WorkspaceSession {
 		else this.selection = rest;
 	}
 
-	/** The workspace's terminal page, or the project's on its page. A tab of its own. */
-	#terminalHref(query: Record<string, string> = {}): string {
-		const project = this.openContainerDto?.slug;
-		const params = new URLSearchParams({ ...(project ? { project } : {}), ...query });
-		const text = params.toString();
-		return `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/terminal${text ? `?${text}` : ""}`;
-	}
-
-	/** An agent's terminal is open under the page's own work, its chat beside it. */
-	besideTerminal = $state(false);
-
-	/** Opens the terminal of what is open: the workspace, or the project on its page. */
+	/** Opens the terminal of what is open, under the work: the project on its page, else the workspace's. */
 	openTerminal(): void {
 		if (!this.canEdit) return this.toast(this.runnerOnline ? "Viewers cannot open a terminal." : "The runner is offline, so there is no terminal.");
-		const project = this.openContainerDto?.slug;
-		void goto(project ? `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/c/${encodeURIComponent(project)}?tab=terminal` : this.#terminalHref());
+		this.layout?.openPanel("terminal");
 	}
 
 	openGit(): void {
-		void goto(this.#terminalHref({ view: "git" }));
+		this.layout?.openPanel("git");
 	}
 
 	/**
-	 * Shows a chat's agent running in a terminal session, on that terminal's tab. `container` is the chat's project slug, or null for the workspace's.
-	 * `beside`: the page has the chat beside its own work (a doc), so the terminal opens under that work and nobody leaves it.
+	 * Shows a chat's agent running in a terminal session, on that terminal's tab in the panel under the work. `container`
+	 * is the chat's project slug, or null for the workspace's. A project's agent from elsewhere leads to that project,
+	 * whose panel it is in; everyone else stays on the page they are on.
 	 */
-	showAgentTerminal(terminalId: string, chatId: string, container: string | null, beside = false): void {
+	showAgentTerminal(terminalId: string, chatId: string, container: string | null): void {
 		requestAgentTerminal(this.#id, terminalId, chatId, container);
-		if (beside && !container) {
-			this.besideTerminal = true;
-			return;
-		}
-		// A project's agent opens on its Terminal tab, the chat staying beside it.
-		void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/${container ? `c/${encodeURIComponent(container)}?tab=terminal` : "terminal"}`);
+		this.layout?.openPanel("terminal");
+		if (container && this.openContainerDto?.slug !== container) void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/c/${encodeURIComponent(container)}`);
 	}
 
 	/**

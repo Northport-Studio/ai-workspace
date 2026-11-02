@@ -42,6 +42,13 @@ export function docPanelWidth(rowWidth: number, wanted: number | null = null, fi
 	return Math.max(DOC_PANEL.min, Math.min(wanted ?? (file ? DOC_PANEL.file : DOC_PANEL.width), most));
 }
 
+/** What the panel under the work shows. */
+export type PanelKind = "terminal" | "git";
+/** The panel under the work: what a new browser starts with, and the least it is dragged to. */
+export const BOTTOM_PANEL = { height: 280, min: 120 } as const;
+/** The panel never takes the work's whole height: this much stays above it. */
+const WORK_KEPT = 200;
+
 /** One browser's frame. The keys it replaced are removed on load; what they held is ignored. */
 const KEY = "yard:frame";
 const OLD_KEYS = ["yard:workspace-frame", "yard:workspace-layout", "yard:spec-pane-width"];
@@ -55,6 +62,8 @@ interface BrowserFrame {
 	chatSize?: ChatSize;
 	chatCollapsed?: boolean;
 	docChatHidden?: boolean;
+	panel?: PanelKind;
+	panelHeight?: number;
 }
 
 function readFrame(): BrowserFrame {
@@ -92,6 +101,11 @@ export class WorkspaceLayout {
 	chatSize = $state<ChatSize>({});
 	chatCollapsed = $state(false);
 	docChatHidden = $state(false);
+	/** The panel under the work, which pushes the chat and the work up. A phone shows it as a sheet, and only when asked. */
+	panel = $state<PanelKind | null>(null);
+	panelHeight = $state<number>(BOTTOM_PANEL.height);
+	/** It was opened on this page, not put back from the last visit. */
+	panelAsked = $state(false);
 	/** A narrow window's sidebar is a drawer; never saved. */
 	drawer = $state(false);
 
@@ -108,6 +122,8 @@ export class WorkspaceLayout {
 		this.chatSize = dock === null ? {} : { dockWidth: dock };
 		this.chatCollapsed = frame.chatCollapsed === true;
 		this.docChatHidden = frame.docChatHidden === true;
+		this.panelHeight = number(frame.panelHeight, BOTTOM_PANEL.min, 4000) ?? BOTTOM_PANEL.height;
+		if (!viewport.phone && (frame.panel === "terminal" || frame.panel === "git")) this.panel = frame.panel;
 		if (viewport.narrow) this.chat = "minimised";
 		this.#stopFollowing = viewport.onNarrowChange((narrow) => {
 			if (narrow) this.chat = "minimised";
@@ -120,7 +136,7 @@ export class WorkspaceLayout {
 
 	#save(): void {
 		try {
-			localStorage.setItem(KEY, JSON.stringify({ sidebarOpen: this.sidebarOpen, ...(this.sidebarWidth === null ? {} : { sidebarWidth: this.sidebarWidth }), ...(this.docPanelWidth === null ? {} : { docPanelWidth: this.docPanelWidth }), ...(this.chatSize.dockWidth ? { chatSize: this.chatSize } : {}), ...(this.chatCollapsed ? { chatCollapsed: true } : {}), ...(this.docChatHidden ? { docChatHidden: true } : {}) } satisfies BrowserFrame));
+			localStorage.setItem(KEY, JSON.stringify({ sidebarOpen: this.sidebarOpen, ...(this.sidebarWidth === null ? {} : { sidebarWidth: this.sidebarWidth }), ...(this.docPanelWidth === null ? {} : { docPanelWidth: this.docPanelWidth }), ...(this.chatSize.dockWidth ? { chatSize: this.chatSize } : {}), ...(this.chatCollapsed ? { chatCollapsed: true } : {}), ...(this.docChatHidden ? { docChatHidden: true } : {}), ...(this.panel ? { panel: this.panel } : {}), ...(this.panelHeight === BOTTOM_PANEL.height ? {} : { panelHeight: this.panelHeight }) } satisfies BrowserFrame));
 		} catch {
 			// Storage is blocked: the choice holds for this page only.
 		}
@@ -203,6 +219,36 @@ export class WorkspaceLayout {
 
 	resetChatSize(): void {
 		this.chatSize = {};
+		this.#save();
+	}
+
+	openPanel(kind: PanelKind): void {
+		this.panel = kind;
+		this.panelAsked = true;
+		this.#save();
+	}
+
+	closePanel(): void {
+		this.panel = null;
+		this.#save();
+	}
+
+	togglePanel(kind: PanelKind): void {
+		if (this.panel === kind) this.closePanel();
+		else this.openPanel(kind);
+	}
+
+	resizePanel(height: number): void {
+		const most = Math.max(BOTTOM_PANEL.min, (typeof window === "undefined" ? 1000 : window.innerHeight) - WORK_KEPT);
+		this.panelHeight = Math.round(Math.min(most, Math.max(BOTTOM_PANEL.min, height)));
+	}
+
+	endPanelResize(): void {
+		this.#save();
+	}
+
+	resetPanelHeight(): void {
+		this.panelHeight = BOTTOM_PANEL.height;
 		this.#save();
 	}
 

@@ -9,11 +9,18 @@
 	let { drag }: { drag: DragSystem } = $props();
 	const verdict = $derived(drag.verdict);
 	const small = $derived(!!verdict && verdict.rect.height < 90);
+	/** The words beside a row or tab: at its right, or its left when the window ends first. */
+	const flip = $derived(!!verdict && verdict.rect.left + verdict.rect.width + 340 > window.innerWidth);
 	// The menu hangs from a point on the page, not a button.
 	let anchor = $state<HTMLElement | null>(null);
 </script>
 
-{#if verdict}
+{#if verdict?.row}
+	<!-- A row or a tab: a ring around it alone, and its words beside it where they cover no neighbour. -->
+	<div class={["pointer-events-none fixed z-40 rounded-control border-2", verdict.refusal ? "border-danger bg-danger-bg/40" : "border-accent-text bg-accent-subtle/40"]} style="left:{verdict.rect.left}px;top:{verdict.rect.top}px;width:{verdict.rect.width}px;height:{verdict.rect.height}px" data-drop-layer={verdict.refusal ? "refused" : "takes"} data-drop-row>
+		<span role="status" class={["absolute top-1/2 flex w-max max-w-[320px] -translate-y-1/2 items-center gap-1.5 rounded-control border px-2 py-1 text-small font-medium shadow-overlay", flip ? "right-full mr-2" : "left-full ml-2", verdict.refusal ? "border-danger bg-danger-bg text-danger-text" : "border-line bg-surface text-fg"]}><Icon name={verdict.refusal ? "ban" : "paperclip"} size={14} class="flex-none" /><span class="min-w-0">{verdict.refusal ?? verdict.label}</span></span>
+	</div>
+{:else if verdict}
 	<div class="pointer-events-none fixed z-40" style="left:{verdict.rect.left}px;top:{verdict.rect.top}px;width:{small ? Math.max(verdict.rect.width, 300) : verdict.rect.width}px;{small ? `min-height:${verdict.rect.height}px` : `height:${verdict.rect.height}px`}" data-drop-layer={verdict.refusal ? "refused" : "takes"}>
 		<DropZone over label={verdict.label} refusal={verdict.refusal} overlay={small ? "solid" : "light"} class="h-full" />
 	</div>

@@ -330,10 +330,19 @@ test(
 		await menu.tap();
 		await drawer.locator("[data-sidebar-more]").tap();
 		const moreRows = await p.locator("[data-more-item]").evaluateAll((els) => els.map((el) => el.getAttribute("data-more-item")));
-		expect(moreRows).toEqual(["repositories", "monitors", "insights", "apps", "feedback", "history", "terminal", "people", "settings"]);
+		expect(moreRows).toEqual(["repositories", "monitors", "insights", "apps", "feedback", "people", "settings"]);
 		for (const row of await p.getByRole("menu", { name: "More" }).getByRole("menuitem").all()) expect((await boxOf(row)).height).toBeGreaterThanOrEqual(44);
 		await p.keyboard.press("Escape");
 		await p.getByRole("menu", { name: "More" }).waitFor({ state: "detached", ...T });
+		// The bottom bar has the branch and the status; the rest is behind its "…", and the panels open as a sheet (Git here: a live terminal's first try for a direct line is an expected 409, which this journey counts as an error).
+		if (await drawer.count()) await p.keyboard.press("Escape");
+		await drawer.waitFor({ state: "detached", ...T });
+		await p.locator("[data-footer-more] button").tap();
+		expect(await p.locator("[data-footer-item]").evaluateAll((els) => els.map((el) => el.getAttribute("data-footer-item")))).toEqual(["history", "files", "git", "terminal", "runner", "feedback"]);
+		await p.locator("[data-footer-item='git']").tap();
+		await p.locator("[data-panel-sheet][data-panel='git']").waitFor(T);
+		await p.locator("[data-panel-sheet]").getByRole("button", { name: /^Close/ }).last().tap();
+		await p.locator("[data-panel-sheet]").waitFor({ state: "detached", ...T });
 		if (await drawer.count()) await drawer.locator("[data-sidebar-toggle] button").tap();
 		await drawer.waitFor({ state: "detached", ...T });
 		// Files: a row of Resources, a page in the phone's width.
@@ -385,12 +394,12 @@ test(
 		await p.waitForSelector(BOARD_READY, { state: "attached", timeout: 20_000 });
 		const drawer = p.locator("[data-projects-drawer]");
 		const strip = p.locator("[data-tab-strip]");
-		for (const place of ["monitors", "insights", "apps", "feedback", "history"]) {
+		for (const place of ["monitors", "insights", "apps", "feedback", "repositories"]) {
 			await strip.locator("[data-sidebar-open]").tap();
 			await drawer.locator("[data-sidebar-more]").tap();
 			await p.locator(`[data-more-item='${place}']`).tap();
 			await drawer.waitFor({ state: "detached", ...T });
-			await strip.locator(`[data-tab='page:${place}'][data-tab-active]`).waitFor(T);
+			await strip.locator(`[data-tab='page:${place === "repositories" ? "repos" : place}'][data-tab-active]`).waitFor(T);
 			expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 		}
 		expect(await strip.locator("[data-tab]").count()).toBeGreaterThanOrEqual(6);

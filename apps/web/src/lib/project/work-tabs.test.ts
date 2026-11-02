@@ -2,13 +2,13 @@
 import { describe, expect, test } from "bun:test";
 import { firstWorkTab, workTabIds } from "./work-tabs.ts";
 
-const none = { worktrees: 0, proof: false, attached: 0, plan: false, prototypes: 0, docs: 0, sheets: 0, canTerminal: true };
+const none = { worktrees: 0, proof: false, attached: 0, plan: false, prototypes: 0, docs: 0, sheets: 0 };
 
 describe("the work tabs", () => {
 	test("appear for what exists", () => {
-		expect(workTabIds(none)).toEqual(["files", "apps", "terminal", "crew"]);
-		expect(workTabIds({ ...none, worktrees: 1, attached: 2, plan: true, prototypes: 1, docs: 1, sheets: 1 })).toEqual(["changes", "attached", "plan", "screens", "docs", "sheet", "files", "apps", "terminal", "crew"]);
-		expect(workTabIds({ ...none, canTerminal: false })).toEqual(["files", "apps", "crew"]);
+		expect(workTabIds(none)).toEqual(["files", "apps", "crew"]);
+		expect(workTabIds({ ...none, worktrees: 1, attached: 2, plan: true, prototypes: 1, docs: 1, sheets: 1 })).toEqual(["changes", "attached", "plan", "screens", "docs", "sheet", "files", "apps", "crew"]);
+		expect(workTabIds({ ...none })).toEqual(["files", "apps", "crew"]);
 		expect(workTabIds({ ...none, proof: true })[0]).toBe("changes");
 	});
 

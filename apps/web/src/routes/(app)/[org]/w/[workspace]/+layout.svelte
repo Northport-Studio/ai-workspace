@@ -3,8 +3,9 @@
 	import { afterNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
+	import { slugify } from "@yard/shared/canvas";
 	import type { ChatPlace } from "@yard/shared/contract";
-	import { Button, ConfirmDialog, Drawer, Icon, OfflineBanner, OverSeatsStrip, PresenceStack, Spinner, Tabs, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, Drawer, Icon, OfflineBanner, OverSeatsStrip, PresenceStack, Spinner, Tabs, TabCard, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
 	import { api } from "#lib/api.ts";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
@@ -17,7 +18,7 @@
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import { chatDocks, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
+	import { BOTTOM_PANEL, chatDocks, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
 	import { fileDialog } from "#lib/files/file-dialog.svelte.ts";
 	import FileDialogHost from "#lib/files/FileDialogHost.svelte";
 	import { FilesPanelState } from "#lib/files/files-panel.svelte.ts";
@@ -43,13 +44,19 @@
 	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
 	import { provideShell } from "#lib/workspace/shell.ts";
 	import SidebarHost from "#lib/workspace/SidebarHost.svelte";
+	import WorkspaceFooter from "#lib/workspace/WorkspaceFooter.svelte";
+	import TerminalPanel from "#lib/terminal/TerminalPanel.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import DragLayer from "#lib/workspace/DragLayer.svelte";
 	import { provideDrag } from "#lib/workspace/drag-context.ts";
 	import DraftDrop from "#lib/workspace/DraftDrop.svelte";
 	import { DragSystem } from "#lib/workspace/drag.svelte.ts";
 	import { SidebarState } from "#lib/workspace/sidebar.svelte.ts";
+	import { tabCard } from "#lib/workspace/tab-card.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
 	import { OpenTabs } from "#lib/workspace/tabs.svelte.ts";
+	import { followPaneFrame, isPaneFrame } from "#lib/workspace/pane.svelte.ts";
+	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { presenceWhere } from "#lib/workspace/top-bar.ts";
 	import { DraftSystem } from "#lib/workspace/draft.svelte.ts";
 	import DraftHost from "#lib/workspace/DraftHost.svelte";
@@ -351,10 +358,6 @@
 	$effect(() => {
 		if (org.org?.id) return nav.workspaces.watch();
 	});
-	// The organisation's runners, read once for the switcher's runner card.
-	$effect(() => {
-		if (org.org?.id) untrack(() => void nav.runners.load());
-	});
 	$effect(() => {
 		if (nav.newOpen && org.org?.id) return nav.runners.watch();
 	});
@@ -365,7 +368,10 @@
 		const current = session;
 		return current && workspaceId ? untrack(() => new SidebarState(current, () => viewBase, () => place, async (href) => go(href))) : null;
 	});
-	const tabs = $derived(workspaceId ? untrack(() => new OpenTabs(auth.user!.id, workspaceId!)) : null);
+	/** A page opened in a pane: only the page, and what is clicked in it opens in that pane. */
+	const embedded = isPaneFrame();
+	$effect(() => (embedded ? followPaneFrame(() => viewBase) : undefined));
+	const tabs = $derived(workspaceId && !embedded ? untrack(() => new OpenTabs(auth.user!.id, workspaceId!)) : null);
 	$effect(() => {
 		if (session) session.openTabs = tabs;
 	});
@@ -451,6 +457,28 @@
 		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: true, href: `${viewBase}${tab.href}` })),
 		...(place === "home" ? [{ value: "new", label: "New project", icon: "plus" as const }] : []),
 	]);
+	/** The card of the tab the pointer rests on: the whole name, and what is useful for its kind. */
+	function cardOf(key: string) {
+		const tab = tabs?.tabs.find((other) => other.key === key);
+		if (!tab) return null;
+		const current = session;
+		return tabCard(tab, {
+			project: (slug) => {
+				const found = current?.containerState?.bySlug(slug);
+				if (!found) return null;
+				const { label, tone } = projectStatus(found);
+				return { status: { label, tone }, repos: found.repos.filter((repo) => !repo.worktreeRemoved).map((repo) => ({ name: repo.fullName, branch: repo.branch })) };
+			},
+			doc: (id) => {
+				const found = current?.sheets?.library.docs.find((doc) => doc.id === id);
+				return found ? { path: `${found.sheetId ? `sheets/${found.sheetId}/` : ""}docs/${slugify(found.title)}.md`, created: found.createdAt ? relativeTime(found.createdAt) : undefined } : null;
+			},
+			goal: (id) => {
+				const found = (current?.goals?.items ?? []).find((goal) => goal.id === id || goal.slug === id);
+				return found ? { state: found.state } : null;
+			},
+		});
+	}
 	const tabValue = $derived(place === "home" ? "new" : (tabs?.active ?? ""));
 	function closeTab(key: string) {
 		const next = tabs?.close(key);
@@ -519,6 +547,10 @@
 				/>
 			{/if}
 		{:else}
+			{#snippet tabCardOf(item: TabsItem)}
+				{@const view = cardOf(item.value)}
+				{#if view}<TabCard {...view} />{/if}
+			{/snippet}
 			{#snippet sidebarHost(variant: "beside" | "drawer")}
 				<SidebarHost
 					session={session!}
@@ -532,7 +564,6 @@
 					{variant}
 					width={variant === "beside" ? navSidebarWidth(rowWidth, layout!.sidebarWidth) : undefined}
 					resize={variant === "beside" ? sidebarResize : undefined}
-					{canTerminal}
 					appsRunning={runningApps.count}
 					peopleCount={people.count ?? 0}
 					onnew={() => newProject()}
@@ -546,10 +577,10 @@
 			{/snippet}
 
 			<div class="relative flex min-h-0 flex-1" bind:clientWidth={rowWidth} data-workspace-row>
-				{#if !settingUp && !drawerMode && layout.sidebarOpen && sidebar}{@render sidebarHost("beside")}{/if}
+				{#if !embedded && !settingUp && !drawerMode && layout.sidebarOpen && sidebar}{@render sidebarHost("beside")}{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col" data-work-area>
-					{#if !settingUp}
+					{#if !settingUp && !embedded}
 						<div class="flex h-10 flex-none items-stretch border-b border-line bg-bg-subtle max-sm:h-12" data-tab-strip>
 							{#if drawerMode || !layout.sidebarOpen}
 								<button type="button" class="relative grid w-11 flex-none place-items-center border-none border-r border-line bg-transparent text-fg hover:bg-surface-hover" aria-label="Open the sidebar{sidebar?.needsYou ? `, ${sidebar.needsYou} need you` : ''}" aria-haspopup={drawerMode ? "dialog" : undefined} aria-expanded={drawerMode ? layout.drawer : false} data-sidebar-open onclick={() => (drawerMode ? (layout.drawer = true) : layout.setSidebar(true))}>
@@ -557,7 +588,7 @@
 									{#if sidebar?.needsYou}<span class="absolute right-2 top-2 size-2 rounded-full bg-warn" aria-hidden="true"></span>{/if}
 								</button>
 							{/if}
-							<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} onadd={place === "home" || !session.canEdit ? undefined : () => newProject()} />
+							<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} card={tabCardOf} onadd={place === "home" || !session.canEdit ? undefined : () => newProject()} />
 							{#if here.length > 1 && !viewport.phone}
 								<span class="flex flex-none items-center px-2" data-presence><PresenceStack people={here} oninvite={() => (shareOpen = true)} open={presenceOpen} ontoggle={(open) => (presenceOpen = open)} /></span>
 							{/if}
@@ -569,10 +600,10 @@
 					{#if offline}
 						<div data-offline-banner><OfflineBanner runnerName={workspace.runner?.name ?? "of this workspace"} storage={workspace.storageConnected} /></div>
 					{/if}
-					{#if session.work?.barOpen && !settingUp}<DraftHost draft={session.work} dropping={!!drag?.dragging} />{/if}
+					{#if session.work?.barOpen && !settingUp && !embedded}<DraftHost draft={session.work} dropping={!!drag?.dragging} />{/if}
 					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked ? "flex-row" : "flex-col"]} bind:this={workEl} data-content-frame>
 						{#if drag?.dragging && session.canEdit && !session.work?.barOpen}<DraftDrop />{/if}
-						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden", session.chatPin?.fill ? "hidden" : "flex"]} data-content>
+						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden", session.chatPin?.fill && !embedded ? "hidden" : "flex"]} data-content>
 							{#if workspace.status === "provisioning"}
 								<div class="grid h-full place-items-center p-6">
 									<div class="flex max-w-[400px] flex-col items-center gap-3 text-center" data-workspace-state="provisioning">
@@ -593,10 +624,16 @@
 								{@render children()}
 							{/if}
 						</div>
-						{#if !settingUp && !libraryOn && (pageHasChat || session.chatPin || layout.chatAsked)}
+						{#if !embedded && !settingUp && !libraryOn && (pageHasChat || session.chatPin || layout.chatAsked)}
 							<PageChat {session} {layout} {rowWidth} docked={chatDocked} has={pageHasChat || !!session.chatPin} place={chatPlace} pin={session.chatPin} prompt={place === "project" ? "Ask the project agent" : "Ask, or tell the agent what to do"} />
 						{/if}
 					</div>
+					{#if !settingUp && !embedded}
+						{#if layout.panel && (layout.panel === "git" || canTerminal)}
+							<TerminalPanel {session} panel={layout.panel} project={session.openContainerDto?.slug ?? null} phone={viewport.phone} {canTerminal} asked={layout.panelAsked} height={layout.panelHeight} minHeight={BOTTOM_PANEL.min} onpanel={(kind) => layout.openPanel(kind)} onclose={() => layout.closePanel()} onresize={(height) => layout.resizePanel(height)} onresizeend={() => layout.endPanelResize()} onresizereset={() => layout.resetPanelHeight()} />
+						{/if}
+						<WorkspaceFooter {session} {nav} {orgSlug} admin={orgAdmin} base={viewBase} {place} {canTerminal} appsRunning={runningApps.count} onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })} />
+					{/if}
 				</div>
 			</div>
 

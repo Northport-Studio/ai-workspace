@@ -1,3 +1,4 @@
+import PaneOverlayStory from "./PaneOverlayStory.svelte";
 import { AgentLogo, UsageRing } from "@yard/shared/ui";
 import { ENTITY_KINDS } from "@yard/shared/entity";
 import { defineStory } from "../story.ts";
@@ -8,6 +9,7 @@ import SelectionMenuStory from "./SelectionMenuStory.svelte";
 import ModelTagStory from "./ModelTagStory.svelte";
 import PickerStory from "./PickerStory.svelte";
 import ResourceStory from "./ResourceStory.svelte";
+import TabCardStory from "./TabCardStory.svelte";
 import TabsStory from "./TabsStory.svelte";
 import UsagePopoverStory from "./UsagePopoverStory.svelte";
 import RuleCardStory from "./RuleCardStory.svelte";
@@ -22,6 +24,15 @@ const kinds = [...ENTITY_KINDS] as string[];
 const providers = ["claude", "codex", "cursor", "grok"];
 
 export default [
+	defineStory({
+		component: "PaneOverlay",
+		title: "PaneOverlay",
+		section,
+		note: "what was opened in a pane, over that pane alone: back and Esc, the stack, Expand, close",
+		render: PaneOverlayStory,
+		argTypes: { depth: { control: "number" }, expand: { control: "boolean" } },
+		args: { depth: 2, expand: true },
+	}),
 	defineStory({
 		component: "ResourceChip",
 		title: "ResourceChip",
@@ -105,6 +116,16 @@ export default [
 		},
 		args: { variant: "pill", closable: false, add: false },
 		presets: { Strip: { variant: "strip", closable: true, add: true }, Chat: { variant: "chat", closable: true }, File: { variant: "file", closable: true }, "Settings rail": { variant: "rail", layout: "rail" }, Pill: { variant: "pill" }, Underline: { variant: "underline" }, Rail: { variant: "rail" } },
+	}),
+	defineStory({
+		component: "TabCard",
+		title: "TabCard",
+		section,
+		note: "the card a tab shows when the pointer rests on it: the whole name, kind, status and what is useful for the kind",
+		render: TabCardStory,
+		argTypes: { scenario: { control: "select", options: ["project", "file", "doc"] } },
+		args: { scenario: "project" },
+		presets: { Project: {}, File: { scenario: "file" }, Doc: { scenario: "doc" } },
 	}),
 	defineStory({
 		component: "Picker",

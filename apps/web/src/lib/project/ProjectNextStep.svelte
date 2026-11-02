@@ -6,7 +6,7 @@
 	 * The next-step bar of a project, the only primary button it has, and what goes with it: a failure, conflict and
 	 * open-criteria cards above it, the dialogs its steps confirm with, and the links after a done project's step.
 	 */
-	import { Banner, ConfirmDialog, GitOperationDialog, Menu, MenuDivider, MenuItem, NextStepBar, QueueMergeDialog, Button, Icon } from "@yard/shared/ui";
+	import { Banner, ConfirmDialog, GitOperationDialog, NextStepBar, QueueMergeDialog, Button, Icon } from "@yard/shared/ui";
 	import { NextStepSystem } from "./next-step.svelte.ts";
 	import type { ProjectPage } from "./project.svelte.ts";
 
@@ -20,22 +20,13 @@
 	const container = $derived(project.container!);
 	const bar = $derived(step.bar);
 	const changes = $derived(project.changes);
+	const hasDetails = $derived((bar.state === "done" && (project.canEdit || step.conflicting.length > 0 || step.openCount > 0)) || (project.canEdit && changes.canFollowUp && project.tab === "changes"));
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg disabled:opacity-55 max-sm:min-h-11";
 </script>
 
-{#if bar.actions.length || bar.text || bar.head || step.failure || (bar.where && project.canEdit)}
-<div class="flex min-w-0 flex-none flex-col" data-spec-actions data-spec-footer={container.status} data-next-state={bar.state}>
-	{#if step.failure}
-		<div class="border-b border-line px-5 py-3 max-sm:px-4">
-			<Banner tone="red">
-				{step.failure.text}
-				{#if step.failure.code === "github_not_connected"}<a href="/account#github" class="underline hover:text-fg">Connect GitHub under Account</a>{/if}
-				{#if step.failure.code === "agent_not_connected"}<a href="/account#agents" class="underline hover:text-fg">Connect an agent under Account</a>{/if}
-			</Banner>
-		</div>
-	{/if}
+{#snippet details()}
 	{#if bar.state === "done" && (step.conflicting.length > 0 || step.openCount > 0)}
-		<div class="flex flex-col gap-2 border-b border-line px-5 py-3 max-sm:px-4">
+		<div class="flex flex-col gap-2">
 			{#each step.conflicting as repo (repo.slug)}
 				<ConflictNotice
 					title={`${repo.slug} #${repo.pr!.number} conflicts with ${step.baseName(repo.base)}`}
@@ -66,27 +57,11 @@
 			{/if}
 		</div>
 	{/if}
-	{#snippet followUp()}
-		{#if project.canEdit && changes.canFollowUp && project.tab === "changes"}
-			<span class="flex" data-follow-up><Button variant="secondary" size="sm" loading={changes.busy === "follow-up"} disabled={project.offline} onclick={() => void changes.followUp()}><Icon name="plus" size={16} />Follow-up worktree</Button></span>
-		{/if}
-	{/snippet}
-	<NextStepBar
-		where={bar.where}
-		head={bar.head}
-		text={bar.text}
-		working={bar.working}
-		failing={bar.failing}
-		tone={bar.tone}
-		actions={bar.actions}
-		busy={step.busy || project.offline}
-		onaction={(id) => step.action(id)}
-		onmore={bar.state === "done" && project.canEdit ? (anchor) => (step.moreAnchor = step.moreAnchor ? null : anchor) : undefined}
-		extra={followUp}
-		data={{ "data-working-bar": bar.state === "working" ? container.status : undefined, "data-working-agent": bar.state === "working" ? container.agentState : undefined, "data-working-line": bar.state === "watching" && bar.working ? container.agentState : undefined, "data-done-bar": bar.state === "done" ? step.done.kind : undefined, "data-spec-foot": bar.state === "draft" ? "" : undefined, "data-spec-stopped": bar.state === "stopped" || bar.state === "finished" || bar.state === "signed-out" || bar.state === "signed-in-again" ? bar.state : undefined }}
-	/>
+	{#if project.canEdit && changes.canFollowUp && project.tab === "changes"}
+		<span class="flex" data-follow-up><Button variant="secondary" size="sm" loading={changes.busy === "follow-up"} disabled={project.offline} onclick={() => void changes.followUp()}><Icon name="plus" size={16} />Follow-up worktree</Button></span>
+	{/if}
 	{#if bar.state === "done" && project.canEdit}
-		<div class="flex flex-wrap items-center gap-x-3.5 gap-y-1 border-b border-line px-5 py-1.5 max-sm:px-4" data-next-links>
+		<div class="flex flex-wrap items-center gap-x-3.5 gap-y-1" data-next-links>
 			{#each step.prs as item (item.slug)}
 				<a href={item.url} target="_blank" rel="noopener noreferrer" class="inline-flex min-h-6 items-center gap-1 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg max-sm:min-h-11" data-pr-link={item.state}>{item.slug} #{item.number}{item.state === "merged" ? ", merged" : item.draft ? ", draft" : ""}</a>
 			{/each}
@@ -95,16 +70,34 @@
 			{#if step.openCount === 0}<button type="button" class={LINK} disabled={step.busy} onclick={() => void step.continueWork()}>Continue working</button>{/if}
 		</div>
 	{/if}
-</div>
+{/snippet}
 
-{/if}
-
-{#if step.moreAnchor}
-	<Menu anchor={step.moreAnchor} placement="bottom-end" width={228} label="More actions" onclose={() => (step.moreAnchor = null)}>
-		<MenuItem onselect={() => void project.session.chatLogToCanvas(container.id)}>{container.chatLogBlockId ? "Show chat log in the workspace" : "Add chat log to the workspace"}</MenuItem>
-		<MenuDivider />
-		<MenuItem tone="danger" onselect={() => project.session.deleteContainer(container.id, container.slug)}>Delete project…</MenuItem>
-	</Menu>
+{#if bar.actions.length || bar.text || bar.head || step.failure || (bar.where && project.canEdit)}
+	<div class="contents" data-spec-actions data-spec-footer={container.status} data-next-state={bar.state}>
+		{#if step.failure}
+			<div class="absolute inset-x-3 bottom-[76px] z-20 max-sm:inset-x-2 max-sm:bottom-[68px]" data-next-failure>
+				<Banner tone="red">
+					{step.failure.text}
+					{#if step.failure.code === "github_not_connected"}<a href="/account#github" class="underline hover:text-fg">Connect GitHub under Account</a>{/if}
+					{#if step.failure.code === "agent_not_connected"}<a href="/account#agents" class="underline hover:text-fg">Connect an agent under Account</a>{/if}
+				</Banner>
+			</div>
+		{/if}
+		<NextStepBar
+			where={bar.where}
+			head={bar.head}
+			text={bar.text}
+			working={bar.working}
+			failing={bar.failing}
+			tone={bar.tone}
+			actions={bar.actions}
+			busy={step.busy || project.offline}
+			onaction={(id) => step.action(id)}
+			details={hasDetails ? details : undefined}
+			attention={bar.state === "done" && (step.conflicting.length > 0 || step.openCount > 0)}
+			data={{ "data-working-bar": bar.state === "working" ? container.status : undefined, "data-working-agent": bar.state === "working" ? container.agentState : undefined, "data-working-line": bar.state === "watching" && bar.working ? container.agentState : undefined, "data-done-bar": bar.state === "done" ? step.done.kind : undefined, "data-spec-foot": bar.state === "draft" ? "" : undefined, "data-spec-stopped": bar.state === "stopped" || bar.state === "finished" || bar.state === "signed-out" || bar.state === "signed-in-again" ? bar.state : undefined }}
+		/>
+	</div>
 {/if}
 
 {#if step.finishingRepo}

@@ -39,7 +39,6 @@ const PAGES: Record<string, { label: string; icon: IconName }> = {
 	apps: { label: "Apps", icon: "globe" },
 	feedback: { label: "Feedback", icon: "feedback" },
 	history: { label: "History", icon: "clock" },
-	terminal: { label: "Terminal", icon: "terminal" },
 	conflicts: { label: "Conflicts", icon: "alert" },
 	projects: { label: "All projects", icon: "layers" },
 	uploads: { label: "Uploads", icon: "upload" },
@@ -47,6 +46,9 @@ const PAGES: Record<string, { label: string; icon: IconName }> = {
 	canvases: { label: "Canvases", icon: "grid" },
 	files: { label: "Files", icon: "folder" },
 };
+
+/** Tabs from before the terminal became a panel under the work. */
+const GONE_TAB = /^(page:terminal$|terminal:)/;
 
 /** The tab an address under the workspace (`/c/slug?tab=files`) stands for; null for Home and what has no tab of its own. */
 export function tabOf(href: string): Omit<OpenTab, "href"> | null {
@@ -67,7 +69,6 @@ export function tabOf(href: string): Omit<OpenTab, "href"> | null {
 		const path = url.searchParams.get("path");
 		if (path) return { key: `file:${path}`, ref: { kind: "file", id: path, label: path.split("/").pop() ?? path }, label: path.split("/").pop() ?? path };
 	}
-	if (first === "terminal" && url.searchParams.get("project")) return { key: `terminal:${url.searchParams.get("project")}`, icon: "terminal", label: `Terminal · ${url.searchParams.get("project")}` };
 	const page = PAGES[first];
 	return page ? { key: `page:${first}`, icon: page.icon, label: page.label } : null;
 }
@@ -77,7 +78,7 @@ export function readTabs(raw: string | null): { tabs: OpenTab[]; active: string 
 	try {
 		const value = JSON.parse(raw ?? "null") as { tabs?: unknown; active?: unknown } | null;
 		if (!value || !Array.isArray(value.tabs)) return { tabs: [], active: null };
-		const tabs = value.tabs.filter((tab): tab is OpenTab => !!tab && typeof tab.key === "string" && typeof tab.href === "string" && tab.href.startsWith("/") && !tab.href.startsWith("//") && typeof tab.label === "string").slice(0, MAX_TABS);
+		const tabs = value.tabs.filter((tab): tab is OpenTab => !!tab && typeof tab.key === "string" && typeof tab.href === "string" && tab.href.startsWith("/") && !tab.href.startsWith("//") && typeof tab.label === "string" && !GONE_TAB.test(tab.key)).slice(0, MAX_TABS);
 		return { tabs, active: typeof value.active === "string" ? value.active : null };
 	} catch {
 		return { tabs: [], active: null };

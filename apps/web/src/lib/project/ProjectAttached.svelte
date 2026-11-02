@@ -29,11 +29,19 @@
 		if (block) return void view?.canvas.expand(block.id);
 		const id = offKept(row);
 		const file = id ? project.attachedFiles.find((one) => one.id === id) : null;
-		if (file) return void goto(`${project.hrefFor("files")}&path=${encodeURIComponent(file.path)}`);
+		if (file) return project.peekFile(file.path);
 		if (row.key.startsWith("link:")) {
 			const item = project.linkedItems.find((one) => row.key === `link:${one.kind}:${one.id}`);
 			const href = item && project.linkedHref(item);
-			if (href) void goto(href);
+			if (href && !project.workPane.openHref(href, row.label)) void goto(href);
+			return;
+		}
+		// What it was given (a doc, a project, a file): as what it is.
+		const given = row.ref;
+		if (given?.kind === "file") return project.peekFile(given.id);
+		if (given && (given.kind === "doc" || given.kind === "prototype" || given.kind === "project" || given.kind === "research")) {
+			const href = project.linkedHref({ kind: given.kind, id: given.id });
+			if (href && !project.workPane.openHref(href, row.label)) void goto(href);
 		}
 	}
 	/** Update on a copy that was edited here: that discards the edits, so it asks. */
@@ -67,12 +75,16 @@
 	{/if}
 	<div class="flex min-w-0 flex-col gap-4" data-project-section="context" data-project-card="context" data-project-context id="context">
 	<div class="flex flex-wrap items-center justify-end gap-1">
+		{#if project.screenshots.length}<button type="button" class={HEAD} data-attached-screenshots onclick={() => project.showScreenshots()}><Icon name="image" size={16} class="text-fg-muted" />Screenshots ({project.screenshots.length})</button>{/if}
 		{#if canEdit}
 			{#if view}<button type="button" class={HEAD} data-context-add onclick={() => (project.picking = true)}><Icon name="plus" size={16} class="text-fg-muted" />Add blocks</button>{/if}
 			{#if container.status !== "creating"}
 				<button type="button" class={HEAD} disabled={project.attachments.uploading > 0 || project.offline} title={project.offline ? "The runner is offline: files can be attached when it is back." : undefined} data-context-attach onclick={() => fileInput?.click()}>
 					{#if project.attachments.uploading > 0}<Spinner size={14} />{:else}<Icon name="paperclip" size={16} class="text-fg-muted" />{/if}Attach
 				</button>
+			{/if}
+			{#if container.status !== "creating"}
+				<button type="button" class={HEAD} data-attached-screenshot onclick={(event) => (project.shotAnchor = event.currentTarget)}><Icon name="monitor" size={16} class="text-fg-muted" />Take a screenshot</button>
 			{/if}
 			<span data-attached-to-draft><Button variant="secondary" size="sm" disabled={!project.session.work} onclick={() => project.addAllToDraft()}><Icon name="plus" size={14} />Add to a new draft</Button></span>
 		{/if}

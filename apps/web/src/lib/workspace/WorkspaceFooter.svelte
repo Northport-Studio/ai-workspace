@@ -1,0 +1,119 @@
+<script lang="ts">
+	/*
+	 * The slim bar under the work. A phone has room for the branch, the unsaved pill and the status: the rest is in "…".
+	 * What it does is `workspace-footer.svelte.ts`.
+	 */
+	import { ConfirmDialog, FooterBar, FooterButton, HealthCard, HistoryList, Icon, IconButton, Menu, MenuDivider, MenuItem, Popover, RunnerChip, SavePanel } from "@yard/shared/ui";
+	import CommitDiffOverlay from "./CommitDiffOverlay.svelte";
+	import { workspaceFooter, type WorkspaceFooterProps } from "./workspace-footer.svelte.ts";
+
+	let props: WorkspaceFooterProps = $props();
+	const bar = workspaceFooter(() => props);
+	const { session, place, canTerminal, onfeedback } = $derived(props);
+	const open = $derived(bar.open);
+	const panel = $derived(bar.layout.panel);
+	const conflictWord = $derived(`${bar.conflictCount} conflict${bar.conflictCount === 1 ? "" : "s"}`);
+</script>
+
+<FooterBar>
+	{#snippet left()}
+		<FooterButton data={{ "data-footer-history": "" }} label={bar.headLabel} dot="accent" active={open?.what === "history"} onclick={bar.fromEvent("history")} />
+		{#if bar.canSave}
+			<FooterButton data={{ "data-footer-unsaved": "", "data-waiting": bar.away ? "" : undefined }} tip={bar.away ? bar.AWAY_TEXT : undefined} label={bar.unsavedLabel} tone="warn" active={open?.what === "save"} onclick={bar.fromEvent("save")} />
+		{/if}
+		{#if bar.phone}
+			<span class="flex flex-none" data-footer-more>
+				<IconButton label={bar.conflictCount ? `More, ${conflictWord}` : "More"} size={44} active={open?.what === "more"} class="relative" onclick={(event: MouseEvent) => bar.toggle("more", (bar.moreButton = event.currentTarget as HTMLElement))}>
+					<Icon name="dots" size={20} />
+					{#if bar.conflictCount > 0}<span class="absolute right-2 top-2 size-2 rounded-full bg-danger" aria-hidden="true"></span>{/if}
+				</IconButton>
+			</span>
+		{:else}
+			{#if bar.conflictCount > 0}
+				<!-- Two changes to one file that could not be merged wait for someone to decide. -->
+				<FooterButton data={{ "data-footer-conflicts": "" }} label={conflictWord} dot="danger" active={place === "conflicts"} onclick={() => session.openConflict()} />
+			{/if}
+			<FooterButton data={{ "data-footer-files": "" }} label="Files" icon="folder" active={place === "files"} onclick={bar.goFiles} />
+			<FooterButton data={{ "data-footer-git": "" }} label="Git" icon="branch" active={panel === "git"} onclick={() => bar.layout.togglePanel("git")} />
+			{#if canTerminal}<FooterButton data={{ "data-footer-terminal": "" }} label="Terminal" icon="terminal" active={panel === "terminal"} onclick={() => bar.layout.togglePanel("terminal")} />{/if}
+		{/if}
+	{/snippet}
+	{#snippet right()}
+		{#if !bar.phone}
+			<FooterButton data={{ "data-feedback-button": "", "data-footer-feedback": "" }} label="Send feedback" icon="megaphone" onclick={onfeedback} />
+			<!-- The runner this workspace is on; it opens its card, the organisation's runners and where they are managed. -->
+			<FooterButton data={{ "data-footer-runner": "" }} label={bar.runnerName} icon="server" mono active={open?.what === "runner"} onclick={bar.fromEvent("runner")} />
+		{/if}
+		<!-- One status for the connection, the runner and storage; the card it opens has the round trips, how busy the machine is and the rest. -->
+		<FooterButton data={{ "data-footer-status": bar.status.dot, "data-lagging": bar.lag ?? undefined, "data-load": bar.load?.level ?? "normal", "data-load-source": bar.loadSource ?? undefined }} label={bar.status.label} dot={bar.status.dot} active={open?.what === "health"} onclick={bar.fromEvent("health")} />
+	{/snippet}
+</FooterBar>
+
+{#if open?.what === "more"}
+	<Menu anchor={open.anchor} placement="top-start" width={240} label="More" onclose={bar.close}>
+		<MenuItem onselect={() => bar.fromMore("history")}><span data-footer-item="history">History</span></MenuItem>
+		<MenuItem onselect={() => (bar.close(), bar.goFiles())}><span data-footer-item="files">Files</span></MenuItem>
+		<MenuItem onselect={() => (bar.close(), bar.layout.openPanel("git"))}><span data-footer-item="git">Git</span></MenuItem>
+		{#if canTerminal}<MenuItem onselect={() => (bar.close(), bar.layout.openPanel("terminal"))}><span data-footer-item="terminal">Terminal</span></MenuItem>{/if}
+		<MenuItem onselect={() => bar.fromMore("runner")}><span data-footer-item="runner">Runner</span></MenuItem>
+		<MenuItem onselect={() => (bar.close(), onfeedback())}><span data-footer-item="feedback">Send feedback</span></MenuItem>
+		{#if bar.conflictCount > 0}
+			<MenuDivider />
+			<MenuItem tone="danger" onselect={() => (bar.close(), session.openConflict())}><span data-footer-item="conflicts">{conflictWord}</span></MenuItem>
+		{/if}
+	</Menu>
+{/if}
+
+{#if open?.what === "runner"}
+	<Popover anchor={open.anchor} placement="top-end" gap={8} width={340} padding={0} maxHeight={560} label="Runner" onclose={bar.close}>
+		<div class="p-2" data-footer-runner-card>
+			{#if bar.runner}<RunnerChip {...bar.runner} embedded open ontoggle={bar.close} />{:else}<p class="m-0 p-3 text-small text-fg-muted">No runner yet.</p>{/if}
+		</div>
+	</Popover>
+{/if}
+
+{#if open?.what === "history"}
+	<Popover anchor={open.anchor} placement="top-start" gap={8} width={380} padding={8} maxHeight={320} label="Workspace history" onclose={bar.close}>
+		<div data-footer-history-list><HistoryList commits={bar.commits} canRevert={bar.canRevert} loading={bar.historyLoading} empty={bar.emptyHistory} onrevert={bar.askRevert} onopen={bar.canOpenCommit ? bar.openCommit : undefined} /></div>
+	</Popover>
+{/if}
+
+{#if open?.what === "health"}
+	{@const health = bar.health}
+	<Popover anchor={open.anchor} placement="top-end" gap={8} width={300} padding={0} label="Workspace health" onclose={bar.close}>
+		<HealthCard
+			tab={bar.healthTab}
+			ontab={(tab) => (bar.healthTab = tab)}
+			apiMs={health.apiRttMs}
+			runnerMs={health.runnerRttMs}
+			lastReply={bar.lastReply}
+			replyAge={bar.replyAge}
+			trips={health.trips}
+			runner={!session.ready ? "none" : session.runnerOnline ? "online" : "offline"}
+			host={session.runnerOnline ? health.host : null}
+			load={session.runnerOnline ? health.load : null}
+			boxes={session.runnerOnline ? health.boxes : null}
+			onlimits={bar.limits}
+			readOnly={session.ready && (!session.runnerOnline || bar.lag !== null)}
+			lag={bar.lagText}
+			persisted={!!session.lastSyncedAt}
+			lastSync={bar.synced || null}
+			sizeWarning={bar.sizeWarning}
+		/>
+	</Popover>
+{/if}
+
+{#if open?.what === "save"}
+	<Popover anchor={open.anchor} placement="top-start" gap={8} width={340} padding={12} label="Save to history" onclose={bar.close}>
+		<SavePanel changes={bar.dirty} message={bar.message} busy={bar.saving} blocked={bar.away ? bar.AWAY_TEXT : undefined} oninput={(value) => (bar.message = value)} onsave={bar.save} />
+	</Popover>
+{/if}
+
+{#if bar.viewing}
+	{@const shown = bar.viewing}
+	<CommitDiffOverlay commit={shown.commit} diff={shown.diff} onrevert={!shown.commit.isHead && bar.canRevert ? () => bar.askRevert(shown.commit.sha) : undefined} onclose={() => (bar.viewing = null)} />
+{/if}
+
+{#if bar.reverting}
+	<ConfirmDialog title={`Revert to ${bar.reverting.short}?`} body={`The canvas goes back to how it was at "${bar.reverting.message}". This is saved as a new entry, so nothing in the history is lost.`} confirmLabel="Revert canvas" busy={bar.revertBusy} onconfirm={bar.revert} oncancel={() => (bar.reverting = null)} />
+{/if}

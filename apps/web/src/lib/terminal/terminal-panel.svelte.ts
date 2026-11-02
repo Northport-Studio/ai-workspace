@@ -1,4 +1,4 @@
-/** More → Terminal: the terminals of the workspace or a project, and its worktrees. What `TerminalPage` draws. */
+/** The panel under the work: the terminals of the project on screen or of the workspace, and the worktrees. What `TerminalPanel` draws. */
 import { untrack } from "svelte";
 import { criteriaSentence } from "@yard/shared/ui";
 import { openCriteria } from "#lib/state/containers.svelte.ts";
@@ -6,18 +6,28 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { ChatController } from "#lib/chat/chat.svelte.ts";
 import { TerminalList, agentTerminalRequest, type TerminalTab } from "./list.svelte.ts";
 
-export interface TerminalPageProps {
+export interface TerminalPanelProps {
 	session: WorkspaceSession;
 	panel: "terminal" | "git";
-	/** The project whose terminals these are (`?project=<slug>`); none is the workspace's. */
+	/** The project whose terminals these are; none is the workspace's. */
 	project: string | null;
-	base: string;
-	/** A tab of the project's page: only its terminals, with no switch to Git. */
-	embedded?: boolean;
+	/** A phone: a sheet over the page instead of a panel under it. */
+	phone: boolean;
+	/** Terminals may be opened here; viewers only get Git. */
+	canTerminal: boolean;
+	/** The panel was opened just now, not put back with the page: its terminal takes the keyboard. */
+	asked: boolean;
+	height: number;
+	minHeight: number;
+	onpanel: (panel: "terminal" | "git") => void;
+	onclose: () => void;
+	onresize: (height: number) => void;
+	onresizeend: () => void;
+	onresizereset: () => void;
 }
 
 /** Call while the component starts: the effects run for as long as it is there. */
-export function terminalPage(props: () => TerminalPageProps) {
+export function terminalPanel(props: () => TerminalPanelProps) {
 	const session = $derived(props().session);
 	const panel = $derived(props().panel);
 	const projectSlug = $derived(props().project);

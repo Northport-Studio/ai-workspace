@@ -22,6 +22,12 @@
 	{#if project.offline}
 		<Banner tone="amber">The runner is offline. This is the spec as it was last known; nothing can be started or changed until the runner is back.</Banner>
 	{/if}
+	{#if project.canEdit}
+		<p class="m-0 flex flex-wrap items-center gap-x-2 text-small text-fg-muted" data-plan-depth>
+			Verification: {container.verificationDepth ?? `the workspace's (${project.session.workspace?.verificationDepth ?? "standard"})`}
+			<button type="button" class={LINK} onclick={() => (project.depthDraft = container.verificationDepth ?? "")}>Change</button>
+		</p>
+	{/if}
 	{#if project.savedLine}<p class="m-0 text-small text-fg-muted" data-spec-saved>{project.savedLine}</p>{/if}
 	{#if project.specPage && container.instructions.trim()}
 		{@const long = container.instructions.length > 320}
@@ -41,7 +47,7 @@
 	<ViewState viewState="ready" size="sm">
 		{#snippet children()}
 			<div id="spec" class="mx-auto w-full min-w-0 max-w-[72ch] text-reading" data-project-section="spec">
-				<SpecPane session={project.session} view={project.view} {container} onfile={(path, repo) => project.openFile(path, repo)} />
+				<SpecPane session={project.session} view={project.view} {container} onfile={(path, repo) => project.peekFile(path, repo)} />
 			</div>
 		{/snippet}
 	</ViewState>

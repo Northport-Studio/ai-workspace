@@ -3,7 +3,7 @@ import { Glob } from "bun";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boardRequest, byId, gotoProject, journey, keepShot, openCanvas, openProjectSpec, closeProjectSpec, requestFromBoard, selectionOf, specTab, toast, TOP } from "./helpers.ts";
+import { nextButton, boardRequest, byId, gotoProject, journey, keepShot, openCanvas, openProjectSpec, closeProjectSpec, requestFromBoard, selectionOf, specTab, toast, TOP } from "./helpers.ts";
 
 /**
  * A project's two pages, each with its chat as a fixed column at the right.
@@ -86,8 +86,9 @@ describe("the spec page", () => {
 			expect(await head().locator("[data-project-title]").innerText()).toBe("Keyboard shortcuts for the asset grid");
 			expect(await head().locator("[data-status-pill]").innerText()).toBe("Spec to review");
 			await until("the plan says the spec is saved", () => view().locator("[data-spec-saved]").innerText().catch(() => ""), (line) => /^Planned by the agent .*Saved\.$/.test(line), 15_000);
-			await head().getByRole("button", { name: "More", exact: true }).click();
-			await alex.getByRole("menu", { name: "Project menu" }).locator("[data-project-command='rename']").waitFor(T);
+			// Pressing the name renames it, where it stands.
+			await head().locator("[data-project-title] button").click();
+			await head().getByRole("textbox", { name: "Project name" }).waitFor(T);
 			await alex.keyboard.press("Escape");
 
 			// The request it was planned from: whose, the text, and how much context it had.
@@ -127,9 +128,9 @@ describe("the spec page", () => {
 			const foot = view().locator("[data-spec-actions] [data-spec-foot]");
 			await foot.waitFor(T);
 			expect((await foot.locator("[data-next-text]").innerText()).trim()).toBe("Nothing is built until you start. The agent then works in its own branch of atlas.");
-			expect((await foot.locator("[data-next-action]").allInnerTexts()).map((label) => label.trim())).toEqual(["Discard", "Start work"]);
+			expect((await foot.locator("[data-next-action]").allInnerTexts()).map((label) => label.trim())).toEqual(["Start work"]);
 			// Discard asks first; nothing is lost by looking.
-			await foot.getByRole("button", { name: "Discard", exact: true }).click();
+			await nextButton(alex, "Discard").click();
 			const confirm = alex.locator("[role='dialog']").filter({ hasText: `Delete project "${spec.title}"?` });
 			await confirm.waitFor(T);
 			await confirm.getByRole("button", { name: "Cancel" }).click();
@@ -203,7 +204,7 @@ describe("the project page", () => {
 			expect(await head().locator("[data-status-pill]").innerText()).toBe("Working");
 			// The tabs: what it has. A direct project has no Plan until it has a plan; it opens on Changes.
 			const tabNames = () => view().locator("[data-project-tabs] a").allInnerTexts().then((names) => names.map((name) => name.trim()));
-			await until("the tabs", tabNames, (names) => names[0] === "Changes" && names.includes("Attached") && names.includes("Files") && names.includes("Apps") && names.includes("Terminal") && names.includes("Crew"));
+			await until("the tabs", tabNames, (names) => names[0] === "Changes" && names.includes("Attached") && names.includes("Files") && names.includes("Apps") && names.includes("Crew"));
 			// What moves it on: the agent is working, with Stop, on every tab.
 			const next = view().locator("[data-spec-actions]");
 			await next.locator("[data-working-bar='ready']").filter({ hasText: "Agent working" }).waitFor(T);

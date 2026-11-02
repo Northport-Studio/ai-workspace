@@ -18,10 +18,16 @@ export type KindKey = EntityKind | `block:${string}`;
 export const KEPT_AS = ["live", "copy", "link", "commit"] as const;
 export type KeptAs = (typeof KEPT_AS)[number];
 
+/** How a thing opens over the pane it was clicked in, without leaving the page. What has none goes to its page. */
+export const IN_PLACE_VIEWS = ["doc", "file", "report", "sheet", "prototype", "project", "monitor", "commit", "goal"] as const;
+export type InPlaceView = (typeof IN_PLACE_VIEWS)[number];
+
 /** What a surface may do with a thing. Data on the kind: a component reads these and never compares kinds. */
 export interface KindCapabilities {
 	/** Has a place of its own to open in a tab or page. */
 	openable: boolean;
+	/** Opens in place as this view; null: only on its own page or tab. */
+	inPlace: InPlaceView | null;
 	/** Can be picked up (a row, a chip, a tab). */
 	draggable: boolean;
 	/** Things can be dropped on it. Follows `accepts` unless a kind says otherwise. */
@@ -135,6 +141,7 @@ function resolve(key: KindKey): ResolvedKind | undefined {
 	out.mono ??= false;
 	// A kind that says nothing is a full citizen: it opens, drags, attaches and is mentioned. Taking part is the default.
 	out.openable ??= true;
+	out.inPlace ??= null;
 	out.draggable ??= true;
 	out.droppable ??= out.accepts.length > 0;
 	out.attachable ??= out.contextual;
@@ -162,14 +169,14 @@ export const registeredEntityKinds = (): EntityKind[] => [...kinds.keys()].filte
 export const registeredKindKeys = (): KindKey[] => [...kinds.keys()];
 
 /** What cannot be done with a thing of no registered kind: nothing. */
-const NO_CAPABILITIES: KindCapabilities = { openable: false, draggable: false, droppable: false, attachable: false, mentionable: false, expandable: false, keptAs: [] };
+const NO_CAPABILITIES: KindCapabilities = { openable: false, inPlace: null, draggable: false, droppable: false, attachable: false, mentionable: false, expandable: false, keptAs: [] };
 
 /** What a surface may do with a ref. A kind nobody registered can do nothing, rather than throw. */
 export function capabilitiesOf(ref: Pick<EntityRef, "kind" | "blockType"> | KindKey): KindCapabilities {
 	const kind = kindOf(ref);
 	if (!kind) return NO_CAPABILITIES;
-	const { openable, draggable, droppable, attachable, mentionable, expandable, keptAs } = kind;
-	return { openable, draggable, droppable, attachable, mentionable, expandable, keptAs };
+	const { openable, inPlace, draggable, droppable, attachable, mentionable, expandable, keptAs } = kind;
+	return { openable, inPlace, draggable, droppable, attachable, mentionable, expandable, keptAs };
 }
 
 /** Whether `kind` is `other`, or inherits from it. */

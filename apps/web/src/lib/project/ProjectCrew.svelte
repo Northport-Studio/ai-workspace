@@ -26,11 +26,15 @@
 	];
 	let adding = $state(false);
 	let newName = $state("");
+	let newAgent = $state<string | null>(null);
+	const agentForNew = $derived(available.some((agent) => agent.id === newAgent) ? newAgent : (available[0]?.id ?? null));
+	/** Why Add cannot be pressed, in words; null when it can. */
+	const addRefusal = $derived(!available.length ? "No agent is on in this workspace: turn one on under Edit for the workspace." : !newName.trim() ? "Name the rule to add it." : null);
 	async function addRule() {
-		const first = crew.agents.find((agent) => agent.enabled);
-		if (!newName.trim() || !first) return;
-		if (await crew.addRule(newName.trim(), [first.id])) {
+		if (addRefusal || !agentForNew) return;
+		if (await crew.addRule(newName.trim(), [agentForNew])) {
 			newName = "";
+			newAgent = null;
 			adding = false;
 		}
 	}
@@ -70,10 +74,14 @@
 			</div>
 			{#if canEdit}
 				{#if adding}
-					<form class="flex items-center gap-2" onsubmit={(event) => (event.preventDefault(), void addRule())}>
-						<input class="h-9 min-w-0 flex-1 rounded-control border border-line-strong bg-surface px-2.5 text-body text-fg" placeholder="Writing and changing code" aria-label="The rule's name" bind:value={newName} data-crew-new-rule />
-						<Button size="sm" disabled={!newName.trim() || crew.busy}>Add</Button>
-						<Button size="sm" variant="ghost" onclick={() => (adding = false)}>Cancel</Button>
+					<form class="flex flex-col gap-1" onsubmit={(event) => (event.preventDefault(), void addRule())} data-crew-add-form>
+						<div class="flex flex-wrap items-end gap-2">
+							<input class="h-9 min-w-[160px] flex-1 rounded-control border border-line-strong bg-surface px-2.5 text-body text-fg" placeholder="Writing and changing code" aria-label="The rule's name" bind:value={newName} data-crew-new-rule />
+							<span class="flex w-[200px] max-w-full" data-crew-new-agent><Select size="sm" label="Its first agent" full value={agentForNew ?? ""} placeholder="No agent" options={available.map((agent) => ({ value: agent.id, label: agent.label }))} onchange={(value) => (newAgent = value)} /></span>
+							<span data-crew-add-submit><Button type="submit" size="sm" disabled={!!addRefusal || crew.busy}>Add</Button></span>
+							<Button size="sm" variant="ghost" onclick={() => (adding = false)}>Cancel</Button>
+						</div>
+						{#if addRefusal}<p class="m-0 text-small text-fg-muted" data-crew-add-reason>{addRefusal}</p>{/if}
 					</form>
 				{:else}
 					<div class="flex flex-wrap items-center gap-2">

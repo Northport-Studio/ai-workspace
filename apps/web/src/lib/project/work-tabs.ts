@@ -12,8 +12,6 @@ export interface WorkFacts {
 	prototypes: number;
 	docs: number;
 	sheets: number;
-	/** Viewers do not get a shell. */
-	canTerminal: boolean;
 }
 
 export function workTabIds(facts: WorkFacts): ProjectViewId[] {
@@ -26,7 +24,6 @@ export function workTabIds(facts: WorkFacts): ProjectViewId[] {
 		sheet: facts.sheets > 0,
 		files: true,
 		apps: true,
-		terminal: facts.canTerminal,
 		crew: true,
 	};
 	return PROJECT_VIEWS.filter((id) => has[id]);

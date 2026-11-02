@@ -1,16 +1,16 @@
 <script lang="ts">
-	/* More → Terminal: the workspace's terminals and worktrees, or a project's terminals (`?project=<slug>`), as a tab. */
-	import { untrack } from "svelte";
+	/* An address from before the terminal was a panel under the work: the panel opens, on the project it named or on Home. */
+	import { onMount } from "svelte";
+	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
-	import TerminalPage from "#lib/terminal/TerminalPage.svelte";
 
 	const session = useSession();
-	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
-	const panel = $derived(page.url.searchParams.get("view") === "git" ? ("git" as const) : ("terminal" as const));
-	$effect(() => untrack(() => session.setView("terminal")));
+	onMount(() => {
+		const base = `/${page.params.org}/w/${page.params.workspace}`;
+		const project = page.url.searchParams.get("project");
+		if (page.url.searchParams.get("view") === "git") session.openGit();
+		else session.openTerminal();
+		void goto(project ? `${base}/c/${encodeURIComponent(project)}` : base, { replaceState: true });
+	});
 </script>
-
-<svelte:head><title>Terminal · {session.workspace?.name} · Yard</title></svelte:head>
-
-<TerminalPage {session} {panel} project={page.url.searchParams.get("project")} {base} />

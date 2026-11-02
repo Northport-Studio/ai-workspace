@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { GitPanelRow, HealthCard, HistoryList, type HealthTab } from "@yard/shared/ui";
+	import { BottomPanel, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, type HealthTab } from "@yard/shared/ui";
 
 	let p: {
 		kind?: string;
@@ -41,7 +41,35 @@
 	const hc = $derived(health[p.scenario ?? "healthy"] ?? health.healthy!);
 </script>
 
-{#if p.kind === "HistoryList"}
+{#if p.kind === "FooterBar"}
+	<div class="w-full rounded-panel border border-line">
+		<FooterBar>
+			{#snippet left()}
+				<FooterButton label="a91f2c on main" dot="accent" onclick={() => {}} />
+				{#if p.scenario !== "clean"}<FooterButton label="3 unsaved" tone="warn" onclick={() => {}} /><FooterButton label="1 conflict" dot="danger" onclick={() => {}} />{/if}
+				<FooterButton label="Files" icon="folder" onclick={() => {}} />
+				<FooterButton label="Git" icon="branch" onclick={() => {}} />
+				<FooterButton label="Terminal" icon="terminal" active onclick={() => {}} />
+			{/snippet}
+			{#snippet right()}
+				<FooterButton label="Send feedback" icon="megaphone" onclick={() => {}} />
+				<FooterButton label="northport-gpu-01" icon="server" mono onclick={() => {}} />
+				<FooterButton label="Connected" dot="ok" onclick={() => {}} />
+			{/snippet}
+		</FooterBar>
+	</div>
+{:else if p.kind === "FooterButton"}
+	<div class="flex flex-wrap items-center gap-2">
+		<FooterButton label={p.title || "Connected"} dot={p.variant === "status" ? "ok" : undefined} icon={p.variant === "action" ? "terminal" : undefined} tone={p.variant === "warn" ? "warn" : "default"} active={p.canRevert} onclick={() => {}} />
+	</div>
+{:else if p.kind === "BottomPanel"}
+	<div class="w-full rounded-panel border border-line">
+		<BottomPanel height={200} onclose={() => {}}>
+			{#snippet tabs()}<span class="px-2 text-small text-fg">Terminal</span>{/snippet}
+			<p class="m-0 p-3 font-mono text-small text-fg-muted">$ the panel's content scrolls here</p>
+		</BottomPanel>
+	</div>
+{:else if p.kind === "HistoryList"}
 	<div class="w-[380px] self-start rounded-panel border border-line-strong bg-surface p-[8px] shadow-overlay">
 		{#if p.variant === "loading"}
 			<HistoryList commits={[]} loading onrevert={() => {}} />

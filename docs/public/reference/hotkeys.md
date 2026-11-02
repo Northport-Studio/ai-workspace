@@ -54,6 +54,7 @@ header links to.
 | --- | --- |
 | `1` `2` `3` | Workspace: Home, Work (the projects), Monitors. |
 | `1` `2` `3` `4` | Project: its page, then Files, Git and Apps. |
+| `Esc` | In a project, with something [opened over a pane](../features/projects-and-specs.md#opens-in-place): back one step, in the pane last opened in. |
 
 ## On a canvas
 

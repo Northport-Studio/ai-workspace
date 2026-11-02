@@ -39,13 +39,15 @@
 		/** The chat takes the whole row. */
 		fill?: boolean;
 		big?: boolean;
+		/** What is clicked in the chat opens over it. */
+		pane?: ChatPin["pane"];
 		children: Snippet;
 	}
 
-	let { session, title, mark, status, placeholder, sendLabel, single = false, chips, onremovechip, oneditcontext, ask, contextCount = 0, context, side, head, fill = false, big = false, children }: Props = $props();
+	let { session, title, mark, status, placeholder, sendLabel, single = false, chips, onremovechip, oneditcontext, ask, contextCount = 0, context, side, head, fill = false, big = false, pane, children }: Props = $props();
 
 	$effect(() => {
-		const pin = { title, mark, status, placeholder, sendLabel, single, chips, onremovechip, oneditcontext, ask, context: context ? { count: contextCount, body: context } : undefined, side, head, fill, big };
+		const pin = { title, mark, status, placeholder, sendLabel, single, chips, onremovechip, oneditcontext, ask, context: context ? { count: contextCount, body: context } : undefined, side, head, fill, big, pane };
 		untrack(() => (session.chatPin = pin));
 	});
 	onDestroy(() => (session.chatPin = null));

@@ -17,16 +17,15 @@ export function offersTerminal(chat: ChatController | null | undefined, provider
  * now. While a headless turn runs it waits for the turn to end, and the session opens then. False when it did not open.
  */
 export async function showChatTerminal(
-	session: { showAgentTerminal(terminalId: string, chatId: string, container: string | null, beside?: boolean): void },
+	session: { showAgentTerminal(terminalId: string, chatId: string, container: string | null): void },
 	chat: ChatController,
 	choice: { provider?: string; model?: string; effort?: string },
 	container: string | null,
-	beside = false,
 ): Promise<boolean> {
 	const chatId = chat.id;
 	if (!chatId) return false;
 	const terminalId = await chat.openTerminal(choice as Parameters<ChatController["openTerminal"]>[0]);
 	if (!terminalId) return false;
-	session.showAgentTerminal(terminalId, chatId, container, beside);
+	session.showAgentTerminal(terminalId, chatId, container);
 	return true;
 }

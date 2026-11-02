@@ -7,6 +7,7 @@
 	 */
 	import { Icon, IconButton, ResizeHandle, Sheet } from "@yard/shared/ui";
 	import ChatPanel from "#lib/chat/ChatPanel.svelte";
+	import PaneHost from "./PaneHost.svelte";
 	import { pageChat, type PageChatProps } from "./page-chat.svelte.ts";
 
 	let props: PageChatProps = $props();
@@ -45,7 +46,11 @@
 	<!-- A project: the left of the page, its chat always there; on a phone or with the work put away it is the whole row. -->
 	{#if docked || pin.fill}
 		<aside aria-label="Chat" class={["relative flex min-h-0 flex-col bg-bg", pin.fill ? "min-w-0 flex-1" : "order-first flex-none border-r border-line"]} style={pin.fill ? undefined : `width:${width}px`} data-chat-window="open" data-chat-docked data-chat-pinned data-chat-side="left" data-chat-big={pin.big ? "" : undefined}>
-			<ChatPanel {session} {shortcut} {place} {pin} fixed onminimise={() => {}} />
+			{#if pin.pane}
+				<PaneHost pane={pin.pane}><ChatPanel {session} {shortcut} {place} {pin} fixed onminimise={() => {}} /></PaneHost>
+			{:else}
+				<ChatPanel {session} {shortcut} {place} {pin} fixed onminimise={() => {}} />
+			{/if}
 			{#if !pin.fill}<ResizeHandle direction="horizontal" overlay class="absolute inset-y-0 right-0 w-[5px]" label="Resize chat width" value={width} min={view.min} max={view.maxWidth} title="Drag to resize, double-click to reset" data={{ "data-chat-resize": "right" }} ondragstart={() => view.startResize()} ondrag={(dx) => view.resize(-dx)} ondragend={() => layout.endChatResize()} onreset={() => layout.resetChatSize()} />{/if}
 		</aside>
 	{:else}

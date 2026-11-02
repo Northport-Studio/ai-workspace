@@ -1,6 +1,7 @@
 export { default as AgentLogo } from "./resource/AgentLogo.svelte";
 export { default as Card } from "./resource/Card.svelte";
 export { default as DragHandle } from "./resource/DragHandle.svelte";
+export { default as PaneOverlay } from "./resource/PaneOverlay.svelte";
 export { default as DropZone } from "./resource/DropZone.svelte";
 export { default as SelectionMenu, type SelectionMenuTarget } from "./resource/SelectionMenu.svelte";
 export { default as ModelTag } from "./resource/ModelTag.svelte";
@@ -10,6 +11,7 @@ export { branchRows, modelRows, modelValue, moveRows, REFERENCE_ICON, referenceR
 export { default as ResourceChip } from "./resource/ResourceChip.svelte";
 export { default as ResourceRow } from "./resource/ResourceRow.svelte";
 export { default as Tabs, type TabsItem, type TabsVariant } from "./resource/Tabs.svelte";
+export { default as TabCard, type TabCardView } from "./resource/TabCard.svelte";
 export { default as UsagePopover, type UsageLine } from "./resource/UsagePopover.svelte";
 export { default as UsageRing } from "./resource/UsageRing.svelte";
 export { default as ViewState, type ViewStateName } from "./resource/ViewState.svelte";

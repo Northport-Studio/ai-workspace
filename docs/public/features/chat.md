@@ -145,6 +145,10 @@ its chat on the left of its page. A doc, a file, a sheet, a block and a goal eac
 them, about that thing. Old chats with no place of their own became projects, folded under
 **Earlier** until their next message.
 
+In a project's chat, a file, doc or other thing named in a reply opens over the chat, not in a new tab
+(see [what opens in place](projects-and-specs.md#opens-in-place)). `Ctrl` or `⌘`-click still opens a
+new browser tab; on a file with a GitHub link it opens it on GitHub.
+
 ## Your chats and everyone else's
 
 Chats belong to a person. The tabs at the top list your own chats first,

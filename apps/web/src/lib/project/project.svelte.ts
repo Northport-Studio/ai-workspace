@@ -3,6 +3,7 @@
  * place beside the work, and everything its tabs and menu do. The route and the parts under `lib/project` draw this;
  * they hold no state of their own beyond a popover being open.
  */
+import { PaneStack } from "#lib/workspace/pane.svelte.ts";
 import { chatDocks } from "#lib/state/layout.svelte.ts";
 import { CrewState } from "#lib/crew/crew.svelte.ts";
 import { tick, untrack } from "svelte";
@@ -23,12 +24,8 @@ import { projectPreviews } from "#lib/container/previews.svelte.ts";
 import { ProjectAttachments } from "#lib/container/project-attachments.svelte.ts";
 import { projectScreenshots } from "#lib/container/project-screenshots.ts";
 import { BLOCK_KIND, gitLadder, givenRows, isMade, linkedItemsOf, linkedLine, specOutline, startedLine, type LinkedItemRef } from "#lib/container/project-page.ts";
-import { ProjectReport } from "#lib/container/project-report.svelte.ts";
 import { ContainerView } from "#lib/container/view.svelte.ts";
 import { READ_ONLY_CHECKOUT } from "#lib/files/files.svelte.ts";
-import { printMarkdown, saveMarkdown } from "#lib/files/export-markdown.ts";
-import { renderMarkdown } from "#lib/chat/markdown.ts";
-import { reportSrc } from "#lib/container/report-reader.svelte.ts";
 import { libraryHref } from "#lib/library/screen.svelte.ts";
 import { digestOptIn } from "#lib/review/digest-optin.svelte.ts";
 import { REVIEW_TABS, type ReviewTab } from "#lib/review/ReviewSection.svelte";
@@ -196,7 +193,6 @@ export class ProjectPage {
 			prototypes: this.prototypeCount,
 			docs: this.docItems.length,
 			sheets: this.sheetItems.length,
-			canTerminal: !this.viewer,
 		});
 	});
 	readonly tab = $derived.by((): ProjectViewId => {
@@ -484,24 +480,13 @@ export class ProjectPage {
 		const images: ViewerImage[] = this.screenshots.map((path) => ({ src: this.srcOf(path), name: path.split("/").pop() ?? path, path }));
 		if (images.length) this.lightbox.show(images, 0);
 	};
-	readonly #report = new ProjectReport();
-	/** The whole report, follow-ups included, as `.md` or as a PDF with its pictures. */
-	async exportReport(as: "markdown" | "pdf") {
-		const container = this.container;
-		if (!container) return;
-		await this.#report.load(container.id, container.reportAt);
-		const text = this.#report.text;
-		if (!text) return this.session.toast("There is no report to export yet.", "error");
-		const name = `${container.title || container.slug} report`;
-		if (as === "markdown") saveMarkdown(text, name);
-		else void printMarkdown(renderMarkdown(text, { workspaceUrl: reportSrc((path, slug) => this.session.fileUrl(path, slug), container) }), name);
-	}
-	/** "Follow-ups": where the report lists them. */
-	async showFollowUps() {
-		await this.showGit();
-		await tick();
-		document.getElementById("report-follow-ups")?.scrollIntoView({ block: "start" });
-	}
+
+	// ── What opens in place ───────────────────────────────────────────
+	#paneDeps = { session: () => this.session, base: () => this.base, here: () => this.slug, go: (href: string) => void goto(href) };
+	readonly workPane = new PaneStack(this.#paneDeps);
+	readonly chatPane = new PaneStack(this.#paneDeps);
+	/** A file named in the spec or attached: over the work, at the file. */
+	peekFile = (path: string | null | undefined, repo?: string) => void (path ? this.workPane.openHref(`${this.hrefFor("files", repo)}&path=${encodeURIComponent(path)}`) : this.openFile(path, repo));
 
 	// ── The project menu ──────────────────────────────────────────────
 	menuAnchor = $state<HTMLElement | null>(null);
@@ -576,9 +561,15 @@ export class ProjectPage {
 				this.view = null;
 			};
 		});
+		// What was opened over this project's panes is of this project.
+		$effect(() => {
+			void this.slug;
+			untrack(() => (this.workPane.clear(), this.chatPane.clear()));
+		});
 		// An address from before these tabs leads to where that is now.
 		$effect(() => {
 			const to = projectRedirect(page.url.searchParams);
+			if (to && page.url.searchParams.get("tab") === "terminal") untrack(() => this.session.openTerminal());
 			if (to) untrack(() => void goto(`${this.hrefFor(to.tab)}${page.url.hash}`, { replace: true }));
 		});
 		// The review digest lives on Changes.

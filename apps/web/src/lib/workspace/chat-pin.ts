@@ -1,5 +1,6 @@
 import type { Snippet } from "svelte";
 import type { StatusTone } from "@yard/shared/ui";
+import type { PaneStack } from "./pane.svelte.ts";
 
 /**
  * What a page that has its chat as part of it (`PageWithChat`: a spec, a project, an investigation's tab, Insights)
@@ -32,6 +33,8 @@ export interface ChatPin {
 	head?: Snippet;
 	/** It takes the whole row: the work is put away, or a phone is on Chat. */
 	fill?: boolean;
+	/** What is clicked in the chat opens over the chat: a project's. */
+	pane?: PaneStack;
 	/** The big chat of a wide window: its column is centred, wide enough to read. */
 	big?: boolean;
 }

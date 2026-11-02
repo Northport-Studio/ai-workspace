@@ -269,8 +269,8 @@
 		aria-label={part === "org" ? "Switch organisation" : part === "workspace" ? "Switch workspace" : "Switch organisation or workspace"}
 		tabindex="-1"
 		class={cx(
-			"z-[70] flex max-h-[min(600px,calc(100dvh-80px))] flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg shadow-overlay",
-			part === "org" ? "w-[min(340px,calc(100vw-16px))]" : part === "workspace" ? "w-[min(580px,calc(100vw-16px))]" : "w-[min(760px,calc(100vw-16px))]",
+			"z-[70] flex flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg shadow-overlay",
+			part === "org" ? "max-h-[min(600px,calc(100dvh-80px))] w-[min(340px,calc(100vw-16px))]" : part === "workspace" ? "h-[min(520px,calc(100dvh-80px))] w-[min(580px,calc(100vw-16px))]" : "h-[min(520px,calc(100dvh-80px))] w-[min(760px,calc(100vw-16px))]",
 		)}
 		data-nav-panel={part === "org" ? "orgs" : "context"}
 		onkeydown={keydown}

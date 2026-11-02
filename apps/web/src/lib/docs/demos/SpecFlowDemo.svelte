@@ -30,7 +30,7 @@
 		{#if demo.road === "closed"}
 			<p class="m-0 rounded-panel bg-bg-subtle px-[14px] py-[12px] text-small text-fg"><b class="text-fg">Closed</b> · archived with its chat and files. Reopen it any time from the sidebar.</p>
 		{:else}
-			<NextStepBar
+			<NextStepBar inline
 				head={demo.state === "working" ? "Agent working" : demo.state === "done" ? demo.done.head : undefined}
 				text={demo.state === "working" ? demo.stepText : demo.state === "done" ? demo.done.text : "Nothing is built until you start."}
 				working={demo.state === "working"}

@@ -98,6 +98,8 @@ export async function caretToEnd(page: Page, target: Locator): Promise<void> {
 				const box = el.getBoundingClientRect();
 				return { x: box.left + box.width / 2, y: box.top + box.height / 2, there: el.contains(getSelection()?.focusNode ?? null) };
 			}
+			// In the middle of its pane: not above the fold, under the tabs, nor under the floating next step.
+			last.parentElement?.scrollIntoView({ block: "center" });
 			const end = document.createRange();
 			end.setStart(last, last.length - 1);
 			end.setEnd(last, last.length);
@@ -433,3 +435,27 @@ export async function openDoc(page: Page, title?: string): Promise<void> {
 
 /** The bare address is Home; a canvas journey's browser goes on to the canvas by the harness. Kept for the journeys that make their own context. */
 export async function rememberCanvas(_e2e: E2E, _context: unknown, _who: Who): Promise<void> {}
+
+/** Opens what the floating next-step bar keeps behind its "…", unless it is open. */
+export async function openNextStep(page: Page): Promise<void> {
+	if ((await page.locator("[data-next-panel]").count()) === 0) await page.locator("[data-next-more] button").click();
+	await page.locator("[data-next-panel]").waitFor({ timeout: 10_000 });
+}
+
+/**
+ * A button of the floating next-step bar by its name, on the bar or behind its "…": what is done with it first opens
+ * the "…" when the button is not on the bar.
+ */
+export function nextButton(page: Page, name: string): Locator {
+	const button = page.locator("[data-next-floating]").getByRole("button", { name, exact: true });
+	return new Proxy(button, {
+		get(target, prop) {
+			const value = Reflect.get(target, prop) as unknown;
+			if (typeof value !== "function" || prop === "count") return typeof value === "function" ? value.bind(target) : value;
+			return async (...args: unknown[]) => {
+				if ((await target.count()) === 0 && (await page.locator("[data-next-more]").count()) > 0) await openNextStep(page);
+				return (value as (...a: unknown[]) => unknown).apply(target, args);
+			};
+		},
+	});
+}

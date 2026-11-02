@@ -33,7 +33,6 @@ export class NextStepSystem {
 	confirmMerge = $state<"merge" | "merge-close" | null>(null);
 	confirmPrs = $state(false);
 	confirmQueue = $state(false);
-	moreAnchor = $state<HTMLElement | null>(null);
 	conflictFiles = $state.raw<Record<string, string[] | null>>({});
 	openedCards = $state<Record<string, boolean>>({});
 	finishing = $state<string | null>(null);
