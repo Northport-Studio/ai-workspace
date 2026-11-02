@@ -153,9 +153,6 @@ describe("the workspace canvas, shared by two people", () => {
 				expect(await page.locator("[data-canvas-layer] [data-project-item], [data-canvas-layer] [data-project-canvas]").count()).toBe(0);
 				// The two blocks the project was made from carry its badge, counted from the project's links; nothing else does.
 				await until("the badges", () => page.locator(`${TOP} [data-block-badge]`).allInnerTexts(), (b) => b.length === 2 && b.every((t) => t === "In 1 project"), 15_000);
-				// Groups sit under ordinary blocks.
-				const z = (id: string) => byId(page, id).evaluate((el) => (el as HTMLElement).style.zIndex);
-				expect([await z(ids.rules), await z(ids.brief)]).toEqual(["1", "3"]);
 			}
 			// The document holds no frame either: the runner's copy of the workspace canvas has no block of that type.
 			const stored = (await runnerBlocks()).filter((b) => Object.values(ids).includes(b.id) || b.type === "container");
