@@ -72,7 +72,7 @@
 				</span>
 			{/if}
 		</div>
-		<div class="flex flex-none flex-wrap items-center justify-end gap-2 max-sm:w-full">
+		<div class="flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2 max-sm:w-full">
 			{#each actions as action (action.id)}
 				{@const main = action.id === primaryId}
 				<span class={["flex items-stretch gap-px", main && "max-sm:flex-1 [&>*]:max-sm:w-full"]} data-next-action={action.id} data-primary={main ? "" : undefined}>
