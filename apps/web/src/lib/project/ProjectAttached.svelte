@@ -3,6 +3,7 @@
 	import { goto } from "$app/navigation";
 	import { AttachmentTable, Button, ConfirmDialog, Icon, IconButton, Card, ResourceRow, Spinner, Status, Tag, type AttachmentTableRow, ViewState } from "@yard/shared/ui";
 		import { worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
+	import ProjectOutputs from "#lib/monitors/ProjectOutputs.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
 
 	interface Props {
@@ -121,6 +122,15 @@
 			{/each}
 		</ul>
 	</section>
+
+	{#if project.outputCount > 0}
+		<section class="flex flex-col gap-2" id="made" aria-label="Made by this project" data-project-section="made" data-made={project.madeCount}>
+			<h2 class="m-0 text-body font-bold">Made by this project</h2>
+			<p class="m-0 text-small text-fg-muted">{project.madeWords}</p>
+			<!-- The count comes from the one ProjectWork keeps mounted: this one starts empty, and would hide itself. -->
+			<ProjectOutputs session={project.session} containerId={container.id} />
+		</section>
+	{/if}
 
 	{#if project.repos.length > 0 || canEdit}
 		<Card page title="Repositories" id="worktrees" padded={false} data={{ "data-project-section": "worktrees", "data-project-card": "repositories", "data-worktrees": worktreesCount(project.repos) }}>

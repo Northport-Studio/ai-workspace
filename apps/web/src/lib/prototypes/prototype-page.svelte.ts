@@ -307,6 +307,7 @@ export class PrototypePageState {
 				name: screen.name,
 				src: this.canvas.host.fileUrl(screen.image),
 				badge: making ? (sent ? null : "Carried over") : this.#badge(block, screen, round),
+				capture: !!screen.capture,
 				reworking: sent ? sent : null,
 				comments: making ? 0 : this.threads(screen.id, round).length,
 				kept: isKept(screen),
