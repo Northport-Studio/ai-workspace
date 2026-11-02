@@ -131,7 +131,7 @@ describe("agents working together", () => {
 	};
 
 	test(
-		"proposed steps are editable and run as child threads under the project, with Stop; findings say who found what",
+		"proposed steps are editable and run as child threads on the Crew tab, with Pause; findings say who found what",
 		journey("crew-steps", pages, async () => {
 			await openProject();
 			const steps = [{ id: "a", title: "Check the routes", task: "@@say Routes checked." }, { id: "b", title: "Check the client", task: "@@sleep 20000" }];
@@ -158,7 +158,7 @@ describe("agents working together", () => {
 			await until("both are started", () => card.locator("[data-step-state='proposed']").count(), (n) => n === 0, 20_000);
 			// A step's thread is on the project's Crew tab, with Pause while it runs.
 			await alex.goto(`${alex.url().split("?")[0]}?tab=crew`, { waitUntil: "domcontentloaded" });
-			const row = alex.locator("[data-crew-running-row]").filter({ hasText: "Check the upload routes" });
+			const row = alex.locator("[data-crew-running-row]").filter({ hasText: "Check the client" });
 			await row.waitFor(T);
 			await keepShot(alex, "crew-steps-running");
 			await row.getByRole("button", { name: "Pause" }).click();
