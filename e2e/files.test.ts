@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until, blockAction } from "./harness.ts";
-import { blockWith, byId, CANVAS_READY, findInFiles, journey, openCanvas, projectForm, projectPage, selectionOf, specTab, toast, TOP, topCount } from "./helpers.ts";
+import { blockWith, byId, CANVAS_READY, findInFiles, journey, openCanvas, selectionOf, toast, TOP, topCount } from "./helpers.ts";
 
 /**
  * Files of a workspace and a project: the Files page (`/files`: the tree, and
