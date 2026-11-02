@@ -33,10 +33,12 @@ export class CommitDiff {
 		private readonly workspaceId: string,
 		private readonly container: string | null,
 		readonly sha: string,
+		/** The repository of a project's worktree: the commit is of its branch, not of the canvas history. */
+		private readonly repo: string | null = null,
 	) {}
 
 	get #params() {
-		return { path: { ws: this.workspaceId }, query: this.container ? { scope: "container" as const, container: this.container } : { scope: "workspace" as const } };
+		return { path: { ws: this.workspaceId }, query: this.container && this.repo ? { scope: "worktree" as const, container: this.container, repo: this.repo } : this.container ? { scope: "container" as const, container: this.container } : { scope: "workspace" as const } };
 	}
 
 	get additions(): number {

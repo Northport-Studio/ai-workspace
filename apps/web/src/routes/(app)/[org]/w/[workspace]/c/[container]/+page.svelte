@@ -58,7 +58,7 @@
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="container" data-container={project.slug} data-container-status={container?.status} data-container-agent={container?.agentState} data-project-view={project.tab} data-project-form={container ? (project.specPage ? "spec" : "project") : undefined}>
 	{#if container}
-		<PageWithChat {session} side="left" {head} fill={project.chatFills} big={project.big} status={project.headStatus.label ? { label: project.headStatus.label, tone: project.headStatus.tone } : undefined} chips={project.askedChips} onremovechip={project.removeChip} {placeholder} oneditcontext={project.specPage ? undefined : () => (project.picking = true)}>
+		<PageWithChat {session} side="left" pane={{ stack: project.chatPane, base: project.base }} {head} fill={project.chatFills} big={project.big} status={project.headStatus.label ? { label: project.headStatus.label, tone: project.headStatus.tone } : undefined} chips={project.askedChips} onremovechip={project.removeChip} {placeholder} oneditcontext={project.specPage ? undefined : () => (project.picking = true)}>
 			{#if project.narrow && project.pane === "work"}{@render head()}{/if}
 			<ProjectWork {project} />
 		</PageWithChat>

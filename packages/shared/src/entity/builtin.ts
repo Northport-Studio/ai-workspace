@@ -16,11 +16,11 @@ const sheetHref = (ref: EntityRef): string => `?sheet=${encodeURIComponent(ref.i
 
 /** The top-level kinds. */
 export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
-	{ kind: "doc", label: "Doc", icon: "file-text", accepts: ALL_OBJECTS, keptAs: ["live", "copy", "link"], becomes: linked },
-	{ kind: "prototype", label: "Prototype", icon: "square-dashed", accepts: ["doc", "block", "file", "repo", "repo-branch", "repo-pr", "url", "prototype"], keptAs: ["link", "copy"], becomes: linked },
-	{ kind: "project", label: "Project", icon: "folder", accepts: ["doc", "prototype", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "url", "message"], expandable: true, becomes: linked },
-	{ kind: "research", label: "Investigation", icon: "search", accepts: ["doc", "prototype", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref, expandable: true, becomes: linked },
-	{ kind: "canvas", label: "Sheet", icon: "grid", accepts: ["doc", "prototype", "project", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref, expandable: true, becomes: linked },
+	{ kind: "doc", inPlace: "doc", label: "Doc", icon: "file-text", accepts: ALL_OBJECTS, keptAs: ["live", "copy", "link"], becomes: linked },
+	{ kind: "prototype", inPlace: "prototype", label: "Prototype", icon: "square-dashed", accepts: ["doc", "block", "file", "repo", "repo-branch", "repo-pr", "url", "prototype"], keptAs: ["link", "copy"], becomes: linked },
+	{ kind: "project", inPlace: "project", label: "Project", icon: "folder", accepts: ["doc", "prototype", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "url", "message"], expandable: true, becomes: linked },
+	{ kind: "research", inPlace: "sheet", label: "Investigation", icon: "search", accepts: ["doc", "prototype", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref, expandable: true, becomes: linked },
+	{ kind: "canvas", inPlace: "sheet", label: "Sheet", icon: "grid", accepts: ["doc", "prototype", "project", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref, expandable: true, becomes: linked },
 	{
 		kind: "block",
 		label: "Block",
@@ -33,7 +33,7 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 		children: () => [],
 		becomes: linked,
 	},
-	{ kind: "file", label: "File", icon: "file", accepts: NOTHING, mono: true, keptAs: ["live", "copy", "link", "commit"], becomes: fileBecomes },
+	{ kind: "file", inPlace: "file", label: "File", icon: "file", accepts: NOTHING, mono: true, keptAs: ["live", "copy", "link", "commit"], becomes: fileBecomes },
 	// Some lines of a file, and a file someone uploaded, are files: they inherit everything they do not say.
 	{ kind: "file-lines", parent: "file", label: "Lines", icon: "code" },
 	{ kind: "upload", parent: "file", label: "Upload", icon: "upload", keptAs: ["copy", "link"] },
@@ -41,14 +41,14 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 	{ kind: "repo-branch", label: "Branch", icon: "branch", accepts: NOTHING, mono: true, keptAs: ["live", "commit", "link"], becomes: linked },
 	{ kind: "branch", parent: "repo-branch" },
 	{ kind: "repo-pr", label: "Pull request", icon: "pull-request", accepts: NOTHING, becomes: linked },
-	{ kind: "repo-commit", label: "Commit", icon: "commit", accepts: NOTHING, mono: true, keptAs: ["commit", "link"], becomes: linked },
+	{ kind: "repo-commit", inPlace: "commit", label: "Commit", icon: "commit", accepts: NOTHING, mono: true, keptAs: ["commit", "link"], becomes: linked },
 	{ kind: "commit", parent: "repo-commit" },
 	{ kind: "chat", label: "Chat", icon: "chat", accepts: NOTHING, becomes: linked },
 	// A message opens in its chat, not on its own; it has no file of its own, what it says is what is attached.
 	{ kind: "message", label: "Message", icon: "comment", accepts: NOTHING, openable: false, keptAs: ["copy", "link"], files: () => [], becomes: linked },
-	{ kind: "monitor", label: "Monitor", icon: "activity", accepts: NOTHING, becomes: linked },
+	{ kind: "monitor", inPlace: "monitor", label: "Monitor", icon: "activity", accepts: NOTHING, becomes: linked },
 	{ kind: "stat", label: "Stat", icon: "table", accepts: NOTHING, becomes: linked },
-	{ kind: "goal", label: "Goal", icon: "target", accepts: NOTHING, expandable: true, becomes: linked },
+	{ kind: "goal", inPlace: "goal", label: "Goal", icon: "target", accepts: NOTHING, expandable: true, becomes: linked },
 	{ kind: "url", label: "Link", icon: "link", accepts: NOTHING, becomes: urlBecomes },
 ];
 
@@ -72,7 +72,7 @@ export const BLOCK_KINDS: Record<Exclude<BlockType, "container">, Omit<EntityKin
 	spec: { label: "Spec", icon: "file-text" },
 	prototype: { label: "Prototype", icon: "monitor" },
 	stat: { label: "Stat", icon: "table" },
-	report: { label: "Report", icon: "file-text" },
+	report: { inPlace: "report", label: "Report", icon: "file-text" },
 	goal: { label: "Goal", icon: "target" },
 	// A chat log and a setup placeholder are the canvas's furniture: never context of their own.
 	chatlog: { label: "Chat log", icon: "chat", contextual: false },

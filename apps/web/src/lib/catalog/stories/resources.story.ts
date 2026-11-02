@@ -1,3 +1,4 @@
+import PaneOverlayStory from "./PaneOverlayStory.svelte";
 import { AgentLogo, UsageRing } from "@yard/shared/ui";
 import { ENTITY_KINDS } from "@yard/shared/entity";
 import { defineStory } from "../story.ts";
@@ -23,6 +24,15 @@ const kinds = [...ENTITY_KINDS] as string[];
 const providers = ["claude", "codex", "cursor", "grok"];
 
 export default [
+	defineStory({
+		component: "PaneOverlay",
+		title: "PaneOverlay",
+		section,
+		note: "what was opened in a pane, over that pane alone: back and Esc, the stack, Expand, close",
+		render: PaneOverlayStory,
+		argTypes: { depth: { control: "number" }, expand: { control: "boolean" } },
+		args: { depth: 2, expand: true },
+	}),
 	defineStory({
 		component: "ResourceChip",
 		title: "ResourceChip",

@@ -47,7 +47,7 @@
 	<ViewState viewState="ready" size="sm">
 		{#snippet children()}
 			<div id="spec" class="mx-auto w-full min-w-0 max-w-[72ch] text-reading" data-project-section="spec">
-				<SpecPane session={project.session} view={project.view} {container} onfile={(path, repo) => project.openFile(path, repo)} />
+				<SpecPane session={project.session} view={project.view} {container} onfile={(path, repo) => project.peekFile(path, repo)} />
 			</div>
 		{/snippet}
 	</ViewState>

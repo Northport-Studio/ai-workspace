@@ -1,6 +1,7 @@
 export { default as AgentLogo } from "./resource/AgentLogo.svelte";
 export { default as Card } from "./resource/Card.svelte";
 export { default as DragHandle } from "./resource/DragHandle.svelte";
+export { default as PaneOverlay } from "./resource/PaneOverlay.svelte";
 export { default as DropZone } from "./resource/DropZone.svelte";
 export { default as SelectionMenu, type SelectionMenuTarget } from "./resource/SelectionMenu.svelte";
 export { default as ModelTag } from "./resource/ModelTag.svelte";

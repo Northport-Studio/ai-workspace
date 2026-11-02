@@ -3,6 +3,7 @@
  * place beside the work, and everything its tabs and menu do. The route and the parts under `lib/project` draw this;
  * they hold no state of their own beyond a popover being open.
  */
+import { PaneStack } from "#lib/workspace/pane.svelte.ts";
 import { chatDocks } from "#lib/state/layout.svelte.ts";
 import { CrewState } from "#lib/crew/crew.svelte.ts";
 import { tick, untrack } from "svelte";
@@ -479,6 +480,13 @@ export class ProjectPage {
 		const images: ViewerImage[] = this.screenshots.map((path) => ({ src: this.srcOf(path), name: path.split("/").pop() ?? path, path }));
 		if (images.length) this.lightbox.show(images, 0);
 	};
+
+	// ── What opens in place ───────────────────────────────────────────
+	#paneDeps = { base: () => this.base, here: () => this.slug, go: (href: string) => void goto(href) };
+	readonly workPane = new PaneStack(this.#paneDeps);
+	readonly chatPane = new PaneStack(this.#paneDeps);
+	/** A file named in the spec or attached: over the work, at the file. */
+	peekFile = (path: string | null | undefined, repo?: string) => void (path ? this.workPane.openHref(`${this.hrefFor("files", repo)}&path=${encodeURIComponent(path)}`) : this.openFile(path, repo));
 
 	// ── The project menu ──────────────────────────────────────────────
 	menuAnchor = $state<HTMLElement | null>(null);

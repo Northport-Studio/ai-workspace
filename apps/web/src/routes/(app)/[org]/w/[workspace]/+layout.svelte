@@ -55,6 +55,7 @@
 	import { tabCard } from "#lib/workspace/tab-card.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { OpenTabs } from "#lib/workspace/tabs.svelte.ts";
+	import { followPaneFrame, isPaneFrame } from "#lib/workspace/pane.svelte.ts";
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { presenceWhere } from "#lib/workspace/top-bar.ts";
 	import { DraftSystem } from "#lib/workspace/draft.svelte.ts";
@@ -367,7 +368,10 @@
 		const current = session;
 		return current && workspaceId ? untrack(() => new SidebarState(current, () => viewBase, () => place, async (href) => go(href))) : null;
 	});
-	const tabs = $derived(workspaceId ? untrack(() => new OpenTabs(auth.user!.id, workspaceId!)) : null);
+	/** A page opened in a pane: only the page, and what is clicked in it opens in that pane. */
+	const embedded = isPaneFrame();
+	$effect(() => (embedded ? followPaneFrame(() => viewBase) : undefined));
+	const tabs = $derived(workspaceId && !embedded ? untrack(() => new OpenTabs(auth.user!.id, workspaceId!)) : null);
 	$effect(() => {
 		if (session) session.openTabs = tabs;
 	});
@@ -573,10 +577,10 @@
 			{/snippet}
 
 			<div class="relative flex min-h-0 flex-1" bind:clientWidth={rowWidth} data-workspace-row>
-				{#if !settingUp && !drawerMode && layout.sidebarOpen && sidebar}{@render sidebarHost("beside")}{/if}
+				{#if !embedded && !settingUp && !drawerMode && layout.sidebarOpen && sidebar}{@render sidebarHost("beside")}{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col" data-work-area>
-					{#if !settingUp}
+					{#if !settingUp && !embedded}
 						<div class="flex h-10 flex-none items-stretch border-b border-line bg-bg-subtle max-sm:h-12" data-tab-strip>
 							{#if drawerMode || !layout.sidebarOpen}
 								<button type="button" class="relative grid w-11 flex-none place-items-center border-none border-r border-line bg-transparent text-fg hover:bg-surface-hover" aria-label="Open the sidebar{sidebar?.needsYou ? `, ${sidebar.needsYou} need you` : ''}" aria-haspopup={drawerMode ? "dialog" : undefined} aria-expanded={drawerMode ? layout.drawer : false} data-sidebar-open onclick={() => (drawerMode ? (layout.drawer = true) : layout.setSidebar(true))}>
@@ -596,10 +600,10 @@
 					{#if offline}
 						<div data-offline-banner><OfflineBanner runnerName={workspace.runner?.name ?? "of this workspace"} storage={workspace.storageConnected} /></div>
 					{/if}
-					{#if session.work?.barOpen && !settingUp}<DraftHost draft={session.work} dropping={!!drag?.dragging} />{/if}
+					{#if session.work?.barOpen && !settingUp && !embedded}<DraftHost draft={session.work} dropping={!!drag?.dragging} />{/if}
 					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked ? "flex-row" : "flex-col"]} bind:this={workEl} data-content-frame>
 						{#if drag?.dragging && session.canEdit && !session.work?.barOpen}<DraftDrop />{/if}
-						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden", session.chatPin?.fill ? "hidden" : "flex"]} data-content>
+						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden", session.chatPin?.fill && !embedded ? "hidden" : "flex"]} data-content>
 							{#if workspace.status === "provisioning"}
 								<div class="grid h-full place-items-center p-6">
 									<div class="flex max-w-[400px] flex-col items-center gap-3 text-center" data-workspace-state="provisioning">
@@ -620,11 +624,11 @@
 								{@render children()}
 							{/if}
 						</div>
-						{#if !settingUp && !libraryOn && (pageHasChat || session.chatPin || layout.chatAsked)}
+						{#if !embedded && !settingUp && !libraryOn && (pageHasChat || session.chatPin || layout.chatAsked)}
 							<PageChat {session} {layout} {rowWidth} docked={chatDocked} has={pageHasChat || !!session.chatPin} place={chatPlace} pin={session.chatPin} prompt={place === "project" ? "Ask the project agent" : "Ask, or tell the agent what to do"} />
 						{/if}
 					</div>
-					{#if !settingUp}
+					{#if !settingUp && !embedded}
 						{#if layout.panel && (layout.panel === "git" || canTerminal)}
 							<TerminalPanel {session} panel={layout.panel} project={session.openContainerDto?.slug ?? null} phone={viewport.phone} {canTerminal} asked={layout.panelAsked} height={layout.panelHeight} minHeight={BOTTOM_PANEL.min} onpanel={(kind) => layout.openPanel(kind)} onclose={() => layout.closePanel()} onresize={(height) => layout.resizePanel(height)} onresizeend={() => layout.endPanelResize()} onresizereset={() => layout.resetPanelHeight()} />
 						{/if}

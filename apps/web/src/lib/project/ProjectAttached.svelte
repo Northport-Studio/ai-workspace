@@ -29,11 +29,19 @@
 		if (block) return void view?.canvas.expand(block.id);
 		const id = offKept(row);
 		const file = id ? project.attachedFiles.find((one) => one.id === id) : null;
-		if (file) return void goto(`${project.hrefFor("files")}&path=${encodeURIComponent(file.path)}`);
+		if (file) return project.peekFile(file.path);
 		if (row.key.startsWith("link:")) {
 			const item = project.linkedItems.find((one) => row.key === `link:${one.kind}:${one.id}`);
 			const href = item && project.linkedHref(item);
-			if (href) void goto(href);
+			if (href && !project.workPane.openHref(href, row.label)) void goto(href);
+			return;
+		}
+		// What it was given (a doc, a project, a file): as what it is.
+		const given = row.ref;
+		if (given?.kind === "file") return project.peekFile(given.id);
+		if (given && (given.kind === "doc" || given.kind === "prototype" || given.kind === "project" || given.kind === "research")) {
+			const href = project.linkedHref({ kind: given.kind, id: given.id });
+			if (href && !project.workPane.openHref(href, row.label)) void goto(href);
 		}
 	}
 	/** Update on a copy that was edited here: that discards the edits, so it asks. */

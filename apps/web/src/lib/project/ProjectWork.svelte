@@ -2,6 +2,7 @@
 	/* The right of a project's page: the work tabs, the tab that shows, and the next step floating at the bottom. */
 	import { Banner, Button, Select, Tabs } from "@yard/shared/ui";
 	import { goto } from "$app/navigation";
+	import PaneHost from "#lib/workspace/PaneHost.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import { rootKey } from "#lib/code/roots.ts";
 	import AppsPanel from "#lib/apps/AppsPanel.svelte";
@@ -30,6 +31,7 @@
 	const fills = $derived(tab === "files" || (tab === "apps" && !project.phone));
 </script>
 
+<PaneHost pane={project.workPane} session={project.session} base={project.base}>
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" data-project-work={tab}>
 	<div class="flex min-h-[64px] flex-none items-center gap-2 overflow-x-auto border-b border-line px-5 py-2 max-sm:px-4" data-project-tabs>
 		<Tabs variant="pill" label="Project" value={tab} items={project.tabItems} class="min-w-0" />
@@ -92,3 +94,4 @@
 		</div>
 	{/if}
 </div>
+</PaneHost>
