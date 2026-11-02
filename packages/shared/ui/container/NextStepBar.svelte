@@ -68,7 +68,7 @@
 			{#if head || text}
 				<span class="flex min-w-0 items-center gap-2 text-body">
 					{#if working}<Spinner size={14} />{/if}
-					<span class="min-w-0 [overflow-wrap:anywhere]" data-next-text>{#if head}<b class={["font-semibold", TONE[tone]]} data-next-head>{head}</b>{/if}{#if head && text}{": "}{/if}{#if text}<span class={failing ? "text-danger-text" : "text-fg"} data-working-step>{text}</span>{/if}</span>
+					<span class="min-w-0 [overflow-wrap:anywhere]" data-next-text data-working-failing={failing || undefined}>{#if head}<b class={["font-semibold", TONE[tone]]} data-next-head>{head}</b>{/if}{#if head && text}{": "}{/if}{#if text}<span class={failing ? "text-danger-text" : "text-fg"} data-working-step>{text}</span>{/if}</span>
 				</span>
 			{/if}
 		</div>

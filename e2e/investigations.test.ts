@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, startFrom, WIDE } from "./helpers.ts";
+import { journey, keepShot, navSection, startFrom, WIDE } from "./helpers.ts";
 
 /**
  * An investigation, from a question to what it leads to: "Investigate" in the work composer adds a doc to the board
@@ -41,8 +41,8 @@ const chat = () => alex.locator("[data-doc-chats]");
 async function investigate(question: string): Promise<Made> {
 	await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace?home")}`);
 	await startFrom(alex.locator("[data-view='home'] [data-composer='start']").first(), "investigate", question);
-	await alex.waitForURL(/[?&]doc=doc_/, { timeout: 30_000 });
-	const docId = new URL(alex.url()).searchParams.get("doc")!;
+	await alex.waitForURL(/\/docs\/doc_/, { timeout: 30_000 });
+	const docId = /\/docs\/(doc_[^/?]+)/.exec(alex.url())![1]!;
 	await alex.locator(`[data-doc-page='${docId}']`).waitFor(T);
 	const sheet = await until("its record", sheets, (list) => list.some((s) => s.investigation?.docId === docId));
 	return { sheetId: sheet.find((s) => s.investigation?.docId === docId)!.id!, docId };
@@ -87,13 +87,14 @@ describe("investigations", () => {
 			await card.waitFor(T);
 			expect((await card.innerText()).replace(/\s+/g, " ")).toContain("Suggested next step");
 
-			// No canvas and no tab: the doc is listed under Docs as "Investigate: …", and there is no Investigate section or page.
+			// No canvas and no tab: the doc is listed under Docs as "Investigate: …", and Research lists it too.
 			expect((await sheets()).filter((s) => s.kind === "canvas").length).toBe(canvasesBefore);
 			expect(await alex.locator(`[data-sheet-tab='${first.sheetId}']`).count()).toBe(0);
-			const row = alex.locator(`[data-sidebar='left'] [data-nav-kind-section='docs'] [data-nav-doc='${first.docId}'][data-nav-kind='doc']`).first();
+			const row = (await navSection(alex, "docs")).locator(`[data-nav-doc='${first.docId}'][data-nav-kind='doc']`).first();
 			await row.waitFor(T);
 			expect((await row.innerText()).trim()).toStartWith("Investigate: ");
-			expect(await alex.locator("[data-sidebar='left'] [data-nav-kind-section='research']").count()).toBe(0);
+			// Research stays readable under Resources, as the frame says.
+			await alex.locator("[data-sidebar='left'] [data-nav-kind-section='research']").waitFor(T);
 			await keepShot(alex, "impl-investigation-finished");
 		}),
 		240_000,
@@ -155,7 +156,7 @@ describe("investigations", () => {
 			const before = await alex.locator(`${DOC_READY} [data-doc-embed='prototype']`).count();
 			await bar().locator("[data-investigation-action='prototype'] button").click();
 			await until("a prototype in the doc", () => alex.locator(`${DOC_READY} [data-doc-embed='prototype']`).count(), (n) => n === before + 1, 30_000);
-			expect(new URL(alex.url()).searchParams.get("doc")).toBe(first.docId);
+			expect(new URL(alex.url()).pathname).toEndWith(`/docs/${first.docId}`);
 		}),
 		300_000,
 	);
