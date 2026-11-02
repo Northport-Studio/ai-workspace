@@ -1083,7 +1083,7 @@ export class WorkspaceSession {
 	 */
 	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = []): Promise<boolean> {
 		this.layout.setRightOpen(true);
-		if (this.layout.chat === "minimised") this.layout.setChat("open");
+		this.layout.setChat("open");
 		// With no place of its own here, or on a project's page where the chat is that project's: what was asked is about
 		// something else, so it starts a project, or goes in the draft to be said.
 		if (this.chatScope || !this.chatCanvasId) {
@@ -1215,7 +1215,7 @@ export class WorkspaceSession {
 		const same = this.blockLog?.blockId === blockId && (this.blockLog.sheetId ?? null) === (sheetId ?? null);
 		this.blockLog = { blockId, sheetId, title, kind, chatId: same ? (this.blockLog?.chatId ?? null) : null, error: null };
 		this.chatFocus = { kind, title };
-		if (this.layout.chat === "minimised") this.layout.setChat("open");
+		this.layout.setChat("open");
 		try {
 			const chat = await unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: this.#id } }, body: { blockId, sheetId, title: title.slice(0, 200) } }));
 			if (this.#disposed || this.blockLog?.blockId !== blockId) return;
