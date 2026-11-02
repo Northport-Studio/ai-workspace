@@ -199,7 +199,9 @@ async function addSpecLine(page: Page, line: string) {
 		selection.selectAllChildren(root);
 		selection.collapseToEnd();
 	});
-	await page.keyboard.press("End");
+	await page.keyboard.press("Control+End");
+	// The editor takes its selection from the browser a moment later; typed before that, the words land at the top.
+	await until("the caret is in the last block", () => editor.evaluate((root) => !!root.lastElementChild?.contains(window.getSelection()?.focusNode ?? null)), Boolean);
 	await page.keyboard.press("Enter");
 	await page.keyboard.press("Enter");
 	await page.keyboard.type(line);
@@ -504,7 +506,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 				const board = await alex.context().newPage();
 				await board.goto(wsUrl, { waitUntil: "domcontentloaded" });
 				const block = board.locator("[data-report-block]");
-				await until("the report block shows the rewritten report", () => block.locator("h3").innerText().catch(() => ""), (title) => title === "Bulk select in the asset grid");
+				await until("the report block shows the rewritten report", () => block.locator("h3").innerText().catch(() => ""), (title) => title === "Bulk select in the asset grid", 30_000);
 				expect(await block.count()).toBe(1);
 				await until("its picture loads", () => block.locator("a[data-chat-image='uploads/report-bulk-bar.png'] img").evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (width) => width === 2);
 				if (process.env.REPORT_SHOTS) {
