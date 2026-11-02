@@ -3,8 +3,9 @@
 	import { afterNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
+	import { slugify } from "@yard/shared/canvas";
 	import type { ChatPlace } from "@yard/shared/contract";
-	import { Button, ConfirmDialog, Drawer, Icon, OfflineBanner, OverSeatsStrip, PresenceStack, Spinner, Tabs, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, Drawer, Icon, OfflineBanner, OverSeatsStrip, PresenceStack, Spinner, Tabs, TabCard, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
 	import { api } from "#lib/api.ts";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
@@ -51,7 +52,10 @@
 	import DraftDrop from "#lib/workspace/DraftDrop.svelte";
 	import { DragSystem } from "#lib/workspace/drag.svelte.ts";
 	import { SidebarState } from "#lib/workspace/sidebar.svelte.ts";
+	import { tabCard } from "#lib/workspace/tab-card.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
 	import { OpenTabs } from "#lib/workspace/tabs.svelte.ts";
+	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { presenceWhere } from "#lib/workspace/top-bar.ts";
 	import { DraftSystem } from "#lib/workspace/draft.svelte.ts";
 	import DraftHost from "#lib/workspace/DraftHost.svelte";
@@ -449,6 +453,28 @@
 		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: true, href: `${viewBase}${tab.href}` })),
 		...(place === "home" ? [{ value: "new", label: "New project", icon: "plus" as const }] : []),
 	]);
+	/** The card of the tab the pointer rests on: the whole name, and what is useful for its kind. */
+	function cardOf(key: string) {
+		const tab = tabs?.tabs.find((other) => other.key === key);
+		if (!tab) return null;
+		const current = session;
+		return tabCard(tab, {
+			project: (slug) => {
+				const found = current?.containerState?.bySlug(slug);
+				if (!found) return null;
+				const { label, tone } = projectStatus(found);
+				return { status: { label, tone }, repos: found.repos.filter((repo) => !repo.worktreeRemoved).map((repo) => ({ name: repo.fullName, branch: repo.branch })) };
+			},
+			doc: (id) => {
+				const found = current?.sheets?.library.docs.find((doc) => doc.id === id);
+				return found ? { path: `${found.sheetId ? `sheets/${found.sheetId}/` : ""}docs/${slugify(found.title)}.md`, created: found.createdAt ? relativeTime(found.createdAt) : undefined } : null;
+			},
+			goal: (id) => {
+				const found = (current?.goals?.items ?? []).find((goal) => goal.id === id || goal.slug === id);
+				return found ? { state: found.state } : null;
+			},
+		});
+	}
 	const tabValue = $derived(place === "home" ? "new" : (tabs?.active ?? ""));
 	function closeTab(key: string) {
 		const next = tabs?.close(key);
@@ -517,6 +543,10 @@
 				/>
 			{/if}
 		{:else}
+			{#snippet tabCardOf(item: TabsItem)}
+				{@const view = cardOf(item.value)}
+				{#if view}<TabCard {...view} />{/if}
+			{/snippet}
 			{#snippet sidebarHost(variant: "beside" | "drawer")}
 				<SidebarHost
 					session={session!}
@@ -554,7 +584,7 @@
 									{#if sidebar?.needsYou}<span class="absolute right-2 top-2 size-2 rounded-full bg-warn" aria-hidden="true"></span>{/if}
 								</button>
 							{/if}
-							<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} onadd={place === "home" || !session.canEdit ? undefined : () => newProject()} />
+							<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} card={tabCardOf} onadd={place === "home" || !session.canEdit ? undefined : () => newProject()} />
 							{#if here.length > 1 && !viewport.phone}
 								<span class="flex flex-none items-center px-2" data-presence><PresenceStack people={here} oninvite={() => (shareOpen = true)} open={presenceOpen} ontoggle={(open) => (presenceOpen = open)} /></span>
 							{/if}

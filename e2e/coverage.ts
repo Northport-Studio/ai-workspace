@@ -152,6 +152,11 @@ export const RULES: readonly Rule[] = [
 		run: "all",
 	},
 	{
+		why: "the sidebar stays put across pages; the uniform tabs and their card",
+		paths: ["apps/web/src/lib/workspace/tab-card.ts", "packages/shared/ui/resource/TabCard.svelte", "packages/shared/ui/resource/Tabs.svelte", "apps/web/src/lib/workspace/sidebar.svelte.ts"],
+		run: ["sidebar-steady", "frame", "mobile"],
+	},
+	{
 		why: "Resources, a repository's file in a tab, what a selection offers, and the one drag behaviour",
 		paths: ["apps/web/src/lib/workspace/drag.svelte.ts", "apps/web/src/lib/workspace/DragLayer.svelte", "apps/web/src/lib/workspace/DraftDrop.svelte", "apps/web/src/lib/workspace/resource-tree.svelte.ts", "apps/web/src/lib/code/repo-file.svelte.ts", "apps/web/src/lib/code/RepoFilePage.svelte", "apps/web/src/routes/(app)/*/w/*/repos/*/file/**", "packages/shared/ui/resource/**", "packages/shared/ui/dnd/**"],
 		run: ["drag", "frame"],

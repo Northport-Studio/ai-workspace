@@ -37,6 +37,8 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { rovingIndex, focusTab } from "../controls/roving.ts";
+	import { portal } from "../anchor.ts";
+	import { floating } from "../controls/floating.ts";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
@@ -63,6 +65,8 @@
 		lead?: Snippet<[TabsItem]>;
 		/** After a tab's label: a badge, a status. */
 		end?: Snippet<[TabsItem]>;
+		/** On resting on a tab, a card about it instead of a tooltip. */
+		card?: Snippet<[TabsItem]>;
 		/** Before and after the list, in the same bar: "+", history, collapse. */
 		before?: Snippet;
 		after?: Snippet;
@@ -70,7 +74,25 @@
 		[attr: `data-${string}`]: unknown;
 	}
 
-	let { items, value, variant = "pill", label, onchange, onclose, onadd, onmove, layout, idPrefix, lead, end, before, after, class: klass = "", ...rest }: Props = $props();
+	let { items, value, variant = "pill", label, onchange, onclose, onadd, onmove, layout, idPrefix, lead, end, card, before, after, class: klass = "", ...rest }: Props = $props();
+
+	/** The tab the pointer rests on, and where its card hangs from. */
+	let resting = $state.raw<{ item: TabsItem; anchor: HTMLElement } | null>(null);
+	let restTimer: ReturnType<typeof setTimeout> | undefined;
+	function restOn(item: TabsItem, anchor: HTMLElement) {
+		if (!card) return;
+		clearTimeout(restTimer);
+		restTimer = setTimeout(() => (resting = { item, anchor }), resting ? 0 : 350);
+	}
+	function leave() {
+		clearTimeout(restTimer);
+		resting = null;
+	}
+	$effect(() => leave);
+	// A closed tab takes its card with it.
+	$effect(() => {
+		if (resting && !items.some((item) => item.value === resting!.item.value)) resting = null;
+	});
 
 	/** The tab being dragged within the strip; another drag (a row, a file) leaves the order alone. */
 	let moving = $state<string | null>(null);
@@ -122,7 +144,7 @@
 		file: "overflow-x-auto border-b border-line bg-surface [scrollbar-width:thin]",
 	};
 	const TAB: Record<TabsVariant, string> = {
-		strip: "border-r border-line pl-2.5 pr-2.5",
+		strip: "w-[176px] border-r border-line pl-2.5 pr-1 max-sm:w-[148px]",
 		pill: "h-8 rounded-control px-2.5",
 		underline: "-mb-px h-9 border-b-2",
 		rail: "h-8 w-full rounded-control px-2.5",
@@ -173,7 +195,11 @@
 				item.draggable && "cursor-grab active:cursor-grabbing",
 			)}
 			draggable={item.draggable || !!item.ondrag || (!!onmove && !!item.closable)}
+			onpointerenter={(event) => event.pointerType === "mouse" && restOn(item, event.currentTarget as HTMLElement)}
+			onpointerleave={leave}
+			onpointerdown={leave}
 			ondragstart={(event) => {
+				leave();
 				if (item.ondrag) return item.ondrag(event);
 				moving = onmove && item.closable ? item.value : null;
 				if (item.ref && item.draggable) startResourceDrag(event, item.ref, item.label);
@@ -242,6 +268,12 @@
 	{/if}
 </div>
 {/snippet}
+
+{#if card && resting}
+	<div use:portal use:floating={{ anchor: resting.anchor, placement: "bottom-start", gap: 4 }} class="pointer-events-none z-[60] rounded-panel border border-line bg-surface shadow-overlay" role="tooltip">
+		{@render card(resting.item)}
+	</div>
+{/if}
 
 {#if before || after}
 	<div class="flex min-w-0 flex-none items-center gap-1">

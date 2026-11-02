@@ -182,9 +182,15 @@ export class SidebarState {
 		const openHome = screen ? screen.library.host.homeId() : undefined;
 		for (const home of sheets?.docHomes.map((sheet) => sheet.id) ?? [null]) {
 			const isOpen = openHome === home && !!screen;
+			// The page's own copy of the lists is empty until its document has synced: the rows the sidebar holds stay until then.
+			const synced = isOpen && screen!.library.canvas.sync === "synced";
 			const held = { docs: library.docs.filter((doc) => doc.sheetId === home), prototypes: library.prototypes.filter((row) => row.sheetId === home) };
-			const homeDocs = isOpen ? libraryDocsProps(screen!).docs : held.docs.map((doc): NavDoc => ({ id: doc.id, title: doc.title, href: libraryHref(base, home, { doc: doc.id }), icon: "file-text", untitled: doc.untitled, archived: doc.archived, menu: true }));
-			const homePrototypes = isOpen ? prototypeRows(screen!, base) : held.prototypes.map((row): NavDoc => ({ id: row.id, title: row.title, href: prototypeHref(base, home, row.id), icon: "monitor", kind: "prototype", archived: row.archived, menu: true }));
+			const liveDocs = synced && (screen!.library.docs.length > 0 || held.docs.length === 0);
+			const livePrototypes = synced && (screen!.library.canvas.blocks.some((block) => block.type === "prototype") || held.prototypes.length === 0);
+			const docOpen = isOpen && !screen!.onUploads && !screen!.away ? screen!.library.docId : null;
+			const prototypeOpen = isOpen ? screen!.prototypeId : null;
+			const homeDocs = liveDocs ? libraryDocsProps(screen!).docs : held.docs.map((doc): NavDoc => ({ id: doc.id, title: doc.title, href: libraryHref(base, home, { doc: doc.id }), icon: "file-text", current: doc.id === docOpen, untitled: doc.untitled, archived: doc.archived, menu: true }));
+			const homePrototypes = livePrototypes ? prototypeRows(screen!, base) : held.prototypes.map((row): NavDoc => ({ id: row.id, title: row.title, href: prototypeHref(base, home, row.id), icon: "monitor", kind: "prototype", current: row.id === prototypeOpen, archived: row.archived, menu: true }));
 			const docInfo = new Map(held.docs.map((doc) => [doc.id, doc]));
 			const prototypeInfo = new Map(held.prototypes.map((row) => [row.id, row]));
 			for (const doc of homeDocs) {
@@ -194,7 +200,7 @@ export class SidebarState {
 			}
 			for (const row of homePrototypes) {
 				const info = prototypeInfo.get(row.id);
-				prototypes.push({ ...row, running: isOpen ? row.running : session.attention.working("prototype", row.id), sheetId: home, note: row.note ?? this.#asking("prototype", row.id), ...(this.#projectsOf(row.id).size > 0 ? { mark: { icon: "layers" as const, label: "In a project" } } : {}), card: { kind: "Prototype", title: row.title, image: info?.image ?? undefined, facts: info ? [{ label: "Round", value: String(info.round) }] : [] } });
+				prototypes.push({ ...row, running: livePrototypes ? row.running : session.attention.working("prototype", row.id), sheetId: home, note: row.note ?? this.#asking("prototype", row.id), ...(this.#projectsOf(row.id).size > 0 ? { mark: { icon: "layers" as const, label: "In a project" } } : {}), card: { kind: "Prototype", title: row.title, image: info?.image ?? undefined, facts: info ? [{ label: "Round", value: String(info.round) }] : [] } });
 			}
 		}
 		return { docs, prototypes, research, canvases };
