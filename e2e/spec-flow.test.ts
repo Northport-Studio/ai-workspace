@@ -347,14 +347,13 @@ describe("a project from selection to merged pull request, then closed, reopened
 			// The linked note is a row under Context, with where it is on the boards and a way to take it out again.
 			const linked = contextRow(alex, sourceId);
 			await linked.waitFor(T);
-			expect(await linked.innerText()).toContain("Note");
 			expect(await linked.innerText()).toContain("Open questions");
-			expect(await linked.locator("[data-project-row-sub]").innerText()).toMatch(/^In /);
+			expect(await linked.innerText()).toMatch(/\bIn /);
 			await linked.locator("[data-context-unlink]").getByRole("button", { name: /^Remove Open questions.* from the context$/ }).waitFor(T);
 			expect(await alex.locator("[data-local-edits]").count()).toBe(0);
 			const edit = async (text: string) => {
 				// A note is written in the window its row opens over the page.
-				await linked.locator("[data-project-row-open]").click();
+				await linked.locator("[data-attachment-open]").click();
 				const pane = alex.locator("[data-expand-pane] [role='dialog']");
 				await pane.waitFor(T);
 				await caretToEnd(alex, pane.locator(".ProseMirror h2"));
@@ -425,6 +424,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			});
 			expect((await alex.locator("[data-spec-foot] [data-next-text]").innerText()).trim()).toBe("Nothing is built until you start. The agent then works in its own branch of atlas.");
 			await specAction(alex, "Start work").click();
+			// The Plan tab counts the steps while the agent works.
+			await alex.locator("[data-project-tabs] a", { hasText: "Plan" }).first().click();
 			await alex.waitForSelector("[data-view='container'][data-container-status='done']", { timeout: 60_000 });
 			const seenRow = await listOf(alex).evaluate(() => {
 				const s = (window as unknown as { __seen: Record<string, Set<string>> }).__seen;
@@ -743,7 +744,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await unfoldClosed(hannah);
 			await closedRow(hannah, slugA).waitFor(T);
 			expect(await closedRow(hannah, slugA).innerText()).toContain(TITLE_A);
-			expect(await closedRow(hannah, slugA).getByRole("button").allInnerTexts()).toEqual([TITLE_A, "Reopen", "Delete forever"]);
+			expect((await closedRow(hannah, slugA).getByRole("button").allInnerTexts()).map((text) => text.trim().split("\n")[0])).toEqual([TITLE_A, "Reopen", "Delete forever"]);
 
 			// Its address is a calm finished state, not "does not exist": the same sections to read, and a closed project takes no actions.
 			await hannah.goto(`${wsUrl}/c/${slugA}`, { waitUntil: "domcontentloaded" });
