@@ -168,17 +168,6 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	$effect(() => {
 		if (variant === "beside") sidebar.recordCurrent();
 	});
-	$effect(() => {
-		void sidebar.readChangedFiles(sidebar.openProject);
-	});
-	// The child threads under the open project: read as its chat moves on.
-	$effect(() => {
-		const chat = session.chat;
-		if (!sidebar.openProject) return void (sidebar.threads = []);
-		void chat?.messages.length;
-		void chat?.status;
-		void sidebar.readThreads(chat?.id ?? null);
-	});
 
 	return {
 		searchKeys: formatKeys(KEYS.palette),

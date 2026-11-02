@@ -628,7 +628,16 @@ export class ProjectPage {
 		$effect(() => this.projectFiles?.use());
 		// Crew when its tab shows.
 		$effect(() => {
-			if (this.tab === "crew" && this.container?.id) untrack(() => void Promise.all([this.crew.load(), this.crew.loadRunning(this.session.chat?.id ?? null).catch(() => {})]));
+			if (this.tab === "crew" && this.container?.id) untrack(() => void this.crew.load());
+		});
+		// Who runs now, read again as the chat moves on.
+		$effect(() => {
+			if (this.tab !== "crew" || !this.container?.id) return;
+			const chat = this.session.chat;
+			void chat?.messages.length;
+			void chat?.status;
+			const id = chat?.id ?? null;
+			untrack(() => void this.crew.loadRunning(id).catch(() => {}));
 		});
 	}
 

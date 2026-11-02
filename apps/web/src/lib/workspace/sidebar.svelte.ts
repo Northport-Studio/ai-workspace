@@ -1,12 +1,11 @@
 /**
- * What the workspace's one sidebar lists: Projects by what they wait for, the open project unfolded under its row, and
+ * What the workspace's one sidebar lists: Projects by what they wait for, one row each, and
  * Resources (docs, uploads, repositories, sheets and the rest), each kept live from the session. Its view and folds are
  * remembered per workspace in this browser. The sidebar component draws what this holds.
  */
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { acceptedBy, dropTargetOf, itemOfWorkRef, refFieldsOfItem, workRefOfItem, type NavDoc, type NavKindSection, type NavList, type NavSelectHow, type WorkRef } from "@yard/shared/ui";
-import { api, unwrap } from "#lib/api.ts";
 import { libraryDocsProps } from "#lib/library/nav-props.svelte.ts";
 import { libraryHref } from "#lib/library/screen.svelte.ts";
 import { sharedDocsOf } from "#lib/library/doc-share.svelte.ts";
@@ -65,7 +64,6 @@ export class SidebarState {
 	#base: () => string;
 	#place: () => WorkspacePlace;
 	#viewKey: string;
-	#fileFor: string | null = null;
 
 	readonly tree: NavTree;
 	readonly files: ResourceTree;
@@ -77,8 +75,6 @@ export class SidebarState {
 	readonly rows = new Selection();
 	rowsSection = $state<BulkSection | null>(null);
 	picking = $state(false);
-	/** Files changed in the open project's worktrees: repository slug to paths. */
-	changedFiles = $state.raw<Record<string, string[]>>({});
 
 	readonly items: NavItemActions;
 	readonly bulk: ProjectBulk;
@@ -208,73 +204,6 @@ export class SidebarState {
 
 	readonly openProject = $derived.by(() => (this.#place() === "project" ? this.#session.openContainerDto : null));
 
-	/** The open project's parts, drawn under its row: its worktrees with what changed in them, its files, report.md, its output. */
-	#projectChildren(container: ContainerDto): NavDoc[] {
-		const href = this.#session.containerHref(container.slug);
-		const worktrees = container.repos.filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved);
-		const here = `${page.url.pathname}${page.url.search}`;
-		const row = (id: string, title: string, to: string, icon: NavDoc["icon"], depth: number, mono = true): NavDoc => ({ id: `${container.id}:${id}`, title, href: to, icon, kind: "view", depth, mono, current: here === to });
-		const children: NavDoc[] = [];
-		for (const repo of worktrees) {
-			const root = `${href}?tab=files&root=${encodeURIComponent(repo.slug)}`;
-			children.push(row(`worktree:${repo.slug}`, repo.fullName.split("/").pop() ?? repo.slug, root, "branch", 1));
-			for (const path of this.changedFiles[repo.slug] ?? []) children.push(row(`file:${repo.slug}:${path}`, path.split("/").pop() ?? path, `${root}&path=${encodeURIComponent(path)}`, "file", 2));
-		}
-		for (const thread of this.threads) {
-			const running = thread.status === "running";
-			children.push({ ...row(`thread:${thread.id}`, thread.title ?? "A thread", href, running ? "loader" : "chat", 1, false), onselect: () => this.#session.chats.tabs(container.id).select(thread.id), note: running ? { label: "Working", tone: "neutral" as const } : undefined, ...(running ? { onstop: () => void this.#stopThread(thread.id) } : {}) });
-		}
-		children.push(row("files", "All files", `${href}?tab=files`, "folder", 1, false));
-		if (container.reportAt) children.push(row("report", "report.md", href, "file-text", 1));
-		children.push(row("output", "Output", `${href}?tab=apps`, "monitor", 1, false));
-		return children;
-	}
-
-	/** The child threads of the chat shown in the open project, drawn under the project. */
-	threads = $state.raw<{ id: string; title: string | null; status: string }[]>([]);
-
-	async readThreads(chatId: string | null): Promise<void> {
-		if (!chatId) return void (this.threads = []);
-		try {
-			const { children } = await unwrap(api.GET("/v1/chats/{id}/children", { params: { path: { id: chatId } } }));
-			this.threads = children.filter((child) => child.kind === "child").map((child) => ({ id: child.id, title: child.title, status: child.status }));
-		} catch {
-			// The rows are a help: the chat says what the threads are.
-			this.threads = [];
-		}
-	}
-
-	async #stopThread(id: string): Promise<void> {
-		try {
-			await unwrap(api.POST("/v1/chats/{id}/cancel", { params: { path: { id } } }));
-			await this.readThreads(this.#session.chat?.id ?? null);
-		} catch {
-			this.#session.toast("The thread could not be stopped.", "error");
-		}
-	}
-
-	/** What changed in the open project's worktrees: read when it opens and again as its numbers change. */
-	async readChangedFiles(container: ContainerDto | null): Promise<void> {
-		const worktrees = container?.repos.filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved && repo.checkedOut !== false) ?? [];
-		const key = container ? `${container.id}:${worktrees.map((repo) => `${repo.slug}+${repo.additions}-${repo.deletions}`).join()}` : null;
-		if (key === this.#fileFor) return;
-		this.#fileFor = key;
-		if (!container || !this.#session.runnerOnline) return void (this.changedFiles = {});
-		const found: Record<string, string[]> = {};
-		await Promise.all(
-			worktrees.map(async (repo) => {
-				try {
-					const params = { path: { ws: this.#session.workspace!.id }, query: { scope: "worktree" as const, container: container.slug, repo: repo.slug, target: `base:${repo.base}` } };
-					const files = await unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params }));
-					found[repo.slug] = files.files.map((file) => file.path);
-				} catch {
-					// The rows are a help; the Changes tab says what went wrong.
-				}
-			}),
-		);
-		if (this.#fileFor === key) this.changedFiles = found;
-	}
-
 	/** Every open project as a row, with its state as the row's mark. */
 	readonly #projectEntries = $derived.by(() => {
 		const session = this.#session;
@@ -287,11 +216,10 @@ export class SidebarState {
 				detail: projectLine(container),
 				note: undefined,
 				running: false,
-				status: { label: status.label, tone: status.tone },
-				unfolds: open?.id === container.id ? "open" : "folded",
+				// A finished project can be waiting for an answer too: its badge elsewhere says Done, its row here says so.
+				status: container.agentState === "awaiting_input" ? NEEDS_INPUT : { label: status.label, tone: status.tone, spin: projectGroup(container) === "running" },
 				selected: this.selection.has(container.id),
 				pinned: this.#pinnedKeys.has(`project:${container.id}`),
-				children: open?.id === container.id ? this.#projectChildren(container) : undefined,
 				...(this.#shownPrototype?.projects.has(container.id) ? { related: true, mark: { icon: "monitor" as const, label: `${this.#shownPrototype.title} is on screen` } } : {}),
 			};
 			return { container, row };
@@ -382,12 +310,14 @@ export class SidebarState {
 		const current = entries.filter((entry) => !isEarlier(entry.container));
 		const sections: NavKindSection[] = [];
 		const pinned = this.#pinnedRows.filter((row) => row.kind === "project");
-		if (pinned.length && !this.tree.isHidden("pinned")) sections.push({ id: "pinned", label: "Pinned", items: pinned, folded: this.tree.folded("pinned") });
+		const pins: NavKindSection[] = pinned.length && !this.tree.isHidden("pinned") ? [{ id: "pinned", label: "Pinned", items: pinned, folded: this.tree.folded("pinned") }] : [];
 		for (const { id, group, label } of GROUPS) {
 			const items = current.filter((entry) => projectGroup(entry.container) === group).map((entry) => entry.row);
 			const extra = id === "needs_you" ? this.#waiting : [];
 			if (items.length || extra.length) sections.push({ id, label, items: [...items, ...extra], folded: this.tree.folded(id) });
 		}
+		// What waits for the person comes first, above even what they pinned.
+		sections.splice(sections[0]?.id === "needs_you" ? 1 : 0, 0, ...pins);
 		if (earlier.length) sections.push({ id: "earlier", label: "Earlier", items: earlier.map((entry) => entry.row), folded: this.tree.folded("earlier") });
 		return { id: "work", title: "Projects", sections, links: [{ id: "closed", label: "Closed projects", href: `${this.#base()}/projects?closed=1` }], empty: this.mine ? "None of your projects is open" : "No open projects" };
 	});

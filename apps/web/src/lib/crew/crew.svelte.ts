@@ -181,6 +181,6 @@ export class CrewState {
 
 	/** Pause: its turn stops, and it stays under the project to be carried on. */
 	async pause(chatId: string): Promise<void> {
-		await this.#run(() => unwrap(api.POST("/v1/chats/{id}/cancel", { params: { path: { id: chatId } } })));
+		if (await this.#run(() => unwrap(api.POST("/v1/chats/{id}/cancel", { params: { path: { id: chatId } } })))) this.running = this.running.filter((child) => child.id !== chatId);
 	}
 }
