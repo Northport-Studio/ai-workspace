@@ -116,7 +116,7 @@ organization's home.
 
 ## Workspace shell
 
-One `Sidebar` and a `Tabs` strip are the only chrome.
+One `Sidebar`, a `Tabs` strip and a slim bottom bar are the only chrome.
 
 - **Sidebar** (`.frame-stone`, 272px): the workspace switcher with the runner's dot and search; New
   project (`⌘J`); the Projects and Resources switch; the list; at the foot the Goals row with "N
@@ -128,6 +128,9 @@ One `Sidebar` and a `Tabs` strip are the only chrome.
 - `DraftBar` sits above whatever is being read. `OfflineBanner` and the over-seats banner are at the
   top of the work. Below 1150px the sidebar is a drawer from ☰; tabs scroll; a project's chat and work
   are a `Segmented` switch.
+- **Bottom bar**: the head commit, unsaved changes, Files, Git and Terminal on the left; Send feedback and
+  the runner's health on the right. Terminal and Git open as a panel under the work, which pushes it up.
+  On a phone the actions are behind **…**.
 - States: every page and panel has loading, empty, error and offline through `ViewState`.
 
 ## Home
@@ -522,8 +525,15 @@ A project with a spec or criteria has a Plan tab: the request, the spec in the e
 ## Project (`/c/{project}`)
 
 `ChatPanel` on the left under `ProjectHeader` (title, status, attachment count, agents); on the right
-work tabs for what exists (Changes, Attached, Plan, Screens, Docs, Canvas, Files, Apps, Terminal, Crew)
-and `NextStepBar`, the only primary button. Big chat with Show the work collapses the right side.
+work tabs for what exists (Changes, Attached, Plan, Screens, Docs, Canvas, Files, Apps, Crew) and
+`NextStepBar` floating at the bottom of the work, the only primary button. Big chat with Show the work
+collapses the right side.
+
+`PaneOverlay` (`PaneHost`, `pane.svelte.ts`, updated 2026-11-02): the chat and the work each have a stack of
+what was opened in them. A reference clicked in either covers that pane alone: back and `Esc`, the stack
+as a breadcrumb, Expand to its own tab, close. What is under it stays mounted. Which kinds open this way
+is `inPlace` on the kind. Files, reports, projects and commits draw in the pane; doc, sheet, prototype,
+goal and monitor pages run in a frame of the app with no chrome.
 
 - **Changes**: `RepoCard`s with several repositories, `CommitPicker` (Uncommitted when any, All changes,
   each commit), files with Changed and All files, `ProofChecks`, `DiffFileCard`, and `CommitBox` on

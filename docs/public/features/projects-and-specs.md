@@ -9,6 +9,8 @@ updated: 2026-11-02
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
+  - apps/web/src/lib/workspace/pane.svelte.ts
+  - apps/web/src/lib/workspace/PaneHost.svelte
   - apps/web/src/lib/workspace/project-bulk.svelte.ts
   - apps/web/src/lib/workspace/project-groups.ts
   - apps/web/src/lib/workspace/work-draft.svelte.ts
@@ -310,6 +312,22 @@ above the diff, and the Files tab opens its tree from **Files**.
 Addresses from before still work: `?tab=git` opens Changes, `?tab=ports`
 Apps, `?tab=progress` Plan, `?tab=spec` the spec, and `?tab=context`,
 `#context`, `#worktrees` and `#made` the Context tab.
+
+### What opens in place {#opens-in-place}
+
+Clicking a reference in a project's chat or work opens it over that part of the window. The other part,
+and the view underneath with its scroll and what you typed, stay as they were, and no tab opens.
+
+- **What opens this way:** a doc, a file at its line, a picture or upload, the report, a sheet, a
+  prototype, another project's summary, a monitor, a commit's diff and a goal. Anything else goes to its
+  own page.
+- **It nests:** a link in what you opened opens on top of it, and the bar at the top shows the way back.
+- **Back:** the back arrow or `Esc` goes back one step; a name in the bar goes back to that one; **×**
+  closes them all. A file with unsaved changes asks first.
+- **Expand** opens the thing as its own page, in a tab of the strip. A doc opened in place has no chat
+  column, **Add repo** or **Add reference**: Expand has them.
+- `Ctrl` or `⌘`-click, or a middle click, opens a new browser tab. Going to another project closes what
+  was open.
 
 ### Areas, priorities and tags {#criteria-marks}
 

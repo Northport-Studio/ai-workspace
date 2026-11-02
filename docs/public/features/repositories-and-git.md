@@ -27,7 +27,7 @@ covers:
   - apps/web/src/lib/code/repo-updates.svelte.ts
   - apps/web/src/lib/project/ProjectChanges.svelte
   - apps/web/src/lib/code/git.svelte.ts
-  - apps/web/src/lib/terminal/TerminalPage.svelte
+  - apps/web/src/lib/terminal/TerminalPanel.svelte
   - apps/web/src/lib/project/ProjectChanges.svelte
   - apps/web/src/lib/state/github.svelte.ts
   - packages/shared/ui/canvas/RepoBlock.svelte
@@ -402,10 +402,13 @@ you collapsed, per workspace, project and repository.
 
 ## The Git panel
 
-**Git** in the footer opens a panel with every project worktree in the
-workspace (on a phone it is in the footer's **…** menu, and fills the screen). Each row has **View diff**, which opens that project's Changes tab,
+**Git** in the bottom bar opens a panel under the work with every project worktree in the
+workspace (on a phone it is in the bar's **…** menu, and fills the screen). Each row has **View diff**, which opens that project's Changes tab,
 or **Open PR** when a finished project's branch is pushed but has no pull
 request yet.
+
+A commit linked from a project's chat or work opens its diff over that pane, without leaving the page
+(see [what opens in place](projects-and-specs.md#opens-in-place)).
 
 For the full path from spec to merged pull request, see
 [projects and specs](projects-and-specs.md).
