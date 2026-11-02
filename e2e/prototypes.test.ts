@@ -201,6 +201,13 @@ describe("prototypes", () => {
 			const cards = alex.locator("[data-overview-card]");
 			await until("both prototypes are listed", () => cards.count(), (n) => n === 2, 20_000);
 			const card = alex.locator(`[data-overview-card='${proto}']`);
+			// A card has no field to type in: Rename asks in a small dialog.
+			await alex.locator(`[data-overview-menu='${proto}']`).click();
+			await alex.getByRole("menuitem", { name: "Rename" }).click();
+			const renaming = alex.locator("[data-dialog='overview-rename']");
+			await renaming.getByRole("textbox").fill("Renamed from its card");
+			await renaming.getByRole("textbox").press("Enter");
+			await until("the card has its new name", () => card.innerText(), (text) => text.includes("Renamed from its card"), 20_000);
 			await alex.locator(`[data-overview-menu='${proto}']`).click();
 			await alex.getByRole("menuitem", { name: "Delete…" }).click();
 			await alex.getByRole("button", { name: "Delete prototype" }).click();

@@ -238,7 +238,7 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - Canvases in docs: the row says when a canvas last changed only when its stored copy (`GET …/snapshot?sheet=`) reached storage; without storage it counts the blocks from the live document and says nothing of when. The doc's chat column draws only an investigation's "Suggested next step" cards, not the other cards an agent's reply can carry (spec, configure, feedback). A canvas embed in a project's spec.md keeps "Open it from the sidebar". When an agent edits a doc's file and Yard places something in the same doc a moment later, the runner merges the two; edits of the same lines still let the file win.
 - The work composer, "Build prototype": the prototype block is made by the browser on the open tab (the first tab of the first board from Home), so only context blocks of that tab are joined to it; blocks picked from other tabs, files attached to the request and the model chosen in the composer do not reach it. Making it through the API, as an investigation's "Build prototype" does (`POST /v1/investigations/{id}/continue`), would carry them.
 - The work composer asks for text: there is no "work from the context only" as the Write spec dialog has.
-- Item menus: a right-click opens the ⋯ menu of sidebar rows, overview cards, projects, apps, stats and feedback entries (`contextMenuAt` in `packages/shared/ui/controls/context-menu.ts`). Still open: an overview card's menu has no Rename (the card has no field to type the name in, as a sidebar row has); a prototype and an investigation cannot be archived, only deleted or left as they are, while a doc can; the page-level ⋯ menus (a monitor's, a goal's, a project's) and the file tree still open beside their button or row, not at the pointer.
+- Item menus: a right-click opens the ⋯ menu of sidebar rows, overview cards, projects, apps, stats and feedback entries (`contextMenuAt` in `packages/shared/ui/controls/context-menu.ts`). Still open: a prototype and an investigation cannot be archived, only deleted or left as they are, while a doc can; the page-level ⋯ menus (a monitor's, a goal's, a project's) and the file tree still open beside their button or row, not at the pointer.
 - `CreateSpecDialog` is kept for a project from a pull request or branch, the agent's spec card in a chat, and "Write spec" on a spec block (its confirmation); it writes in the work composer now. Each could go straight to the spec page once the work composer can carry a pull request, a branch and a spec block.
 - Comments on a canvas block or a spec live in the database, not in the block's metadata file, so an agent given the block does not read its threads or what they attach (a prototype's screen comments it does). Write the open threads, with their attachments, into the block's context as a file Yard generates, as it does for a stat.
 
@@ -1029,8 +1029,8 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
   doc's or file's name, and the hidden frame is gone after the dialog closes.
   Verified instead: the print page rendered to a PDF with headless Chromium
   (`page.pdf`), and the Export menu on `/design-system`. A Markdown file larger
-  than the preview reads (64 KB on the canvas, 2 MB for repository files)
-  prints only its head; the `.md` export saves the whole file.
+  than the preview reads (64 KB on the canvas, 2 MB for repository files) is read
+  in full for the PDF: check one on a real browser too.
 
 - **Passkeys and authenticator apps on real devices (105).** Add a passkey
   with Touch ID / Windows Hello / a phone, and set up the authenticator app
