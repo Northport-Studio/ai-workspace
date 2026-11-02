@@ -346,10 +346,15 @@ function pinAt(comment: RefineComment): string {
 	return `${place}${comment.quote ? ` [about the words “${comment.quote.replace(/\s+/g, " ").trim()}”]` : ""}`;
 }
 
+/** The longest text a chat message takes (`SendChatBody.text`). */
+export const PROTOTYPE_MESSAGE_MAX = 20_000;
+
 /**
  * "Refine": the one message that asks for the next round, every sent comment under the screen and page it is about
  * (a reply under what it answers, a pin with where it is on the picture), the overall comment and the sketches
- * attached to it. Screens marked not kept are left out of the round, and the message says so.
+ * attached to it. Screens marked not kept are left out of the round, and the message says so. On a large prototype
+ * the change log and the lists of screens give way to the manifest and to ids, to stay within `PROTOTYPE_MESSAGE_MAX`;
+ * it can only be longer when the comments alone are, which the caller refuses.
  */
 export function prototypeRefineMessage(input: {
 	title: string;
@@ -389,10 +394,25 @@ export function prototypeRefineMessage(input: {
 		lines.push("");
 	}
 	const untouched = kept.filter((screen) => !comments.some((c) => c.screen === screen.id));
-	if (untouched.length) lines.push(`Without a comment, to copy unchanged: ${untouched.map((screen) => screen.name).join(", ")}. ${SHARED_CHANGE_RULE}${whole.length ? " The comments on the whole round count for these screens too." : ""}`);
-	if (dropped.length) lines.push(`Not kept, so left out of round ${next} (do not copy, rework or render ${dropped.length === 1 ? "it" : "them"}): ${dropped.map((screen) => screen.name).join(", ")}.`);
-	lines.push("", ...changeLogLines(input.changes, input.screens), `Start round ${next}'s \`changes\` from this log: keep every \`untouched\` entry and the \`changed\` entries of screens you copy, and add what these comments change (with why).`);
-	return lines.join("\n").trimEnd();
+	const message = (shorter: { log: boolean; lists: boolean }): string => {
+		const out = [...lines];
+		const copied = shorter.lists ? `the ${count(untouched.length, "screen", "screens")} of this round not named above and not listed as left out below` : untouched.map((screen) => screen.name).join(", ");
+		if (untouched.length) out.push(`Without a comment, to copy unchanged: ${copied}. ${SHARED_CHANGE_RULE}${whole.length ? " The comments on the whole round count for these screens too." : ""}`);
+		if (dropped.length) out.push(`Not kept, so left out of round ${next} (do not copy, rework or render ${dropped.length === 1 ? "it" : "them"}): ${dropped.map((screen) => (shorter.lists ? screen.id : screen.name)).join(", ")}.`);
+		const logged = !!input.changes && input.changes.changed.length + input.changes.untouched.length > 0;
+		if (shorter.log && logged) out.push("", `Change log of this round: too long for this message, so read round ${input.round}'s \`changes\` in ${input.dir}/prototype.json before you start.`, CHANGE_LOG_RULE);
+		else out.push("", ...changeLogLines(input.changes, input.screens));
+		out.push(`Start round ${next}'s \`changes\` from this log: keep every \`untouched\` entry and the \`changed\` entries of screens you copy, and add what these comments change (with why).`);
+		return out.join("\n").trimEnd();
+	};
+	// The log and the screen lists grow with the prototype and are on disk anyway; what people wrote is always sent whole.
+	const steps = [{ log: false, lists: false }, { log: true, lists: false }, { log: true, lists: true }];
+	let text = "";
+	for (const step of steps) {
+		text = message(step);
+		if (text.length <= PROTOTYPE_MESSAGE_MAX) break;
+	}
+	return text;
 }
 
 /** A comment on one screen about what other screens show too (the brand name, the navigation, a shared header) changes them as well. */

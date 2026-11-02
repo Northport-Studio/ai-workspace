@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { PrototypeComment, ROUND_COMMENTS } from "./model.ts";
+import { SendChatBody } from "../contract/agent.ts";
 import {
 	changeLogLines,
 	CHANGE_LOG_RULE,
@@ -10,6 +11,7 @@ import {
 	parseManifest,
 	pendingComments,
 	prototypeBrief,
+	PROTOTYPE_MESSAGE_MAX,
 	prototypeRefineMessage,
 	prototypePrefsText,
 	prototypeRequestMessage,
@@ -191,6 +193,33 @@ describe("texts made from a prototype", () => {
 		expect(text).toContain('- Say how many assets, not "these items". (Alex)');
 		expect(text).toContain("Without a comment, to copy unchanged: The page today, Undo. Except: when a comment changes something these screens show too (the brand name, the navigation");
 		expect(text).toContain("make the same change on them, render them again");
+	});
+
+	test("a large prototype's refine message fits a chat message: the log and lists give way, the comments stay whole", () => {
+		const many = Array.from({ length: 59 }, (_, i) => ({ id: `screen-${i}`, name: `A long descriptive name of screen number ${i}`, page: `prototypes/x/round-9/screen-${i}.html`, image: "a.png", kept: i !== 58 }));
+		const ids = many.map((s) => s.id);
+		const changes = { changed: Array.from({ length: 40 }, (_, i) => ({ what: `Change ${i} `.repeat(20), why: `Reason ${i} `.repeat(20), screens: ids })), untouched: [{ what: "Sidebar" }] };
+		const comment = { id: "c1", screen: "screen-3", text: "Make the header calmer.", author: "Alex" };
+		const input = { title: "Big", dir: "prototypes/x", round: 9, screens: many, comments: [comment], changes };
+		const text = prototypeRefineMessage(input);
+		expect(text.length).toBeLessThanOrEqual(PROTOTYPE_MESSAGE_MAX);
+		expect(SendChatBody.safeParse({ text }).success).toBe(true);
+		expect(text).toContain("- Make the header calmer. (Alex)");
+		expect(text).toContain("round 9's `changes` in prototypes/x/prototype.json");
+		expect(text).toContain(CHANGE_LOG_RULE);
+		expect(text).toContain("Not kept, so left out of round 10");
+		expect(SendChatBody.safeParse({ text: "x".repeat(PROTOTYPE_MESSAGE_MAX + 1) }).success).toBe(false);
+	});
+
+	test("the screen lists shorten only when the pointer to the log is not enough; comments are never cut", () => {
+		const many = Array.from({ length: 400 }, (_, i) => ({ id: `s${i}`, name: `A very long descriptive name of screen number ${i} in this prototype`, page: "", image: "a.png", kept: i % 2 === 0 }));
+		const short = prototypeRefineMessage({ title: "Big", dir: "prototypes/x", round: 1, screens: many, comments: [{ id: "c1", screen: "s0", text: "Calmer.", author: "Alex" }] });
+		expect(short.length).toBeLessThanOrEqual(PROTOTYPE_MESSAGE_MAX);
+		expect(short).toContain("to copy unchanged: the 199 screens of this round");
+		expect(short).toContain("s1, s3, s5");
+		const words = "Long comment. ".repeat(280);
+		const long = prototypeRefineMessage({ title: "Big", dir: "prototypes/x", round: 1, screens: many, comments: Array.from({ length: 6 }, (_, i) => ({ id: `c${i}`, screen: "s0", text: words })) });
+		expect(long.length).toBeGreaterThan(PROTOTYPE_MESSAGE_MAX);
 	});
 
 	test("a dragged area and selected words go in the refine message; a comment from before them is still read", () => {

@@ -23,6 +23,7 @@ import {
 	newestComment,
 	pendingComments,
 	placeNew,
+	PROTOTYPE_MESSAGE_MAX,
 	prototypeRefineMessage,
 	prototypeRequestMessage,
 	refinable,
@@ -412,24 +413,32 @@ export class PrototypeBlocks {
 	async refine(block: PrototypeBlock): Promise<void> {
 		if (this.canvas.readOnly) return this.canvas.refused();
 		if (this.busy.has(block.id) || this.working(block)) return;
-		let sent: PrototypeComment[] = [];
+		const { sent } = sendForRefine(block.comments, block.round);
+		if (sent.length === 0) return;
+		const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: sent, changes: block.changes });
+		if (this.#tooLong(block, text)) return;
 		this.busy.set(block.id, "refine");
 		try {
-			const ok = this.#comments(
-				block.id,
-				(comments) => {
-					const next = sendForRefine(comments, block.round);
-					sent = next.sent;
-					return next.comments;
-				},
-				"refine",
-			);
-			if (!ok || sent.length === 0) return;
-			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: sent, changes: block.changes });
+			if (!this.#markSent(block, sent)) return;
 			await this.#ask(block, text, [block.id], this.#attached(block, sent));
 		} finally {
 			this.busy.delete(block.id);
 		}
+	}
+
+	/** Marks exactly the comments the message holds as sent for the next round. */
+	#markSent(block: PrototypeBlock, sent: readonly PrototypeComment[]): boolean {
+		const ids = new Set(sent.map((c) => c.id));
+		return this.#comments(block.id, (comments) => comments.map((c) => (ids.has(c.id) ? { ...c, sentForRound: block.round + 1 } : c)), "refine");
+	}
+
+	/** A message the chat would refuse, said in words before anything is marked as sent. */
+	#tooLong(block: PrototypeBlock, text: string): boolean {
+		if (text.length <= PROTOTYPE_MESSAGE_MAX) return false;
+		const message = `These comments are too long to send in one round (${text.length.toLocaleString("en")} of ${PROTOTYPE_MESSAGE_MAX.toLocaleString("en")} characters). Shorten or delete some, then refine again.`;
+		this.failed.set(block.id, message);
+		this.canvas.host.toast(message, "error");
+		return true;
 	}
 
 	/**
@@ -450,24 +459,15 @@ export class PrototypeBlocks {
 			this.canvas.host.toast("Nothing to refine yet: comment on a kept screen, or write an overall comment.");
 			return false;
 		}
-		let sent: PrototypeComment[] = [];
+		const sent = refinable(block.comments).filter((c) => kept.has(c.screen) && !c.agent);
+		// The agent's replies go along under what they answer, so it knows what it said it would do.
+		const sentIds = new Set(sent.map((c) => c.id));
+		const replies = block.comments.filter((c) => c.agent && c.replyTo && sentIds.has(c.replyTo));
+		const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: [...sent, ...replies], changes: block.changes, overall, attachments: input.attachments });
+		if (this.#tooLong(block, text)) return false;
 		this.busy.set(block.id, "refine");
 		try {
-			const ok = this.#comments(
-				block.id,
-				(comments) => {
-					const send = new Set(refinable(comments).filter((c) => kept.has(c.screen) && !c.agent).map((c) => c.id));
-					const next = comments.map((c) => (send.has(c.id) ? { ...c, sentForRound: block.round + 1 } : c));
-					sent = next.filter((c) => send.has(c.id));
-					return next;
-				},
-				"refine",
-			);
-			if (!ok) return false;
-			// The agent's replies go along under what they answer, so it knows what it said it would do.
-			const sentIds = new Set(sent.map((c) => c.id));
-			const replies = block.comments.filter((c) => c.agent && c.replyTo && sentIds.has(c.replyTo));
-			const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: [...sent, ...replies], changes: block.changes, overall, attachments: input.attachments });
+			if (!this.#markSent(block, sent)) return false;
 			return await this.#ask(block, text, [block.id], { ...this.#attached(block, [...sent, ...replies], input.attachments), ...input.run });
 		} finally {
 			this.busy.delete(block.id);
