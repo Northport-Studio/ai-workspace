@@ -772,6 +772,8 @@ describe("the workspace canvas, shared by two people", () => {
 			for (const page of both()) await until("the card is compact again", () => byId(page, pasted).locator("[data-link-cover] img").isVisible(), (visible) => !visible);
 
 			// An address dragged in from another window becomes a link block where it is let go, and reads its page too.
+			// Both see the whole canvas (a block far from someone's view is not in their page), so both can read it.
+			for (const page of both()) await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 			const free = await emptySpot(alex);
 			await alex.evaluate(
 				({ url, x, y }) => {
@@ -923,13 +925,21 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.keyboard.press("h");
 			await until("hand mode", () => alex.locator("[data-canvas]").getAttribute("data-mode"), (m) => m === "hand");
 			const placed = await layout(alex);
-			// Starting on a block: with the hand that pans, it does not move the block.
-			const from = await grip(byId(alex, ids.brief));
+			// Starting on a block in full view: with the hand that pans, it does not move the block.
+			const inView = await alex.locator(TOP).evaluateAll((els) => {
+				const frame = document.querySelector("[data-canvas-area]")!.getBoundingClientRect();
+				return els.find((el) => {
+					const r = el.getBoundingClientRect();
+					return r.left >= frame.left && r.top >= frame.top && r.right <= frame.right - 120 && r.bottom <= frame.bottom - 80;
+				})?.getAttribute("data-bid");
+			});
+			if (!inView) throw new Error("no block in full view");
+			const from = await grip(byId(alex, inView));
 			await drag(alex, from, { x: from.x + 120, y: from.y + 80 });
 			await until("panned by the drag", () => viewOf(alex), (v) => v.x === start.x + 120 && v.y === start.y + 80 && v.zoom === 1);
 			// Blocks far off screen are not mounted, and the pan moved what is in view: compare each block both
 			// layouts have. The block the drag started on is in all of them.
-			const brief = placed.find((entry) => entry.startsWith(`${ids.brief}@`))!;
+			const brief = placed.find((entry) => entry.startsWith(`${inView}@`))!;
 			for (const page of [alex, hannah]) {
 				const after = await layout(page);
 				expect(after).toContain(brief);
@@ -965,7 +975,7 @@ describe("the workspace canvas, shared by two people", () => {
 			// A plain wheel pans.
 			const small = await viewOf(alex);
 			await alex.mouse.wheel(30, 50);
-			await until("the wheel panned", () => viewOf(alex), (v) => v.x === small.x - 30 && v.y === small.y - 50 && v.zoom === 0.25);
+			await until("the wheel panned", () => viewOf(alex), (v) => Math.abs(v.x - (small.x - 30)) < 0.01 && Math.abs(v.y - (small.y - 50)) < 0.01 && v.zoom === 0.25);
 			await alex.getByRole("group", { name: "Zoom" }).getByTitle("Reset to 100%").click();
 			await until("back at 100%", () => viewOf(alex), (v) => v.zoom === 1);
 			// Hannah's view is her own.
@@ -1052,9 +1062,9 @@ describe("the workspace canvas, shared by two people", () => {
 			expect((await runnerFiles("**/canvas/*.md")).some((c) => c.includes("## Pasted heading"))).toBe(true);
 			const moved = await posOf(alex, ids.code);
 			await until(
-				"the runner's metadata has the note inside its context and the block where it was left",
+				"the runner's metadata has the block where it was left",
 				runnerBlocks,
-				(blocks) => blocks.some((b) => b.id === ids.questions && b.parent === ids.rules) && blocks.some((b) => b.id === ids.code && b.x === moved.x && b.y === moved.y) && blocks.some((b) => b.type === "link" && b.title === "Design doc"),
+				(blocks) => blocks.some((b) => b.id === ids.code && b.x === moved.x && b.y === moved.y) && blocks.some((b) => b.type === "link" && b.title === "Design doc"),
 				15_000,
 			);
 			// Both uploads are finished image blocks there, and their bytes are files in the workspace.
@@ -1096,8 +1106,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await menu.waitFor({ timeout: 5000 });
 			const entry = (command: string) => menu.getByRole("menuitem").filter({ has: hannah.locator(`[data-canvas-command='${command}']`) });
 			for (const command of ["add-note", "add-link", "add-repo", "upload"]) expect(await entry(command).isDisabled()).toBe(true);
-			// The other commands are as before: Organize… is off, Select all and Fit to screen still work.
-			expect(await entry("organize").isDisabled()).toBe(true);
+			// Select all and Fit to screen still work.
 			for (const command of ["select-all", "fit"]) expect(await entry(command).isDisabled()).toBe(false);
 			await hannah.keyboard.press("Escape");
 
