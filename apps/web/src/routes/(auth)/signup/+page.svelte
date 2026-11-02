@@ -4,7 +4,7 @@
 	import { page } from "$app/state";
 	import { Button, TextField } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { safeNext, withEmail, withNext } from "#lib/state/nav.ts";
+	import { safeNext, withEmail, withNext } from "#lib/format/nav.ts";
 
 	/** The address an invite was sent to, when the signup came from one. */
 	const invited = page.url.searchParams.get("email")?.trim() || null;

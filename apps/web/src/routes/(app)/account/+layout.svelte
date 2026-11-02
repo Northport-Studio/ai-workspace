@@ -11,7 +11,7 @@
 	import AccountSettingsDialog from "#lib/account/AccountSettingsDialog.svelte";
 	import { accountTabFromPath, ACCOUNT_PARAM, parseAccountTab } from "#lib/account/tabs.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { LAST_ORG_KEY } from "#lib/state/nav.ts";
+	import { LAST_ORG_KEY } from "#lib/format/nav.ts";
 
 	let { children } = $props();
 

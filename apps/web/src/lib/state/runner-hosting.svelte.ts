@@ -8,7 +8,7 @@
  */
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export type RunnerHosting = components["schemas"]["RunnerHosting"];
 export type RunnerHostingBody = components["schemas"]["RunnerHostingBody"];

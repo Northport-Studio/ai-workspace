@@ -2,7 +2,7 @@ import type { components } from "@yard/shared/client";
 import { encode } from "uqr";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { auth, type PrimaryFactor } from "./auth.svelte.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { createPasskey, passkeyErrorText, passkeysSupported } from "./webauthn.ts";
 
 export type Passkey = components["schemas"]["Passkey"];

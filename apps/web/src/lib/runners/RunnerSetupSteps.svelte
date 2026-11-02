@@ -4,7 +4,7 @@
 	 * "Create runner", and a runner's settings until a machine has connected with its setup token.
 	 */
 	import { Button, Icon, Segmented } from "@yard/shared/ui";
-	import { copyText } from "#lib/state/nav.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	import type { CreatedRunner, Runner } from "#lib/state/runners.svelte.ts";
 	import { findOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";

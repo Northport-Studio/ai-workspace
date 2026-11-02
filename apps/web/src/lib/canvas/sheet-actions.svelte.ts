@@ -4,7 +4,7 @@
  * (`DocShell`, Access… only). Which sheet is being renamed, whose access dialog is open, the delete confirm, and doing
  * each of them.
  */
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 export interface SheetActionsOptions {

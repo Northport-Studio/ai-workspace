@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ApiKeySecret, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Select, SettingsHeading, SettingRow, Skeleton, Status, TextField } from "@yard/shared/ui";
 	import { type ApiKey, type ApiKeysState, EXPIRY_OPTIONS, GRACE_OPTIONS, SCOPE_INFO } from "#lib/state/api-keys.svelte.ts";
-	import { copyText } from "#lib/state/nav.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 

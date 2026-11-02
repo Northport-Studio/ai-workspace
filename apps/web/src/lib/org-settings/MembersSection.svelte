@@ -5,7 +5,7 @@
 	import { Banner, Button, ChipListField, ConfirmDialog, Select, SettingRow, SettingsHeading, SettingsPanel, Tag, TextField, Toggle, type SelectOption } from "@yard/shared/ui";
 	import { api, unwrap } from "#lib/api.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { copyText, LAST_ORG_KEY, ROLE_LABEL } from "#lib/state/nav.ts";
+	import { copyText, LAST_ORG_KEY, ROLE_LABEL } from "#lib/format/nav.ts";
 	import { emailDomain, getOrgState, MAX_EMAIL_DOMAINS, type InviteRole, type Member } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import OneTimeLink from "../../routes/(app)/OneTimeLink.svelte";

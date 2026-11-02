@@ -10,7 +10,7 @@
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { LAST_ORG_KEY } from "#lib/state/nav.ts";
+	import { LAST_ORG_KEY } from "#lib/format/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
 	import { WorkspaceNav } from "#lib/workspace/nav.svelte.ts";

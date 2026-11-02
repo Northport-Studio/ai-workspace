@@ -2,7 +2,7 @@ import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { updateKind } from "@yard/shared";
 import type { components } from "@yard/shared/client";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { QueueScope, RunnerLoadSettings } from "#lib/runners/load.svelte.ts";
 
 export type Runner = components["schemas"]["Runner"];

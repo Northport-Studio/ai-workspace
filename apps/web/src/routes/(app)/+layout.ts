@@ -1,6 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 import { auth } from "#lib/state/auth.svelte.ts";
-import { withNext } from "#lib/state/nav.ts";
+import { withNext } from "#lib/format/nav.ts";
 import type { LayoutLoad } from "./$types";
 
 /** Where an account waiting for early access may go: its own settings, and the admin panel (to claim a fresh instance). */

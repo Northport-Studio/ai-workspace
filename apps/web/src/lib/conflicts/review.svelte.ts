@@ -11,7 +11,7 @@ import { lineDiff, merge3, resolveHunks, type DiffLine, type HunkChoice, type Me
 import { api, unwrap } from "#lib/api.ts";
 import { API_URL } from "#lib/env.ts";
 import { hub } from "#lib/realtime/hub.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export type FileConflictDetail = components["schemas"]["FileConflictDetail"];
 type Side = components["schemas"]["ConflictSide"];

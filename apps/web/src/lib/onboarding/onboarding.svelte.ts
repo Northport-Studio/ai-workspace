@@ -1,5 +1,5 @@
 import { auth } from "#lib/state/auth.svelte.ts";
-import { CONTEXT_DEFAULTS, contextDefaults, type ProjectDefault, type WorkspaceDefault } from "#lib/state/default-context.ts";
+import { CONTEXT_DEFAULTS, contextDefaults, type ProjectDefault, type WorkspaceDefault } from "#lib/format/default-context.ts";
 import { preferences } from "#lib/state/preferences.svelte.ts";
 
 /**

@@ -1,7 +1,7 @@
 import type { PlanLimits } from "@yard/shared";
 import type { AdminPlan, PlanVersionPreview, StripePriceCheck } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 /** The fields of a version as the editor holds them: prices as typed (per seat), the minimum seats as text. */
 export interface VersionDraft {

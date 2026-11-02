@@ -25,7 +25,7 @@ import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { goalStatus, type GoalDto } from "#lib/state/goals.svelte.ts";
 import { agentTime, goalCost, goalState } from "#lib/goals/goal-page.ts";
-import { copyText } from "#lib/state/nav.ts";
+import { copyText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "./time.ts";
 import { projectStatus } from "./project-groups.ts";

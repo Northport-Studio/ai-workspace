@@ -8,7 +8,7 @@
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
-	import { LAST_ORG_KEY } from "#lib/state/nav.ts";
+	import { LAST_ORG_KEY } from "#lib/format/nav.ts";
 	import { OrgState, setOrgState } from "#lib/state/orgs.svelte.ts";
 	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
 	import { feedback } from "#lib/feedback/feedback.svelte.ts";

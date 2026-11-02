@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { contextDefaults } from "#lib/state/default-context.ts";
+	import { contextDefaults } from "#lib/format/default-context.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import DefaultContextFields from "./DefaultContextFields.svelte";
 

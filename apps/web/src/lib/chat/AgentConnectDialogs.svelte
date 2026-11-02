@@ -6,7 +6,7 @@
 	import { AgentAddPanel, AgentLoginPanel, Button, DialogBody, DialogHeader, Icon, Menu, MenuItem, Modal } from "@yard/shared/ui";
 	import { API_KEY_HINT } from "#lib/state/agent-accounts.svelte.ts";
 	import AgentLoginTerminal from "./AgentLoginTerminal.svelte";
-	import { copyText } from "#lib/state/nav.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import type { ChatActionsState } from "./chat-actions.svelte.ts";
 

@@ -2,7 +2,7 @@
 	import { onMount } from "svelte";
 	import { Banner, Button, CodeInput, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, QrCode, RecoveryCodes, Select, SettingsHeading, SettingRow, Skeleton, Status, TextField } from "@yard/shared/ui";
 	import { auth, type PrimaryFactor } from "#lib/state/auth.svelte.ts";
-	import { copyText } from "#lib/state/nav.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	import { groupSecret, SecurityState } from "#lib/state/security.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";

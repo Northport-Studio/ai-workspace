@@ -6,7 +6,7 @@
 	 */
 	import { Banner, Button, DialogFooter, SettingsDialogShell } from "@yard/shared/ui";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { SETTINGS_SECTIONS } from "#lib/state/settings-sections.ts";
+	import { SETTINGS_SECTIONS } from "#lib/format/settings-sections.ts";
 	import ApiKeysSection from "./ApiKeysSection.svelte";
 	import BillingSection from "./BillingSection.svelte";
 	import GeneralSection from "./GeneralSection.svelte";

@@ -4,7 +4,7 @@
 	import { money, priceCents, VAT_NOTE, type PlanInterval } from "@yard/shared";
 	import { Banner, Button, Segmented, SettingsHeading, SettingsPanel, Status } from "@yard/shared/ui";
 	import { enterprisePlanOf, licenseLine, licensePlanOf, longDate, priceText } from "#lib/state/billing.svelte.ts";
-	import { ROLE_LABEL } from "#lib/state/nav.ts";
+	import { ROLE_LABEL } from "#lib/format/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 

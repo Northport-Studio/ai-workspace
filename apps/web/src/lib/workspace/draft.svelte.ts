@@ -14,7 +14,7 @@ import { api, unwrap } from "#lib/api.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { CrewState, type CrewRule } from "#lib/crew/crew.svelte.ts";
 import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.svelte.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { draftRows, omittedKeys } from "./draft-tree.ts";
 import { WorkDraft } from "./work-draft.svelte.ts";

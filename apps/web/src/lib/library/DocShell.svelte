@@ -22,7 +22,7 @@
 	import DocShareDialog from "./DocShareDialog.svelte";
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { DocShareState, sharedDocsOf } from "./doc-share.svelte.ts";
-	import { copyText } from "#lib/state/nav.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	import LibraryPageFrame, { type LibraryFrame } from "./LibraryPageFrame.svelte";
 	import { activityText } from "@yard/shared/chat";
 	import { InvestigationBar } from "@yard/shared/ui";

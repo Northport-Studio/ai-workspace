@@ -7,7 +7,7 @@
 	import { Banner, Button, ConfirmDialog, Icon, IconButton, Menu, MenuDivider, MenuItem, Picker, Tabs, Toggle } from "@yard/shared/ui";
 	import type { GoalDto } from "#lib/state/goals.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { errorText } from "#lib/state/nav.ts";
+	import { errorText } from "#lib/format/nav.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { navBulkConfirm } from "#lib/workspace/nav-bulk.svelte.ts";
 	import { GoalBoardSystem } from "./board.svelte.ts";

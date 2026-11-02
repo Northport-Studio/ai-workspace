@@ -6,7 +6,7 @@
 	import { floating } from "@yard/shared/ui/controls/floating.ts";
 	import { accountUrl } from "#lib/account/tabs.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { safeNext } from "#lib/state/nav.ts";
+	import { safeNext } from "#lib/format/nav.ts";
 	import { notifications } from "#lib/state/notifications.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { notificationRow } from "./top-bar.ts";

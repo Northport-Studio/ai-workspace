@@ -2,7 +2,7 @@
 	/* Organization settings, Storage & git: where workspace files live, buckets and retention. */
 	import { Banner, Button, Select, SettingsHeading, SettingsPanel, TextField } from "@yard/shared/ui";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { RETENTION_OPTIONS, retentionDays } from "#lib/state/retention.ts";
+	import { RETENTION_OPTIONS, retentionDays } from "#lib/format/retention.ts";
 	import { type StorageKind, StorageState } from "#lib/state/storage.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { BucketsState } from "#lib/state/buckets.svelte.ts";

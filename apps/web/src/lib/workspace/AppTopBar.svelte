@@ -18,7 +18,7 @@
 	import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { HOTKEYS_DOCS } from "#lib/palette/palette.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { ROLE_LABEL } from "#lib/state/nav.ts";
+	import { ROLE_LABEL } from "#lib/format/nav.ts";
 	import { pageScope, settingsScopes, type SettingsPage } from "#lib/settings/settings-menu.ts";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";

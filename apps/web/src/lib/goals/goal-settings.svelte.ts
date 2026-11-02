@@ -6,7 +6,7 @@ import type { components } from "@yard/shared/client";
 import type { PickerItem } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { GoalDto } from "#lib/state/goals.svelte.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 type UpdateBody = components["schemas"]["UpdateGoalBody"];

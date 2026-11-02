@@ -3,7 +3,7 @@ import type { Terminal as Xterm } from "@xterm/xterm";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { WS_URL } from "#lib/env.ts";
 import { directFailed, directTicket } from "#lib/realtime/direct.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { appearance, themeVar } from "#lib/state/appearance.svelte.ts";
 import { TerminalClient } from "./client.ts";
 

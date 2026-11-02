@@ -3,7 +3,7 @@
 	import { AgentAccountRow, AgentAddPanel, AgentLoginPanel, Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, TextField, Icon, Menu, MenuItem, Modal, SettingsHeading, Skeleton } from "@yard/shared/ui";
 	import { type AgentAccount, AgentAccountsState, API_KEY_HINT } from "#lib/state/agent-accounts.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { copyText, LAST_ORG_KEY } from "#lib/state/nav.ts";
+	import { copyText, LAST_ORG_KEY } from "#lib/format/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import AgentLoginTerminal from "#lib/chat/AgentLoginTerminal.svelte";
 

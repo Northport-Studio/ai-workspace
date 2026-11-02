@@ -3,7 +3,7 @@ import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { isOrgAdmin, type OrgRole } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 import { BillingState } from "./billing.svelte.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export type Org = components["schemas"]["Org"];
 export type Member = components["schemas"]["Member"];

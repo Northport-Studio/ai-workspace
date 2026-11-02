@@ -9,7 +9,7 @@
 	import { agentsAtOnceNote } from "@yard/shared";
 	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal, SettingsDialogShell, Status } from "@yard/shared/ui";
 	import { type CreatedRunner, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, type RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
-	import { copyText } from "#lib/state/nav.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	import { findOrgState } from "#lib/state/orgs.svelte.ts";
 	import { RunnerHostingState } from "#lib/state/runner-hosting.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";

@@ -3,7 +3,7 @@
 	import { goto } from "$app/navigation";
 	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, SettingRow, SettingsHeading, TextField, Toggle } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { LAST_ORG_KEY } from "#lib/state/nav.ts";
+	import { LAST_ORG_KEY } from "#lib/format/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { orgSettingsUrl } from "./tabs.ts";

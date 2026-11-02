@@ -5,7 +5,7 @@
 	 */
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { GoalBlock, type GoalBlockData, type StatusTone } from "@yard/shared/ui";
-	import { errorText } from "#lib/state/nav.ts";
+	import { errorText } from "#lib/format/nav.ts";
 	import { goalStatus, type GoalDto } from "#lib/state/goals.svelte.ts";
 	import { useSession, type WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";

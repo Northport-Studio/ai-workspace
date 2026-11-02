@@ -1,6 +1,6 @@
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 type CliLoginRequest = components["schemas"]["CliLoginRequest"];
 

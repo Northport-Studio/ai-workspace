@@ -1,7 +1,7 @@
 import { api, unwrap } from "#lib/api.ts";
 import type { components } from "@yard/shared/client";
 import { sealForOrg, withSealed } from "#lib/vault.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export type OrgStorage = components["schemas"]["OrgStorage"];
 export type StorageKind = OrgStorage["kind"];

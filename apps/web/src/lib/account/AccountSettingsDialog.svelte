@@ -3,7 +3,7 @@
 	import { onMount } from "svelte";
 	import { Banner, Button, Icon, IconButton, Modal, Tabs } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { ACCOUNT_SECTIONS, type AccountSection } from "#lib/state/settings-sections.ts";
+	import { ACCOUNT_SECTIONS, type AccountSection } from "#lib/format/settings-sections.ts";
 	import AgentsTab from "./AgentsTab.svelte";
 	import ApiKeysTab from "./ApiKeysTab.svelte";
 	import AppearanceTab from "./AppearanceTab.svelte";

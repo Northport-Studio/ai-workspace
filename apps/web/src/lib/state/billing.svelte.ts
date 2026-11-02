@@ -1,7 +1,7 @@
 import { isFree, money, priceCents, type PlanInterval } from "@yard/shared";
 import type { Billing as BillingDto, License, MyLicense, Plan } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export type Billing = BillingDto;
 

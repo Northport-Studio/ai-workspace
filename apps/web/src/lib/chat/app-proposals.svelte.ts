@@ -9,7 +9,7 @@ import { SET_UP_APPS } from "#lib/apps/setup.ts";
 import { AppName, AppSpec, type AppSpecInput } from "@yard/shared/protocol";
 import type { AppProposalLayer, AppProposalSecret, AppProposalSibling, AppProposalSpec, AppProposalState } from "@yard/shared/ui";
 import { appsApi } from "#lib/apps/client.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { ChatMessageDto } from "./chat.svelte.ts";
 
 type AppAction = Extract<ChatMessageDto["actions"][number], { kind: "app" }>;

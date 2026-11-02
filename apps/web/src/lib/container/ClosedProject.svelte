@@ -13,7 +13,7 @@
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { personColor } from "#lib/editor/caret.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-	import { errorText } from "#lib/state/nav.ts";
+	import { errorText } from "#lib/format/nav.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";

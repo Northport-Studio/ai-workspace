@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, MemberRow, Modal, Select, ShareAccessRow, Spinner, TextField, type SelectOption } from "@yard/shared/ui";
-	import { copyText, errorText } from "#lib/state/nav.ts";
+	import { copyText, errorText } from "#lib/format/nav.ts";
 	import { ShareState, type GrantChoice, type OrgAccess, type ShareMember } from "#lib/state/share.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 

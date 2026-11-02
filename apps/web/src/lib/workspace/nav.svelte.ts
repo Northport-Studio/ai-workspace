@@ -3,7 +3,7 @@ import type { NavMenuAction, NavMenuGroup, NavMenuItem } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { OrgSummary } from "#lib/state/auth.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import { errorText, ROLE_LABEL } from "#lib/state/nav.ts";
+import { errorText, ROLE_LABEL } from "#lib/format/nav.ts";
 import { RunnersState } from "#lib/state/runners.svelte.ts";
 import { BucketsState } from "#lib/state/buckets.svelte.ts";
 import { handOver, type WorkspaceDto, type WorkspaceSession } from "#lib/state/workspace.svelte.ts";
