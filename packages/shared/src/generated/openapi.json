@@ -28890,6 +28890,149 @@
 					}
 				}
 			},
+			"PatchedFeedbackEntry": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"source": {
+						"$ref": "#/components/schemas/FeedbackSource"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/FeedbackKind"
+					},
+					"title": {
+						"type": "string"
+					},
+					"body": {
+						"type": "string"
+					},
+					"name": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"email": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"page": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"status": {
+						"$ref": "#/components/schemas/FeedbackStatus"
+					},
+					"statusBy": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"name": {
+								"type": "string"
+							},
+							"project": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"title": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"id",
+									"title"
+								]
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"project"
+						]
+					},
+					"statusAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"archivedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"context": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/FeedbackContext"
+							},
+							{
+								"type": [
+									"object",
+									"null"
+								]
+							}
+						]
+					},
+					"made": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/FeedbackLink"
+						}
+					},
+					"from": {
+						"$ref": "#/components/schemas/FeedbackFrom"
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"takeBack": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"source",
+					"kind",
+					"title",
+					"body",
+					"name",
+					"email",
+					"page",
+					"status",
+					"statusBy",
+					"statusAt",
+					"archivedAt",
+					"context",
+					"made",
+					"from",
+					"createdAt",
+					"takeBack"
+				]
+			},
 			"PatchFeedbackEntryBody": {
 				"type": "object",
 				"properties": {
@@ -91645,7 +91788,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/FeedbackEntry"
+									"$ref": "#/components/schemas/PatchedFeedbackEntry"
 								}
 							}
 						}

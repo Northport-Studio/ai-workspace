@@ -115,6 +115,8 @@ The rule is the one of a `team` app: anyone who can see the project
 
 ## Publishing a port
 
+From the box: `yard preview publish <port>` and `yard preview unpublish <port>` (box CLI ops `previews.publish`, `previews.unpublish` in `apps/api/src/lib/box-cli.ts`). They go through `PublishedPorts.publish` and `unpublish`, so the rules below hold; they default to the address the dialog would propose and to `team`.
+
 A person of the project (not a viewer) can also give a port an address of
 its own on a hosting runner, for the **team** or the **public**, without
 setting it up as an app: `<label>.<domain>`, under one of the runner's
