@@ -884,6 +884,8 @@ export class Runner {
 				return listFiles(root, { skip: [".yard/docs", ".yard/run", ".yard/snapshot.json", ".yard/conflicts", ".yard/bases", USER_HOME_DIR, ...(p.root.scope === "workspace" ? ["repos", ARCHIVED_DIR] : [])] });
 			}
 			const { root, spec } = await this.rooted(p.root);
+			// A repository whose clone has not landed yet has no files, which is no failure: git could not even start in it.
+			if (p.root.scope === "repo" && !existsSync(root)) return { files: [], truncated: false };
 			return this.gitOps.files(spec, root);
 		});
 		r.method("git.rebaseFollowUp", async (p) => {

@@ -411,6 +411,10 @@
 	const MAX_ROWS = 10;
 
 	let field: HTMLTextAreaElement | undefined = $state();
+	// The attribute alone gives way to whatever has the focus (a canvas that was clicked): asked to take it, it takes it.
+	$effect(() => {
+		if (autofocus) field?.focus();
+	});
 	let picker: HTMLInputElement | undefined = $state();
 	/** Opens the file picker of this composer (a host's `/attach`), with `bind:this`. */
 	export function openPicker(): void {

@@ -98,9 +98,9 @@ describe("the project a prototype is in", () => {
 			// The strip replaces the stage beside the name.
 			expect(await page().locator("[data-prototype-stage]").count()).toBe(0);
 
-			// The breadcrumb: <home> / Work / <project> / <prototype>, Work and the project as links.
+			// The breadcrumb: <home> / Projects / <project> / <prototype>, Work and the project as links.
 			await crumbs.locator(`[data-crumb-project='${project.slug}']`).waitFor(T);
-			expect((await crumbs.innerText()).replace(/\s+/g, " ")).toMatch(new RegExp(`/ Work / ${projectTitle} / ${TITLE}$`));
+			expect((await crumbs.innerText()).replace(/\s+/g, " ")).toMatch(new RegExp(`/ Projects / ${projectTitle} / ${TITLE}$`));
 			expect(await crumbs.locator("[data-crumb-work]").getAttribute("href")).toMatch(/\/projects$/);
 			expect(await crumbs.locator("[data-crumb-project]").getAttribute("href")).toMatch(new RegExp(`/c/${project.slug}$`));
 

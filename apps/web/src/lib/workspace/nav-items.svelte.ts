@@ -436,7 +436,8 @@ export class NavItemActions {
 		}
 		// Anything else is linked as context is: the thing with everything it depends on (a doc, the blocks and docs it
 		// references, a prototype's round, the repositories they read), resolved by the API, as the project was made.
-		const entity = entityOfFlat({ ...source, ...(source.kind === "doc" && source.sheetId === undefined ? { sheetId: session.sheets?.homeOfDoc(source.id) ?? null } : {}) });
+		// A prototype is its block to the API: anything else it would not bring into the project.
+		const entity = entityOfFlat({ ...source, ...(source.kind === "prototype" ? { kind: "block" as const, blockType: "prototype" } : {}), ...(source.kind === "doc" && source.sheetId === undefined ? { sheetId: session.sheets?.homeOfDoc(source.id) ?? null } : {}) });
 		if (!entity) return void session.toast(`${source.label} cannot be attached to a project`, "error");
 		if (!(await state.linkThings(project.id, [contextEntityOf(entity)]))) return void session.toast("Could not attach to the project", "error");
 		const mention = this.#mentionTarget();
