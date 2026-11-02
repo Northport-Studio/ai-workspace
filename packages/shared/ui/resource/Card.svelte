@@ -23,13 +23,18 @@
 		ref?: EntityRef;
 		/** Its head drags `ref`, as its kind allows. */
 		draggable?: boolean;
+		/** With `onselect`, the whole card is one choice of a radio group; `description` is its second line. */
+		onselect?: () => void;
+		selected?: boolean;
+		disabled?: boolean;
+		description?: string;
 		/** `false` when the body brings its own padding (a table, a diff). */
 		padded?: boolean;
 		class?: string;
 		children?: Snippet;
 	}
 
-	let { title, icon, head, actions, footer, tone = "neutral", ref, draggable = false, padded = true, class: klass = "", children }: Props = $props();
+	let { title, icon, head, actions, footer, tone = "neutral", ref, draggable = false, onselect, selected = false, disabled = false, description, padded = true, class: klass = "", children }: Props = $props();
 
 	let root = $state<HTMLElement>();
 	const view = $derived(ref ? resourceView(ref, title) : null);
@@ -45,6 +50,12 @@
 	const shownIcon = $derived(icon ?? view?.icon);
 </script>
 
+{#if onselect}
+	<button type="button" role="radio" aria-checked={selected} {disabled} onclick={() => onselect()} class={cx("flex flex-col gap-1 rounded-panel border p-3.5 text-left text-fg transition-colors duration-150", selected ? "border-accent-text bg-accent-subtle" : "border-line-strong bg-surface hover:bg-surface-hover", disabled && "opacity-50", klass)}>
+		<span class="flex items-center gap-2 text-body font-medium">{#if icon}<Icon name={icon} size={16} class={selected ? "flex-none text-accent-text" : "flex-none text-fg-muted"} />{/if}{title}</span>
+		{#if description}<span class="text-small text-fg-muted">{description}</span>{/if}
+	</button>
+{:else}
 <section bind:this={root} class={cx("flex-none overflow-hidden rounded-panel border border-line-strong bg-surface", klass)} data-card={tone} data-resource={view?.key}>
 	{#if hasHead}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -63,3 +74,4 @@
 	{#if children}<div class={cx("text-small text-fg", padded && "flex flex-col gap-2 px-3.5 py-3")}>{@render children()}</div>{/if}
 	{#if footer}<footer class="flex items-center gap-2 border-t border-line px-3.5 py-2.5 text-small">{@render footer()}</footer>{/if}
 </section>
+{/if}

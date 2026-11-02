@@ -15,8 +15,8 @@ deploys**. Say this in the release notes too.
 
 Still open from the rebuild:
 
-- Merging the rest of the component table: `ModelPicker`, `RepoPicker`, `BranchPicker`, `ReferencePicker`, `BranchChoicePopover`, `MoveToPopover` into `Picker`; `ChatActionCard`, `OptionCard`, `ReferenceCard`, `IntegrationCard`, `ConnectionCard` into `Card`.
-- Goal board: decisions answered Yes or No go to the goal's agent as a chat message, and a doc edit's Keep and Undo show as a block above goal.md, not inline at its text.
+- Merging the rest of the component table: `ModelPicker`, `RepoPicker`, `BranchPicker`, `ReferencePicker`, `BranchChoicePopover`, `MoveToPopover` into `Picker`; `ChatActionCard`, `ReferenceCard`, `IntegrationCard`, `ConnectionCard` into `Card`.
+- Goal board: decisions answered Yes or No go to the goal's agent as a chat message.
 - `goal_stage` and the old goal columns are dropped in a later release.
 - Journeys still written for the old frame: `redesign-criteria`, parts of `home`, `investigations`.
 - `AppTopBar` stays on organisation and admin pages until those are redesigned.

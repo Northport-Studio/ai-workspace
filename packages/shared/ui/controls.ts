@@ -12,7 +12,6 @@ export { default as Kbd } from "./controls/Kbd.svelte";
 export { default as Menu } from "./controls/Menu.svelte";
 export { default as MenuDivider } from "./controls/MenuDivider.svelte";
 export { default as MenuItem } from "./controls/MenuItem.svelte";
-export { default as OptionCard } from "./controls/OptionCard.svelte";
 export { default as PickerBar } from "./controls/PickerBar.svelte";
 export { default as Popover } from "./controls/Popover.svelte";
 export { default as RadioCard } from "./controls/RadioCard.svelte";

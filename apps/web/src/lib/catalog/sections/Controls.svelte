@@ -17,7 +17,6 @@
 		Menu,
 		MenuDivider,
 		MenuItem,
-		OptionCard,
 		RadioCard,
 		Popover,
 		ResizeHandle,

@@ -135,7 +135,7 @@ export default [
 			footer: { control: "boolean" },
 		},
 		args: { title: "What survives a dropped connection", tone: "neutral", draggable: false, actions: false, footer: false },
-		presets: { Plain: {}, "With actions": { actions: true, footer: true }, Draggable: { draggable: true }, Warning: { tone: "warn", title: "Needs you" } },
+		presets: { Choice: { choice: true, selected: true }, Plain: {}, "With actions": { actions: true, footer: true }, Draggable: { draggable: true }, Warning: { tone: "warn", title: "Needs you" } },
 	}),
 	defineStory({
 		component: "AgentLogo",

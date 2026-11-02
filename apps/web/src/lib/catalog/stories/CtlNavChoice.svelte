@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SettingRow, Icon, IconButton, OptionCard, RadioCard, Segmented, Status, Tag } from "@yard/shared/ui";
+	import { SettingRow, Icon, IconButton, RadioCard, Segmented, Status, Tag } from "@yard/shared/ui";
 	import type { IconName } from "@yard/shared/ui";
 
 	let {

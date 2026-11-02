@@ -122,16 +122,6 @@ const stories: Story[] = [
 	}),
 	// Choices
 	defineStory({
-		component: "OptionCard",
-		title: "OptionCard",
-		section: controls,
-		note: "storage provider cards; selected, idle, disabled",
-		render: CtlNavChoice,
-		argTypes: { picked: { control: "select", options: ["r2", "s3", "yard", ""], label: "Selected" }, disabled: { control: "boolean", label: "Disable all" } },
-		args: { kind: "OptionCard", picked: "r2", disabled: false },
-		presets: { Selected: {}, "None selected": { picked: "" }, Disabled: { disabled: true } },
-	}),
-	defineStory({
 		component: "RadioCard",
 		title: "RadioCard",
 		section: controls,
