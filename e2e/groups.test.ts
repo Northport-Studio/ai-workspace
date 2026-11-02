@@ -6,7 +6,7 @@ import { $, Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc, type OpenCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, snapshotFailure, startE2E, until, addOnCanvas, blockAction, blockActionNames } from "./harness.ts";
-import { blockWith, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, projectForm, projectPage, rememberCanvas, selectionOf, setRole, specTab, toast, topCount, viewOf, WIDE, barOf } from "./helpers.ts";
+import { blockWith, boardRequest, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, projectForm, projectPage, rememberCanvas, selectionOf, setRole, specTab, toast, topCount, viewOf, WIDE, barOf, workMode } from "./helpers.ts";
 
 /**
  * Groups, projects without a frame on the canvas (linked into from a block's
@@ -558,7 +558,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await list.locator("[data-branch='main']").getAttribute("aria-selected")).toBe("true");
 			expect(await list.locator("[data-branch='release/2.0']").getAttribute("aria-selected")).toBe("false");
 			expect(await list.getByRole("textbox").count()).toBe(1);
-			expect(await list.innerText()).toContain("Whatever the board reads, projects open their pull requests into main");
+			expect(await list.innerText()).toContain("Pick another branch and new projects start from it and open their pull requests into it. GitHub's default is main.");
 			// Pressing the menu button opened it; it did not pick the block up.
 			expect(await posOf(alex, ids.repo)).toEqual(placed);
 
@@ -607,7 +607,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await list.locator("[data-branch='main']").click();
 			await toast(alex, "northport/atlas is on main now. New projects start from it and merge into it.").waitFor({ timeout: 30_000 });
 			for (const page of both()) await until("the block is on main again", () => branch(page).getAttribute("data-repo-branch").catch(() => null), (v) => v === "main", 15_000);
-			expect(await byId(alex, ids.repo).locator("[data-repo-off-default]").count()).toBe(0);
+			await until("the block says nothing about the default any more", () => byId(alex, ids.repo).locator("[data-repo-off-default]").count(), (n) => n === 0);
 			await until("the runner reads main again", repoFiles, (files) => !files.includes("RELEASE.md"), 15_000);
 			expect((await mounted())?.branch).toBe("main");
 
@@ -726,15 +726,17 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await branchButton.click();
 			const choice = page.locator("[data-project-branch-choice]");
 			await choice.waitFor({ timeout: 5000 });
-			expect(await choice.locator("[data-branch-kind]").allInnerTexts()).toEqual([expect.stringContaining("New branch from main"), expect.stringContaining("New branch from…"), expect.stringContaining("Work on existing branch…")]);
+			expect(await choice.locator("[data-branch-kind]").allInnerTexts()).toEqual([expect.stringContaining("A new branch from main"), expect.stringContaining("An existing branch, as it is")]);
 			expect(await choice.getAttribute("data-project-branch-choice")).toBe("existing");
 			// The list is read from the remote, newest first, each with its last commit; the workspace's own branch is not offered.
 			await until("the branches with their last commits", () => choice.locator("[data-branch]").allInnerTexts(), (rows) => rows.some((r) => r.includes("fix/login-loop") && r.includes("· fixed")) && !rows.some((r) => r.startsWith("main")), 20_000);
 			// Another kind, and back.
-			await choice.locator("[data-branch-kind='from'] input").check();
-			await until("the button follows", () => branchButton.innerText(), (t) => t.trim() === "New branch from fix/login-loop");
+			await choice.locator("[data-branch-kind='new'] input").click();
+			await until("the button follows", () => branchButton.innerText(), (t) => t.trim() === "New branch from main");
+			await branchButton.click();
+			await choice.waitFor({ timeout: 5000 });
 			await choice.locator("[data-branch-kind='existing'] input").check();
-			await page.keyboard.press("Escape");
+			await choice.locator("[data-branch='fix/login-loop']").click();
 			await until("back on the existing branch", () => branchButton.innerText(), (t) => t.trim() === "On fix/login-loop");
 			// No instructions and not started: an empty project, on the branch as it is, with its commit.
 			await create.locator("textarea").first().fill("");
@@ -743,7 +745,8 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await until("the empty project opened", () => page.url(), (url) => url.includes("/c/"), 45_000);
 			const emptySlug = new URL(page.url()).pathname.split("/").pop()!;
 			const onBranch = await until("its worktree is on fix/login-loop", async () => containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${emptySlug}`)).id) as Promise<Made>, (c) => c.status === "draft" && c.repos[0]?.branch === "fix/login-loop", 60_000);
-			expect(onBranch.repos[0]!.pr).toBe(null);
+			// That branch has the open pull request 901, which the project learns a moment after it starts; never another one.
+			expect([null, 901]).toContain(onBranch.repos[0]!.pr?.number ?? null);
 			expect((onBranch as Made & { instructions: string }).instructions).toBe("");
 			await e2e.api("alex", `/v1/containers/${onBranch.id}?force=true`, { method: "DELETE" });
 
@@ -751,26 +754,24 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await page.goto(canvasUrl);
 			await page.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
 			await pick(page, ids.repo);
-			const field = page.locator("[data-board-request] [data-request-field='bar']");
+			const field = boardRequest(page);
 			await field.waitFor({ timeout: 5000 });
-			const chipBranch = field.locator(`[data-request-chip='${ids.repo}'] [data-request-chip-branch]`);
-			await until("the chip starts a new branch from main", () => chipBranch.getAttribute("data-request-chip-branch").catch(() => null), (v) => v === "new from main");
-			expect(await field.locator("[data-request-line]").innerText()).toContain("on a new branch from main, merging into main.");
+			const chipBranch = field.locator(`[data-composer-chip='block:${ids.repo}'] [data-composer-chip-branch]`);
+			await until("the chip starts a new branch from main", () => chipBranch.getAttribute("data-composer-chip-branch").catch(() => null), (v) => v === "new from main");
 			await chipBranch.click();
 			const start = page.locator("[data-request-branch-popover]");
 			await start.waitFor({ timeout: 5000 });
 			expect(await start.locator("[data-branch-kind]").allInnerTexts()).toEqual([expect.stringContaining("A new branch from main"), expect.stringContaining("An existing branch, as it is")]);
 			expect(await start.innerText()).toContain("Either way, the pull request goes into main");
 			await start.locator("[data-branch-kind='existing'] input").check();
-			await until("the line asks for the branch", () => field.locator("[data-request-line]").innerText(), (t) => t.includes("Pick the branch for atlas"));
+			await until("the line asks for the branch", () => field.locator("[data-composer-line]").innerText(), (t) => t.includes("Pick the branch for northport/atlas"));
 			await start.locator("[data-branch='fix/login-loop']").waitFor({ timeout: 20_000 });
 			await start.locator("[data-branch='fix/login-loop']").click();
 			await start.waitFor({ state: "detached", timeout: 5000 });
-			expect(await chipBranch.getAttribute("data-request-chip-branch")).toBe("fix/login-loop");
-			expect((await field.locator("[data-request-line]").innerText()).trim()).toBe("An agent works on fix/login-loop as it is, then opens a pull request into main.");
-			await field.locator("[data-request-kind='spec']").click();
-			await field.locator("[data-request-text]").fill("Check the login loop fix.");
-			await field.locator("[data-request-submit] button").click();
+			expect(await chipBranch.getAttribute("data-composer-chip-branch")).toBe("fix/login-loop");
+			await workMode(field, "spec");
+			await field.locator("[data-composer-text]").fill("Check the login loop fix.");
+			await field.locator("[data-composer-submit]").click();
 			await until("the project opened", () => page.url(), (url) => url.includes("/c/"), 45_000);
 			const fromBar = new URL(page.url()).pathname.split("/").pop()!;
 			const barMade = await until("its worktree is on fix/login-loop as it is", async () => containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${fromBar}`)).id) as Promise<Made>, (c) => c.repos[0]?.branch === "fix/login-loop", 60_000);

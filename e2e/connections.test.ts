@@ -208,7 +208,7 @@ describe("GitHub and repositories", () => {
 
 	test("a member sees repositories but none of the admin actions", async () => {
 		const page = await e2e.open("hannah", `/${org}/settings/repositories`);
-		await page.waitForSelector("[data-repo-add] li", T);
+		await page.waitForSelector("[data-repo-list] >> text=northport/atlas", T);
 		const text = await page.locator("[data-page='settings-repositories']").evaluate((el) => (el.parentElement as HTMLElement).innerText);
 		expect(text).not.toMatch(/Install on another account|\bRemove\b/);
 		expect(await page.locator("[data-repo-list] >> text=Disconnect").count()).toBe(0);
