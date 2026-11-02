@@ -24,6 +24,7 @@
 	$effect(() => {
 		void workspace.id;
 		untrack(() => void inbox.start());
+		return () => inbox.remember();
 	});
 
 	// The source and state shown are in the address (`?source=follow-ups&state=done`): the sidebar's Feedback list links
