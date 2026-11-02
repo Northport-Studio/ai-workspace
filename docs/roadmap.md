@@ -17,7 +17,8 @@ Still open from the rebuild:
 
 - Goal board: decisions answered Yes or No go to the goal's agent as a chat message.
 - `goal_stage` and the old goal columns are dropped in a later release.
-- Journeys still written for the old frame: `redesign-criteria`, parts of `home`, `investigations`.
+- Journeys still written for the old frame: `redesign-criteria`, parts of `home`, `investigations`, `doc-code-picker` (setup), `spec-flow` (selection count in the work composer), `settings` (the `data-sidebar-foot='settings'` and `header` steps).
+- Capture the migrated `Picker` and `Card` sites at 1440×900 and 390×844 and compare them with the design reference.
 - `AppTopBar` stays on organisation and admin pages until those are redesigned.
 - Redesigning pages under More, the Repositories page, account, admin, status pages and the docs site.
 - Moving Claude, Codex or Cursor to ACP; ACP agents other than Grok, an ACP registry and `grok login`.
