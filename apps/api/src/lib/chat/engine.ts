@@ -862,6 +862,12 @@ export class ChatEngine {
 	}
 
 	/** The tab a running turn was sent from (null: the first tab, a project, or a turn that has ended), by the turn's id. */
+	/** A running turn asked by the "Draft monitors" dialog: what it makes goes to the tab it was asked for, not its project. */
+	draftsMonitors(turnId: string): boolean {
+		for (const turn of this.live.values()) if (turn.turnId === turnId && !turn.finished) return !!turn.item?.draftMonitors;
+		return false;
+	}
+
 	sheetOfTurn(turnId: string): string | null {
 		for (const turn of this.live.values()) if (turn.turnId === turnId && !turn.finished) return turn.chat.blockId || isSheetChat(turn.chat) ? turn.chat.sheetId : (turn.item?.sheetId ?? null);
 		return null;

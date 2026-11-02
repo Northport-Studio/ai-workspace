@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, openCanvas, showProjects, moreItem } from "./helpers.ts";
+import { journey, keepShot, moreItem, openCanvas, showProjects } from "./helpers.ts";
 
 /**
  * Monitors drafted on a board, merged from a project, and linked to files.
@@ -157,11 +157,11 @@ describe("draft monitors", () => {
 				// One row, with its count and its action.
 				const tab = page.locator("[data-monitors-group='drafts'] [data-drafts-tab]");
 				await tab.waitFor({ timeout: 20_000 });
-				await tab.getByRole("link", { name: "Open canvas" }).waitFor();
+				await tab.getByRole("link", { name: "Open docs" }).waitFor();
 				expect(await tab.locator("[data-monitor-detail]").innerText()).toContain("1 environment. 1 ready.");
 				// The sidebar says how many wait, beside Monitors.
-				await showProjects(page, "sidebar");
-				await page.locator("[data-nav-note]").filter({ hasText: "unconfigured" }).first().waitFor({ timeout: 10_000 });
+				expect(await (await moreItem(page, "monitors")).innerText()).toContain("unconfigured");
+				await page.keyboard.press("Escape");
 				// What runs is under the Running filter.
 				await page.locator("[data-monitors-filters]:visible").getByRole("tab", { name: /^Running/ }).click();
 				const health = (await flows()).find((f) => f.name === "API health")!;
@@ -207,11 +207,19 @@ describe("draft monitors", () => {
 				// The block on the board says it too.
 				await board.locator("[data-flow-block]").filter({ hasText: "API health" }).locator("[data-changed-files='1']").waitFor({ timeout: 15_000 });
 
-				// "Ask the agent to check" opens the chat with the flow as context and the change named.
+				// "Ask the agent to check" starts a project of its own, with the flow as context and the change named.
 				await notice.getByRole("button", { name: "Ask the agent to check" }).click();
-				// The flow itself is the context of that message: a chip in the chat's context line.
-				await page.locator("[data-sidebar='right']").getByText("Flow: API health", { exact: true }).waitFor({ timeout: 15_000 });
-				await until("the started message", () => page.locator("[data-sidebar='right'] textarea, [data-chat-composer] textarea").first().inputValue().catch(() => ""), (text) => text.includes(`yard flow show ${health.id}`) && text.includes("package.json in northport/atlas"), 15_000);
+				await page.waitForURL(/\/c\/check-api-health/, { timeout: 15_000 });
+				await page.locator("[data-sidebar='right'] [data-chat-message='user']").first().waitFor({ timeout: 15_000 });
+				const checking = page.locator("[data-sidebar='right'] [data-chat-message='user']").first();
+				expect(await checking.innerText()).toContain("package.json in northport/atlas");
+				expect(await checking.innerText()).toContain(`yard flow show ${health.id}`);
+				const chatId = await page.locator("[data-sidebar='right'][data-chat-id]").getAttribute("data-chat-id");
+				const told = await e2e.api<{ messages: { role: string; context: { title: string }[] }[] }>("alex", `/v1/chats/${chatId}`);
+				expect(told.messages.find((m) => m.role === "user")!.context.map((c) => c.title)).toContain("API health");
+				await page.goBack({ waitUntil: "domcontentloaded" });
+				await notice.waitFor({ timeout: 15_000 });
+
 
 				// "Still correct" clears it, here and on the board.
 				await notice.getByRole("button", { name: "Still correct" }).click();

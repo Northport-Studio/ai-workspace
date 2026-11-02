@@ -453,7 +453,7 @@
 		doc?.library.readOnly
 			? "This doc is read-only here."
 			: !chat
-			? doc && !doc.chats.waiting ? null : "Loading the chat…"
+			? doc && !doc.chats.waiting ? null : room.id === null && !doc ? (workspace.role === "viewer" ? "Viewers can read the chat but not send messages." : null) : "Loading the chat…"
 			: chat.deleted
 			? "This project was deleted. Its chat is read-only."
 			: workspace.role === "viewer"
@@ -817,7 +817,7 @@
 		<ChatList tabs={tabList} selected={selectedTab} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? newChat : undefined} />
 	{:else if !chat}
 		<div class="flex flex-1 items-center justify-center text-fg-muted" data-chat-loading>
-			{#if log?.error ?? tabs.error}<span class="px-[16px] text-center text-small">{log?.error ?? tabs.error}</span>{:else if !log && tabs.loaded && room.id !== null}<span class="px-[16px] text-center text-small" data-chat-none>Nothing to talk to here yet. Start a project and its agent answers there.</span>{:else}<Spinner size={12} />{/if}
+			{#if log?.error ?? tabs.error}<span class="px-[16px] text-center text-small">{log?.error ?? tabs.error}</span>{:else if !log && room.id === null}<span class="px-[16px] text-center text-small" data-chat-none>What you ask here starts a project of its own, and its agent answers there.</span>{:else if !log && tabs.loaded}<span class="px-[16px] text-center text-small" data-chat-none>Nothing to talk to here yet. Start a project and its agent answers there.</span>{:else}<Spinner size={12} />{/if}
 		</div>
 	{:else}
 	<!-- A subagent's thread lies over the feed, which stays where it was scrolled to underneath. Some of it always shows. -->

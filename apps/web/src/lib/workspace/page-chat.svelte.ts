@@ -41,6 +41,15 @@ export function pageChat(props: () => PageChatProps) {
 		if (!pinContext && session.chatPinTab !== "chat") session.chatPinTab = "chat";
 	});
 
+	// A page's fixed column that no longer fits (Insights below its width) is put away, not laid over the page: its button opens it.
+	const sheetInstead = $derived(!docked && !!pin && pin.side !== "left");
+	// Where it fits it is part of the page, and cannot be put away.
+	const fixedColumn = $derived(docked && !!pin && pin.side !== "left");
+	$effect(() => {
+		if (sheetInstead) untrack(() => layout.chat !== "minimised" && layout.setChat("minimised"));
+		else if (fixedColumn) untrack(() => layout.chat !== "open" && layout.setChat("open"));
+	});
+
 	const shortcut = formatKeys(KEYS);
 	const collapseShortcut = formatKeys(COLLAPSE_KEYS);
 	const shownHere = $derived(has || layout.chatAsked);
