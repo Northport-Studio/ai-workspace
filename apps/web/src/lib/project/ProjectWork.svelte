@@ -31,7 +31,7 @@
 	const fills = $derived(tab === "files" || (tab === "apps" && !project.phone));
 </script>
 
-<PaneHost pane={project.workPane} session={project.session} base={project.base}>
+<PaneHost pane={project.workPane}>
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" data-project-work={tab}>
 	<div class="flex min-h-[64px] flex-none items-center gap-2 overflow-x-auto border-b border-line px-5 py-2 max-sm:px-4" data-project-tabs>
 		<Tabs variant="pill" label="Project" value={tab} items={project.tabItems} class="min-w-0" />

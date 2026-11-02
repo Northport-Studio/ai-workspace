@@ -5,6 +5,8 @@
  * run in a frame of the app with no chrome of its own (`PANE_FRAME`), which hands the links clicked in it back here.
  */
 import { capabilitiesOf, entityKey, type EntityRef, type InPlaceView } from "@yard/shared/entity";
+import { CommitDiff } from "#lib/state/commit-diff.svelte.ts";
+import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { refOfHref } from "./pane-ref.ts";
 
 /** The name of a frame showing a page in a pane: it stays through the frame's own navigation. */
@@ -18,9 +20,12 @@ export interface PaneEntry {
 	/** Where Expand goes. */
 	href: string;
 	title: string;
+	/** A commit's changes, loading from when it was opened. */
+	diff: CommitDiff | null;
 }
 
 export interface PaneDeps {
+	session: () => WorkspaceSession;
 	base: () => string;
 	/** The project the pane is in. */
 	here: () => string | null;
@@ -39,7 +44,8 @@ function plainLink(event: MouseEvent): HTMLAnchorElement | null {
 /** Something else has Esc while it is open. */
 const escapeTaken = (): boolean => !!document.querySelector("[role='dialog'], [role='menu']");
 
-let frontmost: PaneStack | null = null;
+/** The panes with something open, the one last opened in at the end: Esc is for that one. */
+let opened: PaneStack[] = [];
 
 export class PaneStack {
 	entries = $state.raw<PaneEntry[]>([]);
@@ -50,6 +56,12 @@ export class PaneStack {
 
 	constructor(private readonly deps: PaneDeps) {}
 
+	get session(): WorkspaceSession {
+		return this.deps.session();
+	}
+	get base(): string {
+		return this.deps.base();
+	}
 	get open(): boolean {
 		return this.entries.length > 0;
 	}
@@ -66,8 +78,13 @@ export class PaneStack {
 		if (at >= 0) return this.jump(at);
 		if (!this.open) this.#returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		const name = ref.label || title?.trim() || ref.id.split("/").pop() || ref.id;
-		this.entries = [...this.entries, { key, ref, view, href, title: name }];
-		frontmost = this;
+		let diff: CommitDiff | null = null;
+		if (view === "commit") {
+			diff = new CommitDiff(this.session.workspace?.id ?? "", ref.scope?.containerId ?? null, ref.id, ref.repo?.repoId ?? null);
+			void diff.load();
+		}
+		this.entries = [...this.entries, { key, ref, view, href, title: name, diff }];
+		opened = [...opened.filter((pane) => pane !== this), this];
 	}
 
 	/** Opens what the address points at; false when it is no one thing, and is for following. */
@@ -92,7 +109,7 @@ export class PaneStack {
 		for (const entry of this.entries.slice(length)) this.#dirty.delete(entry.key);
 		this.entries = this.entries.slice(0, length);
 		if (!length) {
-			if (frontmost === this) frontmost = null;
+			opened = opened.filter((pane) => pane !== this);
 			this.#returnTo?.focus?.();
 			this.#returnTo = null;
 		}
@@ -111,6 +128,8 @@ export class PaneStack {
 		this.#dirty.clear();
 		this.leaving = null;
 		this.entries = [];
+		this.#returnTo = null;
+		opened = opened.filter((pane) => pane !== this);
 	}
 	setDirty(key: string, dirty: boolean): void {
 		if (dirty) this.#dirty.add(key);
@@ -127,7 +146,7 @@ export class PaneStack {
 	};
 
 	keydown = (event: KeyboardEvent): void => {
-		if (event.key !== "Escape" || !this.open || frontmost !== this || escapeTaken()) return;
+		if (event.key !== "Escape" || event.defaultPrevented || !this.open || opened.at(-1) !== this || escapeTaken()) return;
 		event.preventDefault();
 		this.back();
 	};

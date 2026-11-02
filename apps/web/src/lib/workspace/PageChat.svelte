@@ -47,7 +47,7 @@
 	{#if docked || pin.fill}
 		<aside aria-label="Chat" class={["relative flex min-h-0 flex-col bg-bg", pin.fill ? "min-w-0 flex-1" : "order-first flex-none border-r border-line"]} style={pin.fill ? undefined : `width:${width}px`} data-chat-window="open" data-chat-docked data-chat-pinned data-chat-side="left" data-chat-big={pin.big ? "" : undefined}>
 			{#if pin.pane}
-				<PaneHost pane={pin.pane.stack} {session} base={pin.pane.base}><ChatPanel {session} {shortcut} {place} {pin} fixed onminimise={() => {}} /></PaneHost>
+				<PaneHost pane={pin.pane}><ChatPanel {session} {shortcut} {place} {pin} fixed onminimise={() => {}} /></PaneHost>
 			{:else}
 				<ChatPanel {session} {shortcut} {place} {pin} fixed onminimise={() => {}} />
 			{/if}

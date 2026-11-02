@@ -10,15 +10,13 @@
 	import "#lib/code/highlight.css";
 	import type { CodeRoot } from "#lib/code/roots.ts";
 	import ReportCard from "#lib/container/ReportCard.svelte";
-	import { CommitDiff } from "#lib/state/commit-diff.svelte.ts";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { projectViewHref } from "./view-tabs.ts";
-	import { PANE_FRAME, type PaneEntry } from "./pane.svelte.ts";
+	import { PANE_FRAME, type PaneEntry, type PaneStack } from "./pane.svelte.ts";
 	import { projectStatus } from "./project-groups.ts";
 
 	interface Props {
 		entry: PaneEntry;
-		session: WorkspaceSession;
+		session: PaneStack["session"];
 		base: string;
 		ondirty: (dirty: boolean) => void;
 	}
@@ -33,13 +31,7 @@
 	const root = $derived<CodeRoot>(slug ? (ref.repo?.repoId ? { scope: "worktree", container: slug, repo: ref.repo.repoId } : { scope: "container", container: slug }) : { scope: "workspace" });
 	const target = $derived(entry.view === "file" ? { path: ref.id, ...(ref.repo?.lines ? { line: ref.repo.lines.from } : {}) } : null);
 
-	let diff = $state.raw<CommitDiff | null>(null);
-	$effect(() => {
-		if (entry.view !== "commit") return;
-		const made = new CommitDiff(workspaceId, slug, ref.id, ref.repo?.repoId ?? null);
-		diff = made;
-		void made.load();
-	});
+	const diff = $derived(entry.diff);
 </script>
 
 {#if entry.view === "file"}

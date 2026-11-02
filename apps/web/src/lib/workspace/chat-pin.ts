@@ -34,7 +34,7 @@ export interface ChatPin {
 	/** It takes the whole row: the work is put away, or a phone is on Chat. */
 	fill?: boolean;
 	/** What is clicked in the chat opens over the chat: a project's. */
-	pane?: { stack: PaneStack; base: string };
+	pane?: PaneStack;
 	/** The big chat of a wide window: its column is centred, wide enough to read. */
 	big?: boolean;
 }

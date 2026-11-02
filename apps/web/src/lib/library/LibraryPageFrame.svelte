@@ -38,6 +38,7 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import BlockFileDialog from "./BlockFileDialog.svelte";
 	import ChatPanel from "#lib/chat/ChatPanel.svelte";
+	import { isPaneFrame } from "#lib/workspace/pane.svelte.ts";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
 	import type { LibraryState } from "./library.svelte.ts";
 	import { sendContext } from "#lib/chat/send-context.ts";
@@ -127,7 +128,8 @@
 		{@render children(frame)}
 	</section>
 
-	{#if !phone && !chatHidden}
+	<!-- Opened in a pane it has only that pane: Expand has the chats. -->
+	{#if !phone && !chatHidden && !isPaneFrame()}
 		<div class="relative flex min-h-0 flex-none" style:width="{panelWidth}px" data-doc-panel>
 			<ChatPanel {session} doc={{ library, chats, onask: ask }} oncollapse={collapsible ? () => layout.setDocChat(false) : undefined} collapseShortcut={collapsible ? formatKeys(KEYS.docChat) : undefined} />
 			<ResizeHandle

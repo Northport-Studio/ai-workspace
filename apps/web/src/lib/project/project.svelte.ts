@@ -482,7 +482,7 @@ export class ProjectPage {
 	};
 
 	// ── What opens in place ───────────────────────────────────────────
-	#paneDeps = { base: () => this.base, here: () => this.slug, go: (href: string) => void goto(href) };
+	#paneDeps = { session: () => this.session, base: () => this.base, here: () => this.slug, go: (href: string) => void goto(href) };
 	readonly workPane = new PaneStack(this.#paneDeps);
 	readonly chatPane = new PaneStack(this.#paneDeps);
 	/** A file named in the spec or attached: over the work, at the file. */
@@ -560,6 +560,11 @@ export class ProjectPage {
 				created.destroy();
 				this.view = null;
 			};
+		});
+		// What was opened over this project's panes is of this project.
+		$effect(() => {
+			void this.slug;
+			untrack(() => (this.workPane.clear(), this.chatPane.clear()));
 		});
 		// An address from before these tabs leads to where that is now.
 		$effect(() => {

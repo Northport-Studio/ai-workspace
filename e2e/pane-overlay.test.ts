@@ -74,6 +74,8 @@ describe("references open in place", () => {
 			expect(await alex.locator("[data-tab-strip] [role='tab']").count()).toBe(tabs);
 			await alex.locator("[data-chat-side='left']").getByRole("textbox").first().waitFor(T);
 			expect(await panel.count()).toBe(1);
+			// The doc has the pane to itself: its toolbar clear of its title.
+			expect(await frame.getByText("New chat on").count()).toBe(0);
 			await keepShot(alex, "pane-work-doc");
 			await frame.locator("[data-doc-page]").click({ position: { x: 5, y: 5 } });
 			await alex.keyboard.press("Escape");
@@ -125,6 +127,67 @@ describe("references open in place", () => {
 			await alex.goto(`${e2e.baseUrl}${base()}`, { waitUntil: "domcontentloaded" });
 			await alex.locator("[data-sidebar='left']").waitFor(T);
 			expect(await alex.locator("[data-pane-host]").count()).toBe(0);
+		}),
+	);
+
+	test(
+		"two panes open at once: Esc goes back in the one last opened in; a commit opens over the work",
+		journey("pane-two", pages, async () => {
+			await gotoTab("changes", e2e.seeded.container!.slug);
+			await alex.locator("[data-chat-side='left'] a[data-file-link]").first().click();
+			await chatHost().locator("[data-pane-overlay]").waitFor(T);
+			// No page lists a commit as a link yet: one in the work, as a reply or a report would write it.
+			await alex.locator("[data-project-panel='changes']").evaluate((el, href) => {
+				const link = document.createElement("a");
+				link.href = href;
+				link.textContent = "abc1234";
+				link.dataset.testCommit = "";
+				el.prepend(link);
+			}, `${base()}/c/${e2e.seeded.container!.slug}?tab=changes&commit=abc1234`);
+			await alex.locator("[data-test-commit]").click();
+			await workHost().locator("[data-pane-overlay] [data-pane-commit='abc1234']").waitFor(T);
+			await alex.keyboard.press("Escape");
+			await workHost().locator("[data-pane-overlay]").waitFor({ state: "detached", ...T });
+			await chatHost().locator("[data-pane-overlay]").waitFor(T);
+			await alex.keyboard.press("Escape");
+			await overlay().waitFor({ state: "detached", ...T });
+		}),
+	);
+
+	test(
+		"going to another project leaves what was open behind",
+		journey("pane-switch", pages, async () => {
+			await gotoTab("attached");
+			await alex.locator(`[data-linked-item='doc:${docId}']`).getByText("Untitled").first().click();
+			await overlay().waitFor(T);
+			const slug = e2e.seeded.container!.slug;
+			await alex.locator("[data-tab-strip] [role='tab']").filter({ hasText: "Bulk select" }).first().click();
+			await alex.locator(`[data-view='container'][data-container='${slug}']`).waitFor(T);
+			await overlay().waitFor({ state: "detached", ...T });
+		}),
+	);
+
+	test(
+		"on a phone it fills the pane, its bar within the screen",
+		journey("pane-phone", pages, async () => {
+			await alex.setViewportSize({ width: 390, height: 844 });
+			try {
+				await gotoTab("docs");
+				await alex.locator("[data-project-resources='doc'] a").first().click();
+				await overlay().locator("[data-pane-frame]").waitFor(T);
+				await alex.frameLocator("[data-pane-frame]").locator("[data-doc-page]").waitFor(T);
+				const box = (await overlay().boundingBox())!;
+				expect(box.x).toBeGreaterThanOrEqual(0);
+				expect(box.x + box.width).toBeLessThanOrEqual(390);
+				const close = (await overlay().locator("[data-pane-close] button").boundingBox())!;
+				expect(close.x + close.width).toBeLessThanOrEqual(390);
+				expect(await alex.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+				await keepShot(alex, "pane-phone");
+				await overlay().locator("[data-pane-back] button").click();
+				await overlay().waitFor({ state: "detached", ...T });
+			} finally {
+				await alex.setViewportSize({ width: 1440, height: 900 });
+			}
 		}),
 	);
 });

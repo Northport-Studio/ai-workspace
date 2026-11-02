@@ -6,20 +6,17 @@
 	import type { Snippet } from "svelte";
 	import { tick } from "svelte";
 	import { ConfirmDialog, PaneOverlay } from "@yard/shared/ui";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import PaneContent from "./PaneContent.svelte";
 	import { paneMessage, type PaneStack } from "./pane.svelte.ts";
 
 	interface Props {
 		pane: PaneStack;
-		session: WorkspaceSession;
-		base: string;
 		children: Snippet;
 		/** The host's own layout: a column that fills what it is in. */
 		class?: string;
 	}
 
-	let { pane, session, base, children, class: klass = "" }: Props = $props();
+	let { pane, children, class: klass = "" }: Props = $props();
 	let host = $state<HTMLElement | null>(null);
 	const crumbs = $derived(pane.entries.map((entry) => ({ key: entry.key, label: entry.title })));
 
@@ -48,7 +45,7 @@
 		<PaneOverlay {crumbs} onback={pane.back} onclose={pane.close} onexpand={pane.expand} onjump={pane.jump}>
 			{#each pane.entries as entry (entry.key)}
 				<div class={["min-h-0 min-w-0 flex-1 flex-col", entry === pane.top ? "flex" : "hidden"]} data-pane-entry={entry.view}>
-					<PaneContent {entry} {session} {base} ondirty={(dirty) => pane.setDirty(entry.key, dirty)} />
+					<PaneContent {entry} session={pane.session} base={pane.base} ondirty={(dirty) => pane.setDirty(entry.key, dirty)} />
 				</div>
 			{/each}
 		</PaneOverlay>
