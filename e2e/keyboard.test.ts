@@ -103,7 +103,7 @@ test(
 		await tabTo(page, "[data-project-tabs] a:has-text('Changes')", 200);
 		await page.keyboard.press("Enter");
 		await page.waitForSelector("[data-project-panel='changes']", T);
-		await tabTo(page, "[data-spec-actions] button:text-is('Push')", 200);
+		await tabTo(page, "[data-spec-actions] button:text-is('Push branch')", 200);
 		await page.keyboard.press("Enter");
 		await until(
 			"the branch is pushed",
