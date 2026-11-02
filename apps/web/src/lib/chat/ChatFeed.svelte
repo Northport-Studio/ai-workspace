@@ -213,11 +213,36 @@
 	/** Earlier messages are put above without moving what is being read. */
 	async function older() {
 		if (!scroller) return;
+		const anchor = content?.querySelector<HTMLElement>("[data-chat-message]") ?? null;
+		const was = anchor?.getBoundingClientRect().top ?? 0;
 		const height = scroller.scrollHeight;
 		const top = scroller.scrollTop;
 		if (!(await chat.loadOlder())) return;
 		await tick();
 		scroller.scrollTop = top + scroller.scrollHeight - height;
+		lastTop = scroller.scrollTop;
+		// What was just drawn above can still grow (highlighted code, pictures): the message being read stays put for a moment, until the person moves.
+		const feed = scroller;
+		let holding = true;
+		const letGo = () => (holding = false);
+		feed.addEventListener("wheel", letGo, { once: true, passive: true });
+		feed.addEventListener("pointerdown", letGo, { once: true, passive: true });
+		const until = performance.now() + 1500;
+		const hold = () => {
+			if (holding && anchor?.isConnected) {
+				const drift = anchor.getBoundingClientRect().top - was;
+				if (Math.abs(drift) >= 1) {
+					feed.scrollTop += drift;
+					lastTop = feed.scrollTop;
+				}
+			}
+			if (holding && performance.now() < until) requestAnimationFrame(hold);
+			else {
+				feed.removeEventListener("wheel", letGo);
+				feed.removeEventListener("pointerdown", letGo);
+			}
+		};
+		requestAnimationFrame(hold);
 	}
 
 	const toggle = (id: string) => (expanded = { ...expanded, [id]: !expanded[id] });

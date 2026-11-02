@@ -209,6 +209,14 @@ export class OpenTabs {
 			if (this.#restoring || !(target instanceof HTMLTextAreaElement) || !target.matches(COMPOSER)) return;
 			this.#patch(this.active, { draft: target.value || undefined });
 		};
+		// Sending empties the composer without an input event: what was sent must not come back as unsent text.
+		const syncDraft = () => {
+			const field = root.querySelector<HTMLTextAreaElement>(COMPOSER);
+			const tab = this.tabs.find((other) => other.key === this.active);
+			if (this.#restoring || !field || !tab || (tab.draft ?? "") === field.value) return;
+			this.#patch(tab.key, { draft: field.value || undefined });
+		};
+		const afterPress = () => void setTimeout(syncDraft);
 		const onSelection = () => {
 			if (this.#restoring || this.#holdingSelection || !this.active) return;
 			const selection = document.getSelection();
@@ -218,14 +226,21 @@ export class OpenTabs {
 			const focus = pathOf(selection.focusNode, root);
 			if (anchor !== null && focus !== null) this.#patch(this.active, { selection: { anchor, anchorOffset: selection.anchorOffset, focus, focusOffset: selection.focusOffset, text: selection.toString() } });
 		};
-		const onHide = () => this.flush();
+		const onHide = () => {
+			syncDraft();
+			this.flush();
+		};
 		root.addEventListener("scroll", onScroll, { capture: true, passive: true });
 		root.addEventListener("input", onInput, true);
+		root.addEventListener("click", afterPress, true);
+		root.addEventListener("keydown", afterPress, true);
 		document.addEventListener("selectionchange", onSelection);
 		window.addEventListener("pagehide", onHide);
 		return () => {
 			root.removeEventListener("scroll", onScroll, true);
 			root.removeEventListener("input", onInput, true);
+			root.removeEventListener("click", afterPress, true);
+			root.removeEventListener("keydown", afterPress, true);
 			document.removeEventListener("selectionchange", onSelection);
 			window.removeEventListener("pagehide", onHide);
 			this.flush();
@@ -251,7 +266,14 @@ export class OpenTabs {
 			selection = undefined;
 			this.#holdingSelection = false;
 		};
-		root.addEventListener("pointerdown", letGo, { capture: true, once: true });
+		// A person who presses or scrolls has moved on: a place that only now became reachable (older messages loaded) must not pull them away.
+		const moved = () => {
+			scroll.clear();
+			letGo();
+		};
+		const movedOptions = { capture: true, once: true, passive: true };
+		root.addEventListener("pointerdown", moved, movedOptions);
+		root.addEventListener("wheel", moved, movedOptions);
 		const attempt = () => {
 			this.#restoring = true;
 			for (const [path, top] of scroll) {
@@ -305,7 +327,8 @@ export class OpenTabs {
 		}, 150);
 		return () => {
 			clearInterval(timer);
-			root.removeEventListener("pointerdown", letGo, true);
+			root.removeEventListener("pointerdown", moved, true);
+			root.removeEventListener("wheel", moved, true);
 			this.#holdingSelection = false;
 		};
 	}

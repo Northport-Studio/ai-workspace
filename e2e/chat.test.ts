@@ -502,7 +502,7 @@ describe("a chat", () => {
 			expect(await card.getAttribute("data-chat-connect")).toBe("offer");
 			expect(await card.innerText()).toContain("Connect an agent to chat");
 			await until("the feed follows the card into view", () => fromEnd(sam), (px) => px < 4);
-			expect(await card.locator("[data-chat-action]").allInnerTexts()).toEqual(["Claude Code", "Codex", "Cursor", "Scripted agent (tests)", "Use an API key"]);
+			expect(await card.locator("[data-chat-action]").allInnerTexts()).toEqual(["Claude Code", "Codex", "Cursor", "Grok", "Scripted agent (tests)", "Use an API key"]);
 			// The refused message is back in the composer, not lost and not queued.
 			expect(await sam.inputValue(`${SIDEBAR} textarea`)).toBe("hello from sam");
 			expect(await sam.locator(`${SIDEBAR} [aria-label='Queued messages']`).count()).toBe(0);
@@ -885,16 +885,28 @@ describe("a chat", () => {
 			const before = await messages.count();
 			// A freshly opened chat starts at the end.
 			await until("the feed opens at its end", () => fromEnd(alex), (px) => px < 40);
-			await feed.evaluate((el) => el.scrollTo({ top: 0 }));
+			// The person moves up and stays there; the page is still settling after the reload, so look again after a frame.
+			await until(
+				"the feed rests at the top",
+				() =>
+					feed.evaluate(async (el) => {
+						el.scrollTo({ top: 0 });
+						await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+						return el.scrollTop;
+					}),
+				(top) => top < 3,
+			);
+			// The message at the top of what is being read, marked: messages above it arrive.
+			await messages.first().evaluate((el) => el.setAttribute("data-read-from", ""));
 			const y = (await messages.first().boundingBox())!.y;
 			await button.click();
 			await until("the older messages", () => messages.count(), (n) => n > before);
-			const moved = async () => Math.abs((await messages.nth((await messages.count()) - before).boundingBox())!.y - y);
+			const moved = async () => Math.abs((await alex.locator("[data-read-from]").boundingBox())!.y - y);
 			await until("what was being read is where it was", moved, (px) => px < 3);
 			await button.waitFor({ state: "detached", ...T });
 			expect(await moved()).toBeLessThan(3);
 			// Everything is here now, back to the first message of the conversation.
-			expect(await alex.locator("[data-chat-message='user']").first().innerText()).toContain("Part one word1 word2");
+			expect(await alex.locator("[data-chat-message='user']").first().innerText()).toContain("Add bulk select to the asset library");
 		}),
 		180_000,
 	);
