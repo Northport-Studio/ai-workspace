@@ -240,6 +240,8 @@
 			: place === "home" ? { page: "workspace" }
 			: { page: "other" };
 		current.chatLocation = where;
+		// A canvas's tabs exist before anything derives from them (`setChatScope`): state made inside a derived is not followed by it.
+		untrack(() => void current.chatTabs);
 	});
 	/** What the chat's context line says about where the person is. */
 	const chatDefaults = $derived.by(() => {
