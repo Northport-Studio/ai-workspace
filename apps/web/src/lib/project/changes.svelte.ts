@@ -59,6 +59,9 @@ export class ChangesSystem {
 		return order ? order.flatMap((id) => repos.filter((repo) => repo.linkId === id)) : inDeployOrder(repos);
 	});
 
+	/** Cleaned up after merging or finishing: what is left to show is the branch and its pull request. */
+	readonly removed = $derived((this.#container?.repos ?? []).filter((repo) => repo.mode === "worktree" && repo.worktreeRemoved));
+
 	readonly current = $derived.by(() => this.worktrees.find((repo) => repo.linkId === this.picked) ?? this.worktrees[0] ?? null);
 
 	readonly git = $derived.by((): WorktreeGit | null => {

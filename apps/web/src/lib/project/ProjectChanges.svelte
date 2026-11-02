@@ -121,7 +121,20 @@
 		<BranchesPanel repo={changes.chain[0]!.repoSlug} rows={changes.branches} autoRebase={changes.autoRebase} readonly={readOnly} ontoggle={(on) => void changes.setAutoRebase(on)} />
 	{/if}
 
-	<ViewState viewState={project.offline ? "offline" : !repo ? "empty" : "ready"} size="sm" emptyTitle="No worktree" emptyText="Nothing here changes code: this project has no repository of its own." offlineText="The runner is offline. This is the project as it was last known; worktrees can be read again when it is back." runnerName={project.session.workspace?.runner?.name}>
+	{#if changes.removed.length && !project.offline}
+		<ul class="m-0 flex list-none flex-col border-b border-line px-5 py-2 max-sm:px-4" data-changes-removed>
+			{#each changes.removed as gone (gone.linkId)}
+				<li class="flex min-h-9 flex-wrap items-center gap-x-2 text-small" data-worktree={gone.slug}>
+					<Icon name="branch" size={14} class="text-fg-muted" />
+					<span class="min-w-0 flex-1 truncate"><span class="font-mono">{gone.branch}</span>, worktree removed</span>
+					{#if gone.additions || gone.deletions}<span class="font-mono"><span class="text-ok-text">+{gone.additions}</span> <span class="text-danger-text">-{gone.deletions}</span></span>{/if}
+					{#if gone.pr}<a href={gone.pr.url} target="_blank" rel="noopener noreferrer" class="text-accent-text underline underline-offset-2" data-git-pr={gone.pr.state}>PR #{gone.pr.number} {gone.pr.state === "merged" ? "Merged" : gone.pr.state === "closed" ? "Closed" : "Open"}</a>{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+
+	<ViewState viewState={project.offline ? "offline" : !repo && !changes.removed.length ? "empty" : "ready"} size="sm" emptyTitle="No worktree" emptyText="Nothing here changes code: this project has no repository of its own." offlineText="The runner is offline. This is the project as it was last known; worktrees can be read again when it is back." runnerName={project.session.workspace?.runner?.name}>
 		{#snippet children({ offline })}
 			{#if offline}
 				<ul class="m-0 flex list-none flex-col px-5 pb-4 max-sm:px-4" data-changes-saved>
