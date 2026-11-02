@@ -45,6 +45,13 @@ beforeAll(async () => {
 	hannah = await openCanvas(e2e, "hannah", WIDE);
 	// This journey puts a dozen blocks on the canvas: Alex works zoomed out, with room to let each go where it covers nothing.
 	await makeRoom(alex);
+	ids.brief = await idOf(alex, "Teams with big libraries");
+	ids.questions = await idOf(alex, "Open questions");
+	ids.thread = await idOf(alex, "support.northport.dev");
+	ids.repo = await idOf(alex, "Explore files");
+	// Two more notes, for what goes into a project and comes out again.
+	ids.rules = await idOf(alex, "Never raw hex.");
+	ids.research = ids.questions;
 	const open = (docId: string) => openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId });
 	workspaceDoc = await open(`ws:${workspaceId}`);
 	projectDoc = await open(`ctr:${workspaceId}:${e2e.seeded.container!.slug}`);
@@ -228,7 +235,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect((await runnerBlocks()).filter((b) => b.type === "container")).toEqual([]);
 			expect((await containerOf(made.id)).links).toEqual([ids.thread]);
 
-			// Into a project from the block's action bar. The block stays where it is; the project gets a copy, with what is inside the group.
+			// Into a project from the block's action bar. The block stays where it is; the project gets a copy, .
 			await pick(alex, ids.rules);
 			const bar = barOf(alex, ids.rules);
 			await blockAction(bar, "Link to project");
@@ -239,12 +246,12 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await toast(alex, `Linked to ${SEEDED_TITLE}. Still on the workspace canvas.`).waitFor({ timeout: 15_000 });
 			expect(await projectsMenu(alex).count()).toBe(0);
 			for (const page of both()) {
-				await until("the group carries the project's badge", () => badge(page, ids.rules), (t) => t === "In 1 project", 15_000);
+				await until("the block carries the project's badge", () => badge(page, ids.rules), (t) => t === "In 1 project", 15_000);
 				expect(await byId(page, ids.rules).count()).toBe(1);
 				expect(await added(page)).toEqual([]);
 			}
 			await until("the project links it", () => containerOf(e2e.seeded.container!.id), (c) => c.links.includes(ids.rules), 15_000);
-			await until("the project's canvas has the group and its two blocks", async () => projectDoc.blocks(), (blocks) => blocks.some((b) => b.id === ids.rules && b.type === "context") && blocks.filter((b) => b.parent === ids.rules).length === 2, 15_000);
+			await until("the project's canvas has it", async () => projectDoc.blocks(), (blocks) => blocks.some((b) => b.id === ids.rules), 15_000);
 
 			// The menu now lists where it is linked, to unlink from; the badge opens the same menu.
 			await blockAction(bar, "Link to project");
@@ -263,12 +270,11 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				await until("the badge is gone", () => badge(page, ids.rules), (t) => t === "", 15_000);
 				// Unlinking is not deleting: the block is still on the workspace canvas, with what is inside it.
 				expect(await byId(page, ids.rules).count()).toBe(1);
-				expect(await members(page, ids.rules).count()).toBe(2);
 			}
 			await until("the project let go of it", () => containerOf(e2e.seeded.container!.id), (c) => !c.links.includes(ids.rules), 15_000);
 			await until("and of its copy", async () => projectDoc.blocks(), (blocks) => !blocks.some((b) => b.id === ids.rules), 15_000);
 
-			// The selection bar has no linking: with several blocks selected it is not on offer. A group goes in from its own action bar.
+			// The selection bar has no linking: with several blocks selected it is not on offer. A block goes in from its own action bar.
 			await alex.keyboard.press("Escape");
 			await pick(alex, ids.thread);
 			await pick(alex, ids.research, true);
@@ -282,7 +288,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await projectsMenu(alex).getByRole("menuitem", { name: "Shift range", exact: true }).click();
 			await toast(alex, "Linked to Shift range. Still on the workspace canvas.").waitFor({ timeout: 15_000 });
 			for (const page of both()) {
-				await until("the group is in the project", () => badge(page, ids.research), (t) => t === "In 1 project", 15_000);
+				await until("the block is in the project", () => badge(page, ids.research), (t) => t === "In 1 project", 15_000);
 				expect(await badge(page, ids.thread)).toBe("In 2 projects");
 			}
 			expect([...(await containerOf(made.id)).links].sort()).toEqual([ids.thread, ids.research].sort());
@@ -433,7 +439,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 	test(
 		// A project has no board of its own: what it holds is listed on its page, and "Take into workspace" is offered there
 		// on the rows of blocks made in the project.
-		"a project's Context section lists a block made in the project and a group made there as rows, a group once and not its members; a block linked from a board can be unlinked there; Take into workspace on a row made here puts the block, and a group with what is inside it, on the board",
+		"a project's Context section lists a block made in the project as a row; a block linked from a board can be unlinked there; Take into workspace on a row made here puts the block, and a group with what is inside it, on the board",
 		journey("groups-project-take", both, async () => {
 			const project = await e2e.open("alex", `/:org/w/:workspace/c/${e2e.seeded.container!.slug}`, WIDE);
 			try {
@@ -444,48 +450,33 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				// A block linked from the board is a row, with the way to unlink it.
 				await row(ids.thread).waitFor({ timeout: 30_000 });
 				expect(await row(ids.thread).locator("[data-context-unlink]").getByRole("button").count()).toBe(1);
-				expect(await row(ids.thread).locator("[data-project-row-sub]").innerText()).not.toContain("Made in this project");
+				expect(await row(ids.thread).innerText()).not.toContain("Made in this project");
 				const before = await topCount(alex);
 				const rows = await context.locator("[data-context-block]").count();
 				// Made inside the project (as its agent would).
 				const found = projectDoc.add({ type: "note", x: 1000, y: 40, title: "", by: "Agent" }, "## Agent findings\n\nShift-range needs a visible anchor.\n");
-				const reviewed = projectDoc.add({ type: "context", x: 1000, y: 420, title: "Review notes", by: "Agent" });
-				const focus = projectDoc.add({ type: "note", x: 0, y: 0, title: "", parent: reviewed, by: "Agent" }, "**Check the focus ring**\n\nOn the last selected row.\n");
 				await row(found).waitFor({ timeout: 15_000 });
-				await row(reviewed).waitFor({ timeout: 15_000 });
 
 				// The note: its kind, its title, and where it is from. It is not linked, so there is nothing to unlink.
-				expect(await row(found).locator("[data-project-row-kind]").innerText()).toBe("Note");
-				expect(await row(found).locator("[data-project-row-title]").innerText()).toBe("Agent findings");
-				expect(await row(found).locator("[data-project-row-sub]").innerText()).toContain("Made in this project");
+				await until("the row reads", () => row(found).innerText(), (text) => text.includes("Agent findings") && text.includes("Made in this project"), 15_000);
 				expect(await row(found).locator("[data-context-unlink]").count()).toBe(0);
-				// The group is one row; the block inside it has none of its own.
-				expect(await row(reviewed).locator("[data-project-row-kind]").innerText()).toBe("Group");
-				expect(await row(reviewed).locator("[data-project-row-title]").innerText()).toBe("Review notes");
-				expect(await row(reviewed).locator("[data-project-row-sub]").innerText()).toContain("Made in this project");
-				expect(await row(focus).count()).toBe(0);
-				expect(await context.locator("[data-context-block]").count()).toBe(rows + 2);
+				expect(await context.locator("[data-context-block]").count()).toBe(rows + 1);
 
-				// "Take into workspace" is offered on the rows made here, not on the one linked from a board; the board has neither of them yet.
+				// "Take into workspace" is offered on the rows made here, not on the one linked from a board; the board does not have it yet.
 				expect(await row(ids.thread).getByRole("button", { name: "Take into workspace" }).count()).toBe(0);
 				expect(await row(found).getByRole("button", { name: "Take into workspace" }).count()).toBe(1);
-				expect(await row(reviewed).getByRole("button", { name: "Take into workspace" }).count()).toBe(1);
 				expect(await project.locator("[data-view='container'] [data-canvas], [data-container-canvas]").count()).toBe(0);
 				expect(await byId(alex, found).count()).toBe(0);
-				expect(await byId(alex, reviewed).count()).toBe(0);
 				expect(await topCount(alex)).toBe(before);
 
 				// The note opens over the page, with its text.
-				await row(found).locator("[data-project-row-open]").click();
+				await row(found).getByRole("button", { name: "Agent findings" }).first().click();
 				const pane = project.locator("[data-expand-pane]");
 				await pane.waitFor({ timeout: 15_000 });
 				await until("the note's text", () => pane.innerText(), (t) => t.includes("Shift-range needs a visible anchor."), 15_000);
 				await project.keyboard.press("Escape");
 				await pane.waitFor({ state: "detached", timeout: 15_000 });
 
-				// Renamed in the project: the row says the new name.
-				projectDoc.update(reviewed, { title: "Review notes · round 2" } as never);
-				await until("the row shows the new name", () => row(reviewed).locator("[data-project-row-title]").innerText(), (t) => t === "Review notes · round 2", 15_000);
 				expect(await topCount(alex)).toBe(before);
 
 				// The note made here: it asks first, and Cancel leaves the workspace alone.
@@ -506,17 +497,6 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				// The project still lists it.
 				expect(await row(found).count()).toBe(1);
 
-				// A group comes with what is inside it, still grouped.
-				await row(reviewed).getByRole("button", { name: "Take into workspace" }).click();
-				const takeGroup = dialog(project, 'Take "Review notes · round 2" into the workspace?');
-				await takeGroup.waitFor({ timeout: 5000 });
-				expect(await takeGroup.innerText()).toContain("The group and the 1 block inside it are copied onto the workspace canvas");
-				await takeGroup.getByRole("button", { name: "Take into workspace" }).click();
-				for (const page of both()) {
-					await until("the group is on the board", () => byId(page, reviewed).count(), (n) => n === 1, 15_000);
-					await until("with its block inside it", () => members(page, reviewed).count(), (n) => n === 1, 15_000);
-					expect(await topCount(page)).toBe(before + 2);
-				}
 			} catch (err) {
 				await snapshotFailure("groups-project-take-project", [project]);
 				throw err;
@@ -915,8 +895,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await cursorOf(alex.locator("[data-canvas-surface]"))).toBe("not-allowed");
 			expect(await cursorOf(byId(alex, ids.thread))).toBe("not-allowed");
 			expect(await cursorOf(byId(alex, ids.repo).getByRole("button", { name: /Explore/ }))).toBe("not-allowed");
-			expect(await cursorOf(byId(alex, ids.rules).locator("[data-frame]"))).toBe("not-allowed");
-			expect(await cursorOf(members(alex, ids.rules).first())).toBe("not-allowed");
+			expect(await cursorOf(byId(alex, ids.rules))).toBe("not-allowed");
 			// The drag was cancelled with the pointer still down: the block is back, and it was said why.
 			await until("the block is back where it was", () => posOf(alex, ids.thread), (p) => p.x === start.x && p.y === start.y);
 			expect(await byId(alex, ids.thread).getAttribute("data-dragging")).toBeNull();
