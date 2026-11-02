@@ -69,7 +69,7 @@ export class SpecFlowDemo {
 
 	act(id: string) {
 		if (id === "push") (this.road = "pushed"), (this.said = "Pushed as you: agents never push.");
-		else if (id === "prs") (this.road = "prs"), (this.said = "The pull request is open, made as you. Review it on GitHub or in the Git tab.");
+		else if (id === "prs") (this.road = "prs"), (this.said = "The pull request is open, made as you. Review it on GitHub or in the Changes tab.");
 		else if (id === "merge") (this.road = "merged"), (this.said = "Merged on GitHub, as you.");
 		else if (id === "merge-close") (this.road = "closed"), (this.said = "Merged on GitHub, as you, then finished: the project stays readable under Done and can be reopened. Reset to go again.");
 		else if (id === "close") (this.road = "closed"), (this.said = "Closed: the project is archived and can be reopened. Reset to go again.");

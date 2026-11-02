@@ -431,7 +431,7 @@ describe("the workspace chat", () => {
 			expect(await thread.locator("[data-subagent-state]").innerText()).toBe("Done");
 			await thread.locator("[data-subagent-back]").click();
 			await thread.waitFor({ state: "detached", ...T });
-			const stored = (await e2e.api<{ messages: { role: string; subagents: { description: string; status: string }[] }[] }>("alex", `/v1/workspaces/${workspaceId}/chat`)).messages.filter((m) => m.role === "agent").pop()!;
+			const stored = (await e2e.api<{ messages: { role: string; subagents: { description: string; status: string }[] }[] }>("alex", `/v1/workspaces/${workspaceId}/chat?container=${e2e.seeded.container!.id}`)).messages.filter((m) => m.role === "agent").pop()!;
 			expect(stored.subagents.map((s) => [s.description, s.status])).toEqual([["Count files", "completed"], ["Slow count", "stopped"]]);
 
 			// On a phone the thread fills the chat and fits.
@@ -470,7 +470,7 @@ describe("the workspace chat", () => {
 		journey("chat-no-agent", pages, async () => {
 			// Sam has no agent account. The scripted agent would answer by default, so the remembered pick is Claude Code.
 			const sam = (other = await open("sam", `localStorage.setItem("yard:chat-agent:${workspaceId}", JSON.stringify({ provider: "claude", model: "opus", effort: "high" }))`));
-			const pill = sam.locator(`${SIDEBAR} button[title='Choose model']`);
+			const pill = sam.locator(`${SIDEBAR} [data-composer-model] button`);
 			await until("the remembered pick on the pill", () => pill.innerText(), (t) => t.includes("Claude Opus, High"));
 			await pill.click();
 			const picker = sam.locator("[data-chat-picker]");
@@ -969,10 +969,10 @@ describe("the workspace chat", () => {
 
 			// Hannah's turn takes the runner's only slot.
 			await setRole(e2e, "hannah", "editor");
-			const hers = await e2e.api<ChatState>("hannah", `/v1/workspaces/${workspaceId}/chat`);
+			const hers = await e2e.api<ChatState>("hannah", `/v1/workspaces/${workspaceId}/chat?container=${e2e.seeded.container!.id}`);
 			try {
 				await e2e.api("hannah", `/v1/chats/${hers.id}/messages`, { json: { text: "@@say busy\n@@sleep 60000", provider: "fake" } });
-				await until("her turn runs", () => e2e.api<ChatState>("hannah", `/v1/workspaces/${workspaceId}/chat`), (c) => c.status === "running");
+				await until("her turn runs", () => e2e.api<ChatState>("hannah", `/v1/workspaces/${workspaceId}/chat?container=${e2e.seeded.container!.id}`), (c) => c.status === "running");
 
 				await alex.goto(base, { waitUntil: "domcontentloaded" });
 				await alex.waitForSelector(`${SIDEBAR} textarea`, T);
@@ -983,7 +983,7 @@ describe("the workspace chat", () => {
 				expect(await waiting.locator("[data-chat-limit]").getAttribute("href")).toBe(`${e2e.path("/:org/runners")}?runner=${runnerId}&runner-tab=agents`);
 				await waiting.locator("[data-chat-start-now]").click();
 				await until("the reply arrives while the other turn still runs", () => lastAgent(alex), (text) => text.includes("Started ahead of the queue."), 20_000);
-				expect((await e2e.api<ChatState>("hannah", `/v1/workspaces/${workspaceId}/chat`)).status).toBe("running");
+				expect((await e2e.api<ChatState>("hannah", `/v1/workspaces/${workspaceId}/chat?container=${e2e.seeded.container!.id}`)).status).toBe("running");
 			} finally {
 				await e2e.api("hannah", `/v1/chats/${hers.id}/cancel`, { method: "POST" });
 				await e2e.api("alex", `/v1/orgs/:org/runners/${runnerId}`, { method: "PATCH", json: { agentConcurrency: null } });
