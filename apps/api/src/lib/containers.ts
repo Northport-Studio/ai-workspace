@@ -21,7 +21,7 @@ import { appConfig, chat, chatMessage, container, containerCheck, containerCrite
 import { type CriterionLine, criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 import { readOnlyError } from "./repos.ts";
 import type { AppDeps } from "../deps.ts";
-import type { TurnEnd } from "./chat/engine.ts";
+import { CARRY_ON_MARK, type TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
 import { containerStatusInfo, criteriaHolding, criteriaRanked, criteriaSentence } from "@yard/shared/ui/app/container-status.ts";
 import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withBaseResults, withOpenCriteria, withRelatedPulls, type Mergeable, updatePull } from "./github/pulls.ts";
@@ -235,6 +235,14 @@ export function openCriteriaMessage(open: OpenCriterion[]): string {
 	return `Work on the acceptance criteria that are still open in spec.md:\n\n${listed}\n\nTick each one as soon as it is met and verified, with \`yard criteria tick <n> --note "<how>"\` (\`yard criteria\` lists the numbers; ticking \`- [x]\` in spec.md by hand still counts), and run the checks that verify it with \`yard check -- <command>\`. If one still cannot be met or verified, leave it unticked, update its reason with \`yard criteria open <n> "<reason>"\`, and say so in your summary.`;
 }
 
+/** How many times in a row an agent that stopped early is asked to carry on without ticking a criterion in between. */
+export const MAX_CARRY_ONS = 2;
+
+/** What an agent that stopped early with criteria open is told in the turn that carries on. */
+export function carryOnMessage(open: OpenCriterion[]): string {
+	return `${CARRY_ON_MARK} Ending a turn ends the work: Yard does not wait for a "still waiting" reply, and background subagents that were still running ended with it. Check git status and git log in the worktrees and what your subagents left, finish what is left without redoing what is done, and bring \`.yard/progress.md\` up to date. Do not end this turn until every criterion is ticked or left open with a reason, or the progress file says \`state: blocked\` with your question.\n\n${openCriteriaMessage(open)}`;
+}
+
 /** The same value reads the same whatever order its keys are in: a jsonb column gives them back in an order of its own. */
 const canonical = (value: unknown): string => JSON.stringify(value, (_key, item: unknown) => (item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : item));
 
@@ -270,6 +278,8 @@ export class Containers {
 	private readonly pushers = new Map<string, { name: string; at: number }>();
 	/** Each project is measured by one refresh at a time (`refresh`). */
 	private readonly measures = new Map<string, Promise<unknown>>();
+	/** Per project, how many times in a row its agent was asked to carry on, and the criteria ticked when last asked. */
+	private readonly carryOns = new Map<string, { count: number; done: number }>();
 	/** Each project's spec criteria are read by one refresh at a time (`readCriteria`). */
 	private readonly criteriaReads = new Map<string, Promise<unknown>>();
 	/** Each project's pull request descriptions are rewritten one run at a time (`syncCriteriaPulls`, `syncTestPulls`). */
@@ -1462,6 +1472,7 @@ export class Containers {
 		// Work the agent left running in the box (this turn's, or another chat's of the project): not done yet. The turn
 		// that picks up its result, once it ends, decides that. A server it left (a dev server) is not waited for.
 		const inBackground = !failed && !end.cancelled && !end.questions.length && (end.background.some(waitsOn) || (await this.deps.chats.containerWaitsOn(row.id)).length > 0);
+		const stopped = await this.stoppedEarly(row, end, inBackground);
 		let next: Partial<ContainerRow> = { agentState: failed ? "error" : end.questions.length ? "awaiting_input" : inBackground ? "background" : "idle", error: failed?.message ?? null, errorAuth: !!failed?.auth };
 		// Someone's side conversation ended while the agent is still at work in another chat: the project is still busy.
 		if (end.mode === "chat" && this.deps.chats.busy(row.id)) next = {};
@@ -1474,7 +1485,12 @@ export class Containers {
 			next = { ...next, status: "draft" };
 		} else if (end.mode === "implement" && row.status === "ready") {
 			if (end.cancelled) next = { ...next, status: "draft", agentState: "idle" };
-			else if (end.ok && !end.questions.length && !inBackground && (end.todos.every((t) => t.status === "completed") || progressFinished(row.progress))) {
+			else if (stopped?.carriesOn) await this.deps.chats.post(end.chat, { role: "system", text: `The agent ended its turn with ${stopped.sentence}. Yard asked it to carry on (${stopped.attempt} of ${MAX_CARRY_ONS}).` }).catch(() => {});
+			else if (stopped && !(end.todos.length && end.todos.every((t) => t.status === "completed"))) {
+				// No finished to-do list and no finished progress file: nothing says the agent finished, so the project reads as stopped.
+				await tell("error", `“${row.title}” stopped early`, `The agent stopped with ${stopped.sentence}. Continue working, or look at what it left.`);
+				await this.deps.chats.post(end.chat, { role: "system", text: `The agent stopped early with ${stopped.sentence}, after being asked to carry on ${MAX_CARRY_ONS} times without ticking a criterion. Continue working, or look at what it left.` }).catch(() => {});
+			} else if (end.ok && !end.questions.length && !inBackground && (end.todos.every((t) => t.status === "completed") || progressFinished(row.progress))) {
 				// Done is decided by the to-do list, or by the progress file the team sees (`state: done`, every step done): a
 				// to-do left open from an earlier part of the turn does not leave finished work "stopped". Criteria still
 				// unticked change what is said, not the stage.
@@ -1497,7 +1513,41 @@ export class Containers {
 		const updated = Object.keys(next).length ? await this.set(row.id, next) : row;
 		await this.syncBlock(updated);
 		const fresh = await this.refresh(updated).catch(() => updated);
-		await this.automate(fresh, end, row.status).catch((err) => console.error(JSON.stringify({ tag: "container_automation_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
+		// Not while its background work runs (the turn that picks it up pushes) or when it stopped early: a half-done tree stays where it is.
+		const hold = inBackground ? { why: "the agent's background work is still running; the turn that picks up its result pushes when it ends." } : stopped?.carriesOn ? { why: null } : stopped ? { why: `the agent stopped early with ${stopped.sentence}. Continue working, or push from the Git panel.` } : null;
+		await this.automate(fresh, end, row.status, hold).catch((err) => console.error(JSON.stringify({ tag: "container_automation_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
+	}
+
+	/**
+	 * An implement turn that ended well, asked nothing and left nothing running, with must-haves open and no reason
+	 * given for them, while the progress file says neither blocked nor done: the agent stopped early. It is asked to
+	 * carry on, until it has been asked `MAX_CARRY_ONS` times in a row without ticking a criterion. A criterion left open
+	 * with a reason (`yard criteria open`), and one blocked by the base branch, are the agent's answer, not a stop.
+	 */
+	private async stoppedEarly(row: ContainerRow, end: TurnEnd, inBackground: boolean): Promise<{ sentence: string; carriesOn: boolean; attempt: number } | null> {
+		// A turn someone asked for starts the count again.
+		if (!end.resumesTurnId) this.carryOns.delete(row.id);
+		if (end.mode !== "implement" || row.status !== "ready" || !end.ok || end.questions.length || inBackground || row.criteriaAcceptedAt) return null;
+		// What the agent wrote last, should the event for it still be on its way.
+		const { progress } = await this.refresh(row).catch(() => row);
+		if (progress?.state === "done" || progress?.state === "blocked" || progress?.phases.some((phase) => phase.steps.some((step) => step.status === "blocked"))) return null;
+		const criteria = await this.criteriaNow(row);
+		const holding = criteriaHolding(criteria);
+		const musts = criteriaRanked(criteria) ? criteria.open.filter((item) => (item.priority ?? "must") === "must") : criteria.open;
+		const unanswered = musts.filter((item) => !item.reason && !item.blocked);
+		// `open` is cut short: past its end nothing is known of a reason.
+		if (!holding || (!unanswered.length && holding <= musts.length)) {
+			this.carryOns.delete(row.id);
+			return null;
+		}
+		const sentence = criteriaSentence(criteria, criteria.open);
+		const last = this.carryOns.get(row.id);
+		const attempt = last && criteria.done <= last.done ? last.count + 1 : 1;
+		if (attempt > MAX_CARRY_ONS) return { sentence, carriesOn: false, attempt: MAX_CARRY_ONS };
+		const queued = await this.deps.chats.queueCarryOn(end.chat, { userId: end.userId, mode: end.mode, turnId: end.turnId, text: carryOnMessage(unanswered.length ? unanswered : musts) }).catch(() => false);
+		if (!queued) return { sentence, carriesOn: false, attempt };
+		this.carryOns.set(row.id, { count: attempt, done: criteria.done });
+		return { sentence, carriesOn: true, attempt };
 	}
 
 	/**
@@ -1508,7 +1558,7 @@ export class Containers {
 	 * - Auto-push: what the agent left uncommitted is committed, then every worktree branch is pushed.
 	 * - Auto-open pull requests: the pushed branches that have none get one.
 	 */
-	private async automate(row: ContainerRow, end: TurnEnd, before: ContainerStatus): Promise<void> {
+	private async automate(row: ContainerRow, end: TurnEnd, before: ContainerStatus, hold: { why: string | null } | null): Promise<void> {
 		const { db, chats, links, githubUsers } = this.deps;
 		if (!end.ok || end.questions.length || row.closedAt || row.deletedAt) return;
 		const ws = await this.workspaceOf(row);
@@ -1550,6 +1600,7 @@ export class Containers {
 		// Pushed in every stage (a project worked on only through chat stays a draft), but not while it is set up.
 		if (!ws.autoPush) return;
 		if (row.status === "creating") return notPushed("the project is still being set up.");
+		if (hold) return hold.why ? notPushed(hold.why) : undefined;
 		// Another chat's agent is still changing the worktrees: its own turn end pushes.
 		if (chats.busy(row.id)) return notPushed("another chat of this project is still working; its turn will push when it ends.");
 		if (!(await trees()).some(({ link }) => link.stats!.dirty > 0 || (link.stats!.commits > 0 && !(link.stats!.pushed && link.stats!.unpushed === 0)) || (ws.autoOpenPr && link.stats!.pushed && !link.prState))) return;

@@ -1490,6 +1490,7 @@ ${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable wo
 
 - Keep \`.yard/progress.md\` as described above, step by step: it is shown to the team as your progress.${criteria} Do not write progress into spec.md.
 - Commit once per phase as described above. Leave nothing uncommitted when you finish.
+- Ending your turn ends the work. Do not end it to wait: a "still waiting" reply is the end of the turn, Yard does not call you back for it, and what you leave may be taken as finished. Background subagents do not keep the work open: wait for each one's result inside this turn, and before you end it, have every criterion and step you worked on up to date. If you cannot go on, set \`state: blocked\` in the progress file and ask.
 - ${testingRules(input.verification)}
 - When everything is done, write the report (\`.yard/report.md\`, above), then finish with a short summary: what changed in each repository and anything a reviewer should look at.${specless ? "" : " List the criteria still open, each with its reason."}
 
