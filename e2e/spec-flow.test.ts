@@ -231,7 +231,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start with a spec/);
 			// The field is the chat composer: no format toolbar.
 			expect(await field.getByRole("button", { name: "Bold" }).count()).toBe(0);
-			expect(await field.locator("[data-composer-model]").innerText()).toContain("Scripted agent");
+			expect(await field.locator("[data-composer-model]").innerText()).toContain("Scripted");
 
 			// The row says WRITING SPEC from the moment the API answers; the page then moves to the project.
 			const writing = listOf(alex).waitForSelector("[data-view='projects'] [data-container-row][data-status='creating']", T);

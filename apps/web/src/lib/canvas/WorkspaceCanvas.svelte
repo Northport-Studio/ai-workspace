@@ -591,13 +591,13 @@
 {#snippet requestBar()}
 	<!-- Only the field and the two pills take the pointer: the row the pills stand in is as wide as the field, and a block under its empty part must stay clickable. -->
 	<div class="pointer-events-none flex w-full flex-col gap-1" data-board-request>
-		{#if selected.length > 0 && moreEntries.length > 0 && !canvas.readOnly}
+		{#if selected.length > 0 && !canvas.readOnly}
 			<SelectionBar
 				variant="float"
 				class="[&>*]:pointer-events-auto"
 				label="Selected blocks"
 				count={selected.length}
-				actions={[{ id: "more", label: "More", menu: true, expanded: moreAnchor !== null, data: { "data-selection-more": "" } }]}
+				actions={moreEntries.length > 0 ? [{ id: "more", label: "More", menu: true, expanded: moreAnchor !== null, data: { "data-selection-more": "" } }] : []}
 				onaction={(_, anchor) => (moreAnchor = moreAnchor ? null : anchor)}
 			/>
 		{/if}
