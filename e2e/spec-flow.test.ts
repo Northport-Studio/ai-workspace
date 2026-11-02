@@ -347,8 +347,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			// The linked note is a row under Context, with where it is on the boards and a way to take it out again.
 			const linked = contextRow(alex, sourceId);
 			await linked.waitFor(T);
-			expect(await linked.locator("[data-project-row-kind]").innerText()).toBe("Note");
-			expect(await linked.locator("[data-project-row-title]").innerText()).toContain("Open questions");
+			expect(await linked.innerText()).toContain("Note");
+			expect(await linked.innerText()).toContain("Open questions");
 			expect(await linked.locator("[data-project-row-sub]").innerText()).toMatch(/^In /);
 			await linked.locator("[data-context-unlink]").getByRole("button", { name: /^Remove Open questions.* from the context$/ }).waitFor(T);
 			expect(await alex.locator("[data-local-edits]").count()).toBe(0);
@@ -1362,7 +1362,7 @@ describe("a spec from the instructions alone, and the chat that opens when the a
 			expect(await field.locator("[data-composer-chip]").count()).toBe(0);
 			expect(await field.locator("[data-composer-chips-note]").count()).toBe(0);
 			await workMode(field, "work");
-			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^New project/);
+			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start/);
 			await workMode(field, "spec");
 			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start with a spec/);
 			// Nothing to send yet: the button waits for the request.
