@@ -21,6 +21,7 @@ import { goalDocIds } from "./goal-docs.ts";
 import { investigationHref, investigationOf } from "./investigations.ts";
 import type { AttachTarget } from "./nav-attach.ts";
 import { NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
+import { prototypeProjects } from "#lib/prototypes/projects.ts";
 import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 import { NavTree } from "./nav-tree.svelte.ts";
 import { newDoc } from "./new-doc.ts";
@@ -142,6 +143,23 @@ export class SidebarState {
 		return place === "sheet" || place === "uploads" || place === "prototype" ? this.#session.library : null;
 	}
 
+	/** The open projects a prototype is in: from its canvas when its docs are on screen, else from what each project links. */
+	#projectsOf(prototypeId: string): Set<string> {
+		const screen = this.#screen;
+		const session = this.#session;
+		if (screen?.library.canvas.byId.has(prototypeId)) return new Set(prototypeProjects(screen.library.canvas, prototypeId).filter((p) => p.state === "active").map((p) => p.id));
+		return new Set(session.containers.filter((container) => container.links?.includes(prototypeId)).map((container) => container.id));
+	}
+
+	/** The prototype on screen, and the projects it is in: their rows are outlined and marked while it is shown. */
+	readonly #shownPrototype = $derived.by(() => {
+		const screen = this.#screen;
+		const id = this.#place() === "prototype" ? screen?.prototypeId : null;
+		if (!id || !screen) return null;
+		const block = screen.library.canvas.byId.get(id);
+		return { title: (block && screen.library.titleOf(block)) || "The prototype", projects: this.#projectsOf(id) };
+	});
+
 	/** Every doc, prototype, investigation and canvas of the workspace; docs on screen are read from their page. */
 	readonly sections = $derived.by(() => {
 		const session = this.#session;
@@ -176,7 +194,7 @@ export class SidebarState {
 			}
 			for (const row of homePrototypes) {
 				const info = prototypeInfo.get(row.id);
-				prototypes.push({ ...row, running: isOpen ? row.running : session.attention.working("prototype", row.id), sheetId: home, note: row.note ?? this.#asking("prototype", row.id), card: { kind: "Prototype", title: row.title, image: info?.image ?? undefined, facts: info ? [{ label: "Round", value: String(info.round) }] : [] } });
+				prototypes.push({ ...row, running: isOpen ? row.running : session.attention.working("prototype", row.id), sheetId: home, note: row.note ?? this.#asking("prototype", row.id), ...(this.#projectsOf(row.id).size > 0 ? { mark: { icon: "layers" as const, label: "In a project" } } : {}), card: { kind: "Prototype", title: row.title, image: info?.image ?? undefined, facts: info ? [{ label: "Round", value: String(info.round) }] : [] } });
 			}
 		}
 		return { docs, prototypes, research, canvases };
@@ -268,6 +286,7 @@ export class SidebarState {
 				selected: this.selection.has(container.id),
 				pinned: this.#pinnedKeys.has(`project:${container.id}`),
 				children: open?.id === container.id ? this.#projectChildren(container) : undefined,
+				...(this.#shownPrototype?.projects.has(container.id) ? { related: true, mark: { icon: "monitor" as const, label: `${this.#shownPrototype.title} is on screen` } } : {}),
 			};
 			return { container, row };
 		});

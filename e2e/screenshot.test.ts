@@ -53,8 +53,8 @@ async function closePopover() {
 /** Every picture the project's page lists: the Context rows of kind "Image", with the row's text (its title and the file it is). */
 async function pictures(): Promise<{ id: string; text: string }[]> {
 	await closePopover();
-	const rows = await page.locator(IMAGES).evaluateAll((els) => els.map((el) => ({ id: el.getAttribute("data-context-block") ?? "", kind: el.querySelector("[data-project-row-kind]")?.textContent?.trim() ?? "", text: (el as HTMLElement).innerText })));
-	return rows.filter((row) => row.kind === "Image").map(({ id, text }) => ({ id, text }));
+	const rows = await page.locator(IMAGES).evaluateAll((els) => els.map((el) => ({ id: el.getAttribute("data-context-block") ?? "", kind: el.getAttribute("data-context-kind") ?? "", text: (el as HTMLElement).innerText })));
+	return rows.filter((row) => row.kind === "image").map(({ id, text }) => ({ id, text }));
 }
 
 test(
@@ -89,10 +89,10 @@ test.skipIf(!canCapture)(
 		expect(shot).toBeDefined();
 		const name = shot!.text.match(/screenshot-\d{8}-\d{6}\.png/)![0];
 		const row = page.locator(`${IMAGES}[data-context-block="${shot!.id}"]`);
-		expect(await row.locator("[data-project-row-kind]").innerText()).toBe("Image");
+		expect(await row.getAttribute("data-context-kind")).toBe("image");
 		expect(await row.locator("[data-project-row-sub]").innerText()).toContain("Made in this project");
 		// Opened from its row, it is loaded at the size that was asked for.
-		await row.locator("[data-project-row-open]").click();
+		await row.locator("[data-attachment-open]").click();
 		const picture = page.locator("[data-expand-pane] img").first();
 		await picture.waitFor(T);
 		expect(await until("the picture is loaded", () => picture.evaluate((el) => (el as HTMLImageElement).naturalWidth), (width) => width > 0, 30_000)).toBe(1440);
@@ -101,7 +101,7 @@ test.skipIf(!canCapture)(
 		// It is a file in the container on the runner.
 		const container = await e2e.api<{ slug: string }>("alex", `/v1/containers/${e2e.seeded.container!.id}`);
 		const { Glob } = await import("bun");
-		const files = [...new Glob(`**/${container.slug}/uploads/${name}`).scanSync({ cwd: e2e.stack.dataDir, dot: true })];
+		const files = [...new Glob(`**/${container.slug}/.yard/screenshots/${name}`).scanSync({ cwd: e2e.stack.dataDir, dot: true })];
 		expect(files.length).toBe(1);
 	}),
 	120_000,

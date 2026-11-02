@@ -106,6 +106,7 @@ describe("the project a prototype is in", () => {
 
 			// The sidebar: the prototype's row has the project mark; the project's row, listed first as one of its projects, is outlined with a screen mark.
 			await protoRow.locator("[data-nav-mark='layers']").waitFor(T);
+			await navSection(alex, "projects");
 			const row = projectRow(project.id);
 			await row.locator("[data-nav-mark='monitor']").waitFor(T);
 			expect(await row.getAttribute("data-related")).toBe("");
