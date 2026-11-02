@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { gotoProject, journey, toast } from "./helpers.ts";
+import { gotoProject, journey, toast, openNextStep } from "./helpers.ts";
 
 /**
  * A project's page: chat on the left with its head, work tabs on the right, one next step, Show the work. Changes: the
@@ -52,6 +52,15 @@ describe("the project page", () => {
 			// The tabs are those of what exists.
 			const tabs = await work.locator("[data-project-tabs] a").allInnerTexts();
 			for (const name of ["Changes", "Files", "Apps", "Crew"]) expect(tabs.map((t) => t.trim())).toContain(name);
+
+			// The next step floats at the bottom of the work: the top of the pane is the tabs, the content has room under it.
+			const bar = work.locator("[data-next-step]");
+			const pane = (await work.boundingBox())!;
+			const barBox = (await bar.boundingBox())!;
+			expect(barBox.y + barBox.height).toBeGreaterThan(pane.y + pane.height - 40);
+			expect(barBox.height).toBeLessThanOrEqual(64);
+			const panel = work.locator("[data-project-panel]");
+			expect(Number.parseFloat(await panel.evaluate((el) => getComputedStyle(el).paddingBottom))).toBeGreaterThanOrEqual(barBox.height);
 
 			// Primary buttons in the work: at most the next step.
 			await work.locator("[data-next-step]").waitFor(T);
@@ -132,6 +141,7 @@ describe("the project page", () => {
 			await worktree().getByRole("button", { name: /^Commit/ }).click();
 			await worktree().locator("[data-commit-row='uncommitted']").waitFor({ state: "detached", ...T });
 			const first = before.repos.find((repo) => repo.slug === "atlas")!;
+			await openNextStep(alex);
 			await alex.locator("[data-follow-up] button").click();
 			await toast(alex, "Follow-up worktree ready").waitFor(T);
 			const after = await until("the follow-up is on the project", current, (c) => c.repos.some((repo) => repo.followsId === first.linkId));

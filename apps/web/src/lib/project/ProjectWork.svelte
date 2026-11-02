@@ -1,5 +1,5 @@
 <script lang="ts">
-	/* The right of a project's page: the work tabs, the next step under them, and the tab that shows. */
+	/* The right of a project's page: the work tabs, the tab that shows, and the next step floating at the bottom. */
 	import { Banner, Select, Tabs } from "@yard/shared/ui";
 	import { goto } from "$app/navigation";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
@@ -30,12 +30,12 @@
 	const fills = $derived(tab === "files" || (tab === "apps" && !project.phone));
 </script>
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col bg-bg" data-project-work={tab}>
+<div class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" data-project-work={tab}>
 	<div class="flex min-h-[64px] flex-none items-center gap-2 overflow-x-auto border-b border-line px-5 py-2 max-sm:px-4" data-project-tabs>
 		<Tabs variant="pill" label="Project" value={tab} items={project.tabItems} class="min-w-0" />
 	</div>
-	{#if !(tab === "screens" && project.canImplement)}<ProjectNextStep {project} />{/if}
-	<div class={["min-h-0 min-w-0 flex-1", fills ? "flex flex-col overflow-hidden" : "overflow-y-auto overflow-x-hidden"]} data-scroll data-project-panel={tab} data-project-page>
+	<!-- Room at the bottom for the next step, floating over it, whatever its state: nothing is hidden and nothing moves. -->
+	<div class={["min-h-0 min-w-0 flex-1 pb-[76px] max-sm:pb-[68px]", fills ? "flex flex-col overflow-hidden" : "overflow-y-auto overflow-x-hidden"]} data-scroll data-project-panel={tab} data-project-page>
 		{#if tab === "changes"}
 			<ProjectChanges {project} />
 		{:else if tab === "attached"}
@@ -80,6 +80,7 @@
 			<ProjectCrew crew={project.crew} canEdit={project.session.canEdit} onedit={() => void openSettings("agents")} onsteer={(id) => project.showThread(id)} onretry={() => void project.crew.load()} />
 		{/if}
 	</div>
+	{#if !(tab === "screens" && project.canImplement)}<ProjectNextStep {project} />{/if}
 	<!-- Mounted whichever tab shows: they say whether there is anything for the Screens tab and Attached's count. -->
 	{#if project.openable && tab !== "screens"}
 		<div class="hidden" data-made={project.madeCount}>

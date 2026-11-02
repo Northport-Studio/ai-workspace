@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { barOf, boardRequest, byId, journey, keepShot, openCanvas, requestFromBoard, selectionOf, showProjects, specTab, TOP, WIDE } from "./helpers.ts";
+import { nextButton, barOf, boardRequest, byId, journey, keepShot, openCanvas, requestFromBoard, selectionOf, showProjects, specTab, TOP, WIDE } from "./helpers.ts";
 
 /**
  * Specs as blocks on a board, and the ways from context to work that start there:
@@ -287,7 +287,7 @@ describe("spec blocks", () => {
 			expect(await view.locator("[data-canvas]").count()).toBe(0);
 			const bar = view.locator("[data-spec-actions]");
 			expect(await bar.count()).toBe(1);
-			expect((await bar.locator("button").allInnerTexts()).map((t) => t.trim())).toEqual(["Discard", "Start work"]);
+			expect((await bar.locator("[data-next-action] button").allInnerTexts()).map((t) => t.trim())).toEqual(["Start work"]);
 			expect((await bar.locator("[data-next-text]").innerText()).trim()).toBe("Nothing is built until you start. The agent then works in the project's own files.");
 
 			// Its chat stays at the left; the Attached tab lists the repositories and the linked blocks.
@@ -327,7 +327,7 @@ describe("spec blocks", () => {
 			await keepShot(alex, "impl-project-done");
 
 			// Finish: the project leaves for "Done".
-			await doneBar.getByRole("button", { name: "Close project" }).click();
+			await nextButton(alex, "Close project").click();
 			const confirm = alex.locator("[role='dialog']").filter({ hasText: "Close project" });
 			await confirm.getByRole("button", { name: "Close project" }).click();
 			// Its work is not on GitHub: closing asks once more.
