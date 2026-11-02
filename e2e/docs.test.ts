@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { dock, journey, keepShot, openDock, openDoc, openFilesPage, newDocFromSidebar } from "./helpers.ts";
+import { dock, journey, keepShot, navSection, openDock, openDoc, openFilesPage, newDocFromSidebar } from "./helpers.ts";
 
 /**
  * The workspace's docs: opened once, the workspace's own canvas becomes a doc (a group becomes a heading and a Cards
@@ -57,11 +57,10 @@ async function dropFile(name: string, text: string) {
 }
 /** The floating Start work button over the page, and the work composer it opens. */
 const startButton = () => alex.locator("[data-doc-page] [data-start-work]").first();
-/** The workspace's Docs page. */
-const DOCS_PAGE = "[data-section-overview='docs']";
+/** The workspace's docs: Resources in the sidebar, since the /docs overview page went (Phase 1). */
+const DOCS_PAGE = "[data-sidebar='left'] [data-nav-kind-section='docs']";
 const toDocsPage = async (page: Page = alex) => {
-	await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/docs")}`);
-	await page.locator(DOCS_PAGE).waitFor(T);
+	await navSection(page, "docs");
 };
 const closeDock = async () => {
 	if (await dock(alex).count()) await alex.locator("[data-work-dock] [data-work-dock-head] button[aria-label='Close']").click();
@@ -70,10 +69,10 @@ const closeDock = async () => {
 
 beforeAll(async () => {
 	e2e = await startE2E();
-	alex = await e2e.open("alex", "/:org/w/:workspace/docs", { width: 1440, height: 900 }, { docs: true });
+	alex = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
 	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 	await alex.reload();
-	await alex.locator(`${DOCS_PAGE} [data-overview-card]`).first().waitFor(T);
+	await navSection(alex, "docs");
 }, 180_000);
 afterAll(() => e2e?.stop());
 
@@ -111,10 +110,8 @@ describe("docs", () => {
 			const sidebar = alex.locator("[data-sidebar='left']").first();
 			// On a doc the Library is the current place, whose square only hides or shows its list: the Docs heading goes to the page.
 			if (!(await sidebar.locator("[data-place-list='library']").count())) await sidebar.locator("[data-sidebar-view='resources']").first().click();
-			await sidebar.locator("[data-place-list='library'] [data-nav-section-link='docs']").first().click();
-			await alex.locator(DOCS_PAGE).waitFor(T);
-			expect(await alex.locator("[data-doc-page]").count()).toBe(0);
-			const card = alex.locator(`${DOCS_PAGE} [data-overview-card]`, { hasText: "Main" }).first();
+			await navSection(alex, "docs");
+			const card = alex.locator(`${DOCS_PAGE} [data-nav-doc]`, { hasText: "Main" }).first();
 			await card.click({ button: "right" });
 			const menu = alex.locator("[data-nav-item-menu='doc']");
 			await menu.waitFor(T);
@@ -152,8 +149,8 @@ describe("docs", () => {
 		"an old board's address opens the workspace's Docs page, not the canvas nor a doc",
 		journey("docs-old-link", () => [alex], async () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/b/brd_gone`);
-			await alex.locator(DOCS_PAGE).waitFor(T);
-			expect(new URL(alex.url()).pathname).toBe(e2e.path("/:org/w/:workspace/docs"));
+			await alex.locator("[data-view='home']").waitFor(T);
+			expect(new URL(alex.url()).pathname).toBe(e2e.path("/:org/w/:workspace"));
 			expect(await alex.locator("[data-canvas]").count()).toBe(0);
 			expect(await alex.locator("[data-doc-page]").count()).toBe(0);
 		}),
@@ -504,13 +501,12 @@ describe("docs", () => {
 			await menuOf("Main");
 			await confirmDelete();
 			await toDocsPage();
-			await alex.locator(`${DOCS_PAGE} [data-overview-empty]`).waitFor(T);
-			expect(await docRows().count()).toBe(0);
+			await until("no doc left", () => docRows().count(), (n) => n === 0);
 			await keepShot(alex, "docs-none-left");
 			// It stays gone: the workspace does not make a new one on the way back in.
 			await alex.reload();
-			await alex.locator(`${DOCS_PAGE} [data-overview-empty]`).waitFor(T);
-			expect(await docRows().count()).toBe(0);
+			await toDocsPage();
+			await until("still no doc", () => docRows().count(), (n) => n === 0);
 		}),
 	);
 });

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, openCanvas, showProjects } from "./helpers.ts";
+import { journey, keepShot, openCanvas, showProjects, moreItem } from "./helpers.ts";
 
 /**
  * Monitors drafted on a board, merged from a project, and linked to files.
@@ -271,7 +271,7 @@ describe("draft monitors", () => {
 				await ask.waitFor({ state: "detached", timeout: 10_000 });
 				expect((await e2e.api<{ closedAt: string | null }>("alex", `/v1/containers/${project.id}`)).closedAt).toBeNull();
 				// Back on Monitors: not under Running yet.
-				await page.locator("[data-sidebar='left'] [data-rail-place='live']").first().click();
+				await (await moreItem(page, "monitors")).click();
 				await page.locator("[data-view='monitors'] [data-monitors-list]").waitFor({ timeout: 20_000 });
 				await page.locator("[data-view='monitors'] [data-drafts-banner]").waitFor({ timeout: 20_000 });
 				expect(await page.locator(`[data-monitors-group='running'] [data-flow-row='${made!.id}']`).count()).toBe(0);

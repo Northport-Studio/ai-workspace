@@ -403,6 +403,15 @@ export async function keepShot(page: Page, name: string): Promise<void> {
 	await page.emulateMedia({ colorScheme: "light" });
 }
 
+/** A row of More in the sidebar, by its id: "settings", "monitors", "insights", "history", "terminal", … */
+export async function moreItem(page: Page, id: string): Promise<Locator> {
+	await showProjects(page, "sidebar");
+	const item = page.locator(`[data-more-item='${id}']`);
+	if (!(await item.count())) await page.locator("[data-sidebar='left'] [data-sidebar-foot] button[aria-haspopup='menu']", { hasText: "More" }).first().click();
+	await item.waitFor({ timeout: 10_000 });
+	return item;
+}
+
 /** Opens a doc from Resources in the sidebar (the first, or the one with that title), and waits for its page. */
 export async function openDoc(page: Page, title?: string): Promise<void> {
 	const box = await navSection(page, "docs");

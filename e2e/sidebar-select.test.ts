@@ -37,7 +37,7 @@ describe("selecting several rows of the sidebar", () => {
 			await row(two.id).locator("a").click({ modifiers: ["Shift"] });
 			// Selecting goes nowhere: the page stays, the rows are marked and the bar counts them.
 			expect(alex.url()).toBe(url);
-			const bar = section.locator("[data-selection-bar]");
+			const bar = section.page().locator("[data-selection-rows] [data-selection-bar]");
 			await bar.waitFor(T);
 			expect(Number(await bar.getAttribute("data-selection-bar"))).toBeGreaterThanOrEqual(2);
 			expect(await row(one.id).getAttribute("data-selected")).toBe("");
@@ -50,7 +50,7 @@ describe("selecting several rows of the sidebar", () => {
 			await toast(alex, /Deleted \d+ canvases/).waitFor(T);
 			await until("both canvases are gone", () => e2e.api<{ sheets: { id: string }[] }>("alex", sheetsUrl()), ({ sheets }) => !sheets.some((sheet) => sheet.id === one.id || sheet.id === two.id));
 			await row(one.id).waitFor({ state: "detached", ...T });
-			expect(await section.locator("[data-selection-bar]").count()).toBe(0);
+			expect(await section.page().locator("[data-selection-rows] [data-selection-bar]").count()).toBe(0);
 		}),
 	);
 
@@ -71,7 +71,7 @@ describe("selecting several rows of the sidebar", () => {
 			const row = (id: string) => section.locator(`[data-nav-doc='${id}']`).first();
 			await row(ids[1]!).waitFor({ timeout: 20_000 });
 			for (const id of ids) await row(id).locator("a").click({ modifiers: ["ControlOrMeta"] });
-			const bar = section.locator("[data-selection-bar='2']");
+			const bar = section.page().locator("[data-selection-rows] [data-selection-bar='2']");
 			await bar.waitFor(T);
 			await alex.screenshot({ path: "test-results/screenshots/sidebar-select-docs.png" });
 			await bar.locator("[data-bulk-action='archive']").click();
@@ -100,26 +100,26 @@ describe("selecting several rows of the sidebar", () => {
 			await section.locator(`[data-nav-doc='${one.id}'][data-selected]`).waitFor(T);
 			await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 			// The lift's click is not a press on the bar that now lies under the finger: still one row, no composer.
-			const bar = section.locator("[data-selection-bar='1']");
+			const bar = section.page().locator("[data-selection-rows] [data-selection-bar='1']");
 			await bar.waitFor(T);
 			expect(await phone.locator("[data-composer-chip]").count()).toBe(0);
 			// While picking, a tap selects instead of opening.
 			await row(two.id).locator("a").tap();
-			await section.locator("[data-selection-bar='2']").waitFor(T);
+			await section.page().locator("[data-selection-rows] [data-selection-bar='2']").waitFor(T);
 			expect(phone.url()).toBe(url);
 			await phone.screenshot({ path: "test-results/screenshots/sidebar-select-touch.png" });
 			// The ⋯ menu says what a press would do: Deselect a picked row, Select it again.
 			await row(one.id).locator(`[data-doc-menu='${one.id}']`).tap();
 			await phone.locator("[data-nav-item-menu]").getByRole("menuitem", { name: "Deselect", exact: true }).tap();
-			await section.locator("[data-selection-bar='1']").waitFor(T);
+			await section.page().locator("[data-selection-rows] [data-selection-bar='1']").waitFor(T);
 			await row(one.id).locator(`[data-doc-menu='${one.id}']`).tap();
 			await phone.locator("[data-nav-item-menu]").getByRole("menuitem", { name: "Select", exact: true }).tap();
-			await section.locator("[data-selection-bar='2']").waitFor(T);
-			await section.locator("[data-selection-bar] [data-bulk-action='delete']").tap();
+			await section.page().locator("[data-selection-rows] [data-selection-bar='2']").waitFor(T);
+			await section.page().locator("[data-selection-rows] [data-selection-bar] [data-bulk-action='delete']").tap();
 			await phone.getByRole("dialog").getByRole("button", { name: "Delete 2 canvases" }).tap();
 			await toast(phone, "Deleted 2 canvases").waitFor(T);
 			// The selection is gone: a tap opens a row again.
-			expect(await section.locator("[data-selection-bar]").count()).toBe(0);
+			expect(await section.page().locator("[data-selection-rows] [data-selection-bar]").count()).toBe(0);
 			await phone.context().close();
 		}),
 	);

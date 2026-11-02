@@ -85,7 +85,7 @@ describe("criteria with areas, priorities and tags", () => {
 			expect(await card().locator("[data-criteria-listed]").getAttribute("data-criteria-listed")).toBe("Open must-haves");
 			expect(await card().locator("[data-criteria-rows] [data-criterion]").count()).toBe(2);
 			// Held: the status names the must-haves.
-			await until("the status says must-haves", () => alex.locator("[data-view='container'] [data-status-pill]").first().innerText(), (t) => t === "2 must-haves open", 20_000);
+			await until("the status says must-haves", () => alex.locator("[data-project-header] [data-status-pill]").first().innerText(), (t) => t === "2 must-haves open", 20_000);
 			await card().scrollIntoViewIfNeeded();
 			await keepShot(alex, "criteria-overview");
 
@@ -138,7 +138,7 @@ describe("criteria with areas, priorities and tags", () => {
 			expect(await texts("[data-project-card='criteria'] [data-criteria-verdict]")).toEqual([expect.stringMatching(/^Every must-have and should is met\. 2 nice-to-haves are open: The bulk flow passes in WebKit, a manual check, The layout holds at 320 px wide, a manual check\. They don't hold up the pull request; it lists them\.$/)]);
 			expect(await card().locator("[data-criteria-listed]").getAttribute("data-criteria-listed")).toBe("Still open");
 			// Not held: the status reads where the branch stands, and the bar is ready for review.
-			const label = await alex.locator("[data-view='container'] [data-status-pill]").first().innerText();
+			const label = await alex.locator("[data-project-header] [data-status-pill]").first().innerText();
 			expect(label).not.toContain("open");
 			await until("the done bar", () => alex.locator("[data-spec-actions]").innerText(), (t) => /Every must-have and should is met; 2 nice-to-haves are open\./.test(t), 20_000);
 			await card().scrollIntoViewIfNeeded();

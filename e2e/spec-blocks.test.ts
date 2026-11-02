@@ -349,10 +349,10 @@ describe("spec blocks", () => {
 			await alex.locator("[data-spec-foot]").getByRole("button", { name: "Start work" }).click();
 			await alex.locator("[data-view='container'][data-project-form='project'] [data-project-cards]").waitFor({ timeout: 30_000 });
 			// What moves it on is the strip under the head, while the agent works and once it is done.
-			await view.locator("[data-project-next] :is([data-working-bar], [data-done-bar])").first().waitFor({ timeout: 30_000 });
+			await view.locator("[data-spec-actions] :is([data-working-bar], [data-done-bar])").first().waitFor({ timeout: 30_000 });
 			if (await view.locator("[data-working-bar]").count()) await keepShot(alex, "impl-project-working");
 			await alex.locator("[data-view='container'][data-container-status='done']").waitFor({ timeout: 90_000 });
-			const doneBar = view.locator("[data-project-next] [data-spec-actions] [data-done-bar]");
+			const doneBar = view.locator("[data-spec-actions] [data-spec-actions] [data-done-bar]");
 			await doneBar.waitFor(T);
 			await until("the worktree's changes", () => worktree.innerText(), (text) => /\+\d+ −\d+/.test(text), 30_000);
 			expect(await doneBar.locator("[data-primary]").count()).toBe(1);
@@ -411,7 +411,7 @@ describe("spec blocks", () => {
 
 			// Reopen: the project is back, with its worktree and its next step.
 			await alex.locator("[data-project-header]").getByRole("button", { name: "Reopen", exact: true }).click();
-			await alex.locator("[data-view='container'][data-container-status='done'] [data-project-next] [data-spec-actions] [data-done-bar]").waitFor({ timeout: 90_000 });
+			await alex.locator("[data-view='container'][data-container-status='done'] [data-spec-actions] [data-spec-actions] [data-done-bar]").waitFor({ timeout: 90_000 });
 			await alex.locator("[data-project-section='worktrees'] [data-worktree-row='atlas'][data-worktree-mode='worktree']").waitFor(T);
 			expect((await containers()).some((c) => c.id === project.id)).toBe(true);
 			await e2e.api("alex", `/v1/containers/${project.id}?force=true`, { method: "DELETE" }).catch(() => {});

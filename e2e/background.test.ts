@@ -40,12 +40,12 @@ describe("background work", () => {
 			await until("the caption names the command", () => row.locator("[data-progress-caption]").innerText(), (text) => /In background: .*sleep 6\.5.*\+1 more/.test(text));
 
 			await row.locator("button").first().click();
-			const pill = alex.locator("[data-view='container'] [data-status-pill='background']");
+			const pill = alex.locator("[data-project-header] [data-status-pill='background']");
 			await pill.waitFor(T);
 			expect(await pill.innerText()).toBe("Working in background");
 
 			// The strip under the stage line says the same: the agent is still at work, with Stop, and nothing offers to resume or give up.
-			const pane = alex.locator("[data-project-next]");
+			const pane = alex.locator("[data-spec-actions]");
 			const bar = pane.locator("[data-working-bar='ready'][data-working-agent='background']");
 			await bar.waitFor(T);
 			expect(await bar.innerText()).toMatch(/In background: .*sleep 6\.5/);
@@ -73,7 +73,7 @@ describe("background work", () => {
 			await alex.locator("[data-sidebar='right'] [data-chat-message='system']").filter({ hasText: "The background work ended" }).waitFor(T);
 			expect(await alex.locator("[data-sidebar='right'] [data-chat-background]").count()).toBe(0);
 			// What a done project offers is in the strip under the stage line.
-			await alex.locator("[data-project-next] [data-done-bar]").waitFor(T);
+			await alex.locator("[data-spec-actions] [data-done-bar]").waitFor(T);
 			expect(await alex.locator("[data-view='container'] [data-working-bar]").count()).toBe(0);
 		}),
 		180_000,
@@ -118,10 +118,10 @@ describe("background work", () => {
 			const row = rowOf(alex, made.slug);
 			await row.and(alex.locator("[data-agent='background']")).waitFor(T);
 			await row.locator("button").first().click();
-			await alex.locator("[data-view='container'] [data-status-pill='background']").waitFor(T);
+			await alex.locator("[data-project-header] [data-status-pill='background']").waitFor(T);
 			// The header never has a step of its own: what can be done is in the strip under the stage line.
 			expect(await alex.locator("[data-project-header]").getByRole("button", { name: /Resume|Start work|Review changes/ }).count()).toBe(0);
-			const pane = alex.locator("[data-project-next]");
+			const pane = alex.locator("[data-spec-actions]");
 			const bar = pane.locator("[data-working-bar='ready'][data-working-agent='background']");
 			await bar.waitFor(T);
 			// No turn of the agent runs: the footer names the work left running, not a step of the plan.
@@ -157,9 +157,9 @@ describe("background work", () => {
 			expect(await row.locator("[data-status-label]").innerText()).toBe("Working");
 
 			await row.locator("button").first().click();
-			await alex.locator("[data-view='container'][data-container-status='draft'] [data-status-pill='working']").waitFor(T);
+			await alex.locator("body:has([data-view='container'][data-container-status='draft']) [data-project-header] [data-status-pill='working']").waitFor(T);
 			// A started project's next step is in the strip under the stage line.
-			const pane = alex.locator("[data-project-next]");
+			const pane = alex.locator("[data-spec-actions]");
 			const bar = pane.locator("[data-working-bar='draft'][data-working-agent='running']");
 			await bar.waitFor(T);
 			// Nothing is started or discarded under a running agent.
@@ -167,7 +167,7 @@ describe("background work", () => {
 
 			await bar.getByRole("button", { name: "Stop" }).click();
 			await until("the turn is stopped and the project is a draft again", state, (c) => c.status === "draft" && c.agentState === "idle");
-			await alex.locator("[data-view='container'] [data-status-pill='draft']").waitFor(T);
+			await alex.locator("[data-project-header] [data-status-pill='draft']").waitFor(T);
 			await pane.getByRole("button", { name: "Start work" }).waitFor(T);
 			expect(await pane.locator("[data-working-bar]").count()).toBe(0);
 		}),
@@ -189,9 +189,9 @@ describe("background work", () => {
 			// Timers started from here on are the test's, so the test can move it.
 			await alex.clock.install();
 			await rowOf(alex, made.slug).locator("button").first().click();
-			await alex.locator("[data-view='container'] [data-status-pill='background']").waitFor(T);
+			await alex.locator("[data-project-header] [data-status-pill='background']").waitFor(T);
 			// Nothing is closed, pushed or reviewed while files change. A done project's bar is in the strip under the stage line.
-			const pane = alex.locator("[data-project-next]");
+			const pane = alex.locator("[data-spec-actions]");
 			const bar = pane.locator("[data-working-bar='done'][data-working-agent='background']");
 			await bar.waitFor(T);
 			expect(await bar.innerText()).toMatch(/In background: .*sleep 90\.5, <1 min/);
@@ -207,10 +207,10 @@ describe("background work", () => {
 			await setRole(e2e, "hannah", "viewer");
 			const hannah = await e2e.open("hannah", `/:org/w/:workspace/c/${made.slug}`);
 			try {
-				const line = hannah.locator("[data-project-next] [data-working-line='background']");
+				const line = hannah.locator("[data-spec-actions] [data-working-line='background']");
 				await line.waitFor(T);
 				expect(await line.innerText()).toMatch(/Agent working: In background: .*sleep 90\.5/);
-				expect(await hannah.locator("[data-project-next]").getByRole("button", { name: "Stop" }).count()).toBe(0);
+				expect(await hannah.locator("[data-spec-actions]").getByRole("button", { name: "Stop" }).count()).toBe(0);
 				expect(await hannah.locator("[data-view='container'] [data-done-bar]").count()).toBe(0);
 			} finally {
 				await hannah.close();

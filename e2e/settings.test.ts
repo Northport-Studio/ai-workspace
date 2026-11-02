@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { CANVAS_READY, journey, openCanvas, setRole, showProjects, toast } from "./helpers.ts";
+import { CANVAS_READY, journey, openCanvas, setRole, showProjects, toast, moreItem } from "./helpers.ts";
 
 /**
  * The workspace settings dialog: its tabs and their addresses, the settings the old dialog had, limits,
@@ -37,7 +37,7 @@ const tab = (page: Page, name: string) => dialog(page).getByRole("tab", { name: 
 const panel = (page: Page, name: string) => dialog(page).locator(`[data-settings-panel='${name}']`);
 const search = (page: Page) => new URL(page.url()).search;
 /** "Settings" at the foot of the sidebar (an icon on its rail, a row when it is open) opens the dialog on General. */
-const settingsButton = (page: Page) => page.locator("[data-sidebar='left'] [data-sidebar-foot='settings']").first();
+const settingsButton = (page: Page) => ({ click: async () => (await moreItem(page, "settings")).click() });
 
 /** Opens the settings at a tab by its address. */
 async function openAt(page: Page, name: string): Promise<Locator> {
@@ -579,7 +579,7 @@ describe("workspace settings", () => {
 			await dialog(alex).waitFor({ state: "detached", ...T });
 			await alex.waitForURL(new RegExp(`/${org}/w/asset-library-v2$`), T);
 			slug = "asset-library-v2";
-			await until("the header shows the new name", () => alex.locator("header").innerText(), (text) => text.includes("Asset library v2"));
+			await until("the header shows the new name", () => alex.locator("[data-sidebar='left']").first().innerText(), (text) => text.includes("Asset library v2"));
 			expect((await workspace()).name).toBe("Asset library v2");
 			// The canvas was not torn down for a rename, and the settings open on the new address.
 			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);
