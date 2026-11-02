@@ -292,6 +292,26 @@ describe("resources and dragging", () => {
 			const doc = docs.locator("[data-nav-doc][data-nav-kind='doc']").first();
 			const docId = (await doc.getAttribute("data-nav-doc"))!;
 
+			// Over a row of the sidebar the mark is that row alone, with its words beside it: the rows around it stay in sight.
+			const rows = docs.locator("[data-nav-doc][data-nav-kind='doc']");
+			if ((await rows.count()) >= 2) {
+				const over = rows.nth(1);
+				const dataTransfer = await p.evaluateHandle(() => new DataTransfer());
+				await doc.locator("a").first().dispatchEvent("dragstart", { dataTransfer });
+				await over.dispatchEvent("dragenter", { dataTransfer });
+				await over.dispatchEvent("dragover", { dataTransfer });
+				const mark = p.locator("[data-drop-row]");
+				await mark.waitFor(T);
+				const rowBox = (await over.boundingBox())!;
+				const markBox = (await mark.boundingBox())!;
+				expect(Math.round(markBox.height)).toBe(Math.round(rowBox.height));
+				expect(Math.round(markBox.y)).toBe(Math.round(rowBox.y));
+				const words = (await mark.locator("[role='status']").boundingBox())!;
+				expect(words.x).toBeGreaterThanOrEqual(rowBox.x + rowBox.width);
+				await p.evaluate(() => window.dispatchEvent(new DragEvent("dragend")));
+				await mark.waitFor({ state: "detached", ...T });
+			}
+
 			// On a tab: no question asked, it is on the project.
 			const onTab = await drag(p, doc.locator("a").first(), tab);
 			expect(onTab.words).toContain("Drop to attach to");

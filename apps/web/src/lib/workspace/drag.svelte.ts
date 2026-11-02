@@ -33,6 +33,8 @@ export interface DropVerdict {
 	refusal: string | null;
 	/** This system does the drop; else the target's own handler does. */
 	mine: boolean;
+	/** A sidebar row or a tab: it is marked in place, with its words beside it, so its neighbours stay in sight. */
+	row?: boolean;
 	run?: () => void | Promise<void>;
 }
 
@@ -191,18 +193,18 @@ export class DragSystem {
 		if (!isTab && (!kind || !ATTACHABLE.includes(kind))) return null;
 		if (isTab && this.#fromStrip) return null;
 		const title = htmlEl.textContent?.trim() || "this";
-		if (!kind || !id || !ATTACHABLE.includes(kind)) return { rect, label: "", refusal: `${title} takes nothing dropped on it`, mine: isTab };
-		if (files) return { rect, label: "", refusal: FROM_OS, mine: isTab };
+		if (!kind || !id || !ATTACHABLE.includes(kind)) return { rect, row: true, label: "", refusal: `${title} takes nothing dropped on it`, mine: isTab };
+		if (files) return { rect, row: true, label: "", refusal: FROM_OS, mine: isTab };
 		for (const item of items) {
 			if (isWords(item) || LINKED.includes(baseType(item.type))) continue;
 			const ref = workRefOfItem(item);
 			if (!ref) continue;
 			const refusal = dropRefusal({ kind: kind as WorkRef["kind"], id }, ref);
-			if (refusal) return { rect, label: "", refusal, mine: isTab };
+			if (refusal) return { rect, row: true, label: "", refusal, mine: isTab };
 		}
 		const quoting = items.every((item) => isWords(item) || !workRefOfItem(item) || LINKED.includes(baseType(item.type)));
 		const label = quoting ? `Drop to quote in ${title}` : `Drop to attach to ${title}`;
-		return { rect, label, refusal: null, mine: isTab || quoting, run: () => this.#attach(kind, id, items) };
+		return { rect, row: true, label, refusal: null, mine: isTab || quoting, run: () => this.#attach(kind, id, items) };
 	}
 
 	// ── The menu way ────────────────────────────────────────────────────
