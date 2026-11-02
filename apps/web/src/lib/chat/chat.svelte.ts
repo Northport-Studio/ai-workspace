@@ -1639,7 +1639,15 @@ export class ChatRegistry {
 	readonly #host: ChatHost;
 
 	constructor(host: ChatHost) {
-		this.#host = { ...host, forked: (chat) => this.tabs(chat.containerId).add(chat) };
+		// A new chat of this person's own, started from another: it opens beside the one it came from, in that chat's room (a project's or a canvas's).
+		this.#host = {
+			...host,
+			forked: (chat) => {
+				const from = chat.forkedFrom?.chatId;
+				const beside = from ? [...this.#tabs.values()].find((tabs) => tabs.chats.some((entry) => entry.id === from)) : undefined;
+				(beside ?? this.tabs(chat.containerId)).add(chat);
+			},
+		};
 	}
 
 	/** The tabs of the workspace's chats (`null`), a container's, or (`canvasId`) one canvas's own chats. */

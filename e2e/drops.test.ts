@@ -33,6 +33,8 @@ async function dropItems(target: Locator, items: Item[]): Promise<void> {
 		dt.setData("application/x-yard-item", JSON.stringify(list));
 		const rect = node.getBoundingClientRect();
 		const at = { clientX: rect.left + rect.width / 2, clientY: rect.top + Math.min(rect.height / 2, 40) };
+		// A drag starts on the page before it reaches anything: that is how the page knows it is its own.
+		document.body.dispatchEvent(new DragEvent("dragstart", { dataTransfer: dt, bubbles: true, cancelable: true, ...at }));
 		for (const type of ["dragenter", "dragover", "drop"]) node.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, ...at }));
 	}, items);
 }

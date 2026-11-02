@@ -1158,6 +1158,57 @@ describe("memory kills in the chat", () => {
 	);
 });
 
+describe("dictation", () => {
+	test(
+		"the microphone button listens, what is said joins the draft, and pressing it again stops; the draft is sent as written",
+		journey("chat-dictation", pages, async () => {
+			// A browser's own speech recognition, which headless Chromium does not have: the test speaks through it.
+			const context = await e2e.context("alex");
+			await context.addInitScript(() => {
+				class Recognition {
+					continuous = false;
+					interimResults = false;
+					lang = "";
+					onresult: ((event: unknown) => void) | null = null;
+					onend: (() => void) | null = null;
+					onerror: ((event: unknown) => void) | null = null;
+					start() {
+						(window as unknown as { spoken: (words: string) => void }).spoken = (words) => this.onresult?.({ resultIndex: 0, results: { length: 1, 0: { 0: { transcript: words }, isFinal: true, length: 1 } } });
+					}
+					stop() {
+						(window as unknown as { spoken: (words: string) => void }).spoken = () => {};
+						this.onend?.();
+					}
+				}
+				(window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = Recognition;
+			});
+			const page = await context.newPage();
+			other = page;
+			await page.goto(projectUrl(), { waitUntil: "domcontentloaded" });
+			await page.waitForSelector(`${SIDEBAR}[data-chat-status='idle'] textarea:not([disabled])`, T);
+			await page.fill(`${SIDEBAR} textarea`, "Written first");
+			const mic = page.locator(`${SIDEBAR} [data-dictation]`);
+			expect(await mic.getAttribute("data-dictation")).toBe("off");
+			expect(await mic.getAttribute("aria-label")).toBe("Dictate");
+			await mic.click();
+			await until("it listens", () => mic.getAttribute("data-dictation"), (state) => state === "on");
+			expect(await mic.getAttribute("aria-pressed")).toBe("true");
+			await page.evaluate(() => (window as unknown as { spoken: (words: string) => void }).spoken("and then said aloud"));
+			await until("the words join the draft", () => page.inputValue(`${SIDEBAR} textarea`), (text) => text === "Written first and then said aloud");
+			await mic.click();
+			await until("it stops", () => mic.getAttribute("data-dictation"), (state) => state === "off");
+			await page.evaluate(() => (window as unknown as { spoken: (words: string) => void }).spoken("not heard"));
+			expect(await page.inputValue(`${SIDEBAR} textarea`)).toBe("Written first and then said aloud");
+			await page.click(`${SIDEBAR} [aria-label='Message composer'] button[aria-label='Send']`);
+			await page.waitForSelector(`[data-chat-message='user'] >> text=Written first and then said aloud`, T);
+			await page.waitForSelector(`${SIDEBAR}[data-chat-status='idle']`, T);
+			await context.close();
+			other = undefined;
+		}),
+		60_000,
+	);
+});
+
 test("the chat logged no errors", () => {
 	// A refused send (no agent account) is answered 4xx on purpose; the browser logs it as a failed resource.
 	expect(e2e.errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
