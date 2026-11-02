@@ -3,6 +3,7 @@
  * place beside the work, and everything its tabs and menu do. The route and the parts under `lib/project` draw this;
  * they hold no state of their own beyond a popover being open.
  */
+import { chatDocks } from "#lib/state/layout.svelte.ts";
 import { CrewState } from "#lib/crew/crew.svelte.ts";
 import { tick, untrack } from "svelte";
 import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
@@ -75,7 +76,8 @@ export class ProjectPage {
 	readonly canEdit = $derived(this.session.canEdit);
 	readonly offline = $derived(!this.session.runnerOnline);
 	readonly phone = $derived(viewport.phone);
-	readonly narrow = $derived(viewport.narrow);
+	/** No room for the chat beside the work: the switch shows one or the other. */
+	readonly narrow = $derived(!chatDocks(viewport.width));
 
 
 	// ── Finding the project ───────────────────────────────────────────

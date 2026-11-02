@@ -28,7 +28,7 @@ afterAll(() => e2e?.stop());
 
 const T = { timeout: 15_000 };
 /** The tabs of the workspace settings, as the dialog lists them. */
-const SETTINGS_TABS = ["General", "Repositories", "Runner", "Resources", "Processes", "Projects", "Access", "Field access"];
+const SETTINGS_TABS = ["General", "Agents", "Repositories", "Runner", "Resources", "Processes", "Projects", "Access", "Field access"];
 const pages = () => [alex, hannah];
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
 const canvasStatus = (page: Page) => page.locator("[data-canvas-status]").innerText().catch(() => "");
@@ -127,7 +127,7 @@ describe("the workspace frame", () => {
 			// Set up on the runner, then it opens. (A browser that has not been here gets Home; the journeys' browsers ask for the board: `home.test.ts` has the first place.)
 			await alex.waitForURL(new RegExp(`/${org}/w/billing-portal(/home)?$`), { timeout: 30_000 });
 			// Home is the first run for a new workspace; its (empty) canvas is one address away.
-			await alex.goto(`${e2e.baseUrl}/${org}/w/billing-portal`);
+			await alex.goto(`${e2e.baseUrl}/${org}/w/billing-portal?home`);
 			await alex.locator("[data-view='home'] [data-first-run-row='machine']").waitFor(T);
 			await alex.goto(`${e2e.baseUrl}/${org}/w/billing-portal/canvases/main`);
 			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 30_000 });
@@ -262,13 +262,10 @@ describe("the workspace frame", () => {
 			await bar.waitFor(T);
 			await bar.getByRole("button").click();
 			await sheet.waitFor(T);
-			// A project's chat, put away there: the button says what its agent is doing.
+			// A project at this width: the switch shows the chat or the work across the row.
 			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${e2e.seeded.container!.slug}`, { waitUntil: "domcontentloaded" });
-			await sheet.waitFor(T);
-			await sheet.getByRole("button", { name: /Close chat|Minimise chat/ }).first().click();
-			await bar.waitFor(T);
-			await until("the button says the agent is ready", () => bar.getByRole("button").getAttribute("aria-label"), (label) => label === "Open chat: Project agent is ready");
-			expect(await bar.innerText()).toContain("Ready");
+			await alex.locator("[data-project-pane-switch]").first().getByRole("tab", { name: "Chat" }).click();
+			await alex.locator("[data-chat-side='left']").waitFor(T);
 
 			// Back to how a new browser has them, for the tests that follow.
 			await alex.setViewportSize({ width: 1440, height: 900 });
@@ -491,8 +488,11 @@ describe("the workspace frame", () => {
 						await page.locator("[data-sidebar-open]").click();
 						await page.locator("[data-projects-drawer] [data-sidebar-toggle] button").first().click();
 						await page.locator("[data-projects-drawer]").waitFor({ state: "detached", ...T });
-						await page.locator("[data-chat-bar-phone] [data-chat-bar] button").click();
-						await page.locator("[data-chat-sheet] [data-chat-header]").getByRole("button", { name: "Close chat" }).click();
+						// A canvas's chat is a sheet from its bar; a project switches between chat and work, and other pages have none.
+						if (await page.locator("[data-chat-bar-phone] [data-chat-bar] button").count()) {
+							await page.locator("[data-chat-bar-phone] [data-chat-bar] button").click();
+							await page.locator("[data-chat-sheet] [data-chat-header]").getByRole("button", { name: "Close chat" }).click();
+						}
 						expect(await page.locator("[data-sidebar='right']").count()).toBe(0);
 						expect(await page.locator("[data-place-bar]").count()).toBe(0);
 					}
@@ -806,9 +806,11 @@ describe("the workspace frame", () => {
 
 			// Settings tabs, the account pages and the runners (with their hosting) are all there.
 			await openPalette();
-			await search.fill("workspace settings");
-			const titles = await palette.locator("[role='option']").allInnerTexts();
-			for (const tab of SETTINGS_TABS) expect({ tab, listed: titles.some((title) => title.includes(`Workspace settings: ${tab}`)) }).toEqual({ tab, listed: true });
+			// The list shows eight of a section at a time: each tab is found by its name.
+			for (const tab of SETTINGS_TABS) {
+				await search.fill(`workspace settings ${tab}`);
+				await until(`${tab} is listed`, () => palette.locator("[role='option']").allInnerTexts(), (titles) => titles.some((title) => title.includes(`Workspace settings: ${tab}`)));
+			}
 			await search.fill("workspace settings runner");
 			expect(await selectedRow()).toContain("Workspace settings: Runner");
 			await alex.keyboard.press("Enter");
@@ -927,7 +929,7 @@ describe("the workspace frame", () => {
 			expect(await palette.count()).toBe(0);
 			await alex.keyboard.press("Escape");
 			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${project.slug}?tab=git`, { waitUntil: "domcontentloaded" });
-			await alex.waitForSelector("[data-git-view]", { timeout: 20_000 });
+			await alex.waitForSelector("[data-project-panel='changes']", { timeout: 20_000 });
 			await openPalette();
 			// Keyboard shortcuts: the hotkeys page of the docs.
 			await search.fill("keyboard shortcuts");
@@ -1033,7 +1035,7 @@ describe("the workspace frame", () => {
 			await dialog.locator("input[name='workspace-name']").fill("Asset library v2");
 			await dialog.getByRole("button", { name: "Save" }).click();
 			await dialog.waitFor({ state: "detached", ...T });
-			await alex.waitForURL(new RegExp(`/${org}/w/asset-library-v2/canvases/main$`), T);
+			await alex.waitForURL(new RegExp(`/${org}/w/asset-library-v2(/canvases/main)?$`), T);
 			slug = "asset-library-v2";
 			await until("the switcher shows the new name", () => alex.locator("[data-sidebar='left'] [data-context-switcher]").innerText(), (t) => t.includes("Asset library v2"));
 			expect(await alex.title()).toContain("Asset library v2");
