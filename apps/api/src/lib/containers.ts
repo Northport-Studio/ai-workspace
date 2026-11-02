@@ -532,7 +532,7 @@ export class Containers {
 		if (spec === "missing") throw new RequestError(404, "spec_block_not_found", "That spec is not on this tab any more.");
 		// One project per spec block. A block that still names a project that was deleted is a draft again.
 		if (spec?.project && (await this.byId(spec.project))) throw new RequestError(409, "spec_has_project", "This spec already has a project. Open it from the spec block.");
-		const about = specBlock?.type === "spec" ? specLinks(homeSnap!.edges, specBlock.id) : [];
+		const about = specBlock?.type === "spec" ? specLinks(homeSnap!.specLinkRows, specBlock.id) : [];
 		// The doc it was started from is one of the workspace's, in a document the creator may open.
 		if (body.docId) {
 			const home = await docHome(db, rooms, runnerId, ws.id, body.docId);

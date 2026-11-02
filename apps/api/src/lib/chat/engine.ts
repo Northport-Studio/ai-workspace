@@ -3179,6 +3179,12 @@ export class ChatEngine {
 		this.resumeTimers.clear();
 	}
 
+	/** The chats that run in a box: a project's, or for the workspace's own box its doc and canvas chats. */
+	private boxChatsWhere(workspaceId: string, containerId: string | null) {
+		if (containerId) return this.scopeWhere(workspaceId, containerId);
+		return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), isNull(chat.containerId), isNull(chat.blockId), or(isNull(chat.sheetId), eq(chat.scope, "doc"), eq(chat.scope, "canvas")));
+	}
+
 	/** A box the runner paused under load, or started again: its chats say so. A box a person stopped says nothing. */
 	private async onBoxStatus(runnerId: string, p: { workspaceId: string; container: string | null; running: boolean; paused?: boolean; restarted?: boolean }): Promise<void> {
 		if (p.running && p.container) await this.noteSmallBox(runnerId, p.workspaceId, p.container);
@@ -3194,7 +3200,7 @@ export class ChatEngine {
 			containerId = ctr.id;
 		}
 		// The chats someone wrote in, newest first: a line in each of a project's few chats, not in every empty one.
-		const rows = await db.select().from(chat).where(and(this.scopeWhere(p.workspaceId, containerId), isNull(chat.closedAt), gt(chat.nextSeq, 1))).orderBy(desc(chat.createdAt)).limit(5);
+		const rows = await db.select().from(chat).where(and(this.boxChatsWhere(p.workspaceId, containerId), isNull(chat.closedAt), gt(chat.nextSeq, 1))).orderBy(desc(chat.createdAt)).limit(5);
 		const text = state === "paused" ? "The workspace was paused because the runner was overloaded. It will restart automatically." : "Workspace restarted.";
 		for (const row of rows) await this.post(row, { role: "system", text, meta: { load: { state } } });
 	}
@@ -3277,7 +3283,7 @@ export class ChatEngine {
 		const live = p.turnId ? [...this.live.values()].find((t) => t.turnId === p.turnId && t.chat.workspaceId === p.workspaceId && (t.chat.containerId ?? null) === containerId) : undefined;
 		// Should the turn be cut off now, its chat says the box ran out of memory rather than that the runner went away.
 		if (live) live.boxOom = true;
-		const rows = live ? [live.chat] : await db.select().from(chat).where(and(this.scopeWhere(p.workspaceId, containerId), isNull(chat.closedAt), gt(chat.nextSeq, 1))).orderBy(desc(chat.createdAt)).limit(5);
+		const rows = live ? [live.chat] : await db.select().from(chat).where(and(this.boxChatsWhere(p.workspaceId, containerId), isNull(chat.closedAt), gt(chat.nextSeq, 1))).orderBy(desc(chat.createdAt)).limit(5);
 		const notice: ChatMemoryNotice = { command, limitBytes: p.limitBytes, peakBytes: p.peakBytes };
 		for (const row of rows) await this.noteMemory(row, notice);
 	}
