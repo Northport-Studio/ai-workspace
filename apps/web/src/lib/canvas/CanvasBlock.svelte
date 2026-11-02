@@ -11,7 +11,6 @@
 	import Note from "./blocks/Note.svelte";
 	import Repo from "./blocks/Repo.svelte";
 	import Setup from "./blocks/Setup.svelte";
-	import Tree from "./blocks/Tree.svelte";
 	import Flow from "./blocks/Flow.svelte";
 	import Cron from "./blocks/Cron.svelte";
 	import Insight from "./blocks/Insight.svelte";
@@ -123,8 +122,6 @@
 		<Setup {canvas} {block} />
 	{:else if block.type === "mirror"}
 		<Mirror {canvas} {block} {selected} />
-	{:else if block.type === "tree"}
-		<Tree {canvas} {block} />
 	{:else if block.type === "flow"}
 		<Flow {canvas} {block} />
 	{:else if block.type === "cron"}

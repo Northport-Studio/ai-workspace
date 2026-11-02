@@ -25,7 +25,7 @@
 	import Button from "../Button.svelte";
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
-	import CommentComposer from "../comments/CommentComposer.svelte";
+	import Composer from "./Composer.svelte";
 	import ScreenStrip from "../canvas/ScreenStrip.svelte";
 	import ZoomImage from "../canvas/ZoomImage.svelte";
 
@@ -97,7 +97,7 @@
 			{#if onreference || oncomment}
 				<div class="flex flex-none flex-col gap-2 border-t border-line p-3">
 					{#if oncomment}
-						<CommentComposer value={comment} rows={2} label="Comment on {image.name}" placeholder="What should change here…" oninput={(value) => oncommentinput?.(value)} onsend={() => oncomment(at)} />
+						<Composer variant="comment" value={comment} rows={2} label="Comment on {image.name}" placeholder="What should change here…" oninput={(value) => oncommentinput?.(value)} onsend={() => oncomment(at)} />
 					{/if}
 					<div class="flex flex-wrap items-center gap-2">
 						{#if note}<span class="min-w-0 flex-1 text-small text-fg-muted" role="status" data-lightbox-note>{note}</span>{:else}<span class="flex-1"></span>{/if}

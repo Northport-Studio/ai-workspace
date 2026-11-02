@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to a wor
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-27
+updated: 2026-11-02
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -13,34 +13,32 @@ covers:
   - apps/web/src/lib/canvas/repo-branch-tags.ts
   - apps/web/src/lib/canvas/repo-block-menu.ts
   - apps/web/src/lib/workspace/work-draft.svelte.ts
-  - apps/web/src/lib/workspace/WorkComposer.svelte
+  - apps/web/src/lib/workspace/start-composer.svelte.ts
   - packages/shared/ui/app/composer/ComposerChips.svelte
   - apps/web/src/lib/canvas/repo-refs.svelte.ts
   - apps/api/src/lib/github/pulls.ts
   - apps/web/src/lib/canvas/blocks/Repo.svelte
   - apps/web/src/lib/canvas/repo-status.svelte.ts
-  - apps/web/src/lib/code/collapsed.svelte.ts
   - apps/web/src/lib/code/diff.ts
   - apps/api/src/lib/repos.ts
   - apps/web/src/lib/canvas/blocks/Code.svelte
   - apps/web/src/lib/code/RepoExplorer.svelte
   - apps/web/src/lib/code/explorer.svelte.ts
   - apps/web/src/lib/code/repo-updates.svelte.ts
-  - apps/web/src/lib/code/WorktreeCard.svelte
+  - apps/web/src/lib/project/ProjectChanges.svelte
   - apps/web/src/lib/code/git.svelte.ts
-  - apps/web/src/lib/workspace/BottomArea.svelte
-  - apps/web/src/lib/code/GitView.svelte
+  - apps/web/src/lib/terminal/TerminalPage.svelte
+  - apps/web/src/lib/project/ProjectChanges.svelte
   - apps/web/src/lib/state/github.svelte.ts
   - packages/shared/ui/canvas/RepoBlock.svelte
   - packages/shared/ui/container/WorktreeChecklist.svelte
   - apps/web/src/lib/settings/logo.svelte.ts
   - apps/api/src/lib/workspace-logo.ts
-  - packages/shared/ui/canvas/RepoPicker.svelte
-  - packages/shared/ui/canvas/BranchPicker.svelte
+  - packages/shared/ui/resource/Picker.svelte
   - apps/web/src/lib/canvas/repo-refs.ts
-  - packages/shared/ui/container/GitCard.svelte
+  - packages/shared/ui/container/CommitPicker.svelte
   - packages/shared/ui/container/GitActionBar.svelte
-  - packages/shared/ui/container/ConflictCard.svelte
+  - apps/web/src/lib/project/ConflictNotice.svelte
   - packages/shared/ui/container/GitOperationDialog.svelte
   - apps/web/src/lib/container/git-ladder.ts
   - apps/api/src/v1/fs.ts
@@ -85,6 +83,12 @@ A repository is connected to the organization, under **Settings**,
 new one. Every workspace of the organization can then add it to its canvases.
 An admin disconnects it there too, once no workspace shows it and no project
 works in it; Yard says which workspace still has it.
+
+## Reading a file at a branch or worktree
+
+Under **Resources**, **Repositories** is the whole tree of each repository, and the filter above it looks through every file. A file opens in a tab, read only. The picker at its top right reads it at another branch or in a project's worktree.
+
+Select lines and a menu offers **Ask**, **Start a project from this**, **Attach to a project or draft** and **Copy a reference**. Its chip is the selection: drag it onto a chat, a tab, the draft or a project in the sidebar. Selected text in a doc offers the same.
 
 ## Adding a repository to a canvas
 

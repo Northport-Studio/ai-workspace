@@ -1,6 +1,6 @@
 /**
  * The file dialog: which file of the workspace is open in it (from the Files panel, or an address that asks for one),
- * and what is open around it that the file can go to: the chat on screen, the Start work composer, the doc on screen.
+ * and what is open around it that the file can go to: the chat on screen, the new project composer, the doc on screen.
  * A file of a board (a block) opens in the board's own dialog (`BlockFileDialog`), which offers the same.
  */
 import type { FileDialogUse } from "@yard/shared/ui";
@@ -59,9 +59,9 @@ export function fileUses(targets: FileTargets, can: { chat: boolean; composer: b
 	];
 }
 
-/** "Open now": `Doc “Rethinking the docs”, its chat “Pain points”, and the Start work composer`. */
+/** "Open now": `Doc “Rethinking the docs”, its chat “Pain points”, and the new project composer`. */
 export function openNow(targets: FileTargets): string | undefined {
-	const parts = [targets.doc ? `Doc “${targets.doc.title}”` : null, targets.chat ? `${targets.doc ? "its chat" : "the chat"} “${targets.chat.name}”` : null, targets.composer ? "the Start work composer" : null].filter((part): part is string => !!part);
+	const parts = [targets.doc ? `Doc “${targets.doc.title}”` : null, targets.chat ? `${targets.doc ? "its chat" : "the chat"} “${targets.chat.name}”` : null, targets.composer ? "the new project composer" : null].filter((part): part is string => !!part);
 	if (!parts.length) return undefined;
 	const text = parts.length > 1 ? `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}` : parts[0]!;
 	return `${text}.`;

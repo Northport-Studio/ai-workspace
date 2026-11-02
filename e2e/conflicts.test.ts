@@ -5,7 +5,7 @@ import { deflateSync } from "node:zlib";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { byId, journey, openCanvas, toast } from "./helpers.ts";
+import { byId, journey, openCanvas, toast, sidebarView } from "./helpers.ts";
 
 /**
  * Two writers, one file: a note saved by two people from the same starting
@@ -67,9 +67,6 @@ beforeAll(async () => {
 	home = dirname(project);
 	mkdirSync(shots, { recursive: true });
 	page = await openCanvas(e2e, "alex");
-	// The chat floats over the right of every page, open at first; the review page wants its whole width, so it is minimised, as a person would.
-	await page.locator("[data-chat-window='open']").getByRole("button", { name: "Minimise chat" }).click();
-	await page.locator("[data-chat-window='minimised']").waitFor({ timeout: 5000 });
 }, 120_000);
 afterAll(() => e2e?.stop());
 
@@ -92,6 +89,7 @@ describe("a note two people saved from the same starting point", () => {
 
 			const badge = byId(page, e2e.seeded.blocks!.brief).locator("[data-block-badge]");
 			await badge.filter({ hasText: "Conflict" }).waitFor(T);
+			await sidebarView(page, "resources");
 			await page.locator("[data-footer-conflicts]").filter({ hasText: "1 conflict" }).waitFor(T);
 			await badge.click();
 
@@ -157,6 +155,7 @@ describe("a picture changed in a project and in the workspace", () => {
 			expect(conflict.kind).toBe("image");
 			expect(readFileSync(join(home, "uploads", "hero.png")).equals(workspaceVersion)).toBe(true);
 
+			await sidebarView(page, "resources");
 			await page.locator("[data-footer-conflicts]").filter({ hasText: "1 conflict" }).click(T);
 			await page.waitForURL(/\/conflicts/, T);
 			const view = page.locator(`[data-conflict="${conflict.id}"]`);

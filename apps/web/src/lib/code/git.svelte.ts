@@ -4,7 +4,7 @@
  * request actions.
  */
 import type { components } from "@yard/shared/client";
-import type { CommitListItem, DiffLine } from "@yard/shared/ui";
+import type { CommitPickerItem, DiffLine } from "@yard/shared/ui";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
@@ -98,7 +98,7 @@ export class WorktreeGit {
 	readonly full = new SvelteSet<string>();
 
 	message = $state("");
-	busy = $state<GitAction | "discard" | "fetch" | "pull" | "update" | "abort" | null>(null);
+	busy = $state<GitAction | "discard" | "revert" | "fetch" | "pull" | "update" | "abort" | null>(null);
 
 	#picked = false;
 	/** The person chose what the diff shows: the first look no longer moves it. */
@@ -227,12 +227,13 @@ export class WorktreeGit {
 		}
 	}
 
-	get commitItems(): CommitListItem[] {
+	get commitItems(): CommitPickerItem[] {
 		return this.commits.map((commit) => ({ sha: commit.sha, short: commit.short, message: commit.message, author: commit.author, when: relativeTime(commit.date) }));
 	}
 
 	get #target(): string {
-		return this.selected === "all" ? `base:${this.base}` : this.selected;
+		// All changes is what is committed on this branch; what is not yet is Uncommitted's.
+		return this.selected === "all" ? `committed:${this.base}` : this.selected;
 	}
 
 	/** The commits a span selects, newest first; empty unless a span is selected. */
@@ -271,7 +272,7 @@ export class WorktreeGit {
 		const all = unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: params.path, query: { ...params.query, target: `base:${this.base}` } } })).then((result) => result.files);
 		const pr = unwrap(api.GET("/v1/workspaces/{ws}/git/pr", { params }));
 		const preview = first ? unwrap(api.GET("/v1/workspaces/{ws}/git/diff", { params: { path: params.path, query: { ...params.query, target } } })).catch(() => null) : null;
-		const files = this.loadFiles(target === `base:${this.base}` ? all : undefined, preview);
+		const files = this.loadFiles(undefined, preview);
 
 		void all.then((list) => (this.totals = { additions: list.reduce((sum, file) => sum + file.additions, 0), deletions: list.reduce((sum, file) => sum + file.deletions, 0) })).catch(() => {});
 		void pr
@@ -297,6 +298,8 @@ export class WorktreeGit {
 		const wanted = this.dirty > 0 ? "uncommitted" : "all";
 		if (first && !this.#chosen && state.status === "fulfilled" && this.selected !== wanted) this.#show(wanted);
 		else if (!this.#exists(this.selected)) this.#show("all");
+		// Nothing committed yet and the agent is writing: what there is to see is under Uncommitted.
+		else if (!this.#chosen && this.selected === "all" && this.dirty > 0 && this.commits.length === 0) this.#show("uncommitted");
 		await files;
 	}
 
@@ -411,9 +414,15 @@ export class WorktreeGit {
 
 	// ── Actions ────────────────────────────────────────────────────────────
 
+	/** Why the commit box is shut: a merge or rebase half done has the worktree, and it goes first. */
+	get commitRefused(): string | null {
+		return this.operation ? `A ${operationName(this.operation)} is half done here. Finish or abort it before committing or discarding.` : null;
+	}
+
 	async commit(): Promise<void> {
 		const message = this.message.trim();
 		if (!message || this.busy) return;
+		if (this.commitRefused) return this.#toast(this.commitRefused, "error");
 		this.busy = "commit";
 		try {
 			const { sha } = await unwrap(api.POST("/v1/workspaces/{ws}/git/commit", { params: this.#params, body: { message } }));
@@ -431,12 +440,36 @@ export class WorktreeGit {
 
 	async discard(path: string): Promise<void> {
 		if (this.busy) return;
+		if (this.commitRefused) return this.#toast(this.commitRefused, "error");
 		this.busy = "discard";
 		try {
 			await unwrap(api.POST("/v1/workspaces/{ws}/git/discard", { params: this.#params, body: { paths: [path] } }));
 			await this.load();
 		} catch (err) {
 			this.#toast(failure(err, "Could not discard the change."), "error");
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	/** Puts a commit's opposite on top of the branch: nothing is rewritten, and it can be pushed like any other. */
+	async revert(sha: string): Promise<boolean> {
+		if (this.busy) return false;
+		if (this.commitRefused) {
+			this.#toast(this.commitRefused, "error");
+			return false;
+		}
+		this.busy = "revert";
+		try {
+			await unwrap(api.POST("/v1/workspaces/{ws}/git/revert", { params: this.#params, body: { sha } }));
+			this.#reset();
+			this.selected = "all";
+			await this.load();
+			this.#toast("Reverted");
+			return true;
+		} catch (err) {
+			this.#toast(failure(err, "Could not revert that commit."), "error");
+			return false;
 		} finally {
 			this.busy = null;
 		}

@@ -1,4 +1,4 @@
-import { notFound } from "@yard/shared";
+import { conflictHref, notFound } from "@yard/shared";
 import type { FileConflict, ResolveConflictBody } from "@yard/shared/contract";
 import type { ConflictRecord, GitAuthor } from "@yard/shared/protocol";
 import { and, desc, eq, inArray } from "drizzle-orm";
@@ -79,7 +79,7 @@ export class Conflicts {
 		if (!place) return;
 		const named = [conflict.ours.userId, conflict.theirs.userId, caller].filter((id): id is string => !!id);
 		const people = [...new Set(named.length ? named : place.createdBy ? [place.createdBy] : [])];
-		const href = `/${place.org}/w/${place.ws}/conflicts?id=${conflict.id}`;
+		const href = conflictHref(place.org, place.ws, conflict.id);
 		const where = conflict.container ? ` in ${conflict.container}` : "";
 		for (const userId of people) {
 			if (!(await workspaceAccess(db, userId, conflict.workspaceId))) continue;

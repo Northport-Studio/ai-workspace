@@ -12,9 +12,13 @@ export class PinsState {
 	readonly workspace: string;
 
 	/** Pinned, in the order shown. A pin whose target is gone is still listed here; the sidebar leaves it out. */
-	list = $derived<readonly NavPin[]>(this.#stored());
+	get list(): readonly NavPin[] {
+		return this.#stored();
+	}
 
-	#keys = $derived(new Set(this.list.map(pinKey)));
+	get #keys(): ReadonlySet<string> {
+		return new Set(this.list.map(pinKey));
+	}
 
 	constructor(workspace: string) {
 		this.workspace = workspace;

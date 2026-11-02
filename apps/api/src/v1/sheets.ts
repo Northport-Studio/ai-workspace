@@ -2,11 +2,11 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, compareVersions, ErrorBody, notFound, RequestError } from "@yard/shared";
 import { docIds, isKept, pageFragment, readBlocks, readDocs, readSettings } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import { CreateSheetBody, DocNameSuggestions, DocNameSuggestionsBody, Library, MigrateDocsResult, Ok, SetSheetAccessBody, SetSheetMemberBody, Sheet, SheetList, SheetMembers, UpdateSheetBody } from "@yard/shared/contract";
+import { CreateSheetBody, DocNameSuggestions, DocNameSuggestionsBody, Library, MigrateDocsResult, Ok, Sheet, SheetList, UpdateSheetBody } from "@yard/shared/contract";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { accessChanged } from "../lib/access-changed.ts";
-import { canvasSheet, canvasSheetMember, orgMember, user } from "../db/schema/index.ts";
+import { canvasSheet, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { docNamesPrompt, FIRST_SHEET_NAME, FIRST_TAB_TITLE, parseDocNames, requireDocsRunner, sheetRoom as roomFor } from "../lib/sheets.ts";
@@ -39,9 +39,6 @@ const library = createRoute({ method: "get", path: "/workspaces/{ws}/library", t
 const create = createRoute({ method: "post", path: "/workspaces/{ws}/sheets", tags, summary: "Add a canvas to the workspace", request: { params: WsParam, body: jsonBody(CreateSheetBody) }, responses: { 200: jsonRes(Sheet), ...errorResponses } });
 const update = createRoute({ method: "patch", path: "/sheets/{id}", tags, summary: "Rename a sheet or move it", request: { params: IdParam, body: jsonBody(UpdateSheetBody) }, responses: { 200: jsonRes(Sheet), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/sheets/{id}", tags, summary: "Delete a sheet (its files are archived in the workspace's history)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
-const members = createRoute({ method: "get", path: "/sheets/{id}/members", tags, summary: "Who may open a sheet (a canvas, or a document of docs), and who is on its list", request: { params: IdParam }, responses: { 200: jsonRes(SheetMembers), ...errorResponses } });
-const setAccess = createRoute({ method: "put", path: "/sheets/{id}/access", tags, summary: "Open a sheet to the workspace, or restrict it to its list", request: { params: IdParam, body: jsonBody(SetSheetAccessBody) }, responses: { 200: jsonRes(SheetMembers), ...errorResponses } });
-const setMember = createRoute({ method: "put", path: "/sheets/{id}/members/{user}", tags, summary: "Put someone on a sheet's list, or change their role there", request: { params: IdParam.extend({ user: z.string() }), body: jsonBody(SetSheetMemberBody) }, responses: { 200: jsonRes(SheetMembers), ...errorResponses } });
 const migrateDocs = createRoute({
 	method: "post",
 	path: "/workspaces/{ws}/migrate-docs",
@@ -58,14 +55,12 @@ const nameSuggestions = createRoute({
 	request: { params: WsParam, body: jsonBody(DocNameSuggestionsBody) },
 	responses: { 200: jsonRes(DocNameSuggestions), 502: jsonRes(ErrorBody, "The agent gave no answer"), 503: jsonRes(ErrorBody, "The agent did not answer in time"), ...errorResponses },
 });
-const removeMember = createRoute({ method: "delete", path: "/sheets/{id}/members/{user}", tags, summary: "Take someone off a sheet's list", request: { params: IdParam.extend({ user: z.string() }) }, responses: { 200: jsonRes(SheetMembers), ...errorResponses } });
 
 /**
  * Sheets: the documents of a workspace beside its own (`ws:<id>`, its docs and library: no row, always open to the
  * workspace). Each is a canvas, an investigation's record, or a document of docs kept apart (see `lib/docs-merge.ts`).
- * Who may open a sheet is its own to say: a restricted one, and its blocks, never reach people who are not on its
- * list. Adding, renaming and moving canvases takes edit rights on the workspace; deleting one takes a workspace owner
- * or its creator, who also set its access and list.
+ * Everything in a workspace is open to its members. Adding, renaming and moving canvases takes edit rights on the
+ * workspace; deleting one takes a workspace owner or its creator.
  */
 export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 	const { db, broker, links, rooms } = deps;
@@ -85,7 +80,7 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		createdBy: row.createdBy ? (people.get(row.createdBy) ?? null) : null,
 		kind: row.kind,
 		investigation: sheetInvestigation(row),
-		access: row.access,
+		access: "workspace",
 	});
 
 	/** What adding a sheet needs: a runner that keeps sheets, the `sheets` directory free, and room for one more. */
@@ -104,23 +99,6 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 
 	/** Open tabs read their list again; each person only ever receives the sheets they may see. */
 	const changed = (workspaceId: string) => broker.publish(`ws:${workspaceId}`, "sheets.changed", { workspaceId });
-
-	/** Who is on the list now. */
-	const describeMembers = async (sheetId: string): Promise<z.infer<typeof SheetMembers>> => {
-		const [sheet] = await db.select({ access: canvasSheet.access }).from(canvasSheet).where(eq(canvasSheet.id, sheetId));
-		const rows = await db.select({ userId: canvasSheetMember.userId, role: canvasSheetMember.role, name: user.name, email: user.email }).from(canvasSheetMember).innerJoin(user, eq(user.id, canvasSheetMember.userId)).where(eq(canvasSheetMember.sheetId, sheetId)).orderBy(user.name);
-		return { access: sheet?.access ?? "workspace", members: rows };
-	};
-
-	/** Everyone with the sheet open is checked again: someone who lost it is dropped from its document, someone whose role changed is joined again with the new one. */
-	const recheck = async (sheet: SheetRow) => {
-		await rooms.recheck(docIds.sheet(sheet.workspaceId, sheet.id), async (userId) => {
-			const access = await sheetAccess(db, userId, sheet.id);
-			return access ? { canEdit: canEditWorkspace(access.sheetRole) } : null;
-		});
-		// The tab's chats (`chat:<id>`) are checked again too, on every socket in the workspace.
-		accessChanged(deps.broker, { workspaceId: sheet.workspaceId });
-	};
 
 	/** The workspace's own canvas becomes a doc on the runner (once: the runner does nothing when it has docs). */
 	const migrateWorkspaceDocs = async (workspaceId: string, runnerId: string): Promise<{ made: number }> => {
@@ -225,43 +203,6 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ ok: true as const }, 200);
 	});
 
-	v1.openapi(members, async (c) => {
-		const scope = await requireSheet(c, c.req.valid("param").id, "view");
-		return c.json(await describeMembers(scope.sheet.id), 200);
-	});
-
-	/** The person must be able to open the workspace: a sheet's list is only ever a narrowing of it. */
-	const workspacePerson = async (scope: Awaited<ReturnType<typeof requireSheet>>, userId: string) => {
-		const [member] = await db.select({ role: orgMember.role }).from(orgMember).where(and(eq(orgMember.orgId, scope.org.id), eq(orgMember.userId, userId)));
-		if (!member || !(await workspaceAccess(db, userId, scope.workspace.id))) throw notFound("member_not_found");
-	};
-
-	v1.openapi(setAccess, async (c) => {
-		const scope = await requireSheet(c, c.req.valid("param").id, "manage");
-		const { access } = c.req.valid("json");
-		await db.transaction(async (tx) => {
-			await tx.update(canvasSheet).set({ access }).where(eq(canvasSheet.id, scope.sheet.id));
-			// Whoever restricts it stays on it.
-			if (access === "restricted" && scope.sheet.access !== "restricted" && scope.role !== "owner") {
-				await tx.insert(canvasSheetMember).values({ sheetId: scope.sheet.id, userId: scope.auth.user.id, role: "editor" }).onConflictDoNothing();
-			}
-		});
-		changed(scope.sheet.workspaceId);
-		await recheck({ ...scope.sheet, access });
-		return c.json(await describeMembers(scope.sheet.id), 200);
-	});
-
-	v1.openapi(setMember, async (c) => {
-		const { id, user: userId } = c.req.valid("param");
-		const scope = await requireSheet(c, id, "manage");
-		await workspacePerson(scope, userId);
-		const { role } = c.req.valid("json");
-		await db.insert(canvasSheetMember).values({ sheetId: scope.sheet.id, userId, role }).onConflictDoUpdate({ target: [canvasSheetMember.sheetId, canvasSheetMember.userId], set: { role } });
-		changed(scope.sheet.workspaceId);
-		await recheck(scope.sheet);
-		return c.json(await describeMembers(scope.sheet.id), 200);
-	});
-
 	v1.openapi(migrateDocs, async (c) => {
 		// Opening the workspace's docs is the line: anyone who may edit it may move it to docs, which is done once for everyone.
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
@@ -284,14 +225,5 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		const suggestions = parseDocNames(reply);
 		if (!suggestions.length) throw new RequestError(502, "no_suggestions", "The agent did not suggest any titles.");
 		return c.json({ suggestions }, 200);
-	});
-
-	v1.openapi(removeMember, async (c) => {
-		const { id, user: userId } = c.req.valid("param");
-		const scope = await requireSheet(c, id, "manage");
-		await db.delete(canvasSheetMember).where(and(eq(canvasSheetMember.sheetId, scope.sheet.id), eq(canvasSheetMember.userId, userId)));
-		changed(scope.sheet.workspaceId);
-		await recheck(scope.sheet);
-		return c.json(await describeMembers(scope.sheet.id), 200);
 	});
 }

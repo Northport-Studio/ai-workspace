@@ -5,7 +5,7 @@ description: The review digest of a finished project: what changed, what to read
 section: How-to
 group: Run a project
 order: 21
-updated: 2026-10-15
+updated: 2026-11-02
 covers:
   - apps/runner/src/review/digest.ts
   - apps/runner/src/review/structure.ts
@@ -19,12 +19,11 @@ covers:
 ---
 
 The digest is off until you turn it on: when a project reaches **Review**,
-its page offers **Turn on review digest**, and **Turn off digest** beside
-the tabs switches it off again. The choice is kept in this browser, and the
+its **Changes** tab has a **Review digest** link to **Turn on review digest**,
+and **Turn off digest** beside the digest's tabs switches it off again. The choice is kept in this browser, and the
 runner does no analysis for a project nobody asked it for.
 
-Once on, the page shows the pull request read for review, under the stage
-tracker. It has three tabs, and the one you pick is
+Once on, it shows the pull request read for review. It has three tabs, and the one you pick is
 kept in the address (`?review=brief`, `structure` or `diff`):
 
 - **Review brief**: how big the change is and how much of it to read closely,

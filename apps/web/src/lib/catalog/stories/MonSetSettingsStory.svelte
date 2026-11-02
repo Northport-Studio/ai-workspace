@@ -12,7 +12,6 @@
 		LimitField,
 		Meter,
 		OverSeatsStrip,
-		PlanPicker,
 		PlanTable,
 		ProcessTable,
 		QrCode,
@@ -20,7 +19,7 @@
 		SettingsDialogShell,
 		SettingsHeading,
 		SettingsLayout,
-		SettingsListRow,
+		SettingRow,
 		SettingsPanel,
 		SettingsSection,
 		SizingTable,
@@ -32,7 +31,6 @@
 		TrendChart,
 		ColumnChart,
 		ChartLegend,
-		TabRail,
 		UsageRow,
 		type ContainerUsageRow,
 		type ProcessRow,
@@ -40,7 +38,7 @@
 	} from "@yard/shared/ui";
 
 	// One wrapper for the settings section: `kind` picks the component, the other args are its props.
-	let { kind = "TabRail", ...a }: { kind?: string; [key: string]: any } = $props();
+	let { kind = "SettingsSection", ...a }: { kind?: string; [key: string]: any } = $props();
 	const noop = () => {};
 	/** Two weeks of agent turns, for the chart stories. */
 	const DAYS = Array.from({ length: 14 }, (_, i) => `${i + 9} Oct`);
@@ -151,19 +149,7 @@
 	const tone = (t: string) => t as "ok" | "danger" | "warn" | "neutral" | "info";
 </script>
 
-{#if kind === "TabRail"}
-	{#if a.layout === "strip"}
-		<div class="w-full max-w-[360px] overflow-hidden rounded-panel border border-line">
-			<TabRail items={TABS} value={curTab} label="Settings (strip)" layout="strip" idPrefix="story-strip" onchange={(value) => (tab = value)} />
-			<div class="p-[16px] text-small text-fg-muted">The "{curTab}" tab.</div>
-		</div>
-	{:else}
-		<div class="flex h-[232px] w-full max-w-[520px] overflow-hidden rounded-panel border border-line">
-			<TabRail items={TABS} value={curTab} label="Settings (rail)" layout="rail" idPrefix="story-rail" onchange={(value) => (tab = value)} />
-			<div class="flex-1 p-[16px] text-small text-fg-muted">The "{curTab}" tab.</div>
-		</div>
-	{/if}
-{:else if kind === "SettingsDialogShell"}
+{#if kind === "SettingsDialogShell"}
 	<Button variant="secondary" size="sm" onclick={() => (shown = true)}>Organization settings</Button>
 	{#if shown}
 		<SettingsDialogShell title={a.title} subtitle={a.subtitle} items={SHELL_TABS} value={shellTab} idPrefix="story-shell" closeLabel="Close organization settings" onchange={(value) => (shellTab = value)} onclose={() => (shown = false)} data-dialog="story-settings-shell">
@@ -256,12 +242,12 @@
 	</div>
 {:else if kind === "SettingsListRow"}
 	<div class="w-full max-w-[620px]">
-		<SettingsListRow title={a.title} meta={a.meta || undefined} value={a.value || undefined} busy={a.busy}>
-			{#snippet leading()}{#if a.leading}<Status label={a.leading} tone="info" />{/if}{/snippet}
+		<SettingRow variant="list" label={a.title} description={a.meta || undefined} value={a.value || undefined} busy={a.busy}>
+			{#snippet lead()}{#if a.leading}<Status label={a.leading} tone="info" />{/if}{/snippet}
 			{#snippet actions()}
 				{#if a.actions}<Button variant="secondary" size="sm" disabled={a.busy}>{a.actions}</Button>{/if}
 			{/snippet}
-		</SettingsListRow>
+		</SettingRow>
 	</div>
 {:else if kind === "SettingsPanel"}
 	<div class="w-full max-w-[620px]">
@@ -335,8 +321,6 @@
 	{:else}
 		<PlanTable plans={a.freeOnly ? PLAN_ROWS.slice(0, 1) : PLAN_ROWS} updated="Prices updated 1 Oct 2026" note={a.note || undefined} />
 	{/if}
-{:else if kind === "PlanPicker"}
-	<div class="w-full max-w-[640px]"><PlanPicker plans={PLAN_CHOICES} value={planChoice ?? a.value} onchange={(id) => (planChoice = id)} /></div>
 {:else if kind === "SizingTable"}
 	<div class="w-full max-w-[560px]"><SizingTable rows={SIZE_ROWS} /></div>
 {/if}

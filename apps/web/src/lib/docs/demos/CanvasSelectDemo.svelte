@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { BlockFrame, Composer, ContextBox, ImageBlock, LinkBlock, Menu, MenuItem, ModeSwitch, NoteBlock, RepoBlock, SelectionBar, type NotePreviewLine } from "@yard/shared/ui";
+	import { BlockFrame, Composer, ContextBox, ImageBlock, LinkBlock, Menu, MenuItem, Segmented, CANVAS_MODE_ITEMS, type CanvasMode, NoteBlock, RepoBlock, SelectionBar, type NotePreviewLine } from "@yard/shared/ui";
 	import { CanvasSelectDemo } from "./canvas-select.svelte.ts";
 	import DemoFrame from "./DemoFrame.svelte";
 
@@ -63,13 +63,13 @@
 				{/each}
 			</div>
 		</div>
-		<ModeSwitch mode={demo.mode} onchange={(m) => demo.setMode(m)} class="absolute right-[10px] top-[10px]" />
+		<Segmented role="radio" variant="raised" label="Cursor mode" items={CANVAS_MODE_ITEMS} value={demo.mode} onchange={(m) => demo.setMode(m as CanvasMode)} class="absolute right-[10px] top-[10px]" />
 		{#if demo.selected.length > 0}
 			<!-- As on a board: the work composer comes up with the selection as its chips, and "More" has what else it can do. -->
 			<div class="absolute bottom-[10px] left-1/2 flex w-[min(520px,calc(100%-20px))] -translate-x-1/2 flex-col gap-1" data-demo-request>
 				<SelectionBar variant="float" label="Selected blocks" count={demo.selected.length} actions={[{ id: "more", label: "More", menu: true, expanded: more !== null }]} onaction={(_, anchor) => (more = more ? null : anchor)} />
 				<Composer
-					variant="work"
+					variant="start"
 					value={demo.draft}
 					placeholder="What should happen with these?"
 					rows={1}

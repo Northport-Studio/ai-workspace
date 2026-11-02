@@ -1,3 +1,4 @@
+import { removedBoxCall } from "./removed-box-ops.ts";
 import {
 	apiMethods,
 	type ApiMethod,
@@ -465,6 +466,9 @@ export class LinkRegistry {
 					conn.socket.send(ok ? { type: "rpc.res", id: message.id, ok: true, result: body } : { type: "rpc.res", id: message.id, ok: false, error: body as { code: string; message: string } });
 				if (!def || !handler) return reply(false, { code: "unknown_method", message: `unknown method ${message.method}` });
 				const params = def.params.safeParse(message.params);
+				// An older runner's `yard` still has commands that are gone: it is told to update, not "invalid params".
+				const gone = message.method === "box.call" && !params.success ? removedBoxCall(message.params) : null;
+				if (gone) return reply(true, gone);
 				if (!params.success) return reply(false, { code: "invalid_params", message: params.error.issues[0]?.message ?? "invalid params" });
 				try {
 					reply(true, await handler(runnerId, params.data));

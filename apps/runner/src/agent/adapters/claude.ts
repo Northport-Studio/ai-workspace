@@ -240,7 +240,7 @@ function transcriptEvents(line: string, state: ParseState): AgentEvent[] {
 		const id = str(message.id);
 		if (message.usage && id && !state.usageSeen.has(id)) {
 			state.usageSeen.add(id);
-			events.push({ type: "usage", inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens, cacheReadTokens: message.usage.cache_read_input_tokens, cacheWriteTokens: message.usage.cache_creation_input_tokens });
+			events.push({ type: "usage", inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens, cacheReadTokens: message.usage.cache_read_input_tokens, cacheWriteTokens: message.usage.cache_creation_input_tokens, ...(msg.isSidechain ? {} : { contextTokens: contextOfUsage(message.usage) }) });
 		}
 		// The answer is done: its reply is posted now (its cards and questions read), not when the CLI writes the turn's
 		// duration. Claude Code (2.1.304) holds that line back while a background subagent or shell it started still runs.
@@ -383,6 +383,19 @@ function limitWindows(info: unknown): AgentLimitWindow[] {
 	return typeof i.rateLimitType === "string" ? [window(i.rateLimitType, i)] : [];
 }
 
+/** What a model call held in its context: its input, however much of that came from or went into the prompt cache. A result's own `usage` is summed over the turn, so it cannot say. */
+function contextOfUsage(usage: { input_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }): number {
+	return (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0);
+}
+
+/** The window of the model the main agent ran, from a result's `modelUsage` (subagents' models are in there too); a key may carry a suffix (`…[1m]`). */
+function contextWindowOf(modelUsage: unknown, model: string | undefined): number | undefined {
+	const entries = Object.entries((modelUsage ?? {}) as Record<string, { contextWindow?: unknown }>);
+	const hit = entries.find(([key]) => model && key === model) ?? entries.find(([key]) => model && (key.startsWith(model) || model.startsWith(key))) ?? (entries.length === 1 ? entries[0] : undefined);
+	const window = hit?.[1]?.contextWindow;
+	return typeof window === "number" ? window : undefined;
+}
+
 export const claude: AgentAdapter = {
 	argv(request) {
 		const argv = ["claude", "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "bypassPermissions"];
@@ -439,6 +452,12 @@ export const claude: AgentAdapter = {
 				events.push({ type: "text.delta", text: event.delta.text, ...of });
 			}
 		} else if (msg.type === "assistant") {
+			const said = (msg.message ?? {}) as { model?: unknown; usage?: Parameters<typeof contextOfUsage>[0] };
+			// A subagent's calls have a context of their own.
+			if (!parent && said.usage) {
+				state.contextTokens = contextOfUsage(said.usage);
+				if (typeof said.model === "string") state.contextModel = said.model;
+			}
 			events.push(...assistantEvents(msg, state, of));
 			state.streamed = false;
 		} else if (msg.type === "user") {
@@ -455,6 +474,7 @@ export const claude: AgentAdapter = {
 			const usage = msg.usage as { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } | undefined;
 			if (usage || typeof msg.total_cost_usd === "number") {
 				// `input_tokens` leaves out what came from (or went into) the prompt cache, which is most of a long turn.
+				const window = contextWindowOf(msg.modelUsage, state.contextModel);
 				events.push({
 					type: "usage",
 					inputTokens: usage?.input_tokens,
@@ -462,6 +482,8 @@ export const claude: AgentAdapter = {
 					cacheReadTokens: usage?.cache_read_input_tokens,
 					cacheWriteTokens: usage?.cache_creation_input_tokens,
 					costUsd: typeof msg.total_cost_usd === "number" ? msg.total_cost_usd : undefined,
+					...(state.contextTokens !== undefined ? { contextTokens: state.contextTokens } : {}),
+					...(window !== undefined ? { contextWindow: window } : {}),
 				});
 			}
 			if (msg.is_error) {

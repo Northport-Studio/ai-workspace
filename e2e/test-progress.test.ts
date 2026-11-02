@@ -42,7 +42,7 @@ describe("test progress", () => {
 			await until("the row counts the run", () => row.locator("[data-progress-caption]").innerText(), (text) => /^e2e\.sh: \d of 4, /.test(text));
 
 			await row.locator("button").first().click();
-			const bar = alex.locator("[data-project-next] [data-working-bar='ready'][data-working-agent='background']");
+			const bar = alex.locator("[data-spec-actions] [data-working-bar='ready'][data-working-agent='background']");
 			await bar.waitFor(T);
 			const list = alex.locator("[data-sidebar='right'] [data-chat-background='running']");
 			const run = list.locator("[data-background-process][data-test-run='running']");

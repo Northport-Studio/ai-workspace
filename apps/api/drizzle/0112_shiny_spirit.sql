@@ -1,0 +1,1 @@
+ALTER TABLE "goal_iteration" ADD COLUMN "container_id" text;

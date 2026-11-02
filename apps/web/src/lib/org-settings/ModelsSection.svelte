@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* Organization settings, Models: the default model, and the agents each person signs in to. */
-	import { Banner, Button, CardRow, Select, SettingRow, SettingsHeading, Skeleton, Status, Tag } from "@yard/shared/ui";
+	import { Banner, Button, ResourceRow, Select, SettingRow, SettingsHeading, Skeleton, Status, Tag } from "@yard/shared/ui";
 	import { effortOptions, modelOptions, modelValue, pickModel, type AgentDefaults } from "#lib/state/agent-defaults.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
@@ -26,7 +26,7 @@
 		savingDefault = false;
 	}
 
-	const LOGIN_HINT = { code: "Sign in by pasting a code", device: "Sign in with a device code" };
+	const LOGIN_HINT = { code: "Sign in by pasting a code", device: "Sign in with a device code", none: "Add an API key" };
 </script>
 
 {#if org}
@@ -66,12 +66,12 @@
 				{#each agents.catalog as agent (agent.provider)}
 					{@const account = agents.activeFor(agent.provider)}
 					<li>
-						<CardRow title={agent.name} description={LOGIN_HINT[agent.login]}>
-							<span class="flex flex-wrap gap-[5px]">
+						<ResourceRow variant="card" label={agent.name} meta={LOGIN_HINT[agent.login]}>
+							{#snippet below()}<span class="flex flex-wrap gap-[5px]">
 								{#each agent.models as model (model.id)}
 									<Tag>{model.name}{#if model.id === agent.defaultModel}, default{/if}</Tag>
 								{/each}
-							</span>
+							</span>{/snippet}
 							{#snippet trailing()}
 								{#if account}
 									<Status tone="ok" label="Signed in as {account.label}" class="max-w-[220px] overflow-hidden text-ellipsis" />
@@ -81,7 +81,7 @@
 									<Button variant="secondary" size="sm" href="/account#agents">Connect</Button>
 								{/if}
 							{/snippet}
-						</CardRow>
+						</ResourceRow>
 					</li>
 				{/each}
 			</ul>

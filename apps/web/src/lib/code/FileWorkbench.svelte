@@ -11,7 +11,7 @@
 	 * repository file in place of the editor (`pane`).
 	 */
 	import { untrack, type Snippet } from "svelte";
-	import { Button, ConfirmDialog, cx, ExportMenu, FilePathBar, FilesViewMenu, FileTree, FileTreeSection, Icon, PaperPane, setItemDrag, Spinner, ViewSwitch, type FileTreeNode, type FileView, type IconName } from "@yard/shared/ui";
+	import { Tabs, Button, ConfirmDialog, cx, ExportMenu, FilePathBar, FilesViewMenu, FileTree, FileTreeSection, Icon, PaperPane, setItemDrag, Spinner, Segmented, fileViewItems, type FileTreeNode, type FileView, type IconName } from "@yard/shared/ui";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import { useFiles } from "#lib/files/context.ts";
 	import { printMarkdown, saveMarkdown } from "#lib/files/export-markdown.ts";
@@ -19,7 +19,6 @@
 	import FileMenu from "#lib/files/FileMenu.svelte";
 	import { fileIcon } from "#lib/files/repo-nodes.ts";
 	import { fileView } from "#lib/files/view-options.svelte.ts";
-	import EditorTabs from "./EditorTabs.svelte";
 	import FileEditor from "./FileEditor.svelte";
 	import QuickOpen from "./QuickOpen.svelte";
 	import SearchPanel from "./SearchPanel.svelte";
@@ -293,7 +292,7 @@
 			{:else}
 				<!-- The unsaved text is the workbench's, not the editor's: it is there again when a file of this root is picked. -->
 				<div class="flex min-w-0 flex-1 flex-col">
-					<EditorTabs tabs={bench.tabs} active={bench.path} dirty={bench.dirty} onselect={pick} onclose={(path) => bench.close(path)} />
+					{#if bench.tabs.length}<Tabs variant="file" label="Open files" data-editor-tabs items={bench.tabs.map((path) => ({ value: path, label: path.split("/").pop() ?? path, title: path, closable: true, dirty: path === bench.path && bench.dirty, closeData: {} }))} value={bench.path ?? ""} onchange={pick} onclose={(path) => bench.close(path)} />{/if}
 					<FilePathBar path={shownPath} {note} dirty={bench.dirty}>
 						{#snippet actions()}
 							{#if narrow}
@@ -301,7 +300,7 @@
 							{/if}
 							{#if bench.loading}<Spinner size={10} />{/if}
 							{#if markdown}
-								<span class="flex flex-none font-sans" data-workbench-md-view={mdView}><ViewSwitch view={mdView} labels={{ preview: "Preview", raw: "Source" }} onchange={(view) => showMarkdown(markdown, view)} /></span>
+								<span class="flex flex-none font-sans" data-workbench-md-view={mdView}><Segmented role="radio" size="sm" label="How the file is shown" data-nodrag items={fileViewItems({ preview: "Preview", raw: "Source" })} value={mdView} onchange={(view) => showMarkdown(markdown, view as FileView)} /></span>
 								<ExportMenu compact={narrow} onmarkdown={() => exportMarkdown(markdown, "markdown")} onpdf={() => exportMarkdown(markdown, "pdf")} />
 							{/if}
 							<FilesViewMenu tone="paper" showHidden={fileView.showHidden} onshowhiddenchange={(value) => fileView.setShowHidden(value)} />

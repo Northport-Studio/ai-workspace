@@ -1,11 +1,11 @@
 ---
 title: Tips
 slug: tips
-description: Get better results from Yard's agents and keep a canvas easy to work with: selecting context, frames, the design system, short specs and more.
+description: Get better results from Yard's agents and keep a canvas easy to work with: selecting context, sheets, the design system, short specs and more.
 section: How-to
 group: Examples and tips
 order: 2
-updated: 2026-10-26
+updated: 2026-11-02
 covers:
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/container/**
@@ -15,11 +15,11 @@ covers:
 ## Give the agent the design system
 
 An agent builds UI the way you show it. Keep the design system on a
-canvas as one frame: a note listing the components and when to use them,
+sheet: a note listing the components and when to use them,
 a screenshot of the colour and spacing tokens, and a link to the live
-component catalogue (Yard's own is at `/design-system`). Select the frame
+component catalogue (Yard's own is at `/design-system`). Drag the sheet in
 when you start UI work, and say "use the components in the design system
-frame" in the prompt.
+sheet" in the prompt.
 
 ## Point at the exact thing
 
@@ -67,13 +67,11 @@ agent's progress file (and its commits, one per phase) follows them. To
 change what it does next, edit that file in the project's terminal or ask in
 the chat.
 
-## Workspace chat or a project?
+## A project or a chat beside a doc?
 
-- Ask in the **workspace chat** to explain, summarise or plan. It reads the
-  doc or canvas it is on and the repositories; repositories can only be changed inside a
-  project.
-- Start a **project** when you want something built or written: it gets its
-  own container and branches, and ends in pull requests or files.
+- Ask in the **chat beside a doc or sheet** to explain or summarise it.
+- Start a **project** for anything else: it gets its own directory, and when it builds something,
+  its own container and branches, ending in pull requests or files.
 
 ## Answer questions quickly
 

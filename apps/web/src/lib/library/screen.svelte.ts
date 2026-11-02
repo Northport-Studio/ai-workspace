@@ -18,11 +18,13 @@ export interface LibraryParts {
 	chats: DocChatsState;
 }
 
-/** The address of the doc page (`?doc=`), with `?sheet=` of the document that keeps the doc when it is not the workspace's own. */
+/** The address of the doc page (`/docs/<doc>`), with `?sheet=` of the document that keeps the doc when it is not the workspace's own. On another page of the library (`path`), the doc stays a query. */
 export function libraryHref(base: string, sheetId: string | null, params: Record<string, string | null> = {}, path = ""): string {
-	const url = new URL(`${base}${path}`, "http://x");
+	const { doc, ...rest } = params;
+	const url = new URL(`${base}${path || (doc ? `/docs/${encodeURIComponent(doc)}` : "")}`, "http://x");
 	if (sheetId) url.searchParams.set("sheet", sheetId);
-	for (const [key, value] of Object.entries(params)) if (value !== null) url.searchParams.set(key, value);
+	if (path && doc) url.searchParams.set("doc", doc);
+	for (const [key, value] of Object.entries(rest)) if (value !== null) url.searchParams.set(key, value);
 	return `${url.pathname}${url.search}`;
 }
 
@@ -91,7 +93,11 @@ export function openLibraryScreen(
 	return {
 		parts,
 		dispose: () => {
-			if (session.library === screen) session.library = null;
+			if (session.library === screen) {
+				session.library = null;
+				// What was added or renamed on the page is what the sidebar lists from here on.
+				void session.sheets?.loadLibrary();
+			}
 			release();
 			chats.dispose();
 			page.dispose();

@@ -5,7 +5,7 @@
 	 * held open without showing it, and the page lists the new prototype.
 	 */
 	import { untrack } from "svelte";
-	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
+	import { CanvasState, detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
 	import { holdCanvas } from "#lib/library/canvas-hold.ts";
 	import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 	import SectionOverviewPage from "#lib/workspace/SectionOverviewPage.svelte";
@@ -23,7 +23,7 @@
 		if (!wanted || sheetId === undefined) return;
 		const held = untrack(() => {
 			if (session.sheetId !== sheetId) session.sheetId = sheetId;
-			return holdCanvas(session.canvasHost, viewer, () => new CanvasState(session.canvasHost));
+			return holdCanvas(session.canvasHost, viewer, () => detachedCanvas(session.canvasHost));
 		});
 		canvas = held.state;
 		return () => {
@@ -40,7 +40,7 @@
 		untrack(() => {
 			session.prototypeRequest = null;
 			const sheetId = session.sheetId;
-			void state.prototypes.request(request.what, request.links).then(async (made) => {
+			void state.prototypes.request(request.what, request.links, request.prefs ? { prefs: request.prefs } : undefined).then(async (made) => {
 				if (made) void listed(made.id);
 				const entryIds = request.feedbackEntryIds ?? [];
 				if (made && entryIds.length && !(await recordFeedbackLinks(entryIds, { kind: "prototype", id: made.id, sheetId, title: made.title }))) session.toast(`The prototype was made, but the feedback ${entryIds.length > 1 ? "entries" : "entry"} could not be told about it.`, "error");

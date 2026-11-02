@@ -172,7 +172,7 @@
 							<a class="flex-none rounded-full border border-line px-2 text-small text-fg no-underline" href={session.containerHref(project.slug)}>{project.title || project.slug}</a>
 						{/each}
 						<IconButton label={session.pins.isPinned(item) ? `Unpin ${branch.name}` : `Pin ${branch.name}`} onclick={() => session.pins.toggle(item)}><Icon name="pin" size={14} class={session.pins.isPinned(item) ? "text-accent-text" : "text-fg-muted"} /></IconButton>
-						{#if session.work}<IconButton label={`Start work from ${branch.name}`} onclick={() => startWork(item)}><Icon name="layers" size={14} class="text-fg-muted" /></IconButton>{/if}
+						{#if session.work}<IconButton label={`New project from ${branch.name}`} onclick={() => startWork(item)}><Icon name="layers" size={14} class="text-fg-muted" /></IconButton>{/if}
 					</li>
 				{:else}
 					<li class="px-6 py-4 text-small text-fg-muted">{branches.loading ? "Listing branches…" : "No branches."}</li>
@@ -190,7 +190,7 @@
 							<span class="truncate text-small text-fg-muted">{pull.branch} → {pull.base}{pull.author ? ` · ${pull.author}` : ""}{pull.draft ? " · draft" : ""} · {relativeTime(pull.updatedAt)}</span>
 						</span>
 						<IconButton label={session.pins.isPinned(item) ? `Unpin #${pull.number}` : `Pin #${pull.number}`} onclick={() => session.pins.toggle(item)}><Icon name="pin" size={14} class={session.pins.isPinned(item) ? "text-accent-text" : "text-fg-muted"} /></IconButton>
-						{#if session.work}<IconButton label={`Start work from #${pull.number}`} onclick={() => startWork(item)}><Icon name="layers" size={14} class="text-fg-muted" /></IconButton>{/if}
+						{#if session.work}<IconButton label={`New project from #${pull.number}`} onclick={() => startWork(item)}><Icon name="layers" size={14} class="text-fg-muted" /></IconButton>{/if}
 					</li>
 				{:else}
 					<li class="px-6 py-4 text-small text-fg-muted">{pulls.loading ? "Listing pull requests…" : "No open pull requests."}</li>

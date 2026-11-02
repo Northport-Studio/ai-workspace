@@ -115,6 +115,8 @@ const NEVER: Rule[] = [
 	// Covered by the rule above; named so the sign-in's terminal (typing into a CLI that is signing in) is never lost from it.
 	{ path: "/v1/agent-accounts/*/login/terminal" },
 	{ path: "/v1/agent-accounts/*/workspaces" },
+	// Which of a person's accounts run in a workspace: theirs to bind, in the app.
+	{ path: "/v1/workspaces/*/agent-accounts" },
 	// A chat's agent as its own CLI in a terminal: a session that holds its owner's agent credentials.
 	{ path: "/v1/chats/*/terminal" },
 	{ method: "PATCH", path: "/v1/agent-accounts/*", exact: true },

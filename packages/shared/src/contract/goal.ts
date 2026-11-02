@@ -5,15 +5,15 @@ import { AppSpec, ResolvedApp } from "./apps.ts";
 
 /**
  * A goal: one sentence ("Build my own Discord") that an agent carries to the end. It interviews the person into a
- * decision document (goal.md, a doc of the workspace), designs, then builds in stages, each an ordinary project that ends on
- * a checkpoint you can run. The goal's chat (`chatId`) is its agent: notes written there change the plan.
+ * decision document (goal.md, a doc of the workspace), and works through a list of ordinary projects shown on a board.
+ * The goal's chat (`chatId`) is its agent: notes written there change what comes next.
  */
 
 /** `ask`: every open decision waits for the person. `autopilot`: the agent decides and writes it down as assumed. */
 export const GoalAutonomy = z.enum(["ask", "autopilot"]);
 export type GoalAutonomy = z.infer<typeof GoalAutonomy>;
 
-/** Where the goal is: the five steps of its strip. */
+/** What an iteration recorded of where the goal was. */
 export const GoalPhase = z.enum(["goal", "decisions", "design", "build", "met"]);
 export type GoalPhase = z.infer<typeof GoalPhase>;
 
@@ -42,17 +42,22 @@ export const DEFAULT_ALWAYS_ASK: GoalAlwaysAsk[] = [
 	{ kind: "spend", label: "Over €100 a month", amount: 100 },
 ];
 
-/** Offered under "Always asks", not on by default: with it, a finished stage waits for the person's Merge, also on autopilot. */
-export const MERGE_ALWAYS_ASK: GoalAlwaysAsk = { kind: "merge", label: "Merging a stage into the base branch" };
+/** Offered under "Always asks", not on by default: with it, a finished project waits for the person's Merge, also on autopilot. */
+export const MERGE_ALWAYS_ASK: GoalAlwaysAsk = { kind: "merge", label: "Merging a project into the base branch" };
 
 /**
- * Why an iteration of a goal started: its first turn, the driver carrying it on (`continue`), the person answering or
- * writing a note, the design kept (or, on autopilot, a day without comments), a stage started, finished, merged or
- * stuck, app changes settled, a resume, the last check before the goal is met (`verify`), or Try again (`retry`).
+ * Why the driver wakes a goal, or why an iteration of it started: its first turn, the driver carrying it on
+ * (`continue`), the person answering or writing a note, a project finished or stuck, app changes settled, a resume,
+ * the last check before the goal is met (`verify`), or Try again (`retry`).
  */
-export const GOAL_WAKE_REASONS = ["first", "continue", "answered", "note", "design-kept", "design-timeout", "stage-start", "stage-finished", "stage-merged", "stage-stuck", "apps-applied", "resumed", "verify", "retry"] as const;
+export const GOAL_WAKE_REASONS = ["first", "continue", "answered", "note", "project-finished", "project-stuck", "apps-applied", "resumed", "verify", "retry"] as const;
 export const GoalWakeReason = z.enum(GOAL_WAKE_REASONS);
 export type GoalWakeReason = z.infer<typeof GoalWakeReason>;
+
+/** @deprecated What iterations from before the goal backfill may say. The driver never writes these. */
+export const LEGACY_GOAL_WAKE_REASONS = ["design-kept", "design-timeout", "stage-start", "stage-finished", "stage-merged", "stage-stuck"] as const;
+/** What an iteration's row may hold: today's reasons and those of iterations kept from before. */
+export const GOAL_ITERATION_REASONS = [...GOAL_WAKE_REASONS, ...LEGACY_GOAL_WAKE_REASONS] as const;
 
 /** How an iteration ended: it moved the goal on, it waits for the person, it changed nothing, or its turn failed. */
 export const GoalIterationOutcome = z.enum(["progress", "waiting", "no-change", "error"]);
@@ -63,7 +68,7 @@ export const GoalIteration = z
 	.object({
 		id: z.string(),
 		index: z.number().int(),
-		reason: GoalWakeReason,
+		reason: z.enum(GOAL_ITERATION_REASONS),
 		detail: z.string().nullable(),
 		phase: GoalPhase,
 		summary: z.string().nullable(),
@@ -76,50 +81,19 @@ export const GoalIteration = z
 export type GoalIteration = z.infer<typeof GoalIteration>;
 
 /**
- * What keeps the goal from its next iteration: a question, app changes, a design to review, a stage to merge, a stage
- * project's question, a pause, the spend always-asked about, three iterations that changed nothing (`stuck`), or
- * nothing left (`met`). Null: it is working, or about to.
+ * What keeps the goal from its next iteration: a question, app changes, a project to merge, a project's question, a
+ * pause, the spend always-asked about, cards only a person can move (`review`: plans, a project without an account, or
+ * the review cap reached), three iterations that changed nothing (`stuck`), or nothing left (`met`). Null: it is working,
+ * or about to. `design` is deprecated and never set.
  */
-export const GoalWaitingFor = z.enum(["question", "apps", "design", "merge", "stage-question", "paused", "always-ask", "stuck", "met"]);
+export const GoalWaitingFor = z.enum(["question", "apps", "design", "merge", "stage-question", "paused", "always-ask", "review", "stuck", "met"]);
 export type GoalWaitingFor = z.infer<typeof GoalWaitingFor>;
-
-export const GoalStageState = z.enum(["planned", "building", "paused", "done", "rolled-back"]);
-export type GoalStageState = z.infer<typeof GoalStageState>;
 
 /** A criterion of a stage. `addedAt` and `note`: it came in later, from a note in the chat ("Added from your note at 13:12"). */
 export const GoalCriterion = z
 	.object({ text: z.string().trim().min(1).max(500), addedAt: z.string().nullable().optional(), note: z.string().max(200).nullable().optional() })
 	.meta({ id: "GoalCriterion" });
 export type GoalCriterion = z.infer<typeof GoalCriterion>;
-
-export const GoalStage = z
-	.object({
-		id: z.string(),
-		/** 1-based. */
-		index: z.number().int(),
-		title: z.string(),
-		state: GoalStageState,
-		criteria: z.array(GoalCriterion),
-		/** The stage's criteria its project has ticked. */
-		criteriaDone: z.number().int(),
-		/** The stage's project, once it started. */
-		containerId: z.string().nullable(),
-		containerSlug: z.string().nullable(),
-		containerTitle: z.string().nullable(),
-		branch: z.string().nullable(),
-		/** The checkpoint: a git tag on the merged commit. */
-		tag: z.string().nullable(),
-		commit: z.string().nullable(),
-		doneAt: z.string().nullable(),
-		/** The step of the project's progress it was paused after. */
-		pausedAtStep: z.number().int().nullable(),
-		/** The project's progress: steps done of all, and the one in progress. */
-		stepsDone: z.number().int().nullable(),
-		stepsTotal: z.number().int().nullable(),
-		currentStep: z.string().nullable(),
-	})
-	.meta({ id: "GoalStage" });
-export type GoalStage = z.infer<typeof GoalStage>;
 
 /** A line of a change's diff: `+` added, `-` removed, `~` changed. */
 export const GoalDiffLine = z.object({ op: z.enum(["+", "-", "~"]), text: z.string().max(500) }).meta({ id: "GoalDiffLine" });
@@ -186,12 +160,18 @@ export const GoalWaiting = z
 	.meta({ id: "GoalWaiting" });
 export type GoalWaiting = z.infer<typeof GoalWaiting>;
 
-/** Agent time and cost over the goal's chat and every stage project's chats. */
+/** Agent time and cost over the goal's chat and every project's chats. */
 export const GoalUsage = z.object({ agentMs: z.number(), costUsd: z.number(), turns: z.number().int() }).meta({ id: "GoalUsage" });
 export type GoalUsage = z.infer<typeof GoalUsage>;
 
-/** The last check the running (or last) stage's agent ran (`yard check`). */
+/** The last check one of the goal's project agents ran (`yard check`). */
 export const GoalCheck = z.object({ branch: z.string().nullable(), command: z.string(), ok: z.boolean(), at: z.string() }).meta({ id: "GoalCheck" });
+
+/** A thing given to a goal, and how it is kept: re-read while it changes (`live`), once (`copy`), only named (`link`), or as at a commit. */
+export const GoalContextItem = z
+	.object({ ref: ContextEntity, keptAs: z.enum(["live", "copy", "link", "commit"]) })
+	.meta({ id: "GoalContextItem" });
+export type GoalContextItem = z.infer<typeof GoalContextItem>;
 
 export const Goal = z
 	.object({
@@ -202,7 +182,6 @@ export const Goal = z
 		statement: z.string(),
 		autonomy: GoalAutonomy,
 		alwaysAsk: z.array(GoalAlwaysAsk),
-		phase: GoalPhase,
 		state: GoalState,
 		pausedAt: z.string().nullable(),
 		pausedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -213,18 +192,25 @@ export const Goal = z
 		health: GoalHealth.nullable(),
 		healthText: z.string().nullable(),
 		healthAt: z.string().nullable(),
-		designRound: z.number().int(),
-		designKeptAt: z.string().nullable(),
+		/** New work pauses at this many items to review. */
+		reviewCap: z.number().int(),
+		/** Projects at work at the same time. */
+		concurrency: z.number().int(),
+		/** Things given to the goal, each with how it is kept. */
+		context: z.array(GoalContextItem),
+		/** The doc side of the board is shown. */
+		boardDocOn: z.boolean(),
 		createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
 		createdAt: z.string(),
 		updatedAt: z.string(),
 		closedAt: z.string().nullable(),
-		stages: z.array(GoalStage),
 		/** The changes from the last two weeks, newest first. */
 		changes: z.array(GoalChange),
 		usage: GoalUsage,
-		/** Criteria of every planned stage, and how many their projects ticked. */
+		/** Criteria of its projects, and how many are ticked. */
 		criteria: z.object({ met: z.number().int(), total: z.number().int() }),
+		/** Its projects: all, at work, for you to review, and done. */
+		projects: z.object({ total: z.number().int(), running: z.number().int(), review: z.number().int(), done: z.number().int() }),
 		/** The question the agent waits on, in its words; null when none. */
 		openQuestion: z.string().nullable(),
 		/** Something waits for the person (a question, an app change, a secret). */
@@ -243,8 +229,6 @@ export const Goal = z
 		waitingFor: GoalWaitingFor.nullable(),
 		/** Iterations in a row that changed nothing. */
 		stalls: z.number().int(),
-		/** The stage whose project is done and waits for Merge; null when none. */
-		readyToMerge: z.number().int().nullable(),
 	})
 	.meta({ id: "Goal" });
 export type Goal = z.infer<typeof Goal>;
@@ -288,12 +272,36 @@ export const CreateGoalBody = z
 export type CreateGoalBody = z.infer<typeof CreateGoalBody>;
 
 export const UpdateGoalBody = z
-	.object({ title: z.string().trim().min(1).max(80).optional(), autonomy: GoalAutonomy.optional(), alwaysAsk: z.array(GoalAlwaysAsk).max(20).optional() })
+	.object({
+		title: z.string().trim().min(1).max(80).optional(),
+		autonomy: GoalAutonomy.optional(),
+		alwaysAsk: z.array(GoalAlwaysAsk).max(20).optional(),
+		reviewCap: z.number().int().min(1).max(100).optional(),
+		concurrency: z.number().int().min(1).max(20).optional(),
+		context: z.array(GoalContextItem).max(100).optional(),
+		boardDocOn: z.boolean().optional(),
+		/** The repositories it builds in, each with its base branch (made when a project first needs it). Replaces the list. */
+		repos: z
+			.array(
+				z.object({
+					repoId: z.string().max(40),
+					branch: z
+						.string()
+						.trim()
+						.max(200)
+						.regex(/^(?!-)[A-Za-z0-9._/-]+$/, "Not a branch name.")
+						.nullable(),
+				}),
+			)
+			.max(10)
+			.optional(),
+	})
 	.meta({ id: "UpdateGoalBody" });
 
+/** @deprecated The route refuses with 410 `goal_stages_removed`. */
 export const GoalStageFeedbackBody = z.object({ text: z.string().trim().min(1).max(20_000) }).meta({ id: "GoalStageFeedbackBody" });
 
-/** A stage's plan as the agent writes it (`yard goal plan <file>`). */
+/** @deprecated The old plan of stages: what `goal_change` rows made before the backfill hold. */
 export const GoalPlan = z
 	.object({
 		stages: z
@@ -317,8 +325,8 @@ export type GoalAppDiffLine = z.infer<typeof GoalAppDiffLine>;
 
 /**
  * An app change one of the goal's agents proposed (an `app` chat action nobody saved or skipped yet), as a diff
- * against the config that applies now. `containerId`/`stage`: it came from a stage project's chat. `secrets`: the
- * names it declares, never a value.
+ * against the config that applies now. `containerId`: it came from a project's chat. `stage` is deprecated and always
+ * null. `secrets`: the names it declares, never a value.
  */
 export const GoalAppProposal = z
 	.object({
@@ -352,6 +360,68 @@ export const GoalApps = z
 	})
 	.meta({ id: "GoalApps" });
 export type GoalApps = z.infer<typeof GoalApps>;
+
+/** The columns of a goal's board. */
+export const GoalBoardColumn = z.enum(["forYou", "nextUp", "working", "done"]);
+export type GoalBoardColumn = z.infer<typeof GoalBoardColumn>;
+
+/** A project on the board. `research`: it has no repository. `reason`: why it is for you to review. */
+export const GoalProjectCard = z
+	.object({
+		kind: z.literal("project"),
+		id: z.string(),
+		slug: z.string(),
+		title: z.string(),
+		status: z.enum(["creating", "draft", "ready", "done"]),
+		agentState: z.enum(["idle", "running", "awaiting_input", "error", "background"]),
+		position: z.number().int().nullable(),
+		research: z.boolean(),
+		reason: z.enum(["plan", "ready", "no_account"]).nullable(),
+		/** It could not start and is not tried again until someone acts on the card. */
+		blocked: z.literal("no_account").nullable(),
+		blockedReason: z.string().nullable(),
+		deferred: z.boolean(),
+		approvedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+		/** Null until screenshots are stored where the API can read them cheaply. */
+		latestScreenshot: z.string().nullable(),
+		criteria: z.object({ done: z.number().int(), total: z.number().int() }),
+	})
+	.meta({ id: "GoalProjectCard" });
+export type GoalProjectCard = z.infer<typeof GoalProjectCard>;
+
+/** An open row of goal.md. */
+export const GoalDecisionCard = z
+	.object({ kind: z.literal("decision"), id: z.string(), section: z.string(), key: z.string(), value: z.string(), why: z.string() })
+	.meta({ id: "GoalDecisionCard" });
+
+/** An edit an agent of the goal's chat proposed to a doc. */
+export const GoalDocEditCard = z
+	.object({ kind: z.literal("doc_edit"), id: z.string(), docId: z.string(), chatId: z.string(), before: z.string(), after: z.string(), createdAt: z.string() })
+	.meta({ id: "GoalDocEditCard" });
+
+/** A proposed app change; settled by `chatId`, `messageId` and `index`, as on the Apps tab. */
+export const GoalAppCard = z
+	.object({ kind: z.literal("app"), id: z.string(), chatId: z.string(), messageId: z.string(), index: z.number().int(), containerId: z.string().nullable(), repo: z.string(), name: z.string(), change: z.enum(["add", "change"]), why: z.string().nullable(), lines: z.array(GoalAppDiffLine), secrets: z.array(z.string()) })
+	.meta({ id: "GoalAppCard" });
+
+export const GoalBoardCard = z.discriminatedUnion("kind", [GoalProjectCard, GoalDecisionCard, GoalDocEditCard, GoalAppCard]).meta({ id: "GoalBoardCard" });
+export type GoalBoardCard = z.infer<typeof GoalBoardCard>;
+
+/** The goal's board. `reviewCount`: projects ready to merge, plans to approve and open decisions, against `reviewCap`. `running`: projects at work, against `concurrency`. */
+export const GoalBoard = z
+	.object({
+		goalId: z.string(),
+		columns: z.object({ forYou: z.array(GoalBoardCard), nextUp: z.array(GoalBoardCard), working: z.array(GoalBoardCard), done: z.array(GoalBoardCard) }),
+		reviewCap: z.number().int(),
+		reviewCount: z.number().int(),
+		concurrency: z.number().int(),
+		running: z.number().int(),
+	})
+	.meta({ id: "GoalBoard" });
+export type GoalBoard = z.infer<typeof GoalBoard>;
+
+/** Moves a card: within its column, or to another with the same result as that column's button. */
+export const MoveGoalProjectBody = z.object({ column: GoalBoardColumn.optional(), position: z.number().int().min(0).max(10_000) }).meta({ id: "MoveGoalProjectBody" });
 
 /** `decided`/`total`, against `Low`/`Fair`/`Good`/`High`. */
 export function goalConfidence(readiness: number): GoalConfidence {

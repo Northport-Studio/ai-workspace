@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey } from "./helpers.ts";
+import { journey, viaPalette } from "./helpers.ts";
 
 /**
  * The whole road from a spec to a pushed branch, with the keyboard only: sign in, open the workspace, select blocks,
@@ -66,16 +66,18 @@ test(
 		// Open the workspace from the home page's table.
 		await tabTo(page, `[data-workspace='${e2e.seeded.workspace!.slug}'] a`);
 		await page.keyboard.press("Enter");
+		await page.waitForSelector("[data-view='home']", T);
+		await viaPalette(page, "Go to the canvas");
 		await page.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", T);
 
 		// Select every block on the board and write a spec from them.
 		await tabTo(page, "[data-tool='add']");
-		await page.locator("[data-canvas]").focus();
+		await page.locator("[data-canvas-surface], [data-canvas]").first().click({ position: { x: 5, y: 5 } });
 		await page.keyboard.press("Control+a");
 		await until("blocks selected", () => page.locator("[data-board-request] [data-selection-count]").innerText().catch(() => ""), (text) => /^\d+ selected$/.test(text.trim()));
 		// The board's work composer has them as its context. Its modes are one radio group: Tab reaches the chosen one, the
 		// arrows move. A spec is Work with "Create a spec first" switched on.
-		const field = "[data-board-request] [data-composer='work']";
+		const field = "[data-board-request] [data-composer='start']";
 		await tabTo(page, `${field} [data-composer-text]`, 200);
 		await page.keyboard.type("Keyboard only project");
 		await tabTo(page, `${field} [data-composer-mode][tabindex='0']`, 200);
@@ -93,19 +95,19 @@ test(
 
 		// The project opens on its page with its draft spec; start the work from the Spec section's footer.
 		await page.waitForSelector("[data-view='container'][data-container-status='draft']", { timeout: 60_000 });
-		await tabTo(page, "[data-view='container'] [data-spec-actions] button:text-is('Start work')");
+		await tabTo(page, "[data-spec-actions] button:text-is('Start work')");
 		await page.keyboard.press("Enter");
 		await page.waitForSelector("[data-view='container'][data-container-status='done']", { timeout: 120_000 });
 
 		// Review the changes in the Git view, from its link in the project's header, then push the branch.
-		await tabTo(page, "[data-view='container'] [data-view-tab='git']", 200);
+		await tabTo(page, "[data-project-tabs] a:has-text('Changes')", 200);
 		await page.keyboard.press("Enter");
-		await page.waitForSelector("[data-git-view] [data-worktree]", T);
-		await tabTo(page, "[data-git-view] button:text-is('Push')", 200);
+		await page.waitForSelector("[data-project-panel='changes']", T);
+		await tabTo(page, "[data-spec-actions] button:text-is('Push branch')", 200);
 		await page.keyboard.press("Enter");
 		await until(
 			"the branch is pushed",
-			() => page.locator("[data-git-view]").innerText(),
+			() => page.locator("[data-spec-actions]").innerText(),
 			(text) => !/\bPush\b/.test(text) || /Open (a )?pull request|Open PR/i.test(text),
 			60_000,
 		);

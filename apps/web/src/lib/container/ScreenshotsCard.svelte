@@ -4,7 +4,7 @@
 	 * (`projectScreenshots`), as thumbnails that open in a lightbox to step through, each with a way to its file in
 	 * Files. A long set is folded to its first row or two. Hidden while there are none.
 	 */
-	import { ImageLightbox, PageCard } from "@yard/shared/ui";
+	import { ImageLightbox, Card } from "@yard/shared/ui";
 	import { fileName } from "#lib/chat/feed.ts";
 	import { LightboxState, type ViewerImage } from "#lib/chat/image-viewer.svelte.ts";
 
@@ -36,8 +36,8 @@
 </script>
 
 {#if images.length > 0}
-	<PageCard title="Screenshots" id="screenshots" data={{ "data-project-card": "screenshots" }}>
-		{#snippet aside()}{images.length === 1 ? "1 picture" : `${images.length} pictures`}{/snippet}
+	<Card page title="Screenshots" id="screenshots" data={{ "data-project-card": "screenshots" }}>
+		{#snippet actions()}{images.length === 1 ? "1 picture" : `${images.length} pictures`}{/snippet}
 		<ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3 p-0 max-sm:grid-cols-2" aria-label="Screenshots" data-project-screenshots>
 			{#each shown as image, i (image.path)}
 				<li class="min-w-0">
@@ -49,7 +49,7 @@
 			{/each}
 		</ul>
 		{#if images.length > FOLDED}<button type="button" class={LINK} aria-expanded={all} data-project-screenshots-more onclick={() => (all = !all)}>{all ? "Show fewer" : `Show all ${images.length}`}</button>{/if}
-	</PageCard>
+	</Card>
 	{#if viewer.open}
 		<ImageLightbox images={viewer.images} index={viewer.index} comment="" onindex={(i) => viewer.go(i)} onclose={() => viewer.close()} onopen={() => viewer.close()} />
 	{/if}

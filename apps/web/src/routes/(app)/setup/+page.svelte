@@ -2,7 +2,7 @@
 	import { onMount, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AgentLoginPanel, AuthShell, Banner, Button, Checkbox, Field, OptionCard, Select, Skeleton, Spinner, Status, TextField } from "@yard/shared/ui";
+	import { AgentLoginPanel, AuthShell, Banner, Button, Checkbox, Field, Card, Select, Skeleton, Spinner, Status, TextField } from "@yard/shared/ui";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import { githubResultText } from "#lib/state/github.svelte.ts";
 	import { copyText, ROLE_LABEL } from "#lib/state/nav.ts";
@@ -23,7 +23,7 @@
 		{ value: "admin", label: "Admin" },
 	];
 
-	const LOGIN_HINT = { code: "Sign in with a pasted code", device: "Sign in with a device code" };
+	const LOGIN_HINT = { code: "Sign in with a pasted code", device: "Sign in with a device code", none: "Add an API key" };
 
 	onMount(() => {
 		// GitHub sends the browser back here with `?github=…`: return to the step it left from.
@@ -156,7 +156,7 @@
 			{@render heading("Storage", "Workspaces are files under git. Choose where backups stream and how long deleted work is kept. Each workspace can push its history to a git remote of its own, in its settings.")}
 			<div role="radiogroup" aria-label="Storage provider" class="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-[10px]">
 				{#each STORAGE_OPTIONS as option (option.id)}
-					<OptionCard title={option.title} description={option.description} selected={wizard.storage === option.id} onselect={() => (wizard.storage = option.id)} />
+					<Card title={option.title} description={option.description} selected={wizard.storage === option.id} onselect={() => (wizard.storage = option.id)} />
 				{/each}
 			</div>
 			<p class="-mt-[8px] m-0 text-small text-fg-muted">Bucket credentials are set later in Settings, under Storage.</p>
@@ -180,12 +180,7 @@
 				<div role="radiogroup" aria-label="Agent" class="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-[10px]" data-setup-agents>
 					{#each agents.catalog as agent (agent.provider)}
 						{@const signedIn = !!agents.activeFor(agent.provider)}
-						<OptionCard
-							title={agent.name}
-							description={signedIn ? "Signed in" : LOGIN_HINT[agent.login]}
-							selected={signedIn || agents.loginAccount?.provider === agent.provider}
-							onselect={() => wizard.connectAgent(agent.provider as AgentProvider)}
-						/>
+						<Card title={agent.name} description={signedIn ? "Signed in" : LOGIN_HINT[agent.login]} selected={signedIn || agents.loginAccount?.provider === agent.provider} onselect={() => wizard.connectAgent(agent.provider as AgentProvider)} />
 					{/each}
 				</div>
 				{#if agents.login}

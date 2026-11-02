@@ -8,9 +8,9 @@
 
 	const STEPS = [
 		{ title: "Decisions", text: "An interview, area by area: scale, stack, data, hosting, security, UI, testing, mobile. Each answer goes into the goal's doc." },
-		{ title: "Design", text: "Research of similar products and UI rules, then a design system and preview screens to review and refine." },
-		{ title: "Stages", text: "The goal split into stages you can run. Each ends on a branch you can check out, with its apps running." },
-		{ title: "Until met", text: "It keeps building, stage after stage, until every criterion of the goal is met." },
+		{ title: "Projects", text: "The goal split into projects, each with its plan already written. You approve, edit or put off each one." },
+		{ title: "Board", text: "Projects run side by side, up to the number you set. What needs you waits under For you to review." },
+		{ title: "Until met", text: "It keeps planning and building, project after project, until every criterion of the goal is met." },
 	];
 
 	let { steps = STEPS }: Props = $props();

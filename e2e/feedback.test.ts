@@ -115,7 +115,7 @@ describe("a workspace's feedback", () => {
 			const hannah = await e2e.open("hannah", "/:org/w/:workspace/feedback");
 			await hannah.locator("[data-feedback-entries='inbox'] [data-feedback-entry]").first().waitFor(T);
 			expect(await hannah.locator("[data-feedback-actions]").count()).toBe(0);
-			expect(await hannah.getByRole("button", { name: /Prototype|Write spec|Start work/ }).count()).toBe(0);
+			expect(await hannah.getByRole("button", { name: /Prototype|Write spec|New project/ }).count()).toBe(0);
 			await hannah.context().close();
 
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
@@ -124,12 +124,12 @@ describe("a workspace's feedback", () => {
 			await entry.waitFor(T);
 			expect(await entry.getAttribute("data-feedback-entry")).toBe("new");
 			/** Opens the entry's Make menu and picks one of its items. */
-			const makeFrom = async (item: "Prototype" | "Write spec" | "Start work") => {
+			const makeFrom = async (item: "Prototype" | "Write spec" | "New project") => {
 				await entry.locator("[data-feedback-make] button").click();
 				await alex.getByRole("menu").getByRole("menuitem", { name: item }).click();
 			};
 			await entry.locator("[data-feedback-make] button").click();
-			expect(await alex.getByRole("menu").getByRole("menuitem").allInnerTexts()).toEqual(["Prototype", "Write spec", "Start work"]);
+			expect(await alex.getByRole("menu").getByRole("menuitem").allInnerTexts()).toEqual(["Prototype", "Write spec", "New project"]);
 			await alex.keyboard.press("Escape");
 			await alex.getByRole("menu").waitFor({ state: "detached", ...T });
 
@@ -147,20 +147,22 @@ describe("a workspace's feedback", () => {
 			expect((await text.inputValue()).replace(/^Feedback: \S+\n\n/, "")).toBe(`${untrustedBlock("a public feedback form", TITLE)}\n\nFeedback, idea, sent from /library/export.`);
 			expect(await composer.locator("[data-composer-chip='feedback']").innerText()).toContain(TITLE);
 			// Closing it makes nothing.
-			await alex.locator("[data-work-dock] [data-work-dock-head] button[aria-label='Close']").click();
-			await alex.locator("[data-work-dock='open']").waitFor({ state: "detached", ...T });
+			// Leaving it for the page it came from makes nothing.
+			await alex.goBack({ waitUntil: "domcontentloaded" });
+			await composer.waitFor({ state: "detached", ...T });
 			expect((await containers()).length).toBe(before);
 			expect((await entriesOf()).find((e) => e.title === TITLE)).toMatchObject({ status: "new", made: [] });
 
 			// Start work: the same composer with "Create a spec first" off. The text is edited and sent from there.
-			await makeFrom("Start work");
-			await composer.locator("[data-composer-spec-first='off']").waitFor(T);
+			await makeFrom("New project");
+			await until("no spec first: the button says Start", () => composer.locator("[data-composer-submit]").innerText(), (t) => t.trim().startsWith("Start") && !t.includes("spec"));
 			expect(await text.inputValue()).toContain(TITLE);
 			await text.fill(`${TITLE}\n\nOnly for zip exports.`);
 			await composer.locator("[data-composer-submit]").click();
-			// The inbox stays open: the toast offers the project, and the entry links it without a reload.
-			await toast(alex, /made: its agent starts/).getByRole("button", { name: "Open project" }).waitFor(T);
-			expect(alex.url()).toMatch(/\/feedback/);
+			// The project opens; back in the inbox, its tab still there, the entry links it.
+			await alex.waitForURL(/\/c\//, T);
+			await alex.locator("[data-tab-strip] [data-tab]", { hasText: "Feedback" }).first().click();
+			await view.waitFor(T);
 			// Started, it is no longer New: the list opens on New, so it is looked for under All.
 			const showAll = () => view.locator("[data-feedback-states]").getByRole("tab", { name: /^All/ }).click();
 			await showAll();
@@ -226,8 +228,9 @@ describe("a workspace's feedback", () => {
 			const request = await composer.locator("[data-composer-text]").inputValue();
 			expect(request.startsWith("Feedback: 2 entries, to handle together.")).toBe(true);
 			expect(await composer.locator("[data-composer-chip='feedback']").innerText()).toContain("2 entries");
-			await alex.locator("[data-work-dock] [data-work-dock-head] button[aria-label='Close']").click();
-			await alex.locator("[data-work-dock='open']").waitFor({ state: "detached", ...T });
+			// Leaving it for the page it came from makes nothing.
+			await alex.goBack({ waitUntil: "domcontentloaded" });
+			await composer.waitFor({ state: "detached", ...T });
 			await view.locator("[data-feedback-selection-bar='2']").waitFor(T);
 
 			// Write spec: one project from both entries, in the order of the list (newest first). It opens, as a spec does.
@@ -355,8 +358,8 @@ describe("a workspace's feedback", () => {
 			await e2e.api("alex", `/v1/feedback-entries/${copy.id}/links`, { json: { kind: "prototype", id: "blk_from_feedback", title: copy.title } });
 			await admin.reload();
 			const item = admin.locator("[data-admin-feedback='inbox'] article", { hasText: copy.title });
-			expect(await item.locator("[data-feedback-made='1'] [data-feedback-made-kind='prototype']").innerText()).toBe("Prototype");
-			expect(await item.getByRole("button", { name: /Prototype|Write spec|Start work/ }).count()).toBe(0);
+			expect(await item.locator("[data-feedback-made='1'] [data-feedback-made-kind='prototype']").innerText()).toStartWith("Prototype");
+			expect(await item.getByRole("button", { name: /Prototype|Write spec|New project/ }).count()).toBe(0);
 
 			// Open in workspace lands on the entry, which is tagged Yard app; the page has no row for the connection.
 			await item.locator("[data-feedback-open-in-workspace] a").click();
@@ -451,7 +454,8 @@ describe("a workspace's feedback", () => {
 		journey("feedback-button", () => [alex], async () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
 			const open = async () => {
-				await alex.locator("[data-feedback-button] button").first().click();
+				await alex.locator("[data-account-menu]").first().click();
+				await alex.locator("[data-account-item='feedback']").click();
 				const dialog = alex.locator("[data-dialog='feedback']");
 				await dialog.waitFor(T);
 				return dialog;

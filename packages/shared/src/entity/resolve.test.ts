@@ -125,6 +125,16 @@ describe("resolveContext", () => {
 		expect(plan.files.find((f) => f.entity.id === "x1" && f.root === "repo")).toMatchObject({ repo: "atlas", path: "src/a.ts", lines: { from: 3, to: 9 } });
 	});
 
+	test("sheets in sheets: A in B in A ends with each once, and the default depth cuts a long chain at 10, named", async () => {
+		const inside: Record<string, string[]> = { A: ["B"], B: ["A"] };
+		const cycle = await resolveContext([{ kind: "canvas", id: "A" }], host([], { sheetBlocks: (ref) => (inside[ref.id] ?? []).map((id) => ({ kind: "canvas", id })) }));
+		expect(cycle.items.map((i) => i.ref.id)).toEqual(["A", "B"]);
+		expect(cycle.leftOut).toEqual([]);
+		const chain = await resolveContext([{ kind: "canvas", id: "s0" }], host([], { sheetBlocks: (ref) => [{ kind: "canvas", id: `s${Number(ref.id.slice(1)) + 1}` }] }));
+		expect(chain.items.at(-1)).toMatchObject({ depth: 10, ref: { id: "s10" } });
+		expect(chain.leftOut).toEqual([{ ref: { kind: "canvas", id: "s11" }, reason: "depth", via: { kind: "canvas", id: "s10" } }]);
+	});
+
 	test("depth and file budgets leave the rest out, named", async () => {
 		const chain = (id: string): EntityRef[] => [{ kind: "doc", id: `${id}x` }];
 		const plan = await resolveContext([{ kind: "doc", id: "d" }], host([], { doc: (ref) => ({ title: ref.id, path: `docs/${ref.id}.md`, references: chain(ref.id) }) }), { depth: 2 });

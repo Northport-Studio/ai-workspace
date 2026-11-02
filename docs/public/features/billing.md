@@ -5,7 +5,7 @@ description: Join any organization and read for free, edit what you own, and edi
 section: How-to
 group: Work together
 order: 21
-updated: 2026-10-23
+updated: 2026-11-01
 covers:
   - packages/shared/src/plans.ts
   - packages/shared/src/contract/plans.ts

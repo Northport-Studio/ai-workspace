@@ -29,6 +29,6 @@
 <div class="flex flex-col gap-2">
 	<TextArea value={message} rows={2} {placeholder} disabled={disabled || busy} {oninput} onkeydown={keydown} />
 	<div class="flex justify-end">
-		<Button variant="primary" size="md" loading={busy} disabled={blocked} onclick={() => oncommit()}>Commit</Button>
+		<Button variant="secondary" size="md" loading={busy} disabled={blocked} onclick={() => oncommit()}>Commit</Button>
 	</div>
 </div>

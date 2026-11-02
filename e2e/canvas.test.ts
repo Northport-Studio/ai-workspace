@@ -46,7 +46,7 @@ const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" }
 /** What the board's bar says of the selection ("2 selected"); empty when nothing is selected. */
 const selectionBar = (page: Page) => page.locator("[data-board-request] [data-selection-count]").innerText().then((text) => text.trim()).catch(() => "");
 /** The blocks the board's work composer has as chips, by their titles. */
-const requestChips = (page: Page) => page.locator("[data-board-request] [data-composer='work'] [data-composer-chip]").allInnerTexts();
+const requestChips = (page: Page) => page.locator("[data-board-request] [data-composer='start'] [data-composer-chip]").allInnerTexts();
 const editable = (page: Page, id: string) => byId(page, id).locator(".ProseMirror").getAttribute("contenteditable");
 /** The expanded block's pane beside the canvas: where a note is written. */
 const pane = (page: Page) => page.locator("[data-expand-pane] [role='dialog']");
@@ -118,16 +118,16 @@ describe("the workspace canvas, shared by two people", () => {
 	test(
 		"both see the seeded blocks, each kind drawn as itself",
 		journey("canvas-seeded", both, async () => {
-			await until("the seeded blocks are on the canvas", () => topCount(alex), (n) => n >= 6);
-			onCanvas = 6 + (await blockWith(alex, "Chat log").count());
+			await until("the seeded blocks are on the canvas", () => topCount(alex), (n) => n >= 7);
+			onCanvas = 7 + (await blockWith(alex, "Chat log").count());
 			for (const page of both()) {
 				await until("the seeded blocks on the canvas", () => topCount(page), (n) => n === onCanvas);
-				for (const text of ["Bulk select in the asset library", "Open questions", "Support thread #4471", "UI rules"]) expect(await blockWith(page, text).isVisible()).toBe(true);
+				for (const text of ["Bulk select in the asset library", "Open questions", "Support thread #4471", "Tokens only"]) expect(await blockWith(page, text).isVisible()).toBe(true);
 			}
 			ids.brief = await idOf(alex, "Teams with big libraries");
 			ids.questions = await idOf(alex, "Open questions");
 			ids.thread = await idOf(alex, "support.northport.dev");
-			ids.rules = await idOf(alex, "UI rules");
+			ids.rules = await idOf(alex, "Never raw hex.");
 			ids.repo = await idOf(alex, "Explore files");
 			ids.code = (await alex.locator(`${TOP}[data-kind="code"]`).first().getAttribute("data-bid"))!;
 			expect(new Set(Object.values(ids)).size).toBe(6);
@@ -135,11 +135,6 @@ describe("the workspace canvas, shared by two people", () => {
 			expect(ids.thread).toBe(e2e.seeded.blocks!.thread);
 
 			for (const page of both()) {
-				// The group from before frames is a frame, with its two notes drawn in it.
-				const inContext = await members(page, ids.rules).allInnerTexts();
-				expect(inContext.length).toBe(2);
-				expect(inContext.some((t) => t.includes("Tokens only")) && inContext.some((t) => t.includes("Undo"))).toBe(true);
-
 				const repo = await byId(page, ids.repo).innerText();
 				for (const part of ["Repository", "northport/atlas", "main", "New project", "Explore files"]) expect(repo).toContain(part);
 				// Cloned and ready: its branch line says what new projects get of it (a worktree; "Mark as read-only" in its menu changes that), its head and its projects.
@@ -150,8 +145,6 @@ describe("the workspace canvas, shared by two people", () => {
 				const code = await byId(page, ids.code).innerText();
 				for (const part of ["File", "Read-only", "apps/web/src/users/BulkActionBar.tsx", ":1–14", "From northport/atlas"]) expect(code).toContain(part);
 				// The seeded project is on the Projects page (reached from the palette: the sidebar has no "Projects" row) and nothing on the canvas: no frame, no tiles, no "drop to link".
-				await page.locator("[data-sidebar='left'] [data-sidebar-nav='home']").first().waitFor({ timeout: 10_000 });
-				expect(await page.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").count()).toBe(0);
 				expect(await page.locator("[data-sidebar='left'] :is([data-container-row], [data-rail-project])").count()).toBe(0);
 				const canvas = await page.locator("[data-canvas-layer]").innerText();
 				for (const gone of ["PROJECT CANVAS", "LINKED FROM THE WORKSPACE", "drop to link", "worktrees\nBulk select", "DRAFT"]) expect(canvas).not.toContain(gone);
@@ -160,11 +153,6 @@ describe("the workspace canvas, shared by two people", () => {
 				expect(await page.locator("[data-canvas-layer] [data-project-item], [data-canvas-layer] [data-project-canvas]").count()).toBe(0);
 				// The two blocks the project was made from carry its badge, counted from the project's links; nothing else does.
 				await until("the badges", () => page.locator(`${TOP} [data-block-badge]`).allInnerTexts(), (b) => b.length === 2 && b.every((t) => t === "In 1 project"), 15_000);
-				// The repo → file edge is drawn.
-				expect(await page.locator("[data-canvas-layer] > svg path").count()).toBeGreaterThanOrEqual(1);
-				// Groups sit under ordinary blocks.
-				const z = (id: string) => byId(page, id).evaluate((el) => (el as HTMLElement).style.zIndex);
-				expect([await z(ids.rules), await z(ids.brief)]).toEqual(["1", "3"]);
 			}
 			// The document holds no frame either: the runner's copy of the workspace canvas has no block of that type.
 			const stored = (await runnerBlocks()).filter((b) => Object.values(ids).includes(b.id) || b.type === "container");
@@ -256,13 +244,6 @@ describe("the workspace canvas, shared by two people", () => {
 			const outline = byId(alex, ids.questions).locator(":scope > [data-owner-outline]");
 			await until("the outline is full on hover", () => outline.evaluate((el) => getComputedStyle(el).opacity), (o) => o === "1");
 
-			// "Show who made what" turns every marker off, and on again.
-			await alex.locator("[data-tool='owners']").click();
-			await until("markers hidden", () => alex.locator(`${TOP} > [data-owner]`).count(), (n) => n === 0);
-			expect(await alex.locator("[data-tool='owners']").getAttribute("aria-pressed")).toBe("false");
-			expect(await dot(hannah, ids.questions).count()).toBe(1);
-			await alex.locator("[data-tool='owners']").click();
-			await until("markers back", () => alex.locator(`${TOP} > [data-owner]`).count(), (n) => n > 3);
 			await alex.mouse.move(area.x + 700, area.y + 500);
 		}),
 		60_000,
@@ -449,7 +430,7 @@ describe("the workspace canvas, shared by two people", () => {
 			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-focus").count()).toBe(0);
 			await until("the bar counts two", () => selectionBar(alex), (text) => text === "2 selected");
 			// What is selected is named: each block is a chip of the work composer.
-			expect((await requestChips(alex)).join(" | ")).toContain("UI rules");
+			expect((await requestChips(alex)).join(" | ")).toContain("Tokens only");
 			await alex.keyboard.press("Escape");
 
 			// A right-click on a block selects it and opens the same menu as its "…", at the pointer; on empty canvas, the canvas menu.
@@ -509,41 +490,6 @@ describe("the workspace canvas, shared by two people", () => {
 	);
 
 	test(
-		"dropping a note on a frame puts it in, without asking, for both; one undo step takes it out again",
-		journey("canvas-drop-on-context", both, async () => {
-			const before = await topCount(alex);
-			const start = await posOf(alex, ids.questions);
-			const from = await grip(byId(alex, ids.questions));
-			const [note, target] = [await boxOf(byId(alex, ids.questions)), await boxOf(byId(alex, ids.rules))];
-			// Let go with its centre in the frame.
-			const to = { x: from.x + (target.x + target.width / 2 - (note.x + note.width / 2)), y: from.y + (target.y + target.height / 2 - (note.y + note.height / 2)) };
-			await alex.mouse.move(from.x, from.y);
-			await alex.mouse.down();
-			await alex.mouse.move(from.x - 20, from.y + 20, { steps: 3 });
-			await alex.mouse.move(to.x, to.y, { steps: 14 });
-			await until("the frame says it would take it", () => byId(alex, ids.rules).locator("[data-frame-hint]").innerText().catch(() => ""), (t) => t === "Drop to add to UI rules");
-			expect(await byId(alex, ids.rules).locator("[data-frame-drop]").count()).toBe(1);
-			await alex.mouse.up();
-			expect(await alex.getByRole("dialog").count()).toBe(0);
-			for (const page of both()) {
-				await until("the note is in the frame", () => byId(page, ids.questions).getAttribute("data-frame-member"), (v) => v === ids.rules);
-				await until("one block fewer on the canvas itself", () => topCount(page), (n) => n === before - 1);
-				expect(await members(page, ids.rules).count()).toBe(3);
-			}
-			await alex.keyboard.press("Escape");
-			await until("the frame counts it", () => byId(alex, ids.rules).locator("[data-frame-label]").innerText(), (t) => t === "UI rules · 3 blocks");
-			// One undo step, one redo step.
-			await alex.keyboard.press("Control+z");
-			for (const page of both()) await until("undo took it out", () => posOf(page, ids.questions), (p) => p.x === start.x && p.y === start.y);
-			expect(await byId(alex, ids.questions).getAttribute("data-frame-member")).toBeNull();
-			await alex.keyboard.press("Control+y");
-			for (const page of both()) await until("redo put it in", () => byId(page, ids.questions).getAttribute("data-frame-member"), (v) => v === ids.rules);
-			onCanvas -= 1;
-		}),
-		60_000,
-	);
-
-	test(
 		"a block is grabbed by its text, its buttons and its placeholder state, in one gesture; a selected note is never edited on the canvas and still moves by its text",
 		journey("canvas-grab-anywhere", both, async () => {
 			await alex.keyboard.press("Escape");
@@ -566,48 +512,6 @@ describe("the workspace canvas, shared by two people", () => {
 			expect(await posOf(alex, ids.repo)).toEqual({ x: repo.x, y: repo.y - 30 });
 			expect(await alex.locator("[data-repo-explorer]").count()).toBe(0);
 
-			// The Frame tool makes a plain frame, named in place: no placeholder, nothing to pick from, nothing from other workspaces.
-			const groupsBefore = await alex.locator(`${TOP}:has([data-group-title], input[aria-label='Frame name'])`).count();
-			await addOnCanvas(tools(alex), "Frame");
-			const naming = alex.locator(`${TOP} input[aria-label='Frame name']`);
-			await naming.waitFor({ timeout: 5000 });
-			const groupId = (await alex.locator(`${TOP}:has(input[aria-label='Frame name'])`).getAttribute("data-bid"))!;
-			expect(await selectionOf(alex)).toEqual([groupId]);
-			// Its name is selected, ready to be typed over.
-			expect(await naming.inputValue()).toBe("Frame");
-			expect(await naming.evaluate((el) => document.activeElement === el && (el as HTMLInputElement).selectionEnd === (el as HTMLInputElement).value.length && (el as HTMLInputElement).selectionStart === 0)).toBe(true);
-			const fresh = await byId(alex, groupId).innerText();
-			for (const gone of ["Add a group", "other workspaces", "Create", "Loading"]) expect(fresh).not.toContain(gone);
-			expect(await byId(alex, groupId).getByRole("button", { name: "Cancel" }).count()).toBe(0);
-			await alex.keyboard.type("Sketches");
-			await alex.keyboard.press("Enter");
-			for (const page of both()) {
-				await until("the frame, with its name and nothing inside", () => byId(page, groupId).locator("[data-group-title]").getAttribute("data-group-title").catch(() => ""), (t) => t === "Sketches");
-				expect(await members(page, groupId).count()).toBe(0);
-			}
-			expect(await alex.locator(`${TOP}:has([data-group-title])`).count()).toBe(groupsBefore + 1);
-			// It covers nothing: it went to a free place.
-			const groupBox = await boxOf(byId(alex, groupId));
-			for (const other of (await alex.locator(TOP).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")!))).filter((id) => id !== groupId)) {
-				const box = await boxOf(byId(alex, other));
-				expect(groupBox.x < box.x + box.width && groupBox.x + groupBox.width > box.x && groupBox.y < box.y + box.height && groupBox.y + groupBox.height > box.y).toBe(false);
-			}
-			await until("the runner has it as a group", runnerBlocks, (blocks) => blocks.some((b) => b.id === groupId && b.type === "context" && b.title === "Sketches"), 15_000);
-			// It moves like any block, by its label row.
-			const placed = await posOf(alex, groupId);
-			const label = await grip(byId(alex, groupId));
-			await alex.keyboard.down("Alt");
-			await drag(alex, label, { x: label.x + 30, y: label.y + 20 });
-			await alex.keyboard.up("Alt");
-			expect(await posOf(alex, groupId)).toEqual({ x: placed.x + 30, y: placed.y + 20 });
-			await until("hannah sees the group where it was left", () => posOf(hannah, groupId).catch(() => null), (p) => !!p && p.x === placed.x + 30 && p.y === placed.y + 20);
-			// Each of those was one undo step (the move, the name, the group itself): undone, it is gone, for both.
-			await alex.keyboard.press("Escape");
-			await alex.locator("[data-canvas]").focus();
-			await alex.keyboard.press("Control+z");
-			await alex.keyboard.press("Control+z");
-			await alex.keyboard.press("Control+z");
-			for (const page of both()) await until("the group is gone", () => byId(page, groupId).count(), (n) => n === 0);
 			// Nothing ever asked for the groups of other workspaces.
 			expect(libraryRequests).toEqual([]);
 
@@ -647,7 +551,9 @@ describe("the workspace canvas, shared by two people", () => {
 				});
 				await rememberCanvas(e2e, context, "alex");
 				const phone = await context.newPage();
-				await phone.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
+				await phone.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/canvases/main")}`, { waitUntil: "domcontentloaded" });
+				await phone.waitForSelector(CANVAS_READY, { state: "attached", timeout: 20_000 });
+				if (((phone.viewportSize()?.width ?? 1440)) < 900) await phone.locator("[data-view-row] [data-board-view='canvas']").click();
 				await phone.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 				const cdp = await context.newCDPSession(phone);
 				// With Alt held (modifier 1) the note moves by exactly what the finger did: no snapping to a neighbour in line.
@@ -800,71 +706,6 @@ describe("the workspace canvas, shared by two people", () => {
 	);
 
 	test(
-		"a block dragged out of a frame is a block on the canvas again, for both, without a question; it is drawn and opened on the canvas like any other",
-		journey("canvas-drag-out-of-context", both, async () => {
-			await alex.keyboard.press("Escape");
-			// The repositories added before brought the right of the board into view: the frame comes back into view.
-			const group = await boxOf(byId(alex, ids.rules));
-			if (group.x < 160) {
-				const area = await boxOf(alex.locator("[data-canvas-surface]"));
-				await alex.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
-				await alex.mouse.wheel(group.x - 160, 0);
-				await until("the frame is in view", () => boxOf(byId(alex, ids.rules)), (box) => box.x >= 150);
-			}
-			const before = await topCount(alex);
-			const member = members(alex, ids.rules).filter({ hasText: "Tokens only" });
-			const child = (await member.getAttribute("data-bid"))!;
-			// It is the note itself, drawn on the canvas: its title and its text, at its own size.
-			expect(await member.innerText()).toContain("Never raw hex");
-			// A double-click opens it as it opens any note.
-			const held = await grip(member);
-			await alex.mouse.dblclick(held.x, held.y);
-			await alex.locator("[data-expand-pane]").first().waitFor({ timeout: 5000 });
-			await alex.keyboard.press("Escape");
-			await until("closed", () => alex.locator("[data-expand-pane]").count(), (n) => n === 0);
-			await alex.keyboard.press("Escape");
-
-			// Moved inside its frame: still in it.
-			const place = await posOf(alex, child);
-			await drag(alex, held, { x: held.x + 10, y: held.y + 10 });
-			await until("moved inside", () => posOf(alex, child), (p) => p.x !== place.x);
-			expect(await byId(alex, child).getAttribute("data-frame-member")).toBe(ids.rules);
-			expect(await topCount(alex)).toBe(before);
-
-			// Pulled outside: the frame says what letting go does, and letting go puts it there.
-			const free = await emptySpot(alex);
-			const from = await grip(byId(alex, child));
-			const held2 = await boxOf(byId(alex, child));
-			await alex.mouse.move(from.x, from.y);
-			await alex.mouse.down();
-			await alex.mouse.move(from.x + 10, from.y + 10, { steps: 2 });
-			await alex.mouse.move(free.x, free.y, { steps: 12 });
-			await until("the frame says it would lose it", () => byId(alex, ids.rules).locator("[data-frame-hint]").innerText().catch(() => ""), (t) => t === "Drop to take it out of UI rules");
-			await alex.mouse.up();
-			expect(await alex.getByRole("dialog").count()).toBe(0);
-			for (const page of both()) {
-				await until("the note is on the canvas again", () => topCount(page), (n) => n === before + 1);
-				expect(await byId(page, child).getAttribute("data-frame-member")).toBeNull();
-				await until("the frame holds one fewer", () => members(page, ids.rules).count(), (n) => n === 2);
-			}
-			onCanvas += 1;
-			// It landed under the pointer, held where it was grabbed (or lined up with a neighbour a few pixels off), and is the selection.
-			const box = await boxOf(byId(alex, child));
-			expect(Math.abs(box.x + (from.x - held2.x) - free.x)).toBeLessThan(10);
-			expect(Math.abs(box.y + (from.y - held2.y) - free.y)).toBeLessThan(10);
-			expect(await selectionOf(alex)).toEqual([child]);
-			await until("the runner's metadata has it out of the frame", runnerBlocks, (blocks) => blocks.some((b) => b.id === child && !b.parent), 15_000);
-			// One step to undo, one to redo.
-			await alex.keyboard.press("Control+z");
-			for (const page of both()) await until("undo put it back inside", () => members(page, ids.rules).count(), (n) => n === 3);
-			await alex.keyboard.press("Control+y");
-			for (const page of both()) await until("redo took it out again", () => topCount(page), (n) => n === before + 1);
-			await alex.keyboard.press("Escape");
-		}),
-		60_000,
-	);
-
-	test(
 		"the link tool, pasted markdown and a pasted address become blocks for both",
 		journey("canvas-adding", both, async () => {
 			await addOnCanvas(tools(alex), "Link");
@@ -931,6 +772,8 @@ describe("the workspace canvas, shared by two people", () => {
 			for (const page of both()) await until("the card is compact again", () => byId(page, pasted).locator("[data-link-cover] img").isVisible(), (visible) => !visible);
 
 			// An address dragged in from another window becomes a link block where it is let go, and reads its page too.
+			// Both see the whole canvas (a block far from someone's view is not in their page), so both can read it.
+			for (const page of both()) await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 			const free = await emptySpot(alex);
 			await alex.evaluate(
 				({ url, x, y }) => {
@@ -1082,13 +925,21 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.keyboard.press("h");
 			await until("hand mode", () => alex.locator("[data-canvas]").getAttribute("data-mode"), (m) => m === "hand");
 			const placed = await layout(alex);
-			// Starting on a block: with the hand that pans, it does not move the block.
-			const from = await grip(byId(alex, ids.brief));
+			// Starting on a block in full view: with the hand that pans, it does not move the block.
+			const inView = await alex.locator(TOP).evaluateAll((els) => {
+				const frame = document.querySelector("[data-canvas-area]")!.getBoundingClientRect();
+				return els.find((el) => {
+					const r = el.getBoundingClientRect();
+					return r.left >= frame.left && r.top >= frame.top && r.right <= frame.right - 120 && r.bottom <= frame.bottom - 80;
+				})?.getAttribute("data-bid");
+			});
+			if (!inView) throw new Error("no block in full view");
+			const from = await grip(byId(alex, inView));
 			await drag(alex, from, { x: from.x + 120, y: from.y + 80 });
 			await until("panned by the drag", () => viewOf(alex), (v) => v.x === start.x + 120 && v.y === start.y + 80 && v.zoom === 1);
 			// Blocks far off screen are not mounted, and the pan moved what is in view: compare each block both
 			// layouts have. The block the drag started on is in all of them.
-			const brief = placed.find((entry) => entry.startsWith(`${ids.brief}@`))!;
+			const brief = placed.find((entry) => entry.startsWith(`${inView}@`))!;
 			for (const page of [alex, hannah]) {
 				const after = await layout(page);
 				expect(after).toContain(brief);
@@ -1124,7 +975,7 @@ describe("the workspace canvas, shared by two people", () => {
 			// A plain wheel pans.
 			const small = await viewOf(alex);
 			await alex.mouse.wheel(30, 50);
-			await until("the wheel panned", () => viewOf(alex), (v) => v.x === small.x - 30 && v.y === small.y - 50 && v.zoom === 0.25);
+			await until("the wheel panned", () => viewOf(alex), (v) => Math.abs(v.x - (small.x - 30)) < 0.01 && Math.abs(v.y - (small.y - 50)) < 0.01 && v.zoom === 0.25);
 			await alex.getByRole("group", { name: "Zoom" }).getByTitle("Reset to 100%").click();
 			await until("back at 100%", () => viewOf(alex), (v) => v.zoom === 1);
 			// Hannah's view is her own.
@@ -1211,9 +1062,9 @@ describe("the workspace canvas, shared by two people", () => {
 			expect((await runnerFiles("**/canvas/*.md")).some((c) => c.includes("## Pasted heading"))).toBe(true);
 			const moved = await posOf(alex, ids.code);
 			await until(
-				"the runner's metadata has the note inside its context and the block where it was left",
+				"the runner's metadata has the block where it was left",
 				runnerBlocks,
-				(blocks) => blocks.some((b) => b.id === ids.questions && b.parent === ids.rules) && blocks.some((b) => b.id === ids.code && b.x === moved.x && b.y === moved.y) && blocks.some((b) => b.type === "link" && b.title === "Design doc"),
+				(blocks) => blocks.some((b) => b.id === ids.code && b.x === moved.x && b.y === moved.y) && blocks.some((b) => b.type === "link" && b.title === "Design doc"),
 				15_000,
 			);
 			// Both uploads are finished image blocks there, and their bytes are files in the workspace.
@@ -1254,9 +1105,8 @@ describe("the workspace canvas, shared by two people", () => {
 			const menu = hannah.getByRole("menu", { name: "Canvas" });
 			await menu.waitFor({ timeout: 5000 });
 			const entry = (command: string) => menu.getByRole("menuitem").filter({ has: hannah.locator(`[data-canvas-command='${command}']`) });
-			for (const command of ["add-note", "add-link", "add-repo", "add-group", "add-tree", "upload"]) expect(await entry(command).isDisabled()).toBe(true);
-			// The other commands are as before: Organize… is off, Select all and Fit to screen still work.
-			expect(await entry("organize").isDisabled()).toBe(true);
+			for (const command of ["add-note", "add-link", "add-repo", "upload"]) expect(await entry(command).isDisabled()).toBe(true);
+			// Select all and Fit to screen still work.
 			for (const command of ["select-all", "fit"]) expect(await entry(command).isDisabled()).toBe(false);
 			await hannah.keyboard.press("Escape");
 

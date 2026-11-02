@@ -10,7 +10,7 @@ import * as Y from "yjs";
 import { docIds, contextual, noteFragmentName, readBlocks, type Block } from "@yard/shared/canvas";
 import { fragmentToMarkdown, parseCodeTarget, referenceLabel, titleFromMarkdown, type Reference } from "@yard/shared/doc";
 import { DocProvider } from "@yard/shared/realtime";
-import type { ReferenceCardKind } from "@yard/shared/ui";
+import type { ReferenceKind } from "@yard/shared/ui";
 import { displayUrl, fileKind, formatBytes, type CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import { referenceTo } from "#lib/canvas/note-dnd.ts";
 import { rangeText } from "#lib/code/roots.ts";
@@ -29,10 +29,10 @@ export interface SpecReferenceHost {
 	openFile(path: string | null, repo?: string): void;
 }
 
-const KIND: Partial<Record<Block["type"], ReferenceCardKind>> = { note: "note", image: "image", file: "file", link: "link", repo: "repo", code: "code", context: "context" };
+const KIND: Partial<Record<Block["type"], ReferenceKind>> = { note: "note", image: "image", file: "file", link: "link", repo: "repo", code: "code", context: "context" };
 const LABEL: Partial<Record<Block["type"], string>> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group" };
 
-const ON_CANVAS = "On this task's canvas";
+const ON_CANVAS = "On this project's canvas";
 const IN_WORKSPACE = "Workspace canvas, linked when added";
 const REPOS = "Repositories";
 
@@ -113,13 +113,13 @@ export class SpecReferences implements EditorReferences {
 				const block = this.#repoBlock(ref.target);
 				if (attached) return { kind: "repo", title: attached.fullName, label: "Repository", meta: `${attached.branch}${attached.mode === "readonly" ? ", read-only" : ""}` };
 				if (block) return { kind: "repo", title: block.title, label: "Repository", meta: block.branch };
-				return { kind: "repo", title, label: "Repository", meta: "not attached to this task", missing: true };
+				return { kind: "repo", title, label: "Repository", meta: "not attached to this project", missing: true };
 			}
 			case "code": {
 				const code = parseCodeTarget(ref.target)!;
 				const where = `${code.repo}/${code.path}${code.from === undefined ? "" : `:${rangeText(code.from, code.to)}`}`;
 				const known = this.host.container().repos.some((repo) => repo.slug === code.repo) || !!this.#repoBlock(code.repo);
-				return known ? { kind: "code", title, label: "Code", meta: where } : { kind: "code", title, label: "Code", meta: `${where}, not attached to this task`, missing: true };
+				return known ? { kind: "code", title, label: "Code", meta: where } : { kind: "code", title, label: "Code", meta: `${where}, not attached to this project`, missing: true };
 			}
 			case "doc":
 				// A doc lives on its board, not on a task's canvas: it reads as its title.
@@ -128,7 +128,7 @@ export class SpecReferences implements EditorReferences {
 			case "prototype":
 			case "canvas":
 			case "research":
-				return { kind: ref.kind, title, label: ref.kind === "research" ? "Investigation" : ref.kind[0]!.toUpperCase() + ref.kind.slice(1), meta: ref.target };
+				return { kind: ref.kind, title, label: ref.kind === "research" ? "Research project" : ref.kind[0]!.toUpperCase() + ref.kind.slice(1), meta: ref.target };
 			case "branch":
 			case "pr": {
 				const at = ref.target.indexOf("::");
@@ -136,7 +136,7 @@ export class SpecReferences implements EditorReferences {
 				const name = ref.target.slice(at + 2);
 				const known = this.host.container().repos.some((repo) => repo.slug === slug) || !!this.#repoBlock(slug);
 				const meta = ref.kind === "pr" ? `${slug}#${name}` : `${slug}@${name}`;
-				return known ? { kind: ref.kind, title, label: ref.kind === "pr" ? "Pull request" : "Branch", meta } : { kind: ref.kind, title, label: ref.kind === "pr" ? "Pull request" : "Branch", meta: `${meta}, not attached to this task`, missing: true };
+				return known ? { kind: ref.kind, title, label: ref.kind === "pr" ? "Pull request" : "Branch", meta } : { kind: ref.kind, title, label: ref.kind === "pr" ? "Pull request" : "Branch", meta: `${meta}, not attached to this project`, missing: true };
 			}
 		}
 	}
@@ -148,7 +148,7 @@ export class SpecReferences implements EditorReferences {
 		switch (ref.kind) {
 			case "block": {
 				const block = canvas.byId.get(ref.target) ?? canvas.blocks.find((candidate) => candidate.origin === ref.target);
-				if (!block) return canvas.host.toast("That block is no longer on this task's canvas.");
+				if (!block) return canvas.host.toast("That block is no longer on this project's canvas.");
 				this.host.showCanvas();
 				// A code excerpt and a repository open in the explorer; a link in its own tab; everything else in the overlay.
 				if (block.type === "link") return canvas.openLink(block.url);
@@ -173,7 +173,7 @@ export class SpecReferences implements EditorReferences {
 				}
 				const attached = this.host.container().repos.find((repo) => repo.slug === ref.target);
 				if (attached?.mode === "worktree" && !attached.worktreeRemoved) return this.host.openFile(null, attached.slug);
-				return canvas.host.toast(attached ? `${attached.fullName} is checked out at ${attached.slug}/ in this task.` : "That repository is not attached to this task.");
+				return canvas.host.toast(attached ? `${attached.fullName} is checked out at ${attached.slug}/ in this project.` : "That repository is not attached to this project.");
 			}
 			case "code": {
 				// The task's worktree of the repository, else the workspace's read-only clone.
@@ -183,18 +183,18 @@ export class SpecReferences implements EditorReferences {
 				return canvas.host.toast("That file cannot be opened here.");
 			}
 			case "doc":
-				return canvas.host.toast("That doc is in the workspace's docs, not on this task's canvas.");
+				return canvas.host.toast("That doc is in the workspace's docs, not on this project's canvas.");
 			case "project":
 			case "prototype":
 			case "canvas":
 			case "research":
-				return canvas.host.toast("Open it from the sidebar: it is not on this task's canvas.");
+				return canvas.host.toast("Open it from the sidebar: it is not on this project's canvas.");
 			case "branch":
 			case "pr": {
 				const slug = ref.target.slice(0, ref.target.indexOf("::"));
 				const attached = this.host.container().repos.find((repo) => repo.slug === slug);
 				if (attached?.mode === "worktree" && !attached.worktreeRemoved) return this.host.openFile(null, attached.slug);
-				return canvas.host.toast(attached ? `${attached.fullName} is checked out at ${attached.slug}/ in this task.` : "That repository is not attached to this task.");
+				return canvas.host.toast(attached ? `${attached.fullName} is checked out at ${attached.slug}/ in this project.` : "That repository is not attached to this project.");
 			}
 		}
 	}

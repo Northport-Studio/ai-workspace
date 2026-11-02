@@ -6,8 +6,15 @@
  */
 
 /** The kinds of the registry (`kinds.ts`). Open for new kinds: a string that is not here is `unknown`. */
-export const ENTITY_KINDS = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "chat", "monitor", "stat", "goal", "url"] as const;
+export const ENTITY_KINDS = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "chat", "monitor", "stat", "goal", "url", "file-lines", "upload", "branch", "commit", "message"] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
+
+/**
+ * `branch` and `commit` are the plain names of `repo-branch` and `repo-commit`, which stored pins, drag items and
+ * context already carry. Both spellings are one thing: one key, one kind's parts.
+ */
+const KIND_ALIASES: Partial<Record<EntityKind, EntityKind>> = { branch: "repo-branch", commit: "repo-commit" };
+export const canonicalKind = (kind: EntityKind): EntityKind => KIND_ALIASES[kind] ?? kind;
 
 export interface EntityScope {
 	sheetId?: string | null;
@@ -25,7 +32,7 @@ export interface EntityRepo {
 
 export interface EntityRef {
 	kind: EntityKind;
-	/** The object's id; a file's path; a url's address. */
+	/** The object's id; a file's path (an upload's too; `file-lines` keeps its lines in `repo.lines`); a url's address; a message's `<chatId>#<seq>`. */
 	id: string;
 	label?: string;
 	scope?: EntityScope;
@@ -44,7 +51,7 @@ export interface EntityRef {
 export function entityKey(ref: Pick<EntityRef, "kind" | "id" | "repo">): string {
 	const repo = ref.repo;
 	const at = repo ? `@${repo.repoId}${repo.ref ? `:${repo.ref.type}:${repo.ref.number ?? repo.ref.name}` : ""}` : "";
-	return `${ref.kind}:${ref.id}${at}`;
+	return `${canonicalKind(ref.kind)}:${ref.id}${at}`;
 }
 
 /** The repository a ref is in or is, if any. */

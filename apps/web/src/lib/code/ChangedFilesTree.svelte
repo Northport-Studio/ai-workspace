@@ -1,13 +1,16 @@
 <script lang="ts">
 	/* The changed files of a selection as a directory tree, with +/- counts per file and folder. */
-	import { cx, Icon } from "@yard/shared/ui";
+	import { cx, DragHandle, Icon, resourceDrag } from "@yard/shared/ui";
+	import type { EntityRef } from "@yard/shared/entity";
 	import type { GitFileChange } from "./git.svelte.ts";
 
 	interface Props {
 		files: GitFileChange[];
 		onselect: (path: string) => void;
+		/** What a file is as a reference: it then drags. */
+		fileRef?: (path: string) => EntityRef;
 	}
-	let { files, onselect }: Props = $props();
+	let { files, onselect, fileRef }: Props = $props();
 
 	interface Row {
 		key: string;
@@ -86,11 +89,13 @@
 	{#each rows as row (row.key)}
 		<button
 			type="button"
-			class="flex w-full items-center gap-[6px] rounded-control border-0 bg-transparent py-[3px] pr-[6px] text-left text-small text-fg hover:bg-surface-hover"
+			class="group relative flex w-full items-center gap-[6px] rounded-control border-0 bg-transparent py-[3px] pr-[6px] text-left text-small text-fg hover:bg-surface-hover"
 			style:padding-left={`${6 + row.depth * 12}px`}
 			data-tree-row={row.path}
+			{...!row.dir && fileRef ? resourceDrag(fileRef(row.path)) : {}}
 			onclick={() => (row.dir ? toggle(row.path) : onselect(row.path))}
 		>
+			{#if !row.dir && fileRef}<DragHandle />{/if}
 			<Icon name={row.dir ? (closed.has(row.path) ? "chevron-right" : "chevron-down") : "file"} size={14} class="flex-none text-fg-muted" />
 			<span class={cx("min-w-0 flex-1 truncate", row.dir && "font-medium")}>{row.name}</span>
 			{#if row.additions}<span class="flex-none text-ok-text">+{row.additions}</span>{/if}

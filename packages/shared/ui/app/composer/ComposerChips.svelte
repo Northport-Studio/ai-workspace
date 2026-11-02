@@ -4,6 +4,8 @@
 	/** One thing a message reads besides its words: a doc, a board, a block, a repository, a monitor. */
 	export interface ComposerChip {
 		id: string;
+		/** What it stands for, when its id does not say: it then drags as that. */
+		ref?: import("../../../src/entity/index.ts").EntityRef;
 		label: string;
 		/** Said before the label in a lighter tone: "Canvas", "Repository". */
 		kind?: string;
@@ -23,7 +25,9 @@
 
 <script lang="ts">
 	/* The context row of a composer: a chip per thing the message reads, and "+" to add more. */
+	import { ENTITY_KINDS, type EntityKind, type EntityRef } from "../../../src/entity/index.ts";
 	import Icon from "../../Icon.svelte";
+	import ResourceChip from "../../resource/ResourceChip.svelte";
 
 	interface Props {
 		chips: ComposerChip[];
@@ -44,6 +48,15 @@
 	}
 
 	let { chips, onremove, onadd, addLabel, onbranch, note, dropping = false, dropLabel = "Drop to add as context", disabled = false }: Props = $props();
+
+	/** A chip's id is its reference's key (`doc:<id>`), so it drags as that; one that is not (a page's own) stays put. */
+	function chipRef(chip: ComposerChip): EntityRef | undefined {
+		if (chip.ref) return chip.ref;
+		const at = chip.id.indexOf(":");
+		const kind = chip.id.slice(0, at);
+		if (at < 0 || !(ENTITY_KINDS as readonly string[]).includes(kind)) return undefined;
+		return { kind: kind as EntityKind, id: chip.id.slice(at + 1).split("@")[0]!, label: chip.label };
+	}
 
 	/** The group chip whose list is open. */
 	let open = $state<string | null>(null);
@@ -82,40 +95,42 @@
 				{/if}
 			</span>
 		{:else}
-		<span
-			class={["inline-flex h-7 min-w-0 max-w-full flex-none items-center gap-1.5 rounded-control border pl-2 pr-0.5 text-small", chip.accent ? "border-transparent bg-accent-subtle font-bold text-accent-text" : chip.linked ? "border-dashed border-info bg-info-bg text-fg" : "border-line bg-surface text-fg"]}
+		<ResourceChip
+			ref={chipRef(chip)}
+			label={chip.label}
+			icon={chip.linked ? "link" : chip.icon}
+			note={chip.linked ? `from ${chip.linked.from}` : chip.kind}
+			tone={chip.accent ? "accent" : chip.linked ? "linked" : "default"}
+			title={chip.linked ? `${chip.label}: attached as a link from ${chip.linked.from}; it stays where it is` : chip.label}
+			removable={!!onremove && !disabled && !chip.fixed}
+			onremove={() => onremove?.(chip.id)}
+			class="min-w-0 flex-none"
 			data-composer-chip={chip.id}
 			data-composer-linked={chip.linked ? chip.linked.from : undefined}
-			title={chip.linked ? `${chip.label}: attached as a link from ${chip.linked.from}; it stays where it is` : undefined}
 		>
-			{#if chip.linked}<Icon name="link" size={14} class="flex-none text-info-text" />{:else if chip.icon}<Icon name={chip.icon} size={14} class="flex-none opacity-70" />{/if}
-			<span class="min-w-0 max-w-[220px] truncate" title={chip.label}>{chip.label}</span>
-			{#if chip.linked}<span class="flex-none text-small text-info-text">· from {chip.linked.from}</span>{:else if chip.kind}<span class="flex-none opacity-70">· {chip.kind}</span>{/if}
-			{#if chip.branch}
-				<button
-					type="button"
-					aria-haspopup="dialog"
-					aria-expanded={chip.branch.open}
-					aria-label="Where the project starts in {chip.label}: {chip.branch.label}"
-					title="Where the project starts"
-					class={["-my-px ml-0.5 inline-flex h-7 min-w-0 items-center gap-1 border-y-0 border-l border-r-0 border-line px-1.5 font-mono text-small text-fg hover:bg-surface-hover", chip.branch.open ? "bg-surface-active" : "bg-transparent"]}
-					data-composer-chip-branch={chip.branch.label}
-					onclick={(event) => onbranch?.(chip.id, event.currentTarget)}
-				>
-					<Icon name="branch" size={14} class="flex-none text-fg-muted" /><span class="max-w-[160px] truncate">{chip.branch.label}</span><Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />
-				</button>
-			{/if}
-			{#if onremove && !disabled && !chip.fixed}
-				<button type="button" aria-label="Remove {chip.label}" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-current opacity-70 hover:bg-surface-hover hover:opacity-100" onclick={() => onremove(chip.id)}><Icon name="close" size={12} /></button>
-			{:else}
-				<span class="w-1.5 flex-none"></span>
-			{/if}
-		</span>
+			{#snippet trailing()}
+				{#if chip.branch}
+					<button
+						type="button"
+						draggable="false"
+						aria-haspopup="dialog"
+						aria-expanded={chip.branch.open}
+						aria-label="Where the project starts in {chip.label}: {chip.branch.label}"
+						title="Where the project starts"
+						class={["inline-flex h-7 min-w-0 items-center gap-1 border-y-0 border-l border-r-0 border-line px-1.5 font-mono text-small text-fg hover:bg-surface-hover", chip.branch.open ? "bg-surface-active" : "bg-transparent"]}
+						data-composer-chip-branch={chip.branch.label}
+						onclick={(event) => onbranch?.(chip.id, event.currentTarget)}
+					>
+						<Icon name="branch" size={14} class="flex-none text-fg-muted" /><span class="max-w-[160px] truncate">{chip.branch.label}</span><Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />
+					</button>
+				{/if}
+			{/snippet}
+		</ResourceChip>
 		{/if}
 	{/each}
 	{#if note}<span class="text-small text-fg-muted" data-composer-chips-note>{note}</span>{/if}
 	{#if dropping}
-		<span class="inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-control border border-dashed border-accent-text bg-accent-subtle px-2 py-1 text-small font-medium text-accent-text" data-composer-drop-hint><Icon name="plus" size={12} class="flex-none" /><span class="min-w-0">{dropLabel}</span></span>
+		<span class="[:root[data-drag-layer]_&]:hidden inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-control border border-dashed border-accent-text bg-accent-subtle px-2 py-1 text-small font-medium text-accent-text" data-composer-drop-hint><Icon name="plus" size={12} class="flex-none" /><span class="min-w-0">{dropLabel}</span></span>
 	{:else if onadd && !disabled}
 		<button
 			type="button"

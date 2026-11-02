@@ -269,7 +269,7 @@
 				onswitch={() => nav.toggle(instanceAdmin ? "org" : "workspace", true)}
 				orgLinks={phone ? orgLinks : []}
 				links={accountLinks}
-				theme={appearance.skin ? null : (appearance.theme as "system" | "light" | "dark")}
+				theme={appearance.theme}
 				ontheme={(theme) => appearance.setTheme(theme)}
 				onselect={(id) => (id === "feedback" ? onfeedback?.() : id === "profile" ? void openAccount("profile") : undefined)}
 				onsignout={signOut}

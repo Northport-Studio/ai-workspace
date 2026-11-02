@@ -4,10 +4,10 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-10-26
+updated: 2026-11-02
 covers:
   - apps/web/src/lib/container/**
-  - packages/shared/ui/container/SpecActionBar.svelte
+  - packages/shared/ui/container/NextStepBar.svelte
   - apps/web/src/lib/container/done-bar.ts
   - apps/web/src/lib/docs/demos/spec-flow.svelte.ts
   - apps/web/src/lib/workspace/work-draft.svelte.ts
@@ -70,7 +70,7 @@ the plan to finish, then follow the bar.
 
 ## 4. Push, review, merge
 
-When the work is done the footer of the Spec section always names the next step,
+When the work is done the next-step bar under the tabs always names the next step,
 and a button that cannot be pressed yet says why:
 
 1. **Push branch** sends the branches to GitHub. They are pushed as you;

@@ -25,6 +25,11 @@ export function runnerName(text: string): string {
 /** Directory names a container may not take inside a workspace home. */
 export const RESERVED_CONTAINER_SLUGS = new Set(["canvas", "uploads", "contexts", "repos", "workspace", "sheets", "prototypes"]);
 
+/** A follow-up's checkout directory, for a part of a project's chain of branches on one repository. */
+export const followUpDir = (repoSlug: string, part: number): string => `${repoSlug}--f${part}`;
+/** The repository a checkout directory is of: a follow-up's `<repo>--f<part>` is that repository's second checkout. */
+export const mainWorktreeSlug = (dir: string): string => dir.replace(/--f\d+$/, "");
+
 export function isValidContainerSlug(slug: string): boolean {
 	return /^[a-z0-9][a-z0-9-]{0,27}$/.test(slug) && !RESERVED_CONTAINER_SLUGS.has(slug);
 }

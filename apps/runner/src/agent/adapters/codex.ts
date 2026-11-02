@@ -40,6 +40,14 @@ function commandOf(command: unknown): string {
  * such item), each `CommandExecution` and `AgentMessage`; `task_complete` ends a turn. Usage is the turn's as the last
  * `token_usage_record` says.
  */
+/** How full the context is, from a rollout's `token_count` payload: what the last model call held, of the model's window. */
+function contextOfTokenCount(payload: unknown): { contextTokens: number; contextWindow?: number } | null {
+	const info = (payload as { info?: { last_token_usage?: { total_tokens?: unknown }; model_context_window?: unknown } } | undefined)?.info;
+	const tokens = info?.last_token_usage?.total_tokens;
+	if (typeof tokens !== "number") return null;
+	return { contextTokens: tokens, ...(typeof info?.model_context_window === "number" ? { contextWindow: info.model_context_window } : {}) };
+}
+
 function rolloutEvents(line: string, state: ParseState): AgentEvent[] {
 	const msg = safeJson(line);
 	if (!msg) return [];
@@ -52,6 +60,11 @@ function rolloutEvents(line: string, state: ParseState): AgentEvent[] {
 		return [];
 	}
 	if (msg.type !== "event_msg") return [];
+	if (payload.type === "token_count") {
+		const context = contextOfTokenCount(payload);
+		if (context) state.turnUsage = { ...(state.turnUsage ?? { type: "usage" }), ...context };
+		return [];
+	}
 	if (payload.type === "task_complete") {
 		const events: AgentEvent[] = state.turnUsage ? [state.turnUsage] : [];
 		state.turnUsage = null;
@@ -186,6 +199,16 @@ export const codex: AgentAdapter = {
 	modelQuery(sessionId) {
 		if (!/^[0-9a-f-]{8,64}$/i.test(sessionId)) return null;
 		return ["sh", "-c", 'f=$(ls -t "${CODEX_HOME:-$HOME/.codex}"/sessions/*/*/*/rollout-*-"$1".jsonl 2>/dev/null | head -n 1); [ -n "$f" ] && grep -m 1 \'"type":"turn_context"\' "$f"', "sh", sessionId];
+	},
+
+	// Nor how full its context is: the session's last `token_count` line does (`__fixtures__/codex-rollout.jsonl`).
+	contextQuery(sessionId) {
+		if (!/^[0-9a-f-]{8,64}$/i.test(sessionId)) return null;
+		return ["sh", "-c", 'f=$(ls -t "${CODEX_HOME:-$HOME/.codex}"/sessions/*/*/*/rollout-*-"$1".jsonl 2>/dev/null | head -n 1); [ -n "$f" ] && grep \'"type":"token_count"\' "$f" | tail -n 1', "sh", sessionId];
+	},
+
+	contextOf(stdout) {
+		return contextOfTokenCount(safeJson(stdout.trim().split("\n").at(-1) ?? "")?.payload);
 	},
 
 	modelOf(stdout) {

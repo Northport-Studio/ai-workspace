@@ -1,0 +1,921 @@
+<script lang="ts" module>
+	import type { IconName } from "../icons.ts";
+	import type { StatusTone } from "../Status.svelte";
+	import type { NavItemKind } from "./NavItemMenu.svelte";
+	import type { MenuPoint } from "../controls/context-menu.ts";
+	import { refsOfDrop, type WorkRef } from "./composer/work.ts";
+	import { dragKinds } from "../dnd/item.ts";
+	import { createHoldTracker } from "../dnd/hold.ts";
+	import DragIcon from "../resource/DragIcon.svelte";
+	import type { ProjectState } from "./ProjectStateCard.svelte";
+
+	/** What a row's hover card shows: facts by kind, or a project's state. */
+	export interface NavCard {
+		/** "Prototype", "Doc"…: the kind in words. */
+		kind: string;
+		title: string;
+		/** A project's state, drawn as its own card. */
+		project?: ProjectState;
+		/** A picture: a prototype's newest screen, a canvas preview. */
+		image?: string;
+		/** The top of a doc, a question, a description. */
+		text?: string;
+		/** Label and value pairs: "Round 3", "Edited 2 hours ago". */
+		facts?: { label: string; value: string }[];
+		/** Quick links. */
+		links?: { label: string; href: string }[];
+	}
+
+	/** A row of the list: a doc, a prototype, a project, an investigation (research), a canvas, a pin, a monitor, a chat… */
+	export interface NavDoc {
+		/** A thing that runs: Stop, at the end of its row. */
+		onstop?: () => void;
+		id: string;
+		title: string;
+		href: string;
+		icon: IconName;
+		/** What it is; a doc when left out. */
+		kind?: NavItemKind;
+		/** On screen: the lichen row. */
+		current?: boolean;
+		/** Still "Untitled" (or naming itself): in italics. */
+		untitled?: boolean;
+		/** A second line under the title: "Project · 2 questions", "Codex · 12 min", "Checks passed". */
+		detail?: string;
+		/** A small status dot at the right: waiting for an answer (warn), a healthy monitor (ok). */
+		dot?: StatusTone;
+		/** How many chats it has, at the right. */
+		chats?: number;
+		/** Still being worked on: a spinner at the right, and its title greyed in italics. */
+		running?: boolean;
+		/** Shown in a card beside the row while it is hovered. */
+		card?: NavCard;
+		/** A few words at the right, with a tone: a project's "needs you". */
+		note?: { label: string; tone?: StatusTone };
+		/** A number at the right: a chat's unread messages. */
+		count?: number;
+		/** Picked whole for the composer (a check beside its name). */
+		ticked?: boolean;
+		/** In the selection of several rows (⌘/Ctrl- or Shift-click, a long press, see `onitemselect`). */
+		selected?: boolean;
+		/** Put away: listed under "Archived". */
+		archived?: boolean;
+		/** Its ⋯ menu is offered. */
+		menu?: boolean;
+		/** The document it is kept in (rows of a kind section): null for the workspace's own. */
+		sheetId?: string | null;
+		/** Pinned: a pin icon at the right. */
+		pinned?: boolean;
+		/** A small icon at the right, before the note, saying how it relates to something: a prototype in a project. */
+		mark?: { icon: IconName; label: string };
+		/** Outlined: it belongs with what is on screen (the project of the prototype shown). */
+		related?: boolean;
+		/** What it stands for when kind and id do not say (a pinned file or block); a drag carries it. */
+		ref?: WorkRef;
+		/** A row that acts rather than goes somewhere. */
+		onselect?: () => void;
+		/** Drawn in place of the icon, with its word as the name: a project's Working, Ready, Needs you. */
+		status?: { label: string; tone: StatusTone };
+		/** Indents it under the row it belongs to. */
+		depth?: number;
+		/** Shows a chevron at the right: pointing down while it is unfolded. */
+		unfolds?: "folded" | "open";
+		/** What it holds, drawn under it: the open project's worktrees, files, report.md and output. */
+		children?: NavDoc[];
+		/** Its title is a path, a branch or a hash: the mono font. */
+		mono?: boolean;
+	}
+
+	/** A section of the list: the rows of one kind or one state, under a heading that folds them. */
+	export interface NavKindSection {
+		id: "uploads" | "earlier" | "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos" | "goals" | "needs_you" | "recent" | "working" | "ready" | "drafts" | "monitors" | "apps" | "insights" | "outline" | "unread" | "files" | "sources" | "states" | "chats" | "library";
+		label: string;
+		/** Its rows. */
+		items: NavDoc[];
+		/** How many it holds, at the right of the heading, when the rows shown are only some of them. */
+		total?: number;
+		/** A dot beside the count: something in it is at work (info) or waits (warn). */
+		dot?: StatusTone;
+		/** Only its header shows. */
+		folded?: boolean;
+		/** The section's overview page: its heading is a link to it, and the chevron alone folds the list. */
+		href?: string;
+		/** On screen: the heading is the lichen row. */
+		current?: boolean;
+		/** A link under its rows to everything of its kind: "All 14 docs". */
+		more?: { label: string; href: string };
+		/** Said when it holds nothing; "None yet" when left out. */
+		empty?: string;
+		/** Pinned: refs dropped on it are pinned (`onpindrop`). */
+		pins?: boolean;
+		/** "+" beside its label. */
+		onadd?: () => void;
+		/** Names the "+" button: "New doc". */
+		addLabel?: string;
+		/** Drawn under the rows: what can be done with the rows selected in this section. */
+		footer?: Snippet;
+	}
+
+	/** What the sidebar lists: Projects (`work`) or Resources (`library`). */
+	export interface NavList {
+		/** Which of the two. */
+		id: string;
+		title: string;
+		/** A link back, before the title (a canvas: back to Library). */
+		back?: { label: string; href: string };
+		/** "+" in the header: one action… */
+		onadd?: () => void;
+		addLabel?: string;
+		/** …or a menu of them (Library: new doc, prototype, canvas, goal). */
+		addMenu?: { id: string; label: string; icon: IconName; onselect: () => void }[];
+		/** A field that filters the rows: the host filters, the field only reports what is typed. */
+		filter?: { placeholder: string; value: string; oninput: (value: string) => void };
+		/** Chips under the header (All / Mine, the kinds of the library); `onchip` gets the id pressed. */
+		chips?: { id: string; label: string; count?: number; active?: boolean }[];
+		onchip?: (id: string) => void;
+		sections: NavKindSection[];
+		/** Sections drawn after the open canvas's outline: the Library's rows, to drag onto the canvas. */
+		after?: NavKindSection[];
+		/** Links under the sections: "Closed projects". */
+		links?: { id: string; label: string; href: string }[];
+		/** Said when it has no sections at all. */
+		empty?: string;
+	}
+
+	/** What a row's ⋯ menu is drawn with (`itemMenu`): the row, the button it hangs from, and the row's own commands. */
+	export interface NavItemMenuArgs {
+		item: NavDoc;
+		anchor: HTMLElement;
+		/** Where a right-click on the row was: the menu opens there instead of under ⋯. */
+		point?: MenuPoint;
+		onclose: () => void;
+		/** Types a new name in the row; absent without `onitemrename`. */
+		rename?: () => void;
+		/** Selects the row or takes it out of the selection, as a long press does; absent when it cannot be selected. */
+		select?: () => void;
+	}
+
+	/**
+	 * How a row joins the selection: "toggle" (⌘/Ctrl-click, which takes the open row along), "range" (Shift-click), or
+	 * "pick" (a long press, "Select" in its menu, or a tap while picking): that row alone.
+	 */
+	export type NavSelectHow = "toggle" | "range" | "pick";
+</script>
+
+<script lang="ts">
+	/*
+	 * The one sidebar of a workspace: the switcher and search, New project, Projects or Resources, the Goals row, the list
+	 * and at its foot More and the account. Every row keeps its hover card, ⋯ menu, rename, selection of several, drag
+	 * into the composer, drop onto Pinned and hold-to-attach. Beside the page, or a `drawer` on a phone (roomier rows).
+	 */
+	import type { Snippet } from "svelte";
+	import { cx } from "../cx.ts";
+	import Spinner from "../Spinner.svelte";
+	import Status from "../Status.svelte";
+	import ProjectStateCard from "./ProjectStateCard.svelte";
+	import Icon from "../Icon.svelte";
+	import IconButton from "../IconButton.svelte";
+	import Menu from "../controls/Menu.svelte";
+	import MenuItem from "../controls/MenuItem.svelte";
+	import { contextMenuAt } from "../controls/context-menu.ts";
+
+	interface Props {
+		/** `beside` the page; a `drawer` over it (roomier rows). */
+		variant?: "beside" | "drawer";
+		/** The workspace switcher (and the runner's dot), at the top. */
+		switcher: Snippet;
+		/** Search (⌘K): the icon beside the switcher. */
+		onsearch: () => void;
+		searchKeys?: string;
+		/** New project. Left out for viewers. */
+		onnew?: () => void;
+		newKeys?: string;
+		/** Which list shows, and the switch between them. */
+		view: "projects" | "resources";
+		onview: (view: "projects" | "resources") => void;
+		/** Over More at the foot, when the workspace has goals. */
+		goals?: Snippet;
+		/** At the right of the list's first line: Projects' filter menu, Resources' unsaved and conflicts. */
+		listActions?: Snippet;
+		/** At the foot: More. */
+		more: Snippet;
+		/** At the foot: the account and its bell. */
+		account: Snippet;
+		/** Over the foot: the bar of what is selected in the list. */
+		selection?: Snippet;
+		/** The list of the current place. */
+		list: NavList;
+		/** A section's header was pressed: fold it or unfold it. */
+		onkindfold?: (kind: NavKindSection["id"]) => void;
+		/** A row's ⋯ menu, drawn by the host (`NavItemMenu`) while it is open. */
+		itemMenu?: Snippet<[NavItemMenuArgs]>;
+		/** The name typed in a row after "Rename" in its menu; absent for someone who may not rename. */
+		onitemrename?: (item: NavDoc, title: string) => void;
+		/** A row is dragged: the host puts what it stands for on the drag. Rows are not draggable without it. */
+		onitemdrag?: (item: NavDoc, event: DragEvent) => void;
+		/** Which rows the host lets go: they show the handle. */
+		rowdraggable?: (item: NavDoc) => boolean;
+		/** A ref was dropped in the Pinned section: pin it at the index among its rows (the end when left out). Absent: not a drop target. */
+		onpindrop?: (ref: WorkRef, at?: number) => void;
+		/** A ref was held over a row for a moment and dropped: attach it to the row. Absent: rows are not drop targets. */
+		onattachdrop?: (target: NavDoc, ref: WorkRef) => void;
+		/** An item was held over a row long enough: open what the row stands for, so the item can be dropped on its page. */
+		onholdopen?: (target: NavDoc) => void;
+		/** Whether things can be attached to this row (a doc, a project, research). */
+		attachable?: (target: NavDoc) => boolean;
+		/** A row was clicked with ⌘/Ctrl or Shift, or held on a touch screen: the host selects it in the section it is listed in (rows of the kinds or sections in `selectable`). The click then goes nowhere. */
+		onitemselect?: (item: NavDoc, how: NavSelectHow, section: NavKindSection["id"] | null) => void;
+		/** The section whose rows are being picked by touch: a plain tap on one of its rows selects it or takes it out instead of opening it. */
+		selecting?: NavKindSection["id"] | null;
+		/** The kinds of rows, or the sections, whose rows can be selected several at once. */
+		selectable?: (NavItemKind | NavKindSection["id"])[];
+		/** A row was clicked without a modifier key: the host goes there (and closes a drawer). */
+		onnavigate: (href: string) => void;
+		/** An open canvas: its blocks as a tree, drawn as the list's "On this tab" section. */
+		outline?: Snippet;
+		/** How many blocks the open tab has, beside "On this tab". */
+		outlineCount?: number;
+		/** "On this tab" is folded. */
+		outlineFolded?: boolean;
+		/** Closes the drawer. */
+		onclose?: () => void;
+		/** How wide it is drawn beside the page (px); 272 when left out. */
+		width?: number;
+		/** Its right edge is dragged to resize it, between `min` and `max`: the width asked for, the end of a drag, and a double click or Home (back to the default). */
+		resize?: { min: number; max: number; onresize: (width: number) => void; onend: () => void; onreset: () => void };
+	}
+
+	let {
+		variant = "beside",
+		switcher,
+		onsearch,
+		searchKeys,
+		onnew,
+		newKeys,
+		view,
+		onview,
+		goals,
+		listActions,
+		more,
+		account,
+		selection,
+		list,
+		onkindfold,
+		itemMenu,
+		onitemrename,
+		onitemdrag,
+		rowdraggable,
+		onpindrop,
+		onattachdrop,
+		onholdopen,
+		attachable,
+		onnavigate,
+		onitemselect,
+		selectable = [],
+		selecting = null,
+		outline,
+		outlineCount,
+		outlineFolded = false,
+		onclose,
+		width = 272,
+		resize,
+	}: Props = $props();
+
+	const roomy = $derived(variant !== "beside");
+	/** The "+" menu of the list's header, while open. */
+	let addAnchor = $state<HTMLElement | null>(null);
+
+	const row = $derived(roomy ? "min-h-11" : "min-h-7");
+	/** The row whose ⋯ menu is open, and the button it hangs from. */
+	type ItemOpen = { item: NavDoc; anchor: HTMLElement; point?: MenuPoint; section: NavKindSection["id"] | null };
+	let itemOpen = $state.raw<ItemOpen | null>(null);
+	/**
+	 * The row whose menu was open last. A command closes the menu and then acts; what it changes can redraw the menu once
+	 * more before it is gone, and that last draw reads this row instead of nothing.
+	 */
+	const itemLast: { open: ItemOpen | null } = { open: null };
+	$effect.pre(() => {
+		if (itemOpen) itemLast.open = itemOpen;
+	});
+	/** The row whose title is being typed anew in it. */
+	let renamingDoc = $state<string | null>(null);
+	/** Sections whose archived rows are unfolded. */
+	let archivedOpen = $state.raw<ReadonlySet<string>>(new Set());
+
+	// ── Resizing by the right edge ──────────────────────────────────────
+	const NUDGE = 16;
+	let dragging = $state(false);
+	/** Where the pointer went down, and the width drawn then. */
+	let origin = { x: 0, width: 0 };
+	const ask = (wanted: number) => resize?.onresize(Math.max(resize.min, Math.min(Math.round(wanted), resize.max)));
+
+	function resizeDown(event: PointerEvent) {
+		if (event.button !== 0) return;
+		event.preventDefault();
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		origin = { x: event.clientX, width };
+		dragging = true;
+	}
+
+	function resizeUp() {
+		if (!dragging) return;
+		dragging = false;
+		resize?.onend();
+	}
+
+	/** The arrows move the edge the way they point. Home gives the default width back. */
+	function resizeKey(event: KeyboardEvent) {
+		if (event.key === "Home") return (event.preventDefault(), resize?.onreset());
+		const by = event.key === "ArrowRight" ? NUDGE : event.key === "ArrowLeft" ? -NUDGE : 0;
+		if (!by) return;
+		event.preventDefault();
+		ask(width + by);
+		resize?.onend();
+	}
+	/** A plain click goes there in place; with a modifier the browser opens the link its own way. */
+	// ── Selecting rows ──────────────────────────────────────────────────
+	// ⌘/Ctrl- or Shift-click selects. A touch screen has neither: holding a finger on a row selects it, and while a
+	// selection made that way is open (`selecting`), a tap on a row of its section selects it or takes it out.
+	const PRESS_MS = 450;
+	/** How far a finger may move during the press before it is a scroll. */
+	const PRESS_SLOP = 8;
+	/** A finger down on a row: it selects the row after `PRESS_MS` unless it moves or lifts first. */
+	let press: { id: string; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
+	/**
+	 * The row a long press just selected: the drag and context menu that follow it are swallowed, and so is the click of
+	 * the lift (cancelled in `touchend`), which would land on whatever is under the finger now, the selection bar.
+	 */
+	let pressed: string | null = null;
+
+	const canSelect = (doc: NavDoc, section: NavKindSection["id"] | null) => !!onitemselect && (selectable.includes(doc.kind ?? "doc") || (!!section && selectable.includes(section)));
+
+	function pressDown(event: PointerEvent, doc: NavDoc, section: NavKindSection["id"] | null) {
+		pressed = null;
+		pressEnd();
+		if (event.pointerType !== "touch" || !canSelect(doc, section)) return;
+		const timer = setTimeout(() => {
+			press = null;
+			pressed = doc.id;
+			navigator.vibrate?.(10);
+			onitemselect?.(doc, "pick", section);
+		}, PRESS_MS);
+		press = { id: doc.id, x: event.clientX, y: event.clientY, timer };
+	}
+
+	function pressMove(event: PointerEvent) {
+		if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > PRESS_SLOP) pressEnd();
+	}
+
+	function pressEnd() {
+		if (press) clearTimeout(press.timer);
+		press = null;
+	}
+
+	/** A right-click on a row opens its ⋯ menu at the pointer; a finger's long press selects instead, and Shift keeps the browser's menu. */
+	function openAt(event: MouseEvent, doc: NavDoc, section: NavKindSection["id"] | null) {
+		if (!doc.menu || !itemMenu || renamingDoc === doc.id) return;
+		const at = contextMenuAt(event);
+		if (!at) return;
+		hideCard();
+		const row = event.currentTarget as HTMLElement;
+		itemOpen = { item: doc, anchor: row.querySelector<HTMLElement>("[data-doc-menu]") ?? row, point: at.point, section };
+	}
+
+	/** Held, or about to be: the browser's own long-press (a drag, a context menu, the link's callout) stays out. */
+	const holding = (doc: NavDoc) => press?.id === doc.id || pressed === doc.id;
+
+	/**
+	 * A tap while picking, or the lift of a long press. Caught on the way down (`onclickcapture`): the router's own
+	 * listener on the page would follow the link before a delegated `onclick` could cancel it.
+	 */
+	function pickClick(event: MouseEvent, doc: NavDoc, section: NavKindSection["id"] | null) {
+		if (pressed === doc.id) {
+			pressed = null;
+			return event.preventDefault();
+		}
+		if (canSelect(doc, section) && section && selecting === section && event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey)) {
+			event.preventDefault();
+			onitemselect?.(doc, "pick", section);
+			return;
+		}
+		// A row that acts: decided here, while capturing. In a drawer (put at the end of the page) the router's link
+		// handler on the page's root hears the click before the row's own handler and would follow its address.
+		if (doc.onselect && event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey)) {
+			event.preventDefault();
+			doc.onselect();
+		}
+	}
+
+	function rowClick(event: MouseEvent, doc: NavDoc, section: NavKindSection["id"] | null) {
+		if (event.defaultPrevented) return;
+		if (canSelect(doc, section) && (event.metaKey || event.ctrlKey || event.shiftKey)) {
+			event.preventDefault();
+			return onitemselect?.(doc, event.shiftKey && !(event.metaKey || event.ctrlKey) ? "range" : "toggle", section);
+		}
+		if (doc.onselect) {
+			if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+			event.preventDefault();
+			return doc.onselect();
+		}
+		go(event, doc.href);
+	}
+
+	/** A section that takes pins: Pinned, and the Files place's pinned files. */
+	const pinsOf = (section: NavKindSection) => section.pins ?? section.id === "pinned";
+
+	/** "/" in the list (not in a field) goes to its filter. */
+	function listKey(event: KeyboardEvent) {
+		if (event.key !== "/" || !list.filter) return;
+		const target = event.target as HTMLElement | null;
+		if (target?.closest("input, textarea, [contenteditable='true']")) return;
+		event.preventDefault();
+		(event.currentTarget as HTMLElement).closest("[data-place-list]")?.querySelector<HTMLInputElement>("[data-place-list-filter]")?.focus();
+	}
+
+	function go(event: MouseEvent, href: string) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+		event.preventDefault();
+		// The second click of a double-click: the first one already went there.
+		if (event.detail > 1) return;
+		onnavigate(href);
+	}
+
+	function commitRename(item: NavDoc, value: string) {
+		renamingDoc = null;
+		const title = value.trim();
+		if (title && title !== item.title) onitemrename?.(item, title);
+	}
+
+	function toggleArchived(section: string) {
+		const next = new Set(archivedOpen);
+		if (!next.delete(section)) next.add(section);
+		archivedOpen = next;
+	}
+
+	// ── Dropping refs: into Pinned, or held over a row to attach ─────────
+	/** How many rows Pinned lists, for the line under its last row. */
+	const pinnedCount = $derived(list.sections.find((section) => pinsOf(section))?.items.filter((item) => !item.archived).length ?? 0);
+	/** The row a ref is held over, and whether it has been held long enough to attach. */
+	let hover = $state<{ id: string; armed: boolean } | null>(null);
+
+	// ── Hover cards ──────────────────────────────────────────────────────
+	/** The card beside a hovered row, drawn at fixed coordinates so the sidebar's scroll area does not clip it. */
+	let hoverCard = $state.raw<{ item: NavDoc; x: number; y: number } | null>(null);
+	let hoverCardTimer: ReturnType<typeof setTimeout> | undefined;
+	function showCard(item: NavDoc, el: HTMLElement) {
+		clearTimeout(hoverCardTimer);
+		hoverCardTimer = setTimeout(() => {
+			const rect = el.getBoundingClientRect();
+			const top = Math.max(8, Math.min(rect.top, window.innerHeight - 320));
+			hoverCard = { item, x: rect.right + 8, y: top };
+		}, 450);
+	}
+	function hideCard() {
+		clearTimeout(hoverCardTimer);
+		hoverCard = null;
+	}
+	/** Where in Pinned a dropped ref would go: an index among its rows; null while not over it. */
+	let pinAt = $state<number | null>(null);
+	/** The row whose hold already opened its target, so a long hold opens it once. */
+	let opened: string | null = null;
+	/** The shared hold machine: a row is armed after `HOLD_MS`, and its target is opened once (`onholdopen`). */
+	const hold = createHoldTracker({
+		onchange: (state) => (hover = state),
+		onarm: (id) => {
+			const target = holdTargets.get(id);
+			if (target && onholdopen && opened !== id) {
+				opened = id;
+				onholdopen(target);
+			}
+		},
+	});
+	const holdTargets = new Map<string, NavDoc>();
+	const isRefDrag = (event: DragEvent) => dragKinds(event.dataTransfer?.types).items;
+	function endDrag() {
+		hold.end();
+		pinAt = null;
+	}
+	/**
+	 * An item is over a row. Dropped at once, it is added at the target's natural place (`onattachdrop`). Held for
+	 * `HOLD_MS`, the target is opened (`onholdopen`), so the item can be placed exactly on its page.
+	 */
+	function overRow(event: DragEvent, doc: NavDoc, pinnedIndex: number | null, element: HTMLElement) {
+		if (!isRefDrag(event)) return;
+		const attach = !!onattachdrop && (attachable?.(doc) ?? false);
+		const pin = pinnedIndex !== null && !!onpindrop;
+		if (!attach && !pin) return;
+		if (hover?.id !== doc.id) {
+			opened = null;
+			holdTargets.set(doc.id, doc);
+			hold.over(doc.id);
+		}
+		if (attach && (hover?.armed || pinnedIndex === null)) {
+			event.preventDefault();
+			event.stopPropagation();
+			pinAt = null;
+			return;
+		}
+		if (pin) {
+			// Not held yet: the Pinned list takes it, before or after this row by the pointer's side.
+			event.preventDefault();
+			event.stopPropagation();
+			const box = element.getBoundingClientRect();
+			pinAt = pinnedIndex! + (event.clientY > box.top + box.height / 2 ? 1 : 0);
+		}
+	}
+	function dropOnRow(event: DragEvent, doc: NavDoc, pinnedIndex: number | null) {
+		const armed = hover?.id === doc.id && hover.armed;
+		const at = pinAt;
+		endDrag();
+		const refs = refsOfDrop(event.dataTransfer);
+		if (!refs.length) return;
+		if (onattachdrop && attachable?.(doc) && (armed || pinnedIndex === null)) {
+			event.preventDefault();
+			event.stopPropagation();
+			for (const ref of refs) onattachdrop(doc, ref);
+		} else if (pinnedIndex !== null && onpindrop) {
+			event.preventDefault();
+			event.stopPropagation();
+			onpindrop(refs[0]!, at ?? pinnedIndex);
+		}
+	}
+	function leaveRow(event: DragEvent, doc: NavDoc) {
+		// Moving onto a child of the row is not leaving it.
+		if ((event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) return;
+		hold.leave(doc.id);
+	}
+	/** Over the Pinned section's header or its empty space: the end of the list. */
+	function overPinned(event: DragEvent, count: number) {
+		if (!onpindrop || !isRefDrag(event)) return;
+		event.preventDefault();
+		pinAt = pinAt ?? count;
+	}
+	function dropPinned(event: DragEvent) {
+		const at = pinAt;
+		endDrag();
+		const ref = refsOfDrop(event.dataTransfer)[0];
+		if (!ref || !onpindrop) return;
+		event.preventDefault();
+		onpindrop(ref, at ?? undefined);
+	}
+
+	const DOT: Record<StatusTone, string> = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", info: "bg-info", neutral: "bg-fg-muted" };
+	const TONE: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg-muted" };
+	const LINK = "flex min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-body no-underline";
+	/** The current place is a lichen fill with dark text; the others are stone with a hover. */
+	const CURRENT = "bg-accent font-semibold text-accent-contrast";
+	const OTHER = "text-fg hover:bg-surface-hover";
+	const SELECTED = "bg-surface-active text-fg";
+	/** A count, note or icon on a row: its own colour on stone, the fill's dark text on the current row. */
+	const aside = (current: boolean | undefined, tone = "text-fg-muted") => (current ? "text-accent-contrast" : tone);
+</script>
+
+{#if hoverCard}
+	{@const card = hoverCard.item.card!}
+	<div class="pointer-events-none fixed z-50 flex w-72 flex-col overflow-hidden rounded-control border border-line-strong bg-surface text-small text-fg shadow-lg" style="left:{hoverCard.x}px;top:{hoverCard.y}px" role="tooltip" data-nav-card={hoverCard.item.id}>
+		{#if card.project}
+			<ProjectStateCard {...card.project} />
+		{:else}
+			{#if card.image}<img src={card.image} alt="" class="max-h-40 w-full border-b border-line object-cover object-top" />{/if}
+			<div class="flex flex-col gap-1.5 px-3 py-2.5">
+				<span class="text-small text-fg-muted" data-nav-card-kind>{card.kind}</span>
+				<span class="line-clamp-2 text-body font-semibold">{card.title}</span>
+				{#if card.text}<span class="line-clamp-4 whitespace-pre-line text-fg-muted">{card.text}</span>{/if}
+				{#if card.facts?.length}
+					<dl class="m-0 flex flex-col gap-0.5">
+						{#each card.facts as fact (fact.label)}<div class="flex justify-between gap-3"><dt class="text-fg-muted">{fact.label}</dt><dd class="m-0 truncate text-right">{fact.value}</dd></div>{/each}
+					</dl>
+				{/if}
+				{#if card.links?.length}
+					<div class="flex flex-wrap gap-x-3 text-accent-text">{#each card.links as link (link.label)}<span>{link.label}</span>{/each}</div>
+				{/if}
+			</div>
+		{/if}
+	</div>
+{/if}
+
+{#snippet docRow(doc: NavDoc, pinnedIndex: number | null = null, section: NavKindSection["id"] | null = null)}
+	{@const kind = doc.kind ?? "doc"}
+	{@const indent = { "padding-left": `${8 + (doc.depth ?? 0) * 16}px` }}
+	{@const armed = hover?.id === doc.id && hover.armed && !!onattachdrop && (attachable?.(doc) ?? false)}
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		class={["group group/doc relative flex items-center rounded-control", onitemdrag && (rowdraggable?.(doc) ?? true) && "cursor-grab", row, doc.current ? CURRENT : doc.selected ? SELECTED : OTHER, doc.archived && !doc.current && "text-fg-muted", doc.related && !armed && "outline outline-1 -outline-offset-1 outline-accent", armed && "outline outline-2 -outline-offset-2 outline-focus", pinnedIndex !== null && pinAt === pinnedIndex && "shadow-[0_-2px_0_0_var(--color-focus)]", pinnedIndex !== null && pinAt === pinnedIndex + 1 && pinAt === pinnedCount && "shadow-[0_2px_0_0_var(--color-focus)]"]}
+		ondragover={(event) => overRow(event, doc, pinnedIndex, event.currentTarget)}
+		ondragleave={(event) => leaveRow(event, doc)}
+		ondrop={(event) => dropOnRow(event, doc, pinnedIndex)}
+		onmouseenter={(event) => doc.card && showCard(doc, event.currentTarget)}
+		onmouseleave={hideCard}
+		onfocusin={(event) => doc.card && showCard(doc, event.currentTarget)}
+		onfocusout={hideCard}
+		oncontextmenu={(event) => openAt(event, doc, section)}
+		data-drop={armed ? "attach" : undefined}
+		data-nav-doc={doc.id} data-nav-kind={kind} data-current={doc.current ? "" : undefined} data-archived={doc.archived ? "" : undefined} data-untitled={doc.untitled ? "" : undefined} data-tick={kind === "doc" && doc.menu ? (doc.ticked ? "on" : "off") : undefined}
+		data-selected={doc.selected ? "" : undefined}
+		data-pinned={doc.pinned ? "" : undefined}
+		data-related={doc.related ? "" : undefined}
+	>
+		{#if renamingDoc === doc.id}
+			<!-- svelte-ignore a11y_autofocus -->
+			<input
+				class="my-0.5 ml-2 mr-1 h-7 min-w-0 flex-1 rounded-control border border-focus bg-surface px-1.5 text-small text-fg"
+				value={doc.untitled ? "" : doc.title}
+				placeholder="Untitled"
+				aria-label={`Rename ${doc.title}`}
+				autofocus
+				data-doc-rename={doc.id}
+				onblur={(event) => commitRename(doc, (event.currentTarget as HTMLInputElement).value)}
+				onkeydown={(event) => {
+					if (event.key === "Enter") (event.currentTarget as HTMLInputElement).blur();
+					if (event.key === "Escape") renamingDoc = null;
+				}}
+			/>
+		{:else}
+			<a
+				href={doc.href}
+				class={[LINK, "self-stretch text-small", doc.current ? "text-accent-contrast" : "text-fg", canSelect(doc, section) && "select-none [-webkit-touch-callout:none]"]}
+				style:padding-left={indent["padding-left"]}
+				aria-current={doc.current ? "page" : undefined}
+				draggable={onitemdrag ? "true" : undefined}
+				data-sidebar-nav={kind === "research" ? "investigation" : kind}
+				data-nav-investigation={kind === "research" ? doc.id : undefined}
+				data-running={doc.running ? "" : undefined}
+				onclickcapture={(event) => pickClick(event, doc, section)}
+				onclick={(event) => rowClick(event, doc, section)}
+				onpointerdown={(event) => pressDown(event, doc, section)}
+				onpointermove={pressMove}
+				onpointerup={pressEnd}
+				onpointercancel={pressEnd}
+				ontouchend={(event) => pressed === doc.id && event.preventDefault()}
+				oncontextmenu={(event) => holding(doc) && event.preventDefault()}
+				ondragstart={onitemdrag && ((event) => (holding(doc) ? event.preventDefault() : onitemdrag(doc, event)))}
+				ondragend={endDrag}
+			>
+				{#if doc.status}
+					<span class={cx("flex flex-none", doc.detail && "self-start pt-2", doc.current && "[&_*]:text-accent-contrast!")} data-nav-status={doc.status.tone}><DragIcon size={16} draggable={!!onitemdrag && (rowdraggable?.(doc) ?? true)}><Status label={doc.status.label} tone={doc.status.tone} variant="icon" /></DragIcon></span>
+				{:else}
+					<span class={cx("flex flex-none", doc.detail && "self-start mt-2", aside(doc.current))}><DragIcon icon={doc.archived ? "archive" : doc.icon} size={16} draggable={!!onitemdrag && (rowdraggable?.(doc) ?? true)} /></span>
+				{/if}
+				{#if doc.detail}
+					<span class="flex min-w-0 flex-1 flex-col py-1.5">
+						<span class={["truncate font-medium", doc.untitled && "italic"]} title={doc.title}>{doc.title}</span>
+						<span class={["truncate font-normal", aside(doc.current)]} data-nav-detail>{doc.detail}</span>
+					</span>
+				{:else}
+					<span class={["min-w-0 flex-1 truncate", doc.mono ? "font-mono" : "font-medium", (doc.untitled || doc.running) && "italic", doc.running && (doc.current ? "opacity-70" : "text-fg-muted")]} title={doc.title}>{doc.title}</span>
+				{/if}
+				{#if doc.pinned}<Icon name="pin" size={12} class={cx("flex-none", aside(doc.current))} label="Pinned" />{/if}
+				{#if doc.mark}<span class="flex flex-none" title={doc.mark.label} data-nav-mark={doc.mark.icon}><Icon name={doc.mark.icon} size={12} class={aside(doc.current, "text-accent-text")} label={doc.mark.label} /></span>{/if}
+				{#if armed}<span class={["flex-none text-small font-normal", aside(doc.current, "text-accent-text")]} data-nav-drop-hint>Add to {doc.title}</span>{/if}
+				{#if doc.selected}<Icon name="check" size={12} class="flex-none text-accent-text" label="Selected" />{/if}
+				{#if doc.ticked}<Icon name="check" size={12} class={cx("flex-none", aside(doc.current, "text-accent-text"))} label="Picked whole" />{/if}
+				{#if doc.note}<span class={["flex-none text-small font-normal", aside(doc.current, TONE[doc.note.tone ?? "neutral"])]} data-nav-note>{doc.note.label}</span>{/if}
+				{#if doc.onstop}<button type="button" class="h-6 flex-none rounded-control border border-line bg-transparent px-1.5 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" data-nav-stop onclick={(event) => (event.preventDefault(), event.stopPropagation(), doc.onstop?.())}>Stop</button>{/if}
+				{#if doc.running && !doc.status}<Spinner size={10} tone={doc.current ? "current" : "accent"} class="flex-none" />{/if}
+				{#if doc.count}<span class={["flex-none text-small font-normal", aside(doc.current)]} data-nav-doc-count>{doc.count}</span>{/if}
+				{#if doc.dot}<span class={["size-2 flex-none rounded-full", DOT[doc.dot]]} aria-hidden="true" data-nav-dot={doc.dot}></span>{/if}
+				{#if doc.chats}<span class={["flex-none text-small font-normal", aside(doc.current)]} title="{doc.chats} {doc.chats === 1 ? 'chat' : 'chats'}" data-nav-doc-chats>{doc.chats}</span>{/if}
+				{#if doc.unfolds}<span class={cx("flex flex-none", doc.detail && "self-start pt-2", aside(doc.current))} data-nav-unfolds={doc.unfolds}><Icon name={doc.unfolds === "open" ? "chevron-down" : "chevron-right"} size={14} /></span>{/if}
+			</a>
+			{#if doc.menu && itemMenu}
+				<button
+					type="button"
+					class={["mr-1 grid flex-none place-items-center rounded-control border-none bg-transparent", roomy ? "size-10" : "size-6", doc.current ? "text-accent-contrast hover:bg-accent-hover" : "text-fg-muted hover:bg-surface-active hover:text-fg", itemOpen?.item.id === doc.id || roomy ? "opacity-100" : "opacity-0 focus-visible:opacity-100 group-hover/doc:opacity-100 [@media(hover:none)]:opacity-100"]}
+					aria-label={`More for ${doc.title}`}
+					aria-haspopup="menu"
+					aria-expanded={itemOpen?.item.id === doc.id}
+					data-doc-menu={doc.id}
+					onclick={(event) => (itemOpen = itemOpen?.item.id === doc.id ? null : { item: doc, anchor: event.currentTarget, section })}
+				>
+					<Icon name="dots" size={14} />
+				</button>
+			{/if}
+		{/if}
+	</div>
+	{#if doc.children?.length}
+		<div class="flex flex-col gap-px" data-nav-children={doc.id}>
+			{#each doc.children as child (child.id)}{@render docRow(child, null, null)}{/each}
+		</div>
+	{/if}
+{/snippet}
+
+<!-- A kind section: its header folds it (chevron, name, count) with its "+"; then every row of the workspace. -->
+{#snippet kindSection(section: NavKindSection)}
+	{@const live = section.items.filter((item) => !item.archived)}
+	{@const archived = section.items.filter((item) => item.archived)}
+	{@const shown = archivedOpen.has(section.id) || archived.some((item) => item.current)}
+	{@const pinnedHere = pinsOf(section)}
+	<section
+		class={["group/section flex flex-none flex-col gap-px rounded-control pt-3 first:pt-1", pinnedHere && pinAt !== null && "bg-accent-subtle"]}
+		aria-label={section.label}
+		data-sidebar-section={section.id}
+		data-nav-kind-section={section.id}
+		data-folded={section.folded ? "" : undefined}
+		data-drop={pinnedHere && pinAt !== null ? "pin" : undefined}
+		ondragover={pinnedHere ? (event) => overPinned(event, live.length) : undefined}
+		ondragleave={pinnedHere ? (event) => !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null) && (pinAt = null) : undefined}
+		ondrop={pinnedHere ? dropPinned : undefined}
+	>
+		<div class={["flex items-center gap-1 pr-1", row]}>
+			{#if section.href}
+				<!-- The chevron folds; the heading is a link to the section's overview page. -->
+				<div class={["flex min-w-0 flex-1 items-center self-stretch rounded-control text-small font-semibold", section.current ? CURRENT : OTHER]} data-current={section.current ? "" : undefined}>
+					<button
+						type="button"
+						class={["grid flex-none place-items-center self-stretch rounded-control border-none bg-transparent text-inherit", roomy ? "w-8" : "w-5", !onkindfold && "pointer-events-none"]}
+						aria-expanded={!section.folded}
+						aria-label="{section.folded ? 'Unfold' : 'Fold'} {section.label}"
+						data-nav-section-fold={section.id}
+						onclick={() => onkindfold?.(section.id)}
+					>
+						<Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} />
+					</button>
+					<a href={section.href} class="flex min-w-0 flex-1 items-center gap-1.5 self-stretch pr-2 text-inherit no-underline" aria-current={section.current ? "page" : undefined} data-nav-section-link={section.id} onclick={(event) => go(event, section.href!)}>
+						<h3 class="m-0 min-w-0 flex-1 truncate text-small font-semibold">{section.label}</h3>
+						{#if section.dot}<span class={["size-1.5 flex-none rounded-full", DOT[section.dot]]} aria-hidden="true" data-nav-section-dot={section.dot}></span>{/if}<span class="flex-none font-normal" data-nav-count>{section.total ?? live.length}</span>
+					</a>
+				</div>
+			{:else}
+				<button
+					type="button"
+					class={["flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg-muted hover:text-fg", !onkindfold && "pointer-events-none"]}
+					aria-expanded={!section.folded}
+					data-nav-section-fold={section.id}
+					onclick={() => onkindfold?.(section.id)}
+				>
+					<h3 class="m-0 min-w-0 flex-1 truncate text-small font-medium">{section.label}</h3>
+					<span class={cx("flex-none font-normal", !section.folded && "opacity-0 group-hover/section:opacity-100")} data-nav-count>{section.total ?? live.length}</span>
+					<span class={cx("grid flex-none place-items-center", !section.folded && "opacity-0 group-hover/section:opacity-100")}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></span>
+				</button>
+			{/if}
+			{#if section.onadd}<span class="flex" data-nav-kind-add={section.id}><IconButton label={section.addLabel ?? `New ${section.label}`} size={roomy ? 44 : 28} onclick={section.onadd}><Icon name="plus" size={16} /></IconButton></span>{/if}
+		</div>
+		{#if !section.folded}
+			{#each live as item, index (item.id)}{@render docRow(item, pinnedHere ? index : null, section.id)}{/each}
+			{#if archived.length}
+				<button type="button" class={["flex items-center gap-2 rounded-control border-none bg-transparent pr-2 text-left text-small text-fg-muted hover:bg-surface-hover", row, "pl-2"]} aria-expanded={shown} data-nav-archived={section.id} onclick={() => toggleArchived(section.id)}>
+					<Icon name={shown ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
+					<span class="min-w-0 flex-1 truncate">Archived</span>
+					<span class="flex-none">{archived.length}</span>
+				</button>
+				{#if shown}{#each archived as item (item.id)}{@render docRow(item, null, section.id)}{/each}{/if}
+			{/if}
+			{#if !live.length && !archived.length}
+				<span class={["flex items-center text-small text-fg-muted", row, "pl-2"]} data-nav-empty={section.id}>{section.empty ?? (pinnedHere && onpindrop ? "Drag things here to pin them" : "None yet")}</span>
+			{/if}
+			{#if section.more}
+				<a href={section.more.href} class={["flex items-center rounded-control text-small text-accent-text no-underline hover:bg-surface-hover", row, "pl-2"]} data-nav-section-more={section.id} onclick={(event) => go(event, section.more!.href)}>{section.more.label}</a>
+			{/if}
+			{#if section.footer}{@render section.footer()}{/if}
+		{/if}
+	</section>
+{/snippet}
+
+
+{#snippet panel()}
+<aside
+	aria-label="Workspace"
+	class={["frame-stone box-border flex min-h-0 flex-col overflow-hidden bg-bg text-fg", variant === "beside" ? "relative max-w-[calc(100vw-24px)] flex-none" : "h-full min-w-0 flex-1"]}
+	style:width={variant === "beside" ? `${width}px` : undefined}
+	data-projects-panel={variant === "beside" ? "open" : "drawer"}
+	data-place-list={list.id}
+>
+	<div class="flex h-14 flex-none items-center gap-1 pl-2 pr-1.5" data-sidebar-head>
+		<div class="min-w-0 flex-1">{@render switcher()}</div>
+		<span class="flex" data-top-search data-sidebar-search><IconButton label="Search" shortcut={searchKeys} size={roomy ? 44 : 32} onclick={onsearch}><Icon name="search" size={18} /></IconButton></span>
+		{#if onclose}<span class="flex" data-sidebar-toggle><IconButton label="Close" size={44} onclick={onclose}><Icon name="close" size={20} /></IconButton></span>{/if}
+	</div>
+	{#if onnew}
+		<button type="button" class={["mx-3 mb-2 flex flex-none items-center gap-2 rounded-control border border-line-strong bg-transparent px-3 text-left text-body font-medium text-fg transition-colors duration-150 hover:bg-surface-hover", roomy ? "h-11" : "h-10"]} aria-keyshortcuts="Control+J Meta+J" data-new-project onclick={onnew}>
+			<Icon name="plus" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">New project</span>
+			{#if newKeys}<kbd class="flex-none border-none bg-transparent p-0 font-mono text-small font-normal text-fg-muted">{newKeys}</kbd>{/if}
+		</button>
+	{/if}
+	<div class="mx-3 mb-1 grid flex-none grid-cols-2 gap-1 rounded-control border border-line p-0.5" role="group" aria-label="What the sidebar lists" data-sidebar-switch={view}>
+		{#each [{ id: "projects" as const, label: "Projects", icon: "layers" as const }, { id: "resources" as const, label: "Resources", icon: "folder" as const }] as option (option.id)}
+			<button type="button" class={["flex min-w-0 items-center justify-center gap-1.5 rounded-control border-none text-small font-medium transition-colors duration-150", roomy ? "h-11" : "h-8", view === option.id ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:text-fg"]} aria-pressed={view === option.id} data-sidebar-view={option.id} onclick={() => onview(option.id)}>
+				<Icon name={option.icon} size={14} class="flex-none" />{option.label}
+			</button>
+		{/each}
+	</div>
+	{#if list.filter || list.chips?.length}
+		<div class="flex flex-none flex-col gap-2 px-3 pt-1">
+			{#if list.filter}
+				{@const filter = list.filter}
+				<label class={["flex items-center gap-2 rounded-control border border-line bg-bg px-2 text-small text-fg-muted focus-within:border-focus", roomy ? "h-11" : "h-8"]}>
+					<Icon name="search" size={14} class="flex-none" />
+					<input
+						class="min-w-0 flex-1 border-none bg-transparent p-0 text-small text-fg outline-none placeholder:text-fg-muted"
+						type="search"
+						placeholder={filter.placeholder}
+						aria-label={filter.placeholder}
+						value={filter.value}
+						data-place-list-filter
+						oninput={(event) => filter.oninput((event.currentTarget as HTMLInputElement).value)}
+						onkeydown={(event) => event.key === "Escape" && filter.value && (event.preventDefault(), filter.oninput(""))}
+					/>
+					<kbd class="flex-none rounded-control border border-line px-1 font-sans text-small leading-4">/</kbd>
+				</label>
+			{/if}
+			{#if list.chips?.length}
+				<div class="flex flex-wrap gap-1" role="group" aria-label="Show" data-place-list-chips>
+					{#each list.chips as chip (chip.id)}
+						<button
+							type="button"
+							class={["rounded-full border px-2.5 text-small", roomy ? "h-11" : "h-7", chip.active ? "border-accent bg-accent-subtle font-semibold text-fg" : "border-line bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg"]}
+							aria-pressed={!!chip.active}
+							data-place-list-chip={chip.id}
+							onclick={() => list.onchip?.(chip.id)}
+						>{chip.label}{#if chip.count !== undefined}<span class="ml-1 font-normal">{chip.count}</span>{/if}</button>
+					{/each}
+				</div>
+			{/if}
+		</div>
+	{/if}
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-3 pb-2" data-nav-scroll onkeydown={listKey}>
+		{#if listActions || list.addMenu?.length || list.onadd}
+			<div class="absolute right-3 top-1 z-10 flex items-center gap-0.5" data-place-list-actions>
+				{#if listActions}{@render listActions()}{/if}
+				{#if list.addMenu?.length}
+					<span class="flex" data-place-list-add><IconButton label={list.addLabel ?? "New"} size={roomy ? 44 : 28} onclick={(event: MouseEvent) => (addAnchor = addAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="plus" size={16} /></IconButton></span>
+				{:else if list.onadd}
+					<span class="flex" data-place-list-add><IconButton label={list.addLabel ?? "New"} size={roomy ? 44 : 28} onclick={list.onadd}><Icon name="plus" size={16} /></IconButton></span>
+				{/if}
+			</div>
+		{/if}
+		<div class="contents [&>section:first-of-type>div:first-child]:pr-9">{#each list.sections as section (section.id)}{@render kindSection(section)}{/each}</div>
+		{#if outline}
+			<section class="flex flex-none flex-col gap-px" aria-label="On this tab" data-sidebar-section="outline" data-nav-kind-section="outline" data-folded={outlineFolded ? "" : undefined}>
+				<div class={["flex items-center gap-1 pr-1", row]}>
+					<button type="button" class={["flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-control border-none bg-transparent pl-0 pr-2 text-left text-small font-semibold text-fg-muted hover:bg-surface-hover hover:text-fg", !onkindfold && "pointer-events-none"]} aria-expanded={!outlineFolded} data-nav-section-fold="outline" onclick={() => onkindfold?.("outline")}>
+						<span class={["grid flex-none place-items-center", roomy ? "w-8" : "w-5"]}><Icon name={outlineFolded ? "chevron-right" : "chevron-down"} size={14} /></span>
+						<h3 class="m-0 min-w-0 flex-1 truncate text-small font-semibold">On this tab</h3>
+						{#if outlineCount !== undefined}<span class="flex-none font-normal" data-nav-count>{outlineCount}</span>{/if}
+					</button>
+				</div>
+				{#if !outlineFolded}{@render outline()}{/if}
+			</section>
+		{/if}
+		{#each list.after ?? [] as section (section.id)}{@render kindSection(section)}{/each}
+		{#if !list.sections.length && !outline && list.empty}
+			<p class="m-0 px-2 py-2 text-small text-fg-muted" data-place-list-empty>{list.empty}</p>
+		{/if}
+		{#if list.links?.length}
+			<div class="flex flex-col pt-1">
+				{#each list.links as link (link.id)}
+					<a href={link.href} class={["flex items-center rounded-control text-small text-accent-text no-underline hover:bg-surface-hover", row, "pl-2"]} data-place-list-link={link.id} onclick={(event) => go(event, link.href)}>{link.label}</a>
+				{/each}
+			</div>
+		{/if}
+	</div>
+	{#if selection}{@render selection()}{/if}
+	<div class="flex flex-none flex-col gap-0.5 border-t border-line px-3 py-2" data-sidebar-foot>
+		{#if goals}{@render goals()}{/if}
+		{@render more()}
+		{@render account()}
+	</div>
+	{#if resize && variant === "beside"}
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+		<div
+			role="separator"
+			aria-orientation="vertical"
+			aria-label="Resize the sidebar"
+			aria-valuenow={Math.round(width)}
+			aria-valuemin={Math.round(resize.min)}
+			aria-valuemax={Math.round(resize.max)}
+			tabindex="0"
+			title="Drag to resize, double-click to reset"
+			class={["absolute inset-y-0 right-0 z-10 w-[5px] cursor-ew-resize touch-none select-none transition-colors duration-150 hover:bg-accent-subtle focus-visible:bg-accent-subtle focus-visible:-outline-offset-2", dragging && "bg-accent-subtle"]}
+			data-sidebar-resize
+			onpointerdown={resizeDown}
+			onpointermove={(event) => dragging && ask(origin.width + event.clientX - origin.x)}
+			onpointerup={resizeUp}
+			onpointercancel={resizeUp}
+			onlostpointercapture={resizeUp}
+			ondblclick={() => resize.onreset()}
+			onkeydown={resizeKey}
+		></div>
+	{/if}
+</aside>
+{/snippet}
+
+<div class={["flex min-h-0", variant === "beside" ? "flex-none" : "h-full w-full flex-col"]} data-sidebar="left" data-workspace-nav="open" data-workspace-sidebar="open">
+	{@render panel()}
+</div>
+
+{#if addAnchor && list.addMenu}
+	<Menu anchor={addAnchor} label={list.addLabel ?? "New"} onclose={() => (addAnchor = null)}>
+		{#each list.addMenu as entry (entry.id)}
+			<MenuItem onselect={() => ((addAnchor = null), entry.onselect())}>
+				{#snippet leading()}<Icon name={entry.icon} size={14} />{/snippet}
+				{entry.label}
+			</MenuItem>
+		{/each}
+	</Menu>
+{/if}
+
+{#if itemOpen && itemMenu}
+	{@const { item, anchor, point, section } = itemOpen ?? itemLast.open!}
+	{@render itemMenu({ item, anchor, point, onclose: () => (itemOpen = null), rename: onitemrename ? () => (renamingDoc = item.id) : undefined, select: canSelect(item, section) ? () => onitemselect?.(item, "pick", section) : undefined })}
+{/if}

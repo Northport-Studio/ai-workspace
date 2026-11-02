@@ -363,6 +363,16 @@ export const runnerMethods = {
 	"git.status": defineMethod(z.object({ root: RootRef, base: z.string().optional() }), GitStatus),
 	"git.log": defineMethod(z.object({ root: RootRef, limit: z.number().int().default(50), range: z.string().optional() }), z.object({ commits: z.array(GitCommit) })),
 	"git.files": defineMethod(z.object({ root: RootRef }), z.object({ files: z.array(z.string()), truncated: z.boolean() })),
+	/** A file as it is at a ref (`git show <ref>:<path>`), read through the box. Binary or too large comes back without text. */
+	"git.show": defineMethod(z.object({ root: RootRef, ref: z.string().max(300), path: z.string().max(1000) }), z.object({ exists: z.boolean(), text: z.string().nullable(), size: z.number().int(), truncated: z.boolean(), sha: z.string().nullable() })),
+	/**
+	 * Moves a follow-up branch (`git rebase --onto <onto> <upstream>`). Clean: it is pushed with `--force-with-lease` to
+	 * that branch alone, when it was on the remote. On a conflict the rebase is aborted and the files are answered.
+	 */
+	"git.rebaseFollowUp": defineMethod(
+		z.object({ root: RootRef, onto: z.string().max(300), upstream: z.string().max(100), branch: z.string().max(300), author: GitAuthor, auth: GitAuth, url: z.string().max(500) }),
+		z.object({ result: z.enum(["rebased", "up_to_date", "conflict", "busy"]), head: z.string().nullable(), files: z.array(z.string()), pushed: z.boolean() }),
+	),
 	"git.diffFiles": defineMethod(z.object({ root: RootRef, target: z.string() }), z.object({ files: z.array(GitFileChange) })),
 	"git.diff": defineMethod(
 		z.object({ root: RootRef, target: z.string(), path: z.string().optional(), maxLines: z.number().int().default(3000) }),
@@ -661,6 +671,14 @@ export const runnerMethods = {
 		z.object({ sha: z.string(), size: z.number() }),
 	),
 	/** Which of these paths exist in a worktree (`slug` null, since 0.24.0: in the workspace's own copy): an app whose `workdir` or `Dockerfile` is missing is not on this branch. */
+	/**
+	 * Attachments with an origin, measured and copied. `apply`: `none` only measures; `clean` copies when the origin
+	 * changed and the copy has no edits (Live, at turn start); `force` copies whatever the copy holds (Update, discard).
+	 */
+	"container.syncAttachments": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), items: z.array(z.object({ id: z.string(), path: z.string().max(1000), origin: z.string().max(1000), version: z.string().nullable(), apply: z.enum(["none", "clean", "force"]) })).max(50) }),
+		z.object({ items: z.array(z.object({ id: z.string(), originVersion: z.string().nullable(), changed: z.boolean(), localEdits: z.boolean(), originMissing: z.boolean(), copied: z.boolean() })) }),
+	),
 	"container.pathsExist": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string().nullable(), repo: z.string(), paths: z.array(z.string().max(300)).max(200) }),
 		z.object({ missing: z.array(z.string()) }),
@@ -733,6 +751,7 @@ export const runnerMethods = {
 					behindBase: z.number().int().default(0),
 					upstreamBehind: z.number().int().default(0),
 					operation: GitOperation.nullable().default(null),
+					head: z.string().nullable().default(null),
 					conflicted: z.array(z.string()).default([]),
 				}),
 			),
@@ -761,7 +780,7 @@ export const AgentTurnParams = z.object({
 	/** Container slug; omit for the workspace agent. */
 	container: z.string().optional(),
 	turnId: z.string(),
-	provider: z.enum(["claude", "codex", "cursor", "fake"]),
+	provider: z.enum(["claude", "codex", "cursor", "grok", "fake"]),
 	model: z.string().optional(),
 	effort: z.string().optional(),
 	prompt: z.string(),
@@ -848,7 +867,7 @@ export const runnerStreams = {
 	 */
 	"agent.login": z.object({
 		loginId: z.string(),
-		provider: z.enum(["claude", "codex", "cursor", "fake"]),
+		provider: z.enum(["claude", "codex", "cursor", "grok", "fake"]),
 		resume: z.boolean().optional(),
 		/** The vaults the sign-in is sealed for before it leaves the runner (decision 22): `authorized` then carries `sealed`, not `bundle`. */
 		sealTo: z.array(SealTarget).max(50).optional(),

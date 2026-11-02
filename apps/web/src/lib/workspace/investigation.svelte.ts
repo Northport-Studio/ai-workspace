@@ -11,7 +11,7 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 export type ContinueAs = "work" | "spec" | "prototype";
 
 export const CONTINUE: { as: ContinueAs; label: string; hint: string }[] = [
-	{ as: "work", label: "Start work", hint: "An agent starts at once, with this tab as context" },
+	{ as: "work", label: "New project", hint: "An agent starts at once, with this tab as context" },
 	{ as: "spec", label: "Write spec", hint: "A plan to edit first, with this tab as context" },
 	{ as: "prototype", label: "Build prototype", hint: "Screens to review, with this tab as context" },
 ];

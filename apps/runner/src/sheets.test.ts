@@ -101,42 +101,4 @@ describe("sheets", () => {
 		expect(existsSync(join(home, ".yard", "archive", "sheets", second.id!, ".yard", "canvas", `${kept.id}.json`))).toBe(true);
 		expect(existsSync(join(home, "sheets", second.id!))).toBe(false);
 	});
-
-	test("a restricted canvas: hidden from people not on its list, its document refused to them, open to owners", async () => {
-		const leadership = await alex.json<Sheet>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Leadership" } });
-		// Hannah has it open when it is restricted: she is dropped from it.
-		const before = open(hannah, leadership.docId);
-		await before.provider.whenSynced(8000);
-		await alex.json(`/v1/sheets/${leadership.id}/access`, { method: "PUT", json: { access: "restricted" } });
-		await until(() => before.provider.state === "unavailable", 8000, "dropped from the sheet");
-		expect(before.provider.errorCode).toBe("forbidden");
-
-		expect((await sheets(hannah)).map((s) => s.name)).not.toContain("Leadership");
-		expect((await hannah.request(`/v1/sheets/${leadership.id}/members`)).status).toBe(404);
-		expect((await hannah.request(`/v1/sheets/${leadership.id}`, { method: "PATCH", json: { name: "Mine now" } })).status).toBe(404);
-		// Subscribing to its channel directly gets what an unknown channel gets.
-		const direct = open(hannah, leadership.docId);
-		await until(() => direct.provider.state === "unavailable", 8000, "refused");
-		expect(direct.provider.errorCode).toBe("forbidden");
-		// The owner always has it.
-		const owner = open(alex, leadership.docId);
-		await owner.provider.whenSynced(8000);
-		expect((await sheets(alex)).find((s) => s.id === leadership.id)).toMatchObject({ access: "restricted", role: "owner", canManage: true });
-
-		// On the list as a viewer: she sees it, and what she types there is dropped even though she edits the workspace.
-		await alex.json(`/v1/sheets/${leadership.id}/members/${hannah.id}`, { method: "PUT", json: { role: "viewer" } });
-		expect((await sheets(hannah)).find((s) => s.id === leadership.id)).toMatchObject({ role: "viewer", canManage: false });
-		const viewer = open(hannah, leadership.docId);
-		await viewer.provider.whenSynced(8000);
-		const ignored = addBlock(viewer.doc, { type: "note", x: 0, y: 0, title: "Viewer edit" });
-		const allowed = addBlock(owner.doc, { type: "note", x: 0, y: 0, title: "Owner edit" });
-		await until(() => readBlocks(viewer.doc).some((b) => b.id === allowed.id), 8000, "the owner's edit reaches her");
-		await Bun.sleep(300);
-		expect(readBlocks(owner.doc).some((b) => b.id === ignored.id)).toBe(false);
-		expect(await stack.api.deps.rooms.read(leadership.docId, runner.runnerId, (doc) => readBlocks(doc).some((b) => b.id === ignored.id))).toBe(false);
-
-		// Taken off the list again while it is open: dropped.
-		await alex.json(`/v1/sheets/${leadership.id}/members/${hannah.id}`, { method: "DELETE" });
-		await until(() => viewer.provider.state === "unavailable", 8000, "dropped again");
-	});
 });

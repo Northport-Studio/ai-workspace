@@ -27,6 +27,7 @@ interface About {
 
 const WORKSPACE: Record<(typeof SETTINGS_TABS)[number]["value"], About> = {
 	general: { detail: "Name, description, archive", icon: "gear", keywords: "rename delete" },
+	agents: { detail: "Agents, your accounts, limits", icon: "user", keywords: "crew models instructions delegation" },
 	repositories: { detail: "Connected repositories", icon: "repo", keywords: "github git" },
 	runner: { detail: "Move to another runner", icon: "server", keywords: "machine move gpu" },
 	resources: { detail: "CPU, memory, /dev/shm", icon: "sliders", keywords: "limits ram" },

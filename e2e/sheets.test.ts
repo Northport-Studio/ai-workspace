@@ -1,141 +1,121 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
-import { type E2E, blockAction, startE2E, until } from "./harness.ts";
-import { byId, CANVAS_READY, grip, journey, openCanvas, posOf, selectionOf, TOP, viaPalette, WIDE } from "./helpers.ts";
+import { type E2E, startE2E, until } from "./harness.ts";
+import { journey, keepShot, sidebarView } from "./helpers.ts";
 
 /**
- * Canvases (sheets): more canvases in one workspace, as tabs along the bottom of a canvas, the workspace's own document
- * ("Main") first. Alex adds a canvas, Hannah sees it arrive; a note of the first is shown on the new one (a mirror at a
- * place of its own, with the same text), and the tabs switch between them. One journey: each test builds on the one before.
+ * A sheet is a quick group of resources, and a resource itself: listed in Resources, opened in a tab, items where they
+ * are put, with pan and zoom; pasted text and links become items; only Add is left of its tools. Dragged, it brings what
+ * is on it. A group from an older sheet goes, its members staying where they are.
  */
 let e2e: E2E;
 let alex: Page;
-let hannah: Page;
-let brief = "";
-let dev = "";
-/** Set to a directory to keep screenshots of the journey (`SHEETS_SHOTS=… bun test e2e/sheets.test.ts`). */
-const SHOTS = process.env.SHEETS_SHOTS;
+let sheet = "";
+const T = { timeout: 20_000 };
+const ws = () => e2e.seeded.workspace!.id;
+const base = () => `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
+const SYNCED = "[data-view='canvas'] [data-canvas][data-sync='synced']";
+
+async function paste(text: string): Promise<void> {
+	await alex.evaluate((value) => {
+		const data = new DataTransfer();
+		data.setData("text/plain", value);
+		window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+	}, text);
+}
 
 beforeAll(async () => {
 	e2e = await startE2E();
-	alex = await openCanvas(e2e, "alex", WIDE);
-	hannah = await openCanvas(e2e, "hannah", WIDE);
-	brief = e2e.seeded.blocks!.brief;
-}, 120_000);
+	alex = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
+	const made = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws()}/sheets`, { json: { name: "Dev" } });
+	sheet = made.id;
+}, 240_000);
 afterAll(() => e2e?.stop());
-
-const both = () => [alex, hannah];
-const tabs = (page: Page) => page.getByRole("tablist", { name: "Canvases" });
-/** A canvas's tab by its name (its own text, not the count of blocks the open one shows after it: "Canvas 1" is a name, the first tab open is "Main" and "2"). */
-const tab = (page: Page, name: string) => tabs(page).locator(`xpath=.//*[@role='tab'][normalize-space(text()[normalize-space()][1])='${name}']`);
-const tabNames = (page: Page) => tabs(page).getByRole("tab").evaluateAll((els) => els.map((el) => [...el.childNodes].filter((node) => !(node instanceof Element && node.matches("[data-sheet-count]"))).map((node) => node.textContent).join("").trim()));
-const shot = async (page: Page, name: string) => {
-	if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
-};
-/** Shows a sheet by its tab and waits for its document. */
-async function open(page: Page, name: string) {
-	await tab(page, name).click();
-	await until(`${name} is open`, () => tab(page, name).getAttribute("aria-selected"), (v) => v === "true");
-	await page.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 15_000 });
-}
 
 describe("sheets", () => {
 	test(
-		"the workspace canvas is the first sheet; “+” adds one, which everyone sees at once, and its name sticks",
-		journey("sheets-create", both, async () => {
-			for (const page of both()) expect(await tabNames(page)).toEqual(["Main"]);
-			await alex.locator("[data-sheet-tabs]").getByRole("button", { name: "New canvas" }).click();
-			// A new canvas opens, empty, numbered; a double-click on its tab renames it.
-			await until("it opens", () => tab(alex, "Canvas 1").getAttribute("aria-selected"), (v) => v === "true");
-			await tab(alex, "Canvas 1").dblclick();
-			const name = alex.locator("[data-sheet-rename]");
-			await name.waitFor({ timeout: 10_000 });
-			await name.fill("Dev");
-			await name.press("Enter");
-			await until("Hannah sees the new tab", () => tabNames(hannah), (names) => names.join() === "Main,Dev");
-			await until("Alex is on it", () => tab(alex, "Dev").getAttribute("aria-selected"), (v) => v === "true");
-			dev = (await tabs(alex).locator("[data-sheet-tab][data-active]").getAttribute("data-sheet-tab")) ?? "";
-			await until("its address", () => new URL(alex.url()).searchParams.get("sheet"), (id) => id === dev);
-			expect(dev).toMatch(/^sht_/);
-			expect(await alex.locator(TOP).count()).toBe(0);
-			await shot(alex, "sheets-new");
+		"listed in Resources, opens in a tab; only Add is left of the tools; pasted text and links are items where they were put",
+		journey("sheets-resource", () => [alex], async () => {
+			await alex.goto(base(), { waitUntil: "domcontentloaded" });
+			const resources = await sidebarView(alex, "resources");
+			const row = resources.locator(`[data-nav-doc='${sheet}'][data-nav-kind='canvas']`);
+			await row.waitFor(T);
+			await row.locator("a").first().click();
+			await alex.locator(SYNCED).waitFor(T);
+			await alex.locator("[data-tab-strip] [data-tab-active]", { hasText: "Dev" }).waitFor(T);
 
-			// It lasts: a reload opens the same sheet from the address.
-			await alex.reload();
-			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 20_000 });
-			expect(await tab(alex, "Dev").getAttribute("aria-selected")).toBe("true");
-			expect(await alex.locator(`[data-view='canvas'][data-sheet='${dev}']`).count()).toBe(1);
-		}),
-		120_000,
-	);
+			const tools = await alex.locator("[aria-label='Canvas tools'] [data-tool]").evaluateAll((els) => els.map((el) => el.getAttribute("data-tool")));
+			expect(tools).toEqual(["add"]);
+			await alex.locator("[aria-label='Canvas tools'] [data-tool='add']").click();
+			const menu = alex.locator("[data-add-menu]");
+			await menu.waitFor(T);
+			expect(await menu.locator("[data-add='group'], [data-add='tree']").count()).toBe(0);
+			await alex.keyboard.press("Escape");
 
-	test(
-		"“Show on sheet…” puts the same note on Dev at a place of its own; its text is one, its position is each sheet's",
-		journey("sheets-mirror", both, async () => {
-			await open(alex, "Main");
-			await alex.waitForSelector(CANVAS_READY, { timeout: 15_000 });
-			const before = await posOf(alex, brief);
-			const at = await grip(byId(alex, brief));
-			await alex.mouse.click(at.x, at.y);
-			await blockAction(byId(alex, brief).getByRole("toolbar", { name: "Block actions" }), "Show on sheet…");
-			await alex.getByRole("menu", { name: "Show on sheet" }).getByRole("menuitem", { name: "Dev", exact: true }).click();
+			await alex.locator(SYNCED).click({ position: { x: 700, y: 400 } });
+			await paste("A note about uploads");
+			await paste("https://northport.dev/limits");
+			const blocks = alex.locator(`${SYNCED} [data-bid]`);
+			await until("both are items", () => blocks.count(), (n) => n === 2);
+			await keepShot(alex, "sheet");
+			await until("kept on the sheet", () => e2e.api<{ blocks: number }>("alex", `/v1/workspaces/${ws()}/sheets`).then(() => blocks.count()), (n) => n === 2);
 
-			await open(alex, "Dev");
-			const mirror = alex.locator(`${TOP}[data-kind='mirror']`).first();
-			await mirror.waitFor({ timeout: 10_000 });
-			await until("the note's text is shown", () => mirror.innerText(), (t) => t.includes("Bulk select"));
-			expect(await mirror.locator("[data-block-badge]").innerText()).toBe("From Main");
-			const mirrorId = (await mirror.getAttribute("data-bid"))!;
-
-			// Moved on Dev, it stays where it was on the first sheet.
-			const placed = await posOf(alex, mirrorId);
-			const from = await grip(mirror);
-			await alex.mouse.move(from.x, from.y);
+			// Where they are put, after a reload too.
+			const first = blocks.first();
+			const before = (await first.boundingBox())!;
+			await alex.mouse.move(before.x + 40, before.y + 10);
 			await alex.mouse.down();
-			await alex.mouse.move(from.x + 160, from.y + 90, { steps: 8 });
+			await alex.mouse.move(before.x + 140, before.y + 90, { steps: 6 });
 			await alex.mouse.up();
-			await until("moved on Dev", () => posOf(alex, mirrorId), (p) => Math.abs(p.x - placed.x - 160) < 30 && Math.abs(p.y - placed.y - 90) < 30);
-			await shot(alex, "sheets-mirror");
-
-			// Hannah, on the first sheet, edits the note: the text on Dev follows.
-			await byId(hannah, brief).locator(".ProseMirror h2").dblclick();
-			const pane = hannah.locator("[data-expand-pane] [role='dialog'] .ProseMirror");
-			await pane.waitFor({ timeout: 10_000 });
-			await pane.locator("h2").click();
-			await hannah.keyboard.press("End");
-			await hannah.keyboard.type(" across sheets");
-			await until("Dev shows the edit", () => mirror.innerText(), (t) => t.includes("across sheets"), 15_000);
-			await hannah.keyboard.press("Escape");
-			expect(await posOf(hannah, brief)).toEqual(before);
+			const id = await first.getAttribute("data-bid");
+			const moved = (await alex.locator(`[data-bid='${id}']`).boundingBox())!;
+			expect(Math.round(moved.x - before.x)).toBeGreaterThan(40);
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await alex.locator(SYNCED).waitFor(T);
+			await alex.locator(`[data-bid='${id}']`).waitFor(T);
 		}),
-		120_000,
 	);
 
 	test(
-		"a mirror can be turned off on Dev alone; deleting it leaves the original",
-		journey("sheets-hide", both, async () => {
-			const mirror = alex.locator(`${TOP}[data-kind='mirror']`).first();
-			const mirrorId = (await mirror.getAttribute("data-bid"))!;
-			const at = await grip(mirror);
-			await alex.mouse.click(at.x, at.y);
-			await blockAction(mirror.getByRole("toolbar", { name: "Block actions" }), "Turn off on this sheet");
-			await until("it is off", () => byId(alex, mirrorId).count(), (n) => n === 0);
-			// "Show hidden" draws it again, faded, to turn it back on.
-			await alex.getByRole("toolbar", { name: "Canvas tools" }).getByRole("button", { name: "Show hidden" }).click();
-			await byId(alex, mirrorId).locator("[data-mirror-hidden]").waitFor({ timeout: 5000 });
-			await shot(alex, "sheets-hidden");
-			const again = await grip(byId(alex, mirrorId));
-			await alex.mouse.click(again.x, again.y);
-			await blockAction(byId(alex, mirrorId).getByRole("toolbar", { name: "Block actions" }), "Remove from this sheet…");
-			await alex.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
-			await until("gone from Dev", () => byId(alex, mirrorId).count(), (n) => n === 0);
-			// The first sheet still has its note.
-			expect(await byId(hannah, brief).count()).toBe(1);
-			await open(alex, "Main");
-			await alex.waitForSelector(`${TOP}[data-bid='${brief}']`, { timeout: 10_000 });
-			await shot(alex, "sheets-tabs");
+		"dragged onto the draft it attaches what is on it, each once",
+		journey("sheets-drag", () => [alex], async () => {
+			await alex.goto(`${base()}/history`, { waitUntil: "domcontentloaded" });
+			const resources = await sidebarView(alex, "resources");
+			const row = resources.locator(`[data-nav-doc='${sheet}'][data-nav-kind='canvas'] a`).first();
+			await row.waitFor(T);
+			const dataTransfer = await alex.evaluateHandle(() => new DataTransfer());
+			await row.dispatchEvent("dragstart", { dataTransfer });
+			const zone = alex.locator("[data-draft-drop]");
+			await zone.waitFor(T);
+			await zone.dispatchEvent("dragenter", { dataTransfer });
+			await zone.dispatchEvent("dragover", { dataTransfer });
+			await zone.dispatchEvent("drop", { dataTransfer });
+			await alex.evaluate(() => window.dispatchEvent(new DragEvent("dragend")));
+			await alex.locator("[data-draft-bar] [data-draft-continue] button").click();
+			const items = alex.locator("[data-draft-collect] [data-draft-item]");
+			await until("what is on it comes along, nested", () => items.evaluateAll((els) => els.map((el) => Number(el.getAttribute("data-draft-depth")))), (depths) => depths[0] === 0 && depths.filter((d) => d === 1).length === 2);
+			const keys = await items.evaluateAll((els) => els.map((el) => el.getAttribute("data-draft-item")));
+			expect(new Set(keys).size).toBe(keys.length);
+			await alex.locator("[data-draft-discard] button").click();
 		}),
-		120_000,
+	);
+
+	test(
+		"a group from an older sheet goes when it is opened, and its members stay where they are",
+		journey("sheets-old-groups", () => [alex], async () => {
+			const doc = await openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId: `sheet:${ws()}:${sheet}` });
+			let member = "";
+			try {
+				const group = doc.add({ type: "context", x: 900, y: 500, title: "Group" });
+				member = doc.add({ type: "note", x: 920, y: 540, parent: group }, "In a group");
+			} finally {
+				doc.close();
+			}
+			await alex.goto(`${base()}/canvases/${sheet}`, { waitUntil: "domcontentloaded" });
+			await alex.locator(SYNCED).waitFor(T);
+			await alex.locator(`[data-bid='${member}']`).waitFor({ state: "attached", ...T });
+			await until("the group is gone", () => alex.locator(`${SYNCED} [data-block-type='context']`).count(), (n) => n === 0);
+		}),
 	);
 });

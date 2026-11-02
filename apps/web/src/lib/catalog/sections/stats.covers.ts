@@ -1,1 +1,1 @@
-export const covers = ["StatBlock", "StatForm", "QuickStartRow", "GettingStartedGuide", "ColumnAccessList", "StatMenu"];
+export const covers = ["StatBlock", "StatForm", "FirstRun", "ColumnAccessList", "StatMenu"];

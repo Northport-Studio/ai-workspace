@@ -13,7 +13,7 @@ describe("a canvas given as chat context", () => {
 		addBlock(canvas, { type: "link", x: 0, y: 0, title: "Slate", url: "https://slatejs.org" });
 		const { context } = await contextOf(new Map([[null, new Y.Doc()], [CANVAS, canvas]]), { extra: [{ kind: "canvas", id: CANVAS, label: "Moodboard" }], names: { [CANVAS]: "Moodboard" } });
 		expect(context.refs).toEqual([{ id: CANVAS, type: "canvas", title: "Moodboard" }]);
-		expect(context.lines[0]).toBe("- CANVAS “Moodboard”");
+		expect(context.lines[0]).toBe("- SHEET “Moodboard”");
 		expect(context.lines.filter((l) => l.startsWith("  - LINK"))).toHaveLength(2);
 		expect(context.lines.join("\n")).toContain("“Lexical”");
 		expect(context.lines.join("\n")).toContain("https://lexical.dev");
@@ -34,6 +34,6 @@ describe("a canvas given as chat context", () => {
 
 	test("an empty canvas gives only itself", async () => {
 		const { context } = await contextOf(new Map([[null, new Y.Doc()], [CANVAS, new Y.Doc()]]), { extra: [{ kind: "canvas", id: CANVAS, label: "Empty" }] });
-		expect(context.lines).toEqual(["- CANVAS “Empty”"]);
+		expect(context.lines).toEqual(["- SHEET “Empty”"]);
 	});
 });

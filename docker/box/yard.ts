@@ -10,7 +10,10 @@
  *   yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…
  *   yard project message <project> (--file <path> | -) [--no-wake]
  *   yard chat list
- *   yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace> (--file <path> | -) [--no-wake]
+ *   yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]
+ *   yard chat message agent:<name> (--file <path> | -) [--attach <path>]…
+ *   yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>]
+ *   yard crew status [<child>] | cancel <child>
  *   yard project note <project> --title "<title>" (--file <path> | -)
  *   yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]
  *   yard worktree list [--project <name>]
@@ -21,7 +24,7 @@
  *   yard context [show | add <path>…]
  *   yard criteria [tick <n> [--note "…"] | open <n> "<reason>"]
  *   yard spec status [done]
- *   yard goal show | iteration | phase <phase> | plan <plan.json> | section "<heading>" | update --health <h> --text "<text>"|- | design <round> | repo <repo> [--branch <b>] | stage start|done <n> [--tag <tag>] [--goal <slug>]
+ *   yard goal show | iteration | project add "<title>" --plan <file> | section "<heading>" | update --health <h> --text "<text>"|- | repo <repo> [--branch <b>] | met [--tag <tag>] [--goal <slug>]
  *   yard check -- <command…>
  *   yard tests config show|set | baseline <repo> | compare <repo> | base <repo>
  *   yard run [--memory [<size>]] [--timeout <minutes>] -- <command…>
@@ -62,11 +65,30 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  a message to another project's agent, in its chat, marked as from
                                                  this project. It starts that agent on it (after its current turn when
                                                  busy); --no-wake only delivers it. A project not started yet only gets it
+  yard doc edit <doc> --after <file|-> [--before <file>]
+                                                 propose an edit to a doc: --before's text becomes --after's when someone
+                                                 accepts it; without --before it is added at the end
+  yard worktree order <repo>… [--project <name>]  the order they deploy and merge in, first first
   yard chat list                                 the chats you may write to: id, what each is about, status
-  yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace> (--file <path> | -) [--no-wake]
+  yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]
                                                  a message to another chat of the workspace (a doc's, a canvas's,
-                                                 the workspace chat, a project's), shown there as from this chat. It
+                                                 a project's), shown there as from this chat. It
                                                  starts that chat's agent on it; --no-wake only delivers it
+  yard chat message agent:<name> (--file <path> | -) [--attach <path>]…
+                                                 from an agent's turn: a message to another of the workspace's agents, in
+                                                 this chat, with files of where the chat works. It runs when this turn
+                                                 ends, and its reply wakes you, up to the workspace's limit of messages
+                                                 between agents since a person last wrote
+  yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>]
+                                                 from an agent's turn: a child chat that does the task through the
+                                                 workspace's rule. It gets only the task, not this chat's history. --agent
+                                                 picks one from the rule's list. --key makes a retry return the same
+                                                 child. --wait waits for it (10 minutes, or --timeout): a time-out does
+                                                 not stop it, and its question ends the wait and is printed. Without
+                                                 --wait, its end wakes you, or starts a turn when yours has ended.
+                                                 Limits: the workspace's children at once and depth
+  yard crew status [<child>]                     this chat's children: state and last reply
+  yard crew cancel <child>                       stop one of them
   yard project note <project> --title "<title>" (--file <path> | -)
                                                  a Markdown note on another project's canvas, for material it should
                                                  keep (findings, a hand-over). Prints its file there
@@ -106,19 +128,15 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard criteria                                  the spec's acceptance criteria, numbered, with what is ticked
   yard criteria tick <n> [--note "<how>"]        tick criterion n once it is verified; Yard keeps it with the worktrees' commits
   yard criteria open <n> "<reason>"              untick criterion n, with the reason it is open
-  yard goal show [--goal <slug>]                 a goal's agent: the goal, its phase, decisions counted, stages and projects
+  yard goal show [--goal <slug>]                 a goal's agent: the goal, its decisions counted, its projects and their columns
   yard goal iteration                            the iteration this turn is, why Yard's goal driver started it, what it waits for
-  yard goal phase <decisions|design|build|met>   move the goal to a phase of its strip
-  yard goal plan <plan.json>                     write the plan ({ "summary", "stages": [{ "title", "criteria": [] }] });
-                                                 the change is shown with an Undo
+  yard goal project add "<title>" --plan <file>  a draft project with that plan as its spec, last on the goal's board
   yard goal section "<heading>"                  record a section you added to goal.md from the person's message
   yard goal update --health <on-track|at-risk|off-track> --text "<text>"|-
                                                  the goal's health and a short written update
-  yard goal design <round>                       a round of preview screens is ready (in goals/<slug>/design/)
   yard goal repo <repo> [--branch <branch>]      the repository the goal builds in
-  yard goal stage start <n>                      make stage n's project and start it
-  yard goal stage done <n> [--tag <tag>]         stage n is merged: its checkpoint (default tag stage-<n>)
-  yard spec status                               the project's stage (Draft, Working, Done) and its ticked criteria
+  yard goal met                                  every project is done and the statement holds: the goal is met
+  yard spec status                               the project's state (Draft, Working, Done) and its ticked criteria
   yard spec status done                          mark the project done once every criterion is ticked; from an agent
                                                  turn it is applied when the turn ends well
   yard check -- <command…>                       run a check; its exit code, time and output tail are kept with the commits
@@ -220,7 +238,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk"]);
+const VALUED = new Set(["--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout"]);
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
 const positional = own.filter((a, i) => !a.startsWith("--") && !VALUED.has(own[i - 1]));
@@ -875,7 +893,7 @@ if (group === "repo" || group === "repos") {
 
 if (group === "chat" || group === "chats") {
 	if (command === "message") {
-		const usage = "usage: yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>|workspace> (--file <path> | -) [--no-wake]   (yard chat list shows the chats)";
+		const usage = "usage: yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]   (yard chat list shows the chats)";
 		const from = flag("--file") ?? (own.includes("-") ? "-" : undefined);
 		if (!target || target === "-" || !from) fail(usage);
 		let text = "";
@@ -885,16 +903,85 @@ if (group === "chat" || group === "chats") {
 			fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
 		}
 		if (!text.trim()) fail(`the message is empty. ${usage}`);
-		done(await ask({ op: "chat.message", to: target, text, wake: !own.includes("--no-wake") }), (d) => {
+		const attachments = flags("--attach");
+		done(await ask({ op: "chat.message", to: target, text, wake: !own.includes("--no-wake"), ...(attachments.length ? { attachments } : {}) }), (d) => {
 			console.log(`Sent to “${d.title}” (${d.chat}): ${d.delivered === "queued" ? "queued behind its agent's current turn" : d.delivered === "started" ? "delivered; its agent is on it" : "delivered"}`);
 			if (d.note) console.log(d.note);
 		});
 	}
-	if ((command ?? "list") !== "list") fail("usage: yard chat list | message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace> --file <path>|-");
+	if ((command ?? "list") !== "list") fail("usage: yard chat list | message <chat|canvas:<id>|doc:<id>|project:<slug>> --file <path>|-");
 	done(await ask({ op: "chat.list" }), (d) => {
 		if (!d.chats.length) return console.log("No chats of yours in this workspace yet.");
 		table([["CHAT", "ABOUT", "ITEM", "STATUS", "TITLE"], ...d.chats.map((c) => [c.chat, c.scope, c.item ?? "", c.status, c.title])]);
 	});
+}
+
+if (group === "crew") {
+	const usage = 'usage: yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>] | status [<child>] | cancel <child>';
+	const showChild = (c) => {
+		console.log(`${c.child}  ${c.state}  ${c.title}`);
+		for (const q of c.questions ?? []) console.log(`  asks: ${q.question}`);
+		if (c.reply && c.state !== "running") console.log(c.reply);
+	};
+	if (command === "status") {
+		done(await ask({ op: "crew.status", ...(target ? { child: target } : {}) }), (d) => {
+			if (!d.children.length) return console.log("This chat has no children.");
+			for (const c of d.children) showChild(c);
+		});
+	}
+	if (command === "cancel") {
+		if (!target) fail(usage);
+		done(await ask({ op: "crew.cancel", child: target }), (d) => console.log(`Stopped ${d.child}.`));
+	}
+	if (command !== "run" || !target) fail(usage);
+	const from = flag("--file") ?? (own.includes("-") ? "-" : undefined);
+	let task = positional[3];
+	if (from) {
+		try {
+			task = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+		} catch (err) {
+			fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+		}
+	}
+	if (!task?.trim()) fail(usage);
+	const started = await ask({ op: "crew.run", rule: target, task, ...(flag("--agent") ? { agent: flag("--agent") } : {}), ...(flag("--role") ? { role: flag("--role") } : {}), ...(flag("--key") ? { key: flag("--key") } : {}) });
+	if (!own.includes("--wait") || !started.ok) {
+		done(started, (d) => console.log(`${d.existing ? "Already started" : "Started"} ${d.child}: ${d.title}. Its end wakes you; yard crew status shows it.`));
+	}
+	const seconds = Number(flag("--timeout") ?? 600);
+	if (!(seconds > 0)) fail(`--timeout takes seconds, not ${flag("--timeout")}`);
+	const until = Date.now() + seconds * 1000;
+	for (;;) {
+		const now = await ask({ op: "crew.status", child: started.data.child, waiting: true });
+		if (!now.ok) done(now, () => {});
+		const child = now.data.children[0];
+		if (child.state !== "running") done({ ok: true, data: child }, showChild);
+		if (Date.now() >= until) {
+			// Not an error: the work goes on, and its end wakes the agent as usual.
+			done({ ok: true, data: { ...child, timedOut: true } }, (c) => console.log(`${c.child} is still running after ${seconds} s; it goes on. Its end wakes you; yard crew status shows it.`));
+		}
+		await Bun.sleep(2000);
+	}
+}
+
+if (group === "doc" || group === "docs") {
+	if (command === "edit") {
+		const usage = "usage: yard doc edit <doc id or title> --after <file|-> [--before <file>]   (shown with Accept and Undo; without --before it is added at the end)";
+		const beforeFile = flag("--before");
+		const afterFile = flag("--after");
+		if (!target || !afterFile) fail(usage);
+		const readOf = async (from) => {
+			try {
+				return from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+			} catch (err) {
+				return fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+			}
+		};
+		const before = beforeFile ? await readOf(beforeFile) : "";
+		const after = await readOf(afterFile);
+		done(await ask({ op: "docs.edit", doc: target, before, after }), (d) => console.log(`Proposed edit ${d.edit} to ${d.doc}: it applies when someone accepts it.`));
+	}
+	fail("usage: yard doc edit <doc id or title> --after <file|-> [--before <file>]");
 }
 
 if (group === "project" || group === "projects") {
@@ -984,6 +1071,11 @@ if (group === "canvas" || group === "canvases") {
 if (group === "worktree" || group === "worktrees") {
 	const showList = (d) => (d.worktrees.length ? table([["REPO", "MODE", "BRANCH", "PATH"], ...d.worktrees.map((w) => [w.repo, w.mode, w.branch, w.mode === "removed" ? `none (yard worktree add ${w.repo} checks it out again)` : `~/workspace/${d.project}/${w.repo}`])]) : console.log(`The project ${d.project} has no repositories yet: yard worktree add <repo>.`));
 	if ((command ?? "list") === "list") done(await ask({ op: "worktrees.list", ...(project ? { project } : {}) }), showList);
+	if (command === "order") {
+		const order = own.filter((a) => !a.startsWith("-") && a !== project);
+		if (!order.length) fail("usage: yard worktree order <repo>… [--project <name>]   (first deploys first)");
+		done(await ask({ op: "worktrees.order", ...(project ? { project } : {}), repos: order }), (d) => console.log(`Deploy order of ${d.project}: ${d.order.map((r, i) => `${i + 1}. ${r}`).join("  ")}`));
+	}
 	if (command === "add") {
 		if (!target) fail("usage: yard worktree add <repo> [--readonly] [--project <name>]   (yard repo list shows the repositories)");
 		const readonly = args.includes("--readonly");
@@ -1250,7 +1342,7 @@ if (group === "criteria" || group === "criterion") {
 	fail('usage: yard criteria | tick <n> [--note "…"] | open <n> "<reason>"');
 }
 
-/** "Iteration 7 · stage-merged · running: Stage 1 (Foundation) was merged". */
+/** "Iteration 7 · project-finished · running: Foundation finished". */
 function iterationText(i: { index: number; reason: string; detail: string | null; running: boolean; outcome: string | null; summary: string | null }): string {
 	return `Iteration ${i.index} · ${i.reason} · ${i.running ? "running" : (i.outcome ?? "ended")}${i.detail ? `: ${i.detail}` : ""}${i.summary && !i.running ? ` → ${i.summary}` : ""}`;
 }
@@ -1258,20 +1350,15 @@ function iterationText(i: { index: number; reason: string; detail: string | null
 if (group === "goal") {
 	const goal = flag("--goal");
 	const scoped = goal ? { goal } : {};
-	const usage = 'usage: yard goal show | iteration | phase <phase> | plan <plan.json> | section "<heading>" | update --health <h> --text "<text>" | design <round> | repo <repo> [--branch <b>] | stage start|done <n> [--tag <tag>]';
-	const number = (value: string | undefined) => {
-		const n = Number.parseInt(value ?? "", 10);
-		if (!Number.isInteger(n) || n < 1 || String(n) !== value) fail(usage);
-		return n;
-	};
+	const usage = 'usage: yard goal show | iteration | project add "<title>" --plan <file> | section "<heading>" | update --health <h> --text "<text>" | repo <repo> [--branch <b>] | met';
 	if ((command ?? "show") === "show") {
 		done(await ask({ op: "goal.show", ...scoped }), (d) => {
-			console.log(`${d.title} (${d.slug}) · ${d.phase} · ${d.state} · ${d.autonomy === "ask" ? "Ask me" : "Autopilot"}`);
+			console.log(`${d.title} (${d.slug}) · ${d.state} · ${d.autonomy === "ask" ? "Ask me" : "Autopilot"}`);
 			console.log(`Always asks: ${d.alwaysAsk.join(", ") || "nothing"}`);
 			console.log(`Repositories: ${d.repos.join(", ") || "none yet"}`);
 			if (d.decisions) console.log(`Decisions: ${d.decisions.decided} of ${d.decisions.total - d.decisions.limits.length} decided · ${d.decisions.open} open${d.decisions.limits.length ? `\nLimits: ${d.decisions.limits.join("; ")}` : ""}`);
-			console.log(`Design: ${d.design.round ? `round ${d.design.round}${d.design.kept ? ", kept" : ""}` : "none yet"}${d.health ? ` · health ${d.health}` : ""}`);
-			for (const s of d.stages) console.log(`  ${s.index}. ${s.title} · ${s.state}${s.project ? ` · project ${s.project}` : ""}${s.tag ? ` · ${s.tag}` : ""} · ${s.criteria.length} criteria`);
+			if (d.health) console.log(`Health: ${d.health}`);
+			for (const p of d.projects) console.log(`  ${p.title} · project ${p.project} · ${p.column}${p.reason ? ` (${p.reason})` : ""} · ${p.status} · ${p.criteria} criteria`);
 			if (d.waitingFor) console.log(`Waits for: ${d.waitingFor}`);
 			if (d.iterations?.length) console.log("Iterations, newest first:");
 			for (const i of d.iterations ?? []) console.log(`  ${iterationText(i)}`);
@@ -1284,24 +1371,19 @@ if (group === "goal") {
 			if (d.stalls) console.log(`Iterations in a row that changed nothing: ${d.stalls} of 3`);
 		});
 	}
-	if (command === "phase") {
-		if (!["decisions", "design", "build", "met"].includes(target ?? "")) fail("usage: yard goal phase <decisions|design|build|met>");
-		done(await ask({ op: "goal.phase", ...scoped, phase: target }), (d) => console.log(`The goal is in ${d.phase}.`));
-	}
-	if (command === "plan") {
-		if (!target) fail("usage: yard goal plan <plan.json>");
-		let plan: unknown;
+	if (command === "project") {
+		const title = positional[3];
+		const file = flag("--plan");
+		if (target !== "add" || !title?.trim() || !file) fail('usage: yard goal project add "<title>" --plan <file>');
+		let plan = "";
 		try {
-			plan = JSON.parse(target === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(target), "utf8"));
+			plan = file === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(file), "utf8");
 		} catch (err: any) {
-			fail(`cannot read ${target}: ${err.message ?? err}`);
+			fail(`cannot read ${file}: ${err.message ?? err}`);
 		}
-		done(await ask({ op: "goal.plan", ...scoped, plan }), (d) => {
-			if (!d.changed) return console.log("The plan is the same as before.");
-			console.log("The plan changed:");
-			for (const line of d.diff) console.log(`  ${line.op === "~" ? "→" : line.op} ${line.text}`);
-		});
+		done(await ask({ op: "goal.project.add", ...scoped, title, plan }), (d) => console.log(`The project ${d.project} (“${d.title}”) is on the board, with its plan.`));
 	}
+	if (command === "met") done(await ask({ op: "goal.met", ...scoped }), () => console.log("The goal is met."));
 	if (command === "section") {
 		if (!target?.trim()) fail('usage: yard goal section "<heading>"');
 		done(await ask({ op: "goal.section", ...scoped, heading: target }), () => console.log(`Recorded: the section ${target} was added from the person's message.`));
@@ -1313,19 +1395,10 @@ if (group === "goal") {
 		if (text === "-") text = await new Response(Bun.stdin.stream()).text();
 		done(await ask({ op: "goal.update", ...scoped, health, text }), (d) => console.log(`Health: ${d.health}.`));
 	}
-	if (command === "design") done(await ask({ op: "goal.design", ...scoped, round: number(target) }), (d) => console.log(`Design round ${d.round} is ready for review.`));
 	if (command === "repo") {
 		if (!target) fail("usage: yard goal repo <repo> [--branch <branch>]");
 		const branch = flag("--branch");
 		done(await ask({ op: "goal.repo", ...scoped, repo: target, ...(branch ? { branch } : {}) }), () => console.log(`The goal builds in ${target}${branch ? ` (${branch})` : ""}.`));
-	}
-	if (command === "stage") {
-		const n = number(positional[3]);
-		if (target === "start") done(await ask({ op: "goal.stage.start", ...scoped, index: n }), (d) => console.log(`Stage ${n} is the project ${d.project} (“${d.title}”).`));
-		if (target === "done") {
-			const tag = flag("--tag");
-			done(await ask({ op: "goal.stage.done", ...scoped, index: n, ...(tag ? { tag } : {}) }), (d) => console.log(`Stage ${n} is done${d.tag ? `, tagged ${d.tag}${d.commit ? ` on ${String(d.commit).slice(0, 7)}` : ""}` : " (no tag: its pull request is not merged, or GitHub is not connected)"}.`));
-		}
 	}
 	fail(usage);
 }

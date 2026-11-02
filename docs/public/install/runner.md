@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-28
+updated: 2026-11-02
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -96,10 +96,9 @@ Plus what your own builds and browser tests need. Monitors, cron checks and insi
 
 Organization admins register runners:
 
-1. Open the Runners page (**All runners** in the **Runners** menu of the
-   top bar) and choose **Register runner**. From a workspace, the runner's
-   name in the footer opens a menu with the organization's runners and
-   **Connect a runner**, which opens the same dialog.
+1. Open the Runners page (**All runners** in the menu behind the runner's
+   name in the workspace switcher) and choose **Register runner**. That menu
+   also has **Connect a runner**, which opens the same dialog.
 2. Give it a name.
 3. Pick how to install it: **macOS / Linux**, **Windows**, **Compose**, or
    **Installed** (for a machine that already has the `yard` CLI).
@@ -832,8 +831,8 @@ and the Runners page shows that the runner connected from another machine:
 
 ### Moving a runner to another machine
 
-Open the runner's settings (choose the runner in the **Runners** menu of
-the top bar or in the menu behind the runner's name in a workspace's footer, or **Settings** on it on the Runners page; they open as a
+Open the runner's settings (choose the runner in the menu behind the runner's name in a workspace's
+switcher, or **Settings** on it on the Runners page; they open as a
 dialog over the page you are on, with a tab per subject) and choose **Reset device** on the **Machine and token** tab. The runner forgets its machine, and the next machine that
 connects with its token is pinned without asking. Then install the runner
 on the new machine with the same token, or rotate the token first and use
@@ -912,7 +911,7 @@ own, which is faster when the runner is far from the API.
    yard runner service restart
    ```
 
-2. Open the runner's settings (from the **Runners** menu, or **Settings**
+2. Open the runner's settings (from the menu behind the runner's name in a workspace's switcher, or **Settings**
    on the Runners page) and enter the
    address under **Own address**, for example
    `https://runner-1.example.com`. Yard checks that the address answers as

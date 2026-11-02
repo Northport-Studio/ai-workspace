@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ApiKeySecret, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Select, SettingsHeading, SettingsListRow, Skeleton, Status, TextField } from "@yard/shared/ui";
+	import { ApiKeySecret, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Select, SettingsHeading, SettingRow, Skeleton, Status, TextField } from "@yard/shared/ui";
 	import { type ApiKey, type ApiKeysState, EXPIRY_OPTIONS, GRACE_OPTIONS, SCOPE_INFO } from "#lib/state/api-keys.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -57,13 +57,13 @@
 		<div class="flex flex-col gap-[6px]" data-api-key-list>
 			{#each keys.keys as key (key.id)}
 				<div data-api-key={key.name}>
-					<SettingsListRow title={key.name} meta={meta(key)} busy={keys.busy?.endsWith(key.id) ?? false}>
-						{#snippet leading()}{#if key.previousExpiresAt}<Status label="Rotating" tone="warn" />{/if}{/snippet}
+					<SettingRow variant="list" label={key.name} description={meta(key)} busy={keys.busy?.endsWith(key.id) ?? false}>
+						{#snippet lead()}{#if key.previousExpiresAt}<Status label="Rotating" tone="warn" />{/if}{/snippet}
 						{#snippet actions()}
 							<Button variant="ghost" size="sm" disabled={keys.busy !== null} onclick={() => ((keys.rotating = key), (keys.grace = "24"))}>Rotate</Button>
 							<Button variant="ghost" size="sm" disabled={keys.busy !== null} onclick={() => (keys.revoking = key)}>Revoke</Button>
 						{/snippet}
-					</SettingsListRow>
+					</SettingRow>
 				</div>
 			{/each}
 		</div>

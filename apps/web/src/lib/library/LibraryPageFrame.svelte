@@ -31,13 +31,14 @@
 	 * The page inside it is `children`, given the frame's state.
 	 */
 	import type { Snippet } from "svelte";
-	import { AvatarStack, Icon, ResizeHandle } from "@yard/shared/ui";
+	import { AvatarStack, Icon, IconButton, ResizeHandle } from "@yard/shared/ui";
 	import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { DOC_PANEL, docPanelWidth } from "#lib/state/layout.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import BlockFileDialog from "./BlockFileDialog.svelte";
-	import DocChats from "./DocChats.svelte";
+	import ChatPanel from "#lib/chat/ChatPanel.svelte";
+	import TerminalPage from "#lib/terminal/TerminalPage.svelte";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
 	import type { LibraryState } from "./library.svelte.ts";
 	import { sendContext } from "#lib/chat/send-context.ts";
@@ -125,11 +126,17 @@
 			</div>
 		{/if}
 		{@render children(frame)}
+		{#if session.besideTerminal && !phone}
+			<div class="flex h-[40%] min-h-[200px] flex-none flex-col border-t border-line bg-bg" data-beside-terminal>
+				<div class="flex flex-none items-center justify-end px-2 pt-1"><IconButton label="Put the terminal away" onclick={() => (session.besideTerminal = false)}><Icon name="close" size={16} /></IconButton></div>
+				<TerminalPage {session} panel="terminal" project={null} base={`/${session.orgSlug}/w/${session.workspace?.slug ?? ""}`} embedded />
+			</div>
+		{/if}
 	</section>
 
 	{#if !phone && !chatHidden}
 		<div class="relative flex min-h-0 flex-none" style:width="{panelWidth}px" data-doc-panel>
-			<DocChats {session} {library} {chats} onask={ask} oncollapse={collapsible ? () => layout.setDocChat(false) : undefined} collapseShortcut={collapsible ? formatKeys(KEYS.docChat) : undefined} />
+			<ChatPanel {session} doc={{ library, chats, onask: ask }} oncollapse={collapsible ? () => layout.setDocChat(false) : undefined} collapseShortcut={collapsible ? formatKeys(KEYS.docChat) : undefined} />
 			<ResizeHandle
 				direction="horizontal"
 				overlay
@@ -148,7 +155,7 @@
 		</div>
 	{:else if phone && chatsOpen}
 		<div class="fixed inset-0 z-50 flex flex-col bg-surface pt-[var(--safe-top)]" data-phone-chats-open>
-			<DocChats {session} {library} {chats} onask={ask} onclose={() => (chatsOpen = false)} />
+			<ChatPanel {session} doc={{ library, chats, onask: ask }} onclose={() => (chatsOpen = false)} />
 		</div>
 	{/if}
 </div>

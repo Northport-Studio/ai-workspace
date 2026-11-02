@@ -43,7 +43,7 @@ export class ReviewDigests {
 			.select({ repoId: repo.id, slug: repo.slug, name: repo.fullName, base: containerRepo.base, prNumber: containerRepo.prNumber, prUrl: containerRepo.prUrl })
 			.from(containerRepo)
 			.innerJoin(repo, eq(repo.id, containerRepo.repoId))
-			.where(and(eq(containerRepo.containerId, containerId), eq(containerRepo.mode, "worktree")));
+			.where(and(eq(containerRepo.containerId, containerId), eq(containerRepo.mode, "worktree"), eq(containerRepo.dir, "")));
 		return rows.sort((a, b) => a.slug.localeCompare(b.slug));
 	}
 

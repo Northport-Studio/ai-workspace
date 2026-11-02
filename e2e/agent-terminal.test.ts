@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until, type Who } from "./harness.ts";
-import { journey, keepShot } from "./helpers.ts";
+import { journey, keepShot, newDocFromSidebar } from "./helpers.ts";
 
 /**
  * A chat's agent in a terminal ("Open in terminal"): its own CLI on a PTY in the box, shown as a tab of the bottom
@@ -30,8 +30,9 @@ interface ChatState {
 
 async function openWorkspace(who: Who): Promise<Page> {
 	const page = await (await e2e.context(who)).newPage();
-	await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
-	await page.waitForSelector(`${SIDEBAR} textarea`, T);
+	// Chats have a place now: the seeded project's.
+	await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/c/${e2e.seeded.container!.slug}`, { waitUntil: "domcontentloaded" });
+	await page.waitForSelector(`${SIDEBAR}[data-chat-id]`, T);
 	return page;
 }
 async function send(page: Page, text: string) {
@@ -40,7 +41,12 @@ async function send(page: Page, text: string) {
 }
 const status = (page: Page, value: string) => page.waitForSelector(`${SIDEBAR}[data-chat-status='${value}']`, T);
 const terminalText = (page: Page) => page.locator(`${PANEL} [data-terminal] .xterm-rows`).innerText().catch(() => "");
-const chatOf = (who: Who) => e2e.api<ChatState>(who, `/v1/workspaces/${workspaceId}/chat`);
+/** The chat on the person's page: the seeded project's, since nothing else has a chat without a place. */
+const chatOf = async (who: Who) => {
+	const page = who === "alex" ? alex! : hannah!;
+	const id = await page.locator(`${SIDEBAR}[data-chat-id]`).first().getAttribute("data-chat-id");
+	return e2e.api<ChatState>(who, `/v1/chats/${id}`);
+};
 
 /** Signs a seeded person in to the scripted agent, the way the seed does it for Alex. */
 async function connectAgent(who: Who) {
@@ -100,6 +106,7 @@ describe("the chat's agent in a terminal", () => {
 			hannah = await openWorkspace("hannah");
 			await hannah.locator(`${SIDEBAR} [data-chat-tab]`, { hasText: "Alex Kim" }).first().click();
 			await hannah.waitForSelector(`${SIDEBAR}[data-chat-status='terminal'] [data-chat-terminal-banner]`, T);
+			expect(await hannah.locator(`${SIDEBAR} textarea`).count()).toBe(0);
 			expect(await hannah.locator(`${SIDEBAR} [data-chat-terminal-end]`).count()).toBe(0);
 			expect(await hannah.locator(`${SIDEBAR} [data-chat-open-terminal]`).count()).toBe(0);
 			await hannah.locator(`${SIDEBAR} [data-chat-terminal-show] button`).click();
@@ -192,7 +199,7 @@ describe("the chat's agent in a terminal", () => {
 			const board = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
 			await board.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 			await board.reload();
-			await board.locator("[data-sidebar='left']").getByRole("button", { name: "New doc" }).first().click(T);
+			await newDocFromSidebar(board);
 			// It is listed under Docs; opening it there shows the doc with the board's chat column.
 			await board.locator("[data-sidebar='left']").getByText("Untitled", { exact: true }).first().click(T);
 			await board.waitForSelector("[data-doc-page] [data-doc-body] .paper-doc", T);

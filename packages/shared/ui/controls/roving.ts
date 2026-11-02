@@ -20,8 +20,8 @@ export function rovingIndex(event: KeyboardEvent, index: number, count: number):
 	}
 }
 
-/** Moves focus to the `index`-th tab inside the tablist that contains `from`. */
+/** Moves focus to the `index`-th tab inside the tablist or radio group that contains `from`. */
 export function focusTab(from: HTMLElement, index: number): void {
-	const tabs = from.closest('[role="tablist"]')?.querySelectorAll<HTMLElement>('[role="tab"]');
+	const tabs = from.closest('[role="tablist"], [role="radiogroup"]')?.querySelectorAll<HTMLElement>('[role="tab"], [role="radio"]');
 	tabs?.[index]?.focus();
 }

@@ -19,8 +19,6 @@ const fix = process.argv.includes("--fix");
 
 /** Files that hold values by design: the tokens, and generated syntax themes built from them. */
 const exempt = new Set(["packages/shared/ui/tokens.css"]);
-/** The "Just for fun" themes (lib/themes): raw colours, 12px type and odd radii are the point of a skin. */
-const exemptDirs = ["apps/web/src/lib/themes/"];
 
 function walk(dir: string, out: string[] = []): string[] {
 	for (const name of readdirSync(dir)) {
@@ -311,7 +309,7 @@ const problems: string[] = [];
 for (const dir of dirs) {
 	for (const path of walk(dir)) {
 		const rel = relative(root, path);
-		if (exempt.has(rel) || exemptDirs.some((dir) => rel.startsWith(dir))) continue;
+		if (exempt.has(rel)) continue;
 		let src = readFileSync(path, "utf8");
 		if (fix) {
 			const next = rewrite(src, path.endsWith(".css"));

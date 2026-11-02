@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-10-22
+updated: 2026-11-02
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -105,7 +105,7 @@ for ten minutes.
 ## Make something from an entry {#actions}
 
 Each entry's **Make** menu has three items that turn it into work. Nothing
-is made on the first click: each opens the work composer, the same one **Start work**
+is made on the first click: each opens the start box, the same one **New project**
 (`⌘J`) opens anywhere in the workspace, with the request as its text and the
 entry as a **Feedback** chip.
 
@@ -175,7 +175,7 @@ is done.
 When several entries ask for the same thing, or belong in one piece of
 work, tick the checkbox in front of each. A bar appears under the list
 with the number selected and the same three buttons: **Prototype**,
-**Write spec** and **Start work**. Each opens the work composer as on a
+**Write spec** and **Start work**. Each opens the start box as on a
 single entry, for all the selected entries together (the chip reads
 **Feedback: 2 entries**), and makes one prototype or one project.
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AddMenu, Button, EdgeLayer, SpecBlock, SpecPanel, linkEdgePath, type AddTile, type CanvasEdge, type SpecLink } from "@yard/shared/ui";
+	import { AddMenu, Button, SpecBlock, SpecPanel, type AddTile, type SpecLink } from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
 	let note = $state("nothing yet");
@@ -29,14 +29,6 @@
 		{ id: "monitor", name: "Monitor", icon: "activity", detail: "Draft flows, cron monitors and environments from a repository, or show one that is running.", more: [{ id: "flow", label: "Flow" }, { id: "cron", label: "Cron monitor" }, { id: "environment", label: "Environment" }] },
 	];
 
-	// A spec and the two blocks it is about: thin lines with a dot at each end, no arrow and no label. A connector being dragged is dashed.
-	const SPEC = { x: 300, y: 20, w: 200, h: 96 };
-	const edges: CanvasEdge[] = [
-		{ id: "t1", kind: "link", thin: true, ...linkEdgePath(SPEC, { x: 20, y: 10, w: 180, h: 50 }) },
-		{ id: "t2", kind: "link", thin: true, ...linkEdgePath(SPEC, { x: 20, y: 90, w: 180, h: 50 }) },
-		{ id: "t3", kind: "link", thin: true, pending: true, ...linkEdgePath(SPEC, { x: 600, y: 120, w: 0, h: 0 }) },
-		{ id: "l1", kind: "link", label: "depends on", ...linkEdgePath({ x: 20, y: 170, w: 180, h: 40 }, { x: 300, y: 170, w: 200, h: 40 }) },
-	];
 </script>
 
 

@@ -348,17 +348,6 @@ export default [
 
 	// ---- Settings -------------------------------------------------------------------------------------------
 	defineStory({
-		component: "TabRail",
-		title: "TabRail",
-		section: settings,
-		note: "the rail of a wide dialog; the strip a phone gets",
-		render: MonSetSettingsStory,
-		frame: { width: 540 },
-		argTypes: { layout: select(["rail", "strip"]), value: select(["general", "runner", "resources", "processes", "projects", "access"], "Selected tab") },
-		args: { kind: "TabRail", layout: "rail", value: "resources" },
-		presets: { Rail: {}, Strip: { layout: "strip" } },
-	}),
-	defineStory({
 		component: "SettingsDialogShell",
 		title: "SettingsDialogShell",
 		section: settings,
@@ -550,22 +539,6 @@ export default [
 		presets: { "With Kill": {}, "Read only": { readonly: true } },
 	}),
 	defineStory({
-		component: "SettingsListRow",
-		title: "SettingsListRow",
-		section: settings,
-		note: "an open project, a closed one, busy, plain",
-		render: MonSetSettingsStory,
-		frame: { width: 660 },
-		argTypes: { title: text(), meta: text(), value: text(), leading: text("Status word"), actions: text("Action label"), busy: bool() },
-		args: { kind: "SettingsListRow", title: "Bulk select for assets", meta: "Agent running, step 2 of 5", value: "2.6 GB", leading: "Working", actions: "Stop agent", busy: false },
-		presets: {
-			"Open project": {},
-			"Closed project": { title: "Launch checklist", meta: "closed 2 days ago", value: "410 MB", leading: "", actions: "Reopen" },
-			Busy: { title: "Onboarding copy with a title that is far too long to fit on the row it is given", meta: "closed yesterday", value: "", leading: "", actions: "Reopen", busy: true },
-			Plain: { title: "Pricing survey", meta: "", value: "", leading: "", actions: "" },
-		},
-	}),
-	defineStory({
 		component: "SettingsPanel",
 		title: "SettingsPanel",
 		section: settings,
@@ -673,17 +646,6 @@ export default [
 		argTypes: { freeOnly: bool("Free only"), loading: bool("Loading"), note: text() },
 		args: { kind: "PlanTable", freeOnly: false, loading: false, note: "Prices include VAT where it applies." },
 		presets: { "All plans": {}, "Free only": { freeOnly: true }, Loading: { loading: true } },
-	}),
-	defineStory({
-		component: "PlanPicker",
-		title: "PlanPicker",
-		section: settings,
-		note: "choosing between plans: yearly prices, the free plan current, Enterprise not buyable yet, License chosen",
-		render: MonSetSettingsStory,
-		frame: { width: 680 },
-		argTypes: { value: select(["free", "license", "enterprise"], "Chosen plan") },
-		args: { kind: "PlanPicker", value: "license" },
-		presets: { License: {}, Enterprise: { value: "enterprise" }, Current: { value: "free" } },
 	}),
 	defineStory({
 		component: "SizingTable",

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Banner, Button, CodeInput, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, QrCode, RecoveryCodes, Select, SettingsHeading, SettingsListRow, Skeleton, Status, TextField } from "@yard/shared/ui";
+	import { Banner, Button, CodeInput, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, QrCode, RecoveryCodes, Select, SettingsHeading, SettingRow, Skeleton, Status, TextField } from "@yard/shared/ui";
 	import { auth, type PrimaryFactor } from "#lib/state/auth.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
 	import { groupSecret, SecurityState } from "#lib/state/security.svelte.ts";
@@ -264,9 +264,9 @@
 			<div class="flex flex-col gap-[6px]" data-passkey-list>
 				{#each security.passkeys as passkey (passkey.id)}
 					<div data-passkey={passkey.name}>
-						<SettingsListRow title={passkey.name} meta="Added {relativeTime(passkey.createdAt)}, {used(passkey.lastUsedAt)}" busy={security.busy === `remove:${passkey.id}`}>
+						<SettingRow variant="list" label={passkey.name} description="Added {relativeTime(passkey.createdAt)}, {used(passkey.lastUsedAt)}" busy={security.busy === `remove:${passkey.id}`}>
 							{#snippet actions()}<Button variant="ghost" size="sm" disabled={security.busy !== null} onclick={() => (security.removing = passkey)}>Remove</Button>{/snippet}
-						</SettingsListRow>
+						</SettingRow>
 					</div>
 				{/each}
 			</div>

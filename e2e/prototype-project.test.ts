@@ -74,14 +74,14 @@ describe("the project a prototype is in", () => {
 			expect(await strip.getAttribute("data-project-strip")).toBe("none");
 			expect(await strip.innerText()).toContain("Not in a project yet");
 			await strip.getByRole("button", { name: "Link to a project" }).waitFor(T);
-			await strip.getByRole("button", { name: "Start work" }).waitFor(T);
+			await strip.getByRole("button", { name: "New project" }).waitFor(T);
 			// Without a project the breadcrumb is as it was, and the head keeps its stage.
 			const crumbs = page().locator("[data-prototype-bar] nav[aria-label='Breadcrumb']");
 			expect(await crumbs.innerText()).toContain("Prototypes");
 			expect(await crumbs.locator("[data-crumb-project]").count()).toBe(0);
 			expect(await page().locator("[data-prototype-stage]").count()).toBe(1);
 			// The prototype's row has no project mark yet.
-			const protoRow = sidebar().locator(`[data-nav-doc='${prototypeId}'][data-nav-kind='prototype']`);
+			const protoRow = (await navSection(alex, "prototypes")).locator(`[data-nav-doc='${prototypeId}'][data-nav-kind='prototype']`);
 			await protoRow.waitFor(T);
 			expect(await protoRow.locator("[data-nav-mark]").count()).toBe(0);
 			await keepShot(alex, "prototype-no-project");
@@ -98,14 +98,15 @@ describe("the project a prototype is in", () => {
 			// The strip replaces the stage beside the name.
 			expect(await page().locator("[data-prototype-stage]").count()).toBe(0);
 
-			// The breadcrumb: <home> / Work / <project> / <prototype>, Work and the project as links.
+			// The breadcrumb: <home> / Projects / <project> / <prototype>, Work and the project as links.
 			await crumbs.locator(`[data-crumb-project='${project.slug}']`).waitFor(T);
-			expect((await crumbs.innerText()).replace(/\s+/g, " ")).toMatch(new RegExp(`/ Work / ${projectTitle} / ${TITLE}$`));
+			expect((await crumbs.innerText()).replace(/\s+/g, " ")).toMatch(new RegExp(`/ Projects / ${projectTitle} / ${TITLE}$`));
 			expect(await crumbs.locator("[data-crumb-work]").getAttribute("href")).toMatch(/\/projects$/);
 			expect(await crumbs.locator("[data-crumb-project]").getAttribute("href")).toMatch(new RegExp(`/c/${project.slug}$`));
 
 			// The sidebar: the prototype's row has the project mark; the project's row, listed first as one of its projects, is outlined with a screen mark.
 			await protoRow.locator("[data-nav-mark='layers']").waitFor(T);
+			await navSection(alex, "projects");
 			const row = projectRow(project.id);
 			await row.locator("[data-nav-mark='monitor']").waitFor(T);
 			expect(await row.getAttribute("data-related")).toBe("");
@@ -133,11 +134,12 @@ describe("the project a prototype is in", () => {
 			await alex.goto(`${base}/prototypes/${quietId}`, { waitUntil: "domcontentloaded" });
 			const strip = alex.locator(`[data-prototype-page='${quietId}'] [data-project-strip='none']`);
 			await strip.waitFor(T);
-			await strip.getByRole("button", { name: "Start work" }).click();
-			const dock = alex.locator("[data-work-dock='open']");
-			await dock.waitFor(T);
-			await until("the prototype is a chip", () => dock.locator("[data-composer-chip]").allInnerTexts(), (texts) => texts.some((t) => t.includes("Quiet one")));
-			await alex.keyboard.press("Escape");
+			await strip.getByRole("button", { name: "New project" }).click();
+			// The draft's set-up opens with the prototype attached.
+			const setup = alex.locator("[data-draft-setup]");
+			await setup.waitFor(T);
+			expect(await alex.locator("[data-draft-attached]").getAttribute("data-draft-attached")).not.toBe("0");
+			await alex.locator("[data-draft-discard] button").click();
 		}),
 		60_000,
 	);

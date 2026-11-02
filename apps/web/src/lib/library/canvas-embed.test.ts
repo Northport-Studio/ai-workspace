@@ -23,6 +23,6 @@ describe("a canvas placed in a doc", () => {
 	});
 
 	test("an investigation's tab reads as an investigation", () => {
-		expect(canvasEmbed({ kind: "research", target: "sht_r", title: "" }, { id: "sht_r", name: "Why is checkout slow?" }, { blocks: 6, updatedAt: null }, ago)).toMatchObject({ kind: "canvas", label: "Investigation", icon: "search", meta: "Investigation · 6 blocks" });
+		expect(canvasEmbed({ kind: "research", target: "sht_r", title: "" }, { id: "sht_r", name: "Why is checkout slow?" }, { blocks: 6, updatedAt: null }, ago)).toMatchObject({ kind: "canvas", label: "Research project", icon: "search", meta: "Research project · 6 blocks" });
 	});
 });

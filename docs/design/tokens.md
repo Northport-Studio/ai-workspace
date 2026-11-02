@@ -62,6 +62,7 @@ below). Components use the semantic aliases:
 | `--accent-subtle` | `bg-accent-subtle` | A lichen wash: a chosen option (the request mode, the connected runner), notes in the docs |
 | `--focus` | `outline-focus` | The focus ring and a selection outline |
 | `--logo` | `text-logo` | The logo mark: olive on white, lichen on stone and in dark |
+| `--logo-claude`, `--logo-openai`, `--logo-cursor`, `--logo-x` | `text-logo-claude`, … | The agents' marks, drawn by `AgentLogo` (below) |
 | `--ok`, `--warn`, `--danger`, `--info` | `bg-ok`, … | Status icons and dots |
 | `--ok-bg`, … | `bg-ok-bg`, … | Status backgrounds |
 | `--ok-text`, … | `text-ok-text`, … | Status words |
@@ -85,6 +86,12 @@ surfaces, text `#E7ECE8`, muted `#A5AFA8`, and a green-teal "ok" (`#5FD6B0`).
 Avatars use soft tints with dark text in both themes; they are for people
 only.
 
+The agents' marks keep their makers' colours and are the only brand colours
+in the app. Claude is `#D97757` in both themes (3.1:1 on white, 5.1:1 on the
+dark surface); OpenAI (Codex), Cursor and X (Grok) are one-colour marks, so
+their tokens are `currentColor` and they follow the text beside them, on stone
+too. A mark always has an accessible name and never stands for a status.
+
 Syntax colours for code (`--code-comment`, `--code-keyword`,
 `--code-string`, `--code-number`, `--code-title`, `--code-tag`) feed
 highlight.js, Monaco and the terminal, so code reads in both themes; on
@@ -94,9 +101,8 @@ stone (the docs' code blocks) they take the dark values.
 
 `.frame-stone` is a scope: it redefines the aliases for everything inside it,
 so `bg-surface`, `text-fg` and `border-line` turn granite with no
-frame-specific classes. It is on the top bar (`TopNav`), the sidebar and its
-rail (`WorkspaceNav`), the footer bar (`FooterBar`), the phone drawer
-(`Drawer`), the public header and footer (`MarketingNav`, `SiteFooter`) and
+frame-specific classes. It is on the workspace `Sidebar`, the top bar of organisation and admin pages
+(`TopNav`), the phone drawer (`Drawer`), the public header and footer (`MarketingNav`, `SiteFooter`) and
 hero band, the sign-in page (`AuthShell`), the docs header and the docs' code
 blocks.
 
@@ -114,7 +120,7 @@ the change of colour is the edge.
 
 Whatever floats out of the frame (anything with `shadow-overlay`, a `dialog`,
 or an element marked `work-surface`) gets the page's own theme back, so menus,
-popovers and dialogs opened from the top bar or the sidebar are light work (or
+popovers and dialogs opened from the sidebar are light work (or
 dark in the dark theme), never stone. The sign-in card is a `work-surface`.
 
 ### Checked pairs
@@ -167,6 +173,9 @@ pair here when a value changes.
 | stone dark | focus ring (lichen) on granite | `#c6dd5e` on `#0f1311` | 12.4:1 | ≥ 3:1 |
 | logo | lichen mark on granite | `#c6dd5e` on `#1e2421` | 10.5:1 | ≥ 3:1 |
 | logo | olive mark on white | `#4f630c` on `#ffffff` | 6.7:1 | ≥ 3:1 |
+| logo | Claude mark on white | `#d97757` on `#ffffff` | 3.1:1 | ≥ 3:1 |
+| logo | Claude mark on dark surface | `#d97757` on `#1e2420` | 5.1:1 | ≥ 3:1 |
+| logo | Claude mark on granite | `#d97757` on `#1e2421` | 5.1:1 | ≥ 3:1 |
 | rule 2 | lichen on white (never) | `#c6dd5e` on `#ffffff` | 1.5:1 | — |
 
 ## Radius, shadow, space
@@ -195,13 +204,9 @@ The choice (System, Light or Dark) and the text size (Default or Large) are
 kept per browser in `localStorage` (`yard:theme`, `yard:text-size`) by
 `apps/web/src/lib/state/appearance.svelte.ts`, not on the account. An inline
 script in `app.html` applies them before the first paint, so a reload never
-flashes the other theme.
-
-The "Just for fun" themes (`apps/web/src/lib/themes/`) are `<html data-skin="<id>">` on top of an ordinary light or
-dark (`data-theme`), so Light and Dark and every `data-theme` rule are untouched. A theme is one entry in
-`registry.ts` plus one stylesheet in `skins/`, loaded the first time it is shown; it re-points the semantic tokens
-(on the root and on `.frame-stone`) and adds selectors for what tokens cannot do. Deleting both removes the theme.
-`lib/themes/` is exempt from `check:tokens`: raw colours and odd radii are the point of a skin.
+flashes the other theme. Light and dark are the only themes: a stored value
+from a theme since removed shows the light or dark it was based on, and is
+rewritten.
 
 ## Focus and motion
 

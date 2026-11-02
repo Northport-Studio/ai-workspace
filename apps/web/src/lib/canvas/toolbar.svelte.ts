@@ -1,20 +1,16 @@
 /**
- * The canvas tools in the toolbar row above the board: Add (one menu of
- * tiles, each with a sentence on what it is: Note, upload or link;
- * Repository; Prototype; Spec; Goal; Stat; Monitor; then Frame and Tree), Undo, Redo,
- * Organize, Archived and Settings, the menus they open, and the keys that do
- * the same (registered with the hotkey registry while the canvas is on the
- * page). Every tooltip names its keys.
+ * The sheet's one tool: Add (one menu of tiles, each with a sentence on what it is), and Archived and Show hidden when
+ * there is anything to restore; the menus they open, and the keys (registered with the hotkey registry while the sheet
+ * is on the page).
  */
-import type { AddTile, CanvasSettingsValue, CanvasTool } from "@yard/shared/ui";
+import type { AddTile, CanvasTool } from "@yard/shared/ui";
 import { formatKeys, hotkeys, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
-import { canvasSettings, setCanvasSettings } from "./aids.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
 import { canvasHasFocus } from "./gestures.ts";
 import type { RepoMenuState } from "./repo-menu.svelte.ts";
 
 /** What the Add menu adds. */
-export type AddKind = "note" | "upload" | "link" | "existing" | "repo" | "group" | "tree" | "flow" | "cron" | "insight" | "environment" | "spec" | "goal" | "prototype" | "stat" | "monitor";
+export type AddKind = "note" | "upload" | "link" | "existing" | "repo" | "flow" | "cron" | "insight" | "environment" | "spec" | "goal" | "prototype" | "stat" | "monitor";
 
 export interface ToolbarPage {
 	/** The canvas root: the keys are the canvas's while focus is in it (or nowhere). */
@@ -26,8 +22,6 @@ export interface ToolbarPage {
 export class CanvasToolbarState {
 	/** The Add menu is open, hanging from the Add button. */
 	addOpen = $state(false);
-	/** The settings popover is open. */
-	settingsOpen = $state(false);
 	/** The "Archived" list is open. */
 	archivedOpen = $state(false);
 	/** The button the open menu or popover hangs from. */
@@ -41,31 +35,16 @@ export class CanvasToolbarState {
 		private readonly page: ToolbarPage,
 	) {}
 
-	/** The settings as they are now (the account's, or the defaults). */
-	get settings(): CanvasSettingsValue {
-		return canvasSettings();
-	}
-
-	setSettings(change: Partial<CanvasSettingsValue>): void {
-		setCanvasSettings(change);
-	}
-
 	get tools(): CanvasTool[] {
 		const canvas = this.canvas;
 		const editable = !canvas.readOnly;
 		const keys = (combo: string) => formatKeys(combo);
 		return [
 			{ id: "add", label: "Add", icon: "plus", disabled: !editable, expanded: this.addOpen || this.repoMenu.open, title: "Add a note, files, a link, a repository, a spec or a monitor", keys: keys(KEYS.addMenu) },
-			{ id: "undo", label: "Undo", icon: "undo", iconOnly: true, divider: true, title: canvas.history.undo ? `Undo ${canvas.history.undo}` : "Nothing to undo", disabled: !editable || !canvas.history.undo, keys: keys(KEYS.undo) },
-			{ id: "redo", label: "Redo", icon: "redo", iconOnly: true, title: canvas.history.redo ? `Redo ${canvas.history.redo}` : "Nothing to redo", disabled: !editable || !canvas.history.redo, keys: keys(KEYS.redo) },
-			{ id: "organize", label: "Organize the canvas", icon: "broom", iconOnly: true, divider: true, title: "Organize the canvas", disabled: !editable || canvas.topLevel.length === 0, keys: keys(KEYS.organize) },
 			// Blocks archived once their projects were done: listed here to restore. Gone when there are none.
 			...(this.archivedCount > 0 ? [{ id: "archived", label: `Archived (${this.archivedCount})`, icon: "archive", expanded: this.archivedOpen, title: `Archived (${this.archivedCount}): the blocks archived once their projects were done` } satisfies CanvasTool] : []),
 			// Mirrors turned off on this board are not drawn; this shows them, faded, to turn one on again.
 			...(canvas.host.setShowHidden && (canvas.hasHidden || canvas.host.showHidden) ? [{ id: "hidden", label: canvas.host.showHidden ? "Hide again" : "Show hidden", icon: "eye", title: canvas.host.showHidden ? "Stop drawing the blocks turned off on this board" : "Draw the blocks turned off on this board, faded" } satisfies CanvasTool] : []),
-			// Once two or more people made blocks here: their markers (a dot in each person's colour) on or off.
-			...(canvas.authors.size >= 2 ? [{ id: "owners", label: "Show who made what", icon: "user", iconOnly: true, pressed: canvas.showOwners, title: canvas.showOwners ? "Hide who made what" : "Show who made what", keys: keys(KEYS.owners) } satisfies CanvasTool] : []),
-			{ id: "settings", label: "Canvas settings", icon: "sliders", iconOnly: true, expanded: this.settingsOpen, title: "Canvas settings", keys: keys(KEYS.settings) },
 		];
 	}
 
@@ -73,7 +52,7 @@ export class CanvasToolbarState {
 	get phoneTools(): CanvasTool[] {
 		// Its icon alone: the row also holds the view tabs and the cursor mode, and must not clip at 390px.
 		const add = { ...this.tools.find((tool) => tool.id === "add")!, iconOnly: true };
-		return [add, { id: "overflow", label: "More tools", icon: "dots", iconOnly: true, expanded: this.overflowOpen || this.addOpen || this.settingsOpen || this.archivedOpen || this.repoMenu.open, title: "More tools" }];
+		return [add, { id: "overflow", label: "More tools", icon: "dots", iconOnly: true, expanded: this.overflowOpen || this.addOpen || this.archivedOpen || this.repoMenu.open, title: "More tools" }];
 	}
 
 	/** What the "…" menu lists on a phone: every tool but Add, by name. */
@@ -112,12 +91,6 @@ export class CanvasToolbarState {
 		];
 	}
 
-	/** Under the tiles: the kinds that only arrange what is there. */
-	readonly extras = [
-		{ id: "group", label: "Frame" },
-		{ id: "tree", label: "Tree" },
-	];
-
 	/** How many blocks the "Archived" list holds: only the workspace canvas archives. */
 	get archivedCount(): number {
 		return this.canvas.host.container ? 0 : this.canvas.archived.length;
@@ -136,18 +109,12 @@ export class CanvasToolbarState {
 		if (id === "overflow") return this.toggleOverflow();
 		this.overflowOpen = false;
 		if (id === "add") return this.toggleAdd();
-		if (id === "settings") return this.toggleSettings();
 		if (id === "archived") return this.toggleArchived();
-		if (id === "organize") canvas.openOrganize();
-		else if (id === "undo") canvas.undo();
-		else if (id === "redo") canvas.redo();
-		else if (id === "hidden") canvas.host.setShowHidden?.(!canvas.host.showHidden);
-		else if (id === "owners") canvas.toggleOwners();
+		if (id === "hidden") canvas.host.setShowHidden?.(!canvas.host.showHidden);
 	}
 
 	toggleOverflow(): void {
 		this.addOpen = false;
-		this.settingsOpen = false;
 		this.archivedOpen = false;
 		if (this.repoMenu.open) this.repoMenu.close();
 		this.anchor = this.#button("overflow");
@@ -155,23 +122,14 @@ export class CanvasToolbarState {
 	}
 
 	toggleAdd(): void {
-		this.settingsOpen = false;
 		this.archivedOpen = false;
 		if (this.repoMenu.open) this.repoMenu.close();
 		this.anchor = this.#button("add");
 		this.addOpen = !this.addOpen;
 	}
 
-	toggleSettings(): void {
-		this.addOpen = false;
-		this.archivedOpen = false;
-		this.anchor = this.#button("settings");
-		this.settingsOpen = !this.settingsOpen;
-	}
-
 	toggleArchived(): void {
 		this.addOpen = false;
-		this.settingsOpen = false;
 		this.anchor = this.#button("archived");
 		this.archivedOpen = !this.archivedOpen;
 	}
@@ -185,8 +143,6 @@ export class CanvasToolbarState {
 		else if (kind === "upload") this.page.fileInput()?.click();
 		else if (kind === "link") canvas.linkDialogOpen = true;
 		else if (kind === "existing") canvas.gatherOpen = true;
-		else if (kind === "group") canvas.addGroup();
-		else if (kind === "tree") canvas.addTree();
 		else if (kind === "flow" || kind === "cron" || kind === "insight" || kind === "environment") canvas.monitors.ask(kind);
 		else if (kind === "spec") canvas.specs.add();
 		else if (kind === "prototype") canvas.host.addPrototype?.();
@@ -200,7 +156,6 @@ export class CanvasToolbarState {
 	connectRepo(): void {
 		if (this.canvas.readOnly) return;
 		this.addOpen = false;
-		this.settingsOpen = false;
 		this.archivedOpen = false;
 		this.anchor = this.#button("add");
 		this.repoMenu.show();
@@ -219,9 +174,6 @@ export class CanvasToolbarState {
 			{ keys: KEYS.addNote, label: "Add a note", group: "Add", when: editable, run: () => void canvas.addNote() },
 			{ keys: KEYS.connectRepo, label: "Add a repository…", group: "Add", when: editable, run: () => this.connectRepo() },
 			{ keys: KEYS.upload, label: "Upload files", group: "Add", when: editable, run: () => this.page.fileInput()?.click() },
-			{ keys: KEYS.organize, label: "Organize the canvas…", group: "Canvas", when: () => editable() && canvas.topLevel.length > 0, run: () => canvas.openOrganize() },
-			{ keys: KEYS.settings, label: "Canvas settings", group: "Canvas", when: ours, run: () => this.toggleSettings() },
-			{ keys: KEYS.owners, label: "Show who made what", group: "Canvas", when: () => ours() && canvas.authors.size >= 2, run: () => canvas.toggleOwners() },
 			{ keys: KEYS.shortcuts, label: "Keyboard shortcuts", group: "General", run: () => void (hotkeys.sheetOpen = true) },
 			...KEYS.views.map(
 				(key, index): Hotkey => ({

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey } from "./helpers.ts";
+import { canvasChatPath, journey } from "./helpers.ts";
 
 /**
  * The runner's load gate as people see it. The runner is told its machine is at 95% CPU: new turns then wait for
@@ -18,7 +18,7 @@ const machine = (cpuPercent: number) => e2e.stack.runner.forceLoad({ cpuPercent,
 
 async function send(text: string) {
 	await alex.fill(`${SIDEBAR} textarea`, text);
-	await alex.click(`${SIDEBAR} [aria-label='Message composer'] button:text-is('Send')`);
+	await alex.click(`${SIDEBAR} [data-composer-send]`);
 }
 /** The last agent reply as read: without what its turn used, which shows only while the pointer rests on it. */
 const lastAgent = () =>
@@ -30,7 +30,7 @@ const lastAgent = () =>
 
 beforeAll(async () => {
 	e2e = await startE2E();
-	alex = await e2e.open("alex", "/:org/w/:workspace");
+	alex = await e2e.open("alex", await canvasChatPath(e2e));
 	await alex.waitForSelector(`${SIDEBAR} textarea`, T);
 }, 120_000);
 afterAll(async () => {

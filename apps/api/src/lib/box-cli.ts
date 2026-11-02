@@ -1,4 +1,4 @@
-import { canEditWorkspace, compareVersions, memorySize, RequestError } from "@yard/shared";
+import { canEditWorkspace, canvasHref, compareVersions, memorySize, RequestError } from "@yard/shared";
 import { ContextPath, CreateContainerBody } from "@yard/shared/contract";
 import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
@@ -14,8 +14,10 @@ import { progressLines } from "./test-runs.ts";
 import { configsChanged, saveConfig } from "./apps/configs.ts";
 import { layerOf, layerRows, mergeLayers } from "./apps/resolve.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
+import { agentSlug } from "./crew.ts";
 import { canvasPlace } from "./sheets.ts";
 import { createCanvas, placeCanvas } from "./canvases.ts";
+import { proposeDocEdit } from "./doc-edits.ts";
 import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
 import { goalBoxOp, isGoalOp } from "./goals/box-ops.ts";
@@ -269,7 +271,7 @@ export class BoxCli {
 			}
 			case "chat.list": {
 				const { db: database } = this.deps;
-				const rows = await database.select().from(chat).where(and(eq(chat.workspaceId, ws.id), isNull(chat.containerId), isNull(chat.closedAt))).orderBy(chat.createdAt);
+				const rows = await database.select().from(chat).where(and(eq(chat.workspaceId, ws.id), isNull(chat.containerId), eq(chat.kind, "main"), isNull(chat.closedAt))).orderBy(chat.createdAt);
 				const mine = rows.filter((r) => r.userId === claims.userId || r.blockId || isSheetChat(r));
 				const out = [];
 				for (const r of mine) {
@@ -278,11 +280,39 @@ export class BoxCli {
 				}
 				return { chats: out };
 			}
+			case "crew.run": {
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				return this.deps.delegation.run(ws, access.role, me, claims.ref, claims.kind, request);
+			}
+			case "crew.status":
+				return this.deps.delegation.status(claims.ref, claims.kind, request);
+			case "crew.cancel":
+				return this.deps.delegation.cancel(claims.ref, claims.kind, request.child);
 			case "chat.message": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot message a chat.");
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
 				if (!me) throw notHere();
 				const { chats } = this.deps;
+				// To another agent in this chat: it stays in the chat, and the reply wakes the sender up to the workspace's limit.
+				if (request.to.startsWith("agent:")) {
+					const running = claims.kind === "turn" ? chats.turnOf(claims.ref) : null;
+					const here = running ? await chats.byId(running.chatId) : null;
+					if (!running || !here) throw new RequestError(400, "turn_only", "An agent's message is sent from a running agent turn.");
+					if (!ws.agentsMayMessage) throw new RequestError(409, "agents_may_not_message", "Agents may not message each other in this workspace.");
+					const wanted = agentSlug(request.to.slice("agent:".length));
+					const crewAgents = await this.deps.crew.agents(ws.id);
+					const to = crewAgents.find((a) => a.enabled && (a.id === wanted || agentSlug(a.name) === wanted));
+					if (!to) throw new RequestError(404, "workspace_agent_not_found", `There is no agent ${request.to.slice("agent:".length)} here: ${crewAgents.filter((a) => a.enabled).map((a) => a.name).join(", ") || "none"}.`);
+					if ((await chats.agentTurnsSince(here)) >= ws.agentTurnLimit) {
+						await chats.post(here, { role: "system", text: `The agents stopped here: they reached this workspace's limit of ${ws.agentTurnLimit} messages to each other. Write a message to carry on.`, meta: { turnLimit: ws.agentTurnLimit } });
+						throw new RequestError(409, "agent_turn_limit", `This chat reached the limit of ${ws.agentTurnLimit} messages between agents. Finish your reply; a person carries it on.`);
+					}
+					const fromChat = { ...(await chats.describe(here)), ...(running.agent?.agentId ? { agentId: running.agent.agentId } : { agentId: "" }), agentName: running.agent?.agentName ?? running.agent?.provider ?? "Agent" };
+					if (!fromChat.agentId) throw new RequestError(409, "no_workspace_agent", "This turn runs no agent of the workspace, so it cannot message one.");
+					await chats.send(here, me, { text: request.text, agentId: to.id, attachments: request.attachments, fromChat }, "chat");
+					return { chat: here.id, title: to.name, delivered: "queued" as const, note: "It runs when this turn ends, and its reply wakes you." };
+				}
 				const capKey = `box-chat-message:${claims.ref}`;
 				await this.deps.limiter.check(capKey, { max: MESSAGES_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
 					throw new RequestError(429, "message_limit", `This ${claims.kind} has sent ${MESSAGES_PER_TURN} messages to other chats already; put the rest in one message.`);
@@ -290,11 +320,11 @@ export class BoxCli {
 				// Who it is from: the chat of the turn that sends it; from a terminal, only the person.
 				const turnChat = claims.kind === "turn" ? chats.chatOfTurn(claims.ref) : null;
 				const ownRow = turnChat ? await chats.byId(turnChat) : null;
-				const fromChat = ownRow ? await chats.describe(ownRow) : { chatId: "", title: "a terminal", scope: "workspace" as const };
+				const fromChat = ownRow ? await chats.describe(ownRow) : { chatId: "", title: "a terminal", scope: "project" as const };
 				const to = request.to.trim();
 				let target: ChatRow | null = null;
-				if (to === "workspace") target = await chats.ensure(ws.id, null, me.id);
-				else if (to.startsWith("canvas:")) {
+				if (to === "workspace") throw new RequestError(410, "workspace_chat_removed", "The workspace has no chat of its own any more. Write to a project with `yard project message <slug>`, or start one with `yard project create`.");
+				if (to.startsWith("canvas:")) {
 					const sheetId = to.slice("canvas:".length);
 					const canvas = await canvasPlace(db, me.id, ws.id, sheetId);
 					if (!canvas) throw new RequestError(404, "canvas_not_found", `There is no canvas ${sheetId} you may open (yard chat list shows the chats).`);
@@ -364,11 +394,26 @@ export class BoxCli {
 				const placed = request.doc ? await placeCanvas(this.deps, ws.id, ws.runnerId, { id: made.id, title: made.name }, request.doc, request.after) : null;
 				const [owner] = await db.select({ slug: org.slug }).from(org).where(eq(org.id, ws.orgId));
 				console.log(JSON.stringify({ tag: "box_canvas_created", sheetId: made.id, docId: placed?.id ?? null, by: claims.kind }));
-				return { canvas: made.id, title: made.name, dir: `~/workspace/sheets/${made.id}`, url: webUrl(`/${owner?.slug ?? ""}/w/${ws.slug}?sheet=${made.id}`), doc: placed ? { id: placed.id, title: placed.title || "Untitled" } : null };
+				return { canvas: made.id, title: made.name, dir: `~/workspace/sheets/${made.id}`, url: webUrl(canvasHref(owner?.slug ?? "", ws.slug, made.id)), doc: placed ? { id: placed.id, title: placed.title || "Untitled" } : null };
 			}
 			case "worktrees.list": {
 				const dto = await containers.toDto(await projectOf(request.project));
 				return { project: dto.slug, worktrees: dto.repos.map((r) => ({ repo: r.slug, fullName: r.fullName, mode: r.worktreeRemoved ? "removed" : r.mode, branch: r.branch, dirty: r.dirty, commits: r.commits })) };
+			}
+			case "docs.edit": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot propose an edit.");
+				const turnChat = claims.kind === "turn" ? this.deps.chats.chatOfTurn(claims.ref) : null;
+				const chatRow = turnChat ? await this.deps.chats.byId(turnChat) : null;
+				if (!chatRow) throw new RequestError(409, "not_in_a_turn", "An edit is proposed from a chat's turn.");
+				if (!ws.runnerId) throw new RequestError(409, "runner_offline", "The workspace has no runner.");
+				const edit = await proposeDocEdit(this.deps, { workspaceId: ws.id, runnerId: ws.runnerId, doc: request.doc, chat: chatRow, before: request.before, after: request.after });
+				return { edit: edit.id, doc: edit.docId, state: edit.state };
+			}
+			case "worktrees.order": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot change the order.");
+				const row = await containers.setRepoOrder(await projectOf(request.project), request.repos);
+				const dto = await containers.toDto(row);
+				return { project: dto.slug, order: dto.repos.map((r) => r.slug) };
 			}
 			case "worktrees.add": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot add a worktree.");

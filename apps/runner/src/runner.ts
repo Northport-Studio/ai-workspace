@@ -22,7 +22,7 @@ import { BoxPortProxy, listBoxPorts } from "./box/port-proxy.ts";
 import { type TurnBox, TurnRunner } from "./agent/turn.ts";
 import type { AgentSessionParams } from "./agent/setup.ts";
 import { AgentTerminal } from "./agent/terminal.ts";
-import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
+import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, syncAttachments, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
 import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
@@ -88,6 +88,7 @@ const WHILE_FROZEN = new Set([
 	"fs.grep",
 	"git.status",
 	"git.log",
+	"git.show",
 	"git.files",
 	"git.diff",
 	"review.digest",
@@ -883,7 +884,19 @@ export class Runner {
 				return listFiles(root, { skip: [".yard/docs", ".yard/run", ".yard/snapshot.json", ".yard/conflicts", ".yard/bases", USER_HOME_DIR, ...(p.root.scope === "workspace" ? ["repos", ARCHIVED_DIR] : [])] });
 			}
 			const { root, spec } = await this.rooted(p.root);
+			// A repository whose clone has not landed yet has no files, which is no failure: git could not even start in it.
+			if (p.root.scope === "repo" && !existsSync(root)) return { files: [], truncated: false };
 			return this.gitOps.files(spec, root);
+		});
+		r.method("git.rebaseFollowUp", async (p) => {
+			const { account, root, spec } = await this.rooted(p.root);
+			const result = await this.gitOps.rebaseFollowUp(spec, root, { onto: p.onto, upstream: p.upstream, branch: p.branch, author: p.author, auth: p.auth, url: this.remoteUrl(p.url) });
+			this.gitMoved(account, p.root);
+			return result;
+		});
+		r.method("git.show", async (p) => {
+			const { root, spec } = await this.rooted(p.root);
+			return this.gitOps.show(spec, root, p.ref, p.path);
 		});
 		r.method("git.diffFiles", async (p) => {
 			const { root, spec } = await this.rooted(p.root);
@@ -1349,6 +1362,7 @@ export class Runner {
 				await this.git.exec(spec, root, ["rm", "-f", scratch]).catch(() => {});
 			}
 		});
+		r.method("container.syncAttachments", async (p) => syncAttachments(this.containerDeps(), this.account(p.workspaceId), p));
 		r.method("container.pathsExist", async (p) => {
 			const { root } = this.located(p.slug === null ? { workspaceId: p.workspaceId, scope: "repo", repo: p.repo } : { workspaceId: p.workspaceId, scope: "worktree", container: p.slug, repo: p.repo });
 			const missing = p.paths.filter((path) => {

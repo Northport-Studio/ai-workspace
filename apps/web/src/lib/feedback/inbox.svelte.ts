@@ -35,6 +35,8 @@ export interface FormDraft {
 /**
  * A workspace's Feedback page: the inbox and the archive, and the hosted form's setup. One instance per page.
  */
+const keptSelections = new Map<string, string[]>();
+
 export class FeedbackInbox {
 	view = $state<FeedbackView>("inbox");
 	entries = $state.raw<FeedbackEntry[] | null>(null);
@@ -97,6 +99,15 @@ export class FeedbackInbox {
 
 	async start(): Promise<void> {
 		await Promise.all([this.load(), this.loadSettings()]);
+		const kept = keptSelections.get(this.#host.workspaceId);
+		if (kept) this.selection.ids = kept;
+		keptSelections.delete(this.#host.workspaceId);
+		this.#keepSelected();
+	}
+
+	/** Leaving the page (for the start box, to make something from the selection): the selection is there on the way back. */
+	remember(): void {
+		if (this.selection.ids.length) keptSelections.set(this.#host.workspaceId, [...this.selection.ids]);
 	}
 
 	async load(): Promise<void> {

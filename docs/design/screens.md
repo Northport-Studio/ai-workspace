@@ -4,9 +4,9 @@ Each section names the states to build and the components (from
 `packages/shared/ui`) it is made of. The principles in [README.md](README.md)
 apply to every screen.
 
-The app says **project** for the thing a person creates per task, and
-**doc**, **prototype** and **canvas** for what the workspace holds itself
-(there are no boards); component names keep `Container` and `Canvas`.
+The app says **project** for the one thing a person creates, and **doc**,
+**upload**, **repository** and **sheet** for the resources a workspace holds. Component
+names keep `Container` and `Canvas`.
 
 ## Marketing (`/`)
 
@@ -57,7 +57,7 @@ One column, at most 1080px wide, 18px text, on the canvas's ground
 - Setup wizard: "Step 2 of 5: Connect GitHub" as the page heading, Back and
   Continue buttons.
 
-## The top bar (organisation and workspace pages)
+## The top bar (organisation and admin pages)
 
 `TopNav` with `NavMenu`s, the same layout on every page:
 
@@ -116,121 +116,30 @@ organization's home.
 
 ## Workspace shell
 
-Every workspace page has the same frame: the top bar, the sidebar at the
-left, the page, the chat, and the footer.
+One `Sidebar` and a `Tabs` strip are the only chrome.
 
-- The sidebar (`WorkspaceNav`) is a rail of places (`PlaceRail`) and one
-  list beside it. The rail is 72px, stone (`.frame-stone`, `bg-bg-subtle`),
-  with a rule at its right: a 48px row with "+" (Start work, a 32px accent
-  square aligned with the list's header), then Home, Work, Library, Chats,
-  Files, Live and Feedback as an even ladder on a 64px step, each a 32px
-  icon square with its name right under it. Only the current place's square
-  is lit (the lichen fill); its name turns semibold. Badges sit on the
-  square's corner: a warning count on Home (what needs you), counts on Work
-  (projects at work), Chats (unread) and Feedback (new), a red "!" on Live
-  while a monitor fails. Under one rule at the foot: Repositories, People
-  and Settings, 36px icon buttons, the runner's dot on Settings (ok or
-  danger). A page belongs to one place: Home; Work (the Work page and a
-  project); Library (Docs, Prototypes, Canvases, a doc, a prototype, a
-  canvas, an investigation, a goal); Chats; Files; Live (Monitors, Insights,
-  Apps); Feedback. A place goes to its page (Library to Docs, Live to
-  Monitors) and shows the list when it was hidden; a dragged row held over a
-  place opens it.
-- The list (280px) has a 48px header with the place's name, "+" (a menu in
-  the Library), and "Hide the list" (⌘\, ⌘B). Then, by place: Home: Needs
-  you (each row a second line, "Project · Answer the agent", and a warning
-  dot), Pinned, Recent (Workspace chat last); Work: All / Mine chips, then
-  Needs you, Working (a blue dot), Ready to merge, Drafts (folded), and
-  "Closed projects"; Library: "Filter the library" (`/`) and a chip per
-  kind, then Goals, Docs, Prototypes, Canvases and Research, three rows each
-  (and the open one) with "All n …" in the accent text; a canvas: a back
-  link to the Library, "Find on this canvas" and "On this tab"; Live:
-  Monitors (failing first, "failing" in the danger colour, else a green
-  dot), Apps ("running") and Insights; Chats: Workspace chat and Unread;
-  Files: Pinned files; Feedback: Sources and State with their counts.
-  Section headings are small, semibold and muted with a chevron that folds
-  them (kept). "Customize sidebar" at the bottom of the list hides and orders
-  the rail's places and the Library's kinds. Hidden, only the rail stays;
-  under 900px the rail and the list are a drawer.
-- Every doc, prototype, project and research row is draggable (a `yard/ref`
-  payload, into the work composer) and has a ⋯ menu (`NavItemMenu`, 300px):
-  a head with the icon, the title and "Doc · Launch · 3 references"; three
-  tiles, "Start work", "New chat" and "Open beside"; "Use it as context":
-  "Add to the open composer" (only while one is open), "Mention in this
-  chat" and "Reference in…", a searchable list beside the menu under "Open
-  now" and "Docs" (or the name of a restricted set of docs); then Copy
-  link, Rename, Duplicate (docs), Tick the whole doc (docs), Archive or
-  "Close project", and "Delete…" (docs) in the danger colour.
-- The list is 280px wide and resized by its right edge, from 200px
-  to 480px and never more than a third of the row: drag it, or focus it and
-  use the arrow keys; a double click or Home gives the default back. The
-  width is kept per browser, like the chat's. Nothing in it scrolls
-  sideways.
-- On a canvas, "On this tab" is the list: the open canvas's outline as a
-  tree; a click selects the block and brings it into view. "From the
-  Library" under it (folded at first) holds the docs and prototypes, to drag
-  onto the canvas.
-- Repositories and Settings open the workspace settings dialog on their tab
-  (General, Repositories, Runner, Resources, Processes, Projects, Access,
-  Field access); People opens the share dialog.
-- A bare workspace address opens the place the person was on last (kept per
-  browser), else Home. Keys 1 to 3: Home, Work, Monitors.
-- ⌘J on any workspace page opens the Start work composer (below); the top
-  bar has no button for it.
-- The chat is a column at the right from 1150px, a panel on the bottom bar
-  below that, a sheet on a phone. Its context line names the place
-  ("Context: this project", "Context: this stat"). A block's own log opens
-  in the same panel, titled with the block.
-- A page with its chat (`PageWithChat`: the spec page, the project page, an
-  investigation's tab, Insights) has the chat as a fixed column from 1150px:
-  no minimise button, never floating, resized by its left edge. Below
-  1150px it is a sheet opened from the chat button. Such a page has no chat
-  button while the column shows.
-- Footer: the commit and branch, unsaved changes, Files, Git, Terminal, then
-  the runner and "Connected".
-- On a phone: a bottom bar of three places (Home, Work, Monitors) with the
-  chat button above it; the sidebar is a drawer from the top bar. Every
-  canvas opens as a list and nothing scrolls sideways.
-- The Files page (`/files?path=…`, the file dialog's "Open beside"): a head
-  with the title, "Find a file" and "Upload"; a tree with two headed parts,
-  "Workspace files" (prototypes are under `prototypes/`) and "Repositories"
-  with a count, each repository a row with its branch at the end that
-  unfolds to its files. A repository file is read in place of the editor
-  under a line with its breadcrumb, a branch chip, "Read-only", "Open on
-  GitHub" and "Add to canvas". The bare `/files` opens the Files panel on
-  Home instead.
+- **Sidebar** (`.frame-stone`, 272px): the workspace switcher with the runner's dot and search; New
+  project (`⌘J`); the Projects and Resources switch; the list; at the foot the Goals row with "N
+  running", More, and the account row with the bell. Projects groups by Needs you, Working and Ready,
+  then Drafts, Earlier and Closed projects. Only the open project unfolds, into worktrees, files,
+  report.md and output, with child threads. Rows are `ResourceRow`.
+- **Tabs** (`variant="strip"`, `tabs.svelte.ts`): the open tabs above the work, per person and browser,
+  each with its place, selection and unsent text. Home has no tab of its own; "+" is New project.
+- `DraftBar` sits above whatever is being read. `OfflineBanner` and the over-seats banner are at the
+  top of the work. Below 1150px the sidebar is a drawer from ☰; tabs scroll; a project's chat and work
+  are a `Segmented` switch.
+- States: every page and panel has loading, empty, error and offline through `ViewState`.
 
-## Home (`/home`)
+## Home
 
-One column up to 880px.
+One column up to 760px, 72px from the top. `What needs doing?`, the start box (`Composer`
+`variant="start"`, with Set up, Create empty and Start), then **Pick up where you left off**: rows of
+`ResourceRow` with a note, what waits first, then open tabs ("You selected …"), then what was opened
+lately. `/goal` brings the goal row and `GoalSteps`.
 
-- With the guide hidden or complete: the heading "What do you want to work
-  on?", the work composer inline (below; the same draft as the Start work
-  composer, three rows, the placeholder "Fix the overlap in the sign-in
-  dialog. Plan the onboarding flow. Find out why sign-in is slow."), then two
-  lists.
-- "Needs you": projects waiting for an answer (`WorkRow` with "The agent asks
-  a question" and "Answer") and done ones waiting for a review ("3 of 5
-  criteria done", +/− counts, "Review"). Answers first. Empty: "Nothing waits
-  for you."
-- "In progress": working projects ("4 of 9 steps done", +/− counts, "Open")
-  and running investigations ("Investigating", "Answers in its own doc",
-  "Open"). Empty: "Nothing is running right now."
-- Loading: one line with a spinner, "Loading what is under way." With both
-  lists empty the page shows only the composer.
-- While the guide is open, Home is the guide (`GettingStartedGuide`): "Get
-  started with <workspace>", "Ten small things a workspace does. Do one of
-  each, in any order.", "2 of 10 done" and "Hide the guide". Three groups of
-  `QuickStartRow`s: "Bring things in" (Connect a repository, Add context,
-  Invite someone), "Ask for something" (Work now, Write a spec, Prototype,
-  Investigate, with "The same field every time. You choose what comes
-  back."), "Keep it running" (Add a monitor, Read your numbers, Host an
-  app). A row is done from what the workspace holds; a done row has no
-  button; only the first open row's button is primary. A row of "Ask for
-  something" brings the work composer up over the guide, under "What do you
-  want to work on?", with that mode chosen (Write a spec: Work with "Create a
-  spec first" on). With the runner offline the rows that need it are off, and one
-  line says why. Never a modal. `/start` redirects here.
+**First run** replaces this while something is missing and the guide is not hidden: `FirstRun` with
+three rows (A machine, An agent, Your repositories), a done row with what it is in green, only the next
+one with the primary button, and Not now.
 
 ## The composer (`Composer`)
 
@@ -265,7 +174,7 @@ the Write spec dialog) adds:
   the box gets the accent border and a dashed "Drop to add as context" chip
   ends the row. The person's sidebar pins are one chip, "N Pinned", that
   lists them, each removable for this message.
-- A row under the text: the modes (`WorkModes`, a radio group: Ask, Work,
+- A row under the text: the modes (`Segmented` with `role="radio"`, a radio group: Ask, Work,
   Prototype, Investigate, and Refine only on an open prototype round, with
   the round as a chip over the text, "Round 24 · 6 comments"). Work starts
   in the workspace; there is no target to choose.
@@ -284,24 +193,10 @@ the Write spec dialog) adds:
   or an existing one from a searchable list, and "Either way, the pull
   request goes into main, the default branch.").
 
-### The Start work composer (`WorkDock`)
+### The draft bar (`DraftBar`)
 
-The work variant floating at the bottom centre of any workspace page, up to
-760px wide, with the overlay shadow. Not modal: the sidebar, the page and the
-chat stay usable, and it stays with its draft while the person moves around.
-
-- ⌘J opens it (or focuses it, or brings it back); on Home, and over a canvas
-  while its bar shows, ⌘J focuses the composer on the page instead.
-- Head (`WorkDockHead`): a grip to move it, "Start work · stays here while you
-  look around", Minimise and Close. Escape minimises.
-- On a doc not in its context: an information band, "“<doc>” is not in
-  context. Work starts only from what you add here.", "Add this doc" and a
-  dismiss button.
-- Minimised, or closed on a doc, an overview or a prototype's page: the
-  floating "Start work ⌘J" pill (`StartWorkButton`), "Start work · draft"
-  with a dot while something is written; on a prototype's page with a round
-  open, "Refine or start work".
-- On a phone it is a bottom sheet.
+Drop anything in. Collect shows what came along; Set up shows repositories, crew rules and the
+directory; Start and Create empty end it.
 
 ## Context picker (`ContextPickerDialog`)
 
@@ -312,8 +207,8 @@ open "Context for this work", `ContextSelectorDialog`, one list of
 everything the agent can read.)
 
 Both dialogs are built from the same pieces in `packages/shared/ui`:
-`PickerBar` (the search and "Selected only"), `PickerRow` (a row of a list)
-and `PickerChips` (the foot's chips).
+`PickerBar` (the search and "Selected only"), `ResourceRow` with `variant="pick"` (a row of a list)
+and `ResourceChip` (the foot's chips).
 
 - Under the heading, as in "Context for this work": a search ("Search by
   name") and "Selected only (N)". They narrow the lists; on a canvas, the
@@ -378,8 +273,8 @@ as on every page, the Files panel beside it when open.
   question · just now · Change".
 - "Start work ⌘J" floats at the bottom centre while the Start work composer
   is closed; the page leaves room under its last line for it.
-- The chat column (`DocChats`, resized by its left edge): the shared
-  `ChatTabs` 48px tall, with icons for a project's or a prototype's tab, the
+- The chat column (`ChatPanel` with `doc`, resized by its left edge): the shared
+  `Tabs` (`variant="chat"`) 48px tall, with icons for a project's or a prototype's tab, the
   doc's name as a badge on a chat of another doc, a dot for a new answer,
   then "+", "Earlier chats" (the history, a 360px panel with "Find a chat"
   and the chats by doc) and the button that hides the column (⌘.). Under the
@@ -469,7 +364,7 @@ which stays open beside it; on a narrow window and a phone a bottom sheet.
   drafts has one line above the canvas with "Turn on N ready". Changed linked
   files are a line in the information colour, never warning or error.
 
-## An investigation's tab
+## A research project's sheet
 
 An investigation from before investigations answered in docs: a canvas of
 its own with a bar over it and its own chat at the right. A new
@@ -489,10 +384,10 @@ investigation answers in a doc, "Investigate: …", listed under Docs.
 - The chat (`PageWithChat`): headed by the question with the mark
   "Investigation", one chat and no chat tabs, placeholder "Ask a follow-up
   question. The agent adds to this tab." A reply ends with "Suggested next
-  step" cards (`ChatActionCard`): a title, one sentence, and the same three
+  step" cards (`ActionCard`, on `Card`): a title, one sentence, and the same three
   buttons, the suggested one first and primary.
 
-## Projects (`/projects`)
+## Projects list (`/projects`)
 
 One column up to 820px.
 
@@ -619,122 +514,33 @@ One column up to 1000px.
 - An older runner: one amber `Banner` that says which runner to update, with
   "Open runner settings".
 
-## Spec page (`/c/{project}`, while the spec is written or reviewed)
+## Plan tab
 
-A project made with "Write a spec" opens here until work starts.
-`PageWithChat`: the spec at the left, the project's chat at the right.
+A project with a spec or criteria has a Plan tab: the request, the spec in the editor, and criteria.
+`NextStepBar` carries Start work, Discard and every other step.
 
-- Header: "Projects / <name>" (the name is renamed in place), one `Status`
-  ("Writing spec" in the information colour, then "Spec to review" in the
-  warning colour), at the right "Planned by the agent 2 minutes ago. Saved."
-  and "More", which holds Files, Git, Terminal and Apps here.
-- The request as a small card: the avatar, "Your request, 2 minutes ago",
-  the text (cut to three lines with "Show all of it") and "4 in context".
-- The spec in the block editor at 18px with a 72ch measure. While it is
-  written, what the agent is doing right now.
-- The chat column has two tabs, "Chat" and "Context 4". Context lists the
-  linked blocks (`ProjectRow`: kind tag, title, where it is from, remove),
-  attached files ("Attached by Alex, 1 hour
-  ago"), with "Add blocks" and "Attach" at its head and "The agent
-  reads what you add at its next step." under it; then "Repositories" with
-  "Add a repository". The chat's placeholder is "Say what to change in the
-  spec".
-- Foot, a bar on `bg-subtle`: "Nothing is built until you start. The agent
-  then works in its own branch of <repository>.", Discard (ghost) and the
-  one primary, "Start work"; full width on a phone.
+## Project (`/c/{project}`)
 
-## Project (`/c/{project}`, once started)
+`ChatPanel` on the left under `ProjectHeader` (title, status, attachment count, agents); on the right
+work tabs for what exists (Changes, Attached, Plan, Screens, Docs, Canvas, Files, Apps, Terminal, Crew)
+and `NextStepBar`, the only primary button. Big chat with Show the work collapses the right side.
 
-`PageWithChat`: the page at the left (up to 1280px), the project's agent
-chat at the right. No canvas and no floating action bar.
+- **Changes**: `RepoCard`s with several repositories, `CommitPicker` (Uncommitted when any, All changes,
+  each commit), files with Changed and All files, `ProofChecks`, `DiffFileCard`, and `CommitBox` on
+  Uncommitted. The report and screenshots are at the top on done work.
+- **Attached**: `AttachmentTable` with Kept as and Since then.
+- **Crew**: `RuleCard`s.
 
-- Header: the name (`text-h1`, renamed in place) and one `Status`; at the
-  right the links Files, Git (with the pull request numbers), Terminal and
-  Apps, then "More". On a phone the links are in "More". Under the name:
-  "Started by Alex from 2 blocks in the canvas Dev, 3 hours ago." and
-  "Open it".
-- `StageTracker` (bars): Spec, Work, Review, Merged. Review is a done
-  project with something to commit, push, open or merge; Merged is every
-  pull request merged.
-- While the work is not done, one bordered row with what moves it on
-  (`SpecActionBar`, flat): working ("Agent working: <step>", Stop), needs
-  input (Stop, "Answer the agent"), stopped (Back to draft, Mark done,
-  Resume). One primary button.
-- Cards (`PageCard`) in two columns where the page's own column is 720px or
-  wider, else one. Left: Spec, Progress, App. Right: Context, Changes, Git.
-  - Spec: the goal (up to six lines), `CriteriaProgress`, "Open the spec".
-  - Progress: "5 of 12 steps", then `PlanBar` with its legend ("5 done,
-    42%", "3 in progress, 25%", "4 left"): green for done, blue for in
-    progress, the rest left; yellow while the agent waits for an answer.
-    Then the steps in progress (several at once) with the two done before
-    them and the two that come next, each with an icon and a word (Done, In
-    progress, Needs your answer, Not started); "Show 5 more steps" and
-    "Plan and progress". The project's row and the plan under the opened
-    spec draw the same bar from the same count (`projectPlan` in
-    `apps/web/src/lib/container/progress.ts`); the plan lists each phase as
-    a `<details>` with "0/4 done, 2 in progress" and a `Status`, open while
-    it has work under way. No phase is "the current one".
-  - App (only with a started app): the address in mono, the state, an open
-    link; "Open Apps" when there are several.
-  - Context: the linked blocks, attached files and the
-    repositories ("main, as a worktree", "main, read-only"); "Add blocks"
-    and "Attach" in the heading; "The agent reads what you add at
-    its next step." Empty: "Nothing is linked."
-  - Changes: the file count and +/−, the three most changed files in mono
-    with their +/−, "Review all 12 files" to the Git view (to Changes by
-    structure once the project is in Review). Empty: "No changes yet."
-  - Git: the branch in mono, then the steps "Commit the changes" (only when
-    files are uncommitted), "Push the branch", "Open a pull request" and
-    "Merge", each with one line of state and a done, next or later icon.
-    Before the work is done: "These steps open when the work is done." Once
-    done, the `doneBar()` ladder under the steps holds the page's one
-    primary button, with a conflict or open criteria as a card above it.
-- Under the cards, sections (`ListSection`): Worktrees, one row per
-  repository (name and branch in mono, changes, the one state that needs a
-  look, the pull request, "Git"; a read-only one has "Make writable"), with
-  "Add a repository"; and "Made by this project" (monitors with "Merge N
-  into the workspace", prototypes), not drawn while there are none.
-- The chat: headed "Agent" with the project's status at the right;
-  placeholder "Steer the agent, or ask about the work". Steer and Stop are
-  the composer's.
-- The opened spec (`?open=spec`): `SpecPanel` along the right of the page,
-  beside the cards (the whole page where that would be too narrow), the
-  block editor at 18px with a 72ch measure, the plan and progress under the
-  text.
-- A finished project: its sections read-only, "Finished 2 days ago" as
-  its status and "Reopen" as the one primary button in the header.
-- Review digest (a project in Review, under the report and the Git and
-  Changes cards): `ViewTabs` "Review brief", "Changes by structure 77
-  files", "Plain diff +12,496 −70", kept in `?review=`; a repository
-  `Select` beside them when the project has several. While the runner
-  computes it: "Reading the pull request by structure on the runner." with
-  a `Spinner`.
-  - Review brief: `ReviewHeadline` ("12,566 lines changed. Read 149
-    closely." and the parsers used), `WhatChangedCard` (the agent's bullets,
-    "Explained by the agent from the diff"; hidden until it answers),
-    `BeforeDeployCard` (typed rows with a word tag, the paths in mono, the
-    `.env` snippet, "Copy as checklist"), `ReadFirstList` (a tick, the
-    symbol in mono, the kind as a word on a tint, one sentence, the path,
-    the reach; a row opens in place to `StructureDiff` with Mark read, Ask
-    about this and Plain diff), `EverythingElse` (a bar of line counts with
-    its legend written out, groups with a badge: Read by module, Skim,
-    Covered above, "✓ 7 proofs hold"; a fold opens to `ReviewMeaning` and
-    its proof). Foot: "The plain git diff is always one tab away, and every
-    fold opens to its lines."
-  - Changes by structure: stat tiles (Changed, To read closely, Before you
-    deploy, Folded with proof, and "Moved or repeated, estimated"), a
-    banner naming files read as lines, `Segmented` filters with counts,
-    "You've read 2 of 6" with a meter and "Ask the agent", then
-    `ReviewLedger` (columns Change, Kind, What it does now, Reach, Lines,
-    Read as; groups as rows; folded rows show a stack instead of a tick;
-    stacked rows below 900px of its own width) and `ChangeDetailPanel`
-    beside it from 1100px (below it under that): kind, path, sentence,
-    `StructureDiff` or By meaning, Who calls it (Direct, Through,
-    Measured), Mark read, Ask about this, Plain diff. Keys: j, k, Enter, x.
-  - Plain diff: `DiffFileCard` and `DiffLines` of `git diff <merge base>
-    <head>`, the first four files open.
-- Files, Git and Apps are views: "Project page" at the top left of their
-  toolbar row leads back.
-- Files, Git, conflicts and apps: the same tokens; code in Atkinson
-  Hyperlegible Mono at 14px; diffs with +/− signs as well as colour;
-  conflicts with "Keep theirs" and "Keep yours".
+## Goal (`/g/{goal}`)
+
+Head: goal picker (`Picker`), Also running, Agents work on this (`Toggle`), Goal agent, ⋯. Tabs
+`underline`: Board, Doc, Settings.
+
+- **Board**: steer box, then four `BoardColumn`s, 1.4fr then 1fr each: For you to review (accent, shows
+  "4 of 8, then work pauses"), Next up, Working, Done, with `BoardCard`s. Dragging equals the buttons.
+  An open card puts `ReportPanel` (500px) beside For you and that card's column. On a phone columns
+  stack, and the panel fills the screen.
+- **Doc**: readiness bar, proposed edits with Keep this edit and Undo, then goal.md in `RichEditor`.
+- **Settings**: Context with `DropZone`, How it runs, How it is going; Repositories and base branches,
+  Apps.
+

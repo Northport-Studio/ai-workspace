@@ -372,12 +372,12 @@ export class AppsPage {
 		}
 	}
 
-	/** Asks the agent, in a workspace chat of its own, to propose the apps, as cards. */
+	/** Asks the agent, in a project of its own, to propose the apps, as cards. */
 	async setUpWithAgent(): Promise<void> {
 		if (this.asking) return;
 		this.asking = true;
 		try {
-			if (await askToSetUpApps(this.session)) this.session.toast("Asked the agent to propose apps, in a workspace chat of its own");
+			if (await askToSetUpApps(this.session)) this.session.toast("Asked the agent to propose apps, in a project of its own");
 		} finally {
 			this.asking = false;
 		}

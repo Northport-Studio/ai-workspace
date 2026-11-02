@@ -1,7 +1,6 @@
 import { defineStory } from "../story.ts";
 import LastBoardList from "./LastBoardList.svelte";
 import LastNav from "./LastNav.svelte";
-import LastRail from "./LastRail.svelte";
 import LastStats from "./LastStats.svelte";
 
 const statStates = ["number", "graph", "bars", "table", "funnel", "customers", "working", "proposal", "proposal over answer", "editing", "error", "error over answer", "missing", "loading", "empty"];
@@ -25,46 +24,28 @@ export default [
 		presets: Object.fromEntries(statStates.map((s) => [s, { variant: s }])),
 	}),
 	defineStory({
-		component: "PlaceRail",
-		title: "PlaceRail",
+		component: "Sidebar",
+		title: "Sidebar",
 		section: "navigation",
-		note: "the rail of places beside the sidebar's list: Start work, then each place as a 32px square with its name under it on a 64px step, badges on the squares' corners, and Repositories, People and Settings (the runner's dot on it) at the foot",
-		render: LastRail,
-		surface: "deep",
-		frame: { height: 660 },
-		argTypes: {
-			current: { control: "select", options: ["home", "work", "library", "chats", "files", "live", "feedback"] },
-			badges: { control: "boolean" },
-			runner: { control: "select", options: ["connected", "offline"] },
-		},
-		args: { current: "home", badges: true, runner: "connected" },
-		presets: {
-			Default: {},
-			"No badges": { badges: false },
-			"Runner offline": { runner: "offline" },
-		},
-	}),
-	defineStory({
-		component: "WorkspaceNav",
-		title: "WorkspaceNav",
-		section: "navigation",
-		note: "the sidebar of a workspace: a rail of places with badges (PlaceRail) and one list beside it with the rows of the place on screen; the list is resized by its right edge and can be hidden, leaving the rail",
+		note: "the one sidebar of a workspace: the switcher and search, New project, Projects or Resources, the Goals row, the list (the open project unfolded into its worktrees, files, report.md and output), and More and the account at its foot; resized by its right edge, a drawer on a phone",
 		render: LastNav,
 		surface: "deep",
 		frame: { height: 780 },
 		argTypes: {
-			open: { control: "boolean", label: "List shown" },
-			place: { control: "select", options: ["home", "work", "library", "canvas", "live"] },
+			view: { control: "select", options: ["projects", "resources"] },
+			canvas: { control: "boolean", label: "A canvas open" },
+			goals: { control: "boolean", label: "Has goals" },
+			drawer: { control: "boolean", label: "Drawer" },
+			viewer: { control: "boolean", label: "Viewer (no New project)" },
 			runner: { control: "select", options: ["connected", "offline"] },
 		},
-		args: { open: true, place: "home", runner: "connected" },
+		args: { view: "projects", canvas: false, goals: true, drawer: false, viewer: false, runner: "connected" },
 		presets: {
-			Home: {},
-			Work: { place: "work" },
-			Library: { place: "library" },
-			"A canvas open": { place: "canvas" },
-			Live: { place: "live" },
-			"List hidden": { open: false },
+			Projects: {},
+			Resources: { view: "resources" },
+			"A canvas open": { view: "resources", canvas: true },
+			Drawer: { drawer: true },
+			Viewer: { viewer: true, goals: false },
 			"Runner offline": { runner: "offline" },
 		},
 	}),

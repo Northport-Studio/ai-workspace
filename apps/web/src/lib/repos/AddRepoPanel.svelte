@@ -4,7 +4,7 @@
 	 * Settings → Repositories and the canvas's "Connect a repository" dialog both show it. Over a workspace, a repository
 	 * the organization has connected already is added to that workspace from here.
 	 */
-	import { Banner, Button, EmptyState, RepoRow, SettingsPanel, Skeleton, Spinner, Status, TextField, Toggle } from "@yard/shared/ui";
+	import { Banner, Button, EmptyState, ResourceRow, SettingsPanel, Skeleton, Spinner, Status, TextField, Toggle } from "@yard/shared/ui";
 	import type { GithubState } from "#lib/state/github.svelte.ts";
 	import type { ReposState } from "#lib/state/repos.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -95,7 +95,7 @@
 			<ul class="m-0 -my-[4px] flex max-h-[340px] list-none flex-col overflow-y-auto p-0">
 				{#each repos.available as repo, i (repo.fullName)}
 					<li class={i > 0 ? "border-t border-line" : ""}>
-						<RepoRow fullName={repo.fullName} description={repo.description} private={repo.private} defaultBranch={repo.defaultBranch}>
+						<ResourceRow class="py-[9px]" label={repo.fullName} mono meta={repo.description ?? undefined} icon={repo.private ? "lock" : "globe"} tag={repo.defaultBranch}>
 							{#snippet trailing()}
 								{#if repo.connected && workspace?.has(repo.fullName)}
 									<Status variant="plain" label="Added" tone="ok" class="px-[9px]" />
@@ -107,7 +107,7 @@
 									<Button variant="secondary" size="sm" loading={repos.busy === repo.fullName} disabled={repos.busy !== null} onclick={() => connect(repo.fullName)}>Connect</Button>
 								{/if}
 							{/snippet}
-						</RepoRow>
+						</ResourceRow>
 					</li>
 				{/each}
 			</ul>

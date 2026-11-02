@@ -1,24 +1,27 @@
 /**
- * The places of a workspace, as the sidebar and a phone's bottom bar list them, and which one a browser opens the
- * workspace on. Addresses: Home `<base>/home`, a doc or canvas `<base>` (a canvas: `?sheet=<id>`), `<base>/projects`, `<base>/docs`, `<base>/prototypes`, `<base>/canvases`,
- * `<base>/monitors…`, `<base>/insights`, `<base>/apps`, `<base>/feedback`, `<base>/files`, a project `<base>/c/<slug>`,
- * the workspace's Uploads `<base>/uploads` and a prototype `<base>/prototypes/<block>` (the old `<base>/b/<board>/…` addresses of boards redirect there). A doc is
- * `<base>?doc=<id>` (one kept in a restricted document of docs: `?sheet=<that document>&doc=<id>`).
- * `<base>/chats` lists every chat of the workspace by the place it belongs to.
- * `<base>/start` is the old address of the guide, which is on Home now.
+ * The addresses of a workspace, and which place an address is. Home is `<base>`; a doc `<base>/docs/<id>` (one kept in
+ * a document of its own: `?sheet=<that document>`); a canvas `<base>/canvases/<id>`, with `main` for the workspace's own
+ * document (`MAIN_SHEET`); a project `<base>/c/<slug>`; a goal `<base>/g/<id>`. The pages under More keep theirs:
+ * `<base>/repos`, `/monitors…`, `/insights`, `/apps`, `/feedback`, `/history`, `/terminal`; Resources goes to `/files`,
+ * `/uploads`, `/prototypes…`, `/canvases`. `<base>/projects` lists the projects (closed ones with `?closed=1`).
  */
-export type WorkspacePlace = "home" | "chats" | "start" | "sheet" | "uploads" | "prototype" | "files" | "docs" | "prototypes" | "canvases" | "repos" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "project" | "other";
+export type WorkspacePlace = "home" | "sheet" | "uploads" | "prototype" | "files" | "prototypes" | "canvases" | "repos" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "project" | "goal" | "history" | "terminal" | "conflicts" | "other";
 
-const NAMED = ["home", "chats", "files", "docs", "prototypes", "canvases", "repos", "projects", "monitors", "insights", "apps", "feedback", "start"] as const;
+/** The workspace's own document in a canvas's address. */
+export const MAIN_SHEET = "main";
+
+const NAMED = ["files", "prototypes", "canvases", "repos", "projects", "monitors", "insights", "apps", "feedback", "history", "terminal", "conflicts"] as const;
 
 /** The place an address is, in the workspace at `base` (`/<org>/w/<workspace>`). Everything under Monitors is Monitors. */
 export function placeOf(pathname: string, base: string): WorkspacePlace {
 	const path = pathname.replace(/\/$/, "");
-	if (path === base) return "sheet";
+	if (path === base) return "home";
 	if (!path.startsWith(`${base}/`)) return "other";
 	const [first, second, third] = path.slice(base.length + 1).split("/");
 	if (first === "c") return "project";
-	// The Uploads page, and one prototype's page (`prototypes/<block>`; `prototypes` alone is the list).
+	if (first === "g") return "goal";
+	if (first === "docs" && second) return "sheet";
+	if (first === "canvases" && second) return "sheet";
 	if (first === "uploads") return "uploads";
 	if (first === "prototypes" && second) return "prototype";
 	// The old `b/<board>/…` addresses (they redirect): kept apart from the places they redirect to.
@@ -26,48 +29,11 @@ export function placeOf(pathname: string, base: string): WorkspacePlace {
 	return (NAMED as readonly string[]).includes(first ?? "") ? (first as WorkspacePlace) : "other";
 }
 
-/** A sheet's address: the workspace's own document (null) is the bare workspace address. */
-export const tabHref = (base: string, sheetId: string | null): string => (sheetId ? `${base}?sheet=${encodeURIComponent(sheetId)}` : base);
+/** A sheet's address; the workspace's own document has no page without a doc, so it is Home. */
+export const tabHref = (base: string, sheetId: string | null): string => (sheetId ? `${base}/canvases/${encodeURIComponent(sheetId)}` : base);
 
-const KEY = "yard:last-place";
-
-type Stored = Record<string, string>;
-
-function read(): Stored {
-	try {
-		const value = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
-		return value && typeof value === "object" ? (value as Stored) : {};
-	} catch {
-		return {};
-	}
-}
-
-/** Remembers where this person was in this workspace (per browser): a path and query under the workspace's address. */
-export function rememberPlace(userId: string, workspaceId: string, base: string, href: string): void {
-	if (!href.startsWith(base)) return;
-	try {
-		const all = read();
-		const rest = href.slice(base.length);
-		if (all[`${userId}:${workspaceId}`] === rest) return;
-		all[`${userId}:${workspaceId}`] = rest;
-		localStorage.setItem(KEY, JSON.stringify(all));
-	} catch {
-		// Storage is blocked: the workspace opens on its first place next time.
-	}
-}
-
-/** Where this person was last in this workspace, as an address under `base`; null when this browser does not know. */
-export function lastPlace(userId: string, workspaceId: string, base: string): string | null {
-	const rest = read()[`${userId}:${workspaceId}`];
-	// Only what `rememberPlace` writes: nothing, a query, or a path of this workspace.
-	if (typeof rest !== "string" || !/^(|\?[^#]*|\/(home|chats|files|docs|prototypes|canvases|repos|projects|monitors|insights|apps|feedback)([/?][^#]*)?)$/.test(rest)) return null;
-	return `${base}${rest}`;
-}
+/** The workspace's own document as a canvas. */
+export const mainCanvasHref = (base: string): string => `${base}/canvases/${MAIN_SHEET}`;
 
 /** Home's address. */
-export const homeHref = (base: string): string => `${base}/home`;
-
-/** Where a workspace opens for someone this browser has no memory of: Home (which is the guide while that is open). */
-export function firstPlace(base: string): string {
-	return homeHref(base);
-}
+export const homeHref = (base: string): string => base;

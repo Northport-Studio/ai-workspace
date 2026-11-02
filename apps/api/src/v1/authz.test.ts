@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -119,6 +119,30 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/agent-accounts/{id}/login": { policy: "mine" },
 	"POST /v1/agent-accounts/{id}/login/code": { policy: "mine", body: { code: "abc" } },
 	"POST /v1/agent-accounts/{id}/login/cancel": { policy: "mine" },
+	"GET /v1/chats/{id}/children": { policy: "ws.view" },
+	// A chat's own owner only; the sample chat has none, so everyone who gets through is told `not_your_chat` (crew-work.test.ts covers the rest).
+	"POST /v1/chats/{id}/second-opinions": { policy: "ws.edit", body: { text: "What do you think?" }, skipAllowed: true },
+	"POST /v1/chats/{id}/second-opinions/{child}/send": { policy: "ws.edit", body: {}, skipAllowed: true },
+	"POST /v1/chats/{id}/second-opinions/{child}/follow-up": { policy: "ws.edit", body: { text: "And then?" }, skipAllowed: true },
+	"POST /v1/chats/{id}/second-opinions/{child}/dismiss": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/chats/{id}/steps/start": { policy: "ws.edit", body: { messageId: "msg_nope" }, skipAllowed: true },
+	"POST /v1/chats/{id}/held/choose": { policy: "ws.edit", body: { agentId: "wag_nope" }, skipAllowed: true },
+	"GET /v1/workspaces/{ws}/agents": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/agents": { policy: "ws.own", body: { provider: "claude", name: "Reviewer" } },
+	"PUT /v1/workspaces/{ws}/agents/order": { policy: "ws.own", body: { ids: [] } },
+	"PATCH /v1/workspace-agents/{id}": { policy: "ws.own", body: { instructions: "Run the tests." } },
+	"DELETE /v1/workspace-agents/{id}": { policy: "ws.own", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/agent-accounts": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/agent-accounts": { policy: "ws.view", body: { accounts: [] } },
+	"GET /v1/workspaces/{ws}/crew": { policy: "ws.view" },
+	"PATCH /v1/workspaces/{ws}/crew": { policy: "ws.own", body: { agentTurnLimit: 3 } },
+	"POST /v1/workspaces/{ws}/crew/rules": { policy: "ws.own", skipAllowed: true, body: { name: "Code", agentIds: ["wag_nope"] } },
+	"PUT /v1/workspaces/{ws}/crew/rules/order": { policy: "ws.own", body: { ids: [] } },
+	"PATCH /v1/crew-rules/{id}": { policy: "ws.own", body: { name: "Writing code" } },
+	"DELETE /v1/crew-rules/{id}": { policy: "ws.own", skipAllowed: true },
+	"GET /v1/containers/{id}/crew": { policy: "ws.view" },
+	"PUT /v1/containers/{id}/crew/{rule}": { policy: "ws.edit", body: { mode: "agent_picks" } },
+	"DELETE /v1/containers/{id}/crew/{rule}": { policy: "ws.edit" },
 	"PUT /v1/agent-accounts/{id}/workspaces/{ws}": { policy: "mine" },
 	"DELETE /v1/agent-accounts/{id}/workspaces/{ws}": { policy: "mine" },
 
@@ -349,6 +373,10 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/git/pr": { policy: "ws.edit", query: wt, body: { title: "Bulk select" } },
 	"POST /v1/workspaces/{ws}/git/pr/merge": { policy: "ws.edit", query: wt, body: {} },
 	"GET /v1/workspaces/{ws}/chat": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/doc-edits": { policy: "ws.view" },
+	"POST /v1/doc-edits/{id}/accept": { policy: "ws.edit" },
+	"POST /v1/doc-edits/{id}/undo": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/context/expand": { policy: "ws.view", body: { entities: [{ kind: "doc", id: "doc_nope" }] } },
 	"GET /v1/workspaces/{ws}/chats": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/chats/all": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/containers": { policy: "ws.view" },
@@ -555,6 +583,15 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/containers/{id}/attachments": { policy: "ws.view" },
 	"POST /v1/containers/{id}/attachments": { policy: "ws.edit", body: { path: ".yard/attachments/0a1b2c3d-brief.pdf" } },
 	"DELETE /v1/containers/{id}/attachments/{attachmentId}": { policy: "ws.edit" },
+	"PUT /v1/containers/{id}/repos/order": { policy: "ws.edit", body: { repos: ["app"] } },
+	"POST /v1/containers/{id}/follow-ups": { policy: "ws.edit", body: { linkId: "crp_none" } },
+	"PATCH /v1/containers/{id}/follow-ups/{linkId}": { policy: "ws.edit", body: { autoRebase: false } },
+	"GET /v1/workspaces/{ws}/git/show": { policy: "ws.view", query: `${fs}&ref=main&path=README.md` },
+	"POST /v1/workspaces/{ws}/git/revert": { policy: "ws.edit", query: wt, body: { sha: "abcdef1" } },
+	"POST /v1/containers/{id}/attachments/from-origin": { policy: "ws.edit", body: { origin: "uploads/brief.pdf" } },
+	"GET /v1/containers/{id}/attachments/since": { policy: "ws.view" },
+	"PATCH /v1/containers/{id}/attachments/{attachmentId}": { policy: "ws.edit", body: { keptAs: "copy" } },
+	"POST /v1/containers/{id}/attachments/{attachmentId}/update": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/sync-back": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"POST /v1/containers/{id}/discard-edits": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"GET /v1/workspaces/{ws}/comments": { policy: "ws.view" },
@@ -577,10 +614,6 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/workspaces/{ws}/docs/{doc}/share": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/doc-shares": { policy: "ws.view" },
 	"GET /v1/orgs/{org}/doc-shares": { policy: "org.admin" },
-	"GET /v1/sheets/{id}/members": { policy: "ws.view" },
-	"PUT /v1/sheets/{id}/access": { policy: "ws.own", body: { access: "workspace" } },
-	"PUT /v1/sheets/{id}/members/{user}": { policy: "ws.own", body: { role: "viewer" } },
-	"DELETE /v1/sheets/{id}/members/{user}": { policy: "ws.own" },
 	"POST /v1/workspaces/{ws}/migrate-docs": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/docs/name-suggestions": { policy: "ws.edit", body: { text: "Which editor do we pick for the docs: a comparison of three." } },
 	"GET /v1/workspaces/{ws}/conflicts": { policy: "ws.view" },
@@ -752,6 +785,10 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/goals/{id}/stages/{stage}/run": { policy: "ws.edit" },
 	"POST /v1/goals/{id}/stages/{stage}/feedback": { policy: "ws.edit", body: { text: "Threads should open beside the channel." } },
 	"POST /v1/goals/{id}/stages/{stage}/rollback": { policy: "ws.edit" },
+	"GET /v1/goals/{id}/board": { policy: "ws.view" },
+	"POST /v1/goals/{id}/projects/{project}/approve": { policy: "ws.edit" },
+	"POST /v1/goals/{id}/projects/{project}/not-now": { policy: "ws.edit" },
+	"PUT /v1/goals/{id}/projects/{project}/position": { policy: "ws.edit", body: { position: 0 } },
 	// A running sign-in's CLI as a terminal: its person's own (no sign-in runs here, so the allowed call is a 409).
 	"POST /v1/agent-accounts/{id}/login/terminal": { policy: "mine" },
 };
@@ -796,8 +833,11 @@ beforeAll(async () => {
 	await db.insert(workspaceMember).values({ workspaceId: ws!.id, userId: people.viewer.id, role: "viewer" });
 	const [rp] = await db.insert(repo).values({ orgId: org.id, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" }).returning();
 	await db.insert(workspaceRepo).values({ workspaceId: ws!.id, repoId: rp!.id, status: "ready" });
+	const [wag] = await db.insert(workspaceAgent).values({ workspaceId: ws!.id, provider: "claude", name: "Claude Code", position: 0 }).returning();
+	const [crw] = await db.insert(crewRule).values({ workspaceId: ws!.id, name: "Default", agentIds: [wag!.id], isDefault: true, position: 0 }).returning();
 	const [ctr] = await db.insert(container).values({ workspaceId: ws!.id, slug: "bulk-select", title: "Bulk select", instructions: "Add bulk select.", status: "draft" }).returning();
 	const [ch] = await db.insert(chat).values({ workspaceId: ws!.id, containerId: ctr!.id }).returning();
+	const [edit] = await db.insert(docEdit).values({ workspaceId: ws!.id, docId: "doc_none", chatId: ch!.id, before: "a", after: "b" }).returning();
 	const [ghi] = await db.insert(githubInstallation).values({ orgId: org.id, installationId: 7, accountLogin: "northport" }).returning();
 	await db.insert(fileConflict).values({ id: "cfl_0000000000000000000000000a", workspaceId: ws!.id, container: null, path: "canvas/plan.md", kind: "text", source: "save", ours: { kind: "disk", name: "A change on disk" }, theirs: { kind: "person", name: "Member" } });
 	const [ntf] = await db.insert(notification).values({ userId: people.member.id, workspaceId: ws!.id, kind: "done", title: "Done", body: "", href: "/" }).returning();
@@ -846,12 +886,18 @@ beforeAll(async () => {
 		runId: "run_none",
 		block: "blk_none",
 		attachmentId: "catt_none",
+		linkId: "crp_none",
 		"slug@workspaces": "asset-library",
 		"slug@by-slug": "bulk-select",
 		"id@containers": ctr!.id,
 		containerId: ctr!.id,
 		"id@conflicts": "cfl_0000000000000000000000000a",
 		"id@chats": ch!.id,
+		"id@doc-edits": edit!.id,
+		"id@workspace-agents": wag!.id,
+		"id@crew-rules": crw!.id,
+		"rule@crew": crw!.id,
+		"child@second-opinions": "cht_nope",
 		"id@agent-accounts": account.id,
 		"id@api-keys": key.key.id,
 		"id@users": spare.id,
@@ -907,6 +953,7 @@ beforeAll(async () => {
 	ids["id@goals"] = gl!.id;
 	ids.doc = "doc_shared01";
 	ids["stage@stages"] = "1";
+	ids["project@projects"] = (await t.deps.db.insert(container).values({ workspaceId: ids.ws!, slug: "goal-card", title: "A card", instructions: "The plan", status: "draft", agentState: "idle", unstarted: true, goalId: gl!.id, goalPosition: 0 }).returning())[0]!.id;
 	ids["change@changes"] = (await t.deps.db.insert(goalChange).values({ goalId: gl!.id, kind: "plan", summary: "First plan", undo: { plan: { stages: [] } } }).returning())[0]!.id;
 	ids["id@investigations"] = (await t.deps.db.insert(canvasSheet).values({ workspaceId: ids.ws!, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" }).returning())[0]!.id;
 });

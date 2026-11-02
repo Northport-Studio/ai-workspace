@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, openCanvas, showProjects } from "./helpers.ts";
+import { journey, keepShot, moreItem, openCanvas, showProjects } from "./helpers.ts";
 
 /**
  * Monitors drafted on a board, merged from a project, and linked to files.
@@ -61,7 +61,7 @@ afterAll(async () => {
 
 describe("draft monitors", () => {
 	test(
-		"Add, then Monitor: the agent drafts flows, a cron monitor and an environment on the tab, connected to the repository; two are turned on, one gets its secret under Needs you",
+		"Add, then Monitor: the agent drafts flows, a cron monitor and an environment on the tab; two are turned on, one gets its secret under Needs you",
 		journey("monitor-drafts-board", () => [board], async () => {
 			await board.locator("[data-canvas-toolbar] [data-tool='add']").click();
 			await board.locator("[data-add-menu] [data-add='monitor']").click();
@@ -75,17 +75,18 @@ describe("draft monitors", () => {
 			await dialog.getByRole("button", { name: "Draft monitors", exact: true }).click();
 			await dialog.waitFor({ state: "detached", timeout: 15_000 });
 
-			// The agent says what it drafted; the whole tab is brought into view (a block off screen is not drawn).
-			await board.locator("[data-sidebar='right'], [data-chat]").getByText("Nothing runs until you turn a draft on.").first().waitFor({ timeout: 60_000 });
+			// The asking is a project of its own, in the background. The agent says there what it drafted.
+			const asked = await until("the project that asks", async () => (await e2e.api<{ containers: { id: string; title: string }[] }>("alex", `/v1/workspaces/${ws}/containers`)).containers.find((c) => c.title === "Draft monitors"), (c) => !!c, 15_000);
+			const talk = () => e2e.api<{ messages: { role: string; text: string }[] }>("alex", `/v1/workspaces/${ws}/chat?container=${asked!.id}`);
+			await until("what it drafted", talk, (chat) => chat.messages.some((m) => m.text.includes("Nothing runs until you turn a draft on.")), 60_000);
 			// The chat shows one sentence under the person's name, with their own line; the instructions went to the agent, not into the chat.
-			const chatPane = board.locator("[data-sidebar='right'], [data-chat]");
-			await chatPane.getByText("Draft monitors for atlas: flows, cron monitors and environments, on ").first().waitFor({ timeout: 15_000 });
-			expect(await chatPane.getByText("Create each one as a draft on this tab").count()).toBe(0);
+			const said = (await talk()).messages.filter((m) => m.role === "user").map((m) => m.text);
+			expect(said.some((text) => text.includes("Draft monitors for atlas: flows, cron monitors and environments, in "))).toBe(true);
+			expect(said.some((text) => text.includes("Create each one as a draft on this tab"))).toBe(false);
 			await until("the four drafts", async () => [...(await flows()), ...(await crons()), ...(await environments())].filter((m) => !m.liveAt).length, (n) => n === 4, 30_000);
-			// The drafts are in a column beside the repository: the board is moved so they are on screen (a block off screen is not drawn).
+			// The drafts are in a column of their own: the board is fitted so they are on screen (a block off screen is not drawn).
 			await board.setViewportSize({ width: 1440, height: 1500 });
-			await board.mouse.move(500, 600);
-			await board.mouse.wheel(620, 120);
+			await board.locator("[data-view='canvas']").getByRole("button", { name: "Fit" }).click();
 			// Draft blocks arrive: dashed, with the word Draft, where each came from, and Ready or what it needs.
 			const flowBlock = (name: string) => board.locator("[data-flow-block][data-draft]").filter({ hasText: name });
 			await flowBlock("API health").locator("[data-draft-footer='ready']").waitFor({ timeout: 60_000 });
@@ -95,8 +96,6 @@ describe("draft monitors", () => {
 			await envBlock.locator("[data-draft-footer='needs']").waitFor({ timeout: 30_000 });
 			expect(await flowBlock("API health").locator("[data-draft-summary]").innerText()).toMatch(/^1 step, every 5 min\. From (README\.md|package\.json) and 1 more file in atlas\.$/);
 			expect(await flowBlock("Sign in").locator("[data-draft-footer]").innerText()).toContain("Needs 1 value");
-			// Each is connected to its repository block by a thin line.
-			await until("the thin lines to the repository", () => board.locator("[data-edge='thin']").count(), (n) => n >= 4, 15_000);
 			// A draft has no schedule, no URL and never ran.
 			const made = await flows();
 			expect(made.filter((f) => !f.liveAt).map((f) => f.name).sort()).toEqual(["API health", "Sign in"]);
@@ -137,7 +136,7 @@ describe("draft monitors", () => {
 			// The secret is sealed: the API never gives it back, and no chat message carries it.
 			const env = (await environments()).find((e) => e.name === "production")!;
 			expect(JSON.stringify(env)).not.toContain(SECRET);
-			const chats = await e2e.api<{ chats: { id: string }[] }>("alex", `/v1/workspaces/${ws}/chats`);
+			const chats = await e2e.api<{ chats: { id: string }[] }>("alex", `/v1/workspaces/${ws}/chats?container=${asked!.id}`);
 			for (const chat of chats.chats) expect(JSON.stringify(await e2e.api("alex", `/v1/chats/${chat.id}`))).not.toContain(SECRET);
 		}),
 		180_000,
@@ -158,11 +157,11 @@ describe("draft monitors", () => {
 				// One row, with its count and its action.
 				const tab = page.locator("[data-monitors-group='drafts'] [data-drafts-tab]");
 				await tab.waitFor({ timeout: 20_000 });
-				await tab.getByRole("link", { name: "Open canvas" }).waitFor();
+				await tab.getByRole("link", { name: "Open docs" }).waitFor();
 				expect(await tab.locator("[data-monitor-detail]").innerText()).toContain("1 environment. 1 ready.");
 				// The sidebar says how many wait, beside Monitors.
-				await showProjects(page, "sidebar");
-				await page.locator("[data-nav-note]").filter({ hasText: "unconfigured" }).first().waitFor({ timeout: 10_000 });
+				expect(await (await moreItem(page, "monitors")).innerText()).toContain("unconfigured");
+				await page.keyboard.press("Escape");
 				// What runs is under the Running filter.
 				await page.locator("[data-monitors-filters]:visible").getByRole("tab", { name: /^Running/ }).click();
 				const health = (await flows()).find((f) => f.name === "API health")!;
@@ -208,11 +207,19 @@ describe("draft monitors", () => {
 				// The block on the board says it too.
 				await board.locator("[data-flow-block]").filter({ hasText: "API health" }).locator("[data-changed-files='1']").waitFor({ timeout: 15_000 });
 
-				// "Ask the agent to check" opens the chat with the flow as context and the change named.
+				// "Ask the agent to check" starts a project of its own, with the flow as context and the change named.
 				await notice.getByRole("button", { name: "Ask the agent to check" }).click();
-				// The flow itself is the context of that message: a chip in the chat's context line.
-				await page.locator("[data-sidebar='right']").getByText("Flow: API health", { exact: true }).waitFor({ timeout: 15_000 });
-				await until("the started message", () => page.locator("[data-sidebar='right'] textarea, [data-chat-composer] textarea").first().inputValue().catch(() => ""), (text) => text.includes(`yard flow show ${health.id}`) && text.includes("package.json in northport/atlas"), 15_000);
+				await page.waitForURL(/\/c\/check-api-health/, { timeout: 15_000 });
+				await page.locator("[data-sidebar='right'] [data-chat-message='user']").first().waitFor({ timeout: 15_000 });
+				const checking = page.locator("[data-sidebar='right'] [data-chat-message='user']").first();
+				expect(await checking.innerText()).toContain("package.json in northport/atlas");
+				expect(await checking.innerText()).toContain(`yard flow show ${health.id}`);
+				const chatId = await page.locator("[data-sidebar='right'][data-chat-id]").getAttribute("data-chat-id");
+				const told = await e2e.api<{ messages: { role: string; context: { title: string }[] }[] }>("alex", `/v1/chats/${chatId}`);
+				expect(told.messages.find((m) => m.role === "user")!.context.map((c) => c.title)).toContain("API health");
+				await page.goBack({ waitUntil: "domcontentloaded" });
+				await notice.waitFor({ timeout: 15_000 });
+
 
 				// "Still correct" clears it, here and on the board.
 				await notice.getByRole("button", { name: "Still correct" }).click();
@@ -271,7 +278,7 @@ describe("draft monitors", () => {
 				await ask.waitFor({ state: "detached", timeout: 10_000 });
 				expect((await e2e.api<{ closedAt: string | null }>("alex", `/v1/containers/${project.id}`)).closedAt).toBeNull();
 				// Back on Monitors: not under Running yet.
-				await page.locator("[data-sidebar='left'] [data-rail-place='live']").first().click();
+				await (await moreItem(page, "monitors")).click();
 				await page.locator("[data-view='monitors'] [data-monitors-list]").waitFor({ timeout: 20_000 });
 				await page.locator("[data-view='monitors'] [data-drafts-banner]").waitFor({ timeout: 20_000 });
 				expect(await page.locator(`[data-monitors-group='running'] [data-flow-row='${made!.id}']`).count()).toBe(0);

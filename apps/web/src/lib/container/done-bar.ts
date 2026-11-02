@@ -184,7 +184,7 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 		return {
 			kind: "uncommitted",
 			head: "Uncommitted changes",
-			text: `${repo.slug}: ${fileCount(repo.dirty)}${more}. ${withWork.length > 0 ? "They are not part of what was pushed: commit them (or discard them) in the Git tab before pushing or merging." : "Commit them in the Git tab to push them and open a pull request."}`,
+			text: `${repo.slug}: ${fileCount(repo.dirty)}${more}. ${withWork.length > 0 ? "They are not part of what was pushed: commit them (or discard them) in the Changes tab before pushing or merging." : "Commit them in the Changes tab to push them and open a pull request."}`,
 			actions: [{ id: "git", label: "Review changes", primary: true, repo: repo.slug }, ...(withWork.length > 0 ? later("commit or discard the changed files first.") : [take]), close],
 		};
 	}

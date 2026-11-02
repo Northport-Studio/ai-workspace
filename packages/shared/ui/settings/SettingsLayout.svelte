@@ -12,7 +12,7 @@
 
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import NavRow from "../controls/NavRow.svelte";
+	import ResourceRow from "../resource/ResourceRow.svelte";
 
 	interface Props {
 		/** The sections, one link each: a column on the left, a scrolling row on a phone. */
@@ -42,7 +42,7 @@
 <div class="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,200px)_minmax(0,1fr)] md:gap-7">
 	<nav bind:this={nav} aria-label={label} class="-mx-4 flex gap-0.5 overflow-x-auto px-4 md:mx-0 md:flex-col md:overflow-visible md:px-0">
 		{#each items as item (item.id)}
-			<div class="flex-none" data-settings-nav={item.id}><NavRow label={item.label} href={item.href} active={item.active} count={item.count} /></div>
+			<div class="flex-none" data-settings-nav={item.id}>{#snippet count()}{item.count}{/snippet}<ResourceRow variant="nav" label={item.label} href={item.href} current={item.active} trailing={item.count !== undefined && item.count !== "" ? count : undefined} /></div>
 		{/each}
 	</nav>
 	<div class="flex min-w-0 flex-col gap-3">

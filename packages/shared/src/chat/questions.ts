@@ -138,12 +138,17 @@ export const DECIDE_FOR_ME = "Decide for me";
 export const stripChatQuestions = (text: string): string => text.replace(FENCE_RE, "").trim();
 
 /** Turns a filled-in form into the message sent back to the agent. A note, when given, follows the answers as one more block. */
-export function formatAnswers(questions: ChatQuestion[], answers: Record<string, string | string[]>, note?: string): string {
+/** Under `formatAnswers`' `attached`: what was attached to the note rather than to one question. */
+export const NOTE_ATTACHMENTS = "*";
+
+export function formatAnswers(questions: ChatQuestion[], answers: Record<string, string | string[] | undefined>, note?: string, attached?: Record<string, string[]>): string {
 	const blocks = questions.map((q) => {
 		const a = answers[q.id];
 		const value = Array.isArray(a) ? a.join(", ") : (a ?? "");
-		return `**${q.question}**\n${value.trim() || "(no answer)"}`;
+		const files = attached?.[q.id] ?? [];
+		return `**${q.question}**\n${value.trim() || "(no answer)"}${files.length ? `\nAttached: ${files.join(", ")}` : ""}`;
 	});
-	if (note?.trim()) blocks.push(`**Anything else**\n${note.trim()}`);
+	const others = attached?.[NOTE_ATTACHMENTS] ?? [];
+	if (note?.trim() || others.length) blocks.push(`**Anything else**\n${note?.trim() ?? ""}${others.length ? `${note?.trim() ? "\n" : ""}Attached: ${others.join(", ")}` : ""}`);
 	return blocks.join("\n\n");
 }

@@ -384,6 +384,11 @@ export const PrototypeComment = z.object({
 	/** A pin on the screen's picture, 0–1 across and down. Unset: a comment on the whole screen. */
 	x: z.number().min(0).max(1).optional().catch(undefined),
 	y: z.number().min(0).max(1).optional().catch(undefined),
+	/** A dragged area: `x`, `y` is its corner and these its size, 0–1 of the picture. Unset: a pin, or no place at all. */
+	w: z.number().min(0).max(1).optional().catch(undefined),
+	h: z.number().min(0).max(1).optional().catch(undefined),
+	/** The words of the screen it is about, as they were selected. */
+	quote: z.string().max(1000).optional().catch(undefined),
 	/** A reply to another comment of the same screen (the agent's answer, or a person's). */
 	replyTo: BlockId.optional().catch(undefined),
 	/** Written by the agent, not a person. */

@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* Projects: the open ones with what can be done to each, and the closed ones: reopen, delete one, or delete them all. */
 	import { untrack } from "svelte";
-	import { Banner, Button, EmptyState, Modal, Select, SettingsListRow, SettingsSection, Status, TextField, containerStatusInfo, worktreePrs } from "@yard/shared/ui";
+	import { Banner, Button, EmptyState, Modal, Select, SettingRow, SettingsSection, Status, TextField, containerStatusInfo, worktreePrs } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { statusCriteria, statusShip } from "#lib/state/containers.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -35,15 +35,15 @@
 		{#each projects.open as container (container.id)}
 			{@const info = containerStatusInfo(container.status, { direct: container.flow === "direct", agentState: container.agentState, criteria: statusCriteria(container), ship: statusShip(container), prs: worktreePrs(container.repos) })}
 			<div data-open-project={container.slug}>
-				<SettingsListRow title={container.title} meta={projects.agentText(container)} value={size(container.slug)} busy={projects.isBusy(container.id)}>
-					{#snippet leading()}<span title={container.error ?? undefined} data-status-pill={info.kind}><Status tone={info.tone} label={info.label} /></span>{/snippet}
+				<SettingRow variant="list" label={container.title} description={projects.agentText(container)} value={size(container.slug)} busy={projects.isBusy(container.id)}>
+					{#snippet lead()}<span title={container.error ?? undefined} data-status-pill={info.kind}><Status tone={info.tone} label={info.label} /></span>{/snippet}
 					{#snippet actions()}
 						{#if projects.canEdit}
 							{#if container.agentState === "running" || container.agentState === "background"}<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => projects.stop(container)}>Stop agent</Button>{/if}
 							<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => session.closeContainer(container.id, container.slug)}>Close</Button>
 						{/if}
 					{/snippet}
-				</SettingsListRow>
+				</SettingRow>
 			</div>
 		{:else}
 			<EmptyState>No open projects. "Write spec" on the canvas starts one.</EmptyState>
@@ -63,14 +63,14 @@
 	<div class="flex min-w-0 flex-col gap-[6px]" data-closed-projects data-count={projects.closed.length}>
 		{#each projects.closed as container (container.id)}
 			<div data-closed-project={container.slug}>
-				<SettingsListRow title={container.title} meta={[`Closed ${relativeTime(container.closedAt)}`, projects.deletesIn(container)].filter(Boolean).join(" · ")} value={size(container.slug)} busy={projects.isBusy(container.id)}>
+				<SettingRow variant="list" label={container.title} description={[`Closed ${relativeTime(container.closedAt)}`, projects.deletesIn(container)].filter(Boolean).join(" · ")} value={size(container.slug)} busy={projects.isBusy(container.id)}>
 					{#snippet actions()}
 						{#if projects.canEdit}
 							<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => projects.reopen(container)}>Reopen</Button>
 							<Button variant="danger" size="sm" disabled={projects.isBusy(container.id)} onclick={() => session.deleteContainer(container.id, container.slug)}>Delete forever</Button>
 						{/if}
 					{/snippet}
-				</SettingsListRow>
+				</SettingRow>
 			</div>
 		{:else}
 			<EmptyState>No closed projects. A project you close lands here and can be reopened.</EmptyState>

@@ -1,0 +1,47 @@
+// @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
+import { describe, expect, test } from "bun:test";
+import { nextStep, type NextStepFacts } from "./next-step.ts";
+
+const done = { kind: "review", head: "Ready", text: "Merge it", actions: [{ id: "merge", label: "Merge", primary: true }, { id: "close", label: "Close" }] } as unknown as NextStepFacts["done"];
+const repo = { mode: "worktree", branch: "project/a", base: "origin/main", worktreeRemoved: false, slug: "atlas" };
+const facts = (over: Partial<NextStepFacts> & { status?: string; agentState?: string; error?: string | null } = {}): NextStepFacts => {
+	const { status = "ready", agentState = "idle", error = null, ...rest } = over;
+	return { container: { status, agentState, error, repos: [repo] } as never, canEdit: true, working: false, barText: "Step 1", failing: false, finished: false, signedOut: false, signedInAgain: false, canSignInHere: true, starting: false, done, ...rest };
+};
+const primaries = (view: ReturnType<typeof nextStep>) => view.actions.filter((action) => action.primary).map((action) => action.label);
+const ids = (view: ReturnType<typeof nextStep>) => view.actions.map((action) => action.id);
+
+describe("the next step", () => {
+	test("every state has at most one primary button, and the one its state is about", () => {
+		const cases: [Parameters<typeof facts>[0], string, string[]][] = [
+			[{ status: "draft" }, "draft", ["Start work"]],
+			[{ working: true }, "working", []],
+			[{ agentState: "awaiting_input" }, "needs-input", ["Answer the agent"]],
+			[{ finished: true }, "finished", ["Mark done"]],
+			[{ agentState: "error", error: "boom" }, "stopped", ["Retry"]],
+			[{ agentState: "idle" }, "stopped", ["Resume"]],
+			[{ agentState: "error", signedOut: true }, "signed-out", ["Sign in again"]],
+			[{ agentState: "error", signedOut: true, signedInAgain: true }, "signed-in-again", ["Try again"]],
+			[{ status: "done" }, "done", ["Merge"]],
+		];
+		for (const [over, state, primary] of cases) {
+			const view = nextStep(facts(over));
+			expect(view.state).toBe(state as never);
+			expect(primaries(view)).toEqual(primary);
+		}
+	});
+
+	test("what each state also offers", () => {
+		expect(ids(nextStep(facts({ status: "draft" })))).toEqual(["discard", "start"]);
+		expect(ids(nextStep(facts({ working: true })))).toEqual(["stop"]);
+		expect(ids(nextStep(facts({})))).toEqual(["back", "mark-done", "start"]);
+		expect(ids(nextStep(facts({ signedOut: true })))).toEqual(["back", "mark-done", "start", "sign-in"]);
+		expect(nextStep(facts({ signedOut: true, canSignInHere: false })).actions.at(-1)!.href).toBe("/account#agents");
+	});
+
+	test("a viewer only watches; the branch line says where it merges", () => {
+		expect(nextStep(facts({ canEdit: false, working: true })).actions).toEqual([]);
+		expect(nextStep(facts({ canEdit: false })).actions).toEqual([]);
+		expect(nextStep(facts({ working: true })).where).toBe("project/a into main");
+	});
+});

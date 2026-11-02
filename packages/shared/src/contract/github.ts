@@ -159,6 +159,8 @@ export const MountRepoBody = z.object({ repoId: z.string() }).meta({ id: "MountR
 export const ReleaseRepoResult = z.object({ released: z.boolean(), kept: z.enum(["in_use", "on_canvas"]).nullable(), message: z.string().nullable() }).meta({ id: "ReleaseRepoResult" });
 
 /** Which files a request is about: a container's own files, one of its worktrees, a repo's reference clone, or the workspace. */
+/** A file as it is at a ref: no text when it is binary or too large (`truncated`). */
+export const GitFileAtRef = z.object({ exists: z.boolean(), text: z.string().nullable(), size: z.number().int(), truncated: z.boolean(), sha: z.string().nullable() }).meta({ id: "GitFileAtRef" });
 export const FsQuery = z.object({
 	scope: z.enum(["workspace", "container", "worktree", "repo"]),
 	container: z.string().optional(),

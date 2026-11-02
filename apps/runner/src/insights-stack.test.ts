@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { AgentAccount, AgentLoginState } from "@yard/shared/contract";
 import { join } from "node:path";
-import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
+import { bootStack, type Person, type TestStack, until, plainChat, plainChats, testCanvas } from "./testing/stack.ts";
 
 const PG = process.env.MONITORS_PG_URL;
 let stack: TestStack;
@@ -115,7 +115,7 @@ describe("stats", () => {
 		chatId = made.chatId;
 		expect(made.card).toMatchObject({ status: "proposed", sql: "", proposal: null, blockId: made.blockId, sheetId: null });
 		// The block's chat is its own: it is not one of the workspace's chat tabs, and the block reads how it is doing.
-		const tabs = await alex.json<{ chats: { id: string }[] }>(`/v1/workspaces/${wsId}/chats`);
+		const tabs = await plainChats<{ chats: { id: string }[] }>(alex, wsId);
 		expect(tabs.chats.some((c) => c.id === chatId)).toBe(false);
 		const blockChats = await alex.json<{ chats: { blockId: string; chatId: string }[] }>(`/v1/workspaces/${wsId}/block-chats?sheet=first`);
 		expect(blockChats.chats).toContainEqual(expect.objectContaining({ blockId: made.blockId, chatId }));
@@ -131,10 +131,11 @@ describe("stats", () => {
 	}, 90_000);
 
 	test("the same command outside a stat's chat is refused, and yard insight add puts a stat in the workspace from its chat", async () => {
-		const own = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/chat`);
+		const own = await plainChat<{ id: string }>(alex, wsId);
 		await alex.json(`/v1/chats/${own.id}/messages`, { json: { text: `@@run ${YARD} insight ask --sql "select 1 as value" --title "One" || true\n@@yard insight add Count-the-orders --viz stat` } });
-		await until(async () => (await alex.json<{ stats: Stat[] }>(`/v1/workspaces/${wsId}/stats?sheet=first`)).stats.length === 2, 30_000, "the added stat");
-		const { stats } = await alex.json<{ stats: Stat[] }>(`/v1/workspaces/${wsId}/stats?sheet=first`);
+		const canvas = await testCanvas(alex, wsId);
+		await until(async () => (await alex.json<{ stats: Stat[] }>(`/v1/workspaces/${wsId}/stats?sheet=${canvas}`)).stats.length === 1, 30_000, "the added stat");
+		const { stats } = await alex.json<{ stats: Stat[] }>(`/v1/workspaces/${wsId}/stats?sheet=${canvas}`);
 		const added = stats.find((s) => s.id !== stat.id)!;
 		expect(added).toMatchObject({ status: "proposed", sql: "", latest: null });
 		expect(added.blockId).toBeTruthy();

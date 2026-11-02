@@ -18,8 +18,28 @@ const ProjectVerificationDepth = z.enum(VerificationDepth.options).nullable();
  * ones its CLI lists by default (`codex debug models`); the API replaces them with what the CLI offers the person's
  * account once it said (`agent_account.models`).
  */
-export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
-	{ provider: "claude", name: "Claude Code", login: "code", models: [{ id: "fable", name: "Fable" }, { id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }], defaultModel: "opus", efforts: ["low", "medium", "high"] },
+export interface AgentCapabilities {
+	/** It takes an effort setting. */
+	effort: boolean;
+	/** It reads a further message while a turn runs. */
+	steering: boolean;
+	/** One subagent can be stopped without stopping the turn. */
+	subagents: boolean;
+	/** Its own CLI runs in a terminal session. */
+	terminal: boolean;
+	/** It says how full its context is. */
+	contextUsage: boolean;
+	/** It reports the account's plan-limit windows. */
+	subscriptionUsage: boolean;
+	/** Its CLI says which models it offers an account: a model outside that list is not asked for. */
+	modelDiscovery: boolean;
+	/** It runs with no account to sign in to (the scripted agent of the tests). */
+	noAccount?: boolean;
+}
+
+export const AGENT_CATALOG: { provider: AgentProvider; name: string; /** `none`: API keys only, there is no sign-in to run. `experimental`: not yet run against the real service; say so wherever it is offered. */
+	login: "code" | "device" | "none"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[]; capabilities: AgentCapabilities; experimental?: boolean }[] = [
+	{ provider: "claude", name: "Claude Code", login: "code", models: [{ id: "fable", name: "Fable" }, { id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }], defaultModel: "opus", efforts: ["low", "medium", "high"], capabilities: { effort: true, steering: true, subagents: true, terminal: true, contextUsage: true, subscriptionUsage: true, modelDiscovery: false } },
 	{
 		provider: "codex",
 		name: "Codex",
@@ -36,10 +56,18 @@ export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "cod
 		],
 		defaultModel: "",
 		efforts: ["low", "medium", "high", "xhigh"],
+		capabilities: { effort: true, steering: false, subagents: false, terminal: true, contextUsage: true, subscriptionUsage: false, modelDiscovery: true },
 	},
-	{ provider: "cursor", name: "Cursor", login: "code", models: [{ id: "auto", name: "Auto" }], defaultModel: "auto", efforts: [] },
-	{ provider: "fake", name: "Scripted agent (tests)", login: "code", models: [{ id: "scripted", name: "Scripted" }], defaultModel: "scripted", efforts: [] },
+	{ provider: "cursor", name: "Cursor", login: "code", models: [{ id: "auto", name: "Auto" }], defaultModel: "auto", efforts: [], capabilities: { effort: false, steering: false, subagents: false, terminal: false, contextUsage: false, subscriptionUsage: false, modelDiscovery: false } },
+	// Through the ACP bridge (`adapters/acp.ts`). Models come from the session, so none are listed and none is the default.
+	{ provider: "grok", name: "Grok", login: "none", models: [], defaultModel: "", efforts: [], experimental: true, capabilities: { effort: false, steering: false, subagents: false, terminal: false, contextUsage: false, subscriptionUsage: false, modelDiscovery: false } },
+	{ provider: "fake", name: "Scripted agent (tests)", login: "code", models: [{ id: "scripted", name: "Scripted" }], defaultModel: "scripted", efforts: [], capabilities: { noAccount: true, effort: false, steering: true, subagents: true, terminal: true, contextUsage: false, subscriptionUsage: false, modelDiscovery: false } },
 ];
+
+/** What a provider can do. Nothing for one the catalog does not know: a control with no capability is hidden. */
+export function capabilitiesOf(provider: string | null | undefined): AgentCapabilities {
+	return AGENT_CATALOG.find((agent) => agent.provider === provider)?.capabilities ?? { effort: false, steering: false, subagents: false, terminal: false, contextUsage: false, subscriptionUsage: false, modelDiscovery: false };
+}
 
 /** The model a turn runs with: the one asked for, else the agent's default. An empty or unknown provider gives `null`. */
 export function modelFor(provider: string | null | undefined, model: string | null | undefined): string | null {
@@ -113,7 +141,11 @@ export const AgentLoginCodeBody = z.object({ code: z.string().trim().min(1).max(
 export const AgentLoginTerminal = z.object({ terminalId: z.string() }).meta({ id: "AgentLoginTerminal" });
 export type AgentLoginTerminal = z.infer<typeof AgentLoginTerminal>;
 
-export const AgentChoice = z.object({ provider: AgentProvider.optional(), model: z.string().max(80).optional(), effort: z.string().max(20).optional() });
+/**
+ * What a sender asks for, all of it optional: `lib/crew.ts` resolves the rest. `agentId` picks a workspace's agent,
+ * `ruleId` one of its rules, `accountId` one of the sender's own accounts (anyone else's is a 404).
+ */
+export const AgentChoice = z.object({ provider: AgentProvider.optional(), model: z.string().max(80).optional(), effort: z.string().max(20).optional(), accountId: z.string().max(60).optional(), agentId: z.string().max(60).optional(), ruleId: z.string().max(60).optional() });
 export type AgentChoice = z.infer<typeof AgentChoice>;
 
 // ---- chat ----------------------------------------------------------------------------
@@ -425,9 +457,12 @@ export const ChatResourcesNotice = z
 	.meta({ id: "ChatResourcesNotice" });
 export type ChatResourcesNotice = z.infer<typeof ChatResourcesNotice>;
 
-/** What one agent turn used, as its CLI reported it. `costUsd` is null when the CLI reports no cost. */
+/**
+ * What one agent turn used, as its CLI reported it. `costUsd` is null when the CLI reports no cost. `contextTokens` and
+ * `contextWindow`: how full its context was at the end of the turn, of how much; absent when the CLI did not say.
+ */
 export const ChatTurnUsage = z
-	.object({ inputTokens: z.number(), outputTokens: z.number(), cacheReadTokens: z.number(), cacheWriteTokens: z.number(), costUsd: z.number().nullable() })
+	.object({ inputTokens: z.number(), outputTokens: z.number(), cacheReadTokens: z.number(), cacheWriteTokens: z.number(), costUsd: z.number().nullable(), contextTokens: z.number().nullable().optional(), contextWindow: z.number().nullable().optional() })
 	.meta({ id: "ChatTurnUsage" });
 export type ChatTurnUsage = z.infer<typeof ChatTurnUsage>;
 
@@ -439,7 +474,13 @@ export type AgentLimits = z.infer<typeof AgentLimits>;
 
 /** A chat's AI usage: its turns' tokens and cost summed, and, for the chat's owner only, their account's plan limits. */
 export const ChatUsage = z
-	.object({ chatId: z.string(), totals: ChatTurnUsage.extend({ turns: z.number().int() }), limits: AgentLimits.nullable() })
+	.object({
+		chatId: z.string(),
+		totals: ChatTurnUsage.extend({ turns: z.number().int() }),
+		limits: AgentLimits.nullable(),
+		/** How full the context was at the end of the chat's last turn that said. Null: no data, and no ring is shown. */
+		context: z.object({ tokens: z.number(), window: z.number().nullable() }).nullable().optional(),
+	})
 	.meta({ id: "ChatUsage" });
 export type ChatUsage = z.infer<typeof ChatUsage>;
 
@@ -449,7 +490,18 @@ export type ChatFollowUp = z.infer<typeof ChatFollowUp>;
 
 /** Another project of the workspace a chat message came from or went to (`yard project message`), and its place in the web app. */
 /** A user message another chat's agent sent (`yard chat message`): the chat it came from. */
-export const ChatFromChat = z.object({ chatId: z.string(), title: z.string(), scope: z.enum(["workspace", "doc", "prototype", "project", "investigation", "canvas"]) }).meta({ id: "ChatFromChat" });
+export const ChatFromChat = z
+	.object({
+		chatId: z.string(),
+		title: z.string(),
+		scope: z.enum(["workspace", "doc", "prototype", "project", "investigation", "canvas"]),
+		/** Sent by this workspace agent to another (`yard chat message agent:<name>`), by name. */
+		agentId: z.string().optional(),
+		agentName: z.string().optional(),
+		/** It answers a message: its turn wakes nobody. */
+		reply: z.boolean().optional(),
+	})
+	.meta({ id: "ChatFromChat" });
 export type ChatFromChat = z.infer<typeof ChatFromChat>;
 
 export const ChatProjectRef = z.object({ containerId: z.string(), slug: z.string(), title: z.string(), href: z.string() }).meta({ id: "ChatProjectRef" });
@@ -464,6 +516,28 @@ export const ChatFiledAction = z
 	})
 	.meta({ id: "ChatFiledAction" });
 export type ChatFiledAction = z.infer<typeof ChatFiledAction>;
+
+/** A step of a plan an agent proposed (`chat-steps`), and how far it is. `chatId`: the child that runs it. */
+export const ChatStepRun = z
+	.object({
+		id: z.string(),
+		title: z.string(),
+		task: z.string(),
+		rule: z.string().optional(),
+		agent: z.string().optional(),
+		after: z.array(z.string()).optional(),
+		state: z.enum(["proposed", "waiting", "running", "done", "failed", "stopped", "skipped"]),
+		chatId: z.string().nullable(),
+		/** Why it did not start. */
+		error: z.string().optional(),
+	})
+	.meta({ id: "ChatStepRun" });
+export type ChatStepRun = z.infer<typeof ChatStepRun>;
+
+/** What an agent found (`chat-findings`), and who found it, with a verdict. */
+export const ChatFindingDto = z
+	.object({ finding: z.string(), by: z.string().optional(), verdict: z.enum(["confirmed", "rejected", "unsure"]), path: z.string().optional(), line: z.number().int().optional(), note: z.string().optional() })
+	.meta({ id: "ChatFinding" });
 
 export const ChatMessage = z
 	.object({
@@ -504,6 +578,26 @@ export const ChatMessage = z
 		error: z.object({ message: z.string(), auth: z.boolean(), interrupted: z.boolean().optional(), accountId: z.string().optional() }).nullable(),
 		cancelled: z.boolean(),
 		agent: z.object({ provider: AgentProvider, model: z.string().nullable() }).nullable(),
+		/** Agent messages: the workspace's agent that wrote it, the rule that picked it ("From the rule …"), and the effort it ran at. */
+		workspaceAgentId: z.string().nullable().optional(),
+		ruleId: z.string().nullable().optional(),
+		effort: z.string().nullable().optional(),
+		/** An agent-to-agent card: who it is from, and who it is for. */
+		fromAgentId: z.string().nullable().optional(),
+		toAgentId: z.string().nullable().optional(),
+		/** Agent messages: the steps it proposes, as they stand. */
+		steps: z.array(ChatStepRun).optional(),
+		findings: z.array(ChatFindingDto).optional(),
+		/** A system line: another agent or account takes the chat on, told the messages it had not seen. */
+		handoff: z.object({ to: z.string(), messages: z.number().int() }).optional(),
+		/** A system line for "Ask another agent", with its child chat. Not told to the first agent until sent. */
+		secondOpinion: z.object({ chatId: z.string(), state: z.enum(["asked", "answered", "sent", "dismissed"]) }).optional(),
+		/** A system line about a child this chat started. */
+		childChat: z.object({ chatId: z.string(), title: z.string() }).optional(),
+		/** A system line: an agent-to-agent exchange stopped at this limit. */
+		turnLimit: z.number().int().optional(),
+		/** A system line saying a rule fell through to the next agent or account, and why. */
+		crewFallthrough: z.object({ to: z.string(), skipped: z.array(z.object({ name: z.string(), why: z.enum(["disabled", "signed_out", "out_of_usage", "no_account"]) })) }).optional(),
 		/** System lines about the project's branches. */
 		git: ChatGitEvent.nullable(),
 		/** System lines about the runner's load. */
@@ -585,6 +679,7 @@ export const ChatFork = z.object({ chatId: z.string(), owner: ChatPerson.nullabl
  * first tab). `blockId` is null for every other chat. A block's chat is not among the workspace's chat tabs.
  */
 /** The kinds of scope a chat has (`ChatSummary.scope`). */
+/** `workspace` is never sent any more: it stays until the web stops comparing with it. */
 export const ChatScopeKind = z.enum(["workspace", "doc", "prototype", "project", "investigation", "canvas"]).meta({ id: "ChatScopeKind" });
 export type ChatScopeKind = z.infer<typeof ChatScopeKind>;
 
@@ -638,6 +733,11 @@ export const ChatSummary = z
 		containerId: z.string().nullable(),
 		/** Whose chat it is: only they write in it. Null when that person's account is gone. */
 		owner: ChatPerson.nullable(),
+		/** `child`, `second_opinion`: hangs off `parentChatId`, and is listed under it (`GET /v1/chats/{id}/children`), not among the place's chats. */
+		kind: z.enum(["main", "child", "second_opinion"]).optional(),
+		parentChatId: z.string().nullable().optional(),
+		stepId: z.string().nullable().optional(),
+		sourceSeq: z.number().int().nullable().optional(),
 		forkedFrom: ChatFork.nullable(),
 		...ChatBlockRef,
 		/** What the tab is called: the start of its first message (a block's chat: the block's name). Null while nothing was written. */
@@ -676,6 +776,11 @@ export const Chat = z
 		workspaceId: z.string(),
 		containerId: z.string().nullable(),
 		owner: ChatPerson.nullable(),
+		/** `child`, `second_opinion`: hangs off `parentChatId`, and is listed under it (`GET /v1/chats/{id}/children`), not among the place's chats. */
+		kind: z.enum(["main", "child", "second_opinion"]).optional(),
+		parentChatId: z.string().nullable().optional(),
+		stepId: z.string().nullable().optional(),
+		sourceSeq: z.number().int().nullable().optional(),
 		forkedFrom: ChatFork.nullable(),
 		...ChatBlockRef,
 		status: ChatStatus,
@@ -929,6 +1034,14 @@ export const ContainerPr = z.object({
 
 export const ContainerRepo = z
 	.object({
+		/** This worktree, among a project's: it can hold a repository twice with a follow-up. */
+		linkId: z.string(),
+		/** The repository's own directory name; `slug` is this checkout's (a follow-up's differs). */
+		repoSlug: z.string(),
+		deployOrder: z.number().int().nullable(),
+		followsId: z.string().nullable(),
+		part: z.number().int().nullable(),
+		autoRebase: z.boolean(),
 		repoId: z.string(),
 		slug: z.string(),
 		fullName: z.string(),
@@ -953,6 +1066,8 @@ export const ContainerRepo = z
 		conflicted: z.array(z.string()),
 		/** The checkout was deleted when the container was done; it comes back when the container is started again. */
 		worktreeRemoved: z.boolean(),
+		/** Its checkout has been measured on the runner: there is something for git to read. */
+		checkedOut: z.boolean().optional(),
 		pr: ContainerPr.nullable(),
 	})
 	.meta({ id: "ContainerRepo" });
@@ -1123,6 +1238,8 @@ export const ContainerFollowUpEntries = z.object({ entries: z.array(ContainerFol
 export type ContainerFollowUpEntries = z.infer<typeof ContainerFollowUpEntries>;
 
 /** A file attached to a project after it was made: listed under Context on the project page ("Attached by Alex, 1 hour ago"). */
+export const AttachmentKeptAs = z.enum(["live", "copy", "link", "commit"]).meta({ id: "AttachmentKeptAs" });
+export type AttachmentKeptAs = z.infer<typeof AttachmentKeptAs>;
 export const ContainerAttachment = z
 	.object({
 		id: z.string(),
@@ -1134,6 +1251,13 @@ export const ContainerAttachment = z
 		attachedAt: z.string(),
 		/** Where the file is, under the project's directory (`.yard/attachments/…`). */
 		path: z.string(),
+		/** Live: copied again at turn start when its origin changed and the copy has no edits. Copy: once. Link: only named. Commit: as at `pinnedRef`. */
+		keptAs: AttachmentKeptAs,
+		pinnedRef: z.string().nullable(),
+		/** Where it came from, under the workspace's home; null for a file uploaded straight to the project. */
+		originPath: z.string().nullable(),
+		originVersion: z.string().nullable(),
+		addedBecause: z.string().nullable(),
 	})
 	.meta({ id: "ContainerAttachment" });
 export type ContainerAttachment = z.infer<typeof ContainerAttachment>;
@@ -1150,6 +1274,43 @@ export const AttachContainerFileBody = z
 		name: z.string().trim().min(1).max(200).optional(),
 	})
 	.meta({ id: "AttachContainerFileBody" });
+
+/** A path under the workspace's home; the runner's jail refuses anything that walks out of it. */
+const OriginPath = z.string().min(1).max(1000).regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\\\0]+$/);
+/** Attaches a file of the workspace as it is kept: a copy of it in the project, or (`link`) only its name. */
+export const AttachOriginBody = z
+	.object({
+		origin: OriginPath,
+		name: z.string().trim().min(1).max(200).optional(),
+		keptAs: AttachmentKeptAs.default("copy"),
+		/** For `commit`: the commit to keep it at, read from `repo`. `origin` is then the path in that repository. */
+		pinnedRef: z.string().regex(/^[0-9a-f]{7,64}$/).optional(),
+		repo: z.string().max(200).optional(),
+		addedBecause: z.string().trim().max(300).optional(),
+	})
+	.meta({ id: "AttachOriginBody" });
+export type AttachOriginBody = z.infer<typeof AttachOriginBody>;
+/** The worktrees of a project in the order they deploy: `slug` as `Container.repos[].slug`. */
+export const ContainerRepoOrderBody = z.object({ repos: z.array(z.string().max(120)).min(1).max(30) }).meta({ id: "ContainerRepoOrderBody" });
+/** Starts a follow-up of a worktree: a new branch on top of `link`'s. */
+export const CreateFollowUpBody = z.object({ linkId: z.string().max(64) }).meta({ id: "CreateFollowUpBody" });
+export const UpdateFollowUpBody = z.object({ autoRebase: z.boolean() }).meta({ id: "UpdateFollowUpBody" });
+export const UpdateAttachmentBody = z.object({ keptAs: AttachmentKeptAs.optional(), pinnedRef: z.string().regex(/^[0-9a-f]{7,64}$/).nullable().optional() }).meta({ id: "UpdateAttachmentBody" });
+/** Copies the origin again. Local edits are kept (`local_edits`) unless `force`: that is what discards them. */
+export const RefreshAttachmentBody = z.object({ force: z.boolean().optional() }).meta({ id: "RefreshAttachmentBody" });
+/** "Since then": what happened to each attachment with an origin since it was last copied. Null fields while the runner is away. */
+export const AttachmentSince = z
+	.object({
+		id: z.string(),
+		/** The origin differs from the copy's version. */
+		changed: z.boolean(),
+		/** The copy differs from what was copied. */
+		localEdits: z.boolean(),
+		originMissing: z.boolean(),
+	})
+	.meta({ id: "AttachmentSince" });
+export const AttachmentsSince = z.object({ since: z.array(AttachmentSince), runnerOnline: z.boolean() }).meta({ id: "AttachmentsSince" });
+export type AttachmentsSince = z.infer<typeof AttachmentsSince>;
 
 /** What a project is linked to: a doc, prototype, file, other project or piece of research of the workspace. */
 export const ProjectLinkKind = z.enum(["doc", "prototype", "file", "project", "research"]);
@@ -1228,6 +1389,8 @@ export const Container = z
 		closedAt: z.string().nullable(),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec.md edit starts it. */
 		unstarted: z.boolean(),
+		/** Made from an old chat: listed under Earlier, with no directory or box until its next message. */
+		convertedAt: z.string().nullable(),
 		agent: z.object({ provider: AgentProvider.nullable(), model: z.string().nullable(), effort: z.string().nullable() }),
 		repos: z.array(ContainerRepo),
 		/** The project's own limits for its box; each null field is the workspace's. */
@@ -1271,6 +1434,10 @@ export const CreateContainerBody = z
 		context: z.array(ContextEntity).max(CONTEXT_LIMIT).optional(),
 		/** Files given by their paths under the workspace home, read as the things they are. */
 		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).optional(),
+		/** What the draft showed and the person unticked, by entity key: not brought along, nor what only it brings. */
+		omitContext: z.array(z.string().max(700)).max(500).optional(),
+		/** Repositories the person unticked in Set up: not checked out, even when the context names them. */
+		declinedRepos: z.array(z.string()).max(200).optional(),
 		repos: z
 			.array(
 				z.object({
@@ -1435,3 +1602,18 @@ export const Notification = z
 	})
 	.meta({ id: "Notification" });
 export type Notification = z.infer<typeof Notification>;
+
+/** An edit an agent proposes to a doc: `before` replaced with `after` (`before` empty: added at the end), on Accept. */
+export const DocEdit = z
+	.object({
+		id: z.string(),
+		docId: z.string(),
+		chatId: z.string(),
+		before: z.string(),
+		after: z.string(),
+		state: z.enum(["proposed", "accepted", "undone"]),
+		createdAt: z.string(),
+	})
+	.meta({ id: "DocEdit" });
+export type DocEdit = z.infer<typeof DocEdit>;
+export const DocEditList = z.object({ edits: z.array(DocEdit) }).meta({ id: "DocEditList" });

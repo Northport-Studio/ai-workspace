@@ -34,7 +34,7 @@ const askAgent = createRoute({
 	method: "post",
 	path: "/workspaces/{ws}/conflicts/{id}/ask-agent",
 	tags,
-	summary: "Ask your agent, in your workspace chat, to propose a merged version for you to review",
+	summary: "Ask your agent, in a chat of its own, to propose a merged version for you to review",
 	request: { params: IdParam },
 	responses: { 200: jsonRes(AskAgentResult), ...errorResponses },
 });
@@ -82,8 +82,9 @@ export function registerConflictRoutes(v1: App, deps: AppDeps): void {
 		// Told now, rather than as a failed turn a moment later.
 		await agents.resolve(scope.auth.user.id, {}, await agents.defaultsFor(scope.workspace, null));
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
-		const chat = await chats.ensure(scope.workspace.id, null, scope.auth.user.id);
 		const file = row.container ? `${row.container}/${row.path}` : row.path;
+		// In the workspace's box, where both versions are: a chat beside the conflict, as a doc's is beside its doc.
+		const chat = await chats.create(scope.workspace.id, null, scope.auth.user.id, { docId: `conflict_${row.id}`, title: `Merge conflict in ${row.path}`.slice(0, 200) });
 		const dir = keptAt(row.id);
 		const text = [
 			`Please merge a conflict in \`${file}\`. ${row.ours.name} and ${row.theirs.name} both changed it from the same starting point, on the same lines.`,

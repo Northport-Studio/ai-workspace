@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Who may open a canvas or a document of docs: everyone with access to the workspace, or only the people on its list (and workspace owners). */
+/** Always `workspace`: restrictions on single sheets are gone. Stays until the web stops reading it. */
 export const SheetAccess = z.enum(["workspace", "restricted"]);
 export type SheetAccess = z.infer<typeof SheetAccess>;
 
@@ -44,7 +44,7 @@ export type SheetInvestigation = z.infer<typeof SheetInvestigation>;
 /**
  * A document of the workspace, as the person asking may see it: a canvas, an investigation, or a document of docs.
  * The first is the workspace's own document (its docs and library): its `id` is null and it cannot be renamed, moved or
- * deleted. Who may open a sheet is its own to say (`access`).
+ * deleted.
  */
 export const Sheet = z
 	.object({
@@ -60,7 +60,7 @@ export const Sheet = z
 		kind: SheetKind,
 		/** Set on an investigation tab, null on every other. */
 		investigation: SheetInvestigation.nullable(),
-		/** Who may open it: the whole workspace, or only the people on its list (and workspace owners). */
+		/** Always `workspace`: everything in a workspace is open to its members. */
 		access: SheetAccess,
 	})
 	.meta({ id: "Sheet" });
@@ -92,11 +92,6 @@ export const UpdateSheetBody = z
 	})
 	.meta({ id: "UpdateSheetBody" });
 
-export const SheetMember = z.object({ userId: z.string(), name: z.string(), email: z.string(), role: z.enum(["editor", "viewer"]) }).meta({ id: "SheetMember" });
-export const SheetMembers = z.object({ access: SheetAccess, members: z.array(SheetMember) }).meta({ id: "SheetMembers" });
-export type SheetMembers = z.infer<typeof SheetMembers>;
-export const SetSheetAccessBody = z.object({ access: SheetAccess }).meta({ id: "SetSheetAccessBody" });
-export const SetSheetMemberBody = z.object({ role: z.enum(["editor", "viewer"]) }).meta({ id: "SetSheetMemberBody" });
 
 /** `POST /v1/workspaces/{ws}/migrate-docs`: how many docs the workspace's canvas became (0: it was moved before). */
 export const MigrateDocsResult = z.object({ made: z.number().int() }).meta({ id: "MigrateDocsResult" });

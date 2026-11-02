@@ -22,8 +22,8 @@ const CATEGORY_TEXT: Record<CatalogCategory, { label?: string; icon?: IconName; 
 	docs: { label: "Docs", empty: "No docs yet." },
 	canvases: { label: "Canvases", empty: "No canvases yet." },
 	prototypes: { label: "Prototypes", empty: "No prototypes yet." },
-	projects: { label: "Work", empty: "No work yet." },
-	research: { label: "Research", empty: "No research yet." },
+	projects: { label: "Projects", empty: "No projects yet." },
+	research: { label: "Research projects", empty: "No research projects yet." },
 	repositories: { label: "Repositories", empty: "No repositories on this workspace yet." },
 	blocks: { label: "Blocks", icon: "layers", empty: "No blocks on a canvas yet." },
 	files: { label: "Files", empty: "No files found." },
@@ -84,10 +84,21 @@ export function countsOf(items: CatalogItem[]): Record<CatalogCategory, number> 
 }
 
 /** The items plus the chips already in the context that the catalog does not list (so nothing chosen is hidden). */
-export function withChosen(items: CatalogItem[], chosen: WorkRef[]): CatalogItem[] {
+function withChosenRows(items: CatalogItem[], chosen: WorkRef[]): CatalogItem[] {
 	const keys = new Set(items.map((item) => choiceKey(item.ref)));
 	const extra = chosen.filter((ref) => !keys.has(choiceKey(ref))).map((ref): CatalogItem => ({ category: categoryOf(ref), ref }));
 	return [...items, ...extra];
+}
+
+/** A thing listed by two sources (a canvas that is also an item of Resources) is one row. */
+export function withChosen(items: CatalogItem[], chosen: WorkRef[]): CatalogItem[] {
+	const seen = new Set<string>();
+	return withChosenRows(items, chosen).filter((item) => {
+		const key = choiceKey(item.ref);
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
 }
 
 /** A "whole thing" of the workspace: all of one kind of block at once. */

@@ -28,17 +28,6 @@ export default [
 		presets: { Block: {}, "Review header": { railSize: "sm" } },
 	}),
 	defineStory({
-		component: "PrototypePreview",
-		title: "PrototypePreview",
-		section,
-		note: "one screen in the review: Fit width (a tall screen scrolls, with a Whole screen strip marking the visible part and the pins), Whole screen and 100%; numbered pins, the comment being pinned, and the change log's dashed outlines",
-		render: MiscPrototypes,
-		frame: { height: 520 },
-		argTypes: { fit: { control: "select", options: ["width", "whole", "actual"], label: "Fit" }, tall: { control: "boolean", label: "Tall phone screen" } },
-		args: { kind: "PrototypePreview", fit: "width", tall: true },
-		presets: { "Tall screen": {}, Desktop: { tall: false }, "Whole screen": { fit: "whole" } },
-	}),
-	defineStory({
 		component: "PrototypeChangeLog",
 		title: "PrototypeChangeLog",
 		section,

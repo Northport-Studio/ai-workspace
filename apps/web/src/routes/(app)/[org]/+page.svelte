@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Banner, Button, CardRow, ConfirmDialog, Icon, PageHeader, Spinner, Status, type StatusTone } from "@yard/shared/ui";
+	import { Banner, Button, ResourceRow, ConfirmDialog, Icon, PageHeader, Spinner, Status, type StatusTone } from "@yard/shared/ui";
 	import { BucketsState, PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -234,7 +234,7 @@
 							<ul class="m-0 flex list-none flex-col gap-2 p-0" data-archived-list>
 								{#each list.archived as w (w.id)}
 									<li data-archived={w.slug}>
-										<CardRow title={w.name} description={`Archived ${relativeTime(w.archivedAt ?? w.updatedAt)}. ${w.storageConnected && w.lastSyncedAt ? "A read-only copy is kept for the retention period." : "Files are kept for the retention period."}`}>
+										<ResourceRow variant="card" label={w.name} meta={`Archived ${relativeTime(w.archivedAt ?? w.updatedAt)}. ${w.storageConnected && w.lastSyncedAt ? "A read-only copy is kept for the retention period." : "Files are kept for the retention period."}`}>
 											{#snippet trailing()}
 												<Button variant="secondary" size="sm" href="{base}/w/{w.slug}" title="Open it read-only, from its stored copy">View</Button>
 												{#if w.role === "owner"}
@@ -242,7 +242,7 @@
 													<Button variant="danger" size="sm" onclick={() => (deleting = w)}>Delete</Button>
 												{/if}
 											{/snippet}
-										</CardRow>
+										</ResourceRow>
 									</li>
 								{/each}
 							</ul>

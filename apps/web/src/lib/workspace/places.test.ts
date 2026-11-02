@@ -6,10 +6,10 @@ const base = "/acme/w/main";
 
 describe("placeOf", () => {
 	test("the section overview pages are places of their own", () => {
-		expect(placeOf(`${base}/docs`, base)).toBe("docs");
 		expect(placeOf(`${base}/prototypes`, base)).toBe("prototypes");
 		expect(placeOf(`${base}/investigate`, base)).toBe("other");
 		expect(placeOf(`${base}/projects`, base)).toBe("projects");
+		expect(placeOf(`${base}/canvases`, base)).toBe("canvases");
 	});
 
 	test("Files is a page, a prototype's own page is not the Prototypes overview", () => {
@@ -22,8 +22,11 @@ describe("placeOf", () => {
 		expect(placeOf(`${base}/b/board1/uploads`, base)).toBe("uploads");
 	});
 
-	test("the bare address is a sheet: a doc or canvas", () => {
-		expect(placeOf(base, base)).toBe("sheet");
+	test("the bare address is Home; a doc or a canvas is a sheet", () => {
+		expect(placeOf(base, base)).toBe("home");
+		expect(placeOf(`${base}/docs/d1`, base)).toBe("sheet");
+		expect(placeOf(`${base}/canvases/s1`, base)).toBe("sheet");
+		expect(placeOf(`${base}/canvases/main`, base)).toBe("sheet");
 		expect(placeOf(`${base}/c/slug`, base)).toBe("project");
 	});
 });

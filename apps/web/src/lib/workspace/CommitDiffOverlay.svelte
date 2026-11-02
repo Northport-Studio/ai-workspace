@@ -1,6 +1,8 @@
 <script lang="ts">
+	import DiffFile, { type DiffFileStatus } from "#lib/code/DiffFile.svelte";
+
 	/* A commit of the canvas history, large over the page: what it changed, file by file. */
-	import { Button, DiffFileCard, DiffLines, Icon, IconButton, Modal, Spinner, Tag, type DiffFileStatus, type HistoryCommit } from "@yard/shared/ui";
+	import { Button, DiffLines, Icon, IconButton, Modal, Spinner, Tag, type HistoryCommit } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import type { CommitDiff, CommitFile } from "#lib/state/commit-diff.svelte.ts";
 
@@ -43,7 +45,7 @@
 		{:else}
 			{#each diff.files as file (file.path)}
 				{@const body = diff.diffs.get(file.path)}
-				<DiffFileCard path={file.path} status={statusOf(file)} additions={file.additions} deletions={file.deletions} open={diff.open.has(file.path)} loading={body?.loading ?? false} ontoggle={() => diff.toggle(file.path)}>
+				<DiffFile path={file.path} status={statusOf(file)} additions={file.additions} deletions={file.deletions} open={diff.open.has(file.path)} loading={body?.loading ?? false} ontoggle={() => diff.toggle(file.path)}>
 					{#if body?.error}
 						<p class="m-0 px-[12px] py-[10px] text-small text-danger-text">{body.error}</p>
 					{:else if file.binary}
@@ -59,7 +61,7 @@
 							<p class="m-0 border-t border-line px-[12px] py-[8px] text-small text-fg-muted">Large diff: only its first part is shown.</p>
 						{/if}
 					{/if}
-				</DiffFileCard>
+				</DiffFile>
 			{:else}
 				<span class="text-small text-fg-muted">This commit changed no files{commit.isHead ? "" : " (it may be the first one)"}.</span>
 			{/each}

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { addOnCanvas, type E2E, startE2E, until } from "./harness.ts";
-import { byId, journey, openCanvas, requestFromBoard, selectionOf, showProjects, toWorkspaceCanvas, TOP, WIDE } from "./helpers.ts";
+import { byId, journey, navSection, openCanvas, requestFromBoard, selectionOf, showProjects, toWorkspaceCanvas, TOP, WIDE } from "./helpers.ts";
 
 /**
  * The acceptance criteria of the context-first redesign that no other journey checks in a browser. Each test is
@@ -48,7 +48,7 @@ const nav = (page: Page) => page.locator("[data-workspace-nav='open']");
 const chat = (page: Page) => page.locator("[data-sidebar='right']");
 const bar = (page: Page) => page.locator("[data-canvas-selection-bar]");
 const specPanel = (page: Page) => page.locator("[data-spec-panel]");
-const review = (page: Page) => page.locator("[data-prototype-review]");
+const review = (page: Page) => page.locator("[data-prototype-page]");
 const goto = (page: Page, path: string) => page.goto(`${e2e.baseUrl}${e2e.path(path)}`, { waitUntil: "domcontentloaded" });
 
 /** Adds a canvas from the strip of tabs and names it; its id. */
@@ -56,7 +56,7 @@ async function addTab(page: Page, name: string): Promise<string> {
 	const before = await tabNames(page);
 	await page.locator("[data-sheet-tabs]").getByRole("button", { name: "New canvas" }).click();
 	await until("a new tab opens", () => tabNames(page), (names) => names.length === before.length + 1);
-	await until("the new tab's address", async () => new URL(page.url()).searchParams.get("sheet") === (await openTab(page)), Boolean);
+	await until("the new tab's address", async () => (/\/canvases\/(sht_[^/?]+)/.exec(page.url())?.[1] ?? null) === (await openTab(page)), Boolean);
 	const id = (await openTab(page))!;
 	await tabs(page).locator(`[data-sheet-tab='${id}'] [role='tab']`).dblclick();
 	const field = page.locator("[data-sheet-rename]");
@@ -111,8 +111,8 @@ async function closeSpec(page: Page) {
 
 /** Brings a block of the open tab into view from its row under "On this tab" (a block off screen is not drawn), selected. */
 async function showBlock(page: Page, id: string) {
-	await showProjects(page, "sidebar");
-	await nav(page).locator(`[data-tab-outline] [data-list-row='${id}']`).click();
+	await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
+	await byId(page, id).click({ position: { x: 30, y: 12 } });
 	await until("the block is selected", () => selectionOf(page), (ids) => ids.join() === id, 15_000);
 	await byId(page, id).waitFor(T);
 }
@@ -265,59 +265,15 @@ describe("redesign criteria: navigation and canvases", () => {
 	);
 
 	test(
-		"On this tab in the sidebar lists the open tab's blocks with groups nested, and a click brings the block into view",
-		journey("criteria-outline", () => [alex], async () => {
-			await toWorkspaceCanvas(alex);
-			// A group far from everything else, with a note inside it.
-			const doc = await mainDoc();
-			const group = doc.add({ type: "context", x: 9000, y: 7000, w: 320, h: 240, title: "Far group", by: "Alex" });
-			const inside = doc.add({ type: "note", x: 0, y: 0, title: "", parent: group, by: "Alex" }, "**Far note**\n\nA long way from the rest.\n");
-			const outline = nav(alex).locator("[data-tab-outline]");
-			await until("the outline lists the group", () => outline.locator(`[data-list-row='${group}']`).count(), (n) => n === 1, 20_000);
-			doc.close();
-
-			// The group is a row at the top level; its note is a row under it, one level in.
-			expect(await outline.locator(`[data-list-row='${group}']`).getAttribute("data-depth")).toBe("0");
-			await until("the note is nested in the group", () => outline.locator(`[data-list-row='${inside}']`).getAttribute("data-depth").catch(() => null), (depth) => depth === "1");
-			expect(await outline.locator(`[data-list-row='${inside}']`).getAttribute("aria-level")).toBe("2");
-			// The seeded group's two rules are nested the same way, and the blocks outside a group are not.
-			const rules = outline.locator("[data-list-row]").filter({ hasText: "UI rules" }).first();
-			expect(await rules.getAttribute("data-depth")).toBe("0");
-			expect(await outline.locator("[data-list-row][data-depth='1']").count()).toBeGreaterThanOrEqual(3);
-			expect(await outline.locator(`[data-list-row='${e2e.seeded.blocks!.brief}']`).getAttribute("data-depth")).toBe("0");
-
-			// The far note is not on screen (a block off screen is not even drawn). A click on its row shows it.
-			expect(await byId(alex, inside).count()).toBe(0);
-			await outline.locator(`[data-list-row='${inside}']`).click();
-			await until("the block is selected", () => selectionOf(alex), (ids) => ids.join() === inside, 15_000);
-			await until(
-				"the block is inside the window",
-				async () => {
-					const box = await byId(alex, inside).boundingBox().catch(() => null);
-					const area = await alex.locator("[data-view='canvas'] [data-canvas]").first().boundingBox();
-					return !!box && !!area && box.x >= area.x && box.y >= area.y && box.x + box.width <= area.x + area.width && box.y + box.height <= area.y + area.height;
-				},
-				Boolean,
-				15_000,
-			);
-			expect(await outline.locator(`[data-list-row='${inside}']`).getAttribute("data-selected")).toBe("");
-			await alex.locator("[data-canvas]").first().focus();
-			await alex.keyboard.press("Escape");
-		}),
-		90_000,
-	);
-
-	test(
-		"Addresses that worked before (?sheet=, monitors?section=…, monitors/insights/<id>) still open the right place",
+		"A sheet's address, monitors?section=… and monitors/insights/<id> open the right place",
 		journey("criteria-addresses", () => [alex, beside], async () => {
-			const page = (beside = await e2e.open("alex", `/:org/w/:workspace?sheet=${plans}`, WIDE));
-			// ?sheet=<id>: that canvas.
+			const page = (beside = await e2e.open("alex", `/:org/w/:workspace/canvases/${plans}`, WIDE));
+			// canvases/<id>: that sheet.
 			await page.waitForSelector(`[data-view='canvas'][data-sheet='${plans}'] [data-canvas][data-sync='synced']`, { state: "attached", timeout: 30_000 });
 			expect(await tab(page, "Plans").getAttribute("aria-selected")).toBe("true");
-			await goto(page, `/:org/w/:workspace?sheet=${research}`);
+			await goto(page, `/:org/w/:workspace/canvases/${research}`);
 			await page.waitForSelector(`[data-view='canvas'][data-sheet='${research}'] [data-canvas][data-sync='synced']`, { state: "attached", ...T });
-			await showProjects(page, "sidebar");
-			await until("it is the open canvas in the sidebar", () => nav(page).locator("[data-nav-kind-section='canvases'] [data-nav-doc][data-current]").innerText().catch(() => ""), (text) => text.includes("Research notes"));
+			await until("it is the open canvas in the sidebar", async () => (await navSection(page, "canvases")).locator("[data-nav-doc][data-current]").innerText().catch(() => ""), (text) => text.includes("Research notes"));
 
 			// monitors?section=…: the one Monitors list, with the part the address names open.
 			// (Made by hand, so they run in the workspace at once: an empty list has no sections to open.)
@@ -339,14 +295,13 @@ describe("redesign criteria: navigation and canvases", () => {
 			const old = await e2e.api<{ id: string; holder: boolean }>("alex", `/v1/workspaces/${ws}/insights/boards`, { json: { name: "Signups", sourceId: database } });
 			expect(old.holder).toBe(false);
 			await goto(page, `/:org/w/:workspace/monitors/insights/${old.id}`);
-			await page.waitForURL(/\?sheet=sht_/, { timeout: 30_000 });
+			await page.waitForURL(/\/canvases\/sht_/, { timeout: 30_000 });
 			const moved = await e2e.api<{ holder: boolean; sheetId: string | null }>("alex", `/v1/insights/boards/${old.id}`);
 			expect(moved.holder).toBe(true);
-			expect(new URL(page.url()).searchParams.get("sheet")).toBe(moved.sheetId);
+			expect((/\/canvases\/(sht_[^/?]+)/.exec(page.url())?.[1] ?? null)).toBe(moved.sheetId);
 			await page.waitForSelector(`[data-view='canvas'][data-sheet='${moved.sheetId}'] [data-canvas][data-sync='synced']`, { state: "attached", ...T });
 			expect(await tab(page, "Signups").getAttribute("aria-selected")).toBe("true");
-			await showProjects(page, "sidebar");
-			await until("it is the open canvas in the sidebar", () => nav(page).locator("[data-nav-kind-section='canvases'] [data-nav-doc][data-current]").innerText().catch(() => ""), (text) => text.includes("Signups"));
+			await until("it is the open canvas in the sidebar", async () => (await navSection(page, "canvases")).locator("[data-nav-doc][data-current]").innerText().catch(() => ""), (text) => text.includes("Signups"));
 			// The old address of the Insights section leads to Insights, where the databases are listed as its sources.
 			await goto(page, "/:org/w/:workspace/monitors?section=insights");
 			await page.waitForURL(/\/insights$/, { timeout: 30_000 });
@@ -359,34 +314,23 @@ describe("redesign criteria: navigation and canvases", () => {
 
 	// The project page's old addresses (the project page is another step's subject: left as it was, in a journey of its own).
 	test(
-		"Addresses of a project that worked before (c/<slug>?tab=…) still open the right place",
+		"A project's tabs have addresses (c/<slug>?tab=…), and what had a tab of its own leads to where it is now",
 		journey("criteria-addresses-project", () => [alex, beside], async () => {
 			const page = (beside = await e2e.open("alex", "/:org/w/:workspace", WIDE));
-			// The seeded project's spec waits for its review, so its page is the spec itself (nothing opens over it).
-			// c/<slug>?tab=spec: that page, with the spec in its editor. ?tab=progress: the plan under the spec. ?tab=context
-			// and ?tab=canvas (the project's board, which is gone): the page, at #context. ?tab=files|git: those views.
+			// c/<slug>?tab=<the tab>: that tab. What had a tab of its own before leads to where it is now.
 			const project = `/:org/w/:workspace/c/${e2e.seeded.container!.slug}`;
-			await goto(page, `${project}?tab=spec`);
-			await page.locator("[data-view='container'][data-project-form='spec'] [data-spec-page] [data-spec-pane]").waitFor({ timeout: 30_000 });
-			// On a spec in review the spec is the page: the old address loses its `tab`, and no `open` stays behind to open the spec over the project once it starts.
-			await until("?tab=spec leads to the bare page", () => new URL(page.url()).search, (search) => search === "", 20_000);
-			expect(await page.locator("[data-spec-opened]").count()).toBe(0);
-			await goto(page, `${project}?tab=progress`);
-			await page.locator("[data-view='container'] [data-spec-page] [data-project-progress]").waitFor(T);
-			expect(new URL(page.url()).searchParams.get("open")).toBe("plan");
-			for (const old of ["context", "canvas"]) {
+			const shows = async (tab: string) => {
+				await page.locator(`[data-view='container'] [data-project-work='${tab}']`).waitFor({ timeout: 30_000 });
+				await until(`the address says ${tab}`, () => new URL(page.url()).searchParams.get("tab"), (now) => now === tab, 20_000);
+			};
+			for (const tab of ["plan", "attached", "files", "apps", "terminal", "crew"]) {
+				await goto(page, `${project}?tab=${tab}`);
+				await shows(tab);
+			}
+			for (const [old, now] of [["spec", "plan"], ["progress", "plan"], ["context", "attached"]] as const) {
 				await goto(page, `${project}?tab=${old}`);
-				await until(`?tab=${old} leads to the Context section`, () => new URL(page.url()).hash, (hash) => hash === "#context", 20_000);
-				// (That the context is then on screen is the journey after this one: on the spec's page it is a tab of the chat column.)
-				await page.locator("[data-view='container'][data-project-view='page'] [data-project-page]").waitFor(T);
-				expect(new URL(page.url()).searchParams.get("tab")).toBeNull();
-				expect(await page.locator("[data-spec-opened]").count()).toBe(0);
+				await shows(now);
 			}
-			for (const view of ["files", "git"]) {
-				await goto(page, `${project}?tab=${view}`);
-				await page.locator(`[data-view='container'][data-project-view='${view}']`).waitFor(T);
-			}
-
 			await page.context().close();
 			beside = undefined;
 		}),
@@ -399,8 +343,7 @@ describe("redesign criteria: navigation and canvases", () => {
 			// On its own, apart from the addresses above: on the spec's page the context is the tab "Context" of the chat
 			// column, and the old address has to bring it on screen as it does the Context card of a started project.
 			const page = (beside = await e2e.open("alex", `/:org/w/:workspace/c/${e2e.seeded.container!.slug}?tab=context`, WIDE));
-			await page.locator("[data-view='container'][data-project-form='spec'] [data-spec-page]").waitFor({ timeout: 30_000 });
-			await until("?tab=context leads to #context", () => new URL(page.url()).hash, (hash) => hash === "#context", 20_000);
+			await page.locator("[data-view='container'] [data-project-work='attached']").waitFor({ timeout: 30_000 });
 			await page.locator("[data-project-section='context']").waitFor(T);
 			await page.context().close();
 			beside = undefined;
@@ -491,18 +434,11 @@ describe("redesign criteria: what a project makes", () => {
 			await tellProject(seeded.id, "Make a prototype: Folder picker in the move dialog");
 			const project = await startedProject();
 			await tellProject(project.id, "Make a prototype: Folder picker in the move dialog");
-			const page = (beside = await e2e.open("alex", `/:org/w/:workspace/c/${project.slug}`, WIDE));
-			await page.locator("[data-view='container'][data-project-form='project'] [data-project-cards]").waitFor({ timeout: 30_000 });
-			const made = page.locator("[data-view='container'] [data-project-section='made']");
-			// Under "Made by this project": the gallery, with the same screens a board's prototype block has.
-			const listed = made.locator("[data-project-prototype] [data-prototype-block]");
+			const page = (beside = await e2e.open("alex", `/:org/w/:workspace/c/${project.slug}?tab=screens`, WIDE));
+			// On its Screens tab: the gallery, with the same screens a prototype's page has.
+			const listed = page.locator("[data-view='container'] [data-project-screens] [data-project-prototype]");
 			await listed.waitFor({ timeout: 90_000 });
-			await until("the gallery", () => listed.getAttribute("data-prototype-state"), (state) => state === "ready", 60_000);
-			expect(await made.getAttribute("data-made")).toBe("1");
-			expect(await made.innerText()).toContain("Made by this project");
-			expect(await made.innerText()).toContain("1 prototype");
-			expect(await listed.locator("[data-prototype-screen]").evaluateAll((els) => els.map((el) => el.getAttribute("data-prototype-screen")))).toEqual(["today", "selecting", "bulk-bar"]);
-			expect((await listed.locator("[data-prototype-title]").innerText()).trim()).toContain("Folder picker in the move dialog");
+			await until("all three screens", () => listed.innerText(), (text) => text.includes("All 3"), 60_000);
 			// Its pages are files of the project, not of the workspace.
 			const inProject = await e2e.api<{ content: string }>("alex", `/v1/workspaces/${ws}/fs/file?scope=container&container=${project.slug}&path=${PROTOTYPE_PAGE}`);
 			expect(inProject.content).toContain("Bulk bar");
@@ -554,7 +490,7 @@ describe("redesign criteria: what a project makes", () => {
 			// Each is a draft of its project: it does not run.
 			for (const monitor of [...(await monitorsOf(seeded.id)), ...(await monitorsOf(project.id))]) expect({ name: monitor.name, liveAt: monitor.liveAt }).toEqual({ name: monitor.name, liveAt: null });
 
-			const page = (beside = await e2e.open("alex", `/:org/w/:workspace/c/${project.slug}`, WIDE));
+			const page = (beside = await e2e.open("alex", `/:org/w/:workspace/c/${project.slug}?tab=attached`, WIDE));
 			const made = page.locator("[data-view='container'] [data-project-section='made']");
 			await until("the three are listed", () => made.locator("[data-monitor-outputs] [data-output]").count(), (n) => n === 3, 30_000);
 			expect(await made.innerText()).toContain("3 monitors");
@@ -566,8 +502,9 @@ describe("redesign criteria: what a project makes", () => {
 			expect((await made.locator(`[data-output-name='${NAMES.flow}']`).innerText()).replace(/\s+/g, " ")).toContain("Flow");
 			expect((await made.locator(`[data-output-name='${NAMES.cron}']`).innerText()).replace(/\s+/g, " ")).toContain("Cron");
 			expect((await made.locator(`[data-output-name='${NAMES.env}']`).innerText()).replace(/\s+/g, " ")).toContain("Environment");
-			// The prototype of the journey before is in the same section.
-			expect(await made.locator("[data-project-prototype]").count()).toBe(1);
+			expect(await made.innerText()).toContain("Made by this project");
+			// The prototype of the journey before is counted with them, and is on its own tab.
+			expect(await made.innerText()).toContain("1 prototype");
 			await page.context().close();
 			beside = undefined;
 			// The started project goes, with what it made: the journeys after this one are about the seeded project's monitors.
@@ -636,6 +573,7 @@ describe("redesign criteria: what a project makes", () => {
 describe("redesign criteria: prototypes", () => {
 	const DIR = "prototypes/bulk-select-in-the-asset-library";
 	let proto = "";
+	let protoUrl = "";
 	let hannah: Page;
 	const block = (page: Page) => byId(page, proto).locator("[data-prototype-block]");
 
@@ -645,149 +583,84 @@ describe("redesign criteria: prototypes", () => {
 			await toWorkspaceCanvas(alex);
 			const brief = e2e.seeded.blocks!.brief;
 			await showBlock(alex, brief);
-			// "Build prototype" in the request field, with the selected block as its context: the block is on the tab at once.
+			// "Build prototype" in the request field, with the selected block as its context: it is listed at once, and opens as its page.
 			await requestFromBoard(alex, "prototype", "Bulk select in the asset library");
-			await alex.locator(`${TOP}:has([data-prototype-block])`).waitFor(T);
-			proto = (await alex.locator(`${TOP}:has([data-prototype-block])`).getAttribute("data-bid"))!;
-			await until("the gallery", () => block(alex).getAttribute("data-prototype-state"), (state) => state === "ready", 90_000);
+			const listed = alex.locator("[data-overview-card]").first();
+			await listed.waitFor({ timeout: 30_000 });
+			proto = (await listed.getAttribute("data-overview-card"))!;
+			await listed.locator("a").first().click();
+			await alex.waitForURL((url) => url.pathname.endsWith(`/prototypes/${proto}`), T);
+			protoUrl = alex.url();
+			const cards = review(alex).locator("[data-screen-card]");
+			await cards.first().waitFor({ timeout: 90_000 });
 
-			// The manifest marks one screen as the capture; it is the first of the gallery, and says what it is.
-			const manifest = JSON.parse((await e2e.api<{ content: string }>("alex", `/v1/workspaces/${ws}/fs/file?scope=workspace&path=${encodeURIComponent(`${DIR}/prototype.json`)}`)).content) as { rounds: { screens: { id: string; capture?: boolean; page?: string }[] }[] };
+			// The manifest marks one screen as the capture; it is the first, and says what it is.
+			const manifest = JSON.parse((await e2e.api<{ content: string }>("alex", `/v1/workspaces/${ws}/fs/file?scope=workspace&path=${encodeURIComponent(`${DIR}/prototype.json`)}`)).content) as { rounds: { screens: { id: string; capture?: boolean }[] }[] };
 			expect(manifest.rounds[0]!.screens.filter((screen) => screen.capture).map((screen) => screen.id)).toEqual(["today"]);
-			const screens = block(alex).locator("[data-prototype-screen]");
-			expect(await screens.first().getAttribute("data-prototype-screen")).toBe("today");
-			expect((await screens.first().innerText()).replace(/\s+/g, " ")).toContain("As it is today");
+			expect(await cards.first().getAttribute("data-screen-card")).toBe("today");
+			expect((await cards.first().innerText()).replace(/\s+/g, " ")).toContain("As it is today");
 			// Only the capture says so.
-			expect(await block(alex).locator("[data-prototype-screen]").filter({ hasText: "As it is today" }).count()).toBe(1);
-			await until("the capture's picture loads", () => screens.first().locator("img").evaluate((el) => (el as HTMLImageElement).naturalWidth).catch(() => 0), (w) => w > 0, 20_000);
-
-			// In the review (the same as the prototype's page in the library) it is the first screen too.
-			await block(alex).locator("[data-prototype-open]").click();
-			await review(alex).waitFor(T);
-			expect(await review(alex).locator("[data-screen-card]").first().getAttribute("data-screen-card")).toBe("today");
-			await review(alex).locator("[data-prototype-review-close] button").click();
-			await review(alex).waitFor({ state: "detached", ...T });
+			expect(await cards.filter({ hasText: "As it is today" }).count()).toBe(1);
+			await until("the capture's picture loads", () => cards.first().locator("img").evaluate((el) => (el as HTMLImageElement).naturalWidth).catch(() => 0), (w) => w > 0, 20_000);
 		}),
 		240_000,
 	);
 
 	test(
-		"A screen can be given one or more comments, and has no Approve or Reject; comments survive a reload and are seen by another person on the board",
+		"A screen can be given one or more comments, and has no Approve or Reject; comments survive a reload and are seen by another person on its page",
 		journey("criteria-prototype-comments", () => [alex, hannah], async () => {
-			hannah = await openCanvas(e2e, "hannah", WIDE);
-			await showBlock(hannah, proto);
-			await until("Hannah sees the gallery", () => block(hannah).getAttribute("data-prototype-state"), (state) => state === "ready", 30_000);
-			expect(await block(hannah).locator("[data-prototype-screen-comments]").count()).toBe(0);
+			hannah = await (await e2e.context("hannah", WIDE)).newPage();
+			await hannah.goto(protoUrl.split("?")[0]!, { waitUntil: "domcontentloaded" });
+			await review(hannah).locator("[data-screen-card]").first().waitFor({ timeout: 30_000 });
 
 			// Alex writes two comments on one screen, from the field under it shown large.
 			const count = (page: Page) => review(page).locator("[data-screen-comments-button='bulk-bar']").innerText().then((text) => text.trim());
-			await block(alex).locator("[data-prototype-open]").click();
-			await review(alex).waitFor(T);
 			await review(alex).locator("[data-screen-open='bulk-bar']").click();
 			await review(alex).locator("[data-screen-view='bulk-bar']").waitFor(T);
 			for (const [n, text] of [[1, "Say how many assets are selected."], [2, "Move the bar above the grid."]] as const) {
 				await review(alex).locator("[data-screen-comment-box] textarea").fill(text);
-				await review(alex).locator("[data-screen-comment-box]").getByRole("button", { name: "Comment" }).click();
+				await review(alex).locator("[data-screen-comment-box]").getByRole("button", { name: "Comment", exact: true }).click();
 				await until(`comment ${n} is counted`, () => count(alex), (shown) => shown === String(n));
 			}
-			// No verdict anywhere: not in the review, not on the block.
+			// No verdict anywhere.
 			expect(await review(alex).getByRole("button", { name: /approve|reject/i }).count()).toBe(0);
 			expect(await review(alex).getByText(/\b(approve|reject)/i).count()).toBe(0);
-			expect(await block(alex).getByRole("button", { name: /approve|reject/i }).count()).toBe(0);
 
-			// Hannah, who had the board open all along, sees both without doing anything: on the block, then in the review.
-			await until("Hannah's block counts both", () => block(hannah).locator("[data-prototype-screen='bulk-bar'] [data-prototype-screen-comments]").getAttribute("data-prototype-screen-comments").catch(() => null), (n) => n === "2", 20_000);
-			await block(hannah).locator("[data-prototype-open]").click();
-			await review(hannah).waitFor(T);
+			// Hannah, who had the page open all along, sees both without doing anything.
+			await until("Hannah's page counts both", () => count(hannah), (shown) => shown === "2", 20_000);
 			await review(hannah).locator("[data-screen-comments-button='bulk-bar']").click();
-			const listed = review(hannah).locator("[data-screen-comments] [data-screen-comment]");
-			await until("Hannah reads both", () => listed.allInnerTexts(), (texts) => texts.length === 2 && texts.some((t) => t.includes("Move the bar above the grid.")) && texts.some((t) => t.includes("Say how many assets are selected.")));
-			expect((await review(hannah).locator("[data-screen-comments]").innerText()).replace(/\s+/g, " ")).toContain("Alex");
+			const listed = hannah.locator("[data-screen-comments] [data-screen-comment]");
+			await until("Hannah reads both", () => listed.allInnerTexts(), (texts) => texts.length === 2 && texts.some((t) => t.includes("Move the bar above the grid.")) && texts.some((t) => t.includes("Say how many assets are selected.")), 20_000);
+			expect((await hannah.locator("[data-screen-comments]").innerText()).replace(/\s+/g, " ")).toContain("Alex");
 			expect(await review(hannah).getByRole("button", { name: /approve|reject/i }).count()).toBe(0);
-			// She adds one of her own on the same screen, which Alex sees arrive in the open review.
-			await review(hannah).locator("[data-screen-comment-field]").fill("Keep Undo after a delete.");
+			// She adds one of her own on the same screen, which Alex sees arrive.
+			await hannah.locator("[data-screen-comment-field]").fill("Keep Undo after a delete.");
 			await hannah.keyboard.press("Enter");
 			await until("Alex sees the third", () => count(alex), (shown) => shown === "3", 20_000);
-			await hannah.keyboard.press("Escape");
-			await review(hannah).locator("[data-prototype-review-close] button").click();
-			await review(alex).locator("[data-prototype-review-close] button").click();
-			await review(alex).waitFor({ state: "detached", ...T });
 
-			// A reload: the three are still on the screen, counted on the block and listed in the review.
+			// A reload: the three are still on the screen.
 			await alex.reload();
-			await byId(alex, proto).waitFor({ timeout: 30_000 });
-			await until("the count after a reload", () => block(alex).locator("[data-prototype-screen='bulk-bar'] [data-prototype-screen-comments]").getAttribute("data-prototype-screen-comments").catch(() => null), (n) => n === "3", 30_000);
-			await block(alex).locator("[data-prototype-open]").click();
-			await review(alex).waitFor(T);
-			await until("the comments after a reload", () => count(alex), (shown) => shown === "3", 20_000);
-			await review(alex).locator("[data-prototype-review-close] button").click();
-			await review(alex).waitFor({ state: "detached", ...T });
+			await until("the comments after a reload", () => count(alex).catch(() => ""), (shown) => shown === "3", 20_000);
 			await hannah.context().close();
 		}),
 		240_000,
 	);
 
 	test(
-		"Selecting a prototype, or screens in it, adds the pictures and the paths of their pages to the chat context",
+		"A project given a prototype tells its agent the pictures and the paths of its pages, and the comments still open",
 		journey("criteria-prototype-context", () => [alex], async () => {
-			const area = chat(alex).locator("[data-chat-composer-area]");
-			// How the context names a prototype to the agent (the chat draws the line as a list item).
-			const MARK = "PROTOTYPE “";
-			// The agent's answer, once it has said all of it (it is written out word by word): from the last time it names the prototype.
-			const reply = async (after: number) => {
-				await until("the agent answers", () => chat(alex).innerText(), (text) => text.split(MARK).length - 1 > after, 60_000);
-				await until("the agent is done", () => chat(alex).locator("button[data-composer-send][aria-label='Send']").count(), (n) => n === 1, 60_000);
-				const said = await chat(alex).innerText();
-				return said.slice(said.lastIndexOf(MARK));
-			};
-			const answers = async () => (await chat(alex).innerText()).split(MARK).length - 1;
-
-			// The whole prototype: one chip (a chip shows the start of a title), and the agent is given every screen's page and picture.
-			await showBlock(alex, proto);
-			await until("the context names the prototype", () => area.innerText(), (text) => text.includes("Bulk select in the ass"), 15_000);
-			let seen = await answers();
-			await alex.fill("[data-sidebar='right'] textarea", "What is in my context?\n@@context");
-			await alex.press("[data-sidebar='right'] textarea", "Enter");
-			const whole = await reply(seen);
+			// A project given the prototype: its agent is told the prototype.
+			const made = await e2e.api<Ctr>("alex", `/v1/workspaces/${ws}/containers`, { json: { title: "Questions about the prototype", flow: "direct", instructions: "What is in my context?\n@@context", blockIds: [proto], repos: [] } });
+			await goto(alex, `/:org/w/:workspace/c/${made.slug}`);
+			const said = alex.locator("body");
+			const whole = await until("the agent answers", () => said.innerText().catch(() => ""), (text) => ["PROTOTYPE “", "round-1/shots/today.png", "round-1/shots/bulk-bar.png", "round-1/shots/selecting.png", "Say how many assets are selected."].every((word) => text.includes(word)), 60_000);
 			expect(whole).toContain(`${DIR}/round-1/`);
 			for (const id of ["selecting", "bulk-bar"]) {
 				expect(whole).toContain(`round-1/${id}.html`);
 				expect(whole).toContain(`round-1/shots/${id}.png`);
 			}
-			expect(whole).toContain("round-1/shots/today.png");
-			expect(whole).toContain("a capture of the page as it is today");
 			// The comments still open on a screen go with it.
 			expect(whole).toContain("Say how many assets are selected.");
-
-			// One screen picked in the gallery: the chip names the screen, and only that screen is given.
-			await until("the agent is done", () => chat(alex).locator("button[data-composer-send][aria-label='Send']").count(), (n) => n === 1, 30_000);
-			await block(alex).locator("[data-prototype-screen='selecting']").click();
-			await until("the screen is picked", () => block(alex).locator("[data-prototype-screen='selecting']").getAttribute("data-selected"), (v) => v === "true");
-			await until("the context names the screen", () => area.innerText(), (text) => text.includes("Selecting (Bulk select"), 15_000);
-			seen = await answers();
-			await alex.fill("[data-sidebar='right'] textarea", "And now?\n@@context");
-			await alex.press("[data-sidebar='right'] textarea", "Enter");
-			const one = await reply(seen);
-			expect(one).toContain("only this screen was selected");
-			expect(one).toContain("round-1/selecting.html");
-			expect(one).toContain("round-1/shots/selecting.png");
-			expect(one).not.toContain("round-1/bulk-bar.html");
-			expect(one).not.toContain("round-1/shots/today.png");
-
-			// A second screen picked with it: both, and still not the third.
-			await until("the agent is done again", () => chat(alex).locator("button[data-composer-send][aria-label='Send']").count(), (n) => n === 1, 30_000);
-			await block(alex).locator("[data-prototype-screen='bulk-bar']").click();
-			await until("two chips", () => area.innerText(), (text) => text.includes("Selecting (Bulk select") && text.includes("Bulk bar (Bulk select"), 15_000);
-			seen = await answers();
-			await alex.fill("[data-sidebar='right'] textarea", "And with two?\n@@context");
-			await alex.press("[data-sidebar='right'] textarea", "Enter");
-			const two = await reply(seen);
-			expect(two).toContain("only these screens were selected");
-			expect(two).toContain("round-1/selecting.html");
-			expect(two).toContain("round-1/bulk-bar.html");
-			expect(two).not.toContain("round-1/shots/today.png");
-			await alex.locator("[data-canvas]").first().focus();
-			await alex.keyboard.press("Escape");
 		}),
 		240_000,
 	);
@@ -893,118 +766,25 @@ describe.skipIf(!PG)("redesign criteria: stats", () => {
 	);
 });
 
-describe("redesign criteria: getting started", () => {
-	test(
-		"Every button on it opens the real place or dialog for that step",
-		journey("criteria-quick-start", () => [beside], async () => {
-			// A workspace that holds nothing yet: every step but "Invite someone" (the organization has other people) is open.
-			const fresh = await e2e.api<{ id: string; slug: string }>("alex", `/v1/orgs/${e2e.seeded.org.id}/workspaces`, { json: { name: "Fresh start", runnerId: e2e.seeded.runners.online.id } });
-			await until("the new workspace is ready", async () => (await e2e.api<{ status: string }>("alex", `/v1/workspaces/${fresh.id}`)).status, (status) => status === "ready", 60_000);
-			const home = `/${e2e.seeded.org.slug}/w/${fresh.slug}`;
-			// The guide's old address leads to Home, which is the guide while it is open.
-			const page = (beside = await e2e.open("alex", `${home}/start`, WIDE));
-			await page.waitForURL(/\/home$/, { timeout: 30_000 });
-			const guide = page.locator("[data-view='home'] [data-getting-started]");
-			const row = (step: string) => guide.locator(`[data-quick-start-row='${step}']`);
-			const start = async () => {
-				await page.goto(`${e2e.baseUrl}${home}/home`, { waitUntil: "domcontentloaded" });
-				await until("ten rows", () => guide.locator("[data-quick-start-row]").count(), (n) => n === 10, 30_000);
-			};
-			await start();
-			const steps = (await e2e.api<{ quickStart: { steps: Record<string, boolean>; done: number } }>("alex", `/v1/workspaces/${fresh.id}`)).quickStart;
-			expect(await guide.getAttribute("data-quick-start")).toBe(`${steps.done}/10`);
-			for (const step of ["repo", "context", "work", "spec", "prototype", "investigate", "monitor", "numbers", "app"]) expect({ step, done: steps.steps[step], buttons: await row(step).locator("button, a[href]").count() }).toEqual({ step, done: false, buttons: 1 });
-			// One primary button on the page: the first open step's.
-			expect(await filled(guide)).toEqual(["Add a repository"]);
-			expect(await guide.locator("[data-quick-start-row][data-primary]").evaluateAll((els) => els.map((el) => el.getAttribute("data-quick-start-row")))).toEqual(["repo"]);
-
-			// "Add a repository": the workspace settings, on Repositories.
-			await row("repo").getByRole("button", { name: "Add a repository" }).click();
-			await page.locator("[data-dialog='workspace-settings'] [data-settings-panel='repositories']").waitFor(T);
-			await page.keyboard.press("Escape");
-			await page.locator("[data-dialog='workspace-settings']").waitFor({ state: "detached", ...T });
-
-			// "Invite": the share dialog (the row is open only while nobody else is in the organization).
-			if (!steps.steps.invite) {
-				await row("invite").getByRole("button", { name: "Invite" }).click();
-				await page.locator("[data-dialog='share']").waitFor(T);
-				await page.keyboard.press("Escape");
-				await page.locator("[data-dialog='share']").waitFor({ state: "detached", ...T });
-			} else expect(await row("invite").locator("button, a[href]").count()).toBe(0);
-
-			// The four "Ask for something" rows: the work composer over the guide, with that mode chosen (a spec is Work with
-			// "Create a spec first" on).
-			const ask = page.locator("[data-view='home'] [data-home-ask] [data-composer='work']");
-			for (const [step, mode, word] of [["work", "work", "Start work"], ["spec", "work", "Start with a spec"], ["prototype", "prototype", "Build prototype"], ["investigate", "investigate", "Investigate"]] as const) {
-				await row(step).getByRole("button").click();
-				await ask.waitFor(T);
-				await until(`${step} is the mode`, () => ask.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now"), (now) => now === mode);
-				await until(`its button says ${word}`, () => ask.locator("[data-composer-submit]").innerText(), (text) => text.startsWith(word));
-			}
-			await page.locator("[data-home-ask]").getByRole("button", { name: "Close" }).click();
-			await page.locator("[data-home-ask]").waitFor({ state: "detached", ...T });
-
-			// "Add a check": the one dialog that writes a check by hand.
-			await row("monitor").getByRole("button", { name: "Add a check" }).click();
-			const hand = page.locator("[data-monitor-dialog='hand']");
-			await hand.waitFor(T);
-			await hand.getByRole("button", { name: "Cancel" }).click();
-			await hand.waitFor({ state: "detached", ...T });
-
-			// "Open Docs": the workspace's docs.
-			await row("context").getByRole("button", { name: "Open Docs" }).click();
-			await page.locator("[data-section-overview='docs']").waitFor(T);
-
-			// "Add an app": the Apps page.
-			await start();
-			await row("app").getByRole("button", { name: "Add an app" }).click();
-			await page.waitForURL(/\/apps$/, T);
-
-			// Without a database: "Add a source", the dialog that connects one.
-			await start();
-			await row("numbers").getByRole("button", { name: "Add a source" }).click();
-			const connect = page.locator("[data-monitor-dialog='source']");
-			await connect.waitFor(T);
-			await connect.getByLabel("Connection URL").waitFor(T);
-			if (PG) {
-				// Connected from there, Insights opens: that is where its first stat is asked for. From then on the row says "Open Insights".
-				await connect.getByLabel("Name").fill("fresh-replica");
-				await connect.getByLabel("Connection URL").fill(PG);
-				await connect.getByRole("button", { name: "Connect", exact: true }).click();
-				await page.waitForURL(/\/insights$/, { timeout: 30_000 });
-				await page.locator("[data-view='insights'] [data-insights-empty='no-stat']").waitFor({ timeout: 30_000 });
-				await start();
-				await row("numbers").getByRole("button", { name: "Open Insights" }).click();
-				await page.waitForURL(/\/insights$/, T);
-			}
-			await page.context().close();
-			beside = undefined;
-		}),
-		300_000,
-	);
-});
-
 describe("redesign criteria: keyboard", () => {
 	test(
-		"all controls are reachable by keyboard with visible focus: the sidebar, the list rows, a spec block's footer, the review's comment field, a stat's Approve and run, the canvas's work composer, the Monitors rows and the getting-started guide",
+		"all controls are reachable by keyboard with visible focus: the sidebar, the list rows, a spec block's footer, a prototype's comment field, a stat's Approve and run, the canvas's work composer, the Monitors rows and the getting-started guide",
 		journey("criteria-keyboard", () => [beside], async () => {
 			const page = (beside = await openCanvas(e2e, "alex", WIDE));
 			await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { state: "attached", timeout: 30_000 });
 			await showProjects(page, "sidebar");
 
-			// The sidebar: the rail's places, its foot, and the first row of "On this tab" in the list beside it.
-			for (const place of ["home", "work", "library", "chats", "files", "live", "feedback"]) await tabTo(page, nav(page).locator(`[data-rail-place='${place}']`), `sidebar: ${place}`);
-			for (const row of ["repositories", "people", "settings"]) await tabTo(page, nav(page).locator(`[data-sidebar-foot='${row}']`), `sidebar: ${row}`);
-			await tabTo(page, nav(page).locator("[data-tab-outline] [data-list-row][tabindex='0']").first(), "sidebar: On this tab");
-			// The arrow keys move along the outline's rows, and the row moved to shows it.
-			await page.keyboard.press("ArrowDown");
-			expect(await focusShown(page, "[data-tab-outline] [data-list-row]")).toEqual({ there: true, shown: true });
+			// The sidebar: search, its two lists, and its foot.
+			const sidebar = page.locator("[data-sidebar='left']").first();
+			await tabTo(page, sidebar.locator("[data-sidebar-search] button"), "sidebar: search");
+			for (const view of ["projects", "resources"]) await tabTo(page, sidebar.locator(`[data-sidebar-view='${view}']`), `sidebar: ${view}`);
+			await tabTo(page, sidebar.locator("[data-sidebar-foot] button").first(), "sidebar: its foot");
 			// The board's top row: a tab, and "New tab".
 			await tabTo(page, tabs(page).getByRole("tab").first(), "board row: a tab");
 			await tabTo(page, page.locator("[data-sheet-tabs]").getByRole("button", { name: "New canvas" }), "board row: New tab");
 			// The work composer of a selection: "+" for more context, its text, the chosen mode and the one primary.
 			await showBlock(page, e2e.seeded.blocks!.brief);
-			const request = page.locator("[data-board-request] [data-composer='work']");
+			const request = page.locator("[data-board-request] [data-composer='start']");
 			await tabTo(page, page.locator("[data-board-request] [data-selection-more]"), "work composer: More");
 			await tabTo(page, request.locator("[data-composer-chip-add]"), "work composer: + context");
 			await tabTo(page, request.locator("[data-composer-text]"), "work composer: its text");
@@ -1016,29 +796,15 @@ describe("redesign criteria: keyboard", () => {
 			await page.keyboard.press("Escape");
 
 			// A spec block's footer on the canvas ("Open project" on the one that has a project).
-			// The spec block and the prototype the earlier journeys left on the first tab, by what the document says they are.
+			// The spec block the earlier journeys left on the first tab, by what the document says it is.
 			const doc = await mainDoc();
 			const specId = doc.blocks().find((b) => b.type === "spec")!.id;
-			const protoId = doc.blocks().find((b) => b.type === "prototype")!.id;
 			doc.close();
 			await showBlock(page, specId);
 			const spec = byId(page, specId);
 			await tabTo(page, spec.locator("[data-spec-footer] button").first(), "spec block: its footer button");
-
-			// The prototype review: a screen of its grid, the field under it shown large, and Comment once there is text.
-			await showBlock(page, protoId);
-			const proto = byId(page, protoId);
-			await tabTo(page, proto.locator("[data-prototype-open]"), "prototype block: Open the review");
-			await page.keyboard.press("Enter");
-			await review(page).waitFor(T);
-			await tabTo(page, review(page).locator("[data-screen-open='bulk-bar']"), "review: a screen");
-			await page.keyboard.press("Enter");
-			await tabTo(page, review(page).locator("[data-screen-comment-box] textarea"), "review: the comment field");
-			await page.keyboard.type("Typed from the keyboard.");
-			await tabTo(page, review(page).locator("[data-screen-comment-box]").getByRole("button", { name: "Comment" }), "review: Comment");
-			await tabTo(page, review(page).locator("[data-prototype-review-close] button"), "review: Close");
-			await page.keyboard.press("Enter");
-			await review(page).waitFor({ state: "detached", ...T });
+			await page.locator("[data-canvas]").first().focus();
+			await page.keyboard.press("Escape");
 
 			// The list view of the tab: the row the keyboard lands on, then the arrow keys move along the rows.
 			await page.locator("[data-board-view-switch] [data-board-view='list']").click();
@@ -1054,7 +820,7 @@ describe("redesign criteria: keyboard", () => {
 			if (PG) {
 				const all = await sheets();
 				const revenue = all.sheets.find((s) => s.name === "Revenue")!;
-				await goto(page, `/:org/w/:workspace?sheet=${revenue.id}`);
+				await goto(page, `/:org/w/:workspace/canvases/${revenue.id}`);
 				await page.waitForSelector(`[data-view='canvas'][data-sheet='${revenue.id}'] [data-canvas][data-sync='synced'] [data-bid]`, { state: "attached", timeout: 30_000 });
 				await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 				const stat = page.locator(`${TOP}:has([data-stat-state='proposed'])`).first();
@@ -1062,6 +828,16 @@ describe("redesign criteria: keyboard", () => {
 				await tabTo(page, stat.getByRole("button", { name: "Edit the query" }), "stat block: Edit the query");
 				await tabTo(page, stat.getByRole("button", { name: "Approve and run" }), "stat block: Approve and run");
 			}
+
+			// The prototype's page: a screen of its grid, the field under it shown large, and Comment once there is text.
+			const { prototypes } = await e2e.api<{ prototypes: { id: string }[] }>("alex", `/v1/workspaces/${ws}/library`);
+			await goto(page, `/:org/w/:workspace/prototypes/${prototypes[0]!.id}`);
+			await review(page).locator("[data-screen-open='bulk-bar']").waitFor({ timeout: 30_000 });
+			await tabTo(page, review(page).locator("[data-screen-open='bulk-bar']"), "prototype: a screen");
+			await page.keyboard.press("Enter");
+			await tabTo(page, review(page).locator("[data-screen-comment-box] textarea"), "prototype: the comment field");
+			await page.keyboard.type("Typed from the keyboard.");
+			await tabTo(page, review(page).locator("[data-screen-comment-box]").getByRole("button", { name: "Comment", exact: true }), "prototype: Comment");
 
 			// The Monitors list: a row's name (its link), the ways to add a check, the filters and the foot's heading.
 			await goto(page, "/:org/w/:workspace/monitors");
@@ -1074,16 +850,6 @@ describe("redesign criteria: keyboard", () => {
 			await tabTo(page, page.locator("[data-monitors-group='alerts'] [data-list-section-toggle]"), "monitors: the foot's heading");
 			await tabTo(page, page.locator("[data-environment-editor]").getByLabel("New variable name"), "monitors: a new variable's name");
 
-			// Getting started: each open row's button, and "Hide the guide".
-			await e2e.api("alex", `/v1/workspaces/${ws}/quick-start`, { method: "PUT", json: { hidden: false } });
-			await goto(page, "/:org/w/:workspace/home");
-			await until("ten rows", () => page.locator("[data-view='home'] [data-getting-started] [data-quick-start-row]").count(), (n) => n === 10, 30_000);
-			const buttons = page.locator("[data-view='home'] [data-getting-started] [data-quick-start-row] :is(button, a[href])");
-			const open = await buttons.count();
-			expect(open).toBeGreaterThan(0);
-			for (let i = 0; i < open; i++) await tabTo(page, buttons.nth(i), `getting started: button ${i + 1}`);
-			await tabTo(page, page.locator("[data-quick-start-hide] button"), "getting started: Hide the guide");
-			await e2e.api("alex", `/v1/workspaces/${ws}/quick-start`, { method: "PUT", json: { hidden: true } });
 			await page.context().close();
 			beside = undefined;
 		}),

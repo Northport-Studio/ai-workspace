@@ -27,7 +27,7 @@ export interface GithubPillProps {
 }
 
 /**
- * The chip as markup, for text rendered to HTML (chat replies): the same element `GithubPill` draws. Data attributes
+ * The chip as markup, for text rendered to HTML (chat replies): kept as a string because a reply is HTML, not components. Data attributes
  * say what it is, so the feed can show the hover card and open files in the app.
  */
 export function githubPillHtml(p: GithubPillProps): string {

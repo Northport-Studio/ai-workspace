@@ -344,6 +344,7 @@ export function startFakeGithub(): FakeGithub {
 					if (!user) return json({ message: "Bad credentials" }, 401);
 					if (typeof body?.body === "string") pull.body = body.body;
 					if (typeof body?.title === "string") pull.title = body.title;
+					if (typeof body?.base === "string") pull.base = body.base;
 				}
 				return json(pullJson(pull));
 			}

@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { canEditWorkspace, notFound, RequestError } from "@yard/shared";
+import { canEditWorkspace, notFound, projectHref, RequestError, workspaceHref } from "@yard/shared";
 import { CommentThread, EditCommentBody, mentionsIn, Ok, ReplyBody, StartThreadBody } from "@yard/shared/contract";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
@@ -80,7 +80,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		if (to.size === 0) return;
 		const [ws] = await db.select({ slug: workspace.slug, orgSlug: org.slug }).from(workspace).innerJoin(org, eq(org.id, workspace.orgId)).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select({ slug: container.slug }).from(container).where(eq(container.id, row.containerId)) : [];
-		const href = ws ? `/${ws.orgSlug}/w/${ws.slug}${ctr ? `/c/${ctr.slug}` : ""}?comment=${row.id}` : "/";
+		const href = !ws ? "/" : ctr ? projectHref(ws.orgSlug, ws.slug, ctr.slug, { comment: row.id }) : workspaceHref(ws.orgSlug, ws.slug, { comment: row.id });
 		const [author] = await db.select({ name: user.name }).from(user).where(eq(user.id, authorId));
 		for (const userId of to) {
 			// Only people who can still see the workspace are told.

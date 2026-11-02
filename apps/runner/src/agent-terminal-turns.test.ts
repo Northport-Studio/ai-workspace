@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { AgentAccount, AgentLoginState, Chat, ChatMessage } from "@yard/shared/contract";
 import { sameTyped } from "./agent/terminal.ts";
+import { crewRule, workspaceAgent } from "../../api/src/db/schema/index.ts";
 import type { TestRunner } from "./testing/harness.ts";
-import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
+import { bootStack, ORIGIN, type Person, type TestStack, until, plainChat, newPlainChat } from "./testing/stack.ts";
 
 /**
  * A person's own chat on an agent with a terminal (`CHAT_TERMINAL_AGENTS`) runs its turns in the chat's terminal
@@ -15,6 +16,8 @@ let wsId: string;
 let runner: { runnerId: string; test: TestRunner };
 /** What the API opened on the runner: the method and its params. */
 const opened: { method: string; params: Record<string, unknown> }[] = [];
+const written: string[] = [];
+const typedOf = (chunk: unknown) => (chunk instanceof Uint8Array ? new TextDecoder().decode(chunk) : typeof chunk === "string" ? chunk : JSON.stringify(chunk));
 const turns = () => opened.filter((o) => o.method === "agent.turn");
 const terminals = () => opened.filter((o) => o.method === "agent.terminal");
 
@@ -59,7 +62,15 @@ beforeAll(async () => {
 	const open = links.openStream.bind(links);
 	links.openStream = ((runnerId, method, params, options) => {
 		opened.push({ method, params: params as Record<string, unknown> });
-		return open(runnerId, method, params, options);
+		// What is typed into a terminal session: a turn's prompt, in pieces.
+		return open(runnerId, method, params, options).then((stream) => {
+			const write = stream.write.bind(stream);
+			stream.write = (chunk: unknown) => {
+				if (method === "agent.terminal") written.push(typedOf(chunk));
+				return write(chunk as never);
+			};
+			return stream;
+		});
 	}) as typeof links.openStream;
 });
 afterAll(async () => {
@@ -67,7 +78,7 @@ afterAll(async () => {
 });
 
 test("a chat's turns run in its terminal session; opening it attaches to that session, closing keeps it, End ends it and the next message resumes it", async () => {
-	const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+	const chat = await plainChat<Chat>(alex, wsId);
 
 	// The first message starts the chat's terminal session and is answered there, with no headless turn.
 	expect((await say(alex, chat.id, "@@say First answer.")).status).toBe(200);
@@ -142,7 +153,7 @@ test("a chat's turns run in its terminal session; opening it attaches to that se
 }, 120_000);
 
 test("the reply streams into the chat as the session's CLI draws it, and the finished block takes its place once", async () => {
-	const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { json: {} });
+	const chat = await newPlainChat<Chat>(alex, wsId);
 	const reply = ["Here is the plan for the **bulk bar**:", "", "1. Add it above the grid.", "2. Keep the selection.", "3. Count what is selected.", "That is all."];
 	await say(alex, chat.id, `@@rowms 500\n@@reply\n${reply.join("\n")}\n@@end`);
 
@@ -167,7 +178,7 @@ test("the reply streams into the chat as the session's CLI draws it, and the fin
 }, 60_000);
 
 test("a turn the session cannot take ends the session first and runs headless, on the same chat", async () => {
-	const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { json: {} });
+	const chat = await newPlainChat<Chat>(alex, wsId);
 	await say(alex, chat.id, "@@say In the terminal.");
 	await answered(alex, chat.id);
 	const before = turns().length;
@@ -175,7 +186,7 @@ test("a turn the session cannot take ends the session first and runs headless, o
 	// A message another chat's agent sends (`yard chat message`) is not a turn of the session: it ends the session, then
 	// runs as a headless turn. Specs, implementations and Yard's own resumes go the same way.
 	const engine = stack.api.deps.chats;
-	const other = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { json: {} });
+	const other = await newPlainChat<Chat>(alex, wsId);
 	const row = (await engine.byId(chat.id))!;
 	await engine.send(row, { id: alex.id, name: "Alex K" } as never, { text: "@@say Headless now.", fromChat: await engine.describe((await engine.byId(other.id))!) });
 	await until(async () => turns().length > before, 20_000, "the headless turn");
@@ -190,7 +201,7 @@ test("a turn the session cannot take ends the session first and runs headless, o
 }, 60_000);
 
 test("while the session's CLI answers, its steps show in the chat's live turn as they happen, not only once it is done", async () => {
-	const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { json: {} });
+	const chat = await newPlainChat<Chat>(alex, wsId);
 	await say(alex, chat.id, "@@run echo one\n@@hold 4000\n@@say Done.");
 	let live: Chat["live"] = null;
 	await until(async () => {
@@ -209,4 +220,27 @@ test("a prompt the transcript records is matched with the one typed in, whitespa
 	const long = "x".repeat(400);
 	expect(sameTyped(long, `${long.slice(0, 350)} [cut]`)).toBe(true);
 	expect(sameTyped(long, "x".repeat(299))).toBe(false);
+});
+
+test("a terminal turn carries its agent's and its rule's instructions, on the first message and on a later one", async () => {
+	const db = stack.api.deps.db;
+	const [agent] = await db.insert(workspaceAgent).values({ workspaceId: wsId, provider: "fake", name: "Scripted", instructions: "Name the file you changed.", position: 90 }).returning();
+	const [rule] = await db.insert(crewRule).values({ workspaceId: wsId, name: "Terminal work", instructions: "Run the tests first.", agentIds: [agent!.id], position: 90 }).returning();
+	const from = opened.length;
+	const writtenBefore = written.length;
+	const chat = await newPlainChat<Chat>(alex, wsId);
+	const send = (text: string) => alex.request(`/v1/chats/${chat.id}/messages`, { json: { text, agentId: agent!.id, ruleId: rule!.id } });
+	expect((await send("@@say Alpha.")).status).toBe(200);
+	await answered(alex, chat.id);
+	expect((await send("@@say Beta.")).status).toBe(200);
+	await answered(alex, chat.id);
+	expect(opened.slice(from).filter((o) => o.method === "agent.turn")).toHaveLength(0);
+	const typed = written.slice(writtenBefore).join("");
+	const first = typed.slice(0, typed.indexOf("@@say Alpha."));
+	const second = typed.slice(typed.indexOf("@@say Alpha."), typed.indexOf("@@say Beta."));
+	for (const prompt of [first, second]) {
+		expect(prompt).toContain("Name the file you changed.");
+		expect(prompt).toContain("Run the tests first.");
+		expect(prompt).toContain("You are Scripted");
+	}
 });

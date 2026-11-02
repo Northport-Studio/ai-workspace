@@ -4,7 +4,7 @@
 	 * answers in: the same three ways on as the bar over the doc, the suggested one first. Other cards of a reply are
 	 * not drawn here.
 	 */
-	import { ChatActionCard } from "@yard/shared/ui";
+	import ActionCard from "./ActionCard.svelte";
 	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
 
@@ -22,7 +22,7 @@
 {#each steps as action, index (index)}
 	{@const order = [...CONTINUE].sort((x, y) => Number(y.as === action.suggest) - Number(x.as === action.suggest))}
 	<div class="contents" data-next-step={action.suggest}>
-		<ChatActionCard
+		<ActionCard
 			state="offer"
 			eyebrow="Suggested next step"
 			title={action.title}

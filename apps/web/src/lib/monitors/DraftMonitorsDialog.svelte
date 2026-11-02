@@ -80,14 +80,11 @@
 		const sheetId = tab === FIRST ? null : tab;
 		const place = tabs.find((option) => option.value === tab)?.label ?? "the board";
 		try {
-			// A chat of its own in the workspace (this person's empty chat, else a new tab), on the chosen tab.
-			const chatId = await session.chats.tabs(null).fresh();
-			if (!chatId) throw new Error("A chat for the drafts could not be opened.");
-			const chat = session.chats.controller(chatId, null);
-			const sent = await chat.send("Draft monitors", { sheetId, draftMonitors: { repos: repos.filter((repo) => picked.has(repo.id)).map((repo) => repo.slug), kinds: [...kinds], ...(note.trim() ? { note: note.trim() } : {}) } });
-			if (!sent) throw new Error(chat.problem?.message ?? "The agent could not be asked.");
+			// A project of its own, reading the repositories chosen; the drafts land on the chosen tab.
+			const chosen = repos.filter((repo) => picked.has(repo.id));
+			const made = await session.askNewProject("Draft monitors", { title: "Draft monitors", open: false, repos: chosen.map((repo) => ({ repoId: repo.id, mode: "readonly" as const })), send: { sheetId, draftMonitors: { repos: chosen.map((repo) => repo.slug), kinds: [...kinds], ...(note.trim() ? { note: note.trim() } : {}) } } });
+			if (!made) throw new Error("The agent could not be asked.");
 			onclose();
-			session.layout.setRightOpen(true);
 			const there = session.view === "canvas" && (session.sheetId ?? null) === sheetId;
 			session.toast(`The agent is drafting monitors on ${place}. They show there as drafts.`, "default", there ? undefined : { label: "Open canvas", run: () => void goto(sheetId ? `${base}?sheet=${sheetId}` : base) });
 		} catch (err) {

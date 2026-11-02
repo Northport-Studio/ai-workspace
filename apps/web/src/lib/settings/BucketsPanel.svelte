@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Select, SettingsHeading, SettingsListRow, Skeleton, Status, TextField } from "@yard/shared/ui";
+	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Select, SettingsHeading, SettingRow, Skeleton, Status, TextField } from "@yard/shared/ui";
 	import { type BucketsState, PROVIDER_LABEL, type StorageBucket } from "#lib/state/buckets.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 
@@ -47,8 +47,8 @@
 			{#each buckets.buckets as b (b.id)}
 				{@const mine = manageable(b)}
 				<div data-bucket={b.name}>
-					<SettingsListRow title={b.name} meta={meta(b) + (buckets.tested[b.id] ? `, ${buckets.tested[b.id]!.ok ? "test passed" : `test failed (${buckets.tested[b.id]!.detail})`}` : "")} busy={buckets.busy?.endsWith(b.id) ?? false}>
-						{#snippet leading()}{#if b.isDefault}<Status label="Default" tone="neutral" />{/if}{/snippet}
+					<SettingRow variant="list" label={b.name} description={meta(b) + (buckets.tested[b.id] ? `, ${buckets.tested[b.id]!.ok ? "test passed" : `test failed (${buckets.tested[b.id]!.detail})`}` : "")} busy={buckets.busy?.endsWith(b.id) ?? false}>
+						{#snippet lead()}{#if b.isDefault}<Status label="Default" tone="neutral" />{/if}{/snippet}
 						{#snippet actions()}
 							{#if mine}
 								{#if !b.isDefault && b.acceptsNew}<Button variant="ghost" size="sm" disabled={buckets.busy !== null} onclick={() => act(buckets.update(b, { isDefault: true }), `New workspaces go to ${b.name}`)}>Make default</Button>{/if}
@@ -57,7 +57,7 @@
 								<Button variant="ghost" size="sm" class="text-danger-text" disabled={buckets.busy !== null || (b.workspaces ?? 0) > 0} onclick={() => (removing = b)}>Remove</Button>
 							{/if}
 						{/snippet}
-					</SettingsListRow>
+					</SettingRow>
 				</div>
 			{/each}
 		</div>

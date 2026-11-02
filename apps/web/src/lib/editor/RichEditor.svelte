@@ -268,11 +268,12 @@
 		unlinkedKey,
 	} from "@yard/shared/doc";
 	import type { DocProvider } from "@yard/shared/realtime";
-	import { cx, Icon, Popover, portal, ReferencePicker } from "@yard/shared/ui";
+	import { cx, Icon, Popover, portal, Picker, referenceRows } from "@yard/shared/ui";
 	import { attachmentFor, attachmentViews, linkClicks, openAttachment, type EditorFiles } from "./attachments.svelte.ts";
 	import { schemaViews } from "./schema-views.svelte.ts";
 	import { BlockDnd, type BlockZone, type ScreenPoint } from "./block-dnd.svelte.ts";
 	import { CriteriaNotes, setCriteriaNotes, type NoteCriterion } from "./criteria-notes.ts";
+	import { ProposedEdits, setProposedEdits, type ProposedEdit } from "./proposed-edits.ts";
 	import { SectionMarks, setSectionMarks, type SectionMark } from "./section-marks.ts";
 	import { blockAtPoint, firstLineHeight, nearestGap, type BlockBox } from "./block-view.ts";
 	import BlockMenu, { type BlockMenuTarget } from "./BlockMenu.svelte";
@@ -328,6 +329,8 @@
 		 * in the margin, "/" offers Blocks, and files and side-nav rows dropped in are placed by the board.
 		 */
 		page?: EditorPage | null;
+		/** Edits an agent proposes to this doc, shown where they would land (`proposed-edits.ts`). */
+		proposedEdits?: readonly ProposedEdit[];
 		/** A spec's open acceptance criteria: each unticked one shows its `Open:` reason, or its base-branch block, beside it (`criteria-notes.ts`). */
 		criteria?: readonly NoteCriterion[] | null;
 		/** A goal's goal.md: the sections its agent added from a message, marked with an Undo (`section-marks.ts`). */
@@ -340,7 +343,7 @@
 		onblur?: () => void;
 	}
 
-	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, criteria = null, sections = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
+	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, proposedEdits, criteria = null, sections = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
 
 	const canWrite = $derived(writable ?? editable);
 	const showBlocks = $derived(blocks && canWrite);
@@ -939,6 +942,7 @@
 						notePlaceholders(() => placeholders),
 						caretPlaceholder(() => (page ? placeholder : null)),
 						...(untrack(() => criteria) ? [CriteriaNotes] : []),
+						...(untrack(() => proposedEdits) ? [ProposedEdits] : []),
 						...(untrack(() => sections) ? [SectionMarks] : []),
 						...(live
 							? [
@@ -996,6 +1000,12 @@
 			closePicker(false);
 			release();
 		};
+	});
+
+	$effect(() => {
+		const instance = editor;
+		const edits = proposedEdits;
+		if (instance && edits && !instance.isDestroyed) untrack(() => setProposedEdits(instance.view, edits));
 	});
 
 	// The project's open criteria, as they change: drawn beside their checkboxes.
@@ -2155,27 +2165,32 @@
 
 {#if refPicker && references}
 	{@const scope = refPicker.scope}
-	{@const said = references.prompt?.(scope) ?? (scope === "repo" ? { label: "Mention a repository", placeholder: "Search repositories…", empty: "No repository is attached to this task." } : { label: "Reference a block", placeholder: "Search blocks…", empty: "There is nothing on the canvas to reference yet." })}
+	{@const said = references.prompt?.(scope) ?? (scope === "repo" ? { label: "Mention a repository", placeholder: "Search repositories…", empty: "No repository is attached to this project." } : { label: "Reference a block", placeholder: "Search blocks…", empty: "There is nothing on the canvas to reference yet." })}
 	{@const back = refPicker.trail.at(-1)}
 	<!-- Where the picker hangs: the caret, or the block handle. -->
 	<span bind:this={refAnchor} use:portal class="pointer-events-none fixed h-px w-px" style="left:{refPicker.left}px;top:{refPicker.top}px" aria-hidden="true"></span>
 	{#if refAnchor}
 		<Popover anchor={refAnchor} placement="bottom-start" width={300} padding={0} gap={6} label={said.label} onclose={() => closePicker()}>
 			<div data-nodrag="1" data-reference-menu={scope}>
-				<ReferencePicker
-					items={refOptions}
+				<Picker
+					inline
+					search
+					focusSearch
+					label="Matches"
+					items={referenceRows(refOptions)}
 					query={refQuery}
 					activeId={refShown}
 					loading={references.loading}
 					busyId={refBusy}
 					placeholder={said.placeholder}
-					empty={said.empty}
+					empty={refQuery.trim() ? `Nothing matches “${refQuery.trim()}”.` : said.empty}
 					back={back ? (references.prompt?.(back)?.label ?? "Back") : undefined}
 					onback={pickerBack}
 					onquery={(value) => (refQuery = value)}
 					onactive={(id) => (refActive = id)}
-					onpick={(id) => void pickReference(id)}
+					onchange={(id) => void pickReference(id)}
 					onclose={() => closePicker()}
+					data={{ "data-reference-picker": "" }}
 				/>
 			</div>
 		</Popover>
@@ -2194,16 +2209,19 @@
 		role="presentation"
 		onmousedown={(event) => event.preventDefault()}
 	>
-		<ReferencePicker
-			search={false}
-			items={atOptions}
+		<Picker
+			inline
+			label="Matches"
+			items={referenceRows(atOptions)}
 			query={at.query}
 			activeId={atOptions[Math.min(atIndex, atOptions.length - 1)]?.id ?? null}
 			loading={references.loading}
 			busyId={atBusy}
+			empty={at.query.trim() ? `Nothing matches “${at.query.trim()}”.` : "Nothing to reference yet."}
 			onquery={() => {}}
 			onactive={(id) => (atIndex = Math.max(0, atOptions.findIndex((option) => option.id === id)))}
-			onpick={(id) => void chooseAt(atOptions.find((option) => option.id === id))}
+			onchange={(id) => void chooseAt(atOptions.find((option) => option.id === id))}
+			data={{ "data-reference-picker": "" }}
 		/>
 	</div>
 {/if}

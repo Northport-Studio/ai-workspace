@@ -1,5 +1,5 @@
 import type { ChatPlace } from "@yard/shared/contract";
-import type { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
+import type { DraftSystem } from "#lib/workspace/draft.svelte.ts";
 import { blockTitle, docIds, contextual, noteFilePath, parseDocId, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
 import { ReportReader } from "#lib/container/report-reader.svelte.ts";
 import type { AgentAccountsState } from "./agent-accounts.svelte.ts";
@@ -10,9 +10,9 @@ import { goto } from "$app/navigation";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption } from "#lib/canvas/host.ts";
 import { ChatRegistry, type ChatController, type ChatScope, type ChatTabs } from "#lib/chat/chat.svelte.ts";
-import { roomOf, type ChatRoom, type ChatSide } from "#lib/chat/chat-room.ts";
+import { roomOf, type ChatRoom } from "#lib/chat/chat-room.ts";
 import { dropIntoChat } from "#lib/chat/drop-context.ts";
-import { sendContext } from "#lib/chat/send-context.ts";
+import { sendContext, type SendContext } from "#lib/chat/send-context.ts";
 import type { WorkRef } from "@yard/shared/ui";
 import { SvelteMap } from "svelte/reactivity";
 import { requestAgentTerminal } from "#lib/terminal/list.svelte.ts";
@@ -74,7 +74,6 @@ export interface CanvasBinding {
 	blocks(): Block[];
 	/** Adds an empty note in the middle of the view, selected. */
 	addNote(): void;
-	addTree?(): void;
 	/** "Add", then "Stat": the form, for the tab that canvas shows. */
 	addStat?(at?: { x: number; y: number }): void;
 	/** "Prototype" on a selection of that canvas: the form, with those blocks as what it is made from. */
@@ -239,6 +238,8 @@ export class WorkspaceSession {
 	chatLocation = $state.raw<ChatPlace | null>(null);
 	/** Quick start's progress, while there is something left to do: the sidebar then lists "Quick start, 2 of 5". Null hides the row. */
 	quickStart = $state.raw<{ done: number; total: number } | null>(null);
+	/** The open tabs of this person here; Home lists them. Set by the workspace's frame. */
+	openTabs = $state.raw<import("#lib/workspace/tabs.svelte.ts").OpenTabs | null>(null);
 	/**
 	 * "Open its log" was pressed on a block an agent works on (a stat, a prototype): the chat panel shows that block's
 	 * own chat, titled with the block's name, until it is closed there. `chatId` is null while the chat is fetched.
@@ -255,9 +256,9 @@ export class WorkspaceSession {
 	/** The page on screen has its chat as part of it (`PageWithChat`): how the frame draws the chat. Null on other pages. */
 	chatPin = $state.raw<ChatPin | null>(null);
 	/** Starting work: the one draft behind the dock (⌘J), Home's composer and every page's. Made by the workspace layout. */
-	work = $state.raw<WorkDraft | null>(null);
+	work = $state.raw<DraftSystem | null>(null);
 	/** A prototype asked for with the request field: made on the open tab (from Home, on the first tab once it is open). */
-	prototypeRequest = $state.raw<{ what: string; links: string[]; /** The feedback entries it was asked for from: each then lists the block. */ feedbackEntryIds?: string[] } | null>(null);
+	prototypeRequest = $state.raw<{ what: string; links: string[]; /** The composer's Specify for this run. */ prefs?: import("#lib/canvas/prototype-blocks.svelte.ts").PrototypeRun["prefs"]; /** The feedback entries it was asked for from: each then lists the block. */ feedbackEntryIds?: string[] } | null>(null);
 	/**
 	 * "Draft monitors" on Quick start: the dialog that drafts monitors from the repositories onto the first board.
 	 * Set by whoever owns that dialog; while absent, Quick start links to the Monitors page instead.
@@ -319,9 +320,6 @@ export class WorkspaceSession {
 		readonly slug: string,
 		readonly user: SessionUser,
 	) {
-		// Made here rather than the first time a template reads them: state made while a `$derived` runs is not
-		// tracked by it, so the chat would never notice the tabs deciding which chat to show.
-		this.chats.tabs(null);
 	}
 
 	// ── Extension points ────────────────────────────────────────────────
@@ -525,10 +523,8 @@ export class WorkspaceSession {
 	openSheet(sheetId: string | null): void {
 		if (sheetId === this.sheetId) return;
 		this.sheetId = sheetId;
-		const url = new URL(window.location.href);
-		if (sheetId) url.searchParams.set("sheet", sheetId);
-		else url.searchParams.delete("sheet");
-		void goto(`${url.pathname}${url.search}${url.hash}`, { replaceState: true });
+		const base = `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`;
+		void goto(`${base}/canvases/${encodeURIComponent(sheetId ?? "main")}`, { replaceState: true });
 	}
 
 	/** View-only: the person is a viewer, the runner is offline, or the workspace is not set up. */
@@ -810,7 +806,7 @@ export class WorkspaceSession {
 	showOnCanvas(blockId: string, options: { keepSelection?: boolean } = {}): void {
 		this.focusKeepsSelection = !!options.keepSelection;
 		this.focusRequest = blockId;
-		if (this.view !== CANVAS_VIEW) void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
+		if (this.view !== CANVAS_VIEW) void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/canvases/main`);
 	}
 
 	/** The workspace canvas, while it is the page shown (a project's page binds its own canvas). */
@@ -980,14 +976,6 @@ export class WorkspaceSession {
 		void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
 	}
 
-	/** "New tree": a tree block on the canvas on screen. False when no canvas is (the palette then offers nothing). */
-	addTree(): boolean {
-		const canvas = this.#workspaceCanvas;
-		if (!this.canEdit || !canvas?.addTree) return false;
-		canvas.addTree();
-		return true;
-	}
-
 	/** A context chip was removed in the chat: that block leaves the canvas selection. */
 	deselect(blockId: string): void {
 		const rest = this.selection.filter((block) => block.id !== blockId);
@@ -995,23 +983,40 @@ export class WorkspaceSession {
 		else this.selection = rest;
 	}
 
-	/** Opens the bottom panel on the terminal of what is open: the workspace, or the project on its page. */
+	/** The workspace's terminal page, or the project's on its page. A tab of its own. */
+	#terminalHref(query: Record<string, string> = {}): string {
+		const project = this.openContainerDto?.slug;
+		const params = new URLSearchParams({ ...(project ? { project } : {}), ...query });
+		const text = params.toString();
+		return `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/terminal${text ? `?${text}` : ""}`;
+	}
+
+	/** An agent's terminal is open under the page's own work, its chat beside it. */
+	besideTerminal = $state(false);
+
+	/** Opens the terminal of what is open: the workspace, or the project on its page. */
 	openTerminal(): void {
 		if (!this.canEdit) return this.toast(this.runnerOnline ? "Viewers cannot open a terminal." : "The runner is offline, so there is no terminal.");
-		this.layout.openPanel("terminal");
+		const project = this.openContainerDto?.slug;
+		void goto(project ? `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/c/${encodeURIComponent(project)}?tab=terminal` : this.#terminalHref());
 	}
 
 	openGit(): void {
-		this.layout.openPanel("git");
+		void goto(this.#terminalHref({ view: "git" }));
 	}
 
 	/**
-	 * Shows a chat's agent running in a terminal session: the bottom panel (on a phone, its full-screen sheet) on that
-	 * terminal's tab. `container` is the chat's project slug, or null for the workspace's.
+	 * Shows a chat's agent running in a terminal session, on that terminal's tab. `container` is the chat's project slug, or null for the workspace's.
+	 * `beside`: the page has the chat beside its own work (a doc), so the terminal opens under that work and nobody leaves it.
 	 */
-	showAgentTerminal(terminalId: string, chatId: string, container: string | null): void {
+	showAgentTerminal(terminalId: string, chatId: string, container: string | null, beside = false): void {
 		requestAgentTerminal(this.#id, terminalId, chatId, container);
-		this.layout.openPanel("terminal");
+		if (beside && !container) {
+			this.besideTerminal = true;
+			return;
+		}
+		// A project's agent opens on its Terminal tab, the chat staying beside it.
+		void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}/${container ? `c/${encodeURIComponent(container)}?tab=terminal` : "terminal"}`);
 	}
 
 	/**
@@ -1078,16 +1083,19 @@ export class WorkspaceSession {
 	 */
 	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = []): Promise<boolean> {
 		this.layout.setRightOpen(true);
-		if (this.layout.chat === "minimised") this.layout.setChat("open");
-		// On a project's page the sidebar chat is the project agent's: a question about the workspace goes to a
-		// workspace chat of its own, shown by leaving the project's page.
-		const inProject = !!this.chatScope;
-		const tabs = inProject ? this.chats.tabs(null) : this.chatTabs;
+		this.layout.setChat("open");
+		// With no place of its own here, or on a project's page where the chat is that project's: what was asked is about
+		// something else, so it starts a project, or goes in the draft to be said.
+		if (this.chatScope || !this.chatCanvasId) {
+			if (text) return !!(await this.askNewProject(text, { context: sendContext(refs.map((ref) => ({ kind: "block" as const, id: ref.id, label: ref.title, sheetId: ref.sheetId }))), attachments: attachments.map((file) => file.path) }));
+			this.work?.collect(refs.map((ref) => ({ kind: "block" as const, id: ref.id, label: ref.title, sheetId: ref.sheetId })));
+			return true;
+		}
+		const tabs = this.chatTabs;
 		if (!tabs.loaded) await tabs.load();
 		const chatId = await tabs.fresh();
 		if (!chatId) return false;
 		tabs.select(chatId);
-		if (inProject) await goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
 		const chat = this.chats.controller(chatId, tabs.containerId);
 		// Blocks of the tab on screen go by id; one from another tab names its tab.
 		chat.setContext(refs.map((ref) => ({ id: ref.id, label: ref.title.slice(0, 22) || "Untitled", ...(ref.sheetId !== this.sheetId ? { sheetId: ref.sheetId } : {}) })));
@@ -1116,29 +1124,9 @@ export class WorkspaceSession {
 	 * Which side of the room switch each open place shows (`chatPlaceKey` → side), for this browser session: the
 	 * place's own chats unless the person switched to the workspace's there.
 	 */
-	readonly #chatSides = new SvelteMap<string, ChatSide>();
 
-	/** The open place whose chats the panel can show besides the workspace's: a project, or a canvas of the workspace. */
-	get chatPlaceKey(): string | null {
-		return this.chatScope ? `project:${this.chatScope.containerId}` : this.chatCanvasId ? `canvas:${this.chatCanvasId}` : null;
-	}
-
-	/** The side of the room switch shown: the workspace's own chats, or the open place's. Always the workspace's where no place is open. */
-	get chatSide(): ChatSide {
-		const key = this.chatPlaceKey;
-		return key ? (this.#chatSides.get(key) ?? "place") : "workspace";
-	}
-
-	/** The room switch: the workspace's chats or the place's. A block's chat shown over them is put away. */
-	setChatSide(side: ChatSide): void {
-		const key = this.chatPlaceKey;
-		this.closeBlockLog();
-		if (key) this.#chatSides.set(key, side);
-	}
-
-	/** Everyone's chats of the room shown: the workspace's, or the open place's (a container's, a canvas's). */
+	/** Everyone's chats of the open place (a project's, a canvas's). With neither there is none: tabs of no place hold nothing. */
 	get chatTabs(): ChatTabs {
-		if (this.chatSide === "workspace") return this.chats.tabs(null);
 		return this.chats.tabs(this.chatScope?.containerId ?? null, this.chatCanvasId);
 	}
 
@@ -1158,20 +1146,34 @@ export class WorkspaceSession {
 		this.toast(`${what} goes with your next message in ${project?.title ?? "the project"}'s chat`, "default", project ? { label: "Open chat", run: () => this.openContainer(project.id, project.slug) } : undefined);
 	}
 
-	/** The side of a doc's chat column (`DocChats`): the doc's own chats, or the workspace's. */
-	docChatSide = $state<ChatSide>("place");
-
-	/** "Workspace chat" in the sidebar: the workspace's own chats, in the chat panel (or a doc's column) on whatever page this is. */
-	openWorkspaceChat(): void {
-		this.setChatSide("workspace");
-		this.docChatSide = "workspace";
-		if (this.layout.chat === "minimised") this.layout.setChat("open");
-		if (this.layout.chatCollapsed) this.layout.setChatCollapsed(false);
+	/** The project whose chats are shown. */
+	get chatProject(): ChatScope | null {
+		return this.chatScope;
 	}
 
-	/** The project whose chats are shown: the open one, unless the switch shows the workspace's. */
-	get chatProject(): ChatScope | null {
-		return this.chatSide === "place" ? this.chatScope : null;
+	/**
+	 * Something asked with no place of its own: there is no workspace chat, so a conversation is a project. It is made
+	 * empty, the message starts it, and its page opens. Null when it could not be made (a toast says why).
+	 */
+	async askNewProject(text: string, options: { title?: string; repos?: { repoId: string; mode: "worktree" | "readonly" }[]; context?: SendContext; attachments?: string[]; send?: Record<string, unknown>; open?: boolean } = {}): Promise<ContainerDto | null> {
+		const made = await this.containerState?.create({ instructions: "", title: (options.title ?? text.split("\n")[0] ?? "New project").slice(0, 80) || "New project", start: false, flow: "direct", blockIds: [], repos: options.repos ?? [], attachments: [] });
+		if (!made) {
+			this.toast(this.containerState?.error ?? "The project could not be made.", "error");
+			return null;
+		}
+		const tabs = this.chats.tabs(made.id);
+		if (!tabs.loaded) await tabs.load();
+		if (!tabs.mineId) {
+			this.toast("The project was made, but its chat could not be opened.", "error");
+			return made;
+		}
+		tabs.select(tabs.mineId);
+		const chat = this.chats.controller(tabs.mineId, made.id);
+		if (options.attachments?.length) chat.attachments = options.attachments.map((path, i) => ({ id: `ask-${i}-${path}`, name: path.split("/").pop() ?? path, path }));
+		const sent = await chat.send(text, { ...options.context, ...options.send });
+		if (!sent) this.toast(chat.problem?.message ?? "The agent could not be asked.", "error");
+		if (options.open !== false) this.openContainer(made.id, made.slug);
+		return made;
 	}
 
 	/** The room the chat panel shows (see `roomOf`). `org` names the organization in the workspace room's band. */
@@ -1184,7 +1186,6 @@ export class WorkspaceSession {
 			project: this.chatScope ? { id: this.chatScope.containerId, title: project?.title ?? this.chatScope.title, repos: project?.repos.filter((repo) => !repo.worktreeRemoved).length ?? 0, blocks: project?.links.length ?? 0 } : null,
 			canvas: canvas && this.chatCanvasId ? { id: this.chatCanvasId, name: canvas.name || "Canvas" } : null,
 			log: log ? { blockId: log.blockId, kind: log.kind, title: log.title } : null,
-			side: this.chatSide,
 		});
 	}
 
@@ -1199,7 +1200,8 @@ export class WorkspaceSession {
 		const log = this.chatScope ? null : this.blockLog;
 		if (log) return log.chatId ? this.chats.controller(log.chatId, null) : null;
 		const tabs = this.chatTabs;
-		const id = tabs === this.chats.tabs(null) && this.chatLocation?.page !== "doc" ? tabs.roomSelected : tabs.selectedId;
+		if (!tabs.containerId && !tabs.canvasId) return null;
+		const id = tabs.roomSelected;
 		return id ? this.chats.controller(id, tabs.containerId) : null;
 	}
 
@@ -1213,7 +1215,7 @@ export class WorkspaceSession {
 		const same = this.blockLog?.blockId === blockId && (this.blockLog.sheetId ?? null) === (sheetId ?? null);
 		this.blockLog = { blockId, sheetId, title, kind, chatId: same ? (this.blockLog?.chatId ?? null) : null, error: null };
 		this.chatFocus = { kind, title };
-		if (this.layout.chat === "minimised") this.layout.setChat("open");
+		this.layout.setChat("open");
 		try {
 			const chat = await unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: this.#id } }, body: { blockId, sheetId, title: title.slice(0, 200) } }));
 			if (this.#disposed || this.blockLog?.blockId !== blockId) return;
@@ -1232,7 +1234,7 @@ export class WorkspaceSession {
 	openInvestigationChat(sheetId: string, chatId: string | null, title: string): void {
 		const blockId = `investigation:${sheetId}`;
 		if (this.blockLog?.blockId === blockId && this.blockLog.chatId === chatId) return;
-		this.blockLog = { blockId, sheetId, title, kind: "investigation", chatId, error: chatId ? null : "This investigation's chat is gone." };
+		this.blockLog = { blockId, sheetId, title, kind: "investigation", chatId, error: chatId ? null : "This project's chat is gone." };
 		this.chatFocus = { kind: "investigation", title };
 	}
 

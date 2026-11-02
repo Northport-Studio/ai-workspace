@@ -294,8 +294,9 @@ export class TurnRunner {
 	runSession(prepare: (emit: (event: AgentEvent) => void) => Promise<TurnBox>, params: AgentSessionParams, send: (event: AgentEvent) => void, body: (ctx: SessionContext) => Promise<number>, options: { headless?: boolean } = {}): SessionHandle {
 		const adapter = ADAPTERS[params.provider];
 		// The GitHub token is in the agent's environment: should a command print it, it does not reach the chat.
-		const secret = params.github?.token;
-		const emit = (event: AgentEvent) => send(secret && event.type !== "credentials" ? (JSON.parse(JSON.stringify(event).split(secret).join("[redacted]")) as AgentEvent) : event);
+		// So is the person's API key: what a tool prints goes into the chat and stays there.
+		const secrets = [params.github?.token, params.apiKey].filter((s): s is string => !!s);
+		const emit = (event: AgentEvent) => send(secrets.length && event.type !== "credentials" ? (JSON.parse(secrets.reduce((json, s) => json.split(s).join("[redacted]"), JSON.stringify(event))) as AgentEvent) : event);
 		let cancelled = false;
 		/** Cancelled because it was cut off, not stopped by a person: its `yard run` checks keep running. */
 		let keepRuns = false;
@@ -476,6 +477,12 @@ export class TurnRunner {
 					const found = await runInBox(this.deps.driver, spec, query, { env, timeoutMs: 15_000, maxBytes: 256 * 1024 }).catch(() => null);
 					const model = found?.code === 0 ? adapter.modelOf?.(found.stdout) : null;
 					if (model) emit({ type: "session", id: sessionId, model });
+				}
+				const contextQuery = sessionId ? adapter.contextQuery?.(sessionId) : null;
+				if (contextQuery) {
+					const found = await runInBox(this.deps.driver, spec, contextQuery, { env, timeoutMs: 15_000, maxBytes: 256 * 1024 }).catch(() => null);
+					const context = found?.code === 0 ? adapter.contextOf?.(found.stdout) : null;
+					if (context) emit({ type: "usage", ...context });
 				}
 				if (params.discoverModels && adapter.models) {
 					const listed = await runInBox(this.deps.driver, spec, adapter.models.argv, { env, timeoutMs: 30_000, maxBytes: 4 * 1024 * 1024 }).catch(() => null);

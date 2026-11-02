@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-10-28
+updated: 2026-11-02
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -14,11 +14,9 @@ covers:
   - apps/web/src/routes/(app)/*/w/*/b/**
   - packages/shared/ui/app/Composer.svelte
   - packages/shared/ui/app/composer/**
-  - packages/shared/ui/app/StartWorkButton.svelte
-  - packages/shared/ui/app/WorkDockHead.svelte
   - packages/shared/ui/app/LinkedWorkBand.svelte
   - packages/shared/ui/app/UploadsTable.svelte
-  - packages/shared/ui/app/MoveToPopover.svelte
+  - packages/shared/ui/resource/Picker.svelte
   - packages/shared/ui/app/FilingRulesDialog.svelte
   - packages/shared/ui/app/FiledCard.svelte
   - apps/web/src/lib/canvas/**
@@ -27,16 +25,14 @@ covers:
   - packages/shared/src/doc/question.ts
   - apps/web/src/lib/state/offline-edits.ts
   - apps/web/src/lib/workspace/work-draft.svelte.ts
-  - apps/web/src/lib/workspace/WorkComposer.svelte
-  - apps/web/src/lib/workspace/WorkDock.svelte
+  - apps/web/src/lib/workspace/start-composer.svelte.ts
   - apps/web/src/lib/workspace/context-ref.ts
   - apps/web/src/lib/workspace/ContextDialog.svelte
   - apps/web/src/lib/workspace/ContextBlocksPane.svelte
-  - apps/web/src/lib/workspace/WorkspaceNavHost.svelte
+  - apps/web/src/lib/workspace/SidebarHost.svelte
   - apps/web/src/lib/workspace/SectionOverviewPage.svelte
-  - apps/web/src/lib/workspace/SheetAccessDialog.svelte
   - packages/shared/ui/app/NavItemMenu.svelte
-  - packages/shared/ui/app/WorkspaceNav.svelte
+  - packages/shared/ui/app/Sidebar.svelte
   - packages/shared/ui/app/SidebarCustomizeDialog.svelte
   - apps/web/src/lib/workspace/context-dialog.svelte.ts
 ---
@@ -183,12 +179,8 @@ projects that pointed at them still open them. A board's other tabs became
 canvases, listed under **Canvases**. An old board address (`/b/<board>/…`)
 opens the workspace's Docs, Uploads or the prototype it named.
 
-A doc cannot be restricted on its own: the workspace's docs are open to
-everyone in it. The docs of a board only some people could open stay in a
-document of their own, still restricted to those people (and workspace
-owners), listed under **Docs** with the others; **Access…** in the doc's **⋯**
-menu changes who can open them. Opened to the whole workspace, they join its
-docs too.
+Nothing is restricted within a workspace: its docs are open to everyone in it,
+and docs that were once kept apart for a few people have joined them.
 
 ## The doc page {#doc-page}
 
@@ -197,11 +189,9 @@ while the doc is shared with a public link); then, at the
 right, **N picked · Clear** while something is ticked, **Start work**,
 **Add repo**, **Add reference**, **Chat N** while the chat column is
 hidden, who else has the doc open, and the **⋯** menu (Rename, Tick the whole
-doc, **Share…** for people who can edit it, **Access…** for whoever manages it, **Export as Markdown** and
+doc, **Share…** for people who can edit it, **Export as Markdown** and
 **Export as PDF** (see [Files](files.md#export)), Collapse or Expand
-prototypes, Archive or Restore, Delete…). **Access…** sets who can open the doc: see
-[sharing and roles](sharing-and-roles.md#canvases-and-docs). Only docs kept in a restricted document of
-their own have it (see [where boards went](#boards)). **Share…** gives people outside the organization a view-only link to the
+prototypes, Archive or Restore, Delete…). **Share…** gives people outside the organization a view-only link to the
 doc: see [Share a doc outside the organization](sharing-and-roles.md#share-a-doc). On a phone the header keeps
 the title, **Start work**, the chats button with how many chats the doc has,
 and **⋯**.
@@ -474,9 +464,10 @@ brings those screens' pictures and their comments.
 
 ## The canvas {#canvas}
 
-A canvas is an open surface of blocks you place, move and connect: the
-workspace's canvases are listed under **Canvases** in the sidebar, and a
-project keeps one of its own. A canvas of the workspace is an item like a doc
+A sheet (a canvas) is a quick group of resources: paste reference files and images, drag anything in, and see them
+at a glance, each where you put it. The workspace's sheets are listed under **Sheets** in Resources, and a
+project keeps one of its own. Dragging a sheet onto a chat or a draft gives everything on it, nested sheets included,
+each thing once; what is cut off past ten links is listed in the draft. A canvas of the workspace is an item like a doc
 or a prototype: it opens as a page of its own, and it **gathers** what you put
 on it rather than owning it (see [What a canvas gathers](#gathers)). What
 follows describes it. The workspace's docs
@@ -484,7 +475,7 @@ from before docs can still be shown as their canvas by adding `?canvas=1` to
 the workspace's address (and `?canvas=0` to go back).
 
 Everything on a canvas is a **block**: a note, an image, a file, a link, a
-repository, a code excerpt, a group or a tree. Everyone in the workspace sees
+repository, a code excerpt and more. A group or a tree from an older sheet is gone: a group's members stayed where they were, and a tree became a note holding its outline. Everyone in the workspace sees
 the same canvas, live, with each other's pointers and selections.
 
 ### Adding blocks
@@ -503,13 +494,9 @@ Monitors.
   [gathers](#gathers): what the workspace already has), **Repository** (`Shift+R`), **Spec** (see Specs on
   the canvas below), **Goal** (see Goals on the canvas below) and **Monitor**,
   with **Flow**, **Cron monitor** and **Environment** under it (see Monitors on
-  the canvas below). Under the
-  tiles are **Frame** (`⌘/Ctrl+G`) and **Tree**. `Shift+A` opens the menu.
+  the canvas below). `Shift+A` opens the menu.
   **Upload files** picks files from your computer. Images become image
   blocks, everything else becomes a file block. A file can be at most 200 MB.
-- **Organize…** tidies the canvas by type or into islands of nearby blocks,
-  with a preview before anything moves.
-- **Undo** and **Redo** name the step they take back, for example "Undo move".
 
 You can also skip the toolbar:
 
@@ -524,7 +511,7 @@ You can also skip the toolbar:
   placed.
 - **Right-click** an empty spot on the canvas for the same kinds as
   **Add**, as a plain menu, adding right where you clicked. Several
-  files fan out from that point. The same menu has Organize…, Undo, Redo,
+  files fan out from that point. The same menu has Undo, Redo,
   Select all and Fit to screen. On a read-only canvas the add entries are
   greyed out. Right-clicking a block selects it and opens its own menu
   instead (see The block's actions below).
@@ -553,22 +540,13 @@ mouse button, or scrolling.
 Every change is one step for **Undo** (`⌘/Ctrl+Z`) and **Redo**
 (`⌘/Ctrl+Shift+Z`, or `Ctrl+Y`).
 
-### Trees and connectors
-
-A **tree** block shows a hierarchy as an outline: a plan, a breakdown, a map
-of a codebase. Each top-level branch has its own colour down to its leaves.
-The arrow beside a branch folds it (with the number of nodes folded away) or
-unfolds it; that is stored on the block, so everyone sees the same outline. A
-node with a link opens what it links to: a block of the canvas (selected and
-shown), a file (in Files) or another canvas. Agents make trees from a Markdown
-outline with `yard-canvas tree`, and update them by running it again.
+### Monitors on the sheet
 
 A workspace's [monitors](monitors.md) can sit on the canvas too: a **flow**, a **cron
 monitor**, an **insight board** or an **environment**, each a block showing
 that monitor. An agent puts one there with `yard-canvas monitor <id>` (the
 monitor's id, such as `flw_…`, `cmon_…`, `ibrd_…` or `menv_…`); asked again
-for the same monitor, it answers the block already there. A connector from an
-environment block to a flow block (`yard-canvas connect`) sets that flow's
+for the same monitor, it answers the block already there. A flow block's switcher sets that flow's
 environment. A block whose monitor no longer exists shows as missing.
 
 ### Monitors on the canvas
@@ -587,9 +565,7 @@ which it creates. An insight board needs a connected database first.
 - A **cron monitor** block shows its status, schedule, last ping and recent
   executions; an **insight** block shows the canvas's first card.
 
-A flow's environment is set by its switcher or by a connector from an
-environment block to the flow block: drawing one (an agent's `yard-canvas
-connect`) sets it, and the switcher redraws the connector to match.
+A flow's environment is set by its switcher.
 Deleting a monitor block asks whether to delete the monitor too; by default
 only the block goes and the monitor keeps running.
 
@@ -607,16 +583,7 @@ there with `yard-canvas goal <gol_…>`; asked again for the same goal, it
 answers the block already there. A block whose goal no longer exists says
 "This goal is gone".
 
-Lines between blocks are **connectors**. An excerpt is always tied to its
-repository's block; agents also connect blocks (`yard-canvas connect`), with
-a label on the line, to show how they relate. A connector to a block inside a
-group ends at the group, and it goes when either block is deleted.
-
-New blocks are placed so they never cover another one. A canvas can also have
-a **layout** (grid, column, rings around the middle, or a tree from its
-connectors or groups), set by an agent with `yard-canvas layout`: the blocks
-are arranged once, and new blocks, yours and the agent's, are placed the same
-way from then on.
+New blocks are placed so they never cover another one.
 
 ### Zoom and pan
 

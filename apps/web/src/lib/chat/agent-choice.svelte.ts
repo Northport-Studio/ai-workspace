@@ -1,9 +1,13 @@
+import { capabilitiesOf } from "@yard/shared/contract";
 import type { PickerAgent } from "@yard/shared/ui";
 import { AgentAccountsState, pickerModels } from "#lib/state/agent-accounts.svelte.ts";
 import type { AgentChoice, AgentProvider } from "./chat.svelte.ts";
 
 const KEY = "yard:chat-agent:";
 /** How the model pill names each agent: shorter than the product names in the picker. */
+/** What an agent is called in a tag and a picker. */
+export const agentName = (provider: string, full?: string): string => SHORT[provider] ?? full ?? provider;
+
 const SHORT: Record<string, string> = { claude: "Claude", codex: "Codex", cursor: "Cursor", fake: "Scripted agent" };
 
 interface Defaults {
@@ -48,7 +52,7 @@ export class AgentChoiceState {
 
 	/** The scripted agent needs no account; every other agent needs one that is signed in. */
 	connected(provider: string): boolean {
-		return provider === "fake" || !!this.accounts.activeFor(provider, this.workspaceId);
+		return !!capabilitiesOf(provider).noAccount || !!this.accounts.activeFor(provider, this.workspaceId);
 	}
 
 	/** The agent a message goes to: the pick, else what the server will fall back to. */
@@ -62,7 +66,7 @@ export class AgentChoiceState {
 			.filter((account) => !!account)
 			.sort((a, b) => (b.lastUsedAt ?? "").localeCompare(a.lastUsedAt ?? ""))[0];
 		if (used) return used.provider;
-		return this.accounts.catalog.some((agent) => agent.provider === "fake") ? "fake" : fallback;
+		return this.accounts.catalog.find((agent) => capabilitiesOf(agent.provider).noAccount)?.provider ?? fallback;
 	}
 
 	/** The model a message goes to: the pick, else the workspace's, else the agent's default. */
@@ -95,6 +99,15 @@ export class AgentChoiceState {
 	}
 
 	/** Text of the model pill: `Claude Opus, High`. */
+	/** The model by its name, for the picker's button: the logo says the agent. Null with no model known. */
+	get modelName(): string | null {
+		const provider = this.provider;
+		if (!provider) return null;
+		const agent = this.accounts.catalog.find((entry) => entry.provider === provider);
+		const id = this.model || agent?.defaultModel;
+		return id ? (agent?.models.find((entry) => entry.id === id)?.name ?? id) : null;
+	}
+
 	get label(): string {
 		const provider = this.provider;
 		if (!provider) return this.accounts.loaded ? "No agent connected" : "Agent";

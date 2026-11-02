@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, type Snippet } from "svelte";
+	import { onMount, untrack, type Snippet } from "svelte";
 	import { portal, type Placement } from "../anchor.ts";
 	import type { MenuPoint } from "./context-menu.ts";
 	import { floating } from "./floating.ts";
@@ -21,6 +21,8 @@
 	let { anchor, point, placement = "bottom-start", width, label = "Menu", onclose, children }: Props = $props();
 
 	let panel = $state<HTMLDivElement>();
+	/** Where focus goes back to: taken on opening, since an item's own `onselect` may already have cleared what `anchor` reads. */
+	const origin = untrack(() => anchor);
 
 	const items = () => (panel ? [...panel.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])')] : []);
 
@@ -30,7 +32,7 @@
 
 	/** Closes and hands focus back to the anchor. */
 	function dismiss() {
-		anchor?.focus();
+		origin?.focus();
 		onclose();
 	}
 

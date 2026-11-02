@@ -111,6 +111,11 @@ export async function pullBody(env: Env, token: string, fullName: string, number
 	return (await githubRest<{ body?: string | null }>(env, `/repos/${fullName}/pulls/${number}`, { token })).body ?? "";
 }
 
+/** Changes a pull request's title or what it merges into: a follow-up's `[n/m]`, and its base once the one before merged. */
+export async function updatePull(env: Env, token: string, fullName: string, number: number, change: { title?: string; base?: string }): Promise<void> {
+	await githubRest(env, `/repos/${fullName}/pulls/${number}`, { method: "PATCH", token, body: change });
+}
+
 export async function setPullBody(env: Env, token: string, fullName: string, number: number, body: string): Promise<void> {
 	await githubRest(env, `/repos/${fullName}/pulls/${number}`, { method: "PATCH", token, body: { body } });
 }
@@ -281,4 +286,28 @@ export async function pullChecks(env: Env, token: string, fullName: string, head
 	if (failing.length) return { state: "failed", failing: [...new Set(failing)] };
 	const pending = runs.some((r) => r.status !== "completed") || statuses.some((s) => s.state === "pending");
 	return { state: pending ? "pending" : "passed", failing: [] };
+}
+
+/**
+ * Makes `branch` on GitHub from `from` unless it is there. Two making it at once is fine: the loser's 422 means it is there.
+ * Answers whether it was made.
+ */
+export async function ensureBranch(env: Env, token: string, fullName: string, branch: string, from: string): Promise<boolean> {
+	const ref = (name: string) => `/repos/${fullName}/git/ref/heads/${name.split("/").map(encodeURIComponent).join("/")}`;
+	const there = await githubRest<{ object: { sha: string } }>(env, ref(branch), { token }).then(
+		() => true,
+		(err) => {
+			if (err instanceof GithubError && err.githubStatus === 404) return false;
+			throw err;
+		},
+	);
+	if (there) return false;
+	const base = await githubRest<{ object: { sha: string } }>(env, ref(from), { token });
+	try {
+		await githubRest(env, `/repos/${fullName}/git/refs`, { token, method: "POST", body: { ref: `refs/heads/${branch}`, sha: base.object.sha } });
+		return true;
+	} catch (err) {
+		if (err instanceof GithubError && err.githubStatus === 422) return false;
+		throw err;
+	}
 }

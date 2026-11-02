@@ -56,6 +56,9 @@ export function assertBranch(value: string): string {
 	return value;
 }
 
+/** The largest file `git.show` hands over: what an editor tab can hold. */
+const SHOW_MAX_BYTES = 4 * 1024 * 1024;
+
 export class GitOps {
 	private readonly migrations: MigrationRenumber;
 
@@ -94,6 +97,21 @@ export class GitOps {
 			await this.git.run(spec, dir, ["commit", "-q", "-m", message || "Update"], { author });
 			return this.head(spec, dir);
 		});
+	}
+
+	/** A file as it is at a ref. What is not text, or past the cap, comes back without its text. */
+	async show(spec: BoxSpec, dir: string, ref: string, path: string): Promise<{ exists: boolean; text: string | null; size: number; truncated: boolean; sha: string | null }> {
+		const safeRef = assertBranchOrSha(ref);
+		const sha = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `${safeRef}^{commit}`], { allowFail: true });
+		if (sha.code !== 0) return { exists: false, text: null, size: 0, truncated: false, sha: null };
+		const commit = sha.stdout.trim();
+		const size = await this.git.run(spec, dir, ["cat-file", "-s", `${commit}:${path}`], { allowFail: true });
+		if (size.code !== 0) return { exists: false, text: null, size: 0, truncated: false, sha: commit };
+		const bytes = Number(size.stdout.trim()) || 0;
+		if (bytes > SHOW_MAX_BYTES) return { exists: true, text: null, size: bytes, truncated: true, sha: commit };
+		const shown = await this.git.run(spec, dir, ["show", `${commit}:${path}`], { allowFail: true, maxBytes: SHOW_MAX_BYTES + 1024 });
+		if (shown.code !== 0) return { exists: false, text: null, size: 0, truncated: false, sha: commit };
+		return { exists: true, text: shown.stdout.includes("\0") ? null : shown.stdout, size: bytes, truncated: false, sha: commit };
 	}
 
 	async log(spec: BoxSpec, dir: string, limit: number, range?: string): Promise<GitCommit[]> {
@@ -243,6 +261,39 @@ export class GitOps {
 		});
 	}
 
+	/**
+	 * A follow-up branch moves: the commits after `upstream` go onto `onto`. Pushed with a lease on what the remote had,
+	 * and only ever to `branch`, which must be what is checked out here. A conflict is aborted and answered, for the same
+	 * resolve flow a merge's conflict goes to.
+	 */
+	rebaseFollowUp(spec: BoxSpec, dir: string, input: { onto: string; upstream: string; branch: string; author: GitAuthor; auth: NonNullable<GitOptions["auth"]>; url: string }): Promise<{ result: "rebased" | "up_to_date" | "conflict" | "busy"; head: string | null; files: string[]; pushed: boolean }> {
+		return withLock(dir, async () => {
+			const branch = assertBranch(input.branch);
+			const onto = assertBranchOrSha(input.onto);
+			const upstream = assertSha(input.upstream);
+			const before = await this.status(spec, dir);
+			if (before.branch !== branch) throw new RpcError("wrong_branch", `This checkout is on ${before.branch ?? "no branch"}, not ${branch}.`);
+			// Never under someone's hands: the next measure tries again.
+			if (before.dirty > 0 || before.operation) return { result: "busy", head: before.head, files: [], pushed: false };
+			await this.fetch(spec, dir, { auth: input.auth });
+			const target = (await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `${onto}^{commit}`])).stdout.trim();
+			const merged = await this.git.run(spec, dir, ["merge-base", "--is-ancestor", target, "HEAD"], { allowFail: true });
+			if (merged.code === 0) return { result: "up_to_date", head: before.head, files: [], pushed: false };
+			const lease = (await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`], { allowFail: true })).stdout.trim();
+			const rebase = await this.git.run(spec, dir, ["rebase", "-q", "--onto", target, upstream, branch], { allowFail: true, author: input.author });
+			if (rebase.code !== 0) {
+				const files = (await this.git.run(spec, dir, ["diff", "--name-only", "--diff-filter=U"], { allowFail: true })).stdout.split("\n").filter(Boolean);
+				await this.git.run(spec, dir, ["rebase", "--abort"], { allowFail: true });
+				return { result: "conflict", head: before.head, files, pushed: false };
+			}
+			const head = await this.head(spec, dir);
+			if (!lease || !head) return { result: "rebased", head, files: [], pushed: false };
+			await this.git.run(spec, dir, ["push", "-q", `--force-with-lease=refs/heads/${branch}:${lease}`, "--", input.url, `${head}:refs/heads/${branch}`], { auth: input.auth, timeoutMs: 10 * 60_000 });
+			await this.git.run(spec, dir, ["update-ref", `refs/remotes/origin/${branch}`, head]);
+			return { result: "rebased", head, files: [], pushed: true };
+		});
+	}
+
 	/** What merging `base` would conflict on, computed in git's object store: the tree and the index are not touched. */
 	async conflictPreview(spec: BoxSpec, dir: string, base: string): Promise<{ conflicts: boolean; files: string[] }> {
 		const res = await this.git.run(spec, dir, ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "HEAD", assertBranchOrSha(base)], { allowFail: true });
@@ -277,11 +328,13 @@ export class GitOps {
 	 *  - `base:<ref>`   everything on this branch since it left `<ref>`, plus uncommitted changes
 	 *  - `range:<A>..<B>` the commits from `A` to `B` together: from before `A` (the empty tree when `A` is the
 	 *    first commit) to `B`
+	 *  - `committed:<ref>` everything committed on this branch since it left `<ref>`, nothing uncommitted
 	 *  - `between:<A>..<B>` exactly `git diff A B`: the review digest's merge base and head, nothing uncommitted
 	 */
 	private diffArgs(target: string): { args: string[]; untracked: boolean } {
 		if (target === "uncommitted") return { args: ["HEAD"], untracked: true };
 		if (target.startsWith("base:")) return { args: [`${assertBranchOrSha(target.slice(5))}...`], untracked: true };
+		if (target.startsWith("committed:")) return { args: [`${assertBranchOrSha(target.slice(10))}...HEAD`], untracked: false };
 		if (target.startsWith("between:")) {
 			const [from, to] = target.slice(8).split("..");
 			return { args: [assertSha(from ?? ""), assertSha(to ?? "")], untracked: false };

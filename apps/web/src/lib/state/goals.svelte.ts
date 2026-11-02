@@ -3,7 +3,7 @@ import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "./nav.ts";
 
 export type GoalDto = components["schemas"]["Goal"];
-export type GoalStageDto = components["schemas"]["GoalStage"];
+export type GoalBoardDto = components["schemas"]["GoalBoard"];
 export type GoalChangeDto = components["schemas"]["GoalChange"];
 export type GoalIterationDto = components["schemas"]["GoalIteration"];
 export type GoalAlwaysAskDto = components["schemas"]["GoalAlwaysAsk"];
@@ -20,8 +20,13 @@ export class GoalsState {
 	error = $state<string | null>(null);
 	/** Goals read in full (with goal.md's decisions), by id: those on screen. */
 	full = $state.raw<Record<string, GoalDto>>({});
+	/** The boards of the goals on screen, by goal. */
+	boards = $state.raw<Record<string, GoalBoardDto>>({});
+	/** A board's last read failed, by goal: what was shown stays. */
+	boardErrors = $state.raw<Record<string, string>>({});
 	/** Goals someone opened in full: read again on every change. */
 	#watched = new Map<string, number>();
+	#boardReads = new Map<string, number>();
 	#reading: Promise<void> | null = null;
 	#again = false;
 
@@ -75,6 +80,7 @@ export class GoalsState {
 	watch(id: string): () => void {
 		this.#watched.set(id, (this.#watched.get(id) ?? 0) + 1);
 		void this.read(id);
+		void this.readBoard(id);
 		return () => {
 			const n = (this.#watched.get(id) ?? 1) - 1;
 			if (n > 0) this.#watched.set(id, n);
@@ -85,7 +91,44 @@ export class GoalsState {
 	/** `goals.changed`: the list, and the goals on screen (only the one named, when one is). */
 	changed(goalId?: string): void {
 		void this.load();
-		for (const id of this.#watched.keys()) if (!goalId || goalId === id) void this.read(id);
+		for (const id of this.#watched.keys()) if (!goalId || goalId === id) {
+			void this.read(id);
+			void this.readBoard(id);
+		}
+	}
+
+	/** Reads a goal's board; a late answer never overwrites a newer one. */
+	async readBoard(id: string): Promise<void> {
+		const seq = (this.#boardReads.get(id) ?? 0) + 1;
+		this.#boardReads.set(id, seq);
+		try {
+			const board = await unwrap(api.GET("/v1/goals/{id}/board", { params: { path: { id } } }));
+			if (this.#boardReads.get(id) === seq) this.#keepBoard(board);
+		} catch (err) {
+			if (this.#boardReads.get(id) === seq) this.boardErrors = { ...this.boardErrors, [id]: errorText(err) };
+		}
+	}
+
+	#keepBoard(board: GoalBoardDto): void {
+		this.#boardReads.set(board.goalId, (this.#boardReads.get(board.goalId) ?? 0) + 1);
+		this.boards = { ...this.boards, [board.goalId]: board };
+		const { [board.goalId]: _settled, ...errors } = this.boardErrors;
+		this.boardErrors = errors;
+	}
+
+	/** Approve plan: it starts on the caller's account, or waits in Next up with no room for it. */
+	async approve(id: string, project: string): Promise<void> {
+		this.#keepBoard(await unwrap(api.POST("/v1/goals/{id}/projects/{project}/approve", { params: { path: { id, project } } })));
+	}
+
+	/** Not now: back to Next up, unstarted. */
+	async notNow(id: string, project: string): Promise<void> {
+		this.#keepBoard(await unwrap(api.POST("/v1/goals/{id}/projects/{project}/not-now", { params: { path: { id, project } } })));
+	}
+
+	/** Moves a card within its column, or to another with the same result as that column's button. */
+	async move(id: string, project: string, position: number, column?: "forYou" | "nextUp" | "working" | "done"): Promise<void> {
+		this.#keepBoard(await unwrap(api.PUT("/v1/goals/{id}/projects/{project}/position", { params: { path: { id, project } }, body: { position, ...(column ? { column } : {}) } })));
 	}
 
 	#keep(goal: GoalDto): void {
@@ -140,36 +183,6 @@ export class GoalsState {
 		return goal;
 	}
 
-	async keepDesign(id: string): Promise<GoalDto> {
-		const goal = await unwrap(api.POST("/v1/goals/{id}/design/keep", { params: { path: { id } } }));
-		this.#keep(goal);
-		return goal;
-	}
-
-	/** "Run this stage": the project that runs it (made on its checkpoint, or the running stage's own). */
-	async runStage(id: string, stage: number): Promise<{ containerId: string; slug: string }> {
-		return unwrap(api.POST("/v1/goals/{id}/stages/{stage}/run", { params: { path: { id, stage } } }));
-	}
-
-	async stageFeedback(id: string, stage: number, text: string): Promise<GoalDto> {
-		const goal = await unwrap(api.POST("/v1/goals/{id}/stages/{stage}/feedback", { params: { path: { id, stage } }, body: { text } }));
-		this.#keep(goal);
-		return goal;
-	}
-
-	async rollback(id: string, stage: number): Promise<GoalDto> {
-		const goal = await unwrap(api.POST("/v1/goals/{id}/stages/{stage}/rollback", { params: { path: { id, stage } } }));
-		this.#keep(goal);
-		return goal;
-	}
-
-	/** Merge: the stage whose project is done goes into the merge queue. */
-	async mergeStage(id: string, stage: number): Promise<GoalDto> {
-		const goal = await unwrap(api.POST("/v1/goals/{id}/stages/{stage}/merge", { params: { path: { id, stage } } }));
-		this.#keep(goal);
-		return goal;
-	}
-
 	/** Try again: a goal stopped after iterations that changed nothing carries on. */
 	async retry(id: string): Promise<GoalDto> {
 		const goal = await unwrap(api.POST("/v1/goals/{id}/retry", { params: { path: { id } } }));
@@ -184,20 +197,19 @@ export class GoalsState {
 	}
 }
 
-/** What keeps a goal from its next iteration, in the words its next bar, sidebar row and canvas block all use; null when nothing does. */
-export function waitingWords(goal: Pick<GoalDto, "waitingFor" | "readyToMerge" | "stages" | "stalls">): string | null {
-	const building = goal.stages.find((s) => s.state === "building" || s.state === "paused");
+/** What keeps a goal from its next iteration, in the words its sidebar row and canvas block use; null when nothing does. */
+export function waitingWords(goal: Pick<GoalDto, "waitingFor" | "stalls">): string | null {
 	switch (goal.waitingFor) {
 		case "question":
 			return "Needs your answer";
 		case "apps":
 			return "App changes to approve";
-		case "design":
-			return "Review the design";
 		case "merge":
-			return `Stage ${goal.readyToMerge ?? building?.index ?? ""} is ready to merge`.replace("  ", " ");
+			return "Ready to merge";
 		case "stage-question":
-			return building ? `Stage ${building.index}'s agent asks something` : "A stage's agent asks something";
+			return "A project's agent asks something";
+		case "review":
+			return "Cards to review";
 		case "always-ask":
 			return "Needs your OK";
 		case "stuck":
@@ -212,47 +224,13 @@ export function waitingWords(goal: Pick<GoalDto, "waitingFor" | "readyToMerge" |
 }
 
 /** What the sidebar row and the canvas block say a goal is doing: what it waits for, else its iteration at work. */
-export function goalStatus(goal: Pick<GoalDto, "state" | "needsYou" | "phase" | "waitingFor" | "readyToMerge" | "stages" | "stalls" | "iteration">): { label: string; tone: "warning" | "info" | "neutral" | "success" | "danger" } {
+export function goalStatus(goal: Pick<GoalDto, "state" | "needsYou" | "waitingFor" | "stalls" | "iteration">): { label: string; tone: "warning" | "info" | "neutral" | "success" | "danger" } {
 	if (goal.state === "paused") return { label: "Paused", tone: "neutral" };
-	if (goal.phase === "met" || goal.state === "done") return { label: "Goal met", tone: "success" };
+	if (goal.waitingFor === "met" || goal.state === "done") return { label: "Goal met", tone: "success" };
 	const words = waitingWords(goal);
 	if (goal.waitingFor === "stuck") return { label: words!, tone: "danger" };
 	if (words) return { label: words, tone: "warning" };
 	if (goal.needsYou) return { label: "Needs you", tone: "warning" };
 	if (goal.state === "error") return { label: "Stopped", tone: "danger" };
 	return { label: goal.iteration ? `Iteration ${goal.iteration.index}` : "Working", tone: "info" };
-}
-
-/** Why an iteration started, in a few words. */
-export const ITERATION_REASON: Record<NonNullable<GoalDto["iteration"]>["reason"], string> = {
-	first: "The goal was set",
-	continue: "Carried on",
-	answered: "You answered",
-	note: "A note from the chat",
-	"design-kept": "The design was kept",
-	"design-timeout": "Design kept after a day",
-	"stage-start": "A stage started",
-	"stage-finished": "A stage was queued for merge",
-	"stage-merged": "A stage was merged",
-	"stage-stuck": "A stage's project stopped",
-	"apps-applied": "App changes were settled",
-	resumed: "Resumed",
-	verify: "Checking the goal is met",
-	retry: "Tried again",
-};
-
-/** How an iteration ended, in a word. */
-export const ITERATION_OUTCOME: Record<NonNullable<NonNullable<GoalDto["iteration"]>["outcome"]>, string> = { progress: "moved it on", waiting: "waits for you", "no-change": "changed nothing", error: "failed" };
-
-/** "31 h", "45 min": a goal's agent time. */
-export function agentTime(ms: number): string {
-	const minutes = Math.round(ms / 60_000);
-	if (minutes < 60) return `${minutes} min`;
-	const hours = ms / 3_600_000;
-	return `${hours < 10 ? Math.round(hours * 10) / 10 : Math.round(hours)} h`;
-}
-
-/** "$48", "$3.20": a goal's cost, as it is stored (US dollars). */
-export function goalCost(usd: number): string {
-	return usd >= 100 ? `$${Math.round(usd)}` : `$${usd.toFixed(usd < 10 ? 2 : 0)}`;
 }

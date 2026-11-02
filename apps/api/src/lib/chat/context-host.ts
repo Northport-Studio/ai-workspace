@@ -22,6 +22,8 @@ export interface SheetSnapshot {
 	name: string;
 	blocks: Map<string, Block>;
 	edges: Edge[];
+	/** A spec block's links to its context are stored as connector rows; only Write spec on that block reads them. */
+	specLinkRows: Edge[];
 	/** The Markdown of every block that has text (a note, a spec). */
 	notes: Map<string, string>;
 	docs: Map<string, { title: string; slug: string; markdown: string }>;
@@ -37,7 +39,7 @@ export function snapshotOf(doc: Y.Doc, place: { sheetId: string | null; prefix: 
 	const metas = readDocs(doc);
 	const slugs = docSlugs(metas);
 	const docs = new Map(metas.map((meta) => [meta.id, { title: meta.title || "Untitled", slug: slugs.get(meta.id) ?? "untitled", markdown: fragmentToMarkdown(pageFragment(doc, meta.id)) }]));
-	return { ...place, blocks: new Map(all.map((b) => [b.id, b])), edges: readEdges(doc), notes, docs, archived: archivedIds(all) };
+	return { ...place, blocks: new Map(all.map((b) => [b.id, b])), edges: [], specLinkRows: readEdges(doc), notes, docs, archived: archivedIds(all) };
 }
 
 export interface DocsHostOptions {

@@ -33,9 +33,15 @@
 		onchat: () => void;
 		/** Room left under the content (a composer floating over it). */
 		padBottom?: number;
+		/** In a project's Screens tab: the tab's own head instead of this one's, and one screen at a time by default. */
+		embedded?: boolean;
 	}
 
-	let { session, proto, phone, actions, onchat, padBottom = 0 }: Props = $props();
+	let { session, proto, phone, actions, onchat, padBottom = 0, embedded = false }: Props = $props();
+	// The words of the screen on show, to be selected.
+	$effect(() => {
+		void proto.readWords(proto.screen);
+	});
 
 	const block = $derived(proto.block);
 	const screen = $derived(proto.screen);
@@ -53,7 +59,8 @@
 	}
 	const commentTitle = $derived.by(() => {
 		const pin = proto.openPinView;
-		if (pin) return `Comment ${pin.n}`;
+		if (pin) return pin.w ? `Comment on this area` : `Comment ${pin.n}`;
+		if (proto.quote) return `On “${proto.quote.length > 60 ? `${proto.quote.slice(0, 60)}…` : proto.quote}”`;
 		const id = proto.commentsOf;
 		return proto.screensOf(proto.pictureRound).find((s) => s.id === id)?.name ?? "";
 	});
@@ -93,7 +100,7 @@
 		{#if screen}
 			<PrototypeScreenView
 				name={screen.name}
-				src={session.fileUrl(screen.image)}
+				src={proto.canvas.host.fileUrl(screen.image)}
 				thumbs={proto.thumbs}
 				currentId={screen.id}
 				pins={proto.pins(screen.id)}
@@ -107,6 +114,10 @@
 				onall={() => proto.openScreen(null)}
 				onscreen={(id) => proto.openScreen(id)}
 				onpick={(x, y) => proto.placePin(x, y)}
+				onarea={(x, y, w, h) => proto.placeArea(x, y, w, h)}
+				words={proto.words}
+				onquote={(quote) => proto.placeQuote(screen.id, quote)}
+				{embedded}
 				onpin={(id) => proto.openPin(id)}
 				oncomments={() => proto.toggleComments(screen.id)}
 				onkept={(kept) => proto.setKept(screen.id, kept)}
@@ -122,7 +133,9 @@
 			/>
 			{#snippet popover(style: string)}{@render comments(screen.id, style)}{/snippet}
 		{:else}
-			{#if phone}
+			{#if embedded}
+				<!-- The tab's head says it. -->
+			{:else if phone}
 				<div class="-mx-3 -mt-3 border-b border-line"><PrototypeHeader {...header} short={proto.short} phone /></div>
 			{:else}
 				<PrototypeProjectStrip projects={proto.projects} canEdit={proto.canEdit} onopen={(slug) => proto.openUsed(`project:${slug}`)} onlink={(anchor) => (linking = anchor)} onstart={actions.oncompose} />

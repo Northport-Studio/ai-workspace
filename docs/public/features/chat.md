@@ -5,31 +5,28 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-28
+updated: 2026-11-02
 covers:
   - apps/web/src/lib/chat/**
-  - apps/web/src/lib/workspace/ChatSidebar.svelte
-  - apps/web/src/lib/workspace/ChatWindow.svelte
-  - apps/web/src/lib/workspace/CanvasDock.svelte
+  - apps/web/src/lib/chat/ChatPanel.svelte
+  - apps/web/src/lib/workspace/PageChat.svelte
   - apps/web/src/lib/workspace/PageWithChat.svelte
   - apps/web/src/lib/workspace/chat-pin.ts
-  - apps/web/src/lib/library/DocChats.svelte
-  - apps/web/src/routes/(app)/*/w/*/chats/**
-  - packages/shared/ui/app/ChatScopeBand.svelte
-  - packages/shared/ui/app/ChatRoomSwitch.svelte
+  - apps/web/src/lib/library/DocChatsHead.svelte
+  - packages/shared/ui/app/ChatHead.svelte
   - packages/shared/ui/app/Composer.svelte
   - packages/shared/ui/app/composer/ComposerAttachMenu.svelte
   - packages/shared/ui/app/composer/ComposerChips.svelte
-  - packages/shared/ui/app/ContextChips.svelte
-  - packages/shared/ui/app/ChatTabs.svelte
+  - packages/shared/ui/resource/ResourceChip.svelte
+  - apps/web/src/lib/chat/ChatTabStrip.svelte
   - packages/shared/ui/app/ChatForkConfirm.svelte
   - packages/shared/ui/app/ChatMessage.svelte
   - packages/shared/ui/app/ImageLightbox.svelte
   - packages/shared/ui/canvas/ScreenStrip.svelte
   - packages/shared/ui/app/ChatActivity.svelte
   - packages/shared/ui/app/QuestionsCard.svelte
-  - packages/shared/ui/app/ChatActionCard.svelte
-  - packages/shared/ui/app/UsageMeter.svelte
+  - apps/web/src/lib/chat/ActionCard.svelte
+  - packages/shared/ui/resource/UsagePopover.svelte
   - packages/shared/ui/app/SubagentList.svelte
   - packages/shared/ui/app/SubagentThread.svelte
   - apps/api/src/v1/chats.ts
@@ -110,7 +107,7 @@ Selecting a block does not change the chat. A prototype's or a stat's own
 chat opens from the block (**Open its log**); its band has a back arrow
 that returns to the room it was opened from.
 
-**Workspace chat** at the top of the sidebar opens the workspace's own room
+A project's chat switcher opens another of its rooms
 wherever you are, and says how many messages there are new. **All chats**
 lists every chat you may read, grouped by Workspace, Projects, Docs,
 Prototypes, Canvases and Goals, each with what it is doing (**answering**,
@@ -141,26 +138,12 @@ sheet over the page.
   send button reads **Ask**, and **Edit context** under the chips adds a
   repository or blocks to the question.
 
-## Workspace chat and project chat
+## Project chat and chats beside things
 
-What the chat talks to depends on the page you are on:
-
-- On **Home**, a doc, a canvas, Projects, Monitors and Apps, it is the
-  **workspace agent**. Use it to research the repositories, write notes
-  onto a canvas, or arrange material before you start a project. The
-  line under the composer names what it reads ("Reads what you select" on a
-  canvas). A canvas of its own has its own room as well, which
-  reads that canvas and its blocks.
-- On a **project's page** (and on its spec), it is that **project's
-  agent**. Use it to refine the spec, ask about the work, steer it or
-  answer its questions.
-- On an **investigation's tab**, it is the agent of that investigation. A
-  message there is a follow-up question, and the agent adds to the same
-  tab.
-- On **Insights**, it is the workspace agent with the page's stats as
-  context.
-
-See [agents](agents.md) for what each one may do.
+There is no workspace chat. Anything you start from Home or the draft bar is a project, with
+its chat on the left of its page. A doc, a file, a sheet, a block and a goal each have a chat beside
+them, about that thing. Old chats with no place of their own became projects, folded under
+**Earlier** until their next message.
 
 ## Your chats and everyone else's
 
@@ -689,3 +672,16 @@ A project's chat can be put on the workspace's canvas as a chat log block
 with **Add chat log to the workspace** in the project's **More** menu or in
 the menu of its row on the Projects page. See
 [projects and specs](projects-and-specs.md#chat-log).
+
+## Agents working together
+
+An agent's message says which agent wrote it, its model and effort, and the rule that picked it. **Ask another agent**
+under a reply puts a question to a second agent in a thread of its own: the first agent sees nothing of the answer until
+you press **Send**, and you can also **Ask a follow-up** or **Dismiss** it.
+
+When an agent proposes steps you can change their words, who does each and what waits for what, then **Start** them.
+Each runs as a child thread under the project in the sidebar, with **Stop**. Findings show who found what, with the
+reviewer's verdict.
+
+The two rings beside the model are this chat's context and your subscription's fullest window. Each is only there when
+the agent reported it. Press one for the numbers per model and period, with `/compact` and `/clear`.

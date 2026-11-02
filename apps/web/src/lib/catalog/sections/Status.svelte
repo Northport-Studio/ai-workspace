@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { IncidentCard, type IncidentCardData, MaintenanceCard, StatusBanner, StatusComponentRow } from "@yard/shared/ui";
+	import { IncidentCard, type IncidentCardData, MaintenanceCard, StatusComponentRow } from "@yard/shared/ui";
 	import type { DayState } from "@yard/shared/status";
 	import Demo from "../Demo.svelte";
 

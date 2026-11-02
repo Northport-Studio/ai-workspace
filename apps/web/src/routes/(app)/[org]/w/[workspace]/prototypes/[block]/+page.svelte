@@ -7,7 +7,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Spinner } from "@yard/shared/ui";
-	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
+	import { CanvasState, detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
 	import { holdCanvas } from "#lib/library/canvas-hold.ts";
 	import { openLibraryScreen, type LibraryParts } from "#lib/library/screen.svelte.ts";
 	import PrototypePage from "#lib/prototypes/PrototypePage.svelte";
@@ -33,7 +33,7 @@
 		const held = untrack(() => {
 			if (session.sheetId !== sheetId) session.sheetId = sheetId;
 			session.setView("canvas");
-			return holdCanvas(session.canvasHost, viewer, () => new CanvasState(session.canvasHost));
+			return holdCanvas(session.canvasHost, viewer, () => detachedCanvas(session.canvasHost));
 		});
 		canvas = held.state;
 		return () => {

@@ -1,4 +1,5 @@
-import { activityText, type ChatQuestion, chatTitle, DECIDE_FOR_ME, formatAnswers } from "@yard/shared/chat";
+import { activityText, type ChatQuestion, chatTitle, DECIDE_FOR_ME, formatAnswers, NOTE_ATTACHMENTS } from "@yard/shared/chat";
+export { NOTE_ATTACHMENTS };
 import type { components } from "@yard/shared/client";
 import type { ChatDelta, ChatLimitsEvent } from "@yard/shared/contract";
 import type { ChatPlace, ContextEntity, PrototypePrefs } from "@yard/shared/contract";
@@ -1034,6 +1035,28 @@ export class ChatController {
 		this.answers = { ...this.answers, [questionId]: value };
 	}
 
+	/** What was attached to each question (or `NOTE_ATTACHMENTS`): files, and things dragged in, sent with the answers. */
+	questionFiles = $state.raw<Record<string, { id: string; label: string }[]>>({});
+
+	/** Files for one question: they go with the next message, and the answer says which question they are for. */
+	attachToQuestion(question: string, files: File[]): void {
+		const before = new Set(this.attachments.map((file) => file.id));
+		this.attach(files);
+		const added = this.attachments.filter((file) => !before.has(file.id)).map((file) => ({ id: file.id, label: file.name }));
+		this.questionFiles = { ...this.questionFiles, [question]: [...(this.questionFiles[question] ?? []), ...added] };
+	}
+
+	/** Something dragged onto a question: the caller has put it in the message's context, and the answer says what for. */
+	noteOnQuestion(question: string, items: { id: string; label: string }[]): void {
+		this.questionFiles = { ...this.questionFiles, [question]: [...(this.questionFiles[question] ?? []), ...items] };
+	}
+
+	removeFromQuestion(question: string, id: string): void {
+		this.questionFiles = { ...this.questionFiles, [question]: (this.questionFiles[question] ?? []).filter((item) => item.id !== id) };
+		if (this.attachments.some((file) => file.id === id)) this.removeAttachment(id);
+		else this.removeContext(id);
+	}
+
 	setNote(value: string): void {
 		this.note = value;
 	}
@@ -1058,7 +1081,9 @@ export class ChatController {
 		this.answering = true;
 		this.answeredFor = asked;
 		try {
-			const ok = await this.send(formatAnswers(questions, answers, note), options);
+			const named = Object.fromEntries(Object.entries(this.questionFiles).map(([id, items]) => [id, items.map((item) => item.label)]));
+			const ok = await this.send(formatAnswers(questions, answers, note, named), options);
+			if (ok) this.questionFiles = {};
 			if (!ok) this.answeredFor = null;
 			// The user message may have arrived before the request returned.
 			else if (this.openQuestions?.id !== asked) {
@@ -1268,12 +1293,10 @@ export class ChatTabs {
 	}
 
 	/**
-	 * The chats of this room, in `ordered`'s order. The workspace's list also holds the chats of its docs (each a room
-	 * of its own, shown in the doc's column): the workspace's room leaves them out. A project's and a canvas's are theirs.
+	 * The chats of this room, in `ordered`'s order.
 	 */
 	get room(): ChatSummaryDto[] {
-		const all = this.ordered;
-		return this.containerId || this.canvasId ? all : all.filter((chat) => chat.scope === "workspace");
+		return this.ordered;
 	}
 
 	/** The chat the room shows: the one selected when it is the room's, else this person's own there, else the first. */
@@ -1345,11 +1368,14 @@ export class ChatTabs {
 		try {
 			const [list, mine] = await Promise.all([
 				unwrap(api.GET("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query } })),
-				unwrap(api.GET("/v1/workspaces/{ws}/chat", { params: { path: { ws }, query } })),
+				// The workspace itself has no chat of its own any more: only a project or a canvas has one of this person's.
+				this.containerId || this.canvasId ? unwrap(api.GET("/v1/workspaces/{ws}/chat", { params: { path: { ws }, query } })) : null,
 			]);
 			if (this.#disposed) return false;
 			const known = new Map(list.chats.filter((chat) => !chat.blockId && !this.#closed.has(chat.id)).map((chat) => [chat.id, chat]));
-			if (this.#closed.has(mine.id)) {
+			if (!mine) {
+				this.mineId = null;
+			} else if (this.#closed.has(mine.id)) {
 				// Fetched before the close finished: this person's chat is their newest one still open.
 				const me = this.host.user().id;
 				this.mineId = [...known.values()].filter((chat) => chat.owner?.id === me).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.id ?? null;
@@ -1450,7 +1476,7 @@ export class ChatTabs {
 	}
 
 	/** Clears a conversation: an empty chat takes its tab, and the agent starts fresh there. */
-	async clear(chatId: string): Promise<boolean> {
+	async clear(chatId: string): Promise<string | false> {
 		if (this.working) return false;
 		this.working = true;
 		// Asked now: the socket may take the old tab away before the request returns.
@@ -1460,7 +1486,7 @@ export class ChatTabs {
 			this.#closed.add(chatId);
 			this.add(fresh, shown);
 			this.#remove(chatId);
-			return true;
+			return fresh.id;
 		} catch (err) {
 			toasts.show(errorText(err), "error");
 			return false;
@@ -1613,7 +1639,15 @@ export class ChatRegistry {
 	readonly #host: ChatHost;
 
 	constructor(host: ChatHost) {
-		this.#host = { ...host, forked: (chat) => this.tabs(chat.containerId).add(chat) };
+		// A new chat of this person's own, started from another: it opens beside the one it came from, in that chat's room (a project's or a canvas's).
+		this.#host = {
+			...host,
+			forked: (chat) => {
+				const from = chat.forkedFrom?.chatId;
+				const beside = from ? [...this.#tabs.values()].find((tabs) => tabs.chats.some((entry) => entry.id === from)) : undefined;
+				(beside ?? this.tabs(chat.containerId)).add(chat);
+			},
+		};
 	}
 
 	/** The tabs of the workspace's chats (`null`), a container's, or (`canvasId`) one canvas's own chats. */

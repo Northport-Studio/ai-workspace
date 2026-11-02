@@ -71,6 +71,7 @@ export const ServerEventName = z.enum([
 	 * Nothing about the sheet itself: each tab reads the list again (`GET …/sheets`), which holds only what that person may see.
 	 */
 	"sheets.changed",
+	"doc_edit.changed",
 	/** On a workspace's channel: a goal was set, changed, paused, resumed or closed, or its stages or plan moved on, `{ workspaceId, goalId? }`; reload the goals. */
 	"goals.changed",
 	/** On a workspace's channel: a doc's public link was made, reset or stopped, `{ workspaceId }`; read which docs are shared again. */

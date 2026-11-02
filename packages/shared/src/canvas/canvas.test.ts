@@ -1,7 +1,7 @@
 import { newId } from "../ids.ts";
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
-import { addBlock, ancestorsOf, archivedIds, blocksMap, blockTitle, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, nearestFreeSpot, overlapsAny, groupBlocks, contextual, isOnCanvas, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, noteSizeFor, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
+import { treesToNotes, addBlock, ancestorsOf, archivedIds, blocksMap, blockTitle, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, nearestFreeSpot, overlapsAny, groupBlocks, contextual, isOnCanvas, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, noteSizeFor, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
 
 function seeded() {
 	const doc = new Y.Doc();
@@ -264,4 +264,14 @@ describe("monitor blocks", () => {
 		expect(readBlocks(doc).filter((b) => b.parent === frame!.id).map((b) => b.id).sort()).toEqual([env.id, flow.id].sort());
 		expect(readEdges(doc).map((e) => [e.from, e.to])).toEqual([[env.id, flow.id]]);
 	});
+});
+
+test("a tree block becomes a note holding its outline, with its id and place", () => {
+	const doc = new Y.Doc();
+	const tree = addBlock(doc, { type: "tree", x: 40, y: 60, title: "Plan", nodes: [{ id: "n1", title: "One", children: [{ id: "n2", title: "Two", children: [] }] }] });
+	const written = new Map<string, string>();
+	expect(treesToNotes(doc, (id, markdown) => written.set(id, markdown))).toBe(true);
+	expect(readBlocks(doc).find((b) => b.id === tree.id)).toMatchObject({ type: "note", x: 40, y: 60 });
+	expect(written.get(tree.id)).toBe("# Plan\n\n- One\n  - Two\n");
+	expect(treesToNotes(doc, () => {})).toBe(false);
 });

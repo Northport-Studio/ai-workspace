@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, startFrom, WIDE } from "./helpers.ts";
+import { journey, keepShot, navSection, startFrom, WIDE } from "./helpers.ts";
 
 /**
  * An investigation, from a question to what it leads to: "Investigate" in the work composer adds a doc to the board
@@ -39,10 +39,10 @@ const chat = () => alex.locator("[data-doc-chats]");
 
 /** Asks from Home: the investigation's doc opens. */
 async function investigate(question: string): Promise<Made> {
-	await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/home")}`);
-	await startFrom(alex.locator("[data-view='home'] [data-composer='work']").first(), "investigate", question);
-	await alex.waitForURL(/[?&]doc=doc_/, { timeout: 30_000 });
-	const docId = new URL(alex.url()).searchParams.get("doc")!;
+	await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace?home")}`);
+	await startFrom(alex.locator("[data-view='home'] [data-composer='start']").first(), "investigate", question);
+	await alex.waitForURL(/\/docs\/doc_/, { timeout: 30_000 });
+	const docId = /\/docs\/(doc_[^/?]+)/.exec(alex.url())![1]!;
 	await alex.locator(`[data-doc-page='${docId}']`).waitFor(T);
 	const sheet = await until("its record", sheets, (list) => list.some((s) => s.investigation?.docId === docId));
 	return { sheetId: sheet.find((s) => s.investigation?.docId === docId)!.id!, docId };
@@ -50,7 +50,7 @@ async function investigate(question: string): Promise<Made> {
 
 beforeAll(async () => {
 	e2e = await startE2E();
-	alex = await e2e.open("alex", "/:org/w/:workspace/home", WIDE, { docs: true });
+	alex = await e2e.open("alex", "/:org/w/:workspace?home", WIDE, { docs: true });
 	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 }, 120_000);
 afterAll(() => e2e?.stop());
@@ -87,13 +87,14 @@ describe("investigations", () => {
 			await card.waitFor(T);
 			expect((await card.innerText()).replace(/\s+/g, " ")).toContain("Suggested next step");
 
-			// No canvas and no tab: the doc is listed under Docs as "Investigate: …", and there is no Investigate section or page.
+			// No canvas and no tab: the doc is listed under Docs as "Investigate: …", and Research lists it too.
 			expect((await sheets()).filter((s) => s.kind === "canvas").length).toBe(canvasesBefore);
 			expect(await alex.locator(`[data-sheet-tab='${first.sheetId}']`).count()).toBe(0);
-			const row = alex.locator(`[data-sidebar='left'] [data-nav-kind-section='docs'] [data-nav-doc='${first.docId}'][data-nav-kind='doc']`).first();
+			const row = (await navSection(alex, "docs")).locator(`[data-nav-doc='${first.docId}'][data-nav-kind='doc']`).first();
 			await row.waitFor(T);
 			expect((await row.innerText()).trim()).toStartWith("Investigate: ");
-			expect(await alex.locator("[data-sidebar='left'] [data-nav-kind-section='research']").count()).toBe(0);
+			// Research stays readable under Resources, as the frame says.
+			await alex.locator("[data-sidebar='left'] [data-nav-kind-section='research']").waitFor(T);
 			await keepShot(alex, "impl-investigation-finished");
 		}),
 		240_000,
@@ -155,7 +156,7 @@ describe("investigations", () => {
 			const before = await alex.locator(`${DOC_READY} [data-doc-embed='prototype']`).count();
 			await bar().locator("[data-investigation-action='prototype'] button").click();
 			await until("a prototype in the doc", () => alex.locator(`${DOC_READY} [data-doc-embed='prototype']`).count(), (n) => n === before + 1, 30_000);
-			expect(new URL(alex.url()).searchParams.get("doc")).toBe(first.docId);
+			expect(new URL(alex.url()).pathname).toEndWith(`/docs/${first.docId}`);
 		}),
 		300_000,
 	);
@@ -169,19 +170,9 @@ describe("investigations", () => {
 			const failing = await investigate(question);
 			expect(failing.docId).not.toBe(first.docId);
 			await alex.locator(`[data-doc-page='${failing.docId}'] [data-investigation-bar='running']`).waitFor(T);
-			expect((await bar().innerText()).replace(/\s+/g, " ")).toContain("Investigating");
+			expect((await bar().innerText()).replace(/\s+/g, " ")).toContain("Working");
 			const chatId = (await sheets()).find((s) => s.id === failing.sheetId)!.investigation!.chatId!;
 
-			// Home lists it under "In progress" while it runs, with the board it answers on; "Open" goes back to its doc.
-			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='home']").first().click();
-			const row = alex.locator(`[data-view='home'] [data-home-section='in-progress'] [data-home-investigation='${failing.sheetId}']`);
-			await row.waitFor(T);
-			const line = (await row.innerText()).replace(/\s+/g, " ");
-			expect(line).toContain("Why do uploads time out?");
-			expect(line).toContain("Investigating");
-			expect(line).toContain("Answers in its own doc");
-			expect(await alex.locator(`[data-view='home'] [data-home-investigation='${first.sheetId}']`).count()).toBe(0);
-			await row.locator("[data-work-action] :is(a, button)").first().click();
 			await alex.locator(`[data-doc-page='${failing.docId}'] [data-investigation-bar]`).waitFor(T);
 
 			// The agent's turn ends with an error: the bar says so, with the reason, and offers to ask again.

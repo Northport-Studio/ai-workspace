@@ -145,30 +145,3 @@ export function frameFixes(blocks: readonly Block[], layout: FrameLayout): { id:
 	}
 	return out;
 }
-
-/**
- * How a frame grows to hold its members with `FRAME_PAD` around them: how far its top-left corner moves (members are
- * moved back by as much, so they stay where they are on the canvas) and its new size. Null when it already holds them.
- * `members` are relative to the frame.
- */
-export function growToHold(frame: { w: number; h: number }, members: readonly Box[]): { dx: number; dy: number; w: number; h: number } | null {
-	const box = boundsOf(members);
-	if (!box) return null;
-	const dx = Math.min(0, box.x - FRAME_PAD);
-	const dy = Math.min(0, box.y - FRAME_PAD);
-	const w = Math.max(frame.w - dx, box.x + box.w + FRAME_PAD - dx);
-	const h = Math.max(frame.h - dy, box.y + box.h + FRAME_PAD - dy);
-	if (dx === 0 && dy === 0 && w === frame.w && h === frame.h) return null;
-	return { dx, dy, w: Math.round(w), h: Math.round(h) };
-}
-
-/** The frame a box's centre lies in, the innermost (the deepest, then the one drawn last) when frames overlap. */
-export function frameAt(center: { x: number; y: number }, frames: readonly { id: string; box: Box; depth: number }[]): string | null {
-	let found: { id: string; depth: number } | null = null;
-	for (const frame of frames) {
-		const b = frame.box;
-		if (center.x < b.x || center.x > b.x + b.w || center.y < b.y || center.y > b.y + b.h) continue;
-		if (!found || frame.depth >= found.depth) found = { id: frame.id, depth: frame.depth };
-	}
-	return found?.id ?? null;
-}

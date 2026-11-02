@@ -12,10 +12,10 @@ export type WorkMode = "ask" | "work" | "goal" | "prototype" | "investigate" | "
 
 export const WORK_MODES: { value: WorkMode; label: string; icon: IconName }[] = [
 	{ value: "ask", label: "Ask", icon: "chat" },
-	{ value: "work", label: "Work", icon: "layers" },
+	{ value: "work", label: "Project", icon: "layers" },
 	{ value: "goal", label: "Goal", icon: "target" },
 	{ value: "prototype", label: "Prototype", icon: "monitor" },
-	{ value: "investigate", label: "Investigate", icon: "search" },
+	{ value: "investigate", label: "Research project", icon: "search" },
 	{ value: "refine", label: "Refine", icon: "refresh" },
 ];
 
@@ -25,13 +25,13 @@ export function workAction(mode: WorkMode, specFirst: boolean): string {
 		case "ask":
 			return "Ask";
 		case "work":
-			return specFirst ? "Start with a spec" : "Start work";
+			return specFirst ? "Start with a spec" : "New project";
 		case "goal":
 			return "Set the goal";
 		case "prototype":
 			return "Build prototype";
 		case "investigate":
-			return "Investigate";
+			return "Research project";
 		case "refine":
 			return "Refine";
 	}
@@ -120,6 +120,8 @@ export function workRefOfItem(item: DragItem): WorkRef | null {
 		const data = (item.data ?? {}) as { ref?: WorkRepoRef };
 		return { kind: "repo", id: repoId, repoId, label: item.label || repoId, ref: data.ref ?? { type: refType, name: item.id } };
 	}
+	// An upload is a file of the workspace.
+	if (kind === "upload") return { kind: "file", id: item.id, label: item.label || item.id, path: item.source.path ?? item.id };
 	if (!REF_KINDS.has(kind)) return null;
 	const data = (item.data ?? {}) as { ref?: WorkRepoRef };
 	return {

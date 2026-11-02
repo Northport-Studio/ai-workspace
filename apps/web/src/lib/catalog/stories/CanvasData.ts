@@ -1,4 +1,4 @@
-import type { BlockAction, CanvasTool, CodeLinesRange, ContextBoxItem, FilePreviewText, LinkedBlock, NotePreviewLine, ReferencePickerItem, RepoPickerItem, RepoRefRow } from "@yard/shared/ui";
+import type { BlockAction, CanvasTool, ContextBoxItem, FilePreviewText, NotePreviewLine, ReferenceOptionRow, RepoOptionRow, RepoRefRow } from "@yard/shared/ui";
 import type { OrganizeItem } from "@yard/shared/canvas";
 
 export const origin = typeof location === "undefined" ? "" : location.origin;
@@ -95,7 +95,7 @@ export const contextKinds: ContextBoxItem[] = [
 ];
 
 // ── ReferencePicker ──────────────────────────────────────────────────────
-export const referenceOptions: ReferencePickerItem[] = [
+export const referenceOptions: ReferenceOptionRow[] = [
 	{ id: "b1", kind: "note", title: "Bulk select in the asset library", meta: "Note", group: "On this canvas" },
 	{ id: "b2", kind: "image", title: "hannah-sketch.png", meta: "Image", group: "On this canvas" },
 	{ id: "b3", kind: "code", title: "BulkActionBar.tsx", meta: "Code", group: "On this canvas" },
@@ -105,14 +105,14 @@ export const referenceOptions: ReferencePickerItem[] = [
 ];
 export const SHEET =
 	"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='140'%3E%3Crect width='300' height='140' fill='%23ffffff'/%3E%3Crect x='18' y='20' width='110' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='18' y='46' width='264' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='18' y='62' width='200' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='18' y='96' width='70' height='22' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E";
-export const pickerRepos: RepoPickerItem[] = [
+export const pickerRepos: RepoOptionRow[] = [
 	{ id: "r1", name: "northport/atlas", private: true, description: "Web app, API and the design system", branch: "main", onCanvas: true },
 	{ id: "r2", name: "northport/mobile-app", private: true, description: "iOS and Android clients", branch: "develop" },
 	{ id: "r3", name: "northport/docs", private: false, branch: "main" },
 	{ id: "r4", name: "northport/infrastructure-and-deployment-automation", private: true, description: "Terraform modules, deploy pipelines and the runbooks that go with them", branch: "main" },
 	{ id: "r5", name: "northport/design-tokens", private: false, description: "Colour, type and spacing tokens", branch: "main" },
 ];
-export const linked: LinkedBlock[] = [
+export const linked: { id: string; kind: "link" | "context"; title: string }[] = [
 	{ id: "l1", kind: "link", title: "Support thread #4471" },
 	{ id: "cx1", kind: "context", title: "UI rules" },
 ];
@@ -187,4 +187,4 @@ export const atlasProjects = [
 	{ id: "p2", title: "Merge queue API rate limit", branch: "ctr/merge-queue", additions: 64, deletions: 12, pr: null },
 	{ id: "p3", title: "Onboarding flow", branch: "feat/onboarding-flow", additions: 418, deletions: 203, pr: { number: 176, state: "open" as const, draft: true } },
 ];
-export type { CodeLinesRange };
+export type CodeLinesRange = { from: number; to: number };

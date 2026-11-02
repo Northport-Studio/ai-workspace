@@ -7,6 +7,8 @@ import type { StatusTone } from "@yard/shared/ui";
  * be floated or minimised there) and a sheet below that.
  */
 export interface ChatPin {
+	/** Where what is asked goes on a page with no chat of its own yet; left out, it starts a project. */
+	ask?: (text: string) => Promise<unknown>;
 	/** The head's words instead of "Workspace agent": the investigation's question, "Ask about Insights". */
 	title?: string;
 	/** A word beside the title: "Investigation", "This canvas". */
@@ -25,4 +27,11 @@ export interface ChatPin {
 	oneditcontext?: () => void;
 	/** A second tab beside "Chat": "Context N", with what it lists. */
 	context?: { count: number; body: Snippet };
+	/** The chat is the left of the page (a project), and has this head instead of its own band. */
+	side?: "left";
+	head?: Snippet;
+	/** It takes the whole row: the work is put away, or a phone is on Chat. */
+	fill?: boolean;
+	/** The big chat of a wide window: its column is centred, wide enough to read. */
+	big?: boolean;
 }

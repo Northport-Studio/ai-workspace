@@ -33,42 +33,12 @@ const Size = z.object({
 	h: z.number().int().min(80).max(1600).optional(),
 });
 
-/** Gathers blocks into a new titled group, or `into` an existing one. */
-const Group = z.object({
-	op: z.literal("group"),
-	title: z.string().trim().min(1).max(80),
-	targets: z.array(RequestTarget).min(1).max(40),
-	into: BlockId.optional(),
-});
-
 /** Puts a block at a place on the canvas (taking it out of its group); it moves clear when that would cover another. */
 const Move = z.object({
 	op: z.literal("move"),
 	target: RequestTarget,
 	x: z.number().int().min(-100_000).max(100_000),
 	y: z.number().int().min(-100_000).max(100_000),
-});
-
-/** A connector between two blocks, with an optional label. */
-const Connect = z.object({
-	op: z.literal("connect"),
-	from: RequestTarget,
-	to: RequestTarget,
-	label: z.string().trim().max(80).optional(),
-});
-
-/** Lays the canvas out, and places new blocks that way from now on. `tree` may start from a block (`root`). */
-const Layout = z.object({
-	op: z.literal("layout"),
-	layout: CanvasLayout,
-	root: RequestTarget.optional(),
-});
-
-/** Makes a tree block from an outline or JSON file of this directory, or updates the one made from it before. */
-const Tree = z.object({
-	op: z.literal("tree"),
-	source: BlockPath.refine((p) => p !== "", "a path is required"),
-	title: z.string().trim().min(1).max(200).optional(),
 });
 
 /**
@@ -135,7 +105,7 @@ const Place = z.object({
 /** A document that keeps docs: its docs and its folders. */
 const Docs = z.object({ op: z.literal("docs") });
 
-export const CanvasRequest = z.union([Extract, Size, Group, Move, Connect, Layout, Tree, Monitor, Goal, Spec, Prototype, File, Place, Docs]);
+export const CanvasRequest = z.union([Extract, Size, Move, Monitor, Goal, Spec, Prototype, File, Place, Docs]);
 export type CanvasRequest = z.infer<typeof CanvasRequest>;
 
 /** Answers say where the block ended up; `relocated` when it was moved off the place it had or was asked for, to cover nothing. */

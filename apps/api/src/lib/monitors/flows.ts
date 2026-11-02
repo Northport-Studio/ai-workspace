@@ -1,4 +1,4 @@
-import { newId, randomToken, RequestError } from "@yard/shared";
+import { flowHref, newId, randomToken, RequestError } from "@yard/shared";
 import type { CreateFlowBody, Flow, FlowListItem, FlowRunDetail, FlowRunResult, FlowRunSummary, FlowStep, MonitorAlertSettings, MonitorHealth, MonitorSource, PatchFlowBody, RunTrigger, StepResult } from "@yard/shared/contract";
 import { DEFAULT_ALERT_SETTINGS, FlowStep as FlowStepSchema } from "@yard/shared/contract";
 import { nextFireAt, scheduleProblem } from "@yard/monitors";
@@ -430,7 +430,7 @@ export class Flows {
 
 	async flowHref(workspaceId: string, flowId: string): Promise<string> {
 		const [ws] = await this.deps.db.select({ slug: workspace.slug, orgSlug: sql<string>`(select slug from org where org.id = ${workspace.orgId})` }).from(workspace).where(eq(workspace.id, workspaceId));
-		return ws ? `/${ws.orgSlug}/w/${ws.slug}/monitors/flows/${flowId}` : "/";
+		return ws ? flowHref(ws.orgSlug, ws.slug, flowId) : "/";
 	}
 
 	/** One "runner offline" alert per outage, however many scheduled runs it costs. */

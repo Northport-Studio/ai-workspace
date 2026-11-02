@@ -192,7 +192,7 @@ describe("monitors", () => {
 	);
 
 	test(
-		"on the board: an agent puts the flow and an environment there and connects them, which sets the flow's environment; Run now from the block",
+		"on the board: an agent puts the flow and an environment there, connecting is gone; the flow's environment is set on the flow; Run now from the block",
 		journey("monitors-board", () => [alex], async () => {
 			healthy = true;
 			const staging = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/monitors/environments`, { json: { name: "staging" } });
@@ -216,8 +216,8 @@ describe("monitors", () => {
 				await block.locator("[data-flow-step='0'] [data-status='danger']").waitFor({ timeout: 10_000 });
 				await board.locator(`[data-bid='${env.blockId}'] [data-environment-block] [data-env-var='HOST']`).waitFor({ timeout: 10_000 });
 
-				expect(await yardCanvas(await homeOf(), { op: "connect", from: env.blockId, to: flow.blockId })).toMatchObject({ ok: true });
-				await until("the connector set the flow's environment", async () => (await e2e.api<{ environmentId: string | null }>("alex", `/v1/monitors/flows/${flowId}`)).environmentId, (id) => id === staging.id, 15_000);
+				await e2e.api("alex", `/v1/monitors/flows/${flowId}`, { method: "PATCH", json: { environmentId: staging.id } });
+				await until("the flow runs in staging", async () => (await e2e.api<{ environmentId: string | null }>("alex", `/v1/monitors/flows/${flowId}`)).environmentId, (id) => id === staging.id, 15_000);
 
 				await block.getByRole("button", { name: "Run now" }).click();
 				await block.locator("[data-flow-step='0'] [data-status='ok']").waitFor({ timeout: 30_000 });
@@ -560,7 +560,7 @@ describe("the checks list", () => {
 	);
 
 	test(
-		"Investigate on a failing flow opens a new investigation tab that asks why it fails",
+		"Investigate on a failing flow opens a new research project, its chat beside its doc, that asks why it fails",
 		journey("checks-investigate", () => [page], async () => {
 			// The flow fails in a run of its own.
 			healthy = false;
@@ -578,17 +578,21 @@ describe("the checks list", () => {
 			type Sheet = { id: string | null; kind: string; investigation: { question: string } | null };
 			const sheets = async () => (await e2e.api<{ sheets: Sheet[] }>("alex", `/v1/workspaces/${ws}/sheets`)).sheets;
 			const had = (await sheets()).filter((sheet) => sheet.kind === "investigation").length;
-			await row.locator("[data-check-investigate] button").click();
-			await page.waitForURL(/[?&]sheet=/, { timeout: 30_000 });
-			const tab = new URL(page.url()).searchParams.get("sheet")!;
-			await page.locator(`[data-view='canvas'][data-sheet='${tab}'][data-investigation]`).waitFor({ timeout: 20_000 });
-			const made = (await sheets()).find((sheet) => sheet.id === tab)!;
-			expect(made.kind).toBe("investigation");
-			expect(made.investigation?.question).toBe('Why does the check "Sign in journey" fail at step 1?');
-			expect((await sheets()).filter((sheet) => sheet.kind === "investigation").length).toBe(had + 1);
-			// Its own chat is the column at the right, and the tab is marked as an investigation.
-			await page.locator("[data-chat-window][data-chat-pinned]").waitFor({ timeout: 15_000 });
-			expect(await page.locator(`[data-sheet-tab='${tab}'] [data-sheet-investigation]`).count()).toBe(1);
+			// As people have it: the investigation is a doc, its chat beside it.
+			const docs = await e2e.open("alex", "/:org/w/:workspace/monitors", WIDE, { docs: true });
+			try {
+				const there = docs.locator(`[data-checks] [data-flow-row='${flowId}']`);
+				await there.locator("[data-monitor-status='Failing']").waitFor({ timeout: 20_000 });
+				await there.locator("[data-check-investigate] button").click();
+				await docs.waitForURL(/\/docs\/doc_/, { timeout: 30_000 });
+				await docs.locator("[data-doc-page]").waitFor({ timeout: 20_000 });
+				await docs.locator("[data-doc-chats]").waitFor({ timeout: 15_000 });
+				const made = (await sheets()).filter((sheet) => sheet.kind === "investigation");
+				expect(made.length).toBe(had + 1);
+				expect(made.some((sheet) => sheet.investigation?.question === 'Why does the check "Sign in journey" fail at step 1?')).toBe(true);
+			} finally {
+				await docs.context().close();
+			}
 			healthy = true;
 		}),
 		120_000,

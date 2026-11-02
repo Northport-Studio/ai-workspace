@@ -7,11 +7,41 @@ new, add it.
 
 ## Open work
 
+### Release notes for the rebuild
+
+**Before this deploys, tell workspace owners:** restrictions on individual sheets and docs are
+removed, so **previously restricted content opens to every member of its workspace when it
+deploys**. Say this in the release notes too.
+
+Still open from the rebuild:
+
+- Goal board: decisions answered Yes or No go to the goal's agent as a chat message.
+- `goal_stage` and the old goal columns are dropped in a later release.
+- Journeys still written for the old frame: `redesign-criteria`, parts of `home`, `investigations`, `doc-code-picker` (setup), `spec-flow` (selection count in the work composer), `settings` (the `data-sidebar-foot='settings'` and `header` steps).
+- Capture the migrated `Picker` and `Card` sites at 1440×900 and 390×844 and compare them with the design reference.
+- `AppTopBar` stays on organisation and admin pages until those are redesigned.
+- Redesigning pages under More, the Repositories page, account, admin, status pages and the docs site.
+- Moving Claude, Codex or Cursor to ACP; ACP agents other than Grok, an ACP registry and `grok login`.
+- Box isolation, runners and permissions, since agents still run without approvals.
+
+### The component table: kept apart on purpose
+
+- `BranchChoicePopover` (`apps/web/src/lib/container`): a host, not a list. It reads the draft's `BranchChoices` and the workspace's sources and shows the kind of branch as radios (`ProjectBranchChoice`) over the list, which is `Picker`. Its three sites would otherwise each repeat that reading.
+- `ActionCard`, `IntegrationRow`, `ConnectionStatus`, `ReferenceNode`, `ConflictNotice`, `OpenCriteria`, `DiffFile`, `PlanSteps` (`apps/web/src/lib`): domain compositions drawn by `Card`, replacing `ChatActionCard`, `IntegrationCard`, `ConnectionCard`, `ReferenceCard`, `ConflictCard`, `OpenCriteriaCard`, `DiffFileCard` and `PlanCard`, which are gone from `packages/shared/ui` with `PageCard` (now `Card page`). They hold the wording and states of one thing (a form behind an offer, a key being replaced, a picture that fails to load).
+- `PlanPicker` and `LinkedCard` in the spec's table do not exist in the code: nothing to merge.
+
+- `SidebarContainerRow`: a project's live row (status from its agent, progress bar, quick actions, rename, multi-select, hover card); `ResourceRow` draws one reference, this drives a project.
+- `ViewRow`: a view's toolbar row, not a row of a list.
+- `SheetTabs` and `CanvasTabs`: a tab of the old canvas strip is renamed in place and has a menu; they go with `?canvas=1`, not worth a `Tabs` setting first.
+- `ComposerChips`: the composer's context row (group popover, "+", drop hint); each chip in it is a `ResourceChip`.
+- `githubPillHtml`: chat replies are HTML strings, which cannot mount `ResourceChip`.
+
 ### Built, with a manual check still open
 
 Each has its check, with the command to run, under "Needs a manual check"
 below (the number in brackets is how those checks refer to it).
 
+- **Resources, what Phase 2 leaves open.** Uploads in Resources links to its page rather than listing each upload. A repository file tab reads only; editing stays in a project's Files tab. Rows outside the sidebar drag through `resourceDrag` and `DragHandle` on their own markup, not yet through `ResourceRow`.
 - **Box driver abstraction, Docker driver and the box image** (29)
 - **Object storage: presigning, org bucket config, uploads and runner sync** (33)
 - **Package the runner for servers and desktops** (34)
@@ -275,7 +305,7 @@ The sidebar of places, Home with the work composer, the context picker, investig
 ### Pictures in chat replies, the rest
 
 - **Pictures in a project's worktree** are named but not drawn: a reply's pictures load only from the chat's own
-  directory (`srcOf` in `ChatSidebar.svelte`), so a screenshot saved inside a repository checkout gets no thumbnail.
+  directory (`srcOf` in `ChatPanel.svelte`), so a screenshot saved inside a repository checkout gets no thumbnail.
 - **The lightbox in a subagent's thread and in a block's chat log.** `SubagentView` draws replies without the feed's
   click handling, so its pictures still open as files.
 - **A comment pinned to a spot on the picture** (a click marks where), sent as coordinates with the comment.
@@ -287,7 +317,7 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - **Files over 25 MB.** The `/file` route reads the whole file over the link (`fs.read`, `maxBytes` 25 MB), so a
   larger file cannot be downloaded from the runner. It needs a streamed read, or a signed URL from the bucket copy.
 - **Files in a project's worktree from chat.** A reply's Download button uses the chat's own directory (`srcOf` in
-  `ChatSidebar.svelte`), so a file inside a repository checkout gets none.
+  `ChatPanel.svelte`), so a file inside a repository checkout gets none.
 
 ### A workspace's feedback, the rest
 

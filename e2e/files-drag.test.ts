@@ -80,12 +80,12 @@ describe("a file dragged out of the Files view", () => {
 	test(
 		"dropped on the chat's message box, it goes with the next message as an attachment",
 		journey("files-drag-to-chat", near, async () => {
-			await put("drag-to-chat.md", "# Drag me to the chat\n");
-			await filesView();
+			// A chat beside files: a project's Files tab.
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/c/${e2e.seeded.container!.slug}?tab=files`, { waitUntil: "domcontentloaded" });
 			const composer = alex.locator("[data-sidebar='right'] [data-composer]").first();
 			await composer.waitFor(T);
-			await fileRow("drag-to-chat.md").dragTo(composer);
-			await alex.locator("[data-sidebar='right'] [data-attachment='drag-to-chat.md']").waitFor(T);
+			await fileRow("spec.md").dragTo(composer);
+			await alex.locator("[data-sidebar='right'] [aria-label='Remove spec.md'], [data-sidebar='right'] [data-attachment='spec.md']").first().waitFor(T);
 			await alex.screenshot({ path: "test-results/screenshots/files-drag-to-chat.png" });
 		}),
 	);

@@ -13,6 +13,7 @@
     "test": "bun test --timeout 30000"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "2.2.0",
     "@xterm/headless": "6.0.0",
     "@yard/monitors": "workspace:*",
     "@yard/shared": "workspace:*",

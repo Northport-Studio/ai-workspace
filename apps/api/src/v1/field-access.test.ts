@@ -11,11 +11,12 @@ import type { InsightCard, InsightResult, InsightSource } from "@yard/shared/con
 import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { canvasSheet, canvasSheetMember, chatMessage, insightBoard, insightCard, insightSnapshot, insightSource, runner, workspace } from "../db/schema/index.ts";
+import { canvasSheet, chatMessage, insightBoard, insightCard, insightSnapshot, insightSource, runner, workspace } from "../db/schema/index.ts";
 import { BoxCli } from "../lib/box-cli.ts";
 import { describeStats, statsReadLine } from "../lib/monitors/context.ts";
 import { errorForAgent, forAgent, normalizeTables, resultColumns } from "../lib/monitors/insights.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { plainChatPath } from "../testing/plain-chat.ts";
 
 /** Values no prompt and no box answer may ever hold. */
 const NAME = "Zebediah-Sentinel-Quux";
@@ -227,7 +228,7 @@ describe("no value of an Only people column reaches a model", () => {
 	});
 
 	test("the chat context of a message that brings stats: a file of its own, written through forAgent, and the line under its answer", async () => {
-		const { id: chatId } = await json<{ id: string }>(await alex.get(`/v1/workspaces/${wsId}/chat`));
+		const { id: chatId } = await json<{ id: string }>(await alex.get(await plainChatPath(alex, wsId)));
 		const prompt = await turn(chatId, { text: "Why do so many stop?", statIds: [cardId] }, "Most are on the Team plan.");
 		noSentinel(prompt);
 		const path = `.yard/run/context/stat/${cardId}.md`;
@@ -242,7 +243,7 @@ describe("no value of an Only people column reaches a model", () => {
 		const messages = await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId));
 		const asked = messages.find((m) => m.text === "Why do so many stop?")!;
 		expect(asked.meta.statIds).toEqual([cardId]);
-		expect(asked.meta.context).toEqual([{ id: cardId, type: "stat", title: "Newest customers" }]);
+		expect(asked.meta.context?.filter((c: { type: string }) => c.type !== "canvas")).toEqual([{ id: cardId, type: "stat", title: "Newest customers" }]);
 		// The API writes the line; the model's text is above it.
 		expect(messages.filter((m) => m.role === "agent").at(-1)!.text).toBe('Most are on the Team plan.\n\nRead: Newest customers. Not read: name, email and lookup, which are set to "Only people".');
 
@@ -260,8 +261,7 @@ describe("no value of an Only people column reaches a model", () => {
 	test("a stat on a tab the sender may not open is not given, and one of another workspace is not either", async () => {
 		const { db } = t.deps;
 		const vic = await t.signUp("vic@northport.dev", "Vic");
-		const [tab] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Closed", access: "restricted", createdBy: vic.id }).returning();
-		await db.insert(canvasSheetMember).values({ sheetId: tab!.id, userId: vic.id, role: "editor" });
+		const [tab] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Closed", createdBy: vic.id }).returning();
 		const [holder] = await db.insert(insightBoard).values({ orgId, workspaceId: wsId, sourceId, name: "Shop", holder: true, sheetId: tab!.id, createdBy: vic.id }).returning();
 		const [closed] = await db.insert(insightCard).values({ boardId: holder!.id, question: "?", title: "Closed stat", sql: "SELECT u.plan AS plan FROM users u", viz: "table", status: "approved", blockId: "blk_closed", createdBy: vic.id }).returning();
 		await db.insert(insightSnapshot).values({ cardId: closed!.id, result: { columns: ["plan"], rows: [{ plan: "closed-tab-value" }], truncated: false, durationMs: 1 }, error: null });

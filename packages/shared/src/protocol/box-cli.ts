@@ -10,7 +10,7 @@ import { AppName, AppSpec } from "./hosting.ts";
 import { TestConfigBody } from "../contract/tests.ts";
 import { CreateCronMonitorBody, CreateFlowBody, EnvVarName, PatchFlowBody, SourcePath } from "../contract/monitors.ts";
 import { SealedSecret } from "../contract/vault.ts";
-import { GoalHealth, GoalPhase, GoalPlan } from "../contract/goal.ts";
+import { GoalHealth } from "../contract/goal.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
 export const BOX_CLI_DIR = "cli";
@@ -37,6 +37,14 @@ const MonitorSourceRef = z.object({ repo: RepoSlug, path: SourcePath });
  * what they make is always a draft of that project, whatever is sent. `sources`: the files it was written from.
  */
 const DraftOptions = { draft: z.boolean().optional(), sheet: z.string().max(40).nullable().optional(), sources: z.array(MonitorSourceRef).max(50).optional() };
+
+/** A file named from a box: relative, inside where the chat works. */
+const ChatMessagePath = z
+	.string()
+	.trim()
+	.min(1)
+	.max(500)
+	.regex(/^(?!\/|~)(?!.*(?:^|\/)\.\.(?:\/|$))[^\0]+$/, "A path relative to where the chat works, with no `..`.");
 
 export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("whoami") }),
@@ -86,11 +94,20 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	/** `yard chat list`: the chats of the workspace this person may write to (their own, and block and investigation chats), with what each is about. */
 	z.object({ op: z.literal("chat.list") }),
 	/**
-	 * `yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>|workspace>`: a message from this box's chat to another
+	 * `yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>>`: a message from this box's chat to another
 	 * chat of the workspace, shown there as coming from the sending chat. A turn that such a message started never wakes
 	 * another chat.
 	 */
-	z.object({ op: z.literal("chat.message"), to: z.string().trim().min(1).max(200), text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional() }),
+	z.object({ op: z.literal("chat.message"), to: z.string().trim().min(1).max(200), text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional(), attachments: z.array(ChatMessagePath).max(20).optional() }),
+	/**
+	 * `yard crew run <rule> "<task>"`: a child chat that does `task`, and only that, through the workspace's rule. A running
+	 * turn's only. `key` makes a retry return the same child; `agent` picks one from the rule's list.
+	 */
+	z.object({ op: z.literal("crew.run"), rule: z.string().trim().min(1).max(100), task: z.string().trim().min(1).max(20_000), agent: z.string().trim().min(1).max(80).optional(), role: z.string().trim().min(1).max(80).optional(), key: z.string().trim().min(1).max(120).optional() }),
+	/** `yard crew status [<child>]`: this chat's children. `waiting`: `--wait` is asking, and reads the answer it gets. */
+	z.object({ op: z.literal("crew.status"), child: z.string().trim().min(1).max(60).optional(), waiting: z.boolean().optional() }),
+	/** `yard crew cancel <child>`: stops one of this chat's children. */
+	z.object({ op: z.literal("crew.cancel"), child: z.string().trim().min(1).max(60) }),
 	/**
 	 * `yard project note <project>`: a Markdown note on another open project's canvas, titled `title` and ending with a
 	 * line naming this project. Nothing is posted in its chat and no turn starts.
@@ -104,6 +121,10 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("canvases.create"), title: z.string().trim().min(1).max(80), doc: z.string().trim().min(1).max(200).optional(), after: z.string().trim().min(1).max(200).optional() }),
 	/** In a project's box the project is always that one; in the workspace's box it must be named. */
 	z.object({ op: z.literal("worktrees.list"), project: Slug.optional() }),
+	/** `yard doc edit <doc> --before <file> --after <file>`: an edit proposed to a doc, shown with Accept and Undo; the doc stays as it is until then. */
+	z.object({ op: z.literal("docs.edit"), doc: z.string().trim().min(1).max(200), before: z.string().max(200_000), after: z.string().max(200_000) }),
+	/** `yard worktree order <repo>…`: the order they deploy and merge in, first first. */
+	z.object({ op: z.literal("worktrees.order"), project: Slug.optional(), repos: z.array(z.string().max(120)).min(1).max(30) }),
 	z.object({ op: z.literal("worktrees.add"), project: Slug.optional(), repo: RepoSlug, readonly: z.boolean().optional() }),
 	/** Refreshes `origin/*` in a project's checkouts (one, or all of them): Yard fetches, the box needs no token. */
 	z.object({ op: z.literal("worktrees.fetch"), project: Slug.optional(), repo: RepoSlug.optional() }),
@@ -235,14 +256,11 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	// A goal's agent (`yard goal …`): the goal is the one whose chat the turn runs in, or the one `goal` names (its slug).
 	z.object({ op: z.literal("goal.show"), goal: Slug.optional() }),
 	z.object({ op: z.literal("goal.iteration"), goal: Slug.optional() }),
-	z.object({ op: z.literal("goal.phase"), goal: Slug.optional(), phase: GoalPhase }),
-	z.object({ op: z.literal("goal.plan"), goal: Slug.optional(), plan: GoalPlan }),
+	z.object({ op: z.literal("goal.project.add"), goal: Slug.optional(), title: z.string().trim().min(1).max(80), plan: z.string().trim().min(1).max(20_000) }),
+	z.object({ op: z.literal("goal.met"), goal: Slug.optional() }),
 	z.object({ op: z.literal("goal.section"), goal: Slug.optional(), heading: z.string().trim().min(1).max(200) }),
 	z.object({ op: z.literal("goal.update"), goal: Slug.optional(), health: GoalHealth, text: z.string().trim().min(1).max(2000) }),
-	z.object({ op: z.literal("goal.design"), goal: Slug.optional(), round: z.number().int().min(1).max(100) }),
 	z.object({ op: z.literal("goal.repo"), goal: Slug.optional(), repo: RepoSlug, branch: z.string().trim().max(200).optional() }),
-	z.object({ op: z.literal("goal.stage.start"), goal: Slug.optional(), index: z.number().int().min(1).max(100) }),
-	z.object({ op: z.literal("goal.stage.done"), goal: Slug.optional(), index: z.number().int().min(1).max(100), tag: z.string().trim().max(100).optional() }),
 ]);
 export type BoxCliOp = z.infer<typeof BoxCliOp>;
 

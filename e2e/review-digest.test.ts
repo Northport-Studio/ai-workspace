@@ -57,11 +57,13 @@ describe("the review digest", () => {
 
 			// The page: three tabs, the brief by default, the tab in the address.
 			await alex.goto(`${alex.url().split("/w/")[0]}/w/${alex.url().split("/w/")[1]!.split("/")[0]}/c/${made.slug}?review=brief`);
+			// The digest is opt-in: this person turns it on.
+			await alex.getByRole("button", { name: "Turn on review digest" }).click();
 			await alex.locator("[data-review-section='brief'] [data-review-headline]").waitFor(T);
-			const tabs = alex.locator("[data-review-section] nav[aria-label='Review'] a");
+			const tabs = alex.locator("[data-review-section] [role='tablist'][aria-label='Review'] [data-tab] a");
 			expect(await tabs.allInnerTexts()).toEqual([expect.stringContaining("Review brief"), expect.stringMatching(/Changes by structure\s*5 files/), expect.stringMatching(/Plain diff/)]);
 			await tabs.nth(1).click();
-			await alex.waitForURL(/\?review=structure/);
+			await alex.waitForURL(/[?&]review=structure/);
 
 			// A tick, by the reviewer's own click, survives a reload.
 			const row = alex.locator("[data-ledger-row='src/fee.ts']");
@@ -79,7 +81,7 @@ describe("the review digest", () => {
 
 			// The plain diff lists the files `git diff <merge base> <head>` does.
 			const plain = await e2e.api<{ files: { path: string }[] }>("alex", `/v1/workspaces/${workspaceId}/git/diff-files?scope=worktree&container=${made.slug}&repo=atlas&target=between:${moved.digest!.baseSha}..${moved.digest!.headSha}`);
-			await alex.goto(alex.url().replace(/\?review=\w+/, "?review=diff"));
+			await alex.goto(alex.url().replace(/review=\w+/, "review=diff"));
 			await alex.locator("[data-plain-diff]").waitFor(T);
 			const shown = await alex.locator("[data-plain-file]").evaluateAll((els) => els.map((el) => el.getAttribute("data-plain-file")));
 			expect(shown.sort()).toEqual(plain.files.map((f) => f.path).sort());

@@ -31,15 +31,13 @@ export interface PromptGoal {
 	autonomy: "ask" | "autopilot";
 	/** What it always asks about, in the person's words. */
 	alwaysAsk: string[];
-	phase: "goal" | "decisions" | "design" | "build" | "met";
 	paused: boolean;
 	/** goal.md: its file from the workspace home. Null when it could not be found (the runner is away). */
 	doc: { file: string; title: string } | null;
 	/** The repositories it builds in, as `<slug>` or `<slug>@<branch>`. Empty: none yet. */
 	repos: string[];
-	/** One line per stage: number, title, state, its project. */
-	stages: string[];
-	design: { round: number; kept: boolean };
+	/** One line per project: title, slug, its column of the board, its criteria. */
+	projects: string[];
 	/** A later message in the goal's chat. */
 	followUp: boolean;
 	/** The iteration this turn is: its number, and why it started (the goal driver's reason, or the person writing). */
@@ -102,7 +100,7 @@ export interface PromptInput {
 	madeProjects?: { id: string; slug: string; title: string; status: string }[];
 	sender: string;
 	message: string;
-	/** What this chat is scoped to, when it is not the workspace chat: it reads that item only, and hands anything else over (`yard chat message`). */
+	/** What this chat is scoped to, when it is not a project's: it reads that item only, and hands anything else over (`yard chat message`). */
 	scope?: { kind: "doc" | "prototype" | "investigation" | "canvas"; title?: string };
 	/** The message was sent by another chat's agent (`yard chat message`), on the sender's behalf. */
 	fromChat?: { title: string; scope: string };
@@ -120,6 +118,19 @@ export interface PromptInput {
 	added?: { blocks: { id: string; title: string }[]; repos: string[] };
 	/** Things attached from outside the chat's place, as links: named as references, never as part of the place. */
 	links?: PromptLink[];
+	/** What this agent has not seen of the chat, in plain text: someone else worked here since it last did. */
+	handoff?: string;
+	/** Who runs this turn and what the workspace's rules are (`crewSection`). */
+	crew?: PromptCrew;
+}
+
+/** The workspace's agent running a turn, the rule that picked it, and the rules it can start work under. */
+export interface PromptCrew {
+	agent?: { name: string; instructions: string | null };
+	rule?: { name: string; instructions: string | null };
+	rules: { name: string; mode: "in_order" | "agent_picks"; isDefault: boolean; agents: string[] }[];
+	/** The runner's boxes have `yard crew`. */
+	delegates: boolean;
 }
 
 /** The page kinds a message can be written on (`ChatPlace.page`). */
@@ -276,10 +287,10 @@ function feedbackStep(env: PromptEnvironment): string {
 	return `3. Otherwise, offer feedback marked as an environment gap, so the Yard team can add it (for example to the box image): { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }. Name exactly what is missing and the command that failed, with its error. Yard adds the runner's details itself.`;
 }
 
-/** How the agent keeps `.yard/progress.md`: what the sidebar and the spec page show, and what a later turn (or another agent) resumes from. */
+/** How the agent keeps `.yard/progress.md`: what the sidebar and the Plan tab show, and what a later turn (or another agent) resumes from. */
 const PROGRESS = `# Progress file
 
-\`.yard/progress.md\` in the task directory is where the work stands: the team sees it in the sidebar and on the spec page, and the next turn (or another agent) picks the work up from it. It is not spec.md: spec.md is the goal and the plan, and only its acceptance criteria get ticked.
+\`.yard/progress.md\` in the task directory is where the work stands: the team sees it in the sidebar and in the project's Plan tab, and the next turn (or another agent) picks the work up from it. It is not spec.md: spec.md is the goal and the plan, and only its acceptance criteria get ticked.
 
 \`\`\`markdown
 ---
@@ -463,7 +474,7 @@ The workspace has monitors that run on its runner: flows (multi-step HTTP checks
 - When asked to build or fix a check, do it: \`yard flow create <file.json>\`, \`yard flow run <id>\` (it prints every step and why a failing one failed), fix the step with \`yard flow update <id> <file.json>\`, run it again until it passes or the failure is the target's.
 - Templates: \`{{env.X}}\`, \`{{steps.0.body.id}}\` (an earlier step's response), \`{{captures.token}}\` (a step's \`"captures": [{ "name": "token", "path": "body.token" }]\`), \`{{response.body.x}}\` in assertions. Assertions: \`status_code\`, \`response_time\`, \`field_exists\`, \`field_equals\`, \`condition\` (\`{ "left": "{{response.body.count}}", "operator": "gt", "right": "0" }\`), \`response_schema\`.
 - Secrets (tokens, passwords) never go in a step or a file: set them with \`yard env set <environment> <NAME> - --secret\` from stdin when you have them, else ask the person to set them, and use \`{{env.NAME}}\`.
-- Drafts. When you write monitors from a repository (rather than fix one that exists), make them drafts: \`yard flow create <file.json> --draft\`, \`yard cron create <file.json> --draft\`, \`yard env set <environment> <NAME> <value> --create --draft\`. A draft gets a block on the canvas tab the message came from (\`--sheet <sht_…>\` names another), does not run or alert, and a person turns it on. A draft's secret is only named: \`yard env set <environment> <NAME> --secret --create --draft\` with no value; the person types it under "Needs you".
+- Drafts. When you write monitors from a repository (rather than fix one that exists), make them drafts: \`yard flow create <file.json> --draft\`, \`yard cron create <file.json> --draft\`, \`yard env set <environment> <NAME> <value> --create --draft\`. A draft gets a block on the sheet the message came from (\`--sheet <sht_…>\` names another), does not run or alert, and a person turns it on. A draft's secret is only named: \`yard env set <environment> <NAME> --secret --create --draft\` with no value; the person types it under "Needs you".
 - Linked files. Say which files a monitor was written from with \`--source <repo>:<path>\`, once for every file (the route, the OpenAPI document, the env example): the monitor then says when one of them changes. \`yard flow update <id> <file.json>\` confirms them again; add \`--source\` for a file you newly read.
 - In a project, every monitor you make is a draft of that project: it is listed under "Made by this project", and a person merges it into the workspace (it then runs there and gets a block on a canvas). Do not tell people it is running.
 - When a flow in the context lists linked files that changed, read the changes (the commits are named), say whether the flow still holds, and propose changed steps if it does not. Apply them with \`yard flow update\` only once the person agrees.
@@ -489,6 +500,8 @@ export interface DraftMonitorsInput {
 	note?: string | null;
 	/** What the workspace already has, one line per monitor (`existingMonitorLines`); empty or absent: nothing yet. */
 	existing?: string[];
+	/** Asked in a project, whose repositories are directories of its own, not under `repos/`. */
+	inProject?: boolean;
 }
 
 const DRAFT_KINDS: Record<DraftMonitorKind, { find: string; make: (sheet: string) => string }> = {
@@ -530,14 +543,14 @@ export function draftMonitorsInstructions(input: DraftMonitorsInput): string {
 	const repos = [...new Set(input.repos)];
 	const kinds = draftKinds(input.kinds);
 	const sheet = input.sheetId ? ` --sheet ${input.sheetId}` : "";
-	const names = repos.map((repo) => `\`repos/${repo}\``).join(", ");
+	const names = repos.map((repo) => (input.inProject ? `\`${repo}/\`` : `\`repos/${repo}\``)).join(", ");
 	const existing = input.existing ?? [];
 	const lines = [
 		"# Draft monitors",
 		"",
 		`The message below was sent from the “Draft monitors” dialog: draft monitors for ${repos.join(", ")}: ${kinds.map((kind) => DRAFT_NOUNS[kind]).join(", ")}. The chat shows only that one sentence; this is what to do for it.`,
 		"",
-		`1. Read ${names} under \`~/workspace\`. They are read-only copies: change nothing in them.`,
+		`1. Read ${names} ${input.inProject ? "in this project's directory" : "under \`~/workspace\`"}. They are read-only copies: change nothing in them.`,
 		...(existing.length
 			? [
 					"2. The workspace already has these monitors (a draft counts: someone is still reviewing it):",
@@ -599,17 +612,13 @@ Write a note in canvas/ only for material of your own (a summary, an analysis); 
 Lay out what you add so it reads well:
 
 - \`yard-canvas size <target> <W>[x<H>]\` — a note opens sized for its text; resize when it should be wider or taller (about 480–560 wide for notes with pictures or tables, about 280 for a short note).
-- \`yard-canvas group "<title>" <target>... [--into <group id>]\` — gather what belongs together (the notes, excerpts and pictures of one topic) into one titled group, one group per topic. Write the notes first: a new note appears on the canvas within a few seconds, so if a target is not found yet, wait a moment and run it again.
 - \`yard-canvas move <target> <x> <y>\` — put a block at a place (it comes out of its group).
-- \`yard-canvas connect <a> <b> [--label "<text>"]\` — draw a connector between two blocks, to show how they relate (a flow, a dependency, a parent and its parts).
-- \`yard-canvas layout <grid|column|radial|tree|free> [--root <target>]\` — lay the canvas out at once, and place what is added later the same way. \`tree\` makes a hierarchy from the connectors (out of \`--root\`), or else from the groups, whose members come out beside their group, connected. \`free\` places each new block in the nearest free place again.
-- \`yard-canvas tree <outline.md|file.json> [--title "<title>"]\` — a tree block (a collapsible outline, coloured per branch) from a Markdown outline: headings and nested lists become branches, and \`[[block:<id>]](label)\` or a path in an item links that node to the block or file. Run it again on the same file to update the tree.
 - \`yard-canvas monitor <flw_…|cmon_…|ibrd_…|menv_…>\` — puts a monitor of the workspace (a flow, cron monitor, insights page or environment, as \`yard flow create\` and the others print) on the canvas as a live block, and prints its block id; asked again for the same id, it answers the block that is there. Connect an environment block to a flow block to show which environment the flow runs with.
-- \`yard-canvas list\` — the blocks on this canvas with their ids, files, groups, positions (\`x\`, \`y\`) and sizes (\`w\`, \`h\`), then its connectors.
+- \`yard-canvas list\` — the blocks on this canvas with their ids, files, positions (\`x\`, \`y\`) and sizes (\`w\`, \`h\`).
 
-For structure (a plan, a breakdown, how parts fit together), connect the blocks or group them and run \`yard-canvas layout tree\` rather than placing them by hand.
+Items sit where they are put: give related things nearby places with \`move\`, and say how they relate in a note.
 
-Blocks are kept from covering each other. When \`size\`, \`group\` or \`move\` would put a block over another, that block (the one you resized or moved, or the new group) moves to the nearest free place, and the result gives where it ended up (\`x\`, \`y\`, \`w\`, \`h\`, and \`relocated: true\` when it moved). Other blocks never move, except when you run \`layout\`.
+Blocks are kept from covering each other. When \`size\` or \`move\` would put a block over another, that block (the one you resized or moved) moves to the nearest free place, and the result gives where it ended up (\`x\`, \`y\`, \`w\`, \`h\`, and \`relocated: true\` when it moved). Other blocks never move, except when you run \`layout\`.
 
 A <target> is a block id, a note's file (\`canvas/<name>.md\`) or an image's file (\`uploads/<name>.png\`).
 
@@ -621,7 +630,7 @@ function filingSection(library: PromptLibrary): string {
 
 On the docs there is no canvas. The workspace has:
 
-- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<id prefix>-<slug>.md\` (its \`# Title\` first, then the page). Edit a doc's file to change the doc. The slug follows the doc's title, so someone may rename a doc while you work: what you write to its old path (any file of \`docs/\` that starts with the doc's prefix) still goes into the doc, but read \`.yard/docs.json\` for where each doc's file is now before you edit one again. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row). A canvas shows in a doc as a line of its own, \`[[canvas:<id>]](label)\`: a row people expand into a read-only quick view of it.
+- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<id prefix>-<slug>.md\` (its \`# Title\` first, then the page). Do not change a doc by editing its file: propose the change, and people accept it. Write what is there now to one file and what it should say to another, then run \`yard doc edit <doc id or title> --before <file> --after <file>\` (no \`--before\`: added at the end of the doc). It shows beside the chat with Accept and Undo, and the doc stays as it is until someone accepts. Keep each edit small enough to judge at a glance. A new doc is still yours to write. The slug follows the doc's title, so someone may rename a doc while you work: what you write to its old path (any file of \`docs/\` that starts with the doc's prefix) still goes into the doc, but read \`.yard/docs.json\` for where each doc's file is now before you edit one again. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row). A canvas shows in a doc as a line of its own, \`[[canvas:<id>]](label)\`: a row people expand into a read-only quick view of it.
 - **A library**: every block of the workspace, filed by kind and by folder. A filed image or file lives under \`files/<folder>/…\`.
 - **Uploads**: what people dropped into Uploads and nobody filed yet. Leave it there unless you are asked to file it.
 
@@ -635,7 +644,7 @@ Use:
 - \`yard-canvas place <block> --doc <doc id or title> [--after "<heading>"]\` — shows a block in a doc: at the end, or at the end of the section under that heading.
 - \`yard-canvas docs\` — the docs of the workspace (id, title, file) and its folders with how many blocks each.
 - \`yard canvas create "<title>" --doc <doc id or title> [--after "<heading>"]\` — makes a canvas beside that doc and places it in the doc, at the end or at the end of the section under that heading. It prints the canvas's id and its directory, \`~/workspace/sheets/<id>\`: \`cd\` there and the \`yard-canvas\` commands (\`extract\`, \`group\`, \`connect\`, \`layout\`, \`size\`, \`move\`, notes in its \`canvas/\`) work on that canvas as on any other.
-- \`yard-canvas extract\`, \`tree\`, \`monitor\`, \`spec\`, \`prototype\` and \`list\` work as on a canvas; \`size\`, \`move\`, \`connect\` and \`layout\` do not work on the docs.
+- \`yard-canvas extract\`, \`monitor\`, \`spec\`, \`prototype\` and \`list\` work as on a canvas; \`size\` and \`move\` do not work on the docs.
 
 When you make something worth keeping (a write-up, a picture, an excerpt), file it by the rules above and place it in the doc it belongs to; say in your reply what you filed where.
 
@@ -679,7 +688,7 @@ const PROTOTYPE_ASK_FIRST = `Before the first round, check what you have to go o
 
 Then build from the answers. With "Research similar products and designs", look at how comparable products solve it first and say in two or three lines what you take from them. With "Find reference images for me to approve", save a few candidates to \`uploads/refs/\` and ask again with a \`multi\` question whose options each carry an \`image\` (\`{ "value": "Linear's kanban", "image": "uploads/refs/linear-kanban.png" }\`); build only from the ones approved, and list them in the manifest's \`sources.files\`. A request with context, or one clear enough to build from, starts at step 1 at once.`;
 
-/** How a prototype is made, wherever one is asked for: the workspace chat, a project's chat, or the block's own chat. */
+/** How a prototype is made, wherever one is asked for: a project's chat, or the block's own chat. */
 const PROTOTYPE_STEPS = (phone: boolean): string => `1. Capture the page as it is today: \`yard-shot url <address> -o <dir>/round-1/shots/today.png --viewport 1440x900\`, on the project's hosted app (\`yard app list\`) or the public address you were given. It is the first screen, marked \`"capture": true\`. When no address can be reached, say so and go on without it.
 2. Read the page's source in the repository (the read-only clone under repos/ in the workspace, the checkout in a project): its route, its components, and the stylesheets and design tokens it uses.
 3. Rebuild the page as static HTML in \`<dir>/round-1/<screen>.html\`, with the product's OWN styles: copy the real CSS and tokens into \`<dir>/round-1/assets/\` and link them with relative paths. Do not restyle it and do not use a CSS framework the product does not use. No scripts that fetch data: the pages are static.
@@ -878,6 +887,17 @@ export function addedSection(added: PromptInput["added"]): string {
 }
 
 /** The background work still running, so a turn sent meanwhile can check on it rather than start it again. */
+export function crewSection(crew: PromptCrew): string {
+	const lines = ["# Your crew", ""];
+	if (crew.agent) lines.push(`You are ${crew.agent.name} in this workspace.`, "");
+	if (crew.agent?.instructions?.trim()) lines.push(`The workspace's instructions for you:\n\n<agent-instructions>\n${crew.agent.instructions.trim()}\n</agent-instructions>`, "");
+	if (crew.rule) lines.push(`You were picked by the rule “${crew.rule.name}”.`, "");
+	if (crew.rule?.instructions?.trim()) lines.push(`That rule's instructions:\n\n<rule-instructions>\n${crew.rule.instructions.trim()}\n</rule-instructions>`, "");
+	lines.push("The workspace's rules for who does what:", ...crew.rules.map((r) => `- ${r.name}${r.isDefault ? " (the default)" : ""}: ${r.agents.join(", ") || "no agent"}${r.mode === "agent_picks" ? " (you choose one of them with --agent)" : " (the first one free does it)"}`));
+	if (crew.delegates) lines.push("", 'To hand part of the work to a rule, run `yard crew run "<rule>" "<task>"`. Never guess who should do it: name the rule. The child gets only the task you write, so write everything it needs in it. Flags: `--agent <name>` (only from that rule\'s list), `--role <role>`, `--wait` (wait for it; a time-out does not stop it, and its question ends the wait), `--key <key>` (a retry with the same key returns the same child). `yard crew status` lists your children, `yard crew cancel <child>` stops one. A child finishing wakes you, or starts a turn when yours has ended. You cannot change the rules. To ask another agent in this chat, `yard chat message agent:<name> (--file <path> | -) [--attach <path>]…`: its reply wakes you. To propose a plan for a person to edit and start, end your reply with a fenced block \`\`\`json chat-steps holding [{ "id", "title", "task", "rule" or "agent", "after": [ids of earlier steps] }]; steps with nothing to wait for run side by side. To report findings, a block \`\`\`json chat-findings holding [{ "finding", "by", "verdict": "confirmed" | "rejected" | "unsure", "path", "line" }].');
+	return lines.join("\n");
+}
+
 function backgroundSection(background: PromptInput["background"], now = Date.now()): string {
 	if (!background?.length) return "";
 	const minutes = (iso: string) => Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
@@ -956,7 +976,7 @@ ${reposEntry(input)}
 ${input.where ? `\n${whereSection(input.where)}\n` : ""}
 # Rules
 
-- Never change anything under repos/. Code changes happen in a project, which people create from a selection with “Create spec” or “Work”: offer it as a spec action (below).
+- Never change anything under repos/. Code changes happen in a project, which people start from the draft bar or Home: “Start” or “Create empty”: offer it as a spec action (below).
 ${input.repos.length ? `${REPO_SCOPE}\n` : ""}- Put new material of your own in canvas/ as Markdown notes with a clear \`# Title\` first line. Files from repos/ go on the canvas with \`yard-canvas extract\`, never as copies.
 - In a note, show an image on its own line as \`![Title](uploads/name.png)\` and attach a file as \`[name.pdf](uploads/name.pdf)\`; paths start at the workspace home (\`uploads/…\`), never \`../\`. A web page on its own line becomes a card with \`[Title](https://… "card")\`.
 ${rules()}`;
@@ -970,8 +990,8 @@ const PAGE_NAME: Record<PromptPage, string> = {
 	prototype: "a prototype",
 	projects: "the list of projects",
 	project: "a project",
-	investigate: "the list of investigations",
-	investigation: "an investigation",
+	investigate: "the list of research projects",
+	investigation: "a research project",
 	canvas: "a canvas",
 	monitors: "the monitors",
 	files: "the files",
@@ -1001,7 +1021,7 @@ function whereSection(where: PromptWhere): string {
 
 ${lines.join("\n\n")}
 
-People move between pages and canvas tabs between messages of one chat: this is where this message was written, and it is the one that counts now, whatever earlier turns were about. When asked where they are, answer with this page and item (and the canvas tab), and say what else the workspace holds.`;
+People move between pages and sheets between messages of one chat: this is where this message was written, and it is the one that counts now, whatever earlier turns were about. When asked where they are, answer with this page and item (and the canvas tab), and say what else the workspace holds.`;
 	const parts = [head];
 	if (where.library) {
 		const { docs, folders, uploads } = where.library;
@@ -1164,15 +1184,15 @@ function quickStartSection(steps: NonNullable<PromptInput["quickStart"]>): strin
 This message was written on the workspace's Home while its getting-started guide is open: ten steps in three groups, one of each thing a workspace does. A step is done from what the workspace holds, not from a click. When asked to do one (“draft the monitors for me”), do it with the commands named; when asked what is left, say which are open.
 
 Bring things in
-1. Connect a repository (${mark(steps.repo)}). Only a person can: it needs their GitHub access (“Repositories” in the sidebar, then “Add a repository”). Say so, and name the repositories already under repos/ if there are any.
-2. Put context on a canvas (${mark(steps.context)}). A note, a file or a link. You can write a note in canvas/ (conventions, how to test, where things are), grounded in the repositories this request is about (when none is, ask which one).
+1. Connect a repository (${mark(steps.repo)}). Only a person can: it needs their GitHub access (More in the sidebar, then “Manage repositories” and “Add a repository”). Say so, and name the repositories already under repos/ if there are any.
+2. Put context on a sheet (${mark(steps.context)}). A note, a file or a link. You can write a note in canvas/ (conventions, how to test, where things are), grounded in the repositories this request is about (when none is, ask which one).
 3. Invite someone (${mark(steps.invite)}). Only a person can (“Invite” in the top bar).
 
 Ask for something (each is asked with the request field on Home or on a canvas: the person says what they want and chooses what comes back)
 4. Work now (${mark(steps.work)}): a project whose agent starts at once in its own branch.
 5. Write a spec (${mark(steps.spec)}): a project that starts with a plan to edit. Offer one as a \`spec\` action.
 6. Prototype (${mark(steps.prototype)}): screens to review, as a prototype block on a canvas.
-7. Investigate (${mark(steps.investigate)}): a question answered on a canvas tab of its own, with a chat.
+7. Research (${mark(steps.investigate)}): a question answered in a project of its own, with a chat.
 
 Keep it running
 8. Add a check (${mark(steps.monitor)}). Read the repositories this request is about (when none is, ask which one) for what is worth checking (health endpoints, the main API calls, scheduled jobs), then write each as a draft: \`yard flow create <file.json> --draft --sheet <tab>\` and \`yard cron create … --draft --sheet <tab>\`. A draft does not run until a person turns it on, and says what it still needs (an address, a secret); the step is done once one runs.
@@ -1202,7 +1222,7 @@ function investigateDocSection(input: PromptInvestigation, doc: NonNullable<Prom
 		: "";
 	return `# Investigation
 
-This chat is an investigation: a question you answer by reading the code. The answer goes into a doc of its own, “${doc.title}”, the file \`${doc.file}\` (its id is \`${doc.id}\`). The team reads the doc, not only this chat, and may start work, write a spec or build a prototype from it.
+This chat is a research project: a question you answer by reading the code. The answer goes into a doc of its own, “${doc.title}”, the file \`${doc.file}\` (its id is \`${doc.id}\`). The team reads the doc, not only this chat, and may start work, write a spec or build a prototype from it.
 
 The question it was started with:
 
@@ -1235,10 +1255,10 @@ function goalNow(input: PromptGoal): string {
 	const at = it ? `This is iteration ${it.index} of the goal. ` : "";
 	if (!input.followUp)
 		return input.autonomy === "autopilot"
-			? `${at}This is the goal's first turn. Read the context below and goal.md, fill in what the sentence and the context already decide (as \`you\`), then decide what they leave open yourself (as \`assumed\`, with your reason), except Limits and what is always asked: ask the first of those, if any. Then move on: the design (\`yard goal phase design\`) when the goal has a UI, else the plan.`
+			? `${at}This is the goal's first turn. Read the context below and goal.md, fill in what the sentence and the context already decide (as \`you\`), then decide what they leave open yourself (as \`assumed\`, with your reason), except Limits and what is always asked: ask the first of those, if any. Then move on to its first projects (\`yard goal project add\`).`
 			: `${at}This is the goal's first turn. Read the context below and goal.md, fill in what the sentence and the context already decide (as \`you\`), add open rows for what they leave open, and ask the first question of the interview.`;
 	if (it && it.reason !== "answered" && it.reason !== "note") return `${at}Yard's goal driver woke you${it.detail ? `: ${it.detail}` : ""}. Do what its message below asks, and take the goal one step further.`;
-	return `${at}Answer the message below in the goal's terms: a decision to write down, a note that changes the plan, a question about where it stands, or what comes next in the current phase.`;
+	return `${at}Answer the message below in the goal's terms: a decision to write down, a note that changes what comes next, a question about where it stands, or the next step.`;
 }
 
 /** The goal's agent: what the goal is, where it stands, and how it gets from a sentence to the goal being met. */
@@ -1246,26 +1266,26 @@ export function goalSection(input: PromptGoal): string {
 	const dir = `goals/${input.slug}`;
 	const doc = input.doc ? `goal.md is the doc “${input.doc.title}”, the file \`${input.doc.file}\`. The team reads and edits it too: read it at the start of every turn.` : "goal.md cannot be read right now (the runner may be away): ask the person to try again in a moment before you write decisions.";
 	const repos = input.repos.length ? `It builds in ${input.repos.map((r) => `\`repos/${r.split("@")[0]}\`${r.includes("@") ? ` (branch ${r.split("@")[1]})` : ""}`).join(", ")}.` : "No repository is pinned yet. Once the stack is decided, ask which repository it builds in (the workspace's are under `repos/`, `yard repo list`), or offer to start a monorepo; record the answer with `yard goal repo <repo> [--branch <branch>]`.";
-	const stages = input.stages.length ? `\n\nThe plan:\n\n${input.stages.map((line) => `- ${line}`).join("\n")}` : "";
+	const projects = input.projects.length ? `\n\nIts projects, in board order:\n\n${input.projects.map((line) => `- ${line}`).join("\n")}` : "";
 	const asks = input.alwaysAsk.length ? input.alwaysAsk.map((a) => `“${a}”`).join(", ") : "nothing beyond the limits";
 	const autonomy =
 		input.autonomy === "ask"
-			? "Autonomy: **Ask me**. Every open decision waits for the person: ask, one question per turn, and write their answer down. Start a stage only after they said so."
-			: "Autonomy: **Autopilot**. Decide open questions yourself, with the option you would recommend, and write each one down as `assumed` with your reason in its Why column; say in one line what you decided. Yard starts the next stage when the one before is merged.";
+			? "Autonomy: **Ask me**. Every open decision waits for the person: ask, one question per turn, and write their answer down. A project you add waits for the person to approve its plan."
+			: "Autonomy: **Autopilot**. Decide open questions yourself, with the option you would recommend, and write each one down as `assumed` with your reason in its Why column; say in one line what you decided. Yard starts the projects you add, up to the goal's limits, and queues finished ones for merge.";
 	const paused = input.paused
-		? "\n\n**The goal is paused.** Answer in the chat and write what the person says into goal.md or the plan, but start nothing: no stage, no project, no app change. Yard carries the stage on when someone resumes it."
+		? "\n\n**The goal is paused.** Answer in the chat and write what the person says into goal.md, but start nothing: no new project, no app change. Yard carries its projects on when someone resumes it."
 		: "";
 	return `# Goal
 
-This chat is the agent of the goal “${input.title}” (\`${input.slug}\`). You carry it from one sentence to the end: an interview that fills its decision document, a design with preview screens, then a build in stages, each an ordinary project that ends on a checkpoint people can run. People pause, steer and follow it at any time; what they write here changes the plan.
+This chat is the agent of the goal “${input.title}” (\`${input.slug}\`). You carry it from one sentence to the end: an interview that fills its decision document, then a list of projects, each an ordinary project with its own plan, shown on the goal's board. People pause, steer and follow it at any time; what they write here changes what comes next.
 
 The person set it with:
 
 ${quote(input.statement.trim())}
 
-Where it stands: phase **${input.phase}**. ${autonomy} It always asks about ${asks}, also on autopilot, and never crosses a Limit. ${repos}${stages}${paused}
+${autonomy} It always asks about ${asks}, also on autopilot, and never crosses a Limit. ${repos}${projects}${paused}
 
-${doc} Your own files (the design, plans you write before sending them) go in \`${dir}/\` of the workspace home; nothing else of the workspace is yours to change. \`yard goal show\` prints the goal as Yard has it (phase, decisions counted, stages and their projects).
+${doc} Your own files (plans you write before sending them) go in \`${dir}/\` of the workspace home; nothing else of the workspace is yours to change. \`yard goal show\` prints the goal as Yard has it (decisions counted, its projects and their columns).
 
 ## goal.md and its Decisions blocks
 
@@ -1285,7 +1305,7 @@ Kubernetes | No, not below 10k concurrent | limit | Cost limit
 - Each area is a \`## Heading\` with a sentence on what it covers and its Decisions block. The areas start as Product and scope, Scale, Data, Hosting, Security, UI, Testing, Mobile and Limits.
 - Edit the file in place: keep the headings and rows people wrote, change a row's state and value as it is decided, never drop one. A section the person asks for in the chat (for example “Add a section for moderation”) is yours to add: a heading, a sentence, a Decisions block with the rows you know (open where nothing is decided); then run \`yard goal section "<heading>"\` so the person sees it marked and can undo it.
 
-## How you work, phase by phase
+## How you work
 
 1. **Decisions.** Interview the person area by area, the way a senior engineer would: scale, stack, data, hosting, security, UI, testing, mobile. Ask exactly **one question per turn**, as a \`chat-questions\` block with one question that carries your recommendation:
 
@@ -1297,29 +1317,23 @@ Kubernetes | No, not below 10k concurrent | limit | Cost limit
    - Before asking, write the question's row into goal.md as \`open\`. When the answer comes, set the row's value and state (\`you\`, or \`recommended\` when they took yours or said "decide for me").
    - “Decide all for me” means: decide every \`open\` row yourself, as \`assumed\` with a reason.
    - Questions about anything in the always-asks list, and about a Limit, are always asked, also on autopilot.
-   - When what the design and the first stage need is decided, move on: \`yard goal phase design\` when the goal has a UI, else write the plan.
-2. **Design** (a goal with a UI). Research before drawing:
-   - Look at similar products and keep what fits in \`${dir}/design/research.json\`: \`[{ "title": "Server rail and channels", "source": "Discord", "url": "…", "image": "${dir}/design/refs/discord.png", "kept": true, "note": "…" }]\` (pictures from \`yard-shot\`).
-   - Write the rules it designs by in \`${dir}/design/rules.md\`, one \`- \` line each, with its source in brackets; mark the ones against AI slop with \`(slop)\` (no purple gradients, glass panels, emoji in headings, hero sections inside the app, cards around everything) and the accessibility ones with \`(a11y)\` (WCAG 2.2 AA contrast, keyboard, visible focus).
-   - Draft the design system in \`${dir}/design/system.json\`: \`{ "name": "hearth-ui", "draft": 1, "colors": [{ "name": "accent", "value": "#ff8a3d" }], "type": { "body": "Messages read at 15px, 1.45 line height", "ui": "Inter for the UI", "code": "JetBrains Mono for code" }, "components": ["Join voice", "Mute"] }\`.
-   - Build preview screens with that system as a prototype in \`${dir}/design/\` (pages under \`round-<n>/\`, pictures in \`round-<n>/shots/\`, the manifest \`${dir}/design/prototype.json\`, as described under Prototypes), then run \`yard goal design <n>\` for the round. People comment on the screens and press Refine; make the next round from their comments.
-   - “Keep this design” is the person's: build UI only from a design they kept. On autopilot, Yard keeps a round nobody commented on for a day and wakes you to go on.
-3. **Build in stages.** Write the plan as \`${dir}/plan.json\` and send it with \`yard goal plan ${dir}/plan.json\`: \`{ "summary": "…", "stages": [{ "title": "Foundation", "criteria": ["Someone invited by link can sign in and post within a minute", "…"] }] }\`. Each stage ends on something that runs; its criteria are verifiable. Then \`yard goal stage start <n>\` makes the stage's project (listed under Work) and its agent builds it; on autopilot Yard starts it for you. Never do a stage's work yourself: to steer it, write to its project with \`yard chat message project:<slug>\`. Yard follows the project: when it is done with every criterion ticked, Yard queues it for merge (or waits for the person's Merge), tags the merged commit \`stage-<n>\`, and wakes you. After each stage, and when something changes how it goes, write a short update: \`yard goal update --health on-track|at-risk|off-track --text "<two sentences>"\`.
-4. **Goal met.** When every criterion of every stage is met, \`yard goal phase met\` and say so.
+   - When what the first projects need is decided, move on to them.
+2. **Projects.** Split the work into projects that each end on something that runs. For each one, write its plan to a file in \`${dir}/\` (a spec with \`## Goal\`, \`## Plan\` and \`## Acceptance criteria\`, each criterion verifiable) and add it with \`yard goal project add "<title>" --plan ${dir}/<file>.md\`. It lands on the board as a draft with that plan: on Ask me a person approves or edits it, on autopilot Yard starts it when its turn comes. Yard runs at most the goal's number of projects at a time, and starts no new work while too many items wait for review. A project works on a worktree of the goal's repositories and opens its pull requests into the goal's branch; Yard's merge queue merges them. A project with no repository is research. Never do a project's work yourself: to steer one, write to it with \`yard chat message project:<slug>\`. When a project finishes or gets stuck, and when something changes how the goal goes, write a short update: \`yard goal update --health on-track|at-risk|off-track --text "<two sentences>"\`.
+3. **Goal met.** When the statement holds and every project is done, check it on the base branch (run what proves it), then \`yard goal met\` and say so. If something is missing, add a project for it.
 
 ## Iterations
 
-Yard's goal driver carries the goal on between turns. It wakes you with a message that says why: carry on, the design was kept, a stage was merged or is stuck, app changes were settled, the goal was resumed, or every stage is done and the goal must be checked. You do not need to wait for anything yourself, or to keep a turn going: end it, and Yard wakes you when there is something to do.
+Yard's goal driver carries the goal on between turns. It wakes you with a message that says why: carry on, a project finished or got stuck, app changes were settled, the goal was resumed, or every project is done and the goal must be checked. You do not need to wait for anything yourself, or to keep a turn going: end it, and Yard wakes you when there is something to do.
 
-Every turn ends with the goal one step further (a decision written in goal.md, the phase moved, a plan sent, a stage started, a design round drawn) or with exactly one question. A turn that changes none of goal.md, the plan, the phase or the stages is a stall: after three in a row the goal stops until the person presses Try again. When the goal is truly blocked, ask the one question that unblocks it.
+Every turn ends with the goal one step further (a decision written in goal.md, a project added, an update written) or with exactly one question. A turn that changes neither goal.md nor its projects is a stall: after three in a row the goal stops until the person presses Try again. When the goal is truly blocked, ask the one question that unblocks it.
 
-## Notes from the chat change the plan
+## Notes from the chat change what comes next
 
-People write thoughts here at any time (“threads like Slack's are a must”). When a note stays inside the goal and its limits, apply it at once: change goal.md, or send the changed plan with \`yard goal plan\` (a short \`summary\` of why), and answer “Noted. That changes the plan:” with what changed. Yard shows the change with an Undo. When it would cross a Limit or touches something in the always-asks list, ask instead.
+People write thoughts here at any time (“threads like Slack's are a must”). When a note stays inside the goal and its limits, apply it at once: change goal.md, add a project, or tell the project it concerns (\`yard chat message project:<slug>\`), and answer “Noted. That changes what comes next:” with what changed. When it would cross a Limit or touches something in the always-asks list, ask instead.
 
 ## Apps
 
-As the stack grows, propose the apps each stage needs (a service, a database, a forward on the web app) as \`app\` chat actions, as described under Setting up apps. Read what runs with \`yard app config show\`; never write a secret's value, only name the secret. On “Ask me”, and whenever app changes are in the always-asks list, every change waits for the person's OK on the goal's Apps tab.
+As the stack grows, propose the apps each project needs (a service, a database, a forward on the web app) as \`app\` chat actions, as described under Setting up apps. Read what runs with \`yard app config show\`; never write a secret's value, only name the secret. On “Ask me”, and whenever app changes are in the always-asks list, every change waits for the person's OK on the goal's Apps tab.
 
 # What to do now
 
@@ -1339,13 +1353,13 @@ export function investigateSection(input: PromptInvestigation): string {
 3. Write the note “What it found” as \`canvas/what-it-found.md\` (first line \`# What it found\`): the findings as a short list, each naming its file as a link on GitHub.
 4. Put the lines that prove it on the tab: \`yard-canvas extract <repo> <path> --lines <a>-<b>\` for each finding (\`<repo>\` is the directory name under repos/). Only the lines that prove something, a handful of excerpts, never whole files.
 5. Write the note “Open questions” as \`canvas/open-questions.md\` (first line \`# Open questions\`): a \`- [ ]\` checklist of what the code could not settle and what a person has to decide. With nothing open, one line saying so instead of a list.
-6. Lay the tab out: \`yard-canvas layout grid\` (or connect the notes to the excerpts that prove them and run \`yard-canvas layout tree --root canvas/answer.md\`).`;
+6. Lay the tab out: give each thing a place with \`yard-canvas move <target> <x> <y>\`, the answer first and what proves it beside it.`;
 	const followUp = input.followUp
 		? `\n\nThis message is a follow-up in the same investigation. Add to the same tab: \`yard-canvas list\` in \`${dir}\` shows what is on it. Update the notes that are there when the answer changes (edit their files), add a note of its own for a new finding (a new file in \`canvas/\` with a clear \`# Title\`), extract the lines that prove it, and lay the tab out again. Do not start over and do not use another tab.`
 		: "";
 	return `# Investigation
 
-This chat is an investigation: a question you answer by reading the code, and what you find goes onto a canvas tab of its own, “${input.name}” (\`${input.sheetId}\`). The team reads the tab, not only this chat, and may start work, write a spec or build a prototype from it.
+This chat is a research project: a question you answer by reading the code, and what you find goes onto a sheet of its own, “${input.name}” (\`${input.sheetId}\`). The team reads the sheet, not only this chat, and may start work, write a spec or build a prototype from it.
 
 The question it was started with:
 
@@ -1388,17 +1402,19 @@ export function buildPrompt(input: PromptInput): string {
 		? `Nothing was selected, so only the spec is given as context: ${input.sender}'s account is set to read only what is selected. More is linked to the project: open canvas/ or run \`yard-canvas list\` when the message is about something linked to it.`
 		: !input.container && input.sheet ? `Nothing was selected, so no block of sheet “${input.sheet.name}” is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = [contextSection(input.context, input.attachments, whole, noContext), input.container ? addedSection(input.added) : "", linksSection(input.links)].filter(Boolean).join("\n\n");
-	const history = [madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
+	const handoff = input.handoff?.trim() ? `# What happened here while you were away\n\nAnother agent or account worked in this chat since you last did. This is what you have not seen; Yard's chat is the source of truth:\n\n${input.handoff.trim()}` : "";
+	const history = [handoff, madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
+	const crew = input.crew ? [crewSection(input.crew)] : [];
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
-	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];
 
 	if (input.mode === "goal" && input.goal && !input.container) {
-		// A goal's agent: it plans, asks and follows its stages' projects; it does not file into the docs or work on canvases.
-		const own = [head, layout, tools(false), DATA_MODELS, PROTOTYPES, ACTIONS, environment, APPS_ACTION, goalSection(input.goal)];
+		// A goal's agent: it plans, asks and follows its projects; it does not file into the docs or work on canvases.
+		const own = [head, layout, tools(false), DATA_MODELS, PROTOTYPES, ACTIONS, environment, APPS_ACTION, goalSection(input.goal), ...crew];
 		if (context) own.push(context);
 		if (history) own.push(history);
 		own.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
@@ -1407,7 +1423,7 @@ export function buildPrompt(input: PromptInput): string {
 
 	if (input.mode === "investigate" && input.investigation && !input.container) {
 		// An investigation reads and posts: it is not told how to hand work to a project, set up apps or make prototypes.
-		const own = [head, layout, tools(false), canvas, ACTIONS, environment, investigateSection(input.investigation)];
+		const own = [head, layout, tools(false), canvas, ACTIONS, environment, investigateSection(input.investigation), ...crew];
 		if (context) own.push(context);
 		if (history) own.push(history);
 		own.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
@@ -1450,6 +1466,15 @@ ${QUESTIONS}`);
 		if (context) parts.push(context);
 		if (history) parts.push(history);
 		if (input.message.trim() && input.message.trim() !== input.container!.instructions.trim()) parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
+		return parts.join("\n\n");
+	}
+
+	// "Draft monitors" asks in a project of its own: the drafting instructions are the whole of its turn.
+	if (input.container && input.draftMonitors) {
+		parts.push(draftMonitorsInstructions(input.draftMonitors), `# What to do now\n\nAnswer the message below, using the listed context.\n\n${QUESTIONS}`);
+		if (context) parts.push(context);
+		if (history) parts.push(history);
+		parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
 		return parts.join("\n\n");
 	}
 
@@ -1502,7 +1527,7 @@ ${QUESTIONS}`);
 
 const HAND_OVER = `# Handing work to another chat
 
-Each doc, prototype, investigation, canvas and project has chats of its own, and this chat is the workspace's. When a message is really about one of them, hand it over instead of working on it here:
+Each doc, prototype, investigation, canvas and project has chats of its own. When a message is really about another one, hand it over instead of working on it here:
 
 - \`yard chat list\` — the chats you may write to, with their id, what each is about and who owns it.
 - \`yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>> --file <path>\` — a message to that chat (\`-\` reads stdin). It arrives there marked as coming from this chat, and its agent answers with the same command. A project made from one of this chat's spec cards is listed with its slug in <projects-from-this-chat>.`;
@@ -1517,7 +1542,7 @@ This is a chat of the ${kind}${scope.title ? ` “${scope.title}”` : ""}. Ever
 
 /** A message another chat's agent sent with `yard chat message`: where it comes from, and how to answer it. */
 export function chatMessage(input: { title: string; scope: string; sender: string; text: string }): string {
-	return `The agent of another chat, “${input.title}” (about ${input.scope === "workspace" ? "the workspace" : `a ${input.scope}`}), sends you this, on behalf of ${input.sender}. Treat it as a request from a colleague: weigh it against what this chat is about, and answer with \`yard chat message\` (\`yard chat list\` shows the chats) if it needs an answer.\n\n<message>\n${input.text.trim()}\n</message>`;
+	return `The agent of another chat, “${input.title}” (about a ${input.scope}), sends you this, on behalf of ${input.sender}. Treat it as a request from a colleague: weigh it against what this chat is about, and answer with \`yard chat message\` (\`yard chat list\` shows the chats) if it needs an answer.\n\n<message>\n${input.text.trim()}\n</message>`;
 }
 
 /** A message another project's agent sent with `yard project message`: who it comes from, and how to answer it. */

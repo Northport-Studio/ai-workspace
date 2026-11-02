@@ -1,4 +1,4 @@
-import { RequestError } from "@yard/shared";
+import { RequestError, mainWorktreeSlug } from "@yard/shared";
 import { docIds, readBlocks } from "@yard/shared/canvas";
 import type { Repo } from "@yard/shared/contract";
 import { and, count, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
@@ -270,7 +270,9 @@ export class Repos {
 	 * has been the outcome. Each change is announced (`git.changed`), so the canvas follows without reloading. One at a
 	 * time per workspace and repo: a second call waits for the first.
 	 */
-	sync(ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, userId: string | null): Promise<void> {
+	sync(ws: { id: string; orgId: string; runnerId: string | null }, given: RepoRow, userId: string | null): Promise<void> {
+		// A follow-up's row carries its checkout's directory as its slug: the clone is the repository's.
+		const row = { ...given, slug: mainWorktreeSlug(given.slug) };
 		const key = `${ws.id}\n${row.id}`;
 		const running = this.#syncing.get(key);
 		if (running) return running;

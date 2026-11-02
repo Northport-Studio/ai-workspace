@@ -16,14 +16,15 @@ import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
 import type { Reference } from "@yard/shared/doc";
 import { docNodeOf, itemOfWorkRef, setItemDrag, type NavDoc, type NavItemKind, type NavItemTarget, type StatusTone, type WorkRef } from "@yard/shared/ui";
+import { api } from "#lib/api.ts";
 import { queueCaption } from "#lib/container/merge-queue.ts";
 import { planStep, projectPlan } from "#lib/container/progress.ts";
 import { holdCanvas, KEEP_MS } from "#lib/library/canvas-hold.ts";
-import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
+import { detachedCanvas } from "#lib/canvas/canvas.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import { agentTime, goalCost, goalStatus, type GoalDto } from "#lib/state/goals.svelte.ts";
-import { goalState, stageOf } from "#lib/goals/goal-page.ts";
+import { goalStatus, type GoalDto } from "#lib/state/goals.svelte.ts";
+import { agentTime, goalCost, goalState } from "#lib/goals/goal-page.ts";
 import { copyText } from "#lib/state/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "./time.ts";
@@ -65,15 +66,14 @@ const GOAL_HEALTH = { "on-track": "On track", "at-risk": "At risk", "off-track":
 
 /**
  * A goal as a row of the Goals section: its title and where it stands ("Needs you", "Paused", "Working", "Goal met"),
- * with a ⋯ menu and a card that previews it: its sentence, its step, stage and criteria, health and agent time.
+ * with a ⋯ menu and a card that previews it: its sentence, its state, projects and criteria, health and agent time.
  */
 export function goalRow(base: string, goal: GoalDto, current: boolean): NavDoc {
 	const status = goalStatus(goal);
 	const title = goal.title || "Untitled goal";
-	const stage = stageOf(goal);
 	const facts = [
 		{ label: "Now", value: goalState(goal).label },
-		stage && { label: "Stage", value: `${stage.n} of ${stage.of}` },
+		goal.projects.total > 0 && { label: "Projects", value: `${goal.projects.done} of ${goal.projects.total} done` },
 		goal.criteria.total > 0 && { label: "Criteria", value: `${goal.criteria.met} of ${goal.criteria.total} met` },
 		goal.health && { label: "Health", value: GOAL_HEALTH[goal.health] },
 		goal.usage.turns > 0 && { label: "Agent time", value: `${agentTime(goal.usage.agentMs)}, ${goalCost(goal.usage.costUsd)}` },
@@ -229,9 +229,12 @@ export class NavItemActions {
 
 	/** The doc page of `home`, with these search params. */
 	#libraryHref(home: string | null, params: Record<string, string> = {}): string {
-		const url = new URL(this.base, "http://x");
+		// The bare address is Home now: a doc has a page of its own, and the page of `home`'s docs is any doc of it.
+		const { doc, ...rest } = params;
+		const target = doc ?? this.session.sheets?.library?.docs.find((row) => (row.sheetId ?? null) === home)?.id;
+		const url = new URL(target ? `${this.base}/docs/${encodeURIComponent(target)}` : this.base, "http://x");
 		if (home) url.searchParams.set("sheet", home);
-		for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+		for (const [key, value] of Object.entries(rest)) url.searchParams.set(key, value);
 		return `${url.pathname}${url.search}`;
 	}
 
@@ -420,14 +423,21 @@ export class NavItemActions {
 		const project = session.containers.find((c) => c.id === target.id);
 		if (!state || !project) return;
 		if (source.kind === "file" && !source.repoId) {
-			// A workspace file goes onto the project's canvas as a file block (copied into its uploads).
+			// A workspace file is kept live: copied again at turn start while its copy has no edits. A runner too old for
+			// that takes it the old way, onto the project's canvas as a file block.
 			const path = source.path ?? source.id;
+			const kept = await api.POST("/v1/containers/{id}/attachments/from-origin", { params: { path: { id: project.id } }, body: { origin: path, name: source.label, keptAs: "live", addedBecause: "You dropped this" } });
+			if (kept.data) {
+				await state.refresh(project.id);
+				return void session.toast(`Added ${source.label} to ${target.label}`);
+			}
 			const added = await session.files.addToCanvas({ root: { scope: "workspace" }, path }, { canvas: project.slug, quiet: true });
 			return void session.toast(added ? `Added ${source.label} to ${target.label}` : `${source.label} could not be added to ${target.label}`, added ? "default" : "error");
 		}
 		// Anything else is linked as context is: the thing with everything it depends on (a doc, the blocks and docs it
 		// references, a prototype's round, the repositories they read), resolved by the API, as the project was made.
-		const entity = entityOfFlat({ ...source, ...(source.kind === "doc" && source.sheetId === undefined ? { sheetId: session.sheets?.homeOfDoc(source.id) ?? null } : {}) });
+		// A prototype is its block to the API: anything else it would not bring into the project.
+		const entity = entityOfFlat({ ...source, ...(source.kind === "prototype" ? { kind: "block" as const, blockType: "prototype" } : {}), ...(source.kind === "doc" && source.sheetId === undefined ? { sheetId: session.sheets?.homeOfDoc(source.id) ?? null } : {}) });
 		if (!entity) return void session.toast(`${source.label} cannot be attached to a project`, "error");
 		if (!(await state.linkThings(project.id, [contextEntityOf(entity)]))) return void session.toast("Could not attach to the project", "error");
 		const mention = this.#mentionTarget();
@@ -472,7 +482,7 @@ export class NavItemActions {
 		const sheetId = home;
 		if (before !== sheetId) session.sheetId = sheetId;
 		const docId = session.canvasHost.docId;
-		const held = holdCanvas(session.canvasHost, false, () => new CanvasState(session.canvasHost));
+		const held = holdCanvas(session.canvasHost, false, () => detachedCanvas(session.canvasHost));
 		const state = held.state;
 		// The index of blocks hears this document's edits from this copy only: a second copy on the connection would miss them.
 		const unlive = session.blockIndex.setLive({ docId, blocks: () => state.blocks, titleOf: (block) => state.titleOf(block), synced: () => state.sync === "synced" });
@@ -549,7 +559,7 @@ export class NavItemActions {
 		// Away from the item's docs (on Home, say) its own commands open the doc page first, then act there.
 		const away = !loaded && session.canEdit && (kind === "doc" || kind === "prototype");
 		const there = (act: (screen: LibraryScreen) => void) => () =>
-			void this.#open(home, this.#libraryHref(home))
+			void this.#open(home, this.#libraryHref(home, kind === "doc" ? { doc: item.id } : {}))
 				// A doc page just opened is read-only until its document has synced: wait for it instead of dropping the action.
 				.then((screen) => (screen ? when(() => (screen.library.readOnly ? null : screen)) : null))
 				.then((screen) => {

@@ -3,7 +3,13 @@
  * edits (grid, snapping, merge distance), saved with the account's
  * preferences, and the snap guides a drag or a resize is showing right now.
  */
-import type { CanvasSettingsValue } from "@yard/shared/ui";
+/** How the sheet helps with placing: the dotted grid, snapping to blocks and to the grid, how near a note offers to take a block. */
+export interface CanvasSettingsValue {
+	grid: boolean;
+	snap: boolean;
+	gridSnap: boolean;
+	mergeReach: number;
+}
 import { MERGE_REACH_PX } from "#lib/editor/block-dnd.svelte.ts";
 import { preferences } from "#lib/state/preferences.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";

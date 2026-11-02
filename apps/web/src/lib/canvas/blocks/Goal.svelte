@@ -1,6 +1,6 @@
 <script lang="ts">
 	/*
-	 * A goal of the workspace on the board: where it stands, the question it waits on, Pause/Resume, the running stage's
+	 * A goal of the workspace on the board: where it stands, the question it waits on, Pause/Resume, 
 	 * project ("Preview") and its page. Read from the API (`session.goals`) and kept live while the block is drawn.
 	 */
 	import type { BlockOf } from "@yard/shared/canvas";
@@ -49,31 +49,22 @@
 
 	const TONE: Record<ReturnType<typeof goalStatus>["tone"], StatusTone> = { warning: "warn", info: "info", neutral: "neutral", success: "ok", danger: "danger" };
 
-	/** The stage being built (or paused), else the next one planned. */
-	const current = (g: GoalDto) => g.stages.find((s) => s.state === "building" || s.state === "paused") ?? g.stages.find((s) => s.state === "planned") ?? null;
-
 	const data = $derived.by((): GoalBlockData | null => {
 		if (!goal) return null;
 		const status = goalStatus(goal);
-		const stage = current(goal);
-		const active = stage && (stage.state === "building" || stage.state === "paused") ? stage : null;
 		return {
 			title: goal.title,
 			status: { label: status.label, tone: TONE[status.tone] },
 			autonomy: goal.autonomy,
 			iteration: goal.iteration?.index ?? null,
-			stage: stage ? { index: stage.index, count: goal.stages.length } : null,
-			criteria: { met: goal.criteria.met, total: goal.criteria.total, current: active ? Math.max(0, active.criteria.length - active.criteriaDone) : 0 },
+			projects: goal.projects,
+			criteria: goal.criteria,
 			decisions: goal.decisions ? { decided: goal.decisions.decided, total: goal.decisions.total } : null,
-			stages: goal.stages.map((s) => ({ title: s.title, state: s.state })),
 			question: goal.openQuestion,
 			paused: goal.state === "paused",
-			done: goal.state === "done" || goal.phase === "met" || !!goal.closedAt,
+			done: goal.state === "done" || goal.waitingFor === "met" || !!goal.closedAt,
 		};
 	});
-
-	/** The running stage's project, for "Preview". */
-	const running = $derived(goal ? (goal.stages.find((s) => (s.state === "building" || s.state === "paused") && s.containerSlug) ?? null) : null);
 
 	let busy = $state(false);
 	async function toggle(pause: boolean) {
@@ -97,7 +88,6 @@
 	{busy}
 	onpause={() => void toggle(true)}
 	onresume={() => void toggle(false)}
-	onpreview={!preview && running?.containerId && running.containerSlug ? () => canvas.host.openContainer(running.containerId!, running.containerSlug!) : undefined}
 	onopen={() => !preview && canvas.openGoal(block.goalId)}
 	onmore={preview || canvas.readOnly
 		? undefined

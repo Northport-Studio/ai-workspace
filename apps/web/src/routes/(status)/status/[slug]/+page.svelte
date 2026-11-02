@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
-	import { Button, IncidentCard, MaintenanceCard, Spinner, StatusBanner, StatusComponentRow, TextField } from "@yard/shared/ui";
-	import { OVERALL } from "@yard/shared/status";
+	import { Button, IncidentCard, MaintenanceCard, Spinner, Status, StatusComponentRow, TextField } from "@yard/shared/ui";
+	import { OVERALL, formatDateTime, overallView, TONE_ICON } from "@yard/shared/status";
 	import Message from "../../Message.svelte";
 	import StatusNav from "../../StatusNav.svelte";
 	import { statusPage, SubscribeForm } from "../../status.svelte.ts";
@@ -23,6 +23,7 @@
 	const active = $derived(data?.maintenance.filter((m) => m.active) ?? []);
 	const upcoming = $derived(data?.maintenance.filter((m) => !m.active) ?? []);
 	const incidentHref = (id: string) => `/status/${encodeURIComponent(slug)}/incidents/${encodeURIComponent(id)}`;
+	const overallOf = (d: { components?: Parameters<typeof overallView>[0]; state: keyof typeof OVERALL }) => (d.components ? overallView(d.components) : OVERALL[d.state]);
 </script>
 
 <svelte:head><title>{data ? `${data.page.title} status` : "Status"}</title></svelte:head>
@@ -35,7 +36,7 @@
 			<StatusNav {slug} current="status" subscriptions={data.page.subscriptionsEnabled} />
 		</header>
 
-		<StatusBanner state={data.state} components={data.components} updatedAt={data.updatedAt} />
+		<Status variant="banner" label={overallOf(data).label} tone={overallOf(data).tone} icon={TONE_ICON[overallOf(data).tone]}>Updated <time datetime={data.updatedAt}>{formatDateTime(data.updatedAt)}</time></Status>
 
 		{#if data.incidents.length}
 			<section class="flex flex-col gap-3" aria-labelledby="open-incidents">

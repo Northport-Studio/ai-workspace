@@ -1,6 +1,6 @@
-import type { ChatAction, ChatContextCanvas, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
+import type { ChatStepRun, ChatAction, ChatContextCanvas, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, CriteriaBreakdown, OpenCriterion, ProjectProgress, SkippedCriterion } from "@yard/shared/contract";
-import type { ChatQuestion } from "@yard/shared/chat";
+import type { ChatFinding, ChatQuestion } from "@yard/shared/chat";
 import type { ContextManifestEntry } from "@yard/shared/protocol";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
@@ -9,7 +9,7 @@ import { user } from "./auth.ts";
 import { repo } from "./github.ts";
 import { canvasSheet, workspace } from "./workspace.ts";
 
-const PROVIDERS = ["claude", "codex", "cursor", "fake"] as const;
+const PROVIDERS = ["claude", "codex", "cursor", "grok", "fake"] as const;
 
 /**
  * A person's sign-in to an agent CLI. The credential files themselves are a
@@ -44,9 +44,9 @@ export const agentAccount = pgTable(
 );
 
 /**
- * One person's agent account pinned to a workspace. A pinned account runs only
- * in the workspaces it is pinned to, and there it is the one its provider's
- * turns use. At most one per provider per workspace per person.
+ * One person's agent account bound to a workspace (D3: accounts stay personal). A bound account runs only in the
+ * workspaces it is bound to. There the person's accounts of a provider are tried in `position` order: the next one
+ * takes over when one is signed out or out of usage (`lib/crew.ts`).
  */
 export const agentAccountWorkspace = pgTable(
 	"agent_account_workspace",
@@ -61,9 +61,73 @@ export const agentAccountWorkspace = pgTable(
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
 		provider: text("provider", { enum: PROVIDERS }).notNull(),
+		/** Tried in this order; the next one when usage runs out. */
+		position: integer("position").notNull().default(0),
+		/** Null: it serves every rule. Else the `crew_rule` ids this account may serve. */
+		allowedRules: jsonb("allowed_rules").$type<string[]>(),
 		createdAt: createdAt(),
 	},
-	(t) => [primaryKey({ columns: [t.accountId, t.workspaceId] }), unique("agent_account_workspace_provider").on(t.userId, t.workspaceId, t.provider)],
+	(t) => [primaryKey({ columns: [t.accountId, t.workspaceId] }), index("agent_account_workspace_user_idx").on(t.userId, t.workspaceId)],
+);
+
+/** An agent as a workspace defines it: which CLI, which model, what it is told. Shared by the workspace's members; instructions must not hold secrets. */
+export const workspaceAgent = pgTable(
+	"workspace_agent",
+	{
+		id: id("wag"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		provider: text("provider", { enum: PROVIDERS }).notNull(),
+		/** Shown in pickers and mentions. */
+		name: text("name").notNull(),
+		/** Null: the provider's default. */
+		model: text("model"),
+		effort: text("effort"),
+		/** Added to the prompt for every turn of this agent. */
+		instructions: text("instructions"),
+		enabled: boolean("enabled").notNull().default(true),
+		position: integer("position").notNull(),
+	},
+	(t) => [index("workspace_agent_workspace_idx").on(t.workspaceId, t.position)],
+);
+
+export type CrewRuleMode = "in_order" | "agent_picks";
+
+/** When to use which agent. `isDefault`: used when nothing else selects a rule. */
+export const crewRule = pgTable(
+	"crew_rule",
+	{
+		id: id("crw"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		name: text("name").notNull(),
+		instructions: text("instructions"),
+		/** Ordered `workspace_agent` ids; one is fine. */
+		agentIds: jsonb("agent_ids").$type<string[]>().notNull(),
+		mode: text("mode", { enum: ["in_order", "agent_picks"] }).notNull().default("in_order"),
+		isDefault: boolean("is_default").notNull().default(false),
+		position: integer("position").notNull(),
+	},
+	(t) => [index("crew_rule_workspace_idx").on(t.workspaceId, t.position)],
+);
+
+/** A rule changed for one project. A null field keeps the workspace's. */
+export const crewRuleOverride = pgTable(
+	"crew_rule_override",
+	{
+		containerId: text("container_id")
+			.notNull()
+			.references(() => container.id, { onDelete: "cascade" }),
+		ruleId: text("rule_id")
+			.notNull()
+			.references(() => crewRule.id, { onDelete: "cascade" }),
+		agentIds: jsonb("agent_ids").$type<string[]>(),
+		mode: text("mode", { enum: ["in_order", "agent_picks"] }),
+		instructions: text("instructions"),
+	},
+	(t) => [primaryKey({ columns: [t.containerId, t.ruleId] })],
 );
 
 export const container = pgTable(
@@ -135,6 +199,8 @@ export const container = pgTable(
 		resourcesWarned: text("resources_warned"),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec edit starts it as creating would have. */
 		unstarted: boolean("unstarted").notNull().default(false),
+		/** Made from an old chat (`convertOldChats`): folded under Earlier, with no directory or box until its next message. */
+		convertedAt: ts("converted_at"),
 		/** The canvas it was made from (null: the workspace's own document): where its merged monitors' blocks go unless another is picked. */
 		sourceSheetId: text("source_sheet_id"),
 		/** The doc it was started from: the doc lists it as linked work. Null otherwise. */
@@ -143,9 +209,18 @@ export const container = pgTable(
 		linkedItems: jsonb("linked_items").$type<{ kind: "doc" | "prototype" | "file" | "project" | "research"; id: string; label?: string }[]>().notNull().default([]),
 		/** What it was given as context, and why (`ContextManifestEntry[]`), as `.yard/context.json` in its directory has it: merged on every link. */
 		context: jsonb("context").$type<ContextManifestEntry[]>().notNull().default([]),
-		/** The goal this project builds a stage of (`goal.id`, `goal_stage.id`); null for any other project. */
+		/** The goal this project is part of (`goal.id`); null for any other project. */
 		goalId: text("goal_id"),
+		/** @deprecated Not read since the goal backfill; kept with `goal_stage` so the data can be recovered, dropped in a later release. */
 		goalStageId: text("goal_stage_id"),
+		/** Its order within its column of the goal's board. */
+		goalPosition: integer("goal_position"),
+		/** Not now: the card is back in Next up, unstarted, and the driver leaves it alone. */
+		goalDeferredAt: ts("goal_deferred_at"),
+		/** Who approved its plan: whose account runs it (the goal's creator when null or without an account). */
+		approvedBy: text("approved_by").references(() => user.id, { onDelete: "set null" }),
+		/** Why it cannot start (nobody has an available account): a review card, not tried again until someone acts on it. */
+		goalBlocked: text("goal_blocked"),
 		/** When an AI name (title and branch) was asked for, whatever came of it: it is asked once. */
 		namedAt: ts("named_at"),
 		/** Closed: its directory is in the workspace's archive and it can be reopened. */
@@ -170,6 +245,8 @@ export interface RepoStats {
 	upstreamBehind?: number;
 	operation?: "merge" | "rebase" | "cherry_pick" | "revert" | null;
 	conflicted?: string[];
+	/** The checkout's commit. Missing on rows measured before it was stored. */
+	head?: string | null;
 	/** The checkout was removed when the container was done (the numbers are from just before). */
 	removed?: boolean;
 }
@@ -177,6 +254,19 @@ export interface RepoStats {
 export const containerRepo = pgTable(
 	"container_repo",
 	{
+		/** Stands for this one worktree: a project can hold a repository twice, with a follow-up. */
+		id: text("id").notNull().default(sql`'crp_' || replace(gen_random_uuid()::text, '-', '')`),
+		/** The checkout's directory under the project when not the repository's own name: a follow-up's `<repo>--f<part>`. */
+		dir: text("dir").notNull().default(""),
+		/** The card's number, and the order its pull request merges in. Null: after those that have one. */
+		deployOrder: integer("deploy_order"),
+		/** The worktree this one follows up: its branch bases on that one. */
+		followsId: text("follows_id"),
+		/** What the followed worktree's head was when this one was last rebased on it. */
+		followsSha: text("follows_sha"),
+		/** The n in `[n/m]` pull request titles. */
+		part: integer("part"),
+		autoRebase: boolean("auto_rebase").notNull().default(true),
 		containerId: text("container_id")
 			.notNull()
 			.references(() => container.id, { onDelete: "cascade" }),
@@ -202,7 +292,7 @@ export const containerRepo = pgTable(
 		/** The open pull request is a draft on GitHub: opened while criteria were open, marked ready once they are not. */
 		prDraft: boolean("pr_draft").notNull().default(false),
 	},
-	(t) => [primaryKey({ columns: [t.containerId, t.repoId] })],
+	(t) => [primaryKey({ columns: [t.containerId, t.repoId, t.dir] }), unique("container_repo_id").on(t.id)],
 );
 
 /**
@@ -210,6 +300,29 @@ export const containerRepo = pgTable(
  * in the project's directory on the runner at `path` (`.yard/attachments/…`); every turn of the project's agent is
  * told the paths, as it is told the linked blocks.
  */
+/**
+ * An edit an agent proposes to a doc (`yard doc edit`), instead of changing its file: applied on Accept, put back on Undo.
+ */
+export const docEdit = pgTable(
+	"doc_edit",
+	{
+		id: id("ded"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		docId: text("doc_id").notNull(),
+		chatId: text("chat_id")
+			.notNull()
+			.references(() => chat.id, { onDelete: "cascade" }),
+		/** The text it replaces; empty: added at the end of the doc. */
+		before: text("before").notNull(),
+		after: text("after").notNull(),
+		state: text("state", { enum: ["proposed", "accepted", "undone"] }).notNull().default("proposed"),
+		createdAt: createdAt(),
+	},
+	(t) => [index("doc_edit_workspace_idx").on(t.workspaceId, t.docId), index("doc_edit_chat_idx").on(t.chatId)],
+);
+
 export const containerAttachment = pgTable(
 	"container_attachment",
 	{
@@ -222,6 +335,14 @@ export const containerAttachment = pgTable(
 		name: text("name").notNull(),
 		size: bigint("size", { mode: "number" }).notNull().default(0),
 		attachedBy: text("attached_by").references(() => user.id, { onDelete: "set null" }),
+		/** How it is kept: re-copied while its origin changes (`live`), once (`copy`), only named (`link`), or as at `pinned_ref` (`commit`). */
+		keptAs: text("kept_as", { enum: ["live", "copy", "link", "commit"] }).notNull().default("copy"),
+		pinnedRef: text("pinned_ref"),
+		/** Where it came from, under the workspace's home; null for a file uploaded straight to the project. */
+		originPath: text("origin_path"),
+		/** The origin's content (sha-256) when it was last copied: what "Since then" and local edits are measured from. */
+		originVersion: text("origin_version"),
+		addedBecause: text("added_because"),
 		createdAt: createdAt(),
 	},
 	(t) => [unique("container_attachment_path").on(t.containerId, t.path)],
@@ -372,6 +493,16 @@ export const chat = pgTable(
 		 * a session of its own.
 		 */
 		cliSession: jsonb("cli_session").$type<ChatCliSession>(),
+		/** Per workspace agent and account (`agentKey`): the CLI session it has, and the last message of this chat it has seen. */
+		cliSessions: jsonb("cli_sessions").$type<Record<string, ChatSessionSeen>>(),
+		/** A child thread or a second opinion: the chat it hangs off, and the message of that chat it branched from. */
+		parentChatId: text("parent_chat_id").references((): AnyPgColumn => chat.id, { onDelete: "cascade" }),
+		kind: text("kind", { enum: ["main", "child", "second_opinion"] }).notNull().default("main"),
+		/** The step of a proposed plan it runs. */
+		stepId: text("step_id"),
+		sourceSeq: integer("source_seq"),
+		/** Makes a retried delegation return the same child. */
+		requestKey: text("request_key"),
 		nextSeq: integer("next_seq").notNull().default(1),
 		/** Its owner closed it (or cleared it, which starts a fresh one): no tab, nothing more is written in it. The messages stay. */
 		closedAt: ts("closed_at"),
@@ -382,6 +513,9 @@ export const chat = pgTable(
 		index("chat_doc_idx").on(t.workspaceId, t.docId),
 		// One open chat per block of a tab.
 		uniqueIndex("chat_block_idx").on(t.workspaceId, sql`coalesce(${t.sheetId}, '')`, t.blockId).where(sql`${t.blockId} is not null and ${t.closedAt} is null`),
+		// Two calls of one retried delegation race for this.
+		uniqueIndex("chat_request_key_idx").on(t.parentChatId, t.requestKey).where(sql`${t.requestKey} is not null`),
+		index("chat_parent_idx").on(t.parentChatId),
 	],
 );
 
@@ -390,6 +524,15 @@ export interface ChatCliSession {
 	provider: string;
 	accountId: string | null;
 	sessionId: string;
+}
+
+/** What one workspace agent and account has of a chat: its CLI session, and how far it read (`chat.cliSessions`). */
+export interface ChatSessionSeen {
+	provider: string;
+	accountId: string | null;
+	agentId: string | null;
+	sessionId: string | null;
+	seq: number;
 }
 
 /** A `chat.background` entry: the process as the chat shows it, and the kind of turn (and person) that left it. */
@@ -442,6 +585,19 @@ export interface ChatMessageMeta {
 	agent?: { provider: (typeof PROVIDERS)[number]; model: string | null };
 	/** What kind of turn produced or was asked for by this message. */
 	mode?: TurnMode;
+	/** Agent messages: the steps it proposes (`chat-steps`), as they stand; and what it found (`chat-findings`). */
+	steps?: ChatStepRun[];
+	findings?: ChatFinding[];
+	/** A system line saying another agent or account takes the chat on, told what it has not seen. */
+	handoff?: { to: string; messages: number };
+	/** A system line for "Ask another agent": its child chat and where it stands. Not told to the first agent. */
+	secondOpinion?: { chatId: string; state: "asked" | "answered" | "sent" | "dismissed" };
+	/** A system line about a child this chat started. */
+	childChat?: { chatId: string; title: string };
+	/** A system line saying an agent-to-agent exchange stopped at the workspace's limit. */
+	turnLimit?: number;
+	/** A system line saying a rule fell through to the next agent or account, and who was walked past. */
+	crewFallthrough?: { to: string; skipped: { name: string; why: "disabled" | "signed_out" | "out_of_usage" | "no_account" }[] };
 	/**
 	 * A system line Yard posted when it carried a turn on (interrupted, background ended, processes stopped), or an agent
 	 * reply cut off and carried on by itself: Retry looks past both.
@@ -500,6 +656,13 @@ export const chatMessage = pgTable(
 		userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
 		text: text("text").notNull(),
 		meta: jsonb("meta").$type<ChatMessageMeta>().notNull().default({}),
+		/** Agent messages: the workspace's agent that wrote it, the rule that picked it, and the effort it ran at. */
+		workspaceAgentId: text("workspace_agent_id").references((): AnyPgColumn => workspaceAgent.id, { onDelete: "set null" }),
+		ruleId: text("rule_id").references((): AnyPgColumn => crewRule.id, { onDelete: "set null" }),
+		effort: text("effort"),
+		/** An agent-to-agent card: who it is from, and who it is for. */
+		fromAgentId: text("from_agent_id").references((): AnyPgColumn => workspaceAgent.id, { onDelete: "set null" }),
+		toAgentId: text("to_agent_id").references((): AnyPgColumn => workspaceAgent.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},
 	(t) => [unique("chat_message_seq").on(t.chatId, t.seq)],
@@ -560,6 +723,10 @@ export const chatQueue = pgTable(
 		prototypePrefs: jsonb("prototype_prefs").$type<PrototypePrefs>(),
 		/** A project chat: the blocks and repositories linked from the chat since its last message, named to the agent as newly added. */
 		added: jsonb("added").$type<{ blockIds: string[]; repos: string[] }>(),
+		/** The workspace's agent asked for, the sender's account asked for, and the rule asked for or that picked it. Unset: the resolver chooses when the turn starts. */
+		workspaceAgentId: text("workspace_agent_id").references((): AnyPgColumn => workspaceAgent.id, { onDelete: "set null" }),
+		accountId: text("account_id").references((): AnyPgColumn => agentAccount.id, { onDelete: "set null" }),
+		ruleId: text("rule_id").references((): AnyPgColumn => crewRule.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},
 	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt), index("chat_queue_held_idx").on(t.heldBy)],

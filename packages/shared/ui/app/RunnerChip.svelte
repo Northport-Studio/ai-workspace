@@ -58,11 +58,13 @@
 		tip?: string;
 		/** A phone: a strip under the top bar and a sheet from the bottom instead of a pill and a card. */
 		phone?: boolean;
+		/** Only the card, in another panel (the workspace switcher): no pill of its own. */
+		embedded?: boolean;
 		open: boolean;
 		ontoggle: (open: boolean) => void;
 	}
 
-	let { kind, name, detail, word: wordProp, since, explanation, meters = [], facts = [], onretry, retrying = false, onmove, settingsHref, others = [], othersLabel = "Other runners", allHref, connectHref, tip, phone = false, open, ontoggle }: Props = $props();
+	let { kind, name, detail, word: wordProp, since, explanation, meters = [], facts = [], onretry, retrying = false, onmove, settingsHref, others = [], othersLabel = "Other runners", allHref, connectHref, tip, phone = false, embedded = false, open, ontoggle }: Props = $props();
 
 	let anchor = $state<HTMLButtonElement | null>(null);
 
@@ -145,7 +147,9 @@
 	</div>
 {/snippet}
 
-{#if phone}
+{#if embedded}
+	{@render card()}
+{:else if phone}
 	<button
 		bind:this={anchor}
 		type="button"

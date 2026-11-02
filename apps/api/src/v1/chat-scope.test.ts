@@ -1,7 +1,7 @@
 /**
  * Scoped chats read their own item: a doc's or a canvas's chat takes no pins, blocks or canvases of another tab,
  * whatever the message names. A block's own chat (a prototype's) reads what it is sent, as its input, but not the
- * pins of the other tabs. The workspace chat is the contrast: the same message there carries them all.
+ * pins of the other tabs.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, addDoc, docIds, noteFragmentName, pageFragment } from "@yard/shared/canvas";
@@ -124,8 +124,8 @@ afterAll(() => t.close());
 const TOLD = (id: string) => `[block ${id}]`;
 
 describe("scoped chats do not take context from other items", () => {
-	test("the workspace chat takes a block of another tab, and no old pin of its own", async () => {
-		const { id: chatId } = await json<{ id: string }>(await alex.get(`/v1/workspaces/${wsId}/chat`));
+	test("a block's own chat takes a block of another tab, and no old pin of its own", async () => {
+		const { id: chatId } = await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: blk.left, sheetId: null }));
 		const n = prompts.length;
 		await alex.post(`/v1/chats/${chatId}/messages`, { text: "What is there?", blocks: [{ sheetId: devSheet, blockId: blk.dev }] });
 		const prompt = await nextPrompt(n);
@@ -182,15 +182,13 @@ describe("scoped chats do not take context from other items", () => {
 			await endTurn(chatId);
 			return docPart(prompt);
 		};
-		const workspaceChat = await json<{ id: string }>(await alex.get(`/v1/workspaces/${wsId}/chat`));
 		const docChat = await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/chats`, { docId: plan.id }));
 		const blockChat = await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: proto.id, sheetId: null }));
-		const fromWorkspace = await send(workspaceChat.id);
-		expect(fromWorkspace.join("\n")).toContain("prototypes/login/round-1/form.html");
-		expect(fromWorkspace.join("\n")).toContain("uploads/ref.png");
-		expect(fromWorkspace.join("\n")).toContain(`DOC “Brand guide” [doc ${brand.id}]`);
-		expect(await send(docChat.id)).toEqual(fromWorkspace);
-		expect(await send(blockChat.id)).toEqual(fromWorkspace);
+		const fromDoc = await send(docChat.id);
+		expect(fromDoc.join("\n")).toContain("prototypes/login/round-1/form.html");
+		expect(fromDoc.join("\n")).toContain("uploads/ref.png");
+		expect(fromDoc.join("\n")).toContain(`DOC “Brand guide” [doc ${brand.id}]`);
+		expect(await send(blockChat.id)).toEqual(fromDoc);
 	});
 
 	test("a canvas chat reads its own canvas, and no block of another tab", async () => {

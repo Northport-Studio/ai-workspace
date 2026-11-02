@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Chat, ChatMessage } from "@yard/shared/contract";
 import { runInBox } from "./box/driver.ts";
 import type { TestRunner } from "./testing/harness.ts";
-import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
+import { bootStack, type Person, type TestStack, until, plainChat } from "./testing/stack.ts";
 
 /**
  * A command killed for memory in a box, end to end with the process driver's stand-in cgroup: the box's hook names
@@ -56,11 +56,11 @@ describe("memory kills", () => {
 
 	test("a command killed during a turn: named in its output, one line in that turn's chat only, kept, and told to the next turn", async () => {
 		// Hannah wrote in her own chat of the same workspace: a box's recent chats would include hers.
-		const theirs = (await hannah.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
+		const theirs = (await plainChat<Chat>(hannah, wsId)).id;
 		await say(hannah, theirs, "@@say hello");
 		await settled(hannah, theirs);
 
-		chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
+		chatId = (await plainChat<Chat>(alex, wsId)).id;
 		await say(alex, chatId, `@@run ${KILLED}\n@@sleep 1500\n@@say carried on`);
 		const after = await settled(alex, chatId);
 
@@ -110,7 +110,7 @@ describe("memory kills", () => {
 describe("memory kills while the link is down", () => {
 	test("a kill seen while the runner is offline reaches the chat once it is back", async () => {
 		const r = runner.test.runner;
-		const chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
+		const chatId = (await plainChat<Chat>(alex, wsId)).id;
 		// Past the window in which a new line would only rewrite the last one.
 		await Bun.sleep(10_500);
 		const before = memoryLines(await chatOf(alex, chatId)).length;

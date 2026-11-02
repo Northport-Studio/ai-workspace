@@ -1,5 +1,5 @@
 import { join, posix } from "node:path";
-import type { AgentLoginEvent, AgentModelInfo, AgentProvider } from "@yard/shared/contract";
+import { AGENT_CATALOG, type AgentLoginEvent, type AgentModelInfo, type AgentProvider } from "@yard/shared/contract";
 import { runInBox, type BoxDriver, type BoxSpec } from "../../box/driver.ts";
 import { log } from "../../log.ts";
 import type { PtyRegistry } from "../../pty/session.ts";
@@ -115,6 +115,11 @@ export class LoginManager {
 	async start(loginId: string, provider: AgentProvider, sink: LoginSink): Promise<void> {
 		if (provider === "fake" && !this.deps.enableFake) {
 			sink.emit({ type: "error", message: "The fake agent is not enabled on this runner." });
+			return sink.end();
+		}
+		// API keys only: where its CLI keeps a sign-in is not known, so one person's could end up serving another's turn.
+		if (AGENT_CATALOG.find((a) => a.provider === provider)?.login === "none") {
+			sink.emit({ type: "error", message: "This agent has no sign-in: add an API key." });
 			return sink.end();
 		}
 		// The same id again is the API starting over: the old attempt goes.

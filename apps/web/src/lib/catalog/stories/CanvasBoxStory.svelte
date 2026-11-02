@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AttachmentChips, BlockActionBar, BlockFrame, BlockTile, CommentBadge, CommentComposer, CommentList, CommentThread, ZoomImage, type CommentAttachmentChip, type CommentItem, ContainerBox, ContextBox, LinkBlock, RepoBlock, type BlockTileItem } from "@yard/shared/ui";
+	import { BlockActionBar, BlockFrame, BlockTile, CommentBadge, CommentList, CommentThread, ZoomImage, type CommentAttachmentChip, type CommentItem, ContextBox, LinkBlock, RepoBlock, type BlockTileItem } from "@yard/shared/ui";
 	import { atlasProjects, blockActions, contextItems, contextKinds, linkActions, linked, projectActions } from "./CanvasData.ts";
 
 	let { kind = "RepoBlock", ...a }: { kind?: string; [key: string]: any } = $props();
@@ -131,23 +131,6 @@
 			}}
 		/>
 	</div>
-{:else if kind === "ContainerBox"}
-	<div class="h-[230px] w-[440px] self-start">
-		<ContainerBox
-			title={a.title}
-			status={statuses[a.state]?.status ?? "ready"}
-			agentState={statuses[a.state]?.agentState ?? "idle"}
-			agentText={statuses[a.state]?.agentText}
-			agentFailing={statuses[a.state]?.agentFailing}
-			direct={statuses[a.state]?.direct}
-			additions={statuses[a.state]?.additions ?? 0}
-			deletions={statuses[a.state]?.deletions ?? 0}
-			worktrees={a.worktrees}
-			linked={a.linkedBlocks ? linked : []}
-			specLine={statuses[a.state]?.specLine}
-			selected={a.selected}
-		/>
-	</div>
 {:else if kind === "BlockFrame"}
 	<div class="relative h-[300px] w-[560px] self-start">
 		<BlockFrame
@@ -190,30 +173,9 @@
 			<CommentThread {comments} canWrite draft={draft} ondraft={(v) => (draft = v)} onreply={() => (draft = "")} onresolve={none} ondelete={none} />
 		{/if}
 	</div>
-{:else if kind === "CommentComposer"}
-	<div class="flex w-[340px] flex-col gap-[16px] rounded-panel border border-line bg-surface p-[12px]">
-		<CommentComposer
-			variant={a.variant}
-			value={composerText}
-			placeholder={a.variant === "inline" ? "Reply, or comment on A · Page" : "Comment… (@name to tell someone)"}
-			enterSends={a.variant === "inline"}
-			attachments={chipsFor(a.attachments)}
-			mentions={PEOPLE}
-			oninput={(v) => (composerText = v)}
-			onsend={() => (composerText = "")}
-			oncancel={() => (composerText = "")}
-			onfiles={none}
-			onremoveattachment={none}
-			onretryattachment={none}
-		/>
-	</div>
 {:else if kind === "CommentList"}
 	<div class="flex w-[340px] flex-col gap-[16px] rounded-panel border border-line bg-surface p-[12px]">
 		<CommentList variant={a.variant} comments={a.variant === "pins" ? PINNED : a.variant === "review" ? REVIEWED : comments} onreply={a.variant === "pins" ? none : undefined} ondelete={none} onedit={none} />
-	</div>
-{:else if kind === "AttachmentChips"}
-	<div class="w-[340px] rounded-panel border border-line bg-surface p-[12px]">
-		<AttachmentChips items={a.state === "draft" ? [...chipsFor("uploading"), ...chipsFor("failed")] : chipsFor("attached")} onremove={a.state === "draft" ? none : undefined} onretry={none} />
 	</div>
 {:else if kind === "ZoomImage"}
 	<div class="w-[560px] max-w-full">

@@ -8,6 +8,7 @@
 	import AccessTab from "#lib/settings/AccessTab.svelte";
 	import FieldAccessTab from "#lib/settings/FieldAccessTab.svelte";
 	import GeneralTab from "#lib/settings/GeneralTab.svelte";
+	import AgentsSettingsTab from "#lib/settings/AgentsSettingsTab.svelte";
 	import ProcessesTab from "#lib/settings/ProcessesTab.svelte";
 	import ProjectsTab from "#lib/settings/ProjectsTab.svelte";
 	import RepositoriesTab from "#lib/settings/RepositoriesTab.svelte";
@@ -53,6 +54,8 @@
 	<svelte:boundary onerror={(error) => console.error("workspace settings:", error)}>
 	{#if tab === "general"}
 		<GeneralTab {session} {form} onsave={save} {onarchived} />
+	{:else if tab === "agents"}
+		<AgentsSettingsTab {session} {form} />
 	{:else if tab === "repositories"}
 		<RepositoriesTab {session} />
 	{:else if tab === "runner"}

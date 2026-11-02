@@ -55,10 +55,8 @@ beforeAll(async () => {
 	wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Asset library", runnerId: runner.runnerId } })).id;
 	await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${wsId}`)).status === "ready", 10_000, "workspace");
 	for (const who of [hannah, sam]) await alex.json(`/v1/workspaces/${wsId}/share/members/${who.id}`, { method: "PUT", json: { role: "editor" } });
-	// A restricted tab with both of them on its list, and a chat on it.
+	// A tab, and a chat on it.
 	secret = await alex.json(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Secret" } });
-	await alex.json(`/v1/sheets/${secret.id}/access`, { method: "PUT", json: { access: "restricted" } });
-	for (const who of [hannah, sam]) await alex.json(`/v1/sheets/${secret.id}/members/${who.id}`, { method: "PUT", json: { role: "editor" } });
 	chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: "stat1", sheetId: secret.id, title: "Revenue" } })).id;
 });
 afterAll(async () => {
@@ -67,14 +65,6 @@ afterAll(async () => {
 });
 
 describe("losing access", () => {
-	test("taken off a tab's list: its chat and its document end within a second, the workspace stays", async () => {
-		const hers = await join(hannah);
-		await alex.request(`/v1/sheets/${secret.id}/members/${hannah.id}`, { method: "DELETE" });
-		await until(() => hers.chat.refused === "forbidden" && hers.doc.state === "unavailable", 1000, "chat and doc dropped");
-		expect(hers.ws.refused).toBe("");
-		expect(hers.org.refused).toBe("");
-		await alex.json(`/v1/sheets/${secret.id}/members/${hannah.id}`, { method: "PUT", json: { role: "editor" } });
-	});
 
 	test("made a viewer: the terminal she opened ends and her socket on it closes", async () => {
 		const term = await hannah.json<{ id: string }>(`/v1/workspaces/${wsId}/terminals`, { json: {} });

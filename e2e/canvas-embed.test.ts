@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot } from "./helpers.ts";
+import { journey, keepShot, sidebarView } from "./helpers.ts";
 
 /**
  * A canvas placed in a doc (`[[canvas:<sheet id>]](label)`): one row with its name, block count and last change; Expand
@@ -36,6 +36,7 @@ beforeAll(async () => {
 	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 	await alex.reload();
 	// The workspace may open on Home: the doc is in the sidebar.
+	await sidebarView(alex, "resources");
 	await alex.locator("[data-nav-doc][data-nav-kind='doc']", { hasText: "Main" }).first().click(T);
 	await alex.waitForSelector(DOC_READY, T);
 }, 180_000);
@@ -88,7 +89,7 @@ describe("a canvas in a doc", () => {
 
 			// Open: the canvas's tab.
 			await embed(canvasId).locator("[data-embed-title]").click();
-			await until("the canvas's tab opens", () => alex.evaluate(() => location.search), (search) => search.includes(`sheet=${canvasId}`));
+			await until("the canvas's tab opens", () => alex.evaluate(() => location.pathname), (path) => path.includes(`/canvases/${canvasId}`));
 			await alex.goBack();
 			await alex.waitForSelector(DOC_READY, T);
 		}),

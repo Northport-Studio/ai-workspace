@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { CANVAS_READY, journey, openCanvas, setRole, showProjects, toast } from "./helpers.ts";
+import { CANVAS_READY, journey, openCanvas, setRole, showProjects, toast, moreItem } from "./helpers.ts";
 
 /**
  * The workspace settings dialog: its tabs and their addresses, the settings the old dialog had, limits,
@@ -37,7 +37,7 @@ const tab = (page: Page, name: string) => dialog(page).getByRole("tab", { name: 
 const panel = (page: Page, name: string) => dialog(page).locator(`[data-settings-panel='${name}']`);
 const search = (page: Page) => new URL(page.url()).search;
 /** "Settings" at the foot of the sidebar (an icon on its rail, a row when it is open) opens the dialog on General. */
-const settingsButton = (page: Page) => page.locator("[data-sidebar='left'] [data-sidebar-foot='settings']").first();
+const settingsButton = (page: Page) => ({ click: async () => (await moreItem(page, "settings")).click() });
 
 /** Opens the settings at a tab by its address. */
 async function openAt(page: Page, name: string): Promise<Locator> {
@@ -102,7 +102,7 @@ describe("workspace settings", () => {
 			await settingsButton(alex).click();
 			await panel(alex, "general").waitFor(T);
 			expect(search(alex)).toBe("?settings=general");
-			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Repositories", "Runner", "Resources", "Processes", "Projects", "Access", "Field access"]);
+			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Agents", "Repositories", "Runner", "Resources", "Processes", "Projects", "Access", "Field access"]);
 			expect(await tab(alex, "General").getAttribute("aria-selected")).toBe("true");
 			// The canvas under it was not torn down by the address changing.
 			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);
@@ -165,7 +165,8 @@ describe("workspace settings", () => {
 		journey("settings-general", pages, async () => {
 			const general = await openAt(alex, "general");
 			expect(await general.locator("input[name='workspace-name']").inputValue()).toBe("Asset library");
-			expect(await general.locator("[data-default-agent]").getByRole("combobox").count()).toBeGreaterThan(0);
+			// The default model moved to the Agents tab; crew.test.ts drives it.
+			expect(await general.locator("[data-default-agent]").count()).toBe(0);
 			// Nothing changed: the button says Done. A change makes it Save, and says so.
 			expect(await dialog(alex).getByRole("button", { name: "Done" }).count()).toBe(1);
 			const before = (await workspace()).deleteWorktreesWhenDone;
@@ -578,10 +579,10 @@ describe("workspace settings", () => {
 			await dialog(alex).waitFor({ state: "detached", ...T });
 			await alex.waitForURL(new RegExp(`/${org}/w/asset-library-v2$`), T);
 			slug = "asset-library-v2";
-			await until("the header shows the new name", () => alex.locator("header").innerText(), (text) => text.includes("Asset library v2"));
+			await until("the header shows the new name", () => alex.locator("[data-sidebar='left']").first().innerText(), (text) => text.includes("Asset library v2"));
 			expect((await workspace()).name).toBe("Asset library v2");
-			// The canvas was not torn down for a rename, and the settings open on the new address.
-			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);
+			// Home is there at the new address, and the settings open on it.
+			await alex.locator("[data-view='home']").waitFor(T);
 			await settingsButton(alex).click();
 			await panel(alex, "general").waitFor(T);
 			expect(await panel(alex, "general").locator("input[name='workspace-name']").inputValue()).toBe("Asset library v2");

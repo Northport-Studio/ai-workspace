@@ -71,7 +71,7 @@ export interface TargetNames {
 	sheet(id: string): string | undefined;
 }
 
-const UNNAMED: Record<AttachTarget, string> = { doc: "Untitled", prototype: "the prototype", project: "the project", canvas: "the canvas", research: "the research" };
+const UNNAMED: Record<AttachTarget, string> = { doc: "Untitled", prototype: "the prototype", project: "the project", canvas: "the canvas", research: "the research project" };
 
 /**
  * The name of the row a drop landed on, as its toasts say it. A registered target gets only its kind and id, and

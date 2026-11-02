@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { DragHandle, resourceDrag } from "@yard/shared/ui";
 	/*
 	 * Every open project of the workspace, grouped by what it needs, with the merge queue and the done ones under
 	 * them: the body of the Projects page, and the projects unfolded under the sidebar's Projects row (`in="sidebar"`:
@@ -6,7 +7,7 @@
 	 * ⌘/Ctrl- and Shift-click select several; a bar under them acts on them at once (queue, push, open PRs, start, stop, close).
 	 */
 	import { untrack } from "svelte";
-	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, SelectionBar, Sheet, SidebarClosedRow, SidebarContainerRow, Status, worktreePrs, type IconName, type MenuPoint, type StatusTone, EmptyState } from "@yard/shared/ui";
+	import { allPrsMerged, Button, Icon, Menu, MenuDivider, MenuItem, ProjectStateCard, SelectionBar, Sheet, ResourceRow, SidebarContainerRow, Status, worktreePrs, type IconName, type MenuPoint, type StatusTone, EmptyState } from "@yard/shared/ui";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { copyText } from "#lib/state/nav.ts";
@@ -186,7 +187,8 @@
 				{@const caption = workingCaption(container)}
 				{@const starts = canEdit ? startLabel(container) : null}
 				{@const busy = !!store?.isBusy(container.id)}
-				<div class="flex flex-none flex-col" {...{ [sidebar ? "data-nav-project" : "data-container-row"]: container.slug }} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-active={progress?.active} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
+				<div class={["group relative flex flex-none flex-col", !sidebar && "cursor-grab"]} {...sidebar ? {} : resourceDrag({ kind: "project", id: container.id, label: container.title || container.slug })} {...{ [sidebar ? "data-nav-project" : "data-container-row"]: container.slug }} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-active={progress?.active} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
+					{#if !sidebar}<DragHandle />{/if}
 					<SidebarContainerRow
 						{roomy}
 						inset={sidebar ? (roomy ? 48 : 34) : undefined}
@@ -285,16 +287,26 @@
 				<div class="flex flex-col gap-1 pl-2">
 					{#each closed as container (container.id)}
 						<div class="flex flex-none flex-col" data-closed-row={container.slug}>
-							<SidebarClosedRow
-								title={container.title}
-								closed={relativeTime(container.closedAt)}
-								merged={allPrsMerged(worktreePrs(container.repos))}
-								active={session.view === container.slug}
-								busy={!!store?.isBusy(container.id)}
-								onselect={() => session.openContainer(container.id, container.slug)}
-								onreopen={canEdit ? () => void reopen(container) : undefined}
-								ondelete={canEdit ? () => session.deleteContainer(container.id, container.slug) : undefined}
-							/>
+							<ResourceRow
+								label={container.title}
+								meta={container.closedAt ? relativeTime(container.closedAt) : undefined}
+								status={store?.isBusy(container.id) ? { label: "Working on it", tone: "info" } : undefined}
+								muted
+								selected={session.view === container.slug}
+								onopen={() => session.openContainer(container.id, container.slug)}
+							>
+								{#snippet trailing()}
+									{#if allPrsMerged(worktreePrs(container.repos))}<span class="text-small text-ok-text" data-closed-merged>Merged</span>{/if}
+								{/snippet}
+								{#snippet below()}
+									{#if canEdit}
+										<div class="-ml-1.5 flex items-center gap-0.5 text-small">
+											<button type="button" disabled={store?.isBusy(container.id)} class="min-h-6 rounded-control border-none bg-transparent px-1.5 text-small text-accent-text transition-colors duration-150 hover:bg-surface-hover disabled:opacity-60" onclick={() => void reopen(container)}>Reopen</button>
+											<button type="button" disabled={store?.isBusy(container.id)} class="min-h-6 rounded-control border-none bg-transparent px-1.5 text-small text-fg-muted transition-colors duration-150 hover:bg-danger-bg hover:text-danger-text disabled:opacity-60" onclick={() => session.deleteContainer(container.id, container.slug)}>Delete forever</button>
+										</div>
+									{/if}
+								{/snippet}
+							</ResourceRow>
 						</div>
 					{/each}
 					<!-- Sizes, "Delete all" and the rest live in the workspace settings. -->

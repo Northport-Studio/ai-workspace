@@ -5,7 +5,7 @@
 	 * the organization has connected already, from before this workspace, is added to the workspace from here.
 	 */
 	import { untrack } from "svelte";
-	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, Modal, RepoRow, SettingsPanel } from "@yard/shared/ui";
+	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, Modal, ResourceRow, SettingsPanel } from "@yard/shared/ui";
 	import GithubAccount from "./GithubAccount.svelte";
 	import { GithubState } from "#lib/state/github.svelte.ts";
 	import { ReposState } from "#lib/state/repos.svelte.ts";
@@ -102,11 +102,11 @@
 			<SettingsPanel variant="list" as="ul" aria-label="Connected to {orgName}" data-repo-org>
 				{#each unlisted as repo, i (repo.id)}
 					<li class={i > 0 ? "border-t border-line" : ""}>
-						<RepoRow fullName={repo.fullName} description={repo.description} private={repo.private} defaultBranch={repo.defaultBranch}>
+						<ResourceRow class="py-[9px]" label={repo.fullName} mono meta={repo.description ?? undefined} icon={repo.private ? "lock" : "globe"} tag={repo.defaultBranch}>
 							{#snippet trailing()}
 								<Button variant="secondary" size="sm" loading={adding === repo.fullName} disabled={adding !== null} onclick={() => add(repo.fullName)}>Add</Button>
 							{/snippet}
-						</RepoRow>
+						</ResourceRow>
 					</li>
 				{/each}
 			</SettingsPanel>

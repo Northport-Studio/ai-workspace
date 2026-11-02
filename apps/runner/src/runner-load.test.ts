@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Chat, ChatMessage, Container, Runner, RunnerQueue } from "@yard/shared/contract";
 import type { TestRunner } from "./testing/harness.ts";
-import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
+import { bootStack, type Person, type TestStack, until, plainChat } from "./testing/stack.ts";
 
 /**
  * The runner's load gate seen from the chat: a turn held for load says so and where it is, the line follows it to
@@ -19,7 +19,7 @@ let runner: { runnerId: string; test: TestRunner };
 const chatOf = (who: Person, id: string) => who.json<Chat>(`/v1/chats/${id}`);
 const say = (who: Person, chatId: string, text: string) => who.request(`/v1/chats/${chatId}/messages`, { json: { text } });
 const lastAgent = (chat: Chat): ChatMessage | undefined => chat.messages.filter((m) => m.role === "agent").at(-1);
-const workspaceChat = async (who: Person) => (await who.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
+const workspaceChat = async (who: Person) => (await plainChat<Chat>(who, wsId)).id;
 async function settled(who: Person, chatId: string, ms = 20_000): Promise<Chat> {
 	await until(async () => {
 		const c = await chatOf(who, chatId);

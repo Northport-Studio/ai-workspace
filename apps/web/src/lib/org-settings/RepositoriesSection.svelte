@@ -3,7 +3,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Banner, Button, ConfirmDialog, EmptyState, Icon, RepoRow, SettingsHeading, SettingsPanel, Skeleton, Status } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, EmptyState, Icon, ResourceRow, SettingsHeading, SettingsPanel, Skeleton, Status } from "@yard/shared/ui";
 	import ConfigDialog from "#lib/apps/ConfigDialog.svelte";
 	import { OrgAppsState } from "#lib/apps/org-apps.svelte.ts";
 	import AddRepoPanel from "#lib/repos/AddRepoPanel.svelte";
@@ -179,13 +179,13 @@
 			<SettingsPanel variant="list" as="ul" data-repo-list>
 				{#each repos.repos as repo, i (repo.id)}
 					<li class={i > 0 ? "border-t border-line" : ""}>
-						<RepoRow fullName={repo.fullName} description={repo.description} private={repo.private} defaultBranch={repo.defaultBranch}>
+						<ResourceRow class="py-[9px]" label={repo.fullName} mono meta={repo.description ?? undefined} icon={repo.private ? "lock" : "globe"} tag={repo.defaultBranch}>
 							{#snippet trailing()}
 								{#if orgState.isAdmin}
 									<Button variant="ghost" size="sm" disabled={repos.busy === repo.id} onclick={() => (disconnecting = repo)}>Disconnect</Button>
 								{/if}
 							{/snippet}
-						</RepoRow>
+						</ResourceRow>
 					</li>
 				{/each}
 			</SettingsPanel>

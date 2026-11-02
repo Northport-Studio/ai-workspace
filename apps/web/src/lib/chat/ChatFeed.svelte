@@ -1,14 +1,19 @@
 <script lang="ts">
-	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { tick, type Snippet } from "svelte";
-	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
+	import { stripChatActions, stripChatQuestions, stripChatSteps } from "@yard/shared/chat";
 	import { stripReviewExplanations } from "@yard/shared/review";
-	import { BackgroundWorkList, type BackgroundRow, Banner, PortNotice, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, QuestionsCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
+	import { AgentLogo, AgentMessageCard, Composer, FindingsTable, Menu, MenuItem, StepsCard, BackgroundWorkList, type BackgroundRow, Banner, PortNotice, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, ModelTag, QuestionsCard, refsOfDrop, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
+	import { agentName } from "./agent-choice.svelte.ts";
+	import SecondOpinion from "./SecondOpinion.svelte";
+	import type { Together } from "./together.svelte.ts";
+	import type { CrewState } from "#lib/crew/crew.svelte.ts";
+		import { AGENT_CATALOG } from "@yard/shared/contract";
 	import { projectTestRuns, type TestRunDto } from "#lib/container/progress.ts";
 	import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
 	import PublishPortDialog from "#lib/container/PublishPortDialog.svelte";
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
+	import { DragHandle, resourceDrag } from "@yard/shared/ui";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { activitySummary, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
@@ -43,6 +48,8 @@
 		after?: Snippet<[ChatMessageDto]>;
 		/** Under a reply that filed things into the library (`message.filed`): the "Filed by the filing rules" card. */
 		filed?: Snippet<[ChatMessageDto]>;
+		/** Agents working together: their cards, and what can be done with them. Left out, plain replies only. */
+		together?: { state: Together; crew: CrewState; controller: (id: string) => ChatController; onopen: (chatId: string) => void; canAct: boolean; firstAgent: string } | null;
 		/** The person may start a turn that waits in the runner's queue right away, over the runner's limit. */
 		canStartNow?: boolean;
 		/** Where the runner's limit is changed, for someone who may change it. */
@@ -82,7 +89,8 @@
 		signedIn?: (provider: string | null, accountId: string | null) => boolean;
 	}
 
-	let { chat, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn }: Props = $props();
+	let askAnchor = $state<HTMLElement | null>(null);
+	let { together = null, chat, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn }: Props = $props();
 
 	/** The pictures of a reply, opened one at a time over the page. */
 	const viewer = new LightboxState();
@@ -205,11 +213,36 @@
 	/** Earlier messages are put above without moving what is being read. */
 	async function older() {
 		if (!scroller) return;
+		const anchor = content?.querySelector<HTMLElement>("[data-chat-message]") ?? null;
+		const was = anchor?.getBoundingClientRect().top ?? 0;
 		const height = scroller.scrollHeight;
 		const top = scroller.scrollTop;
 		if (!(await chat.loadOlder())) return;
 		await tick();
 		scroller.scrollTop = top + scroller.scrollHeight - height;
+		lastTop = scroller.scrollTop;
+		// What was just drawn above can still grow (highlighted code, pictures): the message being read stays put for a moment, until the person moves.
+		const feed = scroller;
+		let holding = true;
+		const letGo = () => (holding = false);
+		feed.addEventListener("wheel", letGo, { once: true, passive: true });
+		feed.addEventListener("pointerdown", letGo, { once: true, passive: true });
+		const until = performance.now() + 1500;
+		const hold = () => {
+			if (holding && anchor?.isConnected) {
+				const drift = anchor.getBoundingClientRect().top - was;
+				if (Math.abs(drift) >= 1) {
+					feed.scrollTop += drift;
+					lastTop = feed.scrollTop;
+				}
+			}
+			if (holding && performance.now() < until) requestAnimationFrame(hold);
+			else {
+				feed.removeEventListener("wheel", letGo);
+				feed.removeEventListener("pointerdown", letGo);
+			}
+		};
+		requestAnimationFrame(hold);
 	}
 
 	const toggle = (id: string) => (expanded = { ...expanded, [id]: !expanded[id] });
@@ -382,7 +415,9 @@
 						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="Context: {message.context.map(contextName).join(', ')}" />
 					{/if}
 					<!-- svelte-ignore a11y_no_static_element_interactions (only reads when the time is shown) -->
-					<div class="group/sent relative" data-chat-message="user" data-chat-steered={message.steered ? "" : undefined} data-chat-message-via={message.via} onpointerenter={() => (hoveredAt = Date.now())}>
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+					<div class="group/sent relative" tabindex="0" aria-keyshortcuts="Alt+A" data-resource-item={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })["data-resource-item"]} data-chat-message="user" data-chat-steered={message.steered ? "" : undefined} data-chat-message-via={message.via} onpointerenter={() => (hoveredAt = Date.now())}>
+						<DragHandle class="-left-4" drag={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })} />
 						<ChatMessage role="user" text={message.text} author={message.author && (message.author.id !== me || writers > 1) ? (message.author.id === me ? "You" : message.author.name) : undefined} authorId={message.author?.id} via={message.via} />
 						<span class="absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/sent:opacity-100" title={fullTime(message.createdAt)} data-chat-sent-at>{relativeTime(message.createdAt, hoveredAt)}</span>
 					</div>
@@ -402,6 +437,8 @@
 					{#if message.attachments.length > 0}
 						<ChatMessage role="log" time={clockTime(message.createdAt)} text="Attached: {message.attachments.map(fileName).join(', ')}" />
 					{/if}
+				{:else if message.role === "system" && message.secondOpinion && together}
+					<SecondOpinion together={together.state} parent={chat} child={together.controller(message.secondOpinion.chatId)} stage={message.secondOpinion.state} first={together.firstAgent} {fileHref} {fileSrc} />
 				{:else if message.role === "system"}
 					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-message-via={message.via} data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined} data-chat-memory={message.memory ? "" : undefined} data-chat-follow-up={message.followUp?.slug} data-chat-sent-to={message.sentTo?.slug}>
 						<ChatMessage
@@ -418,18 +455,84 @@
 						{:else if message.resources && memoryHref}
 							<a class="inline-flex min-h-6 items-center text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={memoryHref} title="The CPU, memory and /dev/shm this project's box gets" data-chat-box-resources>Resources</a>
 						{/if}
+						{#if message.handoff}<span class="hidden" data-chat-handoff={message.handoff.to}></span>{/if}
+						{#if message.crewFallthrough}<span class="hidden" data-chat-fallthrough={message.crewFallthrough.to}></span>{/if}
+						{#if message.turnLimit !== undefined}<span class="hidden" data-chat-turn-limit={message.turnLimit}></span>{/if}
+						{#if message.childChat && together}<button type="button" class="min-h-6 border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg" data-chat-child={message.childChat.chatId} onclick={() => together.onopen(message.childChat!.chatId)}>Open {message.childChat.title}</button>{/if}
+						{#if message.usage?.held && chat.mine && together?.crew.settings?.crewNoOneLeft === "ask"}
+							<span class="flex flex-wrap items-center gap-1.5" data-chat-held-choose>
+								<span class="text-small text-fg-muted">Nobody is left on the list. Give it to:</span>
+								{#each together.crew.agents.filter((agent) => agent.enabled) as agent (agent.id)}
+									<button type="button" class="inline-flex h-7 items-center gap-1.5 rounded-control border border-line bg-surface px-2 text-small text-fg hover:bg-surface-hover" data-held-agent={agent.name} onclick={() => chat.id && void together.state.chooseHeld(chat.id, agent.id)}><AgentLogo provider={agent.provider} size={14} />{agent.name}</button>
+								{/each}
+							</span>
+						{/if}
 						{#if message.usage?.held && chat.mine}
 							<button type="button" class="min-h-6 cursor-pointer border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.resuming} title="Usage is available again: put the waiting messages back in the queue" data-chat-resume onclick={() => void chat.resumeUsage()}>{chat.resuming ? "Resuming…" : "Resume"}</button>
 						{/if}
 					</div>
 				{:else}
-					{#if stripReviewExplanations(stripChatActions(stripChatQuestions(message.text)))}
+					{#if message.agent}
+						{@const entry = AGENT_CATALOG.find((one) => one.provider === message.agent?.provider)}
+						<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-chat-agent-tag={message.agent.provider}>
+							<ModelTag provider={message.agent.provider} name={together?.crew.agents.find((one) => one.id === message.workspaceAgentId)?.name ?? agentName(message.agent.provider, entry?.name)} model={entry?.models.find((one) => one.id === message.agent?.model)?.name ?? message.agent.model} effort={message.effort} />
+						</div>
+						{#if message.ruleId && together?.crew.rules.some((rule) => rule.id === message.ruleId)}
+							<p class="m-0 text-small text-fg-muted" data-chat-from-rule>From the rule {together.crew.rules.find((rule) => rule.id === message.ruleId)?.name}</p>
+						{/if}
+					{/if}
+					{#if message.fromAgentId && together}
+						{@const of = (id: string | null | undefined) => together.crew.agents.find((one) => one.id === id)}
+						<AgentMessageCard from={{ provider: of(message.fromAgentId)?.provider ?? "", name: of(message.fromAgentId)?.name ?? "An agent" }} to={{ provider: of(message.toAgentId)?.provider ?? "", name: of(message.toAgentId)?.name ?? "the agents here" }}>
+							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} />
+							{#snippet attachments()}
+								{#each message.attachments as path (path)}<span class="inline-flex h-7 max-w-full items-center rounded-control border border-line bg-surface px-2 font-mono text-small text-fg" data-agent-attachment={path}><span class="min-w-0 truncate">{fileName(path)}</span></span>{/each}
+							{/snippet}
+						</AgentMessageCard>
+					{/if}
+					{#if !(message.fromAgentId && together) && stripChatSteps(stripReviewExplanations(stripChatActions(stripChatQuestions(message.text))))}
 						{@const used = turnUsageText(message)}
 						<!-- svelte-ignore a11y_no_static_element_interactions (only reads when the time is shown) -->
-						<div class="group/reply relative" data-chat-message="agent" onpointerenter={() => (hoveredAt = Date.now())}>
-							<AgentReply text={message.text} voice={appearance.skin?.voice} {fileHref} {fileSrc} {githubPill} {referencePill} moreImages={fileHref ? turnImages(message.text, message.activity) : undefined} />
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<div class="group/reply relative" tabindex="0" aria-keyshortcuts="Alt+A" data-resource-item={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })["data-resource-item"]} data-chat-message="agent" onpointerenter={() => (hoveredAt = Date.now())}>
+							<DragHandle class="-left-4" drag={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })} />
+							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} moreImages={fileHref ? turnImages(message.text, message.activity) : undefined} />
 							<span class="absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100 [@media(hover:none)]:opacity-100" title={fullTime(message.createdAt)} data-chat-turn-usage>{[relativeTime(message.createdAt, hoveredAt), used].filter(Boolean).join(" · ")}</span>
 						</div>
+					{/if}
+					{#if message.steps?.length && together}
+						{@const steps = together.state.stepsOf(message.id, message.steps)}
+						<StepsCard {steps} agents={[{ value: "", label: "By the rule" }, ...together.crew.agents.filter((one) => one.enabled).map((one) => ({ value: one.name, label: one.name }))]} canEdit={together.canAct && chat.mine} busy={together.state.busy === `steps:${message.id}`} onchange={(next) => together.state.editSteps(message.id, next)} onstart={() => chat.id && void together.state.startSteps(chat.id, message.id, steps)} onopen={(id) => together.onopen(id)} onstop={(id) => void together.state.stop(id)} />
+					{/if}
+					{#if message.findings?.length && together}
+						{@const threads = (message.steps ?? []).flatMap((step) => (step.chatId ? [step.chatId] : []))}
+						<FindingsTable
+							findings={message.findings.map((row) => {
+								const who = together.crew.agents.find((one) => one.name === row.by);
+								return { finding: row.finding, by: row.by ? [{ provider: who?.provider ?? "", name: row.by }] : [], verdict: row.verdict, where: row.path ? `${row.path.split("/").pop()}${row.line ? `:${row.line}` : ""}` : undefined, note: row.note };
+							})}
+							threads={threads.length}
+							onthreads={threads.length ? () => together.onopen(threads[0]!) : undefined}
+							onfix={together.canAct && chat.mine ? () => void chat.send(`Fix what the review confirmed:\n${message.findings!.filter((row) => row.verdict === "confirmed").map((row) => `- ${row.finding}${row.path ? ` (${row.path}${row.line ? `:${row.line}` : ""})` : ""}`).join("\n")}`) : undefined}
+						/>
+					{/if}
+					{#if together?.canAct && chat.mine && !chat.running && message.agent && !message.fromAgentId && message.id === lastAgentId}
+						<div class="flex flex-col gap-2" data-chat-ask-another>
+							<button type="button" class="inline-flex h-8 w-fit items-center gap-1.5 rounded-control border border-line-strong bg-surface px-2.5 text-small font-medium text-fg hover:bg-surface-hover" data-ask-another onclick={(event) => (askAnchor = askAnchor ? null : event.currentTarget)}><Icon name="user" size={14} />Ask another agent</button>
+							{#if together.state.asking?.messageId === message.id}
+								<Composer variant="question" value={together.state.asking.text} rows={2} placeholder="Only to {together.crew.agents.find((one) => one.id === together.state.asking?.agentId)?.name}: what should it look at?" canSend={!!together.state.asking.text.trim() && !together.state.busy} oninput={(value) => (together.state.asking!.text = value)} onsend={() => chat.id && void together.state.ask(chat.id)} ariaLabel="Ask another agent" sendLabel="Ask" enterSends data={{ "data-ask-text": "" }} />
+							{/if}
+						</div>
+						{#if askAnchor}
+							<Menu anchor={askAnchor} placement="top-start" width={240} label="Ask another agent" onclose={() => (askAnchor = null)}>
+								{#each together.crew.agents.filter((one) => one.enabled) as agent (agent.id)}
+									<MenuItem onselect={() => ((askAnchor = null), (together.state.asking = { messageId: message.id, seq: message.seq, agentId: agent.id, text: "" }))}>
+										{#snippet leading()}<AgentLogo provider={agent.provider} size={16} />{/snippet}
+										<span class="truncate" data-ask-agent={agent.name}>{agent.name}</span>
+									</MenuItem>
+								{/each}
+							</Menu>
+						{/if}
 					{/if}
 					{#if (message.subagents?.length ?? 0) > 0}
 						<div data-chat-subagents><SubagentList subagents={[]} {now} completed={completedAgents(message.subagents ?? [])} oncompleted={openCompleted} onopen={openSubagent} /></div>
@@ -505,6 +608,15 @@
 									onanswer();
 								}}
 								picture={pictures ? (media) => pictures.picture(media) : undefined}
+								attached={chat.questionFiles}
+								onattachfiles={(question, files) => chat.attachToQuestion(question, files)}
+								ondropref={(question, data) => {
+									const refs = refsOfDrop(data);
+									if (!refs.length) return;
+									for (const ref of refs) chat.dropped = chat.dropped.some((item) => item.id === ref.id) ? chat.dropped : [...chat.dropped, ref as never];
+									chat.noteOnQuestion(question, refs.map((ref) => ({ id: ref.id, label: ref.label })));
+								}}
+								onremoveattached={(question, id) => chat.removeFromQuestion(question, id)}
 							/>
 						</div>
 					{/if}
@@ -598,7 +710,7 @@
 						{/if}
 					{/if}
 					{#if live.text}
-						<div data-chat-streaming><AgentReply text={live?.text ?? ""} streaming voice={appearance.skin?.voice} {fileHref} {fileSrc} {githubPill} {referencePill} /></div>
+						<div data-chat-streaming><AgentReply text={live?.text ?? ""} streaming {fileHref} {fileSrc} {githubPill} {referencePill} /></div>
 					{/if}
 					{#if live.todos.length > 0}
 						<ul class="m-0 flex list-none flex-col gap-[3px] p-0 text-small" aria-label="The agent's plan">
