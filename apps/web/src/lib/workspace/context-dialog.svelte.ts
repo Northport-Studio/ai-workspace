@@ -84,10 +84,21 @@ export function countsOf(items: CatalogItem[]): Record<CatalogCategory, number> 
 }
 
 /** The items plus the chips already in the context that the catalog does not list (so nothing chosen is hidden). */
-export function withChosen(items: CatalogItem[], chosen: WorkRef[]): CatalogItem[] {
+function withChosenRows(items: CatalogItem[], chosen: WorkRef[]): CatalogItem[] {
 	const keys = new Set(items.map((item) => choiceKey(item.ref)));
 	const extra = chosen.filter((ref) => !keys.has(choiceKey(ref))).map((ref): CatalogItem => ({ category: categoryOf(ref), ref }));
 	return [...items, ...extra];
+}
+
+/** A thing listed by two sources (a canvas that is also an item of Resources) is one row. */
+export function withChosen(items: CatalogItem[], chosen: WorkRef[]): CatalogItem[] {
+	const seen = new Set<string>();
+	return withChosenRows(items, chosen).filter((item) => {
+		const key = choiceKey(item.ref);
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
 }
 
 /** A "whole thing" of the workspace: all of one kind of block at once. */

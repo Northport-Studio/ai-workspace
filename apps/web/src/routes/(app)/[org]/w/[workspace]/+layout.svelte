@@ -154,6 +154,10 @@
 		const panel = filesPanel;
 		if (panel && fileDialog.subject && workspace?.status === "ready") return untrack(() => panel.start());
 	});
+	// The account's settings (pins, what was opened lately) follow the person to this browser.
+	$effect(() => {
+		void preferences.load();
+	});
 	// A file open in the dialog belongs to the workspace it was opened in.
 	$effect(() => {
 		void workspaceId;

@@ -239,14 +239,16 @@ async function boot(): Promise<E2E> {
 			});
 			// Every journey but the docs journeys drives a board's old canvas.
 			// The script runs in every frame too; a sandboxed one (a preview, a webview) has no storage.
-			if (!options.docs)
-				await context.addInitScript(() => {
+			if (!options.docs) {
+				const toCanvas = !options.places;
+				await context.addInitScript((toCanvas) => {
 					try {
 						localStorage.setItem("yard:library-canvas", "1");
-						// Journeys that open the bare workspace address are about its canvas: the address is Home now, whose own journeys ask for `?home`.
-						if (/^\/[^/]+\/w\/[^/]+\/?$/.test(location.pathname) && !location.search) history.replaceState(null, "", `${location.pathname.replace(/\/$/, "")}/canvases/main`);
+						// Journeys that open the bare workspace address are about its canvas: the address is Home now, whose own journeys ask for `?home` or `places`.
+						if (toCanvas && /^\/[^/]+\/w\/[^/]+\/?$/.test(location.pathname) && !location.search) history.replaceState(null, "", `${location.pathname.replace(/\/$/, "")}/canvases/main`);
 					} catch {}
-				});
+				}, toCanvas);
+			}
 			contexts.push(context);
 			return context;
 		},
