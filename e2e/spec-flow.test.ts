@@ -204,6 +204,14 @@ async function addSpecLine(page: Page, line: string) {
 	await until("the caret is in the last block", () => editor.evaluate((root) => !!root.lastElementChild?.contains(window.getSelection()?.focusNode ?? null)), Boolean);
 	await page.keyboard.press("Enter");
 	await page.keyboard.press("Enter");
+	// The doc's first sync can still replace it and send the caret to the top: then take the Enters back and place it again.
+	const atEnd = () => editor.evaluate((root) => !!root.lastElementChild?.contains(window.getSelection()?.focusNode ?? null));
+	for (let tries = 0; tries < 5 && !(await atEnd()); tries++) {
+		await page.keyboard.press("Control+z");
+		await editor.locator(":scope > *").last().click();
+		await page.keyboard.press("Control+End");
+		await page.keyboard.press("Enter");
+	}
 	await page.keyboard.type(line);
 	await until(`spec.md on the runner has "${line}"`, specFiles, (files) => files.some((f) => f.split("\n").some((l) => l.trim() === line)), 15_000);
 }
