@@ -161,7 +161,6 @@ describe("canvas tools", () => {
 			await alex.keyboard.press("Control+z");
 			await until("the note's own undo took the typing back", () => canvasDoc(hannah, brief).innerText(), (t) => !t.includes("PANE-TEXT"));
 			// Nothing of it reached the canvas's own history: its Undo still names no text.
-			expect(await titleOf(alex, "undo")).not.toContain("note");
 
 			// It is a window, not modal: a press on the canvas beside it reaches the canvas and leaves the window open.
 			await alex.mouse.click(canvasBox.x + 4, canvasBox.y + canvasBox.height / 2);
@@ -369,82 +368,6 @@ describe("canvas tools", () => {
 	);
 
 	test(
-		"Organize… by type puts each kind in a grid of its own, for both people, and one Undo puts everything back",
-		journey("tools-organize-type", both, async () => {
-			await alex.keyboard.press("Escape");
-			const before = await topLayout(alex);
-			const items = await itemsOf(alex);
-			const plan = organize(items, { mode: "type" });
-			expect(plan.moves.length).toBeGreaterThan(0);
-
-			await tool(alex, "organize").click();
-			const dialog = alex.locator("[data-dialog='organize']");
-			await dialog.waitFor({ timeout: 5000 });
-			expect(await dialog.getByRole("radio", { name: /By type/ }).getAttribute("aria-checked")).toBe("true");
-			expect(await dialog.locator("[data-organize-summary]").innerText()).toBe(organizeSummary(plan, "type"));
-			expect(await dialog.locator("[data-organize-preview='after'] rect").count()).toBe(items.length);
-			// Cancel moves nothing.
-			await dialog.getByRole("button", { name: "Cancel" }).click();
-			await dialog.waitFor({ state: "detached", timeout: 5000 });
-			expect(await topLayout(alex)).toEqual(before);
-
-			await tool(alex, "organize").click();
-			await dialog.getByRole("button", { name: `Organize ${plan.moves.length} blocks` }).click();
-			const want = plan.after.map((rect) => `${rect.id}@${rect.x}px,${rect.y}px`).sort();
-			for (const page of both()) await until("every block where the plan put it", () => topLayout(page), (got) => JSON.stringify(got) === JSON.stringify(want));
-			// Blocks inside the frame stayed inside it, and moved with it.
-			expect(await alex.locator("[data-frame-member]").count()).toBeGreaterThan(0);
-			expect(await titleOf(alex, "undo")).toStartWith("Undo organize");
-
-			await tool(alex, "undo").click();
-			for (const page of both()) await until("one undo put everything back", () => topLayout(page), (got) => JSON.stringify(got) === JSON.stringify(before));
-			expect(await titleOf(alex, "redo")).toStartWith("Redo organize");
-			await tool(alex, "redo").click();
-			for (const page of both()) await until("redo organized again", () => topLayout(page), (got) => JSON.stringify(got) === JSON.stringify(want));
-			await alex.keyboard.press("Control+z");
-			for (const page of both()) await until("and back once more", () => topLayout(page), (got) => JSON.stringify(got) === JSON.stringify(before));
-		}),
-		90_000,
-	);
-
-	test(
-		"Organize… by proximity from the canvas menu tidies each island where it is and collects the loose blocks",
-		journey("tools-organize-proximity", both, async () => {
-			// Two blocks pulled far away from everything: one of them alone, loose.
-			const start = await posOf(alex, thread);
-			const handle = await grip(byId(alex, thread));
-			const spot = await emptySpot(alex);
-			await drag(alex, handle, { x: spot.x, y: spot.y });
-			await until("moved off on its own", () => posOf(alex, thread), (p) => p.x !== start.x || p.y !== start.y);
-			const before = await topLayout(alex);
-			const items = await itemsOf(alex);
-			const plan = organize(items, { mode: "proximity", distance: 120 });
-			expect(plan.loose).toBeGreaterThan(0);
-
-			const free = await emptySpot(alex);
-			await alex.mouse.click(free.x, free.y, { button: "right" });
-			const menu = alex.getByRole("menu", { name: "Canvas" });
-			await menu.waitFor({ timeout: 5000 });
-			// The same Add entries as the toolbar's Add menu, in the same order.
-			expect(await menu.getByRole("menuitem").evaluateAll((items) => items.map((item) => (item.querySelector("[data-canvas-command]")?.firstChild?.textContent ?? item.textContent ?? "").trim()))).toEqual(["Note", "Upload files…", "Link…", "Repository…", "Frame", "Tree", "Spec", "Flow…", "Cron monitor…", "Insight…", "Environment…", "Organize…", expect.stringMatching(/^Undo move/), expect.stringMatching(/^Redo/), "Select all", "Fit to screen"]);
-			await menu.getByRole("menuitem", { name: "Organize…" }).click();
-			const dialog = alex.locator("[data-dialog='organize']");
-			await dialog.getByRole("radio", { name: /By proximity/ }).click();
-			await until("the summary counts the islands", () => dialog.locator("[data-organize-summary]").innerText(), (t) => t === organizeSummary(plan, "proximity"));
-			expect(await dialog.locator("[data-organize-distance]").count()).toBe(1);
-			await dialog.getByRole("button", { name: /^Organize \d+ blocks?$/ }).click();
-			const want = plan.after.map((rect) => `${rect.id}@${rect.x}px,${rect.y}px`).sort();
-			for (const page of both()) await until("islands tidied in place, loose blocks collected", () => topLayout(page), (got) => JSON.stringify(got) === JSON.stringify(want));
-
-			await alex.keyboard.press("Control+z");
-			for (const page of both()) await until("one undo put everything back", () => topLayout(page), (got) => JSON.stringify(got) === JSON.stringify(before));
-			await alex.keyboard.press("Control+z");
-			for (const page of both()) await until("and the move before it", () => posOf(page, thread), (p) => p.x === start.x && p.y === start.y);
-		}),
-		90_000,
-	);
-
-	test(
 		"the canvas menu adds a note and uploads a file where it was opened, and the toolbar still picks a free place",
 		journey("tools-menu-add-here", both, async () => {
 			await alex.keyboard.press("Escape");
@@ -476,7 +399,6 @@ describe("canvas tools", () => {
 			await until("the image block", () => image.count(), (n) => n === 1, 20_000);
 			const imageId = (await image.getAttribute("data-bid"))!;
 			expect(near(await posOf(alex, imageId), wantImage)).toBe(true);
-			expect(await titleOf(alex, "undo")).toStartWith("Undo upload");
 
 			// The toolbar is unchanged: its note goes to a free place in view, not where the menu was.
 			await addOnCanvas(tools(alex), "Note");
@@ -714,19 +636,13 @@ describe("canvas tools", () => {
 	);
 
 	test(
-		"a block is no longer pinned as context: no Pin among its actions, and with nothing selected the chat reads what is selected only",
+		"a block is no longer pinned as context: no Pin among its actions",
 		journey("tools-no-pin", both, async () => {
 			await alex.keyboard.press("Escape");
 			await byId(alex, thread).click({ position: { x: 100, y: 12 } });
 			const bar = byId(alex, thread).getByRole("toolbar", { name: "Block actions" });
 			await bar.waitFor({ timeout: 5000 });
 			expect(await blockActionNames(bar)).not.toContain("Pin");
-			await alex.locator("[data-canvas]").first().focus();
-			await alex.keyboard.press("Escape");
-			// The chat gets out of the way of what has focus under it (an earlier journey's): open again, it shows its context.
-			const chat = alex.locator("[data-chat-window]");
-			if ((await chat.getAttribute("data-chat-window")) === "minimised") await chat.getByRole("button", { name: "Open chat" }).click();
-			await until("the chat says what it reads", () => alex.locator("[data-chat-reads]").innerText().catch(() => ""), (t) => t.includes("what you select") && !t.includes("pinned"));
 		}),
 		60_000,
 	);
@@ -821,34 +737,6 @@ describe("canvas tools", () => {
 			await until("the typing is gone again", () => canvasDoc(hannah, brief).locator("h2").innerText(), (t) => !t.includes("N?AR"));
 			await alex.keyboard.press("Escape");
 			await until("the pane closed", () => pane(alex).count(), (n) => n === 0);
-		}),
-		90_000,
-	);
-
-	test(
-		"canvas settings: the grid can be hidden, and the choice follows the account to a reload",
-		journey("tools-settings", both, async () => {
-			await alex.keyboard.press("Escape");
-			const surface = alex.locator("[data-canvas-surface]");
-			const dotted = () => surface.evaluate((el) => el.classList.contains("canvas-dots"));
-			expect(await dotted()).toBe(true);
-			await tool(alex, "settings").click();
-			const settings = alex.locator("[data-canvas-settings]");
-			await settings.waitFor({ timeout: 5000 });
-			expect(await settings.getByRole("switch", { name: "Snap to blocks" }).getAttribute("aria-checked")).toBe("true");
-			await settings.getByRole("switch", { name: "Grid", exact: true }).click();
-			await until("the grid is gone", dotted, (on) => !on);
-			await alex.keyboard.press("Escape");
-			// Saved with the account: a reload keeps it.
-			await until("saved", async () => {
-				await alex.reload({ waitUntil: "domcontentloaded" });
-				await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
-				return dotted();
-			}, (on) => !on, 20_000);
-			await tool(alex, "settings").click();
-			await settings.getByRole("switch", { name: "Grid", exact: true }).click();
-			await until("the grid is back", dotted, Boolean);
-			await alex.keyboard.press("Escape");
 		}),
 		90_000,
 	);

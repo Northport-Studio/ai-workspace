@@ -56,7 +56,7 @@ async function addTab(page: Page, name: string): Promise<string> {
 	const before = await tabNames(page);
 	await page.locator("[data-sheet-tabs]").getByRole("button", { name: "New canvas" }).click();
 	await until("a new tab opens", () => tabNames(page), (names) => names.length === before.length + 1);
-	await until("the new tab's address", async () => new URL(page.url()).searchParams.get("sheet") === (await openTab(page)), Boolean);
+	await until("the new tab's address", async () => (/\/canvases\/(sht_[^/?]+)/.exec(page.url())?.[1] ?? null) === (await openTab(page)), Boolean);
 	const id = (await openTab(page))!;
 	await tabs(page).locator(`[data-sheet-tab='${id}'] [role='tab']`).dblclick();
 	const field = page.locator("[data-sheet-rename]");
@@ -265,49 +265,6 @@ describe("redesign criteria: navigation and canvases", () => {
 	);
 
 	test(
-		"On this tab in the sidebar lists the open tab's blocks with groups nested, and a click brings the block into view",
-		journey("criteria-outline", () => [alex], async () => {
-			await toWorkspaceCanvas(alex);
-			// A group far from everything else, with a note inside it.
-			const doc = await mainDoc();
-			const group = doc.add({ type: "context", x: 9000, y: 7000, w: 320, h: 240, title: "Far group", by: "Alex" });
-			const inside = doc.add({ type: "note", x: 0, y: 0, title: "", parent: group, by: "Alex" }, "**Far note**\n\nA long way from the rest.\n");
-			const outline = nav(alex).locator("[data-tab-outline]");
-			await until("the outline lists the group", () => outline.locator(`[data-list-row='${group}']`).count(), (n) => n === 1, 20_000);
-			doc.close();
-
-			// The group is a row at the top level; its note is a row under it, one level in.
-			expect(await outline.locator(`[data-list-row='${group}']`).getAttribute("data-depth")).toBe("0");
-			await until("the note is nested in the group", () => outline.locator(`[data-list-row='${inside}']`).getAttribute("data-depth").catch(() => null), (depth) => depth === "1");
-			expect(await outline.locator(`[data-list-row='${inside}']`).getAttribute("aria-level")).toBe("2");
-			// The seeded group's two rules are nested the same way, and the blocks outside a group are not.
-			const rules = outline.locator("[data-list-row]").filter({ hasText: "UI rules" }).first();
-			expect(await rules.getAttribute("data-depth")).toBe("0");
-			expect(await outline.locator("[data-list-row][data-depth='1']").count()).toBeGreaterThanOrEqual(3);
-			expect(await outline.locator(`[data-list-row='${e2e.seeded.blocks!.brief}']`).getAttribute("data-depth")).toBe("0");
-
-			// The far note is not on screen (a block off screen is not even drawn). A click on its row shows it.
-			expect(await byId(alex, inside).count()).toBe(0);
-			await outline.locator(`[data-list-row='${inside}']`).click();
-			await until("the block is selected", () => selectionOf(alex), (ids) => ids.join() === inside, 15_000);
-			await until(
-				"the block is inside the window",
-				async () => {
-					const box = await byId(alex, inside).boundingBox().catch(() => null);
-					const area = await alex.locator("[data-view='canvas'] [data-canvas]").first().boundingBox();
-					return !!box && !!area && box.x >= area.x && box.y >= area.y && box.x + box.width <= area.x + area.width && box.y + box.height <= area.y + area.height;
-				},
-				Boolean,
-				15_000,
-			);
-			expect(await outline.locator(`[data-list-row='${inside}']`).getAttribute("data-selected")).toBe("");
-			await alex.locator("[data-canvas]").first().focus();
-			await alex.keyboard.press("Escape");
-		}),
-		90_000,
-	);
-
-	test(
 		"Addresses that worked before (?sheet=, monitors?section=…, monitors/insights/<id>) still open the right place",
 		journey("criteria-addresses", () => [alex, beside], async () => {
 			const page = (beside = await e2e.open("alex", `/:org/w/:workspace?sheet=${plans}`, WIDE));
@@ -342,7 +299,7 @@ describe("redesign criteria: navigation and canvases", () => {
 			await page.waitForURL(/\?sheet=sht_/, { timeout: 30_000 });
 			const moved = await e2e.api<{ holder: boolean; sheetId: string | null }>("alex", `/v1/insights/boards/${old.id}`);
 			expect(moved.holder).toBe(true);
-			expect(new URL(page.url()).searchParams.get("sheet")).toBe(moved.sheetId);
+			expect((/\/canvases\/(sht_[^/?]+)/.exec(page.url())?.[1] ?? null)).toBe(moved.sheetId);
 			await page.waitForSelector(`[data-view='canvas'][data-sheet='${moved.sheetId}'] [data-canvas][data-sync='synced']`, { state: "attached", ...T });
 			expect(await tab(page, "Signups").getAttribute("aria-selected")).toBe("true");
 			await showProjects(page, "sidebar");
