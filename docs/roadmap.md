@@ -21,7 +21,8 @@ Still open from the rebuild:
 - Capture the migrated `Picker` and `Card` sites at 1440×900 and 390×844 and compare them with the design reference.
 - `AppTopBar` stays on organisation and admin pages until those are redesigned.
 - Redesigning pages under More, the Repositories page, account, admin, status pages and the docs site.
-- Moving Claude, Codex or Cursor to ACP; ACP agents other than Grok, an ACP registry and `grok login`.
+- Moving Claude, Codex or Cursor to ACP; ACP agents other than Grok and Gemini CLI; offering agents from the ACP registry in the product, which waits on the box isolation below (`bun run acp:registry` reports on it for maintainers).
+- Running Grok's sign-in and a Grok and a Gemini CLI turn against the real services: until then both stay Experimental, and `auth.json`'s shape (for the signed-in email) is unread.
 - Box isolation, runners and permissions, since agents still run without approvals.
 
 ### The component table: kept apart on purpose

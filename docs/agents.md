@@ -497,3 +497,22 @@ the screenshot stack use it.
 
 Listed with commands under "Needs a manual check" in the [roadmap](roadmap.md): signing in to real Claude,
 Codex and Cursor accounts, and one real turn with each.
+
+## Adding an ACP agent
+
+An agent that speaks the Agent Client Protocol runs through `docker/box/yard-acp.ts` and needs no parser of its own.
+
+1. Add its provider to `AgentProvider` (`packages/shared/src/contract/agent-events.ts`), the one list of them, and its entry to `AGENT_CATALOG` (`contract/agent.ts`): `experimental: true`, and a `keyHint`. An entry with `login: "none"` runs on a key only.
+2. Add one `acpAdapter` line in `apps/runner/src/agent/adapters/index.ts`: its command, the variable holding the key, the variable that moves its config directory, and the folders of that directory holding its sessions.
+3. Install it in `docker/box/Dockerfile` with a pinned version, and add its registry id and version `ARG` to `scripts/acp-registry.ts`.
+4. Add its mark to `packages/shared/ui/resource/agent-logos.ts`, and run `bun run codegen`. Existing workspaces list it off (`Crew.ensureAgents`).
+5. For a sign-in, add a driver under `apps/runner/src/agent/login/` with a fixture of the CLI's real output, dispatch to it in `LoginManager.start`, and add what the CLI writes beside its sign-in to `NOT_CREDENTIALS` in `creds.ts`.
+
+Check it with the real CLI before taking `experimental` off:
+
+- `initialize` and `session/new` with an empty home: what sign-in methods it offers, and that `keyMethod` in `yard-acp.ts` picks one a key answers.
+- A real turn on a key or a sign-in, with nothing of it left in the workspace home, and no process left after it.
+- A second turn resumes the session with the per-turn config directory.
+- After a sign-in, the bundle holds the sign-in and nothing else.
+
+`bun run acp:registry` lists what the [public registry](https://agentclientprotocol.com/get-started/registry) has beside what Yard pins. The product itself never reads the registry: an agent runs without approvals beside the workspace's files, and registry entries do not say which key or sign-in an agent needs, so each one is reviewed and added here.
