@@ -112,4 +112,59 @@ describe("every feature has a place in the new frame", () => {
 		}),
 		180_000,
 	);
+
+	test(
+		"the table's other rows: bell, faces, pins, a project's tabs, chat switcher, fork, goals, and the pages outside the workspace",
+		journey("walkthrough-rows", () => [page], async () => {
+			page = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 });
+			const p = page;
+			const base = e2e.path("/:org/w/:workspace");
+			const sidebar = p.locator("[data-sidebar='left']").first();
+			await sidebar.waitFor(T);
+			const go = async (path: string) => {
+				await p.goto(`${e2e.baseUrl}${path}`, { waitUntil: "domcontentloaded" });
+				await notLost(p);
+			};
+
+			// Notifications: the bell, and its panel.
+			await sidebar.locator("[data-notifications] button").first().click();
+			await p.getByRole("dialog", { name: "Notifications" }).waitFor(T);
+			await p.keyboard.press("Escape");
+
+			// Pins: what is pinned to the account is listed under Pinned, in the sidebar. (The over-seats banner is `billing`'s.)
+			const container = e2e.seeded.container!;
+			const ws = e2e.seeded.workspace!.id;
+			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [ws]: [{ kind: "project", id: container.id, label: "Bulk select for assets" }] } } });
+			await go(base);
+			await sidebar.locator("[data-nav-kind-section='pinned']").first().waitFor(T);
+
+			// A project: faces in the header, each work tab, the chat switcher, plan changes and Attached.
+			await go(`${base}/c/${container.slug}`);
+			await p.locator("[data-project-header]").waitFor(T);
+			for (const tab of ["changes", "attached", "plan", "files", "apps", "terminal", "crew"]) {
+				await go(`${base}/c/${container.slug}?tab=${tab}`);
+				await p.locator(`[data-project-work='${tab}']`).waitFor(T);
+			}
+			// Monaco in the Files tab.
+			await go(`${base}/c/${container.slug}?tab=files`);
+			await p.locator("[data-code-editor], [data-workbench-md-preview]").first().waitFor(T);
+			// Chat: the list of chats, new chat, fork from another's chat lives in `chat-people`, and the menu that holds it.
+			const chat = p.locator("[data-sidebar='right']");
+			await chat.locator("[aria-label='New chat']").waitFor(T);
+			await chat.locator("[data-chat-more] button").click();
+			await p.getByRole("menu").first().waitFor(T);
+			await p.keyboard.press("Escape");
+
+			// Goals: the list's address, and a goal's board.
+			const goal = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/goals`, { json: { title: "Walk the table", statement: "A goal for the walkthrough." } });
+			await go(`${base}/g/${goal.id}`);
+			await p.locator(`[data-goal-page='${goal.id}']`).waitFor(T);
+
+			// Library, canvases and the rest of the sidebar's places have their addresses in the test above; the pages outside the workspace stay.
+			for (const path of [e2e.path("/:org"), e2e.path("/:org/runners"), "/account", "/docs", "/admin"]) await go(path);
+			await p.goto(`${e2e.baseUrl}/`, { waitUntil: "domcontentloaded" });
+			expect(await p.locator("[data-error-page]").count()).toBe(0);
+		}),
+		180_000,
+	);
 });
