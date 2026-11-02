@@ -60844,6 +60844,7 @@ export interface components {
                 licensed: boolean;
                 /** @enum {string|null} */
                 via: "own" | "org" | "enterprise" | null;
+                free: boolean;
             }[];
             licenses: components["schemas"]["License"][];
             legacy: {
@@ -61791,6 +61792,7 @@ export interface components {
             runnerId: string;
             useGpu?: boolean;
             storageBucketId?: string;
+            closedProjectRetentionDays?: components["schemas"]["ClosedProjectRetentionDays"];
         };
         SetQuickStartBody: {
             hidden: boolean;
@@ -62742,6 +62744,7 @@ export interface components {
         };
         GoalList: {
             goals: components["schemas"]["Goal"][];
+            closedDocIds: string[];
         };
         UpdateGoalBody: {
             title?: string;

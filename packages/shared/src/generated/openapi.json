@@ -1880,6 +1880,9 @@
 										"enterprise",
 										null
 									]
+								},
+								"free": {
+									"type": "boolean"
 								}
 							},
 							"required": [
@@ -1887,7 +1890,8 @@
 								"name",
 								"role",
 								"licensed",
-								"via"
+								"via",
+								"free"
 							]
 						}
 					},
@@ -6220,6 +6224,9 @@
 					},
 					"storageBucketId": {
 						"type": "string"
+					},
+					"closedProjectRetentionDays": {
+						"$ref": "#/components/schemas/ClosedProjectRetentionDays"
 					}
 				},
 				"required": [
@@ -10576,10 +10583,17 @@
 						"items": {
 							"$ref": "#/components/schemas/Goal"
 						}
+					},
+					"closedDocIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
 					}
 				},
 				"required": [
-					"goals"
+					"goals",
+					"closedDocIds"
 				]
 			},
 			"UpdateGoalBody": {

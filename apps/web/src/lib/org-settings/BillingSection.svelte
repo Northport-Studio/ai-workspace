@@ -26,7 +26,7 @@
 	const enterpriseSeats = $derived(enterprisePlan ? Math.max(enterprisePlan.limits.minSeats, editors) : 0);
 	const unlicensed = $derived(b ? b.people.filter((p) => !p.licensed) : []);
 	const viaText = (p: NonNullable<typeof b>["people"][number]): string =>
-		p.role === "owner" && !p.via ? "Owner, edits for free" : p.via === "own" ? "Own license" : p.via === "org" ? "License paid by an organization" : p.via === "enterprise" ? "Enterprise" : "Read-only: needs a license";
+		p.role === "owner" && !p.via ? "Owner, edits for free" : p.free ? "Free license, given by an admin" : p.via === "own" ? "Own license" : p.via === "org" ? "License paid by an organization" : p.via === "enterprise" ? "Enterprise" : "Read-only: needs a license";
 
 	// Back from Stripe's checkout: the webhook makes the license within seconds.
 	$effect(() => {

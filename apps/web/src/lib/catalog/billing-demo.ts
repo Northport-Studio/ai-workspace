@@ -89,7 +89,7 @@ const enterprise = {
 export const DEMO_BILLING_ENTERPRISE = {
 	...DEMO_BILLING,
 	enterprise,
-	people: people.map((p) => ({ ...p, licensed: true, via: p.via ?? (p.role === "owner" ? null : "enterprise") })),
+	people: people.map((p) => ({ ...p, free: false, licensed: true, via: p.via ?? (p.role === "owner" ? null : "enterprise") })),
 	caller: { licensed: true, via: "enterprise", free: true, readOnly: false },
 };
 

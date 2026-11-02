@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { formatKeys, isTyping, KEYS, matches } from "./hotkey-match.ts";
+import { formatKeys, isTyping, KEYS, matches, sequenceOf } from "./hotkey-match.ts";
 
 /** A key press as the browser reports it; only what the matcher reads. */
 const press = (key: string, mods: { shift?: boolean; ctrl?: boolean; meta?: boolean; alt?: boolean; code?: string } = {}) =>
@@ -90,5 +90,17 @@ describe("isTyping", () => {
 	test("nothing that is not an element is typing", () => {
 		expect(isTyping(null)).toBe(false);
 		expect(isTyping({} as EventTarget)).toBe(false);
+	});
+});
+
+describe("a sequence of two keys", () => {
+	test("is split into its keys and written with \"then\"", () => {
+		expect(sequenceOf(KEYS.settingsMenu)).toEqual(["G", "S"]);
+		expect(sequenceOf("Mod+Shift+Z")).toBeNull();
+		expect(formatKeys("G S", false)).toBe("G then S");
+	});
+
+	test("does not match as one key press", () => {
+		expect(matches("G S", press("g"), false)).toBe(false);
 	});
 });

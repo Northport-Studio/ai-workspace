@@ -225,7 +225,6 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 ### One top bar everywhere, the rest
 
 - The bar's phone and narrow-window layout was not redesigned with it: a phone keeps one organisation / workspace switcher, no runner pill (a strip only while the runner is in trouble) and no Settings menu (the organisation's links stay in its account panel), and a narrow window keeps every control at full width. Design how the breadcrumb, the runner pill and Settings fold there.
-- The prototype's Settings menu shows a "G then S" shortcut; the hotkeys have no key sequences yet (`apps/web/src/lib/hotkey-match.ts`), so the menu has none.
 - The runner card has no "Organisation runner: Default" line: organisations have no default runner yet.
 
 ### A simpler workspace, the rest
@@ -344,9 +343,7 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - **A form's own look**: logo and accent colour, a custom domain, and the "Powered by Yard" line off on paid plans.
 - **Deleting in the workspace and the admin inbox.** Deleting a "Yard app" entry leaves the item in the admin
   inbox, and after a disconnect the two no longer follow each other.
-- **The hosted form's kinds.** The workspace page and the Send feedback dialog call the `other` kind Feedback and
-  the dialog opens on it; the hosted form (`apps/api/src/lib/feedback-form-page.ts`) still offers Idea, Problem and
-  Other. Decide whether it opens on Feedback too, and whether the admin inbox's own lists should.
+- **The admin inbox's kinds.** The workspace page, the Send feedback dialog and the hosted form call the `other` kind Feedback and open on it. Decide whether the admin inbox's own lists should too.
 - **The admin journey's made-from text.** `e2e/feedback.test.ts` (`feedback-admin`) expects the admin inbox's
   prototype link to read "Prototype"; it reads "Prototype: <title> by <name>, just now" (fails on main too).
 

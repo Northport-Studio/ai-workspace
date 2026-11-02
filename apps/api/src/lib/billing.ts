@@ -790,7 +790,7 @@ export class Billing {
 			.filter((m) => takesSeat(m.role))
 			.map((m) => {
 				const via = viaOf(m.userId);
-				return { userId: m.userId, name: m.name, role: m.role, licensed: !on || m.role === "owner" || via !== null, via };
+				return { userId: m.userId, name: m.name, role: m.role, licensed: !on || m.role === "owner" || via !== null, via, free: via === "own" && (byUser.get(m.userId) ?? []).some((l) => !l.paidByOrgId && l.free) };
 			});
 		const [invites] = await db
 			.select({ n: count() })
