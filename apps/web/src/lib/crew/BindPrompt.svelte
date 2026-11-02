@@ -39,7 +39,7 @@
 {#if shown}
 	<div class="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-surface px-3 py-2" data-bind-prompt>
 		<Icon name="user" size={16} class="flex-none text-fg-muted" />
-		<span class="min-w-0 flex-1 text-small text-fg">Agents here run on your own account. Bind one to this workspace.</span>
+		<span class="min-w-[min(100%-24px,240px)] flex-1 text-small text-fg">Agents here run on your own account. Bind one to this workspace.</span>
 		{#if options.length}
 			<span class="w-[220px] max-w-full flex-none"><Select label="Your account" hideLabel full value={picked} placeholder="Your account" options={options} disabled={crew.busy} onchange={(value) => (picked = value)} /></span>
 			<Button size="sm" disabled={!picked || crew.busy} onclick={() => void crew.bindOne(picked).then((ok) => ok && toast("Bound to this workspace"))}><span data-bind-prompt-bind>Bind</span></Button>

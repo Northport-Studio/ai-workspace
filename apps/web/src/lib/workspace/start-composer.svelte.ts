@@ -159,7 +159,7 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 			return plain() && setup ? () => setup.call(draft()) : undefined;
 		},
 		get note() {
-			return plain() ? "The project gets its own directory and a worktree in each repository; your checkout stays as it is." : undefined;
+			return undefined;
 		},
 		get specFirst() {
 			return draft().specFirst;
