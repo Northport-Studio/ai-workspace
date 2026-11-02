@@ -10,6 +10,7 @@
 		ChatList,
 		ChatMessage,
 		ChatRail,
+		ChatTurnRail,
 		ChatHead,
 		CommandPalette,
 		ComposerSuggest,
@@ -45,6 +46,7 @@
 		listing?: boolean;
 		selected?: string;
 		shortcut?: string;
+		earlier?: boolean;
 		status?: string;
 		name?: string;
 		state?: string;
@@ -128,6 +130,7 @@
 		{ id: "c2", label: "Alex Kim", owner: "Alex Kim", ownerId: "u3", mine: false, running: true },
 		{ id: "c3", label: "Sam Ortiz", owner: "Sam Ortiz", ownerId: "u2", mine: false, title: "Why is the upload slow?" },
 	];
+	let turnSelected = $state<string | null>(null);
 	const chatRows: ChatTab[] = [
 		{ ...chatTabs[0]!, running: true, when: "now" },
 		{ ...chatTabs[1]!, attention: "waiting", when: "4m ago" },
@@ -273,6 +276,13 @@
 {:else if p.kind === "ChatRail"}
 	<div class="flex h-[300px] self-start overflow-hidden rounded-panel border border-line">
 		<ChatRail tabs={chatRows} selected={tabSelected} onexpand={() => {}} onselect={(id) => (tabSelected = id)} onnew={() => {}} shortcut={p.shortcut} />
+	</div>
+{:else if p.kind === "ChatTurnRail"}
+	{@const count = p.count ?? 6}
+	{@const turns = Array.from({ length: count }, (_, i) => ({ id: `t${i + 1}`, label: `Message ${i + 1} of the conversation`, time: `09:${String(10 + (i % 50)).padStart(2, "0")}` }))}
+	<div class="flex h-[300px] w-[340px] self-start overflow-hidden rounded-panel border border-line bg-surface">
+		<ChatTurnRail {turns} active={turnSelected ?? "t2"} onjump={(id) => (turnSelected = id)} onearlier={p.earlier ? () => {} : undefined} />
+		<p class="m-0 p-3 text-small text-fg-muted">The feed, reading {turnSelected ?? "t2"}</p>
 	</div>
 {:else if p.kind === "ChatHead"}
 	{@const scope = (p.scope ?? "project") as "project" | "doc" | "prototype" | "canvas" | "goal"}

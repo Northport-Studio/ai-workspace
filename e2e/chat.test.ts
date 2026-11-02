@@ -655,6 +655,86 @@ describe("a chat", () => {
 	);
 
 	test(
+		"the turn rail marks the turn being read, says what a turn was, and jumps to it",
+		journey("chat-turn-rail", pages, async () => {
+			const feed = alex.locator("[data-chat-feed]");
+			const ticks = alex.locator("[data-chat-turn-tick]");
+			const current = () => alex.locator("[data-chat-turn-tick][aria-current='true']").getAttribute("data-chat-turn-tick");
+			const ids = () => alex.locator("[data-chat-message='user']").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.chatTurn));
+			const sent = await ids();
+			expect(sent.length).toBeGreaterThan(1);
+			expect(await ticks.evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.chatTurnTick))).toEqual(sent);
+
+			// It has its own column: left of the feed, which does not scroll sideways, so a message's drag handle stays clear of it.
+			const rail = (await alex.locator("[data-chat-turn-rail]").boundingBox())!;
+			expect((await feed.boundingBox())!.x).toBeGreaterThanOrEqual(rail.x + rail.width - 1);
+			expect(await feed.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+			// At the end of the feed the last turn is the current one.
+			await until("the last turn is current", current, (id) => id === sent[sent.length - 1]);
+
+			// A click puts the message at the top and marks its tick.
+			await ticks.first().click();
+			await until("the first turn is current", current, (id) => id === sent[0]);
+			const offset = () => feed.evaluate((el, id) => el.querySelector(`[data-chat-turn="${id}"]`)!.getBoundingClientRect().top - el.getBoundingClientRect().top, sent[0]!);
+			expect(Math.abs((await offset()) - 12)).toBeLessThan(3);
+
+			// Hover says what it was: the first line and the time.
+			// The click left the pointer on the tick and closed its tooltip: come to it again.
+			await alex.mouse.move(rail.x + 200, rail.y + 40);
+			await ticks.first().hover();
+			const tip = alex.locator("#yard-tooltip");
+			await until("the tooltip", () => tip.innerText().catch(() => ""), (text) => text.includes("Add bulk select") && /\d\d:\d\d/.test(text));
+			await alex.mouse.move(rail.x + 200, rail.y + 40);
+
+			// Scrolling by hand moves the mark.
+			await feed.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+			await until("the mark follows the scroll", current, (id) => id === sent[sent.length - 1]);
+
+			// The keyboard: one tab stop, arrows move, Enter jumps; Alt+arrows go from turn to turn.
+			expect(await ticks.evaluateAll((els) => els.filter((el) => (el as HTMLElement).tabIndex === 0).length)).toBe(1);
+			await ticks.last().focus();
+			await alex.keyboard.press("ArrowUp");
+			await alex.keyboard.press("Enter");
+			await until("Enter jumped", current, (id) => id === sent[sent.length - 2]);
+			await feed.focus();
+			await alex.keyboard.press("Alt+ArrowUp");
+			if (sent.length > 2) await until("Alt+Up went back", current, (id) => id === sent[sent.length - 3]);
+			await alex.keyboard.press("Alt+ArrowDown");
+			await until("Alt+Down went on", current, (id) => id === sent[sent.length - 2]);
+
+			// Jumping while a reply streams stays there and offers New messages.
+			await send(alex, `@@say ${words(50, "s")}\n@@sleep 600\n@@say ${words(20, "t")}`);
+			await alex.waitForSelector("[data-chat-streaming]", T);
+			await ticks.first().click();
+			await alex.waitForSelector("[data-chat-new]", T);
+			expect(Math.abs((await offset()) - 12)).toBeLessThan(3);
+			expect(await ticks.count()).toBe(sent.length + 1);
+			await alex.click("[data-chat-new]");
+			await status(alex, "idle");
+			await until("the feed follows the end again", () => fromEnd(alex), (px) => px < 40);
+			// The new turn is last in the rail, after the others in their order, and marked while following the end.
+			const now = await ticks.evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.chatTurnTick));
+			expect(now.slice(0, sent.length)).toEqual(sent);
+			await until("the new turn is current", current, (id) => id === now[now.length - 1]);
+
+			// Where nothing can hover the rail takes no room: the feed starts where the column does.
+			const touch = await alex.context().browser()!.newContext({ isMobile: true, hasTouch: true, viewport: { width: 1440, height: 900 }, storageState: await alex.context().storageState() });
+			try {
+				const phone = await touch.newPage();
+				await phone.goto(alex.url(), { waitUntil: "domcontentloaded" });
+				await phone.waitForSelector("[data-chat-message='user']", T);
+				expect(await phone.evaluate(() => matchMedia("(hover: none)").matches)).toBe(true);
+				expect(await phone.locator("[data-chat-turn-rail]").isVisible()).toBe(false);
+				expect((await phone.locator("[data-chat-turn-rail]").evaluate((el) => el.getBoundingClientRect().width))).toBe(0);
+			} finally {
+				await touch.close();
+			}
+		}),
+		90_000,
+	);
+
+	test(
 		"a failed turn shows an error card; an account failure signs in right here, then says so and offers Try again",
 		journey("chat-errors", pages, async () => {
 			await send(alex, "@@fail The build exploded.");
@@ -910,6 +990,27 @@ describe("a chat", () => {
 		}),
 		180_000,
 	);
+	test(
+		"the rail's chevron brings in earlier messages and their ticks without moving what is being read",
+		journey("chat-turn-rail-earlier", pages, async () => {
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			const chevron = alex.locator("[data-chat-turn-earlier]");
+			await chevron.waitFor(T);
+			const feed = alex.locator("[data-chat-feed]");
+			const ticks = alex.locator("[data-chat-turn-tick]");
+			await until("the feed opens at its end", () => fromEnd(alex), (px) => px < 40);
+			const before = await ticks.count();
+			await feed.evaluate((el) => el.scrollTo({ top: 0 }));
+			const first = alex.locator("[data-chat-message]").first();
+			await first.evaluate((el) => el.setAttribute("data-read-from", ""));
+			const y = (await first.boundingBox())!.y;
+			await chevron.click();
+			await until("the older ticks", () => ticks.count(), (n) => n > before);
+			await until("what was being read is where it was", async () => Math.abs((await alex.locator("[data-read-from]").boundingBox())!.y - y), (px) => px < 3);
+		}),
+		60_000,
+	);
+
 
 	test(
 		"a file the agent names in its reply or changes in a step is a link that opens it; names that are not files stay as they are",

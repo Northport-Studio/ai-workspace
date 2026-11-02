@@ -21,6 +21,7 @@ covers:
   - apps/web/src/lib/chat/ChatTabStrip.svelte
   - packages/shared/ui/app/ChatForkConfirm.svelte
   - packages/shared/ui/app/ChatMessage.svelte
+  - packages/shared/ui/app/ChatTurnRail.svelte
   - packages/shared/ui/app/ImageLightbox.svelte
   - packages/shared/ui/canvas/ScreenStrip.svelte
   - packages/shared/ui/app/ChatActivity.svelte
@@ -316,6 +317,21 @@ newly added.
   shown.
 
 `↑`/`↓` move through the list, `Enter` or `Tab` picks, `Esc` closes it.
+
+## Moving through a long chat {#turn-rail}
+
+With two or more messages from people in a chat, a slim rail runs down the
+left of the conversation, with one tick per message. The longer, coloured
+tick is the turn you are reading: the message and everything up to the next
+one. Hover a tick to see the message's first line and time, and click it to
+put that message at the top of the chat. If a reply is coming in, the chat
+stays there and offers **New messages**.
+
+From the keyboard, `Alt+Up` and `Alt+Down` go to the previous and next turn
+while focus is in the conversation. Tab to the rail, then use `Up`, `Down`
+and `Enter` to pick a tick. The rail covers what is loaded: its up arrow
+brings in earlier messages, as **Load earlier** does. It does not show on
+touch screens.
 
 ## Sending, queue and stop
 
