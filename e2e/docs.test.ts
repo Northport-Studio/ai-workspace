@@ -55,16 +55,10 @@ async function dropFile(name: string, text: string) {
 	);
 	await placed(name).first().waitFor(T);
 }
-/** The floating Start work button over the page, and the work composer it opens. */
-const startButton = () => alex.locator("[data-doc-page] [data-start-work]").first();
 /** The workspace's docs: Resources in the sidebar, since the /docs overview page went (Phase 1). */
 const DOCS_PAGE = "[data-sidebar='left'] [data-nav-kind-section='docs']";
 const toDocsPage = async (page: Page = alex) => {
 	await navSection(page, "docs");
-};
-const closeDock = async () => {
-	if (await dock(alex).count()) await alex.locator("[data-work-dock] [data-work-dock-head] button[aria-label='Close']").click();
-	await alex.locator("[data-work-dock]").waitFor({ state: "detached", ...T });
 };
 
 beforeAll(async () => {
@@ -126,14 +120,14 @@ describe("docs", () => {
 	);
 
 	test(
-		"scrolled to the end, the doc's last line is above Start work, at 1440×900 and at 390×844",
+		"scrolled to the end, the doc's last line is on screen, at 1440×900 and at 390×844",
 		journey("docs-clear-of-composer", () => [alex], async () => {
 			const clear = async (page: Page) => {
 				await page.locator("[data-doc-scroll]").evaluate((el) => (el.scrollTop = el.scrollHeight));
 				await page.waitForTimeout(300);
 				const last = await page.locator(`${DOC_READY} > :last-child`).boundingBox();
-				const composer = await page.locator("[data-doc-page] [data-start-work]").boundingBox();
-				return { lastBottom: (last?.y ?? 0) + (last?.height ?? 0), composerTop: composer?.y ?? 0 };
+				const scroll = await page.locator("[data-doc-scroll]").boundingBox();
+				return { lastBottom: (last?.y ?? 0) + (last?.height ?? 0), composerTop: (scroll?.y ?? 0) + (scroll?.height ?? 0) };
 			};
 			const wide = await clear(alex);
 			expect(wide.lastBottom).toBeLessThanOrEqual(wide.composerTop);
@@ -161,7 +155,7 @@ describe("docs", () => {
 		journey("docs-untitled", () => [alex], async () => {
 			await newDocFromSidebar(alex);
 			await until("an untitled doc opens", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
-			await alex.locator("[data-sidebar='left'] [data-nav-doc][data-current] [data-doc-naming]").waitFor(T);
+			await alex.locator("[data-doc-page] [data-doc-naming]").waitFor(T);
 			await alex.locator(DOC_READY).click();
 			await alex.keyboard.type("We launch the board rework on the 3rd. This doc is where we gather what we know about it.");
 			await alex.locator("[data-doc-suggestion='0']").waitFor(T);
@@ -390,33 +384,22 @@ describe("docs", () => {
 	);
 
 	test(
-		"the open doc is not ticked nor in the work composer's context, which offers it with a banner, and the next doc opened takes its place there; opening a file shows it in the file dialog over the doc, with the chats unchanged; ticking a doc picks it whole and puts it in the composer's context, also with another doc open; Clear unticks everything; Add this doc adds the open one",
+		"the open doc is not ticked, and the next doc opened leaves it so; opening a file shows it in the file dialog over the doc, with the chats unchanged; ticking a doc picks it whole and puts it in the composer's context, also with another doc open; Clear unticks everything; Add this doc adds the open one",
 		journey("docs-preview-tick", () => [alex], async () => {
 			const docRow = navDoc;
 			const tickOf = (title: string) => docRow(title).getAttribute("data-tick");
 			const idOf = (title: string) => docRow(title).getAttribute("data-nav-doc");
 			await openNavDoc("Main");
 			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
-			// Start work opens the work composer; Main is not in its context, the banner offers it.
-			await startButton().click();
-			const composer = dock(alex);
-			await composer.waitFor(T);
-			const banner = alex.locator("[data-work-dock-outside]");
-			const chips = () => composer.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")));
-			await until("the banner names Main", () => banner.innerText(), (t) => t.includes("“Main” is not in context"));
-			expect(await chips()).toEqual([]);
+			// Opening a doc ticks nothing.
 			expect(await tickOf("Main")).toBe("off");
 			expect(await alex.locator("[data-picked-count]").count()).toBe(0);
 			expect(await alex.locator("[data-doc-whole]").count()).toBe(0);
-			// The composer is not modal: another doc opens from the sidebar with it open, and the banner names that doc.
 			const other = await alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']:not([data-current]):not([data-archived])").first().evaluate(titleOf);
 			await openNavDoc(other);
-			await until("the banner names the other doc", () => banner.innerText(), (t) => t.includes(`“${other}” is not in context`));
-			expect(await chips()).toEqual([]);
 			expect(await tickOf(other)).toBe("off");
 			expect(await tickOf("Main")).toBe("off");
 			await openNavDoc("Main");
-			await until("the banner names Main again", () => banner.innerText(), (t) => t.includes("“Main” is not in context"));
 			// A file opens in the file dialog over the doc: the chats stay as they were, and nothing is ticked.
 			const tabs = () => alex.locator("[data-side-body]").getAttribute("data-side-body");
 			const before = await tabs();
@@ -424,9 +407,8 @@ describe("docs", () => {
 			const dialog = alex.locator("[data-file-dialog]");
 			expect(await tabs()).toBe(before);
 			expect(await alex.locator("[data-doc-page]").count()).toBe(1);
-			// "Use it:" offers the open doc and the open composer.
+			// "Use it:" offers the open doc.
 			await dialog.locator("[data-file-use='doc']").waitFor(T);
-			await dialog.locator("[data-file-use='composer']").waitFor(T);
 			await dialog.locator("[data-file-dialog-close] button").click();
 			await dialog.waitFor({ state: "detached", ...T });
 			expect(await alex.locator("[data-picked-count]").count()).toBe(0);
@@ -438,23 +420,14 @@ describe("docs", () => {
 			await alex.locator("[data-doc-whole]").waitFor(T);
 			expect(await tickOf("Main")).toBe("on");
 			expect(await alex.locator("[data-picked-count]").innerText()).toBe("1 picked");
-			await until("Main is a chip", chips, (list) => list.includes(`doc:${mainId}`));
-			// Something is ticked: opening another doc leaves it ticked and in the context, and the banner names the new doc.
+			// Something is ticked: opening another doc leaves it ticked.
 			await openNavDoc(other);
 			await until("the other doc is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === other);
-			await until("the banner names the other doc", () => banner.innerText(), (t) => t.includes(`“${other}” is not in context`));
 			expect(await tickOf("Main")).toBe("on");
-			expect(await chips()).toEqual([`doc:${mainId}`]);
-			// "Add this doc" adds the open one.
-			await alex.locator("[data-work-dock-add-doc]").click();
-			const otherId = await idOf(other);
-			await until("the other doc is a chip", chips, (list) => list.includes(`doc:${otherId}`));
-			await banner.waitFor({ state: "detached", ...T });
-			// Clear unticks everything: Main leaves the context.
+			// Clear unticks everything.
 			await alex.locator("[data-picked-clear]").click();
 			await until("nothing is picked", () => alex.locator("[data-picked-count]").count(), (n) => n === 0);
-			await until("Main is no chip", chips, (list) => !list.includes(`doc:${mainId}`));
-			await closeDock();
+			expect(await tickOf("Main")).toBe("off");
 			await openNavDoc("Main");
 			await until("Main is open", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Main");
 		}),

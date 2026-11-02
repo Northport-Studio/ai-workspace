@@ -171,11 +171,11 @@ describe("GitHub and repositories", () => {
 			// The question is a dialog of its own, over the settings dialog.
 			await page.click("[role='dialog']:not([aria-label='Organization settings']) button:has-text('Disconnect')");
 			await page.waitForFunction(() => !document.querySelector("[data-repo-list]")?.textContent?.includes("billing-api"), null, T);
-			// atlas is on a board, or a project works in it: the API refuses and the page says where.
+			// atlas is in a doc or canvas, or a project works in it: the API refuses and the page says where.
 			await page.fill("input[name='repo-search']", "");
 			await page.click("[data-repo-list] li:has-text('northport/atlas') >> text=Disconnect");
 			await page.click("[role='dialog']:not([aria-label='Organization settings']) button:has-text('Disconnect')");
-			await page.waitForSelector("text=/(Remove it from that board|Close or delete that project) first\\./", T);
+			await page.waitForSelector("text=/(Remove it there|Close or delete that project) first\\./", T);
 		} catch (err) {
 			await snapshotFailure("repositories", [page]);
 			throw err;

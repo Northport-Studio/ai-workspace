@@ -56,13 +56,12 @@ beforeAll(async () => {
 afterAll(() => e2e?.stop());
 
 const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
-const card = () => alex.locator("[data-view='container'] [data-project-card='criteria']");
 const plan = () => alex.locator("[data-plan-tab]");
 const texts = (selector: string) => alex.locator(selector).evaluateAll((els) => els.map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()));
 
 describe("criteria with areas, priorities and tags", () => {
 	test(
-		"the card counts them by priority and area, the Plan tab groups and narrows them, and open nice-to-haves do not hold the project up",
+		"Changes names what holds it up, the Plan tab counts by priority, groups and narrows them, and open nice-to-haves do not hold the project up",
 		journey("criteria-priorities", () => [alex], async () => {
 			const workspaceId = e2e.seeded.workspace!.id;
 			const made = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Bulk select", instructions: "Bulk select in the asset library.", blockIds: [], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] } });
@@ -76,22 +75,18 @@ describe("criteria with areas, priorities and tags", () => {
 			const held = await until("done, with two must-haves open", () => containerOf(made.id), (c) => c.status === "done" && c.agentState !== "running" && c.criteria.done === 6, 120_000);
 			expect(held.criteria.breakdown?.priorities.must).toMatchObject({ done: 3, total: 5 });
 			await gotoProject(e2e, alex, made.slug);
-			await until("the card reads the ranked spec", () => card().locator("[data-criteria-tile]").count(), (n) => n === 3, 30_000);
-			expect(await card().locator("[data-criteria-tile]").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-criteria-tile")} ${el.getAttribute("data-met")}`))).toEqual(["must 3/5", "should 3/3", "nice 0/2"]);
-			expect(await card().locator("[data-criteria-verdict]").getAttribute("data-criteria-verdict")).toBe("warn");
-			expect(await texts("[data-project-card='criteria'] [data-criteria-verdict]")).toEqual(["2 must-haves are open. Merging waits for them; shoulds and nice-to-haves don't."]);
-			expect(await card().locator("[data-criteria-area]").evaluateAll((els) => els.map((el) => el.getAttribute("data-criteria-area")))).toEqual(["Behaviour", "API", "Accessibility", "Small screens"]);
-			expect(await texts("[data-project-card='criteria'] [data-criteria-area='Behaviour']")).toEqual(["Behaviour 1 must open 3/4"]);
-			expect(await card().locator("[data-criteria-listed]").getAttribute("data-criteria-listed")).toBe("Open must-haves");
-			expect(await card().locator("[data-criteria-rows] [data-criterion]").count()).toBe(2);
+			// Changes opens on what holds it up: the must-haves not ticked, by name.
+			const holds = alex.locator("[data-project-work='changes']");
+			await until("the verdict", () => holds.innerText(), (t) => t.includes("2 of 5 must-haves are not ticked.") && t.includes("Select all covers") && t.includes("Partial failures"), 30_000);
 			// Held: the status names the must-haves.
 			await until("the status says must-haves", () => alex.locator("[data-project-header] [data-status-pill]").first().innerText(), (t) => t === "2 must-haves open", 20_000);
-			await card().scrollIntoViewIfNeeded();
 			await keepShot(alex, "criteria-overview");
 
 			// The Plan tab: grouped by area, each group with its count, folding.
 			await gotoProject(e2e, alex, made.slug, "?tab=plan");
 			await plan().locator("[data-criteria-group='area:Behaviour']").waitFor({ timeout: 15_000 });
+			// Counted by priority at its top.
+			expect(await plan().locator("[data-criteria-tile]").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-criteria-tile")} ${el.getAttribute("data-met")}`))).toEqual(["must 3/5", "should 3/3", "nice 0/2"]);
 			expect(await plan().locator("[data-criteria-group]").evaluateAll((els) => els.map((el) => el.getAttribute("data-criteria-group")))).toEqual(["area:Behaviour", "area:API", "area:Accessibility", "area:Small screens"]);
 			expect(await texts("[data-plan-tab] [data-criteria-group='area:Behaviour'] [data-criteria-group-head]")).toEqual(["Behaviour 3 of 4 met 1 must open"]);
 			await plan().locator("[data-plan-filter]").evaluate((el) => el.scrollIntoView({ block: "start" }));
@@ -134,14 +129,10 @@ describe("criteria with areas, priorities and tags", () => {
 			expect(done.criteria.breakdown?.priorities.must).toMatchObject({ done: 5, total: 5 });
 			expect(done.criteria.breakdown?.priorities.nice).toMatchObject({ done: 0, total: 2 });
 			await gotoProject(e2e, alex, made.slug);
-			await until("the verdict says ready", () => card().locator("[data-criteria-verdict]").getAttribute("data-criteria-verdict"), (tone) => tone === "ok", 30_000);
-			expect(await texts("[data-project-card='criteria'] [data-criteria-verdict]")).toEqual([expect.stringMatching(/^Every must-have and should is met\. 2 nice-to-haves are open: The bulk flow passes in WebKit, a manual check, The layout holds at 320 px wide, a manual check\. They don't hold up the pull request; it lists them\.$/)]);
-			expect(await card().locator("[data-criteria-listed]").getAttribute("data-criteria-listed")).toBe("Still open");
 			// Not held: the status reads where the branch stands, and the bar is ready for review.
 			const label = await alex.locator("[data-project-header] [data-status-pill]").first().innerText();
 			expect(label).not.toContain("open");
 			await until("the done bar", () => alex.locator("[data-spec-actions]").innerText(), (t) => /Every must-have and should is met; 2 nice-to-haves are open\./.test(t), 20_000);
-			await card().scrollIntoViewIfNeeded();
 			await keepShot(alex, "criteria-review-ready");
 
 			// On a phone, nothing is wider than the screen.
@@ -153,9 +144,8 @@ describe("criteria with areas, priorities and tags", () => {
 			await plan().locator("[data-criteria-group]").first().scrollIntoViewIfNeeded();
 			await keepShot(alex, "criteria-plan-phone");
 			await gotoProject(e2e, alex, made.slug);
-			await card().waitFor({ timeout: 15_000 });
+			await alex.locator("[data-project-work='changes']").waitFor({ timeout: 15_000 });
 			expect(await alex.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-			await card().scrollIntoViewIfNeeded();
 			await keepShot(alex, "criteria-overview-phone");
 			await alex.setViewportSize({ width: 1440, height: 900 });
 
