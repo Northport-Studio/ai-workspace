@@ -122,7 +122,7 @@ describe("chats with several people", () => {
 			expect(await alex!.locator("[data-canvas-dock] [data-chat-bar]").count()).toBe(1);
 			await e2e.api("alex", `/v1/chats/${second}/messages`, { json: { text: "@@say Said while minimised.", provider: "fake" } });
 			await until("the bar counts what is unread", () => bar.locator("[data-chat-unread]").innerText().catch(() => ""), (text) => Number(text) > 0, 20_000);
-			await until("the bar says the agent is ready again", () => bar.getByRole("button").getAttribute("aria-label"), (name) => /^Open chat: Workspace agent is ready, \d+ unread$/.test(name ?? ""), 20_000);
+			await until("the bar says the agent is ready again", () => bar.getByRole("button").getAttribute("aria-label"), (name) => /^Open chat: Sheet agent is ready, \d+ unread$/.test(name ?? ""), 20_000);
 			expect(await bar.innerText()).toContain("Ready");
 			await bar.getByRole("button", { name: "Open chat" }).click();
 			await until("the second chat again", shown, (id) => id === second, 20_000);
@@ -160,7 +160,7 @@ describe("chats with several people", () => {
 			hannah = await openWorkspace("hannah");
 			// Her own (empty) chat opens first; Alex's is listed beside it, by name.
 			await hannah.waitForSelector(`${SIDEBAR}[data-chat-mine]`, T);
-			await tab(hannah, "Alex Kim").click();
+			await tab(hannah, "Alex Kim").first().click();
 			await hannah.waitForSelector(`${SIDEBAR}:not([data-chat-mine]) [data-chat-message='agent']`, T);
 
 			await send(alex, "@@say Plan: tags first, colours later.\n@@sleep 1500\n@@say Ready for the next step.");
@@ -199,7 +199,7 @@ describe("chats with several people", () => {
 			await alex.waitForSelector(`${SIDEBAR}:not([data-chat-mine]) [data-chat-message='agent']`, T);
 
 			// Back on Alex's chat, Summarize and continue: her own agent summarizes it into another chat of hers, which starts from the summary.
-			await tab(hannah, "Alex Kim").click();
+			await tab(hannah, "Alex Kim").first().click();
 			await note.waitFor(T);
 			await note.getByRole("button", { name: "Summarize and continue in a new chat" }).click();
 			await until("her summarized chat", () => hannah!.getAttribute(SIDEBAR, "data-chat-id"), (id) => !!id && id !== alexChatId && id !== forkId, 30_000);
