@@ -76,9 +76,24 @@ describe("agents and rules", () => {
 			await rule.locator("[data-crew-changed]").waitFor({ state: "detached", ...T });
 			// Add a rule, for the workspace.
 			await panel.locator("[data-crew-add-rule]").click();
+			// Add says why it cannot be pressed until the rule has a name.
+			const add = panel.locator("[data-crew-add-submit] button");
+			expect(await add.isDisabled()).toBe(true);
+			expect(await panel.locator("[data-crew-add-reason]").innerText()).toBe("Name the rule to add it.");
 			await panel.locator("[data-crew-new-rule]").fill("Research");
-			await panel.locator("[data-crew-new-rule]").press("Enter");
+			await panel.locator("[data-crew-add-reason]").waitFor({ state: "detached", ...T });
+			// A name and an agent, then the button itself adds it.
+			await panel.locator("[data-crew-new-agent]").getByRole("combobox").click();
+			await alex.getByRole("option", { name: /^Second/ }).click();
+			await add.click();
 			await panel.locator("[data-crew-rule='Research']").waitFor(T);
+			const second = (await agents()).agents.find((agent) => agent.name === "Second")!;
+			expect((await crew()).rules.find((one) => one.name === "Research")!.agentIds).toEqual([second.id]);
+			// Enter in the name does the same.
+			await panel.locator("[data-crew-add-rule]").click();
+			await panel.locator("[data-crew-new-rule]").fill("Review");
+			await panel.locator("[data-crew-new-rule]").press("Enter");
+			await panel.locator("[data-crew-rule='Review']").waitFor(T);
 			// Edit for the workspace opens the settings.
 			await panel.locator("[data-crew-edit-workspace]").click();
 			await alex.locator("[data-workspace-agents]").waitFor(T);
