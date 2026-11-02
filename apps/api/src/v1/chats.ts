@@ -343,10 +343,10 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		// A canvas is context whole (`contextCanvases`): none of its blocks is picked singly.
 		if (plain) await refuseCanvasBlocks(scope.workspace.id, body);
 		// Monitors named as context ("Ask the agent to check") must be this workspace's.
-		const monitorIds = plain ? [...new Set(body.monitorIds ?? [])] : [];
+		const monitorIds = row.blockId ? [] : [...new Set(body.monitorIds ?? [])];
 		if (monitorIds.length && (await monitorRefs(deps, scope.workspace.id, monitorIds)).length !== monitorIds.length) throw new RequestError(404, "monitor_not_found", "One of the monitors given as context is not in this workspace.");
 		// "Draft monitors": the chat shows one sentence naming what was asked and where it goes; the turn's prompt carries the instructions.
-		const draftMonitors = plain ? (body.draftMonitors ?? null) : null;
+		const draftMonitors = row.blockId ? null : (body.draftMonitors ?? null);
 		const text = draftMonitors ? draftMonitorsMessage({ ...draftMonitors, where: await placeLabel(db, scope.auth.user.id, scope.workspace.id, body.sheetId ?? null) }) : body.text;
 		// Blocks named with their tab are read from their own tabs when the turn starts (a tab the sender may not open gives nothing).
 		return c.json(await chats.send(row, scope.auth.user, { ...body, text, draftMonitors, monitorIds, contextBlocks: body.blocks ?? [] }, mode), 200);

@@ -500,6 +500,8 @@ export interface DraftMonitorsInput {
 	note?: string | null;
 	/** What the workspace already has, one line per monitor (`existingMonitorLines`); empty or absent: nothing yet. */
 	existing?: string[];
+	/** Asked in a project, whose repositories are directories of its own, not under `repos/`. */
+	inProject?: boolean;
 }
 
 const DRAFT_KINDS: Record<DraftMonitorKind, { find: string; make: (sheet: string) => string }> = {
@@ -541,14 +543,14 @@ export function draftMonitorsInstructions(input: DraftMonitorsInput): string {
 	const repos = [...new Set(input.repos)];
 	const kinds = draftKinds(input.kinds);
 	const sheet = input.sheetId ? ` --sheet ${input.sheetId}` : "";
-	const names = repos.map((repo) => `\`repos/${repo}\``).join(", ");
+	const names = repos.map((repo) => (input.inProject ? `\`${repo}/\`` : `\`repos/${repo}\``)).join(", ");
 	const existing = input.existing ?? [];
 	const lines = [
 		"# Draft monitors",
 		"",
 		`The message below was sent from the “Draft monitors” dialog: draft monitors for ${repos.join(", ")}: ${kinds.map((kind) => DRAFT_NOUNS[kind]).join(", ")}. The chat shows only that one sentence; this is what to do for it.`,
 		"",
-		`1. Read ${names} under \`~/workspace\`. They are read-only copies: change nothing in them.`,
+		`1. Read ${names} ${input.inProject ? "in this project's directory" : "under \`~/workspace\`"}. They are read-only copies: change nothing in them.`,
 		...(existing.length
 			? [
 					"2. The workspace already has these monitors (a draft counts: someone is still reviewing it):",
@@ -1464,6 +1466,15 @@ ${QUESTIONS}`);
 		if (context) parts.push(context);
 		if (history) parts.push(history);
 		if (input.message.trim() && input.message.trim() !== input.container!.instructions.trim()) parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
+		return parts.join("\n\n");
+	}
+
+	// "Draft monitors" asks in a project of its own: the drafting instructions are the whole of its turn.
+	if (input.container && input.draftMonitors) {
+		parts.push(draftMonitorsInstructions(input.draftMonitors), `# What to do now\n\nAnswer the message below, using the listed context.\n\n${QUESTIONS}`);
+		if (context) parts.push(context);
+		if (history) parts.push(history);
+		parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
 		return parts.join("\n\n");
 	}
 

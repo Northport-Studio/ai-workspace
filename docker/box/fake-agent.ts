@@ -690,7 +690,9 @@ if (conflict) {
 // The workspace chat's setup message (apps/web/src/lib/apps/setup.ts): two app proposals for the first repository,
 // a web service that depends on a database, named for the project the message names. Nothing is saved.
 if (/^Set up apps for this workspace/.test(latest ?? "")) {
-	const repo = existsSync("repos") ? (readdirSync("repos").filter((d) => !d.startsWith(".")).sort()[0] ?? "app") : "app";
+	// A workspace turn has `repos/`; a project has each repository as a directory of its own.
+	const checkouts = existsSync("repos") ? readdirSync("repos") : readdirSync(".", { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(d.name, ".git"))).map((d) => d.name);
+	const repo = checkouts.filter((d) => !d.startsWith(".")).sort()[0] ?? "app";
 	const project = (latest ?? "").match(/\(slug `([^`]+)`\)/)?.[1];
 	await useTool("Bash", { command: `yard app config show ${repo}` });
 	const apps = [
@@ -711,18 +713,19 @@ if (/^Set up apps for this workspace/.test(latest ?? "")) {
 const draftInstructions = prompt.match(/^# Draft monitors\n\n([\s\S]*?)\n\n# What to do now/m)?.[1];
 if (draftInstructions && yardCli) {
 	const text = draftInstructions;
-	const repo = text.match(/`repos\/([A-Za-z0-9._-]+)`/)?.[1] ?? "app";
+	const repo = text.match(/Read `(?:repos\/)?([A-Za-z0-9._-]+)\/?`/)?.[1] ?? "app";
+	const repoDir = existsSync(join("repos", repo)) ? join("repos", repo) : repo;
 	const sheet = text.match(/--draft --sheet (\S+?)[\s`]/)?.[1];
 	const host = text.match(/^The person added a line of their own .*?(https?:\/\/\S+)/m)?.[1] ?? "https://api.example.com";
 	const where = ["--draft", ...(sheet ? ["--sheet", sheet] : [])];
-	const source = existsSync(join("repos", repo, "package.json")) ? "package.json" : "README.md";
+	const source = existsSync(join(repoDir, "package.json")) ? "package.json" : "README.md";
 	const made: string[] = [];
 	const cli = async (...args: string[]) => {
 		let res = { code: 1, out: "", err: "" };
 		await useTool("Bash", { command: `yard ${args.join(" ")}` }, async () => ((res = await yard(...args)), res.out));
 		return res;
 	};
-	await useTool("Read", { file_path: join("repos", repo, source) });
+	await useTool("Read", { file_path: join(repoDir, source) });
 	const withEnv = text.includes("yard env set <environment> <NAME> <value>");
 	if (withEnv) {
 		await cli("env", "set", "production", "HOST", host, "--create", ...where, "--source", `${repo}:README.md`);

@@ -209,7 +209,7 @@ export class ProjectPage {
 		return ids.map((id) => {
 			const { label, icon } = workTab(id);
 			const running = id === "apps" ? (this.apps?.apps.filter((app) => app.instance?.state === "running").length ?? 0) + (this.previews?.published.length ?? 0) : 0;
-			return { value: id as string, label, icon, href: this.hrefFor(id), ...(running ? { count: running } : {}) };
+			return { value: id as string, label: id === "apps" && this.container?.projectApps ? `${label} · Only here` : label, icon, href: this.hrefFor(id), ...(running ? { count: running } : {}) };
 		});
 	});
 	hrefFor = (next: ProjectViewId | null, root?: string) => projectViewHref(this.base, this.slug, next, root);

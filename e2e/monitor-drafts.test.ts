@@ -61,7 +61,7 @@ afterAll(async () => {
 
 describe("draft monitors", () => {
 	test(
-		"Add, then Monitor: the agent drafts flows, a cron monitor and an environment on the tab, connected to the repository; two are turned on, one gets its secret under Needs you",
+		"Add, then Monitor: the agent drafts flows, a cron monitor and an environment on the tab; two are turned on, one gets its secret under Needs you",
 		journey("monitor-drafts-board", () => [board], async () => {
 			await board.locator("[data-canvas-toolbar] [data-tool='add']").click();
 			await board.locator("[data-add-menu] [data-add='monitor']").click();
@@ -75,17 +75,18 @@ describe("draft monitors", () => {
 			await dialog.getByRole("button", { name: "Draft monitors", exact: true }).click();
 			await dialog.waitFor({ state: "detached", timeout: 15_000 });
 
-			// The agent says what it drafted; the whole tab is brought into view (a block off screen is not drawn).
-			await board.locator("[data-sidebar='right'], [data-chat]").getByText("Nothing runs until you turn a draft on.").first().waitFor({ timeout: 60_000 });
+			// The asking is a project of its own, in the background. The agent says there what it drafted.
+			const asked = await until("the project that asks", async () => (await e2e.api<{ containers: { id: string; title: string }[] }>("alex", `/v1/workspaces/${ws}/containers`)).containers.find((c) => c.title === "Draft monitors"), (c) => !!c, 15_000);
+			const talk = () => e2e.api<{ messages: { role: string; text: string }[] }>("alex", `/v1/workspaces/${ws}/chat?container=${asked!.id}`);
+			await until("what it drafted", talk, (chat) => chat.messages.some((m) => m.text.includes("Nothing runs until you turn a draft on.")), 60_000);
 			// The chat shows one sentence under the person's name, with their own line; the instructions went to the agent, not into the chat.
-			const chatPane = board.locator("[data-sidebar='right'], [data-chat]");
-			await chatPane.getByText("Draft monitors for atlas: flows, cron monitors and environments, on ").first().waitFor({ timeout: 15_000 });
-			expect(await chatPane.getByText("Create each one as a draft on this tab").count()).toBe(0);
+			const said = (await talk()).messages.filter((m) => m.role === "user").map((m) => m.text);
+			expect(said.some((text) => text.includes("Draft monitors for atlas: flows, cron monitors and environments, in "))).toBe(true);
+			expect(said.some((text) => text.includes("Create each one as a draft on this tab"))).toBe(false);
 			await until("the four drafts", async () => [...(await flows()), ...(await crons()), ...(await environments())].filter((m) => !m.liveAt).length, (n) => n === 4, 30_000);
-			// The drafts are in a column beside the repository: the board is moved so they are on screen (a block off screen is not drawn).
+			// The drafts are in a column of their own: the board is fitted so they are on screen (a block off screen is not drawn).
 			await board.setViewportSize({ width: 1440, height: 1500 });
-			await board.mouse.move(500, 600);
-			await board.mouse.wheel(620, 120);
+			await board.locator("[data-view='canvas']").getByRole("button", { name: "Fit" }).click();
 			// Draft blocks arrive: dashed, with the word Draft, where each came from, and Ready or what it needs.
 			const flowBlock = (name: string) => board.locator("[data-flow-block][data-draft]").filter({ hasText: name });
 			await flowBlock("API health").locator("[data-draft-footer='ready']").waitFor({ timeout: 60_000 });
@@ -95,8 +96,6 @@ describe("draft monitors", () => {
 			await envBlock.locator("[data-draft-footer='needs']").waitFor({ timeout: 30_000 });
 			expect(await flowBlock("API health").locator("[data-draft-summary]").innerText()).toMatch(/^1 step, every 5 min\. From (README\.md|package\.json) and 1 more file in atlas\.$/);
 			expect(await flowBlock("Sign in").locator("[data-draft-footer]").innerText()).toContain("Needs 1 value");
-			// Each is connected to its repository block by a thin line.
-			await until("the thin lines to the repository", () => board.locator("[data-edge='thin']").count(), (n) => n >= 4, 15_000);
 			// A draft has no schedule, no URL and never ran.
 			const made = await flows();
 			expect(made.filter((f) => !f.liveAt).map((f) => f.name).sort()).toEqual(["API health", "Sign in"]);
@@ -137,7 +136,7 @@ describe("draft monitors", () => {
 			// The secret is sealed: the API never gives it back, and no chat message carries it.
 			const env = (await environments()).find((e) => e.name === "production")!;
 			expect(JSON.stringify(env)).not.toContain(SECRET);
-			const chats = await e2e.api<{ chats: { id: string }[] }>("alex", `/v1/workspaces/${ws}/chats`);
+			const chats = await e2e.api<{ chats: { id: string }[] }>("alex", `/v1/workspaces/${ws}/chats?container=${asked!.id}`);
 			for (const chat of chats.chats) expect(JSON.stringify(await e2e.api("alex", `/v1/chats/${chat.id}`))).not.toContain(SECRET);
 		}),
 		180_000,
