@@ -1,83 +1,14 @@
 <script lang="ts">
-	import { onMount } from "svelte";
 	import { AgentAccountRow, AgentAddPanel, AgentLoginPanel, Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, TextField, Icon, Menu, MenuItem, Modal, SettingsHeading, Skeleton } from "@yard/shared/ui";
-	import { type AgentAccount, AgentAccountsState, API_KEY_HINT } from "#lib/state/agent-accounts.svelte.ts";
-	import { auth } from "#lib/state/auth.svelte.ts";
-	import { copyText, LAST_ORG_KEY } from "#lib/format/nav.ts";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { API_KEY_HINT } from "#lib/format/agent-accounts.ts";
 	import AgentLoginTerminal from "#lib/chat/AgentLoginTerminal.svelte";
+	import { AgentsTabView } from "./agents-tab.svelte.ts";
 
-	const agents = new AgentAccountsState();
+	const view = new AgentsTabView();
+	const { agents, startRename, confirmRename, signedIn, submitKey, useAccount, confirmRemove, copyUserCode } = view;
 
 	let addAnchor = $state<HTMLElement | null>(null);
 	let addOpen = $state(false);
-	let removing = $state<AgentAccount | null>(null);
-	let removeBusy = $state(false);
-	/** The account being renamed, and the name typed for it. */
-	let renaming = $state<AgentAccount | null>(null);
-	let newLabel = $state("");
-
-	function startRename(account: AgentAccount) {
-		renaming = account;
-		newLabel = account.label;
-	}
-
-	async function confirmRename() {
-		const account = renaming;
-		const label = newLabel.trim();
-		if (!account || !label) return;
-		if (await agents.rename(account.id, label)) {
-			renaming = null;
-			toasts.show(`Renamed to ${label}`);
-		}
-	}
-
-	/** The Runners page of the org that was open last: a sign-in needs one of its runners. */
-	const runnersHref = $derived.by(() => {
-		const last = typeof localStorage === "undefined" ? null : localStorage.getItem(LAST_ORG_KEY);
-		const slug = auth.orgs.find((o) => o.slug === last)?.slug ?? auth.orgs[0]?.slug;
-		return slug ? `/${slug}/runners` : "/app";
-	});
-
-	onMount(() => {
-		void agents.load();
-		return () => agents.dispose();
-	});
-
-	async function signedIn() {
-		const name = agents.loginAgentName;
-		await agents.cancel();
-		toasts.show(`Signed in to ${name}`);
-	}
-
-	/** The key is sent and forgotten; what is said afterwards names the agent, never the key. */
-	async function submitKey() {
-		const replacing = agents.adding?.replace;
-		const account = await agents.submitKey();
-		if (account) toasts.show(replacing ? `Replaced the key of ${account.label}` : `${agents.agentName(account.provider)} now has an API key`);
-	}
-
-	async function useAccount(account: AgentAccount) {
-		if (await agents.setActive(account.id)) toasts.show(`${agents.agentName(account.provider)} now runs as ${account.label}`);
-		else toasts.show(agents.error ?? "Could not switch accounts", "error");
-	}
-
-	async function confirmRemove() {
-		const account = removing;
-		if (!account || removeBusy) return;
-		removeBusy = true;
-		const ok = await agents.remove(account.id);
-		removeBusy = false;
-		if (ok) {
-			removing = null;
-			toasts.show(`Removed ${account.label}`);
-		} else toasts.show(agents.error ?? "Could not remove the account", "error");
-	}
-
-	async function copyUserCode(text: string) {
-		if (await copyText(text)) toasts.show("Code copied");
-		else toasts.show("Copy failed. Select the code and copy it by hand.", "error");
-	}
 </script>
 
 <div class="contents" data-account-section="agents">
@@ -127,7 +58,7 @@
 						onsignin={() => agents.signIn(account.id)}
 						onreplace={() => agents.startReplace(account)}
 						onuse={account.workspaces.length ? undefined : () => useAccount(account)}
-						onremove={() => (removing = account)}
+						onremove={() => (view.removing = account)}
 						onrename={() => startRename(account)}
 						email={account.email}
 					/>
@@ -148,7 +79,7 @@
 					code={agents.code}
 					stale={agents.stale}
 					busy={agents.busy}
-					runnersHref={agents.needsRunner ? runnersHref : undefined}
+					runnersHref={agents.needsRunner ? view.runnersHref : undefined}
 					oncodechange={(v) => agents.setCode(v)}
 					onsubmit={() => agents.submitCode()}
 					onrestart={(runnerId) => agents.login && agents.signIn(agents.login.accountId, runnerId)}
@@ -186,29 +117,29 @@
 	</Modal>
 {/if}
 
-{#if renaming}
-	<Modal label="Rename {renaming.label}" width={400} onclose={() => (renaming = null)}>
-		<DialogHeader title="Rename {renaming.label}" description="The name settings, the model picker and the chat's usage show for it." />
+{#if view.renaming}
+	<Modal label="Rename {view.renaming.label}" width={400} onclose={() => (view.renaming = null)}>
+		<DialogHeader title="Rename {view.renaming.label}" description="The name settings, the model picker and the chat's usage show for it." />
 		<DialogBody>
 			<div class="pb-[8px] pt-[6px]" data-agent-rename>
-				<TextField label="Name" value={newLabel} autofocus error={agents.error} oninput={(v) => (newLabel = v.slice(0, 60))} onenter={() => void confirmRename()} />
+				<TextField label="Name" value={view.newLabel} autofocus error={agents.error} oninput={(v) => (view.newLabel = v.slice(0, 60))} onenter={() => void confirmRename()} />
 			</div>
 		</DialogBody>
 		<DialogFooter>
-			<Button variant="ghost" onclick={() => (renaming = null)}>Cancel</Button>
-			<Button variant="primary" disabled={!newLabel.trim() || agents.busy} loading={agents.busy} onclick={() => void confirmRename()}>Rename</Button>
+			<Button variant="ghost" onclick={() => (view.renaming = null)}>Cancel</Button>
+			<Button variant="primary" disabled={!view.newLabel.trim() || agents.busy} loading={agents.busy} onclick={() => void confirmRename()}>Rename</Button>
 		</DialogFooter>
 	</Modal>
 {/if}
 
-{#if removing}
+{#if view.removing}
 	<ConfirmDialog
 		tone="danger"
-		title={`Remove ${removing.label}?`}
-		body={`Yard deletes the stored ${removing.auth === "api_key" ? "key" : "sign-in"} for ${agents.agentName(removing.provider)}. Chats and projects can no longer run with this account until you add it again.`}
+		title={`Remove ${view.removing.label}?`}
+		body={`Yard deletes the stored ${view.removing.auth === "api_key" ? "key" : "sign-in"} for ${agents.agentName(view.removing.provider)}. Chats and projects can no longer run with this account until you add it again.`}
 		confirmLabel="Remove"
-		busy={removeBusy}
+		busy={view.removeBusy}
 		onconfirm={confirmRemove}
-		oncancel={() => (removing = null)}
+		oncancel={() => (view.removing = null)}
 	/>
 {/if}

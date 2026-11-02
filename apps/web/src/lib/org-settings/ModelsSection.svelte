@@ -1,30 +1,26 @@
 <script lang="ts">
 	/* Organization settings, Models: the default model, and the agents each person signs in to. */
 	import { Banner, Button, ResourceRow, Select, SettingRow, SettingsHeading, Skeleton, Status, Tag } from "@yard/shared/ui";
-	import { effortOptions, modelOptions, modelValue, pickModel, type AgentDefaults } from "#lib/state/agent-defaults.ts";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
-	import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
-	import { getOrgState } from "#lib/state/orgs.svelte.ts";
+	import { effortOptions, modelOptions, modelValue, pickModel } from "#lib/format/agent-defaults.ts";
+	import type { AgentDefaults } from "#lib/state/agent-defaults.ts";
+	import type { OrgState } from "#lib/state/orgs.svelte.ts";
+	import { ModelsSectionView } from "./models-section.svelte.ts";
 
-	const orgState = getOrgState();
+	interface Props {
+		orgState: OrgState;
+	}
+
+	let { orgState }: Props = $props();
+
 	const org = $derived(orgState.org);
-	const agents = new AgentAccountsState();
-
-	void agents.load();
+	const view = new ModelsSectionView(() => orgState);
+	const { agents, setDefault } = view;
 
 	// The agent chats and containers start with across the organization, unless a workspace or a person picks another.
 	const defaults = $derived<AgentDefaults>({ defaultAgent: org?.defaultAgent ?? null, defaultModel: org?.defaultModel ?? null, defaultEffort: org?.defaultEffort ?? null });
 	const modelChoices = $derived(modelOptions(agents.catalog, "No default, each person picks", defaults));
 	const effortChoices = $derived(effortOptions(agents.catalog, defaults.defaultAgent));
 	const defaultLabel = $derived(modelChoices.find((option) => option.value === modelValue(agents.catalog, defaults))?.label ?? "No default");
-	let savingDefault = $state(false);
-
-	async function setDefault(next: AgentDefaults) {
-		savingDefault = true;
-		if (await orgState.update(next)) toasts.show("Default model updated");
-		else toasts.show(orgState.error ?? "Could not update the default model", "error");
-		savingDefault = false;
-	}
 
 	const LOGIN_HINT = { code: "Sign in by pasting a code", device: "Sign in with a device code", none: "Add an API key" };
 </script>
@@ -54,9 +50,9 @@
 				<SettingRow label="Default model" description="For chats and agents in every workspace. A workspace can set its own in its settings." value={orgState.isAdmin ? undefined : [defaultLabel, defaults.defaultEffort ? `${defaults.defaultEffort} effort` : ""].filter(Boolean).join(", ")}>
 					{#if orgState.isAdmin}
 						<div class="flex flex-wrap items-center gap-[8px]">
-							<Select label="Default model" hideLabel class="w-[250px] max-w-full" value={modelValue(agents.catalog, defaults)} options={modelChoices} placeholder="No default, each person picks" disabled={savingDefault} onchange={(value) => setDefault(pickModel(agents.catalog, value, defaults.defaultEffort))} />
+							<Select label="Default model" hideLabel class="w-[250px] max-w-full" value={modelValue(agents.catalog, defaults)} options={modelChoices} placeholder="No default, each person picks" disabled={view.savingDefault} onchange={(value) => setDefault(pickModel(agents.catalog, value, defaults.defaultEffort))} />
 							{#if effortChoices.length > 0}
-								<Select label="Default effort" hideLabel class="w-[150px] max-w-full" value={defaults.defaultEffort ?? ""} options={effortChoices} disabled={savingDefault} onchange={(value) => setDefault({ ...defaults, defaultEffort: value || null })} />
+								<Select label="Default effort" hideLabel class="w-[150px] max-w-full" value={defaults.defaultEffort ?? ""} options={effortChoices} disabled={view.savingDefault} onchange={(value) => setDefault({ ...defaults, defaultEffort: value || null })} />
 							{/if}
 						</div>
 					{/if}

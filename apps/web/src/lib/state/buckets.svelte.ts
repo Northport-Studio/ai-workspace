@@ -7,7 +7,7 @@ export type StorageBucket = components["schemas"]["StorageBucket"];
 export type WorkspaceStorage = components["schemas"]["WorkspaceStorage"];
 export type BucketDraft = components["schemas"]["CreateStorageBucketBody"] & { secretAccessKey: string };
 
-export const PROVIDER_LABEL: Record<StorageBucket["provider"], string> = { r2: "Cloudflare R2", s3: "Amazon S3", gcs: "Google Cloud Storage", s3c: "S3-compatible" };
+export { PROVIDER_LABEL } from "#lib/format/buckets.ts";
 
 const emptyDraft = (): BucketDraft => ({ name: "", provider: "r2", endpoint: "", region: "", bucket: "", accessKeyId: "", secretAccessKey: "", isDefault: false, acceptsNew: true });
 

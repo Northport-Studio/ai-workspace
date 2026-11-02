@@ -1,6 +1,13 @@
 <script lang="ts">
-	import { appearance, type Theme } from "#lib/state/appearance.svelte.ts";
+	import type { Theme } from "#lib/state/appearance.svelte.ts";
 	import { FOOTER_LINKS } from "./content.ts";
+
+	interface Props {
+		theme: Theme;
+		ontheme: (theme: Theme) => void;
+	}
+
+	let { theme: current, ontheme }: Props = $props();
 
 	const THEMES: { value: Theme; label: string }[] = [
 		{ value: "system", label: "System" },
@@ -25,7 +32,7 @@
 		<span class="flex rounded-control border border-line-strong p-0.5">
 			{#each THEMES as theme (theme.value)}
 				<label class="flex h-8 cursor-pointer items-center rounded-control px-2.5 text-small font-medium has-[:checked]:bg-accent has-[:checked]:text-accent-contrast has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus">
-					<input type="radio" name="site-theme" value={theme.value} checked={appearance.theme === theme.value} onchange={() => appearance.setTheme(theme.value)} class="sr-only" />
+					<input type="radio" name="site-theme" value={theme.value} checked={current === theme.value} onchange={() => ontheme(theme.value)} class="sr-only" />
 					{theme.label}
 				</label>
 			{/each}

@@ -5,6 +5,7 @@
 	import DocsSearch from "#lib/docs/DocsSearch.svelte";
 	import DocsSidebar from "#lib/docs/DocsSidebar.svelte";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
+	import { appearance } from "#lib/state/appearance.svelte.ts";
 
 	let { children } = $props();
 
@@ -57,7 +58,7 @@
 			</main>
 		</div>
 	</div>
-	<SiteFooter />
+	<SiteFooter theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} />
 </div>
 
 <style>

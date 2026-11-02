@@ -58,10 +58,13 @@
 	import GatherDialog from "./GatherDialog.svelte";
 	import { RepoMenuState } from "./repo-menu.svelte.ts";
 	import { MONITOR_KINDS } from "./monitor-blocks.svelte.ts";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
 
 	interface Props {
 		canvas: CanvasState;
+		/** The window is a phone's. */
+		phone: boolean;
+		/** The window is narrow: sidebars and panels lie over the page. */
+		narrow: boolean;
 		/** A project's page brings its own selection bar (and what goes above it); it is placed where the workspace's goes. */
 		bar?: Snippet;
 		/** After the tools in the toolbar row: a project's title and menu. */
@@ -86,7 +89,7 @@
 		onrequestopen?: () => void;
 	}
 
-	let { canvas, bar, heading, tabs, end, list, notice, toolsRight = false, request, requestOpen = false, onrequestopen }: Props = $props();
+	let { canvas, phone, narrow, bar, heading, tabs, end, list, notice, toolsRight = false, request, requestOpen = false, onrequestopen }: Props = $props();
 	let rowWidth = $state(0);
 	/** A head at the left of a short row (a canvas beside the chat column): Select and Hand give their words up, so its name keeps the room. */
 	const rowTight = $derived(toolsRight && rowWidth > 0 && rowWidth < 900);
@@ -114,8 +117,8 @@
 	/** A canvas narrower than this (a project's, beside its spec) has no room for a panel with margins either. */
 	const OVERLAY_MIN = 480;
 	/** The workspace's selection bar on a narrow board: docked as a strip under the board instead of floating over it. */
-	const docked = $derived(viewport.narrow && !canvas.host.container);
-	const overlay = $derived(!viewport.narrow && (width === 0 || width >= OVERLAY_MIN));
+	const docked = $derived(narrow && !canvas.host.container);
+	const overlay = $derived(!narrow && (width === 0 || width >= OVERLAY_MIN));
 
 	
 	const plural = (n: number) => `${n} ${n === 1 ? "block" : "blocks"}`;
@@ -379,7 +382,7 @@
 >
 	<!-- One toolbar row above the board: the view tabs, the pointer mode, the tools, a project's heading, what the board says about itself, zoom. -->
 	<!-- On a phone: the view tabs and Select and Hand as icons, Add, and "…" for the rest (Fit and 100% too; a pinch zooms). It never clips. -->
-	<div class={["flex flex-none items-center gap-1 border-b border-line bg-bg px-2", viewport.phone ? "h-14 overflow-hidden" : "h-12 overflow-x-auto"]} bind:clientWidth={rowWidth} data-canvas-topbar data-view-row data-no-clip={viewport.phone ? "canvas toolbar" : undefined} data-tap-region={viewport.phone ? "canvas toolbar" : undefined}>
+	<div class={["flex flex-none items-center gap-1 border-b border-line bg-bg px-2", phone ? "h-14 overflow-hidden" : "h-12 overflow-x-auto"]} bind:clientWidth={rowWidth} data-canvas-topbar data-view-row data-no-clip={phone ? "canvas toolbar" : undefined} data-tap-region={phone ? "canvas toolbar" : undefined}>
 		{#if tabs}
 			<!-- Where the row is short of room (a project's six views on a phone) the tabs scroll sideways; the tools never do. -->
 			<div class={["flex shrink overflow-x-auto", toolsRight ? "min-w-[180px]" : "min-w-[88px]", toolsRight && "h-full self-stretch"]} data-view-row-tabs>{@render tabs()}</div>
@@ -388,12 +391,12 @@
 		<!-- Select and Hand are for the canvas: a list has no use for them. -->
 		{#if !list}
 			<div class="flex flex-none" data-canvas-mode-switch>
-				<Segmented role="radio" variant="raised" label="Cursor mode" items={CANVAS_MODE_ITEMS} value={canvas.mode} compact={viewport.phone || rowTight} class={viewport.phone ? "border-none bg-transparent p-0" : ""} onchange={(mode) => canvas.setMode(mode as CanvasMode)} />
+				<Segmented role="radio" variant="raised" label="Cursor mode" items={CANVAS_MODE_ITEMS} value={canvas.mode} compact={phone || rowTight} class={phone ? "border-none bg-transparent p-0" : ""} onchange={(mode) => canvas.setMode(mode as CanvasMode)} />
 			</div>
 			<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
 		{/if}
 		<div class="flex flex-none" data-canvas-toolbar>
-			<CanvasToolbar tools={viewport.phone ? toolbar.phoneTools : toolbar.tools} large={viewport.phone} ontool={(id) => toolbar.tool(id)} class="border-none bg-transparent p-0" />
+			<CanvasToolbar tools={phone ? toolbar.phoneTools : toolbar.tools} large={phone} ontool={(id) => toolbar.tool(id)} class="border-none bg-transparent p-0" />
 		</div>
 		{#if heading}<div class="flex flex-none">{@render heading()}</div>{/if}
 		{#if !toolsRight || !tabs}<span class="min-w-2 flex-1"></span>{/if}
@@ -404,7 +407,7 @@
 		{/if}
 		{#if end}<div class="flex flex-none" data-view-row-end>{@render end()}</div>{/if}
 		<!-- A phone zooms with a pinch, and "…" has Fit and 100%. -->
-		{#if !viewport.phone && !list}
+		{#if !phone && !list}
 			<div class="flex flex-none" data-canvas-zoom>
 				<ZoomControl zoom={canvas.viewport.zoom} onzoomin={() => canvas.zoomIn()} onzoomout={() => canvas.zoomOut()} onreset={() => canvas.resetZoom()} onfit={() => canvas.fit()} />
 			</div>
@@ -543,12 +546,12 @@
 			</div>
 		{/if}
 		<!-- A prototype's review covers the board (its own footer has the next step), and "New prototype" hangs from the Add button. -->
-		<BoardPrototypes {canvas} />
+		<BoardPrototypes {canvas} {phone} />
 	</div>
 
 	{#if docked && request && requestShown && !openSpec && !canvas.prototypes.opened && !canvas.expanded}
 		<!-- A narrow board: the request field is a strip across the bottom, right above the chat bar, never a card over the board. -->
-		{#if viewport.phone && !requestOpen && onrequestopen}
+		{#if phone && !requestOpen && onrequestopen}
 			<!-- A phone: one line, so the board keeps its height; the field opens from it. -->
 			<div class="relative z-20 flex-none border-t border-line bg-surface px-3 py-1.5" data-canvas-selection-bar="docked" data-board-request="closed">
 				<SelectionBar

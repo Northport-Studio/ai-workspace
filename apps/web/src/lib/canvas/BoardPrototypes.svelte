@@ -4,21 +4,21 @@
 	 * a dialog), and "New prototype" (hanging from the Add button, a sheet on a phone).
 	 */
 	import { Modal, Popover, PrototypeForm } from "@yard/shared/ui";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import PrototypeReviewDialog from "#lib/prototypes/PrototypeReviewDialog.svelte";
 
 	interface Props {
 		canvas: CanvasState;
+		phone: boolean;
 	}
 
-	let { canvas }: Props = $props();
+	let { canvas, phone }: Props = $props();
 
 	const prototypes = $derived(canvas.prototypes);
 	const opened = $derived(prototypes.opened);
 	const form = $derived(prototypes.form);
 	/** The Add button the form hangs from; without it (a phone, a selection, the canvas menu) it is a dialog. */
-	const anchor = $derived(form && !form.at && form.links.length === 0 && !viewport.phone ? document.querySelector<HTMLElement>("[data-view='canvas'] [data-tool='add']") : null);
+	const anchor = $derived(form && !form.at && form.links.length === 0 && !phone ? document.querySelector<HTMLElement>("[data-view='canvas'] [data-tool='add']") : null);
 </script>
 
 {#snippet fields()}

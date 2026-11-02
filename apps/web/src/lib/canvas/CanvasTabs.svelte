@@ -6,7 +6,7 @@
 	import { goto } from "$app/navigation";
 	import { ConfirmDialog } from "@yard/shared/ui";
 	import { errorText } from "#lib/format/nav.ts";
-	import { tabName } from "#lib/state/sheets.svelte.ts";
+	import { tabName } from "#lib/format/sheets.ts";
 	import { SheetActions } from "./sheet-actions.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import SheetTabs, { type SheetTab } from "./SheetTabs.svelte";

@@ -5,7 +5,7 @@
 	 * foot only closes the dialog.
 	 */
 	import { Banner, Button, DialogFooter, SettingsDialogShell } from "@yard/shared/ui";
-	import { getOrgState } from "#lib/state/orgs.svelte.ts";
+	import type { OrgState } from "#lib/state/orgs.svelte.ts";
 	import { SETTINGS_SECTIONS } from "#lib/format/settings-sections.ts";
 	import ApiKeysSection from "./ApiKeysSection.svelte";
 	import BillingSection from "./BillingSection.svelte";
@@ -19,15 +19,15 @@
 	import VaultSection from "./VaultSection.svelte";
 
 	interface Props {
+		orgState: OrgState;
 		/** The section on screen: an id of `SETTINGS_SECTIONS`. */
 		section: string;
 		onsection: (section: string) => void;
 		onclose: () => void;
 	}
 
-	let { section, onsection, onclose }: Props = $props();
+	let { orgState, section, onsection, onclose }: Props = $props();
 
-	const orgState = getOrgState();
 	const org = $derived(orgState.org);
 	// Sections for admins are offered to admins only; one opened by its address still shows, and explains itself.
 	const items = $derived(SETTINGS_SECTIONS.filter((s) => !s.admin || orgState.isAdmin || s.id === section).map((s) => ({ value: s.id, label: s.label })));
@@ -40,25 +40,25 @@
 	<!-- A section that fails to render says so here, instead of taking the whole page to the error screen. -->
 	<svelte:boundary onerror={(error) => console.error("organization settings:", error)}>
 		{#if section === "members"}
-			<MembersSection />
+			<MembersSection {orgState} />
 		{:else if section === "billing"}
-			<BillingSection />
+			<BillingSection {orgState} />
 		{:else if section === "repositories"}
-			<RepositoriesSection />
+			<RepositoriesSection {orgState} />
 		{:else if section === "models"}
-			<ModelsSection />
+			<ModelsSection {orgState} />
 		{:else if section === "integrations"}
-			<IntegrationsSection />
+			<IntegrationsSection {orgState} />
 		{:else if section === "storage"}
-			<StorageSection />
+			<StorageSection {orgState} />
 		{:else if section === "vault"}
-			<VaultSection />
+			<VaultSection {orgState} />
 		{:else if section === "usage"}
-			<UsageSection />
+			<UsageSection {orgState} />
 		{:else if section === "api-keys"}
-			<ApiKeysSection />
+			<ApiKeysSection {orgState} />
 		{:else}
-			<GeneralSection />
+			<GeneralSection {orgState} />
 		{/if}
 		{#snippet failed(error, reset)}
 			<div class="flex flex-col items-start gap-[10px]" data-settings-error>

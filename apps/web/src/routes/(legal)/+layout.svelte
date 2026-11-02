@@ -1,6 +1,7 @@
 <script lang="ts">
 	import SiteHeader from "#lib/marketing/SiteHeader.svelte";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
+	import { appearance } from "#lib/state/appearance.svelte.ts";
 
 	let { children } = $props();
 </script>
@@ -13,7 +14,7 @@
 			{@render children()}
 		</main>
 	</div>
-	<SiteFooter />
+	<SiteFooter theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} />
 </div>
 
 <style>

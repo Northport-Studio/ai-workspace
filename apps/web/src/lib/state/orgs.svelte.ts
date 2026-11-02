@@ -4,6 +4,7 @@ import { isOrgAdmin, type OrgRole } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 import { BillingState } from "./billing.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
+export { emailDomain, MAX_EMAIL_DOMAINS } from "#lib/format/orgs.ts";
 
 export type Org = components["schemas"]["Org"];
 export type Member = components["schemas"]["Member"];
@@ -11,15 +12,6 @@ export type Invite = components["schemas"]["Invite"];
 export type CreatedInvite = components["schemas"]["CreatedInvite"];
 export type OrgPatch = components["schemas"]["UpdateOrgBody"];
 export type InviteRole = "admin" | "member" | "viewer";
-
-/** `example.com`, as the API stores an allowed email domain: lowercase, no `@`. Null when it is not one. */
-export function emailDomain(value: string): string | null {
-	const domain = value.trim().toLowerCase().replace(/^@/, "");
-	return /^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain) ? domain : null;
-}
-
-/** The most domains an organization may restrict joining to. */
-export const MAX_EMAIL_DOMAINS = 20;
 
 /**
  * One organization with its members and pending invites. Created per org

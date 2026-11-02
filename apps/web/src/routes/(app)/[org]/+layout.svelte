@@ -6,6 +6,7 @@
 	import { Banner, Button, Logo, Spinner } from "@yard/shared/ui";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
+	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
 	import { LAST_ORG_KEY } from "#lib/format/nav.ts";
@@ -156,10 +157,10 @@
 		{/key}
 	{/if}
 	{#if orgSection && org.org}
-		<OrgSettingsDialog section={orgSection} onsection={(section) => openOrgSettings(section)} onclose={() => closeOrgSettings()} />
+		<OrgSettingsDialog orgState={org} section={orgSection} onsection={(section) => openOrgSettings(section)} onclose={() => closeOrgSettings()} />
 	{/if}
 	{#if accountTab}
-		<AccountSettingsDialog tab={accountTab} ontab={(tab) => openAccount(tab)} onclose={() => closeAccount()} />
+		<AccountSettingsDialog user={auth.user} {appearance} tab={accountTab} ontab={(tab) => openAccount(tab)} onclose={() => closeAccount()} />
 	{/if}
 	{#if nav.newOpen}
 		<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} runnersHref="/{slug}/runners" buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />

@@ -1,6 +1,7 @@
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
+export { FIRST_TAB_NAME, tabName, placeName } from "#lib/format/sheets.ts";
 
 export type SheetDto = components["schemas"]["Sheet"];
 /** Restrictions on sheets are gone: no list comes from the API. */
@@ -8,15 +9,6 @@ export type SheetMembersDto = { access: "workspace" | "restricted"; members: { u
 const OPEN_TO_ALL: SheetMembersDto = { access: "workspace", members: [] };
 export type LibraryDto = components["schemas"]["Library"];
 export type SheetAccess = SheetDto["access"];
-
-/** What the workspace's first canvas is called while it still has the name it was made with. */
-export const FIRST_TAB_NAME = "Main";
-
-/** A tab's name as it is shown: the workspace canvas reads "Main" until it is named otherwise. */
-export const tabName = (sheet: Pick<SheetDto, "id" | "name">): string => (sheet.id === null && (sheet.name === "Canvas" || !sheet.name) ? FIRST_TAB_NAME : sheet.name);
-
-/** Where something is, as a line says it: "the docs" (the workspace's own document), "the canvas Plans", or a restricted document of docs by its name. */
-export const placeName = (sheet: Pick<SheetDto, "id" | "kind" | "name">): string => (sheet.id === null ? "the docs" : sheet.kind === "canvas" ? `the canvas ${sheet.name}` : sheet.name);
 
 /**
  * The documents of a workspace this person may open (the code's "sheets"): the workspace's own (id null), which keeps
@@ -194,4 +186,3 @@ export interface SheetPerson {
 	/** Workspace owners (and org admins): they always have it. */
 	owner: boolean;
 }
-

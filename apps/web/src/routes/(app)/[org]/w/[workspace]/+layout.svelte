@@ -532,7 +532,7 @@
 				</div>
 			</div>
 		{:else if workspace.status === "archived"}
-			<ArchivedWorkspace {session} backHref="/{orgSlug}" canRecover={workspace.role === "owner"} recovering={recover.busyId === workspace.id} onrecover={() => recover.start(workspace)} />
+			<ArchivedWorkspace {session} phone={viewport.phone} narrow={viewport.narrow} backHref="/{orgSlug}" canRecover={workspace.role === "owner"} recovering={recover.busyId === workspace.id} onrecover={() => recover.start(workspace)} />
 			{#if recover.target}
 				<RecoverDialog
 					workspaceName={recover.target.name}

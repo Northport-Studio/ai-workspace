@@ -4,6 +4,7 @@ import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { auth, type PrimaryFactor } from "./auth.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { createPasskey, passkeyErrorText, passkeysSupported } from "./webauthn.ts";
+export { groupSecret } from "#lib/format/security.ts";
 
 export type Passkey = components["schemas"]["Passkey"];
 
@@ -23,9 +24,6 @@ export function devicePasskeyName(agent = typeof navigator === "undefined" ? "" 
 	if (/Linux/.test(agent)) return "Linux computer";
 	return "Passkey";
 }
-
-/** The `secret` of an authenticator setup in groups of four, as people type it into an app. */
-export const groupSecret = (secret: string): string => secret.replace(/\s+/g, "").replace(/(.{4})(?=.)/g, "$1 ");
 
 /**
  * Account → Security: the authenticator app (set up, confirm with a code, recovery codes shown once, turn off),

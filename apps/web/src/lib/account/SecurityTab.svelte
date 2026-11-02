@@ -1,87 +1,18 @@
 <script lang="ts">
-	import { onMount } from "svelte";
 	import { Banner, Button, CodeInput, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, QrCode, RecoveryCodes, Select, SettingsHeading, SettingRow, Skeleton, Status, TextField } from "@yard/shared/ui";
-	import { auth, type PrimaryFactor } from "#lib/state/auth.svelte.ts";
-	import { copyText } from "#lib/format/nav.ts";
-	import { groupSecret, SecurityState } from "#lib/state/security.svelte.ts";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import type { User } from "#lib/state/auth.svelte.ts";
+	import { groupSecret } from "#lib/format/security.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import { SecurityTabView } from "./security-tab.svelte.ts";
 
-	const security = new SecurityState();
-	const user = $derived(auth.user);
-
-	let current = $state("");
-	let next = $state("");
-	let changing = $state(false);
-	/** The password form was sent: `auth.error` is its answer. */
-	let tried = $state(false);
-	auth.clearError();
-
-	onMount(() => void security.loadPasskeys());
-
-	async function changePassword(event: SubmitEvent) {
-		event.preventDefault();
-		if (auth.busy) return;
-		changing = true;
-		tried = true;
-		const ok = await auth.changePassword(current, next);
-		changing = false;
-		if (ok) {
-			current = "";
-			next = "";
-			toasts.show("Password changed. Other devices were signed out.");
-		}
+	interface Props {
+		user: User | null;
 	}
 
-	async function enable(code: string) {
-		if (await security.enable(code)) toasts.show("Two-step sign-in is on");
-	}
+	let { user }: Props = $props();
 
-	async function disable() {
-		if (await security.disable()) toasts.show("The authenticator app is turned off");
-	}
-
-	async function enableEmail(code: string) {
-		if (await security.enableEmail(code)) toasts.show("Email codes are back on as a backup");
-	}
-
-	async function disableEmail() {
-		if (await security.disableEmail()) toasts.show("Email codes are turned off");
-	}
-
-	async function choosePreferred(value: string) {
-		const method = value as PrimaryFactor;
-		if (method === security.preferred) return;
-		if (await security.setPreferred(method)) toasts.show(`Sign-in now starts with: ${security.methods.find((m) => m.value === method)?.label.toLowerCase()}`);
-	}
-
-	async function copyCodes() {
-		if (security.recoveryCodes && (await copyText(security.recoveryCodes.join("\n")))) toasts.show("Recovery codes copied");
-		else toasts.show("Copy failed. Select the codes and copy them by hand.", "error");
-	}
-
-	function downloadCodes() {
-		const codes = security.recoveryCodes;
-		if (!codes) return;
-		const text = `Yard recovery codes for ${user?.email ?? "your account"}\nEach code signs you in once.\n\n${codes.join("\n")}\n`;
-		const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-		const link = Object.assign(document.createElement("a"), { href: url, download: "yard-recovery-codes.txt" });
-		link.click();
-		setTimeout(() => URL.revokeObjectURL(url), 1000);
-	}
-
-	async function copySecret() {
-		if (security.setup && (await copyText(security.setup.secret))) toasts.show("Key copied");
-	}
-
-	async function addPasskey() {
-		if (await security.addPasskey()) toasts.show("Passkey added");
-	}
-
-	async function confirmRemove() {
-		const passkey = security.removing;
-		if (passkey && (await security.removePasskey(passkey))) toasts.show(`Removed ${passkey.name}`);
-	}
+	const view = new SecurityTabView();
+	const { security, changePassword, enable, disable, enableEmail, disableEmail, choosePreferred, copyCodes, downloadCodes, copySecret, addPasskey, confirmRemove } = view;
 
 	const used = (iso: string | null) => (iso ? `last used ${relativeTime(iso)}` : "not used yet");
 </script>
@@ -90,11 +21,11 @@
 	<div class="contents" data-account-section="security">
 		<SettingsHeading first title="Password" description="Changing your password signs out your other devices." />
 		<form class="flex flex-col gap-[14px] rounded-panel border border-line bg-surface p-[16px]" onsubmit={changePassword}>
-			<TextField label="Current password" type="password" name="current-password" autocomplete="current-password" value={current} oninput={(v) => (current = v)} />
-			<TextField label="New password" type="password" name="new-password" autocomplete="new-password" hint="At least 10 characters" value={next} oninput={(v) => (next = v)} />
-			{#if tried && auth.error}<p class="m-0 text-small text-danger-text" role="alert">{auth.error}</p>{/if}
+			<TextField label="Current password" type="password" name="current-password" autocomplete="current-password" value={view.current} oninput={(v) => (view.current = v)} />
+			<TextField label="New password" type="password" name="new-password" autocomplete="new-password" hint="At least 10 characters" value={view.next} oninput={(v) => (view.next = v)} />
+			{#if view.tried && view.authError}<p class="m-0 text-small text-danger-text" role="alert">{view.authError}</p>{/if}
 			<div class="flex justify-end">
-				<Button variant="primary" type="submit" size="sm" loading={changing && auth.busy} disabled={!current || !next}>Change password</Button>
+				<Button variant="primary" type="submit" size="sm" loading={view.changing && view.authBusy} disabled={!view.current || !view.next}>Change password</Button>
 			</div>
 		</form>
 

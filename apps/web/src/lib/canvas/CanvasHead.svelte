@@ -7,7 +7,7 @@
 	import { tick } from "svelte";
 	import { goto } from "$app/navigation";
 	import { ConfirmDialog, Icon, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
-	import { tabName } from "#lib/state/sheets.svelte.ts";
+	import { tabName } from "#lib/format/sheets.ts";
 	import { SheetActions } from "./sheet-actions.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 

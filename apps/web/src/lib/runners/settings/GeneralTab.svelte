@@ -1,7 +1,8 @@
 <script lang="ts">
 	/* A runner at a glance: its status, what runs and waits, its machine's load, its version, and removing it. */
 	import { Banner, Button, Meter, SettingRow, SettingsSection, StatTile, Toggle } from "@yard/shared/ui";
-	import { DEFAULT_AGENT_CONCURRENCY, type Runner, runnerSpec } from "#lib/state/runners.svelte.ts";
+	import { DEFAULT_AGENT_CONCURRENCY, runnerSpec } from "#lib/format/runners.ts";
+	import type { Runner } from "#lib/state/runners.svelte.ts";
 	import type { RunnerQueue } from "../load.svelte.ts";
 	import { diskUse, loadUse } from "./glance.ts";
 
