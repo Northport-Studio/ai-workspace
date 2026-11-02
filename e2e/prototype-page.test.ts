@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { navSection, dock, journey, keepShot, openDock, openDoc, startFrom } from "./helpers.ts";
+import { answerPrototypeQuestions, navSection, journey, keepShot, openDock, openDoc, startFrom } from "./helpers.ts";
 
 /**
  * A prototype as a page of its own: made from the work composer's Prototype mode (⌘J on a doc, with "Add this doc"), it is listed under its
@@ -40,24 +40,24 @@ describe("prototype page", () => {
 			const tree = await navSection(alex, "prototypes");
 			const row = tree.locator("[data-nav-doc][data-nav-kind='prototype']").first();
 			await row.waitFor({ timeout: 60_000 });
-			// Opened once its first round is in: a prototype page opened while the round is being made does not show it until
-			// a reload (as on main; a follow-up).
-			await until("the first round is made", () => row.locator("a[data-running]").count(), (n) => n === 0, 60_000);
 			const id = (await row.getAttribute("data-nav-doc"))!;
 			await row.locator("a").first().click();
 			await alex.locator(`${PAGE}[data-prototype-page='${id}']`).waitFor(T);
+			// The agent asks first: nothing is made until it has its answers, which go in the prototype's chat.
+			await alex.locator(`${PAGE} [data-prototype-stage]`).first().waitFor(T);
+			await answerPrototypeQuestions(alex);
 			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor({ timeout: 90_000 });
 			protoUrl = alex.url();
 			// The sidebar shows where the page is: this prototype is the open row, and no doc is.
 			await until("the prototype is the open row", () => tree.locator(`[data-nav-doc='${id}']`).getAttribute("data-current"), (open) => open === "");
 			expect(await alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc'][data-current]").count()).toBe(0);
-			// No composer docked on the page: "Start work" opens the work composer, with Refine while the round is open.
+			// No composer docked on the page: "Implement" opens the draft's set-up; Refine is a button of its own.
 			expect(await alex.locator(`${PAGE} [data-composer='start']`).count()).toBe(0);
 			await alex.locator(`${PAGE} [data-start-work]`).waitFor(T);
 			expect(await alex.locator("[data-round-switcher]").innerText()).toMatch(/Round \d+\s+of \d+/);
 			// Where it stands, beside its name: nothing made from it yet (while the agent's turn ends, the round after is in the making).
 			expect(await alex.locator(`${PAGE} [data-prototype-stage]`).first().getAttribute("data-prototype-stage")).toMatch(/^(In review|Making round \d+)$/);
-			for (const name of ["Insert into", "Start work", "Write spec"]) expect(await alex.locator(`${PAGE} button:has-text('${name}')`).count()).toBeGreaterThan(0);
+			for (const name of ["Insert into", "Implement", "Write spec"]) expect(await alex.locator(`${PAGE} button:has-text('${name}')`).count()).toBeGreaterThan(0);
 			expect(await alex.locator("[data-used-in]").count()).toBe(1);
 			const cards = alex.locator(`${PAGE} [data-screen-card]`);
 			expect(await cards.count()).toBeGreaterThanOrEqual(2);
@@ -95,7 +95,7 @@ describe("prototype page", () => {
 			const comment = popover.locator("[data-screen-comment]", { hasText: "Sent by acident." });
 			await comment.waitFor(T);
 			await comment.locator("[data-comment-edit]").click();
-			await comment.locator("[data-comment-editing] textarea").fill("Sent by accident.");
+			await popover.locator("[data-comment-editing] textarea").fill("Sent by accident.");
 			await alex.keyboard.press("Enter");
 			const fixed = popover.locator("[data-screen-comment]", { hasText: "Sent by accident." });
 			await fixed.waitFor(T);
@@ -111,7 +111,7 @@ describe("prototype page", () => {
 	);
 
 	test(
-		"on one screen shown large, zoomed in, a drag moves the picture and a click adds a numbered pin at that spot that is still there after a reload; the field under it comments on the whole screen",
+		"on one screen shown large, zoomed in, a Shift-drag moves the picture and a click adds a numbered pin at that spot that is still there after a reload; the field under it comments on the whole screen",
 		journey("prototype-page-pin", () => [alex], async () => {
 			const screen = await alex.locator(`${PAGE} [data-screen-card]`).nth(1).getAttribute("data-screen-card");
 			await alex.goto(`${protoUrl.split("?")[0]}?screen=${screen}`);
@@ -120,20 +120,22 @@ describe("prototype page", () => {
 			await picture.waitFor(T);
 			await until("the picture is in", () => picture.boundingBox(), (b) => !!b && b.width > 0 && b.height > 0);
 			// Over the picture the hint, under it the zoom controls and the field for the whole screen.
-			expect(await alex.locator(`${PAGE} [data-screen-pin-hint]`).innerText()).toContain("Click anywhere on the screen");
+			expect(await alex.locator(`${PAGE} [data-screen-pin-hint]`).innerText()).toContain("Click a spot or drag over an area");
 			const bar = alex.locator(`${PAGE} [data-zoom-controls]`);
 			expect(await bar.locator("[data-zoom-in]").count()).toBe(1);
 			expect(await alex.locator(`${PAGE} [data-screen-comment-box] textarea`).count()).toBe(1);
 			await bar.locator("[data-zoom-in]").click();
 			await bar.locator("[data-zoom-in]").click();
 			await until("the picture is zoomed in", () => alex.locator(`${PAGE} [data-zoom-image]`).getAttribute("data-zoom"), (z) => Number(z) > 200);
-			// A drag moves the picture and drops no pin.
+			// Shift and drag moves the picture and drops no pin (a plain drag marks an area: screens-review).
 			const box = (await frame.boundingBox())!;
 			const before = (await picture.boundingBox())!;
 			await alex.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+			await alex.keyboard.down("Shift");
 			await alex.mouse.down();
 			await alex.mouse.move(box.x + box.width * 0.5 - 60, box.y + box.height * 0.5 - 40, { steps: 6 });
 			await alex.mouse.up();
+			await alex.keyboard.up("Shift");
 			const moved = (await picture.boundingBox())!;
 			expect(Math.abs(moved.x - before.x) + Math.abs(moved.y - before.y)).toBeGreaterThan(20);
 			expect(await alex.locator("[data-pin-new]").count()).toBe(0);
@@ -165,7 +167,7 @@ describe("prototype page", () => {
 			// On a phone the field is under the picture too.
 			await alex.setViewportSize({ width: 390, height: 844 });
 			try {
-				await alex.locator("[data-board-phone-head]").waitFor(T);
+				await alex.locator("[data-library-phone-head]").waitFor(T);
 				await alex.locator(`${PAGE} [data-screen-comment-box]`).waitFor(T);
 				await keepShot(alex, "prototype-viewer-phone");
 			} finally {
@@ -185,14 +187,8 @@ describe("prototype page", () => {
 			const commented = await cards.nth(1).getAttribute("data-screen-card");
 			await last.locator("[data-screen-kept]").click();
 			await until("the screen is not kept", () => last.getAttribute("data-kept"), (v) => v === "false");
-			await alex.locator(`${PAGE} [data-start-work]`).click();
-			const composer = dock(alex);
-			await composer.waitFor(T);
-			// Refine is a mode here, and the one picked while the round is open and nothing is written.
-			await composer.locator("[data-composer-mode='refine'][aria-checked='true']").waitFor(T);
-			await composer.locator("[data-composer-text]").fill("Calmer overall.");
-			expect(await composer.locator("[data-composer-submit]").innerText()).toMatch(/^Refine/);
-			await composer.locator("[data-composer-submit]").click();
+			// Refine is the page's own button, counting what it takes.
+			await alex.locator(`${PAGE} button:has-text('Refine with')`).first().click();
 			const before = Number((await alex.locator(PAGE).getAttribute("data-round-shown")) ?? "1");
 			await until("the next round is being made", () => alex.locator(PAGE).getAttribute("data-making"), (v) => v === String(before + 1), 20_000);
 			await until("the next round is in", () => alex.locator("[data-round-switcher]").innerText(), (t) => t.includes(`Round ${before + 1}`), 90_000);
@@ -205,18 +201,14 @@ describe("prototype page", () => {
 	);
 
 	test(
-		"placed in a doc it follows the latest round and shows only the kept screens; Write spec opens the spec dialog",
+		"placed in a doc it follows the latest round and shows only the kept screens",
 		journey("prototype-page-in-doc", () => [alex], async () => {
 			await alex.locator(`${PAGE} button:has-text('Insert into')`).click();
-			await alex.locator(`${PAGE} button:has-text('Write spec')`).click();
-			await alex.locator("[data-write-spec] [data-spec-source]").first().waitFor(T);
-			expect(await alex.locator("[data-write-spec] [data-spec-saved]").innerText()).toContain("Saved to Specs as");
-			await alex.locator("[data-write-spec] [aria-label='Close']").click();
 			await alex.locator("[data-sidebar='left'] [data-nav-doc]").filter({ hasText: "Main" }).first().locator("a").click();
 			await alex.waitForSelector(DOC_READY, T);
 			const embed = alex.locator(`${DOC_READY} [data-doc-embed='prototype']`);
 			await embed.waitFor(T);
-			expect(await embed.innerText()).toContain("follows the latest");
+			expect(await embed.innerText()).toMatch(/round 2 · \d+ screens?/);
 			expect(await embed.locator("[data-embed-note]").innerText()).toMatch(/Used whole: \d+ kept screens?/);
 		}),
 	);
@@ -228,7 +220,8 @@ describe("prototype page", () => {
 			await alex.locator(`${PAGE} button:has-text('Write spec')`).click();
 			const create = alex.locator("[role='dialog'][aria-label='Write spec']");
 			await create.waitFor(T);
-			await create.getByRole("button", { name: "Write spec", exact: true }).click();
+			await create.locator("textarea").first().fill("Bulk select, from these screens.");
+			await create.locator("[data-composer-submit]").click();
 			await alex.waitForURL(/\/c\/[^/?]+$/, { timeout: 30_000 });
 			const slug = new URL(alex.url()).pathname.split("/c/")[1]!;
 			// Back on the prototype, the strip over its head says a project was made from it, and the breadcrumb goes through it.

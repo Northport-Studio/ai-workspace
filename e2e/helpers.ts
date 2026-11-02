@@ -179,6 +179,17 @@ export async function startFrom(composer: Locator, kind: WorkKind, text: string)
 	await composer.locator("[data-composer-submit]").click();
 }
 
+/** A new prototype's agent asks before its first round: the answers, in the chat beside its page. */
+export async function answerPrototypeQuestions(page: Page): Promise<void> {
+	const card = page.locator("[data-chat-questions='open']").first();
+	await card.waitFor({ timeout: 60_000 });
+	await card.locator("textarea").first().fill("The asset library, for the people who keep it tidy.");
+	await card.locator("[role='radio']", { hasText: "Web" }).click();
+	await card.locator("[role='radio']", { hasText: "No references, just start" }).click();
+	await card.getByRole("button", { name: "Submit", exact: true }).click();
+	await card.waitFor({ state: "detached", timeout: 30_000 });
+}
+
 /** An entry of the selection's "More" menu on a board: Pin to the sidebar, Frame, Show on sheet, Draft monitors. */
 export async function selectionAction(page: Page, action: "pin-nav" | "frame" | "show-on-sheet" | "draft-monitors"): Promise<void> {
 	await page.locator("[data-selection-more]").first().click();
