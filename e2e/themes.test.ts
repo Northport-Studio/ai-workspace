@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { contrastFailures } from "../apps/web/scripts/contrast.ts";
 import { type E2E, startE2E } from "./harness.ts";
-import { journey, keepShot } from "./helpers.ts";
+import { journey, keepShot, openDoc } from "./helpers.ts";
 
 /**
  * Light and dark are the only themes. The choice is kept per browser and is on the page before it paints, and a
@@ -67,9 +67,8 @@ describe("themes", () => {
 		"Light reads: no text in a doc under WCAG AA contrast",
 		journey("themes-contrast", () => [alex], async () => {
 			await alex.evaluate(() => localStorage.setItem("yard:theme", "light"));
-			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/docs")}`);
-			await alex.getByText("Main", { exact: true }).first().click(T);
-			await alex.waitForSelector(DOC_READY, T);
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
+			await openDoc(alex, "Main");
 			expect(await contrastFailures(alex)).toEqual([]);
 			await alex.evaluate(() => localStorage.removeItem("yard:theme"));
 		}),

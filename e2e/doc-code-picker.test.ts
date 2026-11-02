@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot } from "./helpers.ts";
+import { journey, keepShot, openDoc } from "./helpers.ts";
 
 /**
  * "/" → Code from a repository in a doc offers more than the code blocks the board already has: every repository of
@@ -20,7 +20,7 @@ beforeAll(async () => {
 	alex = await e2e.open("alex", "/:org/w/:workspace?doc=none", { width: 1440, height: 900 }, { docs: true });
 	await alex.evaluate(() => localStorage.setItem("yard:workspace-frame", JSON.stringify({ chat: "open", sidebarOpen: true })));
 	await alex.reload();
-	await alex.locator("[data-sidebar='left'] [data-nav-doc][data-nav-kind='doc']").filter({ hasText: "Main" }).locator("a").first().click(T);
+	await openDoc(alex, "Main");
 	await alex.locator(DOC_READY).waitFor(T);
 }, 180_000);
 afterAll(() => e2e?.stop());

@@ -33,11 +33,6 @@ beforeAll(async () => {
 	workspaceId = e2e.seeded.workspace!.id;
 	alex = await e2e.open("alex", appsUrl());
 	hannah = await e2e.open("hannah", appsUrl());
-	// The chat floats over the page's right side, where each app row has its buttons: minimised to its bar, it leaves them free.
-	for (const page of [alex, hannah]) {
-		await page.locator("[data-chat-window='open'] [data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
-		await page.locator("[data-chat-window='minimised']").waitFor({ timeout: 20_000 });
-	}
 }, 120_000);
 afterAll(() => e2e?.stop());
 

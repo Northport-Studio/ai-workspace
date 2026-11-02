@@ -632,7 +632,7 @@ describe("a steady frame", () => {
 				expect(Math.abs((await centreOfBar(page)) - (await middleOf(page)))).toBeLessThanOrEqual(2);
 				const withChat = await box(page, "[data-view='canvas'] [data-canvas-area]");
 				await page.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
-				await page.locator("[data-canvas-dock] [data-chat-window='minimised'], [data-chat-window='minimised'][data-canvas-dock]").first().waitFor(T);
+				await page.locator("[data-canvas-dock][data-chat-window='minimised'], [data-chat-window='minimised'][data-canvas-dock]").first().waitFor(T);
 				const without = await box(page, "[data-view='canvas'] [data-canvas-area]");
 				expect(without.width).toBeGreaterThan(withChat.width + 300);
 				await select(page, 0);

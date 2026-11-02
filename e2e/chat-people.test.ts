@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until, type Who } from "./harness.ts";
-import { journey, setRole } from "./helpers.ts";
+import { canvasChatPath, journey, setRole } from "./helpers.ts";
 
 /**
  * Chats are per person: everyone reads everyone's, live; only a chat's owner
@@ -26,10 +26,12 @@ interface ChatState {
 	messages: { role: string; text: string }[];
 }
 
-async function openWorkspace(who: Who, path = "/:org/w/:workspace"): Promise<Page> {
+let chats: string | undefined;
+async function openWorkspace(who: Who, path?: string): Promise<Page> {
+	path ??= chats ??= await canvasChatPath(e2e);
 	const page = await (await e2e.context(who)).newPage();
 	await page.goto(`${e2e.baseUrl}${e2e.path(path)}`, { waitUntil: "domcontentloaded" });
-	await page.waitForSelector(`${SIDEBAR} textarea`, T);
+	await page.waitForSelector(`${SIDEBAR}[data-chat-id]`, T);
 	return page;
 }
 async function send(page: Page, text: string) {
@@ -69,9 +71,10 @@ describe("chats with several people", () => {
 			alex = await openWorkspace("alex");
 			await send(alex, "@@say Starting.\n@@sleep 2500\n@@say Finished with nobody watching.");
 			await alex.waitForSelector("[data-chat-streaming]", T);
+			const asked = await alex.getAttribute(SIDEBAR, "data-chat-id");
 			await alex.context().close();
 			alex = undefined;
-			const done = await until("the turn to finish on the server", () => e2e.api<ChatState>("alex", `/v1/workspaces/${workspaceId}/chat`), (c) => c.status === "idle" && c.messages.at(-1)?.role === "agent", 30_000);
+			const done = await until("the turn to finish on the server", () => e2e.api<ChatState>("alex", `/v1/chats/${asked}`), (c) => c.status === "idle" && c.messages.at(-1)?.role === "agent", 30_000);
 			expect(done.messages.at(-1)!.text).toBe("Starting.\n\nFinished with nobody watching.");
 			alex = await openWorkspace("alex");
 			await status(alex, "idle");
@@ -113,7 +116,7 @@ describe("chats with several people", () => {
 			await until("the second chat", shown, (id) => id === second, 20_000);
 			await alex!.locator(`${SIDEBAR} [data-chat-tab-close='${second}']`).waitFor({ state: "attached", ...T });
 			await alex!.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
-			const bar = alex!.locator("[data-canvas-dock] [data-chat-window='minimised'] [data-chat-bar]");
+			const bar = alex!.locator("[data-canvas-dock][data-chat-window='minimised'] [data-chat-bar]");
 			await bar.waitFor(T);
 			expect(await alex!.getByRole("dialog").count()).toBe(0);
 			expect(await alex!.locator("[data-canvas-dock] [data-chat-bar]").count()).toBe(1);

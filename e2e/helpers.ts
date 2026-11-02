@@ -244,6 +244,17 @@ export async function specTab(page: Page, tab: "chat" | "context"): Promise<void
 	} else await page.locator("[data-project-tabs] a", { hasText: "Plan" }).click();
 }
 
+/** A new canvas of the seeded workspace, and its address: the page whose chat is a column of its own, with tabs, list, collapse and minimise. */
+export async function canvasChatPath(e2e: E2E, who: Who = "alex", name = "Chats"): Promise<string> {
+	const made = await e2e.api<{ id: string }>(who, `/v1/workspaces/${e2e.seeded.workspace!.id}/sheets`, { json: { name } });
+	return `/:org/w/:workspace/canvases/${made.id}`;
+}
+
+/** A new direct project, not started, for a journey about its chat: a project is where a conversation lives now. */
+export async function chatProject(e2e: E2E, who: Who, title = "A conversation"): Promise<{ id: string; slug: string; chatId: string }> {
+	return e2e.api(who, `/v1/workspaces/${e2e.seeded.workspace!.id}/containers`, { json: { instructions: title, title, flow: "direct", start: false, blockIds: [] } });
+}
+
 /** Opens a project's page at its address. */
 export async function gotoProject(e2e: E2E, page: Page, slug: string, query = ""): Promise<void> {
 	await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/c/${slug}${query}`, { waitUntil: "domcontentloaded" });

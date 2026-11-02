@@ -74,7 +74,7 @@ describe("runner settings", () => {
 			await toast(alex, "new agent turns wait above 80% CPU").waitFor(T);
 
 			// Retry all failed, on the Queue: a turn that failed is queued again.
-			const chat = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/chat`);
+			const chat = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/chat?container=${e2e.seeded.container!.id}`);
 			await e2e.api("alex", `/v1/chats/${chat.id}/messages`, { json: { text: "@@fail The build exploded.", provider: "fake" } });
 			await until("the turn fails", () => e2e.api<{ counts: { failed: number } }>("alex", `/v1/orgs/:org/runners/${id}/queue`), (q) => q.counts.failed >= 1);
 			await open(id, "queue");
@@ -124,7 +124,7 @@ describe("runner settings", () => {
 			const chats: string[] = [];
 			try {
 				for (const who of ["alex", "hannah"] as const) {
-					const chat = await e2e.api<{ id: string }>(who, `/v1/workspaces/${ws}/chat`);
+					const chat = await e2e.api<{ id: string }>(who, `/v1/workspaces/${ws}/chat?container=${e2e.seeded.container!.id}`);
 					chats.push(chat.id);
 					await e2e.api(who, `/v1/chats/${chat.id}/messages`, { json: { text: "@@say busy\n@@sleep 60000", provider: "fake" } });
 				}
