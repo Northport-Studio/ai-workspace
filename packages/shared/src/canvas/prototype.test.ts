@@ -208,6 +208,7 @@ describe("texts made from a prototype", () => {
 		expect(text).toContain("round 9's `changes` in prototypes/x/prototype.json");
 		expect(text).toContain(CHANGE_LOG_RULE);
 		expect(text).toContain("Not kept, so left out of round 10");
+		expect(SendChatBody.safeParse({ text: "x".repeat(PROTOTYPE_MESSAGE_MAX) }).success).toBe(true);
 		expect(SendChatBody.safeParse({ text: "x".repeat(PROTOTYPE_MESSAGE_MAX + 1) }).success).toBe(false);
 	});
 
