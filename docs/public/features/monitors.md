@@ -5,7 +5,7 @@ description: Health checks for any address, flows that check your APIs step by s
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-11-01
+updated: 2026-11-02
 covers:
   - packages/monitors/src/*.ts
   - packages/shared/src/contract/monitors.ts
@@ -182,11 +182,8 @@ sent over https to public addresses only.
 
 ## The Monitors view {#view}
 
-**Monitors** is a place in the workspace's sidebar (key `4`, or **Go to
-monitors** in the command palette). Beside it the sidebar says "2 failing"
-when checks fail; otherwise "healthy" when at least one live monitor has
-passed (a paused flow, or a cron monitor that has not pinged yet, does not
-count) and nothing waits for you; otherwise "unconfigured".
+**Monitors** is under **More** in the workspace's sidebar (or **Go to
+monitors** in the command palette).
 
 From a window 1150px wide the page has two columns: the checks at the left
 and the [environment editor](#environments) at the right. Below that the
@@ -249,8 +246,8 @@ the workspace already has, drafts included, with what each checks and the
 files it was written from, so it drafts only what is missing and says at the
 end what it left out and what an existing monitor lacks. In the dialog, a
 repository that monitors were already written from says so ("Has 2 flows, 1
-cron monitor"). The request starts a chat of its own (your empty chat if you
-have one, else a new tab), which shows what you asked for as one sentence
+cron monitor"). The request starts a project of its own, whose chat shows what you asked for
+as one sentence
 ("Draft monitors for atlas: flows and cron monitors, in the canvas Monitors.")
 with your line under it.
 
@@ -281,8 +278,8 @@ a **draft**: it does not run on a schedule, sends no alerts, and has no ping
 or webhook URL until you turn it on.
 
 - **On a canvas.** Asked to draft monitors, the workspace's agent reads your
-  repositories and puts each draft on the canvas you asked from, connected by a
-  thin line to the repository it was written from. A draft says **Ready**, or
+  repositories and puts each draft on the canvas you asked from, naming the repository it was
+  written from. A draft says **Ready**, or
   which values it still needs: the `{{env.NAME}}` variables its steps use
   that its environment does not set, and for an environment its variables
   without a value. An agent never writes a secret into a draft: the variable
@@ -318,7 +315,7 @@ commit. That is all it does: a changed file never changes the monitor's
 status, stops it or sends an alert.
 
 **Still correct** removes the notice until the file changes again. **Ask the
-agent to check** opens the chat with the monitor as context (a chip such as
+agent to check** starts a project with the monitor as context (a chip such as
 "Flow: Sign in" above the message) and a message about the changes ready to
 send: the agent gets the monitor's steps and each changed file with its
 commit and author. When the agent changes the steps and you agree, the
@@ -348,9 +345,8 @@ result, live while it runs, with **Run now**, the environment it runs in and
 took ("Last ran Monday 08:00, 2 min"), or "Has not run yet"; the same line is
 on its row in the tab's list. An environment block edits its variables in
 place, secrets shown as set. A block whose monitor's linked files changed
-says "2 linked files changed" in blue, with **Review**. A flow block sets its environment on the block itself; the thin lines from a monitor to its
-repositories only say where it came from. Deleting a monitor block asks
-whether the monitor goes too. Frames carry no meaning for monitors. See
+says "2 linked files changed" in blue, with **Review**. A flow block sets its environment on the block itself. Deleting a monitor block asks
+whether the monitor goes too. See
 [the canvas](canvas.md#monitors-on-the-canvas).
 
 ## With agents {#agents}

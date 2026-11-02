@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-11-01
+updated: 2026-11-02
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/chat/ChatPanel.svelte
@@ -25,7 +25,7 @@ covers:
   - packages/shared/ui/canvas/ScreenStrip.svelte
   - packages/shared/ui/app/ChatActivity.svelte
   - packages/shared/ui/app/QuestionsCard.svelte
-  - packages/shared/ui/app/ChatActionCard.svelte
+  - apps/web/src/lib/chat/ActionCard.svelte
   - packages/shared/ui/resource/UsagePopover.svelte
   - packages/shared/ui/app/SubagentList.svelte
   - packages/shared/ui/app/SubagentThread.svelte

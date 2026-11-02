@@ -4,7 +4,7 @@ slug: index
 description: Yard is a shared workspace for a product team, with coding agents that work in their own containers and leave pull requests to review.
 section: Start
 order: 0
-updated: 2026-11-01
+updated: 2026-11-02
 covers:
   - apps/web/src/lib/marketing/content.ts
   - docs/architecture.md
@@ -16,7 +16,7 @@ repositories, and edit them together in real time. When a piece of it is
 ready to build, you pick what describes it, say what you want
 and choose what comes back: a **project** whose coding agent gets that
 context, works in its own container and ends with pull requests for someone
-to review, a spec to edit first, a prototype, or an investigation that
+to review, a spec to edit first, a prototype, or a research project that
 answers a question in a doc of its own.
 
 ## The parts
@@ -24,11 +24,11 @@ answers a question in a doc of its own.
 - **Organizations** hold people, settings, runners and storage. You belong
   to one or more and switch between them from the top of the sidebar.
 - **Workspaces** live inside an organization. Each one has its own docs,
-  prototypes, projects, canvases, files, history, members and chat.
+  prototypes, projects, sheets, files, history and members.
 - **Docs** are the pages of a workspace: text with blocks placed in it,
   which gather what a piece of work needs.
-- **Blocks** are what sits in a doc or on a canvas: notes, images, files,
-  links, repositories, groups and projects.
+- **Blocks** are what sits in a doc or on a sheet: notes, images, files,
+  links, repositories and projects.
 - **Projects** are pieces of work handed to an agent. A project starts from
   a spec (a note describing the goal and its acceptance criteria), runs in
   its own container with a worktree of each repository on its own branch,
@@ -37,12 +37,12 @@ answers a question in a doc of its own.
   desktop with a GPU you register, or one Yard provides. Files, containers,
   terminals and agents live on the runner; the website and the API never run
   your code.
-- **Agents** are Claude Code, Codex and Cursor. Each person signs in with
-  their own account, and agents only ever run inside containers.
+- **Agents** are Claude Code, Codex and Cursor, with Grok as Experimental.
+  Each person signs in with their own account, and agents only ever run inside containers.
 
 ## What makes it different
 
-- **Everything is files with history.** Docs, canvases, specs, notes and
+- **Everything is files with history.** Docs, sheets, specs, notes and
   uploads are files under git on the runner. You can see who changed what
   and revert anything.
 - **Your machines, your storage.** Register your own runners and keep files
@@ -59,17 +59,17 @@ answers a question in a doc of its own.
   and your first workspace.
 - **Install:** [the `yard` CLI](install/cli.md) and [connecting a
   runner](install/runner.md).
-- **Features:** [docs, prototypes and canvases](features/canvas.md), [notes](features/notes.md),
+- **Features:** [docs, prototypes and sheets](features/canvas.md), [notes](features/notes.md),
   [files](features/files.md), [link blocks](features/link-blocks.md),
   [repositories and git](features/repositories-and-git.md), [projects and
   specs](features/projects-and-specs.md), [agents](features/agents.md),
-  [chat](features/chat.md), [terminals](features/terminals.md), [frames and
-  contexts](features/groups-and-contexts.md), [history](features/history.md),
+  [chat](features/chat.md), [terminals](features/terminals.md), [sheets and
+  context](features/groups-and-contexts.md), [history](features/history.md),
   [sharing and roles](features/sharing-and-roles.md),
   [comments](features/comments.md), [API keys](features/api-keys.md),
   [storage](features/storage.md), [feedback](features/feedback.md),
   [a workspace's feedback](features/feedback-inbox.md),
-  [investigations](features/investigations.md), [goals](features/goals.md),
+  [research projects](features/investigations.md), [goals](features/goals.md),
   [prototypes](features/prototypes.md), [monitors](features/monitors.md),
   [stats and Insights](features/stats.md) and [apps](features/apps.md).
 - **Tutorials:** [canvas basics](tutorials/canvas-basics.md), [your first

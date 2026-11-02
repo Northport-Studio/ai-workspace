@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to a wor
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-11-01
+updated: 2026-11-02
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -34,12 +34,11 @@ covers:
   - packages/shared/ui/container/WorktreeChecklist.svelte
   - apps/web/src/lib/settings/logo.svelte.ts
   - apps/api/src/lib/workspace-logo.ts
-  - packages/shared/ui/canvas/RepoPicker.svelte
-  - packages/shared/ui/canvas/BranchPicker.svelte
+  - packages/shared/ui/resource/Picker.svelte
   - apps/web/src/lib/canvas/repo-refs.ts
   - packages/shared/ui/container/CommitPicker.svelte
   - packages/shared/ui/container/GitActionBar.svelte
-  - packages/shared/ui/container/ConflictCard.svelte
+  - apps/web/src/lib/project/ConflictNotice.svelte
   - packages/shared/ui/container/GitOperationDialog.svelte
   - apps/web/src/lib/container/git-ladder.ts
   - apps/api/src/v1/fs.ts

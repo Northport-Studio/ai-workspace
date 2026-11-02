@@ -1,11 +1,11 @@
 ---
 title: Agents
 slug: features/agents
-description: Connect Claude Code, Codex or Cursor with your own account, pick a model, and know what an agent sees and where it runs.
+description: Connect Claude Code, Codex, Cursor or Grok with your own account, set up the workspace's agents and rules, and know what an agent sees and where it runs.
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-11-01
+updated: 2026-11-02
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -14,7 +14,10 @@ covers:
   - packages/shared/ui/app/AgentAddPanel.svelte
   - packages/shared/ui/app/AgentLoginPanel.svelte
   - packages/shared/ui/app/AgentAccountRow.svelte
-  - packages/shared/ui/app/ModelPicker.svelte
+  - packages/shared/ui/resource/Picker.svelte
+  - apps/web/src/lib/chat/AgentPickerPopover.svelte
+  - apps/api/src/lib/crew.ts
+  - apps/api/src/lib/chat/delegation.ts
   - packages/shared/src/contract/agent.ts
   - apps/api/src/lib/chat/prompt.ts
   - docker/box/yard-oom.sh
@@ -27,8 +30,8 @@ covers:
   - packages/shared/ui/app/BackgroundWorkList.svelte
 ---
 
-Yard works with three coding agents: **Claude Code**, **Codex** and
-**Cursor**. They do the writing in [chats](chat.md) and the building in
+Yard works with **Claude Code**, **Codex** and **Cursor**, and with **Grok**
+as Experimental, through the generic ACP bridge and an API key only. They do the writing in [chats](chat.md) and the building in
 [projects](projects-and-specs.md).
 
 ## Your own account
@@ -63,8 +66,10 @@ An API key, like a sign-in, is sealed to your organization's vault: only its run
 The runner opens it only for the turn. It is never shown again. A key account is
 marked "API key" and has **Replace key** instead of **Sign in again**.
 
-You can connect more than one account of the same agent; **Use this**
-picks the one that runs your work. Its status reads "Not signed in",
+You can connect more than one account of the same agent, and bind them to a
+workspace in order under the workspace's **Agents** settings, each limited to
+the rules it may serve. Outside a workspace's order, **Use this** picks the one
+that runs your work. Its status reads "Not signed in",
 "Sign-in expired" or, for a key, "Key rejected" when it needs your
 attention. **Remove** forgets it.
 
@@ -80,6 +85,34 @@ page. Once it is signed in again, there or from settings in another tab,
 the notice reads "Signed in again" with **Try again** (see
 [chat](chat.md#replies)).
 
+## Workspace agents and rules {#crew}
+
+Agents and rules belong to the workspace; accounts stay personal. The
+**Agents** tab of the workspace settings lists each agent with its model,
+effort and instructions, and the accounts you bound to it. A new workspace
+starts with one agent per provider and a default rule. Everyone in the
+workspace can read them, so instructions must not hold secrets.
+
+A **rule** says who does a kind of work: an ordered list of agents, one is
+fine, and instructions of its own. **In order** takes the first agent on the
+list that can work: one that is off, signed out or out of usage across your
+accounts is walked past, and the next takes over. At the end of the list the
+workspace's setting decides whether it asks you or waits. **Agent picks** lets
+the lead agent choose, only from the list. An agent's and a rule's instructions
+reach every turn, also in a terminal. A project can change a rule for itself in
+its **Crew** tab, which then reads **Changed for this project**, with **Reset
+to the workspace**.
+
+Your account is never used for someone else's turn, and theirs never for yours.
+
+An agent can hand part of the work to a rule with
+[`yard crew run`](../reference/cli.md#inside-a-yard-box). The child gets only
+the task it was given, and when it finishes it wakes its parent without ending
+the parent's turn. By default at most 5 children run at once per turn, one
+level deep; both are settings on the **Agents** tab. When the next turn runs on
+another agent or account, it is told what it has not seen, and the chat shows
+that as a line.
+
 ## Models and effort
 
 Pick the agent and model from the model button in any composer: the
@@ -93,7 +126,7 @@ dialog's:
 | Cursor | **Auto** | none |
 
 When a person has not picked one, the workspace's default applies
-(in the workspace settings under **General**, **Agents**), then the
+(in the workspace settings under **Agents**), then the
 organization's (under **Settings**, **Models**, set by admins). When none of
 those names a model, the agent's default model (in bold) is used. The
 model button always names the model a message runs with.
@@ -135,8 +168,7 @@ saves them to `.yard/screenshots/`, and the project's page shows them under
 
 Both kinds put things on a canvas in a tidy way: a repository file goes
 on as a linked, read-only code block rather than a copy, a note opens sized
-for what it holds (wide when it has pictures or tables), and an agent can
-gather what belongs together into a titled group, one per topic.
+for what it holds (wide when it has pictures or tables).
 
 ## How big an agent's container is
 
@@ -248,7 +280,10 @@ project's agent writes to that project's agent itself with
 note on its canvas with `yard project note`. A message starts the other
 agent on it (after its current turn when it is busy) and the other agent can
 answer the same way; an answer from a turn a message started never wakes
-the sender back, so two agents cannot keep each other running. A project
+the sender back, so two agents cannot keep each other running. Inside one chat,
+a message to another agent shows as a card with its attachments, its reply does
+wake the sender, and the exchange stops at the workspace's turn limit (4 by
+default), or does not start when **Agents can message each other** is off. A project
 that is not started yet only gets the message, and is not started by it:
 the message also lands on its canvas as a note, so its agent has it in full
 when someone starts the project.
@@ -261,7 +296,7 @@ with another person's account, another agent, or on another runner.
 In the workspace, the agent works only with the repositories that are
 part of your request:
 
-- the repository blocks you selected, or that sit in a selected group;
+- the repository blocks you selected;
 - the repositories of code excerpts in the context;
 - a repository your message names;
 - for an investigation, the repository blocks on its tab, and for **Draft

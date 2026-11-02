@@ -5,7 +5,7 @@ description: Start from one sentence, choose how much the agent decides on its o
 section: How-to
 group: Run a project
 order: 12
-updated: 2026-11-01
+updated: 2026-11-02
 covers:
   - packages/shared/src/contract/goal.ts
   - apps/api/src/v1/goals.ts

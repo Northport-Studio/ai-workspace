@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your runne
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-11-01
+updated: 2026-11-02
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -29,7 +29,7 @@ end, an API, a worker, a database. Yard runs them on a **runner with hosting
 on** and gives each one an address under that runner's domain, so there is no
 DNS to set up per app.
 
-- The **Apps** page of the workspace (in the sidebar) runs the workspace's
+- The **Apps** page of the workspace (under **More** in the sidebar) runs the workspace's
   own apps, from its copy of each repository as it is on the base branch.
   Address: `<app>-<workspace>.<domain>`.
 - The **Apps** view of a project runs a **preview** from the project's
@@ -63,8 +63,6 @@ DNS to set up per app.
   now on: **Team sign-in** or **Anyone with the link**. A port or an app that
   names who can open it keeps that.
 - **Environment** holds the values every app and preview starts with.
-- The number beside Apps in the sidebar is how many of the workspace's own
-  apps run.
 
 A workspace app needs the workspace's runner on 0.24.0 or newer, and a second
 domain needs the hosting runner on 0.24.0 or newer. An older runner still
@@ -132,9 +130,8 @@ storage bucket.
 
 ## Running apps
 
-A project's page shows the apps it has started on an **App** card: the
-address, the state and a link to open it. The rest is in the project's Apps
-tab:
+A project's **Apps** tab shows its apps, with the address, the state and a
+link to open each:
 
 - **Start all** starts every app, the ones others depend on first.
   **Stop all** stops them; their data stays.
@@ -287,10 +284,8 @@ own list.
 
 **Set up apps** asks the agent to propose the apps. Start it from the
 Apps page (**Set up with the agent**) or from a
-project's empty Apps tab: either way the message starts a chat of its own in
-the **workspace** (your empty chat if you have one, else a new tab), not in a
-project, and no project is created for it. Started from a project, the
-message names that project.
+project's empty Apps tab: either way the message starts a project of its own,
+called **Set up apps**. Started from a project, the message names that project.
 
 The agent reads the repositories, checks what the workspace already has
 (`yard app config show`), and proposes the apps. However many it proposes,
@@ -330,7 +325,7 @@ The agent fills in the env it finds in the code and its env examples:
 Confirming again does not replace a secret that already has a value.
 
 A [goal](goals.md)'s agents propose apps the same way, as its projects need
-them. The goal's **Apps** tab lists what they propose as a diff against what
+them. The goal's **Settings** list what they propose as a diff against what
 the repository runs now (**A** for a new app, **M** for a changed one), with
 **Apply** and **Reject**; it never reads a secret's value. On Autopilot, with
 app changes not on its "always asks" list, the goal saves them itself, except

@@ -4,7 +4,7 @@ slug: tutorials/pointing-agents
 description: Give an agent exactly the context it needs: selected blocks as chips, your account setting, frames, the design system, a repository or one file.
 section: Tutorials
 order: 3
-updated: 2026-11-01
+updated: 2026-11-02
 covers:
   - packages/shared/ui/resource/ResourceChip.svelte
   - apps/web/src/lib/chat/**

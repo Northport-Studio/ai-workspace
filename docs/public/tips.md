@@ -5,7 +5,7 @@ description: Get better results from Yard's agents and keep a canvas easy to wor
 section: How-to
 group: Examples and tips
 order: 2
-updated: 2026-11-01
+updated: 2026-11-02
 covers:
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/container/**

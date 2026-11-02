@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-11-01
+updated: 2026-11-02
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -16,7 +16,7 @@ covers:
   - packages/shared/ui/app/composer/**
   - packages/shared/ui/app/LinkedWorkBand.svelte
   - packages/shared/ui/app/UploadsTable.svelte
-  - packages/shared/ui/app/MoveToPopover.svelte
+  - packages/shared/ui/resource/Picker.svelte
   - packages/shared/ui/app/FilingRulesDialog.svelte
   - packages/shared/ui/app/FiledCard.svelte
   - apps/web/src/lib/canvas/**
