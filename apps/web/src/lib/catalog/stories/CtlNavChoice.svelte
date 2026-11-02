@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SettingRow, Icon, IconButton, RadioCard, Segmented, Status, Tag } from "@yard/shared/ui";
+	import { Card, SettingRow, Icon, IconButton, RadioCard, Segmented, Status, Tag } from "@yard/shared/ui";
 	import type { IconName } from "@yard/shared/ui";
 
 	let {
@@ -93,9 +93,9 @@
 {#if kind === "OptionCard"}
 	<div role="radiogroup" aria-label="Storage provider" class="grid max-w-[640px] grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-[10px]">
 		{#each STORAGE as option (option.id)}
-			<OptionCard title={option.title} description={option.description} selected={sel === option.id} {disabled} onselect={() => (sel = option.id)} />
+			<Card title={option.title} description={option.description} selected={sel === option.id} {disabled} onselect={() => (sel = option.id)} />
 		{/each}
-		<OptionCard title="Google Cloud Storage" description="Not available on this plan" selected={false} disabled onselect={() => {}} />
+		<Card title="Google Cloud Storage" description="Not available on this plan" selected={false} disabled onselect={() => {}} />
 	</div>
 {:else if kind === "RadioCard"}
 	<fieldset class="m-0 flex max-w-[560px] flex-col gap-2 border-none p-0">
