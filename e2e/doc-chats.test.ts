@@ -237,7 +237,7 @@ describe("chats per doc", () => {
 			// The agent and model: the same picker as the main chat's.
 			await composer.locator("[data-composer-model]").click();
 			const picker = alex.locator("[data-chat-picker]");
-			await picker.locator("[role='radiogroup'][aria-label='Scripted agent (tests) models'] [data-model-row]").click();
+			await picker.locator("[data-model-row][data-model-agent='Scripted agent (tests)']").click();
 			await picker.waitFor({ state: "detached", ...T });
 			await until("the pill names the pick", async () => (await composer.locator("[data-composer-model]").innerText()).trim(), (t) => t === "Scripted");
 			const sent: Record<string, unknown>[] = [];

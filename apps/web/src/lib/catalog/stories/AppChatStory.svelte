@@ -3,7 +3,6 @@
 		BackgroundWorkList,
 		Button,
 		PortNotice,
-		ChatActionCard,
 		ChatActivity,
 		ChatForkConfirm,
 		ChatOwnerNote,
@@ -254,10 +253,6 @@
 {:else if p.kind === "ChatActivity"}
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-panel bg-surface p-[14px]">
 		<ChatActivity steps={p.variant === "empty" ? [] : steps} running={p.running ?? true} summary={p.running === false ? "Edited 2 files and ran the tests" : undefined} open={activityShown} ontoggle={() => (activityShown = !activityShown)} onopen={() => {}} />
-	</div>
-{:else if p.kind === "ChatActionCard"}
-	<div class="flex w-[340px] flex-col gap-[8px] self-start">
-		<ChatActionCard {...card as any} error={p.error ? "You are sending too much feedback. Try again in a while." : undefined} busy={p.busy ? "codex" : null} onaction={() => {}} onsend={() => {}} oncancel={() => {}} />
 	</div>
 {:else if p.kind === "ChatForkConfirm"}
 	<div class="flex w-[340px] flex-col gap-[12px] self-start">

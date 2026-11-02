@@ -18,7 +18,6 @@ const open: ArgType = { control: "action", target: "open", label: "Open" };
 const presetsOf = (key: string, values: string[]): Record<string, Args> => Object.fromEntries(values.map((v) => [v, { [key]: v }]));
 
 const messageVariants = ["assistant", "user", "other author", "markdown", "image", "gallery", "table", "log", "git line", "memory kill", "via terminal"];
-const cardVariants = ["Suggestion form", "Suggestion sent", "Connect offer", "Connected", "Setting to change", "Setting, no permission", "Missing in environment", "Not available yet", "Write spec", "Spec created", "No agent connected", "Send now"];
 const pillKinds = ["file", "pull", "issue", "commit", "repo"];
 const pillStates = ["none", "open", "merged", "draft", "closed"];
 const healthScenarios = ["healthy", "lagging", "runner offline", "not synced", "small machine", "busy", "at CPU limit"];
@@ -39,13 +38,6 @@ export default [
 		argTypes: { running: { control: "boolean" }, open: { control: "boolean", label: "Open" }, variant: select(["steps", "empty"]) },
 		args: { running: true, open: true, variant: "steps" },
 		presets: { Running: {}, Finished: { running: false, open: false }, Empty: { variant: "empty" } },
-	}),
-	chat({
-		component: "ChatActionCard",
-		note: "under an agent reply: a suggestion form, connect offers, a setting to change, a project to create, the refused-send card",
-		argTypes: { variant: select(cardVariants), error: { control: "boolean", label: "Show error" }, busy: { control: "boolean" } },
-		args: { variant: "Suggestion form", error: false, busy: false },
-		presets: presetsOf("variant", cardVariants),
 	}),
 	chat({
 		component: "ChatForkConfirm",
@@ -189,13 +181,6 @@ export default [
 		argTypes: { variant: select(["column", "wide", "steps"]) },
 		args: { variant: "column" },
 		presets: presetsOf("variant", ["column", "wide", "steps"]),
-	}),
-	account({
-		component: "ConnectionCard",
-		note: "a service connected through the App or a token, not connected, loading; a warning when the connection needs renewing",
-		argTypes: { connected: { control: "boolean" }, variant: select(["App", "Token"], "Kind"), warning: { control: "boolean", label: "Needs renewing" }, loading: { control: "boolean" } },
-		args: { connected: true, variant: "App", warning: false, loading: false },
-		presets: { Connected: {}, Token: { variant: "Token" }, "Needs renewing": { warning: true }, "Not connected": { connected: false }, Loading: { loading: true } },
 	}),
 	account({
 		component: "AgentAccountRow",

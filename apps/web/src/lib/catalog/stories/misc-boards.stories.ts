@@ -77,16 +77,6 @@ export default [
 		presets: { Default: {}, "A row moved": { moved: true } },
 	}),
 	defineStory({
-		component: "MoveToPopover",
-		title: "MoveToPopover",
-		section,
-		note: "Move to…: where files like it already are and the kind's folder, every folder with its count, New folder…",
-		render: MiscBoards,
-		surface: "deep",
-		argTypes: openArg,
-		args: { kind: "MoveToPopover", open: false },
-	}),
-	defineStory({
 		component: "FiledCard",
 		title: "FiledCard",
 		section,

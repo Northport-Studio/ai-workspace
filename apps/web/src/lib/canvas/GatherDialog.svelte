@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { DialogHeader, Modal, ReferencePicker } from "@yard/shared/ui";
+	import { DialogHeader, Modal, Picker, referenceRows } from "@yard/shared/ui";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import { gatherOptions } from "./gather.ts";
 
@@ -34,16 +34,21 @@
 
 <Modal width={520} label="Add from the workspace" onclose={close} data-gather-dialog="">
 	<DialogHeader title="Add from the workspace" description="Link what the workspace already has. It stays where it is, and shows on this canvas too." />
-	<ReferencePicker
-		{items}
+	<Picker
+		inline
+		search
+		focusSearch
+		label="Matches"
+		items={referenceRows(items)}
 		{query}
 		{activeId}
 		loading={!canvas.libraryReady}
 		placeholder="Search uploads, notes, links and prototypes"
-		empty="Nothing in the workspace yet. Upload files or write a note, here or in a doc."
+		empty={query.trim() ? `Nothing matches “${query.trim()}”.` : "Nothing in the workspace yet. Upload files or write a note, here or in a doc."}
 		onquery={(value) => (query = value)}
 		onactive={(id) => (active = id)}
-		onpick={pick}
+		onchange={pick}
 		onclose={close}
+		data={{ "data-reference-picker": "" }}
 	/>
 </Modal>

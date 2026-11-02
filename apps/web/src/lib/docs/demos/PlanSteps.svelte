@@ -22,9 +22,8 @@
 </script>
 
 <script lang="ts">
-	import Icon from "../Icon.svelte";
-	import Spinner from "../Spinner.svelte";
-	import { cx } from "../cx.ts";
+	/* The steps of an agent's plan, on `Card`: for the demos in the docs, and the spec pane in the catalog. */
+	import { Card, cx, Icon, Spinner } from "@yard/shared/ui";
 
 	interface Props {
 		/** Model and effort, e.g. "Claude Opus, high effort". */
@@ -57,11 +56,9 @@
 	{#if step.note}<div class="-mt-1 whitespace-pre-line pl-[26px] text-small text-fg-muted">{step.note}</div>{/if}
 {/snippet}
 
-<div class="mb-1.5 flex flex-col gap-2 rounded-panel border border-line bg-bg-subtle px-4 py-3 text-fg">
-	<div class="flex items-center gap-2">
-		<span class="min-w-0 flex-1 truncate text-small"><span class="font-medium text-fg">{label}</span> <span class="text-fg-muted">({meta})</span></span>
-		<span class="flex-none text-small tabular-nums text-fg-muted">{doneCount}/{all.length} steps</span>
-	</div>
+<Card class="mb-1.5">
+	{#snippet head()}<span class="font-medium text-fg">{label}</span> <span class="font-normal text-fg-muted">({meta})</span>{/snippet}
+	{#snippet actions()}<span class="tabular-nums font-normal text-fg-muted">{doneCount}/{all.length} steps</span>{/snippet}
 	{#each groups as group, i (group.id)}
 		{#if group.title}
 			{@const done = group.steps.filter((s) => s.state === "done").length}
@@ -75,4 +72,4 @@
 			{@render row(step)}
 		{/each}
 	{/each}
-</div>
+</Card>

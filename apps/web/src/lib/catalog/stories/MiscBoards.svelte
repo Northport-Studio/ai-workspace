@@ -7,7 +7,6 @@
 		FiledCard,
 		FilingRulesDialog,
 		LinkedWorkBand,
-		MoveToPopover,
 		UploadsTable,
 		type ComposerAttachment,
 		type ComposerChip,
@@ -205,14 +204,6 @@
 	<div class="w-full max-w-[860px] bg-bg">
 		<UploadsTable days={[{ day: "Today", rows: ROWS }]} {selected} ontoggle={toggle} onmove={(id, el) => ((anchor = el), (note = `move ${id}`), (shown = true))} ondelete={(id) => (note = `delete ${id}`)} />
 	</div>
-	{#if shown && anchor}
-		<MoveToPopover {anchor} title="Move 1 file to" query="" onquery={noop} suggested={[{ id: "r", icon: "folder", label: "Research › interviews", note: "where the other 5 are" }]} folders={[{ id: "images", icon: "image", label: "Images", note: "14" }]} docs={[]} onpick={(id) => ((note = `moved to ${id}`), (shown = false))} naming={false} folderName="" onnaming={noop} onfoldername={noop} onmakefolder={noop} onclose={() => (shown = false)} />
-	{/if}
-{:else if kind === "MoveToPopover"}
-	<button bind:this={anchor} type="button" class="h-9 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" onclick={() => (shown = !shown)}>Move to…</button>
-	{#if shown && anchor}
-		<MoveToPopover {anchor} title="Move 2 files to" query="" onquery={noop} suggested={[{ id: "r", icon: "folder", label: "Research › interviews", note: "where the other 5 are" }, { id: "i", icon: "image", label: "Images", note: "for the picture" }]} folders={[{ id: "images", icon: "image", label: "Images", note: "14" }, { id: "research", icon: "folder", label: "Research", note: "3 folders" }]} docs={[]} onpick={(id) => ((note = `moved to ${id}`), (shown = false))} naming={false} folderName="" onnaming={noop} onfoldername={noop} onmakefolder={noop} onclose={() => (shown = false)} />
-	{/if}
 {:else if kind === "FiledCard"}
 	<div class="w-[380px]">
 		<FiledCard rules={["Research: one folder per topic, the write-up named after it", "Pictures for a write-up go in its folder, under screenshots/", "Lowercase names with dashes, nothing loose at the top"]} items={[{ id: "md", title: "editors-compared.md", folder: "Research/editors-compared" }, { id: "s1", title: "notion.png", folder: "Research/editors-compared/screenshots" }]} doc="Launch" onrules={say("edit rules")} onopen={(id) => (note = `open ${id}`)} onlink={(ids) => (note = `link ${ids.join(", ")}`)} />

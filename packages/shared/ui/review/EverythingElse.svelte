@@ -2,7 +2,7 @@
 	import type { Snippet } from "svelte";
 	import type { ReviewChange, ReviewGroup } from "../../src/contract/review.ts";
 	import Icon from "../Icon.svelte";
-	import PageCard from "../container/PageCard.svelte";
+	import Card from "../resource/Card.svelte";
 	import ReviewKind from "./ReviewKind.svelte";
 	import { changeName, GROUP_LABEL, GROUP_NOTE, lines } from "./review-ui.ts";
 
@@ -38,8 +38,8 @@
 	const files = (g: ReviewGroup) => new Set(changes.filter((c) => c.group === g).flatMap((c) => c.paths.slice(0, 1))).size;
 </script>
 
-<PageCard title="Everything else" flush data={{ "data-review-card": "everything-else" }}>
-	{#snippet aside()}<span>{lines(total - sum("readFirst"))} in {new Set(changes.filter((c) => c.group !== "readFirst").map((c) => c.paths[0])).size} files</span>{/snippet}
+<Card page title="Everything else" padded={false} data={{ "data-review-card": "everything-else" }}>
+	{#snippet actions()}<span>{lines(total - sum("readFirst"))} in {new Set(changes.filter((c) => c.group !== "readFirst").map((c) => c.paths[0])).size} files</span>{/snippet}
 	<div class="flex flex-col gap-2 px-4 py-3">
 		<div class="flex h-2.5 w-full overflow-hidden rounded-full bg-bg-subtle" role="img" aria-label={sizes.map((s) => `${GROUP_LABEL[s.g]} ${s.n}`).join(", ")}>
 			{#each sizes as s (s.g)}<span class={BAR[s.g]} style="width:{(s.n / Math.max(1, total)) * 100}%"></span>{/each}
@@ -79,4 +79,4 @@
 			</li>
 		{/each}
 	</ul>
-</PageCard>
+</Card>

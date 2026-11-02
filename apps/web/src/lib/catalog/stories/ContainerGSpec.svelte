@@ -1,15 +1,14 @@
 <script lang="ts">
+	import PlanSteps from "#lib/docs/demos/PlanSteps.svelte";
+	import ConflictNotice from "#lib/project/ConflictNotice.svelte";
+	import OpenCriteria from "#lib/project/OpenCriteria.svelte";
 	import {
 		Button,
-		ConflictCard,
 		CriteriaProgress,
 		CriterionNote,
 		ListSection,
-		OpenCriteriaCard,
-		PageCard,
 		PaperPane,
 		PlanBar,
-		PlanCard,
 		ResourceRow,
 		ProjectSpecSummary,
 		NextStepBar,
@@ -99,7 +98,7 @@
 			{:else}
 				<CriteriaProgress done={p.pane === "done" ? 3 : p.pane === "conflict" ? 7 : p.pane === "criteria-open" ? 9 : 2} total={p.pane === "done" ? 3 : p.pane === "conflict" ? 13 : p.pane === "criteria-open" ? 10 : 3} />
 				{#if p.pane === "working" || p.pane === "background" || p.pane === "done"}
-					<PlanCard meta="Claude Opus, high" steps={p.pane === "working" ? planAt(2, true) : p.pane === "background" ? planAt(5, false) : planAt(6, false)} />
+					<PlanSteps meta="Claude Opus, high" steps={p.pane === "working" ? planAt(2, true) : p.pane === "background" ? planAt(5, false) : planAt(6, false)} />
 				{/if}
 				{@render specDoc()}
 			{/if}
@@ -114,13 +113,13 @@
 					<NextStepBar head={DONE_BARS.push!.head} text={DONE_BARS.push!.text} tone="ok" actions={DONE_BARS.push!.actions} />
 				{:else if p.pane === "criteria-open"}
 					<div class="flex flex-col gap-[8px]">
-						<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} drafts={1} oncontinue={() => {}} onaccept={() => {}} />
+						<OpenCriteria open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} drafts={1} oncontinue={() => {}} onaccept={() => {}} />
 						<NextStepBar head={DONE_BARS["criteria-open"]!.head} text={DONE_BARS["criteria-open"]!.text} tone="ok" actions={DONE_BARS["criteria-open"]!.actions} />
 					</div>
 				{:else if p.pane === "conflict"}
 					<div class="flex flex-col gap-[8px]">
-						<ConflictCard title="atlas #823 conflicts with main" files={CONFLICT_FILES} expanded={!!expanded} ontoggle={(v) => (expanded = v)} onresolve={() => {}} />
-						<OpenCriteriaCard open={6} total={13} items={OPEN_MANY} oncontinue={() => {}} onaccept={() => {}} />
+						<ConflictNotice title="atlas #823 conflicts with main" files={CONFLICT_FILES} expanded={!!expanded} ontoggle={(v) => (expanded = v)} onresolve={() => {}} />
+						<OpenCriteria open={6} total={13} items={OPEN_MANY} oncontinue={() => {}} onaccept={() => {}} />
 						<NextStepBar head={DONE_BARS["criteria-open"]!.head} text={DONE_BARS["criteria-open"]!.text} tone="ok" actions={DONE_BARS["criteria-open"]!.actions} />
 					</div>
 				{/if}
@@ -135,14 +134,6 @@
 	<div class="flex w-[420px] max-w-full flex-col gap-2">
 		<PlanBar done={Number(p.done)} active={Number(p.active)} total={Number(p.total)} unit={p.unit || undefined} warn={!!p.warn} legend={!!p.legend} size={p.size} />
 	</div>
-{:else if kind === "PlanCard"}
-	{#if p.plan === "phases"}
-		<PlanCard meta={p.meta} label={p.label || undefined} steps={[]} phases={planPhases} />
-	{:else if p.plan === "long"}
-		<PlanCard meta={p.meta} label={p.label || undefined} steps={planLong} />
-	{:else}
-		<PlanCard meta={p.meta} label={p.label || undefined} steps={plan} />
-	{/if}
 {:else if kind === "NextStepBar"}
 	<div class="w-full">{@render actionBar()}</div>
 	<span class="text-small text-fg-muted">Last action: {note}</span>
@@ -158,24 +149,6 @@
 			<ProjectSpecSummary title={p.title} goal={p.goal} {criteria} more="3 more criteria and a plan in 4 steps." onopen={() => (note = "open spec")}>
 				{#if p.summary === "progress"}<div class="pt-2"><CriteriaProgress done={3} total={5} /></div>{/if}
 			</ProjectSpecSummary>
-		{/if}
-	</div>
-{:else if kind === "PageCard"}
-	<div class="w-[460px] max-w-full">
-		{#if p.card === "context"}
-			<PageCard title={p.title} flush={!!p.flush}>
-				{#snippet aside()}<Button variant="ghost" size="sm">Add blocks</Button><Button variant="ghost" size="sm">Attach</Button>{/snippet}
-				<ResourceRow variant="section" icon="note" tag="Note" label="Bulk select in the asset library" meta="On Dev, tab Context" onopen={() => {}} />
-				<ResourceRow variant="section" icon="repo" label="northport/atlas" mono meta="main, as a worktree" />
-				<ResourceRow variant="section" icon="file" label="panel-widths.pdf" mono meta="Attached by Alex, 1h ago" />
-				<p class="m-0 px-4 py-2 text-small text-fg-muted">The agent reads what you add at its next step.</p>
-			</PageCard>
-		{:else}
-			<PageCard title={p.title} flush={!!p.flush}>
-				{#snippet aside()}<a href="#PageCard" class="text-accent-text underline underline-offset-2">Open the spec</a>{/snippet}
-				<p class="m-0 text-body">People select a batch of assets, then delete them or move them to a folder.</p>
-				<CriteriaProgress done={2} total={6} />
-			</PageCard>
 		{/if}
 	</div>
 {:else if kind === "ProjectSections"}
@@ -218,20 +191,4 @@
 		<span aria-hidden="true">☐</span>
 		{p.criterion}<CriterionNote reason={p.reason} blocked={blockedProp} expanded={!!expanded} ontoggle={() => (expanded = !expanded)} />
 	</p>
-{:else if kind === "OpenCriteriaCard"}
-	<div class="w-[460px] max-w-full">
-		{#if p.cards === "few"}
-			<OpenCriteriaCard open={3} total={10} items={OPEN_ITEMS} readonly={!!p.readonly} busy={!!p.busy} continuing={!!p.continuing} oncontinue={() => (note = "continue working")} onaccept={() => (note = "accept as is")} />
-		{:else if p.cards === "readonly-list"}
-			<OpenCriteriaCard open={9} total={12} items={Array.from({ length: 9 }, (_, i) => ({ text: `Criterion ${i + 1}`, reason: null }))} readonly oncontinue={() => {}} onaccept={() => {}} />
-		{:else}
-			<OpenCriteriaCard open={6} total={13} items={OPEN_MANY} readonly={!!p.readonly} expanded={!!expanded} ontoggle={(v) => (expanded = v)} oncontinue={() => (note = "continue working")} onaccept={() => (note = "accept as is")} />
-		{/if}
-	</div>
-	<span class="text-small text-fg-muted">Last action: {note}</span>
-{:else if kind === "ConflictCard"}
-	<div class="w-[460px] max-w-full">
-		<ConflictCard title={p.title} {files} loading={!!p.loading} resolving={!!p.resolving} readonly={!!p.readonly} expanded={p.collapsible ? !!expanded : undefined} ontoggle={p.collapsible ? (v) => (expanded = v) : undefined} onresolve={() => (note = "resolve with the agent")} />
-	</div>
-	<span class="text-small text-fg-muted">Last action: {note}</span>
 {/if}

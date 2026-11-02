@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* General: what the workspace is called, the model its agents start with, what happens to worktrees, what runs by itself, and archiving it. */
 	import { LOOKALIKE_NAME_WARNING, looksLikeDomain } from "@yard/shared";
-	import { Avatar, Button, ConfirmDialog, Icon, Menu, MenuItem, Popover, RepoPicker, Select, SettingsSection, TextField, SettingRow, Toggle } from "@yard/shared/ui";
+	import { Avatar, Button, ConfirmDialog, Icon, Menu, MenuItem, Picker, Popover, repoRows, Select, SettingsSection, TextField, SettingRow, Toggle } from "@yard/shared/ui";
 	import { page } from "$app/state";
 	import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 	import { WorkspaceLogo } from "./logo.svelte.ts";
@@ -211,16 +211,22 @@
 
 {#if form.remotePicking}
 	<Popover anchor={remoteAnchor} placement="bottom-end" width={348} padding={0} gap={8} label="Choose a repository for the history" onclose={() => (form.remotePicking = false)}>
-		<RepoPicker
-			items={form.remoteItems}
+		<Picker
+			inline
+			search
+			label="Repositories"
+			items={repoRows(form.remoteItems)}
 			query={form.remoteQuery}
+			placeholder="Search repositories…"
 			loading={!form.repos.availableLoaded}
+			loadingText="Loading repositories…"
+			count
 			activeId={form.remoteActiveId}
 			error={form.repos.availableError}
-			emptyText="No repository of the organization's GitHub connection can be chosen."
+			empty={form.remoteQuery.trim() ? `No repository matches “${form.remoteQuery.trim()}”.` : "No repository of the organization's GitHub connection can be chosen."}
 			onquery={(value) => form.setRemoteQuery(value)}
 			onactive={(id) => form.setRemoteActive(id)}
-			onpick={(id) => form.pickRemote(id)}
+			onchange={(id) => form.pickRemote(id)}
 		/>
 	</Popover>
 {/if}

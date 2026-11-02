@@ -1,6 +1,6 @@
 <script lang="ts">
-	import Button from "../Button.svelte";
-	import Icon from "../Icon.svelte";
+	/* A finished project with spec criteria still unticked, on `Card`: which ones, why, and the two ways on. Merging waits for one of them. */
+	import { Button, Card, Icon } from "@yard/shared/ui";
 
 	interface Props {
 		/** Criteria not ticked, and all of them. */
@@ -38,9 +38,8 @@
 	const rest = $derived(open - Math.min(items.length, SHOWN));
 </script>
 
-<!-- A finished project with spec criteria still unticked: which ones, why, and the two ways on. Merging waits for one of them. -->
-<div class="flex flex-col gap-2 rounded-panel border border-line bg-surface px-4 py-3 text-fg" data-open-criteria={open} data-expanded={expanded}>
-	<span class="flex items-start gap-2 text-body text-fg"><Icon name="alert" size={16} class="mt-1 flex-none text-warn-text" /><span><b class="font-semibold text-warn-text">{open} of {total} {unit} {open === 1 ? "is" : "are"} not ticked.</b> The agent finished, but did not meet or verify {open === 1 ? "this one" : "these"}.</span></span>
+<Card layout="item" data={{ "data-open-criteria": String(open), "data-expanded": String(expanded) }}>
+	{#snippet details()}<span class="flex items-start gap-2 text-body text-fg"><Icon name="alert" size={16} class="mt-1 flex-none text-warn-text" /><span><b class="font-semibold text-warn-text">{open} of {total} {unit} {open === 1 ? "is" : "are"} not ticked.</b> The agent finished, but did not meet or verify {open === 1 ? "this one" : "these"}.</span></span>{/snippet}
 	{#if expanded && items.length > 0}
 		<ul class="m-0 flex list-none flex-col gap-1.5 p-0 text-small" data-open-criteria-items>
 			{#each items.slice(0, SHOWN) as item, i (i)}
@@ -68,4 +67,4 @@
 			{#if expanded && !readonly}<span class="min-w-[160px] flex-1 text-small text-fg-muted" data-open-criteria-note>Merging waits until the agent works on them or you accept the project as it is. {prLine}</span>{/if}
 		</div>
 	{/if}
-</div>
+</Card>

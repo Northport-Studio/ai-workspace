@@ -1,11 +1,14 @@
 <script lang="ts">
+	import DiffFile, { type DiffFileStatus } from "#lib/code/DiffFile.svelte";
+	import ConflictNotice from "./ConflictNotice.svelte";
+
 	/*
 	 * Changes: the report and pictures of done work, the numbered repositories, the branches of a stack, then what changed:
 	 * the picker (Uncommitted when any, All changes, each commit), the files (Changed or All files), and proof first, then
 	 * the diff, with the commit box on Uncommitted. Everything comes from `ChangesSystem` and `WorktreeGit`.
 	 */
 	import { tick } from "svelte";
-	import { BranchesPanel, Button, CommitBox, CommitPicker, ConfirmDialog, ConflictCard, DiffFileCard, DiffLines, GitActionBar, GitOperationDialog, Icon, ProofChecks, RepoCards, Segmented, Select, Spinner, ViewState, type DiffFileStatus } from "@yard/shared/ui";
+	import { BranchesPanel, Button, CommitBox, CommitPicker, ConfirmDialog, DiffLines, GitActionBar, GitOperationDialog, Icon, ProofChecks, RepoCards, Segmented, Select, Spinner, ViewState } from "@yard/shared/ui";
 	import ChangedFilesTree from "#lib/code/ChangedFilesTree.svelte";
 	import type { GitFileChange } from "#lib/code/git.svelte.ts";
 	import { filesToResolve } from "#lib/code/resolve-files.ts";
@@ -181,7 +184,7 @@
 					{/if}
 					{#if git.conflicts && (git.conflicts.loading || git.conflicts.files.length > 0 || git.mergeable === "conflicting") && !git.operation && container.status !== "done"}
 						<div class="border-b border-line bg-bg-subtle px-5 py-2 max-sm:px-4">
-							<ConflictCard title={git.pr?.state === "open" && git.mergeable === "conflicting" ? `#${git.pr.number} conflicts with ${git.baseLabel}` : `${git.baseLabel} conflicts with this branch`} files={git.conflicts.files} loading={git.conflicts.loading} {resolving} busy={sending} readonly={readOnly} onresolve={() => void resolve()} />
+							<ConflictNotice title={git.pr?.state === "open" && git.mergeable === "conflicting" ? `#${git.pr.number} conflicts with ${git.baseLabel}` : `${git.baseLabel} conflicts with this branch`} files={git.conflicts.files} loading={git.conflicts.loading} {resolving} busy={sending} readonly={readOnly} onresolve={() => void resolve()} />
 						</div>
 					{/if}
 					<div bind:this={body} class="grid min-w-0 grid-cols-[256px_minmax(0,1fr)] max-sm:grid-cols-1">
@@ -245,7 +248,7 @@
 							{#each git.files as file (file.path)}
 								{@const diff = git.diffs.get(file.path)}
 								<div data-file-path={file.path}>
-									<DiffFileCard path={file.path} status={statusOf(file)} additions={file.additions} deletions={file.deletions} open={git.open.has(file.path)} loading={diff?.loading ?? false} ontoggle={() => git.toggleFile(file.path)} ondiscard={uncommitted && !readOnly && !git.operation ? () => (confirming = { kind: "discard", path: file.path }) : undefined}>
+									<DiffFile path={file.path} status={statusOf(file)} additions={file.additions} deletions={file.deletions} open={git.open.has(file.path)} loading={diff?.loading ?? false} ontoggle={() => git.toggleFile(file.path)} ondiscard={uncommitted && !readOnly && !git.operation ? () => (confirming = { kind: "discard", path: file.path }) : undefined}>
 										{#if diff?.error}
 											<p class="m-0 px-3 py-2.5 text-small text-danger-text">{diff.error}</p>
 										{:else if file.binary}
@@ -265,7 +268,7 @@
 											{/if}
 											{#if diff.truncated}<p class="m-0 border-t border-line px-3 py-2 text-small text-fg-muted">Large diff: only its first part is shown.</p>{/if}
 										{/if}
-									</DiffFileCard>
+									</DiffFile>
 								</div>
 							{:else}
 								{#if git.filesLoading || !git.loaded}

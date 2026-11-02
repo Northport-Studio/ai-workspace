@@ -476,7 +476,7 @@ describe("the workspace chat", () => {
 			const picker = sam.locator("[data-chat-picker]");
 			await picker.waitFor(T);
 			expect(await picker.locator("[data-model-row] >> text=Opus").isDisabled()).toBe(true);
-			const scripted = picker.locator("[role='radiogroup'][aria-label='Scripted agent (tests) models'] [data-model-row]");
+			const scripted = picker.locator("[data-model-row][data-model-agent='Scripted agent (tests)']");
 			expect(await scripted.isEnabled()).toBe(true);
 			await sam.keyboard.press("Escape");
 			await picker.waitFor({ state: "detached", ...T });

@@ -1,9 +1,12 @@
 <script lang="ts">
+	import ConflictNotice from "./ConflictNotice.svelte";
+	import OpenCriteria from "./OpenCriteria.svelte";
+
 	/*
 	 * The next-step bar of a project, the only primary button it has, and what goes with it: a failure, conflict and
 	 * open-criteria cards above it, the dialogs its steps confirm with, and the links after a done project's step.
 	 */
-	import { Banner, ConfirmDialog, ConflictCard, GitOperationDialog, Menu, MenuDivider, MenuItem, NextStepBar, OpenCriteriaCard, QueueMergeDialog, Button, Icon } from "@yard/shared/ui";
+	import { Banner, ConfirmDialog, GitOperationDialog, Menu, MenuDivider, MenuItem, NextStepBar, QueueMergeDialog, Button, Icon } from "@yard/shared/ui";
 	import { NextStepSystem } from "./next-step.svelte.ts";
 	import type { ProjectPage } from "./project.svelte.ts";
 
@@ -34,7 +37,7 @@
 	{#if bar.state === "done" && (step.conflicting.length > 0 || step.openCount > 0)}
 		<div class="flex flex-col gap-2 border-b border-line px-5 py-3 max-sm:px-4">
 			{#each step.conflicting as repo (repo.slug)}
-				<ConflictCard
+				<ConflictNotice
 					title={`${repo.slug} #${repo.pr!.number} conflicts with ${step.baseName(repo.base)}`}
 					files={step.conflictFiles[step.conflictKey(repo)] ?? []}
 					loading={step.conflictFiles[step.conflictKey(repo)] == null}
@@ -46,7 +49,7 @@
 				/>
 			{/each}
 			{#if step.openCount > 0}
-				<OpenCriteriaCard
+				<OpenCriteria
 					open={step.openCount}
 					total={step.ranked ? container.criteria.breakdown!.priorities.must.total : container.criteria.total}
 					unit={step.ranked ? "must-haves" : "criteria"}

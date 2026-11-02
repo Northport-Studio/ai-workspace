@@ -1,6 +1,8 @@
 <script lang="ts">
+	import PlanSteps from "./PlanSteps.svelte";
+
 	import { onDestroy } from "svelte";
-	import { CriteriaProgress, NextStepBar, PlanCard } from "@yard/shared/ui";
+	import { CriteriaProgress, NextStepBar } from "@yard/shared/ui";
 	import DemoFrame from "./DemoFrame.svelte";
 	import { CRITERIA, SpecFlowDemo } from "./spec-flow.svelte.ts";
 
@@ -23,7 +25,7 @@
 			{/each}
 		</div>
 		{#if demo.road !== "draft" && demo.road !== "closed"}
-			<PlanCard meta="CLAUDE OPUS · HIGH" steps={demo.steps} />
+			<PlanSteps meta="CLAUDE OPUS · HIGH" steps={demo.steps} />
 		{/if}
 		{#if demo.road === "closed"}
 			<p class="m-0 rounded-panel bg-bg-subtle px-[14px] py-[12px] text-small text-fg"><b class="text-fg">Closed</b> · archived with its chat and files. Reopen it any time from the sidebar.</p>

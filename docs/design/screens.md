@@ -384,7 +384,7 @@ investigation answers in a doc, "Investigate: …", listed under Docs.
 - The chat (`PageWithChat`): headed by the question with the mark
   "Investigation", one chat and no chat tabs, placeholder "Ask a follow-up
   question. The agent adds to this tab." A reply ends with "Suggested next
-  step" cards (`ChatActionCard`): a title, one sentence, and the same three
+  step" cards (`ActionCard`, on `Card`): a title, one sentence, and the same three
   buttons, the suggested one first and primary.
 
 ## Projects list (`/projects`)

@@ -268,7 +268,7 @@
 		unlinkedKey,
 	} from "@yard/shared/doc";
 	import type { DocProvider } from "@yard/shared/realtime";
-	import { cx, Icon, Popover, portal, ReferencePicker } from "@yard/shared/ui";
+	import { cx, Icon, Popover, portal, Picker, referenceRows } from "@yard/shared/ui";
 	import { attachmentFor, attachmentViews, linkClicks, openAttachment, type EditorFiles } from "./attachments.svelte.ts";
 	import { schemaViews } from "./schema-views.svelte.ts";
 	import { BlockDnd, type BlockZone, type ScreenPoint } from "./block-dnd.svelte.ts";
@@ -2172,20 +2172,25 @@
 	{#if refAnchor}
 		<Popover anchor={refAnchor} placement="bottom-start" width={300} padding={0} gap={6} label={said.label} onclose={() => closePicker()}>
 			<div data-nodrag="1" data-reference-menu={scope}>
-				<ReferencePicker
-					items={refOptions}
+				<Picker
+					inline
+					search
+					focusSearch
+					label="Matches"
+					items={referenceRows(refOptions)}
 					query={refQuery}
 					activeId={refShown}
 					loading={references.loading}
 					busyId={refBusy}
 					placeholder={said.placeholder}
-					empty={said.empty}
+					empty={refQuery.trim() ? `Nothing matches “${refQuery.trim()}”.` : said.empty}
 					back={back ? (references.prompt?.(back)?.label ?? "Back") : undefined}
 					onback={pickerBack}
 					onquery={(value) => (refQuery = value)}
 					onactive={(id) => (refActive = id)}
-					onpick={(id) => void pickReference(id)}
+					onchange={(id) => void pickReference(id)}
 					onclose={() => closePicker()}
+					data={{ "data-reference-picker": "" }}
 				/>
 			</div>
 		</Popover>
@@ -2204,16 +2209,19 @@
 		role="presentation"
 		onmousedown={(event) => event.preventDefault()}
 	>
-		<ReferencePicker
-			search={false}
-			items={atOptions}
+		<Picker
+			inline
+			label="Matches"
+			items={referenceRows(atOptions)}
 			query={at.query}
 			activeId={atOptions[Math.min(atIndex, atOptions.length - 1)]?.id ?? null}
 			loading={references.loading}
 			busyId={atBusy}
+			empty={at.query.trim() ? `Nothing matches “${at.query.trim()}”.` : "Nothing to reference yet."}
 			onquery={() => {}}
 			onactive={(id) => (atIndex = Math.max(0, atOptions.findIndex((option) => option.id === id)))}
-			onpick={(id) => void chooseAt(atOptions.find((option) => option.id === id))}
+			onchange={(id) => void chooseAt(atOptions.find((option) => option.id === id))}
+			data={{ "data-reference-picker": "" }}
 		/>
 	</div>
 {/if}

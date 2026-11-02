@@ -1,15 +1,12 @@
 <script lang="ts">
 	import {
 		Button,
-		IntegrationCard,
 		MemberRow,
-		ModelPicker,
 		NotificationItem,
 		NotificationsPanel,
 		type NotificationFilter,
 		type NotificationRow,
 		type OptionPicture,
-		type PickerAgent,
 		type Question,
 		type QuestionAnswer,
 		QuestionOption,
@@ -114,19 +111,6 @@
 		done = answered;
 	});
 
-	const agents: PickerAgent[] = [
-		{
-			id: "claude",
-			label: "Claude Code",
-			connected: true,
-			models: [
-				{ id: "opus", label: "Claude Opus", hint: "Default" },
-				{ id: "sonnet", label: "Claude Sonnet", hint: "Fast" },
-			],
-		},
-		{ id: "codex", label: "Codex", connected: true, models: [{ id: "gpt", label: "OpenAI GPT" }] },
-		{ id: "cursor", label: "Cursor", connected: false, models: [{ id: "composer", label: "Cursor Composer" }] },
-	];
 	const questions: Question[] = [
 		{ id: "scope", question: "Should bulk select also apply to the list view, or only the grid?", type: "choice", options: ["Grid only", "Grid and list", "Let me decide later"] },
 		{ id: "actions", question: "Which bulk actions should ship first?", type: "multi", options: ["Move", "Tag", "Download", "Delete"] },
@@ -198,18 +182,6 @@
 			{/snippet}
 		</MemberRow>
 	</div>
-{:else if kind === "IntegrationCard"}
-	<div class="flex max-w-[620px] flex-col gap-[10px]">
-		{#if connection === "not connected"}
-			<IntegrationCard name="Mistral" description="Speech to text with Voxtral: dictation in the chat and in Create spec, in every browser." uses={["dictation"]} connected={false} draft={key} keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key from La Plateforme" {problem} oninput={(v) => (key = v)} onconnect={() => {}} ondisconnect={() => {}} />
-		{:else if connection === "connected"}
-			<IntegrationCard name="Mistral" description="Speech to text with Voxtral." uses={["dictation"]} connected hint="…a1b2" connectedLabel="3 days ago" draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
-		{:else if connection === "unreadable"}
-			<IntegrationCard name="Mistral" description="Speech to text with Voxtral." uses={["dictation"]} connected unreadable draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" problem={problem || "Mistral refused that key. Check it and try again."} oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
-		{:else}
-			<IntegrationCard name="Mistral" description="Speech to text with Voxtral." uses={["dictation"]} connected hint="…9876" draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" editable={false} readOnlyText="Only org admins can connect or change it." oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
-		{/if}
-	</div>
 {:else if kind === "NotificationItem"}
 	<div class="flex w-[340px] max-w-full flex-col gap-[2px] rounded-panel border border-line-strong bg-surface p-[5px] shadow-overlay">
 		<NotificationItem kind={notificationKind as "needs_input"} {unread} {handled} title={notificationLine[0]} where={notificationLine[1]} text={handled ? "Answered from the CLI" : notificationLine[2]} when="2m ago" onselect={() => (event = notificationKind)} />
@@ -258,21 +230,4 @@
 			{#if done}<Button size="sm" variant="secondary" onclick={() => (done = false)}>Reset</Button>{/if}
 		</div>
 	{/if}
-{:else if kind === "ModelPicker"}
-	<div class="w-[280px] self-start rounded-panel border border-line-strong bg-surface shadow-overlay">
-		<ModelPicker
-			{agents}
-			agent={pickAgent}
-			model={pickModel}
-			effort={pickEffort}
-			efforts={["low", "medium", "high"]}
-			onselect={(a, m) => {
-				pickAgent = a;
-				pickModel = m;
-			}}
-			oneffort={(e) => (pickEffort = e)}
-			onconnect={(a) => (event = `connect ${a}`)}
-		/>
-	</div>
-	<span class="mt-2 block text-small text-fg-muted">Last event: {event}</span>
 {/if}

@@ -20,6 +20,9 @@ const box = (component: string, note: string, rest: { argTypes: Record<string, A
 	defineStory({ component, title: component, section, note, surface, render: CanvasBoxStory, ...rest, args: { kind: component, ...rest.args } });
 const picker = (component: string, note: string, rest: { argTypes: Record<string, ArgType>; args: Args; presets?: Record<string, Args> }) =>
 	defineStory({ component, title: component, section, note, surface, render: CanvasPickerStory, ...rest, args: { kind: component, ...rest.args } });
+/** Lists drawn by `Picker`, one story each. */
+const pickerList = (list: string, note: string, rest: { argTypes: Record<string, ArgType>; args: Args; presets?: Record<string, Args> }) =>
+	defineStory({ component: "Picker", title: `Picker: ${list}`, section, note, surface, render: CanvasPickerStory, ...rest, args: { kind: list, ...rest.args } });
 const chrome = (component: string, note: string, rest: { argTypes: Record<string, ArgType>; args: Args; presets?: Record<string, Args>; surface?: "canvas" | "paper" | "dark" | "deep" }) =>
 	defineStory({ component, title: component, section, note, surface, render: CanvasChromeStory, ...rest, args: { kind: component, ...rest.args } });
 
@@ -44,20 +47,6 @@ export default [
 			File: {},
 			Link: { attachment: "link", title: "Support thread #4471", meta: "support.northport.dev/t/4471" },
 			Compact: { title: "a-very-long-file-name-for-an-export-2026-10-02.pdf", meta: "PDF, 2.4 MB", compact: true, width: 230 },
-		},
-	}),
-	block("ReferenceCard", "a reference in a spec: image, note, code, file, link, repository, one whose block is gone; as a chip inside a sentence; compact", {
-		argTypes: { refKind: sel("image", "note", "code", "file", "link", "repo", "block", "context"), title: text(), label: text(), meta: text(), missing: bool(), compact: bool(), inline: bool(), loaded: bool("Picture loaded"), brokenImage: bool("Picture fails"), width: num(200, 400, 20) },
-		args: { refKind: "note", title: "Open questions", label: "Note", meta: "on this canvas", missing: false, compact: false, inline: false, loaded: false, brokenImage: false, width: 320 },
-		presets: {
-			Note: {},
-			Image: { refKind: "image", title: "Sketch of the grid", label: "Image", meta: "uploads/hannah-sketch.png", loaded: true },
-			"Image fails": { refKind: "image", title: "a-picture-that-does-not-load.png", label: "Image", meta: "uploads/gone.png", brokenImage: true },
-			Code: { refKind: "code", title: "BulkActionBar.tsx", label: "Code", meta: "atlas, lines 1 to 14" },
-			Repository: { refKind: "repo", title: "northport/atlas", label: "Repository", meta: "ctr/bulk-select" },
-			Missing: { refKind: "block", title: "Old pricing notes", label: "Block", meta: "no longer on this canvas", missing: true },
-			Inline: { refKind: "repo", title: "northport/atlas", inline: true },
-			Compact: { refKind: "context", title: "UI rules", label: "Group", meta: "3 blocks", compact: true, width: 220 },
 		},
 	}),
 	block("ImageBlock", "placeholder, uploading with progress, loaded, custom height, filling a resized block (scaled to fit)", {
@@ -225,22 +214,27 @@ export default [
 	}),
 
 	// ── Pickers and lists ───────────────────────────────────────────────────
-	picker("BranchPicker", "a repository's branch list: searchable (try “feat”, arrow keys), short, checking one out, loading, could not be read, no match", {
+	pickerList("branches", "a repository's branch list: searchable (try “feat”, arrow keys), short, checking one out, loading, could not be read, no match", {
 		argTypes: { state: sel("list", "with details", "checking out", "loading", "error", "no match"), size: sel("long", "short"), searchable: bool() },
 		args: { state: "list", size: "long", searchable: true },
 		presets: { List: {}, "With details": { state: "with details" }, Short: { size: "short", searchable: false }, "Checking out": { state: "checking out", size: "short" }, Loading: { state: "loading" }, Error: { state: "error" }, "No match": { state: "no match" } },
+	}),
+	picker("PickerNameForm", "naming something new from inside a picker's list: a repository, a folder; busy, and with a way out", {
+		argTypes: { busy: bool(), cancel: bool("Cancel button"), hint: text() },
+		args: { busy: false, cancel: true, hint: "A new private repository on GitHub, added to this board." },
+		presets: { Default: {}, Busy: { busy: true }, Plain: { cancel: false, hint: "" } },
 	}),
 	picker("RepoRefList", "the repo block's Pull requests and Branches windows: each row starts a new project with an intent; a fork's pull request cannot; loading, could not be read", {
 		argTypes: { noun: sel("pull requests", "branches"), state: sel("rows", "loading", "error", "empty") },
 		args: { noun: "pull requests", state: "rows" },
 		presets: { "Pull requests": {}, Branches: { noun: "branches" }, Loading: { state: "loading" }, Error: { state: "error" }, Empty: { state: "empty" } },
 	}),
-	picker("ReferencePicker", "what “Reference a block…”, “Mention a repository…” and @ open: type to filter, arrows move, Enter picks; a row being linked; without its own search; nothing matching; a doc's Code from a repository opened into a repository's files, then a file's lines (the row above the search, or Backspace, goes back)", {
+	pickerList("references", "what “Reference a block…”, “Mention a repository…” and @ open: type to filter, arrows move, Enter picks; a row being linked; without its own search; nothing matching; a doc's Code from a repository opened into a repository's files, then a file's lines (the row above the search, or Backspace, goes back)", {
 		argTypes: { state: sel("list", "linking", "no search", "nothing matching", "repository files", "lines") },
 		args: { state: "list" },
 		presets: by("state", ["list", "linking", "no search", "nothing matching", "repository files", "lines"]),
 	}),
-	picker("RepoPicker", "the toolbar's repository menu: search (try “docs”), on-canvas marker, adding, create open, loading, nothing connected", {
+	pickerList("repositories", "the toolbar's repository menu: search (try “docs”), on-canvas marker, adding, create open, loading, nothing connected", {
 		argTypes: { state: sel("list", "adding", "create failed", "loading", "nothing connected") },
 		args: { state: "list" },
 		presets: by("state", ["list", "adding", "create failed", "loading", "nothing connected"]),

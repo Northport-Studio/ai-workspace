@@ -6,7 +6,6 @@
 		AgentLoginPanel,
 		AuthShell,
 		Button,
-		ConnectionCard,
 		ContextSwitcher,
 		DnsRecordList,
 		DomainStatus,
@@ -198,33 +197,6 @@
 				<TextField size="lg" inset={false} type="email" placeholder="you@company.com" value="" />
 				<Button variant="primary" size="lg" full>Continue</Button>
 			</AuthShell>
-		{/if}
-	</div>
-{:else if p.kind === "ConnectionCard"}
-	<div class="flex max-w-[640px] flex-col gap-[10px]">
-		{#if p.loading}
-			<ConnectionCard service="GitHub" connected={false} loading />
-		{:else if p.connected === false}
-			<ConnectionCard service="GitHub" connected={false} hint="Commits, pushes and pull requests are made as you.">
-				{#snippet actions()}
-					<Button variant="primary" size="sm">Connect GitHub</Button>
-					<Button variant="secondary" size="sm">Use a token instead</Button>
-				{/snippet}
-			</ConnectionCard>
-		{:else}
-			<ConnectionCard
-				service="GitHub"
-				connected
-				name={p.variant === "Token" ? undefined : "Alex Kim"}
-				login="alexkim"
-				kind={p.variant === "Token" ? "Token" : "GitHub App"}
-				warning={p.warning ? "Your GitHub connection needs to be renewed. Yard can no longer use it: connect again to keep pushing and opening pull requests as you." : undefined}
-			>
-				{#snippet actions()}
-					{#if p.warning}<Button variant="primary" size="sm">Reconnect</Button>{/if}
-					<Button variant="ghost" size="sm">Disconnect</Button>
-				{/snippet}
-			</ConnectionCard>
 		{/if}
 	</div>
 {:else if p.kind === "AgentAccountRow"}

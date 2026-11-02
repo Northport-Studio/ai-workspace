@@ -1,4 +1,5 @@
-import type { NextStepAction, PlanStep } from "@yard/shared/ui";
+import type { NextStepAction } from "@yard/shared/ui";
+import type { PlanStep } from "./PlanSteps.svelte";
 
 /** The sample plan the "agent" works through; nothing runs. */
 const PLAN = [

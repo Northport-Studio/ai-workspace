@@ -9,7 +9,6 @@
 		RepoCard,
 		RepoCards,
 		ProjectHeader,
-		DiffFileCard,
 		DiffLines,
 		FilePathBar,
 		GitActionBar,
@@ -132,29 +131,6 @@
 {:else if kind === "DiffLines"}
 	<div class="w-full max-w-[720px]">
 		<DiffLines lines={p.numbers ? numbered : diff} numbers={!!p.numbers} maxHeight={p.maxHeight ? Number(p.maxHeight) : undefined} />
-	</div>
-{:else if kind === "DiffFileCard"}
-	<div class="w-full max-w-[720px]">
-		<DiffFileCard
-			path={p.path}
-			status={p.status}
-			additions={Number(p.additions)}
-			deletions={Number(p.deletions)}
-			open={fileOpen}
-			truncated={p.status === "M" && truncated}
-			loading={!!p.loading || fullLoading}
-			ontoggle={() => (fileOpen = !fileOpen)}
-			ondiscard={noteAct("discard file")}
-			onloadfull={() => {
-				fullLoading = true;
-				setTimeout(() => {
-					fullLoading = false;
-					truncated = false;
-				}, 900);
-			}}
-		>
-			<DiffLines lines={numbered} numbers />
-		</DiffFileCard>
 	</div>
 {:else if kind === "CommitPicker"}
 	<div class="w-[280px] rounded-panel bg-surface p-[6px]">

@@ -4,10 +4,7 @@
 	 * what it is for, whether a key is connected (shown only by its end), and
 	 * the field to connect one.
 	 */
-	import Button from "../Button.svelte";
-	import Status from "../Status.svelte";
-	import Tag from "../Tag.svelte";
-	import TextField from "../TextField.svelte";
+	import { Button, Card, Status, Tag, TextField } from "@yard/shared/ui";
 
 	interface Props {
 		name: string;
@@ -50,30 +47,26 @@
 	});
 </script>
 
-<div class="flex flex-col gap-[12px] rounded-panel border border-line bg-surface px-[15px] py-[13px]" data-integration={name.toLowerCase()} data-connected={connected ? "true" : "false"}>
-	<div class="flex flex-wrap items-start gap-x-[12px] gap-y-[8px]">
-		<span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-panel bg-surface-hover text-body font-semibold text-fg" aria-hidden="true">{name.slice(0, 1)}</span>
-		<div class="flex min-w-[180px] flex-1 flex-col gap-[3px]">
-			<div class="flex flex-wrap items-center gap-[8px]">
-				<span class="text-body font-medium text-fg">{name}</span>
-				{#if unreadable}<Status tone="warn" label="Connect again" />{:else if connected}<Status tone="ok" label="Connected" />{/if}
-				{#each uses as use (use)}<Tag>{use.charAt(0).toUpperCase() + use.slice(1)}</Tag>{/each}
-			</div>
-			<span class="text-body text-fg-muted">{description}</span>
-			{#if connected && !unreadable}
-				<span class="text-small text-fg-muted">Key <span class="font-mono">{hint ?? ""}</span>{connectedLabel ? `, connected ${connectedLabel}` : ""}</span>
-			{:else if unreadable}
-				<span class="text-small text-warn-text">The stored key cannot be read any more (the server's master key changed). Connect it again.</span>
-			{/if}
-			{#if !editable && readOnlyText}<span class="text-small text-fg-muted">{readOnlyText}</span>{/if}
-		</div>
-		{#if editable && connected && !unreadable}
-			<div class="flex flex-wrap items-center gap-[8px]">
-				{#if !replacing}<Button variant="secondary" size="sm" disabled={busy} onclick={() => (replacing = true)}>Replace key</Button>{/if}
-				<Button variant="danger" size="sm" disabled={busy} onclick={ondisconnect}>Disconnect</Button>
-			</div>
+<Card layout="item" title={name} {description} data={{ "data-integration": name.toLowerCase(), "data-connected": connected ? "true" : "false" }}>
+	{#snippet leading()}<span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-panel bg-surface-hover text-body font-semibold text-fg" aria-hidden="true">{name.slice(0, 1)}</span>{/snippet}
+	{#snippet badges()}
+		{#if unreadable}<Status tone="warn" label="Connect again" />{:else if connected}<Status tone="ok" label="Connected" />{/if}
+		{#each uses as use (use)}<Tag>{use.charAt(0).toUpperCase() + use.slice(1)}</Tag>{/each}
+	{/snippet}
+	{#snippet details()}
+		{#if connected && !unreadable}
+			<span class="text-small text-fg-muted">Key <span class="font-mono">{hint ?? ""}</span>{connectedLabel ? `, connected ${connectedLabel}` : ""}</span>
+		{:else if unreadable}
+			<span class="text-small text-warn-text">The stored key cannot be read any more (the server's master key changed). Connect it again.</span>
 		{/if}
-	</div>
+		{#if !editable && readOnlyText}<span class="text-small text-fg-muted">{readOnlyText}</span>{/if}
+	{/snippet}
+	{#snippet actions()}
+		{#if editable && connected && !unreadable}
+			{#if !replacing}<Button variant="secondary" size="sm" disabled={busy} onclick={() => (replacing = true)}>Replace key</Button>{/if}
+			<Button variant="danger" size="sm" disabled={busy} onclick={ondisconnect}>Disconnect</Button>
+		{/if}
+	{/snippet}
 	{#if showField}
 		<div class="flex flex-wrap items-start gap-[8px]">
 			<div class="min-w-[220px] flex-1">
@@ -95,4 +88,4 @@
 			{#if replacing}<Button variant="ghost" size="sm" disabled={busy} onclick={() => (replacing = false)}>Cancel</Button>{/if}
 		</div>
 	{/if}
-</div>
+</Card>

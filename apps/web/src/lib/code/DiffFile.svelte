@@ -4,10 +4,8 @@
 
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import Button from "../Button.svelte";
-	import Icon from "../Icon.svelte";
-	import Spinner from "../Spinner.svelte";
-	import { cx } from "../cx.ts";
+	/* One changed file of a diff, on `Card`: its path folds the diff under it. */
+	import { Button, Card, cx, Icon, Spinner } from "@yard/shared/ui";
 
 	interface Props {
 		path: string;
@@ -37,18 +35,20 @@
 	};
 </script>
 
-<div class="flex min-w-0 flex-col">
-	<div class={cx("flex min-h-11 items-center gap-2.5 border border-line bg-surface px-3 py-1.5", open ? "rounded-t-panel" : "rounded-panel")}>
-		<button type="button" class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-control border-none bg-transparent p-0 text-left text-fg" aria-expanded={open} onclick={() => ontoggle()}>
+<Card page padded={false} class="min-w-0" data={{ "data-diff-file": path }}>
+	{#snippet head()}
+		<button type="button" class="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-control border-none bg-transparent p-0 text-left font-normal text-fg" aria-expanded={open} onclick={() => ontoggle()}>
 			<Icon name={open ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-fg-muted" />
 			<span class="min-w-0 truncate font-mono text-small">{path}</span>
 		</button>
+	{/snippet}
+	{#snippet actions()}
 		<span class={cx("flex-none rounded-control px-1.5 font-mono text-small font-semibold", STATUS[status].tone)} title={STATUS[status].label} aria-label={STATUS[status].label}>{status}</span>
 		<span class="flex-none whitespace-nowrap text-small tabular-nums"><span class="text-ok-text">+{additions}</span> <span class="text-danger-text">−{deletions}</span></span>
 		{#if ondiscard}<Button size="sm" variant="secondary" onclick={() => ondiscard()}>Discard</Button>{/if}
-	</div>
+	{/snippet}
 	{#if open}
-		<div class="overflow-hidden rounded-b-panel border-x border-b border-line bg-bg-subtle">
+		<div class="-my-1 overflow-hidden bg-bg-subtle">
 			{#if children}{@render children()}{/if}
 			{#if loading && !truncated}
 				<div class="flex items-center gap-2 px-3 py-2.5 text-small text-fg-muted"><Spinner />Loading diff…</div>
@@ -61,4 +61,4 @@
 			{/if}
 		</div>
 	{/if}
-</div>
+</Card>

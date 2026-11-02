@@ -1,7 +1,6 @@
 <script lang="ts">
-	import Button from "../Button.svelte";
-	import Spinner from "../Spinner.svelte";
-	import Status from "../Status.svelte";
+	/* A branch that cannot be merged into its base as it is, on `Card`: which files, and the way out. */
+	import { Button, Card, Spinner, Status } from "@yard/shared/ui";
 
 	interface Props {
 		/** What conflicts with what: "atlas #7 conflicts with main". */
@@ -29,16 +28,15 @@
 	const SHOWN = 8;
 </script>
 
-<!-- A branch that cannot be merged into its base as it is: which files, and the way out. -->
-<div class="flex flex-col gap-2 rounded-panel border border-line bg-surface px-4 py-3 text-fg" data-conflict-card data-expanded={expanded}>
-	<div class="flex flex-wrap items-center gap-2.5">
-		<span class="flex min-w-[160px] flex-1 flex-wrap items-center gap-2 text-body text-fg"><Status tone="danger" label="Merge conflict" />{title}</span>
+<Card layout="item" data={{ "data-conflict-card": "", "data-expanded": String(expanded) }}>
+	{#snippet details()}<span class="flex min-w-[160px] flex-1 flex-wrap items-center gap-2 text-body text-fg"><Status tone="danger" label="Merge conflict" />{title}</span>{/snippet}
+	{#snippet actions()}
 		{#if resolving}
 			<span class="flex flex-none" role="status"><Status variant="plain" tone="info" label="Resolving conflicts…" /></span>
 		{:else if !readonly}
 			<Button variant="secondary" size="md" loading={busy} onclick={() => onresolve()}>Resolve with the agent</Button>
 		{/if}
-	</div>
+	{/snippet}
 	{#if loading}
 		<span class="flex items-center gap-2 text-small text-fg-muted"><Spinner size={12} />Working out which files conflict…</span>
 	{:else if ontoggle && files.length > 0}
@@ -56,4 +54,4 @@
 	{#if expanded && !resolving && !readonly}
 		<span class="text-small text-fg-muted">The agent merges the base in, resolves each file and commits. You push when it is done; GitHub then checks the pull request again.</span>
 	{/if}
-</div>
+</Card>

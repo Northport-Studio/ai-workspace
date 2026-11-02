@@ -1,4 +1,5 @@
-import type { CommitPickerItem, DiffLine, PlanPhase, PlanStep, NextStepAction } from "@yard/shared/ui";
+import type { CommitPickerItem, DiffLine, NextStepAction } from "@yard/shared/ui";
+import type { PlanPhase, PlanStep } from "#lib/docs/demos/PlanSteps.svelte";
 
 const PLAN_TEXT = ["Read linked blocks and BulkActionBar.tsx", "Plan the selection model", "Selection state + shift-range", "Bulk bar with Undo", "Wire the asset grid", "Run tests and verify criteria"];
 const KINDS = ["read", "plan", "edit", "edit", "edit", "verify"];

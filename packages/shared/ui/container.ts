@@ -1,7 +1,6 @@
 export { default as PaperPane } from "./container/PaperPane.svelte";
 export { default as SpecSkeleton } from "./container/SpecSkeleton.svelte";
 export { default as CriteriaProgress } from "./container/CriteriaProgress.svelte";
-export { default as PlanCard, type PlanPhase, type PlanStep } from "./container/PlanCard.svelte";
 export { default as PlanBar, progressShares, progressText, type ProgressCount, type ProgressShares } from "./container/PlanBar.svelte";
 export { default as NextStepBar, type NextStepAction } from "./container/NextStepBar.svelte";
 export { default as RepoCard } from "./container/RepoCard.svelte";
@@ -11,12 +10,9 @@ export { default as ProofChecks, type ProofCheck } from "./container/ProofChecks
 export { default as ProjectHeader, type ProjectHeaderPerson } from "./container/ProjectHeader.svelte";
 export { default as FilePathBar } from "./container/FilePathBar.svelte";
 export { default as GitActionBar, type GitBarBusy, type GitBarMergeable, type GitBarPr } from "./container/GitActionBar.svelte";
-export { default as ConflictCard } from "./container/ConflictCard.svelte";
-export { default as OpenCriteriaCard } from "./container/OpenCriteriaCard.svelte";
 export { default as CriterionNote } from "./container/CriterionNote.svelte";
 export { default as GitOperationDialog } from "./container/GitOperationDialog.svelte";
 export { default as DiffLines, type DiffLine } from "./container/DiffLines.svelte";
-export { default as DiffFileCard, type DiffFileStatus } from "./container/DiffFileCard.svelte";
 export { default as CommitPicker, type CommitPickerItem } from "./container/CommitPicker.svelte";
 export { default as CommitBox } from "./container/CommitBox.svelte";
 export { default as ImageViewer } from "./container/ImageViewer.svelte";
@@ -25,7 +21,6 @@ export { default as WorktreeChecklist, type WorktreeMode, type WorktreeRepo } fr
 export { default as ShareAccessRow } from "./container/ShareAccessRow.svelte";
 export { default as TerminalFrame } from "./container/TerminalFrame.svelte";
 export { default as ProjectSpecSummary, type SpecSummaryCriterion } from "./container/ProjectSpecSummary.svelte";
-export { default as PageCard } from "./container/PageCard.svelte";
 export { default as ProjectBranchChoice, type ProjectBranchKind } from "./container/ProjectBranchChoice.svelte";
 export { default as QueueMergeDialog, type QueueMergeMethod } from "./container/QueueMergeDialog.svelte";
 export { default as CloseProjectsDialog } from "./container/CloseProjectsDialog.svelte";

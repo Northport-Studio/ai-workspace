@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* The Apps tab of a goal: the apps of its repositories, and the changes its agents propose. */
-	import { AppConfigDiff, AppRow, Banner, Button, Icon, Spinner, Status, EmptyState, PageCard } from "@yard/shared/ui";
+	import { AppConfigDiff, AppRow, Banner, Button, Icon, Spinner, Status, EmptyState, Card } from "@yard/shared/ui";
 	import type { GoalDto } from "#lib/state/goals.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { appDetail, appUrls, applyAllLabel, diffItems, GoalAppsState, proposedBy } from "./goal-apps.svelte.ts";
@@ -46,8 +46,8 @@
 	{/if}
 
 	{#if proposals.length}
-		<PageCard title={proposedBy(proposals)} data={{ "data-goal-app-proposals": String(proposals.length) }}>
-			{#snippet aside()}
+		<Card page title={proposedBy(proposals)} data={{ "data-goal-app-proposals": String(proposals.length) }}>
+			{#snippet actions()}
 				<span>{proposals.length} {proposals.length === 1 ? "change" : "changes"}</span>
 				{#if canEdit}
 					<Button variant="secondary" size="sm" disabled={!!view.busy} loading={view.busy === "reject-all"} onclick={() => void view.rejectAll(fail)}>Reject</Button>
@@ -60,7 +60,7 @@
 				onapply={canEdit ? (id) => void view.apply(id, fail) : undefined}
 				onreject={canEdit ? (id) => void view.reject(id, fail) : undefined}
 			/>
-		</PageCard>
+		</Card>
 	{/if}
 
 	{#if data}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { untrack } from "svelte";
-	import { BranchPicker, Icon, IconButton, Modal, Popover, RepoBlock, RepoRefList, type RepoBlockProject, type RepoBlockRow } from "@yard/shared/ui";
+	import { branchRows, Icon, IconButton, Modal, Picker, Popover, RepoBlock, RepoRefList, type RepoBlockProject, type RepoBlockRow } from "@yard/shared/ui";
 	import { relativeTime } from "#lib/code/roots.ts";
 	import { repoTrees } from "#lib/code/repo-tree.svelte.ts";
 	import { repoUpdates } from "#lib/code/repo-updates.svelte.ts";
@@ -221,22 +221,27 @@
 					<span class="text-small text-fg-muted">The board reads it; projects start from it and merge into it</span>
 				</div>
 			</div>
-			<BranchPicker
-				branches={branches.branches}
-				current={branches.current}
+			<Picker
+				inline
+				search
+				label="Branches"
+				items={branchRows(branches.branches, { details: branches.details, tags: branches.tags })}
+				value={branches.current}
 				loading={branches.loading}
-				searchable
+				loadingText="Reading the branches…"
 				query={branches.query}
-				error={branches.error}
-				details={branches.details}
-				tags={branches.tags}
-				marker="check"
-				hint={null}
 				onquery={(value) => (branches.query = value)}
-				onpick={(branch) => {
+				placeholder="Search branches…"
+				searchMono
+				count
+				error={branches.error}
+				empty={branches.query.trim() ? `No branch matches “${branches.query.trim()}”.` : "This repository has no branches yet."}
+				marker="start"
+				onchange={(branch) => {
 					void branches.pick(branch);
 					closePanel();
 				}}
+				data={{ "data-branch-picker": "" }}
 			/>
 			{#if defaultBranch}
 				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-repo-merge-note>

@@ -10,7 +10,6 @@
 		LinkBlock,
 		NoteAttachment,
 		NoteBlock,
-		ReferenceCard,
 		SetupBlock,
 		WebFrame,
 		type FilePreviewText,
@@ -72,14 +71,6 @@
 {:else if kind === "NoteAttachment"}
 	<div class="flex flex-col self-start {a.compact ? 'gap-[5px]' : 'gap-[8px]'}" style="width:{a.width}px">
 		<NoteAttachment kind={a.attachment} title={a.title} meta={a.meta || undefined} compact={a.compact} src={a.attachment === "image" && a.loaded ? SHEET : undefined} />
-	</div>
-{:else if kind === "ReferenceCard"}
-	<div class="flex flex-col self-start {a.compact ? 'gap-[5px]' : 'gap-[8px]'}" style="width:{a.width}px">
-		{#if a.inline}
-			<p class="m-0 text-small text-fg">Reuse the bar from <ReferenceCard inline kind={a.refKind} title={a.title} meta={a.meta || undefined} missing={a.missing} onopen={none} />, as drawn in the sketch.</p>
-		{:else}
-			<ReferenceCard kind={a.refKind} title={a.title} label={a.label || undefined} meta={a.meta || undefined} missing={a.missing} compact={a.compact} src={a.refKind === "image" && a.loaded ? SHEET : a.refKind === "image" && a.brokenImage ? "data:image/png;base64,AAAA" : undefined} onopen={a.missing ? undefined : none} />
-		{/if}
 	</div>
 {:else if kind === "ImageBlock"}
 	<div class="self-start" style="width:{a.width}px;{a.fill ? 'height:220px' : ''}">

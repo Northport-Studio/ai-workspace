@@ -8,7 +8,8 @@
 </script>
 
 <script lang="ts">
-	import BranchPicker from "../canvas/BranchPicker.svelte";
+	import Picker from "../resource/Picker.svelte";
+	import { branchRows } from "../resource/picker-rows.ts";
 	import { cx } from "../cx.ts";
 
 	interface Props {
@@ -78,20 +79,26 @@
 	</div>
 	{#if kind !== "new"}
 		<div class="border-t border-line">
-			<BranchPicker
-				branches={listed}
-				current={branch}
-				{details}
-				{tags}
+			<Picker
+				inline
+				search
+				label="Branches"
+				items={branchRows(listed, { details, tags, icon: !kinds })}
+				value={branch}
 				{loading}
+				loadingText="Reading the branches…"
 				{error}
-				searchable
-				{query}
-				{onquery}
-				{onpick}
-				marker={kinds ? "check" : "branch"}
-				currentLabel="Picked"
+				query={query}
+				onquery={(value) => onquery?.(value)}
+				placeholder="Search branches…"
+				searchMono
+				count
+				empty={query.trim() ? `No branch matches “${query.trim()}”.` : "This repository has no branches yet."}
+				marker={kinds ? "start" : "end"}
+				chosenLabel={kinds ? undefined : "Picked"}
 				hint={kinds ? null : kind === "existing" ? "Pushes from the project update this branch. Its pull request goes to " + defaultBranch + "." : null}
+				onchange={(value) => onpick(value)}
+				data={{ "data-branch-picker": "" }}
 			/>
 		</div>
 	{/if}

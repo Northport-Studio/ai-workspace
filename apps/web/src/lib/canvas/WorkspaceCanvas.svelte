@@ -28,7 +28,11 @@
 		Segmented, CANVAS_MODE_ITEMS, type CanvasMode,
 		Popover,
 		PresenceCursor,
-		RepoPicker,
+		Picker,
+		PickerNameForm,
+		REPO_CONNECT,
+		repoActions,
+		repoRows,
 		ShortcutSheet,
 		Spinner,
 		UploadDropzone,
@@ -704,27 +708,42 @@
 
 {#if repoMenu.open}
 	<Popover anchor={repoAnchor} placement="bottom-start" width={420} padding={0} gap={10} label="Add a repository" onclose={() => repoMenu.close()}>
-		<RepoPicker
-			items={repoMenu.items}
+		<Picker
+			inline
+			search
+			label="Repositories"
+			items={repoRows(repoMenu.items)}
 			query={repoMenu.query}
+			placeholder="Search repositories…"
 			loading={repoMenu.loading}
+			loadingText="Loading repositories…"
+			count
 			activeId={repoMenu.activeId}
 			busyId={repoMenu.busyId}
 			error={repoMenu.error}
-			canCreate={repoMenu.canCreate}
-			creating={repoMenu.creating}
-			newName={repoMenu.newName}
-			createBusy={repoMenu.createBusy}
-			canConnect={repoMenu.canConnect}
+			empty={repoMenu.query.trim() ? `No repository matches “${repoMenu.query.trim()}”.` : "No repositories are connected to this organization yet."}
+			actions={repoActions({ canCreate: repoMenu.canCreate, creating: repoMenu.creating, canConnect: repoMenu.canConnect, query: repoMenu.query, none: repoMenu.items.length === 0 })}
 			onquery={(value) => repoMenu.setQuery(value)}
 			onactive={(id) => repoMenu.setActive(id)}
-			onpick={(id) => void fromRepoMenu(repoMenu.pick(id))}
-			oncreateopen={() => repoMenu.openCreate()}
-			oncreateclose={() => repoMenu.closeCreate()}
-			onnewname={(value) => (repoMenu.newName = value)}
-			oncreate={() => void fromRepoMenu(repoMenu.create())}
-			onconnect={() => void repoMenu.connect()}
-		/>
+			onchange={(id) => void fromRepoMenu(repoMenu.pick(id))}
+			onaction={(id) => (id === REPO_CONNECT ? void repoMenu.connect() : repoMenu.openCreate())}
+		>
+			{#snippet emptyContent()}
+				{#if repoMenu.canConnect}
+					<div class="flex flex-col items-start gap-2 px-3.5 py-4 text-small text-fg-muted">
+						<span>No repositories are connected to this organization yet. Connect one from GitHub to add it here.</span>
+						<span data-repo-connect-empty><Button onclick={() => void repoMenu.connect()}><Icon name="github" size={16} />Connect a repository</Button></span>
+					</div>
+				{:else}
+					<span class="px-3 py-3 text-small text-fg-muted">No repositories are connected to this organization yet.</span>
+				{/if}
+			{/snippet}
+			{#snippet footer()}
+				{#if repoMenu.canCreate && repoMenu.creating}
+					<PickerNameForm label="Name of the new repository" value={repoMenu.newName} placeholder="new-repo-name" submit="Create" mono busy={repoMenu.createBusy} hint="A new private repository on GitHub, added to this board." cancelButton oninput={(value) => (repoMenu.newName = value)} onsubmit={() => void fromRepoMenu(repoMenu.create())} oncancel={() => repoMenu.closeCreate()} />
+				{/if}
+			{/snippet}
+		</Picker>
 	</Popover>
 {/if}
 

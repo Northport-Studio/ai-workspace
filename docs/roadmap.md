@@ -15,7 +15,6 @@ deploys**. Say this in the release notes too.
 
 Still open from the rebuild:
 
-- Merging the rest of the component table: `ModelPicker`, `RepoPicker`, `BranchPicker`, `ReferencePicker`, `BranchChoicePopover`, `MoveToPopover` into `Picker`; `ChatActionCard`, `ReferenceCard`, `IntegrationCard`, `ConnectionCard` into `Card`.
 - Goal board: decisions answered Yes or No go to the goal's agent as a chat message.
 - `goal_stage` and the old goal columns are dropped in a later release.
 - Journeys still written for the old frame: `redesign-criteria`, parts of `home`, `investigations`.
@@ -25,6 +24,10 @@ Still open from the rebuild:
 - Box isolation, runners and permissions, since agents still run without approvals.
 
 ### The component table: kept apart on purpose
+
+- `BranchChoicePopover` (`apps/web/src/lib/container`): a host, not a list. It reads the draft's `BranchChoices` and the workspace's sources and shows the kind of branch as radios (`ProjectBranchChoice`) over the list, which is `Picker`. Its three sites would otherwise each repeat that reading.
+- `ActionCard`, `IntegrationRow`, `ConnectionStatus`, `ReferenceNode`, `ConflictNotice`, `OpenCriteria`, `DiffFile`, `PlanSteps` (`apps/web/src/lib`): domain compositions drawn by `Card`, replacing `ChatActionCard`, `IntegrationCard`, `ConnectionCard`, `ReferenceCard`, `ConflictCard`, `OpenCriteriaCard`, `DiffFileCard` and `PlanCard`, which are gone from `packages/shared/ui` with `PageCard` (now `Card page`). They hold the wording and states of one thing (a form behind an offer, a key being replaced, a picture that fails to load).
+- `PlanPicker` and `LinkedCard` in the spec's table do not exist in the code: nothing to merge.
 
 - `SidebarContainerRow`: a project's live row (status from its agent, progress bar, quick actions, rename, multi-select, hover card); `ResourceRow` draws one reference, this drives a project.
 - `ViewRow`: a view's toolbar row, not a row of a list.

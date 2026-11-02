@@ -1,16 +1,9 @@
-<script lang="ts" module>
-	/** What a reference points at, for its icon. */
-	export type ReferenceCardKind = "image" | "file" | "link" | "note" | "context" | "code" | "repo" | "block" | "doc" | "project" | "prototype" | "canvas" | "research" | "branch" | "pr";
-
-	const ICON = { image: "image", file: "file", link: "link", note: "note", context: "folder", code: "code", repo: "repo", block: "note", doc: "file-text", project: "folder", prototype: "square-dashed", canvas: "grid", research: "search", branch: "branch", pr: "pull-request" } as const;
-</script>
-
 <script lang="ts">
-	import Icon from "../Icon.svelte";
-	import { cx } from "../cx.ts";
+	/* A reference inside a document: a chip inside a sentence, or a `Card`. It points at something and leaves it there. */
+	import { Card, cx, Icon, REFERENCE_ICON, type ReferenceKind } from "@yard/shared/ui";
 
 	interface Props {
-		kind: ReferenceCardKind;
+		kind: ReferenceKind;
 		/** What the thing is called now. */
 		title: string;
 		/** The kind in a word, as on the board: `Note`, `Repository`, `PDF`. */
@@ -60,39 +53,26 @@
 		onclick={onopen}
 		onkeydown={key}
 	>
-		<Icon name={ICON[kind]} size={14} class="flex-none text-fg-muted" />
+		<Icon name={REFERENCE_ICON[kind]} size={14} class="flex-none text-fg-muted" />
 		<span class="min-w-0">{title}</span>
 	</span>
 {:else}
-	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<div
-		role={onopen ? "button" : undefined}
-		tabindex={onopen ? -1 : undefined}
-		title={hint}
-		data-reference-card
-		class={cx(
-			"flex flex-col overflow-hidden rounded-panel border",
-			missing ? "border-dashed border-line-strong bg-transparent" : "border-line bg-surface",
-			onopen && "cursor-pointer transition-colors duration-150 hover:border-line-strong",
-		)}
-		onclick={onopen}
-		onkeydown={key}
-	>
-		{#if picture}
-			<!-- At its own size, never blown up: a small picture stays small. -->
-			<div class="flex justify-center border-b border-line bg-surface-hover">
-				<img {src} alt={title} draggable="false" class={cx("block max-w-full select-none object-contain", compact ? "max-h-[160px]" : "max-h-[260px]")} onerror={() => (failed = src ?? null)} />
-			</div>
-		{/if}
-		<div class={cx("flex items-center", compact ? "gap-2 px-2 py-1.5" : "gap-2.5 px-2.5 py-2")}>
+	<Card layout="item" {title} description={facts || undefined} {compact} {missing} {onopen} hover={hint} data={{ "data-reference-card": "" }}>
+		{#snippet media()}
+			{#if picture}
+				<!-- At its own size, never blown up: a small picture stays small. -->
+				<div class="flex justify-center border-b border-line bg-surface-hover">
+					<img {src} alt={title} draggable="false" class={cx("block max-w-full select-none object-contain", compact ? "max-h-[160px]" : "max-h-[260px]")} onerror={() => (failed = src ?? null)} />
+				</div>
+			{/if}
+		{/snippet}
+		{#snippet leading()}
 			<span class={cx("grid flex-none place-items-center rounded-control bg-surface-hover text-fg-muted", compact ? "h-6 w-6" : "h-7 w-7")}>
-				<Icon name={ICON[kind]} size={16} />
+				<Icon name={REFERENCE_ICON[kind]} size={16} />
 			</span>
-			<span class="flex min-w-0 flex-1 flex-col gap-px">
-				<span class={cx("truncate font-medium", missing ? "text-fg-muted" : "text-fg", compact ? "text-small" : "text-body")}>{title}</span>
-				{#if facts}<span class={cx("truncate text-small", missing ? "text-danger-text" : "text-fg-muted")}>{facts}</span>{/if}
-			</span>
+		{/snippet}
+		{#snippet actions()}
 			{#if onopen && !missing}<Icon name="expand" size={16} class="flex-none text-fg-muted" />{/if}
-		</div>
-	</div>
+		{/snippet}
+	</Card>
 {/if}

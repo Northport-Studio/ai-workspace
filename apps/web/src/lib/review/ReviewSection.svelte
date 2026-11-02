@@ -4,13 +4,15 @@
 </script>
 
 <script lang="ts">
+	import DiffFile from "#lib/code/DiffFile.svelte";
+
 	/*
 	 * The review of a finished project, under its stage tracker: the Review brief (direction A), Changes by structure
 	 * (the ledger, direction B, with C's views by kind) and the Plain diff, one tab away. The analysis comes from the
 	 * runner and says how it measured; the agent only explains. Ticks are the reviewer's own clicks and keys.
 	 */
 	import type { ReviewChange, ReviewGroup } from "@yard/shared/contract";
-	import { Banner, BeforeDeployCard, Button, ChangeDetailPanel, DiffFileCard, DiffLines, EverythingElse, Icon, ReadFirstList, ReviewHeadline, ReviewLedger, Segmented, Select, Spinner, Tabs, WhatChangedCard, type StructureMode } from "@yard/shared/ui";
+	import { Banner, BeforeDeployCard, Button, ChangeDetailPanel, DiffLines, EverythingElse, Icon, ReadFirstList, ReviewHeadline, ReviewLedger, Segmented, Select, Spinner, Tabs, WhatChangedCard, type StructureMode } from "@yard/shared/ui";
 	import { goto } from "$app/navigation";
 	import "#lib/code/highlight.css";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
@@ -199,11 +201,11 @@
 				{#each plain.files as file (file.path)}
 					{@const body = plain.diffs.get(file.path)}
 					<div id="plain-{encodeURIComponent(file.path)}" class="min-w-0" data-plain-file={file.path}>
-						<DiffFileCard path={file.path} status={file.status === "U" ? "A" : file.status} additions={file.additions} deletions={file.deletions} open={plain.open.has(file.path)} loading={body?.loading ?? false} ontoggle={() => plain!.toggle(file.path)}>
+						<DiffFile path={file.path} status={file.status === "U" ? "A" : file.status} additions={file.additions} deletions={file.deletions} open={plain.open.has(file.path)} loading={body?.loading ?? false} ontoggle={() => plain!.toggle(file.path)}>
 							{#if body?.error}<p class="m-0 px-3 py-2.5 text-small text-danger-text">{body.error}</p>
 							{:else if file.binary}<p class="m-0 px-3 py-2.5 text-small text-fg-muted">Binary file</p>
 							{:else if body && !body.loading}<DiffLines lines={body.lines} numbers />{#if body.truncated}<p class="m-0 border-t border-line px-3 py-2 text-small text-fg-muted">Large diff: only its first part is shown.</p>{/if}{/if}
-						</DiffFileCard>
+						</DiffFile>
 					</div>
 				{/each}
 			</div>

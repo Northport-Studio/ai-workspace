@@ -10,16 +10,6 @@ const openAction = { control: "action", target: "open", label: "Open" } as const
 export default [
 	// Lists and rows
 	defineStory({
-		component: "IntegrationCard",
-		title: "IntegrationCard",
-		section,
-		note: "an integration with its key: not connected (key field), connected (key shown only by its end), unreadable, or read-only for an org member",
-		render: AppListStory,
-		argTypes: { connection: { control: "select", options: ["not connected", "connected", "unreadable", "read-only"] }, problem: { control: "text" } },
-		args: { kind: "IntegrationCard", connection: "not connected", problem: "" },
-		presets: { "Not connected": {}, Connected: { connection: "connected" }, Unreadable: { connection: "unreadable" }, "Read-only": { connection: "read-only" }, "Key refused": { problem: "Mistral refused that key. Check it and try again." } },
-	}),
-	defineStory({
 		component: "MemberRow",
 		title: "MemberRow",
 		section,
@@ -28,16 +18,6 @@ export default [
 		argTypes: { role: { control: "select", options: ["Owner", "Editor", "Viewer", "Invited"] }, longEmail: { control: "boolean", label: "Long address" } },
 		args: { kind: "MemberRow", role: "Editor", longEmail: false },
 		presets: { Editor: {}, Owner: { role: "Owner" }, Invited: { role: "Invited" }, "Long address": { longEmail: true, role: "Invited" } },
-	}),
-	defineStory({
-		component: "ModelPicker",
-		title: "ModelPicker",
-		section,
-		note: "panel content only; the page positions it above the model pill",
-		render: AppListStory,
-		argTypes: { agent: { control: "select", options: ["claude", "codex", "cursor"] }, model: { control: "select", options: ["opus", "sonnet", "gpt", "composer"] }, effort: { control: "select", options: ["low", "medium", "high"] } },
-		args: { kind: "ModelPicker", agent: "claude", model: "opus", effort: "high" },
-		presets: { Claude: {}, Codex: { agent: "codex", model: "gpt" }, "Low effort": { effort: "low" } },
 	}),
 	defineStory({
 		component: "NotificationItem",

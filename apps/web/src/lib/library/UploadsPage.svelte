@@ -4,7 +4,7 @@
 	 * where it is used. Rows are moved from here (Move to…); nothing is filed for anyone. The chats stay on the right.
 	 */
 	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
-	import { Button, ConfirmDialog, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, MoveToPopover, PageHeader, SelectionBar, TextField, UploadsTable } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, moveRows, Picker, PickerNameForm, PageHeader, SelectionBar, TextField, UploadsTable } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { LibraryParts } from "./screen.svelte.ts";
@@ -93,22 +93,32 @@
 	<FilingRulesDialog rules={library.filingRules} defaults={DEFAULT_FILING_RULES} place={library.host.homeName()} readOnly={library.readOnly} onsave={(text) => (library.setFilingRules(text), (rules = false))} onclose={() => (rules = false)} />
 {/if}
 {#if moving}
-	<MoveToPopover
+	<Picker
 		anchor={moving.anchor}
-		title={`Move ${moving.ids.length === 1 ? "1 file" : `${moving.ids.length} files`} to`}
+		placement="bottom-end"
+		width={300}
+		maxHeight={460}
+		search
+		focusSearch
+		label={`Move ${moving.ids.length === 1 ? "1 file" : `${moving.ids.length} files`} to`}
+		items={[...moveRows("Suggested", options.suggested), ...moveRows("Folders", options.folders), ...moveRows("Docs", options.docs)]}
 		query={uploads.moveQuery}
 		onquery={(value) => (uploads.moveQuery = value)}
-		suggested={options.suggested}
-		folders={options.folders}
-		docs={options.docs}
-		onpick={(id) => uploads.move(id)}
-		naming={uploads.naming}
-		folderName={uploads.newFolder}
-		onnaming={(on) => (uploads.naming = on)}
-		onfoldername={(value) => (uploads.newFolder = value)}
-		onmakefolder={() => uploads.makeFolder()}
+		placeholder="Find a folder or a doc"
+		actions={uploads.naming ? [] : [{ value: "new", label: "New folder…", icon: "plus", data: { "data-new-folder": "" } }]}
+		onaction={() => (uploads.naming = true)}
+		onchange={(id) => uploads.move(id)}
 		onclose={() => (uploads.moving = null)}
-	/>
+		data={{ "data-move-to": "" }}
+	>
+		{#snippet header()}<p class="m-0 px-3 pb-1 pt-2 text-small font-semibold text-fg">{`Move ${moving.ids.length === 1 ? "1 file" : `${moving.ids.length} files`} to`}</p>{/snippet}
+		{#snippet footer()}
+			{#if uploads.naming}
+				<PickerNameForm label="New folder" value={uploads.newFolder} placeholder="research/interviews" submit="Move" oninput={(value) => (uploads.newFolder = value)} onsubmit={() => uploads.makeFolder()} oncancel={() => (uploads.naming = false)} />
+			{/if}
+			<p class="m-0 flex items-start gap-1.5 border-t border-line px-3 py-2 text-small text-fg-muted"><Icon name="info" size={12} class="mt-0.5 flex-none" />Moving keeps every doc and chat that uses them working</p>
+		{/snippet}
+	</Picker>
 {/if}
 {#if doomed}
 	<ConfirmDialog

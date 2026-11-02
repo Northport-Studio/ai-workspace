@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* Attached: what the project was given and linked, its repositories, and what it made. */
 	import { goto } from "$app/navigation";
-	import { AttachmentTable, Button, ConfirmDialog, Icon, IconButton, PageCard, ResourceRow, Spinner, Status, Tag, type AttachmentTableRow, ViewState } from "@yard/shared/ui";
+	import { AttachmentTable, Button, ConfirmDialog, Icon, IconButton, Card, ResourceRow, Spinner, Status, Tag, type AttachmentTableRow, ViewState } from "@yard/shared/ui";
 		import { worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
 	import type { ProjectPage } from "./project.svelte.ts";
 
@@ -123,8 +123,8 @@
 	</section>
 
 	{#if project.repos.length > 0 || canEdit}
-		<PageCard title="Repositories" id="worktrees" flush data={{ "data-project-section": "worktrees", "data-project-card": "repositories", "data-worktrees": worktreesCount(project.repos) }}>
-			{#snippet aside()}
+		<Card page title="Repositories" id="worktrees" padded={false} data={{ "data-project-section": "worktrees", "data-project-card": "repositories", "data-worktrees": worktreesCount(project.repos) }}>
+			{#snippet actions()}
 				{#if canEdit && container.status !== "creating"}
 					<button type="button" class={HEAD} aria-haspopup="menu" aria-expanded={!!project.repoAnchor} disabled={!!project.attaching} data-add-repo onclick={(event) => (project.repoAnchor = project.repoAnchor ? null : (event.currentTarget as HTMLElement))}>
 						{#if project.attaching && !project.repos.some((repo) => repo.repoId === project.attaching)}<Spinner size={14} />{/if}Add a repository
@@ -150,7 +150,7 @@
 					<p class="m-0 px-4 py-3 text-body text-fg-muted" data-worktrees-state="empty">No repository is attached: the agent works in this project's own files.{canEdit ? " Add one to give it code to read or change." : ""}</p>
 				{/if}
 			{/each}
-		</PageCard>
+		</Card>
 	{/if}
 </div>
 

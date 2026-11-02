@@ -29,12 +29,8 @@
 </script>
 
 <script lang="ts">
-	import Button from "../Button.svelte";
-	import { cx } from "../cx.ts";
-	import Icon from "../Icon.svelte";
-	import Spinner from "../Spinner.svelte";
-	import TextArea from "../TextArea.svelte";
-	import TextField from "../TextField.svelte";
+	/* A card under an agent's reply, on `Card`: an offer and its buttons, the form behind one, and how it ended. */
+	import { Button, Card, cx, Icon, Spinner, TextArea, TextField } from "@yard/shared/ui";
 
 	interface Props {
 		state: ChatActionState;
@@ -98,14 +94,8 @@
 	const canSend = $derived(formTitle.trim().length > 0 && !sending);
 </script>
 
-<div
-	class={cx("flex flex-col gap-2.5 rounded-panel border bg-surface p-3", done ? "border-line" : "border-line-strong")}
-	data-chat-action-state={state}
->
-	<div class="flex flex-col gap-[3px]">
-		<span class="text-small font-medium text-fg-muted">{eyebrow}</span>
-		<span class="break-words text-body font-semibold text-fg">{title}</span>
-		{#if text && state !== "sent"}<span class="whitespace-pre-line break-words text-body text-fg-muted">{text}</span>{/if}
+<Card layout="item" {eyebrow} {title} description={text && state !== "sent" ? text : undefined} class={done ? "" : "border-line-strong"} data={{ "data-chat-action-state": state }}>
+	{#snippet details()}
 		{#if items.length > 0 && state !== "sent"}
 			<div class="mt-1 flex flex-wrap gap-1.5" data-chat-action-items>
 				{#each items as item (item.id)}
@@ -128,8 +118,7 @@
 				{/each}
 			</div>
 		{/if}
-	</div>
-
+	{/snippet}
 	{#if state === "form"}
 		<div class="flex flex-col gap-2">
 			<TextField size="sm" inset label="What it should do" value={formTitle} disabled={sending} oninput={(value) => onformtitle?.(value)} onenter={() => canSend && onsend?.()} />
@@ -172,4 +161,4 @@
 			</div>
 		{/if}
 	{/if}
-</div>
+</Card>

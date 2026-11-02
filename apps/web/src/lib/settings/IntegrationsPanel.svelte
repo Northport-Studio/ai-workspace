@@ -1,6 +1,7 @@
 <script lang="ts">
 	/* The integrations of a person or an organization: one card per service Yard can use, and what is still to come. */
-	import { Banner, IntegrationCard, SettingsHeading, Skeleton } from "@yard/shared/ui";
+	import { Banner, SettingsHeading, Skeleton } from "@yard/shared/ui";
+	import IntegrationRow from "./IntegrationRow.svelte";
 	import type { IntegrationsState } from "#lib/integrations/integrations.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -23,7 +24,7 @@
 {:else}
 	<div class="flex flex-col gap-[10px]" data-integrations>
 		{#each integrations.entries as { info, state } (info.id)}
-			<IntegrationCard
+			<IntegrationRow
 				name={info.name}
 				description={info.description}
 				uses={info.uses}

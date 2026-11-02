@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ActionCard from "#lib/chat/ActionCard.svelte";
 	import ChatTabStrip from "#lib/chat/ChatTabStrip.svelte";
 	/*
 	 * The two themes side by side: a miniature of the real workspace doc view (1440 x 900), built from the real
@@ -8,7 +9,7 @@
 	 *   open tabs          Tabs, variant strip (data-tab-strip), above the work
 	 *   doc column         DocShell -> DocPage.svelte (data-doc-page, data-doc-bar, data-doc-scroll, data-doc-body)
 	 *   the doc's text     RichEditor (.paper-doc, ProseMirror) with the page's embeds (DocEmbed in .doc-cards / .doc-embed)
-	 *   chat column        ChatPanel.svelte (data-doc-panel > data-doc-chats), ChatTabs, ChatMessage, ChatActionCard, Composer
+	 *   chat column        ChatPanel.svelte (data-doc-panel > data-doc-chats), ChatTabs, ChatMessage, ActionCard, Composer
 	 *   composer dock      the work Composer in data-doc-composer-dock (DocPage's `start` slot)
 	 *
 	 * Everything here is static: no network, no session.
@@ -18,7 +19,6 @@
 		AccountPanel,
 		AvatarStack,
 		Button,
-		ChatActionCard,
 		ChatMessage,
 		Composer,
 		ContextSwitcher,
@@ -272,7 +272,7 @@
 																	<AgentReplyView text={REPLY} />
 																</div>
 																<div data-chat-actions>
-																	<ChatActionCard
+																	<ActionCard
 																		state="offer"
 																		eyebrow="Write spec"
 																		title="Bulk bar"

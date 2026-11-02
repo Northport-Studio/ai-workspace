@@ -6,7 +6,6 @@
 		DocQuestion,
 		FiledCard,
 		FilingRulesDialog,
-		MoveToPopover,
 		UploadsTable,
 		LinkedWorkBand,
 		type ComposerAttachment,

@@ -12,7 +12,7 @@
 	 */
 	import { untrack } from "svelte";
 	import { reportFollowUps, reportParts, type ReportFollowUp } from "@yard/shared";
-	import { Button, ChatMessage, ExportMenu, ImageLightbox, PageCard, Spinner } from "@yard/shared/ui";
+	import { Button, ChatMessage, ExportMenu, ImageLightbox, Card, Spinner } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
 	import { LightboxState, imagesAround } from "#lib/chat/image-viewer.svelte.ts";
@@ -141,8 +141,8 @@
 </script>
 
 {#if container.reportAt}
-	<PageCard title="Report" id="report" data={{ "data-project-card": "report", "data-report-state": parts ? "read" : report.failed ? "error" : "loading" }}>
-		{#snippet aside()}<span title={new Date(container.reportAt!).toLocaleString()}>Written by the agent {relativeTime(container.reportAt!)}</span>{#if parts}<ExportMenu onmarkdown={() => exportReport("markdown")} onpdf={() => exportReport("pdf")} />{/if}{/snippet}
+	<Card page title="Report" id="report" data={{ "data-project-card": "report", "data-report-state": parts ? "read" : report.failed ? "error" : "loading" }}>
+		{#snippet actions()}<span title={new Date(container.reportAt!).toLocaleString()}>Written by the agent {relativeTime(container.reportAt!)}</span>{#if parts}<ExportMenu onmarkdown={() => exportReport("markdown")} onpdf={() => exportReport("pdf")} />{/if}{/snippet}
 		{#if parts}
 			{#if parts.title}<h3 class="m-0 text-h3 font-bold text-fg [overflow-wrap:anywhere]" data-report-title>{parts.title}</h3>{/if}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- the pictures inside are links: the keyboard follows them -->
@@ -190,7 +190,7 @@
 		{:else}
 			<p class="m-0 flex items-center gap-2 text-body text-fg-muted" role="status"><Spinner size={14} />Reading the report.</p>
 		{/if}
-	</PageCard>
+	</Card>
 	{#if viewer.open}
 		<ImageLightbox images={viewer.images} index={viewer.index} comment="" onindex={(i) => viewer.go(i)} onclose={() => viewer.close()} onopen={() => viewer.close()} />
 	{/if}

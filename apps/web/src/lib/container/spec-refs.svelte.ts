@@ -10,7 +10,7 @@ import * as Y from "yjs";
 import { docIds, contextual, noteFragmentName, readBlocks, type Block } from "@yard/shared/canvas";
 import { fragmentToMarkdown, parseCodeTarget, referenceLabel, titleFromMarkdown, type Reference } from "@yard/shared/doc";
 import { DocProvider } from "@yard/shared/realtime";
-import type { ReferenceCardKind } from "@yard/shared/ui";
+import type { ReferenceKind } from "@yard/shared/ui";
 import { displayUrl, fileKind, formatBytes, type CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import { referenceTo } from "#lib/canvas/note-dnd.ts";
 import { rangeText } from "#lib/code/roots.ts";
@@ -29,7 +29,7 @@ export interface SpecReferenceHost {
 	openFile(path: string | null, repo?: string): void;
 }
 
-const KIND: Partial<Record<Block["type"], ReferenceCardKind>> = { note: "note", image: "image", file: "file", link: "link", repo: "repo", code: "code", context: "context" };
+const KIND: Partial<Record<Block["type"], ReferenceKind>> = { note: "note", image: "image", file: "file", link: "link", repo: "repo", code: "code", context: "context" };
 const LABEL: Partial<Record<Block["type"], string>> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group" };
 
 const ON_CANVAS = "On this project's canvas";

@@ -38,7 +38,7 @@ describe("doc code picker", () => {
 			await picker.waitFor(T);
 			// The board's code first, then the workspace's repositories.
 			await picker.locator("[data-reference-option='northport/atlas']").click();
-			const back = picker.locator("[data-reference-back]");
+			const back = picker.locator("[data-picker-back]");
 			await until("the repository's files", () => back.innerText(), (text) => text.includes("Code from a repository"));
 			await picker.locator("[data-reference-option='README.md']").waitFor(T);
 			// Back to the repositories, and in again.

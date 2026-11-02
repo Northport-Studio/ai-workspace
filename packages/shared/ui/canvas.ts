@@ -1,7 +1,6 @@
 export { default as ArchivedList, type ArchivedItem } from "./canvas/ArchivedList.svelte";
 export { default as BlockActionBar, type BlockAction } from "./canvas/BlockActionBar.svelte";
 export { default as BlockTile, type BlockTileItem } from "./canvas/BlockTile.svelte";
-export { default as BranchPicker } from "./canvas/BranchPicker.svelte";
 export { default as CanvasOfflinePill } from "./canvas/CanvasOfflinePill.svelte";
 export { default as BlockFrame, type ResizeCorner, type ResizeEdge, type ResizeGrip } from "./canvas/BlockFrame.svelte";
 export { default as CanvasToolbar, type CanvasTool } from "./canvas/CanvasToolbar.svelte";
@@ -29,11 +28,8 @@ export { default as DocQuestion, type DocQuestionData } from "./canvas/DocQuesti
 export { default as DecisionsBlock } from "./canvas/DecisionsBlock.svelte";
 export { default as SchemaBlock } from "./canvas/SchemaBlock.svelte";
 export { default as DocAnswered } from "./canvas/DocAnswered.svelte";
-export { default as ReferenceCard, type ReferenceCardKind } from "./canvas/ReferenceCard.svelte";
-export { default as ReferencePicker, type ReferencePickerItem } from "./canvas/ReferencePicker.svelte";
 export { default as RepoBlock, type RepoBlockProject, type RepoBlockRow } from "./canvas/RepoBlock.svelte";
 export { default as RepoRefList, type RepoRefIntent, type RepoRefRow } from "./canvas/RepoRefList.svelte";
-export { default as RepoPicker, REPO_PICKER_CONNECT, REPO_PICKER_CREATE, type RepoPickerItem } from "./canvas/RepoPicker.svelte";
 export { default as RepoTree, type RepoTreeNode } from "./canvas/RepoTree.svelte";
 export { default as SetupBlock, type SetupOption } from "./canvas/SetupBlock.svelte";
 export { default as UploadDropzone } from "./canvas/UploadDropzone.svelte";

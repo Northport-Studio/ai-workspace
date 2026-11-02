@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Button, ConfirmDialog, ConnectionCard, TextField } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, TextField } from "@yard/shared/ui";
+	import ConnectionStatus from "./ConnectionStatus.svelte";
 	import { githubKindLabel, type GithubState } from "#lib/state/github.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 
@@ -85,7 +86,7 @@
 	}
 </script>
 
-<ConnectionCard
+<ConnectionStatus
 	service="GitHub"
 	connected={!!me?.connected}
 	name={me?.name}
@@ -132,7 +133,7 @@
 			<span class="text-small text-fg-muted">A fine-grained or classic token that can read and write the repositories' contents and pull requests (and workflows, to push changes to .github/workflows). It is stored encrypted and used only for your own actions.</span>
 		</div>
 	{/if}
-</ConnectionCard>
+</ConnectionStatus>
 
 {#if step === "confirm"}
 	<ConfirmDialog

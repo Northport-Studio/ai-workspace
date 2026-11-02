@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { PlanPhase, PlanStep } from "#lib/docs/demos/PlanSteps.svelte";
 	type PaperFileNode = { path: string; name: string; depth: number; dir: boolean; open?: boolean; badge?: "A" | "M" | "D" | "C" };
 	import {
 		Composer,
@@ -6,21 +7,16 @@
 		CommitBox,
 		CommitPicker,
 		CriteriaProgress,
-		DiffFileCard,
 		DiffLines,
 		FilePathBar,
 		ImageViewer,
 		PaperPane,
 		PlanBar,
-		PlanCard,
 		ShareAccessRow,
-		ConflictCard,
-		OpenCriteriaCard,
 		CriterionNote,
 		GitActionBar,
 		GitOperationDialog,
 		ListSection,
-		PageCard,
 		ProjectSpecSummary,
 		Status,
 		SpecSkeleton,
@@ -33,8 +29,6 @@
 		type CommitPickerItem,
 		type DiffLine,
 		type ComposerAttachment,
-		type PlanPhase,
-		type PlanStep,
 		type NextStepAction,
 		type WorktreeMode,
 		type ViewTab,

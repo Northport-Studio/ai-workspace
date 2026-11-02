@@ -2,7 +2,7 @@
 	import type { ReviewSetupItem } from "../../src/contract/review.ts";
 	import Button from "../Button.svelte";
 	import Icon from "../Icon.svelte";
-	import PageCard from "../container/PageCard.svelte";
+	import Card from "../resource/Card.svelte";
 	import ReviewKind from "./ReviewKind.svelte";
 	import { SETUP_LABEL, SETUP_TONE } from "./review-ui.ts";
 
@@ -19,8 +19,8 @@
 	const snippets = $derived(items.filter((i) => i.snippet && (i.type === "envNew" || i.type === "versions")));
 </script>
 
-<PageCard title="Before you deploy" id="before-deploy" flush data={{ "data-review-card": "before-deploy" }}>
-	{#snippet aside()}
+<Card page title="Before you deploy" id="before-deploy" padded={false} data={{ "data-review-card": "before-deploy" }}>
+	{#snippet actions()}
 		<span>{items.length} {items.length === 1 ? "thing" : "things"}, found in {files} {files === 1 ? "file" : "files"}</span>
 		{#if oncopy && items.length}<Button size="sm" variant="secondary" onclick={() => oncopy()}><Icon name={copied ? "check" : "copy"} size={14} />{copied ? "Copied" : "Copy as checklist"}</Button>{/if}
 	{/snippet}
@@ -44,4 +44,4 @@
 {item.snippet}</pre>
 		{/each}
 	{/if}
-</PageCard>
+</Card>
