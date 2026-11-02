@@ -85,7 +85,7 @@
 			data-canvas-rename
 		/>
 	{:else}
-		<h1 class="m-0 min-w-[48px] truncate text-body font-semibold text-fg" title={name.length > 28 ? name : undefined} ondblclick={() => void startRename()} data-canvas-name>{name}</h1>
+		<h1 class="m-0 min-w-[48px] truncate text-body font-semibold text-fg" title={name} ondblclick={() => void startRename()} data-canvas-name>{name}</h1>
 	{/if}
 	{#if count !== undefined && !compact}
 		<span class="flex-none whitespace-nowrap text-small text-fg-muted" data-canvas-count>{count === 1 ? "1 item" : `${count} items`}</span>

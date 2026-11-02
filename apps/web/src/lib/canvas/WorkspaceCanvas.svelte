@@ -87,6 +87,9 @@
 	}
 
 	let { canvas, bar, heading, tabs, end, list, notice, toolsRight = false, request, requestOpen = false, onrequestopen }: Props = $props();
+	let rowWidth = $state(0);
+	/** A head at the left of a short row (a canvas beside the chat column): Select and Hand give their words up, so its name keeps the room. */
+	const rowTight = $derived(toolsRight && rowWidth > 0 && rowWidth < 900);
 
 	/** Who `@` offers in a block's comments: the members, read the first time its comments open. */
 	const people = $derived(new CommentPeople(canvas.host.loadMembers ? () => canvas.host.loadMembers!() : undefined));
@@ -376,16 +379,16 @@
 >
 	<!-- One toolbar row above the board: the view tabs, the pointer mode, the tools, a project's heading, what the board says about itself, zoom. -->
 	<!-- On a phone: the view tabs and Select and Hand as icons, Add, and "…" for the rest (Fit and 100% too; a pinch zooms). It never clips. -->
-	<div class={["flex flex-none items-center gap-1 border-b border-line bg-bg px-2", viewport.phone ? "h-14 overflow-hidden" : "h-12 overflow-x-auto"]} data-canvas-topbar data-view-row data-no-clip={viewport.phone ? "canvas toolbar" : undefined} data-tap-region={viewport.phone ? "canvas toolbar" : undefined}>
+	<div class={["flex flex-none items-center gap-1 border-b border-line bg-bg px-2", viewport.phone ? "h-14 overflow-hidden" : "h-12 overflow-x-auto"]} bind:clientWidth={rowWidth} data-canvas-topbar data-view-row data-no-clip={viewport.phone ? "canvas toolbar" : undefined} data-tap-region={viewport.phone ? "canvas toolbar" : undefined}>
 		{#if tabs}
 			<!-- Where the row is short of room (a project's six views on a phone) the tabs scroll sideways; the tools never do. -->
-			<div class={["flex min-w-[88px] shrink overflow-x-auto", toolsRight && "h-full self-stretch"]} data-view-row-tabs>{@render tabs()}</div>
+			<div class={["flex shrink overflow-x-auto", toolsRight ? "min-w-[180px]" : "min-w-[88px]", toolsRight && "h-full self-stretch"]} data-view-row-tabs>{@render tabs()}</div>
 			{#if toolsRight}<span class="min-w-2 flex-1"></span>{:else}<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>{/if}
 		{/if}
 		<!-- Select and Hand are for the canvas: a list has no use for them. -->
 		{#if !list}
 			<div class="flex flex-none" data-canvas-mode-switch>
-				<Segmented role="radio" variant="raised" label="Cursor mode" items={CANVAS_MODE_ITEMS} value={canvas.mode} compact={viewport.phone} class={viewport.phone ? "border-none bg-transparent p-0" : ""} onchange={(mode) => canvas.setMode(mode as CanvasMode)} />
+				<Segmented role="radio" variant="raised" label="Cursor mode" items={CANVAS_MODE_ITEMS} value={canvas.mode} compact={viewport.phone || rowTight} class={viewport.phone ? "border-none bg-transparent p-0" : ""} onchange={(mode) => canvas.setMode(mode as CanvasMode)} />
 			</div>
 			<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
 		{/if}
