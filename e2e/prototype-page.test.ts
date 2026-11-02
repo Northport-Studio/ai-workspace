@@ -34,9 +34,6 @@ describe("prototype page", () => {
 		"made from the composer, it opens as its own page with its round, Used in, its three actions and, per screen, comments and Kept / Not kept",
 		journey("prototype-page-open", () => [alex], async () => {
 			const composer = await openDock(alex);
-			// The doc is not in the context by itself: "Add this doc" adds it.
-			await alex.locator("[data-work-dock-add-doc]").click();
-			await composer.locator("[data-composer-chip^='doc:']").waitFor(T);
 			await startFrom(composer, "prototype", "Bulk select in the asset library");
 			await alex.keyboard.press("Escape");
 			// Listed under the board's Prototypes in the sidebar; its row opens its page.

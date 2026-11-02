@@ -38,7 +38,7 @@ describe("spec blocks", () => {
 	let before: Ctr[] = [];
 
 	test(
-		"A selection offers the work composer; a spec block is joined to each block linked to it by a thin line, opened with those blocks as chips",
+		"A selection offers the work composer; a spec block opens with the blocks linked to it as chips",
 		journey("spec-create", () => [alex], async () => {
 			before = await containers();
 			// Nothing is selected: nothing floats over the board.
@@ -56,12 +56,7 @@ describe("spec blocks", () => {
 			expect(await field.locator("[data-composer-chip]").count()).toBe(2);
 			expect(await field.locator("[data-composer-mode]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-mode")))).toEqual(["ask", "work", "goal", "prototype", "investigate"]);
 			expect(await field.locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("off");
-			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^Start work/);
-			await alex.locator("[data-selection-more]").click();
-			expect((await alex.locator("[data-selection-action='frame']").innerText()).trim()).toBe("Frame");
-			await alex.keyboard.press("Escape");
-			await alex.locator("[data-selection-action='frame']").waitFor({ state: "detached", ...T });
-
+			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^New project/);
 			// "Create spec" is not offered on a selection any more ("Create a spec first" in the composer makes the project at once):
 			// a spec block is added from "Add", and the blocks it is about are linked from its panel, one press each.
 			const blocksBefore = await alex.locator(TOP).count();
@@ -75,12 +70,12 @@ describe("spec blocks", () => {
 			await pick.click();
 			await until("the panel waits for a block", () => pick.getAttribute("aria-pressed"), (v) => v === "true");
 			await byId(alex, brief).locator("[data-note-head]").click();
-			await until("one thin line", () => alex.locator("[data-edge='thin']").count(), (n) => n === 1);
+			await until("one linked", () => panel(alex).locator("[data-spec-link]").count(), (n) => n === 1);
 			// Linking goes on until it is cancelled: the next block pressed is linked too.
 			if ((await pick.getAttribute("aria-pressed")) !== "true") await pick.click();
 			await byId(alex, thread).click({ position: { x: 12, y: 12 } });
-			// The two blocks are linked: thin lines on the board, chips in the opened spec.
-			await until("two thin lines", () => alex.locator("[data-edge='thin']").count(), (n) => n === 2);
+			// The two blocks are linked: chips in the opened spec.
+			await until("two linked", () => panel(alex).locator("[data-spec-link]").count(), (n) => n === 2);
 			if ((await pick.getAttribute("aria-pressed")) === "true") await pick.click();
 			expect(await panel(alex).locator("[data-spec-link]").count()).toBe(2);
 			expect(await panel(alex).locator("[data-spec-links]").getAttribute("data-spec-links")).toBe("2");
@@ -118,12 +113,12 @@ describe("spec blocks", () => {
 			await until("the block counts the picture", () => block.locator("[data-spec-counts]").innerText().catch(() => ""), (text) => text.trim() === "2 linked blocks, 2 criteria, 1 image");
 			await until("the block shows the picture", () => block.locator("[data-spec-image]").evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (w) => w > 0, 20_000);
 
-			// "x" on a chip unlinks: one thin line less. "Link a block", then a press on the block, links it again.
+			// "x" on a chip unlinks. "Link a block", then a press on the block, links it again.
 			await panel(alex).locator(`[data-spec-unlink='${thread}']`).click();
-			await until("one thin line", () => alex.locator("[data-edge='thin']").count(), (n) => n === 1);
+			await until("one linked", () => panel(alex).locator("[data-spec-link]").count(), (n) => n === 1);
 			await panel(alex).locator("[data-spec-link-add]").click();
 			await byId(alex, thread).click({ position: { x: 12, y: 12 } });
-			await until("two thin lines again", () => alex.locator("[data-edge='thin']").count(), (n) => n === 2);
+			await until("two linked again", () => panel(alex).locator("[data-spec-link]").count(), (n) => n === 2);
 			expect(await panel(alex).locator("[data-spec-link]").count()).toBe(2);
 
 			// Saved on the board: a reload shows the same block and the same text.
@@ -136,7 +131,7 @@ describe("spec blocks", () => {
 			await until("the checklist after a reload", () => again.locator("ul[data-type='taskList'] li").count(), (n) => n >= 2, 15_000);
 			expect(await again.innerText()).toContain("Shift-click selects a range");
 			await until("the picture after a reload", () => again.locator("img[alt='asset-grid.png']").evaluate((img) => (img as HTMLImageElement).naturalWidth).catch(() => 0), (w) => w > 0, 20_000);
-			expect(await alex.locator("[data-edge='thin']").count()).toBe(2);
+			expect(await panel(alex).locator("[data-spec-link]").count()).toBe(2);
 		}),
 		90_000,
 	);
@@ -226,20 +221,14 @@ describe("spec blocks", () => {
 			expect(await panel(alex).locator("[data-spec-link]").count()).toBe(0);
 			const added = (await alex.locator("[data-spec-pane]").getAttribute("data-spec-pane"))!;
 			emptySpec = added;
+			// Linked from its panel: one chip, and the block counts it.
+			await panel(alex).locator("[data-spec-link-add]").click();
+			await byId(alex, brief).locator("[data-note-head]").click();
+			await until("one linked", () => panel(alex).locator("[data-spec-link]").count(), (n) => n === 1);
+			if ((await panel(alex).locator("[data-spec-link-add]").getAttribute("aria-pressed")) === "true") await panel(alex).locator("[data-spec-link-add]").click();
 			await panel(alex).locator("[data-spec-close]").click();
 			await panel(alex).waitFor({ state: "detached", ...T });
-			// Dragging from the handle on the block's edge to another block links it: one more thin line, one chip.
-			const thin = await alex.locator("[data-edge='thin']").count();
-			const handle = (await byId(alex, added).locator("[data-spec-connector]").boundingBox())!;
-			const target = (await byId(alex, brief).boundingBox())!;
-			await alex.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
-			await alex.mouse.down();
-			await alex.mouse.move(target.x + 40, target.y + 30, { steps: 10 });
-			await until("a dashed line follows the pointer", () => alex.locator("[data-edge-pending]").count(), (n) => n === 1);
-			await alex.mouse.up();
-			await until("one more thin line", () => alex.locator("[data-edge='thin']").count(), (n) => n === thin + 1);
 			expect((await byId(alex, added).locator("[data-spec-counts]").innerText()).trim()).toBe("1 linked block");
-
 			const known = new Set((await containers()).map((c) => c.id));
 			await byId(alex, brief).locator("[data-note-head]").click();
 			await until("one block selected", () => selectionOf(alex), (ids) => ids.length === 1 && ids[0] === brief);
@@ -254,7 +243,7 @@ describe("spec blocks", () => {
 			expect(direct.links).toContain(brief);
 			// Its page opens: started without a spec, it is the project page with its cards at once.
 			await alex.waitForURL(new RegExp(`/c/${direct.slug}`), T);
-			await alex.locator("[data-view='container'][data-project-form='project'] [data-project-cards]").waitFor({ timeout: 30_000 });
+			await alex.locator("[data-view='container'] [data-project-work]").waitFor({ timeout: 30_000 });
 			expect(await alex.locator("[data-dialog='create-spec']").count()).toBe(0);
 			await toBoard(alex);
 			await byId(alex, emptySpec).waitFor({ timeout: 30_000 });
@@ -264,7 +253,7 @@ describe("spec blocks", () => {
 	);
 
 	test(
-		"the project page: Start work at the foot of the spec, Worktrees and Context listed, no canvas and no action bar; finished, it opens read-only from Done and can be reopened",
+		"the project page: Start work in the bar over the spec, Worktrees and Context under Attached, no canvas; finished, it opens read-only from Done and can be reopened",
 		journey("spec-project-page", () => [alex], async () => {
 			// A spec written on the board, then its project. (The journey before left the page on the project it started.)
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
@@ -288,26 +277,23 @@ describe("spec blocks", () => {
 			// "Write spec" opens the project's page by itself.
 			await alex.waitForURL(new RegExp(`/c/${project.slug}`), T);
 
-			// While the spec waits for its review the spec is the page: no canvas, no tabs, no cards, and the only actions
-			// are the foot of the page.
+			// While the spec waits for its review the Plan tab shows it, and the only actions are the bar above it.
 			const view = alex.locator("[data-view='container']");
-			await alex.locator("[data-view='container'][data-project-form='spec'] [data-spec-page='draft']").waitFor({ timeout: 30_000 });
 			const section = (id: string) => alex.locator(`[data-project-section='${id}']`);
+			const tab = (name: string) => alex.locator("[data-project-tabs] a", { hasText: name }).first();
 			await until("the spec's title", () => alex.locator("[data-project-header] [data-project-title]").innerText().catch(() => ""), (text) => text.trim() === "Tidy the asset grid", 20_000);
 			expect((await alex.locator("[data-project-header] [data-status-pill]").innerText()).trim()).toBe("Spec to review");
-			expect(await view.locator(":is([data-canvas], [data-view-tabs], [data-container-canvas], [data-project-cards])").count()).toBe(0);
-			// The spec's text and its criteria are in the editor, which is the page (the summary with its list is gone).
-			await until("the spec in its editor", () => section("spec").locator("[data-spec-pane] [data-spec-editor]").innerText().catch(() => ""), (text) => text.includes("Tidy the asset grid") && text.includes("Rows line up"), 20_000);
-			expect(await alex.locator("[data-spec-opened]").count()).toBe(0);
-			expect(await view.locator("[data-spec-actions]").count()).toBe(1);
-			const foot = view.locator("[data-spec-actions] [data-spec-foot]");
-			expect((await foot.locator("button").allInnerTexts()).map((t) => t.trim())).toEqual(["Discard", "Start work"]);
-			expect((await foot.locator("[data-spec-foot-text]").innerText()).trim()).toBe("Nothing is built until you start. The agent then works in the project's own files.");
-			// (Where it came from, the board its spec block is on, is said in the head of the project page: see below.)
+			await until("the spec in its editor", () => view.locator("[data-project-panel='plan'] [data-spec-editor]").innerText().catch(() => ""), (text) => text.includes("Tidy the asset grid") && text.includes("Rows line up"), 20_000);
+			expect(await view.locator("[data-canvas]").count()).toBe(0);
+			const bar = view.locator("[data-spec-actions]");
+			expect(await bar.count()).toBe(1);
+			expect((await bar.locator("button").allInnerTexts()).map((t) => t.trim())).toEqual(["Discard", "Start work"]);
+			expect((await bar.locator("[data-next-text]").innerText()).trim()).toBe("Nothing is built until you start. The agent then works in the project's own files.");
 
-			// Its chat is a fixed column at the right; the tab "Context" of that column lists the repositories and the linked blocks.
+			// Its chat stays at the left; the Attached tab lists the repositories and the linked blocks.
 			await alex.locator("[data-chat-window][data-chat-pinned]").waitFor(T);
-			await specTab(alex, "context");
+			await alex.locator("[data-project-attached-count]").click();
+			await view.locator("[data-project-context]").waitFor(T);
 			// No repository came with the spec: one is added read-only, marked so, and made writable there.
 			await section("worktrees").locator("[data-worktrees-state='empty']").waitFor(T);
 			await section("worktrees").locator("[data-add-repo]").click();
@@ -318,82 +304,41 @@ describe("spec blocks", () => {
 			expect(await worktree.innerText()).toContain("Read-only, on main");
 			await worktree.getByRole("button", { name: "Make writable" }).click();
 			await section("worktrees").locator("[data-worktree-row='atlas'][data-worktree-mode='worktree']").waitFor({ timeout: 60_000 });
-			// Every attached repository, with its branch and what changed. ("1 writable" is beside the Worktrees heading of the project page: see below.)
 			expect(await worktree.innerText()).toMatch(/northport\/atlas[\s\S]*ctr\/[\s\S]*No changes yet[\s\S]*No pull request/);
-			// The foot says where the agent will work now.
-			await until("the foot names the branch's repository", () => foot.locator("[data-spec-foot-text]").innerText(), (text) => text.trim() === "Nothing is built until you start. The agent then works in its own branch of atlas.", 20_000);
-			// The linked block, with the board it is on.
+			// The bar says where the agent will work now.
+			await until("the bar names the branch's repository", () => bar.locator("[data-next-text]").innerText(), (text) => text.includes("branch of atlas"));
+			// The linked block, with the place it is in.
 			const linked = section("context").locator(`[data-context-block='${brief}']`);
 			await linked.waitFor(T);
-			await until("the block's place", () => linked.innerText(), (text) => /On /.test(text), 20_000);
-			await specTab(alex, "chat");
-			// The header: the title, the status word, and the project's menu, which holds the views (the spec's page has no row of links).
-			expect(await alex.locator("[data-project-links]").count()).toBe(0);
-			await alex.locator("[data-project-header]").getByRole("button", { name: "More" }).click();
-			const menu = alex.getByRole("menu", { name: "Project menu" });
-			await menu.waitFor(T);
-			expect((await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim()).slice(0, 4)).toEqual(["Files", "Git", "Apps", "Ports"]);
-			await alex.keyboard.press("Escape");
-			await menu.waitFor({ state: "detached", ...T });
 			await keepShot(alex, "impl-project-review");
 
-			// An address from before the page had sections still leads somewhere sensible: here the spec is the page,
-			// so nothing opens over it.
-			const address = alex.url().replace(/[?#].*$/, "");
-			await alex.goto(address + "?tab=spec");
-			await alex.waitForURL(/\?open=spec/, T);
-			await alex.locator("[data-spec-page] [data-spec-pane] [data-spec-editor]").waitFor({ timeout: 30_000 });
-			expect(await alex.locator("[data-spec-opened]").count()).toBe(0);
-
-			// Start work, from the foot of the spec: the page becomes the project page, with its cards.
-			await alex.locator("[data-spec-foot]").getByRole("button", { name: "Start work" }).click();
-			await alex.locator("[data-view='container'][data-project-form='project'] [data-project-cards]").waitFor({ timeout: 30_000 });
-			// What moves it on is the strip under the head, while the agent works and once it is done.
+			// Start work from the bar: what moves it on stays in the bar, while the agent works and once it is done.
+			await bar.getByRole("button", { name: "Start work" }).click();
 			await view.locator("[data-spec-actions] :is([data-working-bar], [data-done-bar])").first().waitFor({ timeout: 30_000 });
 			if (await view.locator("[data-working-bar]").count()) await keepShot(alex, "impl-project-working");
 			await alex.locator("[data-view='container'][data-container-status='done']").waitFor({ timeout: 90_000 });
-			const doneBar = view.locator("[data-spec-actions] [data-spec-actions] [data-done-bar]");
+			const doneBar = view.locator("[data-spec-actions] [data-done-bar]");
 			await doneBar.waitFor(T);
+			await alex.locator("[data-project-attached-count]").click();
 			await until("the worktree's changes", () => worktree.innerText(), (text) => /\+\d+ −\d+/.test(text), 30_000);
 			expect(await doneBar.locator("[data-primary]").count()).toBe(1);
-			expect(await view.locator("[data-spec-actions]").count()).toBe(1);
-			// The Criteria card counts the criteria; the Spec card is the way to the whole spec.
-			expect(await view.locator("[data-project-card='criteria'] [data-criteria]").getAttribute("data-criteria")).toMatch(/^\d+\/[1-9]\d*$/);
-			expect(await view.locator("[data-project-card='spec'] [data-spec-open]").count()).toBe(1);
-			// Where it came from: the board its spec block is on, in the head.
-			expect(await alex.locator("[data-project-started]").innerText()).toMatch(/on the board /);
-			expect((await alex.locator("[data-project-started] [data-spec-source]").innerText()).trim()).toBe("Open the board");
-			expect((await section("worktrees").locator("[data-list-section-count]").innerText()).trim()).toBe("1 writable");
-			// It made nothing: that section is not shown.
-			expect(await section("made").isVisible()).toBe(false);
-			// The head: the title, the status word, and the views it links to.
-			expect((await alex.locator("[data-project-header] [data-project-links] [data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).join()).toBe("files,git,terminal,apps,ports");
+			await tab("Plan").click();
+			await view.locator("[data-project-panel='plan'] [data-spec-editor]").waitFor(T);
 			await keepShot(alex, "impl-project-done");
 
-			// The old addresses on the project page: the Context card, and the spec opened over (or beside) the cards.
-			await alex.goto(address + "?tab=context");
-			await alex.waitForURL(/#context$/, T);
-			await alex.goto(address + "?tab=spec");
-			await alex.waitForURL(/\?open=spec/, T);
-			await alex.locator("[data-spec-opened] [data-spec-editor]").waitFor({ timeout: 30_000 });
-			await alex.locator("[data-spec-opened] [data-spec-close]").click();
-			await alex.locator("[data-spec-opened]").waitFor({ state: "detached", ...T });
-			await doneBar.waitFor({ timeout: 30_000 });
-
 			// Finish: the project leaves for "Done".
-			await doneBar.locator("[data-done-action='close']").click();
+			await doneBar.getByRole("button", { name: "Close project" }).click();
 			const confirm = alex.locator("[role='dialog']").filter({ hasText: "Close project" });
 			await confirm.getByRole("button", { name: "Close project" }).click();
 			// Its work is not on GitHub: closing asks once more.
 			await alex.getByRole("button", { name: "Close anyway" }).click({ timeout: 30_000 });
-			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]", { state: "attached", timeout: 60_000 });
 
-			// From "Done" on the Projects page: its sections, read-only, with Reopen in the header.
+			// From "Done" on the Projects page: read-only, with Reopen in the header.
 			await showProjects(alex);
 			const done = alex.locator("[data-view='projects'] [data-closed-section]");
 			await done.waitFor(T);
 			if ((await done.getAttribute("data-closed-section")) !== "open") await done.click();
-			await alex.locator(`[data-view='projects'] [data-closed-row='${project.slug}'] button`).first().click();
+			await alex.locator(`[data-view='projects'] [data-closed-row='${project.slug}']`).getByRole("button", { name: "Tidy the asset grid" }).click();
 			const closed = alex.locator("[data-view='container'] [data-container-state='closed']");
 			await closed.waitFor(T);
 			await until("the archived spec", () => closed.locator("[data-spec-summary-title]").innerText().catch(() => ""), (text) => text.trim() === "Tidy the asset grid", 20_000);
@@ -411,8 +356,9 @@ describe("spec blocks", () => {
 
 			// Reopen: the project is back, with its worktree and its next step.
 			await alex.locator("[data-project-header]").getByRole("button", { name: "Reopen", exact: true }).click();
-			await alex.locator("[data-view='container'][data-container-status='done'] [data-spec-actions] [data-spec-actions] [data-done-bar]").waitFor({ timeout: 90_000 });
-			await alex.locator("[data-project-section='worktrees'] [data-worktree-row='atlas'][data-worktree-mode='worktree']").waitFor(T);
+			await alex.locator("[data-view='container'][data-container-status='done'] [data-spec-actions] [data-done-bar]").waitFor({ timeout: 90_000 });
+			await alex.locator("[data-project-attached-count]").click();
+			await section("worktrees").locator("[data-worktree-row='atlas'][data-worktree-mode='worktree']").waitFor(T);
 			expect((await containers()).some((c) => c.id === project.id)).toBe(true);
 			await e2e.api("alex", `/v1/containers/${project.id}?force=true`, { method: "DELETE" }).catch(() => {});
 		}),

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, navSection, showProjects } from "./helpers.ts";
+import { navSection, journey, keepShot, navSection, showProjects } from "./helpers.ts";
 
 /**
  * The project a prototype is in, and Work as a place. A prototype in no project has the quiet strip over its head: Link
@@ -81,7 +81,7 @@ describe("the project a prototype is in", () => {
 			expect(await crumbs.locator("[data-crumb-project]").count()).toBe(0);
 			expect(await page().locator("[data-prototype-stage]").count()).toBe(1);
 			// The prototype's row has no project mark yet.
-			const protoRow = sidebar().locator(`[data-nav-doc='${prototypeId}'][data-nav-kind='prototype']`);
+			const protoRow = (await navSection(alex, "prototypes")).locator(`[data-nav-doc='${prototypeId}'][data-nav-kind='prototype']`);
 			await protoRow.waitFor(T);
 			expect(await protoRow.locator("[data-nav-mark]").count()).toBe(0);
 			await keepShot(alex, "prototype-no-project");
@@ -134,10 +134,11 @@ describe("the project a prototype is in", () => {
 			const strip = alex.locator(`[data-prototype-page='${quietId}'] [data-project-strip='none']`);
 			await strip.waitFor(T);
 			await strip.getByRole("button", { name: "New project" }).click();
-			const dock = alex.locator("[data-work-dock='open']");
-			await dock.waitFor(T);
-			await until("the prototype is a chip", () => dock.locator("[data-composer-chip]").allInnerTexts(), (texts) => texts.some((t) => t.includes("Quiet one")));
-			await alex.keyboard.press("Escape");
+			// The draft's set-up opens with the prototype attached.
+			const setup = alex.locator("[data-draft-setup]");
+			await setup.waitFor(T);
+			expect(await alex.locator("[data-draft-attached]").getAttribute("data-draft-attached")).not.toBe("0");
+			await alex.locator("[data-draft-discard] button").click();
 		}),
 		60_000,
 	);

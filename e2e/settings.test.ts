@@ -102,7 +102,7 @@ describe("workspace settings", () => {
 			await settingsButton(alex).click();
 			await panel(alex, "general").waitFor(T);
 			expect(search(alex)).toBe("?settings=general");
-			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Repositories", "Runner", "Resources", "Processes", "Projects", "Access", "Field access"]);
+			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Agents", "Repositories", "Runner", "Resources", "Processes", "Projects", "Access", "Field access"]);
 			expect(await tab(alex, "General").getAttribute("aria-selected")).toBe("true");
 			// The canvas under it was not torn down by the address changing.
 			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);
@@ -581,8 +581,8 @@ describe("workspace settings", () => {
 			slug = "asset-library-v2";
 			await until("the header shows the new name", () => alex.locator("[data-sidebar='left']").first().innerText(), (text) => text.includes("Asset library v2"));
 			expect((await workspace()).name).toBe("Asset library v2");
-			// The canvas was not torn down for a rename, and the settings open on the new address.
-			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);
+			// Home is there at the new address, and the settings open on it.
+			await alex.locator("[data-view='home']").waitFor(T);
 			await settingsButton(alex).click();
 			await panel(alex, "general").waitFor(T);
 			expect(await panel(alex, "general").locator("input[name='workspace-name']").inputValue()).toBe("Asset library v2");
