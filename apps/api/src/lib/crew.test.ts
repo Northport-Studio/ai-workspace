@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
+import { AGENT_CATALOG } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
 import { agentAccount, agentAccountWorkspace, agentUsageLimit, chatMessage, chatQueue, crewRule, crewRuleOverride, runner, workspace, workspaceAgent, workspaceMember, container } from "../db/schema/index.ts";
@@ -224,6 +225,41 @@ describe("the prompt, the routes and new workspaces", () => {
 		expect(agents[0]).toMatchObject({ model: "gpt-5.5", effort: "high" });
 		expect(agents[1]).toMatchObject({ model: null, effort: null });
 		const rules = await t.deps.crew.rules(fresh!.id);
-		expect(rules).toEqual([expect.objectContaining({ isDefault: true, agentIds: agents.map((a) => a.id) })]);
+		const experimental = (provider: string) => !!AGENT_CATALOG.find((a) => a.provider === provider)?.experimental;
+		expect(rules).toEqual([expect.objectContaining({ isDefault: true, agentIds: agents.filter((a) => !experimental(a.provider)).map((a) => a.id) })]);
+		// An experimental agent is listed, off, and left out of the rule.
+		expect(agents.filter((a) => experimental(a.provider)).length).toBeGreaterThan(0);
+		for (const agent of agents) expect(agent.enabled).toBe(!experimental(agent.provider));
+	});
+
+	test("an organization that chose an experimental agent gets it on and first", async () => {
+		await t.deps.db.execute(`UPDATE "org" SET default_agent = 'grok', default_model = NULL, default_effort = NULL WHERE id = '${orgId}'`);
+		const [fresh] = await t.deps.db.insert(workspace).values({ orgId, slug: "fresh-grok", name: "Fresh Grok", status: "ready", createdBy: alex.id }).returning();
+		await t.deps.crew.seed(fresh!.id, orgId);
+		const [first] = await t.deps.crew.agents(fresh!.id);
+		expect(first).toMatchObject({ provider: "grok", enabled: true });
+		expect((await t.deps.crew.rules(fresh!.id))[0]!.agentIds[0]).toBe(first!.id);
+	});
+
+	test("an existing workspace gets a newer agent off and in no rule, once, also when asked twice at the same time", async () => {
+		const [old] = await t.deps.db.insert(workspace).values({ orgId, slug: "older", name: "Older", status: "ready", createdBy: alex.id }).returning();
+		const [only] = await t.deps.db.insert(workspaceAgent).values({ workspaceId: old!.id, provider: "claude", name: "Claude Code", position: 0 }).returning();
+		const [rule] = await t.deps.db.insert(crewRule).values({ workspaceId: old!.id, name: "Default", agentIds: [only!.id], mode: "in_order", isDefault: true, position: 0 }).returning();
+		const [a, b] = await Promise.all([t.deps.crew.ensureAgents(old!.id), t.deps.crew.ensureAgents(old!.id)]);
+		const wanted = AGENT_CATALOG.filter((one) => one.provider !== "fake" || t.deps.env.YARD_ENABLE_FAKE_AGENT).length;
+		expect(a).toHaveLength(wanted);
+		expect(b.map((row) => row.id)).toEqual(a.map((row) => row.id));
+		expect((await t.deps.crew.ensureAgents(old!.id)).map((row) => row.id)).toEqual(a.map((row) => row.id));
+		expect(new Set(a.map((row) => row.provider)).size).toBe(wanted);
+		expect(a.map((row) => row.position)).toEqual(a.map((_, i) => i));
+		for (const row of a.slice(1)) expect(row.enabled).toBe(false);
+		expect(a[0]).toMatchObject({ id: only!.id, enabled: true });
+		const [after] = await t.deps.db.select().from(crewRule).where(eq(crewRule.id, rule!.id));
+		expect(after!.agentIds).toEqual([only!.id]);
+	});
+
+	test("a workspace with no agents at all stays as it is", async () => {
+		const [none] = await t.deps.db.insert(workspace).values({ orgId, slug: "no-crew", name: "No crew", status: "ready", createdBy: alex.id }).returning();
+		expect(await t.deps.crew.ensureAgents(none!.id)).toEqual([]);
 	});
 });

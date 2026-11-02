@@ -1,6 +1,7 @@
 import type { ChatStepRun, ChatAction, ChatContextCanvas, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, CriteriaBreakdown, OpenCriterion, ProjectProgress, SkippedCriterion } from "@yard/shared/contract";
 import type { ChatFinding, ChatQuestion } from "@yard/shared/chat";
+import { AgentProvider } from "@yard/shared/contract";
 import type { ContextManifestEntry } from "@yard/shared/protocol";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
@@ -9,7 +10,7 @@ import { user } from "./auth.ts";
 import { repo } from "./github.ts";
 import { canvasSheet, workspace } from "./workspace.ts";
 
-const PROVIDERS = ["claude", "codex", "cursor", "grok", "fake"] as const;
+const PROVIDERS = AgentProvider.options as [AgentProvider, ...AgentProvider[]];
 
 /**
  * A person's sign-in to an agent CLI. The credential files themselves are a

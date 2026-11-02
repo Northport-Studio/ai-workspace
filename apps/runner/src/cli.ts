@@ -368,7 +368,7 @@ const DIRECT_WARNING = (posixUsers: boolean) => `
 			: `On this machine they run as YOUR user
   account (${process.env.USER ?? "the account running the runner"}): they can read and change your files.`
 	}
-  Agent CLIs (claude, codex, cursor-agent) must be installed on this
+  Agent CLIs (claude, codex, cursor-agent, grok, gemini) must be installed on this
   machine, and may pick up accounts already signed in on it.
 
   Docker mode gives every workspace its own container and is the
@@ -425,13 +425,13 @@ async function setupDirect(config: RunnerConfig): Promise<boolean> {
 		return false;
 	}
 	const agents: string[] = [];
-	for (const tool of ["claude", "codex", "cursor-agent"]) if (await present(tool)) agents.push(tool);
+	for (const tool of ["claude", "codex", "cursor-agent", "grok", "gemini"]) if (await present(tool)) agents.push(tool);
 	const dir = await materializeBoxContext(directToolsDir(config.dataDir));
 	// Workspace users run these helpers, so they must be able to reach them; git runs the credential helper directly.
 	chmodSync(dir, 0o755);
 	for (const script of ["askpass.sh", "yard-display.sh", "yard-pty.py"]) chmodSync(join(dir, script), 0o755);
 	say(stepLine("Docker", "skipped", "not needed in direct mode"));
-	say(stepLine("Box image", "done", `none in direct mode: git, python3, bash and tar found; ${agents.length ? `agent CLIs: ${agents.join(", ")}` : "no agent CLI found (claude, codex, cursor-agent): install one before running agents here"}`));
+	say(stepLine("Box image", "done", `none in direct mode: git, python3, bash and tar found; ${agents.length ? `agent CLIs: ${agents.join(", ")}` : "no agent CLI found (claude, codex, cursor-agent, grok, gemini): install one before running agents here"}`));
 	return true;
 }
 

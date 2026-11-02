@@ -93,7 +93,7 @@ describe("agent accounts", () => {
 
 	test("signing in runs on a runner: the URL comes out, the code goes in, the credentials are sealed", async () => {
 		const { agents } = await alex.json<{ agents: { provider: string }[] }>("/v1/agent/catalog");
-		expect(agents.map((a) => a.provider)).toEqual(["claude", "codex", "cursor", "grok", "fake"]);
+		expect(agents.map((a) => a.provider)).toEqual(["claude", "codex", "cursor", "grok", "gemini", "fake"]);
 
 		const account = await alex.json<AgentAccount>("/v1/agent-accounts", { json: { provider: "fake" } });
 		expect(account).toMatchObject({ provider: "fake", status: "pending", isActive: false });
@@ -164,7 +164,7 @@ describe("agent accounts", () => {
 			}),
 		);
 		const account = await alex.json<AgentAccount>("/v1/agent-accounts", { json: { provider: "claude", sealedApiKey } });
-		expect(account).toMatchObject({ provider: "claude", auth: "api_key", status: "active", isActive: true, label: "Claude API key" });
+		expect(account).toMatchObject({ provider: "claude", auth: "api_key", status: "active", isActive: true, label: "Claude Code API key" });
 		expect(JSON.stringify(account)).not.toContain(key);
 		expect(JSON.stringify(await stack.api.deps.db.query.secret.findMany())).not.toContain(key);
 		const resolved = await stack.api.deps.agents.resolve(alex.id, { provider: "claude" });

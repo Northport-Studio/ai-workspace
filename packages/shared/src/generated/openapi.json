@@ -7760,6 +7760,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -8251,6 +8252,7 @@
 									"codex",
 									"cursor",
 									"grok",
+									"gemini",
 									"fake",
 									null
 								]
@@ -9607,6 +9609,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -10503,6 +10506,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -13705,6 +13709,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -13790,6 +13795,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -15021,6 +15027,7 @@
 									"codex",
 									"cursor",
 									"grok",
+									"gemini",
 									"fake"
 								]
 							},
@@ -17071,6 +17078,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -17293,6 +17301,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -17355,6 +17364,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -17489,6 +17499,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -17592,6 +17603,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -18018,6 +18030,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -18071,6 +18084,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -18170,6 +18184,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -18417,6 +18432,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -18739,6 +18755,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -27224,6 +27241,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -27278,6 +27296,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -27304,6 +27323,7 @@
 							"codex",
 							"cursor",
 							"grok",
+							"gemini",
 							"fake"
 						]
 					},
@@ -60443,6 +60463,7 @@
 															"codex",
 															"cursor",
 															"grok",
+															"gemini",
 															"fake"
 														]
 													},
@@ -60456,6 +60477,9 @@
 															"device",
 															"none"
 														]
+													},
+													"keyHint": {
+														"type": "string"
 													},
 													"experimental": {
 														"type": "boolean"

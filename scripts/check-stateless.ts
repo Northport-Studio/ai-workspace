@@ -12,10 +12,12 @@
  */
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { AgentProvider } from "../packages/shared/src/contract/agent-events.ts";
 
 const root = join(import.meta.dir, "..");
 /** No component or system compares provider names: what an agent can do is read from `AGENT_CATALOG`'s capabilities. */
-const PROVIDER_CHECK = /(?:===|!==)\s*"(?:claude|codex|cursor|grok|fake)"|"(?:claude|codex|cursor|grok|fake)"\s*(?:===|!==)|new Set\(\[\s*"(?:claude|codex|cursor|grok|fake)"/;
+const PROVIDER_NAMES = AgentProvider.options.join("|");
+const PROVIDER_CHECK = new RegExp(`(?:===|!==)\\s*"(?:${PROVIDER_NAMES})"|"(?:${PROVIDER_NAMES})"\\s*(?:===|!==)|new Set\\(\\[\\s*"(?:${PROVIDER_NAMES})"`);
 const BASELINE = "scripts/stateless-baseline.txt";
 const baselinePath = join(root, BASELINE);
 const WEB_LIB = join(root, "apps/web/src/lib");

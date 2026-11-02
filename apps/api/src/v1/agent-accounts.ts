@@ -9,7 +9,7 @@ import { requireAuth } from "../middleware/auth.ts";
 
 const tags = ["agent accounts"];
 const IdParam = z.object({ id: z.string() });
-const CatalogEntry = z.object({ provider: AgentProvider, name: z.string(), login: z.enum(["code", "device", "none"]), experimental: z.boolean().optional(), models: z.array(z.object({ id: z.string(), name: z.string() })), defaultModel: z.string(), efforts: z.array(z.string()) });
+const CatalogEntry = z.object({ provider: AgentProvider, name: z.string(), login: z.enum(["code", "device", "none"]), keyHint: z.string().optional(), experimental: z.boolean().optional(), models: z.array(z.object({ id: z.string(), name: z.string() })), defaultModel: z.string(), efforts: z.array(z.string()) });
 
 const catalog = createRoute({ method: "get", path: "/agent/catalog", tags, summary: "Agents that can be connected, with their models: for Codex, the ones its CLI offers the caller's account, once it said. An empty defaultModel: the CLI's own default for the account.", responses: { 200: jsonRes(z.object({ agents: z.array(CatalogEntry) })), ...errorResponses } });
 const list = createRoute({ method: "get", path: "/agent-accounts", tags, summary: "The caller's agent accounts", responses: { 200: jsonRes(z.object({ accounts: z.array(AgentAccount) })), ...errorResponses } });

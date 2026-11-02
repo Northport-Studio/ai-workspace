@@ -30,6 +30,8 @@ import * as acp from "@agentclientprotocol/sdk";
 const AUTH_REQUIRED = -32000;
 /** How long the agent gets to end a cancelled prompt. The runner sends SIGKILL at 2 seconds. */
 const CANCEL_GRACE_MS = 1_500;
+/** How long the agent gets to go after SIGTERM before SIGKILL. */
+const KILL_GRACE_MS = 200;
 
 interface Options {
 	resume?: string;
@@ -104,7 +106,8 @@ async function main(): Promise<number> {
 		return 2;
 	}
 	const prompt = options.promptFile ? readFileSync(options.promptFile, "utf8") : await Bun.stdin.text();
-	const child = spawn(options.command[0]!, options.command.slice(1), { stdio: ["pipe", "pipe", "pipe"], env: process.env });
+	// Its own process group: a CLI that starts itself through a wrapper (npx, a relaunch) ends with the turn, all of it.
+	const child = spawn(options.command[0]!, options.command.slice(1), { stdio: ["pipe", "pipe", "pipe"], env: process.env, detached: true });
 	const gone = new Promise<number>((resolve) => {
 		child.once("error", (err) => {
 			print({ type: "error", code: "spawn_failed", message: `yard-acp: could not start ${options.command[0]}: ${err.message}` });
@@ -139,9 +142,22 @@ async function main(): Promise<number> {
 	const connection = app.connect(acp.ndJsonStream(Writable.toWeb(child.stdin) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>));
 	const { agent } = connection;
 
+	const signalAll = (signal: NodeJS.Signals) => {
+		try {
+			if (child.pid) process.kill(-child.pid, signal);
+		} catch {
+			// Already gone.
+		}
+	};
+	let finishing = false;
 	const finish = (code: number) => {
-		child.kill("SIGTERM");
-		process.exit(code);
+		if (finishing) return;
+		finishing = true;
+		signalAll("SIGTERM");
+		setTimeout(() => {
+			signalAll("SIGKILL");
+			process.exit(code);
+		}, KILL_GRACE_MS);
 	};
 	process.on("SIGTERM", () => {
 		if (cancelled) return;
@@ -211,7 +227,8 @@ async function main(): Promise<number> {
 		return 1;
 	});
 	finish(await Promise.race([ran, gone]));
-	return 0;
+	// `finish` ends the process once the agent's group is gone.
+	return new Promise<number>(() => {});
 }
 
 if (import.meta.main) process.exit(await main());

@@ -21,7 +21,7 @@ import ViewStateStory from "./ViewStateStory.svelte";
 
 const section = "resources";
 const kinds = [...ENTITY_KINDS] as string[];
-const providers = ["claude", "codex", "cursor", "grok"];
+const providers = ["claude", "codex", "cursor", "grok", "gemini"];
 
 export default [
 	defineStory({

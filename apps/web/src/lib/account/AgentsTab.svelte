@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { AgentAccountRow, AgentAddPanel, AgentLoginPanel, Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, TextField, Icon, Menu, MenuItem, Modal, SettingsHeading, Skeleton } from "@yard/shared/ui";
-	import { type AgentAccount, AgentAccountsState, API_KEY_HINT } from "#lib/state/agent-accounts.svelte.ts";
+	import { type AgentAccount, AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { copyText, LAST_ORG_KEY } from "#lib/state/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -167,18 +167,19 @@
 	{@const agentName = agents.agentName(adding.provider)}
 	{@const title = adding.replace ? `Replace the key of ${adding.replace.label}` : `Add ${agentName}`}
 	<Modal label={title} width={adding.replace ? 440 : 580} onclose={() => agents.cancelAdd()}>
-		<DialogHeader {title} description={adding.replace ? "The new key takes the old one's place. The old key is deleted from Yard." : "Sign in with your account, or let it run on an API key."} />
+		<DialogHeader {title} description={adding.replace ? "The new key takes the old one's place. The old key is deleted from Yard." : agents.canSignIn(adding.provider) ? "Sign in with your account, or let it run on an API key." : "It runs on an API key."} />
 		<DialogBody>
 			<div class="pb-[8px] pt-[6px]">
 				<AgentAddPanel
 					{agentName}
-					keyHint={API_KEY_HINT[adding.provider] ?? ""}
+					keyHint={agents.keyHint(adding.provider)}
 					apiKey={agents.apiKey}
 					error={agents.keyError}
 					busy={agents.busy}
 					oninput={(v) => agents.setApiKey(v)}
 					onsubmit={submitKey}
-					onsignin={adding.replace ? undefined : () => agents.signInInstead()}
+					replace={!!adding.replace}
+					onsignin={adding.replace || !agents.canSignIn(adding.provider) ? undefined : () => agents.signInInstead()}
 					oncancel={() => agents.cancelAdd()}
 				/>
 			</div>

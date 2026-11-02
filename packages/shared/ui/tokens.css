@@ -96,6 +96,7 @@
 	--color-logo-openai: var(--logo-openai);
 	--color-logo-cursor: var(--logo-cursor);
 	--color-logo-x: var(--logo-x);
+	--color-logo-gemini: var(--logo-gemini);
 
 	/* Status: green running/done, yellow waiting, red failed, blue info. Always with a word or an icon. */
 	--color-ok: var(--ok);
@@ -185,6 +186,7 @@
 	--logo-openai: currentColor;
 	--logo-cursor: currentColor;
 	--logo-x: currentColor;
+	--logo-gemini: #1a73e8;
 
 	--ok: #1a7f37;
 	--ok-bg: #e6f4ea;

@@ -50,7 +50,9 @@ RUN curl -fsSL https://bun.sh/install | bash \
 # output the runner parses; bump them together with the parser fixtures.
 ARG CLAUDE_CODE_VERSION=latest
 ARG CODEX_VERSION=latest
-RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} @openai/codex@${CODEX_VERSION}
+# Gemini CLI runs through yard-acp: pinned, as what it answers over ACP was checked with this version.
+ARG GEMINI_VERSION=0.66.0
+RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} @openai/codex@${CODEX_VERSION} @google/gemini-cli@${GEMINI_VERSION}
 
 # Cursor's CLI installs into $HOME/.local; put it somewhere shared.
 RUN HOME=/opt/cursor bash -c 'curl -fsS https://cursor.com/install | bash' \

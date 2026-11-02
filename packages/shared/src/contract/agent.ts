@@ -38,12 +38,13 @@ export interface AgentCapabilities {
 }
 
 export const AGENT_CATALOG: { provider: AgentProvider; name: string; /** `none`: API keys only, there is no sign-in to run. `experimental`: not yet run against the real service; say so wherever it is offered. */
-	login: "code" | "device" | "none"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[]; capabilities: AgentCapabilities; experimental?: boolean }[] = [
-	{ provider: "claude", name: "Claude Code", login: "code", models: [{ id: "fable", name: "Fable" }, { id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }], defaultModel: "opus", efforts: ["low", "medium", "high"], capabilities: { effort: true, steering: true, subagents: true, terminal: true, contextUsage: true, subscriptionUsage: true, modelDiscovery: false } },
+	login: "code" | "device" | "none"; /** What kind of key it takes, in one line. Absent: it cannot run on a key. */ keyHint?: string; models: { id: string; name: string }[]; defaultModel: string; efforts: string[]; capabilities: AgentCapabilities; experimental?: boolean }[] = [
+	{ provider: "claude", name: "Claude Code", login: "code", keyHint: "An Anthropic API key (sk-ant-…). Usage is billed to that key's account.", models: [{ id: "fable", name: "Fable" }, { id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }, { id: "haiku", name: "Haiku" }], defaultModel: "opus", efforts: ["low", "medium", "high"], capabilities: { effort: true, steering: true, subagents: true, terminal: true, contextUsage: true, subscriptionUsage: true, modelDiscovery: false } },
 	{
 		provider: "codex",
 		name: "Codex",
 		login: "device",
+		keyHint: "An OpenAI API key.",
 		models: [
 			{ id: "gpt-6.1-sol", name: "GPT-6.1-Sol" },
 			{ id: "gpt-6-astra", name: "GPT-6-Astra" },
@@ -58,9 +59,10 @@ export const AGENT_CATALOG: { provider: AgentProvider; name: string; /** `none`:
 		efforts: ["low", "medium", "high", "xhigh"],
 		capabilities: { effort: true, steering: false, subagents: false, terminal: true, contextUsage: true, subscriptionUsage: false, modelDiscovery: true },
 	},
-	{ provider: "cursor", name: "Cursor", login: "code", models: [{ id: "auto", name: "Auto" }], defaultModel: "auto", efforts: [], capabilities: { effort: false, steering: false, subagents: false, terminal: false, contextUsage: false, subscriptionUsage: false, modelDiscovery: false } },
+	{ provider: "cursor", name: "Cursor", login: "code", keyHint: "A Cursor API key.", models: [{ id: "auto", name: "Auto" }], defaultModel: "auto", efforts: [], capabilities: { effort: false, steering: false, subagents: false, terminal: false, contextUsage: false, subscriptionUsage: false, modelDiscovery: false } },
 	// Through the ACP bridge (`adapters/acp.ts`). Models come from the session, so none are listed and none is the default.
-	{ provider: "grok", name: "Grok", login: "none", models: [], defaultModel: "", efforts: [], experimental: true, capabilities: { effort: false, steering: false, subagents: false, terminal: false, contextUsage: false, subscriptionUsage: false, modelDiscovery: false } },
+	{ provider: "grok", name: "Grok", login: "device", keyHint: "An xAI API key (xai-…).", models: [], defaultModel: "", efforts: [], experimental: true, capabilities: { effort: false, steering: false, subagents: false, terminal: false, contextUsage: false, subscriptionUsage: false, modelDiscovery: false } },
+	{ provider: "gemini", name: "Gemini CLI", login: "none", keyHint: "A Gemini API key from Google AI Studio.", models: [], defaultModel: "", efforts: [], experimental: true, capabilities: { effort: false, steering: false, subagents: false, terminal: false, contextUsage: false, subscriptionUsage: false, modelDiscovery: false } },
 	{ provider: "fake", name: "Scripted agent (tests)", login: "code", models: [{ id: "scripted", name: "Scripted" }], defaultModel: "scripted", efforts: [], capabilities: { noAccount: true, effort: false, steering: true, subagents: true, terminal: true, contextUsage: false, subscriptionUsage: false, modelDiscovery: false } },
 ];
 

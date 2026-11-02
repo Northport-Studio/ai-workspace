@@ -9,6 +9,7 @@ import { startClaudeLogin } from "./claude.ts";
 import { startCodexLogin } from "./codex.ts";
 import { startCursorLogin } from "./cursor.ts";
 import type { LoginContext, LoginDriver } from "./driver.ts";
+import { startGrokLogin } from "./grok.ts";
 import { readLoginIdentity } from "./identity.ts";
 import { LoginTerminal, loginTerminalId } from "./terminal.ts";
 
@@ -117,7 +118,7 @@ export class LoginManager {
 			sink.emit({ type: "error", message: "The fake agent is not enabled on this runner." });
 			return sink.end();
 		}
-		// API keys only: where its CLI keeps a sign-in is not known, so one person's could end up serving another's turn.
+		// API keys only: no sign-in of this CLI has been tried, and one person's must never end up serving another's turn.
 		if (AGENT_CATALOG.find((a) => a.provider === provider)?.login === "none") {
 			sink.emit({ type: "error", message: "This agent has no sign-in: add an API key." });
 			return sink.end();
@@ -187,7 +188,9 @@ export class LoginManager {
 					? startCodexLogin(ctx)
 					: provider === "cursor"
 						? startCursorLogin(ctx)
-						: // The fake goes through the Claude driver on purpose: tests then exercise the real state machine.
+						: provider === "grok"
+							? startGrokLogin(ctx)
+							: // The fake goes through the Claude driver on purpose: tests then exercise the real state machine.
 							startClaudeLogin(ctx, { command: ["bun", posix.join(this.deps.driver.toolsDir, "fake-login.ts")], env: { FAKE_AGENT_CREDS: creds.boxDir }, credentialFile: "credentials.json" });
 	}
 

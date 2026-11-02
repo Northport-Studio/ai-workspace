@@ -16,12 +16,14 @@
 		oninput: (value: string) => void;
 		/** "Add key" (or Enter in the field). */
 		onsubmit: () => void;
-		/** "Sign in" on the other half. Omit to show the key half alone (an account's key is being replaced). */
+		/** An account's key is being replaced, not one added. */
+		replace?: boolean;
+		/** "Sign in" on the other half. Omit to show the key half alone (a key is being replaced, or the agent has no sign-in). */
 		onsignin?: () => void;
 		oncancel: () => void;
 	}
 
-	let { agentName, keyHint, apiKey, error = null, busy = false, oninput, onsubmit, onsignin, oncancel }: Props = $props();
+	let { agentName, keyHint, apiKey, error = null, busy = false, replace = false, oninput, onsubmit, onsignin, oncancel }: Props = $props();
 
 	const CARD = "flex min-w-0 flex-col gap-[10px] rounded-panel border border-line bg-surface p-3.5";
 	const TITLE = "text-body font-semibold text-fg";
@@ -57,7 +59,7 @@
 				onenter={() => apiKey.trim() && onsubmit()}
 			/>
 			<span class="{TEXT} flex-1">Yard stores it encrypted and never shows it again.</span>
-			<Button variant="primary" size="sm" class="self-start" loading={busy && !!apiKey} disabled={busy || !apiKey.trim()} onclick={() => onsubmit()}>{onsignin ? "Add key" : "Replace key"}</Button>
+			<Button variant="primary" size="sm" class="self-start" loading={busy && !!apiKey} disabled={busy || !apiKey.trim()} onclick={() => onsubmit()}>{replace ? "Replace key" : "Add key"}</Button>
 		</div>
 	</div>
 	<div class="flex items-center justify-end">

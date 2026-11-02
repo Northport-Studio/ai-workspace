@@ -10,6 +10,7 @@
  *   @@env <NAME>            says the sha256 of that variable, or "unset"
  *   @@leak <NAME>           says that variable as it is, as a careless tool might
  *   @@remember              says what this session was told earlier
+ *   @@file <ENV> <name>     says that file under the directory in that variable, or "absent"
  *   @@stop <reason>         ends the turn with that stop reason
  *
  * Sessions are files under FAKE_ACP_DIR, so a later process can load them. FAKE_ACP_AUTH=1: nothing works until
@@ -71,7 +72,11 @@ const app = acp
 			const arg = rest.join(" ");
 			if (directive === "@@say") await say(arg);
 			else if (directive === "@@env") await say(process.env[arg] ? createHash("sha256").update(process.env[arg]!).digest("hex") : "unset");
-			else if (directive === "@@leak") await say(`the key is ${process.env[arg]}`);
+			else if (directive === "@@file") {
+				const [name, relative] = arg.split(" ");
+				const path = join(process.env[name!] ?? "/nowhere", relative!);
+				await say(existsSync(path) ? readFileSync(path, "utf8").trim() : "absent");
+			} else if (directive === "@@leak") await say(`the key is ${process.env[arg]}`);
 			else if (directive === "@@remember") await say(`earlier: ${before.join(" / ")}`);
 			else if (directive === "@@usage") await update({ sessionUpdate: "usage_update", used: Number(rest[0]), size: Number(rest[1]) });
 			else if (directive === "@@stop") stopReason = arg as acp.StopReason;

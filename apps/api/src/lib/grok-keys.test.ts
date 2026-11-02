@@ -1,12 +1,14 @@
 /**
- * Grok runs on API keys only (Phase 13): a person's key goes to their own turns and nowhere else. The runner is stubbed
+ * Grok and Gemini on API keys: a person's key goes to their own turns and nowhere else. The runner is stubbed
  * here, capturing what each turn is handed; `apps/runner/src/agent/adapters/acp.test.ts` follows the key from there.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { AgentProvider } from "@yard/shared/contract";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
 import { agentAccount, chat, chatMessage, container, runner, secret, workspace, workspaceMember } from "../db/schema/index.ts";
+import { providerUnknownToRunner } from "./agents.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 const ALEX_KEY = "xai-alex-key-aaaaaaaaaaaaaaaa";
@@ -57,26 +59,33 @@ afterAll(async () => {
 	await t.close();
 });
 
-async function say(who: TestUser, chatId: string, text: string) {
+async function say(who: TestUser, chatId: string, text: string, provider = "grok") {
 	const n = turns.length;
-	expect((await who.post(`/v1/chats/${chatId}/messages`, { text, provider: "grok" })).status).toBe(200);
+	expect((await who.post(`/v1/chats/${chatId}/messages`, { text, provider })).status).toBe(200);
 	for (let i = 0; i < 500 && (turns.length === n || (await t.deps.chats.isRunning(chatId))); i++) await Bun.sleep(10);
 	return turns.at(-1)!.params;
 }
 
 describe("Grok accounts", () => {
-	test("the catalog says experimental and no sign-in", async () => {
-		const { agents } = (await (await alex.get("/v1/agent/catalog")).json()) as { agents: { provider: string; login: string; experimental?: boolean }[] };
-		expect(agents.find((a) => a.provider === "grok")).toMatchObject({ login: "none", experimental: true });
+	test("the catalog says experimental, how each signs in, and what key it takes", async () => {
+		const { agents } = (await (await alex.get("/v1/agent/catalog")).json()) as { agents: { provider: string; login: string; experimental?: boolean; keyHint?: string }[] };
+		expect(agents.find((a) => a.provider === "grok")).toMatchObject({ login: "device", experimental: true, keyHint: expect.any(String) });
+		expect(agents.find((a) => a.provider === "gemini")).toMatchObject({ login: "none", experimental: true, keyHint: expect.any(String) });
 		expect(agents.find((a) => a.provider === "claude")?.experimental).toBeFalsy();
 	});
 
-	test("an account without a key is refused, and so is signing one in", async () => {
+	test("Grok has a sign-in: an account without a key waits for it", async () => {
 		const res = await alex.post("/v1/agent-accounts", { provider: "grok" });
+		expect(await res.json()).toMatchObject({ provider: "grok", auth: "login", status: "pending", isActive: false });
+		await t.deps.db.delete(agentAccount).where(eq(agentAccount.userId, alex.id));
+	});
+
+	test("Gemini's account without a key is refused, and so is signing one in", async () => {
+		const res = await alex.post("/v1/agent-accounts", { provider: "gemini" });
 		expect(res.status).toBe(400);
 		expect(((await res.json()) as { code: string }).code).toBe("api_key_required");
 		// A row made some other way (an import, an older build) still cannot start a sign-in.
-		const [row] = await t.deps.db.insert(agentAccount).values({ userId: alex.id, provider: "grok", label: "Stray" }).returning();
+		const [row] = await t.deps.db.insert(agentAccount).values({ userId: alex.id, provider: "gemini", label: "Stray" }).returning();
 		const login = await alex.post(`/v1/agent-accounts/${row!.id}/login`, {});
 		expect(login.status).toBe(409);
 		expect(((await login.json()) as { code: string }).code).toBe("api_key_required");
@@ -109,5 +118,22 @@ describe("Grok accounts", () => {
 		expect(rows).not.toContain(HANNAH_KEY);
 		expect(logged.join("")).not.toContain(ALEX_KEY);
 		expect(logged.join("")).not.toContain(HANNAH_KEY);
+	});
+
+	test("Gemini on a key: the turn gets it, and nothing keeps it in the open", async () => {
+		const key = "gemini-alex-key-aaaaaaaaaaaaa";
+		const added = await alex.post("/v1/agent-accounts", { provider: "gemini", apiKey: key });
+		expect(await added.json()).toMatchObject({ provider: "gemini", auth: "api_key", status: "active" });
+		const own = await t.deps.chats.create(wsId, ctrId, alex.id);
+		expect(await say(alex, own.id, "From Alex", "gemini")).toMatchObject({ provider: "gemini", apiKey: key });
+		expect(JSON.stringify([await t.deps.db.select().from(agentAccount), await t.deps.db.select().from(secret)])).not.toContain(key);
+		expect(logged.join("")).not.toContain(key);
+	});
+
+	test("a runner that has never heard of the agent: the turn says to update it", () => {
+		const issue = AgentProvider.extract(["claude", "codex"]).safeParse("gemini").error!.issues[0]!.message;
+		expect(providerUnknownToRunner({ code: "invalid_params", message: issue }, "gemini")).toContain("too old to run Gemini CLI");
+		expect(providerUnknownToRunner({ code: "invalid_params", message: "prompt: too long" }, "gemini")).toBeNull();
+		expect(providerUnknownToRunner(new Error("boom"), "gemini")).toBeNull();
 	});
 });

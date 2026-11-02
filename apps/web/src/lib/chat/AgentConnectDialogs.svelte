@@ -4,7 +4,6 @@
 	 * add-key dialogs as under Account → Agents.
 	 */
 	import { AgentAddPanel, AgentLoginPanel, Button, DialogBody, DialogHeader, Icon, Menu, MenuItem, Modal } from "@yard/shared/ui";
-	import { API_KEY_HINT } from "#lib/state/agent-accounts.svelte.ts";
 	import AgentLoginTerminal from "./AgentLoginTerminal.svelte";
 	import { copyText } from "#lib/state/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -20,7 +19,7 @@
 
 	const agents = $derived(state.accounts);
 	/** Agents that can run on a key (the scripted test agent cannot). */
-	const keyed = $derived(state.agentChoices.filter((agent) => API_KEY_HINT[agent.provider]));
+	const keyed = $derived(state.agentChoices.filter((agent) => agents.keyHint(agent.provider)));
 
 	async function signedIn() {
 		const name = agents.loginAgentName;
@@ -76,18 +75,18 @@
 	{@const adding = agents.adding}
 	{@const agentName = agents.agentName(adding.provider)}
 	<Modal label="Add {agentName}" width={580} onclose={() => agents.cancelAdd()}>
-		<DialogHeader title="Add {agentName}" description="Sign in with your account, or let it run on an API key." />
+		<DialogHeader title="Add {agentName}" description={agents.canSignIn(adding.provider) ? "Sign in with your account, or let it run on an API key." : "It runs on an API key."} />
 		<DialogBody>
 			<div class="pb-[8px] pt-[6px]">
 				<AgentAddPanel
 					{agentName}
-					keyHint={API_KEY_HINT[adding.provider] ?? ""}
+					keyHint={agents.keyHint(adding.provider)}
 					apiKey={agents.apiKey}
 					error={agents.keyError}
 					busy={agents.busy}
 					oninput={(value) => agents.setApiKey(value)}
 					onsubmit={submitKey}
-					onsignin={() => agents.signInInstead()}
+					onsignin={agents.canSignIn(adding.provider) ? () => agents.signInInstead() : undefined}
 					oncancel={() => agents.cancelAdd()}
 				/>
 			</div>
