@@ -809,6 +809,23 @@ describe("containers", () => {
 		await alex.json(`/v1/workspaces/${wsId}/repos/${atlasId}/branch`, { method: "PUT", json: { branch: "main" } });
 	}, 90_000);
 
+	test("a repository the context names is checked out, unless it was declined in Set up", async () => {
+		const context = [{ kind: "repo", id: atlasId, repo: { repoId: atlasId } }];
+		const named = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Named by the context", context } });
+		expect(named.repos).toEqual([expect.objectContaining({ repoId: atlasId, mode: "worktree" })]);
+		await until(async () => (await container(named.id)).status === "draft", 30_000, "the named draft");
+		expect(await git(join(dir(named.slug), "atlas"), "branch", "--show-current")).toBe(`ctr/${named.slug}`);
+
+		const declined = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Declined in Set up", context, declinedRepos: [atlasId] } });
+		expect(declined.repos).toEqual([]);
+		await until(async () => (await container(declined.id)).status === "draft", 30_000, "the declined draft");
+		expect(existsSync(join(dir(declined.slug), "atlas"))).toBe(false);
+		// Chosen outright, it is not a decline to overrule.
+		const chosen = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Chosen as well", context, declinedRepos: [atlasId], repos: [{ repoId: atlasId, mode: "worktree" }] } });
+		expect(chosen.repos).toEqual([expect.objectContaining({ repoId: atlasId })]);
+		for (const made of [named, declined, chosen]) await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+	}, 90_000);
+
 	test("a repository is added to a project that exists, and a read-only one is made writable in place", async () => {
 		// No repositories at first: the agent asked for one later gets it through Yard, not through git by hand.
 		const bare = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Look around first" } });

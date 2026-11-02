@@ -336,6 +336,27 @@ describe("yard crew", () => {
 		}, "everything to end");
 	});
 
+	test("agent picks: the prompt offers the rule's list, the pick does the work, and an agent off the list is refused", async () => {
+		await t.deps.db.update(crewRule).set({ mode: "agent_picks" }).where(eq(crewRule.id, ruleId));
+		const [outsider] = await t.deps.db.insert(workspaceAgent).values({ workspaceId: wsId, provider: "claude", name: "Off the list", position: 9 }).returning();
+		const id = await newChat();
+		const from = turns.length;
+		await say(id, "Go");
+		const parent = await nextTurn(from);
+		expect(parent.prompt).toContain("- Writing code (the default): Claude Code, Codex (you choose one of them with --agent)");
+		expect(await box(parent.turnId, { op: "crew.run", rule: "Writing code", task: "x", agent: outsider!.name })).toMatchObject({ ok: false, code: "agent_not_in_rule" });
+		expect(await box(parent.turnId, { op: "crew.run", rule: "Writing code", task: "x", agent: outsider!.id })).toMatchObject({ ok: false, code: "agent_not_in_rule" });
+		expect(await box(parent.turnId, { op: "crew.run", rule: "Writing code", task: "Picked", agent: "Codex" })).toMatchObject({ ok: true });
+		const child = await nextTurn(from, 1);
+		expect(child.provider).toBe("codex");
+		await t.deps.db.delete(workspaceAgent).where(eq(workspaceAgent.id, outsider!.id));
+		await t.deps.db.update(crewRule).set({ mode: "in_order" }).where(eq(crewRule.id, ruleId));
+		await until(async () => {
+			for (const turn of turns.slice(from)) if (!turn.ended) turn.end();
+			return !(await t.deps.chats.working((await t.deps.chats.byId(id))!));
+		}, "everything to end");
+	});
+
 	test("--wait: a question ends the wait and is reported; what it read does not wake the parent again", async () => {
 		const id = await newChat();
 		const from = turns.length;

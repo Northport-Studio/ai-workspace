@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { AgentAccount, AgentLoginState, Chat, ChatMessage } from "@yard/shared/contract";
 import { sameTyped } from "./agent/terminal.ts";
+import { crewRule, workspaceAgent } from "../../api/src/db/schema/index.ts";
 import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, ORIGIN, type Person, type TestStack, until, plainChat, newPlainChat } from "./testing/stack.ts";
 
@@ -15,6 +16,8 @@ let wsId: string;
 let runner: { runnerId: string; test: TestRunner };
 /** What the API opened on the runner: the method and its params. */
 const opened: { method: string; params: Record<string, unknown> }[] = [];
+const written: string[] = [];
+const typedOf = (chunk: unknown) => (chunk instanceof Uint8Array ? new TextDecoder().decode(chunk) : typeof chunk === "string" ? chunk : JSON.stringify(chunk));
 const turns = () => opened.filter((o) => o.method === "agent.turn");
 const terminals = () => opened.filter((o) => o.method === "agent.terminal");
 
@@ -59,7 +62,15 @@ beforeAll(async () => {
 	const open = links.openStream.bind(links);
 	links.openStream = ((runnerId, method, params, options) => {
 		opened.push({ method, params: params as Record<string, unknown> });
-		return open(runnerId, method, params, options);
+		// What is typed into a terminal session: a turn's prompt, in pieces.
+		return open(runnerId, method, params, options).then((stream) => {
+			const write = stream.write.bind(stream);
+			stream.write = (chunk: unknown) => {
+				if (method === "agent.terminal") written.push(typedOf(chunk));
+				return write(chunk as never);
+			};
+			return stream;
+		});
 	}) as typeof links.openStream;
 });
 afterAll(async () => {
@@ -209,4 +220,27 @@ test("a prompt the transcript records is matched with the one typed in, whitespa
 	const long = "x".repeat(400);
 	expect(sameTyped(long, `${long.slice(0, 350)} [cut]`)).toBe(true);
 	expect(sameTyped(long, "x".repeat(299))).toBe(false);
+});
+
+test("a terminal turn carries its agent's and its rule's instructions, on the first message and on a later one", async () => {
+	const db = stack.api.deps.db;
+	const [agent] = await db.insert(workspaceAgent).values({ workspaceId: wsId, provider: "fake", name: "Scripted", instructions: "Name the file you changed.", position: 90 }).returning();
+	const [rule] = await db.insert(crewRule).values({ workspaceId: wsId, name: "Terminal work", instructions: "Run the tests first.", agentIds: [agent!.id], position: 90 }).returning();
+	const from = opened.length;
+	const writtenBefore = written.length;
+	const chat = await newPlainChat<Chat>(alex, wsId);
+	const send = (text: string) => alex.request(`/v1/chats/${chat.id}/messages`, { json: { text, agentId: agent!.id, ruleId: rule!.id } });
+	expect((await send("@@say Alpha.")).status).toBe(200);
+	await answered(alex, chat.id);
+	expect((await send("@@say Beta.")).status).toBe(200);
+	await answered(alex, chat.id);
+	expect(opened.slice(from).filter((o) => o.method === "agent.turn")).toHaveLength(0);
+	const typed = written.slice(writtenBefore).join("");
+	const first = typed.slice(0, typed.indexOf("@@say Alpha."));
+	const second = typed.slice(typed.indexOf("@@say Alpha."), typed.indexOf("@@say Beta."));
+	for (const prompt of [first, second]) {
+		expect(prompt).toContain("Name the file you changed.");
+		expect(prompt).toContain("Run the tests first.");
+		expect(prompt).toContain("You are Scripted");
+	}
 });
