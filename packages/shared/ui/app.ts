@@ -88,3 +88,6 @@ export { default as SecondOpinionCard } from "./app/SecondOpinionCard.svelte";
 export { default as StepsCard, stepGroups, type StepsCardStep } from "./app/StepsCard.svelte";
 export { default as FindingsTable, type FindingRow } from "./app/FindingsTable.svelte";
 export { githubPillHtml, githubPillIcon, GITHUB_PILL_ICONS, type GithubPillKind, type GithubPillProps, type GithubPillState } from "./github-pill.ts";
+export { default as FooterBar } from "./app/FooterBar.svelte";
+export { default as FooterButton } from "./app/FooterButton.svelte";
+export { default as BottomPanel } from "./app/BottomPanel.svelte";

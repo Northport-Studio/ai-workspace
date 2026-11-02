@@ -51,7 +51,7 @@ describe("the project page", () => {
 
 			// The tabs are those of what exists.
 			const tabs = await work.locator("[data-project-tabs] a").allInnerTexts();
-			for (const name of ["Changes", "Files", "Apps", "Terminal", "Crew"]) expect(tabs.map((t) => t.trim())).toContain(name);
+			for (const name of ["Changes", "Files", "Apps", "Crew"]) expect(tabs.map((t) => t.trim())).toContain(name);
 
 			// Primary buttons in the work: at most the next step.
 			await work.locator("[data-next-step]").waitFor(T);
@@ -189,12 +189,17 @@ describe("the project page", () => {
 			await alex.waitForSelector("[data-file-workbench][data-dirty='false']", T);
 			await shot(alex, "project-files-1440");
 
-			await alex.locator("[data-project-tabs] a", { hasText: "Terminal" }).click();
+			// The terminal is no work tab: the bottom bar opens it under the page, which it pushes up.
+			expect(await alex.locator("[data-project-tabs] a", { hasText: "Terminal" }).count()).toBe(0);
+			const workBefore = (await alex.locator("[data-project-work]").boundingBox())!;
+			await alex.locator("[data-footer-terminal]").click();
 			const terminal = alex.locator("[data-project-terminal]");
-			await terminal.waitFor(T);
 			await terminal.locator("[data-terminal-tab]").first().waitFor(T);
 			await terminal.locator(".xterm").first().waitFor(T);
+			await until("the work moved up", async () => (await alex.locator("[data-project-work]").boundingBox())!.height, (height) => height < workBefore.height - 100);
 			await shot(alex, "project-terminal-1440");
+			await alex.locator("[data-panel-close] button").click();
+			await terminal.waitFor({ state: "detached", ...T });
 
 			await alex.locator("[data-project-tabs] a", { hasText: "Apps" }).click();
 			await alex.locator("[data-project-apps-panel]").waitFor(T);

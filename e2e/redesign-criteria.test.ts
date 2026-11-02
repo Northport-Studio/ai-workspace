@@ -323,7 +323,7 @@ describe("redesign criteria: navigation and canvases", () => {
 				await page.locator(`[data-view='container'] [data-project-work='${tab}']`).waitFor({ timeout: 30_000 });
 				await until(`the address says ${tab}`, () => new URL(page.url()).searchParams.get("tab"), (now) => now === tab, 20_000);
 			};
-			for (const tab of ["plan", "attached", "files", "apps", "terminal", "crew"]) {
+			for (const tab of ["plan", "attached", "files", "apps", "crew"]) {
 				await goto(page, `${project}?tab=${tab}`);
 				await shows(tab);
 			}

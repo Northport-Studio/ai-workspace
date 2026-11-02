@@ -255,6 +255,26 @@ export default [
 		},
 	}),
 	footer({
+		component: "FooterBar",
+		note: "the slim bar under the work: history, unsaved, conflicts and the quick actions at its left; feedback, the runner and the status at its right",
+		argTypes: { scenario: select(["busy", "clean"]) },
+		args: { scenario: "busy" },
+		presets: { Busy: {}, Clean: { scenario: "clean" } },
+	}),
+	footer({
+		component: "FooterButton",
+		note: "one item of the bar: a status with its icon, a plain action, the unsaved chip; a panel it opens shows as active",
+		argTypes: { variant: select(["status", "action", "warn"]), title: { control: "text", label: "Label" }, canRevert: { control: "boolean", label: "Active" } },
+		args: { variant: "status", title: "Connected", canRevert: false },
+		presets: { Status: {}, Action: { variant: "action", title: "Terminal" }, Open: { variant: "action", title: "Terminal", canRevert: true }, Unsaved: { variant: "warn", title: "3 unsaved" } },
+	}),
+	footer({
+		component: "BottomPanel",
+		note: "the resizable panel under the work: its tabs, a close button and its body; it pushes the chat and the work up",
+		argTypes: {},
+		args: {},
+	}),
+	footer({
 		component: "HistoryList",
 		note: "head row tinted; a row opens its diff; Revert on older commits; a viewer (no Revert); loading; empty",
 		argTypes: { variant: select(["commits", "loading", "empty"]), canRevert: { control: "boolean", label: "Can revert" }, title: { control: "text" } },

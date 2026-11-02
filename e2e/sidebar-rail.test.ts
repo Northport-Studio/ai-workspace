@@ -30,7 +30,7 @@ describe("the sidebar", () => {
 		"it holds the switcher, search, New project, the switch, More and the account; no top bar or footer",
 		journey("sidebar-parts", () => [alex], async () => {
 			for (const part of ["[data-context-switcher]", "[data-sidebar-search]", "[data-new-project]", "[data-sidebar-switch]", "[data-sidebar-more]", "[data-sidebar-account]", "[data-notifications]"]) await sidebar(alex).locator(part).first().waitFor(T);
-			for (const gone of ["[data-top-nav]", "footer", "[data-rail-place]", "[data-canvas-dock]", "[data-work-dock]"]) expect(await alex.locator(gone).count()).toBe(0);
+			for (const gone of ["[data-top-nav]", "[data-rail-place]", "[data-canvas-dock]", "[data-work-dock]"]) expect(await alex.locator(gone).count()).toBe(0);
 			expect(await width(alex)).toBe(272);
 			// Search opens the palette.
 			await sidebar(alex).locator("[data-sidebar-search] button").click();
@@ -59,8 +59,6 @@ describe("the sidebar", () => {
 				["insights", "/insights"],
 				["apps", "/apps"],
 				["feedback", "/feedback"],
-				["history", "/history"],
-				["terminal", "/terminal"],
 			];
 			for (const [id, path] of pages) {
 				await sidebar(alex).locator("[data-sidebar-more]").click();
@@ -83,9 +81,6 @@ describe("the sidebar", () => {
 	test(
 		"⌘B hides it and the choice holds; ☰ brings it back; its right edge resizes it",
 		journey("sidebar-hide", () => [alex], async () => {
-			// Not from the terminal the last journey ended on: it takes the keys.
-			await alex.locator("[data-tab-strip] [data-tab='page:history'] a").click();
-			await alex.locator("[data-view='history']").waitFor(T);
 			await alex.keyboard.press("ControlOrMeta+b");
 			await sidebar(alex).waitFor({ state: "detached", ...T });
 			await alex.reload({ waitUntil: "domcontentloaded" });

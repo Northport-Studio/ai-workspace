@@ -38,7 +38,6 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import BlockFileDialog from "./BlockFileDialog.svelte";
 	import ChatPanel from "#lib/chat/ChatPanel.svelte";
-	import TerminalPage from "#lib/terminal/TerminalPage.svelte";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
 	import type { LibraryState } from "./library.svelte.ts";
 	import { sendContext } from "#lib/chat/send-context.ts";
@@ -126,12 +125,6 @@
 			</div>
 		{/if}
 		{@render children(frame)}
-		{#if session.besideTerminal && !phone}
-			<div class="flex h-[40%] min-h-[200px] flex-none flex-col border-t border-line bg-bg" data-beside-terminal>
-				<div class="flex flex-none items-center justify-end px-2 pt-1"><IconButton label="Put the terminal away" onclick={() => (session.besideTerminal = false)}><Icon name="close" size={16} /></IconButton></div>
-				<TerminalPage {session} panel="terminal" project={null} base={`/${session.orgSlug}/w/${session.workspace?.slug ?? ""}`} embedded />
-			</div>
-		{/if}
 	</section>
 
 	{#if !phone && !chatHidden}

@@ -318,9 +318,9 @@ export class TerminalSession {
 	}
 
 	/** The panel was shown or resized. */
-	activate(): void {
+	activate(focus = true): void {
 		this.#measure();
-		this.#term?.focus();
+		if (focus) this.#term?.focus();
 	}
 
 	reconnect(): void {

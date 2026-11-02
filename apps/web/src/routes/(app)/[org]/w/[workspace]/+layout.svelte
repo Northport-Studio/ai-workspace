@@ -17,7 +17,7 @@
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import { chatDocks, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
+	import { BOTTOM_PANEL, chatDocks, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
 	import { fileDialog } from "#lib/files/file-dialog.svelte.ts";
 	import FileDialogHost from "#lib/files/FileDialogHost.svelte";
 	import { FilesPanelState } from "#lib/files/files-panel.svelte.ts";
@@ -43,6 +43,8 @@
 	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
 	import { provideShell } from "#lib/workspace/shell.ts";
 	import SidebarHost from "#lib/workspace/SidebarHost.svelte";
+	import WorkspaceFooter from "#lib/workspace/WorkspaceFooter.svelte";
+	import TerminalPanel from "#lib/terminal/TerminalPanel.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import DragLayer from "#lib/workspace/DragLayer.svelte";
 	import { provideDrag } from "#lib/workspace/drag-context.ts";
@@ -351,10 +353,6 @@
 	$effect(() => {
 		if (org.org?.id) return nav.workspaces.watch();
 	});
-	// The organisation's runners, read once for the switcher's runner card.
-	$effect(() => {
-		if (org.org?.id) untrack(() => void nav.runners.load());
-	});
 	$effect(() => {
 		if (nav.newOpen && org.org?.id) return nav.runners.watch();
 	});
@@ -532,7 +530,6 @@
 					{variant}
 					width={variant === "beside" ? navSidebarWidth(rowWidth, layout!.sidebarWidth) : undefined}
 					resize={variant === "beside" ? sidebarResize : undefined}
-					{canTerminal}
 					appsRunning={runningApps.count}
 					peopleCount={people.count ?? 0}
 					onnew={() => newProject()}
@@ -597,6 +594,12 @@
 							<PageChat {session} {layout} {rowWidth} docked={chatDocked} has={pageHasChat || !!session.chatPin} place={chatPlace} pin={session.chatPin} prompt={place === "project" ? "Ask the project agent" : "Ask, or tell the agent what to do"} />
 						{/if}
 					</div>
+					{#if !settingUp}
+						{#if layout.panel && (layout.panel === "git" || canTerminal)}
+							<TerminalPanel {session} panel={layout.panel} project={session.openContainerDto?.slug ?? null} phone={viewport.phone} {canTerminal} asked={layout.panelAsked} height={layout.panelHeight} minHeight={BOTTOM_PANEL.min} onpanel={(kind) => layout.openPanel(kind)} onclose={() => layout.closePanel()} onresize={(height) => layout.resizePanel(height)} onresizeend={() => layout.endPanelResize()} onresizereset={() => layout.resetPanelHeight()} />
+						{/if}
+						<WorkspaceFooter {session} {nav} {orgSlug} admin={orgAdmin} base={viewBase} {place} {canTerminal} appsRunning={runningApps.count} onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })} />
+					{/if}
 				</div>
 			</div>
 

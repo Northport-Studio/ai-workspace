@@ -1,10 +1,10 @@
 <script lang="ts">
 	/*
 	 * The sidebar of a workspace on screen: what it lists comes from `sidebar.svelte.ts`, and everything around it from
-	 * `sidebar-host.svelte.ts`; this draws the switcher with the runner in it, More, the account and its bell, and the
+	 * `sidebar-host.svelte.ts`; this draws the switcher, More, the account and its bell, and the
 	 * bars and dialogs of what is selected.
 	 */
-	import { AccountPanel, ConfirmDialog, ContextSwitcher, HealthCard, Icon, IconButton, Menu, MenuDivider, MenuItem, NavItemMenu, Popover, RunnerChip, SavePanel, SelectionBar, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
+	import { AccountPanel, ConfirmDialog, ContextSwitcher, Icon, IconButton, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
 	import NotificationsMenu from "./NotificationsMenu.svelte";
 	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { bulkActions } from "./project-bulk.svelte.ts";
@@ -18,12 +18,6 @@
 	const canEdit = $derived(host.canEdit);
 	const store = $derived(host.store);
 	const workspace = $derived(host.workspace);
-	const runner = $derived(host.runner);
-	const health = $derived(host.health);
-	const lag = $derived(host.lag);
-	const dirty = $derived(host.dirty);
-	const away = $derived(host.away);
-	const conflictCount = $derived(host.conflictCount);
 	const moreAnchor = $derived(host.moreAnchor);
 </script>
 
@@ -45,45 +39,9 @@
 		loading={nav.preview ? !nav.previewLoaded : !nav.workspaces.loaded}
 		onaction={(action) => (action.id === "new" ? nav.openNew() : action.id === "quick-start" ? onquickstart?.() : action.id === "workspace-settings" ? host.openSettings("general") : undefined)}
 		{phone}
-		sidebar={{ dot: host.dot, dotLabel: runner ? `Runner ${runner.kind === "ok" ? "connected" : runner.kind}` : undefined }}
+		sidebar={{}}
 		class="w-full max-w-full"
-		more={runner ? runnerSection : undefined}
 	/>
-{/snippet}
-
-{#snippet runnerSection(close: () => void)}
-	<div class="flex flex-col gap-2" data-switcher-runner bind:this={host.runnerRow}>
-		<RunnerChip {...runner!} embedded open ontoggle={() => close()} />
-		<button type="button" class="flex min-h-8 items-center gap-2 rounded-control border-none bg-transparent px-1 text-left text-small text-fg-muted hover:bg-surface-hover hover:text-fg max-sm:min-h-11" data-switcher-health data-lagging={lag ?? undefined} onclick={() => (host.healthOpen = !host.healthOpen)}><Icon name="activity" size={14} class="flex-none" />Connection details</button>
-		{#if host.healthOpen}
-			<Popover anchor={host.runnerRow} placement="right-start" gap={8} width={300} padding={0} label="Workspace health" onclose={() => (host.healthOpen = false)}>
-				<div data-context-layer>
-				<HealthCard
-					tab={host.healthTab}
-					ontab={(tab) => (host.healthTab = tab)}
-					apiMs={health.apiRttMs}
-					runnerMs={health.runnerRttMs}
-					lastReply={host.lastReply()}
-					replyAge={host.replyAge()}
-					trips={health.trips}
-					runner={!session.ready ? "none" : session.runnerOnline ? "online" : "offline"}
-					host={session.runnerOnline ? health.host : null}
-					load={session.runnerOnline ? health.load : null}
-					boxes={session.runnerOnline ? health.boxes : null}
-					onlimits={() => {
-						host.healthOpen = false;
-						host.openSettings("resources");
-					}}
-					readOnly={session.ready && (!session.runnerOnline || lag !== null)}
-					lag={host.lagText}
-					persisted={!!session.lastSyncedAt}
-					lastSync={null}
-					sizeWarning={host.sizeWarning()}
-				/>
-				</div>
-			</Popover>
-		{/if}
-	</div>
 {/snippet}
 
 {#snippet goalsSnippet()}
@@ -97,13 +55,6 @@
 {#snippet listActions()}
 	{#if sidebar.view === "projects"}
 		<span class="flex" data-projects-filter><IconButton label="Filter projects" size={phone ? 44 : 28} active={sidebar.mine} onclick={(event: MouseEvent) => (host.filterAnchor = host.filterAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="sliders" size={14} /></IconButton></span>
-	{:else}
-		{#if conflictCount > 0}
-			<button type="button" class="h-7 rounded-control border-none bg-danger-bg px-2 text-small font-medium text-danger-text" data-footer-conflicts data-resources-conflicts onclick={() => session.openConflict()}>{conflictCount} conflict{conflictCount === 1 ? "" : "s"}</button>
-		{/if}
-		{#if dirty.length > 0 && (canEdit || away)}
-			<button type="button" class="h-7 rounded-control border-none bg-warn-bg px-2 text-small font-medium text-warn-text" title={away ? host.AWAY_TEXT : undefined} data-footer-unsaved data-resources-unsaved data-waiting={away ? "" : undefined} onclick={(event) => (host.saveAnchor = host.saveAnchor ? null : (event.currentTarget as HTMLElement))}>{away ? `${dirty.length} waiting` : `${dirty.length} unsaved`}</button>
-		{/if}
 	{/if}
 {/snippet}
 
@@ -232,12 +183,6 @@
 			</MenuItem>
 		{/each}
 	</Menu>
-{/if}
-
-{#if host.saveAnchor}
-	<Popover anchor={host.saveAnchor} placement="bottom-start" gap={8} width={340} padding={12} label="Save to history" onclose={() => (host.saveAnchor = null)}>
-		<SavePanel changes={dirty} message={host.message} busy={session.history?.saving ?? false} blocked={away ? host.AWAY_TEXT : undefined} oninput={(value) => (host.message = value)} onsave={host.save} />
-	</Popover>
 {/if}
 
 {#snippet itemMenu({ item, anchor, point, onclose: closeMenu, rename, select }: NavItemMenuArgs)}

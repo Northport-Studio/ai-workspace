@@ -10,7 +10,6 @@
 	import PortsPanel from "#lib/container/PortsPanel.svelte";
 	import { projectPreviews } from "#lib/container/previews.svelte.ts";
 	import ProjectOutputs from "#lib/monitors/ProjectOutputs.svelte";
-	import TerminalPage from "#lib/terminal/TerminalPage.svelte";
 	import ProjectAttached from "./ProjectAttached.svelte";
 	import ProjectChanges from "./ProjectChanges.svelte";
 	import ProjectCrew from "./ProjectCrew.svelte";
@@ -28,7 +27,7 @@
 	const container = $derived(project.container!);
 	const tab = $derived(project.tab);
 	const root = $derived(project.root);
-	const fills = $derived(tab === "files" || tab === "terminal" || (tab === "apps" && !project.phone));
+	const fills = $derived(tab === "files" || (tab === "apps" && !project.phone));
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col bg-bg" data-project-work={tab}>
@@ -77,8 +76,6 @@
 					<PortsPanel previews={projectPreviews(container.id)} runnerOnline={!project.offline} publishHrefs={project.publishHrefs} />
 				{/key}
 			</div>
-		{:else if tab === "terminal"}
-			<TerminalPage session={project.session} panel="terminal" project={project.slug} base={project.base} embedded />
 		{:else if tab === "crew"}
 			<ProjectCrew crew={project.crew} canEdit={project.session.canEdit} onedit={() => void openSettings("agents")} onsteer={(id) => project.showThread(id)} onretry={() => void project.crew.load()} />
 		{/if}

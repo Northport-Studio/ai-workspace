@@ -1,12 +1,16 @@
 <script lang="ts">
-	import { ConfirmDialog, GitPanelRow, Icon, Menu, MenuItem, Status, TerminalFrame, Tabs } from "@yard/shared/ui";
+	import { BottomPanel, ConfirmDialog, GitPanelRow, Icon, Menu, MenuItem, ResizeHandle, Sheet, Status, Tabs, TerminalFrame } from "@yard/shared/ui";
 	import { agentTabTitle } from "#lib/terminal/list.svelte.ts";
 	import Terminal from "#lib/terminal/Terminal.svelte";
-	import { terminalPage, type TerminalPageProps } from "./terminal-page.svelte.ts";
+	import { terminalPanel, type TerminalPanelProps } from "./terminal-panel.svelte.ts";
 
-	let props: TerminalPageProps = $props();
-	const view = terminalPage(() => props);
-	const { panel, project: projectSlug, base, embedded = false } = $derived(props);
+	let props: TerminalPanelProps = $props();
+	const view = terminalPanel(() => props);
+	const { panel, phone, canTerminal, asked, height, minHeight, onpanel, onclose, onresize, onresizeend, onresizereset, project } = $derived(props);
+	/** Where a drag of the top edge started: it reports what it moved since. */
+	let dragFrom = 0;
+	/** The person pressed in the panel: a terminal that comes with a tab they pick may take the keyboard. */
+	let touched = $state(false);
 	const session = $derived(view.session);
 	const list = $derived(view.list);
 	const current = $derived(view.current);
@@ -76,7 +80,7 @@
 			{#key current?.key}
 				{#if current}
 					{@const key = current.key}
-					<Terminal workspaceId={view.workspaceId} container={current.agent ? (current.container ?? null) : view.place} terminalId={() => list.idFor(key)} agent={!!current.agent} active />
+					<Terminal workspaceId={view.workspaceId} container={current.agent ? (current.container ?? null) : view.place} terminalId={() => list.idFor(key)} agent={!!current.agent} active takeFocus={asked || touched} />
 				{/if}
 			{/key}
 		{:else}
@@ -103,13 +107,32 @@
 	{/if}
 {/snippet}
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view={embedded ? undefined : "terminal"} data-project-terminal={embedded ? "" : undefined} data-panel={panel}>
-	<div class="flex min-h-10 flex-none items-center gap-2 border-b border-line px-2">
-		{#if !embedded}<Tabs variant="pill" label="Terminal or Git" value={panel} items={[{ value: "terminal", label: "Terminal", icon: "terminal", href: `${base}/terminal${projectSlug ? `?project=${encodeURIComponent(projectSlug)}` : ""}` }, { value: "git", label: "Git", icon: "branch", href: `${base}/terminal?${projectSlug ? `project=${encodeURIComponent(projectSlug)}&` : ""}view=git` }]} />{/if}
-		<span class="min-w-0 flex-1">{@render tabStrip()}</span>
+{#snippet panelTabs()}
+	{#if canTerminal}<Tabs variant="pill" label="Terminal or Git" value={panel} items={[{ value: "terminal", label: "Terminal", icon: "terminal" }, { value: "git", label: "Git", icon: "branch" }]} onchange={(value) => onpanel(value as "terminal" | "git")} class="flex-none flex-nowrap" />{/if}
+	<span class="min-w-0 flex-1">{@render tabStrip()}</span>
+{/snippet}
+
+{#if phone}
+	<!-- A phone has no room for a strip under the page: the terminal or git fills the screen, with a close button. -->
+	<Sheet title={panel === "terminal" ? "Terminal" : "Git"} data={{ "data-panel": panel, "data-panel-sheet": "" }} {onclose}>
+		<div class="flex min-h-0 flex-1 flex-col" data-project-terminal={project ? "" : undefined} onpointerdowncapture={() => (touched = true)} role="presentation">
+			<div class="flex min-h-11 flex-none items-center gap-2 border-b border-line px-2">{@render panelTabs()}</div>
+			<div class="flex min-h-0 flex-1 flex-col overflow-auto" data-panel-body>{@render panelBody()}</div>
+		</div>
+	</Sheet>
+{:else}
+	<!-- Nothing above the panel: the handle lies over its top edge and shows on hover or focus. -->
+	<div class="relative z-10 h-0 flex-none">
+		<div class="absolute inset-x-0 -top-[3px] opacity-0 transition-opacity duration-100 focus-within:opacity-100 hover:opacity-100" data-panel-handle>
+			<ResizeHandle direction="vertical" side="left" label="Resize panel" value={height} min={minHeight} title="Drag to resize, double-click to reset" ondragstart={() => (dragFrom = height)} ondrag={(delta) => onresize(dragFrom - delta)} ondragend={onresizeend} onreset={onresizereset} />
+		</div>
 	</div>
-	<div class="flex min-h-0 flex-1 flex-col overflow-auto" data-panel-body>{@render panelBody()}</div>
-</div>
+	<div class="contents" data-panel={panel} data-project-terminal={project ? "" : undefined} onpointerdowncapture={() => (touched = true)} role="presentation">
+		<BottomPanel {height} {onclose} tabs={panelTabs}>
+			<div class="flex min-h-0 flex-1 flex-col overflow-auto" data-panel-body>{@render panelBody()}</div>
+		</BottomPanel>
+	</div>
+{/if}
 
 {#if view.agentMenu}
 	{@const tab = view.agentMenu.tab}

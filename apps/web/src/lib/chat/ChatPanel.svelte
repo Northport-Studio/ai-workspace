@@ -492,7 +492,7 @@
 	async function showTerminal() {
 		const current = chat;
 		if (!current?.id) return;
-		if (!(await showChatTerminal(session, current, agent.body, scopeContainer?.slug ?? null, !!doc && !viewport.phone))) return;
+		if (!(await showChatTerminal(session, current, agent.body, scopeContainer?.slug ?? null))) return;
 		onclose?.();
 		// A sheet (a phone, a pinned chat below its width) covers the panel: it is put away.
 		if (viewport.narrow && !fixed) onminimise();

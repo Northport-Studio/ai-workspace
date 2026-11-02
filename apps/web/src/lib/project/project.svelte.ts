@@ -196,7 +196,6 @@ export class ProjectPage {
 			prototypes: this.prototypeCount,
 			docs: this.docItems.length,
 			sheets: this.sheetItems.length,
-			canTerminal: !this.viewer,
 		});
 	});
 	readonly tab = $derived.by((): ProjectViewId => {
@@ -579,6 +578,7 @@ export class ProjectPage {
 		// An address from before these tabs leads to where that is now.
 		$effect(() => {
 			const to = projectRedirect(page.url.searchParams);
+			if (to && page.url.searchParams.get("tab") === "terminal") untrack(() => this.session.openTerminal());
 			if (to) untrack(() => void goto(`${this.hrefFor(to.tab)}${page.url.hash}`, { replace: true }));
 		});
 		// The review digest lives on Changes.

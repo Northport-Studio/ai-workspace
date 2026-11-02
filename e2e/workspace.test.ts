@@ -32,22 +32,23 @@ const SETTINGS_TABS = ["General", "Agents", "Repositories", "Runner", "Resources
 const pages = () => [alex, hannah];
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
 const canvasStatus = (page: Page) => page.locator("[data-canvas-status]").innerText().catch(() => "");
-const unsaved = (page: Page) => page.locator("[data-resources-unsaved]");
+const unsaved = (page: Page) => page.locator("[data-footer-unsaved]");
 /** A row of the sidebar's More menu. */
 const more = async (page: Page, item: string) => {
 	await page.locator("[data-sidebar='left'] [data-sidebar-more]").click();
 	await page.locator(`[data-more-item='${item}']`).click();
 };
-/** Whether More offers the terminal: not to a viewer. */
+/** Whether the bottom bar offers the terminal: not to a viewer. */
 const hasTerminal = async (page: Page) => {
-	await page.locator("[data-sidebar='left'] [data-sidebar-more]").click();
-	await page.locator("[data-more-item='history']").waitFor(T);
-	const count = await page.locator("[data-more-item='terminal']").count();
-	await page.keyboard.press("Escape");
-	await page.locator("[data-more-item='history']").waitFor({ state: "detached", ...T });
-	return count > 0;
+	await page.locator("[data-footer-git]").waitFor(T);
+	return (await page.locator("[data-footer-terminal]").count()) > 0;
 };
-const TERMINAL = "[data-view='terminal'][data-panel='terminal'] [data-terminal='workspace'] .xterm-rows";
+const TERMINAL = "[data-panel='terminal'] [data-terminal='workspace'] .xterm-rows";
+/** Opens the terminal panel from the bottom bar, unless it is open. */
+const openTerminal = async (page: Page) => {
+	if (!(await page.locator("[data-panel='terminal']").count())) await page.locator("[data-footer-terminal]").click();
+};
+const closePanel = (page: Page) => page.locator("[data-panel-close] button").click();
 /** Back to the workspace's own canvas by its tab, in the app. */
 const toBoard = async (page: Page) => {
 	await page.locator("[data-tab-strip] [data-tab='canvas:main'] a").click();
@@ -134,9 +135,9 @@ describe("the workspace frame", () => {
 			expect(await alex.locator("[data-top-nav]").count()).toBe(0);
 			const switcher = alex.locator("[data-sidebar='left'] [data-context-switcher]");
 			expect(await switcher.innerText()).toContain("Billing portal");
-			// The runner is in the switcher: this workspace's card, the organisation's other runners, and where they are managed.
-			await switcher.click();
-			const runnerCard = alex.locator("[data-switcher-runner] [data-runner-card]");
+			// The runner is in the bottom bar: this workspace's card, the organisation's other runners, and where they are managed.
+			await alex.locator("[data-footer-runner]").click();
+			const runnerCard = alex.locator("[data-footer-runner-card] [data-runner-card]");
 			await runnerCard.waitFor(T);
 			expect(await runnerCard.innerText()).toContain("northport-gpu-01");
 			await runnerCard.locator("[data-runner-other][data-online='false']").filter({ hasText: "yard-server-01" }).waitFor(T);
@@ -505,18 +506,17 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"moving a block shows 1 unsaved at the head of Resources; Save with a message puts it on top of the history; Revert moves the block back",
+		"moving a block shows 1 unsaved in the bottom bar; Save with a message puts it on top of the history; Revert moves the block back",
 		journey("workspace-history", pages, async () => {
 			// A clean start: everything the seed left unsaved is committed, so the next change is the only one.
 			await e2e.api("alex", `/v1/workspaces/${workspaceId}/history/save`, { json: { message: "Baseline" } });
 			const base = await until("a clean history", history, (h) => h.dirty.length === 0 && !!h.head);
 			const baseline = base.commits.find((commit) => commit.sha === base.head)!;
-			await sidebarView(alex, "resources");
 			await unsaved(alex).waitFor({ state: "detached", ...T });
-			// The History page says where the workspace stands.
-			await more(alex, "history");
-			const list = alex.locator("[data-view='history']");
-			await list.getByText(`${baseline.short} on main`).waitFor(T);
+			// The history chip says where the workspace stands.
+			const chip = alex.locator("[data-footer-history]");
+			const list = alex.locator("[data-footer-history-list]");
+			await chip.getByText(`${baseline.short} on main`).waitFor(T);
 			// Long enough for the page to let the canvas go: this journey's own return, after the revert, is the quick one.
 			await alex.waitForTimeout(2500);
 			await toBoard(alex);
@@ -543,8 +543,8 @@ describe("the workspace frame", () => {
 
 			const after = await until("the new head", history, (h) => h.head !== base.head && h.dirty.length === 0);
 			expect(after.commits[0]!.message).toBe("Moved the support thread");
-			await more(alex, "history");
-			await list.getByText(`${after.commits[0]!.short} on main`).waitFor(T);
+			await chip.getByText(`${after.commits[0]!.short} on main`).waitFor(T);
+			await chip.click();
 			await list.locator("li").first().waitFor(T);
 			const top = list.locator("li").first();
 			expect(await top.innerText()).toContain("Moved the support thread");
@@ -567,9 +567,9 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"the terminal, from More, runs pwd in the workspace home and still shows it after a reload",
+		"the terminal, from the bottom bar, runs pwd in the workspace home and still shows it after a reload",
 		journey("workspace-terminal", pages, async () => {
-			await more(alex, "terminal");
+			await openTerminal(alex);
 			await alex.waitForSelector(TERMINAL, T);
 			expect(await alex.getByRole("tablist", { name: "Terminals" }).getByRole("tab", { selected: true }).innerText()).toBe("workspace");
 			await alex.locator("[data-terminal='workspace']").click();
@@ -587,6 +587,7 @@ describe("the workspace frame", () => {
 			await alex.reload({ waitUntil: "domcontentloaded" });
 			await alex.waitForSelector(TERMINAL, T);
 			await until("the earlier output after a reload", () => terminalText(alex), (t) => t.includes("ran-42") && t.includes(home!.trim()));
+			await closePanel(alex);
 			await toBoard(alex);
 		}),
 		60_000,
@@ -949,13 +950,14 @@ describe("the workspace frame", () => {
 			await hers.waitFor({ state: "detached", ...T });
 
 			// Not in a terminal: Ctrl+K is the shell's there.
-			await more(alex, "terminal");
+			await openTerminal(alex);
 			await alex.waitForSelector(TERMINAL, T);
 			await alex.locator("[data-terminal='workspace']").click();
 			await until("the shell has the focus", () => alex.evaluate(() => document.activeElement?.classList.contains("xterm-helper-textarea") ?? false), Boolean);
 			await alex.keyboard.press("Control+K");
 			await alex.waitForTimeout(300);
 			expect(await palette.count()).toBe(0);
+			await closePanel(alex);
 			await toBoard(alex);
 		}),
 		120_000,
@@ -1061,8 +1063,8 @@ describe("the workspace frame", () => {
 		"when the runner goes offline the banner shows and the canvas is read-only; it comes back by itself",
 		journey("workspace-offline", pages, async () => {
 			const count = await topCount(alex);
-			const dot = alex.locator("[data-context-switcher] [data-runner-dot]");
-			expect(await dot.getAttribute("data-runner-dot")).toBe("ok");
+			const dot = alex.locator("[data-footer-status]");
+			expect(await dot.getAttribute("data-footer-status")).toBe("ok");
 			await e2e.stack.runner.stop();
 			const banner = alex.getByRole("status").filter({ hasText: "offline, so this workspace is read-only" });
 			await banner.waitFor(T);
@@ -1092,7 +1094,7 @@ describe("the workspace frame", () => {
 			for (const command of ["select-all", "fit"]) expect(await entry(command).isDisabled()).toBe(false);
 			await alex.keyboard.press("Escape");
 			await menu.waitFor({ state: "detached", timeout: 5000 });
-			await until("the dot says the runner is away", () => dot.getAttribute("data-runner-dot"), (t) => t === "danger");
+			await until("the dot says the runner is away", () => dot.getAttribute("data-footer-status"), (t) => t === "danger");
 			// What was on the canvas stays on screen, and cannot be moved.
 			expect(await topCount(alex)).toBe(count);
 			const fixed = await posOf(alex, thread);
@@ -1104,7 +1106,7 @@ describe("the workspace frame", () => {
 			await banner.waitFor({ state: "detached", timeout: 30_000 });
 			await until("the canvas is editable again", () => tools(alex).locator("[data-tool='add']").isDisabled(), (disabled) => !disabled, 30_000);
 			await until("no read-only pill", () => alex.locator("[data-canvas-status]").count(), (n) => n === 0, 30_000);
-			await until("the dot is healthy again", () => dot.getAttribute("data-runner-dot"), (t) => t === "ok", 30_000);
+			await until("the status is healthy again", () => dot.getAttribute("data-footer-status"), (t) => t === "ok", 30_000);
 			await addOnCanvas(tools(alex), "Note");
 			await until("a block can be added again", () => topCount(alex), (n) => n === count + 1);
 			await until("and reaches the other person", () => topCount(hannah), (n) => n === count + 1, 30_000);
@@ -1113,29 +1115,30 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"a workspace at its own CPU limit, then a busy machine, shows Busy on the switcher's runner card and on the list; it stays editable",
+		"a workspace at its own CPU limit, then a busy machine, shows Busy on the bottom bar's runner card and on the list; it stays editable",
 		journey("workspace-load", pages, async () => {
 			const shots = join(import.meta.dir, "..", "test-results", "screenshots", "workspace-load");
-			const dot = alex.locator("[data-context-switcher] [data-runner-dot]");
+			const status = alex.locator("[data-footer-status]");
 			const GB = 1024 ** 3;
 			const idle = { cpuPercent: 12, load1: 0.4, memUsedBytes: 4 * GB, memTotalBytes: 16 * GB, diskUsedBytes: 50 * GB, diskTotalBytes: 500 * GB };
 			const atLimit = { [workspaceId]: [{ container: null, cpuPercent: 195, cpuLimit: 2, memBytes: 1.1 * GB, memLimitBytes: 2 * GB }] };
 			const card = alex.locator("[data-health-card]");
-			const closeSwitcher = async () => {
-				for (let i = 0; i < 3 && (await alex.locator("[data-nav-panel='context']").count()); i++) await alex.keyboard.press("Escape");
-				await alex.locator("[data-nav-panel='context']").waitFor({ state: "detached", ...T });
+			const closeCard = async () => {
+				await alex.keyboard.press("Escape");
+				await card.waitFor({ state: "detached", ...T });
 			};
 			const openRunner = async () => {
-				await alex.locator("[data-sidebar='left'] [data-context-switcher]").click();
-				await alex.locator("[data-switcher-runner] [data-runner-card='busy']").waitFor({ timeout: 60_000 });
-				if (!(await card.count())) await alex.locator("[data-switcher-health]").click();
+				await alex.locator("[data-footer-runner]").click();
+				await alex.locator("[data-footer-runner-card] [data-runner-card='busy']").waitFor({ timeout: 60_000 });
+				await alex.keyboard.press("Escape");
+				await status.click();
 				await card.getByRole("tab", { name: "Runner" }).click();
 			};
 			try {
 				// The machine is idle; this workspace's box uses 1.95 of the 2 cores it may. Two snapshots in a row count.
 				e2e.stack.runner.fakeLoad({ host: idle, boxes: atLimit });
-				await until("the dot warns", () => dot.getAttribute("data-runner-dot"), (t) => t === "warn", 60_000);
-				expect(await dot.getAttribute("aria-label")).toBe("Runner busy");
+				await until("the status warns", () => status.getAttribute("data-footer-status"), (t) => t === "warn", 60_000);
+				expect(await status.innerText()).toBe("Under load");
 				await alex.screenshot({ path: join(shots, "switcher-limits.png") });
 				await openRunner();
 				await card.locator("[data-health-load][data-load-source='limits']").waitFor(T);
@@ -1144,7 +1147,7 @@ describe("the workspace frame", () => {
 				expect(await card.getByRole("button", { name: "Resources settings" }).count()).toBe(1);
 				expect(await card.innerText()).toMatch(/Canvas and files\s+Editable/);
 				await card.screenshot({ path: join(shots, "health-card-limits.png") });
-				await closeSwitcher();
+				await closeCard();
 				// Load is a warning: the canvas is not read-only.
 				expect(await tools(alex).locator("[data-tool='add']").isEnabled()).toBe(true);
 
@@ -1165,11 +1168,11 @@ describe("the workspace frame", () => {
 				expect(await card.locator("[data-health-load]").innerText()).toContain("High CPU");
 				expect(await card.innerText()).toContain("The runner's machine is busy");
 				await card.screenshot({ path: join(shots, "health-card-machine.png") });
-				await closeSwitcher();
+				await closeCard();
 
 				// Below the threshold minus the margin, both go back.
 				e2e.stack.runner.fakeLoad({ host: idle, boxes: {} });
-				await until("the dot is healthy again", () => dot.getAttribute("data-runner-dot"), (t) => t === "ok", 60_000);
+				await until("the status is healthy again", () => status.getAttribute("data-footer-status"), (t) => t === "ok", 60_000);
 				await until("the row is Idle again", () => mine.innerText(), (t) => t.includes("Idle"), 30_000);
 				await list.context().close();
 			} finally {
