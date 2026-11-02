@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { navSection, journey, keepShot, navSection, showProjects } from "./helpers.ts";
+import { journey, keepShot, navSection, showProjects } from "./helpers.ts";
 
 /**
  * The project a prototype is in, and Work as a place. A prototype in no project has the quiet strip over its head: Link
