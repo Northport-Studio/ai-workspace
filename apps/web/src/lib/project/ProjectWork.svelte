@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* The right of a project's page: the work tabs, the tab that shows, and the next step floating at the bottom. */
-	import { Banner, Select, Tabs } from "@yard/shared/ui";
+	import { Banner, Button, Select, Tabs } from "@yard/shared/ui";
 	import { goto } from "$app/navigation";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import { rootKey } from "#lib/code/roots.ts";
@@ -49,11 +49,14 @@
 		{:else if tab === "sheet"}
 			<ProjectResources kind="canvas" items={project.sheetItems} />
 		{:else if tab === "files"}
-			{#if project.roots.length > 1}
+			{#if project.roots.length > 1 || project.canEdit}
 				<div class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-5 py-2 max-sm:px-4" data-view-bar>
-					<span class="text-small text-fg-muted">Showing</span>
-					<Select size="sm" placeholder="Which files" value={root?.value ?? ""} options={project.roots} class="w-[280px] max-w-full" onchange={(value) => project.goRoot(value)} />
-					{#if project.worktrees.length > 0}<span class="ml-auto text-small text-fg-muted max-sm:hidden">Files the agent changed are marked A and M</span>{/if}
+					{#if project.roots.length > 1}
+						<span class="text-small text-fg-muted">Showing</span>
+						<Select size="sm" placeholder="Which files" value={root?.value ?? ""} options={project.roots} class="w-[280px] max-w-full" onchange={(value) => project.goRoot(value)} />
+						{#if project.worktrees.length > 0}<span class="min-w-0 flex-1 truncate text-small text-fg-muted max-sm:hidden">Files the agent changed are marked A and M</span>{/if}
+					{/if}
+					{#if project.canEdit}<span class="ml-auto flex flex-none" data-files-take><Button variant="ghost" size="sm" disabled={container.status === "creating"} onclick={() => project.session.takeFiles(container.id)}>Take files into the workspace…</Button></span>{/if}
 				</div>
 			{/if}
 			<div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">

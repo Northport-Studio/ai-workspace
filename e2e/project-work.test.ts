@@ -223,13 +223,25 @@ describe("the project page", () => {
 	);
 
 	test(
-		"the project menu has what the old page had; a phone switches between chat and work with no overflow",
+		"the project menu ends the project and the rest is where it belongs; a phone switches between chat and work with no overflow",
 		journey("project-menu", () => [alex], async () => {
 			await open();
 			await alex.locator("[data-project-more] button").click();
 			const menu = alex.getByRole("menu", { name: "Project menu" });
-			for (const id of ["rename", "depth", "chat-log", "take-files", "screenshot", "close", "delete"]) await menu.locator(`[data-project-command='${id}']`).waitFor(T);
+			expect((await menu.locator("[data-project-command]").evaluateAll((items) => items.map((item) => item.getAttribute("data-project-command"))))).toEqual(["close", "delete"]);
 			await alex.keyboard.press("Escape");
+			// Rename on the title, the chat log with the chat, verification with Plan, files with Files, a screenshot with Attached.
+			await alex.locator("[data-project-title] button").waitFor(T);
+			await alex.locator("[data-chat-more] button").first().click();
+			await alex.getByRole("menu", { name: "Chat actions" }).locator("[data-chat-log-item]").waitFor(T);
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-project-tabs] a", { hasText: "Plan" }).click();
+			await alex.locator("[data-plan-depth] button").click();
+			await alex.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+			await alex.locator("[data-project-tabs] a", { hasText: "Files" }).click();
+			await alex.locator("[data-files-take] button").waitFor(T);
+			await alex.locator("[data-project-attached-count]").click();
+			await alex.locator("[data-attached-screenshot]").waitFor(T);
 
 			const phone = await e2e.open("alex", `/:org/w/:workspace/c/${project().slug}`, { width: 390, height: 844 }, { touch: true, docs: true });
 			try {

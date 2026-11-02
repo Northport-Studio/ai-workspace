@@ -86,8 +86,9 @@ describe("the spec page", () => {
 			expect(await head().locator("[data-project-title]").innerText()).toBe("Keyboard shortcuts for the asset grid");
 			expect(await head().locator("[data-status-pill]").innerText()).toBe("Spec to review");
 			await until("the plan says the spec is saved", () => view().locator("[data-spec-saved]").innerText().catch(() => ""), (line) => /^Planned by the agent .*Saved\.$/.test(line), 15_000);
-			await head().getByRole("button", { name: "More", exact: true }).click();
-			await alex.getByRole("menu", { name: "Project menu" }).locator("[data-project-command='rename']").waitFor(T);
+			// Pressing the name renames it, where it stands.
+			await head().locator("[data-project-title] button").click();
+			await head().getByRole("textbox", { name: "Project name" }).waitFor(T);
 			await alex.keyboard.press("Escape");
 
 			// The request it was planned from: whose, the text, and how much context it had.

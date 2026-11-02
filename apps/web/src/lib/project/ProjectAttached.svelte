@@ -67,12 +67,16 @@
 	{/if}
 	<div class="flex min-w-0 flex-col gap-4" data-project-section="context" data-project-card="context" data-project-context id="context">
 	<div class="flex flex-wrap items-center justify-end gap-1">
+		{#if project.screenshots.length}<button type="button" class={HEAD} data-attached-screenshots onclick={() => project.showScreenshots()}><Icon name="image" size={16} class="text-fg-muted" />Screenshots ({project.screenshots.length})</button>{/if}
 		{#if canEdit}
 			{#if view}<button type="button" class={HEAD} data-context-add onclick={() => (project.picking = true)}><Icon name="plus" size={16} class="text-fg-muted" />Add blocks</button>{/if}
 			{#if container.status !== "creating"}
 				<button type="button" class={HEAD} disabled={project.attachments.uploading > 0 || project.offline} title={project.offline ? "The runner is offline: files can be attached when it is back." : undefined} data-context-attach onclick={() => fileInput?.click()}>
 					{#if project.attachments.uploading > 0}<Spinner size={14} />{:else}<Icon name="paperclip" size={16} class="text-fg-muted" />{/if}Attach
 				</button>
+			{/if}
+			{#if container.status !== "creating"}
+				<button type="button" class={HEAD} data-attached-screenshot onclick={(event) => (project.shotAnchor = event.currentTarget)}><Icon name="monitor" size={16} class="text-fg-muted" />Take a screenshot</button>
 			{/if}
 			<span data-attached-to-draft><Button variant="secondary" size="sm" disabled={!project.session.work} onclick={() => project.addAllToDraft()}><Icon name="plus" size={14} />Add to a new draft</Button></span>
 		{/if}

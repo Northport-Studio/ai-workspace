@@ -23,12 +23,8 @@ import { projectPreviews } from "#lib/container/previews.svelte.ts";
 import { ProjectAttachments } from "#lib/container/project-attachments.svelte.ts";
 import { projectScreenshots } from "#lib/container/project-screenshots.ts";
 import { BLOCK_KIND, gitLadder, givenRows, isMade, linkedItemsOf, linkedLine, specOutline, startedLine, type LinkedItemRef } from "#lib/container/project-page.ts";
-import { ProjectReport } from "#lib/container/project-report.svelte.ts";
 import { ContainerView } from "#lib/container/view.svelte.ts";
 import { READ_ONLY_CHECKOUT } from "#lib/files/files.svelte.ts";
-import { printMarkdown, saveMarkdown } from "#lib/files/export-markdown.ts";
-import { renderMarkdown } from "#lib/chat/markdown.ts";
-import { reportSrc } from "#lib/container/report-reader.svelte.ts";
 import { libraryHref } from "#lib/library/screen.svelte.ts";
 import { digestOptIn } from "#lib/review/digest-optin.svelte.ts";
 import { REVIEW_TABS, type ReviewTab } from "#lib/review/ReviewSection.svelte";
@@ -483,24 +479,6 @@ export class ProjectPage {
 		const images: ViewerImage[] = this.screenshots.map((path) => ({ src: this.srcOf(path), name: path.split("/").pop() ?? path, path }));
 		if (images.length) this.lightbox.show(images, 0);
 	};
-	readonly #report = new ProjectReport();
-	/** The whole report, follow-ups included, as `.md` or as a PDF with its pictures. */
-	async exportReport(as: "markdown" | "pdf") {
-		const container = this.container;
-		if (!container) return;
-		await this.#report.load(container.id, container.reportAt);
-		const text = this.#report.text;
-		if (!text) return this.session.toast("There is no report to export yet.", "error");
-		const name = `${container.title || container.slug} report`;
-		if (as === "markdown") saveMarkdown(text, name);
-		else void printMarkdown(renderMarkdown(text, { workspaceUrl: reportSrc((path, slug) => this.session.fileUrl(path, slug), container) }), name);
-	}
-	/** "Follow-ups": where the report lists them. */
-	async showFollowUps() {
-		await this.showGit();
-		await tick();
-		document.getElementById("report-follow-ups")?.scrollIntoView({ block: "start" });
-	}
 
 	// ── The project menu ──────────────────────────────────────────────
 	menuAnchor = $state<HTMLElement | null>(null);

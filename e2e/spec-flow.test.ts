@@ -671,14 +671,12 @@ describe("a project from selection to merged pull request, then closed, reopened
 	);
 
 	test(
-		"the chat log goes on the canvas when someone asks: from the project's More menu, with Show; asked again it shows the one that is there",
+		"the chat log goes on the canvas when someone asks: from the chat's menu, with Show; asked again it shows the one that is there",
 		journey("spec-chat-log", pages, async () => {
 			expect(await chatLogBlock(hannah, TITLE_A).count()).toBe(0);
-			// The chat's head has no chat-log button: it is in the project page's More menu.
-			expect(await alex.locator("[data-sidebar='right'] [data-chat-log-button]").count()).toBe(0);
-			const more = alex.locator("[data-project-header]").getByRole("button", { name: "More", exact: true });
-			await more.click();
-			await alex.getByRole("menu", { name: "Project menu" }).getByRole("menuitem", { name: "Add chat log to the workspace" }).click();
+			// It is in the chat's own menu.
+			await alex.locator("[data-chat-more] button").first().click();
+			await alex.getByRole("menu", { name: "Chat actions" }).getByRole("menuitem", { name: "Add chat log to the workspace" }).click();
 			// On the project's page the canvas is elsewhere: the toast offers to go there.
 			const added = toast(alex, "Chat log added to the workspace canvas");
 			await added.waitFor(T);
