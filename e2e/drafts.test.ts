@@ -100,23 +100,25 @@ describe("the draft", () => {
 	);
 
 	test(
-		"Home's box has no modes, says Start and Create empty, and a slash command still sets a goal",
+		"Home's box always shows what it starts as and the spec, has no Set up, says Start and Create empty, and a slash command still sets a goal",
 		journey("draft-home", pages, async () => {
 			await alex.goto(base(), { waitUntil: "domcontentloaded" });
 			const box = alex.locator("[data-composer='start']").first();
 			await box.waitFor(T);
-			expect(await box.locator("[data-composer-modes]").count()).toBe(0);
+			// What it starts as and the spec are there from the first look, not only after a command; there is no Set up here.
+			await box.locator("[data-composer-mode='work'][aria-checked='true']").waitFor(T);
+			await box.locator("[data-composer-mode='prototype']").waitFor(T);
+			await box.locator("[data-composer-spec-first='off']").waitFor(T);
+			expect(await box.locator("[data-composer-setup]").count()).toBe(0);
 			await box.locator("[data-composer-empty]").waitFor(T);
 			expect((await box.locator("[data-composer-send]").innerText()).trim()).toContain("Start");
 			await box.locator("[data-composer-text]").fill("/goal");
 			await box.locator("[data-composer-text]").press("Enter");
 			await box.locator("[data-composer-mode='goal'][aria-checked='true']").waitFor(T);
 			await box.locator("[data-composer-mode='work']").click();
-			await box.locator("[data-composer-text]").fill("Sign-in dialog overlaps on phones");
-			await box.locator("[data-composer-setup]").click();
-			await alex.locator("[data-draft-bar='setup']").waitFor(T);
-			expect(await alex.locator("[data-draft-about]").inputValue()).toContain("Sign-in dialog");
-			await alex.locator("[data-draft-discard] button").click();
+			await box.locator("[data-composer-mode='prototype']").click();
+			await box.locator("[data-composer-mode='prototype'][aria-checked='true']").waitFor(T);
+			await box.locator("[data-composer-mode='work']").click();
 		}),
 	);
 });

@@ -252,8 +252,6 @@
 		startLabel?: string;
 		/** "Create empty" beside it: the project with no agent turn yet. */
 		onempty?: () => void;
-		/** "Set up" beside it: the repositories, rules and what it starts as. */
-		onsetup?: () => void;
 		/** Said under the toolbar. */
 		note?: string;
 		/** The request is being sent: the primary button spins. */
@@ -336,7 +334,6 @@
 		onautonomy,
 		startLabel,
 		onempty,
-		onsetup,
 		note,
 		sending = false,
 		blocked = null,
@@ -808,7 +805,6 @@
 				{/if}
 				{#if onstop}<button type="button" onclick={onstop} class={cx(secondary, "text-danger-text hover:bg-danger-bg @max-xs:px-2")} data-composer-stop><Icon name="stop" size={16} class="@max-xs:hidden" />Stop</button>{/if}
 			{:else if work}
-				{#if onsetup}<button type="button" class={secondary} {disabled} data-composer-setup onclick={onsetup}>Set up</button>{/if}
 				{#if onempty}<button type="button" class={secondary} disabled={disabled || !!blocked || sending} title="The project and its worktrees, with no agent turn until your first message" data-composer-empty onclick={onempty}>Create empty</button>{/if}
 				<button
 					type="button"

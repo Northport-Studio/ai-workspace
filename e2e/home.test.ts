@@ -102,10 +102,10 @@ describe("Home", () => {
 			await field(alex).waitFor(T);
 			expect((await alex.locator("[data-view='home'] h1").innerText()).trim()).toBe("What needs doing?");
 			expect(await alex.locator("[data-getting-started]").count()).toBe(0);
-			// A plain project: no row of modes and no Fix, Prototype, Build choice; the rest comes through commands.
-			expect(await field(alex).locator("[data-composer-modes]").count()).toBe(0);
+			// What it starts as and the spec switch are there from the first look.
+			expect(await field(alex).locator("[data-composer-modes]").count()).toBe(1);
 			expect(await modeNow(field(alex))).toBe("work");
-			expect(await field(alex).locator("[data-composer-spec-first]").count()).toBe(0);
+			expect(await field(alex).locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("off");
 			expect(await label(field(alex))).toBe("Start");
 			expect(await submit(field(alex)).isDisabled()).toBe(true);
 			// The bare address is Home each time; the place visited is its tab, still open, and it reopens there.
