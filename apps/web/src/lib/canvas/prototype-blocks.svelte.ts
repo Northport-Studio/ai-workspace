@@ -8,6 +8,7 @@
  * the block, so everyone on the board sees them live. On a project's canvas there is no block chat: a prototype there
  * was made by the project's agent, and "Refine" writes to the project's chat (`host.askAgent`).
  */
+import { uploadFile } from "#lib/uploads.ts";
 import { SvelteMap } from "svelte/reactivity";
 import { goto } from "$app/navigation";
 import { newId } from "@yard/shared";
@@ -24,6 +25,7 @@ import {
 	pendingComments,
 	placeNew,
 	PROTOTYPE_MESSAGE_MAX,
+	prototypeRefineComments,
 	prototypeRefineMessage,
 	prototypeRequestMessage,
 	refinable,
@@ -415,30 +417,48 @@ export class PrototypeBlocks {
 		if (this.busy.has(block.id) || this.working(block)) return;
 		const { sent } = sendForRefine(block.comments, block.round);
 		if (sent.length === 0) return;
-		const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: sent, changes: block.changes });
-		if (this.#tooLong(block, text)) return;
 		this.busy.set(block.id, "refine");
 		try {
-			if (!this.#markSent(block, sent)) return;
-			await this.#ask(block, text, [block.id], this.#attached(block, sent));
+			const made = await this.#refineMessage(block, { comments: sent });
+			if (!made || !this.#markSent(block, sent)) return;
+			const run = this.#attached(block, sent, made.files);
+			await this.#ask(block, made.text, [block.id], run);
 		} finally {
 			this.busy.delete(block.id);
 		}
+	}
+
+	/**
+	 * The message of a refine and the files that go with it. Comments too long for a message are written to a file the
+	 * message names. Null, said in words, when it cannot be sent: nothing has been marked as sent then.
+	 */
+	async #refineMessage(block: PrototypeBlock, input: { comments: readonly PrototypeComment[]; overall?: string; attachments?: string[] }): Promise<{ text: string; files: string[] } | null> {
+		const facts = { title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: input.comments, changes: block.changes, overall: input.overall, attachments: input.attachments };
+		const composed = input.attachments ?? [];
+		const text = prototypeRefineMessage(facts);
+		if (text.length <= PROTOTYPE_MESSAGE_MAX) return { text, files: composed };
+		const host = this.canvas.host;
+		try {
+			const file = new File([prototypeRefineComments(facts)], `refine-round-${block.round + 1}-comments.md`, { type: "text/markdown" });
+			const { path } = await uploadFile(host.workspaceId, file, { container: host.container ?? undefined, purpose: "attachments" });
+			const named = prototypeRefineMessage({ ...facts, commentsFile: path });
+			if (named.length <= PROTOTYPE_MESSAGE_MAX) return { text: named, files: [...composed, path] };
+			this.#refused(block, `This prototype has too many screens to refine in one message (${named.length.toLocaleString("en")} of ${PROTOTYPE_MESSAGE_MAX.toLocaleString("en")} characters).`);
+		} catch (err) {
+			this.#refused(block, `The comments could not be written to a file for the agent: ${(err as Error).message}`);
+		}
+		return null;
+	}
+
+	#refused(block: PrototypeBlock, message: string): void {
+		this.failed.set(block.id, message);
+		this.canvas.host.toast(message, "error");
 	}
 
 	/** Marks exactly the comments the message holds as sent for the next round. */
 	#markSent(block: PrototypeBlock, sent: readonly PrototypeComment[]): boolean {
 		const ids = new Set(sent.map((c) => c.id));
 		return this.#comments(block.id, (comments) => comments.map((c) => (ids.has(c.id) ? { ...c, sentForRound: block.round + 1 } : c)), "refine");
-	}
-
-	/** A message the chat would refuse, said in words before anything is marked as sent. */
-	#tooLong(block: PrototypeBlock, text: string): boolean {
-		if (text.length <= PROTOTYPE_MESSAGE_MAX) return false;
-		const message = `These comments are too long to send in one round (${text.length.toLocaleString("en")} of ${PROTOTYPE_MESSAGE_MAX.toLocaleString("en")} characters). Shorten or delete some, then refine again.`;
-		this.failed.set(block.id, message);
-		this.canvas.host.toast(message, "error");
-		return true;
 	}
 
 	/**
@@ -463,12 +483,11 @@ export class PrototypeBlocks {
 		// The agent's replies go along under what they answer, so it knows what it said it would do.
 		const sentIds = new Set(sent.map((c) => c.id));
 		const replies = block.comments.filter((c) => c.agent && c.replyTo && sentIds.has(c.replyTo));
-		const text = prototypeRefineMessage({ title: this.titleOf(block), dir: block.dir, round: block.round, screens: block.screens, comments: [...sent, ...replies], changes: block.changes, overall, attachments: input.attachments });
-		if (this.#tooLong(block, text)) return false;
 		this.busy.set(block.id, "refine");
 		try {
-			if (!this.#markSent(block, sent)) return false;
-			return await this.#ask(block, text, [block.id], { ...this.#attached(block, [...sent, ...replies], input.attachments), ...input.run });
+			const made = await this.#refineMessage(block, { comments: [...sent, ...replies], overall, attachments: input.attachments });
+			if (!made || !this.#markSent(block, sent)) return false;
+			return await this.#ask(block, made.text, [block.id], { ...this.#attached(block, [...sent, ...replies], made.files), ...input.run });
 		} finally {
 			this.busy.delete(block.id);
 		}

@@ -346,6 +346,34 @@ function pinAt(comment: RefineComment): string {
 	return `${place}${comment.quote ? ` [about the words “${comment.quote.replace(/\s+/g, " ").trim()}”]` : ""}`;
 }
 
+/** What people wrote for a refine, as lines: the overall comment, the comments on the whole round, then those per screen. */
+function refineCommentLines(comments: readonly RefineComment[], kept: readonly TextScreen[], overall: string): string[] {
+	const lines: string[] = [];
+	if (overall) lines.push("Overall comment:", ...overall.split("\n").map((line) => `> ${line}`), "");
+	const whole = comments.filter((c) => isRoundComment(c) && !c.replyTo);
+	if (whole.length) lines.push("On the whole round (every screen they concern, not one in particular):", ...whole.map((c) => `- ${said(c)}`), "");
+	// Replies go under what they answer; one whose comment is not in this message stands on its own.
+	const ids = new Set(comments.flatMap((c) => (c.id ? [c.id] : [])));
+	const tops = comments.filter((c) => !c.replyTo || !ids.has(c.replyTo));
+	for (const { screen, comments: list } of byScreen(kept, tops)) {
+		lines.push(screen ? `Screen “${screen.name}” (id ${screen.id}${screen.page ? `, page ${screen.page}` : ""}):` : "On a screen that is no longer in this round:");
+		for (const comment of list) {
+			lines.push(`- ${said(comment)}${pinAt(comment)}`);
+			for (const reply of comments.filter((c) => c.replyTo && c.replyTo === comment.id)) lines.push(`  - ${reply.agent ? "Agent's reply" : "Reply"}: ${said(reply)}`);
+		}
+		lines.push("");
+	}
+	return lines;
+}
+
+/** The comments of a refine as a file of their own, for when they do not fit its message (`commentsFile`). */
+export function prototypeRefineComments(input: { title: string; round: number; screens: readonly (TextScreen & { kept?: boolean })[]; comments: readonly RefineComment[]; overall?: string }): string {
+	const dropped = new Set(input.screens.filter((screen) => screen.kept === false).map((screen) => screen.id));
+	const kept = input.screens.filter((screen) => screen.kept !== false);
+	const lines = refineCommentLines(input.comments.filter((c) => !dropped.has(c.screen)), kept, input.overall?.trim() ?? "");
+	return [`Comments on round ${input.round} of the prototype “${input.title}”, for round ${input.round + 1}.`, "", ...lines].join("\n").trimEnd() + "\n";
+}
+
 /** The longest text a chat message takes (`SendChatBody.text`). */
 export const PROTOTYPE_MESSAGE_MAX = 20_000;
 
@@ -354,7 +382,7 @@ export const PROTOTYPE_MESSAGE_MAX = 20_000;
  * (a reply under what it answers, a pin with where it is on the picture), the overall comment and the sketches
  * attached to it. Screens marked not kept are left out of the round, and the message says so. On a large prototype
  * the change log and the lists of screens give way to the manifest and to ids, to stay within `PROTOTYPE_MESSAGE_MAX`;
- * it can only be longer when the comments alone are, which the caller refuses.
+ * when the comments alone are too long, the caller writes them to a file and names it (`commentsFile`).
  */
 export function prototypeRefineMessage(input: {
 	title: string;
@@ -368,6 +396,8 @@ export function prototypeRefineMessage(input: {
 	attachments?: readonly string[];
 	/** The change log of round `round`, to extend in the next one. */
 	changes?: PrototypeChanges;
+	/** Where `prototypeRefineComments` was written, when the comments do not fit the message: it names the file instead. */
+	commentsFile?: string;
 }): string {
 	const next = input.round + 1;
 	const kept = input.screens.filter((screen) => screen.kept !== false);
@@ -378,25 +408,14 @@ export function prototypeRefineMessage(input: {
 	const attachments = input.attachments ?? [];
 	const from = [comments.length || !overall ? count(comments.length, "comment", "comments") : "", overall ? "an overall comment" : ""].filter(Boolean).join(" and ");
 	const lines = [`Refine the prototype “${input.title}”: make round ${next} in ${roundDir(input.dir, next)}/ from ${from} on round ${input.round}.`, ""];
-	if (overall) lines.push("Overall comment:", ...overall.split("\n").map((line) => `> ${line}`), "");
-	const whole = comments.filter((c) => isRoundComment(c) && !c.replyTo);
-	if (whole.length) lines.push("On the whole round (every screen they concern, not one in particular):", ...whole.map((c) => `- ${said(c)}`), "");
+	if (input.commentsFile) lines.push(`The comments are too many for this message, so they are in ${input.commentsFile}: read all of that file before you start.`, "");
+	else lines.push(...refineCommentLines(comments, kept, overall));
 	if (attachments.length) lines.push(`Attached ${attachments.length === 1 ? "sketch" : "sketches"}, to look at before you start: ${attachments.join(", ")}.`, "");
-	// Replies go under what they answer; one whose comment is not in this message stands on its own.
-	const ids = new Set(comments.flatMap((c) => (c.id ? [c.id] : [])));
-	const tops = comments.filter((c) => !c.replyTo || !ids.has(c.replyTo));
-	for (const { screen, comments: list } of byScreen(kept, tops)) {
-		lines.push(screen ? `Screen “${screen.name}” (id ${screen.id}${screen.page ? `, page ${screen.page}` : ""}):` : "On a screen that is no longer in this round:");
-		for (const comment of list) {
-			lines.push(`- ${said(comment)}${pinAt(comment)}`);
-			for (const reply of comments.filter((c) => c.replyTo && c.replyTo === comment.id)) lines.push(`  - ${reply.agent ? "Agent's reply" : "Reply"}: ${said(reply)}`);
-		}
-		lines.push("");
-	}
+	const whole = comments.filter((c) => isRoundComment(c) && !c.replyTo);
 	const untouched = kept.filter((screen) => !comments.some((c) => c.screen === screen.id));
 	const message = (shorter: { log: boolean; lists: boolean }): string => {
 		const out = [...lines];
-		const copied = shorter.lists ? `the ${count(untouched.length, "screen", "screens")} of this round not named above and not listed as left out below` : untouched.map((screen) => screen.name).join(", ");
+		const copied = shorter.lists ? `the ${count(untouched.length, "screen", "screens")} of this round without a comment and not listed as left out below` : untouched.map((screen) => screen.name).join(", ");
 		if (untouched.length) out.push(`Without a comment, to copy unchanged: ${copied}. ${SHARED_CHANGE_RULE}${whole.length ? " The comments on the whole round count for these screens too." : ""}`);
 		if (dropped.length) out.push(`Not kept, so left out of round ${next} (do not copy, rework or render ${dropped.length === 1 ? "it" : "them"}): ${dropped.map((screen) => (shorter.lists ? screen.id : screen.name)).join(", ")}.`);
 		const logged = !!input.changes && input.changes.changed.length + input.changes.untouched.length > 0;

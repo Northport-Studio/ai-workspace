@@ -12,6 +12,7 @@ import {
 	pendingComments,
 	prototypeBrief,
 	PROTOTYPE_MESSAGE_MAX,
+	prototypeRefineComments,
 	prototypeRefineMessage,
 	prototypePrefsText,
 	prototypeRequestMessage,
@@ -218,9 +219,28 @@ describe("texts made from a prototype", () => {
 		expect(short.length).toBeLessThanOrEqual(PROTOTYPE_MESSAGE_MAX);
 		expect(short).toContain("to copy unchanged: the 199 screens of this round");
 		expect(short).toContain("s1, s3, s5");
+	});
+
+	test("comments too long for the message go to a file, whole; the message names it and still fits", () => {
+		const many = Array.from({ length: 59 }, (_, i) => ({ id: `s${i}`, name: `Screen ${i}`, page: `p/s${i}.html`, image: "a.png", kept: i !== 58 }));
 		const words = "Long comment. ".repeat(280);
-		const long = prototypeRefineMessage({ title: "Big", dir: "prototypes/x", round: 1, screens: many, comments: Array.from({ length: 6 }, (_, i) => ({ id: `c${i}`, screen: "s0", text: words })) });
-		expect(long.length).toBeGreaterThan(PROTOTYPE_MESSAGE_MAX);
+		const comments = [...Array.from({ length: 6 }, (_, i) => ({ id: `c${i}`, screen: "s0", text: `${i} ${words}`, author: "Alex" })), { id: "r", screen: "s0", text: "On it.", replyTo: "c0", agent: true }, { id: "gone", screen: "s58", text: "Not sent." }];
+		const input = { title: "Big", dir: "prototypes/x", round: 1, screens: many, comments, overall: "Lighter overall." };
+		expect(prototypeRefineMessage(input).length).toBeGreaterThan(PROTOTYPE_MESSAGE_MAX);
+		const file = prototypeRefineComments(input);
+		for (const i of [0, 5]) expect(file).toContain(`- ${i} ${words.trim()} (Alex)`);
+		expect(file).toContain("Screen “Screen 0” (id s0, page p/s0.html):");
+		expect(file).toContain("  - Agent's reply: On it.");
+		expect(file).toContain("> Lighter overall.");
+		expect(file).not.toContain("Not sent.");
+		const text = prototypeRefineMessage({ ...input, commentsFile: ".yard/attachments/ab-comments.md", attachments: ["uploads/sketch.png"] });
+		expect(text.length).toBeLessThanOrEqual(PROTOTYPE_MESSAGE_MAX);
+		expect(text).toContain("they are in .yard/attachments/ab-comments.md: read all of that file");
+		expect(text).toContain("make round 2 in prototypes/x/round-2/ from 7 comments and an overall comment on round 1");
+		expect(text).toContain("uploads/sketch.png");
+		expect(text).not.toContain("Long comment.");
+		expect(text).not.toContain("Lighter overall.");
+		expect(text).toContain("Not kept, so left out of round 2");
 	});
 
 	test("a dragged area and selected words go in the refine message; a comment from before them is still read", () => {
