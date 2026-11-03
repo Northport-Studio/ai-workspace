@@ -310,7 +310,7 @@ test(
 
 		// The chat: the switch shows it across the whole width; after a send it stays and shows the reply.
 		await p.locator("[data-project-pane-switch]").getByRole("tab", { name: "Chat" }).tap();
-		const sheet = p.locator("[data-chat-side='left']");
+		const sheet = p.locator("[data-chat-side='right']");
 		await sheet.waitFor(T);
 		expect((await boxOf(sheet)).width).toBe(PHONE.width);
 		await sheet.locator("textarea").fill("@@say Hello from the phone.");

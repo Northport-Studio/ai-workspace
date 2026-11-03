@@ -1447,7 +1447,7 @@ describe("a spec from the instructions alone, and the chat that opens when the a
 				}
 				// On the phone the switch shows the chat, with the turn in it.
 				await phone.locator("[data-project-pane-switch]").getByRole("tab", { name: "Chat" }).click();
-				await phone.locator(`[data-chat-side='left'] [data-sidebar='right'][data-chat-id='${created.chatId}'][data-chat-status='running']`).waitFor(T);
+				await phone.locator(`[data-chat-side='right'] [data-sidebar='right'][data-chat-id='${created.chatId}'][data-chat-status='running']`).waitFor(T);
 			} finally {
 				await phone.context().close();
 			}

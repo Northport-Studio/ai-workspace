@@ -592,11 +592,11 @@ describe("a steady frame", () => {
 				await page.locator(`[data-view='projects'] [data-container-row='${project()}']`).getByRole("button").first().click();
 				await page.locator("[data-view='container']").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
-				// Its chat is the column on the left, with the work to its right at the window's edge.
+				// Its work is at the left, and its chat the column to its right at the window's edge.
 				const projectChat = await box(page, "[data-chat-window='open'][data-chat-docked]");
 				const work = await box(page, "[data-project-work]");
-				expect(Math.round(projectChat.x + projectChat.width)).toBe(Math.round(work.x));
-				expect(Math.round(work.x + work.width)).toBe(WIDE.width);
+				expect(Math.round(work.x + work.width)).toBe(Math.round(projectChat.x));
+				expect(Math.round(projectChat.x + projectChat.width)).toBe(WIDE.width);
 				expect(await page.locator("[data-sheet-tabs]").count()).toBe(0);
 				await page.locator(`[data-tab-strip] [data-tab='project:${project()}'][data-tab-active]`).waitFor(T);
 				const projects = await sidebarView(page, "projects");
