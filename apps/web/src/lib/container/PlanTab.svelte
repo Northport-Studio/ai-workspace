@@ -30,13 +30,15 @@
 		/** May skip and restore criteria. */
 		canEdit: boolean;
 		busy: boolean;
+		/** Set when the address asks for what holds the merge; a new value narrows the lists to it again. */
+		narrowAsk?: number | null;
 		onanswer: () => void;
 		/** Resolves to whether it was skipped. */
 		onskip: (text: string, reason: string) => Promise<boolean>;
 		onrestore: (text: string) => void;
 	}
 
-	let { container, criteria, outline, columns, phone, canEdit, busy, onanswer, onskip, onrestore }: Props = $props();
+	let { container, criteria, outline, columns, phone, canEdit, busy, narrowAsk = null, onanswer, onskip, onrestore }: Props = $props();
 
 	type Filter = "all" | "open" | "needs" | "done";
 	let filter = $state<Filter>("all");
@@ -92,6 +94,15 @@
 		tags = [];
 		query = "";
 	}
+	// Arriving from "Review criteria": the open must-haves (every open criterion, in a spec that does not rank them).
+	$effect(() => {
+		if (narrowAsk === null) return;
+		filter = "open";
+		priority = summary.ranked ? "must" : "all";
+		tags = [];
+		query = "";
+		list = "criteria";
+	});
 	const CHIP = "inline-flex h-7 flex-none items-center whitespace-nowrap rounded-control border px-2 text-small max-sm:h-11";
 	const skipped = $derived(rows.filter((row) => row.state === "skipped").length);
 	const left = $derived(Math.max(0, criteria.total - criteria.done - skipped));

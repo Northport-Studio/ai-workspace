@@ -22,5 +22,5 @@ export { default as ShareAccessRow } from "./container/ShareAccessRow.svelte";
 export { default as TerminalFrame } from "./container/TerminalFrame.svelte";
 export { default as ProjectSpecSummary, type SpecSummaryCriterion } from "./container/ProjectSpecSummary.svelte";
 export { default as ProjectBranchChoice, type ProjectBranchKind } from "./container/ProjectBranchChoice.svelte";
-export { default as QueueMergeDialog, type QueueMergeMethod } from "./container/QueueMergeDialog.svelte";
+export { default as QueueMergeDialog, type QueueHeld, type QueueMergeMethod } from "./container/QueueMergeDialog.svelte";
 export { default as CloseProjectsDialog } from "./container/CloseProjectsDialog.svelte";

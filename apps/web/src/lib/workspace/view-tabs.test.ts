@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { placeTabs, projectPageHref, projectRedirect, projectSectionOf, projectTabs, projectViewHref, projectViewOf, sectionTab } from "./view-tabs.ts";
+import { criteriaNarrowed, placeTabs, projectCriteriaHref, projectPageHref, projectRedirect, projectSectionOf, projectTabs, projectViewHref, projectViewOf, sectionTab } from "./view-tabs.ts";
 
 const BASE = "/acme/w/atlas";
 
@@ -59,5 +59,14 @@ describe("view tabs", () => {
 		expect(projectSectionOf("")).toBeNull();
 		expect(sectionTab("spec")).toBe("plan");
 		for (const section of ["context", "worktrees", "made"] as const) expect(sectionTab(section)).toBe("attached");
+	});
+});
+
+describe("the address of what holds the merge", () => {
+	test("is Plan, narrowed, and only that address asks for it", () => {
+		expect(projectCriteriaHref("/o/w/a", "bulk")).toBe("/o/w/a/c/bulk?tab=plan&criteria=must-open");
+		expect(projectViewOf(new URLSearchParams("tab=plan&criteria=must-open"))).toBe("plan");
+		expect(criteriaNarrowed(new URLSearchParams("tab=plan&criteria=must-open"))).toBe(true);
+		expect(criteriaNarrowed(new URLSearchParams("tab=plan"))).toBe(false);
 	});
 });

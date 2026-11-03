@@ -112,13 +112,13 @@
 					<NextStepBar inline head={DONE_BARS.push!.head} text={DONE_BARS.push!.text} tone="ok" actions={DONE_BARS.push!.actions} />
 				{:else if p.pane === "criteria-open"}
 					<div class="flex flex-col gap-[8px]">
-						<OpenCriteria open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} drafts={1} oncontinue={() => {}} onaccept={() => {}} />
+						<OpenCriteria open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} drafts={1} onreview={() => {}} oncontinue={() => {}} onaccept={() => {}} />
 						<NextStepBar inline head={DONE_BARS["criteria-open"]!.head} text={DONE_BARS["criteria-open"]!.text} tone="ok" actions={DONE_BARS["criteria-open"]!.actions} />
 					</div>
 				{:else if p.pane === "conflict"}
 					<div class="flex flex-col gap-[8px]">
 						<ConflictNotice title="atlas #823 conflicts with main" files={CONFLICT_FILES} expanded={!!expanded} ontoggle={(v) => (expanded = v)} onresolve={() => {}} />
-						<OpenCriteria open={6} total={13} items={OPEN_MANY} oncontinue={() => {}} onaccept={() => {}} />
+						<OpenCriteria open={6} total={13} items={OPEN_MANY} onreview={() => {}} oncontinue={() => {}} onaccept={() => {}} />
 						<NextStepBar inline head={DONE_BARS["criteria-open"]!.head} text={DONE_BARS["criteria-open"]!.text} tone="ok" actions={DONE_BARS["criteria-open"]!.actions} />
 					</div>
 				{/if}

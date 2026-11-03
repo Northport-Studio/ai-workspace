@@ -133,7 +133,7 @@
 	/** "Queue for merge" in a row's menu: the same confirm the selection bar asks. */
 	function askQueue(container: ContainerDto) {
 		if (!queueable(container)) session.toast("Only Done projects can be queued for merge.", "error");
-		else bulk.queueing = { items: [container], skipped: 0 };
+		else bulk.ask("queue", [container]);
 	}
 
 	async function dequeue(container: ContainerDto) {

@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-11-02
+updated: 2026-11-03
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -685,8 +685,14 @@ on:
 - **Accept as is** keeps them unticked and lets the project go on to merge.
   A later change to the criteria takes the acceptance back.
 
+**Review criteria** on the bar, the number on the **Plan** tab and **See all
+on the Plan tab** on the card lead to the same place: the Plan tab, showing only
+what holds up the merge.
+
 Until one of them is chosen, **Merge PRs** and **Queue for merge** wait and
-say why. **Push branch** and **Open PRs** stay available, but pull requests
+say why. Queueing several projects at once queues the ones that are ready; the
+dialog names the others with their open count and a **Review criteria** link.
+When none is ready, nothing can be confirmed. **Push branch** and **Open PRs** stay available, but pull requests
 opened while criteria are open are **drafts**, and their description starts
 with an **Open criteria** checklist. **Open PRs** asks you to confirm first.
 Push and pull request lines in the chat end by naming the open criteria. Once

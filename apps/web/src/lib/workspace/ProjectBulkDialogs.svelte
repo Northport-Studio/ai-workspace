@@ -23,6 +23,8 @@
 	<QueueMergeDialog
 		titles={bulk.queueing.items.map((container) => container.title)}
 		skipped={bulk.queueing.skipped}
+		held={bulk.queueing.held}
+		onreview={() => (bulk.queueing = null)}
 		{waitForChecks}
 		busy={queueBusy}
 		onconfirm={(options) => void bulk.queue(options)}

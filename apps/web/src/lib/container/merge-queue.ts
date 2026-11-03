@@ -85,3 +85,15 @@ export function queueStatus(container: ContainerDto): { head: string; text: stri
 			return { head: "Merge queue failed", text: place.error ?? "The merge queue could not merge this project.", button: "Retry" };
 	}
 }
+
+const blockedByBase = (item: { reason?: string | null; blocked?: unknown }) => !!item.blocked || /blocked by (the )?base branch/i.test(item.reason ?? "");
+
+/**
+ * What keeps a Done project out of the queue, counted as the API's `openUnblocked` does: `holding` (from
+ * `openCriteria`, 0 once accepted) less the must-haves blocked by the base branch. A spec without priorities reads every
+ * criterion as a must-have.
+ */
+export function queueHolding(container: Pick<ContainerDto, "criteria">, holding: number): number {
+	const blocked = container.criteria.open.filter((item) => (item.priority ?? "must") === "must" && blockedByBase(item)).length;
+	return Math.max(0, holding - blocked);
+}

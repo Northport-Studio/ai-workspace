@@ -25,6 +25,8 @@ export interface NextStepDeps {
 	container: () => ContainerDto;
 	ongit: (repo?: string) => void;
 	onanswer: () => void;
+	/** "Review criteria": Plan, narrowed to what holds the merge. */
+	oncriteria: () => void;
 }
 
 export class NextStepSystem {
@@ -207,6 +209,7 @@ export class NextStepSystem {
 		const target = done.actions.find((item) => item.id === action)?.repo;
 		const repo = target ? this.pr.worktrees.find((item) => item.slug === target) : undefined;
 		if (action === "continue") void this.continueWork();
+		else if (action === "criteria") this.deps.oncriteria();
 		else if (action === "finish") this.finishing = target ?? null;
 		else if (action === "resolve" && repo) void this.resolve(repo);
 		else if (action === "git") this.deps.ongit(target);

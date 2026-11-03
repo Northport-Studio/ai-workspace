@@ -222,9 +222,9 @@ describe("the bar under a finished project's spec", () => {
 	test("open criteria hold the merge back until someone continues or accepts; push and open PRs stay", () => {
 		const ready = project([AT.merge!]);
 		const held = doneBar(ready, open(1));
-		expect(road(ready, 1)).toBe("criteria-open: (Push branch) | (Merge PRs and finish) | Close project");
-		// The next step is the banner above the bar: the bar has no primary of its own, and says why it waits.
-		expect(held.actions.some((action) => action.primary)).toBe(false);
+		expect(road(ready, 1)).toBe("criteria-open: Review criteria* | (Push branch) | (Merge PRs and finish) | Close project");
+		// The next step is to see them: the one button leads to the criteria, not to closing the project.
+		expect(held.actions.filter((action) => action.primary).map((action) => action.id)).toEqual(["criteria"]);
 		expect(held.actions.find((action) => action.id === "merge-close")!.reason).toBe("Merge PRs: 1 criterion is still open: continue working or accept it first.");
 		expect(held.text).toContain("atlas #7 can be merged, but 1 criterion is still open");
 		expect(doneBar(ready, open(3)).actions.find((action) => action.id === "merge-close")!.reason).toContain("3 criteria are still open");
@@ -296,7 +296,7 @@ describe("a spec that ranks its criteria", () => {
 		expect(bar.kind).toBe("criteria-open");
 		expect(bar.head).toBe("Must-haves open");
 		expect(bar.text).toContain("but 2 must-haves are still open in the spec");
-		expect(label(bar)).toBe("(Push branch) | (Merge PRs and finish) | Close project");
+		expect(label(bar)).toBe("Review criteria* | (Push branch) | (Merge PRs and finish) | Close project");
 	});
 
 	test("with every must-have met, open shoulds do not hold the merge", () => {
