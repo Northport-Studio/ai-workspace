@@ -15,7 +15,6 @@ covers:
   - packages/shared/ui/app/Composer.svelte
   - packages/shared/ui/app/composer/**
   - packages/shared/ui/app/LinkedWorkBand.svelte
-  - packages/shared/ui/app/UploadsTable.svelte
   - packages/shared/ui/resource/Picker.svelte
   - packages/shared/ui/app/FilingRulesDialog.svelte
   - packages/shared/ui/app/FiledCard.svelte
