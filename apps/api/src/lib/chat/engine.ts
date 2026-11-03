@@ -1578,6 +1578,8 @@ export class ChatEngine {
 				...(await agents.turnSecrets(turn.agent, owner.id, ws.orgId, runnerId)),
 				author: await githubUsers.author(owner),
 				boxSession: this.deps.boxSessions.issue({ userId: owner.id, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }),
+				// The CLI runs as the owner's own uid in the box: their credentials and session are theirs alone there.
+				member: owner.id,
 				concurrency: limit?.agentConcurrency ?? undefined,
 				loadPolicy: limit ? loadPolicyOf(limit) : undefined,
 				mode: "chat",
@@ -2378,7 +2380,7 @@ export class ChatEngine {
 			// `git fetch` in the turn: read-only on the mounted repositories, never the sender's own token (a turn can be
 			// steered by what it reads; pushing goes through Yard). In the process's environment only.
 			const github = await this.deps.repos.turnGithub(ws.orgId, ws.id).catch(() => undefined);
-			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, ...(await agents.turnSecrets(turn.agent, sender.id, ws.orgId, ws.runnerId ?? "")), author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row), ...(turn.agent.discoverModels ? { discoverModels: true } : {}), ...cliSessionParams(row, turn.agent, links.version(ws.runnerId)) };
+			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, ...(await agents.turnSecrets(turn.agent, sender.id, ws.orgId, ws.runnerId ?? "")), author, member: sender.id, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row), ...(turn.agent.discoverModels ? { discoverModels: true } : {}), ...cliSessionParams(row, turn.agent, links.version(ws.runnerId)) };
 			Object.assign(turn, { runnerId: ws.runnerId, runnerVersion: links.version(ws.runnerId), params });
 			const stream = await links.openStream(ws.runnerId, "agent.turn", params, { timeoutMs: 60_000 });
 			turn.stream = stream;

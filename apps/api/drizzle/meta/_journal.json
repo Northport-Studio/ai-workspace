@@ -792,6 +792,13 @@
       "when": 1793509266520,
       "tag": "0112_shiny_spirit",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1793719411954,
+      "tag": "0113_curved_power_man",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readlinkSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, type Stats, writeSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readlinkSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, type Stats, writeSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
@@ -180,7 +180,7 @@ export function safeMkdir(root: string, relPath: string): string {
 }
 
 /** Writes a file under `root`, replacing whatever has that name. Returns its path. */
-export function safeWrite(root: string, relPath: string, data: string | Uint8Array, mode = 0o644): string {
+export function safeWrite(root: string, relPath: string, data: string | Uint8Array, mode = 0o664): string {
 	const abs = assertEntryUnderRoot(root, relPath);
 	mkdirSync(dirname(abs), { recursive: true });
 	// The temporary file and the rename go through the opened parent directory, so a parent swapped for a symlink
@@ -209,10 +209,39 @@ export function safeWrite(root: string, relPath: string, data: string | Uint8Arr
 }
 
 /**
+ * Rewrites a regular file under `root` in place (same inode), or creates it with `safeWrite` when it is missing. For a
+ * file a running container has bind-mounted (`/etc/passwd` of a box): a rename would leave the box on the old inode.
+ * A link in its place is never written through (`O_NOFOLLOW`); it is replaced like `safeWrite` replaces one.
+ */
+export function safeOverwrite(root: string, relPath: string, data: string, mode = 0o644): string {
+	const abs = assertEntryUnderRoot(root, relPath);
+	const done = withEntryUnder(root, relPath, (parent, name) => {
+		let fd: number;
+		try {
+			fd = openSync(join(parent.path, name), constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+		} catch {
+			return false;
+		}
+		try {
+			if (!fstatSync(fd).isFile()) return false;
+			ftruncateSync(fd, 0);
+			const bytes = Buffer.from(data, "utf8");
+			let written = 0;
+			while (written < bytes.length) written += writeSync(fd, bytes, written, bytes.length - written, written);
+			return true;
+		} finally {
+			closeSync(fd);
+		}
+	});
+	if (!done) safeWrite(root, relPath, data, mode);
+	return abs;
+}
+
+/**
  * `safeWrite` for a body that arrives in chunks (a download): written to a fresh file in the opened parent directory
  * and renamed over the target. Returns the number of bytes written.
  */
-export async function safeWriteStream(root: string, relPath: string, chunks: AsyncIterable<Uint8Array>, mode = 0o644): Promise<number> {
+export async function safeWriteStream(root: string, relPath: string, chunks: AsyncIterable<Uint8Array>, mode = 0o664): Promise<number> {
 	const abs = assertEntryUnderRoot(root, relPath);
 	mkdirSync(dirname(abs), { recursive: true });
 	const name = abs.slice(abs.lastIndexOf("/") + 1);

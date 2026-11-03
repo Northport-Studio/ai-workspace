@@ -202,9 +202,12 @@ describe("the project page", () => {
 			expect((await head().locator("[data-project-title]").innerText()).trim().length).toBeGreaterThan(0);
 			expect(await head().locator("[data-status-pill]").count()).toBe(1);
 			expect(await head().locator("[data-status-pill]").innerText()).toBe("Working");
-			// The tabs: what it has. A direct project has no Plan until it has a plan; it opens on Changes.
+			// The tabs: what it has. A direct project has no Plan until it has a plan; it opens on Overview, then Changes. No Docs tab.
 			const tabNames = () => view().locator("[data-project-tabs] a").allInnerTexts().then((names) => names.map((name) => name.trim()));
-			await until("the tabs", tabNames, (names) => names[0] === "Changes" && names.includes("Attached") && names.includes("Files") && names.includes("Apps") && names.includes("Crew"));
+			await until("the tabs", tabNames, (names) => names[0] === "Overview" && names[1] === "Changes" && names.includes("Attached") && names.includes("Files") && names.includes("Apps") && names.includes("Crew") && !names.includes("Docs"));
+			await view().locator("[data-project-overview] [data-overview-card='git'] [data-overview-repo='atlas']").waitFor(T);
+			await keepShot(alex, "project-overview");
+			await projectTab("changes");
 			// What moves it on: the agent is working, with Stop, on every tab.
 			const next = view().locator("[data-spec-actions]");
 			await next.locator("[data-working-bar='ready']").filter({ hasText: "Agent working" }).waitFor(T);

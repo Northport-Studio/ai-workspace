@@ -75,8 +75,8 @@ describe("criteria with areas, priorities and tags", () => {
 			const held = await until("done, with two must-haves open", () => containerOf(made.id), (c) => c.status === "done" && c.agentState !== "running" && c.criteria.done === 6, 120_000);
 			expect(held.criteria.breakdown?.priorities.must).toMatchObject({ done: 3, total: 5 });
 			await gotoProject(e2e, alex, made.slug);
-			// Changes opens on what holds it up: the must-haves not ticked, by name.
-			const holds = alex.locator("[data-project-work='changes']");
+			// The project opens on Overview; the next step names what holds it up: the must-haves not ticked, by name.
+			const holds = alex.locator("[data-project-work='overview']");
 			// The card waits behind the bar's "…".
 			await openNextStep(alex);
 			await until("the verdict", () => holds.innerText(), (t) => t.includes("2 of 5 must-haves are not ticked.") && t.includes("Select all covers") && t.includes("Partial failures"), 30_000);
@@ -164,7 +164,7 @@ describe("criteria with areas, priorities and tags", () => {
 			await plan().locator("[data-criteria-group]").first().scrollIntoViewIfNeeded();
 			await keepShot(alex, "criteria-plan-phone");
 			await gotoProject(e2e, alex, made.slug);
-			await alex.locator("[data-project-work='changes']").waitFor({ timeout: 15_000 });
+			await alex.locator("[data-project-work='overview']").waitFor({ timeout: 15_000 });
 			expect(await alex.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 			await keepShot(alex, "criteria-overview-phone");
 			await alex.setViewportSize({ width: 1440, height: 900 });

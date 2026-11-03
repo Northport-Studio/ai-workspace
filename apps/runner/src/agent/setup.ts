@@ -1,6 +1,6 @@
 import type { AgentEvent } from "@yard/shared/contract";
 import type { AgentTurnParams } from "@yard/shared/protocol";
-import type { BoxDriver, BoxSpec } from "../box/driver.ts";
+import { type BoxDriver, type BoxSpec, boxCliEnv } from "../box/driver.ts";
 import { gitToolingEnv } from "../git/tooling-env.ts";
 import { log, redact } from "../log.ts";
 import type { AgentAdapter, TurnRequest } from "./adapter.ts";
@@ -107,7 +107,7 @@ export class AgentSetup {
 		// are Yard's, so the session has no GH_TOKEN and its `gh` config is an empty directory.
 		Object.assign(env, gitToolingEnv(driver, params.github, { gh: false }));
 		env.GH_CONFIG_DIR = `${this.creds.boxDir}/gh-none`;
-		if (params.boxSession) Object.assign(env, { YARD_BOX_SESSION: params.boxSession, YARD_RUN_DIR: driver.runPath(spec) });
+		if (params.boxSession) Object.assign(env, { YARD_BOX_SESSION: params.boxSession, ...boxCliEnv(driver, spec) });
 		if (params.author) {
 			env.GIT_AUTHOR_NAME = params.author.name;
 			env.GIT_AUTHOR_EMAIL = params.author.email;

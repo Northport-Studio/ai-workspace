@@ -1,8 +1,8 @@
 import { posix } from "node:path";
 import type { BackgroundProcess, BoxPort } from "@yard/shared/contract";
 import { withoutYardRun } from "@yard/shared/tests";
-import type { BoxDriver, BoxSpec } from "../box/driver.ts";
-import { runInBox } from "../box/driver.ts";
+import type { BoxDriver, BoxMember, BoxSpec } from "../box/driver.ts";
+import { asMember, runInBox } from "../box/driver.ts";
 import { listBoxPorts } from "../box/port-proxy.ts";
 import { log } from "../log.ts";
 
@@ -23,6 +23,8 @@ export interface TaggedProcess {
 	startedAt: number;
 	cwd: string;
 	args: string;
+	/** The member uid it runs as (`BoxMember.user`); unset: the workspace user. Only that uid may read or signal it. */
+	as?: string;
 }
 
 /** What is never a turn's own work, even when it carries the tags: the box's idle process and its init. */
@@ -44,14 +46,38 @@ export function parseTaggedProcesses(text: string): TaggedProcess[] {
 	return out.filter((p) => p.pid > 1 && !PLUMBING.test(p.args));
 }
 
-/** Every process in the box that carries its tags, of any turn. Null when the helper could not run (the box is gone, or a hiccup). */
-export async function readTaggedProcesses(driver: BoxDriver, spec: BoxSpec): Promise<TaggedProcess[] | null> {
-	const res = await runInBox(driver, spec, ["sh", posix.join(driver.toolsDir, "yard-procs.sh"), spec.id], { timeoutMs: 15_000, maxBytes: 4 * 1024 * 1024 }).catch(() => null);
-	if (!res || res.code !== 0) {
-		log.warn("box_procs_failed", { box: spec.id, code: res?.code ?? null, error: res?.stderr.slice(0, 200) ?? "" });
-		return null;
+/**
+ * Each uid processes in the box may run as: the workspace user and every member known here. A process's environment
+ * (where the tags are) is readable only by its own uid, so the box is looked at as each of them in turn.
+ */
+function identities(spec: BoxSpec): { as: string | undefined; spec: BoxSpec }[] {
+	const out: { as: string | undefined; spec: BoxSpec }[] = [{ as: undefined, spec: asMember(spec, null) }];
+	const seen = new Set<number>([spec.uid]);
+	for (const m of [...(spec.member ? [spec.member] : []), ...(spec.peers ?? [])] as BoxMember[]) {
+		if (seen.has(m.uid)) continue;
+		seen.add(m.uid);
+		out.push({ as: m.user, spec: asMember(spec, m) });
 	}
-	return parseTaggedProcesses(res.stdout);
+	return out;
+}
+
+/** Every process in the box that carries its tags, of any turn and any uid. Null when the helper could not run (the box is gone, or a hiccup). */
+export async function readTaggedProcesses(driver: BoxDriver, spec: BoxSpec): Promise<TaggedProcess[] | null> {
+	const looks = await Promise.all(
+		identities(spec).map(async (who) => {
+			const res = await runInBox(driver, who.spec, ["sh", posix.join(driver.toolsDir, "yard-procs.sh"), spec.id], { timeoutMs: 15_000, maxBytes: 4 * 1024 * 1024 }).catch(() => null);
+			if (!res || res.code !== 0) {
+				log.warn("box_procs_failed", { box: spec.id, as: who.as ?? null, code: res?.code ?? null, error: res?.stderr.slice(0, 200) ?? "" });
+				return null;
+			}
+			return parseTaggedProcesses(res.stdout).map((p) => (who.as ? { ...p, as: who.as } : p));
+		}),
+	);
+	if (looks[0] === null && looks.every((l) => l === null)) return null;
+	// Where every uid is the same one (the process driver without root), each process is seen by every look: the first wins.
+	const byPid = new Map<number, TaggedProcess>();
+	for (const p of looks.flatMap((l) => l ?? [])) if (!byPid.has(p.pid)) byPid.set(p.pid, p);
+	return [...byPid.values()];
 }
 
 /** As `readTaggedProcesses`, empty when the helper could not run. */
@@ -129,8 +155,16 @@ export function signalTargets(targets: TaggedProcess[]): string[] {
 	return [...out];
 }
 
-const signal = (driver: BoxDriver, spec: BoxSpec, sig: "TERM" | "KILL", targets: string[]) =>
+const signalAs = (driver: BoxDriver, spec: BoxSpec, sig: "TERM" | "KILL", targets: string[]) =>
 	targets.length ? runInBox(driver, spec, ["sh", "-c", `for t; do kill -${sig} "$t" 2>/dev/null; done; exit 0`, "sh", ...targets], { timeoutMs: 15_000 }) : Promise.resolve(null);
+
+/** Signals each process as the uid it runs as (only that uid may: a box has no capabilities). */
+async function signal(driver: BoxDriver, spec: BoxSpec, sig: "TERM" | "KILL", processes: TaggedProcess[], targets: (group: TaggedProcess[]) => string[]): Promise<void> {
+	const byUid = new Map<string, TaggedProcess[]>();
+	for (const p of processes) byUid.set(p.as ?? "", [...(byUid.get(p.as ?? "") ?? []), p]);
+	const who = identities(spec);
+	await Promise.all([...byUid].map(([as, group]) => signalAs(driver, who.find((w) => (w.as ?? "") === as)?.spec ?? asMember(spec, null), sig, targets(group))));
+}
 
 /**
  * Stops processes of the box (and the tagged processes below them): SIGTERM to each one's group, or to the pid when
@@ -142,7 +176,7 @@ export async function stopProcesses(driver: BoxDriver, spec: BoxSpec, pids: numb
 	const all = await listTaggedProcesses(driver, spec);
 	const targets = withDescendants(all, pids.filter((pid) => all.some((p) => p.pid === pid)));
 	if (!targets.length) return [];
-	await signal(driver, spec, "TERM", signalTargets(targets));
+	await signal(driver, spec, "TERM", targets, signalTargets);
 	const deadline = Date.now() + graceMs;
 	let alive = targets;
 	while (Date.now() < deadline) {
@@ -151,7 +185,7 @@ export async function stopProcesses(driver: BoxDriver, spec: BoxSpec, pids: numb
 		alive = targets.filter((t) => now.some((p) => p.pid === t.pid && p.turn === t.turn && p.startedAt === t.startedAt));
 		if (!alive.length) break;
 	}
-	if (alive.length) await signal(driver, spec, "KILL", alive.map((p) => String(p.pid)));
+	if (alive.length) await signal(driver, spec, "KILL", alive, (group) => group.map((p) => String(p.pid)));
 	return targets;
 }
 
