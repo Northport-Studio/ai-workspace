@@ -37,7 +37,7 @@ import { HistoryState } from "./history.svelte.ts";
 import { announceOfflineApplied } from "./offline-edits.ts";
 import { WorkspaceLayout } from "./layout.svelte.ts";
 import { viewport } from "./viewport.svelte.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { toasts, type ToastAction } from "./toasts.svelte.ts";
 import { PinsState } from "./pins.svelte.ts";
 import { projectState } from "#lib/container/done-bar.ts";

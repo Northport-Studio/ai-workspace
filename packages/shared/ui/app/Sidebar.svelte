@@ -28,8 +28,6 @@
 
 	/** A row of the list: a doc, a prototype, a project, an investigation (research), a canvas, a pin, a monitor, a chat… */
 	export interface NavDoc {
-		/** A thing that runs: Stop, at the end of its row. */
-		onstop?: () => void;
 		id: string;
 		title: string;
 		href: string;
@@ -75,12 +73,12 @@
 		/** A row that acts rather than goes somewhere. */
 		onselect?: () => void;
 		/** Drawn in place of the icon, with its word as the name: a project's Working, Ready, Needs you. */
-		status?: { label: string; tone: StatusTone };
+		status?: { label: string; tone: StatusTone; spin?: boolean };
 		/** Indents it under the row it belongs to. */
 		depth?: number;
 		/** Shows a chevron at the right: pointing down while it is unfolded. */
 		unfolds?: "folded" | "open";
-		/** What it holds, drawn under it: the open project's worktrees, files, report.md and output. */
+		/** What it holds, drawn under it: a repository's folders and files. */
 		children?: NavDoc[];
 		/** Its title is a path, a branch or a hash: the mono font. */
 		mono?: boolean;
@@ -652,7 +650,7 @@
 				ondragend={endDrag}
 			>
 				{#if doc.status}
-					<span class={cx("flex flex-none", doc.detail && "self-start pt-2", doc.current && "[&_*]:text-accent-contrast!")} data-nav-status={doc.status.tone}><DragIcon size={16} draggable={!!onitemdrag && (rowdraggable?.(doc) ?? true)}><Status label={doc.status.label} tone={doc.status.tone} variant="icon" /></DragIcon></span>
+					<span class={cx("flex flex-none", doc.detail && "self-start pt-2", doc.current && "[&_*]:text-accent-contrast!")} data-nav-status={doc.status.tone}><DragIcon size={16} draggable={!!onitemdrag && (rowdraggable?.(doc) ?? true)}><Status label={doc.status.label} tone={doc.status.tone} variant="icon" spin={doc.status.spin} /></DragIcon></span>
 				{:else}
 					<span class={cx("flex flex-none", doc.detail && "self-start mt-2", aside(doc.current))}><DragIcon icon={doc.archived ? "archive" : doc.icon} size={16} draggable={!!onitemdrag && (rowdraggable?.(doc) ?? true)} /></span>
 				{/if}
@@ -670,7 +668,6 @@
 				{#if doc.selected}<Icon name="check" size={12} class="flex-none text-accent-text" label="Selected" />{/if}
 				{#if doc.ticked}<Icon name="check" size={12} class={cx("flex-none", aside(doc.current, "text-accent-text"))} label="Picked whole" />{/if}
 				{#if doc.note}<span class={["flex-none text-small font-normal", aside(doc.current, TONE[doc.note.tone ?? "neutral"])]} data-nav-note>{doc.note.label}</span>{/if}
-				{#if doc.onstop}<button type="button" class="h-6 flex-none rounded-control border border-line bg-transparent px-1.5 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" data-nav-stop onclick={(event) => (event.preventDefault(), event.stopPropagation(), doc.onstop?.())}>Stop</button>{/if}
 				{#if doc.running && !doc.status}<Spinner size={10} tone={doc.current ? "current" : "accent"} class="flex-none" />{/if}
 				{#if doc.count}<span class={["flex-none text-small font-normal", aside(doc.current)]} data-nav-doc-count>{doc.count}</span>{/if}
 				{#if doc.dot}<span class={["size-2 flex-none rounded-full", DOT[doc.dot]]} aria-hidden="true" data-nav-dot={doc.dot}></span>{/if}

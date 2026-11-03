@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { ApiKeySecret, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Select, SettingsHeading, SettingRow, Skeleton, Status, TextField } from "@yard/shared/ui";
-	import { type ApiKey, type ApiKeysState, EXPIRY_OPTIONS, GRACE_OPTIONS, SCOPE_INFO } from "#lib/state/api-keys.svelte.ts";
-	import { copyText } from "#lib/state/nav.ts";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
-	import { relativeTime } from "#lib/workspace/time.ts";
+	import { EXPIRY_OPTIONS, GRACE_OPTIONS, SCOPE_INFO } from "#lib/format/api-keys.ts";
+	import type { ApiKeysState } from "#lib/state/api-keys.svelte.ts";
+	import { apiKeysPanel } from "./api-keys-panel.svelte.ts";
 
 	interface Props {
 		keys: ApiKeysState;
@@ -14,22 +13,7 @@
 
 	let { keys, kind, description }: Props = $props();
 
-	const meta = (key: ApiKey) =>
-		[
-			key.prefix + "…",
-			key.scopes.map((s) => SCOPE_INFO[s].label.toLowerCase()).join(", "),
-			key.role ? `as ${key.role}` : null,
-			kind === "organization" && key.createdBy ? `by ${key.createdBy.name}` : null,
-			key.lastUsedAt ? `last used ${relativeTime(key.lastUsedAt)}${key.lastUsedIp ? ` from ${key.lastUsedIp}` : ""}` : "never used",
-			key.expiresAt ? (new Date(key.expiresAt) < new Date() ? "expired" : `expires ${relativeTime(key.expiresAt)}`) : null,
-		]
-			.filter(Boolean)
-			.join(", ");
-
-	async function copySecret() {
-		if (keys.revealed && (await copyText(keys.revealed.secret))) toasts.show("Key copied");
-		else toasts.show("Copy failed. Select the key and copy it by hand.", "error");
-	}
+	const { meta, copySecret } = apiKeysPanel(() => ({ keys, kind }));
 </script>
 
 <div class="contents" data-api-keys={kind}>

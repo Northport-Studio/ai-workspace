@@ -55995,7 +55995,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["FeedbackEntry"];
+                        "application/json": components["schemas"]["PatchedFeedbackEntry"];
                     };
                 };
                 /** @description Invalid request */
@@ -60844,6 +60844,7 @@ export interface components {
                 licensed: boolean;
                 /** @enum {string|null} */
                 via: "own" | "org" | "enterprise" | null;
+                free: boolean;
             }[];
             licenses: components["schemas"]["License"][];
             legacy: {
@@ -61791,6 +61792,7 @@ export interface components {
             runnerId: string;
             useGpu?: boolean;
             storageBucketId?: string;
+            closedProjectRetentionDays?: components["schemas"]["ClosedProjectRetentionDays"];
         };
         SetQuickStartBody: {
             hidden: boolean;
@@ -62742,6 +62744,7 @@ export interface components {
         };
         GoalList: {
             goals: components["schemas"]["Goal"][];
+            closedDocIds: string[];
         };
         UpdateGoalBody: {
             title?: string;
@@ -66876,6 +66879,32 @@ export interface components {
             /** Format: email */
             email?: string;
             page?: string;
+        };
+        PatchedFeedbackEntry: {
+            id: string;
+            source: components["schemas"]["FeedbackSource"];
+            kind: components["schemas"]["FeedbackKind"];
+            title: string;
+            body: string;
+            name: string | null;
+            email: string | null;
+            page: string | null;
+            status: components["schemas"]["FeedbackStatus"];
+            statusBy: {
+                id: string | null;
+                name: string;
+                project: {
+                    id: string;
+                    title: string;
+                } | null;
+            } | null;
+            statusAt: string | null;
+            archivedAt: string | null;
+            context: components["schemas"]["FeedbackContext"] & (Record<string, never> | null);
+            made: components["schemas"]["FeedbackLink"][];
+            from: components["schemas"]["FeedbackFrom"];
+            createdAt: string;
+            takeBack: string | null;
         };
         PatchFeedbackEntryBody: {
             status?: components["schemas"]["FeedbackStatus"];

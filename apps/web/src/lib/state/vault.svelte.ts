@@ -1,6 +1,6 @@
 import { api, unwrap } from "#lib/api.ts";
 import type { components } from "@yard/shared/client";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export type OrgVault = components["schemas"]["OrgVault"];
 export type VaultHolder = components["schemas"]["VaultHolder"];

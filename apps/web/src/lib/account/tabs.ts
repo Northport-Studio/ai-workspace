@@ -1,5 +1,5 @@
 import { goto } from "$app/navigation";
-import { ACCOUNT_SECTIONS, type AccountSection } from "#lib/state/settings-sections.ts";
+import { ACCOUNT_SECTIONS, type AccountSection } from "#lib/format/settings-sections.ts";
 
 /**
  * Account settings are a dialog over the page on screen. Which tab is open is part of the address

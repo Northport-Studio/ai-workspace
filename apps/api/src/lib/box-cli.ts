@@ -1,9 +1,10 @@
 import { canEditWorkspace, canvasHref, compareVersions, memorySize, RequestError } from "@yard/shared";
-import { ContextPath, CreateContainerBody } from "@yard/shared/contract";
+import { ContextPath, CreateContainerBody, PublishPortBody } from "@yard/shared/contract";
 import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { BoxCliOp } from "@yard/shared/protocol";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import type { BoxSessionClaims } from "./box-session.ts";
 import { appConfig, canvasSheet, chat, container, containerRepo, org, repo, user, workspaceRepo } from "../db/schema/index.ts";
 import { madeFromFeedback } from "./feedback-inbox.ts";
 import type { AppDeps } from "../deps.ts";
@@ -79,10 +80,26 @@ export class BoxCli {
 		return found?.branch ?? row.defaultBranch;
 	}
 
+	/**
+	 * A turn's session past its expiry holds for as long as that turn runs: a long turn keeps `yard` (and with it ticking
+	 * criteria, test runs and fetching) to its end. Once the turn has ended, it is refused for what it is.
+	 */
+	private async stillRunning(session: string, workspaceId: string): Promise<BoxSessionClaims | null> {
+		const claims = this.deps.boxSessions.lapsed(session);
+		if (!claims || claims.workspaceId !== workspaceId) return null;
+		const [live] = await this.deps.db
+			.select({ id: chat.id })
+			.from(chat)
+			.where(and(eq(chat.workspaceId, workspaceId), eq(chat.turnId, claims.ref), inArray(chat.status, ["running", "background", "terminal"])))
+			.limit(1);
+		if (!live) throw new RequestError(401, "session_expired", "This box's Yard session has expired: the turn it was handed to has ended. The next turn or terminal gets a new one.");
+		return claims;
+	}
+
 	private async run(runnerId: string, params: { workspaceId: string; container: string | null; session: string; request: BoxCliOp }): Promise<unknown> {
 		const { db, boxSessions, containers } = this.deps;
 		const notHere = () => new RequestError(404, "not_found", "Yard does not know this box's session. Run the command in a Yard terminal or agent turn.");
-		const claims = boxSessions.verify(params.session);
+		const claims = boxSessions.verify(params.session) ?? (await this.stillRunning(params.session, params.workspaceId));
 		if (!claims || claims.workspaceId !== params.workspaceId) throw notHere();
 		// A session from a project's box works only there; one from the workspace's box only in the workspace's box.
 		if ((claims.container ?? null) !== (params.container ?? null)) throw notHere();
@@ -511,6 +528,26 @@ export class BoxCli {
 			case "previews.list": {
 				const row = await projectOf(request.project);
 				return { project: row.slug, ...(await this.deps.previews.ports(row, false)) };
+			}
+			case "previews.publish": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot publish a port.");
+				const row = await projectOf(request.project);
+				if (row.closedAt) throw new RequestError(409, "project_closed", "This project is closed: nothing listens in its box.");
+				const { ports, published } = await this.deps.previews.ports(row, true);
+				const found = ports.find((p) => p.port === request.port);
+				const current = found?.published ?? published.find((p) => p.port === request.port) ?? null;
+				const proposal = found?.proposals.find((p) => !request.domain || p.domain === request.domain.toLowerCase());
+				const label = request.label ?? current?.label ?? proposal?.label;
+				const domain = request.domain ?? current?.domain ?? proposal?.domain;
+				if (!label || !domain) throw new RequestError(409, found ? "no_hosting_runner" : "not_listening", found ? "This port cannot be published here: no address is on offer. Name one with --label and --domain, or ask a person to set up hosting." : `Nothing listens on port ${request.port} in this project's box.`);
+				const body = PublishPortBody.parse({ label, domain, visibility: request.visibility ?? current?.visibility, until: request.until ?? current?.until });
+				return { project: row.slug, published: await this.deps.publishedPorts.publish(claims.userId, row, request.port, body, found ?? null) };
+			}
+			case "previews.unpublish": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot unpublish a port.");
+				const row = await projectOf(request.project);
+				await this.deps.publishedPorts.unpublish(claims.userId, row, request.port);
+				return { project: row.slug, port: request.port };
 			}
 			case "apps.ticket": {
 				// Only this project's apps: a box never gets into another project's.

@@ -64,7 +64,7 @@
 		</PageWithChat>
 	{:else if closed}
 		<!-- Finished is a state, not an error: the same sections, read-only, from the archive, and one button brings it back. -->
-		{#key closed.id}<ClosedProject {session} container={closed} base={project.base} />{/key}
+		{#key closed.id}<ClosedProject {session} phone={project.phone} container={closed} base={project.base} />{/key}
 	{:else if project.missing}
 		<div class="grid h-full place-items-center p-6">
 			<div class="flex max-w-[380px] flex-col items-center gap-3 text-center" data-container-state="missing">

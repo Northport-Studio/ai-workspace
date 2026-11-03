@@ -16,7 +16,7 @@ import { ancestors, rawFileUrl, type CodeRoot } from "#lib/code/roots.ts";
 import { rankFiles } from "#lib/code/search.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { saveFile } from "./download.ts";
-import { printMarkdown } from "./export-markdown.ts";
+import { printMarkdown, readWholeFile } from "./export-markdown.ts";
 import type { WorkspaceFiles } from "./files.svelte.ts";
 import { isTextual, mayBeText, previewKind, workspaceUrlFor, type PreviewKind } from "./preview-kind.ts";
 import { githubFileUrl, repoKey, repoName, repoNodes, splitRepoKey, type RepoListing, type RepoRoot } from "./repo-nodes.ts";
@@ -248,7 +248,13 @@ export class RepoFilesState {
 		if (!current || html === undefined) return;
 		const name = current.path.split("/").pop() ?? current.path;
 		if (as === "markdown") saveFile(rawFileUrl(this.workspaceId, current.root, current.path), name);
-		else void printMarkdown(html, name);
+		else void this.#printWhole(html, name, rawFileUrl(this.workspaceId, current.root, current.path));
+	}
+
+	/** The PDF holds the whole file: one larger than is read (2 MB) is fetched in full; if that fails, it prints what is shown. */
+	async #printWhole(html: string, name: string, url: string): Promise<void> {
+		const whole = this.file?.truncated ? await readWholeFile(url).catch(() => null) : null;
+		await printMarkdown(whole === null ? html : renderMarkdown(whole, { workspaceUrl: workspaceUrlFor(url) }), name);
 	}
 
 	/** Highlights the fenced code of the Markdown on screen; the page calls it when that text changes. */

@@ -1,6 +1,6 @@
 import { api, unwrap } from "#lib/api.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { agentLine } from "#lib/state/containers.svelte.ts";
 import type { ResourcesState } from "./resources.svelte.ts";

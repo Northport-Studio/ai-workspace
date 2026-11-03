@@ -19,9 +19,10 @@
 		session: WorkspaceSession;
 		parts: LibraryParts;
 		proto: PrototypePageState;
+		phone: boolean;
 	}
 
-	let { session, parts, proto }: Props = $props();
+	let { session, parts, proto, phone }: Props = $props();
 
 	const library = $derived(parts.library);
 	const block = $derived(proto.block);
@@ -58,6 +59,7 @@
 <LibraryPageFrame
 	{session}
 	{library}
+	{phone}
 	chats={parts.chats}
 	context={() => ({ blocks: [{ sheetId: session.sheetId, blockId: proto.blockId }] })}
 	data={{ "data-prototype-page": proto.blockId, "data-round-shown": proto.shown ? String(proto.shown) : undefined, "data-making": proto.making ? String(proto.making) : undefined }}

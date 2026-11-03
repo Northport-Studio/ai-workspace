@@ -1,7 +1,8 @@
 <script lang="ts">
 	/* "Recover" on an archived workspace when more than one runner could take it (or none can): which one sets it up again. */
 	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, SettingRow, Spinner, Status } from "@yard/shared/ui";
-	import { type Runner, runnerSpec } from "#lib/state/runners.svelte.ts";
+	import { runnerSpec } from "#lib/format/runners.ts";
+	import type { Runner } from "#lib/state/runners.svelte.ts";
 
 	interface Props {
 		workspaceName: string;

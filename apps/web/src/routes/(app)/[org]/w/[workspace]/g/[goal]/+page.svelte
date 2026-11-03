@@ -9,6 +9,7 @@
 	import GoalPage from "#lib/goals/GoalPage.svelte";
 	import { chatPill, GOAL_TABS, type GoalTab } from "#lib/goals/goal-page.ts";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 
 	const session = useSession();
@@ -47,7 +48,7 @@
 <svelte:head><title>{goal?.title ?? "Goal"}</title></svelte:head>
 
 {#if goal}
-	{#key goal.id}<GoalPage {session} {goal} {tab} {base} {chatOpen} onchat={(open) => (chatOpen = open)} />{/key}
+	{#key goal.id}<GoalPage {session} phone={viewport.phone} {goal} {tab} {base} {chatOpen} onchat={(open) => (chatOpen = open)} />{/key}
 	{#if chatOpen}
 		<PageWithChat {session} title="Goal agent" status={pill ? { label: pill.label, tone: pill.tone } : undefined} placeholder="Tell the goal agent what you think: it plans around it">{""}</PageWithChat>
 	{/if}

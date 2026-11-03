@@ -104,26 +104,38 @@ describe("the sidebar", () => {
 	);
 
 	test(
-		"the open project unfolds, only it; a pinned project is under Pinned; the groups read Needs you, Working, Ready",
+		"a project is one row, open or pinned; what needs you comes first, then Pinned; a working project's icon turns",
 		journey("sidebar-projects", () => [alex], async () => {
 			const one = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Alpha project", instructions: "Say hello", blocks: [] } });
 			const two = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Beta project", instructions: "Say hello", blocks: [] } });
 			const list = await sidebarView(alex, "projects");
 			await list.locator(`[data-nav-doc='${one.id}']`).waitFor(T);
 			await list.locator(`[data-nav-doc='${two.id}'] a`).click();
-			await alex.locator(`[data-nav-children='${two.id}']`).waitFor(T);
-			expect(await alex.locator(`[data-nav-children='${one.id}']`).count()).toBe(0);
-			await alex.locator(`[data-nav-children='${two.id}']`).getByText("All files").waitFor(T);
-			await alex.locator(`[data-nav-children='${two.id}']`).getByText("Output").waitFor(T);
+			await alex.waitForURL(new RegExp(two.slug));
+			// The nav goes to a project; what it holds is on its page.
+			await list.locator(`[data-nav-doc='${two.id}'][data-current]`).waitFor(T);
+			expect(await alex.locator(`[data-nav-children='${two.id}']`).count()).toBe(0);
+			expect(await list.locator(`[data-nav-doc='${two.id}'] [data-nav-unfolds]`).count()).toBe(0);
 			await list.locator(`[data-nav-doc='${one.id}'] a`).click();
-			await alex.locator(`[data-nav-children='${one.id}']`).waitFor(T);
-			await alex.locator(`[data-nav-children='${two.id}']`).waitFor({ state: "detached", ...T });
+			await alex.waitForURL(new RegExp(one.slug));
+			expect(await alex.locator(`[data-nav-children='${one.id}']`).count()).toBe(0);
 
 			// Row menu: pin.
 			await list.locator(`[data-nav-kind-section]:not([data-nav-kind-section='pinned']) [data-nav-doc='${two.id}']`).hover();
 			await alex.locator(`[data-doc-menu='${two.id}']`).first().click();
 			await alex.getByRole("menuitem", { name: /pin/i }).first().click();
 			await list.locator(`[data-nav-kind-section='pinned'] [data-nav-doc='${two.id}']`).waitFor(T);
+			expect(await list.locator(`[data-nav-kind-section='pinned'] [data-nav-doc='${two.id}'] [data-nav-unfolds]`).count()).toBe(0);
+
+			// What waits for the person comes above what they pinned; a working project's icon turns, and only that one's.
+			const asking = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Asking project", instructions: "Pick.\n@@ask Which table?|assets|files", blocks: [] } });
+			const working = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Working project", instructions: "Wait.\n@@sleep 30000", blocks: [] } });
+			await list.locator(`[data-nav-kind-section='needs_you'] [data-nav-doc='${asking.id}']`).waitFor({ timeout: 60_000 });
+			await list.locator(`[data-nav-kind-section='working'] [data-nav-doc='${working.id}'] [data-nav-status] .animate-spin`).waitFor({ timeout: 60_000 });
+			expect(await list.locator(`[data-nav-doc='${asking.id}'] .animate-spin`).count()).toBe(0);
+			const order = await list.locator("[data-nav-kind-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-nav-kind-section")));
+			expect(order.slice(0, 2)).toEqual(["needs_you", "pinned"]);
+			expect(order.indexOf("working")).toBeGreaterThan(1);
 
 			// The filter menu: Mine, Closed projects, Customize.
 			await list.locator("[data-projects-filter] button").click();

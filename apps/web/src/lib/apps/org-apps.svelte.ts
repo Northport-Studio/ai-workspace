@@ -4,7 +4,7 @@
  */
 import type { AppConfig } from "@yard/shared/contract";
 import { SvelteMap } from "svelte/reactivity";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { appsApi } from "./client.ts";
 import { ConfigEditor } from "./config-editor.svelte.ts";

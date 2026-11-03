@@ -5,7 +5,7 @@
  */
 import type { AppResolvedEnv } from "@yard/shared/contract";
 import type { AppEnvListDraft, AppEnvListVar } from "@yard/shared/ui";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export interface AppEnvSource {
 	load: () => Promise<AppResolvedEnv>;

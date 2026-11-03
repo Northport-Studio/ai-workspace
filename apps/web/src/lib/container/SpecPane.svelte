@@ -9,7 +9,8 @@
 	import { Banner, Button, CommentThread, Skeleton, SpecSkeleton } from "@yard/shared/ui";
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
-	import { activityLine, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { activityLine } from "#lib/container/progress.ts";
+	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { SpecReferences } from "./spec-refs.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";

@@ -149,6 +149,17 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("box.memory.lower") }),
 	/** The ports this project's box listens on, each with its private preview address (docs/previews.md). */
 	z.object({ op: z.literal("previews.list"), project: Slug.optional() }),
+	/** Publishes a port on the box's runner, or changes how it is: the address the app would propose unless named (docs/previews.md). */
+	z.object({
+		op: z.literal("previews.publish"),
+		project: Slug.optional(),
+		port: z.number().int().min(1).max(65535),
+		label: z.string().min(1).max(63).optional(),
+		domain: z.string().min(1).max(253).optional(),
+		visibility: z.enum(["team", "public"]).optional(),
+		until: z.enum(["process", "box", "manual"]).optional(),
+	}),
+	z.object({ op: z.literal("previews.unpublish"), project: Slug.optional(), port: z.number().int().min(1).max(65535) }),
 	/** A short-lived ticket for one of this project's `team` app URLs (or a preview's), for `curl -H` or `yard-shot`. */
 	z.object({ op: z.literal("apps.ticket"), project: Slug.optional(), url: z.string().url().max(2000) }),
 	/**

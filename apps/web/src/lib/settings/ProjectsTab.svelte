@@ -3,7 +3,7 @@
 	import { untrack } from "svelte";
 	import { Banner, Button, EmptyState, Modal, Select, SettingRow, SettingsSection, Status, TextField, containerStatusInfo, worktreePrs } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { statusCriteria, statusShip } from "#lib/state/containers.svelte.ts";
+	import { statusCriteria, statusShip } from "#lib/container/progress.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { bytes } from "./format.ts";
 	import { RETENTION_CHOICES, type ProjectsSettings } from "./projects.svelte.ts";

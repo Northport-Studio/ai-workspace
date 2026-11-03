@@ -1,33 +1,14 @@
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "./nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export type ApiKey = components["schemas"]["ApiKey"];
 export type ApiKeyScope = ApiKey["scopes"][number];
 
+export { EXPIRY_OPTIONS, GRACE_OPTIONS, SCOPE_INFO } from "#lib/format/api-keys.ts";
+
 /** Whose keys: the signed-in person's, or an organization's (org admins). */
 export type ApiKeyOwner = { kind: "user"; canAdmin: boolean } | { kind: "org"; orgId: string };
-
-export const SCOPE_INFO: Record<ApiKeyScope, { label: string; hint: string }> = {
-	read: { label: "Read", hint: "List and open organizations, workspaces, files and chats" },
-	write: { label: "Write", hint: "Change things: files, canvases, chats, settings the owner may change" },
-	runners: { label: "Runners", hint: "Register and manage runners" },
-	admin: { label: "Instance admin", hint: "The /admin routes; only for instance admins' personal keys" },
-};
-
-export const EXPIRY_OPTIONS = [
-	{ value: "30", label: "30 days" },
-	{ value: "90", label: "90 days" },
-	{ value: "365", label: "1 year" },
-	{ value: "never", label: "Never" },
-];
-
-export const GRACE_OPTIONS = [
-	{ value: "0", label: "Stop the old secret now" },
-	{ value: "1", label: "Keep it working for 1 hour" },
-	{ value: "24", label: "Keep it working for 24 hours" },
-	{ value: "168", label: "Keep it working for 7 days" },
-];
 
 /**
  * Account → API keys and Settings → API keys: list, create (the secret shown

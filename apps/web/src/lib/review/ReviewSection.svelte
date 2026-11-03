@@ -16,7 +16,7 @@
 	import { goto } from "$app/navigation";
 	import "#lib/code/highlight.css";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-	import { copyText } from "#lib/state/nav.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	import { PlainDiff } from "./plain-diff.svelte.ts";
 	import { type ReviewDigestState, type ReviewFilter } from "./review-digest.svelte.ts";
 

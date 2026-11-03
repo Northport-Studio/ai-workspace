@@ -9,8 +9,9 @@
 	import { feedback } from "#lib/feedback/feedback.svelte.ts";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
+	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { LAST_ORG_KEY } from "#lib/state/nav.ts";
+	import { LAST_ORG_KEY } from "#lib/format/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
 	import { WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
@@ -70,7 +71,7 @@
 	</div>
 	<PaletteHost {palette} placeholder="Search workspaces, settings and actions" />
 	{#if accountTab}
-		<AccountSettingsDialog tab={accountTab} ontab={(tab) => openAccount(tab)} onclose={() => closeAccount()} />
+		<AccountSettingsDialog user={auth.user} {appearance} tab={accountTab} ontab={(tab) => openAccount(tab)} onclose={() => closeAccount()} />
 	{/if}
 {:else}
 	<AuthShell>

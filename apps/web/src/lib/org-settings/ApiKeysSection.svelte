@@ -1,16 +1,17 @@
 <script lang="ts">
 	/* Organization settings, API keys: keys that act for the organization (admins). */
 	import { Banner } from "@yard/shared/ui";
-	import { ApiKeysState } from "#lib/state/api-keys.svelte.ts";
-	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import ApiKeysPanel from "#lib/settings/ApiKeysPanel.svelte";
+	import type { OrgState } from "#lib/state/orgs.svelte.ts";
+	import { apiKeysSection } from "./api-keys-section.svelte.ts";
 
-	const orgState = getOrgState();
-	const keys = new ApiKeysState(() => (orgState.org ? { kind: "org", orgId: orgState.org.id } : null));
+	interface Props {
+		orgState: OrgState;
+	}
 
-	$effect(() => {
-		if (orgState.org?.id && orgState.isAdmin) void keys.load();
-	});
+	let { orgState }: Props = $props();
+
+	const { keys } = apiKeysSection(() => orgState);
 </script>
 
 <div class="flex w-full max-w-[640px] flex-col gap-3">

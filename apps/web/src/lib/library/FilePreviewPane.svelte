@@ -10,7 +10,9 @@
 	import { Button, ExportMenu, FilePreview, ZoomImage } from "@yard/shared/ui";
 	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
-	import { exportNote, printMarkdown } from "#lib/files/export-markdown.ts";
+	import { exportNote, printMarkdown, readWholeFile } from "#lib/files/export-markdown.ts";
+	import { renderMarkdown } from "#lib/chat/markdown.ts";
+	import { workspaceUrlFor } from "#lib/files/preview-kind.ts";
 	import { useFilePreview } from "#lib/files/use-preview.svelte.ts";
 	import { formatBytes, type CanvasState } from "#lib/canvas/canvas.svelte.ts";
 
@@ -42,7 +44,13 @@
 		if (note) return exportNote(fragmentToMarkdown(canvas.noteFragment(block.id)), blockTitle, as);
 		// The file itself is the Markdown: Download saves all of it, the preview may hold only its head.
 		if (as === "markdown") ondownload?.();
-		else if (markdownText) void printMarkdown(markdownText.html ?? "", blockTitle);
+		else if (markdownText) void printWhole(markdownText);
+	}
+	/** The PDF holds the whole file: a preview cut at 64 KB is read again in full; if that fails, it prints what is shown. */
+	async function printWhole(shown: NonNullable<typeof markdownText>) {
+		const url = path ? canvas.host.fileUrl(path) : null;
+		const whole = shown.truncated && url ? await readWholeFile(url).catch(() => null) : null;
+		await printMarkdown(whole === null || !url ? (shown.html ?? "") : renderMarkdown(whole, { workspaceUrl: workspaceUrlFor(url) }), blockTitle);
 	}
 	const size = $derived(block.type === "file" || block.type === "image" ? (block as { size?: number }).size : undefined);
 </script>

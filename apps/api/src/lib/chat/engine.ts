@@ -180,6 +180,9 @@ export function backgroundEndedText(list: ChatBackgroundProcess[]): string {
 	].join("\n");
 }
 
+/** How the message that carries on a turn that stopped early starts: the chat shows one line for it, not the message. */
+export const CARRY_ON_MARK = "Your previous turn ended, but the work is not finished.";
+
 /** Lines Yard posted when it carried a turn on, from before they were marked `meta.resume`: Retry looks past them too. */
 const RESUME_LINES = ["The agent was interrupted and carries on where it left off.", "The background work ended. The agent picks up its result."];
 
@@ -1238,7 +1241,7 @@ export class ChatEngine {
 	async queue(chatId: string): Promise<ChatQueueItem[]> {
 		const rows = await this.deps.db.select().from(chatQueue).where(eq(chatQueue.chatId, chatId)).orderBy(asc(chatQueue.createdAt), asc(chatQueue.id));
 		const names = await this.names(rows.map((r) => r.userId));
-		return rows.map((r) => ({ id: r.id, chatId: r.chatId, author: { id: r.userId, name: names.get(r.userId) ?? "Someone" }, text: r.resumesTurnId ? (r.text ? "Pick up the background work's result" : "Carry on after the interruption") : r.text || (r.mode === "implement" ? "Work on the spec" : r.mode === "spec-draft" ? "Write the spec" : ""), held: !!r.heldBy, steerable: steerableItem(r), editable: !r.resumesTurnId, createdAt: r.createdAt.toISOString() }));
+		return rows.map((r) => ({ id: r.id, chatId: r.chatId, author: { id: r.userId, name: names.get(r.userId) ?? "Someone" }, text: r.resumesTurnId ? (r.text.startsWith(CARRY_ON_MARK) ? "Carry on with the open must-haves" : r.text ? "Pick up the background work's result" : "Carry on after the interruption") : r.text || (r.mode === "implement" ? "Work on the spec" : r.mode === "spec-draft" ? "Write the spec" : ""), held: !!r.heldBy, steerable: steerableItem(r), editable: !r.resumesTurnId, createdAt: r.createdAt.toISOString() }));
 	}
 
 	async state(row: ChatRow): Promise<Chat> {
@@ -1477,6 +1480,20 @@ export class ChatEngine {
 		const { db } = this.deps;
 		await db.insert(chatQueue).values({ chatId: row.id, userId: input.userId, text: "", mode: input.mode, resumesTurnId: input.turnId, provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, workspaceAgentId: input.agentId ?? null, accountId: input.accountId ?? null, ruleId: input.ruleId ?? null, createdAt: input.at, fromContainerId: input.fromContainerId ?? null });
 		this.resumes.set(row.id, count + 1);
+		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
+		return true;
+	}
+
+	/**
+	 * Queues the turn that carries on work whose agent stopped early. Whatever is queued already runs first instead (a
+	 * person's message, a resume): that turn's end looks again. False only for a closed chat.
+	 */
+	async queueCarryOn(row: ChatRow, input: { userId: string; mode: TurnMode; turnId: string; text: string }): Promise<boolean> {
+		if (row.closedAt) return false;
+		const { db } = this.deps;
+		const [waiting] = await db.select({ id: chatQueue.id }).from(chatQueue).where(eq(chatQueue.chatId, row.id)).limit(1);
+		if (waiting) return true;
+		await db.insert(chatQueue).values({ chatId: row.id, userId: input.userId, text: input.text, mode: input.mode, resumesTurnId: input.turnId });
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 		return true;
 	}
@@ -2046,7 +2063,8 @@ export class ChatEngine {
 		const postUser = async (context: ChatMessageMeta["context"] = []) => {
 			if (posted) return;
 			posted = true;
-			if (item.resumesTurnId && item.text) await this.post(row, { role: "system", text: RESUME_LINES[1]!, meta: { mode: item.mode, resume: true } });
+			if (item.resumesTurnId && item.text.startsWith(CARRY_ON_MARK)) await this.post(row, { role: "system", text: "The agent carries on with what is still open.", meta: { mode: item.mode, resume: true } });
+			else if (item.resumesTurnId && item.text) await this.post(row, { role: "system", text: RESUME_LINES[1]!, meta: { mode: item.mode, resume: true } });
 			else if (item.resumesTurnId) await this.post(row, { role: "system", text: RESUME_LINES[0]!, meta: { mode: item.mode, resume: true } });
 			// Yard's own request for the review brief's words: one line in the chat, not the digest it carries.
 			else if (item.text.startsWith(REVIEW_EXPLAIN_MARK)) await this.post(row, { role: "system", text: "Yard asked the agent to explain the review digest.", meta: { mode: item.mode } });

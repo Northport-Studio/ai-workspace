@@ -2,9 +2,14 @@
 	/* Organization settings, Integrations: services connected for everyone in the organization. */
 	import { IntegrationsState } from "#lib/integrations/integrations.svelte.ts";
 	import IntegrationsPanel from "#lib/settings/IntegrationsPanel.svelte";
-	import { getOrgState } from "#lib/state/orgs.svelte.ts";
+	import type { OrgState } from "#lib/state/orgs.svelte.ts";
 
-	const orgState = getOrgState();
+	interface Props {
+		orgState: OrgState;
+	}
+
+	let { orgState }: Props = $props();
+
 	const org = $derived(orgState.org);
 	const integrations = new IntegrationsState(() => ({ kind: "org", orgId: orgState.org?.id ?? "", canEdit: orgState.isAdmin }));
 	$effect(() => {

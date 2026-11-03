@@ -2,7 +2,7 @@ import { canEditWorkspace } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { busyOf, type UpdateMode } from "#lib/state/runners.svelte.ts";
 
 type S = components["schemas"];

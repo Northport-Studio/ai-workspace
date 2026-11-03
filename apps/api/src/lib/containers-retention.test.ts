@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { container, runner, workspace } from "../db/schema/index.ts";
+import { container, notification, runner, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
 
 /**
@@ -79,5 +79,17 @@ describe("closed projects are deleted after the workspace's retention", () => {
 		online = true;
 		expect(await t.deps.containers.sweepRetention()).toBe(1);
 		expect(await gone(due.id)).toBe(true);
+	});
+
+	test("whoever started it hears a day ahead, once, and not for a project still further off", async () => {
+		const ws = await space("warned", 3);
+		const soon = await project(ws.id, "soon", 2.5);
+		const later = await project(ws.id, "later", 1);
+		const told = (id: string) => t.deps.db.select().from(notification).where(eq(notification.subject, `retention:${id}`));
+		await t.deps.containers.sweepRetention();
+		await t.deps.containers.sweepRetention();
+		expect(await told(soon.id)).toMatchObject([{ userId: owner.id, workspaceId: ws.id }]);
+		expect(await told(later.id)).toEqual([]);
+		expect(await gone(soon.id)).toBe(false);
 	});
 });

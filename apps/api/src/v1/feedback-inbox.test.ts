@@ -110,6 +110,11 @@ describe("several entries at once, and who marked them", () => {
 
 	test("a bulk mark or archive is taken back with the token it answered: who marked each entry comes back, and a later change stays", async () => {
 		const { db } = t.deps;
+		const single = (await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title: "One at a time" }))).id;
+		const marked = await json<{ status: string; takeBack: string | null }>(await alex.patch(`/v1/feedback-entries/${single}`, { status: "done" }));
+		expect(marked).toMatchObject({ status: "done", takeBack: expect.any(String) });
+		expect((await json<{ takeBack: string | null }>(await alex.patch(`/v1/feedback-entries/${single}`, { status: "done" }))).takeBack).toBeNull();
+		expect(await json(await alex.post(`/v1/workspaces/${wsId}/feedback/take-back`, { token: marked.takeBack }))).toMatchObject({ entries: [{ id: single, status: "new" }] });
 		const ids: string[] = [];
 		for (const title of ["Keyboard shortcuts", "Bulk export", "Saved filters"]) ids.push((await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title }))).id);
 		// One was marked seen earlier, by someone else, a while ago.

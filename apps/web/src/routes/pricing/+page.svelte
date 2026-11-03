@@ -5,6 +5,7 @@
 	import { ACCESS_CTA, PRICING, SITE } from "#lib/marketing/content.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
+	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import SiteHeader from "#lib/marketing/SiteHeader.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { planRows, PublicPlans, updatedText } from "#lib/state/public-plans.svelte.ts";
@@ -111,5 +112,5 @@
 			</section>
 		</main>
 	</div>
-	<SiteFooter />
+	<SiteFooter theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} />
 </div>

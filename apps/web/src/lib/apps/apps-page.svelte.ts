@@ -15,7 +15,7 @@ import type { AppRowBusy, AppRowState, AppRowUrl } from "@yard/shared/ui";
 import { SvelteMap } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
-import { copyText, errorText } from "#lib/state/nav.ts";
+import { copyText, errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { type AppRef, appKey } from "./apps.svelte.ts";
 import { appsApi, type AppAction } from "./client.ts";

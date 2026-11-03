@@ -473,6 +473,12 @@ describe("prompts", () => {
 		expect(pushes).not.toContain("once they have reviewed the work");
 	});
 
+	test("the implementing agent is told that ending its turn ends the work", () => {
+		const prompt = buildPrompt({ ...base, repos: [], container: { slug: "bulk", title: "Bulk", status: "ready", instructions: "", spec: "- [ ] Works" }, mode: "implement", context: none, history: [], message: "" });
+		expect(prompt).toContain("Ending your turn ends the work.");
+		expect(prompt).toContain("Background subagents do not keep the work open");
+	});
+
 	test("the implementing agent keeps .yard/progress.md: reconciled first, per step, in phases, one commit per phase", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
 		const repos = [{ slug: "atlas", fullName: "northport/atlas", branch: "ctr/bulk-select", mode: "worktree" as const }];

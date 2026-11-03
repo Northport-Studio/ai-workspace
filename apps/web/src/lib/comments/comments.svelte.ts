@@ -7,7 +7,7 @@ import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { CommentAttachments, type CommentAttachmentsOptions } from "./comment-attachments.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export type CommentThread = components["schemas"]["CommentThread"];
 export type CommentAnchor = CommentThread["anchor"];

@@ -9,7 +9,7 @@ import type { ChatController, ChatSummaryDto } from "#lib/chat/chat.svelte.ts";
 import { Dictation } from "#lib/chat/dictation.svelte.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { containerProgress } from "#lib/container/progress.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import type { LibraryState } from "./library.svelte.ts";

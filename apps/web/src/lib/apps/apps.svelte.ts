@@ -13,7 +13,7 @@ import type { AppRowBusy } from "@yard/shared/ui";
 import { SvelteMap } from "svelte/reactivity";
 import { channels } from "@yard/shared/protocol";
 import { hub } from "#lib/realtime/hub.ts";
-import { copyText, errorText } from "#lib/state/nav.ts";
+import { copyText, errorText } from "#lib/format/nav.ts";
 import { appsApi, type AppAction } from "./client.ts";
 import { AppEnvState } from "./app-env.svelte.ts";
 import { ConfigEditor, type ConfigLayer } from "./config-editor.svelte.ts";

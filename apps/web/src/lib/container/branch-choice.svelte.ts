@@ -7,7 +7,7 @@
 import type { ProjectBranchKind } from "@yard/shared/ui";
 import { SvelteMap } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 
 export type BranchChoice = { kind: "new" } | { kind: "from"; branch: string } | { kind: "existing"; branch: string };

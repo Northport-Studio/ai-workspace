@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
-import { AddFeedbackLinkBody, BulkFeedbackEntriesBody, BulkFeedbackEntriesResult, CreateFeedbackEntryBody, FeedbackConnection, FeedbackEntry, FeedbackEntryList, FeedbackForm, FeedbackKind, FeedbackSettings, Ok, PatchFeedbackEntryBody, PublicFeedbackForm, SaveFeedbackFormBody, SetFeedbackConnectionBody, SubmitFeedbackBody, TakeBackFeedbackBody } from "@yard/shared/contract";
+import { AddFeedbackLinkBody, BulkFeedbackEntriesBody, BulkFeedbackEntriesResult, CreateFeedbackEntryBody, FeedbackConnection, FeedbackEntry, FeedbackEntryList, FeedbackForm, FeedbackKind, FeedbackSettings, Ok, PatchedFeedbackEntry, PatchFeedbackEntryBody, PublicFeedbackForm, SaveFeedbackFormBody, SetFeedbackConnectionBody, SubmitFeedbackBody, TakeBackFeedbackBody } from "@yard/shared/contract";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
@@ -31,7 +31,7 @@ const list = createRoute({ method: "get", path: "/workspaces/{ws}/feedback", tag
 const create = createRoute({ method: "post", path: "/workspaces/{ws}/feedback", tags, summary: "Add an entry to the workspace's feedback, for example from your own product with an API key", request: { params: WsParam, body: jsonBody(CreateFeedbackEntryBody) }, responses: { 200: jsonRes(FeedbackEntry), ...errorResponses } });
 const bulk = createRoute({ method: "patch", path: "/workspaces/{ws}/feedback", tags, summary: "Mark several entries new, seen or done, or archive them, at once", request: { params: WsParam, body: jsonBody(BulkFeedbackEntriesBody) }, responses: { 200: jsonRes(BulkFeedbackEntriesResult), ...errorResponses } });
 const takeBackRoute = createRoute({ method: "post", path: "/workspaces/{ws}/feedback/take-back", tags, summary: "Undo a change of several entries at once, with the token it answered; entries changed since keep that change", request: { params: WsParam, body: jsonBody(TakeBackFeedbackBody) }, responses: { 200: jsonRes(BulkFeedbackEntriesResult), ...errorResponses } });
-const patch = createRoute({ method: "patch", path: "/feedback-entries/{id}", tags, summary: "Mark an entry new, seen or done, or archive it", request: { params: IdParam, body: jsonBody(PatchFeedbackEntryBody) }, responses: { 200: jsonRes(FeedbackEntry), ...errorResponses } });
+const patch = createRoute({ method: "patch", path: "/feedback-entries/{id}", tags, summary: "Mark an entry new, seen or done, or archive it", request: { params: IdParam, body: jsonBody(PatchFeedbackEntryBody) }, responses: { 200: jsonRes(PatchedFeedbackEntry), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/feedback-entries/{id}", tags, summary: "Delete an entry", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const addLink = createRoute({ method: "post", path: "/feedback-entries/{id}/links", tags, summary: "Record a project or a prototype block made from an entry; a new entry becomes seen", request: { params: IdParam, body: jsonBody(AddFeedbackLinkBody) }, responses: { 200: jsonRes(FeedbackEntry), ...errorResponses } });
 const settings = createRoute({ method: "get", path: "/workspaces/{ws}/feedback/settings", tags, summary: "The workspace's hosted form, and whether Yard's in-app feedback arrives here", request: { params: WsParam }, responses: { 200: jsonRes(FeedbackSettings), ...errorResponses } });
@@ -80,7 +80,8 @@ export function registerFeedbackInboxRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(patch, async (c) => {
 		const { entry, scope } = await requireEntry(c, c.req.valid("param").id, "edit");
-		return c.json(await entryDto(deps, await updateEntry(deps, entry, c.req.valid("json"), { id: scope.auth.user.id, name: scope.auth.user.name })), 200);
+		const after = await updateEntry(deps, entry, c.req.valid("json"), { id: scope.auth.user.id, name: scope.auth.user.name });
+		return c.json({ ...(await entryDto(deps, after)), takeBack: takeBackToken(deps, { workspaceId: scope.workspace.id, userId: scope.auth.user.id }, [entry], [after]) }, 200);
 	});
 
 	v1.openapi(bulk, async (c) => {

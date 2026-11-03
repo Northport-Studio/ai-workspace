@@ -6,26 +6,14 @@
 	 * switcher in two lines, the faces as one pill, Search as an icon, the runner only when it matters, and every panel
 	 * as a sheet.
 	 */
-	import { accountUrl, openAccount } from "#lib/account/tabs.ts";
+	import { openAccount } from "#lib/account/tabs.ts";
 	import type { ComponentProps } from "svelte";
-	import { goto } from "$app/navigation";
-	import { page } from "$app/state";
-	import { AccountPanel, Button, ContextSwitcher, Icon, OverSeatsStrip, PresenceStack, RunnerChip, SettingsMenu, TopNav, type AccountPanelLink, type ContextOrg, type NavMenuAction, type PresencePerson } from "@yard/shared/ui";
-	import { readOnlyText } from "#lib/state/billing.svelte.ts";
-	import { appearance } from "#lib/state/appearance.svelte.ts";
-	import { findOrgState } from "#lib/state/orgs.svelte.ts";
-	import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
-	import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
-	import { HOTKEYS_DOCS } from "#lib/palette/palette.svelte.ts";
-	import { auth } from "#lib/state/auth.svelte.ts";
-	import { ROLE_LABEL } from "#lib/state/nav.ts";
-	import { pageScope, settingsScopes, type SettingsPage } from "#lib/settings/settings-menu.ts";
-	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { AccountPanel, Button, ContextSwitcher, Icon, OverSeatsStrip, PresenceStack, RunnerChip, SettingsMenu, TopNav, type NavMenuAction, type PresencePerson } from "@yard/shared/ui";
+	import { pageScope } from "#lib/settings/settings-menu.ts";
 	import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
+	import { appTopBar } from "./app-top-bar.svelte.ts";
 	import NotificationsMenu from "./NotificationsMenu.svelte";
 	import type { WorkspaceNav } from "./nav.svelte.ts";
-	import { orgRunnerPill, runnerOther } from "./top-bar.ts";
 
 	interface Props {
 		nav: WorkspaceNav;
@@ -59,111 +47,26 @@
 
 	let { nav, orgSlug, org, workspace = null, admin, instanceAdmin = false, links = [], onsearch, onshare, onfeedback, home = false, sidebar, people, runner = null, workspaceActions = [], onworkspaceaction }: Props = $props();
 
-	let accountOpen = $state(false);
+	const bar = appTopBar(() => ({ nav, orgSlug, org, workspace, admin, instanceAdmin, onfeedback }));
 	let presenceOpen = $state(false);
 	let runnerOpen = $state(false);
-	const searchKeys = $derived(formatKeys(KEYS.palette));
-	const phone = $derived(viewport.phone);
-	/** Which level the page is: the switcher, the runner pill and where the Settings menu opens follow it. */
-	const level = $derived<SettingsPage>(instanceAdmin ? "admin" : workspace ? "workspace" : "org");
-
-	// Read-only for lack of a license: a strip under this bar on every page of the organization, workspaces included.
-	const orgState = findOrgState();
-	const billing = $derived(orgState?.billing.billing ?? null);
-	const readOnly = $derived(readOnlyText(billing, org?.name ?? orgSlug));
-
-	const orgName = $derived(org?.name ?? orgSlug);
-	const roleLabel = (role: string) => ROLE_LABEL[role as keyof typeof ROLE_LABEL] ?? role;
-	const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
-
-	// ── The switcher: the person's organisations at the left, this organisation's workspaces at the right. On the
-	// admin pages it is one "Instance admin" button that lists the organisations. ──
+	const searchKeys = $derived(bar.searchKeys);
+	const phone = $derived(bar.phone);
+	const level = $derived(bar.level);
+	const readOnly = $derived(bar.readOnly);
+	const orgName = $derived(bar.orgName);
 	const query = $derived(nav.queries.workspace);
-	const orgQuery = $derived(instanceAdmin ? nav.queries.org : query);
-	const orgs = $derived<ContextOrg[]>(
-		auth.orgs
-			.filter((o) => !orgQuery.trim() || o.name.toLowerCase().includes(orgQuery.trim().toLowerCase()) || o.id === org?.id)
-			.map((o) => ({
-				id: o.id,
-				name: o.id === org?.id ? orgName : o.name,
-				href: `/${o.slug}`,
-				detail: o.id === org?.id && nav.workspaces.loaded ? `${roleLabel(o.role)} · ${plural(nav.workspaces.workspaces.length, "workspace")}` : o.id in nav.previewWorkspaces ? `${roleLabel(o.role)} · ${plural(nav.previewWorkspaces[o.id]!.length, "workspace")}` : roleLabel(o.role),
-				current: o.id === org?.id,
-			})),
-	);
-	const workspaces = $derived(nav.workspaceGroups(workspace?.id ?? null, workspace ?? undefined)[0]?.items ?? []);
-	const switcherActions = $derived<NavMenuAction[]>([...nav.workspaceMenuActions(true).filter((a) => a.id !== "all"), ...workspaceActions]);
-	const orgActions = $derived(instanceAdmin ? nav.orgActions(false, "") : nav.orgActions(admin, orgSettingsUrl(page.url.href, "general")));
-
-	// ── The runner pill: the workspace's runner, or how many runners the organisation has ──
-	const runnersHref = $derived(`/${orgSlug}/runners`);
-	const orgRunner = $derived.by(() => {
-		if (level !== "org" || !nav.runners.loaded) return null;
-		return {
-			...orgRunnerPill(nav.runners.runners),
-			tip: "The organisation's runners",
-			others: nav.runners.runners.map((r) => runnerOther(r, runnerSettingsUrl(page.url.href, r.id))),
-			othersLabel: "Runners",
-			allHref: runnersHref,
-			connectHref: admin ? `${runnersHref}?register=1` : undefined,
-		};
-	});
-	const pill = $derived(level === "workspace" ? runner : orgRunner);
-
-	// ── Settings: one scope per level, opening on the page's own ──
-	const settingsMenu = $derived(
-		settingsScopes({
-			url: page.url.href,
-			page: level,
-			workspace: workspace ? { name: workspace.name, repoCount: workspace.repoCount } : null,
-			runner: level === "workspace" && workspace?.runner ? { id: workspace.runner.id, name: workspace.runner.name } : null,
-			runners: level === "org" && nav.runners.loaded ? nav.runners.runners : null,
-			runnersHref: level === "admin" ? undefined : runnersHref,
-			org: org ? { id: org.id, name: orgName } : null,
-			orgAdmin: admin,
-			user: auth.user ? { id: auth.user.id, name: auth.user.name } : null,
-			instanceAdmin: !!auth.user?.isAdmin,
-		}),
-	);
-
-	// ── The account: you, your organisation and whether you can edit there, and your own settings ──
-	const standing = $derived(!billing?.enabled ? null : billing.enterprise ? "Enterprise" : billing.caller.licensed ? "Licensed" : billing.caller.free ? "Owner" : "Read-only");
-	const accountOrg = $derived(
-		org
-			? {
-					id: org.id,
-					name: orgName,
-					detail: [roleLabel(org.role), standing].filter(Boolean).join(" · "),
-				}
-			: null,
-	);
-	const orgLinks = $derived<AccountPanelLink[]>([
-		{ id: "members", label: "Members", icon: "users", href: orgSettingsUrl(page.url.href, "members") },
-		{ id: "runners", label: nav.runners.loaded ? `Runners · ${nav.runners.runners.length}` : "Runners", icon: "server", href: `/${orgSlug}/runners` },
-		...(admin
-			? [
-					{ id: "billing", label: "Billing", icon: "key" as const, href: orgSettingsUrl(page.url.href, "billing") },
-					{ id: "org-settings", label: "Settings", icon: "gear" as const, href: orgSettingsUrl(page.url.href, "general") },
-				]
-			: []),
-	]);
-	const accountLinks = $derived<AccountPanelLink[]>([
-		{ id: "profile", label: "Profile and account", icon: "user", href: accountUrl(page.url.href, "profile") },
-		{ id: "email", label: "Notification settings", icon: "bell", href: accountUrl(page.url.href, "email") },
-		{ id: "agents", label: "API tokens and agents", icon: "key", href: accountUrl(page.url.href, "agents") },
-		{ id: "docs", label: "Docs", icon: "help", href: "/docs", external: true, divider: true },
-		...(phone ? [] : [{ id: "shortcuts", label: "Keyboard shortcuts", icon: "grid" as const, href: HOTKEYS_DOCS }]),
-		...(onfeedback ? [{ id: "feedback", label: "Send feedback", icon: "megaphone" as const }] : []),
-	]);
-
-	$effect(() => {
-		// "Runners · 2" in a phone's account panel, and the runners of the Settings menu: read when either opens.
-		if ((accountOpen || nav.menu === "settings") && org?.id) void nav.runners.load();
-	});
-
-	async function signOut() {
-		if (await auth.signOut()) await goto("/signin");
-	}
+	const orgQuery = $derived(bar.orgQuery);
+	const orgs = $derived(bar.orgs);
+	const workspaces = $derived(bar.workspaces);
+	const switcherActions = $derived<NavMenuAction[]>([...bar.switcherActions, ...workspaceActions]);
+	const orgActions = $derived(bar.orgActions);
+	const pill = $derived(level === "workspace" ? runner : bar.orgRunner);
+	const settingsMenu = $derived(bar.settingsMenu);
+	const accountOrg = $derived(bar.accountOrg);
+	const orgLinks = $derived(bar.orgLinks);
+	const accountLinks = $derived(bar.accountLinks);
+	const user = $derived(bar.user);
 </script>
 
 <TopNav homeHref={instanceAdmin ? "/app" : `/${orgSlug}`} {links} menuOpen={nav.mobileOpen} onmenu={(open) => (nav.mobileOpen = open)} {onsearch}>
@@ -212,7 +115,7 @@
 				{workspaces}
 				allHref="/{nav.preview?.slug ?? orgSlug}"
 				preview={nav.preview?.id ?? null}
-				onpreview={(o) => void nav.previewOrg(auth.orgs.find((a) => a.id === o.id) ?? null)}
+				onpreview={(o) => void bar.previewOrg(o.id)}
 				actions={switcherActions}
 				{query}
 				onquery={(q) => nav.setQuery("workspace", q)}
@@ -262,20 +165,20 @@
 			<SettingsMenu scopes={settingsMenu} scope={pageScope(level)} open={nav.menu === "settings"} ontoggle={(open) => nav.toggle("settings", open)} query={nav.queries.settings} onquery={(q) => nav.setQuery("settings", q)} />
 		{/if}
 		<NotificationsMenu />
-		{#if auth.user}
+		{#if user}
 			<AccountPanel
-				user={{ id: auth.user.id, name: auth.user.name, email: auth.user.email }}
+				user={{ id: user.id, name: user.name, email: user.email }}
 				org={accountOrg}
 				onswitch={() => nav.toggle(instanceAdmin ? "org" : "workspace", true)}
 				orgLinks={phone ? orgLinks : []}
 				links={accountLinks}
-				theme={appearance.theme}
-				ontheme={(theme) => appearance.setTheme(theme)}
+				theme={bar.theme}
+				ontheme={(theme) => bar.setTheme(theme)}
 				onselect={(id) => (id === "feedback" ? onfeedback?.() : id === "profile" ? void openAccount("profile") : undefined)}
-				onsignout={signOut}
+				onsignout={() => bar.signOut()}
 				{phone}
-				open={accountOpen}
-				ontoggle={(open) => (accountOpen = open)}
+				open={bar.accountOpen}
+				ontoggle={(open) => (bar.accountOpen = open)}
 			/>
 		{/if}
 	{/snippet}
