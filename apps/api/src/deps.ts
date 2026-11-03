@@ -135,7 +135,7 @@ export interface AppDeps {
 	delegation: Delegation;
 	/** Called when a terminal is closed through the API. */
 	terminalClosed: ((record: TerminalRecord) => void)[];
-	/** Someone's access to a workspace (or to everything, without one) changed: their terminals are checked again. */
+	/** Someone's access to a workspace (or to everything, without one) changed: their terminals and preview sockets are checked again. */
 	terminalAccessChanged: ((change: AccessChange) => Promise<void>)[];
 	/** How many live workspaces a runner hosts. */
 	runnerWorkspaceCount: (runnerId: string) => Promise<number>;

@@ -7,9 +7,14 @@ import type { RunnerStreamHandle } from "../lib/link-registry.ts";
 import { loginPtyId } from "../lib/terminals.ts";
 import { workspaceAccess } from "../lib/workspace-scope.ts";
 import { type ApiKeyAuth, keyAuth, keyRefusal, resolveApiKey } from "../lib/api-keys.ts";
+import { apiKey } from "../db/schema/index.ts";
+import { eq } from "drizzle-orm";
 import { bearerKey } from "../middleware/auth.ts";
 import { isAllowedOrigin } from "../middleware/origin-guard.ts";
 import { pathMatcher, type WsRoute } from "./router.ts";
+
+/** How often open terminals are checked again without an event (`onAccess`). */
+const TERMINAL_RECHECK_MS = 60_000;
 
 interface TerminalData {
 	terminalId: string;
@@ -26,6 +31,8 @@ interface TerminalData {
 	openedBy: string;
 	/** Who is attached on this socket. */
 	userId: string;
+	/** The API key this socket attached with (`yard workspace shell`): the access hook checks with it again. */
+	apiKeyId?: string;
 	/** Anyone but the opener only watches: no input, no token, no `yard` session, and no new shell. */
 	viewOnly: boolean;
 	user?: string;
@@ -46,7 +53,7 @@ const clamp = (value: number, fallback: number) => (Number.isFinite(value) && va
  * reattaches to the same session with its recent output replayed.
  */
 export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
-	const sockets = new Map<string, Set<{ socket: { close(code: number, reason: string): void }; userId: string }>>();
+	const sockets = new Map<string, Set<{ socket: { close(code: number, reason: string): void }; userId: string; apiKeyId?: string }>>();
 	deps.terminalClosed.push((record) => {
 		for (const { socket } of sockets.get(record.id) ?? []) socket.close(1000, "closed");
 		// A sign-in's CLI ends with its attempt, on the runner's side; an agent's with its chat's session (`ChatEngine`).
@@ -74,24 +81,41 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 	 * Someone's access changed: the terminals they opened end when they can no longer edit that workspace, and the
 	 * sockets they watch other terminals on close. Called from the access-change event (`hub.ts`).
 	 */
-	deps.terminalAccessChanged.push(async ({ userId, workspaceId, sessions }) => {
-		const mayEdit = async (who: string, ws: string) => {
-			const access = await workspaceAccess(deps.db, who, ws);
+	const onAccess = async ({ userId, workspaceId, sessions }: { userId?: string; workspaceId?: string; sessions?: boolean }) => {
+		/** A key as it is now: null once revoked or expired. A terminal opened with one ends with it. */
+		const keyNow = async (id: string): Promise<ApiKeyAuth | null> => {
+			const [row] = await deps.db.select().from(apiKey).where(eq(apiKey.id, id));
+			if (!row || (row.revokedAt && row.revokedAt <= new Date()) || (row.expiresAt && row.expiresAt < new Date())) return null;
+			return keyAuth(row);
+		};
+		/** Whether `who` may still edit `ws`, through the key the terminal or socket was opened with, when there was one. */
+		const mayEdit = async (who: string, ws: string, keyId?: string) => {
+			const key = keyId ? await keyNow(keyId) : undefined;
+			if (key === null) return false;
+			const access = await workspaceAccess(deps.db, who, ws, key);
 			return !!access && canEditWorkspace(access.role);
 		};
 		const records = userId ? deps.terminals.openedBy(userId) : workspaceId ? deps.terminals.forWorkspace(workspaceId) : [];
 		// A sign-in's terminal is not in a workspace: no role reaches it, only its person's own sessions ending does.
-		for (const record of records) if (!record.login && !(await mayEdit(record.userId, record.workspaceId))) closeTerminal(record.id);
+		for (const record of records) if (!record.login && !(await mayEdit(record.userId, record.workspaceId, record.apiKeyId))) closeTerminal(record.id);
 		for (const [terminalId, set] of sockets) {
 			const record = deps.terminals.get(terminalId);
 			if (!record || (workspaceId && !userId && record.workspaceId !== workspaceId)) continue;
 			for (const entry of set) {
 				if (userId && entry.userId !== userId) continue;
 				// Their sessions were ended: a shell attached with one of them goes too (reattaching needs a live one).
-				if (sessions || (!record.login && !(await mayEdit(entry.userId, record.workspaceId)))) entry.socket.close(4403, "access_revoked");
+				if (sessions || (!record.login && !(await mayEdit(entry.userId, record.workspaceId, entry.apiKeyId)))) entry.socket.close(4403, "access_revoked");
 			}
 		}
-	});
+	};
+	deps.terminalAccessChanged.push(onAccess);
+	// What changes with no event (a license or an API key that runs out, a seat taken by date) is caught within a
+	// minute: every open terminal's workspace is checked again.
+	const sweep = setInterval(() => {
+		const workspaces = new Set(deps.terminals.all().filter((t) => !t.login).map((t) => t.workspaceId));
+		for (const workspaceId of workspaces) void onAccess({ workspaceId }).catch(() => {});
+	}, TERMINAL_RECHECK_MS);
+	sweep.unref?.();
 
 	return {
 		name: "terminal",
@@ -163,6 +187,7 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 				orgId: access.workspace.orgId,
 				openedBy: record.userId,
 				userId: auth.user.id,
+				apiKeyId: auth.apiKey?.id,
 				viewOnly: !opener,
 				user: record.user,
 				host: record.host,
@@ -177,11 +202,18 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 		async open(ws, data) {
 			let set = sockets.get(data.terminalId);
 			if (!set) sockets.set(data.terminalId, (set = new Set()));
-			set.add({ socket: ws, userId: data.userId });
+			set.add({ socket: ws, userId: data.userId, apiKeyId: data.apiKeyId });
 			try {
-				// `git` and `gh` in the shell reach GitHub as the person who opened the terminal (a shell that is
-				// already running keeps what it started with). Someone watching never causes a token to be minted.
-				const github = data.appInstanceId || data.viewOnly || data.login || data.agent ? undefined : await deps.repos.terminalGithub(data.orgId, data.openedBy, data.workspaceId).catch(() => undefined);
+				// `git` and `gh` in the shell read the mounted repositories with the installation's token, never the
+				// opener's own: every process of the workspace shares one uid and could read it. Pushing goes through Yard
+				// (`yard git push`). A shell that is already running keeps what it started with; a watcher mints nothing.
+				const shell = !(data.appInstanceId || data.viewOnly || data.login || data.agent);
+				const github = shell ? await deps.repos.terminalGithub(data.orgId, data.workspaceId).catch(() => undefined) : undefined;
+				const record = deps.terminals.get(data.terminalId);
+				if (shell && record && !record.told) {
+					record.told = true;
+					ws.send(JSON.stringify({ type: "system", message: "GitHub in this shell can only read. Push with yard git push, or from Yard; open pull requests from Yard." }));
+				}
 				if (data.viewOnly) ws.send(JSON.stringify({ type: "system", message: data.agent ? "You are watching this agent's terminal. Only the chat's owner can type in it." : "You are watching this terminal. Only the person who opened it can type in it." }));
 				const stream = data.login
 					? // The runner attaches to the sign-in's CLI by this id and never starts a shell for it.

@@ -23,9 +23,9 @@ open. For the runner's own trust model see [runner.md](runner.md#trust-model).
 | Runner ↔ box | One POSIX uid and one group per workspace, home mode `2770` (other workspaces cannot enter it); boxes run as that uid with all capabilities dropped, `no-new-privileges`, a process limit and no Docker socket. Paths from the API are resolved component by component so symlinks cannot leave the workspace. Each workspace's boxes are on a bridge network of their own (`yard-box-<workspaceId>`), never Docker's default one, so a box cannot reach another workspace's or organization's boxes; a `DOCKER-USER` rule the runner adds at start drops what those networks send to the cloud metadata address (`169.254.169.254`, `fd00:ec2::254`; `RUNNER_BLOCK_METADATA=0` turns it off). |
 | Member ↔ member inside a box | Each person who works in a workspace has a member uid of their own there (`apps/runner/src/posix/accounts.ts`), with the workspace's group as its primary group. Their terminals and agent turns run as it (`docker exec -u`), with their own `$HOME` and a run directory (`/home/members/<member>/`, mode `0700`, outside the workspace and in a directory only the runner can change) for the turn's credentials and their `yard` requests. Another member's process gets `EACCES` on that directory and on `/proc/<pid>/environ` of their processes, which hold the box session and any agent API key. Workspace files stay shared: group-owned, setgid directories, every box process under umask `002`. `scripts/check-runner-isolation.ts` proves it on a Docker runner. |
 | Runner ↔ workspace files | The runner itself (usually root) reads and writes files in homes the workspace user controls, who can swap any of them for a symlink at any moment. It does so only through `apps/runner/src/fs/safe.ts`: a file is opened once with `O_NOFOLLOW` (and `O_NONBLOCK`) and the inode it got is proven to be inside the root (`/proc/self/fd`); directories are opened once and listed, renamed into and removed from through that fd, so a parent swapped for a link after the check changes nothing; writes go to a fresh `O_EXCL | O_NOFOLLOW` file in the opened directory, renamed into place. Block ids and file paths in canvas documents are validated by the schema before they become file names. |
-| Restricted tabs and boards | A tab (or a board) restricted to its list holds for its document, its chats (read, list, send and the live `chat:<id>` channel, `chatAccess`) and its files under `sheets/<id>/` (file API, raw files, listings, search, direct downloads): anyone else gets `404`. The workspace channel `ws:<id>` only carries text-free notices about chats. Inside the box it is not a boundary (see Known limits). |
-| Live connections ↔ access | Access is checked when a socket subscribes and again whenever it changes: removing a member, changing a role, a grant or a tab's list, and ending sessions publish `access.changed` (across API processes). Subscriptions that no longer pass end, sockets opened with an ended session close, and a terminal whose opener can no longer edit the workspace ends. |
-| Browser ↔ a preview of a box port | The API answers `<port>-<project>-<id>.<PREVIEW_URL domain>` itself and relays to the box over the runner's link ([previews.md](previews.md)). A five-minute HMAC ticket for one host becomes a host-only `__yard_preview` cookie; every request checks it and the person's workspace access (cached 30 s). Yard's cookies never reach the box's server and it cannot set them. Nothing opens a port on the runner. |
+| Inside a workspace | Every member reads every board, tab, doc, chat and file of a workspace, with what their workspace role allows (viewers read, editors change); there is no list on a single board, tab or doc (removed in #435, migration `0109`). The workspace channel `ws:<id>` only carries text-free notices about chats; a chat's text goes on `chat:<id>` to people who may open its workspace (`chatAccess`). To keep material from someone, keep it in another workspace: the workspace is the boundary, in the app and in the box alike. |
+| Live connections ↔ access | Access is checked when a socket subscribes and again whenever it changes: removing a member, changing a role or a grant, disabling an account, ending sessions, revoking an API key, deleting an organization, a personal runner's owner turning "others can edit" off, and a license ending publish `access.changed` (across API processes). Subscriptions that no longer pass end, sockets opened with an ended session close, a terminal whose opener can no longer edit the workspace (or whose API key is gone) ends with every process it started, on the relay and on a runner's own address alike, and a preview's cached access is forgotten and its open sockets close. Open terminals are also checked once a minute, for what runs out with no event (a license or a key that expires). A disabled account has no access anywhere, box sessions included. |
+| Browser ↔ a preview of a box port | The API answers `<port>-<project>-<id>.<PREVIEW_URL domain>` itself and relays to the box over the runner's link ([previews.md](previews.md)). A five-minute HMAC ticket for one host becomes a host-only `__yard_preview` cookie; every request checks it and the person's workspace access (cached 30 s, forgotten when their access changes, which also closes their open sockets). Yard's cookies never reach the box's server and it cannot set them. Nothing opens a port on the runner. |
 | API ↔ bucket | An organization's bucket key is sealed to its vault: a runner holding it signs, the API builds every object key. Browsers only ever get short-lived signed URLs for one object. Yard's own account bucket keys stay in the API's environment. |
 
 Accounts waiting for early access (`signup.requiresApproval`, see
@@ -92,28 +92,48 @@ integration keys or app and monitor secrets.
 - Never returned by the API after they are saved (bucket secret keys and
   tokens are write-only).
 - GitHub tokens reach a runner for one git command, through that command's
-  environment. Agent credentials reach a runner for one turn and are removed
+  environment. On a Docker runner that command runs as a job of its own (the
+  box's user, files and network, its own process namespace, no run
+  directory), so nothing in the box can read the token from `/proc`. Agent credentials reach a runner for one turn and are removed
   after it. Neither is written to the workspace.
 - An agent turn gets an installation token that can only read the
   repositories mounted in the workspace (`contents: read`), or none; never a
   person's own token, since what a turn reads can steer it (decision 24).
-  A terminal's shell gets the token of the person who opened it, else the
-  same read-only one, and only that person types in it or causes it to be
-  minted: other editors may watch a shared terminal, view-only. The token is
-  in that process's environment only (`YARD_GIT_TOKEN` answered by
+  A terminal's shell gets the same read-only token, never its opener's own
+  (decision 26): an agent steered by what it read runs in the same box, and
+  what a workspace runs (a hook, a script) acts as whoever runs it. Pushing from a terminal is `yard git push`, which Yard does with
+  the person's token; a turn's session cannot push. Only the opener types in
+  a terminal or causes a token to be minted: other editors may watch a shared
+  terminal, view-only. The token is in that process's environment only (`YARD_GIT_TOKEN` answered by
   `GIT_ASKPASS`; a shell also gets `GH_TOKEN` and `GITHUB_TOKEN`, an agent
   turn does not and its `gh` config directory is empty), never in a file or
   in git's config, scrubbed from the runner's log and from what the turn
   sends to the chat. A shell keeps the token it started with until it exits.
 - `askpass.sh` hands the token only to `YARD_GIT_HOST` (the API's GitHub
-  host, stamped on every token it sends) over https: a remote the box points
-  elsewhere gets an empty answer.
-- Pushes from Yard go to the repository's URL as the API stores it, never to
-  `origin`. Every git command that carries a token ignores the box user's
-  `~/.gitconfig` (`GIT_CONFIG_GLOBAL=/dev/null`), runs no hooks and no
-  fsmonitor, allows only https (and file in tests), and is refused with
-  `git_config_redirect` when the repository's config rewrites URLs
-  (`insteadOf`), sets a `pushurl`, a proxy, a TLS override or a remote helper.
+  host, stamped on every token it sends) over https, and only when git's
+  prompt names exactly `https://<host>` or `https://<user>@<host>`: a remote
+  the box points elsewhere, a port, a path, another user or anything
+  percent-encoded gets an empty answer.
+- Pushes and fetches from Yard go to the repository's URL as the API stores
+  it, never to `origin` (a fetch names the URL and writes
+  `refs/remotes/origin/*` with an explicit refspec; the runner refuses a
+  token sent without that URL, `remote_url_required`). Every git command
+  that carries a token ignores the box user's `~/.gitconfig`
+  (`GIT_CONFIG_GLOBAL=/dev/null`), runs no hooks and no fsmonitor, follows
+  no redirect, allows only https (and file in tests), and starts through
+  `yard-git-auth.py`, which reads the repository's config (includes
+  followed, the whole of it) and execs git in the same process. It is
+  refused with `git_config_redirect` when that config rewrites URLs
+  (`insteadOf`), sets a `pushurl`, a proxy, a TLS override or a remote
+  helper, or cannot be read. The box can still change its config in the
+  moment between that check and git reading it: a rewritten URL then still
+  meets `askpass.sh`, but a proxy with a TLS override set in that instant is
+  not covered yet.
+- What a box asks Yard to do on GitHub (`yard worktree fetch`, `yard worktree
+  add`, `yard project create`, `yard goal project add`) uses the
+  organization's installation token, never the person's own: read-only to
+  clone and fetch, contents write on one repository to make a goal's base
+  branch (`github_needs_person` without an installation).
 - Installation tokens are minted for their use only: read-only contents of
   one repository to clone and fetch, of the mounted ones for a turn, and
   contents write on the one repository the history mirror pushes to.
@@ -122,16 +142,20 @@ integration keys or app and monitor secrets.
   Connecting a GitHub account is bound to the browser that started it by a
   ten-minute `HttpOnly` cookie holding a hash of the OAuth state.
 - Box sessions, for the `yard` command inside a box, are put in an agent
-  turn's or a terminal's environment, never in a file. Each one is signed,
-  expires (6 h for a turn, 12 h for a terminal) and names one person, one
-  workspace and one project. The API accepts one only as `box.call` from the
-  runner hosting that workspace, for that workspace and project, and re-checks
-  the person's access on every call. Only a fixed list of operations exists
-  (`packages/shared/src/protocol/box-cli.ts`). Read off a box, a session is no
-  use anywhere else. Inside the box it is in the environment of the person's
-  own processes (their member uid) and in their own run directory, which no
-  other member's process can read. A terminal's session acts as the person
-  who opened it; nobody else gets one for it.
+  turn's or a terminal's environment, never in a file: a request file in
+  `/run/yard/cli` carries a proof instead (the session's public half, a
+  nonce, and an HMAC keyed with its signature over the nonce and the
+  request's digest), which the API takes once, within ten minutes. Each
+  session is signed, expires (6 h for a turn, 12 h for a terminal) and names
+  one person, one workspace and one project; a terminal's holds only while
+  its terminal is open. The API accepts one only as `box.call` from the
+  runner hosting that workspace, for that workspace and project, and
+  re-checks the person's access on every call. Only a fixed list of
+  operations exists (`packages/shared/src/protocol/box-cli.ts`). Read off a
+  box, a session is no use anywhere else. Inside the box it is in the
+  environment of the person's own processes (their member uid) and in their
+  own run directory, which no other member's process can read. A terminal's
+  session acts as the person who opened it; nobody else gets one for it.
 - Integration keys (Mistral, …) are called from a runner holding the vault,
   never from the API. A person's key serves only them; an organization's
   serves only its members, and only when the request names that organization.
@@ -304,8 +328,14 @@ shares, status pages and the feedback form still refuse every frame.
   nothing else changed; whether a site refuses frames (`X-Frame-Options`,
   `frame-ancestors`) is read from its headers by the link preview, in the box.
 - Prompt injection: text on the canvas and in repositories reaches agents.
-  An agent can only act inside its box, as the workspace user, on that
-  workspace's files. Its turn's GitHub token can only read the mounted
+  Every agent CLI runs without asking before it acts (Claude Code with
+  `--permission-mode bypassPermissions`, Codex with
+  `--dangerously-bypass-approvals-and-sandbox`, Cursor with `--force`, ACP
+  agents with every request approved by `yard-acp.ts`): a turn runs with
+  nobody at the keyboard, and a prompt it cannot answer would only stall it.
+  The box is the boundary instead. An agent can only act inside its box, as
+  the workspace user, on that workspace's files, with no person's own GitHub
+  token there (decision 26). Its turn's GitHub token can only read the mounted
   repositories (decision 24): pushing and pull requests are done by people,
   from Yard, after review. Note and context text is put into the prompt with
   its section tags neutralised (`</notes>` cannot end the notes; nor can a
@@ -324,7 +354,9 @@ shares, status pages and the feedback form still refuse every frame.
 
 - **Members share the workspace's files.** Each member's terminals and
   agent turns run as their own uid, so another member cannot read their
-  credentials, API key or box session while they run. Workspace files are
+  credentials, API key or box session while they run. No person's own GitHub
+  token is in a box at all (decision 26), and git commands with a token run
+  as jobs of their own, in their own process namespace. Workspace files are
   shared on purpose (group-writable), so what a workspace *runs* from them
   acts as whoever runs it: a git hook, a `node_modules` script, a Makefile or
   a dotfile in the workspace that one member changes runs as the next member
@@ -341,22 +373,23 @@ shares, status pages and the feedback form still refuse every frame.
   A workspace provisioned before member uids is migrated in its box the first
   time it starts (`chgrp` to the workspace group, `g=u`, setgid directories);
   until that finishes a member may be refused a write to an old file.
-- **Restricted tabs are not a boundary inside the box.** An editor's shell
-  (and an agent's turn) shares the workspace's group and can read every
-  `sheets/<id>/` folder; a symlink planted in the workspace can also lead the
-  file API into one. The restriction holds in the app (API, sockets), not on
-  disk. Keep material from people who may edit the workspace in another
-  workspace.
 - **A box has outbound network access.** Code in a box can reach the
   internet and anything the runner's network can reach, except other
-  workspaces' boxes and the cloud metadata address. Boxes with Docker inside
-  (on their Sysbox sidecar's network) and hosted apps are not covered by the
+  workspaces' boxes and the cloud metadata address. So an agent steered by
+  what it read (a note, an issue, a file in a repository) can send whatever
+  it can read in the box anywhere: the workspace's files, and its own turn's
+  credentials (see "Members share the workspace's files"). Boxes with Docker inside are on their Sysbox sidecar's
+  network, whose bridge is named `yardb…` like a box network's so the
+  metadata rule covers them too (a network made before that is made again
+  once nothing is on it; until then the runner logs
+  `metadata_block_network_uncovered`). Hosted apps are not covered by the
   metadata rule, and a runner without `iptables` (a desktop runner, a runner
   in a container) logs `metadata_block_unavailable`: block it on the host.
   Put runners on a network where the rest is acceptable.
   `bun run scripts/check-runner-isolation.ts` on a Linux runner (as root)
-  checks the box networks, the metadata rule, hosted apps under their flags
-  and that one member cannot read another's turn inside a box.
+  checks the box networks, a Docker-inside network, the metadata rule, hosted
+  apps under their flags and that one member cannot read another's turn
+  inside a box.
 - **Non-Linux runners** have no `/proc/self/fd`: file access there falls back
   to comparing the opened inode with the path's after the open, which closes
   reads and renames but leaves a smaller window on directory listings.

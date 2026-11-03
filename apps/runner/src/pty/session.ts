@@ -16,8 +16,16 @@ export interface Pty {
 	attach(listener: Listener): () => void;
 	write(data: string): void;
 	resize(cols: number, rows: number): void;
-	kill(): void;
+	/** `tree`: also every process the shell started, wherever it went (`nohup`, `setsid`, a tmux server). */
+	kill(options?: { tree?: boolean }): void;
 }
+
+/**
+ * Kills every process in the box whose environment carries `YARD_PTY_ID=<id>`: what a shell started inherits it, also
+ * past `setsid` and `nohup`, which leave the shell's process group. The id is an argument, never part of the script.
+ * Without `/proc` (a runner that is not Linux) it finds nothing.
+ */
+const KILL_TREE = 'for d in /proc/[0-9]*; do if tr "\\0" "\\n" < "$d/environ" 2>/dev/null | grep -qxF "YARD_PTY_ID=$1"; then kill -KILL "${d#/proc/}" 2>/dev/null; fi; done; exit 0';
 
 /**
  * One shell on a pseudo-terminal inside a box. It outlives any single
@@ -57,6 +65,8 @@ export class PtySession implements Pty {
 			interactive: true,
 			env: {
 				...this.extraEnv,
+				// Inherited by everything the shell starts: ending the terminal ends all of it (`kill({ tree: true })`).
+				YARD_PTY_ID: this.id,
 				TERM: "xterm-256color",
 				YARD_PTY_COLS: String(cols),
 				YARD_PTY_ROWS: String(rows),
@@ -124,12 +134,24 @@ export class PtySession implements Pty {
 		this.resizer.resize(cols, rows);
 	}
 
-	kill(): void {
+	kill(options: { tree?: boolean } = {}): void {
 		if (this.reapTimer) clearTimeout(this.reapTimer);
+		// Ended on purpose (closed, or its person lost access): what it left running in the background goes too, with
+		// the token and session it inherited. Left alone by the idle reaper, as a closed browser tab leaves a `nohup` job.
+		if (options.tree) void this.killTree();
 		if (this.exited) return;
 		this.handle?.closeStdin?.();
 		const handle = this.handle;
 		setTimeout(() => handle?.kill(), 1_500);
+	}
+
+	private async killTree(): Promise<void> {
+		try {
+			const handle = this.driver.exec(this.spec, ["sh", "-c", KILL_TREE, "sh", this.id]);
+			await handle.exited;
+		} catch (err) {
+			log.warn("pty_kill_tree_failed", { id: this.id, error: String(err) });
+		}
 	}
 }
 
@@ -167,12 +189,16 @@ export class PtyRegistry {
 		return session;
 	}
 
+	/** Ends a terminal on purpose: the shell and every process it started. */
 	close(id: string): void {
-		this.sessions.get(id)?.kill();
+		this.sessions.get(id)?.kill({ tree: true });
 		this.sessions.delete(id);
 	}
 
 	closeAll(): void {
-		for (const [id] of this.sessions) this.close(id);
+		for (const [id, session] of this.sessions) {
+			session.kill();
+			this.sessions.delete(id);
+		}
 	}
 }

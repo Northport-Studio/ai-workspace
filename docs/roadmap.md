@@ -666,8 +666,6 @@ board (engineering, design, leads) and not only as a place to start agents.
 - The CLI sign-in page showing where the request came from (address, time),
   against device-code phishing.
 - Estimated cost for agents that report none (Codex), and AI budgets.
-- A terminal opened on a runner's own address stays open after its person
-  loses access (checked when it opens, as through the relay).
 - Copying objects between buckets reads each one whole into memory (a
   presigned PUT needs its length); files deleted during a move are not
   deleted in the new bucket.

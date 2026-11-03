@@ -105,7 +105,11 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(remove, async (c) => {
 		const scope = await requireOrgOwner(c, c.req.valid("param").org);
+		const gone = await db.select({ id: workspace.id }).from(workspace).where(eq(workspace.orgId, scope.org.id));
 		await db.delete(org).where(eq(org.id, scope.org.id));
+		// What was open in its workspaces (shells, live channels) ends: nobody has access to them any more.
+		accessChanged(deps.broker, { orgId: scope.org.id });
+		for (const ws of gone) accessChanged(deps.broker, { workspaceId: ws.id });
 		return c.json({ ok: true as const }, 200);
 	});
 

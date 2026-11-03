@@ -845,7 +845,7 @@ const DocRefId = z.string().regex(/^doc_[0-9a-z]{6,40}$/);
 
 /**
  * `POST /v1/workspaces/{ws}/chats`: a new chat, stored with the doc it was started from (a doc's composer). `sheetId`:
- * the document that doc is kept in when it is not the workspace's own (a restricted one): the chat is as restricted.
+ * the document that doc is kept in when it is not the workspace's own (one kept apart): the chat goes with it.
  */
 export const CreateChatBody = z
 	.object({ docId: DocRefId.optional(), sheetId: z.string().max(40).optional(), title: z.string().trim().max(200).optional(), canvasId: z.string().max(40).optional() })

@@ -61,8 +61,8 @@ export interface CanvasHost {
 	/**
 	 * The document of the workspace's library (`ws:<workspaceId>`) when the canvas `docId` gathers into it: notes,
 	 * files and links added there are made in the workspace, and the canvas shows each as a link (a `mirror` block), so
-	 * nothing added belongs to the canvas alone. For a canvas the whole workspace may open; null for a restricted one
-	 * (its items would otherwise reach everyone) and the docs' own document. Absent on a project's canvas.
+	 * nothing added belongs to the canvas alone. For every canvas (each is the whole workspace's); null for the docs'
+	 * own document. Absent on a project's canvas.
 	 */
 	gathersInto?(docId: string): string | null;
 	/** Mirrors turned off on this sheet are drawn, faded ("Show hidden" in the toolbar). */

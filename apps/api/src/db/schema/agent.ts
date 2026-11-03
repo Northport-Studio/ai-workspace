@@ -477,7 +477,7 @@ export const chat = pgTable(
 		docId: text("doc_id"),
 		/**
 		 * What the chat is about, set when it is made for one canvas (`canvas`, with `sheetId` the canvas), or for a doc kept
-		 * in a document of its own (`doc`, with `sheetId` that document's sheet, a restricted one: the chat is as restricted).
+		 * in a document of its own (`doc`, with `sheetId` that document's sheet, one kept apart: the chat goes with it).
 		 * Null: read from the columns above (`chatScopeOf`): a project's, a block's, an investigation's, a doc's, else the
 		 * workspace's.
 		 */

@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-11-02
+updated: 2026-11-03
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -667,8 +667,7 @@ those blocks link or attach, so you need not pick its blocks one by one.
 - Top: **Search by name** and **Selected only**. They narrow every list; on a
   canvas, the blocks they leave out are faded.
 
-- Left, **Docs**: the **Library** of the workspace's docs (and a restricted
-  document of docs you may open), with how many of its blocks you have chosen
+- Left, **Docs**: the **Library** of the workspace's docs, with how many of its blocks you have chosen
   ("2 selected"). Then **Canvases**, one row per canvas of the workspace.
   Under them, **Whole things**: **Repositories**,
   **Monitors** and **Insights**. Each lists every block of that kind, with
@@ -752,10 +751,6 @@ starts with its head: the Canvases icon (back to the **Canvases** page), the
 canvas's name, how many items it holds ("3 items") and its **⋯** menu:
 
 - **Rename** (or double-click the name).
-- **Access…** sets who can open it (see [Sharing and
-  roles](sharing-and-roles.md#canvases-and-docs)). A block of a restricted
-  canvas shown on one someone else can open reads **No access** to them,
-  without its title.
 - **Run all stats again**, while it holds stats.
 - **Delete…** removes it for everyone and goes to the Canvases page. What it
   linked from the workspace stays there; its own blocks stay in the
@@ -814,9 +809,8 @@ shows each where you put it:
 
 What only arranges the canvas is the canvas's own: frames, trees and
 connectors, and the blocks that stand for something running (repositories,
-specs, monitors, stats, goals). A canvas [restricted](sharing-and-roles.md#canvases-and-docs)
-to some people keeps what is added to it itself, so it does not reach the
-whole workspace. A project's canvas is unchanged: see [projects and
+specs, monitors, stats, goals). Every canvas is open to everyone in the
+workspace (see [Sharing and roles](sharing-and-roles.md#canvases-and-docs)). A project's canvas is unchanged: see [projects and
 specs](projects-and-specs.md).
 
 ## Working together

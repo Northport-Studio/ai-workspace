@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { defineMethod, RunnerCapabilities } from "./link.ts";
-import { BoxCliOp, BoxCliResult } from "./box-cli.ts";
+import { BoxCliOp, BoxCliProof, BoxCliResult } from "./box-cli.ts";
 import { ProjectProgress } from "../contract/agent.ts";
 import { ContextManifestEntry } from "../contract/context.ts";
 import { FlowRunResult, FlowStep, InsightResult, InsightSslMode, StepResult } from "../contract/monitors.ts";
@@ -53,9 +53,12 @@ export type FsEntry = z.infer<typeof FsEntry>;
 export const GitAuthor = z.object({ name: z.string(), email: z.string() });
 export type GitAuthor = z.infer<typeof GitAuthor>;
 
-/** Per-call git credentials. Never persisted on the runner. */
-/** A GitHub token for one git command. `host` is the only host `askpass.sh` hands it to (the API's GitHub host). */
-export const GitAuth = z.object({ token: z.string(), username: z.string().optional(), host: z.string().max(255).optional() });
+/**
+ * A GitHub token for one git command, never persisted on the runner. `host` is the only host `askpass.sh` hands it to
+ * (the API's GitHub host). `url` is the repository's URL as the API stores it: an authenticated fetch goes there, never
+ * to `origin`, which the box can point anywhere. The runner refuses a fetch that carries a token without it.
+ */
+export const GitAuth = z.object({ token: z.string(), username: z.string().optional(), host: z.string().max(255).optional(), url: z.string().max(500).optional() });
 
 export const GitCommit = z.object({
 	sha: z.string(),
@@ -941,7 +944,7 @@ export const apiMethods = {
 	 * A browser opened a direct connection to this runner with a ticket: may it? Once per ticket. The API checks the
 	 * ticket is for this runner, unused and unexpired, and that its person still has the access it needs.
 	 */
-	/** `path`: for a file ticket of the workspace root, the file asked for (a restricted tab's files need that tab). */
+	/** `path`: for a file ticket of the workspace root, the file asked for (a tab's files need that tab to be the workspace's). */
 	"direct.authorize": defineMethod(z.object({ ticketId: z.string(), path: z.string().max(1000).optional() }), z.object({ ok: z.literal(true) })),
 	/** A runner asks for signed bucket URLs for files of a workspace it hosts. The API builds the keys. */
 	"storage.sign": defineMethod(
@@ -958,7 +961,11 @@ export const apiMethods = {
 	 * filled in by the runner from the box it found the request in, never read from the request; `session` is the box
 	 * session the API handed to that turn or terminal. The API answers for that person only, in that workspace only.
 	 */
-	"box.call": defineMethod(z.object({ workspaceId: z.string(), container: z.string().nullable(), session: z.string().max(2048), request: BoxCliOp }), BoxCliResult),
+	/** `proof` (with the digest of the request's JSON as the box wrote it) stands in for `session`: see `BoxCliProof`. */
+	"box.call": defineMethod(
+		z.object({ workspaceId: z.string(), container: z.string().nullable(), session: z.string().max(2048).optional(), proof: BoxCliProof.extend({ digest: z.string().regex(/^[0-9a-f]{64}$/) }).optional(), request: BoxCliOp }),
+		BoxCliResult,
+	),
 	"agent.credentials": defineMethod(
 		z
 			.object({

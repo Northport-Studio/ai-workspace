@@ -100,11 +100,14 @@ paste keys fall back to the browser's own paste.
 ## Tools in a project terminal
 
 A project terminal has `yard`, `yard-canvas`, `yard-shot` and `yard-display`
-on its `PATH`. A terminal you opened can also read from GitHub as you:
-`git fetch origin` and `gh pr view` work for repositories you can read. Git
-only hands that access to GitHub itself, never to another host a repository
-is pointed at. The access is given to the
-terminal's process only and is never written to a file. See
+on its `PATH`. A terminal can read the workspace's repositories on GitHub
+with the Yard GitHub App's access, the same an agent gets: `git fetch origin`
+and `gh pr view` work, and nothing in it can push. Your own GitHub connection
+never enters the box, since everything in a workspace runs as one user and
+could read it. To push, run `yard git push` (Yard pushes the project's
+branches as you) or use Yard; open pull requests from Yard. Git only hands
+the App's access to GitHub itself, never to another host a repository is
+pointed at, and it is never written to a file. See
 [repositories and git](repositories-and-git.md).
 
 ## From your own computer

@@ -1,4 +1,5 @@
-import { BOX_CLI_DIR, BoxCliOp, BoxCliRequest, BoxCliRequestName, type BoxCliResult } from "@yard/shared/protocol";
+import { createHash } from "node:crypto";
+import { BOX_CLI_DIR, BoxCliOp, BoxCliRequest, BoxCliRequestName, type BoxCliProof, type BoxCliResult } from "@yard/shared/protocol";
 import { RUNNER_VERSION } from "../version.ts";
 import { log } from "../log.ts";
 import { safeList, safeRead, safeRemove, safeWrite } from "../fs/safe.ts";
@@ -21,7 +22,9 @@ const MAX_IN_FLIGHT = 4;
 export interface BoxCliCall {
 	workspaceId: string;
 	container: string | null;
-	session: string;
+	session?: string;
+	/** In place of `session`: the box's proof, with the digest of the request's JSON as it was written. */
+	proof?: BoxCliProof & { digest: string };
 	request: BoxCliRequest["request"];
 }
 
@@ -103,7 +106,10 @@ export class BoxCliRelay {
 		const parsed = BoxCliRequest.safeParse(json);
 		if (!parsed.success) return newerThanRunner(json) ?? { ok: false, code: "invalid_request", error: parsed.error.issues[0]?.message ?? "invalid request" };
 		try {
-			return await this.call({ workspaceId: spec.workspaceId, container: spec.container, session: parsed.data.session, request: parsed.data.request });
+			const { session, proof } = parsed.data;
+			// The digest of the request as the box wrote it, before anything here changes it (a secret is sealed later).
+			const digest = createHash("sha256").update(JSON.stringify((json as { request: unknown }).request)).digest("hex");
+			return await this.call({ workspaceId: spec.workspaceId, container: spec.container, ...(proof ? { proof: { ...proof, digest } } : { session }), request: parsed.data.request });
 		} catch (err) {
 			const code = (err as { code?: string }).code ?? "unavailable";
 			// The runner knew the command and Yard's server did not: the server is the older one.

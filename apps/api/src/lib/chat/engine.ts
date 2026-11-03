@@ -405,7 +405,7 @@ function shownModel(turn: { reportedModel: string | null; agent: { model: string
 }
 
 /**
- * What the workspace channel hears of a chat event: who may not open a chat (one of a restricted sheet) is still
+ * What the workspace channel hears of a chat event: who is on the workspace channel without a chat open is still
  * subscribed to its workspace. Status and closing carry no text; a new message says only where and when; a new
  * chat comes without its title. Pieces of a reply, the queue and background work stay on the chat's channel.
  */
@@ -646,7 +646,7 @@ export class ChatEngine {
 		// A canvas's chats: the ones made for that canvas, whole canvas and all its tabs.
 		if (canvasId && !containerId) return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), isNull(chat.containerId), eq(chat.sheetId, canvasId), eq(chat.scope, "canvas"), isNull(chat.blockId));
 		// A block's own chat is not one of the place's chats: it is reached through its block (`ofBlock`). Nor is an
-		// investigation's, which is bound to its record (`ofSheet`). A doc's kept in a restricted document is (`scope` doc).
+		// investigation's, which is bound to its record (`ofSheet`). A doc's kept in a document of its own is (`scope` doc).
 		return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), containerId ? eq(chat.containerId, containerId) : isNull(chat.containerId), isNull(chat.blockId), containerId ? isNull(chat.sheetId) : or(isNull(chat.sheetId), eq(chat.scope, "doc")));
 	}
 
@@ -763,7 +763,7 @@ export class ChatEngine {
 	async create(workspaceId: string, containerId: string | null, userId: string, place: { docId?: string; sheetId?: string; title?: string; canvasId?: string } = {}): Promise<ChatRow> {
 		const { db } = this.deps;
 		if (!containerId && !place.canvasId && !place.docId) throw workspaceChatGone();
-		// Started from a doc (its composer): stored with that doc, in the restricted document `sheetId` that keeps it (the
+		// Started from a doc (its composer): stored with that doc, in the document kept apart `sheetId` that keeps it (the
 		// caller checked it), and its title when one was given.
 		const canvasId = containerId ? null : (place.canvasId ?? null);
 		const store = !containerId && !canvasId && place.docId ? (place.sheetId ?? null) : null;
@@ -974,7 +974,7 @@ export class ChatEngine {
 
 	/**
 	 * The titles of the docs these doc chats belong to (id → title, "Untitled" for an empty one), read from the documents
-	 * that keep them: the workspace's own, and a restricted document of docs a chat was started in. Each is read once,
+	 * that keep them: the workspace's own, and a document of docs kept apart a chat was started in. Each is read once,
 	 * through the workspace's runner (the API's copy when the room is open). With the runner away, or a document that
 	 * cannot be read, its docs are not named.
 	 */
@@ -1008,7 +1008,7 @@ export class ChatEngine {
 		const rows = await this.deps.db.select().from(chat).where(and(this.scopeWhere(workspaceId, containerId, canvasId), isNull(chat.closedAt))).orderBy(asc(chat.createdAt), asc(chat.id));
 		const waiting = new Set((await this.deps.db.selectDistinct({ id: chatQueue.chatId }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(this.scopeWhere(workspaceId, containerId, canvasId))).map((r) => r.id));
 		let shown = rows.filter((r) => r.nextSeq > 1 || r.userId === callerId || waiting.has(r.id) || this.isRunning(r.id));
-		// A doc's chat kept in a restricted document of docs: only for those who may open that document.
+		// A doc's chat kept in a document of docs kept apart: for those who may open that document (everyone in the workspace).
 		const closed = new Set<string>();
 		for (const id of new Set(shown.flatMap((r) => (r.scope === "doc" && r.sheetId ? [r.sheetId] : [])))) if (!(await sheetAccess(this.deps.db, callerId, id))) closed.add(id);
 		if (closed.size) shown = shown.filter((r) => !(r.scope === "doc" && r.sheetId && closed.has(r.sheetId)));
@@ -1150,7 +1150,7 @@ export class ChatEngine {
 
 	/**
 	 * Everything about a chat, its text included, goes to the chat's own channel `chat:<id>`, which the hub opens only
-	 * to people who may open the chat (`chatAccess`: its restricted sheet). The workspace channel only hears
+	 * to people who may open the chat (`chatAccess`). The workspace channel only hears
 	 * that a chat changed (`chatNotice`): ids, a status, counts, never text.
 	 */
 	private publish(row: ChatRow, name: "chat.delta" | "chat.message" | "chat.status" | "chat.queue" | "chat.created" | "chat.closed" | "chat.background", payload: unknown): void {
@@ -1416,7 +1416,7 @@ export class ChatEngine {
 			.insert(chatQueue)
 			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], contextBlocks: row.containerId ? [] : (input.contextBlocks ?? []).map((ref) => ({ sheetId: ref.sheetId ?? null, blockId: ref.blockId })), sheetId: row.containerId ? null : row.blockId || isSheetChat(row) || row.scope ? row.sheetId : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, workspaceAgentId: input.agentId ?? null, accountId: input.accountId ?? null, ruleId: input.ruleId ?? null, fromContainerId: input.fromContainerId ?? null, fromChat: input.fromChat ?? null, place: row.containerId || row.blockId || isSheetChat(row) ? null : (input.place ?? null), location: row.containerId || row.blockId || isSheetChat(row) ? null : (input.location ?? null), draftMonitors: row.blockId || isSheetChat(row) ? null : (input.draftMonitors ?? null), monitorIds: row.blockId ? [] : (input.monitorIds ?? []), statIds: row.containerId || row.blockId ? [] : (input.statIds ?? []), allStats: row.containerId || row.blockId ? false : !!input.allStats, reviewChanges: row.containerId ? (input.reviewChanges ?? []) : [], contextDocs: row.containerId || !input.contextDocs?.length ? null : input.contextDocs, contextCanvases: row.containerId || !input.contextCanvases?.length ? null : input.contextCanvases, contextLinks: input.contextLinks?.length ? input.contextLinks : null, context: input.context?.length ? input.context : null, contextPaths: input.contextPaths?.length ? input.contextPaths : null, prototypePrefs: input.prototypePrefs && Object.keys(input.prototypePrefs).length ? input.prototypePrefs : null, added: row.containerId && (input.added?.blockIds.length || input.added?.repos.length) ? input.added : null })
 			.returning();
-		// A workspace chat takes the doc its first message was written in, and the restricted document that keeps it (the caller checked it).
+		// A workspace chat takes the doc its first message was written in, and the document kept apart that keeps it (the caller checked it).
 		if (!row.containerId && !row.blockId && !row.scope && !isSheetChat(row) && !row.docId && input.docId) {
 			const [store] = input.sheetId ? await db.select({ kind: canvasSheet.kind }).from(canvasSheet).where(eq(canvasSheet.id, input.sheetId)) : [];
 			await db
@@ -2143,7 +2143,7 @@ export class ChatEngine {
 			const [stored] = chosen ? await db.select({ prefs: userPreference.prefs }).from(userPreference).where(eq(userPreference.userId, sender.id)) : [];
 			const unselected = defaultContext(stored?.prefs.context, !!ctr);
 			const all = unselected === "all";
-			// The document that keeps the docs of the place the message was sent from: the workspace's own, or a restricted one.
+			// The document that keeps the docs of the place the message was sent from: the workspace's own, or one kept apart.
 			const home = ctr || investigates ? null : await docsPlace(db, sender.id, ws.id, place?.sheetId ?? null);
 			let library: PromptLibrary | null = null;
 

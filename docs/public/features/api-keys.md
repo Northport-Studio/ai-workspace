@@ -5,7 +5,7 @@ description: Create, rotate and revoke personal and organization API keys, choos
 section: How-to
 group: Connect and configure
 order: 14
-updated: 2026-11-01
+updated: 2026-11-03
 covers:
   - apps/web/src/lib/settings/ApiKeysPanel.svelte
   - apps/web/src/lib/state/api-keys.svelte.ts
@@ -76,7 +76,8 @@ used. Until then the key is marked "rotating".
 
 ## Revoke a key
 
-**Revoke** stops the key at once. Anything still using it gets an error.
+**Revoke** stops the key at once. Anything still using it gets an error, and a
+terminal opened with it (`yard workspace shell`) ends.
 This cannot be undone; make a new key instead.
 
 Expired and revoked keys stop working. Each key can make up to 600

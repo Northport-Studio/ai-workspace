@@ -37,7 +37,6 @@
 		chatHidden?: { count: number; onshow: () => void } | null;
 		/** The projects started from this doc, under the header. */
 		linked?: LinkedWork[];
-		/** "Access…" in the doc's menu: who may open the doc. Left out when the person may not manage it. */
 		/** "Share…" in the doc's menu, and the "Public link" chip: its view-only link. Left out for people who only view it. */
 		onshare?: () => void;
 		/** Invite: to the workspace, because everything in it is open to its members. */
