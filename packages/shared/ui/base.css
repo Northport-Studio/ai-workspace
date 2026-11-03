@@ -177,6 +177,68 @@
 	.gh-pill[data-gh-state="draft"] > svg {
 		color: var(--text-muted);
 	}
+	/*
+	 * A mention in a chat message (a file, a doc, a block, a repository, a monitor, a person), drawn as a chip inside
+	 * the text: markup from `mention-chip.ts`, or the `MentionChip` component. Highlighted in the info tone; a person
+	 * in the hue of their avatar.
+	 */
+	.mention-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		max-width: 100%;
+		padding: 0 6px;
+		border: 1px solid transparent;
+		border-radius: var(--radius-control);
+		background: var(--info-bg);
+		color: var(--text) !important;
+		font-family: var(--font-sans);
+		font-size: max(0.875rem, 0.875em);
+		font-weight: 500;
+		line-height: 1.55;
+		text-decoration: none !important;
+		vertical-align: baseline;
+		white-space: nowrap;
+		cursor: pointer;
+		transition:
+			border-color 100ms,
+			background 100ms;
+	}
+	.mention-chip:hover {
+		border-color: var(--info);
+	}
+	.mention-chip:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 1px;
+	}
+	.mention-chip > svg {
+		flex: none;
+		color: var(--info-text);
+	}
+	.mention-chip > .mention-chip-text {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.mention-chip[data-mention-mono] > .mention-chip-text {
+		font-family: var(--font-mono);
+		font-weight: 400;
+	}
+	.mention-chip[data-mention-missing] {
+		border: 1px dashed var(--danger);
+		background: var(--danger-bg);
+		color: var(--danger-text) !important;
+	}
+	.mention-chip[data-mention-missing] > svg {
+		color: var(--danger-text);
+	}
+	.mention-chip[data-mention-hue="1"] { background: color-mix(in srgb, var(--avatar-1) 55%, var(--surface)); }
+	.mention-chip[data-mention-hue="2"] { background: color-mix(in srgb, var(--avatar-2) 55%, var(--surface)); }
+	.mention-chip[data-mention-hue="3"] { background: color-mix(in srgb, var(--avatar-3) 55%, var(--surface)); }
+	.mention-chip[data-mention-hue="4"] { background: color-mix(in srgb, var(--avatar-4) 55%, var(--surface)); }
+	.mention-chip[data-mention-hue="5"] { background: color-mix(in srgb, var(--avatar-5) 55%, var(--surface)); }
+	.mention-chip[data-mention-hue="6"] { background: color-mix(in srgb, var(--avatar-6) 55%, var(--surface)); }
+
 	/* In an editor the chip is a decoration around the link's text: the glyph comes from `--gh-icon`, the link inside keeps the chip's look. */
 	.gh-pill-editor::before {
 		content: "";

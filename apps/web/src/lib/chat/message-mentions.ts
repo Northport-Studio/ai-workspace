@@ -1,0 +1,72 @@
+/**
+ * A person's message as the feed draws it: its text cut into words and mention chips (`@file`, `@Person`), and the
+ * chip row of what it was sent with, grouped by kind. A file already drawn in the text is not repeated in the row.
+ */
+import { fileMentionKey, groupMentions, mentionSegments, refOfFile, type MentionPerson } from "@yard/shared/chat";
+import type { ChatContextRef } from "@yard/shared/contract";
+import type { EntityRef } from "@yard/shared/entity";
+import type { Reference } from "@yard/shared/doc";
+import { mentionChipOf, personChip, type ChatMessagePart, type MentionChipGroup, type MentionChipProps } from "@yard/shared/ui";
+
+export interface MessageMentionOptions {
+	people?: readonly MentionPerson[];
+	/** Where a file opens in the app, or null when it is not one the chat knows. */
+	fileHref?: (text: string) => string | null;
+	/** The chip of a thing (its link and what its card reads); else drawn from its kind alone. */
+	chip?: (ref: EntityRef, extra?: Partial<MentionChipProps>) => MentionChipProps;
+	/** Entity keys the row leaves out: in a doc's chat, the doc itself. */
+	skip?: readonly string[];
+}
+
+/** A file's chip: a link the file card shows when the chat can open it. */
+function fileChip(path: string, written: string, options: MessageMentionOptions): MentionChipProps {
+	const href = options.fileHref?.(written) ?? (written !== path ? (options.fileHref?.(path) ?? null) : null);
+	const ref = refOfFile(path);
+	const make = options.chip ?? ((r: EntityRef, extra?: Partial<MentionChipProps>) => mentionChipOf(r, { ref: r, ...extra }));
+	return make(ref, { href, file: !!href });
+}
+
+export function messageMentions(message: { text: string; context: readonly ChatContextRef[]; attachments: readonly string[] }, options: MessageMentionOptions = {}): { parts?: ChatMessagePart[]; groups: MentionChipGroup[] } {
+	const segments = mentionSegments(message.text, { files: message.attachments, people: options.people });
+	const inline = new Set<string>();
+	const parts: ChatMessagePart[] = segments.map((segment) => {
+		if (segment.kind === "text") return { text: segment.text };
+		if (segment.kind === "person") return { chip: personChip(segment) };
+		inline.add(fileMentionKey(segment.path));
+		return { chip: fileChip(segment.path, segment.text.slice(1), options) };
+	});
+	const groups = groupMentions(message.context, message.attachments, { skip: [...inline, ...(options.skip ?? [])] }).map((group) => ({
+		id: group.id,
+		label: group.label,
+		chips: group.items.map((item) => (item.ref.kind === "file" ? fileChip(item.ref.id, item.ref.id, options) : (options.chip?.(item.ref) ?? mentionChipOf(item.ref, { ref: item.ref })))),
+	}));
+	return { parts: segments.some((segment) => segment.kind !== "text") ? parts : undefined, groups };
+}
+
+/**
+ * A reference in an agent reply as a chip: a block (missing when `missing` says it is gone), a doc, a prototype, a
+ * file or picture the chat can open, or a web address. Null leaves it as its label.
+ */
+export function referenceChipOf(ref: Reference, options: MessageMentionOptions & { missing?: (ref: EntityRef) => boolean }): MentionChipProps | null {
+	const make = options.chip ?? ((r: EntityRef, extra?: Partial<MentionChipProps>) => mentionChipOf(r, { ref: r, ...extra }));
+	const label = ref.title || ref.target;
+	switch (ref.kind) {
+		case "block": {
+			const entity: EntityRef = { kind: "block", id: ref.target, label };
+			return make(entity, options.missing?.(entity) ? { missing: true } : {});
+		}
+		case "doc":
+		case "prototype":
+			return make({ kind: ref.kind, id: ref.target, label });
+		case "file":
+		case "image": {
+			const href = options.fileHref?.(ref.target) ?? null;
+			const entity: EntityRef = { kind: "file", id: ref.target, label };
+			return make(entity, { href, file: !!href, mono: ref.kind === "file", ...(ref.kind === "image" ? { icon: "image" } : {}) });
+		}
+		case "link":
+			return /^https?:\/\//i.test(ref.target) ? make({ kind: "url", id: ref.target, label }, { href: ref.target, external: true }) : null;
+		default:
+			return null;
+	}
+}

@@ -6,7 +6,11 @@ export { default as ChatActivity, type ActivityKind, type ActivityStep } from ".
 export { default as ChatForkConfirm } from "./app/ChatForkConfirm.svelte";
 export { default as ChatOwnerNote } from "./app/ChatOwnerNote.svelte";
 export { default as ChatTerminalBanner } from "./app/ChatTerminalBanner.svelte";
-export { default as ChatMessage, type ChatLogTone, type ChatRole } from "./app/ChatMessage.svelte";
+export { default as ChatMessage, type ChatLogTone, type ChatMessagePart, type ChatRole } from "./app/ChatMessage.svelte";
+export { default as MentionChip } from "./app/MentionChip.svelte";
+export { default as MentionPeek, type MentionPeekView } from "./app/MentionPeek.svelte";
+export { default as MessageMentions, type MentionChipGroup } from "./app/MessageMentions.svelte";
+export { mentionChipHtml, mentionChipOf, personChip, type MentionChipProps } from "./mention-chip.ts";
 export { default as ChatList } from "./app/ChatList.svelte";
 export { default as ChatRail } from "./app/ChatRail.svelte";
 export { default as ChatTurnRail, type ChatTurn } from "./app/ChatTurnRail.svelte";

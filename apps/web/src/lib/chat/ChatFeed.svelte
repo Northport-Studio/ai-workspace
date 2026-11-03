@@ -2,7 +2,7 @@
 	import { tick, untrack, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions, stripChatSteps } from "@yard/shared/chat";
 	import { stripReviewExplanations } from "@yard/shared/review";
-	import { AgentLogo, AgentMessageCard, Composer, FindingsTable, Menu, MenuItem, StepsCard, BackgroundWorkList, type BackgroundRow, Banner, PortNotice, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, ModelTag, QuestionsCard, refsOfDrop, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
+	import { AgentLogo, AgentMessageCard, Composer, FindingsTable, Menu, MenuItem, StepsCard, BackgroundWorkList, type BackgroundRow, Banner, PortNotice, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, MentionPeek, MessageMentions, ModelTag, QuestionsCard, refsOfDrop, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
 	import { agentName } from "./agent-choice.svelte.ts";
 	import SecondOpinion from "./SecondOpinion.svelte";
 	import type { Together } from "./together.svelte.ts";
@@ -18,6 +18,10 @@
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { activeTurn, activitySummary, chatTurns, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
+	import type { MentionPeeks } from "./mention-peek.svelte.ts";
+	import { messageMentions, referenceChipOf } from "./message-mentions.ts";
+	import type { MentionPerson } from "@yard/shared/chat";
+	import type { Reference } from "@yard/shared/doc";
 	import { LightboxState, imagesAround } from "./image-viewer.svelte.ts";
 	import { turnImages } from "./turn-images.ts";
 	import { OptionPictures } from "./option-pictures.svelte.ts";
@@ -40,6 +44,10 @@
 		peek?: FilePeeks;
 		/** Links to the workspace's repositories on GitHub: chips, and a card while the pointer rests on one. */
 		github?: GithubLinks;
+		/** Mentions in messages (files, docs, blocks, repositories, monitors, people): their chips, and a card while the pointer rests on one. */
+		mentions?: MentionPeeks;
+		/** The people `@Name` may name in this chat. */
+		people?: MentionPerson[];
 		/** Where this chat is, for where a linked file opens. */
 		githubPlace?: LinkPlace;
 		/** The cards under an agent message that offers something (`actions`): suggest it, connect what is missing. */
@@ -90,7 +98,7 @@
 	}
 
 	let askAnchor = $state<HTMLElement | null>(null);
-	let { together = null, chat: given, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn }: Props = $props();
+	let { together = null, chat: given, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, mentions, people = [], githubPlace, actions, filed, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn }: Props = $props();
 	// The panel keys a feed on its chat, so a feed has one chat for life. Holding it here means a feed on its way out,
 	// whose chat the panel has already dropped (leaving a page), still reads the one it was drawn for and not null.
 	const chat = untrack(() => given);
@@ -107,6 +115,17 @@
 
 	const githubPill = $derived(github && githubPlace ? (url: string, text: string | null) => github.pill(url, text, githubPlace) : undefined);
 	const referencePill = $derived(github && githubPlace ? (source: string) => github.referencePill(source, githubPlace) : undefined);
+	/** A reply's `[[block:…]]`, `[[file:…]]`, `[[link:…]]` references: chips, a deleted block's marked missing. */
+	const referenceChip = $derived((ref: Reference) => referenceChipOf(ref, { fileHref, chip: mentions ? (r, extra) => mentions.chip(r, extra) : undefined, missing: mentions ? (r) => mentions.missing(r) : undefined }));
+	/** A person's message: its mentions as chips, and what it was sent with as a grouped row. In a doc's chat the doc itself is left out of the row. */
+	/** Who `@Name` may name: the people of the room, and everyone who wrote in this chat. */
+	const roomPeople = $derived.by(() => {
+		const byId = new Map<string, MentionPerson>(people.map((person) => [person.id, person]));
+		for (const m of chat.messages) if (m.role === "user" && m.author && !byId.has(m.author.id)) byId.set(m.author.id, { id: m.author.id, name: m.author.name });
+		return [...byId.values()];
+	});
+	const sentWith = (message: ChatMessageDto) =>
+		messageMentions(message, { people: roomPeople, fileHref, chip: mentions ? (r, extra) => mentions.chip(r, extra) : undefined, skip: docs ? message.context.filter((c) => c.type === "doc").map((c) => `doc:${c.id}`) : [] });
 
 	/** How close to the end still counts as "at the bottom". */
 	/** A monitor named as context by its own id (not a block) says what it is: "Flow: Sign in". */
@@ -175,6 +194,11 @@
 			const link = peek.anchor.getBoundingClientRect();
 			const view = scroller.getBoundingClientRect();
 			if (link.bottom < view.top || link.top > view.bottom) peek.hide();
+		}
+		if (mentions?.anchor) {
+			const chip = mentions.anchor.getBoundingClientRect();
+			const view = scroller.getBoundingClientRect();
+			if (chip.bottom < view.top || chip.top > view.bottom) mentions.hide();
 		}
 	}
 
@@ -276,6 +300,7 @@
 		// A streamed reply is drawn again as it grows: a preview of a link that was replaced closes.
 		void tick().then(() => {
 			if (peek?.anchor && !peek.anchor.isConnected) peek.hide();
+			if (mentions?.anchor && !mentions.anchor.isConnected) mentions.hide();
 		});
 	});
 
@@ -397,9 +422,42 @@
 	/** A GitHub chip that is not a file the app opens (those show the file card): a pull request, an issue, a commit. */
 	const githubLink = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-gh-link]:not([data-file-link])") : null);
 
+	/** A mention chip that is not a file (a file's chip is a file link and shows the file card). */
+	const mentionChip = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>("[data-mention]:not([data-file-link])") : null);
+	/** Any mention chip, a file's included. */
+	const anyMention = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>("[data-mention]") : null);
+	/** How the last press came: a tap on a chip shows its card instead of opening it. */
+	let pressedWith = "mouse";
+
+	/** Only one card at a time: the one about to show hides the others. */
+	function only(which: "file" | "github" | "mention") {
+		if (which !== "file" && peek?.anchor) peek.hide();
+		if (which !== "github" && github?.anchor) github.hide();
+		if (which !== "mention" && mentions?.anchor) mentions.hide();
+	}
+
 	function clicked(event: MouseEvent) {
+		const chip = anyMention(event);
+		// A tap on a chip shows its card: the card's Open button (or a second tap on a link) opens it.
+		if (chip && pressedWith === "touch" && event.button === 0) {
+			const open = chip.dataset.fileLink !== undefined ? peek?.anchor === chip : mentions?.anchor === chip;
+			if (!open) {
+				event.preventDefault();
+				if (chip.dataset.fileLink !== undefined) (only("file"), peek?.focus(chip));
+				else (only("mention"), mentions?.focus(chip));
+				return;
+			}
+		}
 		peek?.hide();
 		github?.hide();
+		mentions?.hide();
+		// A chip that is not a link (a block) opens through the page: on its canvas.
+		const plain = mentionChip(event);
+		if (plain && !plain.hasAttribute("href")) {
+			event.preventDefault();
+			openMention(plain);
+			return;
+		}
 		// A picture opens the reply's pictures in the lightbox; ⌘/Ctrl- or Shift-click still opens its file.
 		const picture = event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-chat-image]") : null;
 		if (picture && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
@@ -419,13 +477,30 @@
 		if (link) onfileopen?.();
 	}
 
+	function openMention(chip: HTMLElement) {
+		if (!mentions) return;
+		mentions.focus(chip);
+		mentions.open();
+	}
+
+	/** Enter or Space on a chip that is not a link opens it, as a button does. */
+	function chipKeys(event: KeyboardEvent) {
+		if (event.key !== "Enter" && event.key !== " ") return;
+		const chip = mentionChip(event);
+		if (!chip || chip.hasAttribute("href")) return;
+		event.preventDefault();
+		openMention(chip);
+	}
+
 	/** Only a mouse or a pen rests on a link; a tap opens it. */
 	function over(event: PointerEvent) {
 		if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
 		const link = fileLink(event);
-		if (link) peek?.hover(link);
+		if (link) (only("file"), peek?.hover(link));
 		const remote = githubLink(event);
-		if (remote) github?.hover(remote);
+		if (remote) (only("github"), github?.hover(remote));
+		const chip = mentionChip(event);
+		if (chip) (only("mention"), mentions?.hover(chip));
 	}
 
 	function out(event: PointerEvent) {
@@ -433,13 +508,17 @@
 		if (link && !link.contains(event.relatedTarget as Node | null)) peek?.leave();
 		const remote = githubLink(event);
 		if (remote && !remote.contains(event.relatedTarget as Node | null)) github?.leave();
+		const chip = mentionChip(event);
+		if (chip && !chip.contains(event.relatedTarget as Node | null)) mentions?.leave();
 	}
 
 	function focused(event: FocusEvent) {
 		const link = fileLink(event);
-		if (link?.matches(":focus-visible")) peek?.focus(link);
+		if (link?.matches(":focus-visible")) (only("file"), peek?.focus(link));
 		const remote = githubLink(event);
-		if (remote?.matches(":focus-visible")) github?.focus(remote);
+		if (remote?.matches(":focus-visible")) (only("github"), github?.focus(remote));
+		const chip = mentionChip(event);
+		if (chip?.matches(":focus-visible")) (only("mention"), mentions?.focus(chip));
 	}
 </script>
 
@@ -448,6 +527,7 @@
 		if (event.key !== "Escape") return;
 		if (peek?.anchor) peek.hide();
 		if (github?.anchor) github.hide();
+		if (mentions?.anchor) mentions.hide();
 	}}
 />
 
@@ -461,7 +541,7 @@
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div bind:this={scroller} {onscroll} tabindex="0" role="region" aria-label="Messages" class="min-h-0 min-w-0 flex-1 overflow-auto [overflow-anchor:none]" data-chat-feed>
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the links inside are what is pressed; this only hears about it) -->
-		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]" onclick={clicked} onpointerover={over} onpointerout={out} onfocusin={focused} onfocusout={() => (peek?.hide(), github?.hide())}>
+		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]" onclick={clicked} onpointerover={over} onpointerout={out} onfocusin={focused} onfocusout={() => (peek?.hide(), github?.hide(), mentions?.hide())} onpointerdown={(event) => (pressedWith = event.pointerType)} onkeydown={chipKeys}>
 			{#if chat.hasMore}
 				<button
 					type="button"
@@ -487,20 +567,20 @@
 
 			{#each chat.messages as message (message.id)}
 				{#if message.role === "user"}
+					{@const mentioned = sentWith(message)}
 					{#if docs && message.context.some((c) => c.type === "doc")}
 						<!-- A doc's chat: what the composer sent it with, in a word; the context is the doc and what it places. -->
 						<p class="m-0 flex items-center gap-1.5 text-small text-fg-muted" data-chat-from-composer title={`Context: ${message.context.map(contextName).join(", ")}`}>
 							<Icon name="chat" size={12} />Asked<span class="flex-1"></span>from the composer · {message.context.filter((c) => c.type === "doc").map((c) => c.title).join(", ")}
 						</p>
-					{:else if message.context.length > 0}
-						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="Context: {message.context.map(contextName).join(', ')}" />
 					{/if}
 					<!-- svelte-ignore a11y_no_static_element_interactions (only reads when the time is shown) -->
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 					<div class="group/sent relative" tabindex="0" aria-keyshortcuts="Alt+A" data-resource-item={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })["data-resource-item"]} data-chat-message="user" data-chat-turn={message.id} data-chat-turn-tinted={tinted === message.id ? "" : undefined} data-chat-steered={message.steered ? "" : undefined} data-chat-message-via={message.via} onpointerenter={() => (hoveredAt = Date.now())}>
 						<DragHandle class="-left-4" drag={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })} />
-						<ChatMessage role="user" text={message.text} author={message.author && (message.author.id !== me || writers > 1) ? (message.author.id === me ? "You" : message.author.name) : undefined} authorId={message.author?.id} via={message.via} />
+						<ChatMessage role="user" text={message.text} parts={mentioned.parts} author={message.author && (message.author.id !== me || writers > 1) ? (message.author.id === me ? "You" : message.author.name) : undefined} authorId={message.author?.id} via={message.via} />
 						<span class="absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/sent:opacity-100" title={fullTime(message.createdAt)} data-chat-sent-at>{relativeTime(message.createdAt, hoveredAt)}</span>
+						{#if mentioned.groups.length}<div class="mt-1"><MessageMentions groups={mentioned.groups} /></div>{/if}
 					</div>
 					{#if message.fromProject}
 						<div data-chat-from-project={message.fromProject.slug}>
@@ -514,9 +594,6 @@
 					{/if}
 					{#if message.steered}
 						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="Steered: the agent read it mid-turn" />
-					{/if}
-					{#if message.attachments.length > 0}
-						<ChatMessage role="log" time={clockTime(message.createdAt)} text="Attached: {message.attachments.map(fileName).join(', ')}" />
 					{/if}
 				{:else if message.role === "system" && message.secondOpinion && together}
 					<SecondOpinion together={together.state} parent={chat} child={together.controller(message.secondOpinion.chatId)} stage={message.secondOpinion.state} first={together.firstAgent} {fileHref} {fileSrc} />
@@ -565,7 +642,7 @@
 					{#if message.fromAgentId && together}
 						{@const of = (id: string | null | undefined) => together.crew.agents.find((one) => one.id === id)}
 						<AgentMessageCard from={{ provider: of(message.fromAgentId)?.provider ?? "", name: of(message.fromAgentId)?.name ?? "An agent" }} to={{ provider: of(message.toAgentId)?.provider ?? "", name: of(message.toAgentId)?.name ?? "the agents here" }}>
-							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} />
+							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} {referenceChip} />
 							{#snippet attachments()}
 								{#each message.attachments as path (path)}<span class="inline-flex h-7 max-w-full items-center rounded-control border border-line bg-surface px-2 font-mono text-small text-fg" data-agent-attachment={path}><span class="min-w-0 truncate">{fileName(path)}</span></span>{/each}
 							{/snippet}
@@ -577,7 +654,7 @@
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 						<div class="group/reply relative" tabindex="0" aria-keyshortcuts="Alt+A" data-resource-item={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })["data-resource-item"]} data-chat-message="agent" onpointerenter={() => (hoveredAt = Date.now())}>
 							<DragHandle class="-left-4" drag={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })} />
-							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} moreImages={fileHref ? turnImages(message.text, message.activity) : undefined} />
+							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} {referenceChip} moreImages={fileHref ? turnImages(message.text, message.activity) : undefined} />
 							<span class="absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100 [@media(hover:none)]:opacity-100" title={fullTime(message.createdAt)} data-chat-turn-usage>{[relativeTime(message.createdAt, hoveredAt), used].filter(Boolean).join(" · ")}</span>
 						</div>
 					{/if}
@@ -791,7 +868,7 @@
 						{/if}
 					{/if}
 					{#if live.text}
-						<div data-chat-streaming><AgentReply text={live?.text ?? ""} streaming {fileHref} {fileSrc} {githubPill} {referencePill} /></div>
+						<div data-chat-streaming><AgentReply text={live?.text ?? ""} streaming {fileHref} {fileSrc} {githubPill} {referencePill} {referenceChip} /></div>
 					{/if}
 					{#if live.todos.length > 0}
 						<ul class="m-0 flex list-none flex-col gap-[3px] p-0 text-small" aria-label="The agent's plan">
@@ -842,6 +919,10 @@
 		>
 			New messages<Icon name="chevron-down" size={16} />
 		</button>
+	{/if}
+
+	{#if mentions?.anchor && mentions.view}
+		<MentionPeek anchor={mentions.anchor} id={mentions.id} {...mentions.view} onopen={"ref" in (mentions.target ?? {}) ? () => mentions.open() : undefined} onenter={() => mentions.keep()} onleave={() => mentions.leave()} />
 	{/if}
 
 	{#if peek?.anchor && peek.view}
