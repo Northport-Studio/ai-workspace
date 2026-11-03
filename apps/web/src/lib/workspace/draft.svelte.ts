@@ -142,7 +142,7 @@ export class DraftSystem extends WorkDraft {
 		if (files.length) this.attach(files);
 	}
 
-	/** "Set up" under Home's start box: what was written there goes on in the bar. */
+	/** Straight to Set up, from a page that starts a project with what it shows. */
 	openSetup(): void {
 		this.step = "setup";
 		this.listOpen = false;

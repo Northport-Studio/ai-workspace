@@ -28,8 +28,8 @@ describe("starting a project", () => {
 			const composer = await openDock(alex);
 			await until("Home is on screen", () => new URL(alex.url()).pathname.split("/").length, (parts) => parts === 4);
 			await until("the doc is in the context", chips, (now) => now.some((id) => id.startsWith("doc:")));
-			// Home's box starts a plain project: no Fix, Prototype, Build choice (Phase 7).
-			expect(await composer.locator("[data-composer-modes]").count()).toBe(0);
+			// Home's box says what it starts as.
+			expect(await composer.locator("[data-composer-modes]").count()).toBe(1);
 		}),
 	);
 

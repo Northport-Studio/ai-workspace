@@ -136,7 +136,7 @@ One `Sidebar`, a `Tabs` strip and a slim bottom bar are the only chrome.
 ## Home
 
 One column up to 760px, 72px from the top. `What needs doing?`, the start box (`Composer`
-`variant="start"`, with Set up, Create empty and Start), then **Pick up where you left off**: rows of
+`variant="start"`, with what it starts as, the spec switch, Create empty and Start), then **Pick up where you left off**: rows of
 `ResourceRow` with a note, what waits first, then open tabs ("You selected …"), then what was opened
 lately. `/goal` brings the goal row and `GoalSteps`.
 

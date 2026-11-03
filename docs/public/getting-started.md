@@ -86,8 +86,8 @@ in. A done row says what it is; the next open one has the filled button. **Not n
 straight to Home.
 
 Home then asks **What needs doing?** Describe it, paste an error, or drag in anything you are
-reading, and choose **Start** or **Create empty**. **Set up** chooses repositories, crew rules and
-whether to write a spec first. Type `/` for the rest, such as `/goal`. Under the box, **Pick up
+reading, pick what it starts as (a project or a prototype, for example) and whether to write a spec
+first, and choose **Start** or **Create empty**. Type `/` for the rest. Under the box, **Pick up
 where you left off** lists what waits for you, your open tabs and what you opened lately.
 
 ## Finding your way
