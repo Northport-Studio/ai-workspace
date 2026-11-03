@@ -46,6 +46,22 @@ describe("the project page", () => {
 			expect(left!.x + left!.width).toBeLessThanOrEqual(right!.x + 1);
 			// Its grip is its left edge, as on every page whose chat is a column at the right.
 			expect(await chat.locator("[data-chat-resize]").evaluateAll((els) => els.map((el) => el.getAttribute("data-chat-resize")))).toEqual(["left"]);
+			// Dragged left it widens, dragged right it narrows, double-clicked it goes back; the width is the one every right-hand chat keeps.
+			const width0 = Math.round(right!.width);
+			const grip = (await chat.locator("[data-chat-resize='left']").boundingBox())!;
+			const pull = async (from: number, to: number) => {
+				await alex.mouse.move(from, grip.y + 300);
+				await alex.mouse.down();
+				await alex.mouse.move(to, grip.y + 300, { steps: 5 });
+				await alex.mouse.up();
+			};
+			await pull(grip.x + 2, grip.x + 2 - 60);
+			expect(Math.round((await chat.boundingBox())!.width)).toBe(width0 + 60);
+			expect(await alex.evaluate(() => JSON.parse(localStorage.getItem("yard:frame") ?? "{}").chatSize)).toEqual({ dockWidth: width0 + 60 });
+			await pull(grip.x + 2 - 60, grip.x + 2 - 20);
+			expect(Math.round((await chat.boundingBox())!.width)).toBe(width0 + 20);
+			await chat.locator("[data-chat-resize='left']").dblclick();
+			expect(Math.round((await chat.boundingBox())!.width)).toBe(width0);
 			const head = chat.locator("[data-project-header]");
 			expect(await head.locator("[data-project-title]").innerText()).toBe("Bulk select for assets");
 			await head.locator("[data-status-pill]").waitFor(T);
