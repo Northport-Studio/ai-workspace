@@ -620,7 +620,7 @@ describe("a steady frame", () => {
 	);
 
 	test(
-		"the board's work composer is centred in the canvas beside a docked chat, with the chat minimised, and on a narrower window without a column",
+		"the board's work composer is centred in the room left of a canvas's floating chat box, in the whole canvas with the chat minimised, and on a narrower window",
 		journey("frame-selection-bar", pages, async () => {
 			const centreOfBar = async (page: Page) => {
 				const bar = await box(page, "[data-canvas-selection-bar] > div");
@@ -647,39 +647,48 @@ describe("a steady frame", () => {
 				await main.context().close();
 			}
 
-			// A sheet has its chat as a column, so the bar is in the middle of the canvas whether the chat is there or not.
+			// A canvas tab has its chat as a box floating over the canvas: the canvas keeps its width, and the bar is in the middle of the room left of the open box, of the whole canvas once it is closed.
 			const made = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${workspaceId}/sheets`, { json: { name: "Bar sheet", kind: "canvas" } });
 			const page = await e2e.open("alex", `/:org/w/:workspace/canvases/${made.id}`, WIDE);
 			try {
 				await page.locator("[data-view='canvas'] [data-canvas]").first().waitFor(T);
-				await page.locator("[data-chat-window='open'][data-chat-docked]").waitFor(T);
+				const chat = page.locator("[data-chat-window='open'][data-chat-floating]");
+				await chat.waitFor(T);
+				expect(await page.locator("[data-chat-docked]").count()).toBe(0);
 				await addOnCanvas(tools(page), "Note");
 				await page.locator("[data-view='canvas'] [data-canvas-layer] > [data-bid]").first().waitFor(T);
 				await page.keyboard.press("Escape");
 				await page.locator("[data-canvas]").first().click({ position: { x: 5, y: 5 } });
-				// A column has nothing to expand into: the head offers no Expand.
+				// A box has nothing to expand into: the head offers no Expand.
 				expect(await page.locator("[data-chat-header]").getByRole("button", { name: "Expand chat" }).count()).toBe(0);
 				await select(page, 0);
-				expect(Math.abs((await centreOfBar(page)) - (await middleOf(page)))).toBeLessThanOrEqual(2);
 				const withChat = await box(page, "[data-view='canvas'] [data-canvas-area]");
+				const open = await box(page, "[data-chat-floating]");
+				const room = { left: withChat.x + 14, right: open.x - 14 };
+				expect(Math.abs((await centreOfBar(page)) - Math.round((room.left + room.right) / 2))).toBeLessThanOrEqual(2);
+				// The bar never runs under the box, and neither do the zoom and the canvas's tools.
+				const bar = await box(page, "[data-canvas-selection-bar] > div");
+				expect(bar.x + bar.width).toBeLessThanOrEqual(open.x);
+				const zoom = await box(page, "[data-canvas-zoom]");
+				expect(zoom.y + zoom.height).toBeLessThanOrEqual(open.y);
 				await page.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
-				await page.locator("[data-canvas-dock][data-chat-window='minimised'], [data-chat-window='minimised'][data-canvas-dock]").first().waitFor(T);
+				await page.locator("[data-canvas-dock][data-chat-window='minimised']").waitFor(T);
 				const without = await box(page, "[data-view='canvas'] [data-canvas-area]");
-				expect(without.width).toBeGreaterThan(withChat.width + 300);
+				expect(Math.round(without.width)).toBe(Math.round(withChat.width));
 				await select(page, 0);
 				expect(Math.abs((await centreOfBar(page)) - (await middleOf(page)))).toBeLessThanOrEqual(2);
 				await page.locator("[data-canvas-dock] [data-chat-bar] button").click();
-				await page.locator("[data-chat-window='open'][data-chat-docked]").waitFor(T);
+				await chat.waitFor(T);
 			} finally {
 				await page.context().close();
 			}
 
-			// Under 1150px there is no column: the chat is a button on the page, and the bar is in the middle of the canvas.
+			// Under 1150px it is the same: put away, the chat is a button on the page, and the bar is in the middle of the canvas.
 			const narrow = await e2e.open("alex", `/:org/w/:workspace/canvases/${made.id}`, { width: 1100, height: 900 });
 			try {
 				await narrow.locator("[data-view='canvas'] [data-canvas-layer] > [data-bid]").first().waitFor(T);
 				expect(await narrow.locator("[data-chat-docked]").count()).toBe(0);
-				if (await narrow.locator("[data-chat-sheet]").count()) await narrow.locator("[data-chat-sheet]").getByRole("button", { name: "Close chat" }).click();
+				if (await narrow.locator("[data-chat-floating]").count()) await narrow.locator("[data-chat-floating] [data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
 				await narrow.locator("[data-chat-window='minimised']").waitFor(T);
 				await select(narrow, 0);
 				expect(Math.abs((await centreOfBar(narrow)) - (await middleOf(narrow)))).toBeLessThanOrEqual(2);
