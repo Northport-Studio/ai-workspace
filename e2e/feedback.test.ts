@@ -315,6 +315,63 @@ describe("a workspace's feedback", () => {
 	);
 
 	test(
+		"one per entry says how far it is, and when one cannot be made, says how many failed and keeps only that entry in the dialog to try again",
+		journey("feedback-each-failure", () => [alex], async () => {
+			const titles = ["Undo for bulk rename", "Bulk rename fails on emoji", "Preview names before renaming"];
+			for (const title of titles) await e2e.api("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/feedback`, { json: { kind: "feature", title } });
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/feedback")}`);
+			const view = alex.locator("[data-view='feedback'][data-feedback-loaded='true']");
+			const entry = (title: string) => view.locator("[data-feedback-entry]", { hasText: title });
+			for (const title of titles) {
+				await entry(title).waitFor(T);
+				await entry(title).getByRole("checkbox").click();
+			}
+			await view.locator("[data-feedback-selection-bar='3']").waitFor(T);
+			// The first project is slowed down so its progress can be read; the second is refused by the server.
+			let creates = 0;
+			const containers = /\/v1\/workspaces\/[^/]+\/containers$/;
+			await alex.route(containers, async (route) => {
+				if (route.request().method() !== "POST") return route.fallback();
+				creates++;
+				if (creates === 1) {
+					await new Promise((resolve) => setTimeout(resolve, 1500));
+					return route.fallback();
+				}
+				if (creates === 2) return route.fulfill({ status: 500, json: { error: "The runner said no.", code: "test_refused" } });
+				return route.fallback();
+			});
+			try {
+				await view.locator("[data-feedback-selection-bar]").getByRole("button", { name: "New project" }).click();
+				const dialog = alex.locator("[data-feedback-make-dialog]");
+				await dialog.waitFor(T);
+				await dialog.locator("[data-feedback-make-split]").getByRole("radio", { name: "One per entry" }).click();
+				await alex.locator("[data-feedback-make-dialog='each']").waitFor(T);
+				await dialog.locator("[data-composer-submit]").click();
+				// While the first is made, the button says how far it is.
+				await dialog.locator("[data-composer-submit]", { hasText: "Making 1 of 3…" }).waitFor(T);
+				await toast(alex, "2 of 3 projects made; 1 failed").waitFor({ timeout: 60_000 });
+				// The dialog stays, with only the entry that failed: nothing to split any more.
+				await alex.locator("[data-feedback-make-count='1']").waitFor(T);
+				expect(await dialog.locator("[data-feedback-make-split]").count()).toBe(0);
+				const failed = (await dialog.locator("[data-composer-chip='feedback']").innerText()).trim();
+				expect(titles.filter((title) => failed.includes(title)).length).toBe(1);
+				expect(await dialog.locator("[data-composer-text]").inputValue()).toContain(titles.find((title) => failed.includes(title))!);
+			} finally {
+				await alex.unroute(containers);
+			}
+			// Sent again, it is made, and the dialog closes.
+			const dialog = alex.locator("[data-feedback-make-dialog]");
+			await dialog.locator("[data-composer-submit]").click();
+			await toast(alex, /Project ".+" made/).waitFor(T);
+			await dialog.waitFor({ state: "detached", ...T });
+			const listed = await until("each entry lists one project", entriesOf, (list) => titles.every((title) => list.find((e) => e.title === title)?.made.length === 1));
+			expect(new Set(titles.map((title) => listed.find((e) => e.title === title)!.made[0]!.id)).size).toBe(3);
+			await alex.evaluate(() => localStorage.removeItem("yard:feedback-make-split"));
+		}),
+		180_000,
+	);
+
+	test(
 		"Select all, then the selection is marked done and archived together, and each entry says who marked it",
 		journey("feedback-bulk", () => [alex], async () => {
 			const titles = ["Shortcut to the inbox", "Sort by status", "Undo an archive"];
