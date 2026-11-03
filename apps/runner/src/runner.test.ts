@@ -229,6 +229,27 @@ describe("repositories and worktrees", () => {
 		expect(pushed.branch).toBe("ctr/bulk-select");
 		expect(await git(remote, "log", "-1", "--format=%s", "ctr/bulk-select")).toBe("Selection state");
 
+		// An environment on that branch: the tree of origin/<branch> in the workspace's copy, never its working copy.
+		await git(primary, "fetch", "-q", "--prune", "origin");
+		const envS3 = startFakeS3();
+		try {
+			const expiry = `X-Amz-Date=${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "")}&X-Amz-Expires=600&X-Amz-Signature=test`;
+			const url = `${envS3.url}/${envS3.bucket}/orgs/x/hosted/apenv/atlas.tar.gz?${expiry}`;
+			const packed = await t.call("container.sourceArchive", { workspaceId: WS, slug: null, repo: "atlas-clone", url, branch: "ctr/bulk-select" });
+			expect(packed.sha).toBe((await git(primary, "rev-parse", "origin/ctr/bulk-select^{tree}")).trim());
+			const text = new TextDecoder().decode(Bun.gunzipSync(new Uint8Array(envS3.objects.get("orgs/x/hosted/apenv/atlas.tar.gz")!)));
+			expect(text).toContain("export const x = 1;");
+			expect(await git(primary, "status", "--porcelain")).toBe("");
+			expect((await git(primary, "rev-parse", "--abbrev-ref", "HEAD")).trim()).toBe("main");
+			expect((await t.call("container.pathsExist", { workspaceId: WS, slug: null, repo: "atlas-clone", paths: ["src", "src/select.ts", "web/Dockerfile", "../../etc"], branch: "ctr/bulk-select" })).missing).toEqual(["web/Dockerfile", "../../etc"]);
+			expect((await t.call("container.pathsExist", { workspaceId: WS, slug: null, repo: "atlas-clone", paths: ["src"], branch: "gone" })).missing).toEqual(["src"]);
+			expect(t.call("container.sourceArchive", { workspaceId: WS, slug: null, repo: "atlas-clone", url, branch: "gone" })).rejects.toThrow(/not on the remote/);
+			expect(t.call("container.sourceArchive", { workspaceId: WS, slug: null, repo: "atlas-clone", url, branch: "--upload-pack=touch /tmp/x" })).rejects.toThrow(/Not a branch name/);
+			expect(t.call("container.sourceArchive", { workspaceId: WS, slug: null, repo: "atlas-clone", url, branch: "a..b" })).rejects.toThrow(/Not a branch name/);
+		} finally {
+			envS3.stop();
+		}
+
 		await t.runner.gitOps.removeWorktree(spec, primary, worktree, { deleteBranch: "ctr/bulk-select" });
 		expect(existsSync(worktree)).toBe(false);
 	});
