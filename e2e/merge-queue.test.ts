@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, navSection, openCanvas, showProjects } from "./helpers.ts";
+import { journey, keepShot, navSection, openCanvas, showProjects } from "./helpers.ts";
 
 /**
  * The merge queue from the Projects page: two Done projects picked with Ctrl-click, queued from the selection bar, and
@@ -232,6 +232,7 @@ describe("the merge queue", () => {
 				await dialog.waitFor(T);
 				await dialog.getByText("Nothing can be queued yet").waitFor(T);
 				expect(await dialog.getByRole("button", { name: "Queue for merge" }).count()).toBe(0);
+				await keepShot(alex, "queue-all-held");
 				await dialog.getByRole("link", { name: "Review criteria of “Queue held”" }).waitFor(T);
 				await dialog.getByRole("button", { name: "Close" }).click();
 
@@ -243,6 +244,7 @@ describe("the merge queue", () => {
 				const held = dialog.locator("[data-queue-held-item]");
 				expect(await held.innerText()).toContain("Queue held");
 				expect(await held.innerText()).toContain("open");
+				await keepShot(alex, "queue-held");
 				await dialog.getByRole("button", { name: "Queue for merge" }).click();
 				await until("the ready one queued", () => containerOf(ready.id), (c) => !!c.mergeQueue, 20_000);
 				expect((await containerOf(made.id)).mergeQueue).toBeNull();
