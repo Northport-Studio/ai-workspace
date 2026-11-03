@@ -83,7 +83,7 @@
 				{/key}
 			</div>
 		{:else if tab === "crew"}
-			<ProjectCrew crew={project.crew} canEdit={project.session.canEdit} onedit={() => void openSettings("agents")} onsteer={(id) => project.showThread(id)} onretry={() => void project.crew.load()} />
+			<ProjectCrew crew={project.crew} canEdit={project.session.canEdit} canOwn={project.session.isOwner} onedit={() => void openSettings("agents")} onsteer={(id) => project.showThread(id)} onretry={() => void project.crew.load()} />
 		{/if}
 	</div>
 	{#if !(tab === "screens" && project.canImplement)}<ProjectNextStep {project} />{/if}

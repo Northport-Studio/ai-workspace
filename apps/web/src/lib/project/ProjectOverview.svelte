@@ -152,7 +152,7 @@
 					<p class="m-0 flex items-center gap-2"><AgentLogo provider={container.agent.provider} size={18} /><span class="min-w-0 truncate">Works on {container.agent.model ?? container.agent.provider}</span></p>
 				{/if}
 				{#if crew.running.length}<p class="m-0 text-fg">{plural(crew.running.length, "thread")} running now</p>{/if}
-				{#if crew.loaded}<p class="m-0 text-fg-muted" data-overview-rules>{plural(crew.rules.length, "rule")}{changedRules ? `, ${changedRules} changed for this project` : ", as the workspace has them"}</p>{/if}
+				{#if crew.loaded}<p class="m-0 text-fg-muted" data-overview-rules>{plural(crew.shown.length, "rule")}{changedRules ? `, ${changedRules} changed for this project` : ", as the workspace has them"}</p>{/if}
 			</div>
 		</Card>
 	</div>
