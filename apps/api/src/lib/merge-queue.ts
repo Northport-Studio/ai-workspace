@@ -176,7 +176,7 @@ export class MergeQueue {
 			const unfinished = rows.filter((row) => !row.closedAt && row.status === "done" && openUnblocked(row) > 0);
 			if (unfinished.length) {
 				const named = unfinished.map((row) => `“${row.title}” (${criteriaRanked({ done: row.criteriaDone, total: row.criteriaTotal, breakdown: row.criteriaBreakdown }) ? holdingWords(openUnblocked(row), { done: row.criteriaDone, total: row.criteriaTotal, breakdown: row.criteriaBreakdown }) : `${openUnblocked(row)} of ${row.criteriaTotal}`} open)`).join(", ");
-				throw new RequestError(409, "criteria_open", `${named} still ${unfinished.length === 1 ? "has" : "have"} open acceptance criteria that hold up the merge. Continue working, accept ${unfinished.length === 1 ? "it" : "them"} as ${unfinished.length === 1 ? "it is" : "they are"}, or queue with force.`);
+				throw new RequestError(409, "criteria_open", `${named} still ${unfinished.length === 1 ? "has" : "have"} open acceptance criteria that hold up the merge. See ${unfinished.length === 1 ? "its Plan tab" : "their Plan tabs"} to continue working, or accept ${unfinished.length === 1 ? "it" : "them"} as ${unfinished.length === 1 ? "it is" : "they are"}.`);
 			}
 		}
 		const skipped: { containerId: string; reason: string }[] = [];
