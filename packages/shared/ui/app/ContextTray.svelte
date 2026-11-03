@@ -113,7 +113,7 @@
 
 {#if menuAt}
 	<Menu anchor={menuAt} placement="right-start" width={300} label="Your context" onclose={() => (menuAt = null)}>
-		<p class="m-0 px-3 pb-1 pt-2 text-small font-semibold uppercase tracking-wide text-fg-muted" data-context-menu-head>Your context · {count}</p>
+		<p class="m-0 px-3 pb-1 pt-2 text-small font-semibold text-fg-muted" data-context-menu-head>Your context · {count}</p>
 		{#each items as item (item.key)}
 			<div class="flex items-center gap-2 rounded-control pl-3 pr-1 text-small text-fg hover:bg-surface-hover" data-context-row={item.key}>
 				<Icon name={item.icon} size={16} class="flex-none text-fg-muted" />

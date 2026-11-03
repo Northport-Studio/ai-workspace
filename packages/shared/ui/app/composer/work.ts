@@ -89,7 +89,7 @@ export interface WorkRef extends FlatRef {
 
 /** Which branch, pull request or commit of a repository. For a pull request `name` is its branch. */
 export interface WorkRepoRef {
-	type: "branch" | "pr" | "commit";
+	type: "branch" | "pr" | "commit" | "issue";
 	name: string;
 	number?: number;
 }
@@ -97,7 +97,7 @@ export interface WorkRepoRef {
 /** The one key of a ref among the chips: `doc:<id>`; a branch or pull request of a repository adds `@<ref>`. */
 export const refKey = (ref: Pick<WorkRef, "kind" | "id"> & { ref?: WorkRepoRef }): string => `${ref.kind}:${ref.id}${ref.ref ? `@${ref.ref.type}:${ref.ref.number ?? ref.ref.name}` : ""}`;
 
-const REPO_ITEMS: Record<string, WorkRepoRef["type"]> = { "repo-branch": "branch", "repo-pr": "pr", "repo-commit": "commit" };
+const REPO_ITEMS: Record<string, WorkRepoRef["type"]> = { "repo-branch": "branch", "repo-pr": "pr", "repo-issue": "issue", "repo-commit": "commit" };
 const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "monitor", "file", "repo", "chat", "goal"]);
 
 /** A `WorkRef` as the one drag item (`setItemDrag(data, itemOfWorkRef(ref))`). */

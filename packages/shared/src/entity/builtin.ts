@@ -9,7 +9,7 @@ import { BLOCK_PARTS, metaFile, TOP_PARTS } from "./block-parts.ts";
 import { registerEntityKind, type EntityKindDescriptor, type KindKey } from "./kinds.ts";
 import type { EntityKind, EntityRef } from "./ref.ts";
 
-const ALL_OBJECTS: readonly EntityKind[] = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "url", "message"];
+const ALL_OBJECTS: readonly EntityKind[] = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "repo-commit", "url", "message"];
 const NOTHING: readonly EntityKind[] = [];
 /** A canvas, and an investigation's sheet, open on the workspace's address: `?sheet=<id>`. */
 const sheetHref = (ref: EntityRef): string => `?sheet=${encodeURIComponent(ref.id)}`;
@@ -17,10 +17,10 @@ const sheetHref = (ref: EntityRef): string => `?sheet=${encodeURIComponent(ref.i
 /** The top-level kinds. */
 export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 	{ kind: "doc", inPlace: "doc", label: "Doc", icon: "file-text", accepts: ALL_OBJECTS, keptAs: ["live", "copy", "link"], becomes: linked },
-	{ kind: "prototype", inPlace: "prototype", label: "Prototype", icon: "square-dashed", accepts: ["doc", "block", "file", "repo", "repo-branch", "repo-pr", "url", "prototype"], keptAs: ["link", "copy"], becomes: linked },
-	{ kind: "project", inPlace: "project", label: "Project", icon: "folder", accepts: ["doc", "prototype", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-commit", "url", "message"], expandable: true, becomes: linked },
-	{ kind: "research", inPlace: "sheet", label: "Investigation", icon: "search", accepts: ["doc", "prototype", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref, expandable: true, becomes: linked },
-	{ kind: "canvas", inPlace: "sheet", label: "Sheet", icon: "grid", accepts: ["doc", "prototype", "project", "block", "file", "repo", "repo-branch", "repo-pr", "url"], href: sheetHref, expandable: true, becomes: linked },
+	{ kind: "prototype", inPlace: "prototype", label: "Prototype", icon: "square-dashed", accepts: ["doc", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "url", "prototype"], keptAs: ["link", "copy"], becomes: linked },
+	{ kind: "project", inPlace: "project", label: "Project", icon: "folder", accepts: ["doc", "prototype", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "repo-commit", "url", "message"], expandable: true, becomes: linked },
+	{ kind: "research", inPlace: "sheet", label: "Investigation", icon: "search", accepts: ["doc", "prototype", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "url"], href: sheetHref, expandable: true, becomes: linked },
+	{ kind: "canvas", inPlace: "sheet", label: "Sheet", icon: "grid", accepts: ["doc", "prototype", "project", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "url"], href: sheetHref, expandable: true, becomes: linked },
 	{
 		kind: "block",
 		label: "Block",
@@ -41,6 +41,7 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 	{ kind: "repo-branch", label: "Branch", icon: "branch", accepts: NOTHING, mono: true, keptAs: ["live", "commit", "link"], becomes: linked },
 	{ kind: "branch", parent: "repo-branch" },
 	{ kind: "repo-pr", label: "Pull request", icon: "pull-request", accepts: NOTHING, becomes: linked },
+	{ kind: "repo-issue", label: "Issue", icon: "issue", accepts: NOTHING, becomes: linked },
 	{ kind: "repo-commit", inPlace: "commit", label: "Commit", icon: "commit", accepts: NOTHING, mono: true, keptAs: ["commit", "link"], becomes: linked },
 	{ kind: "commit", parent: "repo-commit" },
 	{ kind: "chat", label: "Chat", icon: "chat", accepts: NOTHING, becomes: linked },

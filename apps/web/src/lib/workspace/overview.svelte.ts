@@ -73,14 +73,16 @@ export class OverviewState {
 
 	/** The pull requests and pushes of the repositories listed (called from an effect: it reads them once each). */
 	loadRepos(): void {
-		for (const row of this.sidebar()?.repoRows ?? []) {
-			void this.repos.loadPulls(row.id);
-			void this.repos.loadCommits(this.#slugOf(row));
+		for (const mount of this.sidebar()?.mountedRepos ?? []) {
+			void this.repos.loadPulls(mount.id);
+			void this.repos.loadPushes(mount.slug, mount.main);
 		}
 	}
 
-	#slugOf(row: NavDoc): string {
-		return decodeURIComponent(row.href.split("/repos/")[1]?.split(/[?#]/)[0] ?? row.id);
+	/** The last push to a repository's default branch. */
+	#pushedAt(repoId: string): string | undefined {
+		const mount = this.sidebar()?.mountedRepos.find((repo) => repo.id === repoId);
+		return mount ? this.repos.pushesOf(mount.slug, mount.main).items[0]?.date : undefined;
 	}
 
 	readonly tiles = $derived.by<OverviewTile[]>(() => {
@@ -104,7 +106,7 @@ export class OverviewState {
 			const ref = row.ref ?? pins.map(refOfPin).find((pin) => pin.kind === row.kind && pin.id === row.id);
 			if (!ref) return [];
 			const container = ref.kind === "project" ? this.session.containers.find((one) => one.id === ref.id) : undefined;
-			return [{ key: refKey(ref), title: ref.kind === "repo" && ref.ref ? `${ref.ref.type === "pr" ? `#${ref.ref.number ?? ref.ref.name} ` : ""}${ref.label && ref.label !== row.title ? ref.label : ref.ref.name}` : row.title, detail: pinnedDetail(row, ref, container ? projectStatus(container).label : undefined), icon: this.#iconOf(row, ref), href: row.href, ref }];
+			return [{ key: refKey(ref), title: ref.kind === "repo" && ref.ref ? (ref.label?.startsWith("#") ? ref.label : ref.ref.type === "pr" || (ref.ref.type as string) === "issue" ? `#${ref.ref.number ?? ref.ref.name}` : ref.ref.name) : row.title, detail: pinnedDetail(row, ref, container ? projectStatus(container).label : undefined), icon: this.#iconOf(row, ref), href: row.href, ref }];
 		});
 	});
 
@@ -155,7 +157,7 @@ export class OverviewState {
 				count: repos.length,
 				rows: repos.slice(0, ROWS).map((row) => {
 					const pulls = this.repos.pullsOf(row.id);
-					const pushed = this.repos.commitsOf(this.#slugOf(row)).items[0]?.date;
+					const pushed = this.#pushedAt(row.id);
 					const detail = [row.branch, pulls.loaded && !pulls.error ? plural(pulls.items.length, "open PR") : "", pushed ? `pushed ${relativeTime(pushed)}` : ""].filter(Boolean).join(" · ");
 					return { ...rowOf(row, detail), title: row.card?.title ?? row.title, mono: false };
 				}),

@@ -4,6 +4,7 @@
  */
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
+import { untrack } from "svelte";
 import type { AccountPanelLink, ContextOrg, IconName, NavMenuAction, SidebarCustomizeItem } from "@yard/shared/ui";
 import { accountUrl, openAccount } from "#lib/account/tabs.ts";
 import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
@@ -21,6 +22,8 @@ import { HIDEABLE } from "./nav-tree.svelte.ts";
 import type { WorkspacePlace } from "./places.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
 import { ContextTrayState } from "./context-tray.svelte.ts";
+import { RepoData } from "#lib/repos/repo-data.svelte.ts";
+import { relativeTime } from "./time.ts";
 
 export interface SidebarHostProps {
 	session: WorkspaceSession;
@@ -63,6 +66,22 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const onpeople = () => props().onpeople();
 	const onclose = () => props().onclose?.();
 	const onnavigate = (href: string) => props().onnavigate(href);
+	// The hover card of a repository row: its open pull requests and its last push to the default branch, read once each.
+	const repoData = new RepoData(() => props().session.workspace!.id);
+	$effect(() => {
+		const current = props().sidebar;
+		current.repoFacts = (repoId: string) => {
+			const mount = current.mountedRepos.find((repo) => repo.id === repoId);
+			const pulls = repoData.pullsOf(repoId);
+			const pushed = mount ? repoData.pushesOf(mount.slug, mount.main).items[0]?.date : undefined;
+			return [...(pulls.loaded && !pulls.error ? [{ label: "Open pull requests", value: String(pulls.items.length) }] : []), ...(pushed && mount ? [{ label: `Last push to ${mount.main}`, value: relativeTime(pushed) }] : [])];
+		};
+		for (const mount of current.mountedRepos)
+			untrack(() => {
+				void repoData.loadPulls(mount.id);
+				void repoData.loadPushes(mount.slug, mount.main);
+			});
+	});
 	const context = new ContextTrayState(() => props().session, () => props().sidebar, () => props().base, onnavigate);
 
 	const workspace = $derived(session.workspace!);

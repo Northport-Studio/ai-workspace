@@ -21,7 +21,7 @@ export const ContextEntity = z
 		repo: z
 			.object({
 				repoId: z.string().min(1).max(64),
-				ref: z.object({ type: z.enum(["branch", "pr", "commit"]), name: z.string().min(1).max(250), number: z.number().int().positive().optional() }).optional(),
+				ref: z.object({ type: z.enum(["branch", "pr", "commit", "issue"]), name: z.string().min(1).max(250), number: z.number().int().positive().optional() }).optional(),
 				path: BlockPath.optional(),
 				lines: z.object({ from: z.number().int().min(1), to: z.number().int().min(1).optional() }).optional(),
 			})

@@ -631,6 +631,7 @@
 		onpindrop(ref, at ?? undefined);
 	}
 
+	const PANE_HEAD = "flex min-w-0 flex-1 items-center gap-1 self-stretch rounded-control border-none bg-transparent px-1 text-left text-small font-semibold uppercase tracking-wide text-fg-muted hover:text-fg"; // tokens-allow: pane headers in caps (Workspace, Projects, Resources), as the approved prototype draws them, VS Code style
 	const DOT: Record<StatusTone, string> = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", info: "bg-info", neutral: "bg-fg-muted" };
 	const TONE: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg-muted" };
 	const LINK = "flex min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-body no-underline";
@@ -899,7 +900,7 @@
 				<div class={["flex flex-none items-center gap-0.5 pl-1.5 pr-1.5", roomy ? "h-11" : "h-8"]} data-pane-head={pane.id}>
 					<button
 						type="button"
-						class="flex min-w-0 flex-1 items-center gap-1 self-stretch rounded-control border-none bg-transparent px-1 text-left text-small font-semibold uppercase tracking-wide text-fg-muted hover:text-fg"
+						class={PANE_HEAD}
 						aria-expanded={!pane.folded}
 						data-pane-fold={pane.id}
 						onclick={() => onpanefold?.(pane.id)}

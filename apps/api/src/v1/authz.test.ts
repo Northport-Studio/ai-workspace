@@ -430,6 +430,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/processes/kill": { policy: "ws.edit", body: { pid: 4242 } },
 	"GET /v1/workspaces/{ws}/repos/{id}/branches": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/repos/{id}/pulls": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/repos/{id}/issues": { policy: "ws.view" },
 	// Monitors (docs/monitors.md): viewers read; editors write and run. Ids resolve through the row's workspace.
 	"GET /v1/workspaces/{ws}/monitors/environments": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/monitors/environments": { policy: "ws.edit", body: { name: "staging" } },

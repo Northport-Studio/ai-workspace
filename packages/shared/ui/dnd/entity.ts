@@ -8,13 +8,13 @@ import { baseType, blockTypeOf, type DragItem } from "./item.ts";
 
 /** What a repository ref carries on an item's `data`. */
 export interface ItemRepoData {
-	ref?: { type: "branch" | "pr" | "commit"; name: string; number?: number };
+	ref?: { type: "branch" | "pr" | "commit" | "issue"; name: string; number?: number };
 	/** The repository's directory name, which doc references use. */
 	slug?: string;
 	lines?: { from: number; to?: number };
 }
 
-const REPO_ITEM_KINDS: Record<string, "branch" | "pr" | "commit"> = { "repo-branch": "branch", "repo-pr": "pr", "repo-commit": "commit" };
+const REPO_ITEM_KINDS: Record<string, "branch" | "pr" | "commit" | "issue"> = { "repo-branch": "branch", "repo-pr": "pr", "repo-issue": "issue", "repo-commit": "commit" };
 
 /** The entity an item stands for; null for what is not an object (text, an upload). */
 export function entityOfItem(item: DragItem): EntityRef | null {

@@ -212,6 +212,11 @@ export class SidebarState {
 	readonly #pinList = $derived.by(() => preferences.value.pins?.[this.#session.workspace!.id] ?? []);
 	readonly #pinnedKeys = $derived.by(() => new Set(this.#pinList.filter((pin) => !pin.ref).map(pinKey)));
 
+	/** The mounted repositories: id, slug and default branch, for what is read about them beyond the list (the hover card). */
+	get mountedRepos(): { id: string; slug: string; main: string }[] {
+		return this.#sources.repos.map(({ repo }) => ({ id: repo.id, slug: repo.slug, main: repo.defaultBranch || "main" }));
+	}
+
 	readonly repoRows = $derived.by<NavDoc[]>(() => {
 		const base = this.#base();
 		return this.#sources.repos.map(({ repo, branch }) => {
@@ -227,6 +232,7 @@ export class SidebarState {
 				kind: "repo" as const,
 				menu: true,
 				mono: true,
+				current: page.url.pathname === href || page.url.pathname.startsWith(`${href}/`),
 				branch: at,
 				pinned: this.#pinnedKeys.has(`repo:${repo.id}`),
 				ref: { kind: "repo" as const, id: repo.id, repoId: repo.id, label: name },
@@ -241,7 +247,7 @@ export class SidebarState {
 	});
 
 	/** What the hover card of a repository says beyond its branch, once the repository page or the card has read it. */
-	repoFacts: (repoId: string) => { label: string; value: string }[] = () => [];
+	repoFacts = $state<(repoId: string) => { label: string; value: string }[]>(() => []);
 	#repoFacts(repoId: string): { label: string; value: string }[] {
 		return this.repoFacts(repoId);
 	}
