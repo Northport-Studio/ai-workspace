@@ -46,6 +46,7 @@
 		kinds
 			? [
 					{ value: "new" as const, label: `A new branch from ${defaultBranch}`, description: "The usual: a branch of its own." },
+					{ value: "from" as const, label: "A new branch from another one", description: "The project's own branch, starting from the branch you pick." },
 					{ value: "existing" as const, label: "An existing branch, as it is", description: "Pushes update that branch." },
 				].filter((option) => kinds.includes(option.value))
 			: [

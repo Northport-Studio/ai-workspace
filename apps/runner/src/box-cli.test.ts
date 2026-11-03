@@ -430,6 +430,13 @@ describe("the yard command in a box", () => {
 		expect(await git(checkout, "branch", "--show-current")).toBe(`ctr/${made.slug}`);
 		expect(await git(checkout, "rev-parse", "HEAD")).toBe(release);
 		expect(readFileSync(join(checkout, "RELEASE.md"), "utf8")).toBe("2.4\n");
+		// A commit there, and its pull request goes into the branch it started from.
+		writeFileSync(join(checkout, "PATCH.md"), "patched\n");
+		await git(checkout, "add", "-A");
+		await git(checkout, "-c", "user.name=Alex", "-c", "user.email=alex@example.com", "commit", "-q", "-m", "Patch the release");
+		expect((await alex.request(`/v1/containers/${made.id}/push`, { method: "POST", json: {} })).status).toBe(200);
+		await alex.json(`/v1/containers/${made.id}/prs`, { json: {} });
+		expect(gh.pulls.find((p) => p.head === `ctr/${made.slug}`)).toMatchObject({ base: "hotfix-2.4" });
 
 		// Later, in a project without atlas: `yard worktree add atlas --base hotfix-2.4`.
 		const later = await alex.json<Container>(`/v1/workspaces/${wsA}/containers`, { json: { instructions: "Release notes", start: false } });
