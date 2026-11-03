@@ -95,6 +95,7 @@ describe("the context box", () => {
 			await box(alex).locator(`[data-context-chip='${second}']`).waitFor(T);
 			await box(alex).locator("[data-context-head]").click();
 			await alex.locator(`[data-context-row='${first}']`).waitFor(T);
+			await alex.screenshot({ path: "test-results/screenshots/context-box-menu.png" });
 			await alex.locator(`[data-context-remove='${second}']`).click();
 			await until("one left", () => box(alex).getAttribute("data-context-box"), (n) => n === "1");
 			await alex.keyboard.press("Escape");
@@ -136,6 +137,7 @@ describe("the context box", () => {
 			await group.waitFor(T);
 			expect(await group.locator("[data-refgroup-head]").innerText()).toContain("Context · 2 references");
 			expect(await group.locator(".doc-refgroup-rows > *").count()).toBe(2);
+			await alex.screenshot({ path: "test-results/screenshots/context-box-group.png" });
 			// A snapshot: the box changes, the group does not.
 			await box(alex).locator("[data-context-head]").click();
 			await alex.locator(`[data-context-remove='${two}']`).click();
