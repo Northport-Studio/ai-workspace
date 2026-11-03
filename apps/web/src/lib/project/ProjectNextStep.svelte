@@ -16,7 +16,7 @@
 
 	let { project }: Props = $props();
 	// svelte-ignore state_referenced_locally
-	const step = new NextStepSystem({ session: () => project.session, view: () => project.view, container: () => project.container!, ongit: (repo) => void project.showGit(repo), onanswer: () => project.showChat() });
+	const step = new NextStepSystem({ session: () => project.session, view: () => project.view, container: () => project.container!, ongit: (repo) => void project.showGit(repo), onanswer: () => project.showChat(), oncriteria: () => project.showCriteria() });
 	const container = $derived(project.container!);
 	const bar = $derived(step.bar);
 	const changes = $derived(project.changes);
@@ -51,6 +51,7 @@
 					accepting={project.containers.isBusy(container.id, "accept")}
 					expanded={step.cardExpanded("criteria")}
 					ontoggle={step.cardToggle("criteria")}
+					onreview={() => project.showCriteria()}
 					oncontinue={() => void step.continueWork()}
 					onaccept={() => void step.act(() => project.containers.acceptCriteria(container.id), "Accepted as it is, merging is open")}
 				/>

@@ -42,7 +42,7 @@
 		</div>
 	{/if}
 	{#if project.started}
-		<PlanTab {container} criteria={project.criteria} outline={project.outline.criteria} columns={width >= 720} phone={project.phone} canEdit={project.canEdit && !project.offline} busy={project.containers.isBusy(container.id, "skip") || project.containers.isBusy(container.id, "restore")} {onanswer} onskip={(text, reason) => project.skipCriterion(text, reason)} onrestore={(text) => void project.restoreCriterion(text)} />
+		<PlanTab {container} criteria={project.criteria} outline={project.outline.criteria} columns={width >= 720} phone={project.phone} narrowed={project.criteriaNarrow} canEdit={project.canEdit && !project.offline} busy={project.containers.isBusy(container.id, "skip") || project.containers.isBusy(container.id, "restore")} {onanswer} onskip={(text, reason) => project.skipCriterion(text, reason)} onrestore={(text) => void project.restoreCriterion(text)} />
 	{/if}
 	<ViewState viewState="ready" size="sm">
 		{#snippet children()}

@@ -30,7 +30,7 @@ import { libraryHref } from "#lib/library/screen.svelte.ts";
 import { digestOptIn } from "#lib/review/digest-optin.svelte.ts";
 import { REVIEW_TABS, type ReviewTab } from "#lib/review/ReviewSection.svelte";
 import { ReviewDigestState } from "#lib/review/review-digest.svelte.ts";
-import { agentAtWork, type ContainerDto } from "#lib/state/containers.svelte.ts";
+import { agentAtWork, openCriteria, type ContainerDto } from "#lib/state/containers.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
 import { placeName } from "#lib/state/sheets.svelte.ts";
 import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -40,9 +40,9 @@ import { tabHref } from "#lib/workspace/places.ts";
 import { projectStatus } from "#lib/workspace/project-groups.ts";
 import type { WorkspaceShell } from "#lib/workspace/shell.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
-import { projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
+import { criteriaNarrowed, projectCriteriaHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 import { ChangesSystem } from "./changes.svelte.ts";
-import { firstWorkTab, workTab, workTabIds } from "./work-tabs.ts";
+import { firstWorkTab, workTab, workTabCount, workTabIds } from "./work-tabs.ts";
 import { attachmentRows, workRefOf } from "./attachment-rows.ts";
 
 export interface RootChoice extends SelectOption {
@@ -206,8 +206,8 @@ export class ProjectPage {
 		const ids = this.tabIds.includes(tab) ? this.tabIds : [...this.tabIds, tab];
 		return ids.map((id) => {
 			const { label, icon } = workTab(id);
-			const running = id === "apps" ? (this.apps?.apps.filter((app) => app.instance?.state === "running").length ?? 0) + (this.previews?.published.length ?? 0) : 0;
-			return { value: id as string, label: id === "apps" && this.container?.projectApps ? `${label} · Only here` : label, icon, href: this.hrefFor(id), ...(running ? { count: running } : {}) };
+			const count = workTabCount(id, { running: id === "apps" ? (this.apps?.apps.filter((app) => app.instance?.state === "running").length ?? 0) + (this.previews?.published.length ?? 0) : 0, holding: this.container ? openCriteria(this.container) : 0 });
+			return { value: id as string, label: id === "apps" && this.container?.projectApps ? `${label} · Only here` : label, icon, href: this.hrefFor(id), ...(count ? { count } : {}) };
 		});
 	});
 	hrefFor = (next: ProjectViewId | null, root?: string) => projectViewHref(this.base, this.slug, next, root);
@@ -215,6 +215,17 @@ export class ProjectPage {
 		if (this.narrow) this.pane = "work";
 		this.big = false;
 		void goto(this.hrefFor(next), { reset: false, noScroll: true } as never);
+	};
+	/** Presses of "Review criteria": pressed again, it narrows the Plan tab again after its filters were cleared. */
+	#criteriaAsked = $state(0);
+	/** Set while the address asks for what holds the merge; `PlanTab` narrows to it on each new value. */
+	readonly criteriaNarrow = $derived(criteriaNarrowed(page.url.searchParams) ? this.#criteriaAsked : null);
+	/** Plan, narrowed to what holds the merge. */
+	showCriteria = () => {
+		if (this.narrow) this.pane = "work";
+		this.big = false;
+		this.#criteriaAsked++;
+		void goto(projectCriteriaHref(this.base, this.slug), { noScroll: true });
 	};
 	/** The Changes tab on a worktree, when one is meant. */
 	async showGit(repo?: string) {
