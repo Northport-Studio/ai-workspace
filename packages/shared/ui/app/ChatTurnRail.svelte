@@ -12,7 +12,7 @@
 <script lang="ts">
 	/*
 	 * The turns of a chat on the left of its feed: one tick per message of a person, evenly spaced so they stay still
-	 * while a reply streams. The longer accent tick is the turn being read; hover or focus says what a turn was, a click
+	 * while a reply streams. The longer accent-coloured tick is the turn being read; hover or focus says what a turn was, a click
 	 * jumps there. Only where a pointer can hover: a tick is too small to tap. One tab stop, the arrows move inside it.
 	 */
 	import { cx } from "../cx.ts";
@@ -84,7 +84,7 @@
 		{#each turns as turn (turn.id)}
 			{@const current = turn.id === active}
 			<button type="button" aria-label={describe(turn)} aria-current={current ? "true" : undefined} data-tip={describe(turn)} tabindex={turn.id === stop ? 0 : -1} class="group/tick flex h-3 w-4 flex-none cursor-pointer items-center border-0 bg-transparent p-0 pl-0.5" data-chat-turn-tick={turn.id} onclick={() => onjump(turn.id)}>
-				<span class={cx("block h-0.5 rounded-full transition-colors duration-100", current ? "w-3 bg-accent" : "w-2 bg-line-strong group-hover/tick:bg-fg-muted")}></span>
+				<span class={cx("block h-0.5 rounded-full transition-colors duration-100", current ? "w-3 bg-accent-text" : "w-2 bg-line-strong group-hover/tick:bg-fg-muted")}></span>
 			</button>
 		{/each}
 	</div>

@@ -678,6 +678,12 @@ describe("a chat", () => {
 			await until("the first turn is current", current, (id) => id === sent[0]);
 			const offset = () => feed.evaluate((el, id) => el.querySelector(`[data-chat-turn="${id}"]`)!.getBoundingClientRect().top - el.getBoundingClientRect().top, sent[0]!);
 			expect(Math.abs((await offset()) - 12)).toBeLessThan(3);
+			// The message is tinted for a moment, and with motion off the tint does not fade.
+			await alex.locator(`[data-chat-turn="${sent[0]}"][data-chat-turn-tinted]`).waitFor(T);
+			await alex.emulateMedia({ reducedMotion: "reduce" });
+			expect(await alex.locator(`[data-chat-turn="${sent[1]}"] .rounded-panel`).evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
+			await alex.emulateMedia({ reducedMotion: "no-preference" });
+			await alex.locator("[data-chat-turn-tinted]").waitFor({ state: "detached", ...T });
 
 			// Hover says what it was: the first line and the time.
 			// The click left the pointer on the tick and closed its tooltip: come to it again.
@@ -1007,6 +1013,26 @@ describe("a chat", () => {
 			await chevron.click();
 			await until("the older ticks", () => ticks.count(), (n) => n > before);
 			await until("what was being read is where it was", async () => Math.abs((await alex.locator("[data-read-from]").boundingBox())!.y - y), (px) => px < 3);
+
+			// More ticks than fit: the rail scrolls, and the marked one stays in view at both ends of the feed.
+			const size = alex.viewportSize()!;
+			await alex.setViewportSize({ width: size.width, height: 600 });
+			const rail = alex.locator("[data-chat-turn-rail]");
+			try {
+				await until("the rail overflows", () => rail.evaluate((el) => el.scrollHeight > el.clientHeight), Boolean);
+				const inView = () =>
+					rail.evaluate((el) => {
+						const tick = el.querySelector("[aria-current='true']")?.getBoundingClientRect();
+						const view = el.getBoundingClientRect();
+						return !!tick && tick.top >= view.top - 1 && tick.bottom <= view.bottom + 1;
+					});
+				for (const place of ["end", "top"]) {
+					await feed.evaluate((el, at) => el.scrollTo({ top: at === "end" ? el.scrollHeight : 0 }), place);
+					await until(`the marked tick is in view at the ${place}`, inView, Boolean);
+				}
+			} finally {
+				await alex.setViewportSize(size);
+			}
 		}),
 		60_000,
 	);
