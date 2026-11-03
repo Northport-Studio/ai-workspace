@@ -723,3 +723,23 @@ describe("fragments", () => {
 		expect(updates).toBe(1);
 	});
 });
+
+describe("refs fence: a group of references", () => {
+	const md = "Before\n\n```refs\n[[pr:atlas::445]](#445 Right-click context menu)\n[[repo:atlas]](northport/atlas)\n[[issue:atlas::447]](#447 Sidebar loses fold state)\n```\n\nAfter";
+
+	test("reads as one refgroup of references, and writes back the same", () => {
+		const node = markdownToNode(md);
+		const group = node.content.child(1);
+		expect(group.type.name).toBe("refgroup");
+		expect(group.childCount).toBe(3);
+		expect(group.child(0).attrs).toMatchObject({ kind: "pr", target: "atlas::445", title: "#445 Right-click context menu" });
+		expect(group.child(2).attrs).toMatchObject({ kind: "issue", target: "atlas::447" });
+		expect(nodeToMarkdown(node).trimEnd()).toBe(md);
+		expect(markdownToNode(nodeToMarkdown(node)).eq(node)).toBe(true);
+	});
+
+	test("a refs fence with a line that is not a reference stays a code block", () => {
+		const node = markdownToNode("```refs\n[[repo:atlas]](atlas)\nnot a reference\n```");
+		expect(node.content.child(0).type.name).toBe("codeBlock");
+	});
+});

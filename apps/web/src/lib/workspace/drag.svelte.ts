@@ -142,6 +142,11 @@ export class DragSystem {
 		const sidebar = this.#sidebar();
 		const quoted: string[] = [];
 		for (const item of items) {
+			// The context box on a doc: one group of its references, as a drop into the doc makes.
+			if (kind === "doc" && baseType(item.type) === CONTEXT_ITEM && sidebar) {
+				await sidebar.items.attachGroup(sidebar.items.targetRef("doc", id), refsOfItem(item));
+				continue;
+			}
 			// The context box's grip carries every ref it held: each is attached as if dropped alone.
 			const refs = refsOfItem(item);
 			if (!refs.length || isWords(item) || LINKED.includes(baseType(item.type))) quoted.push(quoteOf(item));

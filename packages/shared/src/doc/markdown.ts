@@ -220,6 +220,34 @@ md.core.ruler.push("cards", (state) => {
 	}
 });
 
+/** A fence named `refs` whose every line is a reference (of any kind) is a group of them (`refgroup`, see `schema.ts`). */
+md.core.ruler.push("refgroup", (state) => {
+	const tokens = state.tokens;
+	for (let i = 0; i < tokens.length; i++) {
+		const fence = tokens[i]!;
+		if (fence.type !== "fence" || fence.level !== 0 || fence.info.trim() !== "refs") continue;
+		const lines = fence.content.split("\n").filter((line) => line.trim() !== "");
+		const refs = lines.map((line) => {
+			const found = readReference(line.trim());
+			return found && found.length === line.trim().length ? found.ref : null;
+		});
+		if (!refs.length || refs.some((ref) => ref === null)) continue;
+		const open = new state.Token("refgroup_open", "div", 1);
+		open.block = true;
+		open.map = fence.map;
+		const close = new state.Token("refgroup_close", "div", -1);
+		close.block = true;
+		const rows = refs.map((ref) => {
+			const token = new state.Token("reference", "", 0);
+			token.block = true;
+			token.meta = ref;
+			return token;
+		});
+		tokens.splice(i, 1, open, ...rows, close);
+		i += rows.length + 1;
+	}
+});
+
 /**
  * A fence named `question` that reads as one (`question.ts`) is a Question block; one with an `answer:` line is the
  * paragraph of the pick, marked `answered`. Anything else in it keeps it a code block.
@@ -332,6 +360,7 @@ const parser = new MarkdownParser(docSchema, md, {
 	note_link: { node: "noteLink", getAttrs: (tok) => tok.meta },
 	reference: { node: "reference", getAttrs: (tok) => tok.meta },
 	cards: { block: "cards" },
+	refgroup: { block: "refgroup" },
 	question: { node: "question", getAttrs: (tok) => tok.meta },
 	answered: { mark: "answered", getAttrs: (tok) => tok.meta },
 	decisions: { node: "decisions", getAttrs: (tok) => tok.meta },
@@ -577,6 +606,15 @@ const serializer = new MarkdownSerializer(
 			node.forEach((child) => {
 				const form = writeReference(child.attrs);
 				if (form && child.attrs.kind === "block") state.write(`${form}\n`);
+			});
+			state.write("```");
+			state.closeBlock(node);
+		},
+		refgroup: (state, node) => {
+			state.write("```refs\n");
+			node.forEach((child) => {
+				const form = writeReference(child.attrs);
+				if (form) state.write(`${form}\n`);
 			});
 			state.write("```");
 			state.closeBlock(node);

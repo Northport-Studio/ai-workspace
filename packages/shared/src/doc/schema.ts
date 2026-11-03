@@ -100,6 +100,21 @@ import { BlockId, BlockPath, DocId } from "../canvas/model.ts";
  *               A fence named `cards` with any other line in it stays a
  *               code block.
  *
+ * A group of references of any kind (the context box dropped as one, `refgroup`):
+ *
+ *   refgroup    A header with its title and count, then a row per reference,
+ *               written as a fenced block whose lines are references:
+ *
+ *               ```refs
+ *               [[pr:atlas::445]](#445 Right-click context menu)
+ *               [[repo:atlas]](northport/atlas)
+ *               [[doc:doc_a]](Release notes)
+ *               ```
+ *
+ *               A fence named `refs` with any other line in it stays a code
+ *               block. It is a snapshot: nothing keeps it in step with what
+ *               it was dropped from.
+ *
  * The agent asks in a doc (`question.ts`):
  *
  *   question    A question of the agent's, with its options, written as a
@@ -383,6 +398,19 @@ const Cards = Node.create({
 	renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-cards": "" }), 0],
 });
 
+/** References of any kind as one group (see above): only references inside, in their order. */
+const RefGroup = Node.create({
+	name: "refgroup",
+	group: "attachment",
+	content: "reference*",
+	selectable: true,
+	draggable: false,
+	isolating: true,
+	addAttributes: () => ({ title: { default: "Context", parseHTML: (element: Attributed) => element.getAttribute("data-title") || "Context", renderHTML: (attrs: Record<string, unknown>) => ({ "data-title": attrs.title }) } }),
+	parseHTML: () => [{ tag: "div[data-refgroup]" }],
+	renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-refgroup": "" }), 0],
+});
+
 const questionAttributes = () => ({ id: text("id", "data-id"), chat: text("chat", "data-chat"), of: text("of", "data-of"), question: text("question", "data-text"), options: text("options", "data-options") });
 
 /** A question of the agent's, with its options (see above). Drawn by the doc's editor; elsewhere it reads as its question. */
@@ -538,6 +566,7 @@ export const docExtensions = (): Extensions => [
 	ReferenceCard,
 	Mention,
 	Cards,
+	RefGroup,
 	Question,
 	Answered,
 	Decisions,
