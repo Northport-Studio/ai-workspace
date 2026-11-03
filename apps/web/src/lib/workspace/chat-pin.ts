@@ -28,8 +28,8 @@ export interface ChatPin {
 	oneditcontext?: () => void;
 	/** A second tab beside "Chat": "Context N", with what it lists. */
 	context?: { count: number; body: Snippet };
-	/** The chat is the left of the page (a project), and has this head instead of its own band. */
-	side?: "left";
+	/** A project's own chat: a column at the right of the page that is always there, with this head instead of its own band. */
+	project?: boolean;
 	head?: Snippet;
 	/** It takes the whole row: the work is put away, or a phone is on Chat. */
 	fill?: boolean;

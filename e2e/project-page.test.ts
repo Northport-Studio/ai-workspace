@@ -73,7 +73,7 @@ describe("the spec page", () => {
 	let spec: Ctr;
 
 	test(
-		"a planned spec opens on Plan: the request, the editable spec, the chat at the left, Attached as a tab, Discard and Start work",
+		"a planned spec opens on Plan: the request, the editable spec, the chat at the right, Attached as a tab, Discard and Start work",
 		journey("spec-page", () => [alex], async () => {
 			const { brief, thread } = e2e.seeded.blocks!;
 			spec = await e2e.api<Ctr>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Keyboard shortcuts for the asset grid", instructions: REQUEST, blockIds: [brief, thread], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] } });
@@ -107,7 +107,7 @@ describe("the spec page", () => {
 			await until("spec.md has what was typed", () => specOf(spec.slug), (text) => /^# Keyboard shortcuts for the asset grid, typed here$/m.test(text), 15_000);
 			expect((await view().locator("[data-spec-saved]").innerText()).trim()).toMatch(/Saved\.$/);
 
-			// At the left: the project's chat, a column that cannot be put away. The work has Attached as a tab.
+			// At the right: the project's chat, a column that cannot be put away. The work has Attached as a tab.
 			await chat().waitFor(T);
 			expect(await chat().getByRole("button", { name: "Minimise chat" }).count()).toBe(0);
 			expect(await chat().locator("[data-sidebar='right']").getAttribute("data-chat-id")).toBe(spec.chatId);
@@ -231,7 +231,7 @@ describe("the project page", () => {
 			await until("the plan's first step is done", () => view().locator("[data-project-panel='plan']").innerText(), (text) => /1 of 3/.test(text), 30_000);
 			await view().locator("[data-project-panel='plan']").getByText("Change the export").first().waitFor(T);
 
-			// At the left: the agent's chat, a column that cannot be put away, saying what the agent is at, with Stop.
+			// At the right: the agent's chat, a column that cannot be put away, saying what the agent is at, with Stop.
 			await chat().locator(`[data-sidebar='right'][data-chat-id='${project.chatId}'][data-chat-status='running']`).waitFor(T);
 			expect(await chat().getByRole("button", { name: "Minimise chat" }).count()).toBe(0);
 			expect((await head().locator("[data-project-title]").innerText()).trim()).toBe(project.title);

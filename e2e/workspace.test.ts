@@ -266,7 +266,7 @@ describe("the workspace frame", () => {
 			// A project at this width: the switch shows the chat or the work across the row.
 			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${e2e.seeded.container!.slug}`, { waitUntil: "domcontentloaded" });
 			await alex.locator("[data-project-pane-switch]").first().getByRole("tab", { name: "Chat" }).click();
-			await alex.locator("[data-chat-side='left']").waitFor(T);
+			await alex.locator("[data-chat-side='right']").waitFor(T);
 
 			// Back to how a new browser has them, for the tests that follow.
 			await alex.setViewportSize({ width: 1440, height: 900 });
