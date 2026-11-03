@@ -934,7 +934,7 @@ export const apiMethods = {
 	 * A browser opened a direct connection to this runner with a ticket: may it? Once per ticket. The API checks the
 	 * ticket is for this runner, unused and unexpired, and that its person still has the access it needs.
 	 */
-	/** `path`: for a file ticket of the workspace root, the file asked for (a restricted tab's files need that tab). */
+	/** `path`: for a file ticket of the workspace root, the file asked for (a tab's files need that tab to be the workspace's). */
 	"direct.authorize": defineMethod(z.object({ ticketId: z.string(), path: z.string().max(1000).optional() }), z.object({ ok: z.literal(true) })),
 	/** A runner asks for signed bucket URLs for files of a workspace it hosts. The API builds the keys. */
 	"storage.sign": defineMethod(

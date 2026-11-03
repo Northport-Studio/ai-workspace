@@ -168,7 +168,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 	}
 
 	/**
-	 * A chat is reached through its workspace, and through the restricted sheet it lives on: no access to either, no
+	 * A chat is reached through its workspace, and through the sheet it lives on: no access to either, no
 	 * chat (404, the same answer as for a chat that does not exist).
 	 */
 	async function open(c: Context<AppEnv>, chatId: string, need: Need) {
@@ -261,7 +261,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(all, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		// The sheets this person may open: a chat on any other (a restricted canvas, doc or investigation) is not listed.
+		// The sheets of the workspace (every one is open to its members): a chat on one that is gone is not listed.
 		const sheets = new Map((await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role })).map((s) => [s.sheet.id, s.sheet.name]));
 		return c.json({ chats: await chats.overview(scope.workspace.id, scope.auth.user.id, sheets) }, 200);
 	});

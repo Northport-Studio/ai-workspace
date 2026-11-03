@@ -99,7 +99,7 @@ export interface WorkSend {
  * what a page leaves out is done the workspace's way.
  */
 export interface WorkPlace {
-	/** The document that keeps the docs on screen: null for the workspace's own (and on a canvas), else a restricted one kept apart. */
+	/** The document that keeps the docs on screen: null for the workspace's own (and on a canvas), else one kept apart. */
 	homeId: string | null;
 	/** The doc on screen: its own "Start work" adds it (`addDoc`). */
 	doc?: { id: string; title: string; repos: () => WorkRef[] } | null;
@@ -503,7 +503,7 @@ export class WorkDraft {
 
 	/**
 	 * The document a request from here starts from (its blocks): the one on screen while the draft lends a
-	 * page (a canvas, or a restricted document of docs), else the workspace's own (null).
+	 * page (a canvas, or a document of docs kept apart), else the workspace's own (null).
 	 */
 	get #sheetId(): string | null {
 		return this.place ? this.session.sheetId : null;

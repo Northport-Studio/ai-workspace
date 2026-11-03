@@ -4,16 +4,12 @@ import { errorText } from "#lib/format/nav.ts";
 export { FIRST_TAB_NAME, tabName, placeName } from "#lib/format/sheets.ts";
 
 export type SheetDto = components["schemas"]["Sheet"];
-/** Restrictions on sheets are gone: no list comes from the API. */
-export type SheetMembersDto = { access: "workspace" | "restricted"; members: { userId: string; name: string; email: string; role: "editor" | "viewer" }[] };
-const OPEN_TO_ALL: SheetMembersDto = { access: "workspace", members: [] };
 export type LibraryDto = components["schemas"]["Library"];
-export type SheetAccess = SheetDto["access"];
 
 /**
  * The documents of a workspace this person may open (the code's "sheets"): the workspace's own (id null), which keeps
- * its docs and library; its canvases; its investigations; and documents of docs kept apart from its own (kind `tab`: a
- * restricted one, or one from before boards went still to be merged). Who may open one is its own to say. Kept live: a
+ * its docs and library; its canvases; its investigations; and documents of docs kept apart from its own (kind `tab`,
+ * from before boards went, still to be merged). Everyone in the workspace may open every one of them. Kept live: a
  * change anyone makes arrives as `sheets.changed` on the workspace channel, and the list is read again (the server only
  * ever answers with what this person may see).
  */
@@ -41,7 +37,7 @@ export class SheetsState {
 		return this.items.find((sheet) => sheet.docId === docId);
 	}
 
-	/** The documents that keep docs, the workspace's own first: the others are restricted (or still to be merged into it). */
+	/** The documents that keep docs, the workspace's own first: the others are kept apart, still to be merged into it. */
 	get docHomes(): SheetDto[] {
 		return this.items.filter((sheet) => sheet.kind === "tab");
 	}
@@ -156,33 +152,7 @@ export class SheetsState {
 		await unwrap(api.DELETE("/v1/sheets/{id}", { params: { path: { id } } }));
 		await this.load();
 	}
-
-	async sheetMembers(_id: string): Promise<SheetMembersDto> {
-		return OPEN_TO_ALL;
-	}
-
-	async setSheetAccess(_id: string, _access: SheetAccess): Promise<SheetMembersDto> {
-		return OPEN_TO_ALL;
-	}
-
-	async setSheetMember(_id: string, _userId: string, _role: "editor" | "viewer"): Promise<SheetMembersDto> {
-		return OPEN_TO_ALL;
-	}
-
-	async removeSheetMember(_id: string, _userId: string): Promise<SheetMembersDto> {
-		return OPEN_TO_ALL;
-	}
 }
 
 type ShareDto = components["schemas"]["Share"];
 
-/** A person on a restricted canvas or document of docs' list, or one who could be put on it. */
-export interface SheetPerson {
-	userId: string;
-	name: string;
-	email: string;
-	/** Their role on it; null when they are not on its list. */
-	role: "editor" | "viewer" | null;
-	/** Workspace owners (and org admins): they always have it. */
-	owner: boolean;
-}

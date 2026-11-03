@@ -2,7 +2,7 @@
  * The rows of the workspace sidebar, and what their ⋯ menu (`NavItemMenu`) and a drag do with them.
  *
  * - **Groups**: Docs, Prototypes, Projects, Research and Canvases, each the workspace's whole list. A doc or prototype
- *   is kept in a document of docs (`NavDoc.sheetId`): the workspace's own (null), or a restricted one kept apart.
+ *   is kept in a document of docs (`NavDoc.sheetId`): the workspace's own (null), or one kept apart.
  * - **What a row stands for** is a `WorkRef`: the chip it becomes in the work composer, and the dragged item.
  * - **The menu's commands** act through what is open: the work draft (`session.work`), the docs on screen and their
  *   chat column (`session.library`), the workspace chat (`session.chat`). A command that needs the chat column goes to

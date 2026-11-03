@@ -38,7 +38,7 @@ test("a new sheet is a canvas; the list has no boards, the workspace's own docum
 	expect(Object.keys(listed)).toEqual(["sheets"]);
 	expect(listed.sheets[0]).toMatchObject({ id: null, kind: "tab", docId: `ws:${wsId}` });
 	const made = listed.sheets.find((s) => s.id === row!.id)!;
-	expect(made).toMatchObject({ name: "Launch plan", kind: "canvas", access: "workspace", canManage: true });
+	expect(made).toMatchObject({ name: "Launch plan", kind: "canvas", canManage: true });
 	expect(made).not.toHaveProperty("boardId");
 	// The routes of boards are gone.
 	expect((await alex.post(`/v1/workspaces/${wsId}/boards`, { name: "Stats" })).status).toBe(404);
@@ -49,7 +49,7 @@ test("a new sheet is a canvas; the list has no boards, the workspace's own docum
 	await t.deps.db.delete(canvasSheet).where(eq(canvasSheet.id, row!.id));
 });
 
-test("access is each sheet's own: restricting one closes it to people off its list", async () => {
+test("every sheet is open to everyone in the workspace: no list, and no route to make one", async () => {
 	const d = t.deps.db;
 	const [first, second] = await d
 		.insert(canvasSheet)
@@ -64,7 +64,7 @@ test("access is each sheet's own: restricting one closes it to people off its li
 	const list = async (who: TestUser) => json<{ sheets: Sheet[] }>(await who.get(`/v1/workspaces/${wsId}/sheets`));
 	const tabs = async (who: TestUser) => (await list(who)).sheets.flatMap((s) => (s.id ? [s.id] : []));
 	expect(await tabs(hannah)).toEqual([first!.id, second!.id]);
-	expect((await list(hannah)).sheets.filter((s) => s.id).every((s) => s.access === "workspace")).toBe(true);
+	expect((await list(hannah)).sheets.filter((s) => s.id).every((s) => !("access" in s))).toBe(true);
 
 	// The routes that restricted a sheet are gone; a member edits every tab.
 	expect((await hannah.put(`/v1/sheets/${first!.id}/access`, { access: "restricted" })).status).toBe(404);

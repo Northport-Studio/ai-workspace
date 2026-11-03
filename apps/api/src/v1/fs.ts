@@ -63,7 +63,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		return { scope, runnerId, root: rootOf(scope.workspace.id, query) };
 	}
 
-	/** A path of the workspace root inside a restricted tab's folder needs that tab (`requireSheetPath`). */
+	/** A path of the workspace root inside a tab's folder needs that tab to be this workspace's (`requireSheetPath`). */
 	const sheetPath = (scope: Awaited<ReturnType<typeof open>>["scope"], query: { scope: string }, path: string, need: "view" | "edit") =>
 		query.scope === "workspace" ? requireSheetPath(deps.db, scope.auth.user.id, scope.workspace.id, path, need, scope.auth.apiKey) : Promise.resolve();
 	/** A listing of the workspace root without the folders of tabs this person may not open. */

@@ -1,7 +1,7 @@
 /**
  * The workspace's Files panel beside the sidebar: the workspace home and its repositories as one tree. The folder of
  * the workspace's docs holds them (`docs/<slug>.md`), its `prototypes/` and its research (the investigations'
- * directories), and a restricted document of docs kept apart has a folder of its own (`sheets/<id>/`); then `uploads`, the repositories (read-only), monitors and `sources` (the
+ * directories), and a document of docs kept apart has a folder of its own (`sheets/<id>/`); then `uploads`, the repositories (read-only), monitors and `sources` (the
  * workspace's `contexts/`). Folders are folded and unfolded here; what a row opens is `FileSubject`. One per workspace
  * layout; `start()` follows the runner until its teardown runs.
  */
@@ -136,7 +136,7 @@ export class FilesPanelState {
 		return { path: key, name, depth, dir: true, open: this.isOpen(key), ...extra };
 	}
 
-	/** The folder of one document of docs: the workspace's own (`id` null, with the investigations), or a restricted one. */
+	/** The folder of one document of docs: the workspace's own (`id` null, with the investigations), or one kept apart. */
 	#homeRows(home: { id: string | null; name: string }): FileTreeNode[] {
 		const sheets = this.session.sheets!;
 		const dir = sheetDir(home.id);
@@ -157,7 +157,7 @@ export class FilesPanelState {
 		const filed = this.#under(filedDir, 2);
 		const library = this.#under(`${dir}files/`, 2, (rest) => !rest.startsWith("Research/"));
 		if (q && !docs.length && !prototypes.length && !filed.length && !library.length && !found.some((item) => item.rows.length)) return [];
-		const rows: FileTreeNode[] = [this.#folder(key, home.id ? home.name : "docs", 0, { tag: home.id ? "restricted" : "docs", icon: "file-text" })];
+		const rows: FileTreeNode[] = [this.#folder(key, home.id ? home.name : "docs", 0, { tag: "docs", icon: "file-text" })];
 		if (!this.isOpen(key)) return rows;
 		for (const file of docs) rows.push({ path: file, name: file.slice(`${dir}docs/`.length), depth: 1, dir: false, icon: "file-text" });
 		const protoKey = `${dir}prototypes`;

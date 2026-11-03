@@ -62034,8 +62034,6 @@ export interface components {
             /** @enum {string} */
             kind: "tab" | "investigation" | "canvas";
             investigation: components["schemas"]["SheetInvestigation"];
-            /** @enum {string} */
-            access: "workspace" | "restricted";
         };
         SheetInvestigation: {
             question: string;
