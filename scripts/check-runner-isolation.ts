@@ -5,11 +5,13 @@
  *
  *   bun run scripts/check-runner-isolation.ts
  *
- * It creates two box networks exactly as the runner does (`box/docker.ts`), one throwaway container on each and one
+ * It creates two box networks and one workspace network for Docker inside (its Sysbox sidecar's, `box/docker-sidecar.ts`)
+ * exactly as the runner does (`box/docker.ts`), one throwaway container on each and one
  * Postgres and one service container with `appIsolationArgs` (`hosting/apps.ts`), and removes them all at the end.
  * Pulls `busybox` and `postgres:16-alpine` when missing. Prints one line per check and exits 1 when one fails.
  */
 import { boxBridge, boxNetwork } from "../apps/runner/src/box/docker.ts";
+import { workspaceBridge, workspaceNetwork } from "../apps/runner/src/box/docker-sidecar.ts";
 import { metadataRules } from "../apps/runner/src/box/metadata-block.ts";
 import { appIsolationArgs } from "../apps/runner/src/hosting/apps.ts";
 
@@ -74,6 +76,12 @@ try {
 	report(control && !reaches(`${tag}-a`, target), "a box cannot reach another workspace's box", target);
 
 	report(!reaches(`${tag}-a`, "http://169.254.169.254/"), "a box cannot reach 169.254.169.254");
+	// A box with Docker inside is on its sidecar's network instead: the same rule must hold there.
+	const dockerWs = `${tag}d`;
+	docker("network", "create", "--driver", "bridge", "-o", `com.docker.network.bridge.name=${workspaceBridge(dockerWs)}`, "--label", `yard.workspace=${dockerWs}`, workspaceNetwork(dockerWs));
+	networks.push(workspaceNetwork(dockerWs));
+	run(`${tag}-d`, workspaceNetwork(dockerWs), "busybox", ["sleep", "600"]);
+	report(!reaches(`${tag}-d`, "http://169.254.169.254/"), "a box with Docker inside (its sidecar's network) cannot reach 169.254.169.254");
 	for (const { tool, rule } of metadataRules()) {
 		const r = sh([tool, "-w", "5", "-C", ...rule]);
 		report(r.code === 0, `${tool} DOCKER-USER rule for the metadata address is in place`, r.code === 0 ? "" : r.err || `exit ${r.code}`);

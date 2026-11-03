@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { effectiveLimits } from "@yard/shared";
-import { BOX_LAYOUT, BOX_PIDS_LIMIT, boxShape, buildExecArgs, buildJobArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath, boxBridge } from "./docker.ts";
-import { buildSidecarArgs, DockerSidecars, hasSysbox, sidecarName, sidecarPaths, workspaceNetwork } from "./docker-sidecar.ts";
+import { BOX_BRIDGE_PREFIX, BOX_LAYOUT, BOX_PIDS_LIMIT, boxShape, buildExecArgs, buildJobArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath, boxBridge } from "./docker.ts";
+import { buildSidecarArgs, DockerSidecars, hasSysbox, sidecarName, sidecarPaths, workspaceBridge, workspaceNetwork } from "./docker-sidecar.ts";
 import { BoxManager, limitsEnv, lxcfsAvailable } from "./manager.ts";
 import { BOX_TOOLS_MARKER, boxContextHash } from "./context.ts";
 import type { BoxSpec } from "./driver.ts";
@@ -354,6 +354,11 @@ describe("Docker inside containers: a Sysbox sidecar per workspace", () => {
 			await Promise.all([sidecars.ensure({ workspaceId: "ws_1", gid: 61000, limits: {} }), sidecars.ensure({ workspaceId: "ws_1", gid: 61000, limits: {} })]);
 			const lines = calls.map((c) => c.slice(0, 3).join(" "));
 			expect(lines.indexOf("docker network create")).toBeLessThan(lines.indexOf("docker run -d"));
+			// Its bridge is a `yardb…` one, so the metadata rule (`-i yardb+`) covers boxes with Docker inside too.
+			const created = calls.find((c) => c.slice(0, 3).join(" ") === "docker network create")!;
+			expect(created).toContain(`com.docker.network.bridge.name=${workspaceBridge("ws_1")}`);
+			expect(workspaceBridge("ws_1")).toMatch(new RegExp(`^${BOX_BRIDGE_PREFIX}[0-9a-f]{10}$`));
+			expect(workspaceBridge("ws_1")).not.toBe(boxBridge("ws_1"));
 			// Two boxes starting at once share one start.
 			expect(lines.filter((l) => l === "docker run -d")).toHaveLength(1);
 			expect(calls.some((c) => c.includes("exec") && c.includes(sidecarName("ws_1")) && c.includes("version"))).toBe(true);

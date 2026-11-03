@@ -327,8 +327,14 @@ shares, status pages and the feedback form still refuse every frame.
   nothing else changed; whether a site refuses frames (`X-Frame-Options`,
   `frame-ancestors`) is read from its headers by the link preview, in the box.
 - Prompt injection: text on the canvas and in repositories reaches agents.
-  An agent can only act inside its box, as the workspace user, on that
-  workspace's files. Its turn's GitHub token can only read the mounted
+  Every agent CLI runs without asking before it acts (Claude Code with
+  `--permission-mode bypassPermissions`, Codex with
+  `--dangerously-bypass-approvals-and-sandbox`, Cursor with `--force`, ACP
+  agents with every request approved by `yard-acp.ts`): a turn runs with
+  nobody at the keyboard, and a prompt it cannot answer would only stall it.
+  The box is the boundary instead. An agent can only act inside its box, as
+  the workspace user, on that workspace's files, with no person's own GitHub
+  token there (decision 26). Its turn's GitHub token can only read the mounted
   repositories (decision 24): pushing and pull requests are done by people,
   from Yard, after review. Note and context text is put into the prompt with
   its section tags neutralised (`</notes>` cannot end the notes; nor can a
@@ -358,13 +364,21 @@ shares, status pages and the feedback form still refuse every frame.
   workspace only with people you would share agent sign-ins with.
 - **A box has outbound network access.** Code in a box can reach the
   internet and anything the runner's network can reach, except other
-  workspaces' boxes and the cloud metadata address. Boxes with Docker inside
-  (on their Sysbox sidecar's network) and hosted apps are not covered by the
+  workspaces' boxes and the cloud metadata address. So an agent steered by
+  what it read (a note, an issue, a file in a repository) can send whatever
+  it can read in the box anywhere: the workspace's files, and the
+  credentials of turns and terminals running there (see "One uid per
+  workspace"). Boxes with Docker inside are on their Sysbox sidecar's
+  network, whose bridge is named `yardb…` like a box network's so the
+  metadata rule covers them too (a network made before that is made again
+  once nothing is on it; until then the runner logs
+  `metadata_block_network_uncovered`). Hosted apps are not covered by the
   metadata rule, and a runner without `iptables` (a desktop runner, a runner
   in a container) logs `metadata_block_unavailable`: block it on the host.
   Put runners on a network where the rest is acceptable.
   `bun run scripts/check-runner-isolation.ts` on a Linux runner checks the
-  box networks, the metadata rule and hosted apps under their flags.
+  box networks, a Docker-inside network, the metadata rule and hosted apps
+  under their flags.
 - **Non-Linux runners** have no `/proc/self/fd`: file access there falls back
   to comparing the opened inode with the path's after the open, which closes
   reads and renames but leaves a smaller window on directory listings.
