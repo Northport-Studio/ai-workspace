@@ -187,6 +187,8 @@
 		searchKeys?: string;
 		/** New project. Left out for viewers. */
 		onnew?: () => void;
+		/** Above New project: the context box (`ContextTray`). */
+		context?: Snippet;
 		newKeys?: string;
 		/** Which list shows, and the switch between them. */
 		view: "projects" | "resources";
@@ -246,6 +248,7 @@
 	let {
 		variant = "beside",
 		switcher,
+		context,
 		onsearch,
 		searchKeys,
 		onnew,
@@ -782,6 +785,7 @@
 		<span class="flex" data-top-search data-sidebar-search><IconButton label="Search" shortcut={searchKeys} size={roomy ? 44 : 32} onclick={onsearch}><Icon name="search" size={18} /></IconButton></span>
 		{#if onclose}<span class="flex" data-sidebar-toggle><IconButton label="Close" size={44} onclick={onclose}><Icon name="close" size={20} /></IconButton></span>{/if}
 	</div>
+	{#if context}{@render context()}{/if}
 	{#if onnew}
 		<button type="button" class={["mx-3 mb-2 flex flex-none items-center gap-2 rounded-control border border-line-strong bg-transparent px-3 text-left text-body font-medium text-fg transition-colors duration-150 hover:bg-surface-hover", roomy ? "h-11" : "h-10"]} aria-keyshortcuts="Control+J Meta+J" data-new-project onclick={onnew}>
 			<Icon name="plus" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">New project</span>

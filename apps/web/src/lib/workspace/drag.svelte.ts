@@ -8,7 +8,7 @@
  * in `SelectionMenu`.
  */
 import { dropRefusal, type AttachTarget } from "./nav-attach.ts";
-import { baseType, contextMenuAt, dragCarries, ITEM_DRAG_TYPE, refsOfItem, workRefOfItem, type DragItem, type SelectionMenuTarget, type WorkRef } from "@yard/shared/ui";
+import { baseType, CONTEXT_ITEM, contextMenuAt, dragCarries, ITEM_DRAG_TYPE, refsOfItem, workRefOfItem, type DragItem, type SelectionMenuTarget, type WorkRef } from "@yard/shared/ui";
 import type { EntityRef } from "@yard/shared/entity";
 import { flatOfEntity } from "@yard/shared/entity";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -142,9 +142,10 @@ export class DragSystem {
 		const sidebar = this.#sidebar();
 		const quoted: string[] = [];
 		for (const item of items) {
-			const ref = workRefOfItem(item);
-			if (!ref || isWords(item) || LINKED.includes(baseType(item.type))) quoted.push(quoteOf(item));
-			else await sidebar?.drop({ id, title: "", href: "", kind: kind as AttachTarget, icon: "file" }, ref);
+			// The context box's grip carries every ref it held: each is attached as if dropped alone.
+			const refs = refsOfItem(item);
+			if (!refs.length || isWords(item) || LINKED.includes(baseType(item.type))) quoted.push(quoteOf(item));
+			else for (const ref of refs) await sidebar?.drop({ id, title: "", href: "", kind: kind as AttachTarget, icon: "file" }, ref);
 		}
 		const href = this.#hrefOf(kind, id);
 		if (quoted.length && href) await this.#quoteIn(href, quoted.join("\n\n"));
@@ -171,7 +172,7 @@ export class DragSystem {
 		if (htmlEl.dataset.field === "box") {
 			if (htmlEl.querySelector("textarea[disabled]")) return { rect, label: "", refusal: "This chat is not taking anything right now", mine: false };
 			if (files) return { rect, label: "Drop to attach to this chat", refusal: null, mine: false };
-			const words = items.filter((item) => isWords(item) || !workRefOfItem(item));
+			const words = items.filter((item) => isWords(item) || !refsOfItem(item).length);
 			if (words.length === items.length) return { rect, label: "Drop to quote in this chat", refusal: null, mine: true, run: () => {
 				const field = htmlEl.querySelector<HTMLTextAreaElement>("[data-composer-text]");
 				if (field) typeInto(field, words.map(quoteOf).join("\n\n"));
@@ -197,12 +198,14 @@ export class DragSystem {
 		if (files) return { rect, row: true, label: "", refusal: FROM_OS, mine: isTab };
 		for (const item of items) {
 			if (isWords(item) || LINKED.includes(baseType(item.type))) continue;
-			const ref = workRefOfItem(item);
-			if (!ref) continue;
-			const refusal = dropRefusal({ kind: kind as WorkRef["kind"], id }, ref);
-			if (refusal) return { rect, row: true, label: "", refusal, mine: isTab };
+			for (const ref of refsOfItem(item)) {
+				const refusal = dropRefusal({ kind: kind as WorkRef["kind"], id }, ref);
+				if (refusal) return { rect, row: true, label: "", refusal, mine: isTab };
+			}
 		}
-		const quoting = items.every((item) => isWords(item) || !workRefOfItem(item) || LINKED.includes(baseType(item.type)));
+		const quoting = items.every((item) => isWords(item) || !refsOfItem(item).length || LINKED.includes(baseType(item.type)));
+		// The whole context on a row: the drag system attaches each of its refs.
+		if (items.some((item) => baseType(item.type) === CONTEXT_ITEM)) return { rect, row: true, label: `Drop to attach your context to ${title}`, refusal: null, mine: true, run: () => this.#attach(kind, id, items) };
 		const label = quoting ? `Drop to quote in ${title}` : `Drop to attach to ${title}`;
 		return { rect, row: true, label, refusal: null, mine: isTab || quoting, run: () => this.#attach(kind, id, items) };
 	}

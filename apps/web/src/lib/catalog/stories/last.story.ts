@@ -1,6 +1,7 @@
 import { defineStory } from "../story.ts";
 import LastBoardList from "./LastBoardList.svelte";
 import LastNav from "./LastNav.svelte";
+import ContextTrayStory from "./ContextTrayStory.svelte";
 import LastStats from "./LastStats.svelte";
 
 const statStates = ["number", "graph", "bars", "table", "funnel", "customers", "working", "proposal", "proposal over answer", "editing", "error", "error over answer", "missing", "loading", "empty"];
@@ -48,6 +49,17 @@ export default [
 			Viewer: { viewer: true, goals: false },
 			"Runner offline": { runner: "offline" },
 		},
+	}),
+	defineStory({
+		component: "ContextTray",
+		title: "ContextTray",
+		section: "navigation",
+		note: "the context box above New project: what was gathered from anywhere as chips; its header opens the menu (remove, start a project, attach, pin all, clear), its grip drags it all as one group; while anything is dragged it takes the drop, even empty",
+		render: ContextTrayStory,
+		surface: "deep",
+		argTypes: { count: { control: "number", min: 0, max: 3, step: 1, label: "Things in it" }, dragging: { control: "boolean", label: "A drag is on" } },
+		args: { count: 3, dragging: false },
+		presets: { "Three things": {}, "Empty, a drag is on": { count: 0, dragging: true }, "A drag is on": { dragging: true } },
 	}),
 	defineStory({
 		component: "BoardList",

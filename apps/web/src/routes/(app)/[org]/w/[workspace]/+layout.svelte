@@ -571,6 +571,7 @@
 					onquickstart={showQuickStart}
 					onclose={variant === "drawer" ? () => (layout!.drawer = false) : undefined}
 					onnavigate={(href) => void go(href)}
+					dragging={!!drag?.dragging && session?.canEdit}
 				/>
 			{/snippet}
 

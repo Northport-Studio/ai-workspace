@@ -4,7 +4,7 @@
 	 * `sidebar-host.svelte.ts`; this draws the switcher, More, the account and its bell, and the
 	 * bars and dialogs of what is selected.
 	 */
-	import { AccountPanel, ConfirmDialog, ContextSwitcher, Icon, IconButton, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
+	import { AccountPanel, ConfirmDialog, ContextTray, ContextSwitcher, Icon, IconButton, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
 	import NotificationsMenu from "./NotificationsMenu.svelte";
 	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { bulkActions } from "./project-bulk.svelte.ts";
@@ -41,6 +41,20 @@
 		{phone}
 		sidebar={{}}
 		class="w-full max-w-full"
+	/>
+{/snippet}
+
+{#snippet contextSnippet()}
+	<ContextTray
+		items={host.context.items}
+		dragging={!!props.dragging}
+		roomy={phone}
+		onremove={(key) => host.context.remove(key)}
+		onstart={() => host.context.start()}
+		onattach={(anchor) => (host.context.attachAt = anchor)}
+		onpinall={() => host.context.pinAll()}
+		onclear={() => host.context.clear()}
+		ongroupdrag={(event) => host.context.groupDrag(event)}
 	/>
 {/snippet}
 
@@ -101,6 +115,7 @@
 	switcher={switcher}
 	{onsearch}
 	searchKeys={host.searchKeys}
+	context={canEdit && session.work ? contextSnippet : undefined}
 	onnew={canEdit && session.work ? onnew : undefined}
 	newKeys="Ctrl J"
 	view={sidebar.view}
@@ -158,6 +173,19 @@
 					<span class="flex min-w-0 items-baseline gap-2" data-more-item={row.id} data-current={row.current ? "" : undefined}><span class="min-w-0 flex-1 truncate">{row.label}</span>{#if row.aside}<span class="flex-none text-small text-fg-muted">{row.aside}</span>{/if}</span>
 				</MenuItem>
 			{/each}
+		{/each}
+	</Menu>
+{/if}
+
+{#if host.context.attachAt}
+	<Menu anchor={host.context.attachAt} placement="right-start" width={280} label="Attach to a project or doc" onclose={() => (host.context.attachAt = null)}>
+		{#each host.context.targets as target (target.id)}
+			<MenuItem onselect={() => void host.context.attach(target)}>
+				{#snippet leading()}<Icon name={target.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
+				<span class="truncate" data-context-attach-target={target.id}>{target.title}</span>
+			</MenuItem>
+		{:else}
+			<p class="m-0 px-3 py-2 text-small text-fg-muted">No open projects or docs</p>
 		{/each}
 	</Menu>
 {/if}

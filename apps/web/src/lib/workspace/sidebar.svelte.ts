@@ -227,6 +227,8 @@ export class SidebarState {
 	});
 
 	readonly projectIds = $derived(this.#projectEntries.map((entry) => entry.container.id));
+	/** Every open project's row (the context box attaches to them). */
+	readonly projectRows = $derived(this.#projectEntries.filter((entry) => entry.container.status !== "done").map((entry) => entry.row));
 	readonly picked = $derived(this.selection.ordered(this.projectIds).map((id) => this.#session.containers.find((container) => container.id === id)!).filter(Boolean));
 
 	// ── Pins ────────────────────────────────────────────────────────────

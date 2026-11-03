@@ -20,6 +20,7 @@ import type { WorkspaceNav } from "./nav.svelte.ts";
 import { HIDEABLE } from "./nav-tree.svelte.ts";
 import type { WorkspacePlace } from "./places.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
+import { ContextTrayState } from "./context-tray.svelte.ts";
 
 export interface SidebarHostProps {
 	session: WorkspaceSession;
@@ -42,6 +43,8 @@ export interface SidebarHostProps {
 	onquickstart?: () => void;
 	onclose?: () => void;
 	onnavigate: (href: string) => void;
+	/** Something is being dragged in the workspace: the context box takes drops. */
+	dragging?: boolean;
 }
 
 /** Call while the component starts: the effects run for as long as it is there. */
@@ -60,6 +63,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const onpeople = () => props().onpeople();
 	const onclose = () => props().onclose?.();
 	const onnavigate = (href: string) => props().onnavigate(href);
+	const context = new ContextTrayState(() => props().session, () => props().sidebar, () => props().base, onnavigate);
 
 	const workspace = $derived(session.workspace!);
 	const phone = $derived(viewport.phone);
@@ -205,6 +209,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		previewOrg: (id: string) => void nav.previewOrg(auth.orgs.find((a) => a.id === id) ?? null),
 		openSettings: (tab: Parameters<typeof openSettings>[0]) => void openSettings(tab),
 		openProfile: () => void openAccount("profile"),
+		context,
 		moreRow, goalsRow, signOut,
 	};
 }
