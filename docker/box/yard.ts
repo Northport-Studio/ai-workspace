@@ -354,6 +354,8 @@ if (args[0] === "run") {
 	}
 	const argv = command.length === 1 ? ["bash", "-c", command[0]] : command;
 	let kept: { dir: string; log: number; written: number } | null = null;
+	/** Written once the command runs and stops reach it: the pid in it is what Yard and the follower signal. */
+	let publishMeta = () => {};
 	if (superviseDir) {
 		try {
 			const dir = superviseDir;
@@ -366,8 +368,14 @@ if (args[0] === "run") {
 			const meta = { id: basename(dir), pid: process.pid, command: command.join(" "), cwd: process.cwd(), repo, dir: inRepo, turn: process.env.YARD_TURN ?? null, startedAt: new Date().toISOString() };
 			beatAlive(dir);
 			if (!existsSync(join(dir, "output.log"))) writeFileSync(join(dir, "output.log"), "");
-			writeFileSync(join(dir, ".meta.tmp"), JSON.stringify(meta));
-			renameSync(join(dir, ".meta.tmp"), join(dir, "meta.json"));
+			publishMeta = () => {
+				try {
+					writeFileSync(join(dir, ".meta.tmp"), JSON.stringify(meta));
+					renameSync(join(dir, ".meta.tmp"), join(dir, "meta.json"));
+				} catch {
+					// Gone: Yard does not follow this run, and the follower ends it by its heartbeat.
+				}
+			};
 			kept = { dir, log: openSync(join(dir, "output.log"), "a"), written: 0 };
 		} catch {
 			process.exit(1);
@@ -422,6 +430,7 @@ if (args[0] === "run") {
 		}
 	};
 	for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => kill(signal));
+	publishMeta();
 	let timedOut = false;
 	const timer =
 		timeoutMin === null
@@ -470,11 +479,22 @@ if (args[0] === "run") {
  * (outside this process's tree and session), shows its output as it comes, and exits as the command did. Ended by
  * SIGTERM or SIGHUP (the caller's shell going away), it leaves the check running; SIGINT stops the check.
  */
-async function follow(dir: string, flags: string[], command: string[]): Promise<never> {
+async function follow(dir: string, flags: string[], command: string[]): Promise<void> {
 	const script = process.argv[1] ?? "/opt/yard/yard.ts";
-	writeFileSync(join(dir, "output.log"), "");
 	const endedFile = join(dirname(dirname(dir)), "runs-ended", `${basename(dir)}.json`);
-	mkdirSync(dirname(endedFile), { recursive: true, mode: 0o700 });
+	let log: number;
+	try {
+		mkdirSync(dir, { recursive: true, mode: 0o700 });
+		writeFileSync(join(dir, "output.log"), "");
+		// Opened before the command starts: Yard removes a run's directory once it read its end, and a command that
+		// ends at once may be gone before this process looks. The open file still reads.
+		log = openSync(join(dir, "output.log"), "r");
+		mkdirSync(dirname(endedFile), { recursive: true, mode: 0o700 });
+	} catch (err) {
+		// The command then runs here, in the foreground, as in a terminal.
+		console.error(`yard: the output is not kept for Yard (${(err as Error).message ?? err}); the command runs all the same.`);
+		return;
+	}
 	// `sh` starts the supervisor in the background and exits at once: its parent is then the box's init, so nothing
 	// that ends this process's tree (by walking its children) reaches the check. `detached` gives it its own session.
 	const launcher = spawn("sh", ["-c", 'exec 0</dev/null 1>/dev/null 2>&1; "$@" & exit 0', "sh", process.execPath, script, "run", "--supervise", dir, ...flags, "--", ...command], { stdio: "ignore", detached: true });
@@ -492,7 +512,8 @@ async function follow(dir: string, flags: string[], command: string[]): Promise<
 			// Not written yet.
 		}
 		if (pid !== null) break;
-		if (Date.now() > metaBy || existsSync(join(dir, "end.json"))) break;
+		// A command that ended at once may be over, and its directory gone, before its meta was read here.
+		if (Date.now() > metaBy || existsSync(endedFile) || existsSync(join(dir, "end.json"))) break;
 		await Bun.sleep(50);
 	}
 	let leaving = false;
@@ -514,7 +535,7 @@ async function follow(dir: string, flags: string[], command: string[]): Promise<
 			process.exit(128 + (signal === "SIGTERM" ? 15 : 1));
 		});
 	}
-	const log = openSync(join(dir, "output.log"), "r");
+
 	const buffer = Buffer.alloc(256 * 1024);
 	let offset = 0;
 	let echo = true;
