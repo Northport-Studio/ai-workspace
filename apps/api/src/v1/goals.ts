@@ -78,7 +78,7 @@ export function registerGoalRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		return c.json({ goals: await chats.goals.list(scope.workspace.id) }, 200);
+		return c.json({ goals: await chats.goals.list(scope.workspace.id), closedDocIds: await chats.goals.closedDocIds(scope.workspace.id) }, 200);
 	});
 
 	v1.openapi(get, async (c) => {

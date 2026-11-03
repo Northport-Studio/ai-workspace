@@ -17,6 +17,8 @@ export type CreateGoalBody = components["schemas"]["CreateGoalBody"];
  */
 export class GoalsState {
 	items = $state.raw<GoalDto[]>([]);
+	/** The goal.md of each closed goal: not in `items`, and still not a doc to list. */
+	closedDocIds = $state.raw<string[]>([]);
 	loaded = $state(false);
 	error = $state<string | null>(null);
 	/** Goals read in full (with goal.md's decisions), by id: those on screen. */
@@ -32,6 +34,11 @@ export class GoalsState {
 	#again = false;
 
 	constructor(readonly workspaceId: string) {}
+
+	/** What every doc list leaves out: the goal.md of each goal, open or closed (`goal-docs.ts`). */
+	get ownDocs(): readonly { docId: string | null }[] {
+		return [...this.items, ...this.closedDocIds.map((docId) => ({ docId }))];
+	}
 
 	byId(id: string): GoalDto | undefined {
 		return this.full[id] ?? this.items.find((g) => g.id === id);
@@ -51,8 +58,9 @@ export class GoalsState {
 			try {
 				do {
 					this.#again = false;
-					const { goals } = await unwrap(api.GET("/v1/workspaces/{ws}/goals", { params: { path: { ws: this.workspaceId } } }));
+					const { goals, closedDocIds } = await unwrap(api.GET("/v1/workspaces/{ws}/goals", { params: { path: { ws: this.workspaceId } } }));
 					this.items = goals;
+					this.closedDocIds = closedDocIds;
 					this.error = null;
 					this.loaded = true;
 				} while (this.#again);

@@ -1,5 +1,5 @@
 import { canEditWorkspace, canvasHref, compareVersions, memorySize, RequestError } from "@yard/shared";
-import { ContextPath, CreateContainerBody } from "@yard/shared/contract";
+import { ContextPath, CreateContainerBody, PublishPortBody } from "@yard/shared/contract";
 import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { BoxCliOp } from "@yard/shared/protocol";
@@ -511,6 +511,26 @@ export class BoxCli {
 			case "previews.list": {
 				const row = await projectOf(request.project);
 				return { project: row.slug, ...(await this.deps.previews.ports(row, false)) };
+			}
+			case "previews.publish": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot publish a port.");
+				const row = await projectOf(request.project);
+				if (row.closedAt) throw new RequestError(409, "project_closed", "This project is closed: nothing listens in its box.");
+				const { ports, published } = await this.deps.previews.ports(row, true);
+				const found = ports.find((p) => p.port === request.port);
+				const current = found?.published ?? published.find((p) => p.port === request.port) ?? null;
+				const proposal = found?.proposals.find((p) => !request.domain || p.domain === request.domain.toLowerCase());
+				const label = request.label ?? current?.label ?? proposal?.label;
+				const domain = request.domain ?? current?.domain ?? proposal?.domain;
+				if (!label || !domain) throw new RequestError(409, found ? "no_hosting_runner" : "not_listening", found ? "This port cannot be published here: no address is on offer. Name one with --label and --domain, or ask a person to set up hosting." : `Nothing listens on port ${request.port} in this project's box.`);
+				const body = PublishPortBody.parse({ label, domain, visibility: request.visibility ?? current?.visibility, until: request.until ?? current?.until });
+				return { project: row.slug, published: await this.deps.publishedPorts.publish(claims.userId, row, request.port, body, found ?? null) };
+			}
+			case "previews.unpublish": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot unpublish a port.");
+				const row = await projectOf(request.project);
+				await this.deps.publishedPorts.unpublish(claims.userId, row, request.port);
+				return { project: row.slug, port: request.port };
 			}
 			case "apps.ticket": {
 				// Only this project's apps: a box never gets into another project's.

@@ -912,7 +912,8 @@ closed: **Delete closed projects automatically** in the workspace's
 **Settings → Projects** picks 1, 3, 7, 14 or 30 days, or **Keep until deleted
 by hand**. A new workspace starts at 3 days; a workspace from before the
 setting keeps its closed projects until someone picks a period. Each closed
-project's row there says when it will go. Projects are deleted only while the
+project's row there says when it will go, and whoever started it gets a
+notification a day before. Projects are deleted only while the
 workspace's runner is online, so one closed longer ago is deleted once the
 runner is back. Only workspace owners change the setting.
 

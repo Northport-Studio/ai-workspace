@@ -8,7 +8,7 @@ import type { AccountPanelLink, ContextOrg, NavMenuAction } from "@yard/shared/u
 import { accountUrl } from "#lib/account/tabs.ts";
 import { readOnlyText } from "#lib/format/billing.ts";
 import { ROLE_LABEL } from "#lib/format/nav.ts";
-import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
+import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 import { HOTKEYS_DOCS } from "#lib/palette/palette.svelte.ts";
 import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
@@ -137,6 +137,8 @@ export function appTopBar(props: () => AppTopBarProps) {
 		// "Runners · 2" in a phone's account panel, and the runners of the Settings menu: read when either opens.
 		if ((accountOpen || nav.menu === "settings") && org?.id) void nav.runners.load();
 	});
+
+	$effect(() => hotkeys.register([{ keys: KEYS.settingsMenu, label: "Open the Settings menu", group: "General", when: () => !phone, run: () => nav.toggle("settings", true) }]));
 
 	return {
 		get accountOpen() { return accountOpen; },

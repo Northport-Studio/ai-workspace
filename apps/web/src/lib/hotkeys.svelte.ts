@@ -13,10 +13,10 @@
  * `ArrowLeft`, `Delete`: `Mod` is ⌘ on a Mac and Ctrl elsewhere. Shift only
  * matters for letters and named keys: `?` is whatever key types a `?`.
  * `formatKeys` writes them for people, as tooltips, menus and the shortcut
- * sheet show them.
+ * sheet show them. `G S` is a sequence: G, then S within `SEQUENCE_MS`.
  */
 import { untrack } from "svelte";
-import { formatKeys, isTyping, matches } from "./hotkey-match.ts";
+import { formatKeys, isTyping, matches, sequenceOf } from "./hotkey-match.ts";
 
 export { formatKeys, isTyping, KEYS, matches, withKeys } from "./hotkey-match.ts";
 
@@ -43,6 +43,9 @@ export interface HotkeyListing {
 	items: { label: string; keys: string }[];
 }
 
+/** How long the second key of a sequence is waited for. */
+const SEQUENCE_MS = 1500;
+
 const modalOpen = () => document.querySelector("[aria-modal='true']") !== null;
 
 class Hotkeys {
@@ -52,6 +55,8 @@ class Hotkeys {
 	sheetOpen = $state(false);
 
 	#listening = false;
+	/** The first key of a sequence was pressed: which rows wait for their second key, and until when. */
+	#pending: { rows: { row: Hotkey; second: string }[]; until: number } | null = null;
 	#views: ((index: number) => boolean | void) | null = null;
 
 	/**
@@ -110,17 +115,46 @@ class Hotkeys {
 	handle(event: KeyboardEvent): boolean {
 		if (event.isComposing || modalOpen()) return false;
 		const typing = event.defaultPrevented || isTyping(event.target) || isTyping(document.activeElement);
+		if (!typing && this.#second(event)) return true;
 		for (let i = this.rows.length - 1; i >= 0; i--) {
 			const row = this.rows[i]!;
 			if (typing && !row.whileTyping) continue;
-			const keys = Array.isArray(row.keys) ? row.keys : [row.keys as string];
+			const keys = (Array.isArray(row.keys) ? row.keys : [row.keys as string]).filter((combo) => !sequenceOf(combo));
 			if (!keys.some((combo) => matches(combo, event))) continue;
 			if (row.when && !row.when(event)) continue;
 			if (row.run(event) === false) continue;
 			event.preventDefault();
 			return true;
 		}
+		return !typing && this.#first(event);
+	}
+
+	/** Ends a sequence that was waiting: true when this press was its second key and a row took it. */
+	#second(event: KeyboardEvent): boolean {
+		if (!this.#pending || ["Shift", "Control", "Alt", "Meta"].includes(event.key)) return false;
+		const { rows, until } = this.#pending;
+		this.#pending = null;
+		if (event.timeStamp > until) return false;
+		for (const { row, second } of rows.toReversed()) {
+			if (!matches(second, event) || (row.when && !row.when(event)) || row.run(event) === false) continue;
+			event.preventDefault();
+			return true;
+		}
 		return false;
+	}
+
+	/** Starts a sequence when no row took this press and it is the first key of one. */
+	#first(event: KeyboardEvent): boolean {
+		const rows = this.rows.flatMap((row) =>
+			(Array.isArray(row.keys) ? row.keys : [row.keys as string]).flatMap((combo) => {
+				const sequence = sequenceOf(combo);
+				return sequence && matches(sequence[0], event) && (!row.when || row.when(event)) ? [{ row, second: sequence[1] }] : [];
+			}),
+		);
+		if (!rows.length) return false;
+		this.#pending = { rows, until: event.timeStamp + SEQUENCE_MS };
+		event.preventDefault();
+		return true;
 	}
 
 	readonly #onKeyDown = (event: KeyboardEvent) => void this.handle(event);

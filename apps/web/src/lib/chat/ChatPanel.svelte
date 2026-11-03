@@ -830,8 +830,9 @@
 		</div>
 	{/if}
 	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area data-side-body={docTab?.kind}>
-	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent || chat.completedOpen}>
+	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat?.openSubagent || chat?.completedOpen}>
 	{#key chat}
+		{#if chat}
 		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} onsignin={(provider, accountId) => provider && actionsState.signIn(provider as AgentProvider, accountId ?? undefined)} {signedIn}>
 			{#snippet actions(message)}{#if doc}<NextStepCards {message} canAct={session.canEdit} />{:else}<MessageActions {message} state={actionsState} {canAct} />{/if}{/snippet}
 			{#snippet after(message)}
@@ -846,20 +847,21 @@
 				{#each docEdits.edits as edit (edit.id)}
 					<EditProposalCard title={doc?.library.docId === edit.docId ? "Edit to this doc" : `Edit to ${session.sheets?.library.docs.find((one) => one.id === edit.docId)?.title ?? "a doc"}`} before={edit.before} after={edit.after} state={edit.state} busy={docEdits.busy === edit.id} canEdit={session.canEdit} onaccept={() => void docEdits.accept(edit.id)} onundo={() => void docEdits.undo(edit.id)} ondraft={session.work ? () => addEditToDraft(edit) : undefined} />
 				{/each}
-				{#if chat.problem?.code === "agent_not_connected"}
+				{#if chat?.problem?.code === "agent_not_connected"}
 					<ConnectAgentCard state={actionsState} ready={agentReady} agentName={readyName} draft={chat.draft} sending={actionsState.sendingNow} error={actionsState.sendNowError} onsend={() => void actionsState.sendNow(chat, agent.choice)} ondismiss={() => actionsState.dismissNow(chat)} />
 				{/if}
 			{/snippet}
 		</ChatFeed>
+		{/if}
 	{/key}
 	</div>
-	{#if chat.completedOpen}
+	{#if chat?.completedOpen}
 		<!-- The agents that have ended, each on a row of its own; a thread opened from here lies over the list and comes back to it. -->
-		<div class="absolute inset-0 z-10 flex flex-col bg-surface" inert={!!chat.openSubagent} data-completed-view>
+		<div class="absolute inset-0 z-10 flex flex-col bg-surface" inert={!!chat?.openSubagent} data-completed-view>
 			<CompletedAgentsView {chat} />
 		</div>
 	{/if}
-	{#if chat.openSubagent}
+	{#if chat?.openSubagent}
 		<div class="absolute inset-0 z-[11] flex flex-col bg-surface" data-subagent-view>
 			<SubagentView {chat} id={chat.openSubagent} canStop={blocked === null} fileHref={hrefOf} fileSrc={srcOf} githubPill={githubPlace ? (url, text) => github.pill(url, text, githubPlace) : undefined} referencePill={githubPlace ? (source) => github.referencePill(source, githubPlace) : undefined} />
 		</div>
