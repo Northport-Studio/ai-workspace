@@ -2,7 +2,17 @@ import { BOX_CLI_DIR, BoxCliOp, BoxCliRequest, BoxCliRequestName, type BoxCliRes
 import { RUNNER_VERSION } from "../version.ts";
 import { log } from "../log.ts";
 import { safeList, safeRead, safeRemove, safeWrite } from "../fs/safe.ts";
-import type { BoxSpec } from "./driver.ts";
+import { type BoxSpec, MEMBER_CLI_DIR } from "./driver.ts";
+
+interface Held {
+	spec: BoxSpec;
+	/** Where its requests are: a member's own directory (`<member>/run/cli`), or the box's run directory. */
+	root: string;
+	dir: string;
+	count: number;
+	timer: ReturnType<typeof setInterval>;
+	inFlight: Set<string>;
+}
 
 const POLL_MS = 250;
 const MAX_REQUEST = 64 * 1024;
@@ -27,17 +37,19 @@ export interface BoxCliCall {
  * session runs in it (`hold`).
  */
 export class BoxCliRelay {
-	private readonly held = new Map<string, { spec: BoxSpec; count: number; timer: ReturnType<typeof setInterval>; inFlight: Set<string> }>();
+	private readonly held = new Map<string, Held>();
 
 	constructor(private readonly call: (params: BoxCliCall) => Promise<BoxCliResult>) {}
 
 	/** Starts answering requests from this box until every holder has let go. */
 	hold(spec: BoxSpec): () => void {
-		let entry = this.held.get(spec.id);
+		// A member's requests are looked for in their own directory, apart from every other member's in the same box.
+		const key = spec.member ? `${spec.id}:${spec.member.user}` : spec.id;
+		let entry = this.held.get(key);
 		if (!entry) {
-			const created = { spec, count: 0, inFlight: new Set<string>(), timer: setInterval(() => this.sweep(created), POLL_MS) };
+			const created: Held = { spec, root: spec.member ? spec.member.dir : spec.runDir, dir: spec.member ? MEMBER_CLI_DIR : BOX_CLI_DIR, count: 0, inFlight: new Set<string>(), timer: setInterval(() => this.sweep(created), POLL_MS) };
 			created.timer.unref?.();
-			this.held.set(spec.id, created);
+			this.held.set(key, created);
 			entry = created;
 		}
 		entry.count++;
@@ -45,10 +57,10 @@ export class BoxCliRelay {
 		return () => {
 			if (released) return;
 			released = true;
-			const current = this.held.get(spec.id);
+			const current = this.held.get(key);
 			if (!current || --current.count > 0) return;
 			clearInterval(current.timer);
-			this.held.delete(spec.id);
+			this.held.delete(key);
 		};
 	}
 
@@ -57,20 +69,20 @@ export class BoxCliRelay {
 		this.held.clear();
 	}
 
-	private sweep(entry: { spec: BoxSpec; inFlight: Set<string> }): void {
-		const { spec } = entry;
-		for (const name of safeList(spec.runDir, BOX_CLI_DIR)) {
+	private sweep(entry: Held): void {
+		const { spec, root, dir } = entry;
+		for (const name of safeList(root, dir)) {
 			if (entry.inFlight.size >= MAX_IN_FLIGHT) return;
 			if (!BoxCliRequestName.test(name) || name.endsWith(".result.json") || entry.inFlight.has(name)) continue;
-			const rel = `${BOX_CLI_DIR}/${name}`;
-			const raw = safeRead(spec.runDir, rel, MAX_REQUEST + 1);
-			safeRemove(spec.runDir, rel);
+			const rel = `${dir}/${name}`;
+			const raw = safeRead(root, rel, MAX_REQUEST + 1);
+			safeRemove(root, rel);
 			if (!raw) continue;
 			entry.inFlight.add(name);
 			void this.answer(spec, raw)
 				.then((result) => {
 					try {
-						safeWrite(spec.runDir, `${BOX_CLI_DIR}/${name.replace(/\.json$/, ".result.json")}`, JSON.stringify(result));
+						safeWrite(root, `${dir}/${name.replace(/\.json$/, ".result.json")}`, JSON.stringify(result));
 					} catch (err) {
 						log.warn("box_cli_result_failed", { boxId: spec.id, error: String(err) });
 					}
