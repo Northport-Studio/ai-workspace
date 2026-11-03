@@ -51,7 +51,7 @@
 	import DragLayer from "#lib/workspace/DragLayer.svelte";
 	import { provideDrag } from "#lib/workspace/drag-context.ts";
 	import { DragSystem } from "#lib/workspace/drag.svelte.ts";
-	import { SidebarState } from "#lib/workspace/sidebar.svelte.ts";
+	import { SidebarState, provideSidebar } from "#lib/workspace/sidebar.svelte.ts";
 	import { tabCard } from "#lib/workspace/tab-card.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { OpenTabs } from "#lib/workspace/tabs.svelte.ts";
@@ -213,7 +213,7 @@
 	});
 
 	/** A doc's page and its kin have their chats as a column of their own: no other chat beside them. */
-	const libraryOn = $derived((place === "sheet" || place === "uploads" || place === "prototype") && !!session?.library);
+	const libraryOn = $derived((place === "sheet" || place === "prototype") && !!session?.library);
 	/**
 	 * A sheet keeps its chat beside it; a page that pins one (a project, an investigation, Insights) has that. The
 	 * workspace's own canvas has none: the workspace has no chat of its own any more.
@@ -366,6 +366,7 @@
 		const current = session;
 		return current && workspaceId ? untrack(() => new SidebarState(current, () => viewBase, () => place, async (href) => go(href))) : null;
 	});
+	provideSidebar(() => sidebar);
 	/** A page opened in a pane: only the page, and what is clicked in it opens in that pane. */
 	const embedded = isPaneFrame();
 	$effect(() => (embedded ? followPaneFrame(() => viewBase) : undefined));

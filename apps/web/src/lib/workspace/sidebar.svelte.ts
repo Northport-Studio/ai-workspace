@@ -3,6 +3,7 @@
  * for) and Resources (docs, prototypes, sheets, repositories and research, filtered by a chip), each kept live from the
  * session. Pane folds, sizes and the chip are remembered per workspace in this browser. The sidebar component draws them.
  */
+import { getContext, setContext } from "svelte";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { acceptedBy, dropTargetOf, itemOfWorkRef, refFieldsOfItem, workRefOfItem, type NavDoc, type NavKindSection, type NavPane, type NavSelectHow, type WorkRef } from "@yard/shared/ui";
@@ -112,7 +113,7 @@ export class SidebarState {
 	/** The library on screen, when a page of it is. */
 	get #screen() {
 		const place = this.#place();
-		return place === "sheet" || place === "uploads" || place === "prototype" ? this.#session.library : null;
+		return place === "sheet" || place === "prototype" ? this.#session.library : null;
 	}
 
 	/** The open projects a prototype is in: from its canvas when its docs are on screen, else from what each project links. */
@@ -159,7 +160,7 @@ export class SidebarState {
 			const held = { docs: library.docs.filter((doc) => doc.sheetId === home), prototypes: library.prototypes.filter((row) => row.sheetId === home) };
 			const liveDocs = synced && (screen!.library.docs.length > 0 || held.docs.length === 0);
 			const livePrototypes = synced && (screen!.library.canvas.blocks.some((block) => block.type === "prototype") || held.prototypes.length === 0);
-			const docOpen = isOpen && !screen!.onUploads && !screen!.away ? screen!.library.docId : null;
+			const docOpen = isOpen && !screen!.away ? screen!.library.docId : null;
 			const prototypeOpen = isOpen ? screen!.prototypeId : null;
 			const homeDocs = liveDocs ? libraryDocsProps(screen!).docs : held.docs.map((doc): NavDoc => ({ id: doc.id, title: doc.title, href: libraryHref(base, home, { doc: doc.id }), icon: "file-text", current: doc.id === docOpen, untitled: doc.untitled, archived: doc.archived, menu: true }));
 			const homePrototypes = livePrototypes ? prototypeRows(screen!, base) : held.prototypes.map((row): NavDoc => ({ id: row.id, title: row.title, href: prototypeHref(base, home, row.id), icon: "monitor", kind: "prototype", current: row.id === prototypeOpen, archived: row.archived, menu: true }));
@@ -246,7 +247,7 @@ export class SidebarState {
 	}
 
 	/** The person's pins as rows; a pin whose target is gone is left out. */
-	readonly #pinnedRows = $derived.by<NavDoc[]>(() => {
+	readonly pinnedRows = $derived.by<NavDoc[]>(() => {
 		const { docs, prototypes, research } = this.sections;
 		const base = this.#base();
 		const sheets = this.#session.sheets;
@@ -304,7 +305,7 @@ export class SidebarState {
 
 	// ── The three panes ─────────────────────────────────────────────────
 	/** Projects: one list by state, and the drafts and earlier ones behind a quiet line. */
-	readonly #projects = $derived.by(() => {
+	readonly projectLists = $derived.by(() => {
 		const me = auth.user?.id ?? null;
 		const entries = this.mine ? this.#projectEntries.filter((entry) => entry.container.createdBy?.id === me) : this.#projectEntries;
 		const earlier = entries.filter((entry) => isEarlier(entry.container)).map((entry) => entry.row);
@@ -319,7 +320,7 @@ export class SidebarState {
 	});
 
 	/** Every row of a kind of Resources, before the filter. */
-	readonly #kinds = $derived.by(() => {
+	readonly kinds = $derived.by(() => {
 		const session = this.#session;
 		const { docs, prototypes, research, canvases } = this.sections;
 		const goalDocs = goalDocIds(session.goals?.ownDocs);
@@ -335,7 +336,7 @@ export class SidebarState {
 
 	/** Recent: what this person opened last in this workspace, every kind mixed; filled up from the newest of each kind. */
 	readonly #recent = $derived.by<NavDoc[]>(() => {
-		const kinds = this.#kinds;
+		const kinds = this.kinds;
 		const byKind: Record<string, NavDoc[]> = { doc: kinds.docs, prototype: kinds.prototypes, research: kinds.research };
 		const rows: NavDoc[] = [];
 		const seen = new Set<string>();
@@ -351,7 +352,7 @@ export class SidebarState {
 
 	readonly chip = $derived.by<ResourceChip>(() => {
 		const chip = this.tree.panes.chip;
-		if (chip !== "recent" && (this.tree.isHidden(chip) || (chip === "research" && !this.#kinds.research.length))) return "recent";
+		if (chip !== "recent" && (this.tree.isHidden(chip) || (chip === "research" && !this.kinds.research.length))) return "recent";
 		return chip;
 	});
 
@@ -366,7 +367,7 @@ export class SidebarState {
 			folded: tree.paneFolded("workspace"),
 			sections: [{ id: "workspace", label: "Workspace", headless: true, items: [{ id: "overview", title: "Overview", href: base, icon: "home", kind: "view", current: place === "home", ...(pins ? { mark: { icon: "pin" as const, label: `${plural(pins, "pinned item")}` }, count: pins } : {}) }] }],
 		};
-		const { items, drafts, earlier } = this.#projects;
+		const { items, drafts, earlier } = this.projectLists;
 		const quiet = [drafts.length ? plural(drafts.length, "draft") : "", earlier.length ? `${earlier.length} earlier` : ""].filter(Boolean).join(" · ");
 		const projects: NavPane = {
 			id: "projects",
@@ -377,7 +378,7 @@ export class SidebarState {
 			...(quiet ? { quiet: { label: quiet, open: tree.panes.quietOpen, ontoggle: () => tree.toggleQuiet(), sections: [...(drafts.length ? [{ id: "drafts" as const, label: "Drafts", headless: true, items: drafts }] : []), ...(earlier.length ? [{ id: "earlier" as const, label: "Earlier", headless: true, items: earlier }] : [])] } } : {}),
 			links: [{ id: "closed", label: "Closed projects", href: `${base}/projects?closed=1` }],
 		};
-		const kinds = this.#kinds;
+		const kinds = this.kinds;
 		const chip = this.chip;
 		const needle = this.query.trim().toLowerCase();
 		const shown = (chip === "recent" ? this.#recent : kinds[chip]).filter((item) => !needle || item.title.toLowerCase().includes(needle));
@@ -500,3 +501,8 @@ export class SidebarState {
 		await dropTargetOf(kind)?.quick(taken, { targetId: target.id });
 	}
 }
+
+/** The workspace's sidebar state, for the pages under the layout that show what it lists (the overview). */
+const SIDEBAR = Symbol("yard.sidebar-state");
+export const provideSidebar = (get: () => SidebarState | null): void => void setContext(SIDEBAR, get);
+export const useSidebar = (): (() => SidebarState | null) => getContext<(() => SidebarState | null) | undefined>(SIDEBAR) ?? (() => null);

@@ -15,7 +15,7 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
 
 /** What takes a drop, by what is on the page: the first that holds the pointer wins. */
-const TARGETS = "[data-drop-target], [data-questions-note], [data-field='box'], [data-tab-strip] [data-tab], [data-nav-doc], [data-uploads-page], [data-doc-body], [data-canvas]";
+const TARGETS = "[data-drop-target], [data-questions-note], [data-field='box'], [data-tab-strip] [data-tab], [data-nav-doc], [data-doc-body], [data-canvas]";
 const ATTACHABLE: readonly string[] = ["doc", "project", "research", "prototype", "canvas"];
 /** What is its words, not a thing a composer can list as a chip: it goes into the text. */
 const WORDS: readonly string[] = ["text", "message", "file-lines", "url"];
@@ -179,7 +179,6 @@ export class DragSystem {
 			} };
 			return { rect, label: "Drop to attach to this chat", refusal: null, mine: false };
 		}
-		if (htmlEl.hasAttribute("data-uploads-page")) return files ? { rect, label: "Drop to upload", refusal: null, mine: false } : { rect, label: "", refusal: "Uploads takes files from your computer", mine: false };
 		if (htmlEl.hasAttribute("data-doc-body")) {
 			if (htmlEl.closest("[data-read-only]")) return { rect, label: "", refusal: "This doc cannot be edited", mine: false };
 			return { rect, label: files ? "Drop to add to this doc" : "Drop to reference in this doc", refusal: null, mine: false };

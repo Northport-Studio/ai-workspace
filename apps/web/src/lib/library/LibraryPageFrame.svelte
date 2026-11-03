@@ -18,7 +18,7 @@
 
 <script lang="ts">
 	/*
-	 * A page of the library: a doc (`DocShell`), a prototype (`PrototypePage`) or Uploads (`UploadsPage`). The frame is
+	 * A page of the library: a doc (`DocShell`), or a prototype (`PrototypePage`). The frame is
 	 * what they share:
 	 *
 	 * - a file of the library opened over the page in the file dialog (`BlockFileDialog`),

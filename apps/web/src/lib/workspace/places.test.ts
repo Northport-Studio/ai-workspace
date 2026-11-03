@@ -16,10 +16,10 @@ describe("placeOf", () => {
 		expect(placeOf(`${base}/files`, base)).toBe("files");
 		expect(placeOf(`${base}/prototypes/blk1`, base)).toBe("prototype");
 		expect(placeOf(`${base}/prototypes`, base)).toBe("prototypes");
-		expect(placeOf(`${base}/uploads`, base)).toBe("uploads");
+		expect(placeOf(`${base}/uploads`, base)).toBe("files");
 		// The old addresses redirect, and read as the places they redirect to.
 		expect(placeOf(`${base}/b/board1/prototypes/blk1`, base)).toBe("prototype");
-		expect(placeOf(`${base}/b/board1/uploads`, base)).toBe("uploads");
+		expect(placeOf(`${base}/b/board1/uploads`, base)).toBe("files");
 	});
 
 	test("the bare address is Home; a doc or a canvas is a sheet", () => {

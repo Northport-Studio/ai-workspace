@@ -193,7 +193,7 @@ export class NavItemActions {
 	/** The docs on screen when they are those of `home` on the doc page (it has the chat column), else null. */
 	#screen(home: string | null): LibraryScreen | null {
 		const screen = this.session.library;
-		return screen && !screen.away && !screen.onUploads && screen.library.host.homeId() === home ? screen : null;
+		return screen && !screen.away && screen.library.host.homeId() === home ? screen : null;
 	}
 
 	/** The docs on screen, on any of their pages, when they are those of `home`. */
@@ -268,7 +268,7 @@ export class NavItemActions {
 	/** "@<title> " at the end of the open chat composer: the doc chat column on a doc page, else the workspace chat while it is open. */
 	#mentionTarget(): { draft: string; set: (value: string) => void } | null {
 		const screen = this.session.library;
-		if (screen && !screen.away && !screen.onUploads) {
+		if (screen && !screen.away) {
 			const tab = screen.chats.activeTab;
 			if (!tab) return { draft: screen.chats.draft, set: (value) => (screen.chats.draft = value) };
 			if (tab.kind === "chat") {
@@ -289,7 +289,7 @@ export class NavItemActions {
 		const name = library.host.homeName();
 		return library.active
 			.filter((doc) => doc.id !== item.id)
-			.map((doc): NavItemTarget => ({ id: doc.id, title: doc.title || "Untitled", kind: "doc", icon: "file-text", group: doc.id === library.docId && !screen.away && !screen.onUploads ? "Open now" : name }))
+			.map((doc): NavItemTarget => ({ id: doc.id, title: doc.title || "Untitled", kind: "doc", icon: "file-text", group: doc.id === library.docId && !screen.away ? "Open now" : name }))
 			.sort((a, b) => (a.group === "Open now" ? -1 : b.group === "Open now" ? 1 : 0));
 	}
 

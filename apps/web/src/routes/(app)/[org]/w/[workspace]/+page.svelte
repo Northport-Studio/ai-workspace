@@ -1,14 +1,20 @@
 <script lang="ts">
 	/*
-	 * Home: what needs doing (the start box, on the workspace's one draft: it stays while the person moves around), then
-	 * where they left off: what waits for them, their open tabs and what they opened lately. A workspace's first run has
-	 * three rows first: a machine, an agent, repositories. Old links with `?doc=`, `?sheet=` or `?canvas=` go to their pages.
+	 * The workspace overview (Home): what needs doing (the start box, on the workspace's one draft, whose context is the
+	 * sidebar's context box), the counts of its projects, what the person pinned (drop anything on it to pin it), a card
+	 * per kind of resource with its repositories and files, then where they left off. A workspace's first run has three
+	 * rows first: a machine, an agent, repositories. Old links with `?doc=`, `?sheet=` or `?canvas=` go to their pages.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { EntityRef } from "@yard/shared/entity";
-	import { FirstRun, GoalSteps, ResourceRow, Spinner, type FirstRunRow } from "@yard/shared/ui";
+	import { Button, FirstRun, GoalSteps, Icon, OverviewTiles, PinnedGrid, ResourceCards, ResourceRow, Spinner, type FirstRunRow } from "@yard/shared/ui";
+	import { openSettings } from "#lib/settings/tabs.ts";
+	import { OverviewState } from "#lib/workspace/overview.svelte.ts";
+	import { PeopleCount } from "#lib/workspace/people.svelte.ts";
+	import { shareRequest } from "#lib/workspace/home.svelte.ts";
+	import { useSidebar } from "#lib/workspace/sidebar.svelte.ts";
 	import { openConnectRepos } from "#lib/repos/connect.ts";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
@@ -53,7 +59,16 @@
 				field.focus();
 			});
 	});
-	const PLACEHOLDER = "Describe it, paste an error, or drag in anything you are reading.";
+	const PLACEHOLDER = "What needs doing?";
+	const sidebar = useSidebar();
+	const overview = untrack(() => new OverviewState(session, sidebar, () => base));
+	$effect(() => untrack(() => void overview.load()));
+	$effect(() => {
+		void sidebar()?.repoRows.length;
+		untrack(() => overview.loadRepos());
+	});
+	const people = new PeopleCount();
+	$effect(() => untrack(() => void people.load(workspace.id)));
 	const store = $derived(session.containerState);
 	const loading = $derived(!store?.loaded);
 	const needsYou = $derived(session.containers.filter((container) => ["needs_you", "review"].includes(projectGroup(container))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
@@ -122,26 +137,48 @@
 	}
 </script>
 
-<svelte:head><title>Home · {workspace.name} · Yard</title></svelte:head>
+<svelte:head><title>Overview · {workspace.name} · Yard</title></svelte:head>
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="home">
+<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="home" data-overview>
+	<header class="flex min-h-14 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-6 py-2 max-sm:px-4" data-overview-head>
+		<span class="flex flex-none items-center gap-1.5 text-small text-fg-muted max-sm:hidden"><Icon name="home" size={14} />Workspace</span>
+		<h1 class="m-0 min-w-0 flex-1 truncate text-h2 font-bold" data-overview-name>{workspace.name}</h1>
+		<Button variant="secondary" size="sm" onclick={() => (shareRequest.open = true)}><Icon name="users" size={14} /><span class="max-sm:sr-only">{people.count === undefined ? "People" : `${people.count} ${people.count === 1 ? "person" : "people"}`}</span></Button>
+		{#if canAct}<Button variant="secondary" size="sm" onclick={() => void openSettings("general")}><Icon name="gear" size={14} /><span class="max-sm:sr-only">Settings</span></Button>{/if}
+	</header>
 	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
-		<div class="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-8 pb-16 pt-[72px] max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
+		<div class="mx-auto flex w-full max-w-[1080px] flex-col gap-6 px-8 pb-16 pt-6 max-sm:gap-4 max-sm:px-4 max-sm:pt-4">
 			{#if firstRun}
 				<FirstRun rows={firstRunRows} later onaction={firstRunAction} onlater={() => void session.setQuickStartHidden(true)} />
 			{:else}
-				<h1 class="m-0 text-h1 font-bold">What needs doing?</h1>
 				{#if draft}
 					{#if session.canEdit}<BindPrompt workspaceId={session.workspace!.id} agent={draft.agent} toast={(text, tone) => session.toast(text, tone)} />{/if}
-					<StartBox {draft} inline plain placeholder={PLACEHOLDER} rows={3} />
+					<div data-overview-composer><StartBox {draft} inline plain placeholder={PLACEHOLDER} rows={2} /></div>
 				{/if}
 				<!-- Goal mode: what a goal goes through, right under the composer. -->
 				{#if draft?.mode === "goal"}<GoalSteps />{/if}
+			{/if}
+			<OverviewTiles tiles={overview.tiles} onnavigate={(href) => void goto(href)} />
+			<section class="flex flex-col gap-3" aria-labelledby="overview-pinned" data-overview-section="pinned">
+				<div class="flex items-baseline gap-2">
+					<Icon name="pin" size={16} class="flex-none self-center" />
+					<h2 id="overview-pinned" class="m-0 text-h3 font-bold">Pinned</h2>
+					<span class="text-body text-fg-muted" data-overview-pinned-count>{overview.pinned.length}</span>
+					<span class="flex-1"></span>
+					{#if session.canEdit}<span class="text-small text-accent-text max-sm:hidden">Drag anything here to pin it</span>{/if}
+				</div>
+				<PinnedGrid items={overview.pinned} canEdit={session.canEdit} onnavigate={(href) => void goto(href)} ondrop={(refs, at) => overview.pin(refs, at)} onunpin={(card) => overview.unpin(card)} />
+			</section>
+			<section class="flex flex-col gap-3" aria-labelledby="overview-resources" data-overview-section="resources">
+				<h2 id="overview-resources" class="m-0 text-h3 font-bold">Resources</h2>
+				<ResourceCards cards={overview.cards} onnavigate={(href) => void goto(href)} />
+			</section>
+			{#if !firstRun}
 				{#if loading}
 					<p class="m-0 flex items-center gap-2 text-body text-fg-muted" role="status" data-home-state="loading"><Spinner size={14} />Loading where you left off.</p>
 				{:else if leftOff.length}
 					<section class="flex flex-col gap-2" aria-labelledby="home-left-off" data-home-section="pick-up">
-						<h2 id="home-left-off" class="m-0 text-body font-bold">Pick up where you left off</h2>
+						<h2 id="home-left-off" class="m-0 text-h3 font-bold">Pick up where you left off</h2>
 						<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0">
 							{#each leftOff as row (row.key)}
 								<li class="min-w-0" data-home-row={row.ref.id}>
