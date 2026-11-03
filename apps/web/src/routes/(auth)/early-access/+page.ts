@@ -1,6 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 import { auth } from "#lib/state/auth.svelte.ts";
-import { withNext } from "#lib/state/nav.ts";
+import { withNext } from "#lib/format/nav.ts";
 import type { PageLoad } from "./$types";
 
 export const load: PageLoad = async ({ url }) => {

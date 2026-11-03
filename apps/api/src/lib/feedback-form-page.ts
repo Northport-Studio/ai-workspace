@@ -98,15 +98,16 @@ export interface FeedbackDraft {
 	email?: string;
 }
 
+/** As the in-app dialog (`FeedbackDialog.svelte`): general feedback first, and the form opens on it. */
 const KINDS: { value: FeedbackKind; label: string }[] = [
+	{ value: "other", label: "Feedback" },
 	{ value: "feature", label: "Idea" },
 	{ value: "bug", label: "Problem" },
-	{ value: "other", label: "Other" },
 ];
 
 export function renderFeedbackForm(form: PublicFeedbackForm, notice: FeedbackNotice = null, draft: FeedbackDraft = {}): string {
 	const path = `/feedback/${encodeURIComponent(form.slug)}`;
-	const kind = draft.kind ?? "feature";
+	const kind = draft.kind ?? "other";
 	const optional = ' <span class="muted">(optional)</span>';
 	const email =
 		form.email === "off"

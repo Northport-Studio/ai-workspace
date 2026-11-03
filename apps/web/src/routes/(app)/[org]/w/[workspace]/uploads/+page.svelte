@@ -8,6 +8,7 @@
 	import { openLibraryScreen, type LibraryParts } from "#lib/library/screen.svelte.ts";
 	import UploadsPage from "#lib/library/UploadsPage.svelte";
 	import { UploadsState } from "#lib/library/uploads.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 
 	const session = useSession();
@@ -52,7 +53,7 @@
 {#if missing}
 	<div class="grid flex-1 place-items-center p-6 text-body text-fg-muted" data-uploads-state="missing">These uploads are not there, or you cannot open them.</div>
 {:else if parts && uploads}
-	<UploadsPage {session} {parts} {uploads} />
+	<UploadsPage {session} phone={viewport.phone} {parts} {uploads} />
 {:else}
 	<div class="grid flex-1 place-items-center"><Spinner size={16} /></div>
 {/if}

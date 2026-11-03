@@ -1,9 +1,8 @@
 <script lang="ts">
 	/* Access: who can open this workspace. A summary here; changing it happens in Share, one press away. */
-	import { untrack } from "svelte";
 	import { Banner, Button, MemberRow, SettingsSection, ShareAccessRow, Spinner, Tag } from "@yard/shared/ui";
-	import { ShareState } from "#lib/state/share.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { accessTab } from "./access-tab.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -13,12 +12,12 @@
 
 	let { session, onshare }: Props = $props();
 
-	const share = untrack(() => new ShareState(session.workspace!.id));
-	void share.load();
+	const tab = accessTab(() => session);
+	const share = tab.share;
 
 	const ROLE = { owner: "Owner", editor: "Editor", viewer: "Viewer" } as const;
 	const ACCESS = { edit: "Can edit", view: "Can view", none: "No access" } as const;
-	const people = $derived((share.share?.members ?? []).filter((member) => member.role));
+	const people = $derived(tab.people);
 </script>
 
 <SettingsSection title="Who has access" description={session.isOwner ? "People are invited and roles are changed in Share." : "Organization owners and admins decide who has access."}>

@@ -17,6 +17,13 @@ export function exportName(title: string): string {
 	return name || "Untitled";
 }
 
+/** The whole of a file whose preview holds only its head, read from its address. Throws when it cannot be read. */
+export async function readWholeFile(url: string): Promise<string> {
+	const res = await fetch(url, { credentials: "include" });
+	if (!res.ok) throw new Error(`The file could not be read (${res.status}).`);
+	return res.text();
+}
+
 /** Saves `text` as `<title>.md`. */
 export function saveMarkdown(text: string, title: string): void {
 	const url = URL.createObjectURL(new Blob([text.endsWith("\n") ? text : `${text}\n`], { type: "text/markdown;charset=utf-8" }));

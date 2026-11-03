@@ -1,5 +1,5 @@
 import { goto } from "$app/navigation";
-import { SETTINGS_SECTIONS } from "#lib/state/settings-sections.ts";
+import { SETTINGS_SECTIONS } from "#lib/format/settings-sections.ts";
 
 /**
  * Organization settings are a dialog over the page on screen. Which section is open is part of the address

@@ -114,5 +114,5 @@
 			</section>
 		</main>
 	</div>
-	<SiteFooter />
+	<SiteFooter theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} />
 </div>

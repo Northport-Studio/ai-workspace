@@ -3,7 +3,7 @@
  * (`AppSpec.safeParse`) before it is sent, and the API checks it again.
  */
 import { AppName, AppSpec, type AppSpecInput } from "@yard/shared/protocol";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { AppEnvState } from "./app-env.svelte.ts";
 
 export type ConfigLayer = "org" | "workspace" | "project";

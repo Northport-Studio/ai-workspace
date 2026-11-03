@@ -31,7 +31,7 @@ import { digestOptIn } from "#lib/review/digest-optin.svelte.ts";
 import { REVIEW_TABS, type ReviewTab } from "#lib/review/ReviewSection.svelte";
 import { ReviewDigestState } from "#lib/review/review-digest.svelte.ts";
 import { agentAtWork, type ContainerDto } from "#lib/state/containers.svelte.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { placeName } from "#lib/state/sheets.svelte.ts";
 import { viewport } from "#lib/state/viewport.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -628,7 +628,16 @@ export class ProjectPage {
 		$effect(() => this.projectFiles?.use());
 		// Crew when its tab shows.
 		$effect(() => {
-			if (this.tab === "crew" && this.container?.id) untrack(() => void Promise.all([this.crew.load(), this.crew.loadRunning(this.session.chat?.id ?? null).catch(() => {})]));
+			if (this.tab === "crew" && this.container?.id) untrack(() => void this.crew.load());
+		});
+		// Who runs now, read again as the chat moves on.
+		$effect(() => {
+			if (this.tab !== "crew" || !this.container?.id) return;
+			const chat = this.session.chat;
+			void chat?.messages.length;
+			void chat?.status;
+			const id = chat?.id ?? null;
+			untrack(() => void this.crew.loadRunning(id).catch(() => {}));
 		});
 	}
 

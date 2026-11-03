@@ -12,7 +12,7 @@ import { HOTKEYS_DOCS } from "#lib/palette/palette.svelte.ts";
 import { openSettings } from "#lib/settings/tabs.ts";
 import { appearance } from "#lib/state/appearance.svelte.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
-import { ROLE_LABEL } from "#lib/state/nav.ts";
+import { ROLE_LABEL } from "#lib/format/nav.ts";
 import { findOrgState } from "#lib/state/orgs.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -167,17 +167,6 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	$effect(() => sidebar.reveal());
 	$effect(() => {
 		if (variant === "beside") sidebar.recordCurrent();
-	});
-	$effect(() => {
-		void sidebar.readChangedFiles(sidebar.openProject);
-	});
-	// The child threads under the open project: read as its chat moves on.
-	$effect(() => {
-		const chat = session.chat;
-		if (!sidebar.openProject) return void (sidebar.threads = []);
-		void chat?.messages.length;
-		void chat?.status;
-		void sidebar.readThreads(chat?.id ?? null);
 	});
 
 	return {

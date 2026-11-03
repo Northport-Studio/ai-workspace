@@ -1,6 +1,6 @@
 import type { FeedbackKind } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 
 /** Where the feedback is about: filled in by the header that opened the dialog. */

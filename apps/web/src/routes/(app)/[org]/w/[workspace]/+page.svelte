@@ -67,7 +67,7 @@
 		if (!sheets?.loaded || !session.containerState?.loaded) return [];
 		const { library } = sheets;
 		// A goal's goal.md is not a doc of its own here: its goal's page shows it.
-		const goalDocs = goalDocIds(session.goals?.items);
+		const goalDocs = goalDocIds(session.goals?.ownDocs);
 		const rows: { key: string; ref: EntityRef; label: string; note: string; href: string }[] = [];
 		for (const item of listFor(preferences.value.recent ?? [], workspace.id)) {
 			const common = { key: `${item.kind}:${item.id}`, label: item.title, note: `${item.count >= FREQUENT_AT ? "Often, last " : "Opened "}${relativeTime(item.at)}` };

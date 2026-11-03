@@ -1,113 +1,23 @@
 <script lang="ts">
 	/* Organization settings, Repositories: the GitHub App, your own GitHub account and the repositories connected. */
-	import { untrack } from "svelte";
-	import { goto } from "$app/navigation";
-	import { page } from "$app/state";
 	import { Banner, Button, ConfirmDialog, EmptyState, Icon, ResourceRow, SettingsHeading, SettingsPanel, Skeleton, Status } from "@yard/shared/ui";
 	import ConfigDialog from "#lib/apps/ConfigDialog.svelte";
-	import { OrgAppsState } from "#lib/apps/org-apps.svelte.ts";
 	import AddRepoPanel from "#lib/repos/AddRepoPanel.svelte";
-	import { githubResultText, type GithubInstallation, GithubState } from "#lib/state/github.svelte.ts";
-	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { type Repo, ReposState } from "#lib/state/repos.svelte.ts";
-	import { pendingSetup } from "#lib/state/setup.svelte.ts";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import type { OrgState } from "#lib/state/orgs.svelte.ts";
 	import GithubAccount from "#lib/repos/GithubAccount.svelte";
-	import { orgSettingsUrl } from "./tabs.ts";
+	import { RepositoriesSectionView } from "./repositories-section.svelte.ts";
 
-	const orgState = getOrgState();
+	interface Props {
+		orgState: OrgState;
+	}
+
+	let { orgState }: Props = $props();
+
 	const org = $derived(orgState.org);
-	const github = new GithubState(() => orgState.org?.id);
-	const repos = new ReposState(() => orgState.org?.id);
-	const orgApps = new OrgAppsState(() => orgState.org?.id);
-
-	// The org default apps of each connected repository, once the list is known.
-	const repoSlugs = $derived(repos.loaded ? repos.repos.map((repo) => repo.slug) : []);
-	$effect(() => {
-		const slugs = repoSlugs;
-		if (slugs.length) untrack(() => void orgApps.load(slugs));
-	});
-
-	$effect(() => {
-		if (!orgState.org?.id) return;
-		// Only the org decides when to load; what the loaders read is not a dependency.
-		untrack(() => {
-			void github.load();
-			void repos.load();
-		});
-		return () => repos.dispose();
-	});
-
-	// GitHub's redirects land here with `?github=…`: say what happened once, then drop the query.
-	$effect(() => {
-		const result = page.url.searchParams.get("github");
-		if (!result) return;
-		// Only the result goes: the address still says which page is open and that this dialog is.
-		const url = new URL(page.url.href);
-		url.searchParams.delete("github");
-		const path = `${url.pathname}${url.search}${url.hash}`;
-		const slug = page.params.org;
-		untrack(() => {
-			// The setup wizard sent the browser to install the App: hand the result back to it.
-			if (pendingSetup()?.org === slug) {
-				void goto(`/setup?github=${encodeURIComponent(result)}`, { replaceState: true });
-				return;
-			}
-			const message = githubResultText(result);
-			if (message) toasts.show(message.text, message.tone);
-			void goto(path, { replaceState: true, reset: false });
-		});
-	});
-
-	// What can be added depends on who is connected: read it once that is known, and again when it changes.
-	$effect(() => {
-		const me = github.me;
-		if (!me) return;
-		// A connection whose token cannot be read any more lists nothing either: it is renewed first.
-		untrack(() => (me.connected && me.usable !== false ? void repos.loadAvailable() : repos.markUnconnected()));
-	});
-
-	let removingInstallation = $state<GithubInstallation | null>(null);
-	let disconnecting = $state<Repo | null>(null);
+	const view = new RepositoriesSectionView(() => orgState);
+	const { github, repos, orgApps, install, confirmRemoveInstallation, reconnect, confirmDisconnect } = view;
 
 	const ACCOUNT_TYPE: Record<string, string> = { Organization: "Organization", User: "Personal account" };
-
-	async function install() {
-		if (!(await github.install())) toasts.show(github.error ?? "Could not reach GitHub", "error");
-	}
-
-	async function confirmRemoveInstallation() {
-		const installation = removingInstallation;
-		if (!installation) return;
-		if (await github.removeInstallation(installation.id)) {
-			removingInstallation = null;
-			toasts.show(`Removed the installation on ${installation.accountLogin}`);
-			if (github.usable) void repos.loadAvailable();
-		} else toasts.show(github.error ?? "Could not remove the installation", "error");
-	}
-
-	// GitHub sends the browser back to the page this dialog is open over; an address too long for it, to the section's own.
-	const back = $derived.by(() => {
-		const here = orgSettingsUrl(page.url.href, "repositories");
-		return here.length <= 300 ? here : `/${org?.slug ?? ""}/settings/repositories`;
-	});
-
-	async function reconnect() {
-		if (!(await github.connect(back))) toasts.show(github.error ?? "Could not reach GitHub", "error");
-	}
-
-	async function confirmDisconnect() {
-		const repo = disconnecting;
-		if (!repo) return;
-		if (await repos.disconnect(repo.id)) {
-			disconnecting = null;
-			toasts.show(`Disconnected ${repo.fullName}`);
-		} else {
-			// Most often: a workspace still mounts it. The API says so in plain words.
-			disconnecting = null;
-			toasts.show(repos.error ?? "Could not disconnect the repository", "error");
-		}
-	}
 </script>
 
 {#snippet skeletonRows(count: number)}
@@ -144,7 +54,7 @@
 							<span class="text-small text-fg-muted">{ACCOUNT_TYPE[installation.accountType] ?? installation.accountType}</span>
 						</span>
 						{#if installation.suspended}<Status tone="warn" label="Suspended" />{:else}<Status tone="ok" label="Installed" />{/if}
-						{#if orgState.isAdmin}<Button variant="ghost" size="sm" onclick={() => (removingInstallation = installation)}>Remove</Button>{/if}
+						{#if orgState.isAdmin}<Button variant="ghost" size="sm" onclick={() => (view.removingInstallation = installation)}>Remove</Button>{/if}
 					</div>
 				{:else}
 					<p class="m-0 px-[2px] py-[12px] text-small text-fg-muted">
@@ -163,7 +73,7 @@
 		{/if}
 
 		<SettingsHeading title="Your GitHub account" description="Commits, pushes and pull requests are made as you." />
-		<GithubAccount {github} next={back} />
+		<GithubAccount {github} next={view.back} />
 
 		<SettingsHeading title="Connected repositories" description="Add these to a canvas in any workspace of {org.name}. Canvases read them; writable worktrees are only created inside a project." />
 		{#if repos.error && !repos.loaded}
@@ -182,7 +92,7 @@
 						<ResourceRow class="py-[9px]" label={repo.fullName} mono meta={repo.description ?? undefined} icon={repo.private ? "lock" : "globe"} tag={repo.defaultBranch}>
 							{#snippet trailing()}
 								{#if orgState.isAdmin}
-									<Button variant="ghost" size="sm" disabled={repos.busy === repo.id} onclick={() => (disconnecting = repo)}>Disconnect</Button>
+									<Button variant="ghost" size="sm" disabled={repos.busy === repo.id} onclick={() => (view.disconnecting = repo)}>Disconnect</Button>
 								{/if}
 							{/snippet}
 						</ResourceRow>
@@ -223,15 +133,15 @@
 		<AddRepoPanel {github} {repos} onreconnect={reconnect} />
 	</div>
 
-	{#if removingInstallation}
+	{#if view.removingInstallation}
 		<ConfirmDialog
 			tone="danger"
-			title={`Remove the installation on ${removingInstallation.accountLogin}?`}
-			body={`Yard forgets this installation, and people who connected through the App no longer see ${removingInstallation.accountLogin}'s repositories here. Already connected repositories stay. The App itself stays installed on GitHub until you uninstall it there.`}
+			title={`Remove the installation on ${view.removingInstallation.accountLogin}?`}
+			body={`Yard forgets this installation, and people who connected through the App no longer see ${view.removingInstallation.accountLogin}'s repositories here. Already connected repositories stay. The App itself stays installed on GitHub until you uninstall it there.`}
 			confirmLabel="Remove"
 			busy={github.busy === "remove"}
 			onconfirm={confirmRemoveInstallation}
-			oncancel={() => (removingInstallation = null)}
+			oncancel={() => (view.removingInstallation = null)}
 		/>
 	{/if}
 
@@ -239,15 +149,15 @@
 		<ConfigDialog editor={orgApps.editor} onclose={() => (orgApps.editor = null)} />
 	{/if}
 
-	{#if disconnecting}
+	{#if view.disconnecting}
 		<ConfirmDialog
 			tone="danger"
-			title={`Disconnect ${disconnecting.fullName}?`}
+			title={`Disconnect ${view.disconnecting.fullName}?`}
 			body={`Workspaces in ${org.name} can no longer mount it. Nothing changes on GitHub.`}
 			confirmLabel="Disconnect"
-			busy={repos.busy === disconnecting.id}
+			busy={repos.busy === view.disconnecting.id}
 			onconfirm={confirmDisconnect}
-			oncancel={() => (disconnecting = null)}
+			oncancel={() => (view.disconnecting = null)}
 		/>
 	{/if}
 {/if}

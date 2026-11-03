@@ -5,7 +5,7 @@
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export type DocEdit = components["schemas"]["DocEdit"];
 

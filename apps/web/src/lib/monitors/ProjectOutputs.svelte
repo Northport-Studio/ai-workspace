@@ -10,7 +10,7 @@
 	import { onDestroy, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { MonitorOutputs } from "@yard/shared/ui";
-	import { placeName } from "#lib/state/sheets.svelte.ts";
+	import { placeName } from "#lib/format/sheets.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { tabHref } from "#lib/workspace/places.ts";
 	import { sourcesPhrase } from "./draft-text.ts";

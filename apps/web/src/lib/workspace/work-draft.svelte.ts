@@ -37,7 +37,7 @@ import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { BranchChoices } from "#lib/container/branch-choice.svelte.ts";
 import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.svelte.ts";
 import type { CreateGoalBody } from "#lib/state/goals.svelte.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { projectRepos } from "./request-repos.ts";
 

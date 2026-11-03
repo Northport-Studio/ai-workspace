@@ -5,7 +5,7 @@
  */
 import type { AppEnvEntry } from "@yard/shared/contract";
 import { envProblem, type EnvRow } from "@yard/shared/ui";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { EnvEntryInput } from "./client.ts";
 
 export interface EnvSource {

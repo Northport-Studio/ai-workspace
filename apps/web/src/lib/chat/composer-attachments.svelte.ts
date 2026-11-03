@@ -4,7 +4,7 @@
  * work composer, a comment): a file that does not go up stays in the list with why, and can be tried again.
  */
 import { homePath, type CodeRoot } from "#lib/code/roots.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { captureScreen } from "./screen-capture.ts";
 

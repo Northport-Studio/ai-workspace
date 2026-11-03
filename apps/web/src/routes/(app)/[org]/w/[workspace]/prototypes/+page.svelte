@@ -58,4 +58,4 @@
 	}
 </script>
 
-<SectionOverviewPage kind="prototypes" />
+<SectionOverviewPage kind="prototypes" {session} />

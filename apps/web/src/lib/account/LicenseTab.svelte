@@ -1,19 +1,12 @@
 <script lang="ts">
 	/* Account settings, License: your own license (or the one an organization pays for), and buying one. */
-	import { onMount } from "svelte";
 	import { page } from "$app/state";
 	import { VAT_NOTE, type PlanInterval } from "@yard/shared";
 	import { Banner, Button, Segmented, SettingsHeading, SettingsPanel, Status } from "@yard/shared/ui";
-	import { licenseLine, MyLicenseState, priceText } from "#lib/state/billing.svelte.ts";
+	import { licenseLine, priceText } from "#lib/format/billing.ts";
+	import { licenseTab } from "./license-tab.svelte.ts";
 
-	const mine = new MyLicenseState();
-	onMount(() => {
-		void mine.load();
-		// Back from Stripe's checkout: the webhook makes the license within seconds.
-		if (page.url.searchParams.get("checkout") !== "done") return;
-		const timer = setTimeout(() => void mine.load(), 2500);
-		return () => clearTimeout(timer);
-	});
+	const { mine } = licenseTab();
 
 	let interval = $state<PlanInterval>("month");
 	const l = $derived(mine.license);

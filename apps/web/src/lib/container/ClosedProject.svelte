@@ -13,8 +13,7 @@
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { personColor } from "#lib/editor/caret.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-	import { errorText } from "#lib/state/nav.ts";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { errorText } from "#lib/format/nav.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import ReportCard from "./ReportCard.svelte";
@@ -27,9 +26,10 @@
 		container: ContainerDto;
 		/** The workspace's address. */
 		base: string;
+		phone: boolean;
 	}
 
-	let { session, container: current, base }: Props = $props();
+	let { session, container: current, base, phone }: Props = $props();
 
 	// Reopened, the project stops being a closed one while this view is still being taken down: it keeps the last one it had.
 	let last = untrack(() => current);
@@ -117,7 +117,7 @@
 	{#if canEdit}
 		<span class="flex flex-none items-center gap-2">
 			<Button variant="primary" loading={containers.isBusy(container.id, "reopen")} disabled={!session.runnerOnline} title={session.runnerOnline ? undefined : "It can be reopened when the runner is back online."} onclick={() => void reopen()}>Reopen</Button>
-			<IconButton label="More" variant="outline" size={viewport.phone ? 44 : 32} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton>
+			<IconButton label="More" variant="outline" size={phone ? 44 : 32} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton>
 		</span>
 	{/if}
 </header>

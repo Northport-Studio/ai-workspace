@@ -22,12 +22,14 @@
 		children?: Snippet;
 		/** Overrides the tone's icon. */
 		icon?: IconName;
+		/** `icon`: it turns, for something at work. */
+		spin?: boolean;
 		/** The longer explanation, in the tooltip. */
 		title?: string;
 		class?: string;
 	}
 
-	let { label, tone = "neutral", variant = "chip", icon, title, children, class: klass = "" }: Props = $props();
+	let { label, tone = "neutral", variant = "chip", icon, spin = false, title, children, class: klass = "" }: Props = $props();
 
 	const ICON: Record<StatusTone, IconName> = { ok: "check-circle", warn: "alert", danger: "x-circle", info: "loader", neutral: "circle" };
 	const BANNER_ICON: Record<StatusTone, IconName> = { ...ICON, info: "info" };
@@ -49,7 +51,7 @@
 	</div>
 {:else if variant === "icon"}
 	<span class={cx("inline-grid flex-none place-items-center", TEXT[tone], klass)} role="img" aria-label={label} data-tip={title ?? label} data-status={tone}>
-		<Icon name={icon ?? ICON[tone]} size={16} />
+		<Icon name={icon ?? ICON[tone]} size={16} class={spin ? "animate-spin" : ""} />
 	</span>
 {:else}
 	<span

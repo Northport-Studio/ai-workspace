@@ -6,7 +6,7 @@
 import type { components } from "@yard/shared/client";
 import { INTEGRATIONS, type IntegrationInfo, type IntegrationProvider } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { sealForMe, sealForOrg, withSealed } from "#lib/vault.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 

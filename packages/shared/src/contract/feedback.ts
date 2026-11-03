@@ -92,7 +92,10 @@ export type BulkFeedbackEntriesBody = z.infer<typeof BulkFeedbackEntriesBody>;
  */
 export const BulkFeedbackEntriesResult = z.object({ entries: z.array(FeedbackEntry), takeBack: z.string().nullable().optional() }).meta({ id: "BulkFeedbackEntriesResult" });
 
-/** What `POST /v1/workspaces/{ws}/feedback/take-back` takes: the token a bulk change answered. */
+/** What `PATCH /v1/feedback-entries/{id}` answers: the entry, and the token that takes this change back (null when it changed nothing). */
+export const PatchedFeedbackEntry = FeedbackEntry.extend({ takeBack: z.string().nullable() }).meta({ id: "PatchedFeedbackEntry" });
+
+/** What `POST /v1/workspaces/{ws}/feedback/take-back` takes: the token a change answered. */
 export const TakeBackFeedbackBody = z.object({ token: z.string().min(1).max(200_000) }).meta({ id: "TakeBackFeedbackBody" });
 
 /**

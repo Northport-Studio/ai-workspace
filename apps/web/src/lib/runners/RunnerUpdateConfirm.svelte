@@ -2,7 +2,8 @@
 	/* "Update now?" while something runs on the runner: what stops, "Update when idle" and "Stop and update". Shown while `runners.confirmUpdate` is set. */
 	import { RunnerUpdateDialog } from "@yard/shared/ui";
 	import { page } from "$app/state";
-	import { busyRows, type RunnersState } from "#lib/state/runners.svelte.ts";
+	import { busyRows } from "#lib/format/runners.ts";
+	import type { RunnersState } from "#lib/state/runners.svelte.ts";
 	import { updateRunner } from "./update.ts";
 
 	let { runners }: { runners: RunnersState } = $props();

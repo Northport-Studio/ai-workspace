@@ -1,5 +1,5 @@
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 
 export const VIEWPORTS = [
 	{ value: "desktop", label: "Desktop, 1440 × 900", width: 1440, height: 900 },

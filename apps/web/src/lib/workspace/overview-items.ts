@@ -21,7 +21,7 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count} ${cou
 /** Every doc of the workspace, archived ones last; a goal's goal.md is on its goal's page instead. */
 export function docRows(session: WorkspaceSession, base: string): OverviewRow[] {
 	const rows: OverviewRow[] = [];
-	const goalDocs = goalDocIds(session.goals?.items);
+	const goalDocs = goalDocIds(session.goals?.ownDocs);
 	for (const doc of session.sheets?.library.docs ?? []) {
 		if (goalDocs.has(doc.id)) continue;
 		const href = libraryHref(base, doc.sheetId, { doc: doc.id });

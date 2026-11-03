@@ -14,6 +14,7 @@ import * as Y from "yjs";
 import { chat, chatMessage, chatQueue, container, runner, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { BoxCli, MESSAGES_PER_TURN, NOTES_PER_TURN } from "./box-cli.ts";
+import { BOX_SESSION_TURN_MAX } from "./box-session.ts";
 
 let t: TestApp;
 let alex: TestUser;
@@ -206,5 +207,34 @@ describe("yard project note", () => {
 	test(`stops after ${NOTES_PER_TURN} in one turn`, async () => {
 		for (let i = 0; i < NOTES_PER_TURN; i++) expect((await call("turn-notes", { op: "projects.note", to: "pantry", title: `N${i}`, markdown: "x" })).ok).toBe(true);
 		expect(await call("turn-notes", { op: "projects.note", to: "pantry", title: "Too many", markdown: "x" })).toMatchObject({ ok: false, code: "note_limit" });
+	});
+});
+
+describe("a turn's session past its expiry", () => {
+	const lapsedCall = (turn: string) => {
+		const session = t.deps.boxSessions.issue({ userId: alex.id, workspaceId: wsId, container: "menu", kind: "turn", ref: turn, ttlMs: -60_000 });
+		// biome-ignore lint/suspicious/noExplicitAny: the private dispatcher, as `box.call` runs it
+		return (cli as any).run(runnerId, { workspaceId: wsId, container: "menu", session, request: BoxCliOp.parse({ op: "projects.list" }) }).then(
+			() => "ok",
+			(err: { code: string }) => err.code,
+		);
+	};
+
+	test("works while the turn runs, and is refused once it has ended", async () => {
+		const [row] = await t.deps.db.insert(chat).values({ workspaceId: wsId, kind: "main", userId: alex.id, status: "running", turnId: "evc_long" }).returning();
+		expect(await lapsedCall("evc_long")).toBe("ok");
+		await t.deps.db.update(chat).set({ status: "idle", turnId: null }).where(eq(chat.id, row!.id));
+		expect(await lapsedCall("evc_long")).toBe("session_expired");
+	});
+
+	test("does not outlive the ceiling, and a forged one is unknown", async () => {
+		const sessions = t.deps.boxSessions;
+		const old = sessions.issue({ userId: alex.id, workspaceId: wsId, container: "menu", kind: "turn", ref: "evc_x", ttlMs: -(BOX_SESSION_TURN_MAX + 60_000) });
+		expect(sessions.lapsed(old)).toBeNull();
+		const recent = sessions.issue({ userId: alex.id, workspaceId: wsId, container: "menu", kind: "turn", ref: "evc_x", ttlMs: -60_000 });
+		expect(sessions.verify(recent)).toBeNull();
+		expect(sessions.lapsed(recent)?.ref).toBe("evc_x");
+		expect(sessions.lapsed(`${recent.slice(0, -2)}00`)).toBeNull();
+		expect(sessions.lapsed(sessions.issue({ userId: alex.id, workspaceId: wsId, container: "menu", kind: "terminal", ref: "t", ttlMs: -60_000 }))).toBeNull();
 	});
 });

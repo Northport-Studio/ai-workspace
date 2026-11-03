@@ -18,7 +18,7 @@ import { ChangesSystem } from "#lib/project/changes.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import type { GoalDto } from "#lib/state/goals.svelte.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { dropAction, dropRefusal, otherCard, projectCard, reviewNote, waitingCards, BOARD_COLUMNS, type BoardActionId, type BoardColumnId, type GoalBoardCardDto, type GoalProjectCardDto } from "./board-cards.ts";
 import { GoalAppsState } from "./goal-apps.svelte.ts";

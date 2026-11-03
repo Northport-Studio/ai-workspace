@@ -4,11 +4,9 @@
 	 * "Create runner", and a runner's settings until a machine has connected with its setup token.
 	 */
 	import { Button, Icon, Segmented } from "@yard/shared/ui";
-	import { copyText } from "#lib/state/nav.ts";
 	import type { CreatedRunner, Runner } from "#lib/state/runners.svelte.ts";
-	import { findOrgState } from "#lib/state/orgs.svelte.ts";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
-	import { MACHINE_MODES, type MachineMode, MULTI_PLATFORMS, multiPlatform, type Platform, type RegisterStep, registerSteps, saveMachineMode, STUCK_COMMANDS, stillNotOnline, waitPhase, waitText } from "./register-steps.ts";
+	import { MACHINE_MODES, type MachineMode, MULTI_PLATFORMS, multiPlatform, type Platform, registerSteps, saveMachineMode, STUCK_COMMANDS, stillNotOnline, waitPhase, waitText } from "./register-steps.ts";
+	import { runnerSetupSteps } from "./runner-setup-steps.svelte.ts";
 
 	interface Props {
 		result: CreatedRunner;
@@ -30,7 +28,7 @@
 		{ value: "compose", label: "Docker Compose" },
 	];
 	const MODES = MACHINE_MODES.map(({ value, label }) => ({ value, label }));
-	const orgId = findOrgState()?.org?.id;
+	const { orgId, copyStep, copyLine } = runnerSetupSteps();
 	/** A multi runner machine has the CLI already: no installer, so only the command or its compose variant. */
 	const platforms = $derived(mode === "multi" ? PLATFORMS.filter((p) => MULTI_PLATFORMS.includes(p.value as Platform)) : PLATFORMS);
 	const shownPlatform = $derived(mode === "multi" ? multiPlatform(platform) : platform);
@@ -42,16 +40,6 @@
 	}
 	const phase = $derived(waitPhase(runner));
 	const stuck = $derived(stillNotOnline(runner, now));
-
-	async function copyStep(code: NonNullable<RegisterStep["code"]>) {
-		if (await copyText(code.text)) toasts.show(code.copied);
-		else toasts.show("Copy failed. Select it and copy it by hand.", "error");
-	}
-
-	async function copyLine(text: string) {
-		if (await copyText(text)) toasts.show("Command copied");
-		else toasts.show("Copy failed. Select the command and copy it by hand.", "error");
-	}
 </script>
 
 <div class="flex min-w-0 flex-col gap-[12px]" data-runner-command>

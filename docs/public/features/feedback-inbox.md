@@ -56,6 +56,8 @@ check marks it done, and **⋯** holds the rest:
 - **Delete…** removes it for everyone in the workspace, after you confirm.
   This cannot be undone.
 
+Marking or archiving one entry says so in a toast with **Undo**, as for several.
+
 The page's tabs, **Feedback**, **Follow-ups** and **All**, say how many
 entries of the list come from people and how many are follow-ups of closed
 projects: **Feedback 4**, **Follow-ups 2**, **All 6**. The page opens on

@@ -1,6 +1,12 @@
 <script lang="ts">
-	import { appearance } from "#lib/state/appearance.svelte.ts";
+	import type { Appearance } from "#lib/state/appearance.svelte.ts";
 	import AppearanceFields from "./AppearanceFields.svelte";
+
+	interface Props {
+		appearance: Appearance;
+	}
+
+	let { appearance }: Props = $props();
 </script>
 
 <div class="contents" data-account-section="appearance">

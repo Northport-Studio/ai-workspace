@@ -1,7 +1,7 @@
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { API_URL } from "#lib/env.ts";
-import { copyText, errorText } from "#lib/state/nav.ts";
+import { copyText, errorText } from "#lib/format/nav.ts";
 import type { ToastAction } from "#lib/state/toasts.svelte.ts";
 import { countSources, fromSource, type FeedbackSourceFilter } from "./sources.ts";
 import { Selection } from "#lib/workspace/selection.svelte.ts";
@@ -192,19 +192,20 @@ export class FeedbackInbox {
 
 	setStatus(id: string, status: FeedbackEntry["status"]): Promise<boolean> {
 		return this.#run(id, async () => {
-			const next = await unwrap(api.PATCH("/v1/feedback-entries/{id}", { params: { path: { id } }, body: { status } }));
+			const { takeBack, ...next } = await unwrap(api.PATCH("/v1/feedback-entries/{id}", { params: { path: { id } }, body: { status } }));
 			this.entries = this.entries?.map((e) => (e.id === id ? (next as FeedbackEntry) : e)) ?? null;
 			this.#keepSelected();
+			if (takeBack) this.#host.toast(`Marked ${status}`, "default", this.#undo(takeBack));
 		});
 	}
 
 	setArchived(id: string, archived: boolean): Promise<boolean> {
 		return this.#run(id, async () => {
-			await unwrap(api.PATCH("/v1/feedback-entries/{id}", { params: { path: { id } }, body: { archived } }));
+			const { takeBack } = await unwrap(api.PATCH("/v1/feedback-entries/{id}", { params: { path: { id } }, body: { archived } }));
 			this.entries = this.entries?.filter((e) => e.id !== id) ?? null;
 			this.#keepSelected();
 			this.counts = { inbox: this.counts.inbox + (archived ? -1 : 1), archived: this.counts.archived + (archived ? 1 : -1) };
-			this.#host.toast(archived ? "Archived" : "Moved back to the inbox");
+			this.#host.toast(archived ? "Archived" : "Moved back to the inbox", "default", this.#undo(takeBack));
 		});
 	}
 
@@ -236,13 +237,13 @@ export class FeedbackInbox {
 		});
 	}
 
-	/** The toast's Undo for a bulk change, when it changed anything. */
+	/** The toast's Undo for a change, when it changed anything. */
 	#undo(token: string | null | undefined): ToastAction | undefined {
 		return token ? { label: "Undo", run: () => void this.takeBack(token) } : undefined;
 	}
 
 	/**
-	 * Takes a bulk mark or archive back: the entries it changed get what they had before (who marked them included), unless
+	 * Takes a mark or archive back: the entries it changed get what they had before (who marked them included), unless
 	 * someone changed them since. The list is read again, since entries may come back to it.
 	 */
 	takeBack(token: string): Promise<boolean> {

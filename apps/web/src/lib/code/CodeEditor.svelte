@@ -11,7 +11,7 @@
 	 * ⌘/Ctrl+Shift+F and ⌘/Ctrl+click on an import are handed to the owner.
 	 */
 	import { onMount, untrack } from "svelte";
-	import { appearance } from "#lib/state/appearance.svelte.ts";
+	import { followAppearance } from "./code-editor-theme.svelte.ts";
 	import { Spinner } from "@yard/shared/ui";
 	import type { Monaco, MonacoTheme } from "./monaco.ts";
 	import type { SpecifierHit } from "./navigation.ts";
@@ -239,14 +239,7 @@
 		if (editor && api) api.monaco.editor.setTheme(api.themeName(theme));
 	});
 	// Light or dark changed: the theme is rebuilt from the new variables.
-	$effect(() => {
-		const loaded = api;
-		if (!editor || !loaded) return;
-		return appearance.subscribe(() => {
-			loaded.defineThemes();
-			loaded.monaco.editor.setTheme(loaded.themeName(theme));
-		});
-	});
+	followAppearance(() => api, () => editor, () => theme);
 </script>
 
 <div class="relative min-h-0 min-w-0 flex-1" data-code-editor data-ready={editor ? "true" : "false"}>

@@ -233,7 +233,13 @@ export const Goal = z
 	.meta({ id: "Goal" });
 export type Goal = z.infer<typeof Goal>;
 
-export const GoalList = z.object({ goals: z.array(Goal) }).meta({ id: "GoalList" });
+export const GoalList = z
+	.object({
+		goals: z.array(Goal),
+		/** The goal.md of each closed goal: closed goals are not listed, and their docs still stay out of doc lists. */
+		closedDocIds: z.array(z.string()),
+	})
+	.meta({ id: "GoalList" });
 
 export const CreateGoalBody = z
 	.object({

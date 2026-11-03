@@ -33,8 +33,7 @@
 	import type { Snippet } from "svelte";
 	import { AvatarStack, Icon, IconButton, ResizeHandle } from "@yard/shared/ui";
 	import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
-	import { DOC_PANEL, docPanelWidth } from "#lib/state/layout.svelte.ts";
-	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { DOC_PANEL, docPanelWidth } from "#lib/format/layout.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import BlockFileDialog from "./BlockFileDialog.svelte";
 	import ChatPanel from "#lib/chat/ChatPanel.svelte";
@@ -48,6 +47,7 @@
 		session: WorkspaceSession;
 		library: LibraryState;
 		chats: DocChatsState;
+		phone: boolean;
 		/** What a question asked from the page reads besides its words: this doc, this prototype. */
 		context?: () => { blocks?: { sheetId: string | null; blockId: string }[]; docIds?: string[] };
 		/** The chat column can be hidden (⌘.), as on a doc. */
@@ -72,9 +72,8 @@
 		children: Snippet<[LibraryFrame]>;
 	}
 
-	let { session, library, chats, context, collapsible = false, oninsert, crumbs, actions, showSaved = true, phoneHead, cover, label, barData = {}, data = {}, children }: Props = $props();
+	let { session, library, chats, phone, context, collapsible = false, oninsert, crumbs, actions, showSaved = true, phoneHead, cover, label, barData = {}, data = {}, children }: Props = $props();
 
-	const phone = $derived(viewport.phone);
 	const layout = $derived(session.layout);
 	let chatsOpen = $state(false);
 	// A file opened from a chat opens in the file dialog: on a phone the chats give way to it.

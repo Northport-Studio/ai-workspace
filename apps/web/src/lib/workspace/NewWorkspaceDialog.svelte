@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { LOOKALIKE_NAME_WARNING, looksLikeDomain } from "@yard/shared";
 	import { Button, Checkbox, Modal, SettingRow, Spinner, Status, Tag, TextField } from "@yard/shared/ui";
-	import { type Runner, runnerSpec } from "#lib/state/runners.svelte.ts";
+	import { runnerSpec } from "#lib/format/runners.ts";
+	import type { Runner } from "#lib/state/runners.svelte.ts";
 
 	interface Props {
 		runners: Runner[];

@@ -5,7 +5,7 @@ import type { ChatDelta, ChatLimitsEvent } from "@yard/shared/contract";
 import type { ChatPlace, ContextEntity, PrototypePrefs } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
-import { errorText } from "#lib/state/nav.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { ComposerAttachments, type ComposerFile } from "./composer-attachments.svelte.ts";
 import { mergeLiveText } from "./feed.ts";
