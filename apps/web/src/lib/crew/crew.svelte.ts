@@ -142,7 +142,14 @@ export class CrewState {
 	/** In a project, changes it for that project unless `scope` is `workspace`; in the workspace, for everyone. */
 	updateRule(id: string, patch: { agentIds?: string[]; mode?: CrewRule["mode"]; instructions?: string | null; name?: string }, scope: RuleScope = "project"): Promise<boolean> {
 		const container = this.#container;
-		if (!container || scope === "workspace") return this.#run(() => unwrap(api.PATCH("/v1/crew-rules/{id}", { params: { path: { id } }, body: patch })));
+		if (!container || scope === "workspace") {
+			// Saved for the workspace from a project that changed the rule: what was saved is what this project sees too.
+			const changedHere = !!container && !!this.rules.find((one) => one.id === id)?.changed;
+			return this.#run(async () => {
+				await unwrap(api.PATCH("/v1/crew-rules/{id}", { params: { path: { id } }, body: patch }));
+				if (changedHere) await unwrap(api.DELETE("/v1/containers/{id}/crew/{rule}", { params: { path: { id: container!, rule: id } } }));
+			});
+		}
 		return this.#run(() => unwrap(api.PUT("/v1/containers/{id}/crew/{rule}", { params: { path: { id: container, rule: id } }, body: patch })));
 	}
 
