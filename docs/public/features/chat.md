@@ -34,8 +34,17 @@ covers:
   - apps/api/src/lib/chat/**
 ---
 
-On a window 1150px wide or wider, the chat is a column at the right of the
-page; drag its left edge to resize it. On a narrower window it is docked on
+On a canvas tab, the chat is a box floating at the bottom right of the
+page, over the canvas, so the canvas always keeps its full width. The
+button in that corner (it names the agent, what it is doing and how many
+messages you have not read) opens it; **Minimise chat** in its header,
+`Escape` inside it or `⇧⌘J` puts it away again. Drag its left edge to
+resize it; the width is kept per browser. It is the same box on a narrower
+window; on a phone the chat is the bar under the page and a full-screen
+sheet.
+
+On other pages, on a window 1150px wide or wider, the chat is a column at
+the right of the page; drag its left edge to resize it. On a narrower window it is docked on
 the bar under the page: open, it is a panel standing on the bar's bottom
 edge at the right, 440px wide. Your chats and everyone else's are tabs inside the
 panel, under its header: the open one is outlined, a dot shows a chat whose
@@ -119,8 +128,9 @@ in its place.
 
 Four pages have their chat as part of the page: a spec to review, a
 project, an [investigation](investigations.md)'s tab and
-[Insights](stats.md#insights). There, from 1150px, the chat is a fixed
-column at the right. It has no minimise button and cannot be floated; only
+[Insights](stats.md#insights). An investigation's tab is a canvas: its chat
+is the floating box of every canvas tab. On the others, from 1150px, the
+chat is a fixed column at the right. It has no minimise button and cannot be floated; only
 its left edge resizes it. On a narrower window the chat button opens it as a
 sheet over the page.
 

@@ -120,7 +120,8 @@ describe("a chat", () => {
 		journey("chat-send", pages, async () => {
 			await toBoard(alex);
 			// The canvas is the context, as a whole: its own chip in the box, and a selected block adds none.
-			await alex.click(`${TOP}:has-text('Bulk select')`);
+			// By its corner: the chat box floats over the right of the canvas.
+			await alex.locator(`${TOP}:has-text('Bulk select')`).click({ position: { x: 12, y: 12 } });
 			await alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip]`, { hasText: "Planning" }).waitFor(T);
 			expect(await alex.locator(`${SIDEBAR} [data-place-composer] [data-composer-chip] [aria-label^='Remove ']`).count()).toBe(0);
 

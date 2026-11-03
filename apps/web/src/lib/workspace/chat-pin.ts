@@ -5,7 +5,7 @@ import type { PaneStack } from "./pane.svelte.ts";
 /**
  * What a page that has its chat as part of it (`PageWithChat`: a spec, a project, an investigation's tab, Insights)
  * says about that chat. While one is set, the chat is a fixed column at the right of the page from 1150px (it cannot
- * be floated or minimised there) and a sheet below that.
+ * be minimised there) and a sheet below that; an investigation's tab is a canvas, and has it as the canvas's floating box.
  */
 export interface ChatPin {
 	/** Where what is asked goes on a page with no chat of its own yet; left out, it starts a project. */

@@ -449,11 +449,11 @@ test(
 		await p.locator("[data-workspace-row] > [data-sidebar='left']").waitFor(T);
 		await p.locator("[data-chat-window='open']").waitFor(T);
 
-		// On a wide window the chat is a column beside the page; under 1150px it is a sheet over it.
-		await p.locator("[data-chat-window='open'][data-chat-docked]").waitFor(T);
+		// A canvas tab's chat is a box floating over the canvas, on a wide window and under 1150px alike; never a column or a sheet.
+		await p.locator("[data-chat-window='open'][data-chat-floating]").waitFor(T);
 		await p.setViewportSize({ width: 1100, height: 900 });
-		await p.locator("[data-chat-sheet][data-chat-window='open']").waitFor(T);
-		expect(await p.locator("[data-chat-docked]").count()).toBe(0);
+		await p.locator("[data-chat-window='open'][data-chat-floating]").waitFor(T);
+		expect(await p.locator("[data-chat-docked], [data-chat-sheet]").count()).toBe(0);
 
 		// A phone's width: no sidebar and no place bar, ☰ at the start of the tabs, the chat a field at the bottom.
 		await p.setViewportSize({ width: 600, height: 900 });
@@ -474,7 +474,7 @@ test(
 		await p.setViewportSize({ width: 1440, height: 900 });
 		await p.locator("[data-projects-drawer]").waitFor({ state: "detached", ...T });
 		await p.locator("[data-workspace-row] > [data-sidebar='left']").waitFor(T);
-		await p.locator("[data-chat-window='open'][data-chat-docked]").waitFor(T);
+		await p.locator("[data-chat-window='open'][data-chat-floating]").waitFor(T);
 		await p.context().close();
 	}),
 	90_000,

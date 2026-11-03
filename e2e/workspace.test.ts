@@ -171,7 +171,7 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"the sidebar sits beside the board and hides; on a wide window the chat is a column beside the page that resizes, collapses and minimises; under 1150px it is a sheet; both stay that way across a reload",
+		"the sidebar sits beside the board and hides; a canvas tab's chat is a box floating at the bottom right that resizes, opens and closes, at any width but a phone's; both stay that way across a reload",
 		journey("workspace-sidebars", pages, async () => {
 			const board = () => boxOf(alex.locator("[data-canvas]").first());
 			const sidebar = alex.locator("[data-sidebar='left']");
@@ -197,72 +197,97 @@ describe("the workspace frame", () => {
 			await alex.keyboard.press("Control+b");
 			await sidebar.waitFor(T);
 
-			// A wide window: a sheet's chat is a column at the right of the page, and the board ends where it starts. The workspace's own canvas has none.
+			// A wide window: a canvas tab's chat is a box floating at the bottom right, over the canvas, which keeps the whole row. The workspace's own canvas has none.
 			expect(await alex.locator("[data-chat-window]").count()).toBe(0);
-			const sheetMade = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${workspaceId}/sheets`, { json: { name: "Chat column", kind: "canvas" } });
+			const sheetMade = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${workspaceId}/sheets`, { json: { name: "Chat box", kind: "canvas" } });
 			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/canvases/${sheetMade.id}`, { waitUntil: "domcontentloaded" });
 			await alex.locator("[data-canvas]").first().waitFor(T);
 			await addOnCanvas(alex.getByRole("toolbar", { name: "Canvas tools" }), "Note");
 			await alex.locator("[data-canvas] [data-bid]").first().waitFor(T);
 			await alex.keyboard.press("Escape");
-			const column2 = alex.locator("[data-chat-window='open'][data-chat-docked]");
-			await column2.waitFor(T);
-			const docked = await boxOf(column2);
-			expect(Math.round(docked.width)).toBe(460);
-			expect(Math.round(docked.x + docked.width)).toBe(1440);
-			const beside = await board();
-			expect(beside.x + beside.width).toBeLessThanOrEqual(docked.x + 1);
+			const box = alex.locator("[data-chat-window='open'][data-chat-floating]");
+			await box.waitFor(T);
+			expect(await alex.locator("[data-chat-docked]").count()).toBe(0);
+			expect(await box.evaluate((el) => [el.tagName, el.getAttribute("aria-label")])).toEqual(["ASIDE", "Chat"]);
+			const frame = await boxOf(alex.locator("[data-content-frame]"));
+			const open = await boxOf(box);
+			expect(Math.round(open.width)).toBe(460);
+			expect(Math.round(frame.x + frame.width - (open.x + open.width))).toBe(12);
+			// 12px over the bottom of the page, or over the board's strip of tabs where it has one; never up to the canvas's toolbar row.
+			const strip = alex.locator("[data-board-dock]");
+			const floor = (await strip.count()) ? (await boxOf(strip)).y : frame.y + frame.height;
+			expect(Math.round(floor - (open.y + open.height))).toBe(12);
+			expect(open.y).toBeGreaterThanOrEqual((await boxOf(alex.locator("[data-canvas-topbar]"))).y + 48);
+			const withBox = await board();
+			await keepShot(alex, "canvas-chat-box-open");
 			// Its left edge resizes it (never under 320px); a double-click gives the default back. The width is kept for this browser.
-			expect(await column2.locator("[data-chat-resize]").evaluateAll((els) => els.map((el) => el.getAttribute("data-chat-resize")))).toEqual(["left"]);
-			const grip = await boxOf(column2.locator("[data-chat-resize='left']"));
+			expect(await box.locator("[data-chat-resize]").evaluateAll((els) => els.map((el) => el.getAttribute("data-chat-resize")))).toEqual(["left"]);
+			const grip = await boxOf(box.locator("[data-chat-resize='left']"));
 			await drag(alex, { x: grip.x + 2, y: grip.y + 300 }, { x: grip.x + 2 - 80, y: grip.y + 300 });
-			expect(Math.round((await boxOf(column2)).width)).toBe(540);
+			expect(Math.round((await boxOf(box)).width)).toBe(540);
 			expect(await alex.evaluate(() => JSON.parse(localStorage.getItem("yard:frame") ?? "{}").chatSize)).toEqual({ dockWidth: 540 });
 			await reload(alex);
-			await column2.waitFor(T);
-			expect(Math.round((await boxOf(column2)).width)).toBe(540);
+			await box.waitFor(T);
+			expect(Math.round((await boxOf(box)).width)).toBe(540);
 			await drag(alex, { x: grip.x - 78, y: grip.y + 300 }, { x: grip.x + 800, y: grip.y + 300 });
-			expect(Math.round((await boxOf(column2)).width)).toBe(320);
-			await column2.locator("[data-chat-resize='left']").dblclick();
-			expect(Math.round((await boxOf(column2)).width)).toBe(460);
+			expect(Math.round((await boxOf(box)).width)).toBe(320);
+			await box.locator("[data-chat-resize='left']").dblclick();
+			expect(Math.round((await boxOf(box)).width)).toBe(460);
 			expect(await alex.evaluate(() => JSON.parse(localStorage.getItem("yard:frame") ?? "{}").chatSize)).toBeUndefined();
+			// A box has no rail: nothing in its head collapses it.
+			expect(await box.locator("[data-chat-collapse]").count()).toBe(0);
 
-			// Collapsed it is a rail, and stays one across a reload; Ctrl+Shift+B shows it again.
-			await column2.locator("[data-chat-collapse] button").click();
-			const collapsed = alex.locator("[data-chat-window='collapsed'][data-chat-docked]");
-			await collapsed.waitFor(T);
-			await reload(alex);
-			await collapsed.waitFor(T);
-			await alex.locator("[data-canvas]").first().click({ position: { x: 5, y: 5 } });
-			await alex.keyboard.press("Control+Shift+B");
-			await column2.waitFor(T);
-
-			// Minimised, the column goes and the board takes its room; the button at the corner of the page says what the agent is doing, and brings it back.
-			await column2.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
+			// Minimised, the box goes and the button at the corner of the page says what the agent is doing, and brings it back. The canvas is as wide either way.
+			await box.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
 			const bar = alex.locator("[data-canvas-dock][data-chat-window='minimised'] [data-chat-bar]");
 			await bar.waitFor(T);
-			expect((await board()).width).toBeGreaterThan(beside.width + 300);
+			expect(Math.round((await board()).width)).toBe(Math.round(withBox.width));
 			expect(await alex.locator("[data-sidebar='right']").count()).toBe(0);
-			expect(await bar.getByRole("button").getAttribute("aria-label")).toMatch(/^Open chat/);
+			expect(await bar.getByRole("button").getAttribute("aria-label")).toMatch(/^Open chat: Sheet agent (is ready|is working|is waiting for your answer)/);
 			expect(await covered(alex)).toEqual([]);
+			await keepShot(alex, "canvas-chat-box-closed");
+			// Closed from inside it, the focus is on the button that opens it again; opened, it is in the composer.
+			expect(await bar.getByRole("button").evaluate((el) => el === document.activeElement)).toBe(true);
 			await bar.getByRole("button", { name: /^Open chat/ }).click();
-			await column2.waitFor(T);
-			// The header has one way to put it away, which says the shortcut. Ctrl+Shift+J minimises and opens too.
-			expect(await column2.locator("[data-chat-header]").getByRole("button", { name: /Minimise chat|Close chat/ }).count()).toBe(1);
+			await box.waitFor(T);
+			await until("the composer has the focus", () => box.evaluate((el) => el.querySelector("[data-chat-composer-area]")?.contains(document.activeElement) ?? false), Boolean);
+			// The head has one way to put it away, which says the shortcut. Escape in the box closes it; Ctrl+Shift+J closes and opens it too.
+			expect(await box.locator("[data-chat-header]").getByRole("button", { name: /Minimise chat|Close chat/ }).count()).toBe(1);
+			await alex.keyboard.press("Escape");
+			await bar.waitFor(T);
+			expect(await bar.getByRole("button").evaluate((el) => el === document.activeElement)).toBe(true);
+			await alex.keyboard.press("Control+Shift+J");
+			await box.waitFor(T);
 			await alex.keyboard.press("Control+Shift+J");
 			await bar.waitFor(T);
 			await alex.keyboard.press("Control+Shift+J");
-			await column2.waitFor(T);
-
-			// Under 1150px there is no room for a column: the chat is a sheet over the page, and the button when it is put away.
-			await alex.setViewportSize({ width: 1100, height: 900 });
-			const sheet = alex.locator("[data-chat-sheet]");
-			await sheet.waitFor(T);
-			expect(await alex.locator("[data-chat-docked]").count()).toBe(0);
-			await sheet.getByRole("button", { name: /Close chat|Minimise chat/ }).first().click();
-			await bar.waitFor(T);
+			await box.waitFor(T);
+			// Closed, it keeps following its agent: a reply that comes while it is put away is counted on the button.
+			await box.locator("textarea").fill("@@sleep 1500\n@@say Answered while the box was closed.");
+			await box.locator("[aria-label='Message composer'] button[aria-label='Send']").click();
+			await box.locator("[data-chat-message='user']").first().waitFor(T);
+			await box.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
+			await bar.locator("[data-chat-unread]").waitFor({ timeout: 30_000 });
+			expect(await bar.getByRole("button").getAttribute("aria-label")).toMatch(/, \d+ unread$/);
 			await bar.getByRole("button").click();
-			await sheet.waitFor(T);
+			await box.locator("[data-chat-message='agent']", { hasText: "Answered while the box was closed." }).first().waitFor(T);
+
+			// Under 1150px it is the same box, never wider than the window allows.
+			await alex.setViewportSize({ width: 1100, height: 900 });
+			const bar2 = bar.getByRole("button");
+			if (!(await box.count())) await bar2.click();
+			await box.waitFor(T);
+			expect(await alex.locator("[data-chat-docked], [data-chat-sheet]").count()).toBe(0);
+			expect((await boxOf(box)).width).toBeLessThanOrEqual(1100 - 24);
+			await alex.setViewportSize({ width: 700, height: 900 });
+			if (!(await box.count())) await bar2.click();
+			await box.waitFor(T);
+			const small = await boxOf(box);
+			const smallFrame = await boxOf(alex.locator("[data-content-frame]"));
+			await keepShot(alex, "canvas-chat-box-narrow");
+			expect(small.x).toBeGreaterThanOrEqual(smallFrame.x + 11);
+			expect(small.x + small.width).toBeLessThanOrEqual(smallFrame.x + smallFrame.width - 11);
+			await alex.setViewportSize({ width: 1100, height: 900 });
 			// A project at this width: the switch shows the chat or the work across the row.
 			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${e2e.seeded.container!.slug}`, { waitUntil: "domcontentloaded" });
 			await alex.locator("[data-project-pane-switch]").first().getByRole("tab", { name: "Chat" }).click();
@@ -273,8 +298,8 @@ describe("the workspace frame", () => {
 			await alex.evaluate(() => localStorage.removeItem("yard:frame"));
 			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/canvases/${sheetMade.id}`, { waitUntil: "domcontentloaded" });
 			await sidebar.waitFor(T);
-			await column2.waitFor(T);
-			expect(Math.round((await boxOf(column2)).width)).toBe(460);
+			await box.waitFor(T);
+			expect(Math.round((await boxOf(box)).width)).toBe(460);
 			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 		}),

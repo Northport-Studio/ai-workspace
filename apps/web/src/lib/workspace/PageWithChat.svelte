@@ -1,7 +1,8 @@
 <script lang="ts">
 	/*
 	 * A page with its chat as part of it: the page at the left and the chat as a fixed column at the right from 1150px
-	 * (resized by its edge, never floating, not minimised), a sheet below that. The chat is the one the page's place
+	 * (resized by its edge, not minimised), a sheet below that; an investigation's tab, a canvas, has it floating over the
+	 * canvas like any canvas tab's. The chat is the one the page's place
 	 * has (a project's agent, an investigation's own chat, the workspace's on Insights); the workspace frame draws it,
 	 * this says how. Used by the spec page, the project page, an investigation's tab and Insights.
 	 */
