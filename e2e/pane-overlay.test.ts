@@ -113,8 +113,11 @@ describe("references open in place", () => {
 	test(
 		"Ctrl-click still opens a new tab of the browser; on Home a link is followed as ever",
 		journey("pane-ctrl", pages, async () => {
-			await gotoTab("docs");
-			const row = alex.locator("[data-project-resources='doc'] a").first();
+			// Linked docs are a Docs group on Attached; an old ?tab=docs address lands there.
+			await alex.goto(`${e2e.baseUrl}${base()}/c/${host.slug}?tab=docs`, { waitUntil: "domcontentloaded" });
+			await alex.locator("[data-project-panel='attached'] [data-attachment-group='Docs']").waitFor(T);
+			await keepShot(alex, "attached-docs");
+			const row = alex.locator("[data-attached-doc] [data-attachment-open]").first();
 			await row.waitFor(T);
 			const [opened] = await Promise.all([alex.context().waitForEvent("page"), row.click({ modifiers: ["Control"] })]);
 			await opened.close();
@@ -172,8 +175,8 @@ describe("references open in place", () => {
 		journey("pane-phone", pages, async () => {
 			await alex.setViewportSize({ width: 390, height: 844 });
 			try {
-				await gotoTab("docs");
-				await alex.locator("[data-project-resources='doc'] a").first().click();
+				await gotoTab("attached");
+				await alex.locator("[data-attached-doc] [data-attachment-open]").first().click();
 				await overlay().locator("[data-pane-frame]").waitFor(T);
 				await alex.frameLocator("[data-pane-frame]").locator("[data-doc-page]").waitFor(T);
 				const box = (await overlay().boundingBox())!;

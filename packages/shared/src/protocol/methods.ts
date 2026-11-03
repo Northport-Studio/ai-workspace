@@ -139,6 +139,9 @@ export const DocRef = z.object({ workspaceId: z.string(), container: z.string().
 /** `sheet` may be left out: the workspace canvas or a project. */
 export type DocRef = Omit<z.infer<typeof DocRef>, "sheet"> & { sheet?: string | null };
 
+/** A Yard user id as the runner takes it for a member uid: it becomes part of a POSIX account name. */
+export const MemberId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+
 export const BoxRef = z.object({ workspaceId: z.string(), container: z.string().optional() });
 export type BoxRef = z.infer<typeof BoxRef>;
 
@@ -811,6 +814,11 @@ export const AgentTurnParams = z.object({
 	author: GitAuthor.optional(),
 	/** A box session for the `yard` command in the box (`box-cli.ts`): this turn's person, workspace and project. */
 	boxSession: z.string().max(2048).optional(),
+	/**
+	 * The person the turn acts for (their Yard user id): it runs as their own uid in the box, so nobody else's process
+	 * there can read its credentials, key or box session. Left out (an older API): the workspace user.
+	 */
+	member: MemberId.optional(),
 	/** How many turns this runner runs at once, when the API holds a setting for it; omitted, the runner keeps its own. */
 	concurrency: z.number().int().min(1).max(64).optional(),
 	/** The load gate's settings saved for this runner, so a runner that restarted has them again; omitted, it keeps its own. */
@@ -893,6 +901,8 @@ export const runnerStreams = {
 		host: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).optional(),
 		/** A box session for the `yard` command in this shell: the person who opened the terminal. */
 		boxSession: z.string().max(2048).optional(),
+		/** The person who opened the terminal: a new shell runs as their own uid in the box. Left out: the workspace user. */
+		member: MemberId.optional(),
 		/** A GitHub token for `git` and `gh` in this shell, as of when it starts. */
 		github: BoxGithub.optional(),
 		/** Someone other than the opener watching: attach to a running shell only, never start one, and send no input. */

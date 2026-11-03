@@ -731,7 +731,7 @@ ${PROTOTYPE_REFINE}`;
 /** The `yard` command in a project's box (`docker/box/yard.ts`): checkouts go through Yard, never through git by hand. */
 const WORKTREES = `# Repositories in this project
 
-- \`yard worktree list\` shows the checkouts this project has. To work in a repository that is not checked out here, or to change one that is read-only, run \`yard worktree add <repo>\` (\`<repo>\` is the directory name under ~/workspace/repos). It appears as \`<repo>/\` on this project's branch, and Yard shows it everywhere.
+- \`yard worktree list\` shows the checkouts this project has. To work in a repository that is not checked out here, or to change one that is read-only, run \`yard worktree add <repo>\` (\`<repo>\` is the directory name under ~/workspace/repos). It appears as \`<repo>/\` on this project's branch, and Yard shows it everywhere. With \`--base <branch>\` its new branch starts from that branch of origin instead of the workspace's, and its pull request goes into it.
 - Never run \`git worktree add\`, \`git clone\` or \`git checkout -b\` yourself to get a checkout. Yard does not see those, and people cannot review or push them.
 - \`yard repo list\` shows the repositories mounted in the workspace. One that is not there must be added by a person in Yard: say so.
 - \`git fetch origin\` works in a checkout when the person has connected GitHub. If it fails for lack of access, \`yard worktree fetch [<repo>]\` refreshes \`origin/*\` through Yard. The \`gh\` CLI has no access here: pull requests (opening, commenting, merging, closing) are managed in Yard by people, and pushing is Yard's too.

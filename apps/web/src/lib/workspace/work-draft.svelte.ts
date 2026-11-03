@@ -34,7 +34,7 @@ import { contextFields, sendContext, type SendContext } from "#lib/chat/send-con
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
 import { ComposerAttachments, type ComposerFile } from "#lib/chat/composer-attachments.svelte.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
-import { BranchChoices } from "#lib/container/branch-choice.svelte.ts";
+import { ALL_BRANCH_KINDS, BranchChoices } from "#lib/container/branch-choice.svelte.ts";
 import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.svelte.ts";
 import type { CreateGoalBody } from "#lib/state/goals.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -199,7 +199,8 @@ export class WorkDraft {
 		this.agent = workspaceAgent(session);
 		void this.agent.load();
 		this.dictation = new Dictation(() => session.workspace?.orgId ?? null);
-		this.branchChoices = new BranchChoices(() => workspace.id);
+		// A goal builds on a branch it is given (`repos[].branch`): it cannot start a new branch from another one.
+		this.branchChoices = new BranchChoices(() => workspace.id, () => (this.mode === "goal" ? ["new", "existing"] : ALL_BRANCH_KINDS));
 		if (options.persist !== false) this.#restore();
 		this.#stop = $effect.root(() => {
 			$effect(() => {
@@ -420,6 +421,7 @@ export class WorkDraft {
 	branchLabel(repoId: string): string {
 		const choice = this.branchChoices.of(repoId);
 		if (choice.kind === "new") return `new from ${this.#worktreeRepo(repoId)?.branch ?? "main"}`;
+		if (choice.kind === "from") return choice.branch ? `new from ${choice.branch}` : "pick a branch";
 		return choice.branch || "pick a branch";
 	}
 
@@ -741,8 +743,8 @@ export class WorkDraft {
 		const repos = this.repoList
 			.filter((repo) => repo.mode === "worktree")
 			.map((repo) => {
-				const choice = this.branchChoices.body(repo.repoId);
-				const branch = choice.branch ?? choice.base;
+				// Only an existing branch: a goal has no "new branch from" (its choices offer none).
+				const { branch } = this.branchChoices.body(repo.repoId);
 				return { repoId: repo.repoId, ...(branch ? { branch } : {}) };
 			});
 		const body: CreateGoalBody = {

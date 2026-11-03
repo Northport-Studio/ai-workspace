@@ -2,18 +2,18 @@ import type { ViewTab } from "@yard/shared/ui";
 import { KEYS } from "#lib/hotkey-match.ts";
 
 /** The work tabs of a project (which of them it shows: `project/work-tabs.ts`). The bare address is its first one. */
-export type ProjectViewId = "changes" | "attached" | "plan" | "screens" | "docs" | "sheet" | "files" | "apps" | "crew";
+export type ProjectViewId = "overview" | "changes" | "attached" | "plan" | "screens" | "sheet" | "files" | "apps" | "crew";
 /** The sections of a project's page an address may name (`#context`); each lives on a tab (`sectionTab`). */
 export type ProjectSectionId = "spec" | "worktrees" | "context" | "made";
 export const PROJECT_SECTIONS: ProjectSectionId[] = ["spec", "worktrees", "context", "made"];
 
 const key = (index: number): string => KEYS.views[index] ?? "";
 
-export const PROJECT_VIEWS: ProjectViewId[] = ["changes", "attached", "plan", "screens", "docs", "sheet", "files", "apps", "crew"];
-export const PROJECT_VIEW_LABEL: Record<ProjectViewId, string> = { changes: "Changes", attached: "Attached", plan: "Plan", screens: "Screens", docs: "Docs", sheet: "Sheet", files: "Files", apps: "Apps", crew: "Crew" };
-export const PROJECT_VIEW_ICON: Record<ProjectViewId, NonNullable<ViewTab["icon"]>> = { changes: "branch", attached: "paperclip", plan: "list", screens: "monitor", docs: "file-text", sheet: "grid", files: "folder", apps: "globe", crew: "users" };
-/** Tab names from before these, and the tab each one is now. */
-const OLD_VIEWS: Record<string, ProjectViewId | null> = { page: null, overview: null, git: "changes", ports: "apps", progress: "plan", canvas: "attached", context: "attached", spec: "plan", terminal: null };
+export const PROJECT_VIEWS: ProjectViewId[] = ["overview", "changes", "attached", "plan", "screens", "sheet", "files", "apps", "crew"];
+export const PROJECT_VIEW_LABEL: Record<ProjectViewId, string> = { overview: "Overview", changes: "Changes", attached: "Attached", plan: "Plan", screens: "Screens", sheet: "Sheet", files: "Files", apps: "Apps", crew: "Crew" };
+export const PROJECT_VIEW_ICON: Record<ProjectViewId, NonNullable<ViewTab["icon"]>> = { overview: "home", changes: "branch", attached: "paperclip", plan: "list", screens: "monitor", sheet: "grid", files: "folder", apps: "globe", crew: "users" };
+/** Tab names from before these, and the tab each one is now (linked docs are on Attached since the Docs tab went). */
+const OLD_VIEWS: Record<string, ProjectViewId | null> = { page: null, docs: "attached", git: "changes", ports: "apps", progress: "plan", canvas: "attached", context: "attached", spec: "plan", terminal: null };
 
 /**
  * The places of the workspace the keys 1 to 3 go to, in key order: Home, Work, Monitors (a phone's bottom bar has the
@@ -59,7 +59,7 @@ export function projectViewOf(params: Pick<URLSearchParams, "get">): ProjectView
 
 /**
  * Where an address from before these tabs leads: `?tab=git` to Changes, `?tab=ports` to Apps, `?tab=progress` and
- * `?tab=spec` to Plan, `?tab=canvas` and `?tab=context` to Attached, `?tab=page` and `?tab=overview` to the first tab,
+ * `?tab=spec` to Plan, `?tab=canvas`, `?tab=context` and `?tab=docs` to Attached, `?tab=page` to the first tab,
  * `?open=spec` to Plan. Null for every address that needs no redirect.
  */
 export function projectRedirect(params: Pick<URLSearchParams, "get">): { tab: ProjectViewId | null } | null {

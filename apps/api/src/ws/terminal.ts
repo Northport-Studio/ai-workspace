@@ -232,6 +232,8 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 							user: data.user,
 							host: data.host,
 							boxSession: data.appInstanceId ? undefined : data.boxSession,
+							// The shell runs as the opener's own uid in the box (a hosted app's container has none).
+							member: data.appInstanceId ? undefined : data.openedBy,
 							appInstanceId: data.appInstanceId,
 						});
 				if (data.closed) return stream.close();

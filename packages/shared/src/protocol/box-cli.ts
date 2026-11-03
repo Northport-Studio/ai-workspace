@@ -125,7 +125,20 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("docs.edit"), doc: z.string().trim().min(1).max(200), before: z.string().max(200_000), after: z.string().max(200_000) }),
 	/** `yard worktree order <repo>…`: the order they deploy and merge in, first first. */
 	z.object({ op: z.literal("worktrees.order"), project: Slug.optional(), repos: z.array(z.string().max(120)).min(1).max(30) }),
-	z.object({ op: z.literal("worktrees.add"), project: Slug.optional(), repo: RepoSlug, readonly: z.boolean().optional() }),
+	/** `yard worktree add <repo> [--base <branch>]`: a checkout the project does not have yet starts from `base` (its pull request going into it) instead of the workspace's branch. */
+	z.object({
+		op: z.literal("worktrees.add"),
+		project: Slug.optional(),
+		repo: RepoSlug,
+		readonly: z.boolean().optional(),
+		base: z
+			.string()
+			.trim()
+			.min(1)
+			.max(200)
+			.regex(/^(?!-)[A-Za-z0-9._/-]+$/, "Not a branch name.")
+			.optional(),
+	}),
 	/** Refreshes `origin/*` in a project's checkouts (one, or all of them): Yard fetches, the box needs no token. */
 	z.object({ op: z.literal("worktrees.fetch"), project: Slug.optional(), repo: RepoSlug.optional() }),
 	/**

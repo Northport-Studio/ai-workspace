@@ -53,7 +53,7 @@
 			{/each}
 			<div class="flex flex-wrap items-center gap-3">
 				<a class={LINK} href={fileHref(base, project.slug, { root: "", path: "spec.md" })} data-pane-project-spec>spec.md</a>
-				{#if project.reportAt}<a class={LINK} href={`${projectViewHref(base, project.slug, "changes")}#report`} data-pane-project-report>Report</a>{/if}
+				{#if project.reportAt}<a class={LINK} href={`${projectViewHref(base, project.slug, "overview")}#report`} data-pane-project-report>Report</a>{/if}
 			</div>
 		{:else}
 			<p class="m-0 text-body text-fg-muted">This project is closed, or not in this workspace's list.</p>

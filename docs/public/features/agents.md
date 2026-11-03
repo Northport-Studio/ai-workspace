@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor or Grok with your own account, s
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-11-02
+updated: 2026-11-03
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -101,7 +101,13 @@ workspace's setting decides whether it asks you or waits. **Agent picks** lets
 the lead agent choose, only from the list. An agent's and a rule's instructions
 reach every turn, also in a terminal. A project can change a rule for itself in
 its **Crew** tab, which then reads **Changed for this project**, with **Reset
-to the workspace**.
+to the workspace**. Each rule's `⋯` menu there has **Rename**, **Edit rule**
+(its name, what it is for, its agents in order, for **This project** or **The
+workspace**), **Duplicate** (a copy in the workspace) and **Delete rule…**,
+which asks whether to delete it **Only in this project** (Reset brings it
+back) or **In the whole workspace**. Work a deleted rule would get goes to the
+default rule, which cannot be deleted. Changing the workspace's own rules
+needs a workspace owner.
 
 Your account is never used for someone else's turn, and theirs never for yours.
 

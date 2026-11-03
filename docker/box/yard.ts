@@ -17,7 +17,7 @@
  *   yard project note <project> --title "<title>" (--file <path> | -)
  *   yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]
  *   yard worktree list [--project <name>]
- *   yard worktree add <repo> [--readonly] [--project <name>]
+ *   yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]
  *   yard worktree fetch [<repo>] [--project <name>]
  *   yard git push [--project <name>]
  *   yard app list | start | stop | restart | reset | logs | db | config | ticket
@@ -100,8 +100,10 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  at the end. Prints its id and directory, ~/workspace/sheets/<id>, where
                                                  the yard-canvas commands work as for any sheet
   yard worktree list [--project <name>]          checkouts of a project
-  yard worktree add <repo> [--readonly] [--project <name>]
-                                                 check a repository out in a project (or make a read-only one writable)
+  yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]
+                                                 check a repository out in a project (or make a read-only one writable);
+                                                 with --base, a new checkout starts from that branch and its pull
+                                                 request goes into it
   yard worktree fetch [<repo>] [--project <name>]
                                                  refresh origin/* in a project's checkouts (Yard fetches for you)
   yard git push [--project <name>]               push a project's branches with your GitHub, from your own terminal
@@ -835,8 +837,9 @@ function proofOf(session: string, request: Record<string, unknown>): { claims: s
 
 /** Leaves a request for the runner and waits for Yard's answer. */
 async function ask(request: Record<string, unknown>, waitMs = 60_000, soft = false): Promise<{ ok: boolean; data?: any; code?: string; error?: string }> {
-	const dir = join(runDir, "cli");
-	mkdirSync(dir, { recursive: true });
+	// A member's requests (they carry the box session) go to their own run directory, which no one else can read.
+	const dir = process.env.YARD_CLI_DIR || join(runDir, "cli");
+	mkdirSync(dir, { recursive: true, mode: 0o700 });
 	const id = `${Date.now()}-${randomBytes(6).toString("hex")}`;
 	// Written aside, then renamed: the runner never reads half a request.
 	const tmp = join(dir, `.${id}.tmp`);
@@ -1096,7 +1099,7 @@ if (group === "git") {
 }
 
 if (group === "worktree" || group === "worktrees") {
-	const showList = (d) => (d.worktrees.length ? table([["REPO", "MODE", "BRANCH", "PATH"], ...d.worktrees.map((w) => [w.repo, w.mode, w.branch, w.mode === "removed" ? `none (yard worktree add ${w.repo} checks it out again)` : `~/workspace/${d.project}/${w.repo}`])]) : console.log(`The project ${d.project} has no repositories yet: yard worktree add <repo>.`));
+	const showList = (d) => (d.worktrees.length ? table([["REPO", "MODE", "BRANCH", "PATH"], ...d.worktrees.map((w) => [w.repo, w.mode, w.mode === "worktree" && w.base ? `${w.branch} from ${w.base}` : w.branch, w.mode === "removed" ? `none (yard worktree add ${w.repo} checks it out again)` : `~/workspace/${d.project}/${w.repo}`])]) : console.log(`The project ${d.project} has no repositories yet: yard worktree add <repo>.`));
 	if ((command ?? "list") === "list") done(await ask({ op: "worktrees.list", ...(project ? { project } : {}) }), showList);
 	if (command === "order") {
 		const order = own.filter((a) => !a.startsWith("-") && a !== project);
@@ -1104,10 +1107,11 @@ if (group === "worktree" || group === "worktrees") {
 		done(await ask({ op: "worktrees.order", ...(project ? { project } : {}), repos: order }), (d) => console.log(`Deploy order of ${d.project}: ${d.order.map((r, i) => `${i + 1}. ${r}`).join("  ")}`));
 	}
 	if (command === "add") {
-		if (!target) fail("usage: yard worktree add <repo> [--readonly] [--project <name>]   (yard repo list shows the repositories)");
+		if (!target) fail("usage: yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]   (yard repo list shows the repositories)");
 		const readonly = args.includes("--readonly");
-		if (!json) console.error(`Checking ${target} out${readonly ? " read-only" : ""}…`);
-		const result = await ask({ op: "worktrees.add", repo: target, ...(readonly ? { readonly: true } : {}), ...(project ? { project } : {}) });
+		const base = flag("--base");
+		if (!json) console.error(`Checking ${target} out${readonly ? " read-only" : ""}${base ? ` from ${base}` : ""}…`);
+		const result = await ask({ op: "worktrees.add", repo: target, ...(readonly ? { readonly: true } : {}), ...(base ? { base } : {}), ...(project ? { project } : {}) });
 		if (result.ok && result.data?.pending) {
 			// Still cloning: Yard carries on and the checkout appears in the project's list.
 			const until = Date.now() + 15 * 60_000;

@@ -220,11 +220,19 @@ The [work composer](canvas.md#work-composer) offers the same choice without
 the dialog. With **Work** chosen, each repository chip (one you added, or a
 repository block among the chips) shows where the project starts, `new from
 main` by default. Click it for **Where the project starts**: **A new branch
-from main** or **An existing branch, as it is**, from a searchable list with
-each branch's last commit, and "Either way, the pull request goes into
-`main`, the main branch." An existing branch still to be picked holds the
-project until it is: the line under the composer says "Pick the branch for
-…, or go back to a new branch."
+from main**, **A new branch from another one** (the chip then reads `new from
+release/2.4`) or **An existing branch, as it is**, from a searchable list with
+each branch's last commit. Under them it says where the pull request goes:
+into the branch a new branch starts from when you picked one ("The pull request
+goes into `release/2.4`, the branch it starts from."), otherwise into `main`,
+the main branch. A branch still to be picked holds the project until it is: the
+line under the composer says "Pick the branch for …, or go back to a new
+branch." With **Goal** chosen there is no "new branch from another one": a goal
+builds on the workspace's branch or on an existing one.
+
+A repository added to a project later can start from another branch too:
+`yard worktree add <repo> --base <branch>` in the project's box. A branch that
+is not on GitHub is refused, and nothing is created.
 
 ## Read-only repositories
 

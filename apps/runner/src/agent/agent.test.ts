@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -243,6 +243,27 @@ describe("agent turns", () => {
 			await until(() => signedOut.ended !== null, 10_000);
 			expect(signedOut.chunks.find((e) => e.type === "error")).toMatchObject({ auth: true });
 		}
+	});
+
+	test("a turn for a person keeps their credentials and `yard` requests in their own directory, never in the shared run directory", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "creds-"));
+		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "member-token" }));
+		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
+		const s = turn({ prompt: '@@run printf "%s\\n%s\\n%s\\n" "$FAKE_AGENT_CREDS" "$YARD_CLI_DIR" "$HOME" > member-paths.txt; stat -c %a "$FAKE_AGENT_CREDS" >> member-paths.txt\n@@say ok', credentials: bundle, boxSession: "bs_member", member: "usr_alice", turnId: "tmember" });
+		await until(() => s.ended !== null, 10_000);
+		expect(s.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
+		const [creds, cli, memberHome, mode] = readFileSync(join(home, "member-paths.txt"), "utf8").trim().split("\n");
+		const member = join(`${home}.members`, "ym-agent000-alice");
+		expect(creds).toBe(join(member, "run", "creds", "tmember"));
+		expect(cli).toBe(join(member, "run", "cli"));
+		expect(memberHome).toBe(join(member, "home"));
+		expect(mode).toBe("700");
+		// Their home leads to the workspace at `~/workspace`, as the workspace user's does.
+		expect(readlinkSync(join(member, "home", "workspace"))).toBe(home);
+		// Gone after the turn, and never in the box's shared run directory.
+		expect(readdirSync(join(member, "run", "creds"))).toEqual([]);
+		const shared = join(t.dataDir, "run", `ws-${WS}`, "creds");
+		expect(existsSync(shared) ? readdirSync(shared) : []).toEqual([]);
 	});
 
 	test("a chat's turns keep the CLI's transcripts and resume its session; one the box no longer has starts afresh", async () => {

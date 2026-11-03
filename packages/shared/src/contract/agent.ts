@@ -1493,7 +1493,25 @@ export const UpdateContainerBody = z
 	.meta({ id: "UpdateContainerBody" });
 /** Repositories to check out in a project that exists: new ones, or read-only ones made writable (`worktree`). */
 export const AttachContainerReposBody = z
-	.object({ repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).min(1).max(20) })
+	.object({
+		repos: z
+			.array(
+				z.object({
+					repoId: z.string(),
+					mode: z.enum(["worktree", "readonly"]).default("worktree"),
+					/** A repository the project does not have yet starts from this branch of `origin` (its pull request going into it) instead of the workspace's. */
+					base: z
+						.string()
+						.trim()
+						.min(1)
+						.max(200)
+						.regex(/^(?!-)[A-Za-z0-9._/-]+$/, "Not a branch name.")
+						.optional(),
+				}),
+			)
+			.min(1)
+			.max(20),
+	})
 	.meta({ id: "AttachContainerReposBody" });
 export const ContainerBlocksBody = z
 	.object({

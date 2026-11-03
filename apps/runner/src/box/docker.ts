@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { chownSync, mkdirSync } from "node:fs";
-import { safeMkdir, safeWrite } from "../fs/safe.ts";
+import { chmodSync, chownSync, mkdirSync } from "node:fs";
+import { safeMkdir, safeOverwrite } from "../fs/safe.ts";
 import { tmpdir } from "node:os";
 import { dirname, join, win32 } from "node:path";
 import type { HostExec } from "../exec.ts";
@@ -10,14 +10,14 @@ import { dataDirProblem } from "../data-dir-mount.ts";
 import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
 import { BOX_TOOLS_MARKER, boxContextHash, materializeBoxTools } from "./context.ts";
-import { type BoxDriver, type BoxMemory, type BoxSpec, type ExecHandle, type ExecOptions, runInBox } from "./driver.ts";
+import { type BoxDriver, type BoxMember, type BoxMemory, type BoxSpec, type ExecHandle, type ExecOptions, memberGitEnv, runInBox, withSharedUmask } from "./driver.ts";
 import { DOCKER_HOST, DOCKER_SOCKET_DIR } from "./docker-sidecar.ts";
 import { cgroupMemoryScript, parseCgroupMemory } from "./oom.ts";
 
 export const containerName = (id: string) => `yard-${id}`;
 
 /** Bumped when the mounts or settings of a box change: a box made with another layout is replaced, not reused. */
-export const BOX_LAYOUT = "5";
+export const BOX_LAYOUT = "6";
 
 /**
  * Whether a host path is a Windows one (`C:\…`, `C:/…` or `\\server\share`): the runner runs natively on Windows
@@ -30,6 +30,10 @@ const hostJoin = (spec: Pick<BoxSpec, "home">, ...parts: string[]) => (isWindows
 
 /** The box user's `$HOME`. Never the host's path: nothing inside should look like the machine it runs on. */
 export const boxHome = (spec: Pick<BoxSpec, "user">) => `/home/${spec.user}`;
+/** Where the workspace's member directories are inside the box (`BoxSpec.membersDir`). */
+export const BOX_MEMBERS = "/home/members";
+/** A member's directory inside the box: `home/` is their `$HOME`, `run/` their private run directory. */
+export const boxMemberDir = (member: Pick<BoxMember, "user">) => `${BOX_MEMBERS}/${member.user}`;
 /** Where the workspace itself is inside the box: `~/workspace`, apart from the dotfiles tools leave in `$HOME`. */
 export const boxWorkspace = (spec: Pick<BoxSpec, "user">) => `${boxHome(spec)}/workspace`;
 
@@ -50,9 +54,14 @@ function under(root: string, path: string): string | null {
  * A host path under the workspace home, as people and agents see it inside the box. On Windows the run directory is
  * translated too (`/run/yard`): there no host path is valid inside the box. Anything else is returned unchanged.
  */
-export function toBoxPath(spec: Pick<BoxSpec, "user" | "home"> & Partial<Pick<BoxSpec, "runDir">>, hostPath: string): string {
+export function toBoxPath(spec: Pick<BoxSpec, "user" | "home"> & Partial<Pick<BoxSpec, "runDir" | "membersDir">>, hostPath: string): string {
 	const inHome = under(spec.home, hostPath);
 	if (inHome !== null) return boxWorkspace(spec) + inHome;
+	// Member directories are only mounted at `/home/members`, on every host.
+	if (spec.membersDir) {
+		const inMembers = under(spec.membersDir, hostPath);
+		if (inMembers !== null) return BOX_MEMBERS + inMembers;
+	}
 	if (spec.runDir && isWindowsPath(spec.runDir)) {
 		const inRun = under(spec.runDir, hostPath);
 		if (inRun !== null) return `/run/yard${inRun}`;
@@ -118,6 +127,18 @@ export const BOX_PIDS_LIMIT = 8192;
  */
 export const BOX_OOM_SCORE_ADJ = 500;
 
+/** The box's `/etc/passwd`: the workspace user and every member uid known when it was written, so `whoami` and `~` work for each. */
+export function boxPasswd(spec: Pick<BoxSpec, "user" | "uid" | "gid" | "member" | "peers">): string {
+	const lines = ["root:x:0:0:root:/root:/bin/sh", `${spec.user}:x:${spec.uid}:${spec.gid}:Yard workspace:${boxHome(spec)}:/bin/bash`];
+	const seen = new Set<number>([0, spec.uid]);
+	for (const m of [...(spec.peers ?? []), ...(spec.member ? [spec.member] : [])]) {
+		if (seen.has(m.uid)) continue;
+		seen.add(m.uid);
+		lines.push(`${m.user}:x:${m.uid}:${spec.gid}:Yard member:${boxMemberDir(m)}/home:/bin/bash`);
+	}
+	return `${lines.join("\n")}\n`;
+}
+
 /** `owner` is the data directory's instance id (`data-dir-owner.ts`), so runners sharing one Docker host never take each other's boxes. */
 export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?: string): string[] {
 	const windows = isWindowsPath(spec.home);
@@ -169,6 +190,8 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?:
 		`${hostJoin(spec, spec.runDir, "etc", "group")}:/etc/group:ro`,
 		"--tmpfs",
 		"/tmp:exec,mode=1777",
+		// Each member's own home and run directory (0700, their uid): the runner owns the directory around them.
+		...(spec.membersDir ? ["-v", `${spec.membersDir}:${BOX_MEMBERS}`] : []),
 	];
 	if (spec.hostname) args.push("--hostname", spec.hostname);
 	// Swap is capped with memory: past the limit the kernel reclaims inside the box (or ends its largest process)
@@ -207,8 +230,9 @@ export function buildJobArgs(spec: BoxSpec, image: string, tools: string, name: 
 		"--rm",
 		"--name",
 		name,
+		// For a member, as their uid with their `$HOME`, as `buildExecArgs` runs their commands (one uid per member).
 		"--user",
-		`${spec.uid}:${spec.gid}`,
+		`${spec.member ? spec.member.uid : spec.uid}:${spec.gid}`,
 		"--cap-drop",
 		"ALL",
 		"--security-opt",
@@ -220,9 +244,9 @@ export function buildJobArgs(spec: BoxSpec, image: string, tools: string, name: 
 		"--label",
 		`yard.workspace=${spec.workspaceId}`,
 		"-e",
-		`HOME=${boxHome(spec)}`,
+		`HOME=${spec.member ? `${boxMemberDir(spec.member)}/home` : boxHome(spec)}`,
 		"-e",
-		`USER=${spec.user}`,
+		`USER=${spec.member ? spec.member.user : spec.user}`,
 		"-w",
 		options.cwd ?? spec.workdir,
 		"-v",
@@ -239,12 +263,15 @@ export function buildJobArgs(spec: BoxSpec, image: string, tools: string, name: 
 		`${tools}:/opt/yard:ro`,
 		"--tmpfs",
 		"/tmp:exec,mode=1777",
+		...(spec.membersDir ? ["-v", `${spec.membersDir}:${BOX_MEMBERS}`] : []),
 		"--network",
 		spec.docker ? spec.docker.network : boxNetwork(spec.workspaceId),
 	];
 	if (options.interactive || options.stdin !== undefined) args.push("-i");
+	if (spec.member) for (const [key, value] of Object.entries(memberGitEnv())) args.push("-e", `${key}=${value}`);
 	for (const key of Object.keys(options.env ?? {})) args.push("-e", key);
-	args.push(image, ...argv);
+	// Files a job writes stay the group's, as in the box (`withSharedUmask`).
+	args.push(image, ...withSharedUmask(argv));
 	return args;
 }
 
@@ -254,10 +281,18 @@ export function buildExecArgs(spec: BoxSpec, argv: string[], options: ExecOption
 	// On Linux the workspace is also mounted at its host path, so host paths are passed as they are (and git keeps
 	// writing host paths into worktree pointers). On Windows it is not: each path under the home or the run directory
 	// is translated, the working directory and any argument or variable that starts with one.
-	const box = isWindowsPath(spec.home) ? (value: string) => toBoxPath(spec, value) : (value: string) => value;
+	const windows = isWindowsPath(spec.home);
+	// Member directories are never mounted at their host path: a path under them is translated on every host.
+	const box = (value: string) => (windows || (spec.membersDir && under(spec.membersDir, value) !== null) ? toBoxPath(spec, value) : value);
+	// A member's command runs as their uid, with the workspace group, their own `$HOME` and git settings for a
+	// repository someone else of the workspace owns.
+	if (spec.member) {
+		args.push("-u", `${spec.member.uid}:${spec.gid}`, "-e", `HOME=${boxMemberDir(spec.member)}/home`, "-e", `USER=${spec.member.user}`);
+		for (const [key, value] of Object.entries(memberGitEnv())) args.push("-e", `${key}=${value}`);
+	}
 	args.push("-w", box(options.cwd ?? spec.workdir));
 	for (const [key, value] of Object.entries(options.env ?? {})) args.push("-e", `${key}=${box(value)}`);
-	args.push(containerName(spec.id), ...argv.map(box));
+	args.push(containerName(spec.id), ...withSharedUmask(argv.map(box)));
 	return args;
 }
 
@@ -302,23 +337,36 @@ export class DockerDriver implements BoxDriver {
 		return toBoxPath(spec, hostPath);
 	}
 
+	memberDir(_spec: BoxSpec, member: BoxMember): string {
+		return boxMemberDir(member);
+	}
+
 	async running(id: string): Promise<boolean> {
 		const res = await this.exec0(["docker", "inspect", "-f", "{{.State.Running}}", containerName(id)]);
 		return res.code === 0 && res.stdout.trim() === "true";
 	}
 
-	/** The run directory belongs to the box user (FIFOs, bundles); the account files in it are root-owned and mounted read-only. */
+	/**
+	 * The run directory belongs to the box user and is shared with the workspace's members (FIFOs, `yard run` output;
+	 * sticky, so nobody removes what another made); nothing secret goes in it. The account files in it are root-owned
+	 * and mounted read-only, rewritten in place so a running box sees members added since it started.
+	 */
 	private prepareRunDir(spec: BoxSpec): void {
 		mkdirSync(join(spec.runDir, "etc"), { recursive: true });
 		try {
 			chownSync(spec.runDir, spec.uid, spec.gid);
+			chmodSync(spec.runDir, 0o3770);
 		} catch {
 			// Not root (development): the box user may not be able to write here.
 		}
+		if (spec.membersDir) {
+			mkdirSync(spec.membersDir, { recursive: true });
+			chmodSync(spec.membersDir, 0o711);
+		}
 		// The box user owns the run directory and can swap `etc` for a symlink: written through the jail, never by path.
 		safeMkdir(spec.runDir, "etc");
-		safeWrite(spec.runDir, "etc/passwd", `root:x:0:0:root:/root:/bin/sh\n${spec.user}:x:${spec.uid}:${spec.gid}:Yard workspace:${boxHome(spec)}:/bin/bash\n`, 0o644);
-		safeWrite(spec.runDir, "etc/group", `root:x:0:\n${spec.group}:x:${spec.gid}:\n`, 0o644);
+		safeOverwrite(spec.runDir, "etc/passwd", boxPasswd(spec), 0o644);
+		safeOverwrite(spec.runDir, "etc/group", `root:x:0:\n${spec.group}:x:${spec.gid}:\n`, 0o644);
 	}
 
 	async ensure(spec: BoxSpec): Promise<void> {

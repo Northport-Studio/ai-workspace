@@ -126,6 +126,10 @@ export const crewRuleOverride = pgTable(
 		agentIds: jsonb("agent_ids").$type<string[]>(),
 		mode: text("mode", { enum: ["in_order", "agent_picks"] }),
 		instructions: text("instructions"),
+		/** The rule's name in this project. */
+		name: text("name"),
+		/** Deleted in this project only: work it would get goes to the default rule; Reset brings it back. */
+		removed: boolean("removed").notNull().default(false),
 	},
 	(t) => [primaryKey({ columns: [t.containerId, t.ruleId] })],
 );

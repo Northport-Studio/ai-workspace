@@ -1,17 +1,30 @@
 /**
  * Checks on a real Docker host what the unit tests can only check as arguments: that boxes of two workspaces cannot
- * reach each other or the cloud metadata address, and that hosted apps still start under their isolation flags.
- * Run it on a Linux runner as a user that may use Docker (and, for the metadata rule, read iptables):
+ * reach each other or the cloud metadata address, that hosted apps still start under their isolation flags, and that
+ * two members of one workspace cannot read each other's turn environment, credentials or box session inside one box.
+ * Run it on a Linux runner as root (the member check makes member uids and chowns their directories; the metadata
+ * rule reads iptables):
  *
- *   bun run scripts/check-runner-isolation.ts
+ *   sudo bun run scripts/check-runner-isolation.ts
  *
  * It creates two box networks and one workspace network for Docker inside (its Sysbox sidecar's, `box/docker-sidecar.ts`)
  * exactly as the runner does (`box/docker.ts`), one throwaway container on each and one
- * Postgres and one service container with `appIsolationArgs` (`hosting/apps.ts`), and removes them all at the end.
- * Pulls `busybox` and `postgres:16-alpine` when missing. Prints one line per check and exits 1 when one fails.
+ * Postgres and one service container with `appIsolationArgs` (`hosting/apps.ts`), and one box made with
+ * `buildRunArgs` for a workspace with two members (`posix/accounts.ts`), and removes them all at the end.
+ * Pulls `busybox`, `debian:bookworm-slim` and `postgres:16-alpine` when missing. Prints one line per check and exits
+ * 1 when one fails.
  */
-import { boxBridge, boxNetwork } from "../apps/runner/src/box/docker.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { TurnCredentials } from "../apps/runner/src/agent/creds.ts";
+import { boxBridge, boxNetwork, boxPasswd, buildExecArgs, buildRunArgs, containerName, DockerDriver } from "../apps/runner/src/box/docker.ts";
 import { workspaceBridge, workspaceNetwork } from "../apps/runner/src/box/docker-sidecar.ts";
+import { asMember, boxCliEnv, type BoxMember, type BoxSpec } from "../apps/runner/src/box/driver.ts";
+import { safeMkdir, safeWrite } from "../apps/runner/src/fs/safe.ts";
+import { membersDirOf, PosixAccounts } from "../apps/runner/src/posix/accounts.ts";
+import { initialPosixState, PosixAllocator } from "../apps/runner/src/posix/alloc.ts";
+import { stateFile } from "../apps/runner/src/state.ts";
 import { metadataRules } from "../apps/runner/src/box/metadata-block.ts";
 import { appIsolationArgs } from "../apps/runner/src/hosting/apps.ts";
 
@@ -20,6 +33,7 @@ const workspaces = [`${tag}a`, `${tag}b`];
 const containers: string[] = [];
 const networks: string[] = [];
 let failed = 0;
+const scratch: string[] = [];
 
 function sh(cmd: string[]) {
 	const r = Bun.spawnSync(cmd, { stdout: "pipe", stderr: "pipe" });
@@ -54,6 +68,103 @@ async function waitFor(check: () => boolean, seconds: number) {
 		await Bun.sleep(1000);
 	}
 	return false;
+}
+
+/**
+ * Members inside one box: a workspace with two members made by `PosixAccounts` (numeric uids, as a Docker runner
+ * without host accounts), a box made with `buildRunArgs`, and member A's turn set up as the runner sets one up (their
+ * credentials unpacked by `TurnCredentials`, the box session in the process's environment, a `yard` request in their
+ * own directory). Then, as member B, each must be refused with EACCES; as A, each must work (the control).
+ */
+async function checkMembers(): Promise<void> {
+	if (process.getuid?.() !== 0) {
+		report(false, "members: the member check needs root (it makes member uids and chowns their directories)");
+		return;
+	}
+	const root = mkdtempSync(join(tmpdir(), "yard-isocheck-"));
+	scratch.push(root);
+	const ws = `${tag}m`;
+	const accounts = new PosixAccounts({ posixMode: "numeric", homeRoot: join(root, "home") }, new PosixAllocator(stateFile(join(root, "state"), "posix", initialPosixState())), async () => ({ code: 0, stdout: "", stderr: "" }));
+	const account = await accounts.ensureWorkspace({ workspaceId: ws, orgId: "org_isocheck" });
+	const a = await accounts.ensureMember(ws, "usr_isocheck_a");
+	const b = await accounts.ensureMember(ws, "usr_isocheck_b");
+	const spec: BoxSpec = {
+		id: `ws-${ws}`,
+		kind: "workspace",
+		workspaceId: ws,
+		container: null,
+		user: account.user,
+		group: account.group,
+		uid: account.uid,
+		gid: account.gid,
+		home: account.home,
+		workdir: account.home,
+		runDir: join(root, "run", `ws-${ws}`),
+		membersDir: membersDirOf(account.home),
+		peers: [a, b],
+		gpu: false,
+		env: {},
+		limits: {},
+	};
+	// What `DockerDriver.ensure` prepares, without its image and tool checks.
+	safeMkdir(root, `run/ws-${ws}/etc`);
+	safeWrite(spec.runDir, "etc/passwd", boxPasswd(spec), 0o644);
+	safeWrite(spec.runDir, "etc/group", `root:x:0:\n${spec.group}:x:${spec.gid}:\n`, 0o644);
+	docker("network", "create", "--driver", "bridge", "-o", `com.docker.network.bridge.name=${boxBridge(ws)}`, boxNetwork(ws));
+	networks.push(boxNetwork(ws));
+	docker(...buildRunArgs(spec, "debian:bookworm-slim"));
+	containers.push(containerName(spec.id));
+
+	const as = (member: BoxMember, script: string, ...args: string[]) => sh(["docker", ...buildExecArgs(asMember(spec, member), ["sh", "-c", script, "sh", ...args])]);
+	const driver = new DockerDriver("debian:bookworm-slim", async (argv) => {
+		const r = sh(argv);
+		return { code: r.code, stdout: r.out, stderr: r.err };
+	});
+
+	// Member A's turn: credentials as `TurnCredentials` places them, and a CLI with the box session in its environment.
+	const bundleDir = mkdtempSync(join(tmpdir(), "yard-isocheck-bundle-"));
+	scratch.push(bundleDir);
+	await Bun.write(join(bundleDir, ".credentials.json"), '{"token":"isocheck-secret-a"}');
+	const bundle = sh(["sh", "-c", `tar -czf - -C "${bundleDir}" . | base64 -w0`]).out;
+	const creds = new TurnCredentials(driver, asMember(spec, a), "turn_isocheck", () => {});
+	await creds.materialize(bundle);
+	const session = "yard_bs_isocheck_secret_a";
+	const cliDir = boxCliEnv(driver, asMember(spec, a)).YARD_CLI_DIR!;
+	const turn = Bun.spawn(["docker", ...buildExecArgs(asMember(spec, a), ["sh", "-c", 'mkdir -p "$1" && printf \'{"session":"%s"}\' "$2" > "$1/1-isocheck.json" && exec sleep 3001', "sh", cliDir, session], { env: { YARD_BOX_SESSION: session, YARD_TURN: "turn_isocheck" } })], { stdout: "ignore", stderr: "ignore" });
+	try {
+		await Bun.sleep(1500);
+		const pid = as(a, 'for p in /proc/[0-9]*; do tr "\\0" " " < "$p/cmdline" 2>/dev/null | grep -q "^sleep 3001" && { echo "${p#/proc/}"; exit 0; }; done; exit 1').out;
+		report(/^\d+$/.test(pid), "members: member A's turn process runs in the box", pid || "not found");
+		const credsFile = `${creds.boxDir}/.credentials.json`;
+		const cliFile = `${cliDir}/1-isocheck.json`;
+		const reads: [string, string, string][] = [
+			["turn environment", `/proc/${pid}/environ`, session],
+			["credential directory", credsFile, "isocheck-secret-a"],
+			["box session in a `yard` request", cliFile, session],
+		];
+		for (const [what, path, secret] of reads) {
+			const own = as(a, 'tr "\\0" "\\n" < "$1"', path);
+			report(own.code === 0 && own.out.includes(secret), `members: member A reads their own ${what} (control)`, own.code === 0 ? "" : own.err);
+			const other = as(b, 'tr "\\0" "\\n" < "$1"', path);
+			report(other.code !== 0 && /Permission denied/.test(other.err) && !other.out.includes(secret), `members: member B cannot read member A's ${what} (EACCES)`, other.err || other.out.slice(0, 80));
+		}
+		const list = as(b, 'ls "$1"', creds.boxDir);
+		report(list.code !== 0 && /Permission denied/.test(list.err), "members: member B cannot list member A's credential directory", list.err);
+		// Looked for as the workspace user, who can read the whole shared run directory.
+		const stray = sh(["docker", ...buildExecArgs(spec, ["sh", "-c", "grep -rl isocheck-secret-a /run/yard 2>/dev/null; exit 0"])]);
+		report(stray.code === 0 && stray.out === "", "members: nothing of member A's credentials is in the shared run directory", stray.out.slice(0, 120));
+
+		// Shared files: what one member makes, the other can change, and it stays group-writable.
+		const made = as(a, 'cd "$1" && printf a > shared.txt && mkdir -p dir && stat -c "%a %G" shared.txt dir', `/home/${spec.user}/workspace`);
+		const edit = as(b, 'cd "$1" && printf b >> shared.txt && printf b > dir/fromb.txt && cat shared.txt', `/home/${spec.user}/workspace`);
+		report(made.code === 0 && /^664 /.test(made.out) && /\n2775 /.test(made.out), "members: files and directories a member makes are group-writable (setgid directories)", made.out.replace(/\n/g, ", ") || made.err);
+		report(edit.code === 0 && edit.out === "ab", "members: another member edits a shared file and writes in a shared directory", edit.err || edit.out);
+		const home = as(b, 'printf x > "$1/home/.bashrc"', `/home/members/${a.user}`);
+		report(home.code !== 0 && /Permission denied/.test(home.err), "members: member B cannot write member A's home", home.err);
+	} finally {
+		turn.kill();
+		creds.dispose();
+	}
 }
 
 try {
@@ -99,11 +210,14 @@ try {
 
 	const limits = docker("inspect", "-f", "{{.HostConfig.CapDrop}} {{.HostConfig.PidsLimit}} {{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}", svc);
 	report(/ALL/.test(limits) && !/ 0 | 0$/.test(limits), "the service app has its capability, pid, memory and CPU limits", limits);
+
+	await checkMembers();
 } catch (e) {
 	report(false, "setup", (e as Error).message);
 } finally {
 	for (const c of containers) sh(["docker", "rm", "-f", c]);
 	for (const n of networks) sh(["docker", "network", "rm", n]);
+	for (const d of scratch) rmSync(d, { recursive: true, force: true });
 }
 
 process.exit(failed ? 1 : 0);
