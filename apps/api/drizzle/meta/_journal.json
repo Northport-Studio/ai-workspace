@@ -799,6 +799,13 @@
       "when": 1793719411954,
       "tag": "0113_curved_power_man",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1793732147162,
+      "tag": "0114_long_amphibian",
+      "breakpoints": true
     }
   ]
 }

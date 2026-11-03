@@ -48,6 +48,23 @@ export default [
 		presets: { "Edge, chosen": {}, "Direct": { domain: "apps.example.com", reach: "direct", selected: false } },
 	}),
 	defineStory({
+		component: "EnvironmentRow",
+		title: "EnvironmentRow",
+		section,
+		note: "an app environment of a workspace: a named set of its apps from a branch per repository, with no project; open, its apps under it; a branch gone from the remote; a viewer's row",
+		render: MiscApps,
+		surface: "paper",
+		argTypes: {
+			envState: { control: "select", options: ["running", "partly", "stopped", "new", "gone"], label: "State" },
+			branch: { control: "text" },
+			open: { control: "boolean" },
+			busy: { control: "select", options: ["", "start", "stop"] },
+			readOnly: { control: "boolean" },
+		},
+		args: { kind: "EnvironmentRow", envState: "running", branch: "feat/checkout", open: true, busy: "", readOnly: false },
+		presets: { "Open, running": {}, Closed: { open: false }, "On the base branch, not started": { branch: "main", envState: "new", open: false }, "Branch gone": { envState: "gone" }, Starting: { envState: "stopped", busy: "start", open: false }, "Viewer's row": { readOnly: true } },
+	}),
+	defineStory({
 		component: "AppProposalCard",
 		title: "AppProposalCard",
 		section,

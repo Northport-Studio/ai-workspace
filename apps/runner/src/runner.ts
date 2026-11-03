@@ -1,4 +1,4 @@
-import { isValidContainerSlug, SCREENSHOTS_DIR } from "@yard/shared";
+import { isGitBranchName, isValidContainerSlug, SCREENSHOTS_DIR } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import type { AgentEvent, AgentLoginEvent, TestRun } from "@yard/shared/contract";
@@ -529,6 +529,21 @@ export class Runner {
 	}
 
 	/** Resolves a root reference to its directory and the box that operates on it. */
+	/**
+	 * The tree of `origin/<branch>` in a workspace's own copy of a repository, as it was last fetched (an environment's
+	 * source, docs/hosting.md, Environments). The name is checked before git sees it; `branch_not_found` when the
+	 * remote has no such branch (any more).
+	 */
+	async branchTree(spec: BoxSpec, root: string, branch: string): Promise<string> {
+		if (!isGitBranchName(branch)) throw new RpcError("invalid_branch", "Not a branch name.");
+		const format = await this.git.run(spec, root, ["check-ref-format", "--branch", branch], { allowFail: true });
+		if (format.code !== 0) throw new RpcError("invalid_branch", "Not a branch name.");
+		const found = await this.git.run(spec, root, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branch}^{tree}`], { allowFail: true });
+		const tree = found.stdout.trim();
+		if (found.code !== 0 || !/^[0-9a-f]{40,64}$/.test(tree)) throw new RpcError("branch_not_found", `The branch ${branch} is not on the remote (as last fetched).`);
+		return tree;
+	}
+
 	async rooted(ref: RootRef): Promise<{ account: WorkspaceAccount; root: string; spec: BoxSpec }> {
 		const account = this.account(ref.workspaceId);
 		const root = resolveRoot(account, ref);
@@ -1376,13 +1391,18 @@ export class Runner {
 			if (url && url.protocol !== "https:" && url.protocol !== "http:") throw new RpcError("invalid_url", "invalid url");
 			// The worktree's state as a tree, without touching its index: a copy of the index takes every file git does
 			// not ignore, changed or new, and `write-tree` names the result. The same files give the same sha.
-			const indexPath = (await this.git.run(spec, root, ["rev-parse", "--path-format=absolute", "--git-path", "index"])).stdout.trim();
-			const scratch = `${indexPath}.yard-archive-${process.pid}-${Date.now()}`;
+			// An environment on a branch: that branch's tree as it was last fetched; the working copy is not looked at.
+			const branchTree = p.branch !== undefined && p.slug === null ? await this.branchTree(spec, root, p.branch) : null;
+			const indexPath = branchTree ? null : (await this.git.run(spec, root, ["rev-parse", "--path-format=absolute", "--git-path", "index"])).stdout.trim();
+			const scratch = indexPath ? `${indexPath}.yard-archive-${process.pid}-${Date.now()}` : null;
 			try {
-				await this.git.exec(spec, root, ["cp", indexPath, scratch]);
-				const env = { GIT_INDEX_FILE: scratch };
-				await this.git.run(spec, root, ["add", "-A"], { env, timeoutMs: 5 * 60_000 });
-				const sha = (await this.git.run(spec, root, ["write-tree"], { env })).stdout.trim();
+				let sha = branchTree ?? "";
+				if (scratch) {
+					await this.git.exec(spec, root, ["cp", indexPath!, scratch]);
+					const env = { GIT_INDEX_FILE: scratch };
+					await this.git.run(spec, root, ["add", "-A"], { env, timeoutMs: 5 * 60_000 });
+					sha = (await this.git.run(spec, root, ["write-tree"], { env })).stdout.trim();
+				}
 				if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new RpcError("git_failed", "git write-tree gave no tree");
 				const handle = this.git.stream(spec, root, ["archive", "--format=tar.gz", sha]);
 				const chunks: Uint8Array[] = [];
@@ -1405,11 +1425,29 @@ export class Runner {
 				if (!res.ok) throw new RpcError("upload_failed", `upload failed with ${res.status}`);
 				return { sha, size };
 			} finally {
-				await this.git.exec(spec, root, ["rm", "-f", scratch]).catch(() => {});
+				if (scratch) await this.git.exec(spec, root, ["rm", "-f", scratch]).catch(() => {});
 			}
 		});
 		r.method("container.syncAttachments", async (p) => syncAttachments(this.containerDeps(), this.account(p.workspaceId), p));
 		r.method("container.pathsExist", async (p) => {
+			if (p.branch !== undefined && p.slug === null) {
+				// An environment on a branch: looked up in that branch's tree, every path missing when the branch is.
+				const { root, spec } = await this.rooted({ workspaceId: p.workspaceId, scope: "repo", repo: p.repo });
+				const tree = await this.branchTree(spec, root, p.branch).catch(() => null);
+				if (!tree) return { missing: p.paths };
+				const missing: string[] = [];
+				for (const path of p.paths) {
+					const clean = path.replace(/^\.\/+/, "").replace(/\/+$/, "");
+					if (clean === "" || clean === ".") continue;
+					if (clean.split("/").includes("..") || clean.startsWith("/") || clean.startsWith("-")) {
+						missing.push(path);
+						continue;
+					}
+					const found = await this.git.run(spec, root, ["cat-file", "-e", `${tree}:${clean}`], { allowFail: true });
+					if (found.code !== 0) missing.push(path);
+				}
+				return { missing };
+			}
 			const { root } = this.located(p.slug === null ? { workspaceId: p.workspaceId, scope: "repo", repo: p.repo } : { workspaceId: p.workspaceId, scope: "worktree", container: p.slug, repo: p.repo });
 			const missing = p.paths.filter((path) => {
 				try {

@@ -671,9 +671,11 @@ export const runnerMethods = {
 	 * into this runner's own hosting directory when the app runs here, with no bucket. `sha` is the git tree of that
 	 * state: the same files give the same sha, so a rebuild can be skipped. Since runner 0.10.0. `slug` null (since
 	 * 0.24.0): the workspace's own copy of the repository, on its base branch, for an app of the workspace itself.
+	 * `branch` (with `slug` null, since 0.50.0): the tree of `origin/<branch>` in that copy as it was last fetched, for an
+	 * environment (docs/hosting.md, Environments); its working copy is never touched. `branch_not_found` when there is none.
 	 */
 	"container.sourceArchive": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string().nullable(), repo: z.string(), url: z.string().nullable(), maxBytes: z.number().int().positive().default(512 * 1024 * 1024) }),
+		z.object({ workspaceId: z.string(), slug: z.string().nullable(), repo: z.string(), url: z.string().nullable(), maxBytes: z.number().int().positive().default(512 * 1024 * 1024), branch: z.string().max(250).optional() }),
 		z.object({ sha: z.string(), size: z.number() }),
 	),
 	/** Which of these paths exist in a worktree (`slug` null, since 0.24.0: in the workspace's own copy): an app whose `workdir` or `Dockerfile` is missing is not on this branch. */
@@ -685,8 +687,9 @@ export const runnerMethods = {
 		z.object({ workspaceId: z.string(), slug: z.string(), items: z.array(z.object({ id: z.string(), path: z.string().max(1000), origin: z.string().max(1000), version: z.string().nullable(), apply: z.enum(["none", "clean", "force"]) })).max(50) }),
 		z.object({ items: z.array(z.object({ id: z.string(), originVersion: z.string().nullable(), changed: z.boolean(), localEdits: z.boolean(), originMissing: z.boolean(), copied: z.boolean() })) }),
 	),
+	/** `branch` (with `slug` null, since 0.50.0): the paths are looked up in `origin/<branch>` of the workspace's copy; every one is missing when the branch is. */
 	"container.pathsExist": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string().nullable(), repo: z.string(), paths: z.array(z.string().max(300)).max(200) }),
+		z.object({ workspaceId: z.string(), slug: z.string().nullable(), repo: z.string(), paths: z.array(z.string().max(300)).max(200), branch: z.string().max(250).optional() }),
 		z.object({ missing: z.array(z.string()) }),
 	),
 	/** Copies workspace blocks into a container's canvas (linking) or container blocks back to the workspace (sync back). */

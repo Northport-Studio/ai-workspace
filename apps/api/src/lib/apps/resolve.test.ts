@@ -24,6 +24,14 @@ describe("plannedHosts", () => {
 		expect(plannedHosts(web, { ...base, project: null, repo: "atlas", workspace: "useyard" })[0]!.host).toBe("web-atlas-useyard.apps.example.com");
 	});
 
+	test("an environment's app is <app>-<environment>-<workspace>, the repository before the environment for twins", () => {
+		expect(plannedHosts(web, { ...base, project: null, repo: null, workspace: "useyard", environment: "staging" })[0]!.host).toBe("web-staging-useyard.apps.example.com");
+		expect(plannedHosts(web, { ...base, project: null, repo: "atlas", workspace: "useyard", environment: "staging" })[0]!.host).toBe("web-atlas-staging-useyard.apps.example.com");
+		expect(plannedHosts(two, { ...base, project: null, repo: null, workspace: "useyard", environment: "qa" }).map((h) => h.host)).toEqual(["web-site-qa-useyard.apps.example.com", "web-admin-qa-useyard.apps.example.com"]);
+		// The workspace's own app keeps its address.
+		expect(plannedHosts(web, { ...base, project: null, repo: null, workspace: "useyard", environment: null })[0]!.host).toBe("web-useyard.apps.example.com");
+	});
+
 	test("a database has no address, and neither has an app without a domain or an edge name", () => {
 		expect(plannedHosts(db, { ...base, app: "db", project: null, repo: null, workspace: "useyard" })).toEqual([]);
 		expect(plannedHosts(web, { ...base, domain: null, project: null, repo: null, workspace: "useyard" })).toEqual([]);
@@ -93,7 +101,7 @@ describe("renderEnv", () => {
 		{ name: "db", alias: "db-internalize", url: null, kind: "database", engine: "postgres", port: null, db: { user: "app", password: "pw", database: "db" } },
 		{ name: "redis", alias: "redis-internalize", url: null, kind: "database", engine: "redis", port: null, db: null },
 	];
-	const row = (over: Partial<AppEnvRow>): AppEnvRow => ({ id: "aen_x", scope: "workspace", orgId: "org_1", workspaceId: "ws_1", containerId: null, repoId: null, appName: null, name: "X", value: null, secret: false, updatedBy: null, updatedAt: new Date(), ...over });
+	const row = (over: Partial<AppEnvRow>): AppEnvRow => ({ id: "aen_x", scope: "workspace", orgId: "org_1", workspaceId: "ws_1", containerId: null, environmentId: null, repoId: null, appName: null, name: "X", value: null, secret: false, updatedBy: null, updatedAt: new Date(), ...over });
 	const hosts = (app: string) => [{ port: app, portNumber: 1, host: `${app}-internalize.apps.example.com`, url: `https://${app}-internalize.apps.example.com`, visibility: "team" as const, kind: "domain" as const }];
 	const byName = <T extends { name: string }>(vars: T[]) => Object.fromEntries(vars.map((v) => [v.name, v]));
 
