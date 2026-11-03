@@ -589,20 +589,7 @@ export class WorkDraft {
 	/** Making it with nothing said is what is asked (Create empty). */
 	protected empty = false;
 
-	/** What the draft's set-up adds to the project it makes. */
-	protected projectFields(): Partial<CreateContainerInput> {
-		return {};
-	}
-
-	/** After its project was made, before the page moves to it. */
-	protected async projectMade(_container: ContainerDto): Promise<void> {}
-
-	/** Repositories the person said no to: the API leaves them out even when the context names them. */
-	protected get declinedRepos(): string[] {
-		return [];
-	}
-
-	/** The repositories it starts in: those the context names; the set-up can say otherwise. */
+	/** The repositories it starts in: those the context names. */
 	protected get repoList(): { repoId: string; mode: "worktree" | "readonly" }[] {
 		return this.contextRepos;
 	}
@@ -786,14 +773,11 @@ export class WorkDraft {
 			...(sourceDoc ? { docId: sourceDoc.id } : {}),
 			...(linkedItems.length ? { linkedItems } : {}),
 			repos: projectRepos(this.repoList, (repoId) => this.branchChoices.body(repoId)),
-			...(this.declinedRepos.length ? { declinedRepos: this.declinedRepos } : {}),
 			attachments: message.attachments,
 			...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">),
-			...this.projectFields(),
 		};
 		const container = await session.containerState!.create(body);
 		if (!container) throw new Error(session.containerState!.error ?? "The project could not be created.");
-		await this.projectMade(container);
 		// Awaited, so a page that reloads its entries once this resolves (the Feedback dialog) lists the project.
 		if (feedback) await this.#linkFeedback(feedback.ids, container.id);
 		if (this.place?.onproject) this.place.onproject(container);

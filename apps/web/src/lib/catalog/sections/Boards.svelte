@@ -6,14 +6,12 @@
 		DocQuestion,
 		FiledCard,
 		FilingRulesDialog,
-		UploadsTable,
 		LinkedWorkBand,
 		type ComposerAttachment,
 		type ComposerChip,
 		type ComposerPrefs,
 		type WorkMode,
 		type DocEmbedData,
-		type UploadRow,
 	} from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
@@ -76,14 +74,6 @@
 		],
 	};
 
-	// ── Uploads ──
-	const ROWS: UploadRow[] = [
-		{ id: "u1", name: "interview-sam.m4a", kind: "M4A", icon: "file", detail: "M4A · 18 MB · transcribed", cameFrom: "Composer, asking on Launch", usedIn: "Chat · Questions", moved: null },
-		{ id: "u2", name: "competitor-board.png", kind: "PNG", icon: "image", thumb: SHOT, detail: "PNG · 1.4 MB", cameFrom: "Composer, asking on Launch", usedIn: "Not used yet", moved: null },
-		{ id: "u3", name: "pricing-tiers.csv", kind: "CSV", icon: "file", detail: "CSV · 12 KB", cameFrom: "Dropped on the side", usedIn: "Doc · Pricing", moved: "In Files" },
-	];
-	let selected = $state.raw<ReadonlySet<string>>(new Set(["u1"]));
-	let moveAnchor = $state<HTMLElement | null>(null);
 	let repoListOpen = $state(false);
 	let rulesOpen = $state(false);
 </script>

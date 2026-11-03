@@ -39,7 +39,7 @@ afterAll(() => e2e?.stop());
 
 describe("uploads", () => {
 	test(
-		"files dropped on the doc land in the uploads folder, which the old Uploads address and the overview's Files card open; the doc shows them where they were dropped",
+		"files dropped on the doc or on the overview's Files card land in the uploads folder, which the old Uploads address and the card open; the doc shows them where they were dropped",
 		journey("uploads-move", () => [alex], async () => {
 			// Two files dropped on the doc: both are in uploads/, placed in the doc where they were dropped.
 			await alex.locator(DOC_READY).waitFor(T);
@@ -61,6 +61,15 @@ describe("uploads", () => {
 			const card = alex.locator("[data-overview] [data-resource-card='files']");
 			const folder = card.locator("[data-resource-card-row='uploads/']");
 			await until("the card counts the uploads", () => folder.innerText().catch(() => ""), (text) => /· [2-9]/.test(text));
+			// A file from the computer dropped on the card goes into uploads/ too, and the card lists it first.
+			await alex.evaluate(() => {
+				const dt = new DataTransfer();
+				dt.items.add(new File(["kick-off\n"], "kickoff-notes.txt", { type: "text/plain" }));
+				const target = document.querySelector("[data-overview] [data-resource-card='files']")!;
+				for (const type of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+			});
+			await card.locator("[data-resource-card-row^='uploads/'][data-resource-card-row$='kickoff-notes.txt']").waitFor(T);
+			await until("the card counts it", () => folder.innerText().catch(() => ""), (text) => /· [3-9]/.test(text));
 			await folder.locator("a").first().click();
 			await alex.waitForURL((url) => url.pathname.endsWith("/files") && url.searchParams.get("dir") === "uploads", T);
 

@@ -143,32 +143,6 @@
 		empty?: string;
 	}
 
-	/** What the sidebar lists: Projects (`work`) or Resources (`library`). */
-	export interface NavList {
-		/** Which of the two. */
-		id: string;
-		title: string;
-		/** A link back, before the title (a canvas: back to Library). */
-		back?: { label: string; href: string };
-		/** "+" in the header: one action… */
-		onadd?: () => void;
-		addLabel?: string;
-		/** …or a menu of them (Library: new doc, prototype, canvas, goal). */
-		addMenu?: { id: string; label: string; icon: IconName; onselect: () => void }[];
-		/** A field that filters the rows: the host filters, the field only reports what is typed. */
-		filter?: { placeholder: string; value: string; oninput: (value: string) => void };
-		/** Chips under the header (All / Mine, the kinds of the library); `onchip` gets the id pressed. */
-		chips?: { id: string; label: string; count?: number; active?: boolean }[];
-		onchip?: (id: string) => void;
-		sections: NavKindSection[];
-		/** Sections drawn after the open canvas's outline: the Library's rows, to drag onto the canvas. */
-		after?: NavKindSection[];
-		/** Links under the sections: "Closed projects". */
-		links?: { id: string; label: string; href: string }[];
-		/** Said when it has no sections at all. */
-		empty?: string;
-	}
-
 	/** What a row's ⋯ menu is drawn with (`itemMenu`): the row, the button it hangs from, and the row's own commands. */
 	export interface NavItemMenuArgs {
 		item: NavDoc;

@@ -171,7 +171,7 @@
 			</section>
 			<section class="flex flex-col gap-3" aria-labelledby="overview-resources" data-overview-section="resources">
 				<h2 id="overview-resources" class="m-0 text-h3 font-bold">Resources</h2>
-				<ResourceCards cards={overview.cards} onnavigate={(href) => void goto(href)} />
+				<ResourceCards cards={overview.cards} onnavigate={(href) => void goto(href)} ondropfiles={(card, files) => card.id === "files" && void overview.upload(files)} />
 			</section>
 			{#if !firstRun}
 				{#if loading}

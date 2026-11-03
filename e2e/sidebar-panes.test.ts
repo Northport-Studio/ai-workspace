@@ -92,6 +92,27 @@ describe("the sidebar's panes", () => {
 	);
 
 	test(
+		"Customize sidebar hides a chip and puts the chips in another order, and Show all brings them back",
+		journey("sidebar-panes-customize", () => [alex], async () => {
+			const chips = () => pane(alex, "resources").locator("[data-place-list-chip]").evaluateAll((all) => all.map((el) => el.getAttribute("data-place-list-chip")));
+			await pane(alex, "projects").locator("[data-projects-filter] button").click();
+			await alex.locator("[data-sidebar-customize]").click();
+			const dialog = alex.getByRole("dialog", { name: "Customize sidebar" });
+			await dialog.waitFor(T);
+			await dialog.locator("[data-customize-row='canvases']").getByRole("switch").click();
+			await until("Sheets has no chip", chips, (ids) => !ids.includes("canvases"));
+			// Up past Sheets (hidden), then past Prototypes.
+			await dialog.getByRole("button", { name: "Move Repos up" }).click();
+			await dialog.getByRole("button", { name: "Move Repos up" }).click();
+			await until("Repos comes before Prototypes", chips, (ids) => ids.indexOf("repos") >= 0 && ids.indexOf("repos") < ids.indexOf("prototypes"));
+			expect((await chips())[0]).toBe("recent");
+			await dialog.getByRole("button", { name: "Show all", exact: true }).click();
+			await until("Sheets is back", chips, (ids) => ids.includes("canvases"));
+			await dialog.getByRole("button", { name: "Done", exact: true }).click();
+		}),
+	);
+
+	test(
 		"a repository row does not unfold, shows its branch, has its card, and opens its overview",
 		journey("sidebar-panes-repo", () => [alex], async () => {
 			await pane(alex, "resources").locator("[data-place-list-chip='repos']").click();

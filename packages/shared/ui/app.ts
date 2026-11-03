@@ -67,7 +67,6 @@ export { default as EnvironmentRow, type EnvironmentRowSource } from "./app/Envi
 export { default as EnvEditor, envProblem, type EnvRow } from "./app/EnvEditor.svelte";
 export { default as LogView, type LogLine } from "./app/LogView.svelte";
 export type { ViewTab } from "./app/view-tab.ts";
-export { default as UploadsTable, type UploadRow } from "./app/UploadsTable.svelte";
 export { default as FilingRulesDialog } from "./app/FilingRulesDialog.svelte";
 export { default as FiledCard } from "./app/FiledCard.svelte";
 export { default as ProjectStateCard, type ProjectState, type ProjectStateStep } from "./app/ProjectStateCard.svelte";
@@ -75,7 +74,7 @@ export { default as ContextTray, type ContextTrayItem } from "./app/ContextTray.
 export { default as OverviewTiles, type OverviewTile } from "./app/OverviewTiles.svelte";
 export { default as PinnedGrid, type PinnedCard } from "./app/PinnedGrid.svelte";
 export { default as ResourceCards, type ResourceCard, type ResourceCardRow } from "./app/ResourceCards.svelte";
-export { default as Sidebar, type NavDoc, type NavCard, type NavKindSection, type NavPane, type NavItemMenuArgs, type NavList, type NavSelectHow } from "./app/Sidebar.svelte";
+export { default as Sidebar, type NavDoc, type NavCard, type NavKindSection, type NavPane, type NavItemMenuArgs, type NavSelectHow } from "./app/Sidebar.svelte";
 export { default as SectionOverview, type OverviewItem } from "./app/SectionOverview.svelte";
 export { default as NavItemMenu, NAV_ITEM_KIND, type NavItemKind, type NavItemTarget } from "./app/NavItemMenu.svelte";
 export { default as FirstRun, type FirstRunRow } from "./app/FirstRun.svelte";

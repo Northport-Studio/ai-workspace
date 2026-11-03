@@ -5,6 +5,7 @@
  */
 import { refKey, type NavDoc, type OverviewTile, type PinnedCard, type ResourceCard, type ResourceCardRow, type WorkRef } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
+import { uploadFile } from "#lib/uploads.ts";
 import { RepoData } from "#lib/repos/repo-data.svelte.ts";
 import { refOfPin } from "#lib/state/pins.ts";
 import { preferences } from "#lib/state/preferences.svelte.ts";
@@ -54,6 +55,10 @@ export class OverviewState {
 	readonly repos: RepoData;
 	/** The workspace's own files, once read: the Files card. */
 	files = $state.raw<string[] | null>(null);
+	/** Files from the computer going into `uploads/` from the Files card. */
+	uploading = $state(false);
+	/** What was uploaded here, newest first: listed first on the Files card. */
+	#uploaded = $state.raw<string[]>([]);
 
 	constructor(
 		private readonly session: WorkspaceSession,
@@ -69,6 +74,34 @@ export class OverviewState {
 		void unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws }, query: { scope: "workspace" } } }))
 			.then((list) => (this.files = list.files.filter((file) => !INTERNAL.test(file))))
 			.catch(() => (this.files = []));
+	}
+
+	/**
+	 * Files from the computer dropped on the Files card: each goes into the workspace's `uploads/`, as Upload on the Files
+	 * page does, and the card lists it first.
+	 */
+	async upload(files: readonly File[]): Promise<void> {
+		const session = this.session;
+		if (!files.length || this.uploading) return;
+		if (!session.canEdit) return void session.toast("You can view this workspace: nothing can be uploaded.", "error");
+		this.uploading = true;
+		const made: string[] = [];
+		try {
+			for (const file of files) {
+				try {
+					made.push((await uploadFile(session.workspace!.id, file)).path);
+				} catch (err) {
+					session.toast(err instanceof Error && err.message ? err.message : `${file.name || "The file"} could not be uploaded.`, "error");
+				}
+			}
+		} finally {
+			this.uploading = false;
+		}
+		if (!made.length) return;
+		this.#uploaded = [...made.reverse(), ...this.#uploaded.filter((path) => !made.includes(path))];
+		this.files = [...new Set([...(this.files ?? []), ...made])];
+		session.toast(made.length === 1 ? `Uploaded ${made[0]}` : `Uploaded ${made.length} files to ${UPLOADS}`);
+		void this.load();
 	}
 
 	/** The pull requests and pushes of the repositories listed (called from an effect: it reads them once each). */
@@ -173,12 +206,21 @@ export class OverviewState {
 	#filesCard(): ResourceCard {
 		const base = this.base();
 		const files = this.files ?? [];
-		const uploads = files.filter((file) => file.startsWith(UPLOADS));
+		const uploads = [...this.#uploaded.filter((path) => files.includes(path)), ...files.filter((file) => file.startsWith(UPLOADS) && !this.#uploaded.includes(file))];
 		const href = (path: string) => `${base}/files?path=${encodeURIComponent(path)}`;
 		const rows: ResourceCardRow[] = [
 			{ key: UPLOADS, title: UPLOADS, detail: `Images and files people attached · ${uploads.length}`, icon: "folder", href: `${base}/files?dir=uploads` },
 			...uploads.slice(0, ROWS).map((path) => ({ key: path, title: path, icon: fileIcon(path), href: href(path), ref: { kind: "file" as const, id: path, label: path.split("/").pop() ?? path, path } })),
 		];
-		return { id: "files", label: "Files", icon: "folder", count: files.length, rows: this.files === null ? [] : rows, all: { href: `${base}/files` }, empty: this.files === null ? "Reading the files…" : "No files yet" };
+		return {
+			id: "files",
+			label: "Files",
+			icon: "folder",
+			count: files.length,
+			rows: this.files === null ? [] : rows,
+			all: { href: `${base}/files` },
+			empty: this.files === null ? "Reading the files…" : "No files yet",
+			...(this.session.canEdit ? { drop: { label: `Drop to upload into ${UPLOADS}`, busy: this.uploading } } : {}),
+		};
 	}
 }

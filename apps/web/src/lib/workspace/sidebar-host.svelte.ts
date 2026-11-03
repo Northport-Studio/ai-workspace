@@ -18,7 +18,10 @@ import { findOrgState } from "#lib/state/orgs.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { viewport } from "#lib/state/viewport.svelte.ts";
 import type { WorkspaceNav } from "./nav.svelte.ts";
-import { HIDEABLE } from "./nav-tree.svelte.ts";
+import { HIDEABLE, type NavItemId } from "./nav-tree.svelte.ts";
+
+const CHIP_LABEL: Record<NavItemId, string> = { docs: "Docs", prototypes: "Prototypes", canvases: "Sheets", repos: "Repos", research: "Research" };
+const CHIP_ICON: Record<NavItemId, IconName> = { docs: "file-text", prototypes: "square-dashed", canvases: "grid", repos: "repo", research: "search" };
 import type { WorkspacePlace } from "./places.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
 import { ContextTrayState } from "./context-tray.svelte.ts";
@@ -168,8 +171,9 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	let customizing = $state(false);
 	const customizable = $derived<SidebarCustomizeItem[]>(
 		sidebar.tree
-			.sorted(HIDEABLE.map((id) => ({ id, label: { pinned: "Pinned", docs: "Docs", uploads: "Uploads", repos: "Repositories", prototypes: "Prototypes", research: "Research", canvases: "Sheets" }[id], icon: { pinned: "pin", docs: "file-text", uploads: "upload", repos: "repo", prototypes: "square-dashed", research: "search", canvases: "grid" }[id] as IconName })))
-			.map((entry) => ({ ...entry, group: "content" as const, hidden: sidebar.tree.isHidden(entry.id) })),
+			// The chips of Resources, in the person's order (the labels the chips show).
+			.sorted(HIDEABLE.map((id) => ({ id, label: CHIP_LABEL[id], icon: CHIP_ICON[id] })))
+			.map((entry) => ({ ...entry, hidden: sidebar.tree.isHidden(entry.id) })),
 	);
 
 	// ── Goals ───────────────────────────────────────────────────────────

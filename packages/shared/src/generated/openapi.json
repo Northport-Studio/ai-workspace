@@ -18410,21 +18410,6 @@
 						},
 						"maxItems": 100
 					},
-					"omitContext": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"maxLength": 700
-						},
-						"maxItems": 500
-					},
-					"declinedRepos": {
-						"type": "array",
-						"items": {
-							"type": "string"
-						},
-						"maxItems": 200
-					},
 					"repos": {
 						"type": "array",
 						"items": {
